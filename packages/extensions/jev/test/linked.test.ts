@@ -72,22 +72,44 @@ describe('what an agent asks', () => {
     const { loaded, seen, agent, repo, other } = await world({ freely: own })
     writeFileSync(join(repo.root, 'a.txt'), 'one line\n')
     writeFileSync(join(other.root, 'a.txt'), 'one line\n')
-    const grep = (input: Record<string, unknown>) =>
-      loaded.call('jev_grep', { question: 'is it?', ...input }, agent('notebook'))
-    await grep({ source: 'file', file: join(other.root, 'a.txt') })
-    expect(seen).toHaveLength(1)
-    await expect(grep({ source: 'file', file: join(repo.root, 'a.txt') })).rejects.toThrow(
-      /ledger is linked/,
-    )
+    const line = (seq: number, task: string) =>
+      `${JSON.stringify({ seq, ts: new Date(NOW).toISOString(), type: 'warning', urgency: 'routine', task, lane: null, run: null, detail: {} })}\n`
     writeFileSync(
       join(repo.home, 'events.jsonl'),
-      `${JSON.stringify({ seq: 1, ts: new Date(NOW).toISOString(), type: 'warning', urgency: 'routine', task: 'ledger/fix', lane: null, run: null, detail: {} })}\n`,
+      line(1, 'ledger/fix') + line(2, 'notebook/other'),
     )
-    await expect(grep({ source: 'journal' })).rejects.toThrow(/any project/)
-    await expect(grep({ source: 'journal', task: 'ledger/fix' })).rejects.toThrow(
-      /ledger is linked/,
+    const grep = (input: Record<string, unknown>, by = agent('notebook')) =>
+      loaded.call('jev_grep', { question: 'is it?', ...input }, by)
+    await grep({ source: 'file', file: join(other.root, 'a.txt') })
+    // The journal as an agent reads it is its own project's lines, and no other's.
+    await grep({ source: 'journal' })
+    expect(seen).toHaveLength(2)
+    expect(JSON.stringify(seen)).not.toContain('ledger')
+    await expect(grep({ source: 'journal' }, agent('ledger'))).rejects.toThrow(/ledger is linked/)
+    // The orchestrator reads every project's, so what it reads may be about any.
+    const all = (input: Record<string, unknown>) =>
+      loaded.call('jev_grep', { question: 'is it?', ...input }, orchestrator)
+    await expect(all({ source: 'journal' })).rejects.toThrow(/any project/)
+    for (const input of [
+      { source: 'file', file: join(repo.root, 'a.txt') },
+      { source: 'journal', task: 'ledger/fix' },
+    ])
+      await expect(all(input)).rejects.toThrow(/^Not sent\. /)
+    expect(seen).toHaveLength(2)
+  })
+
+  it('counts what each task of its project was told, where one may have been told of any', async () => {
+    const { loaded, seen, agent, repo } = await world({
+      freely: async (task) => task === 'notebook/free',
+    })
+    writeFileSync(
+      join(repo.home, 'events.jsonl'),
+      `${JSON.stringify({ seq: 1, ts: new Date(NOW).toISOString(), type: 'warning', urgency: 'routine', task: 'notebook/free', lane: null, run: null, detail: {} })}\n`,
     )
-    expect(seen).toHaveLength(1)
+    await expect(
+      loaded.call('jev_grep', { question: 'is it?', source: 'journal' }, agent('notebook')),
+    ).rejects.toThrow(/any project/)
+    expect(seen).toEqual([])
   })
 })
 

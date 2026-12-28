@@ -1,6 +1,8 @@
 import { execFile } from 'node:child_process'
 import { generateKeyPairSync } from 'node:crypto'
 import { existsSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { ExtensionHost, type ExtensionWorkbench } from '@tade/extensions-core'
@@ -185,5 +187,34 @@ describe('a review opened by the App', () => {
       /push tade\/fix-refunds yourself/,
     )
     expect(ran.some((one) => one.args.includes('push'))).toBe(false)
+  })
+
+  it('is refused with its own credential, and never asks the askpass program Tade was started with', async () => {
+    const { repo } = server()
+    const sent: (string | undefined)[] = []
+    const forge = createServer((req, res) => {
+      sent.push(req.headers.authorization)
+      res.writeHead(401, { 'www-authenticate': 'Basic realm="forge"' }).end()
+    })
+    await new Promise<void>((done) => forge.listen(0, '127.0.0.1', done))
+    const bin = tmp('tade-askpass-')
+    const asked = join(bin, 'asked')
+    const askpass = join(bin, 'askpass.sh')
+    writeFileSync(askpass, `#!/bin/sh\necho "$1" >> '${asked}'\necho somebody\n`, { mode: 0o755 })
+    try {
+      const url = `http://127.0.0.1:${(forge.address() as AddressInfo).port}/acme/api.git`
+      const env = pushEnv(url, { user: 'x-access-token', secret: 'ghs_stale' })
+      const ref = 'refs/heads/tade/fix-refunds'
+      await expect(
+        run('git', ['-C', repo.root, 'push', '--no-verify', '--quiet', url, `${ref}:${ref}`], {
+          env: { ...gitEnv({ GIT_ASKPASS: askpass, SSH_ASKPASS: askpass }), ...env },
+        }),
+      ).rejects.toThrow()
+    } finally {
+      await new Promise((done) => forge.close(done))
+    }
+    expect(existsSync(asked)).toBe(false)
+    const own = `Basic ${Buffer.from('x-access-token:ghs_stale').toString('base64')}`
+    expect(new Set(sent)).toEqual(new Set([own]))
   })
 })

@@ -18,6 +18,7 @@ import type { ToolAnswer } from './answer.ts'
 import type { HistoryAsk, HistoryPage } from './history.ts'
 import type { HarnessFeature, ImageSupport, Support } from './offer.ts'
 import type { HarnessSession } from './sessions.ts'
+import type { SkillFound, SkillSaid } from './skills.ts'
 import type { WorkAsk, WorkEvent, WorkFind, WorkPage, WorkSupport, WorkThread } from './work.ts'
 
 export * from './offer.ts'
@@ -80,6 +81,12 @@ export interface WorkerSpec {
   /** Pictures to send with the opening prompt. */
   images?: readonly WorkerImage[]
   /**
+   * Tade's home, where the commits this agent's commands make are written down
+   * as its task's (`recordAttribution`), because with no attribution nothing in
+   * them may say so. Absent where a trailer does.
+   */
+  recordCommits?: { home: string }
+  /**
    * It was already working when this window opened, and is being taken back
    * rather than launched (`supervise`): what it could not tell while nobody
    * listened is said now. A launch is a new process, and what an old one left
@@ -115,6 +122,12 @@ export interface WorkerExtras {
   mcp?: readonly string[]
   /** Skills, in this harness's own format. */
   skills?: readonly string[]
+  /**
+   * What Tade writes in this agent's requests does not name Tade
+   * (`noAttributionFor`). The harness's to do, as it asks its model: its
+   * conversation and its signals keep every tool's real name.
+   */
+  plain?: true
 }
 
 /** The plan-paid part of a session's usage, kept apart from money a key paid. */
@@ -160,6 +173,16 @@ export const WorkerSignal = z.discriminatedUnion('type', [
     retuneOperation: z.string().optional(),
   }),
   z.object({ type: z.literal('turn_started'), run: RunId, at: z.number() }),
+  /**
+   * Commits this agent just made carry a trailer of Tade's where they may not
+   * (`WorkerSpec.recordCommits`). Seen after the fact: nothing was stopped.
+   */
+  z.object({
+    type: z.literal('trailer_seen'),
+    run: RunId,
+    at: z.number(),
+    commits: z.array(z.string()),
+  }),
   /** The agent says its task is finished, in a line saying what it did. */
   z.object({
     type: z.literal('done'),
@@ -1080,6 +1103,14 @@ export interface WorkerAdapter {
    */
   workThreads(task: TaskId, cwd: string): Promise<WorkThread[]>
   /**
+   * The files a task's agent wrote, each with when it last did, out of the
+   * harness's own record — the same files its `tool_call`s say they write
+   * (`writes`), read back so whose an uncommitted file is survives a restart.
+   * Nothing where there is no record; one that could not be read throws.
+   * Absent where the harness cannot say.
+   */
+  wrote?(task: TaskId, cwd: string): Promise<{ path: string; at: number }[]>
+  /**
    * The conversations this harness keeps for a folder, newest first and at
    * most `SESSIONS_LISTED`: what a person could pick up again there. Read out
    * of its own record by the harness itself — nothing reads another harness's
@@ -1238,20 +1269,27 @@ export interface WorkerAdapter {
   /**
    * Send an instruction. One sent while the agent is in the middle of a turn
    * goes into that turn (`steer`, unless said) or waits for it to end (`queue`)
-   * — never refused for arriving at a busy moment.
+   * — never refused for arriving at a busy moment. `skill` as for `steer`.
    */
   prompt(
     run: RunId,
     message: string,
     images?: readonly WorkerImage[],
-    opts?: { whenBusy?: 'steer' | 'queue' },
+    opts?: { whenBusy?: 'steer' | 'queue'; skill?: SkillSaid },
   ): Promise<void>
   /**
    * Deliver a message into the current turn. `now`: stop the turn and say it
    * at once, so it is read now rather than at the turn's next boundary — a
    * harness that cannot steer past a boundary takes it as a plain steer.
+   * `skill`: the one the message calls, sent under its words (`withSkill`).
    */
-  steer(run: RunId, message: string, opts?: { now?: boolean }): Promise<void>
+  steer(run: RunId, message: string, opts?: { now?: boolean; skill?: SkillSaid }): Promise<void>
+  /**
+   * The skills a person may invoke by name in this run's conversation: those of the projects in
+   * `cwds`, of the account it runs as, and what Tade launched it with. One that cannot be used
+   * says why (`off`). Absent where a harness takes none.
+   */
+  skills?(run: RunId, cwds: readonly string[]): Promise<SkillFound[]>
   /**
    * What was steered and is still waiting for the turn's next boundary, read
    * now: the turn stopped and those words said, as `steer`'s `now` would have

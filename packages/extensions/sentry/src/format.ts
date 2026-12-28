@@ -265,6 +265,20 @@ function spanOf(raw: Json): SpanNode {
   }
 }
 
+/**
+ * A trace's spans that are one of `slugs`' own, for an agent: a request crosses
+ * services, and the others are other projects'. A span that names no project is
+ * its parent's; one of ours under somebody else's stands where theirs was.
+ */
+export function ownSpans(spans: readonly Json[], slugs: readonly string[], inside = false): Json[] {
+  return spans.flatMap((span) => {
+    const slug = str(span.project_slug)
+    const ours = slug === '' ? inside : slugs.includes(slug)
+    const children = ownSpans(arr(span.children).map(obj), slugs, ours)
+    return ours ? [{ ...span, children }] : children
+  })
+}
+
 /** A trace as an indented tree of spans with how long each took, the slow and failing ones visible. */
 export function traceTree(
   traceId: string,

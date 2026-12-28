@@ -21,7 +21,6 @@ import { filePanel } from '../src/panels/file/state.ts'
 import { menuPanel } from '../src/panels/menu/state.ts'
 import { modelPanel } from '../src/panels/models/state.ts'
 import { searchPanel } from '../src/panels/search/state.ts'
-import { branchPanel } from '../src/panels/small/state.ts'
 import { PLAIN } from '../src/skin.ts'
 import { sourceLines, textLines, type ViewedFile } from '../src/viewer.ts'
 import { requireHighlighter } from '../src/wire/highlighter.ts'
@@ -88,7 +87,7 @@ describe('the window around them', () => {
     )
   })
 
-  it('draws a menu, a branch list and a project’s name as text', () => {
+  it('draws a menu and a project’s name as text', () => {
     const menu = {
       ...base(),
       panel: menuPanel({ kind: 'file', path: 'src/x.ts', folder: false }, hostile('menutitle')),
@@ -100,18 +99,6 @@ describe('the window around them', () => {
       'menutitle',
       'itemlabel',
       'itemnote',
-    )
-    expectOnlyText(
-      see(
-        { ...base(), panel: branchPanel() },
-        {
-          panel: {
-            checkout: hostile('main'),
-            branches: [{ name: hostile('agentbranch'), current: false, when: '2 days ago' }],
-          },
-        },
-      ),
-      'agentbranch',
     )
     expectOnlyText(see({ ...base(), titles: { checkout: hostile('Checkout') } }), 'Checkout')
   })

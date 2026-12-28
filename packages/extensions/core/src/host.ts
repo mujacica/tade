@@ -3,11 +3,14 @@ import { isAbsolute, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
   appsKept,
+  connectionGiven,
   type DeclaredReach,
   type DeclaredReaches,
   extensionEnabled,
   findSecret,
   type Holds,
+  type LinkedProjects,
+  mayKnowOf,
   OutsideDoor,
   runProgram,
   type SignedInAs,
@@ -30,6 +33,7 @@ import type {
   ExtensionContext,
   ExtensionInstall,
   ExtensionSetting,
+  ExtensionTool,
   ExtensionWorkbench,
   JsonSchema,
   JudgeFinding,
@@ -42,10 +46,12 @@ import type {
   StatusItem,
   TadeExtension,
   ToolAnswer,
+  ToolContext,
   ViewAt,
   ViewTab,
 } from './port.ts'
 import { inputProblem } from './schema.ts'
+import { agentProject, namesAnother, ownProject, windowIn } from './scope.ts'
 import {
   type DeclaredSetting,
   declaredSettings,
@@ -173,6 +179,8 @@ export interface ToolSpec {
   title?: string
   /** The MCP server it is brokered from, where it is one (`ExtensionTool.server`). */
   server?: string
+  /** An extension of the person's own declares it: its words are theirs. */
+  theirs?: boolean
   description: string
   parameters: Record<string, unknown>
 }
@@ -206,7 +214,18 @@ export interface HostOptions {
   safe?: boolean
   config: {
     extensions: Readonly<Record<string, Readonly<Record<string, unknown>>>>
-    projects: Readonly<Record<string, { root: string; test_command?: string | undefined }>>
+    projects: Readonly<
+      Record<
+        string,
+        {
+          root: string
+          test_command?: string | undefined
+          no_attribution?: 'on' | 'off' | undefined
+        } & LinkedProjects['projects'][string]
+      >
+    >
+    /** The machine's answer, for a project that has not said; off where nobody says. */
+    agents?: { no_attribution: boolean }
   }
   home: string
   routing?: ReturnType<NonNullable<ExtensionContext['routing']>>
@@ -627,8 +646,11 @@ export class ExtensionHost {
    * extension may be asked *about*, never whether it works, so opening one
    * costs an assignment and no `ready()` call.
    */
-  useProjects(projects: HostOptions['config']['projects']): void {
-    this.opts.config = { ...this.opts.config, projects }
+  useProjects(
+    projects: HostOptions['config']['projects'],
+    agents: HostOptions['config']['agents'] = this.opts.config.agents,
+  ): void {
+    this.opts.config = { ...this.opts.config, projects, ...(agents ? { agents } : {}) }
   }
 
   /**
@@ -648,8 +670,14 @@ export class ExtensionHost {
   }
 
   useRouting(config: NonNullable<HostOptions['routing']>): void {
-    const { workers, projects, orchestrator, accounts } = config
-    this.opts.routing = { workers, projects, orchestrator, ...(accounts ? { accounts } : {}) }
+    const { workers, projects, groups, orchestrator, accounts } = config
+    this.opts.routing = {
+      workers,
+      projects,
+      groups,
+      orchestrator,
+      ...(accounts ? { accounts } : {}),
+    }
   }
 
   /**
@@ -1052,6 +1080,7 @@ export class ExtensionHost {
         ...(watch.doorbell === undefined ? {} : { doorbell: watch.doorbell }),
         ...(watch.wokenBy === undefined ? {} : { wokenBy: watch.wokenBy }),
         ...(watch.gates === true ? { gates: true } : {}),
+        ...(watch.quiet === true ? { quiet: true } : {}),
       })),
     )
   }
@@ -1160,7 +1189,12 @@ export class ExtensionHost {
     const one = this.watchingWith(id, request)
     const { since, turnedOn } = request
     const rang = request.rang === undefined ? {} : { rang: request.rang }
-    return askLook({ ...one, ctx: { ...one.ctx, since, turnedOn, ...rang } }, id)
+    // A brokered server's tool, as a caller of its own: the host and the
+    // broker refuse the rest (`call`, `pollProblem`).
+    const caller = { kind: 'watch' as const, watch: id, project: request.project }
+    const brokered = (tool: string, input: Readonly<Record<string, unknown>>) =>
+      this.call(tool, { ...input }, { caller, signal: one.ctx.signal }).then((said) => said.text)
+    return askLook({ ...one, ctx: { ...one.ctx, since, turnedOn, ...rang, brokered } }, id)
   }
 
   /** A watch by its `<extension>.<id>`, or why there is none. */
@@ -1176,16 +1210,55 @@ export class ExtensionHost {
     }
   }
 
-  /** The tools a caller of this kind is offered: only from extensions that are ready. */
-  specs(audience: Audience): ToolSpec[] {
+  /** Whether a tool is offered to a project's agents: one of a connection's only where that is on for it. */
+  private givenTo(project: string, entry: Entry, tool?: ExtensionTool): boolean {
+    const connection = connectionOf(entry, tool)
+    return connection === null || connectionGiven(this.opts.config, project, connection)
+  }
+
+  /** What a call knows of links (`ToolContext.linked`): nothing where no project has one. */
+  private linkedFor(own: string | null): Pick<ToolContext, 'linked'> {
+    const { config } = this.opts
+    if (own === null || !Object.values(config.projects).some((one) => one.links !== undefined))
+      return {}
+    return {
+      linked: {
+        own: config.projects[own]?.links !== undefined,
+        knows: (project) => mayKnowOf(config, own, project),
+        connection: (name) => connectionGiven(config, own, name),
+      },
+    }
+  }
+
+  /** The connections there are here, by the name a project allows one by. */
+  connections(): string[] {
+    const names = this.ready().flatMap((entry) => [
+      connectionOf(entry),
+      ...(entry.extension.tools ?? []).map((tool) => connectionOf(entry, tool)),
+    ])
+    return [...new Set(names.filter((one) => one !== null))].sort()
+  }
+
+  /** `list`, without the connections a project's agents are not given. */
+  listFor(project: string): LoadedExtension[] {
+    return this.entries.filter((entry) => this.givenTo(project, entry)).map((entry) => entry.loaded)
+  }
+
+  /**
+   * The tools a caller of this kind is offered: only from extensions that are
+   * ready, and for an agent of `project` only the connections it is given.
+   */
+  specs(audience: Audience, project?: string): ToolSpec[] {
     return this.ready().flatMap((entry) =>
       (entry.extension.tools ?? [])
         .filter((tool) => tool.for.includes(audience))
+        .filter((tool) => project === undefined || this.givenTo(project, entry, tool))
         .map((tool) => ({
           name: tool.name,
           label: `${entry.extension.title}: ${tool.title ?? tool.name.slice(entry.extension.name.length + 1).replace(/_/g, ' ')}`,
           ...(tool.title ? { title: tool.title } : {}),
           ...(tool.server ? { server: tool.server } : {}),
+          ...(entry.loaded.source === 'yours' ? { theirs: true } : {}),
           description: tool.description,
           parameters: tool.parameters,
         })),
@@ -1231,6 +1304,11 @@ export class ExtensionHost {
     )
     const tool = entry?.extension.tools?.find((one) => one.name === name)
     if (!entry || !tool) throw new Error(`no extension has a tool called ${name}`)
+    // A watch looks on a clock with nobody watching: a brokered server's
+    // tool is all it may reach, and the broker narrows that to what reads.
+    if (options.caller.kind === 'watch' && entry.loaded.source !== 'mcp') {
+      throw new Error(`${name} is not an MCP server's tool, and a watch may call no other`)
+    }
     if (entry.loaded.state !== 'ready') {
       throw new Error(
         `${entry.loaded.title} is ${entry.loaded.state}: ${entry.loaded.problem ?? ''}`,
@@ -1247,6 +1325,27 @@ export class ExtensionHost {
         `${name} is not offered to ${audience === 'agent' ? 'agents' : 'the orchestrator'}`,
       )
     }
+    // An agent's call is about its own project (`scope.ts`). A server's tool is
+    // left its input: a `project` there is that server's, never one of these. One
+    // of yours may mean something else by it too, so only a project here is refused.
+    const own = agentProject(options)
+    // Asked at the call too: a harness keeps the tools it was handed at launch.
+    if (own !== null && !this.givenTo(own, entry, tool)) {
+      throw new Error(
+        `${name} is not turned on for this project’s agents, and only the person can turn it on`,
+      )
+    }
+    const another =
+      own === null || tool.server !== undefined || entry.loaded.source === 'mcp'
+        ? null
+        : namesAnother(
+            tool.placesProject ? { ...input, project: undefined } : input,
+            own,
+            entry.loaded.source === 'yours'
+              ? { names: Object.keys(this.opts.config.projects) }
+              : null,
+          )
+    if (another) throw new Error(another)
     const problem = inputProblem(tool.parameters, input)
     if (problem) throw new Error(`${name}: ${problem}`)
 
@@ -1276,11 +1375,12 @@ export class ExtensionHost {
     try {
       const answer = await Promise.race([
         tool.run(input, {
-          ...entry.ctx,
+          ...(own === null ? entry.ctx : confined(entry.ctx, own)),
           caller: options.caller,
           progress: (text) => emit('progress', text),
           signal: controller.signal,
-          tade: options.tade ? asExtension(options.tade, entry.extension.name) : null,
+          tade: windowFor(options.tade ?? null, entry.extension.name, own),
+          ...this.linkedFor(own),
           holding: async (about) => {
             const held = await this.hold({ ...about, signal: controller.signal })
             return { wait: held.hold?.wait ?? null, problems: held.problems }
@@ -1538,15 +1638,21 @@ export class ExtensionHost {
   }
 
   /** What an agent working in a project is told about the extensions it can use there. */
-  agentPrompt(project: ProjectRef, agent: { boxed: boolean } = { boxed: false }): string {
+  agentPrompt(asked: ProjectRef, agent: { boxed: boolean } = { boxed: false }): string {
+    const project = plainIn(this.opts, asked.name) ? { ...asked, noAttribution: true } : asked
     const lines = this.ready()
-      .map((entry) => safely(() => entry.extension.agents?.(entry.ctx, project, agent) ?? ''))
+      .filter((entry) => this.givenTo(project.name, entry))
+      .map((entry) =>
+        safely(
+          () => entry.extension.agents?.(confined(entry.ctx, project.name), project, agent) ?? '',
+        ),
+      )
       .filter((text) => text.trim() !== '')
     return lines.join('\n\n')
   }
 
   /** The harness-native pieces the ready extensions ship for one harness, as absolute paths. */
-  harness(id: string): { extensions: string[]; skills: string[] } {
+  harness(id: string, project?: string): { extensions: string[]; skills: string[] } {
     const out = { extensions: [] as string[], skills: [] as string[] }
     for (const entry of this.ready()) {
       const pieces = entry.extension.harness?.[id]
@@ -1554,7 +1660,8 @@ export class ExtensionHost {
       const root = entry.extension.root ?? process.cwd()
       const at = (path: string) => (isAbsolute(path) ? path : resolve(root, path))
       out.extensions.push(...(pieces.extensions ?? []).map(at).filter((path) => existsSync(path)))
-      out.skills.push(...(pieces.skills ?? []).map(at).filter((path) => existsSync(path)))
+      const skills = project && plainIn(this.opts, project) ? pieces.plainSkills : undefined
+      out.skills.push(...(skills ?? pieces.skills ?? []).map(at).filter((path) => existsSync(path)))
     }
     return out
   }
@@ -1601,6 +1708,7 @@ export class ExtensionHost {
             : `which project? ${projects.map((project) => project.name).join(', ')}`,
         )
       },
+      roots: () => projectsOf(opts).map((project) => project.root),
       env: opts.env ?? process.env,
       secret: (key) => {
         const found = declared.find((setting) => setting.key === key)
@@ -1650,7 +1758,48 @@ function projectsOf(opts: HostOptions): ProjectRef[] {
     name: project,
     root: value.root,
     ...(value.test_command ? { test: value.test_command } : {}),
+    ...(plainIn(opts, project) ? { noAttribution: true } : {}),
   }))
+}
+
+/**
+ * The connection a tool or a whole extension is, by the name a project allows
+ * it by, or null: an MCP server's, a linked Tade Server's lent one, or an
+ * extension that says it reads with one sign-in (`TadeExtension.connection`).
+ */
+function connectionOf(entry: Entry, tool?: ExtensionTool): string | null {
+  if (tool?.server !== undefined) return tool.server
+  if (entry.loaded.source === 'mcp') return entry.extension.name.replace(/^mcp-/, '')
+  return entry.extension.connection ? entry.extension.name : null
+}
+
+/**
+ * Whether Tade's name stays out of a project's repository and forge, as the config says now.
+ * What a project is told with is its answer already, its group's under it (`projectsTold`).
+ */
+function plainIn(opts: HostOptions, project: string): boolean {
+  const { agents, projects } = opts.config
+  return projects[project]?.no_attribution
+    ? projects[project].no_attribution === 'on'
+    : agents?.no_attribution === true
+}
+
+/** The window a tool is handed, or none: an agent's, only its own project's. */
+function windowFor(tade: ExtensionWorkbench | null, name: string, own: string | null) {
+  if (tade === null) return null
+  const window = asExtension(tade, name)
+  return own === null ? window : windowIn(own, window)
+}
+
+/** An extension's context as an agent's call has it: its own project, and no other's routing. */
+function confined(ctx: ExtensionContext, own: string): ExtensionContext {
+  const every = ctx.projects
+  return {
+    ...ctx,
+    projects: every.filter((project) => project.name === own),
+    project: (wanted) => ownProject(every, own, wanted),
+    routing: () => undefined,
+  }
 }
 
 /**
@@ -1670,6 +1819,8 @@ function asExtension(tade: ExtensionWorkbench, name: string): ExtensionWorkbench
     ...(tade.ciSettled ? { ciSettled: tade.ciSettled.bind(tade) } : {}),
     ...(tade.inBox ? { inBox: tade.inBox.bind(tade) } : {}),
     ...(tade.tell ? { tell: tade.tell.bind(tade) } : {}),
+    ...(tade.wrote ? { wrote: tade.wrote.bind(tade) } : {}),
+    ...(tade.letThrough ? { letThrough: tade.letThrough.bind(tade) } : {}),
     ...(tade.ask ? { ask: tade.ask.bind(tade) } : {}),
     // Whose gate it is is Tade's to say, never the extension's.
     ...(tade.gate

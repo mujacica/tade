@@ -317,6 +317,7 @@ describe('the desk’s Settings, as every surface groups it', () => {
       'How agents work',
       'Models & money',
       'Reaching you',
+      'Project groups',
       'This machine',
       'Tade itself',
       'Server',

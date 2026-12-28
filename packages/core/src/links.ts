@@ -1,5 +1,6 @@
 import { isChatTask } from './chat.ts'
 import type { Config, ProjectLink } from './config.ts'
+import { answeredAt, answersFor } from './groups.ts'
 
 // Which accounts may carry which projects (`projects.<name>.links`), and the
 // one mark that lets an account see them all (`accounts.<name>.every_project`).
@@ -299,8 +300,9 @@ export function linkedWho(
 /** What a config says about links that does not do what it reads like. */
 export function linkWarnings(config: Config): string[] {
   const said: string[] = []
-  for (const [project, { links, accounts }] of Object.entries(config.projects)) {
+  for (const [project, { links }] of Object.entries(config.projects)) {
     if (links === undefined) continue
+    const { accounts } = answersFor(config, project)
     for (const { account } of links)
       if (config.accounts[account]?.kind === 'api-key')
         said.push(
@@ -310,7 +312,7 @@ export function linkWarnings(config: Config): string[] {
     const as = chosen === undefined || isOwn(config, chosen) ? null : chosen
     if (chosen !== undefined && !linkedTo(config, project).includes(as))
       said.push(
-        `projects.${project}.accounts names ${chosen}, which ${project} does not link, so its new agents run as ${offered(config, project)} instead`,
+        `${answeredAt(config, project, 'accounts.durable')?.replace(/\.durable$/, '')} names ${chosen}, which ${project} does not link, so its new agents run as ${offered(config, project)} instead`,
       )
   }
   for (const [name, account] of Object.entries(config.accounts))

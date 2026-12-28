@@ -12,8 +12,10 @@ import {
   modelsDue,
   neverRead,
 } from '../src/account-models.ts'
+import { composeAgentPrompt } from '../src/compose.ts'
 import { type Config, ConfigSchema } from '../src/config.ts'
 import { parseConfig } from '../src/config-file.ts'
+import { connectionGiven, envGiven, mayKnowOf, notesGiven, projectsNamed } from '../src/given.ts'
 import {
   freelyTold,
   linkedTo,
@@ -180,6 +182,12 @@ describe('the own sign-in as an account', () => {
     expect(leftOnOwn(off(), off({ orchestrator: {} }))).toContain('leave the orchestrator running')
     // One already so in the file does not stop an unrelated change.
     expect(leftOnOwn(off({ orchestrator: {} }), off({ orchestrator: {} }))).toBeNull()
+    // A project left on it by its group, as one left on it by itself.
+    const inGroup = off({
+      groups: { web: { accounts: { durable: 'default' } } },
+      projects: { site: { root: '/site', group: 'web' } },
+    })
+    expect(leftOnOwn(off(), inGroup)).toContain('project site')
     const read = parseConfig('workers:\n  own_sign_in: false\n', '/x')
     expect(read.ok && read.warnings.join()).toContain('new agents: `tade accounts use <account>`')
   })
@@ -416,6 +424,132 @@ describe('links between projects and accounts', () => {
     })
   })
 
+  describe('what an agent of a linked project is given', () => {
+    const allowing = (allow: Record<string, string[]>) =>
+      config({
+        projects: {
+          ledger: { root: '/src/ledger', links: [{ account: 'northwind' }], allow },
+          tides: { root: '/src/tides', title: 'Tides Web', links: [{ account: 'bluefin-team' }] },
+          notebook: { root: '/src/notebook' },
+        },
+      })
+    const ENV = {
+      HOME: '/home/me',
+      PATH: '/usr/bin:/src/tides/node_modules/.bin:/src/ledger/bin',
+      LC_ALL: 'C',
+      TIDES_API_KEY: 'k',
+      GOPATH: '/src/tides/go',
+      HTTPS_PROXY: 'http://me:secret@proxy:80',
+      HTTP_PROXY: 'http://proxy:80',
+      SHLVL: '1',
+      UNSET: undefined,
+    }
+
+    it('is all of the environment where it has no links, and the fixed list where it has', () => {
+      const all = envGiven(config({}, false), 'ledger', ENV)
+      expect(all).toMatchObject({ held: [], whole: true })
+      expect(all.env).toEqual(Object.fromEntries(Object.entries(ENV).filter(([, one]) => one)))
+      expect(envGiven(config(), 'notebook', ENV).whole).toBe(true)
+      const { env, held, whole } = envGiven(allowing({}), 'ledger', ENV)
+      expect(whole).toBe(false)
+      expect(env).toEqual({
+        HOME: '/home/me',
+        PATH: '/usr/bin:/src/ledger/bin',
+        LC_ALL: 'C',
+        HTTP_PROXY: 'http://proxy:80',
+      })
+      // Names for the person to read, and never what a shell sets for itself.
+      expect(held).toEqual(['GOPATH', 'HTTPS_PROXY', 'TIDES_API_KEY'])
+    })
+
+    it('has what the person allowed by name, and only for that project', () => {
+      const c = allowing({ env: ['TIDES_API_KEY', 'GOPATH'] })
+      expect(envGiven(c, 'ledger', ENV).env).toMatchObject({
+        TIDES_API_KEY: 'k',
+        GOPATH: '/src/tides/go',
+      })
+      expect(envGiven(c, 'tides', ENV).env).not.toHaveProperty('TIDES_API_KEY')
+    })
+
+    it('is the fixed list where the config cannot be read, and minds no folder around its own', () => {
+      expect(envGiven(null, 'ledger', ENV).env).not.toHaveProperty('TIDES_API_KEY')
+      const wide = config({
+        projects: {
+          ledger: { root: '/home/me/ledger', links: [{ account: 'northwind' }] },
+          dotfiles: { root: '/home/me' },
+        },
+      })
+      expect(envGiven(wide, 'ledger', ENV).env.HOME).toBe('/home/me')
+    })
+
+    it('has no connection and no note about everything until one is allowed', () => {
+      const note = (text: string, scope: string | null, at: string) => ({
+        text,
+        scope,
+        by: 'you',
+        at,
+      })
+      const notes = [note('ours', 'ledger', '1'), note('wide', null, '2'), note('other', null, '3')]
+      const words = (c: Config, project = 'ledger') =>
+        notesGiven(c, project, notes).told.map((one) => one.text)
+      expect(words(allowing({}))).toEqual(['ours'])
+      expect(words(allowing({ notes: ['2'] }))).toEqual(['ours', 'wide'])
+      expect(words(allowing({}), 'notebook')).toEqual(['ours', 'wide', 'other'])
+      expect(connectionGiven(allowing({}), 'ledger', 'linear')).toBe(false)
+      expect(connectionGiven(allowing({ connections: ['linear'] }), 'ledger', 'linear')).toBe(true)
+      expect(connectionGiven(allowing({}), 'notebook', 'linear')).toBe(true)
+    })
+
+    it('may know of no other project, nor any other of it', () => {
+      const c = allowing({})
+      expect(mayKnowOf(c, 'ledger', 'ledger')).toBe(true)
+      expect(mayKnowOf(c, 'ledger', 'notebook')).toBe(false)
+      expect(mayKnowOf(c, 'notebook', 'ledger')).toBe(false)
+      expect(mayKnowOf(config({}, false), 'ledger', 'tides')).toBe(true)
+    })
+
+    it('has other projects’ names found in a text, by name or title, whole', () => {
+      const named = (text: string) => projectsNamed(allowing({}), 'ledger', text)
+      expect(named('as Tides does it, in ledger')).toEqual(['tides'])
+      expect(named('see TIDES WEB and notebook.')).toEqual(['tides', 'notebook'])
+      expect(named('riptides, notebooks and tides-old')).toEqual([])
+    })
+
+    it('is told that variables are kept from it, and never which', () => {
+      const told = (linked: boolean) =>
+        composeAgentPrompt({
+          task: 'ledger/fix',
+          project: 'ledger',
+          worktree: '/w',
+          root: null,
+          intent: 'fix it',
+          branch: 'main',
+          context: null,
+          ...(linked ? { linked } : {}),
+        })
+      expect(told(true)).toContain('You are not given every environment variable')
+      expect(told(false)).not.toContain('environment variable')
+    })
+
+    it('is allowed by the person alone, in Settings only where it does something', () => {
+      for (const one of ['env', 'connections', 'notes'])
+        expect(settingReach(`projects.ledger.allow.${one}`).reach).toBe('never')
+      const rows = settingsOf(allowing({ env: ['A_KEY'] }))
+        .flatMap((group) => group.settings)
+        .filter((one) => one.path.includes('.allow.'))
+      expect(rows.map((one) => [one.path, one.value])).toEqual([
+        ['projects.ledger.allow.env', 'A_KEY'],
+        ['projects.ledger.allow.connections', ''],
+        ['projects.tides.allow.env', ''],
+        ['projects.tides.allow.connections', ''],
+      ])
+      const idle = parseConfig('projects:\n  tides: { root: /t, allow: { env: [A_KEY] } }\n')
+      expect(idle.ok ? idle.warnings.join() : '').toContain('projects.tides.allow does nothing')
+      const bad = parseConfig('projects:\n  tides: { root: /t, allow: { env: ["A=b"] } }\n')
+      expect(bad.ok).toBe(false)
+    })
+  })
+
   describe('links in the file', () => {
     const read = (yaml: string) => parseConfig(yaml)
 
@@ -522,4 +656,12 @@ it('has a model row choose among the account it is for, where that is not the ma
   expect(modelRowAccount(config, 'workers.sizes.small.model')).toBeUndefined()
   expect(modelRowAccount(config, 'workers.routes.site.model')).toBe('solo')
   expect(modelRowAccount(config, 'workers.routes.default.model')).toBeUndefined()
+  // A route and an account a project has from its group are its own as much.
+  const grouped = ConfigSchema.parse({
+    accounts: config.accounts,
+    projects: { site: { root: '/site', group: 'web' } },
+    groups: { web: { worker: 'site', accounts: { durable: 'solo' } } },
+    workers: config.workers,
+  })
+  expect(modelRowAccount(grouped, 'workers.routes.site.model')).toBe('solo')
 })

@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { expandHome, located, type TadeEvent } from '@tade/core'
 import {
+  agentProject,
   type ExtensionContext,
   type Finding,
   object,
@@ -479,7 +480,8 @@ export const doneGateExtension: TadeExtension = {
       run: async (input, ctx) => {
         const record = await readRecord(ctx.home)
         const task = text(input.task)
-        const project = text(input.project)
+        // An agent's own project where it names none; everybody else's every one.
+        const project = text(input.project) || (agentProject(ctx) ?? '')
         const runs = record.filter(
           (line): line is Finished =>
             line.kind === 'finished' &&

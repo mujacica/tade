@@ -68,6 +68,8 @@ export interface BoxEgress {
   /** Where the box's socket is, on the node. */
   socket: string
   task: string
+  /** The branch its checkout was made on, the only one it may push; `tade/<name>` where unsaid. */
+  branch?: string
   /** Whose the task is: the user id budgets are kept per, or null for the owner. */
   person: string | null
   /** The harness in the box, as its `usage` rows name it. */
@@ -741,7 +743,7 @@ export class EgressProxy {
         plain(res, 400, `tade egress: this push could not be read: ${read.why}`)
         return
       }
-      const verdicts = judgePush(box.task, read.push.commands)
+      const verdicts = judgePush(box.task, read.push.commands, box.branch)
       const refused = verdicts.filter((v) => v.why !== null)
       if (refused.length > 0) {
         this.refuse(box, 'push', refused.map((v) => `${v.ref}: ${v.why}`).join('; '))

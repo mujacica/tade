@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import type { Conversation, Harness, TaskId } from '@earendil-works/pi-durable'
@@ -48,6 +49,56 @@ async function until(what: () => boolean, ms = 10_000): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 10))
   }
 }
+
+describe('what a durable agent’s commands run under', () => {
+  function given(yaml: string) {
+    const home = tmp('tade-agent-given-')
+    const write = (text: string) => writeFileSync(join(home, 'config.yaml'), text)
+    write(yaml)
+    const agent = new Agent({
+      launch: DurableLaunch.parse({
+        store: join(home, 'runs', 'durable', 'x.sqlite'),
+        limits: join(home, 'limits.json'),
+        model: null,
+      }),
+      cwd: home,
+      env: { PATH: '/usr/bin', TIDES_KEY: 'k', TADE_TASK_ID: 'ledger/fix' },
+      calls: join(home, 'calls'),
+      lettingGo: () => false,
+      log: () => {},
+      onEnded: () => {},
+    }) as unknown as {
+      commandEnv(): Record<string, string>
+      shellEnv(): NodeJS.ProcessEnv
+    }
+    return { agent, write }
+  }
+  const linked = (allow = '') =>
+    `accounts:\n  northwind: { harness: durable }\nprojects:\n  ledger: { root: /src/ledger, links: [{ account: northwind }]${allow} }\n`
+
+  it('is all the lane had where its project has no links', () => {
+    const { agent } = given('projects:\n  ledger: { root: /src/ledger }\n')
+    expect(agent.commandEnv().TIDES_KEY).toBe('k')
+    expect(agent.shellEnv()).toEqual(agent.commandEnv())
+  })
+
+  it('is the fixed list where it has, with what is allowed there at the next command', () => {
+    const { agent, write } = given(linked())
+    expect(agent.commandEnv()).toEqual({ PATH: '/usr/bin', TADE_TASK_ID: 'ledger/fix' })
+    // Laid over the host's own by Pi Durable, so what is not given is taken out by name.
+    process.env.TADE_TEST_HOST_KEY = 'k'
+    const shell = agent.shellEnv()
+    delete process.env.TADE_TEST_HOST_KEY
+    expect('TADE_TEST_HOST_KEY' in shell).toBe(true)
+    expect(shell.TADE_TEST_HOST_KEY).toBeUndefined()
+    expect(shell.PATH).toBe('/usr/bin')
+    write(linked(', allow: { env: [TIDES_KEY] }'))
+    expect(agent.commandEnv().TIDES_KEY).toBe('k')
+    // A file that does not load now is taken as it last did.
+    write('projects: [links')
+    expect(agent.commandEnv().TIDES_KEY).toBe('k')
+  })
+})
 
 describe('the commands a durable agent obeys', () => {
   it('hands a decision to the call parked under its request id', async () => {

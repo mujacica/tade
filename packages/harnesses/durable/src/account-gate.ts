@@ -6,6 +6,8 @@ import { type Conversation, defineDoc, type Harness } from '@earendil-works/pi-d
 import {
   type Carrier,
   type Config,
+  type EnvGiven,
+  envGiven,
   freelyTold,
   type Holds,
   LinkCheck,
@@ -101,6 +103,19 @@ export class AccountGate {
   /** Whether links decide anything here now. What cannot be told is yes. */
   inUse(): boolean {
     return this.check.inUse()
+  }
+
+  /**
+   * What its commands run under, out of `env` (`core/src/given.ts`): all of it
+   * but for an agent of a project with links. Read at every command, so what
+   * the person allows is there at the next one.
+   */
+  given(env: Readonly<Record<string, string>>): EnvGiven {
+    const { agentOf } = this.sender
+    if (agentOf === undefined) return { env: { ...env }, held: [], whole: true }
+    const config = this.check.config()
+    // One that does not load now is taken as it last did.
+    return envGiven(typeof config === 'string' ? this.check.lastRead() : config, agentOf, env)
   }
 
   /** Why a request to `provider` may not be sent, in words that say what to do; null where it may. */

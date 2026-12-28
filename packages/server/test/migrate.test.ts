@@ -160,6 +160,14 @@ describe('the rules, pure', () => {
     expect(settingFate('extensions.jev.key', 'k', server).fate).toBe('theirs')
     expect(settingFate('projects.mine.push', 'never', server).fate).toBe('theirs')
     expect(settingFate('agents.instructions', 'x', server)).toMatchObject({ fate: 'carried' })
+    // A group comes whole or not at all, and a project's place in one with it.
+    expect(settingFate('groups.client.push', 'branch', server).fate).toBe('carried')
+    expect(settingFate('projects.app.group', 'client', server).fate).toBe('carried')
+    const grouped = { ...server, has: (key: string) => key === 'groups.client' }
+    expect(settingFate('groups.client.push', 'branch', grouped)).toMatchObject({
+      fate: 'theirs',
+      why: 'the server has a group called client of its own',
+    })
     expect(settingFate('nonsense.key', 1, server)).toMatchObject({ fate: 'left' })
     expect(leavesOf({ a: { b: 1, c: [1, 2] } })).toEqual([
       ['a.b', 1],

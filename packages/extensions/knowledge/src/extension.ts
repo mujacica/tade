@@ -33,7 +33,13 @@ import {
 } from '@tade/answers'
 import { type Holds, holdsBoth } from '@tade/core'
 import type { Note } from '@tade/core/memory'
-import type { Finding, TadeExtension, ToolContext } from '@tade/extensions-core'
+import {
+  agentProject,
+  type Finding,
+  NO_SUCH_PROJECT,
+  type TadeExtension,
+  type ToolContext,
+} from '@tade/extensions-core'
 import type { Judge } from '@tade/judges-core'
 import { type Database, indexNotes } from '@tade/knowledge'
 
@@ -75,6 +81,12 @@ export interface KnowledgeParts {
    * Null, or absent, is everything — a personal server, or the owner.
    */
   readable?(user: string): Promise<Readable | null>
+  /**
+   * Every indexed repository and the projects here checked out from it, for an
+   * agent while projects are linked to accounts (`confinedTo`). Absent is that
+   * nobody can say, and then it is not answered.
+   */
+  repos?(): Promise<readonly { repo: string; projects: readonly string[] }[]>
   notes: {
     /** A user's own notes, live and retired. */
     personal(user: string): { all(): Note[] }
@@ -135,6 +147,18 @@ function repos(input: Record<string, unknown>): string[] {
   return value as string[]
 }
 
+/** Only what both let be read; null is everything. */
+function both(one: Readable | null, other: Readable | null): Readable | null {
+  if (!one || !other) return one ?? other
+  return {
+    repo: (repo) => one.repo(repo) && other.repo(repo),
+    project: (project) => one.project(project) && other.project(project),
+    documents: (system) => (one.documents?.(system) ?? true) && (other.documents?.(system) ?? true),
+    everything: (one.everything ?? true) && (other.everything ?? true),
+    page: (text) => (one.page?.(text) ?? true) && (other.page?.(text) ?? true),
+  }
+}
+
 /** Brings the index's notes in line with the notes as they are now: the shared ones and the asker's own. */
 function refreshNotes(parts: KnowledgeParts, user: string, now: number): void {
   const db = parts.db()
@@ -151,6 +175,53 @@ async function heldIn(parts: KnowledgeParts, gathered: Gathered): Promise<Holds>
   return repos.includes(null) ? { ...from, every: true } : from
 }
 
+/** What an agent is answered from while projects here are linked to accounts. */
+interface Confined {
+  /** The repositories it is about where the question names none. */
+  scope: readonly string[]
+  readable: Readable
+}
+
+/**
+ * An agent of a linked project is answered from that project's repositories and
+ * notes and the connections turned on for it; one of any other project from
+ * everything but what is a linked project's. Null where nobody has links.
+ */
+async function confinedTo(parts: KnowledgeParts, ctx: ToolContext): Promise<Confined | null> {
+  const project = agentProject(ctx)
+  const { linked } = ctx
+  if (project === null || !linked) return null
+  if (!parts.repos)
+    throw new Error('which repositories are this project’s cannot be told here: read its files')
+  const all = await parts.repos()
+  const mayRead = (projects: readonly string[]) =>
+    projects.includes(project) || (!linked.own && projects.every((one) => linked.knows(one)))
+  const readable = new Set(
+    all.filter((one) => mayRead(one.projects)).map((one) => one.repo.toLowerCase()),
+  )
+  // A page says what its repository shares with others, by their names.
+  const others = all
+    .filter((one) => !mayRead(one.projects))
+    .map((one) => (one.repo.split('/').at(-1) ?? one.repo).toLowerCase())
+  return {
+    scope: linked.own
+      ? all.filter((one) => one.projects.includes(project)).map((one) => one.repo)
+      : [],
+    readable: {
+      repo: (repo) => readable.has(repo.toLowerCase()),
+      project: (one) => linked.knows(one),
+      documents: (system) => linked.connection(system),
+      everything: !linked.own,
+      page: (text) => {
+        const words = (text.toLowerCase().match(/[\p{L}\p{N}_.-]+/gu) ?? []).map((one) =>
+          one.replace(/^[.-]+|[.-]+$/g, ''),
+        )
+        return !others.some((one) => words.includes(one))
+      },
+    },
+  }
+}
+
 /** One question through the whole flow. */
 async function ask(
   parts: KnowledgeParts,
@@ -162,15 +233,18 @@ async function ask(
   asked: Holds,
   /** Models other than the settings', for an eval run on another route. */
   route?: Partial<Record<DraftTier, string>>,
+  confined: Confined | null = null,
 ): Promise<Answered> {
   refreshNotes(parts, user, ctx.now())
-  const readable = (await parts.readable?.(user)) ?? null
-  const gathered = gather(parts.db(), {
+  const readable = both((await parts.readable?.(user)) ?? null, confined?.readable ?? null)
+  const found = gather(parts.db(), {
     question,
-    scope,
+    scope: scope.length === 0 ? (confined?.scope ?? []) : scope,
     as: user,
     ...(readable ? { readable } : {}),
   })
+  // How much was left out says there is something elsewhere, which its agent is not told.
+  const gathered = confined ? { ...found, withheld: 0 } : found
   ctx.progress(`read ${gathered.excerpts.length} excerpts; drafting`)
   const models: Partial<Record<DraftTier, string>> = {}
   for (const [tier, key] of [
@@ -431,11 +505,14 @@ export function knowledgeExtension(parts: KnowledgeParts): TadeExtension {
           const question = words(input, 'question')
           const scope = repos(input)
           const user = parts.user()
+          const confined = await confinedTo(parts, ctx)
+          if (confined && scope.some((repo) => !confined.readable.repo(repo)))
+            throw new Error('there is no such repository here')
           const asked =
             ctx.caller.kind === 'agent'
               ? await ctx.holds(ctx.caller.task)
               : { projects: [], every: true }
-          const answered = await ask(parts, question, scope, user, ctx, asked)
+          const answered = await ask(parts, question, scope, user, ctx, asked, undefined, confined)
           const id = answerId()
           const project = typeof input.project === 'string' ? input.project : undefined
           await keepAnswer(
@@ -534,6 +611,8 @@ export function knowledgeExtension(parts: KnowledgeParts): TadeExtension {
                 : kind === 'task'
                   ? ctx.caller.task
                   : undefined
+          if (scope && ctx.linked?.knows(scope.split('/')[0] ?? '') === false)
+            throw new Error(NO_SUCH_PROJECT)
           const made = await propose(
             proposalsFile(ctx.home),
             {

@@ -1,5 +1,6 @@
-import { signsInAs } from './borrows.ts'
-import { type AgentWorkspace, type Config, type HarnessId, OWN_SIGN_IN } from './config.ts'
+import { OWN_SIGN_IN, signsInAs } from './borrows.ts'
+import type { AgentWorkspace, Config, HarnessId } from './config.ts'
+import { answersFor, type Grouped } from './groups.ts'
 import { hasLinks, linkedTo } from './links.ts'
 import type { TaskSize } from './task-size.ts'
 
@@ -15,8 +16,12 @@ export { signsInAs }
 // a project, never of the machine, and the machine's setting is what a project
 // that has not answered gets.
 //
+// Between the two stands the project's group, where it is in one: `answersFor`
+// (`groups.ts`) is a project's answers with its group's under them, and every
+// resolver here starts from it.
+//
 // Pure, and a resolution rather than a merge: what a project leaves unset it
-// does not half-inherit. `checksFor` is the same shape and lives with the rest
+// does not half-inherit from the machine. `checksFor` is the same shape and lives with the rest
 // of checks; anything else that becomes a project's own answer belongs here.
 
 /**
@@ -28,7 +33,7 @@ export { signsInAs }
  * own file, and it stays true if somebody changes this setting underneath it.
  */
 export function workspaceFor(config: Config, project: string | null): AgentWorkspace {
-  return (project ? config.projects[project]?.workspace : undefined) ?? config.agents.workspace
+  return answersFor(config, project).workspace ?? config.agents.workspace
 }
 
 /**
@@ -37,8 +42,23 @@ export function workspaceFor(config: Config, project: string | null): AgentWorks
  * started, so changing it applies to agents already at work.
  */
 export function closeWhenDoneFor(config: Config, project: string | null): boolean {
-  const own = project ? config.projects[project]?.close_when_done : undefined
+  const own = answersFor(config, project).close_when_done
   return own ? own === 'on' : config.agents.close_when_done
+}
+
+/**
+ * Whether Tade's name stays out of what this project's work puts in a
+ * repository, on a forge or in front of a model: its own answer, its group's or
+ * the machine's. The one reader, whatever is about to be written. Asked as it is
+ * written, never to ask how something already made was named: a branch says
+ * that in its task file, and a commit in itself or in the record.
+ */
+export function noAttributionFor(
+  config: Grouped & { agents: Pick<Config['agents'], 'no_attribution'> },
+  project: string | null,
+): boolean {
+  const own = answersFor(config, project).no_attribution
+  return own ? own === 'on' : config.agents.no_attribution
 }
 
 /**
@@ -59,13 +79,13 @@ export function closeWhenDoneFor(config: Config, project: string | null): boolea
  * from its links may carry it is `sendRefused`'s, asked before a start.
  */
 export function accountFor(
-  config: Pick<Config, 'accounts' | 'projects' | 'workers'>,
+  config: Pick<Config, 'accounts' | 'projects' | 'groups' | 'workers'>,
   project: string | null,
   harness: string,
   sizeAccountChosen?: string,
 ): string | null {
   const signs = signsInAs(harness)
-  const own = project ? config.projects[project]?.accounts?.[signs as HarnessId] : undefined
+  const own = answersFor(config, project).accounts?.[signs as HarnessId]
   if (project && hasLinks(config, project)) {
     const linked = linkedTo(config, project)
     const wanted = [own, sizeAccountChosen].flatMap((name) =>
@@ -153,7 +173,7 @@ export function orchestratorAccount(config: Config): string | null {
 export interface SignInUse {
   /** New agents of its harness, in every project that does not say otherwise. */
   newAgents: boolean
-  /** The projects whose own answer is this sign-in, by name. */
+  /** The projects whose own answer, or their group's, is this sign-in, by name. */
   projects: string[]
   /**
    * The orchestrator runs as it (`orchestratorAccount`). Only ever present as
@@ -164,13 +184,13 @@ export interface SignInUse {
 
 /** Who runs as one sign-in — `account` null for the harness's own — by the machine's and each project's answer. */
 export function signInUse(config: Config, harness: string, account: string | null): SignInUse {
-  const projects = Object.entries(config.projects)
+  const projects = Object.keys(config.projects)
     .filter(
-      ([, project]) =>
-        project.accounts?.[harness as HarnessId] !== undefined || project.links !== undefined,
+      (name) =>
+        answersFor(config, name).accounts?.[harness as HarnessId] !== undefined ||
+        hasLinks(config, name),
     )
-    .filter(([name]) => accountFor(config, name, harness) === account)
-    .map(([name]) => name)
+    .filter((name) => accountFor(config, name, harness) === account)
   const orchestrator =
     config.orchestrator.harness === harness && orchestratorAccount(config) === account
   return {
@@ -305,7 +325,7 @@ export function pushNeedsABranch(project: string): string {
  * reaches the next agent and never a branch somebody finished with last week.
  */
 export function pushFor(config: Config, project: string | null, workspace: AgentWorkspace): Pushes {
-  const said = (project ? config.projects[project]?.push : undefined) ?? config.agents.push
+  const said = answersFor(config, project).push ?? config.agents.push
   const asked = said ?? pushDefault(workspace)
   if (asked === 'branch-and-review' && workspace === 'checkout') {
     return { mode: 'never', asked, problem: pushNeedsABranch(project ?? 'this project') }

@@ -183,6 +183,25 @@ describe('a native app’s device token, beside the subscriptions', () => {
     expect(back.pushes[0]?.service).toBe('web')
   })
 
+  it('keeps each device’s choice of happenings, the later one winning, gone with a forget', () => {
+    const chose = (wants: string[], device = DEVICE) =>
+      ({ kind: 'happenings', device, at: 'x', wants }) as PushLine
+    const read = pushesIn(lines(registered(), chose(['red']), chose(['wants', 'done'])))
+    expect(read.wants).toEqual([{ device: DEVICE, wants: ['wants', 'done'] }])
+    expect(read.skipped).toBe(0)
+    // A device with no row chooses too: the Mac app posts its own and is pushed nothing.
+    expect(pushesIn(lines(chose([], OTHER))).wants).toEqual([{ device: OTHER, wants: [] }])
+    const forgot = pushesIn(
+      lines(registered(), chose(['red']), {
+        kind: 'forgot',
+        device: DEVICE,
+        at: 'x',
+        why: 'signed out',
+      }),
+    )
+    expect(forgot.wants).toEqual([])
+  })
+
   it('is forgotten by the same line, and refused by `sendable` once its device is gone', () => {
     const forgot = pushesIn(
       lines(registered(), {
@@ -249,7 +268,7 @@ describe('the file itself', () => {
   })
 
   it('is no subscriptions at all where there is no file', async () => {
-    expect(await readPushes(await home())).toEqual({ pushes: [], lives: [], skipped: 0 })
+    expect(await readPushes(await home())).toEqual({ pushes: [], lives: [], wants: [], skipped: 0 })
   })
 
   it('reads back what was written', async () => {

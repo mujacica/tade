@@ -128,7 +128,9 @@ export function deltaBetween(was: Snapshot, is: Snapshot): Delta | null {
   const host = !same(was.host ?? null, is.host ?? null)
   const spendToday = !same(was.spendToday ?? null, is.spendToday ?? null)
   const foot = !same(was.foot ?? [], is.foot ?? [])
+  const background = !same(was.background ?? [], is.background ?? [])
   const apiKeys = !same(was.apiKeys ?? [], is.apiKeys ?? [])
+  const models = !same(was.models ?? null, is.models ?? null)
   const places = !same(was.places ?? [], is.places ?? [])
   const inbox = !same(was.inbox ?? null, is.inbox ?? null)
   if (
@@ -139,7 +141,9 @@ export function deltaBetween(was: Snapshot, is: Snapshot): Delta | null {
     !host &&
     !spendToday &&
     !foot &&
+    !background &&
     !apiKeys &&
+    !models &&
     !places &&
     !inbox
   )
@@ -168,7 +172,9 @@ export function deltaBetween(was: Snapshot, is: Snapshot): Delta | null {
   if (host) delta.host = is.host ?? null
   if (spendToday) delta.spendToday = is.spendToday ?? null
   if (foot) delta.foot = is.foot ?? []
+  if (background) delta.background = is.background ?? []
   if (apiKeys) delta.apiKeys = is.apiKeys ?? null
+  if (models) delta.models = is.models ?? null
   if (places) delta.places = is.places ?? []
   if (inbox && is.inbox !== undefined) delta.inbox = is.inbox
   return delta
@@ -265,6 +271,12 @@ export function applyDelta(snapshot: Snapshot, delta: Delta): Snapshot {
       : snapshot.foot !== undefined
         ? { foot: snapshot.foot }
         : {}),
+    // The background jobs, whole, as the foot's lines are.
+    ...(delta.background !== undefined
+      ? { background: delta.background }
+      : snapshot.background !== undefined
+        ? { background: snapshot.background }
+        : {}),
     // API-key spend, whole: null is the field going away, not an empty row.
     ...(delta.apiKeys === null
       ? {}
@@ -273,6 +285,12 @@ export function applyDelta(snapshot: Snapshot, delta: Delta): Snapshot {
         : snapshot.apiKeys !== undefined
           ? { apiKeys: snapshot.apiKeys }
           : {}),
+    // Tokens by model, whole, as the money they are the tokens of.
+    ...(delta.models !== undefined
+      ? { models: delta.models }
+      : snapshot.models !== undefined
+        ? { models: snapshot.models }
+        : {}),
     // The rail, whole: a handful of tiles, so nothing finer than replacing them.
     ...(delta.places !== undefined
       ? { places: delta.places }

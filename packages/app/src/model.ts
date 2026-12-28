@@ -164,6 +164,8 @@ export interface ScheduleView {
     turnedOnBy: string
     /** What each new finding becomes. */
     found: 'agent' | 'ask'
+    /** The person made it loud: what it finds is pushed and rung, not only counted in its thread. */
+    loud?: boolean
     /** At most this many acted on from one look. */
     most: number
     looks: readonly WatchLook[]

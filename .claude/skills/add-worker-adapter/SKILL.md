@@ -629,6 +629,13 @@ store — one writer per store, because Pi Durable has no locking between proces
   with every answer (`limits.ts`) and is handed to the adapter as a file, read on `usage`.
 - **A sign-in moves an agent only when it is known to be missing**: the availability list is not
   settled at start, and reading it as the answer moved a signed-in agent (`LOGIN_CHECK_MS`).
+- **With no attribution a request does not name Tade** (`WorkerExtras.plain`, `plain.ts`): the
+  `Models` a Harness is given is wrapped, so it is done as a request leaves and undone as the answer
+  comes back, and the store and every signal keep the real names. Only words Tade's own source has are
+  reworded (`core/src/own-words.ts` reads them out of it; `plain-words.ts` has the wording), so a new
+  sentence needs nothing — but one built by putting `Tade` or a tool's name in a `${…}` is not found.
+  `orchestrator/test/plain-request.test.ts` builds whole requests and fails on the name. Never let it
+  change who the client says it is, or tell a model it runs in something it does not.
 - **An opening is a submission with a request id** (`tade-opening`), so it is said once whatever
   starts the line again.
 

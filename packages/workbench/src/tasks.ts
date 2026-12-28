@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import {
+  answersFor,
   type Config,
   type DoneRule,
   expandHome,
@@ -11,8 +12,10 @@ import {
   producesPath,
   producesProblem,
   projectDir,
+  recordedBranches,
   type Setup,
   type StartCondition,
+  TASK_BRANCH_PREFIX,
   type TaskFile,
   TaskId,
   type TaskKind,
@@ -58,7 +61,7 @@ export function taskContextPath(home: string, id: string): string {
   return join(taskDir(home, id), 'context.md')
 }
 
-export const TASK_BRANCH_PREFIX = 'tade/'
+export { TASK_BRANCH_PREFIX }
 
 export interface CreateTaskOptions {
   /** Tade's home: where the task's own files go, outside the repository. */
@@ -81,6 +84,8 @@ export interface CreateTaskOptions {
    * to look around leaves no `tade/*` branch behind.
    */
   detached?: boolean
+  /** Its branch may not say Tade made it (`noAttributionFor`): named without `tade/`, and kept in its file. */
+  noAttribution?: boolean
   /** What the agent should know before it starts, written beside the task file. */
   context?: string
   /** Where the work came from, kept with the task. */
@@ -138,6 +143,56 @@ export interface CreateTaskOptions {
   now?: Date
 }
 
+/** Names a project's shared branch goes by, never a task's even where the project has none. */
+const SHARED_NAMES: ReadonlySet<string> = new Set(['main', 'master', 'trunk', 'head'])
+
+/**
+ * A branch name for a task that does not say Tade made it: what the work is
+ * called, or the first number after it that nobody has. A plain name is one
+ * anybody may have used, so it is looked for on every remote here and among
+ * the names kept for other tasks too: a push to it must reach nobody's branch.
+ */
+export async function freeBranch(
+  home: string,
+  project: string,
+  root: string,
+  slug: string,
+): Promise<string> {
+  const refs = await git(root, [
+    'for-each-ref',
+    '--format=%(refname)',
+    'refs/heads/',
+    'refs/remotes/',
+  ])
+  if (!refs.ok)
+    throw new Error(`git could not list the branches of ${root}: ${firstLine(refs.stderr)}`)
+  const taken = new Set((await recordedBranches(home, project)).keys())
+  for (const ref of refs.stdout.split('\n')) {
+    const name = ref.replace(/^refs\/(?:heads|remotes\/[^/]+)\//, '')
+    // A branch and a folder of branches cannot share a name.
+    for (let at = name.length; at > 0; at = name.lastIndexOf('/', at - 1))
+      taken.add(name.slice(0, at))
+  }
+  for (let n = 1; n <= 50; n++) {
+    const name = n === 1 ? slug : `${slug}-${n}`
+    if (!taken.has(name) && !SHARED_NAMES.has(name)) return name
+  }
+  throw new Error(`every branch like ${slug} is taken`)
+}
+
+/** Keep a task's branch in its file where its name does not say whose it is, and only then. */
+export async function keepBranch(home: string, task: string, branch: string): Promise<void> {
+  // Never the branch everybody's work lands on, which a worktree may be put on by hand:
+  // what is kept here is what is pushed as the task's.
+  if (SHARED_NAMES.has(branch)) return
+  const plain = !branch.startsWith(TASK_BRANCH_PREFIX)
+  if (!plain && !(await readTaskFile(home, task))?.branch) return
+  await updateTaskFile(taskFilePath(home, task), (file) => {
+    if (plain) file.branch = branch
+    else delete file.branch
+  })
+}
+
 /** A created task's git facts. The task *model* lives in @tade/core. */
 export interface TaskWorktree {
   id: string
@@ -186,8 +241,13 @@ export async function createTask(opts: CreateTaskOptions): Promise<TaskWorktree>
   if (unfit) throw new Error(`${id} cannot need that: ${unfit}`)
   if (opts.workspace === 'checkout') return createSharedTask(opts, id)
 
-  const branch = opts.detached ? '' : `${TASK_BRANCH_PREFIX}${opts.slug}`
-  if (branch) {
+  const plain = opts.noAttribution === true
+  const branch = opts.detached
+    ? ''
+    : plain
+      ? await freeBranch(opts.home, opts.project, opts.root, opts.slug)
+      : `${TASK_BRANCH_PREFIX}${opts.slug}`
+  if (branch && !plain) {
     const exists = await git(opts.root, [
       'rev-parse',
       '--verify',
@@ -368,6 +428,11 @@ async function writeTaskFile(
       base: task.base,
       parked: kept.parked === true,
       ...(task.workspace === 'checkout' ? { workspace: 'checkout' } : {}),
+      ...(task.workspace === 'worktree' &&
+      task.branch !== '' &&
+      !task.branch.startsWith(TASK_BRANCH_PREFIX)
+        ? { branch: task.branch }
+        : {}),
       ...(kept.port !== undefined ? { port: kept.port } : {}),
       ...(kept.effort ? { effort: kept.effort } : {}),
       ...(kept.merges ? { merges: kept.merges } : {}),
@@ -593,6 +658,8 @@ export interface NameTaskOptions {
   worktree: string
   /** What the work is called. Falls back to the task's own name. */
   title: string
+  /** Its branch may not say Tade made it (`noAttributionFor`). */
+  noAttribution?: boolean
 }
 
 /**
@@ -602,15 +669,22 @@ export interface NameTaskOptions {
  */
 export async function nameTask(opts: NameTaskOptions): Promise<string> {
   const current = await git(opts.worktree, ['symbolic-ref', '--quiet', '--short', 'HEAD'])
-  if (current.ok && current.stdout.trim()) return current.stdout.trim()
+  if (current.ok && current.stdout.trim()) {
+    const own = current.stdout.trim()
+    if (opts.noAttribution) await keepBranch(opts.home, opts.task, own)
+    return own
+  }
   const slug = branchSlug(opts.title)
   for (let n = 1; n <= 50; n++) {
-    const branch = `${TASK_BRANCH_PREFIX}${n === 1 ? slug : `${slug}-${n}`}`
+    const branch = opts.noAttribution
+      ? await freeBranch(opts.home, opts.task.split('/')[0] ?? '', opts.root, slug)
+      : `${TASK_BRANCH_PREFIX}${n === 1 ? slug : `${slug}-${n}`}`
     const taken = await git(opts.root, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])
     if (taken.ok) continue
     const made = await git(opts.worktree, ['switch', '-c', branch])
     if (!made.ok) throw new Error(`git switch -c ${branch} failed: ${firstLine(made.stderr)}`)
     await updateTaskFile(taskFilePath(opts.home, opts.task), (file) => {
+      if (opts.noAttribution) file.branch = branch
       if (typeof file.title !== 'string' || file.title === '') file.title = opts.title
     })
     return branch
@@ -834,15 +908,16 @@ export async function worktreesAgain(tade: {
       if (!id.startsWith(`${project}/`) || !SLUG.test(slug) || !TaskId.safeParse(id).success) {
         continue
       }
-      const branch = named.get(id) ?? `${TASK_BRANCH_PREFIX}${slug}`
-      if (!branch.startsWith(TASK_BRANCH_PREFIX) || branch.includes('..')) continue
+      const branch = file.branch ?? named.get(id) ?? `${TASK_BRANCH_PREFIX}${slug}`
+      const own = branch.startsWith(TASK_BRANCH_PREFIX) || branch === file.branch
+      if (!own || branch.includes('..')) continue
       const again = await worktreeAgain({
         home: tade.home,
         task: id,
         root,
         branch,
         worktree: join(tade.home, 'worktrees', `${project}-${slug}`),
-        prepare: configured.prepare,
+        prepare: answersFor(tade.config, project).prepare,
       })
       if (again?.made) made.push(id)
       else if (again) {
@@ -887,7 +962,7 @@ export async function worktreeBack(
   const { branch } = file.swept
   const inside = relative(join(home, 'worktrees'), resolve(cwd))
   if (
-    !branch.startsWith(TASK_BRANCH_PREFIX) ||
+    !(branch.startsWith(TASK_BRANCH_PREFIX) || branch === file.branch) ||
     branch.includes('..') ||
     inside === '' ||
     inside.startsWith('..') ||
@@ -906,7 +981,11 @@ export async function worktreeBack(
       `${id}'s worktree could not be put back from ${branch}: ${firstLine(added.stderr)}`,
     )
   }
-  await prepareWorktree({ root, worktree: cwd, configured: configured.prepare })
+  await prepareWorktree({
+    root,
+    worktree: cwd,
+    configured: answersFor(config, file.project).prepare,
+  })
   await ensureWorktreePort(home, id)
   await updateTaskFile(taskFilePath(home, id), (task) => {
     delete task.swept
@@ -925,6 +1004,8 @@ export async function beginFrom(
   worktree: string,
   id: string,
   refs: readonly string[],
+  /** The merges are the person's own, by their name, and say nothing of Tade (`noAttributionFor`). */
+  noAttribution = false,
 ): Promise<void> {
   const [first, ...rest] = refs
   if (!first) return
@@ -944,8 +1025,14 @@ export async function beginFrom(
   if (!reset.ok) {
     throw new Error(`${id} could not begin from ${first}: ${firstLine(reset.stderr)}`)
   }
+  // Git's own message names the branches, and one of them may be an older `tade/` one.
+  const said = noAttribution ? ['-m', BUILDS_ON] : ['--no-edit']
   for (const ref of rest) {
-    const merged = await git(worktree, [...AS_TADE, 'merge', '--no-edit', ref], 30_000)
+    const merged = await git(
+      worktree,
+      [...(await asWhom(worktree, noAttribution)), 'merge', ...said, ref],
+      30_000,
+    )
     if (merged.ok) continue
     await git(worktree, ['merge', '--abort'])
     // Back where it was planned, so trying again later begins from the same place.
@@ -987,6 +1074,7 @@ export async function beginBoxedFrom(
   id: string,
   branch: string,
   refs: readonly string[],
+  noAttribution = false,
 ): Promise<void> {
   if (refs.length === 0) return
   if ((await git(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])).ok) return
@@ -1019,7 +1107,7 @@ export async function beginBoxedFrom(
     }
     const tree = merged.stdout.split('\n')[0]?.trim() ?? ''
     const made = await git(repo, [
-      ...AS_TADE,
+      ...(await asWhom(repo, noAttribution)),
       'commit-tree',
       tree,
       '-p',
@@ -1027,7 +1115,7 @@ export async function beginBoxedFrom(
       '-p',
       sha,
       '-m',
-      `Begin ${id} from what it waited on`,
+      noAttribution ? BUILDS_ON : `Begin ${id} from what it waited on`,
     ])
     if (!made.ok) throw new Error(`${id} could not put ${ref} in: ${firstLine(made.stderr)}`)
     tip = made.stdout.trim()
@@ -1079,6 +1167,17 @@ async function beginBranchAt(
 
 /** Tade's own commits, never the person's: they only put starting points together. */
 const AS_TADE = ['-c', 'user.name=Tade', '-c', 'user.email=tade@localhost']
+const BUILDS_ON = 'Merge the work this builds on'
+
+/** Who a commit of Tade's own is by: Tade, or with no attribution whoever the repository says commits here. */
+async function asWhom(root: string, noAttribution: boolean): Promise<readonly string[]> {
+  if (!noAttribution) return AS_TADE
+  const known = await git(root, ['var', 'GIT_COMMITTER_IDENT'])
+  return known.ok ? [] : ['-c', `user.name=${NOBODY.name}`, '-c', `user.email=${NOBODY.email}`]
+}
+
+/** Who a commit is by where git knows nobody and Tade may not say it was itself. */
+export const NOBODY = { name: 'nobody', email: 'nobody@localhost' } as const
 
 /** Keep the size on the task before its first launch. A chosen size replaces a queued model/thinking snapshot. */
 export async function setTaskStartSize(home: string, task: string, size: TaskSize): Promise<void> {

@@ -1,4 +1,5 @@
 import {
+  answersFor,
   type Config,
   type DoneRule,
   type EventInput,
@@ -112,8 +113,9 @@ export class Stalls {
     const config = this.wire.opts.config
     const queue = live.queueFacts()
     const limits = new Map<string, number>()
-    for (const [project, settings] of Object.entries(config.projects)) {
-      if (settings.max_parallel) limits.set(project, settings.max_parallel)
+    for (const project of Object.keys(config.projects)) {
+      const most = answersFor(config, project).max_parallel
+      if (most) limits.set(project, most)
     }
     const rules = new Map<string, { done: DoneRule; push: PushMode }>()
     for (const [task, up] of live.upstream) {

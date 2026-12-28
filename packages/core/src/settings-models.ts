@@ -7,6 +7,7 @@ import {
   THINKING_LEVELS,
   type ThinkingLevel,
 } from './config.ts'
+import { answersFor } from './groups.ts'
 import { HARNESS_CHOICES } from './model.ts'
 import { accountsOffered, ownSignInOn } from './own-sign-in.ts'
 import {
@@ -598,7 +599,9 @@ export function modelRowAccount(config: Config, path: string): string | null | u
   if (size) return not(sizeAccount(config, size as TaskSize, 'durable'))
   const route = /^workers\.routes\.([a-z0-9-]+)\.(?:model|fallback)$/.exec(path)?.[1]
   if (!route) return undefined
-  const users = Object.keys(config.projects).filter((one) => config.projects[one]?.worker === route)
+  const users = Object.keys(config.projects).filter(
+    (one) => answersFor(config, one).worker === route,
+  )
   const accounts = new Set(users.map((project) => accountFor(config, project, 'durable')))
   return accounts.size === 1 ? not([...accounts][0]) : undefined
 }
@@ -623,7 +626,9 @@ function routeRows(
   // The default route's rows keep the names they have always had; another
   // route's say which, and whose new agents it is.
   const title = main ? 'Agent' : `${name} route`
-  const users = Object.keys(config.projects).filter((one) => config.projects[one]?.worker === name)
+  const users = Object.keys(config.projects).filter(
+    (one) => answersFor(config, one).worker === name,
+  )
   const whose = main
     ? 'new agents'
     : `new agents in ${users.join(', ') || 'a project that names it'}`

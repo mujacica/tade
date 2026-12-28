@@ -2,6 +2,9 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import {
   configRefused,
   describeSetting,
+  effectsSaid,
+  type GroupWrite,
+  groupWrites,
   leftOnOwn,
   loadConfig,
   parseSetting,
@@ -80,6 +83,36 @@ export async function editSettings(
     }
     const before = heldIn(path)
     const text = existsSync(path) ? readFileSync(path, 'utf8') : ''
+    const typed = changed === undefined ? '' : String(changed)
+    let shared: GroupWrite[] | null
+    try {
+      shared = groupWrites(loaded.config, chosen.setting.path, typed)
+    } catch (err) {
+      ui.say(`  ${err instanceof Error ? err.message : String(err)}`)
+      continue
+    }
+    if (shared !== null) {
+      if (shared.length === 0) {
+        ui.say('  It is so already.')
+        continue
+      }
+      // Said before anything is written, since what a group change moves is elsewhere.
+      const changes = effectsSaid(loaded.config, chosen.setting.path, typed)
+      ui.say(changes.length === 0 ? '  No value changes.' : '  What changes:')
+      for (const line of changes) ui.say(`    ${line}`)
+      if (!(await ui.confirm('Go ahead?', true))) continue
+      for (const one of shared) write(path, one.path, one.value)
+      const then = await loadConfig(path)
+      const stays = then.ok ? leftOnOwn(loaded.config, then.config) : null
+      if (stays) {
+        writeFileSync(path, text, { mode: 0o600 })
+        ui.say(`  ${stays}`)
+        continue
+      }
+      for (const one of shared) await written(before, one.path, one.value)
+      ui.say(`${chosen.setting.title}: done`)
+      continue
+    }
     write(path, chosen.setting.path, changed)
     const now = await loadConfig(path)
     const left = now.ok ? leftOnOwn(loaded.config, now.config) : null
@@ -102,6 +135,8 @@ async function change(ui: Ui, setting: Setting): Promise<SettingValue | null> {
   ui.say('')
   ui.say(`${setting.title}: ${setting.means}`)
 
+  if (setting.type.kind === 'act')
+    return (await ui.confirm(setting.type.press, false)) ? undefined : null
   if (setting.type.kind === 'choice') {
     const options = [...setting.type.options, `leave it (${setting.value || setting.fallback})`]
     const picked = await ui.choose(setting.title, options)

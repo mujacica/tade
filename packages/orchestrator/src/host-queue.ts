@@ -52,6 +52,7 @@ export function scheduleMethods(queue: () => Queue): Record<string, Handler> {
         ...(p.done ? { done: doneRuleOf(p.done) } : {}),
         ...(missed ? { missed } : {}),
         ...(posts ? { posts } : {}),
+        ...(typeof p.loud === 'boolean' ? { loud: p.loud } : {}),
       })
     },
     // Carried out in the window, through the queue's own doors (`proposals.ts`).

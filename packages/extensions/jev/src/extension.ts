@@ -3,6 +3,7 @@ import { isAbsolute, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { type Holds, holdsBoth } from '@tade/core'
 import {
+  agentProject,
   type BriefItem,
   type ExtensionContext,
   type Finding,
@@ -16,6 +17,7 @@ import {
   string,
   type TadeExtension,
   type ToolContext,
+  taskIn,
 } from '@tade/extensions-core'
 import type { Question } from '@tade/judges-core'
 import { readJournal } from '@tade/workbench/events'
@@ -48,6 +50,7 @@ import {
   HISTORY_LIMIT,
   ownSaid,
   partSaid,
+  recordedIn,
   unitFor,
   unitsIn,
   whoseIn,
@@ -204,6 +207,24 @@ async function where(
   return { project: found, root: found.root, cwd: found.root }
 }
 
+/**
+ * What lines of the journal may have in them: what the task they are about may have been told, for an
+ * agent what each task of its project they name may have been, and any project's otherwise.
+ */
+async function journalHolds(
+  ctx: ToolContext,
+  task: string | null,
+  own: string | null,
+  events: readonly { task?: string | null }[],
+): Promise<Holds> {
+  if (task !== null) return ctx.holds(task)
+  if (own === null) return { projects: [], every: true }
+  let holds: Holds = { projects: [own] }
+  for (const one of new Set(events.flatMap((event) => event.task ?? [])))
+    holds = holdsBoth(holds, await ctx.holds(one))
+  return holds
+}
+
 /** The lines a grep reads, and what to call them in the answer. */
 async function linesFor(
   input: Record<string, unknown>,
@@ -226,10 +247,14 @@ async function linesFor(
     // the order it was written, so the newest of those inside the period are
     // the newest inside it — and without a task, asking for all of it was
     // every line the journal has (a million, on the Mac on 26 Nov).
-    const events = await readJournal(ctx.home, {
-      ...(input.task ? { task: String(input.task) } : {}),
-      limit,
-    })
+    // An agent reads its own project's lines: a line that names no task may be
+    // about any project, so it is none of them.
+    const own = agentProject(ctx)
+    const events = await readJournal(
+      ctx.home,
+      { ...(input.task ? { task: String(input.task) } : {}), limit },
+      own === null ? undefined : (event) => event.task !== null && taskIn(own, event.task),
+    )
     const lines = events
       .filter((event) => Date.parse(event.ts) >= since)
       .slice(-limit)
@@ -237,10 +262,11 @@ async function linesFor(
         (event) =>
           `${event.ts} ${event.type} ${event.task ?? ''} ${JSON.stringify(event.detail).slice(0, 300)}`,
       )
+    const whose = input.task ? String(input.task) : own
     return {
-      what: `the journal${input.task ? ` for ${String(input.task)}` : ''}`,
+      what: `the journal${whose ? ` for ${whose}` : ''}`,
       lines,
-      from: input.task ? await ctx.holds(String(input.task)) : { projects: [], every: true },
+      from: await journalHolds(ctx, input.task ? String(input.task) : null, own, events),
     }
   }
   if (source === 'file') {
@@ -658,7 +684,7 @@ export const jevExtension: TadeExtension = {
             // Before the table, never after it: a table of probabilities about
             // part of a change — or about somebody else's — reads as a table
             // about this agent's change.
-            ownSaid(unit) ?? '',
+            ownSaid(unit, recordedIn(ctx, unit.project)) ?? '',
             whose ?? '',
             reading.part ?? '',
             reading.severity

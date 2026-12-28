@@ -184,7 +184,8 @@ at once, and no agent can account for the answer because none of it was only the
   (`changesFor`) rather than a diff across them, which would take in whatever anybody else
   committed in between.
 - **Whose a commit is, is read back out of the `Tade-Task:` trailer and never guessed**
-  (`commitsByTask`) — the same fact the ACTIONS tab and the queue's look at the trees read.
+  (`commitsByTask`) — the same fact the ACTIONS tab and the queue's look at the trees read — or out
+  of Tade's own record where its name stays out of the commits (`core/src/attribution.ts`).
 - **One agent's own commits are said as those, never as `base..head`** (`ownSaid`, `Unit.beside`,
   `Review.commits`): its base is where the *oldest* task branched, so the bare range is everybody's
   work — finish-kit's no-findings answer read as twenty-six commits of nineteen tasks. What else is

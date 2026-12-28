@@ -25,6 +25,8 @@ Tade's own changes:
   `STATUS_BACKOFF_MS`) under a 60 s deadline (`STATUS_TIMEOUT_MS`); `captureProcess` runs its child in a
   process group of its own and says a deadline as `CaptureTimeout` rather than a bare SIGKILL; and every
   check that did not answer is told to `onStatusTrouble`, which `src/heal.ts` declares a harness fault.
+- `captureProcess` waits for its child's output to close after the exit, for `OUTPUT_GRACE_MS` at most
+  (held by `test/status.test.ts`): an answer still unread at the exit was taken for none.
 - one process holding many agents (the agent host, `src/host.ts`): `createClaudeCodeProvider(fixed)` takes
   one agent's own environment — its `CLAUDE_CONFIG_DIR`, and `PI_CLAUDE_CODE_CWD`, the folder `stream.ts`
   starts `claude` in — laid over the process's for every check and request, and

@@ -53,6 +53,8 @@ export interface WatchOffer {
   wokenBy?: WatchWokenBy
   /** It is a gate on finished work: a task in its project waits for its word (`ExtensionWatch.gates`). */
   gates?: boolean
+  /** What it tells is posted in its thread and told to nobody (`ExtensionWatch.quiet`). */
+  quiet?: boolean
 }
 
 /** Something that happened on this machine that a watch may be woken by. */

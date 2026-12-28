@@ -4,7 +4,13 @@ import type { SpendOut } from '@tade/web/spend-out'
 import { describe, expect, it } from 'vitest'
 import type { CheckView } from '../../src/frame.ts'
 import type { GlanceHeld } from '../../src/servers.ts'
-import { checkRowsOf, elsewhereOf, limitsOf, spendOf } from '../../src/wire/away-glance.ts'
+import {
+  checkRowsOf,
+  elsewhereOf,
+  inboxSaysOf,
+  limitsOf,
+  spendOf,
+} from '../../src/wire/away-glance.ts'
 
 // What a phone's machine pill and an iPad's machine card read off a glance:
 // plan limits and today's spend, from the very rows the window's foot and the
@@ -239,5 +245,60 @@ describe('a linked server’s tasks on a laptop’s glance', () => {
     const { rows, more } = elsewhereOf({ elsewhere: () => [{ place: 'ipax', said: held(many) }] })
     expect(rows).toHaveLength(200)
     expect(more).toBe(30)
+  })
+})
+
+describe('what the Inbox says of each row on a glance', () => {
+  const item = (over: Record<string, unknown>) => ({
+    key: 'blocked:tade/one',
+    rev: 'r',
+    kind: 'blocked',
+    group: 'asks',
+    owner: 'person',
+    project: 'tade',
+    task: 'tade/one',
+    doc: null,
+    since: null,
+    says: { words: 'turn ended on a question', more: false },
+    options: [],
+    recommended: null,
+    asked: null,
+    seen: false,
+    ...over,
+  })
+  const snapshot = {
+    inbox: {
+      waiting: [
+        item({}),
+        item({
+          key: 'approval:tade/two:a1',
+          kind: 'approval',
+          task: 'tade/two',
+          says: { words: 'allow git push', more: false },
+        }),
+        item({
+          key: 'doc:tade/three:/h/plan.md',
+          kind: 'document',
+          group: 'decide',
+          task: 'tade/three',
+          doc: 'plan.md',
+          says: { words: 'Which way: A or B?', more: false },
+        }),
+        // With Tade, or a question on the task: not the row's own words.
+        item({ key: 'blocked:tade/four', task: 'tade/four', owner: 'orchestrator' }),
+        item({ key: 'asked:q1', kind: 'asked', task: 'tade/five', asked: 'q1' }),
+      ],
+      answered: [],
+    },
+  } as never
+  it('are the Inbox fold’s own words, by task row and by document, the person’s alone', () => {
+    const says = inboxSaysOf(snapshot)
+    expect(says.task('tade/one')).toBe('turn ended on a question')
+    expect(says.task('tade/two')).toBe('allow git push')
+    expect(says.document('tade/three', 'plan.md')).toBe('Which way: A or B?')
+    expect(says.task('tade/three')).toBeUndefined()
+    expect(says.task('tade/four')).toBeUndefined()
+    expect(says.task('tade/five')).toBeUndefined()
+    expect(inboxSaysOf({} as never).task('tade/one')).toBeUndefined()
   })
 })

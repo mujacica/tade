@@ -234,6 +234,10 @@ export function serverKnowledge(opts: {
       return { found, said: `the sync with ${repo} ${report.outcome}: ${report.why ?? ''}` }
     return { found }
   }
+  const indexedRepos = () =>
+    (openDb().prepare('SELECT DISTINCT repo FROM indexed').all() as { repo: string }[]).map(
+      (row) => row.repo,
+    )
   const extension = knowledgeExtension({
     db: openDb,
     drafter: async (models: Partial<Record<DraftTier, string>>) => {
@@ -272,10 +276,7 @@ export function serverKnowledge(opts: {
     notion: () => notionReady(config, env),
     readable: async (asker) => {
       if (server.team.mode !== 'team' || asker === server.owner) return null
-      db ??= openKnowledgeDb(join(server.home, 'knowledge.db'))
-      const indexed = (
-        db.prepare('SELECT DISTINCT repo FROM indexed').all() as { repo: string }[]
-      ).map((row) => row.repo)
+      const indexed = indexedRepos()
       const of = await projectsOf()
       return readableFor({
         people: server.users,
@@ -285,6 +286,10 @@ export function serverKnowledge(opts: {
         repos: indexed.map((repo) => ({ repo, projects: of.get(repo.toLowerCase()) ?? [] })),
         rights,
       })
+    },
+    repos: async () => {
+      const of = await projectsOf()
+      return indexedRepos().map((repo) => ({ repo, projects: of.get(repo.toLowerCase()) ?? [] }))
     },
     notes: server.notes,
     ...(keeping

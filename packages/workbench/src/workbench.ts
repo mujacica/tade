@@ -13,14 +13,17 @@ import {
   accountFor,
   accountModelsDir,
   accountModelsFile,
+  answersFor,
   atOnceIn,
   type BackgroundWork,
+  branchOfTask,
   type Carrier,
   type Caution,
   type Config,
   ConfigSchema,
   cappedSays,
   capThread,
+  carriesTrailer,
   choicesFor,
   composeAgentPrompt,
   conversationsKeptOf,
@@ -44,12 +47,14 @@ import {
   isAccountOf,
   isCapped,
   isChatLane,
+  isChatTask,
   type LaneId,
   type LookTrouble,
   leftOnOwn,
   linksInUse,
   loadConfig,
   machineLabel,
+  madeInReflog,
   modelDetail,
   modelLastRunOn,
   modelsDue,
@@ -59,11 +64,14 @@ import {
   needsOf,
   needsProblem,
   needsUnmetHere,
+  noAttributionFor,
   noRoomSays,
   noSpend,
+  notesGiven,
   OWN_SIGN_IN,
   onOwnSignIn,
   orchestratorAccount,
+  ownAnswers,
   ownOffSays,
   ownSignInName,
   ownSignInOn,
@@ -85,10 +93,13 @@ import {
   producesProblem,
   providerInDoubt,
   pushFor,
+  type QuietSaid,
   REFUSAL_ENDS,
   ROUTE_ROLES,
   type RouteQuery,
   type RouteRole,
+  readAttribution,
+  recordAttribution,
   recordsDir,
   refusalOf,
   refusedFrom,
@@ -130,6 +141,7 @@ import {
   taskOrigin,
   threadNamed,
   topicOfAgent,
+  trailerWarning,
   type Unsubscribe,
   watchCapOf,
   withoutAccount,
@@ -155,6 +167,7 @@ import {
   type HarnessSpend,
   type HistoryAsk,
   type HistoryPage,
+  invocable,
   modelsOffered,
   NO_HISTORY,
   noHarnessSpend,
@@ -165,7 +178,10 @@ import {
   resumeOffer,
   type SignIn,
   type SignInHere,
+  type SkillSaid,
+  type SkillsHere,
   type Support,
+  skillOwner,
   steeredWords,
   type WorkerAdapter,
   type WorkerCapabilities,
@@ -175,6 +191,7 @@ import {
   WorkerNotFoundError,
   WorkerRefusedError,
   type WorkPage,
+  withSkill,
 } from '@tade/harnesses-core'
 import { git, readCommits } from '@tade/status'
 import type { Reporter } from '@tade/telemetry'
@@ -194,7 +211,7 @@ import {
   toldAnything,
   wasTold,
 } from './accounts.ts'
-import { answerAgentTool } from './agent-tools.ts'
+import { answerAgentTool, BOX_TOOLS } from './agent-tools.ts'
 import { type WorkPageSource, type WorkSource, workCan, workOptions } from './agent-work.ts'
 import { recordAuthored } from './authored.ts'
 import { budgetOf, raiseBudget } from './box-budget.ts'
@@ -207,6 +224,7 @@ import {
   boxedHandle,
   boxedRecord,
   NOT_FROM_HERE,
+  SKILLS_IN_BOX,
 } from './boxed.ts'
 import { guardBudget } from './budget.ts'
 import { checksQueueWait, externalProblem, stoppedInstruction } from './bump-detectors.ts'
@@ -243,6 +261,15 @@ import {
 } from './found.ts'
 import { FRESH_READ_MS, freshWords, withinMs } from './fresh.ts'
 import {
+  givenSays,
+  heldBack,
+  missingHere,
+  namesSaid,
+  type ToGive,
+  type Told,
+  wordsIn,
+} from './given.ts'
+import {
   accountKey,
   adapterKey,
   HARNESS_ADAPTERS,
@@ -253,7 +280,7 @@ import { takeBackOwnIgnore } from './ignore.ts'
 import { type Taken, takeIntake } from './intake.ts'
 import { type LinkChange, type LinkHost, linkedProjects, linkingSays, linkNow } from './linking.ts'
 import { type HomeLock, lockHome } from './lock.ts'
-import { ensureMachine, type MachineFile, mintEpoch } from './machine-file.ts'
+import { ensureMachine, ifMissing, type MachineFile, mintEpoch } from './machine-file.ts'
 import { Memory, type Noted } from './memory.ts'
 import { type RetireRequest, retireNote, settleNotes } from './notes.ts'
 import { OpenWaits } from './open-waits.ts'
@@ -284,7 +311,7 @@ import {
 } from './prepare.ts'
 import { runningCheckout, runningVersion } from './programs.ts'
 import { changeQueued, type HeldHow, holdQueued, type QueueChangeRequest } from './queue-changes.ts'
-import { READ_FOR_BOX, READ_FOR_BOX_TOOL } from './read-for-box.ts'
+import { READ_FOR_BOX } from './read-for-box.ts'
 import { type LaneRecord, LaneRegistry, type SpawnRequest } from './registry.ts'
 import { modelOnRoute } from './route-model.ts'
 import { settleRuns, taskGone } from './run-files.ts'
@@ -299,12 +326,7 @@ import {
 import { type KeptSchedule, type ScheduleScope, Schedules } from './schedules.ts'
 import { type Scratch, Scratches, scratchOf, type Untold } from './scratch.ts'
 import { recordSettled, type SettledReview, settlingIn } from './settling.ts'
-import {
-  PREVIEW_FROM_BOX,
-  PREVIEW_FROM_BOX_TOOL,
-  RECORD_FROM_BOX,
-  RECORD_FROM_BOX_TOOL,
-} from './shown-from-box.ts'
+import { PREVIEW_FROM_BOX, RECORD_FROM_BOX } from './shown-from-box.ts'
 import { continueRun as continueAgent } from './sleep.ts'
 import { Stucks } from './stucks.ts'
 import { balanceAccounts, type RunningAgent, swappedHere } from './swaps.ts'
@@ -326,7 +348,10 @@ import {
   beginFrom,
   createTask,
   finishRemovals,
+  freeBranch,
   guardName,
+  keepBranch,
+  NOBODY,
   nameTask,
   nameTaskSetup,
   type ParkResult,
@@ -359,7 +384,7 @@ import {
   type UpInLane,
   WorkerSupervisor,
 } from './workers.ts'
-import { WRITE_FOR_BOX, WRITE_FOR_BOX_TOOL } from './write-for-box.ts'
+import { WRITE_FOR_BOX } from './write-for-box.ts'
 
 // The workbench: everything Tade is holding while it is open — the lanes, the
 // journal, the agents under supervision, the notes.
@@ -457,6 +482,8 @@ export interface WorkbenchExtensions {
   }): WorkerExtras | undefined
   /** Whether what is written to a task may be about any project (`freelyTold`), once a workbench holds the tasks. */
   useWork?(freely: (task: string) => Promise<boolean>): void
+  /** The connections there are here, by the name a linked project allows one by (`given.ts`). */
+  connections?(): readonly string[]
   /** Run a tool an agent called. Throws with the reason it could not. */
   call(call: ExtensionCall & { project: string }): Promise<string>
   /**
@@ -560,6 +587,8 @@ export interface CreateTaskRequest {
  * for a fortnight from reading a year of history to find them.
  */
 const COMMITS_SEEN = 200
+/** How long a commit nobody has claimed is left before it is written down as nobody's. */
+const CLAIMED_MS = 10_000
 
 /** How long a sign-in that has said nothing about its plan has to say it is signed in, before a swap passes it by. */
 const SIGNED_IN_MS = 5_000
@@ -679,6 +708,8 @@ export class Workbench {
   private archiveTrouble: { err: unknown } | null = null
   /** The look at commits still going, which a second caller joins (`lookAtCommits`). */
   private lookingAtCommits: Promise<void> | null = null
+  /** When the oldest commit the last look left unclaimed was made (`CLAIMED_MS`). */
+  private unclaimedSince = Number.POSITIVE_INFINITY
   /** The look at check runs still going, which a second caller joins (`lookAtChecks`). */
   private lookingAtChecks: Promise<void> | null = null
   /** The look at how setups ended, which a second caller joins (`lookAtSetups`). */
@@ -707,6 +738,8 @@ export class Workbench {
   private readonly stoppingBoxes = new Set<string>()
   /** Each boxed task's last bringing back, which the next waits for (`bringBack`): one a task. */
   private readonly bringing = new Map<string, Promise<void>>()
+  /** What was said of names in what a linked project's agent is told, once a window (`sayNames`). */
+  private readonly namesTold = new Set<string>()
   /** Each boxed task's last word on why its work was not brought back, said once until it changes (`bringingBack`). */
   private readonly leftSaid = new Map<string, string>()
   /** When each account was last given another folder, by its plan's key (`keepFolders`). */
@@ -1070,6 +1103,14 @@ export class Workbench {
       )
       await workbench.resupervise().catch(() => {})
       await workbench.reconcileSpend().catch(() => {})
+      await workbench.recallWrites().catch((err: unknown) =>
+        log.append({
+          type: 'warning',
+          detail: {
+            message: `which files the agents wrote before Tade opened was not read back, so a file one left uncommitted reads as nobody's: ${err instanceof Error ? err.message : String(err)}`,
+          },
+        }),
+      )
       await workbench.lookAtCommits().catch(() => {})
       await workbench.lookAtChecks().catch(() => {})
       await workbench.rememberSwaps().catch((err: unknown) =>
@@ -1384,6 +1425,35 @@ export class Workbench {
   }
 
   /**
+   * Read back which files each agent wrote before this window opened, out of its harness's own
+   * record (`WorkerAdapter.wrote`): whose an uncommitted file is in a shared checkout — the
+   * own-diff check, the conflict forecast — was otherwise only what this window saw written, so
+   * after a restart every file left uncommitted read as nobody's. A record that could not be read
+   * is said, and leaves that agent's files as nobody Tade can say, as before.
+   */
+  private async recallWrites(): Promise<void> {
+    const seen = new Set<string>()
+    for (const lane of this.registry.list()) {
+      if (lane.kind !== 'agent' || seen.has(lane.task)) continue
+      seen.add(lane.task)
+      const harness = lane.harness ?? (await this.harnessOf(lane.task))
+      try {
+        const adapter = this.adapterFor(harness, lane.account)
+        const wrote = (await adapter.wrote?.(lane.task as TaskId, lane.spec.cwd)) ?? []
+        this.workers.recalled(lane.task, wrote)
+      } catch (err) {
+        await this.log.append({
+          type: 'warning',
+          task: lane.task,
+          detail: {
+            message: `which files ${lane.task}'s agent wrote before Tade opened was not read back, so a file it left uncommitted reads as nobody's: ${err instanceof Error ? err.message : String(err)}`,
+          },
+        })
+      }
+    }
+  }
+
+  /**
    * Account for what the agents spent while nobody was watching.
    *
    * The supervision extension reports each turn as it happens, but only while
@@ -1522,14 +1592,27 @@ export class Workbench {
     // and a commit made in the same second as the boundary would fall the
     // wrong side of it. Overlapping costs nothing: the sha decides what is
     // new, not the window.
-    const since = (newest === 0 ? Date.now() : newest) - 1_000
+    const since = Math.min(newest === 0 ? Date.now() : newest, this.unclaimedSince) - 1_000
+    let unclaimed = Number.POSITIVE_INFINITY
     for (const [project, settings] of Object.entries(this.config.projects)) {
       const root = settings?.root
       if (!root) continue
-      const commits = await readCommits(root, { limit: COMMITS_SEEN, since }).catch(() => [])
+      const plain = noAttributionFor(this.config, project)
+      const commits = await readAttribution(this.home)
+        .then(({ commits: recorded }) =>
+          readCommits(root, { limit: COMMITS_SEEN, since, recorded }),
+        )
+        .catch(() => [])
       // Oldest first, so the journal reads in the order the work happened.
       for (const commit of [...commits].reverse()) {
         if (seen.has(commit.sha)) continue
+        // This line is written once, and an agent's host writes down whose its
+        // commit is a moment after git made it: one nobody has claimed yet is
+        // left for the next look, which starts from it.
+        if (plain && commit.task === null && Date.now() - commit.at < CLAIMED_MS) {
+          unclaimed = Math.min(unclaimed, commit.at)
+          continue
+        }
         seen.add(commit.sha)
         await this.log
           .append({
@@ -1554,6 +1637,7 @@ export class Workbench {
           .catch(() => {})
       }
     }
+    this.unclaimedSince = unclaimed
   }
 
   /**
@@ -2331,6 +2415,7 @@ export class Workbench {
       home: this.home,
       project: req.project,
       root,
+      noAttribution: noAttributionFor(this.config, req.project),
       slug: req.slug,
       intent: req.intent,
       worktreeRoot: join(this.home, 'worktrees'),
@@ -2351,7 +2436,7 @@ export class Workbench {
       ...(req.effort ? { effort: req.effort } : {}),
       ...(req.merges ? { merges: req.merges } : {}),
       harness: req.harness,
-      prepare: configured?.prepare,
+      prepare: answersFor(this.config, req.project).prepare,
       workspace,
       // On a server with users, filed as whose it is unless that is its owner.
       ...(this.scope && !this.scope.owner ? { for: this.scope.user } : {}),
@@ -2508,7 +2593,7 @@ export class Workbench {
     const file = await readTaskFile(this.home, req.task)
     if (!file?.start || file.parked) throw notStartable(req.task, file)
     if (file.workspace !== 'checkout' && req.from && req.from.length > 0) {
-      await beginFrom(this.home, req.worktree, req.task, req.from)
+      await beginFrom(this.home, req.worktree, req.task, req.from, this.plainFor(req.task))
     }
     const { start } = file
     const told = await this.hasConversation(req.task, req.worktree)
@@ -2572,16 +2657,35 @@ export class Workbench {
     const project = task.split('/')[0] ?? ''
     const root = this.config.projects[project]?.root
     if (!root) return
-    const branchOf = (id: string) => `${TASK_BRANCH_PREFIX}${id.slice(id.indexOf('/') + 1)}`
-    if (from) return beginBoxedAt(this.home, expandHome(root), task, branchOf(task), from)
+    const own = await this.boxBranch(task, expandHome(root))
+    if (from) return beginBoxedAt(this.home, expandHome(root), task, own, from)
     const refs: string[] = []
     for (const dep of after) {
       if (!dep.task.startsWith(`${project}/`)) continue
       if ((await readTaskFile(this.home, dep.task))?.done === 'merged') continue
       await this.bringBack(dep.task)
-      refs.push(branchOf(dep.task))
+      refs.push(await branchOfTask(this.home, dep.task))
     }
-    await beginBoxedFrom(this.home, expandHome(root), task, branchOf(task), refs)
+    await beginBoxedFrom(this.home, expandHome(root), task, own, refs, this.plainFor(task))
+  }
+
+  /** Whether Tade's name stays out of what this task puts in its repository. */
+  private plainFor(task: string): boolean {
+    return noAttributionFor(this.config, task.split('/')[0] ?? '')
+  }
+
+  /**
+   * The branch a boxed task works on: the one it has, or, before it has any
+   * and with no attribution, a name that does not say Tade made it, kept first.
+   */
+  private async boxBranch(task: string, repo: string): Promise<string> {
+    const has = await branchOfTask(this.home, task)
+    if (!has.startsWith(TASK_BRANCH_PREFIX) || !this.plainFor(task)) return has
+    if ((await git(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${has}`])).ok) return has
+    const project = task.split('/')[0] ?? ''
+    const made = await freeBranch(this.home, project, repo, task.slice(project.length + 1))
+    await keepBranch(this.home, task, made)
+    return made
   }
 
   // --- schedules
@@ -2708,11 +2812,13 @@ export class Workbench {
            * offers it again.
            */
           handed?: readonly string[]
-        } & SinceSaid)
+        } & SinceSaid &
+          QuietSaid)
       // `trouble` is classified by the `catch` that held the error (`troubleOf`): that is
       // the only moment anything knows, and a classifier over `problem` breaks on a rewording.
-      | { problem: string; trouble: LookTrouble; until?: number },
+      | ({ problem: string; trouble: LookTrouble; until?: number } & QuietSaid),
   ): Promise<void> {
+    // Either may carry the quiet looks before it that were not written (`quietSaid`).
     await this.log.append({
       type: 'watch_checked',
       detail: { schedule: id, ...look },
@@ -2852,7 +2958,11 @@ export class Workbench {
     worktree: string
     title: string
   }): Promise<string> {
-    const branch = await nameTask({ ...req, home: this.home })
+    const branch = await nameTask({
+      ...req,
+      home: this.home,
+      noAttribution: this.plainFor(req.task),
+    })
     await this.log.append({
       type: 'task_named',
       task: req.task,
@@ -2873,6 +2983,7 @@ export class Workbench {
     by: string
   }): Promise<void> {
     const { task, ...detail } = req
+    await keepBranch(this.home, task, req.branch)
     await this.log.append({ type: 'task_named', task, detail })
   }
 
@@ -3342,6 +3453,7 @@ export class Workbench {
           harness,
         }),
       await this.agentPrompt(req.task, req.cwd, adapter.capabilities),
+      this.plainFor(req.task),
     )
     const { chosen } = await taskSaid(this.home, req.task)
     // Titled by its work, never by what it is told first (`titleForWork`).
@@ -3413,6 +3525,10 @@ export class Workbench {
         : {}),
       ...(thinking ? { thinking } : {}),
       ...(Object.keys(port).length > 0 ? { env: port } : {}),
+      // Nothing in its commits may say whose they are, so its host writes it down.
+      ...(this.plainFor(req.task) && !isChatTask(req.task)
+        ? { recordCommits: { home: this.home } }
+        : {}),
       lane,
     }
     // Listen before launching: the channel has to exist for the agent's very
@@ -3429,6 +3545,7 @@ export class Workbench {
       ...(extras ? { extras } : {}),
     })
     const launch = adapter.launchSpec(spec)
+    await this.namesInStart(req, account)
     try {
       const record = await this.registry.spawn({
         id: lane,
@@ -3570,7 +3687,6 @@ export class Workbench {
     /** The setup run in its box before it started, and where what it printed is there (`readyBox`). */
     setup: { command: string; log: string; told?: string } | null = null,
   ): Promise<BoxedTold> {
-    const name = req.task.slice(req.task.indexOf('/') + 1)
     const extras = withTade(
       req.extras ??
         this.extensions?.extras({
@@ -3582,9 +3698,10 @@ export class Workbench {
         }),
       await this.agentPrompt(req.task, req.cwd, this.adapterFor(harness).capabilities, {
         worktree: workdir ?? 'the working folder of your box',
-        branch: `${TASK_BRANCH_PREFIX}${name}`,
+        branch: await branchOfTask(this.home, req.task),
         ...(setup ? { setup } : {}),
       }),
+      this.plainFor(req.task),
     )
     // And the one tool that reads what its prompt names of this home, which its box cannot see,
     // and, where its task produces a document, the one that writes it there.
@@ -3615,6 +3732,7 @@ export class Workbench {
       ...(skills.length > 0 ? { skills } : {}),
       ...(extensions.length > 0 ? { extensions } : {}),
       ...(mcp.length > 0 ? { mcp } : {}),
+      ...(extras.plain ? { plain: true as const } : {}),
     }
   }
 
@@ -3680,7 +3798,7 @@ export class Workbench {
     const workdir = await this.boxed.workdirOf(task)
     if (!workdir) return null
     const repo = expandHome(root)
-    const branch = `${TASK_BRANCH_PREFIX}${task.slice(task.indexOf('/') + 1)}`
+    const branch = await branchOfTask(this.home, task)
     const left = (why: string) =>
       `${task}'s work in its box was not brought back to ${repo}: ${why}. It is still in its box, at ${workdir}`
     // Its checkout's own repository, and nothing it points at: a box may write
@@ -3708,10 +3826,68 @@ export class Workbench {
       if (!carried) return null
     } else if (!found.isDirectory()) return left(`${from} is not a repository's own folder`)
     try {
-      return await this.fetchInto(repo, branch, carried ?? from, left)
+      const was = await git(repo, ['rev-parse', '--verify', '-q', `refs/heads/${branch}`])
+      const why = await this.fetchInto(repo, branch, carried ?? from, left)
+      if (why === null && !carried && this.plainFor(task))
+        // It was brought back, whatever becomes of writing down whose it is.
+        await this.recordFromBox(task, repo, branch, from, was.ok ? was.stdout.trim() : null).catch(
+          (cause: Error) =>
+            this.log.append({
+              type: 'warning',
+              task,
+              detail: {
+                message: `${task}'s work was brought back, and whose its commits are was not written down: ${cause.message}`,
+              },
+            }),
+        )
+      return why
     } finally {
       if (carried) await rm(carried, { force: true })
     }
+  }
+
+  /**
+   * The commits brought back that its box's own reflog says were made there,
+   * written down as its task's: nothing in them may say so. The reflog is read
+   * as the text it is, never by git in a repository its agent writes, and only
+   * believed about commits that just arrived on the task's own branch. One
+   * replayed there (a rebase, a cherry-pick) is nobody's, as is everything
+   * carried from another machine's box, which comes with no reflog.
+   */
+  private async recordFromBox(
+    task: string,
+    repo: string,
+    branch: string,
+    from: string,
+    was: string | null,
+  ): Promise<void> {
+    const logs = join(from, 'logs', 'HEAD')
+    const found = await lstat(logs).catch(ifMissing(null))
+    if (!found?.isFile()) return
+    const made = madeInReflog(await readFile(logs, 'utf8'))
+    const base = was ?? (await readTaskFile(this.home, task))?.base
+    const arrived = await git(repo, [
+      'log',
+      '--format=%H%x00%B%x01',
+      `refs/heads/${branch}`,
+      ...(base ? [`^${base}`] : ['-n', '200']),
+    ])
+    if (!arrived.ok) return
+    const own = arrived.stdout.split('\u0001').flatMap((one) => {
+      const [sha = '', words = ''] = one.trim().split('\0')
+      return made.has(sha) ? [{ sha, words }] : []
+    })
+    await recordAttribution(
+      this.home,
+      own.map(({ sha }) => ({ kind: 'commit' as const, sha, task })),
+    )
+    const carrying = own.filter((one) => carriesTrailer(one.words)).map((one) => one.sha)
+    if (carrying.length > 0)
+      await this.log.append({
+        type: 'warning',
+        task,
+        detail: { message: trailerWarning(task, carrying) },
+      })
   }
 
   /**
@@ -3818,11 +3994,14 @@ export class Workbench {
     const email = await git(cwd, ['config', 'user.email'])
     return {
       from: expandHome(root),
-      branch: `${TASK_BRANCH_PREFIX}${task.slice(task.indexOf('/') + 1)}`,
+      branch: await this.boxBranch(task, expandHome(root)),
       base: head.stdout.trim(),
       ...(name.ok && email.ok && name.stdout.trim() && email.stdout.trim()
         ? { author: { name: name.stdout.trim(), email: email.stdout.trim() } }
-        : {}),
+        : // Given nobody, its node would commit as Tade.
+          this.plainFor(task)
+          ? { author: { ...NOBODY } }
+          : {}),
     }
   }
 
@@ -3937,6 +4116,33 @@ export class Workbench {
     return false
   }
 
+  /**
+   * Look through what a linked project's agent is told as it starts for other
+   * projects' names (`namesSaid`). It holds nothing up: a look that failed is said.
+   */
+  private async namesInStart(req: StartRunRequest, account: string | undefined): Promise<void> {
+    const project = req.task.split('/')[0] ?? ''
+    if (!hasLinks(this.config, project)) return
+    try {
+      const { persona, intent } = await taskSaid(this.home, req.task)
+      const own = account ? this.accountFor(account) : null
+      const guide = own?.theirs ? await wordsIn(join(own.dir, 'CLAUDE.md')) : null
+      const { told } = notesGiven(this.config, project, this.memory.recall(req.task))
+      await this.sayNames(req.task, [
+        { what: 'its request', text: `${intent}\n${req.prompt}` },
+        { what: 'its context file', text: await wordsIn(taskContextPath(this.home, req.task)) },
+        { what: 'your rules for every agent', text: this.config.agents.instructions },
+        { what: 'its persona', text: persona?.prompt },
+        { what: 'your notes', text: told.map((one) => one.text).join('\n') },
+        { what: `the guide in ${account}'s folder`, text: guide },
+      ])
+    } catch (err) {
+      const why = err instanceof Error ? err.message : String(err)
+      const message = `what ${req.task}'s agent is told could not be looked through for other projects' names: ${why}`
+      await this.log.append({ type: 'warning', task: req.task, detail: { message } })
+    }
+  }
+
   /** What an agent starting on a task is told about where it is. */
   private async agentPrompt(
     task: string,
@@ -3956,6 +4162,7 @@ export class Workbench {
   ): Promise<string> {
     const project = task.split('/')[0] ?? ''
     const configured = this.config.projects[project]
+    const testCommand = answersFor(this.config, project).test_command
     const said = await taskSaid(this.home, task)
     const { intent, produces, merges } = said
     // A box's checkout is its own, whatever the project's agents share here.
@@ -3988,7 +4195,8 @@ export class Workbench {
       root: inBox ? null : configured ? expandHome(configured.root) : null,
       intent,
       branch: inBox?.branch ?? (head.ok ? head.stdout.trim() : ''),
-      notes: this.memory.recall(task),
+      notes: notesGiven(this.config, project, this.memory.recall(task)).told,
+      ...(hasLinks(this.config, project) ? { linked: true } : {}),
       context: existsSync(context) ? context : null,
       documents: documentsFolder(this.home, project),
       // Neither is in its box, which reads them through Tade (`read-for-box.ts`).
@@ -3997,9 +4205,10 @@ export class Workbench {
       // Its push is Tade's to make: its box cannot reach the forge (`pushTold`).
       boxed: !!inBox,
       commit: this.config.agents.commit,
+      noAttribution: noAttributionFor(this.config, project),
       instructions: this.config.agents.instructions,
       push,
-      ...(configured?.test_command ? { testCommand: configured.test_command } : {}),
+      ...(testCommand ? { testCommand } : {}),
       // In a box too: checks_run runs them there, through its node (`inBox`).
       ...(checks ? { checks } : {}),
       ...(inBox ? (inBox.setup ? { setup: inBox.setup } : {}) : await setupTold(this.home, task)),
@@ -4146,6 +4355,31 @@ export class Workbench {
     const harness = lane.harness ?? (await this.harnessOf(task))
     const account = await this.accountOf(task, harness)
     return this.adapterFor(harness, account).history(task as TaskId, lane.spec.cwd, ask)
+  }
+
+  /**
+   * The skills a person may invoke by name in a task's agent: its own project's, from the folder
+   * it works in, those of the account it runs as, and those Tade launched it with. Never another
+   * project's. Each is `off`, saying so, while no agent is there to use it.
+   */
+  async agentSkills(task: string): Promise<SkillsHere> {
+    if (this.boxed) return { skills: [], why: SKILLS_IN_BOX }
+    const lane = this.registry.get(`${task}/agent` as LaneId)
+    if (lane?.kind !== 'agent') return { skills: [], why: 'no agent has worked on this yet' }
+    const harness = lane.harness ?? (await this.harnessOf(task))
+    const account = await this.accountOf(task, harness)
+    const adapter = this.adapterFor(harness, account)
+    if (!adapter.skills) return { skills: [], why: `${harness} takes no skill by name` }
+    const found = await adapter.skills(lane.id as RunId, [lane.spec.cwd])
+    const project = task.split('/')[0] ?? task
+    const off = lane.alive ? null : 'its agent is not running'
+    return {
+      skills: invocable(
+        found.map((one) => ({ ...one, off: one.off ?? off })),
+        (one) => skillOwner(one, () => project, account ?? null),
+      ),
+      why: null,
+    }
   }
 
   /**
@@ -4516,10 +4750,14 @@ export class Workbench {
     if (this.config.workers.accounts[account.harness] === name) {
       await this.writeConfig(`workers.accounts.${account.harness}`, undefined)
     }
-    // And every project that named it: each goes back to the machine's answer.
-    for (const [project, said] of Object.entries(this.config.projects)) {
-      if (said.accounts?.[account.harness] === name)
+    // And every project and group that named it: each goes back to the answer under its own.
+    for (const project of Object.keys(this.config.projects)) {
+      if (ownAnswers(this.config, project).accounts?.[account.harness] === name)
         await this.writeConfig(`projects.${project}.accounts.${account.harness}`, undefined)
+    }
+    for (const [group, said] of Object.entries(this.config.groups)) {
+      if (said.accounts?.[account.harness] === name)
+        await this.writeConfig(`groups.${group}.accounts.${account.harness}`, undefined)
     }
     // And every task size that named it: each goes back to the harness's account row.
     for (const [size, entry] of Object.entries(this.config.workers.sizes)) {
@@ -4568,6 +4806,28 @@ export class Workbench {
     return linkingSays(this.linking(), change)
   }
 
+  /** What a project's agents are given here and what they are not (`given.ts`). */
+  async givenSays(project: string): Promise<string> {
+    return givenSays(this.toGive(), project)
+  }
+
+  private toGive(config = this.config): ToGive {
+    return {
+      config,
+      env: process.env,
+      connections: this.extensions?.connections?.() ?? null,
+      notes: this.memory.all(),
+    }
+  }
+
+  /** Say to the person where a linked project's agent is told of another project (`namesSaid`). */
+  private async sayNames(task: string, told: readonly Told[]): Promise<void> {
+    const said = namesSaid(this.config, task, told)
+    if (!said || this.namesTold.has(said)) return
+    this.namesTold.add(said)
+    await this.log.append({ type: 'warning', task, detail: { message: said, theirs: true } })
+  }
+
   /** Do it, where `seen` is still what `linkingSays` says of it (`linking.ts`). */
   link(change: LinkChange, seen: string, asked?: Asked): Promise<string> {
     return linkNow(this.linking(), change, seen, asked)
@@ -4610,6 +4870,8 @@ export class Workbench {
         const account = this.orchestratorSignIn()
         return this.elsewhere(harness, account, provider, model) ?? account
       },
+      held: (after, project) => heldBack(this.toGive(after), project),
+      missing: (what, name) => missingHere(this.toGive(), what, name),
       signedIn: (account) => this.adapterFor('durable', account).account(),
       write: (writes, asked) => this.writeConfigs(writes, asked),
       note: async (detail) => {
@@ -4911,26 +5173,34 @@ export class Workbench {
    *
    * `now`: read now rather than at the turn's next boundary — its turn is
    * stopped and the words start the next one, where its harness can do that.
+   *
+   * `skill`: the one the message calls (`agentSkills`), which goes with it.
    */
-  async steerAgent(task: string, message: string, opts: { now?: boolean } = {}): Promise<void> {
+  async steerAgent(
+    task: string,
+    message: string,
+    opts: { now?: boolean; skill?: SkillSaid } = {},
+  ): Promise<void> {
     if (this.boxed) {
+      if (opts.skill) throw new WorkerRefusedError(SKILLS_IN_BOX)
       // Through the node holding its box, whose supervision says it into its turn.
       if (!this.boxed.steer) throw new Error(`steering ${task}'s agent in its box ${NOT_FROM_HERE}`)
       return this.boxed.steer(task, message, opts.now ? { now: true } : {})
     }
     const lane = `${task}/agent` as LaneId
     if (!this.registry.get(lane)?.alive) throw new Error(`no agent running on ${task}`)
+    await this.sayNames(task, [{ what: 'a message', text: message }])
     try {
-      await this.workers.steer(lane as RunId, message, opts.now ? { now: true } : {})
+      await this.workers.steer(lane as RunId, message, opts)
     } catch (err) {
-      // Words its harness would not type are not typed past it either.
-      if (err instanceof WorkerRefusedError) throw err
+      // Words its harness would not type are not typed past it either, nor a whole skill.
+      if (err instanceof WorkerRefusedError || opts.skill) throw err
       const why = await this.whyNotTyped(task, lane)
       if (why !== null) throw new WorkerRefusedError(`nothing was typed: ${why}`)
       // Past the adapter, which says which of its commands a steer may run, so
       // as words whatever they begin with (`steeredWords`): a command nobody
       // can vouch for is never run by typing it.
-      const words = steeredWords(message, { commands: [] })
+      const words = withSkill(steeredWords(message, { commands: [] }))
       // Tade's words, typed: never to be taken for the person's (`saidByTade`).
       this.workers.told(lane as RunId, words)
       // The newline is the send: without it the words sit in pi's input box.
@@ -5069,7 +5339,7 @@ export class Workbench {
     if (
       !undo &&
       (!config.workers.sizes[to]?.model ||
-        config.projects[project]?.worker ||
+        answersFor(config, project).worker ||
         (source && config.workers.sources[source]))
     ) {
       throw new Error(
@@ -5761,7 +6031,7 @@ export class Workbench {
    */
   private async guardParallel(task: string, pastLimit: boolean): Promise<PastLimit | null> {
     const project = task.split('/')[0] ?? ''
-    const limit = this.config.projects[project]?.max_parallel
+    const limit = answersFor(this.config, project).max_parallel
     if (!limit) return null
     const finished = finishedFrom(await this.log.read({ types: ['task_done'] }))
     if (finished.has(task)) return null
@@ -5878,6 +6148,11 @@ export class Workbench {
     // spelling and not a name — and handing a harness both would ask it for
     // `openrouter/openrouter/anthropic/claude-opus-5`.
     return id ? { id } : undefined
+  }
+
+  /** Whether closing has begun: from here on nothing may be begun through this, or written. */
+  get isClosing(): boolean {
+    return this.closing !== null
   }
 
   /**
@@ -6022,20 +6297,24 @@ function withReadForBox(
 ): string {
   const listed: unknown = tools ? JSON.parse(tools) : []
   if (!Array.isArray(listed)) throw new Error('the extensions’ tool list is not a list')
-  const own = new Set<string>([READ_FOR_BOX, WRITE_FOR_BOX, PREVIEW_FROM_BOX, RECORD_FROM_BOX])
+  const own = new Set<string>(BOX_TOOLS.map((one) => one.name))
+  // Lent only where its task writes a document, and where whatever holds the
+  // boxes serves previews and keeps recordings.
+  const left = new Set<string>([
+    ...(writes ? [] : [WRITE_FOR_BOX]),
+    ...(shows.preview ? [] : [PREVIEW_FROM_BOX]),
+    ...(shows.record ? [] : [RECORD_FROM_BOX]),
+  ])
   return JSON.stringify([
     ...listed.filter((one) => !own.has(one?.name)),
-    READ_FOR_BOX_TOOL,
-    ...(writes ? [WRITE_FOR_BOX_TOOL] : []),
-    // Lent only where whatever holds the boxes serves previews and keeps recordings.
-    ...(shows.preview ? [PREVIEW_FROM_BOX_TOOL] : []),
-    ...(shows.record ? [RECORD_FROM_BOX_TOOL] : []),
+    ...BOX_TOOLS.filter((one) => !left.has(one.name)),
   ])
 }
 
-function withTade(extras: WorkerExtras | undefined, told: string): WorkerExtras {
+function withTade(extras: WorkerExtras | undefined, told: string, plain: boolean): WorkerExtras {
   return {
     ...(extras ?? {}),
+    ...(plain ? { plain: true as const } : {}),
     instructions: [told, extras?.instructions ?? '']
       .filter((part) => part.trim() !== '')
       .join('\n\n'),

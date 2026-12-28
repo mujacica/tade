@@ -19,6 +19,7 @@ import {
   tadeHome,
   windowUsed,
 } from '@tade/core'
+import { groupOf } from '@tade/core/groups'
 import type { LaunchSpec } from '@tade/harnesses-core'
 import type { AccountRequest } from '@tade/workbench/account-requests'
 // Subpath imports: the CLI must not load the driver stack to read who is signed in.
@@ -528,7 +529,9 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
           (_, config) => {
             const who =
               name === undefined
-                ? 'as the machine does'
+                ? opts.project !== undefined && groupOf(config, opts.project) !== null
+                  ? 'as its group does, or the machine'
+                  : 'as the machine does'
                 : (name ?? ownSignInName(config, harness) ?? 'its own sign-in')
             io.out(
               `new agents${opts.project ? ` in ${opts.project}` : ''} run as ${who}; an agent already working stays on its own`,

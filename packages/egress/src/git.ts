@@ -89,14 +89,19 @@ export interface RefVerdict {
   why: string | null
 }
 
-/** The task's own branch, `refs/heads/tade/<name>`, for a task `<project>/<name>`: what its box's checkout is on. */
-export function ownBranch(task: string): string {
+/** The task's own branch, `refs/heads/tade/<name>`, for a task `<project>/<name>`, or the one its box was made on: what its checkout is on. */
+export function ownBranch(task: string, branch?: string): string {
+  if (branch) return `refs/heads/${branch}`
   return `refs/heads/tade/${task.slice(task.indexOf('/') + 1)}`
 }
 
 /** Each update against the rule. One refused refuses the whole push: git applies a push together. */
-export function judgePush(task: string, commands: readonly RefUpdate[]): RefVerdict[] {
-  const own = ownBranch(task)
+export function judgePush(
+  task: string,
+  commands: readonly RefUpdate[],
+  branch?: string,
+): RefVerdict[] {
+  const own = ownBranch(task, branch)
   return commands.map(({ next, ref }) => {
     const under = ref.startsWith(`${own}/`) && ref.length > own.length + 1
     if ((ref !== own && !under) || ref.includes('..') || ref.endsWith('/')) {

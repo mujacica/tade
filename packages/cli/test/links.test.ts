@@ -112,7 +112,7 @@ describe('answering at the terminal', () => {
   })
 
   /** A change, answered `yes` or not: what was said, what was asked, and the exit code. */
-  async function answered(change: LinkChange, yes: boolean) {
+  async function answered(change: LinkChange, yes: boolean, read = 'stops because of it') {
     const said: string[] = []
     const asked: string[] = []
     let code = 0
@@ -122,7 +122,7 @@ describe('answering at the terminal', () => {
       ask: async (question, unsaid) => {
         // Enter alone is a no, and what it would do was read first.
         expect(unsaid).toBe(false)
-        expect(said.join('\n')).toContain('stops because of it')
+        expect(said.join('\n')).toContain(read)
         asked.push(question)
         return yes
       },
@@ -152,6 +152,40 @@ describe('answering at the terminal', () => {
       'ledger has no linked accounts.',
     )
     expect(file()).not.toContain('links:')
+  }, 60_000)
+
+  it('says what a project’s agents are given, and allows one more on a yes', async () => {
+    process.env.TIDES_TEST_KEY = 'sesame'
+    const linkedNow = await answered(LINK, true)
+    expect(linkedNow.said).toContain('no longer given')
+    const given = async () => {
+      const out: string[] = []
+      await run(['node', 'tade', 'links', 'given', 'ledger'], {
+        out: (line) => out.push(line),
+        err: () => {},
+      })
+      return out.join('\n')
+    }
+    expect(await given()).toContain('TIDES_TEST_KEY')
+    expect(await given()).not.toContain('sesame')
+    // As the command reads a name, with nobody at the terminal: said, and not saved.
+    const said: string[] = []
+    const say = (line: string) => void said.push(line)
+    await run(['node', 'tade', 'links', 'allow', 'ledger', 'TIDES_TEST_KEY'], {
+      out: say,
+      err: say,
+    })
+    expect(said.join('\n')).toContain('get the variable TIDES_TEST_KEY')
+    expect(file()).not.toContain('allow:')
+    const change = {
+      do: 'allow',
+      project: 'ledger',
+      what: 'env',
+      name: 'TIDES_TEST_KEY',
+    } as const
+    const { said: did } = await answered(change, true, 'get the variable')
+    expect(did).toContain('TIDES_TEST_KEY is allowed for ledger.')
+    expect(await given()).toContain('You allowed: TIDES_TEST_KEY.')
   }, 60_000)
 
   it('asks nothing where it could not be done, and says why', async () => {

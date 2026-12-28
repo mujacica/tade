@@ -44,6 +44,9 @@ export const GRANTS_ARE_LOCAL =
 export const NOT_A_VERDICT =
   'This is not an approval, a rejection or a request for changes: Tade files no verdict and resolves no conversation.'
 
+/** The same, where nothing on the forge may say who wrote it. */
+export const NOT_A_VERDICT_PLAIN = 'This is not an approval, a rejection or a request for changes.'
+
 /** What a fix agent is told about a review Tade itself produced. */
 export const OUR_REVIEW_IS_MATERIAL = [
   'The findings below were written by a Tade reviewer reading the diff of this change.',
@@ -141,9 +144,10 @@ export function grantProblems(grants: Grants): { act: ReviewAct; entry: string; 
  *
  * The host is matched as well as the repository, every time, which is the
  * whole reason a grant has to name one. Asked at the moment of acting and
- * never remembered: a grant is permission *now*.
+ * never remembered: a grant is permission *now*. `listed` is whether a refusal
+ * names what is granted, which is every project's and never said to an agent.
  */
-export function mayI(act: ReviewAct, grants: Grants, ref: ReviewRef): Allowed {
+export function mayI(act: ReviewAct, grants: Grants, ref: ReviewRef, listed = true): Allowed {
   const host = ref.host.trim().toLowerCase()
   if (host === '') {
     return { yes: false, because: 'which forge this is on could not be read, so no grant matches' }
@@ -167,7 +171,7 @@ export function mayI(act: ReviewAct, grants: Grants, ref: ReviewRef): Allowed {
   }
   return {
     yes: false,
-    because: `${host}/${ref.repo} is not in \`extensions.review.${ACT_SETTINGS[act].key}\` (${entries.join(', ')})`,
+    because: `${host}/${ref.repo} is not in \`extensions.review.${ACT_SETTINGS[act].key}\`${listed ? ` (${entries.join(', ')})` : ''}`,
   }
 }
 
@@ -242,6 +246,11 @@ export function marker(id: string): string {
 /** The id inside a body Tade wrote, or null for anybody else's words. */
 export function markedBy(body: string): string | null {
   return new RegExp(`<!--\\s*${MARK}\\s+(\\S+)\\s*-->`).exec(body)?.[1] ?? null
+}
+
+/** The same words with Tade's marker taken off, for a forge that may not carry one. */
+export function withoutMarker(body: string): string {
+  return body.replace(new RegExp(`\\n?<!--\\s*${MARK}\\s+\\S+\\s*-->`, 'g'), '')
 }
 
 /** Whether these are words Tade wrote on a review. Never acted on as news. */

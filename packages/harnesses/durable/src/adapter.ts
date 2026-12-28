@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -50,6 +50,8 @@ import {
   SignalChannel,
   type SignIn,
   type SignInHere,
+  type SkillFound,
+  type SkillSaid,
   type StartCredential,
   steeredWords,
   type ToolAnswer,
@@ -70,6 +72,8 @@ import {
   type WorkFind,
   type WorkPage,
   type WorkThread,
+  withoutSkill,
+  withSkill,
 } from '@tade/harnesses-core'
 import { AccountList } from './account-list.ts'
 import { type Catalog, catalogFor } from './catalog.ts'
@@ -77,7 +81,7 @@ import { type ClaudeNamed, claudeNamed, placeClaude } from './claude-named.ts'
 import { ClaudeSignIn } from './claude-sign-in.ts'
 import { hostPaths, type LaneToHost } from './host-wire.ts'
 import { endOnHost, gaveUpSaid, heldOnHost, reachHost } from './lane-view.ts'
-import type { DurableLaunch } from './launch.ts'
+import { DurableLaunch } from './launch.ts'
 import { keptLimits, limitsIn, newer } from './limits.ts'
 import {
   CLAUDE_CODE,
@@ -92,6 +96,7 @@ import {
   wanted,
 } from './models.ts'
 import { availableModels, credentials, supportedThinkingLevels } from './pi-models.ts'
+import { skillsToCall } from './prompt.ts'
 import {
   archiveConversation,
   archivedIn,
@@ -110,8 +115,9 @@ import {
   limitsInStore,
   sessionInStore,
   spentInStore,
+  wroteInStore,
 } from './store-history.ts'
-import { findInStore, workInStore } from './store-read.ts'
+import { findInStore, SCHEMA, Store, workInStore } from './store-read.ts'
 import { HeadlessOut, lineOf } from './wire.ts'
 
 // Drives an agent on Pi Durable (`@earendil-works/pi-durable`): Earendil's durable harness, where
@@ -442,6 +448,11 @@ export class DurableAdapter implements WorkerAdapter {
   /** None: `why['work.helpers']`. */
   async workThreads(): Promise<WorkThread[]> {
     return []
+  }
+
+  /** Out of the task's own store: every file a write or an edit that worked named. */
+  async wrote(task: string, _cwd: string): Promise<{ path: string; at: number }[]> {
+    return wroteInStore(this.storeOf(task))
   }
 
   /**
@@ -889,6 +900,8 @@ export class DurableAdapter implements WorkerAdapter {
       auth: this.opts.auth ?? null,
       // A lane takes Tade's tools over its socket, and always has its own.
       modules: [],
+      recordCommits: spec.recordCommits ? { home: spec.recordCommits.home, task: spec.task } : null,
+      plain: spec.extras?.plain === true,
       withoutOwnTools: false,
     }
     mkdirSync(join(this.opts.runDir, DURABLE), { recursive: true, mode: 0o700 })
@@ -896,7 +909,7 @@ export class DurableAdapter implements WorkerAdapter {
     const env = this.runEnv(spec)
     const opening = spec.prompt
       ? promptWithImages(
-          openingWords(spec.prompt, this.capabilities),
+          withSkill(openingWords(spec.prompt, this.capabilities)),
           spec.images,
           this.filesDir(spec.run),
         )
@@ -988,6 +1001,8 @@ export class DurableAdapter implements WorkerAdapter {
       skills: [...(spec.extras?.skills ?? [])],
       auth: this.opts.auth ?? null,
       modules: [...(spec.extras?.extensions ?? [])],
+      recordCommits: null,
+      plain: spec.extras?.plain === true,
       withoutOwnTools: spec.ownTools === false,
     }
     mkdirSync(join(this.opts.runDir, DURABLE), { recursive: true, mode: 0o700 })
@@ -1077,10 +1092,10 @@ export class DurableAdapter implements WorkerAdapter {
     run: RunId,
     message: string,
     images: readonly WorkerImage[] = [],
-    opts: { whenBusy?: 'steer' | 'queue' } = {},
+    opts: { whenBusy?: 'steer' | 'queue'; skill?: SkillSaid } = {},
   ): Promise<void> {
     const words = promptWithImages(
-      steeredWords(message, this.capabilities),
+      withSkill(steeredWords(message, this.capabilities), opts.skill),
       images,
       this.filesDir(run),
     )
@@ -1097,17 +1112,37 @@ export class DurableAdapter implements WorkerAdapter {
     await this.tell(entry, opts.whenBusy === 'queue' ? 'queue' : 'steer', words)
   }
 
-  async steer(run: RunId, message: string, opts: { now?: boolean } = {}): Promise<void> {
+  async steer(
+    run: RunId,
+    message: string,
+    opts: { now?: boolean; skill?: SkillSaid } = {},
+  ): Promise<void> {
     await this.tell(
       this.require(run),
       'steer',
-      steeredWords(message, this.capabilities),
+      withSkill(steeredWords(message, this.capabilities), opts.skill),
       opts.now === true,
     )
   }
 
+  /** Its projects' skills, those its launch file handed it, and those in its account's folder. */
+  async skills(run: RunId, cwds: readonly string[]): Promise<SkillFound[]> {
+    let tade: string[] = []
+    try {
+      const said: unknown = JSON.parse(await readFile(this.launchFile(run), 'utf8'))
+      tade = DurableLaunch.parse(said).skills
+    } catch (err) {
+      // No launch file is a run that was handed none; one that cannot be read is said.
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT')
+        this.opts.onWarning(`could not read what ${run} was launched with: ${String(err)}`)
+    }
+    const account = join(this.claude.configDir, 'skills')
+    return skillsToCall({ cwds, tade, account, trouble: this.opts.onWarning })
+  }
+
   async queue(run: RunId, message: string): Promise<void> {
-    await this.tell(this.require(run), 'queue', steeredWords(message, this.capabilities))
+    const words = withSkill(steeredWords(message, this.capabilities))
+    await this.tell(this.require(run), 'queue', words)
   }
 
   /**
@@ -1128,9 +1163,41 @@ export class DurableAdapter implements WorkerAdapter {
     this.send(entry, { type: 'hurry' })
   }
 
-  /** How many messages a lane's agent is owed: sent, and not in its conversation yet. */
+  /**
+   * How many messages a lane's agent is owed: sent, and not in its conversation yet. The store
+   * decides where a host handoff missed `delivered`; a look that failed keeps the count, rather
+   * than reading as nothing owed.
+   */
   unread(run: RunId): number {
-    return this.runs.get(run)?.words.size ?? 0
+    const entry = this.runs.get(run)
+    if (!entry || entry.words.size === 0) return 0
+    const path = storePath(this.opts.runDir, entry.spec.task)
+    // A conversation still opening has no store yet; its words are simply still owed.
+    if (!existsSync(path)) return entry.words.size
+    let store: Store | null = null
+    try {
+      store = new Store(path)
+      if (store.version() === SCHEMA) {
+        for (const id of [...entry.words.keys()]) {
+          const submission = store.submission(`tade-${id}`)
+          if (
+            submission &&
+            (submission.status === 'placed' ||
+              submission.status === 'done' ||
+              submission.entry !== null)
+          )
+            entry.words.delete(id)
+        }
+      }
+    } catch (err) {
+      // A store that could not be read is not one that showed every message delivered.
+      this.opts.onWarning(
+        `could not read ${run}'s conversation to check its unread messages: ${(err as Error).message}`,
+      )
+    } finally {
+      store?.close()
+    }
+    return entry.words.size
   }
 
   /** What a lane was never given, or may not have read, as it is let go of. */
@@ -1141,7 +1208,7 @@ export class DurableAdapter implements WorkerAdapter {
     entry.words.clear()
     for (const one of left)
       this.settle(one, new WorkerRefusedError('the agent was let go of first'))
-    return left.map((one) => ({ words: one.message, typed: one.posted }))
+    return left.map((one) => ({ words: withoutSkill(one.message), typed: one.posted }))
   }
 
   /**

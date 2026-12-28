@@ -69,6 +69,11 @@ export class LinkCheck {
     return parsed.config
   }
 
+  /** The config as it last loaded, or null where it never has. */
+  lastRead(): Config | null {
+    return this.read?.config ?? null
+  }
+
   /**
    * The Claude account something is sent as, by the folder it is sent from
    * rather than by a name alone: an account may have been given another folder
