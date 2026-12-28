@@ -138,11 +138,10 @@ describe('a delivery, in this window', () => {
     await until('it looks', () => looks.rain === 1)
     for (let n = 0; n < 4; n++) hooks.wake(['rain'])
     open()
-    const looked = async () =>
-      (await client.events({ types: ['watch_checked'] })).filter(
-        (event) => event.detail.schedule === 'rain',
-      ).length
-    await until('both looks written down', async () => (await looked()) === 2)
+    // Counted by the window, never by lines: a look that says what the last
+    // one said is not written (`quietLook`).
+    const looked = () => wire.live?.watchedOf('rain').looked
+    await until('both looks counted', () => looked() === 2)
     const busy = schedules as unknown as { lookingWith: Map<string, unknown> }
     await until('nothing looking', () => busy.lookingWith.size === 0)
     expect(looks.rain).toBe(2)
@@ -160,7 +159,7 @@ describe('a delivery, in this window', () => {
       detail: { source: 'github', delivery: 'ab12', verified: true, woke: ['rain'] },
     })
     hooks.wake(['rain'])
-    await until('the look the doorbell made', async () => (await looked()) === 3)
+    await until('the look the doorbell made', () => looked() === 3)
     await until('the window reads it', () => wire.live?.watchedOf('rain').bell !== undefined)
     const row = schedules.views().find((one) => one.id === 'rain')
     expect(row?.when).toContain('github rings it, so it polls hourly')
@@ -225,7 +224,8 @@ describe('a delivery, in this window', () => {
       )
     const busy = schedules as unknown as { lookingWith: Map<string, unknown> }
     const looked = async (n: number) => {
-      await until(`look ${n}`, async () => (await checked()).length === n)
+      // The window's count: a quiet look is not a line of its own (`quietLook`).
+      await until(`look ${n}`, () => wire.live?.watchedOf('mentions').looked === n)
       await until('nothing looking', () => busy.lookingWith.size === 0)
     }
 
@@ -250,10 +250,16 @@ describe('a delivery, in this window', () => {
     hooks.wake(['mentions'])
     await looked(3)
     expect(handed.slice(1)).toEqual([[item], [item]])
-    expect((await checked())[2]?.detail).not.toHaveProperty('read')
+    // Neither read it, so neither says so: both are quiet, and no line is written.
+    expect(await checked()).toHaveLength(1)
     reads.read = true
     hooks.wake(['mentions'])
     await looked(4)
+    // The look that read it is written, and carries the two before it.
+    expect((await checked()).map(({ detail }) => [detail.read, detail.quiet ?? 0])).toEqual([
+      [[item], 0],
+      [[item], 2],
+    ])
     await until('let go of', () => wire.live?.watchedOf('mentions').rang === undefined)
     hooks.wake(['mentions'])
     await looked(5)

@@ -249,6 +249,12 @@ export async function commitOwn(opts: {
   })
   const sha = made.stdout.trim()
   if (made.code !== 0 || sha === '') {
+    if (await nobodyCommits(opts.root)) {
+      return {
+        problem:
+          'git does not know who commits here. Set it with git config --global user.name "Your Name" and git config --global user.email "you@example.com", then run it again',
+      }
+    }
     return { problem: `the commit could not be made: ${firstLine(made.stderr)}` }
   }
   const moved = await git(
@@ -271,6 +277,18 @@ export async function commitOwn(opts: {
     }
   }
   return { sha }
+}
+
+/**
+ * Whether git has no name or address to commit under here, asked of git rather
+ * than read out of what it printed. The commit is the person's, so Tade says
+ * so and never puts a name of its own on it.
+ */
+async function nobodyCommits(root: string): Promise<boolean> {
+  for (const who of ['GIT_AUTHOR_IDENT', 'GIT_COMMITTER_IDENT']) {
+    if ((await git(root, ['var', who], GIT_MS)).exitCode === 128) return true
+  }
+  return false
 }
 
 function firstLine(text: string): string {

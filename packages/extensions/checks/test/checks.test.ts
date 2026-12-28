@@ -602,6 +602,9 @@ describe('the own-diff check', () => {
 
   function shared() {
     const repo = mkrepo()
+    // Tade commits as whoever the checkout says, and a CI runner has nobody.
+    repo.git('config', 'user.name', 'Pat Person')
+    repo.git('config', 'user.email', 'pat@person.invalid')
     repo.commit('the gate', {
       '.githooks/pre-commit': HOOK,
       'package.json': JSON.stringify({ scripts: { 'test:related': 'true' } }),
