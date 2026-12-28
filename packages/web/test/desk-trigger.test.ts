@@ -129,6 +129,7 @@ describe('the list over the box', () => {
     const list = page.node.querySelector('[role="listbox"]')
     expect(page.input.getAttribute('aria-controls')).toBe(list?.id)
     expect(page.input.getAttribute('aria-activedescendant')).toBe(first?.id)
+    expect(page.input.getAttribute('role')).toBe('combobox')
   })
 
   it('chooses with the arrows and Enter, takes words after, and sends them as they stand', async () => {
@@ -142,6 +143,8 @@ describe('the list over the box', () => {
     expect(page.key('Enter').defaultPrevented).toBe(true)
     expect(page.input.value).toBe('/deploy-all ')
     expect(page.sent).toEqual([])
+    expect(page.node.querySelector('.trigger-heard')?.textContent).toContain('/deploy-all is in')
+    expect(page.input.getAttribute('role')).toBeNull()
     expect(page.list()?.hidden).toBe(true)
     await page.type('/deploy-all the site')
     expect(page.list()?.hidden).toBe(true)

@@ -62,7 +62,12 @@ export interface Page {
     }) => void,
   ): void
   keyboard: { press(key: string): Promise<void>; type(text: string): Promise<void> }
-  mouse: { move(x: number, y: number): Promise<void>; wheel(x: number, y: number): Promise<void> }
+  mouse: {
+    move(x: number, y: number): Promise<void>
+    wheel(x: number, y: number): Promise<void>
+    click(x: number, y: number): Promise<void>
+  }
+  touchscreen: { tap(x: number, y: number): Promise<void> }
   setInputFiles(selector: string, files: object[]): Promise<void>
   url(): string
   goBack(): Promise<unknown>
@@ -342,7 +347,13 @@ const KEPT = (insets: { top: number; right: number; left: number }) => `(() => {
 const OWN = 28
 
 /** The page's shape at one size: what runs off, what is too small to press. */
-export async function measured(page: Page, size: Size, where: string): Promise<void> {
+export async function measured(
+  page: Page,
+  size: Size,
+  where: string,
+  /** Less than `ROOM`, for what is open for a moment over the conversation. */
+  room = ROOM,
+): Promise<void> {
   const [top, right, bottom, left] = size.insets
   const shape = (await page.evaluate(DUO_SHAPE({ top, right, bottom, left }, null))) as {
     sideways: number
@@ -363,7 +374,7 @@ export async function measured(page: Page, size: Size, where: string): Promise<v
     note('edges', where, apart <= EDGES_APART, at)
   }
   for (const high of dialog ? [] : ((await page.evaluate(ROOMS)) as number[]))
-    note('room', where, high >= ROOM, `${high}px of the conversation is in view`)
+    note('room', where, high >= room, `${high}px of the conversation is in view`)
   const kept = (await page.evaluate(KEPT({ top, right, left }))) as {
     side: string
     kept: number

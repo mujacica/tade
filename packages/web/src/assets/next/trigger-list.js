@@ -52,6 +52,15 @@ export const slashOf = (ctx, path) => ({
   },
 })
 
+/** What the box has while its list is open, and a plain box of words has none of. */
+const POPUP = [
+  'role',
+  'aria-expanded',
+  'aria-controls',
+  'aria-activedescendant',
+  'aria-autocomplete',
+]
+
 let lists = 0
 
 export function triggerList(input, on) {
@@ -61,7 +70,7 @@ export function triggerList(input, on) {
   const list = el('ul', { class: 'trigger-rows', attrs: { id, role: 'listbox' } })
   const note = el('p', { class: 'quiet trigger-note' })
   // How many there are, and why the one that is on cannot be used: heard, not seen.
-  const heard = el('p', { class: 'sr-only', attrs: { role: 'status' } })
+  const heard = el('p', { class: 'sr-only trigger-heard', attrs: { role: 'status' } })
   into(node, list, note)
   node.hidden = true
   on.over.before(node, heard)
@@ -81,8 +90,8 @@ export function triggerList(input, on) {
     open = null
     rows = []
     node.hidden = true
-    for (const name of ['aria-controls', 'aria-activedescendant', 'aria-autocomplete'])
-      input.removeAttribute(name)
+    textIn(heard, '')
+    for (const name of POPUP) input.removeAttribute(name)
   }
 
   function look() {
@@ -146,8 +155,11 @@ export function triggerList(input, on) {
       },
     )
     const on = list.children[at]
-    if (on === undefined) input.removeAttribute('aria-activedescendant')
+    if (on === undefined) for (const name of POPUP) input.removeAttribute(name)
     else {
+      // Only so is the list the box's own to a screen reader, reached by its arrows.
+      input.setAttribute('role', 'combobox')
+      input.setAttribute('aria-expanded', 'true')
       input.setAttribute('aria-autocomplete', 'list')
       input.setAttribute('aria-controls', id)
       input.setAttribute('aria-activedescendant', on.id)
@@ -170,6 +182,7 @@ export function triggerList(input, on) {
     on.put(`${words}${after}`)
     input.focus()
     input.setSelectionRange?.(words.length, words.length)
+    textIn(heard, `${found.source.char}${one.word} is in the box, not sent`)
   }
 
   function key(event) {

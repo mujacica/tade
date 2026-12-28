@@ -532,7 +532,7 @@ describe('the real folder', () => {
     // on the wire (`lean`) and brotli already folds its sheet's repeated rules,
     // so trimming saved 2 bytes of the 58 it was over: 117,818 bytes measured.
     // 119 KiB with that list itself (`trigger-list.js`, `trigger-list.css`), read
-    // when a slash is first typed: about 2.7 KiB; 121,136 bytes measured.
+    // when a slash is first typed: about 2.7 KiB; 121,252 bytes measured.
     expect(after).toBeLessThan(119 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
@@ -671,7 +671,7 @@ describe('the real folder', () => {
     // `index.html`'s was, 420,692 bytes measured on 2026-12-27.
     // The same foot change, reusing the live word's bytes: 420,735 bytes measured.
     // 415 KiB with the list a slash opens over a box (above, 2026-12-28), read when
-    // one is first typed: 424,140 bytes measured.
+    // one is first typed: 424,249 bytes measured.
     expect(wire).toBeLessThan(415 * 1024)
   })
 })

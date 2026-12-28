@@ -12,6 +12,7 @@ import { Streams } from '../src/peers.ts'
 import type { Reach } from '../src/reach.ts'
 import { projector } from '../src/reading.ts'
 import { webServer } from '../src/server.ts'
+import type { SkillOut } from '../src/skills.ts'
 import { chatRows } from '../src/snapshot.ts'
 import { OFF } from '../src/surface.ts'
 import { Tickets } from '../src/tickets.ts'
@@ -213,6 +214,23 @@ const finding: WebFinding = {
   },
 }
 
+const skill = (word: string, about: string, from = 'parcel-api', off: string | null = null) =>
+  ({ word, name: word, about, from, off }) satisfies SkillOut
+/** Made-up skills: enough to scroll, two of one name, a long one, markup, and one that is off. */
+const SKILLS: SkillOut[] = [
+  skill('add-route', 'Add a route to the service, with its limits and its test.'),
+  skill(
+    'deploy',
+    'Ship the service to staging, look at its health, and say what changed. '.repeat(3),
+  ),
+  skill('old-release', 'Cut a release the old way.', 'parcel-api', 'its file could not be read'),
+  skill('review', '<b>Read</b> a change <img src=x onerror=alert(1)> before it lands.'),
+  skill('account:review', 'Read a change my way.', 'your account'),
+  ...Array.from({ length: 16 }, (_, at) =>
+    skill(`step-${at + 1}`, `Do step ${at + 1} of the harbour checklist.`, 'Tade'),
+  ),
+]
+
 async function serve(home: string) {
   const tickets = new Tickets()
   const server = webServer({
@@ -224,6 +242,14 @@ async function serve(home: string) {
     saidPicture: (id) =>
       Promise.resolve(id === '1760000000000-7-0' ? null : { type: 'image/png', bytes: PICTURE }),
     finding,
+    skills: {
+      agent: async () => ({ skills: SKILLS, commands: [], why: null }),
+      talk: async () => ({
+        skills: SKILLS,
+        commands: [{ word: 'login', about: 'Sign the orchestrator in' }],
+        why: null,
+      }),
+    },
     readingFor: (reach: Reach) => {
       mine = reach.device
       reaches.set(reach.device, reach)
@@ -862,6 +888,348 @@ async function shortLayout(made: Engine, origin: string, state: object): Promise
 }
 
 /** An agent's own header and composer, at phone and laptop widths. */
+/**
+ * The list a slash opens over a box (`trigger-list.js`), over Tade's and over an agent's: at a
+ * desk by mouse and keys, and on a phone and a foldable by touch with the keyboard's space gone.
+ */
+async function slashed(made: Engine, origin: string, state: object): Promise<void> {
+  if (shots !== null) await mkdir(shots, { recursive: true })
+  for (const name of ['desk', 'phone', 'duo-small', 'duo-large'])
+    for (const box of ['tade', 'agent'] as const) {
+      const size = SIZES.find((one) => one.name === name) as (typeof SIZES)[number]
+      const where = `slash ${box} ${name}`
+      try {
+        await slashedAt(made, origin, state, size, box, where)
+      } catch (problem) {
+        note('slash', where, false, problemSaid(problem))
+      }
+    }
+}
+
+async function slashedAt(
+  made: Engine,
+  origin: string,
+  state: object,
+  size: (typeof SIZES)[number],
+  box: 'tade' | 'agent',
+  where: string,
+): Promise<void> {
+  const context = await contextOf(made, size, box === 'tade', state)
+  if (size.touch)
+    await context.addInitScript({
+      content: `(() => {
+        class View extends EventTarget { height = ${size.height}; scale = 1; offsetTop = 0 }
+        const view = new View()
+        Object.defineProperty(window, 'visualViewport', { configurable: true, value: view })
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: ${size.height}, writable: true })
+        window.__view = view
+      })()`,
+    })
+  // What an agent is sent is taken here: nothing behind this page has an agent.
+  const steered: string[] = []
+  await context.route('**/api/act/steer', async (route) => {
+    steered.push((JSON.parse(route.request().postData() ?? '{}') as { said: string }).said)
+    await route.fulfill({ contentType: 'application/json', body: '{"did":true,"said":"told"}' })
+  })
+  const page = await context.newPage()
+  const noise: string[] = []
+  page.on('pageerror', (one) => noise.push(one.message ?? ''))
+  world(deskLines())
+  await page.goto(
+    origin + (box === 'tade' ? OPEN : '/?v=agents&j=parcel-api&t=parcel-api/refill-limiter'),
+  )
+  if (box === 'tade') await ready(page)
+  const dock = box === 'tade' ? '.talk-dock' : '.pane > .dock'
+  const field = `${dock} textarea`
+  await page.waitForSelector(field)
+  await page.waitForTimeout(400)
+  const sent = () => (box === 'tade' ? asked.map((one) => one.said ?? '') : steered)
+  const ok = (check: string, good: boolean, words: unknown) =>
+    note(check, where, good, String(words))
+  const until = async (body: string) => {
+    for (let at = 0; at < 150; at += 1) {
+      if (await page.evaluate(body)) return
+      await page.waitForTimeout(20)
+    }
+    throw new Error(`it did not hold: ${body}`)
+  }
+  const press = async (x: number, y: number) =>
+    size.touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)
+  const type = async (words: string) => {
+    await page.fill(field, '')
+    await page.keyboard.type(words)
+  }
+  type Seen = {
+    open: boolean
+    top: number
+    bottom: number
+    left: number
+    right: number
+    room: number
+    wide: number
+    under: number
+    reached: string
+    send: boolean
+    focused: boolean
+    value: string
+    names: string[]
+    on: string
+    onSeen: boolean
+    scrolled: number
+    over: number
+    heard: string
+  }
+  const look = async () =>
+    (await page.evaluate(`(() => {
+      const list = document.querySelector('${dock} .trigger')
+      const input = document.querySelector('${field}')
+      const r = list?.getBoundingClientRect() ?? { top: 0, bottom: 0, left: 0, right: 0 }
+      const inside = (one) => { const q = one.getBoundingClientRect(); return q.top >= r.top - 1 && q.bottom <= r.bottom + 1 }
+      const hit = (one) => { const q = one.getBoundingClientRect(); return one.contains(document.elementFromPoint((q.left + q.right) / 2, (q.top + q.bottom) / 2)) }
+      const rows = [...(list?.querySelectorAll('.trigger-row') ?? [])]
+      const on = rows.find((one) => one.getAttribute('aria-selected') === 'true')
+      return {
+        open: list !== null && list.checkVisibility(), top: r.top, bottom: r.bottom, left: r.left, right: r.right,
+        room: visualViewport.height, wide: document.documentElement.clientWidth,
+        under: input.getBoundingClientRect().top,
+        reached: rows.filter((one) => inside(one) && !hit(one)).map((one) => one.textContent.slice(0, 20)).join(),
+        send: hit(document.querySelector('${dock} .send')) && hit(input),
+        focused: document.activeElement === input, value: input.value,
+        names: rows.map((one) => one.firstElementChild.textContent),
+        on: on?.firstElementChild.textContent ?? '', onSeen: on !== undefined && inside(on),
+        scrolled: list?.firstElementChild.scrollTop ?? 0, over: list === null ? 0 : list.firstElementChild.scrollHeight - list.firstElementChild.clientHeight,
+        heard: document.querySelector('${dock} .trigger + [role=status]')?.textContent ?? '',
+      }
+    })()`)) as Seen
+  /** The middle of a row by its name, once it is in view. */
+  const rowAt = async (name: string) =>
+    (await page.evaluate(`(() => {
+      const one = [...document.querySelectorAll('${dock} .trigger-row')].find((each) => each.firstElementChild.textContent === ${JSON.stringify(name)})
+      one.scrollIntoView({ block: 'nearest' })
+      const r = one.getBoundingClientRect()
+      return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }
+    })()`)) as { x: number; y: number }
+  const opened = `document.querySelector('${dock} .trigger')?.checkVisibility() === true`
+  try {
+    await page.click(field)
+    if (size.touch) {
+      // iOS keeps the window's height and shrinks only what is on the glass (`room.js`).
+      await page.evaluate(
+        `(() => { __view.height = ${Math.round(size.height * 0.57)}; __view.dispatchEvent(new Event('resize')) })()`,
+      )
+      await until(`document.documentElement.classList.contains('keyboard-up')`)
+    }
+    await page.keyboard.type('/')
+    await until(opened)
+    await page.waitForTimeout(150)
+    let now = await look()
+    if (shots !== null)
+      await page.screenshot({ path: join(shots, `slash-${box}-${size.name}.png`) })
+    ok(
+      'opens on the screen',
+      now.top >= 0 && now.left >= 0 && now.right <= now.wide && now.bottom <= now.under,
+      `${Math.round(now.top)}–${Math.round(now.bottom)} over the box at ${Math.round(now.under)}, ${Math.round(now.left)}–${Math.round(now.right)} of ${now.wide}`,
+    )
+    ok(
+      'clear of the keyboard',
+      now.bottom <= now.room && now.send,
+      `room to ${now.room}, box and Send reached ${now.send}`,
+    )
+    ok('tall enough', now.bottom - now.top >= 90, `${Math.round(now.bottom - now.top)}px`)
+    ok('rows are what a press reaches', now.reached === '', now.reached || 'every row in view')
+    ok('the box keeps the focus', now.focused, now.focused)
+    ok(
+      'skills, then commands',
+      now.names[0] === '/add-route' &&
+        now.names.length === SKILLS.length + (box === 'tade' ? 1 : 0),
+      `${now.names.length} rows from ${now.names[0]}`,
+    )
+    ok(
+      'a repository’s words are text',
+      (await page.evaluate(
+        `document.querySelector('${dock} .trigger').querySelector('img, .trigger-about b') === null`,
+      )) === true,
+      'no markup made',
+    )
+    await uncut(page, where)
+    await spoken(page, where)
+    // The list is there for a moment, and two rows of it come before the conversation's third line.
+    await measured(page, size, where, 36)
+
+    // A finger drags it, a wheel turns it, and it stays open under both.
+    const middle = { x: (now.left + now.right) / 2, y: (now.top + now.bottom) / 2 }
+    if (size.touch) {
+      const hand = await context.newCDPSession(page)
+      const touch = (kind: string, y: number) =>
+        hand.send('Input.dispatchTouchEvent', {
+          type: kind,
+          touchPoints: kind === 'touchEnd' ? [] : [{ x: middle.x, y }],
+        })
+      await touch('touchStart', middle.y + 30)
+      for (let n = 1; n <= 12; n += 1) {
+        await touch('touchMove', middle.y + 30 - n * 6)
+        await page.waitForTimeout(16)
+      }
+      await touch('touchEnd', 0)
+    } else {
+      await page.mouse.move(middle.x, middle.y)
+      await page.mouse.wheel(0, 200)
+    }
+    await page.waitForTimeout(400)
+    now = await look()
+    ok(
+      'scrolls and stays',
+      now.open && now.over > 0 && now.scrolled > 20 && now.value === '/',
+      `${now.scrolled} of ${now.over}px, open ${now.open}, "${now.value}"`,
+    )
+
+    // The arrows go round, and what they are on is in view.
+    await page.keyboard.press('ArrowUp')
+    now = await look()
+    ok(
+      'up goes to the last',
+      now.on === now.names.at(-1) && now.onSeen,
+      `${now.on}, in view ${now.onSeen}`,
+    )
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('ArrowDown')
+    now = await look()
+    ok('down to the second', now.on === '/deploy' && now.onSeen, `${now.on}, in view ${now.onSeen}`)
+    await heardIn(context, page, where, now.on)
+    await page.keyboard.press('Escape')
+    now = await look()
+    ok(
+      'escape',
+      !now.open && now.value === '/' && now.focused,
+      `open ${now.open}, "${now.value}", focus ${now.focused}`,
+    )
+
+    // Narrowed, chosen with Enter, and nothing sent by it.
+    await type('/rev')
+    await until(opened)
+    now = await look()
+    ok('narrows', now.names.join() === '/review,/account:review', now.names)
+    ok('is said as it narrows', now.heard === '2 in the list', now.heard)
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(200)
+    now = await look()
+    ok(
+      'enter chooses',
+      now.value === '/review ' && !now.open && now.focused && sent().length === 0,
+      `"${now.value}", focus ${now.focused}, ${sent().length} sent`,
+    )
+    ok('the choice is said', now.heard.includes('review'), now.heard)
+    await page.keyboard.type('the last one')
+    await page.waitForTimeout(100)
+    ok('words after it', !(await look()).open, 'no list over them')
+    await page.click(`${dock} .send`)
+    await page.waitForTimeout(400)
+    ok('sent as it stands', sent().join('|') === '/review the last one', sent().join('|'))
+
+    // One that is off says why and stays out of the box; one pressed goes in, and is not sent.
+    await type('/')
+    await until(opened)
+    const off = await rowAt('/old-release')
+    await press(off.x, off.y)
+    await page.waitForTimeout(200)
+    now = await look()
+    ok(
+      'one that is off',
+      now.value === '/' && now.focused && now.heard.includes('cannot be used'),
+      `"${now.value}", ${now.heard}`,
+    )
+    const far = await rowAt('/step-12')
+    await press(far.x, far.y)
+    await page.waitForTimeout(200)
+    now = await look()
+    ok(
+      size.touch ? 'a tap chooses' : 'a click chooses',
+      now.value === '/step-12 ' && !now.open && now.focused && sent().length === 1,
+      `"${now.value}", focus ${now.focused}, ${sent().length} sent`,
+    )
+
+    // An ordinary line is left alone, whatever slashes are in it, and a path is sent as it is.
+    for (const words of ['fix src/limits.ts and/or /deploy, by 24/12', '/tmp/harbour/build.log']) {
+      await type(words)
+      await page.waitForTimeout(150)
+      now = await look()
+      ok('an ordinary line', !now.open && now.value === words, `open ${now.open}, "${now.value}"`)
+      await page.click(`${dock} .send`)
+      await page.waitForTimeout(400)
+      ok('and is sent as typed', sent().at(-1) === words, sent().at(-1))
+    }
+    ok('quiet', noise.length === 0, noise.join('; ') || 'nothing thrown')
+  } finally {
+    await context.close()
+  }
+}
+
+interface Spoken {
+  nodeId: string
+  backendDOMNodeId?: number
+  ignored: boolean
+  role?: { value: string }
+  name?: { value: string }
+  properties?: {
+    name: string
+    value: { value?: unknown; relatedNodes?: { backendDOMNodeId: number }[] }
+  }[]
+}
+
+/**
+ * What the browser's own accessibility tree hands a screen reader while the list is open. The
+ * tree and not a screen reader: what one says of it is a person's to hear.
+ */
+async function heardIn(
+  context: Awaited<ReturnType<typeof contextOf>>,
+  page: Page,
+  where: string,
+  on: string,
+): Promise<void> {
+  const hand = await context.newCDPSession(page)
+  const { nodes } = (await hand.send('Accessibility.getFullAXTree', {})) as { nodes: Spoken[] }
+  const seen = nodes.filter((one) => !one.ignored)
+  const prop = (one: Spoken | undefined, name: string) =>
+    one?.properties?.find((each) => each.name === name)?.value
+  const box = seen.find(
+    (one) => one.role?.value === 'combobox' && prop(one, 'focused')?.value === true,
+  )
+  const list = seen.find((one) => one.role?.value === 'listbox')
+  const rows = seen.filter((one) => one.role?.value === 'option')
+  const chosen = rows.filter((one) => prop(one, 'selected')?.value === true)
+  const points = (name: string) => prop(box, name)?.relatedNodes?.[0]?.backendDOMNodeId
+  const ok = (check: string, good: boolean, words: unknown) =>
+    note(check, where, good, String(words))
+  ok(
+    'tree: the box',
+    (box?.name?.value ?? '') !== '' && prop(box, 'expanded')?.value === true,
+    `combobox "${box?.name?.value}", focused, expanded ${prop(box, 'expanded')?.value}`,
+  )
+  ok(
+    'tree: the list',
+    list?.name?.value === 'Skills and commands' && rows.length >= SKILLS.length,
+    `listbox "${list?.name?.value}", ${rows.length} options`,
+  )
+  ok(
+    'tree: the box points at the list',
+    list !== undefined && points('controls') === list.backendDOMNodeId,
+    `controls ${points('controls')}`,
+  )
+  ok(
+    'tree: and at the one chosen',
+    chosen.length === 1 && points('activedescendant') === chosen[0]?.backendDOMNodeId,
+    `${chosen.length} selected, active descendant ${points('activedescendant')}`,
+  )
+  const name = chosen[0]?.name?.value ?? ''
+  ok('tree: its name', name.startsWith(`${on} `) && name.includes('parcel-api '), name.slice(0, 80))
+  const off = rows.find((one) => one.name?.value.startsWith('/old-release'))
+  ok(
+    'tree: one that is off',
+    prop(off, 'disabled')?.value === true && (off?.name?.value ?? '').includes('Cannot be used'),
+    off?.name?.value,
+  )
+}
+
 async function agentLayout(
   made: Engine,
   origin: string,
@@ -1171,6 +1539,10 @@ async function run(): Promise<void> {
       await phoneLayout(made, origin, state)
       return
     }
+    if (process.argv.includes('--slash')) {
+      await slashed(made, origin, state)
+      return
+    }
     if (process.argv.includes('--turned')) {
       await turned(made, origin, state)
       return
@@ -1186,6 +1558,7 @@ async function run(): Promise<void> {
     for (const at of [0, 3, 6]) await closed(made, origin, state, at)
     await pictured(made, origin, state)
     await keyboard(made, origin, state)
+    await slashed(made, origin, state)
     await turned(made, origin, state)
     await wide(made, origin, state)
     await timed(made, origin, state)
