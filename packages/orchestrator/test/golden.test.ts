@@ -80,6 +80,7 @@ describe('the tools the orchestrator has', () => {
       'tade_inbox',
       'tade_intake',
       'tade_intake_show',
+      'tade_leftovers_decide',
       'tade_limits',
       'tade_logs',
       'tade_machines',

@@ -69,6 +69,7 @@ import {
 } from './context.ts'
 import { Forecast } from './forecast.ts'
 import { type Tellable, tellOrKeep } from './handed.ts'
+import { decideLeftovers, type LeftoversRequest } from './leftovers.ts'
 import { adviceOnHeld, adviceOnPlan, joinAdvice, startAdvice } from './plan-advice.ts'
 import { decideProposal, type ProposalRequest } from './proposals.ts'
 import { intakeStarting, probingNow } from './queue-holds.ts'
@@ -155,6 +156,8 @@ export interface QueueTools {
   schedule(req: ScheduleRequest): Promise<string>
   /** What was decided about work a schedule or a watch made parked for it: `proposals.ts`. */
   decide(req: ProposalRequest): Promise<string>
+  /** What was decided about one agent's list of leftovers, in one call: `leftovers.ts`. */
+  leftovers(req: LeftoversRequest): Promise<string>
 }
 
 /**
@@ -647,6 +650,7 @@ export class Queue implements Subject {
       schedule: (req) => this.deps.schedules.set(req),
       // Through the queue's own doors: a wait, a removal, a pass that starts it.
       decide: (req) => decideProposal(this.wire, this.tools(), req),
+      leftovers: (req) => decideLeftovers(this.wire, this.tools(), req),
       change: async (req) => {
         if (req.size && (req.schedule || req.change !== 'start')) {
           throw new Error(

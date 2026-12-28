@@ -532,6 +532,7 @@ export function threadOf(
         : landedAt(landed.thread, landed)
     }
     case 'leftovers_reported':
+    case 'leftovers_decided':
       return onTask()
     case 'check_ran': {
       // A red check is the thread of the task whose run found it; a green one tells nobody.
@@ -600,6 +601,7 @@ export const THREAD_READS = [
   'schedule_fired',
   'schedule_changed',
   'leftovers_reported',
+  'leftovers_decided',
   'check_ran',
   'said',
   'said_back',
@@ -732,6 +734,16 @@ function lineOf(event: TadeEvent): Omit<ThreadLine, 'seq' | 'at' | 'type'> {
       return of('notice', `reported ${items} thing${items === 1 ? '' : 's'} it did not fix`, {
         by: 'agent',
       })
+    }
+    case 'leftovers_decided': {
+      const count = (value: unknown) => (Array.isArray(value) ? value.length : 0)
+      const ways = [
+        [count(d.start), 'started'],
+        [count(d.fold), 'folded'],
+        [count(d.leave), 'left'],
+      ].filter(([n]) => (n as number) > 0)
+      const what = ways.map(([n, way]) => `${n} ${way}`).join(', ') || 'decided'
+      return of('notice', `its leftovers: ${what}${text(d.because) ? ` — ${text(d.because)}` : ''}`)
     }
     case 'check_ran':
       return of('notice', `${text(d.check) || 'a check'} failed`, { by: 'tade' })

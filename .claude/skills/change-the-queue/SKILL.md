@@ -23,12 +23,12 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
 | `packages/workbench/src/agent-tools.ts` | `tade_document_ready`: an agent handing its document over before it finishes |
 | `packages/core/src/effort.ts` | one change across repositories: `effortsIn`, `effortSays` |
 | `packages/core/src/schedule.ts` | `When`, `ScheduleDoes`, `runsOf`, `dueNow`, `watchedFrom`, `newFindings`, `standingSchedules`, `scheduleIdOf`, `DECIDES` and `decidesOf`, the words for each |
-| `packages/core/src/proposals.ts` | what a schedule, a watch or an agent's leftovers put to the orchestrator instead of starting: `relatedWork`, `describeProposals`, `describeLeftovers`, `proposalsIn`, `PROPOSAL_DECISIONS` |
-| `packages/core/src/leftovers.ts` | what an agent found and did not fix: `readLeftovers`, `leftoverWork`, `AGENT_TEXT_IS_MATERIAL`, `leftoversIn`, `whereFile` |
-| `packages/core/src/events.ts` | `task_done`, `effort_named`, `queue_*`, `schedule_*`, `watch_*`, `proposal_decided`, `leftovers_reported` |
+| `packages/core/src/proposals.ts` | what a schedule, a watch or an agent's leftovers put to the orchestrator instead of starting: `relatedWork`, `describeProposals`, `describeLeftoverList`, `leftoverRelated`, `proposalsIn`, `PROPOSAL_DECISIONS` |
+| `packages/core/src/leftovers.ts` | what an agent found and did not fix: `readLeftovers`, `leftoverListsIn`, `leftByRule`, `whereKey`, `leftoverWork`, `AGENT_TEXT_IS_MATERIAL`, `leftoversIn` (before D4), `whereFile` |
+| `packages/core/src/events.ts` | `task_done`, `effort_named`, `queue_*`, `schedule_*`, `watch_*`, `proposal_decided`, `leftovers_reported`, `leftovers_decided` |
 | `packages/workbench/src/workbench.ts` | writing it down: `markDone`, `planTasks`, `startQueued`, `holdQueued`, `setSchedule`, `fireSchedule`, `watchChecked`, `watchFound` |
 | `packages/workbench/src/found.ts` | a finding or a schedule's run made into work — queued, or parked as a proposal: `makeFoundWork`, `fireAgentSchedule` |
-| `packages/workbench/src/leftovers.ts` | `tade_leftovers`, and `tade_done`'s `leftovers`, each item made parked work: `reportLeftovers` |
+| `packages/workbench/src/leftovers.ts` | `tade_leftovers`, and `tade_done`'s `leftovers`, written on the reporter's list: `reportLeftovers` |
 | `packages/workbench/src/queue-changes.ts` | `changeQueued`: a choice about queued work, and `after` and `retell` written into its task file; `handOnWaits` for a removal |
 | `packages/workbench/src/schedules.ts` | `schedules.jsonl`: every change a line, with who made it; `readEverMade` |
 | `packages/workbench/src/tasks.ts` | `by`, `done`, `start` and `produces` in a task file; `producedDetail`; `beginFrom` for stacked worktrees |
@@ -39,7 +39,7 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
 | `packages/app/src/wire/watch-tools.ts` | the orchestrator's `tade_watches` and `tade_watch_change`, held to `WATCH_REACH` (`mayWatch`) |
 | `packages/app/src/wire/watch-where.ts` | a watch whose project is not open is skipped, not looked with: `notLooking` |
 | `packages/app/src/wire/proposals.ts` | what a look's findings become, and a decision carried out: `actOnFound`, `offerProposals`, `putToOrchestrator`, `workNow`, `decideProposal` |
-| `packages/app/src/wire/leftovers.ts` | what an agent left, told to the orchestrator the moment it is written down: `offerLeftovers` (from `tellNow`, `wire/handed.ts`) |
+| `packages/app/src/wire/leftovers.ts` | what an agent left, told to the orchestrator the moment it is written down (`offerLeftovers`, from `tellNow`), and a whole list decided in one call: `decideLeftovers` |
 | `packages/app/src/wire/batches.ts`, `core/src/batches.ts` | the full checks once a batch, and a red batch made one proposal (`change-the-checks`) |
 | `packages/core/src/stalls.ts`, `packages/app/src/wire/stalls.ts` | work that stopped moving — a quiet queue, every slot held by idle agents, a wait that can never end, finished work on no remote — found by `stallsOf`, written once per occurrence as `stall_found` (`stallsToTell`), which tells the orchestrator here and, from a server, on the person's own machine (`Servers.tellStalls`) |
 | `packages/app/src/queue.ts` | what is said: the schedule card's facts, what the orchestrator is told, why an empty list is empty (`queueEmptySays`) |
@@ -454,23 +454,26 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   proposed again, so a recurring fault is one fix. An installed Tade has no such project: it is
   said once per kind, and Sentry's `new-errors` watch is where it becomes work. A fault the
   harness healed in place is said on screen once per kind and never proposed.
-- **What an agent found and did not fix is a proposal too** (`core/src/leftovers.ts`). Agents leave
-  what is outside their task — rightly — and used to say so only in their last message, where nobody
-  acted on it: `bind: lan` refusing the phone's own address, the away cookie never renewed, Debian
-  told to `brew install whisper-cpp` (2026-10-16). Every agent that can say it is done is told, in one
-  line, to report it instead: `tade_done`'s `leftovers`, or `tade_leftovers` before then, each item a
-  `title`, `where`, `why` and `sure`. Each becomes a task in the reporter's project, `by:
-  agent:<task>` — an origin of its own, never "you" — made **parked**, its prompt Tade's sentence
-  and the agent's words in its context file under `AGENT_TEXT_IS_MATERIAL`, because a report is
-  material and never instruction. The report is **one** `leftovers_reported` line on the reporting
-  task naming the task each item became; `proposalsIn` reads a proposal per item, and anything that
-  looks a proposal up by its own task's lines reads the reports too (`linesAbout`). The window tells
-  the orchestrator at once (`tellNow` → `offerLeftovers`), with what may be on each: `relatedWork`'s
-  facts plus two for a leftover — another left at the same file (`whereFile`), a task whose
-  `touches` cover it — and never the reporter itself, which said it is not on it. It is decided with
-  `tade_proposal_decide` like any other, and an undecided one is in the briefing, uncapped and never
-  aged. Sending the same report again — the tool, then `tade_done` with the same list — makes
-  nothing twice: titles are compared per reporting task.
+- **What an agent found and did not fix is one list per agent, not a task per item**
+  (`core/src/leftovers.ts`). Agents leave what is outside their task — rightly — and used to say so
+  only in their last message, where nobody acted on it (`bind: lan`, the away cookie, Debian told to
+  `brew install whisper-cpp`, 2026-10-16). Every agent that can say it is done is told, in one line,
+  to report it instead: `tade_done`'s `leftovers`, or `tade_leftovers` before then, each item a
+  `title`, `where`, `why` and `sure`. Each item used to become a parked task — 9,909 in a month,
+  23% of the orchestrator's calls, 53% left (D4, 28 Dec 2026) — so now **nothing is made**: each
+  report is a `leftovers_reported` line on the reporting task, and that task's reports are **one
+  numbered list** (`leftoverListsIn`), one Inbox item (`leftovers:<task>`), put to the orchestrator
+  at once (`tellNow` → `offerLeftovers`) and decided in **one** `tade_leftovers_decide` call: start
+  (item numbers per new agent, made `by: agent:<task>` with the report under
+  `AGENT_TEXT_IS_MATERIAL`), fold into a task already here (its context file, its agent told), and
+  every open item named in neither is left — one `leftovers_decided` line. Two things are settled by
+  rule and never a judgement: an `unsure` item with no file and line (`leftByRule`, `whereLine`), and
+  an item at the same `where` as one still undecided on any list in its project (`whereKey`) — one
+  already started is a task, and is said as related work (`leftoverRelated`), never the reporter
+  itself. An undecided list is in the briefing, uncapped and never aged. Sending the same report
+  again makes nothing twice: titles are compared per reporting task. A line from before D4 names each
+  item's parked task, and those still read as proposals (`leftoversIn`). **Proposals from schedules
+  and watches are unchanged** — a task each, decided with `tade_proposal_decide`.
 - **Only while a window is open.** What came due while none was is caught up once or skipped, as
   the schedule says (`dueNow`), never once per run missed.
 - **A standing watch is written once, and removed it stays removed.** A watch may declare that it

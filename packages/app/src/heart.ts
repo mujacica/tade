@@ -793,6 +793,7 @@ export class Heart {
       acting: () => this.away.serverActing(),
       revOf: (task) => this.away.taskRevOf(task),
       decideProposal: (req) => this.queue.tools().decide(req),
+      decideLeftovers: (req) => this.queue.tools().leftovers(req),
       idFor: (about) => this.orchestrators.idFor(about),
       note: (text, id) => this.orchestrators.tellable(id).note(text),
       tell: (text, id) => this.orchestrators.tellable(id).tell(text),

@@ -23,8 +23,12 @@ import {
   inboxSeenIn,
   LATER_CHOICES,
   LATER_WORDS,
+  LEFTOVERS_KEY,
+  type LeftoverList,
   laterUntil,
+  leftoverListsIn,
   markOf,
+  openLeftovers,
   overridesFrom,
   proposalsIn,
   type SetChange,
@@ -84,6 +88,7 @@ import {
 } from '../view/decisions.ts'
 import { type Actions, type Menus, notify, type Subject, type Wiring, why } from './context.ts'
 import { applyPressed, type PressedDoors } from './inbox-sets.ts'
+import type { LeftoversRequest } from './leftovers.ts'
 import { answerModelAdvice, setModelFromInbox } from './model-inbox.ts'
 import { showAgent } from './opening.ts'
 import type { ProposalRequest } from './proposals.ts'
@@ -143,6 +148,8 @@ export interface DecisionsDeps {
   revOf(task: string): string | null
   /** A proposal decided, through the queue's own doors (`decideProposal`). */
   decideProposal(req: ProposalRequest): Promise<string>
+  /** One agent's leftovers decided in one call (`decideLeftovers`); absent where nothing holds the queue. */
+  decideLeftovers?(req: LeftoversRequest): Promise<string>
   /** Which orchestrator a project or a task is (`orchestratorFor`): Tade's unless said. */
   idFor?(about: string | null): string
   /** Something an orchestrator has not heard yet: it goes with the next thing said to it. */
@@ -275,6 +282,14 @@ export class Decisions implements Subject {
     return this.wire.live?.queueFacts().events ?? []
   }
 
+  /** What agents left, as lists, in the projects open here: one in a closed project waits on nobody. */
+  private leftovers(events: readonly TadeEvent[]): LeftoverList[] {
+    const projects = this.wire.opts.config?.projects
+    return leftoverListsIn(events).filter(
+      (one) => projects === undefined || Object.hasOwn(projects, one.project),
+    )
+  }
+
   /**
    * The proposals still put to somebody (`proposalsStanding`): one whose task
    * finished, went, was picked up or is in a project not open here waits on
@@ -353,6 +368,7 @@ export class Decisions implements Subject {
       documents: documentsHeld(events),
       ...(documentText ? { documentText } : {}),
       proposals: this.proposals(rows, events),
+      leftovers: this.leftovers(events),
       asked: askedIn(events),
       seen: inboxSeenIn(events),
       handed: inboxHandedIn(events),
@@ -1404,6 +1420,23 @@ export class Decisions implements Subject {
       if (done.cannot !== null) throw new Error(done.cannot)
       this.forget()
       return press === 'send' ? `${task}: the reader’s comments were sent` : 'Dismissed.'
+    }
+    // One agent's leftovers: every open item its own agent, or all left, in one call.
+    if (item.key.startsWith(LEFTOVERS_KEY)) {
+      const decide = this.deps.decideLeftovers
+      if (decide === undefined) throw new Error('nothing here holds the queue')
+      const list = leftoverListsIn(this.events()).find((one) => one.from === task)
+      const open = list ? openLeftovers(list) : []
+      if (open.length === 0) {
+        this.forget()
+        return `nothing ${task} left is waiting any more`
+      }
+      return decide({
+        task,
+        ...(n === 0 ? { start: open.map((one) => ({ items: [one.n] })) } : {}),
+        because: n === 0 ? 'started from the Inbox' : 'left from the Inbox',
+        by: 'you',
+      })
     }
     if (item.kind === 'proposal') {
       // Gone since it was drawn — finished, removed, picked up, its project

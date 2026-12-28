@@ -154,7 +154,7 @@ export const SEARCH_SAID_TOOL = {
 export const LEFTOVERS_TOOL = {
   name: 'tade_leftovers',
   description:
-    'Report what you found wrong and did not fix — outside your task, or left on purpose — instead of only mentioning it: each one is put to the orchestrator, which decides whether it gets fixed, and nothing starts on it until then. Use it when you find something you will not fix; when you finish, tade_done takes the same list as leftovers.',
+    'Report what you found wrong and did not fix — outside your task, or left on purpose — instead of only mentioning it: it goes on your one list for the orchestrator, which decides whether each gets fixed, and nothing starts on it until then. Give a file and line wherever you can: one you are unsure of with neither is left by rule. Use it when you find something you will not fix; when you finish, tade_done takes the same list as leftovers.',
   parameters: {
     type: 'object',
     properties: { items: LEFTOVER_ITEMS },

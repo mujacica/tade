@@ -205,6 +205,8 @@ export const REMOTE_TOOLS: Readonly<Record<string, Reaching>> = {
   tade_schedule: { kind: 'local', because: EXECUTES },
   // Starts the work a schedule or a watch proposed, or drops it.
   tade_proposal_decide: { kind: 'local', because: EXECUTES },
+  // Starts agents on what another agent left, or hands it to one already working.
+  tade_leftovers_decide: { kind: 'local', because: EXECUTES },
   // Installs software on this machine, and ends the window: both are acts the
   // person at it asks for in their own words (`UPDATE_REACH`, `RELOAD_REACH`).
   tade_updates_run: { kind: 'local', because: EXECUTES },
@@ -426,6 +428,7 @@ export const REMOTE_METHODS: Readonly<Record<string, Reaching>> = {
   'queue/change': never(PUBLISHES),
   'queue/schedule': never(EXECUTES),
   'queue/decide': never(EXECUTES),
+  'queue/leftovers': never(EXECUTES),
   'intake/list': never(GRANTS),
   'intake/show': never(GRANTS),
   'config/settings': never(GRANTS),

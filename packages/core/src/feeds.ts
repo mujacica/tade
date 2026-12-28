@@ -72,6 +72,7 @@ export const FEED_TYPES: readonly EventType[] = [
   'watch_found',
   'proposal_decided',
   'leftovers_reported',
+  'leftovers_decided',
   // A question put with tade_ask, and who answered it: the Inbox's trace.
   'question_asked',
   'question_answered',

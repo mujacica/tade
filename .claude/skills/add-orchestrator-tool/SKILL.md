@@ -100,12 +100,13 @@ these: it is an extension (see `add-extension`), which agents can use too and th
   answers when nothing was written: `tade_remember` with the same words says "already noted",
   because a model shown a fresh note goes on to write the next one.
 
-- **Everything put to the orchestrator to decide is decided with one tool.** A schedule's run, a
-  watch's finding, a check it proposed and what an agent found and did not fix (`leftovers.ts`) are
-  all `tade_proposal_decide` — start, after, steer or leave, with a sentence why — never a tool per
-  source. A new kind of proposal teaches `proposalsIn` to read it and says itself in that tool's
-  description and in `RULES`; it adds nothing to the tool list or to `origin.ts`'s tables, and the
-  golden diff is two sentences.
+- **Everything a schedule or a watch puts to the orchestrator is decided with one tool.** A
+  schedule's run, a watch's finding and a check it proposed are all `tade_proposal_decide` — start,
+  after, steer or leave, with a sentence why — never a tool per source. A new kind of proposal teaches
+  `proposalsIn` to read it and says itself in that tool's description and in `RULES`; it adds nothing
+  to the tool list or to `origin.ts`'s tables. The one exception is what an agent found and did not
+  fix: it is not a task each but one list per agent, so it has its own `tade_leftovers_decide` — the
+  whole list in one call (`leftovers.ts`, D4) — because a call per item was 23% of every call.
 
 ## A tool is reachable from away only if somebody decided it is
 

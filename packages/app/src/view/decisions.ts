@@ -7,6 +7,7 @@ import {
   documentOf,
   LATER_CHOICES,
   LATER_WORDS,
+  LEFTOVERS_KEY,
   printable,
   printableLines,
   setChangeSays,
@@ -228,6 +229,8 @@ export function waitingAnswers(item: Waiting): string[] {
   if (item.kind === 'document') {
     return item.asked !== null && item.options.length > 0 ? [...item.options] : ['Accept', 'Reject']
   }
+  // One agent's leftovers: each open item its own agent, or all of them left.
+  if (item.key.startsWith(LEFTOVERS_KEY)) return ['Start each', 'Leave all']
   if (item.kind === 'proposal') return ['Start', 'Leave']
   // A watch paused past its hourly cap is back on only by the person's word.
   if (item.key.startsWith(CAPPED_KEY)) return ['Resume']

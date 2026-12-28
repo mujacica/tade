@@ -1,11 +1,12 @@
 import { decisionBrief } from './decision-brief.ts'
 import type { TadeEvent } from './events.ts'
 import { type SetChange, setsOf } from './inbox-sets.ts'
+import { type LeftoverList, openLeftovers } from './leftovers.ts'
 import type { AgentMark } from './mark.ts'
 import { type Document, waitingDocuments } from './produces.ts'
 import type { ProposalStanding } from './proposals.ts'
 import { GUEST_ANSWERS, GUEST_KEY, type GuestComment, guestSays, type Share } from './shares.ts'
-import { CAPPED_KEY, type CappedWatch } from './watch-cap.ts'
+import { CAPPED_KEY, type CappedWatch, cappedLine } from './watch-cap.ts'
 
 // What waits on somebody, in one list, for every surface: the window's
 // DECISIONS, the away view's Inbox, a place's badge, the title's count, and
@@ -38,6 +39,13 @@ import { CAPPED_KEY, type CappedWatch } from './watch-cap.ts'
  * Persona proposals went on 28 Dec 2026; an answer from before still reads.
  */
 export const PERSONA_KEY = 'persona:'
+
+/**
+ * How one agent's list of leftovers is keyed: `leftovers:<task>`, the task
+ * whose agent left them. A `proposal` item, the orchestrator's to decide with
+ * `tade_leftovers_decide` in one call (`leftovers.ts`).
+ */
+export const LEFTOVERS_KEY = 'leftovers:'
 
 /** The groups, in the order they are answered; what was left for later last. */
 export const WAITING_GROUPS = [
@@ -560,6 +568,8 @@ export function waitingItems(input: {
   tasks: readonly WaitingTask[]
   documents?: readonly Document[]
   proposals?: readonly ProposalStanding[]
+  /** What agents left (`leftoverListsIn`): one item per list with anything still undecided. */
+  leftovers?: readonly LeftoverList[]
   requests?: readonly WaitingRequest[]
   /** Watches paused past their hourly cap (`cappedWatches`): one `stuck` item each, until resumed. */
   capped?: readonly CappedWatch[]
@@ -633,6 +643,28 @@ export function waitingItems(input: {
       recommended: null,
     })
   }
+  // One agent's leftovers, one item: what it waits on is one call, not one per thing.
+  for (const list of input.leftovers ?? []) {
+    const open = openLeftovers(list)
+    if (open.length === 0) continue
+    const key = `${LEFTOVERS_KEY}${list.from}`
+    owners.set(key, 'orchestrator')
+    const first = open[0]?.title ?? ''
+    items.push({
+      key,
+      rev: String(list.seq),
+      kind: 'proposal',
+      project: list.project,
+      task: list.from,
+      since: open[0]?.at || null,
+      says:
+        open.length === 1
+          ? `it left: ${first}`
+          : `it left ${open.length} things: ${first}, and ${open.length - 1} more`,
+      options: [],
+      recommended: null,
+    })
+  }
   for (const request of input.requests ?? []) {
     items.push({
       key: `request:${request.item}`,
@@ -646,16 +678,17 @@ export function waitingItems(input: {
       recommended: null,
     })
   }
-  // A watch past its hourly cap: stuck until the person resumes it, never silently.
+  // A watch past its hourly cap: held until the person resumes it, never
+  // silently — and never drawn as failed, because nothing failed (`cappedLine`).
   for (const one of input.capped ?? []) {
     items.push({
       key: `${CAPPED_KEY}${one.schedule}`,
       rev: String(one.at ?? 0),
-      kind: 'stuck',
+      kind: 'held',
       project: one.project,
       task: null,
       since: one.at,
-      says: `${one.name} is paused: it found more than ${one.cap} things in an hour`,
+      says: `${one.name} is ${cappedLine(one.cap)}`,
       options: [],
       recommended: null,
     })
@@ -1209,6 +1242,28 @@ export function answeredFrom(events: readonly TadeEvent[], since = 0): Answered[
         ...who,
         at,
       }
+    } else if (event.type === 'leftovers_decided') {
+      // One list decided in one call: one row, saying how many went each way.
+      const key = `${LEFTOVERS_KEY}${task ?? ''}`
+      const who = answeredBy(event.detail.by)
+      said = who.by === 'orchestrator' ? (theirs(key) ?? (text(event.detail.said) || null)) : null
+      mine = who.by === 'person' || said !== null
+      const count = (value: unknown) => (Array.isArray(value) ? value.length : 0)
+      const ways = [
+        ['started', count(event.detail.start)],
+        ['folded', count(event.detail.fold)],
+        ['left', count(event.detail.leave)],
+      ].filter(([, n]) => (n as number) > 0)
+      const because = text(event.detail.because)
+      row = {
+        key,
+        kind: 'proposal',
+        task,
+        says: task ? `what ${nameOf(task)} left` : '',
+        answer: `${ways.map(([way, n]) => `${n} ${way}`).join(', ') || 'decided'}${because ? `: ${because}` : ''}`,
+        ...who,
+        at,
+      }
     } else if (event.type === 'proposal_decided') {
       const because = text(event.detail.because)
       const key = `proposal:${task ?? ''}`
@@ -1333,6 +1388,7 @@ export const WAITING_EVENTS = [
   'document_triaged',
   'document_answered',
   'proposal_decided',
+  'leftovers_decided',
   'inbox_handed',
   'inbox_back',
   'inbox_later',

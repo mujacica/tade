@@ -8,9 +8,9 @@ import type { Tellable } from './handed.ts'
 // A finished agent's lane, closed by itself where `close_when_done` says.
 //
 // The rule is core's (`close-when-done.ts`); this is the window keeping to the order it
-// asks for. What an agent left is already parked by the time it is finished:
-// `tade_done` sends its leftovers first and is refused if they were not taken,
-// and a `leftovers_reported` line is only written once its work is parked. What
+// asks for. What an agent left is already on its list by the time it is
+// finished: `tade_done` sends its leftovers first and is refused if they were
+// not taken, and the `leftovers_reported` line is written before it answers. What
 // it reported goes to the orchestrator at once rather than waiting as news,
 // because "goes with the next thing you say" can be tomorrow and the lane is to
 // go today, and the close waits for that to be accepted: a report that could not

@@ -1,7 +1,7 @@
 import type { TadeEvent } from './events.ts'
 import { judgedSays } from './gate.ts'
 import { ago } from './history.ts'
-import { leftoversIn } from './leftovers.ts'
+import { leftoversIn, reportedCount } from './leftovers.ts'
 import type { TaskState } from './model.ts'
 import { refusalOf } from './refused.ts'
 import { scratchSaid } from './scratch.ts'
@@ -60,8 +60,10 @@ export interface WorkSummary {
   scratch?: string | null
   /** Why it failed, if it did. */
   failed: string | null
-  /** What it found and did not fix, as the parked tasks each was made into. */
+  /** What it found and did not fix: before D4, the parked task each was made into. */
   left: string[]
+  /** How many things it put on its list of leftovers (D4), never a task each. */
+  listed: number
   /**
    * Where the work went or came from, as a sentence: another machine of the
    * person's took it over, or handed it here (`task_moved`, `task_taken`).
@@ -101,6 +103,7 @@ export function summariseWork(
     scratch: null,
     failed: null,
     left: [],
+    listed: 0,
     moved: null,
     closed: false,
     answered: false,
@@ -277,6 +280,7 @@ export function summariseWork(
         break
       case 'leftovers_reported':
         summary.left.push(...leftoversIn(event).map((one) => one.task))
+        summary.listed += reportedCount(event) - leftoversIn(event).length
         break
       // Found stuck (`stalls.ts`): the sentence says what and what to do.
       case 'stall_found':
@@ -362,6 +366,10 @@ export function describeWork(summary: WorkSummary, now: number): string {
     sentences.push(
       `It left ${things} it found and did not fix, put to the orchestrator as ${joinWords(summary.left)}.`,
     )
+  }
+  if (summary.listed > 0) {
+    const things = summary.listed === 1 ? 'something' : `${summary.listed} things`
+    sentences.push(`It left ${things} it found and did not fix, on its list for the orchestrator.`)
   }
   if (summary.notable.length > 0) {
     // Said afterwards precisely because nothing interrupted you at the time.

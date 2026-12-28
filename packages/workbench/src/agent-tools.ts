@@ -68,8 +68,8 @@ export interface ReadyDeps {
 export async function answerAgentTool(
   deps: ReadyDeps & {
     extensions?: { call(call: ExtensionCall & { project: string }): Promise<string> } | undefined
-    /** The workbench, once it is made: what makes a leftover into parked work. */
-    tasks?: () => Pick<Workbench, 'createTask' | 'parkTask' | 'log'>
+    /** The workbench, once it is made: whose journal a leftover's list is read from and written to. */
+    tasks?: () => Pick<Workbench, 'log'>
     /** The window's search of what agents said and did (`said.ts`), once a window gives one. */
     said?: () => SaidSearch | null
     /** Whatever holds the boxes, where agents work in them: what previews and keeps what they show. */
@@ -94,7 +94,7 @@ export async function answerAgentTool(
   // What agents in its project said and did, searched by the window (`said.ts`).
   if (call.tool === SAID) return agentSearchesSaid(deps.said?.() ?? null, call)
   if (call.tool === LEFTOVERS) {
-    if (!deps.tasks) throw new Error('Tade cannot make work here, so it cannot take a report')
+    if (!deps.tasks) throw new Error('Tade cannot keep a list here, so it cannot take a report')
     return reportLeftovers(deps.tasks(), call)
   }
   if (!deps.extensions) throw new Error('Tade has no extensions loaded')

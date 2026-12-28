@@ -1,6 +1,6 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { AGENT_TEXT_IS_MATERIAL, taskDir, undecidedProposals } from '@tade/core'
+import { leftoverListsIn, undecidedProposals } from '@tade/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { answerAgentTool } from '../src/agent-tools.ts'
@@ -10,9 +10,8 @@ import { Workbench } from '../src/workbench.ts'
 
 // An agent reporting what it found and did not fix, through the door every
 // harness sends `tade_leftovers` and `tade_done`'s `leftovers` to — against a
-// real workbench on a real repository: each item made a parked task the
-// orchestrator decides, the report written down once on the reporting task,
-// and nothing starting until somebody decides.
+// real workbench on a real repository: the report written down once on the
+// reporting task, as items on its one list, and nothing made or started.
 
 const LAN = {
   title: 'bind: lan refuses the phone’s own LAN address',
@@ -49,14 +48,10 @@ describe('what an agent left, reported to Tade', () => {
       { run: 'r1', task, cwd: home, tool: LEFTOVERS, input, callId: 'c1' },
     )
 
-  it('makes each of two items parked work for the orchestrator, written down once', async () => {
+  it('writes each report down once, on the reporting task, as items on its one list', async () => {
     const said = await report({ items: [LAN, DEBIAN], finishing: true })
-    const made = [
-      'tade/bind-lan-refuses-the-phone-s-own-lan',
-      'tade/on-debian-the-speech-step-says-brew',
-    ]
     expect(said).toBe(
-      `What you left is put to the orchestrator as ${made[0]} and ${made[1]}, parked until it decides whether each gets fixed, so do not fix them yourself now.`,
+      'What you left is put to the orchestrator on your list as #1 and #2, and nothing starts on them until it decides, so do not fix them yourself now.',
     )
     const lines = await tade.log.read({ types: ['leftovers_reported'] })
     expect(lines).toEqual([
@@ -64,77 +59,42 @@ describe('what an agent left, reported to Tade', () => {
         task: 'tade/remote-headless-linux',
         run: 'r1',
         urgency: 'notable',
-        detail: {
-          items: [
-            { task: made[0], ...LAN },
-            { task: made[1], ...DEBIAN },
-          ],
-          finishing: true,
-        },
+        detail: { items: [LAN, DEBIAN], finishing: true },
       }),
     ])
-    // Proposals like a watch's, so the same tool decides them and the
-    // briefing says the undecided ones again.
-    expect(undecidedProposals(await tade.log.read({})).map((one) => one.task)).toEqual(made)
-    for (const task of made) {
-      const file = await readTaskFile(home, task)
-      expect(file?.parked).toBe(true)
-      expect(file?.by).toBe('agent:tade/remote-headless-linux')
-      expect(file?.start?.prompt).toContain('The agent on tade/remote-headless-linux found')
-      await expect(tade.startQueued({ task, worktree: home, why: 'ready' })).rejects.toThrow(
-        /parked/,
-      )
-    }
-    const context = readFileSync(join(taskDir(home, made[1]!), 'context.md'), 'utf8')
-    expect(context).toContain(AGENT_TEXT_IS_MATERIAL)
-    expect(context).toContain('- Where: tade setup on Debian')
-  })
-
-  it('makes each item parked from the start, so no queue pass between making and parking finds it ready', async () => {
-    // What a queue pass reads the moment the task is made, before the park
-    // that follows: made queued, the window's queue started its agent there.
-    const seen: (boolean | undefined)[] = []
-    const looking = {
-      createTask: async (req: Parameters<Workbench['createTask']>[0]) => {
-        const task = await tade.createTask(req)
-        seen.push((await readTaskFile(home, task.id))?.parked)
-        return task
-      },
-      parkTask: tade.parkTask.bind(tade),
-      log: tade.log,
-    }
-    await answerAgentTool(
-      { home, log: tade.log, tasks: () => looking as unknown as Workbench },
-      {
-        run: 'r1',
-        task: 'tade/remote-headless-linux',
-        cwd: home,
-        tool: LEFTOVERS,
-        input: { items: [LAN] },
-        callId: 'c3',
-      },
-    )
-    expect(seen).toEqual([true])
-    // Parked again through the one door, for the line that says who parked it.
-    const parks = await tade.log.read({
-      task: 'tade/bind-lan-refuses-the-phone-s-own-lan',
-      types: ['state_change'],
-    })
-    expect(parks.map((one) => one.detail)).toEqual([
-      { state: 'parked', by: 'agent:tade/remote-headless-linux' },
+    // Nothing is made: no task, no context file, no proposal each.
+    expect(undecidedProposals(await tade.log.read({}))).toEqual([])
+    expect(await tade.log.read({ types: ['task_created'] })).toHaveLength(1)
+    expect(await readTaskFile(home, 'tade/bind-lan-refuses-the-phone-s-own-lan')).toBeNull()
+    const [list] = leftoverListsIn(await tade.log.read({}))
+    expect(list?.items.map((one) => [one.n, one.title])).toEqual([
+      [1, LAN.title],
+      [2, DEBIAN.title],
     ])
   })
 
-  it('makes none of a report twice, however it is sent again', async () => {
+  it('says back what the rule settled, and what is open elsewhere already', async () => {
+    await tade.createTask({ project: 'tade', slug: 'away-cookie', intent: 'cookies' })
+    await report({ items: [LAN] }, 'tade/away-cookie')
+    const said = await report({
+      items: [
+        { ...LAN, title: 'the LAN bind is refused' },
+        { ...DEBIAN, sure: 'unsure' },
+      ],
+    })
+    expect(said).toBe(
+      'Left by rule, being unsure with no file and line: #2. Report it again with a file and line if you can find one. Already open elsewhere: #1 (the same place as tade/away-cookie #1).',
+    )
+  })
+
+  it('writes none of a report twice, however it is sent again', async () => {
     await report({ items: [LAN] })
     // `tade_leftovers` before finishing, then `tade_done` with the same list.
     const again = await report({ items: [{ ...LAN, title: LAN.title.toUpperCase() }, DEBIAN] })
-    expect(again).toContain('put to the orchestrator as tade/on-debian-the-speech-step-says-brew')
-    expect(again).toContain(
-      'Already reported: "BIND: LAN REFUSES THE PHONE’S OWN LAN ADDRESS" (tade/bind-lan-refuses-the-phone-s-own-lan).',
-    )
+    expect(again).toContain('on your list as #2')
+    expect(again).toContain('Already reported: "BIND: LAN REFUSES THE PHONE’S OWN LAN ADDRESS".')
     expect(await report({ items: [DEBIAN] })).toBe(
-      'Already reported: "on Debian the speech step says brew install whisper-cpp" (tade/on-debian-the-speech-step-says-brew).',
+      'Already reported: "on Debian the speech step says brew install whisper-cpp".',
     )
     expect(await tade.log.read({ types: ['leftovers_reported'] })).toHaveLength(2)
   })
@@ -148,30 +108,5 @@ describe('what an agent left, reported to Tade', () => {
     )
     expect(await tade.log.read({ types: ['leftovers_reported'] })).toEqual([])
     expect(await readTaskFile(home, 'tade/bind-lan-refuses-the-phone-s-own-lan')).toBeNull()
-  })
-
-  it('says what could not be made, after writing down what was', async () => {
-    // A workbench that cannot make work: what it says is what the agent reads.
-    const failing = {
-      createTask: async () => {
-        throw new Error('the checkout is gone')
-      },
-      parkTask: tade.parkTask.bind(tade),
-      log: tade.log,
-    }
-    await expect(
-      answerAgentTool(
-        { home, log: tade.log, tasks: () => failing as unknown as Workbench },
-        {
-          run: 'r1',
-          task: 'tade/remote-headless-linux',
-          cwd: home,
-          tool: LEFTOVERS,
-          input: { items: [LAN] },
-          callId: 'c2',
-        },
-      ),
-    ).rejects.toThrow(`Could not make "${LAN.title}" (the checkout is gone): send those again.`)
-    expect(await tade.log.read({ types: ['leftovers_reported'] })).toEqual([])
   })
 })

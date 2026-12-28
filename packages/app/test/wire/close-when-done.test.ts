@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ConfigSchema, type TaskId, taskDir } from '@tade/core'
-import { readTaskFile, reportLeftovers, Workbench } from '@tade/workbench'
+import { reportLeftovers, Workbench } from '@tade/workbench'
 import { describe, expect, it } from 'vitest'
 import type { App } from '../../src/app.ts'
 import type { AppState } from '../../src/model.ts'
@@ -153,18 +153,12 @@ describe('agents that close when done', () => {
     expect(await closedLines()).toEqual([])
   })
 
-  it('has what it left parked and told by the time the lane goes', async () => {
-    let parkedWhenTold: boolean | undefined
-    const left: string[] = []
+  it('has what it left written down and told by the time the lane goes', async () => {
+    let writtenWhenTold: boolean | undefined
     const { told } = await working({
       tell: async (text) => {
         if (text.includes('finished (')) {
-          const item = (await client.events({ types: ['leftovers_reported'] }))[0]?.detail
-            .items as {
-            task: string
-          }[]
-          left.push(item[0]?.task ?? '')
-          parkedWhenTold = (await readTaskFile(home, item[0]?.task ?? ''))?.parked !== undefined
+          writtenWhenTold = (await client.events({ types: ['leftovers_reported'] })).length === 1
         }
       },
     })
@@ -185,12 +179,11 @@ describe('agents that close when done', () => {
     })
     await finish()
     await until('the close', async () => (await closedLines()).length === 1, SPAWNING_MS)
-    expect(parkedWhenTold).toBe(true)
+    expect(writtenWhenTold).toBe(true)
     const leftAt = told.findIndex((one) => one.text.includes('The retry loop has no ceiling'))
     const doneAt = told.findIndex((one) => one.text.includes('finished ('))
     expect(leftAt).toBeGreaterThanOrEqual(0)
     expect(leftAt).toBeLessThan(doneAt)
-    expect(await readTaskFile(home, left[0] ?? '')).not.toBeNull()
   })
 
   it('keeps the lane open while the report cannot be told, says so once, and tries again', async () => {

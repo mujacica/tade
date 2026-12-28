@@ -398,11 +398,20 @@ export const EventType = z.enum([
   /**
    * What an agent found and did not fix, reported as it finished or before
    * (`tade_done`'s `leftovers`, `tade_leftovers`): on the reporting task, with
-   * `items` — each `title`, `where`, `why`, `sure` and the parked `task` it was
-   * made into — and `finishing` where it came with `tade_done`. Each item is a
-   * proposal (`proposalsIn`), decided with `proposal_decided` like a watch's.
+   * `items` — each `title`, `where`, `why`, `sure` — and `finishing` where it
+   * came with `tade_done`. Every report on one task is one list
+   * (`leftoverListsIn`), decided with `leftovers_decided`. A line written
+   * before 28 Dec 2026 has each item's parked `task` too, and each of those is
+   * a proposal of its own (`proposalsIn`).
    */
   'leftovers_reported',
+  /**
+   * What was decided about one agent's list of leftovers, in one call: on the
+   * reporting task, `start` (each `{item, task}`, the item's number and the
+   * task made for it), `fold` (each `{item, into}`), `leave` (item numbers),
+   * `because`, `by` and `said` where it carried out the person's line.
+   */
+  'leftovers_decided',
   // the Inbox: what waits on somebody (`waiting.ts`)
   /**
    * A question put with `tade_ask`, by the orchestrator or an agent: `id`,
@@ -1507,6 +1516,8 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // Notable: something is waiting on a decision, and the orchestrator is told
   // at once. Never blocking — the agent that left it is not waiting on anybody.
   leftovers_reported: 'notable',
+  // Notable: what became of what an agent left, as a proposal's decision is.
+  leftovers_decided: 'notable',
   // Blocking: somebody is waited on from this moment, and the line must never
   // be dropped under a subscriber's backpressure.
   question_asked: 'blocking',

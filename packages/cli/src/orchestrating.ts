@@ -424,6 +424,7 @@ async function seat(o: OrchestratingOptions, id: string): Promise<Seat> {
       plan: async (plan) => queue().plan(plan),
       schedule: async (req) => queue().schedule(req),
       decide: async (req) => queue().decide(req),
+      leftovers: async (req) => queue().leftovers(req),
     },
     config: {
       settings: async (find) => settings().settings(find),

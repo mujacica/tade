@@ -165,6 +165,14 @@ export interface ToolHostOptions {
       /** The person's own line this carries out, checked against what they said. */
       said?: string
     }): Promise<string>
+    /** What was decided about one agent's list of leftovers, in one call. */
+    leftovers?(req: {
+      task: string
+      start?: { items: number[]; size?: TaskSize }[]
+      fold?: { items: number[]; into: string; message?: string }[]
+      because: string
+      said?: string
+    }): Promise<string>
   }
   /**
    * Changing what Tade has been told: reading the settings it offers, writing

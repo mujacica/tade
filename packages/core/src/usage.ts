@@ -1,6 +1,6 @@
 import { isChatTask } from './chat.ts'
 import { type EventType, type TadeEvent, typeNow } from './events.ts'
-import { leftoversIn } from './leftovers.ts'
+import { reportedCount } from './leftovers.ts'
 
 // What the journal says about the features people use.
 //
@@ -75,7 +75,7 @@ const quiet: Weight = (event) =>
   event.detail.quiet > 0
     ? event.detail.quiet
     : 0)
-const items: Weight = (event) => leftoversIn(event).length
+const items: Weight = (event) => reportedCount(event)
 const tasks: Weight = (event) =>
   Array.isArray(event.detail.tasks)
     ? event.detail.tasks.filter((one) => typeof one === 'string').length

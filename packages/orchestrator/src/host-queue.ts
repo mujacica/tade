@@ -66,7 +66,50 @@ export function scheduleMethods(queue: () => Queue): Record<string, Handler> {
         ...(p.size === undefined ? {} : { size: taskSizeOf(p.size) }),
         ...(typeof p.said === 'string' ? { said: p.said } : {}),
       }),
+    // One agent's leftovers, decided in one call (`wire/leftovers.ts`).
+    'queue/leftovers': async (p) => {
+      const decide = queue().leftovers
+      if (!decide)
+        throw new Error('this Tade cannot decide leftovers: nothing here holds the queue')
+      return decide({
+        task: String(p.task ?? ''),
+        ...(p.start === undefined ? {} : { start: entriesOf(p.start, 'start') }),
+        ...(p.fold === undefined
+          ? {}
+          : {
+              fold: entriesOf(p.fold, 'fold').map((one, at) => {
+                const raw = (p.fold as Record<string, unknown>[])[at] ?? {}
+                if (typeof raw.into !== 'string' || !raw.into.trim()) {
+                  throw new Error('each fold needs into: the task whose agent reads them')
+                }
+                return {
+                  items: one.items,
+                  into: raw.into.trim(),
+                  ...(typeof raw.message === 'string' ? { message: raw.message } : {}),
+                }
+              }),
+            }),
+        because: String(p.because ?? ''),
+        ...(typeof p.said === 'string' ? { said: p.said } : {}),
+      })
+    },
   }
+}
+
+/** A list of `{ items, size? }` as the model sent it, or what is wrong with it. */
+function entriesOf(value: unknown, what: string): { items: number[]; size?: TaskSize }[] {
+  if (!Array.isArray(value)) throw new Error(`${what} is a list of entries, each with items`)
+  return value.map((raw) => {
+    const one = (raw ?? {}) as Record<string, unknown>
+    const items = Array.isArray(one.items) ? one.items : []
+    if (items.length === 0 || !items.every((n) => Number.isInteger(n))) {
+      throw new Error(`each ${what} needs items: the item numbers, as the list numbers them`)
+    }
+    return {
+      items: items as number[],
+      ...(one.size === undefined ? {} : { size: taskSizeOf(one.size) }),
+    }
+  })
 }
 
 /**

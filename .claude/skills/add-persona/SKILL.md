@@ -6,8 +6,8 @@ description: Write or change a persona — the words an agent is told first, cho
 # Personas
 
 A **persona** is a name, a title and the words its agent is told first. `personaByOrigin`
-(`core/src/persona-origin.ts`) picks one for a new task by where it came from — a leftover is
-`follow-up`, a document is `researcher`, what a schedule, a watch or an outside request found is
+(`core/src/persona-origin.ts`) picks one for a new task by where it came from — a leftover started
+from an agent's list is `follow-up`, a document is `researcher`, what a schedule, a watch or an outside request found is
 `implementer` — and `personaSnapshot` writes it into the task file once (`TaskFile.persona`), so a
 persona changed later never changes what a task already made was told. Nothing runs, nothing is
 granted, and nothing waits on one.
