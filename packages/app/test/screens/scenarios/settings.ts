@@ -1,4 +1,10 @@
-import { ConfigSchema, machineNameByDefault, type SettingGroup, settingsOf } from '@tade/core'
+import {
+  ConfigSchema,
+  machineNameByDefault,
+  neverRead,
+  type SettingGroup,
+  settingsOf,
+} from '@tade/core'
 import { settingsPanel } from '../../../src/panels/settings/state.ts'
 import { awayFixture } from './away.ts'
 import { base, frame, NOW, type Scenario, utcDate } from './fixtures.ts'
@@ -22,6 +28,18 @@ const ACCOUNTS_SHOWN = [
     why: null,
     status: { signedIn: true, who: 'you@example.com', plan: 'max', problem: null },
     limits: { windows: [{ minutes: 300, used: 34, resetsAt: 1_789_900_000_000 }] },
+    models: {
+      account: null,
+      who: null,
+      readAt: NOW - 2 * 3_600_000,
+      triedAt: NOW - 2 * 3_600_000,
+      problem: null,
+      models: ['opus-5-6', 'sonnet-5-6', 'haiku-5-5'].map((id) => ({
+        id: `claude-code/claude-${id}`,
+        provider: 'claude-code',
+        name: id,
+      })),
+    },
     agents: 3,
     forNewAgents: true,
     canSignIn: true,
@@ -34,6 +52,7 @@ const ACCOUNTS_SHOWN = [
     why: null,
     status: { signedIn: false, who: null, plan: null, problem: 'not signed in yet' },
     limits: null,
+    models: neverRead('work'),
     agents: 0,
     forNewAgents: false,
     // A company repository on the company's sign-in, whatever the machine's is.
@@ -256,13 +275,13 @@ export const SETTINGS_SCREENS: Scenario[] = [
   {
     name: 'settings-task-size-bumps',
     about: 'Automatic task size bumps: detector switches, editable thresholds and recorded fires.',
-    state: { ...base(), panel: { ...settingsPanel('task-bumps'), row: 19 } },
+    state: { ...base(), panel: { ...settingsPanel('task-bumps'), row: 20 } },
     frame: frame({ panel: bumpFacts }),
   },
   {
     name: 'settings-task-size-bump-history',
     about: 'Recent task size bumps: the task, both models, the detector and when it happened.',
-    state: { ...base(), panel: { ...settingsPanel('task-bumps'), scroll: 100, following: false } },
+    state: { ...base(), panel: { ...settingsPanel('task-bumps'), scroll: 106, following: false } },
     frame: frame({ panel: bumpFacts }),
   },
   {

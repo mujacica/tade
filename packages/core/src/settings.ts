@@ -111,7 +111,8 @@ export type SettingKind =
    * part of the question: a model is chosen per harness and never handed
    * across, so a list is only ever the models `harness` itself runs.
    */
-  | { kind: 'model'; harness: string }
+  /** `account`: whose models, where not the one the machine's new agents run as; null is the own sign-in. */
+  | { kind: 'model'; harness: string; account?: string | null }
 
 export interface Setting {
   /** Dotted path into the config, which is also how it is written back. */

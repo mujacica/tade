@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import type { AppState, TaskSnapshot } from '../../src/model.ts'
 import type { ModelPanel } from '../../src/panels/models/state.ts'
+import { choicesFor } from '../../src/panels/settings/state.ts'
 import { emptyTranscript } from '../../src/transcript.ts'
 import { ACCOUNT_FRESH_MS, Routes } from '../../src/wire/routes.ts'
 
@@ -487,6 +488,38 @@ describe('a Settings list of a harness nobody has asked yet', () => {
     expect(choices.map((one) => [one.harness, one.value])).toEqual([['codex', 'openai/gpt-5']])
     routes.panel()
     expect(asked, 'asked again once it had answered').toEqual(['codex'])
+  })
+
+  it('keeps two accounts’ models apart, and says of one that it was never read', async () => {
+    const path = 'workers.sizes.large.model'
+    const config = ConfigSchema.parse({
+      accounts: { team: { harness: 'durable' }, solo: { harness: 'durable' } },
+      workers: { accounts: { durable: 'team' }, sizes: { large: { account: 'solo' } } },
+    })
+    const wire = {
+      opts: {
+        config,
+        models: async (harness: string, account?: string | null) => ({
+          harness,
+          account,
+          models: account === 'solo' ? [] : [offered('gpt-5')],
+          why: null,
+          ...(account === 'solo' ? { trouble: 'solo: models never read' } : {}),
+        }),
+      },
+      state: { panel: { kind: 'settings', dropdown: { path, query: '', index: 0 } }, panes: [] },
+      draw: () => {},
+    }
+    const routes = new Routes(wire as never, {} as never)
+    await routes.refreshModels()
+    const panel = routes.panel()
+    const row = (account?: string) =>
+      ({ type: { kind: 'model', harness: 'durable', ...(account ? { account } : {}) } }) as never
+    expect(choicesFor(row(), panel?.choices ?? [])).toHaveLength(1)
+    expect(choicesFor(row('solo'), panel?.choices ?? [])).toEqual([])
+    expect(panel?.modelTroubles).toEqual([
+      { harness: 'durable', account: 'solo', said: 'solo: models never read' },
+    ])
   })
 
   it('asks nothing for a list that is not a model', () => {

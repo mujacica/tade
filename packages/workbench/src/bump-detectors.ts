@@ -32,7 +32,7 @@ export function checksQueueWait(tool: string, problem: string): boolean {
 }
 
 export function externalProblem(problem: string): boolean {
-  return /\b(?:429|503|quota|rate limit|usage limit|content.policy|safety policy|busy|lock(?:ed)?|queu(?:e|ed)|timed?\s*out|timeout|deadline|permission|denied|refus(?:al|ed)|sign(?:ed)?[ -]?(?:in|out)|unauthori[sz]ed|connection|unavailable|overload(?:ed)?|abort(?:ed)?|cancel(?:led|ed)?|stop(?:ped)?|unrelated|another agent|shared (?:files|tree|checkout))\b/i.test(
+  return /\b(?:429|503|not sent|quota|rate limit|usage limit|content.policy|safety policy|busy|lock(?:ed)?|queu(?:e|ed)|timed?\s*out|timeout|deadline|permission|denied|refus(?:al|ed)|sign(?:ed)?[ -]?(?:in|out)|unauthori[sz]ed|connection|unavailable|overload(?:ed)?|abort(?:ed)?|cancel(?:led|ed)?|stop(?:ped)?|unrelated|another agent|shared (?:files|tree|checkout))\b/i.test(
     problem,
   )
 }

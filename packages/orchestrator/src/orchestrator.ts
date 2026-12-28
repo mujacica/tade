@@ -11,6 +11,7 @@ import type {
   Unsubscribe,
 } from '@tade/core'
 import {
+  accountModelsDir,
   byOf,
   cameFromAway,
   changedFrom,
@@ -18,14 +19,18 @@ import {
   extensionsRoot,
   FIRST_CONVERSATION,
   failedAnswer,
+  folderTrouble,
   type Holding,
   heardIn,
   heldIn,
   LOCAL,
   noteKey,
   notesToSay,
+  onOwnSignIn,
   orchestratorAccount,
   orchestratorRoute,
+  ownOffSays,
+  ownSignInOn,
   readFreshStarts,
   THEIR_WORDS,
   unheardNotes,
@@ -286,6 +291,7 @@ function adapterFor(
         ? { account: harnessAccount(opts.config, opts.home, account) }
         : {}),
       socketDir: opts.runDir,
+      modelsDir: accountModelsDir(opts.home),
       approvals: 'bypass',
       // Tade's own interface: gating its tool calls on an approval would mean
       // asking permission to answer "where are we".
@@ -310,6 +316,24 @@ function adapterFor(
 function runsAs(opts: Pick<OrchestratorOptions, 'config' | 'account'>): string | null {
   if (opts.account !== undefined) return opts.account
   return opts.config ? orchestratorAccount(opts.config) : null
+}
+
+/**
+ * Why it may not start as the sign-in it would, or null: the own one while that
+ * is off, or a folder of the person's that is not there. Never another instead.
+ */
+function accountUnusable(opts: Pick<OrchestratorOptions, 'config' | 'account' | 'home'>) {
+  const { config } = opts
+  if (!config) return null
+  const name = runsAs(opts)
+  if (!ownSignInOn(config) && onOwnSignIn(config, name))
+    return ownOffSays(
+      'the orchestrator',
+      name,
+      'choose its account in Settings › Accounts, “Use for the orchestrator”',
+    )
+  const trouble = name ? folderTrouble(config, opts.home, name) : null
+  return trouble ? `the orchestrator runs as ${name}: ${trouble}` : null
 }
 
 /**
@@ -709,6 +733,8 @@ export class Orchestrator {
         `no harness called ${harness}: Tade runs ${Object.keys(HARNESS_ADAPTERS).join(', ')}`,
       )
     }
+    const unusable = accountUnusable(opts)
+    if (unusable) throw new Error(unusable)
     // Drawn by Tade rather than drawing itself: a harness that cannot be run
     // that way can run agents, and says so rather than starting something
     // nobody can see.
@@ -730,6 +756,8 @@ export class Orchestrator {
     const starting = startingModel(opts.model, named, found, harness)
     if (starting.warning) opts.onWarning?.(starting.warning)
     const model = starting.model
+    const trouble = await adapter.accountTrouble?.(model)
+    if (trouble) throw new Error(`the orchestrator runs as ${runsAs(opts)}: ${trouble}`)
 
     // Tade's own tools always load. The ones it wrote for itself load after
     // them, so a self-written tool can never shadow `status` or `approve` —

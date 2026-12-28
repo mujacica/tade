@@ -23,7 +23,9 @@ import { awayProblems } from './away.ts'
 import { type Config, ConfigSchema } from './config.ts'
 import { dropGone } from './gone.ts'
 import { defaultConfigPath } from './home.ts'
+import { linkWarnings } from './links.ts'
 import { nameThisMachine } from './machine-name.ts'
+import { ownSignInWarnings } from './own-sign-in.ts'
 import { pushProblems } from './project.ts'
 
 // The file `ConfigSchema` is read out of and written back to. Its own file
@@ -129,6 +131,11 @@ export function parseConfig(text: string, path = '<inline>', read: ReadFor = {})
   // the same way and for the same reason: a setting Tade accepts and ignores
   // is worse than one it does not have.
   warnings.push(...awayProblems(parsed.data.surfaces.web))
+  // What would run as an own sign-in that is off. Said rather than refused: a
+  // file refused is a window on the defaults, whose own sign-in is on.
+  warnings.push(...ownSignInWarnings(parsed.data))
+  // A link that does not do what it reads like, and an account chosen that is not linked.
+  warnings.push(...linkWarnings(parsed.data))
   return { ok: true, config: parsed.data, path, exists: true, warnings, unknown: unknownPaths }
 }
 
@@ -144,7 +151,7 @@ export function writeSetting(
     | string
     | number
     | boolean
-    | readonly string[]
+    | readonly (string | Readonly<Record<string, unknown>>)[]
     | Readonly<Record<string, unknown>>
     | undefined,
 ): void {

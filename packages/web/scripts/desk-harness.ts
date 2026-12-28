@@ -63,11 +63,14 @@ export interface Page {
   ): void
   keyboard: { press(key: string): Promise<void>; type(text: string): Promise<void> }
   mouse: {
-    move(x: number, y: number): Promise<void>
+    move(x: number, y: number, opts?: object): Promise<void>
+    down(): Promise<void>
+    up(): Promise<void>
     wheel(x: number, y: number): Promise<void>
     click(x: number, y: number): Promise<void>
   }
   touchscreen: { tap(x: number, y: number): Promise<void> }
+  setViewportSize(size: { width: number; height: number }): Promise<void>
   setInputFiles(selector: string, files: object[]): Promise<void>
   url(): string
   goBack(): Promise<unknown>

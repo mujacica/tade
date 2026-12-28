@@ -54,7 +54,7 @@ function held(over: Partial<Beatable> = {}): Beatable {
     overrideLines: [],
     pending: [],
     seenActions: () => null,
-    spendToday: () => ({ byTask: {} }),
+    spendToday: () => ({ byTask: {}, byModel: {} }),
     queued: [],
     queueFacts: () => ({ tasks: new Map(), finished: new Map(), events: [started], now: NOW }),
     notes: () => [],

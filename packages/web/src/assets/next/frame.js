@@ -1,14 +1,15 @@
 // What stands around everything else, as the window's own regions: the rail
 // (`rail.js`), the project tabs along the top with Find, the agents sidebar
 // (`agents.js`), the pane, the orchestrator's strip (`talk.js`) and the foot
-// bar under it — the buttons that are not about an agent, the plan windows
-// with the least room, and what today came to — and the three screens down
+// bar under it — every account's limits and what today came to — and the three screens down
 // the right (`tabsOf`), at every size. On a phone the same parts are stacked.
 // Built once and patched, never rebuilt.
 
+import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
-import { extensionsSaid, machineSaid, meteredOf, todaySaid } from './foot.js'
+import { deliver } from './acts.js'
+import { accountsSaid, extensionsSaid, footFits, machineSaid, todaySaid } from './foot.js'
 import { button } from './make.js'
 import { MORE } from './phone-drawer.js'
 import { filtered, filterSaid, HOME, onPlain, pathOf } from './place.js'
@@ -218,17 +219,23 @@ export function asideOf({ left = 0, right = 0, segments = [] } = {}) {
   return 0
 }
 
+/** The foot's own padding and the gaps between its parts (`frame.css`). */
+const FOOT_GAPS = 8 * 12
+
 /**
- * The foot bar: one line of figures — the plan windows with the least room and
- * when each starts again, what the extensions keep there, today `≈ at list`
- * and billed, with a warning where this page is not live. No buttons: the screens are the
- * rail's, Settings the drawer's. What does not fit is given up from the middle
+ * The foot bar: one line of figures — every account's limits, or how many had
+ * no room (`footFits`), what the extensions keep there, today `≈ at list`
+ * and billed, with a warning where this page is not live. No buttons but a Stop
+ * for each job the orchestrator left running: the screens are the rail's,
+ * Settings the drawer's. What does not fit is given up from the middle
  * (`frame.css`), never wrapped onto a second line.
  */
 function footOf(ctx) {
   const node = el('footer', { class: 'footbar' })
   const bg = el('span')
   const meters = el('div', { class: 'fb-meters' })
+  // The accounts with no room here, counted: the way to all of them.
+  const more = el('a', { class: 'fb-more', attrs: { href: pathOf({ ...HOME, view: 'usage' }) } })
   // What the extensions keep there, Jev's among them, then the machine's own figures.
   const extensions = el('div', { class: 'fb-ext' })
   const machine = el('a', {
@@ -241,37 +248,10 @@ function footOf(ctx) {
   const billed = el('span', { class: 'fb-billed' })
   into(money, list, billed)
   const live = el('span', { class: 'fb-live' })
-  into(node, meters, grow, bg, extensions, machine, money, live)
+  into(node, meters, more, grow, bg, extensions, machine, money, live)
   return {
     node,
     update(view) {
-      keyed(
-        meters,
-        meteredOf(view.limits, view.now),
-        (one) => one.key,
-        () => {
-          const item = el('span', { class: 'meter' })
-          into(
-            item,
-            el('span', { class: 'm-name' }),
-            into(el('span', { class: 'm-track' }), el('i')),
-            el('b', { class: 'm-used' }),
-            el('span', { class: 'm-reset' }),
-          )
-          return item
-        },
-        (item, one) => {
-          const [name, track, used, reset] = item.children
-          textIn(name, `${one.name} ${one.label}`)
-          const width = `${Math.min(100, one.used)}%`
-          if (track.firstChild.style.width !== width) track.firstChild.style.width = width
-          item.className = `meter is-${one.tone}`
-          textIn(used, one.said)
-          textIn(reset, one.resets === '' ? '' : `· ${one.resets}`)
-          const said = `${one.name}, ${one.label}: ${one.said} used${one.resets ? `, starts again ${one.resets}` : ''}`
-          if (item.title !== said) item.title = said
-        },
-      )
       keyed(
         extensions,
         extensionsSaid(view.foot),
@@ -291,18 +271,18 @@ function footOf(ctx) {
       // What the orchestrator left running: each a Stop (`quit`).
       keyed(
         bg,
-        view.background,
+        view.background ?? [],
         (one) => one.id,
         (one) =>
           button(`■ ${one.what}`, {
             does: () =>
-              ctx.ask('POST', '/api/act/quit', {
+              deliver(ctx, 'quit', {
                 machine: 'here',
                 job: one.id,
                 was: 'running',
-                key: one.id + Date.now(),
+                key: keyOf(),
                 rev: ctx.revOf(),
-              }),
+              }).then((came) => ctx.announce(came.said)),
           }),
         () => {},
       )
@@ -324,8 +304,83 @@ function footOf(ctx) {
         money.title = 'Today: every turn at list price, subscriptions included; billed is keys only'
       textIn(live, view.live)
       live.hidden = view.live === ''
+      // Last: what the others leave of the line is the accounts'. What the
+      // extensions keep goes before any account does, the machine's before the last.
+      const accounts = accountsSaid(view.limits, view.now)
+      const fitted = () => {
+        const taken = [bg, extensions, machine, money, live].reduce(
+          (all, one) => all + one.offsetWidth,
+          0,
+        )
+        return footFits(accounts, node.clientWidth - taken - FOOT_GAPS)
+      }
+      extensions.hidden = false
+      let fits = fitted()
+      let tight = false
+      if (fits.more > 0) {
+        extensions.hidden = true
+        fits = fitted()
+      }
+      if (fits.more > 0 && fits.shown.length === 0) {
+        machine.hidden = true
+        fits = fitted()
+        // It made room for none: back, unless the line is too long with it.
+        if (fits.shown.length === 0) {
+          machine.hidden = host === null
+          tight = true
+        }
+      }
+      metersIn(meters, fits)
+      more.hidden = fits.more === 0
+      textIn(
+        more,
+        fits.shown.length === 0
+          ? `${fits.more} ${fits.more === 1 ? 'account' : 'accounts'}`
+          : `+${fits.more} more ${fits.more === 1 ? 'account' : 'accounts'}`,
+      )
+      if (tight && node.scrollWidth > node.clientWidth) machine.hidden = true
     },
   }
+}
+
+/** The accounts in the foot that `footFits` gave room to. */
+function metersIn(meters, fits) {
+  keyed(
+    meters,
+    fits.shown,
+    (one) => one.key,
+    () => into(el('span', { class: 'meter' }), el('span', { class: 'm-name' }), el('span')),
+    (item, one) => {
+      const [name, parts] = item.children
+      textIn(name, one.name)
+      keyed(
+        parts,
+        one.parts,
+        (part) => part.label,
+        () =>
+          into(
+            el('span'),
+            el('span', { class: 'm-label' }),
+            el('b', { class: 'm-used' }),
+            el('span', { class: 'm-reset' }),
+          ),
+        (node, part) => {
+          const [label, used, reset] = node.children
+          node.className = `m-part is-${part.tone}`
+          textIn(label, part.label === '' ? '' : `${part.label} `)
+          textIn(used, part.said)
+          textIn(reset, one.times && part.resets !== '' ? `, ${part.resets}` : '')
+        },
+      )
+      // Whole on the pointer, where there was no room to say when each resets.
+      const said = one.parts
+        .map((part) =>
+          [`${part.label} ${part.said}`.trim(), part.resets].filter(Boolean).join(', '),
+        )
+        .join('; ')
+      if (item.title !== said) item.title = said
+    },
+  )
 }
 
 /** The bars, rebuilt only when the set of them changes, so a press under a thumb stays. */

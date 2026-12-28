@@ -8,6 +8,7 @@ import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { docsScreen } from './docs-screen.js'
 import { laterScreen } from './later.js'
 import { button, topHeading } from './make.js'
+import { sheetRead } from './pane-later.js'
 import { filtered, filterSaid, HOME, pathOf, TREE_VIEWS } from './place.js'
 import { PLAIN_VIEWS, PLAIN_WORDS } from './plain.js'
 import { closedWaiting, closedWaitingSaid, parts, projectsView } from './work.js'
@@ -58,6 +59,7 @@ const readShells = async () =>
       import('../full-cells.js'),
       import('../full-widths.js'),
       import('../full-keys.js'),
+      sheetRead('shell-sheet', 'shell.css'),
     ])
   )[0].shellScreen
 

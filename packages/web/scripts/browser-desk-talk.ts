@@ -2128,7 +2128,13 @@ async function found(made: Engine, origin: string, state: object): Promise<void>
     await shot('found-3-opened')
     await measured(page, size, `${where} opened`)
     // Down, through the gap, page after page.
-    await page.mouse.move(size.width - 60, size.height / 2)
+    // Over the conversation, never the usage beside it, which scrolls on its own.
+    const middle = Number(
+      await page.evaluate(
+        `(() => { const box = document.querySelector('.talk-scroll').getBoundingClientRect(); return box.left + box.width / 2 })()`,
+      ),
+    )
+    await page.mouse.move(middle, size.height / 2)
     const was = read.pages.length
     for (let n = 0; n < 14; n += 1) {
       await page.mouse.wheel(0, 900)

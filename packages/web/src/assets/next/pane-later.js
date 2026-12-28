@@ -3,13 +3,13 @@ import { el, into, textIn } from '../dom.js'
 import { ANSWER_MS } from './in-time.js'
 import { button, topHeading } from './make.js'
 
-/** Neither the pane nor its action list needs to be painted before its sheet. */
-function paneStyle() {
-  if (document.querySelector('.agent-pane-sheet')) return Promise.resolve()
+/** A sheet read after the first visit, linked once: what it draws is not painted before it. */
+export function sheetRead(name, file) {
+  if (document.querySelector(`.${name}`)) return Promise.resolve()
   return new Promise((done, refuse) => {
     const link = el('link', {
-      class: 'agent-pane-sheet',
-      attrs: { rel: 'stylesheet', href: '/assets/next/agent.css' },
+      class: name,
+      attrs: { rel: 'stylesheet', href: `/assets/next/${file}` },
     })
     const failed = () => {
       clearTimeout(timer)
@@ -68,7 +68,7 @@ export function paneLater(ctx) {
     if (reading !== null) return reading
     failed = false
     if (view?.row) waiting()
-    reading = Promise.all([import('./pane.js'), paneStyle()])
+    reading = Promise.all([import('./pane.js'), sheetRead('agent-pane-sheet', 'agent.css')])
       .then(([{ paneOf }]) => paneOf(ctx, frame))
       .then(
         (made) => {
