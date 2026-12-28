@@ -573,7 +573,10 @@ describe('the real folder', () => {
     // when one is first typed, about 2.8 KiB: 130,593 bytes measured on 2026-12-28.
     // 130 KiB with the plain screens' sheet and the passkey page come from the first visit
     // (above), 1.9 KiB, and nothing new of their own: 132,550 bytes measured on 2026-12-28.
-    expect(after).toBeLessThan(130 * 1024)
+    // 135 KiB with Usage and money's board (asked for by the person): its tiles, chart,
+    // ranking and two columns, in `plain-screen.js` and Settings' sheet, both read when a
+    // plain screen opens, so the first visit takes none of it and no file is added.
+    expect(after).toBeLessThan(135 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
