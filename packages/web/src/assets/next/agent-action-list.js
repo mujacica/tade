@@ -25,13 +25,14 @@ export function positionOf(anchor, width, height, viewport) {
   }
 }
 
-/** A disabled item is still readable with the arrow keys, including why it is off. */
-function actionRow({ label, glyph, value, off, danger, href, out, pick }, close) {
+/** One of several choices says whether it is the one (`on`); a disabled item is still readable with the arrow keys, including why it is off. */
+function actionRow({ label, glyph, value, on, off, danger, href, out, pick }, close) {
   const note = [value, off].filter(Boolean).join(' · ')
   const line = el(href && !off ? 'a' : 'button', {
     class: `action-row${danger ? ' is-danger' : ''}`,
     attrs: {
-      role: 'menuitem',
+      role: on === undefined ? 'menuitem' : 'menuitemradio',
+      'aria-checked': on,
       tabindex: '-1',
       ...(href && !off ? { href } : { type: 'button' }),
       ...(href && !off && out ? { target: '_blank', rel: 'noopener noreferrer' } : {}),
@@ -49,8 +50,8 @@ function actionRow({ label, glyph, value, off, danger, href, out, pick }, close)
   return line
 }
 
-export function actionList() {
-  const node = el('dialog', { class: 'agent-actions', attrs: { 'aria-label': 'Agent actions' } })
+export function actionList(words = 'Agent actions') {
+  const node = el('dialog', { class: 'agent-actions', attrs: { 'aria-label': words } })
   const label = el('span', { class: 'action-title' })
   const head = into(
     el('div', { class: 'action-head' }),
@@ -95,7 +96,8 @@ export function actionList() {
   }
 
   function scrolled(event) {
-    if (!node.contains(event.target) && !node.classList.contains('is-sheet')) close(false)
+    // Only what moves its press: a conversation going on beside it scrolls by itself.
+    if (event.target.contains(anchor) && !node.classList.contains('is-sheet')) close(false)
   }
 
   function resized() {

@@ -5,19 +5,25 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readRunsWithoutTails, type Shell } from '@tade/checks-core'
 import {
+  type AccountModels,
   AccountName,
   type AccountSwap,
   type AgentSignal,
   type Asker,
   accountFor,
+  accountModelsDir,
+  accountModelsFile,
+  answersFor,
   atOnceIn,
   type BackgroundWork,
+  branchOfTask,
   type Carrier,
   type Caution,
   type Config,
   ConfigSchema,
   cappedSays,
   capThread,
+  carriesTrailer,
   choicesFor,
   composeAgentPrompt,
   conversationsKeptOf,
@@ -41,26 +47,31 @@ import {
   isAccountOf,
   isCapped,
   isChatLane,
+  isChatTask,
   type LaneId,
   type LookTrouble,
   leftOnOwn,
   linksInUse,
   loadConfig,
   machineLabel,
+  madeInReflog,
   modelDetail,
   modelLastRunOn,
+  modelsDue,
   moveRefused,
   NeedsUnmet,
   type Note,
   needsOf,
   needsProblem,
   needsUnmetHere,
+  noAttributionFor,
   noRoomSays,
   noSpend,
   notesGiven,
   OWN_SIGN_IN,
   onOwnSignIn,
   orchestratorAccount,
+  ownAnswers,
   ownOffSays,
   ownSignInName,
   ownSignInOn,
@@ -87,6 +98,8 @@ import {
   ROUTE_ROLES,
   type RouteQuery,
   type RouteRole,
+  readAttribution,
+  recordAttribution,
   recordsDir,
   refusalOf,
   refusedFrom,
@@ -105,6 +118,7 @@ import {
   senderOfTask,
   sendRefused,
   signInChosen,
+  signInSaid,
   signsInAs,
   sinceLastLook,
   sourceOf,
@@ -126,6 +140,7 @@ import {
   taskOrigin,
   threadNamed,
   topicOfAgent,
+  trailerWarning,
   type Unsubscribe,
   watchCapOf,
   withoutAccount,
@@ -151,6 +166,7 @@ import {
   type HarnessSpend,
   type HistoryAsk,
   type HistoryPage,
+  invocable,
   modelsOffered,
   NO_HISTORY,
   noHarnessSpend,
@@ -161,7 +177,10 @@ import {
   resumeOffer,
   type SignIn,
   type SignInHere,
+  type SkillSaid,
+  type SkillsHere,
   type Support,
+  skillOwner,
   steeredWords,
   type WorkerAdapter,
   type WorkerCapabilities,
@@ -171,6 +190,7 @@ import {
   WorkerNotFoundError,
   WorkerRefusedError,
   type WorkPage,
+  withSkill,
 } from '@tade/harnesses-core'
 import { git, readCommits } from '@tade/status'
 import type { Reporter } from '@tade/telemetry'
@@ -185,6 +205,7 @@ import {
   listAccounts,
   noConversationSays,
   planSources,
+  signInMoved,
   signIns,
   toldAnything,
   wasTold,
@@ -202,6 +223,7 @@ import {
   boxedHandle,
   boxedRecord,
   NOT_FROM_HERE,
+  SKILLS_IN_BOX,
 } from './boxed.ts'
 import { guardBudget } from './budget.ts'
 import { checksQueueWait, externalProblem, stoppedInstruction } from './bump-detectors.ts'
@@ -257,7 +279,7 @@ import { takeBackOwnIgnore } from './ignore.ts'
 import { type Taken, takeIntake } from './intake.ts'
 import { type LinkChange, type LinkHost, linkedProjects, linkingSays, linkNow } from './linking.ts'
 import { type HomeLock, lockHome } from './lock.ts'
-import { ensureMachine, type MachineFile, mintEpoch } from './machine-file.ts'
+import { ensureMachine, ifMissing, type MachineFile, mintEpoch } from './machine-file.ts'
 import { Memory, type Noted } from './memory.ts'
 import { type RetireRequest, retireNote, settleNotes } from './notes.ts'
 import { OpenWaits } from './open-waits.ts'
@@ -325,7 +347,10 @@ import {
   beginFrom,
   createTask,
   finishRemovals,
+  freeBranch,
   guardName,
+  keepBranch,
+  NOBODY,
   nameTask,
   nameTaskSetup,
   type ParkResult,
@@ -559,12 +584,18 @@ export interface CreateTaskRequest {
  * for a fortnight from reading a year of history to find them.
  */
 const COMMITS_SEEN = 200
+/** How long a commit nobody has claimed is left before it is written down as nobody's. */
+const CLAIMED_MS = 10_000
 
 /** How long a sign-in that has said nothing about its plan has to say it is signed in, before a swap passes it by. */
 const SIGNED_IN_MS = 5_000
 
 /** The orchestrator, which may have heard of any project (`links.ts`). */
 const ANY: Sender = { projects: [], every: true }
+
+/** A new agent of a project, or of none. */
+const projectSender = (project: string | null): Sender =>
+  project === null ? { projects: [] } : { projects: [project], agentOf: project }
 
 /**
  * Removed tasks' conversations archived at once: each is a copy and a gzip of
@@ -660,6 +691,12 @@ export class Workbench {
   private readonly extensions: WorkbenchExtensions | null
   /** A route's provider and model that disagree, said once a window (`modelFor`). */
   private readonly disagreeing = new Set<string>()
+  /** Agents a swap left where they were for want of their model there, each said once. */
+  private readonly stayed = new Set<string>()
+  /** An account was asked in the background since the beat last looked (`refreshDueModels`). */
+  private modelsMoved = false
+  /** Adapters made only to ask for an account's models, where agents are boxed (`lister`). */
+  private readonly listers = new Map<string, WorkerAdapter>()
   /** Agents past the limit's guard and not yet listed as running (`guardParallel`). */
   private readonly pastGuard = new Set<string>()
   /** The temporary folders of removed tasks, settled one after another (`scratch.ts`). */
@@ -672,6 +709,8 @@ export class Workbench {
   private archiveTrouble: { err: unknown } | null = null
   /** The look at commits still going, which a second caller joins (`lookAtCommits`). */
   private lookingAtCommits: Promise<void> | null = null
+  /** When the oldest commit the last look left unclaimed was made (`CLAIMED_MS`). */
+  private unclaimedSince = Number.POSITIVE_INFINITY
   /** The look at check runs still going, which a second caller joins (`lookAtChecks`). */
   private lookingAtChecks: Promise<void> | null = null
   /** The look at how setups ended, which a second caller joins (`lookAtSetups`). */
@@ -898,6 +937,8 @@ export class Workbench {
       const harnessOptions: HarnessOptions = {
         runDir: join(opts.home, 'runs'),
         socketDir: runtimeDir(opts.home),
+        // A box's agents run on its node's route, which is no account of this home's.
+        ...(opts.held?.agents ? {} : { modelsDir: accountModelsDir(opts.home) }),
         approvals: config.approvals.mode,
         // An agent's lane ends with this window under `pty`: one that had not reached its host
         // yet is handed to it as the window lets go (`DurableAdapter.detach`).
@@ -1062,6 +1103,14 @@ export class Workbench {
       )
       await workbench.resupervise().catch(() => {})
       await workbench.reconcileSpend().catch(() => {})
+      await workbench.recallWrites().catch((err: unknown) =>
+        log.append({
+          type: 'warning',
+          detail: {
+            message: `which files the agents wrote before Tade opened was not read back, so a file one left uncommitted reads as nobody's: ${err instanceof Error ? err.message : String(err)}`,
+          },
+        }),
+      )
       await workbench.lookAtCommits().catch(() => {})
       await workbench.lookAtChecks().catch(() => {})
       await workbench.rememberSwaps().catch((err: unknown) =>
@@ -1376,6 +1425,35 @@ export class Workbench {
   }
 
   /**
+   * Read back which files each agent wrote before this window opened, out of its harness's own
+   * record (`WorkerAdapter.wrote`): whose an uncommitted file is in a shared checkout — the
+   * own-diff check, the conflict forecast — was otherwise only what this window saw written, so
+   * after a restart every file left uncommitted read as nobody's. A record that could not be read
+   * is said, and leaves that agent's files as nobody Tade can say, as before.
+   */
+  private async recallWrites(): Promise<void> {
+    const seen = new Set<string>()
+    for (const lane of this.registry.list()) {
+      if (lane.kind !== 'agent' || seen.has(lane.task)) continue
+      seen.add(lane.task)
+      const harness = lane.harness ?? (await this.harnessOf(lane.task))
+      try {
+        const adapter = this.adapterFor(harness, lane.account)
+        const wrote = (await adapter.wrote?.(lane.task as TaskId, lane.spec.cwd)) ?? []
+        this.workers.recalled(lane.task, wrote)
+      } catch (err) {
+        await this.log.append({
+          type: 'warning',
+          task: lane.task,
+          detail: {
+            message: `which files ${lane.task}'s agent wrote before Tade opened was not read back, so a file it left uncommitted reads as nobody's: ${err instanceof Error ? err.message : String(err)}`,
+          },
+        })
+      }
+    }
+  }
+
+  /**
    * Account for what the agents spent while nobody was watching.
    *
    * The supervision extension reports each turn as it happens, but only while
@@ -1514,14 +1592,27 @@ export class Workbench {
     // and a commit made in the same second as the boundary would fall the
     // wrong side of it. Overlapping costs nothing: the sha decides what is
     // new, not the window.
-    const since = (newest === 0 ? Date.now() : newest) - 1_000
+    const since = Math.min(newest === 0 ? Date.now() : newest, this.unclaimedSince) - 1_000
+    let unclaimed = Number.POSITIVE_INFINITY
     for (const [project, settings] of Object.entries(this.config.projects)) {
       const root = settings?.root
       if (!root) continue
-      const commits = await readCommits(root, { limit: COMMITS_SEEN, since }).catch(() => [])
+      const plain = noAttributionFor(this.config, project)
+      const commits = await readAttribution(this.home)
+        .then(({ commits: recorded }) =>
+          readCommits(root, { limit: COMMITS_SEEN, since, recorded }),
+        )
+        .catch(() => [])
       // Oldest first, so the journal reads in the order the work happened.
       for (const commit of [...commits].reverse()) {
         if (seen.has(commit.sha)) continue
+        // This line is written once, and an agent's host writes down whose its
+        // commit is a moment after git made it: one nobody has claimed yet is
+        // left for the next look, which starts from it.
+        if (plain && commit.task === null && Date.now() - commit.at < CLAIMED_MS) {
+          unclaimed = Math.min(unclaimed, commit.at)
+          continue
+        }
         seen.add(commit.sha)
         await this.log
           .append({
@@ -1546,6 +1637,7 @@ export class Workbench {
           .catch(() => {})
       }
     }
+    this.unclaimedSince = unclaimed
   }
 
   /**
@@ -1970,13 +2062,28 @@ export class Workbench {
       ownName: (harness, name) => (name === null ? ownSignInName(this.config, harness) : null),
       write: (line) => this.writeSwap(line),
       move: async (agent, to) => {
-        const moved = await this.setAgentAccount({
-          task: agent.task,
-          worktree: agent.worktree,
-          account: to,
-          by: 'swap',
-        })
-        return { carried: moved.carried }
+        try {
+          const moved = await this.setAgentAccount({
+            task: agent.task,
+            worktree: agent.worktree,
+            account: to,
+            by: 'swap',
+          })
+          return { carried: moved.carried }
+        } catch (err) {
+          if (!(err instanceof ModelNotThere)) throw err
+          // Looked at again every pass, so said once: the others move all the same.
+          const key = `${agent.task}\u0000${to ?? ''}`
+          if (!this.stayed.has(key)) {
+            this.stayed.add(key)
+            await this.log.append({
+              type: 'warning',
+              task: agent.task,
+              detail: { message: err.message },
+            })
+          }
+          return null
+        }
       },
     })
   }
@@ -2308,6 +2415,7 @@ export class Workbench {
       home: this.home,
       project: req.project,
       root,
+      noAttribution: noAttributionFor(this.config, req.project),
       slug: req.slug,
       intent: req.intent,
       worktreeRoot: join(this.home, 'worktrees'),
@@ -2328,7 +2436,7 @@ export class Workbench {
       ...(req.effort ? { effort: req.effort } : {}),
       ...(req.merges ? { merges: req.merges } : {}),
       harness: req.harness,
-      prepare: configured?.prepare,
+      prepare: answersFor(this.config, req.project).prepare,
       workspace,
       // On a server with users, filed as whose it is unless that is its owner.
       ...(this.scope && !this.scope.owner ? { for: this.scope.user } : {}),
@@ -2385,7 +2493,7 @@ export class Workbench {
       : await modelOnRoute(
           resolved,
           harness,
-          this.adapterFor(harness),
+          this.adapterFor(harness, this.accountUsing(harness, req.project, resolved.account)),
           this.disagreeing,
           async (message) => {
             await this.log.append({ type: 'warning', detail: { message } })
@@ -2418,7 +2526,7 @@ export class Workbench {
           await this.log.append(event)
         },
         createTask: (req) => this.createTask(req),
-        resolveModel: (said) => this.resolveModel(said),
+        resolveModel: (said, project) => this.resolveModel(said, undefined, project),
         keyOf: this.keyOf(),
       },
       plan,
@@ -2456,7 +2564,11 @@ export class Workbench {
       adapter,
       resuming,
     )
-    return checkLaunch(adapter, model, cwd, { harness, account: account ?? null })
+    const choice = { harness, account: account ?? null }
+    const found = await adapter.settleModel?.(model)
+    if (found && !found.ok)
+      return { choice, selected: { id: '' }, check: { kind: 'blocked', because: found.reason } }
+    return checkLaunch(adapter, found?.model ?? model, cwd, choice)
   }
 
   /**
@@ -2481,7 +2593,7 @@ export class Workbench {
     const file = await readTaskFile(this.home, req.task)
     if (!file?.start || file.parked) throw notStartable(req.task, file)
     if (file.workspace !== 'checkout' && req.from && req.from.length > 0) {
-      await beginFrom(this.home, req.worktree, req.task, req.from)
+      await beginFrom(this.home, req.worktree, req.task, req.from, this.plainFor(req.task))
     }
     const { start } = file
     const told = await this.hasConversation(req.task, req.worktree)
@@ -2545,16 +2657,35 @@ export class Workbench {
     const project = task.split('/')[0] ?? ''
     const root = this.config.projects[project]?.root
     if (!root) return
-    const branchOf = (id: string) => `${TASK_BRANCH_PREFIX}${id.slice(id.indexOf('/') + 1)}`
-    if (from) return beginBoxedAt(this.home, expandHome(root), task, branchOf(task), from)
+    const own = await this.boxBranch(task, expandHome(root))
+    if (from) return beginBoxedAt(this.home, expandHome(root), task, own, from)
     const refs: string[] = []
     for (const dep of after) {
       if (!dep.task.startsWith(`${project}/`)) continue
       if ((await readTaskFile(this.home, dep.task))?.done === 'merged') continue
       await this.bringBack(dep.task)
-      refs.push(branchOf(dep.task))
+      refs.push(await branchOfTask(this.home, dep.task))
     }
-    await beginBoxedFrom(this.home, expandHome(root), task, branchOf(task), refs)
+    await beginBoxedFrom(this.home, expandHome(root), task, own, refs, this.plainFor(task))
+  }
+
+  /** Whether Tade's name stays out of what this task puts in its repository. */
+  private plainFor(task: string): boolean {
+    return noAttributionFor(this.config, task.split('/')[0] ?? '')
+  }
+
+  /**
+   * The branch a boxed task works on: the one it has, or, before it has any
+   * and with no attribution, a name that does not say Tade made it, kept first.
+   */
+  private async boxBranch(task: string, repo: string): Promise<string> {
+    const has = await branchOfTask(this.home, task)
+    if (!has.startsWith(TASK_BRANCH_PREFIX) || !this.plainFor(task)) return has
+    if ((await git(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${has}`])).ok) return has
+    const project = task.split('/')[0] ?? ''
+    const made = await freeBranch(this.home, project, repo, task.slice(project.length + 1))
+    await keepBranch(this.home, task, made)
+    return made
   }
 
   // --- schedules
@@ -2827,7 +2958,11 @@ export class Workbench {
     worktree: string
     title: string
   }): Promise<string> {
-    const branch = await nameTask({ ...req, home: this.home })
+    const branch = await nameTask({
+      ...req,
+      home: this.home,
+      noAttribution: this.plainFor(req.task),
+    })
     await this.log.append({
       type: 'task_named',
       task: req.task,
@@ -2848,6 +2983,7 @@ export class Workbench {
     by: string
   }): Promise<void> {
     const { task, ...detail } = req
+    await keepBranch(this.home, task, req.branch)
     await this.log.append({ type: 'task_named', task, detail })
   }
 
@@ -3217,6 +3353,32 @@ export class Workbench {
     if (trouble) throw new Error(`${task} runs as ${account}, and nothing was started: ${trouble}`)
   }
 
+  /** A configured model as the account has it; throws what it has where that is not one of them. */
+  private async settled(
+    task: string,
+    adapter: WorkerAdapter,
+    model: WorkerModel | undefined,
+  ): Promise<WorkerModel | undefined> {
+    const found = await adapter.settleModel?.(model)
+    if (!found) return model
+    if (!found.ok) throw new Error(`${task} was not started: ${found.reason}`)
+    return found.model
+  }
+
+  /** A conversation coming back on a model its account no longer has: said, and left on it. */
+  private async sayModelGone(task: string, harness: string, adapter: WorkerAdapter): Promise<void> {
+    const on = await this.lastModelOf(task, harness)
+    const found = on ? await adapter.settleModel?.(on) : undefined
+    if (!found || found.ok) return
+    await this.log.append({
+      type: 'warning',
+      task,
+      detail: {
+        message: `${task} goes on in its conversation on a model it may no longer reach: ${found.reason}. Switch its model`,
+      },
+    })
+  }
+
   private async launchModel(
     req: Pick<StartRunRequest, 'task' | 'model'>,
     harness: string,
@@ -3291,6 +3453,7 @@ export class Workbench {
           harness,
         }),
       await this.agentPrompt(req.task, req.cwd, adapter.capabilities),
+      this.plainFor(req.task),
     )
     const { chosen } = await taskSaid(this.home, req.task)
     // Titled by its work, never by what it is told first (`titleForWork`).
@@ -3302,13 +3465,16 @@ export class Workbench {
     // not is told again what it last ran on, as the journal heard it.
     const keeps = resuming && adapter.capabilities.resumeKeeps
     const thinking = req.thinking ?? (keeps ? undefined : await this.thinkingFor(req.task, harness))
-    const model = await this.launchModel(req, harness, adapter, resuming)
+    const asked = await this.launchModel(req, harness, adapter, resuming)
     await this.accountReady(
       req.task,
       account,
       adapter,
-      model ?? (resuming ? await this.lastModelOf(req.task, harness) : undefined),
+      asked ?? (resuming ? await this.lastModelOf(req.task, harness) : undefined),
     )
+    // One coming back stays on the model its conversation has, which nothing here chooses.
+    const model = keeps && !asked ? asked : await this.settled(req.task, adapter, asked)
+    if (keeps && !asked) await this.sayModelGone(req.task, harness, adapter)
     const choice = { harness, account: account ?? null }
     if (verified) {
       // The source can take time to ask. Do not start on a route other than
@@ -3359,6 +3525,10 @@ export class Workbench {
         : {}),
       ...(thinking ? { thinking } : {}),
       ...(Object.keys(port).length > 0 ? { env: port } : {}),
+      // Nothing in its commits may say whose they are, so its host writes it down.
+      ...(this.plainFor(req.task) && !isChatTask(req.task)
+        ? { recordCommits: { home: this.home } }
+        : {}),
       lane,
     }
     // Listen before launching: the channel has to exist for the agent's very
@@ -3517,7 +3687,6 @@ export class Workbench {
     /** The setup run in its box before it started, and where what it printed is there (`readyBox`). */
     setup: { command: string; log: string; told?: string } | null = null,
   ): Promise<BoxedTold> {
-    const name = req.task.slice(req.task.indexOf('/') + 1)
     const extras = withTade(
       req.extras ??
         this.extensions?.extras({
@@ -3529,9 +3698,10 @@ export class Workbench {
         }),
       await this.agentPrompt(req.task, req.cwd, this.adapterFor(harness).capabilities, {
         worktree: workdir ?? 'the working folder of your box',
-        branch: `${TASK_BRANCH_PREFIX}${name}`,
+        branch: await branchOfTask(this.home, req.task),
         ...(setup ? { setup } : {}),
       }),
+      this.plainFor(req.task),
     )
     // And the one tool that reads what its prompt names of this home, which its box cannot see,
     // and, where its task produces a document, the one that writes it there.
@@ -3562,6 +3732,7 @@ export class Workbench {
       ...(skills.length > 0 ? { skills } : {}),
       ...(extensions.length > 0 ? { extensions } : {}),
       ...(mcp.length > 0 ? { mcp } : {}),
+      ...(extras.plain ? { plain: true as const } : {}),
     }
   }
 
@@ -3627,7 +3798,7 @@ export class Workbench {
     const workdir = await this.boxed.workdirOf(task)
     if (!workdir) return null
     const repo = expandHome(root)
-    const branch = `${TASK_BRANCH_PREFIX}${task.slice(task.indexOf('/') + 1)}`
+    const branch = await branchOfTask(this.home, task)
     const left = (why: string) =>
       `${task}'s work in its box was not brought back to ${repo}: ${why}. It is still in its box, at ${workdir}`
     // Its checkout's own repository, and nothing it points at: a box may write
@@ -3655,10 +3826,68 @@ export class Workbench {
       if (!carried) return null
     } else if (!found.isDirectory()) return left(`${from} is not a repository's own folder`)
     try {
-      return await this.fetchInto(repo, branch, carried ?? from, left)
+      const was = await git(repo, ['rev-parse', '--verify', '-q', `refs/heads/${branch}`])
+      const why = await this.fetchInto(repo, branch, carried ?? from, left)
+      if (why === null && !carried && this.plainFor(task))
+        // It was brought back, whatever becomes of writing down whose it is.
+        await this.recordFromBox(task, repo, branch, from, was.ok ? was.stdout.trim() : null).catch(
+          (cause: Error) =>
+            this.log.append({
+              type: 'warning',
+              task,
+              detail: {
+                message: `${task}'s work was brought back, and whose its commits are was not written down: ${cause.message}`,
+              },
+            }),
+        )
+      return why
     } finally {
       if (carried) await rm(carried, { force: true })
     }
+  }
+
+  /**
+   * The commits brought back that its box's own reflog says were made there,
+   * written down as its task's: nothing in them may say so. The reflog is read
+   * as the text it is, never by git in a repository its agent writes, and only
+   * believed about commits that just arrived on the task's own branch. One
+   * replayed there (a rebase, a cherry-pick) is nobody's, as is everything
+   * carried from another machine's box, which comes with no reflog.
+   */
+  private async recordFromBox(
+    task: string,
+    repo: string,
+    branch: string,
+    from: string,
+    was: string | null,
+  ): Promise<void> {
+    const logs = join(from, 'logs', 'HEAD')
+    const found = await lstat(logs).catch(ifMissing(null))
+    if (!found?.isFile()) return
+    const made = madeInReflog(await readFile(logs, 'utf8'))
+    const base = was ?? (await readTaskFile(this.home, task))?.base
+    const arrived = await git(repo, [
+      'log',
+      '--format=%H%x00%B%x01',
+      `refs/heads/${branch}`,
+      ...(base ? [`^${base}`] : ['-n', '200']),
+    ])
+    if (!arrived.ok) return
+    const own = arrived.stdout.split('\u0001').flatMap((one) => {
+      const [sha = '', words = ''] = one.trim().split('\0')
+      return made.has(sha) ? [{ sha, words }] : []
+    })
+    await recordAttribution(
+      this.home,
+      own.map(({ sha }) => ({ kind: 'commit' as const, sha, task })),
+    )
+    const carrying = own.filter((one) => carriesTrailer(one.words)).map((one) => one.sha)
+    if (carrying.length > 0)
+      await this.log.append({
+        type: 'warning',
+        task,
+        detail: { message: trailerWarning(task, carrying) },
+      })
   }
 
   /**
@@ -3765,11 +3994,14 @@ export class Workbench {
     const email = await git(cwd, ['config', 'user.email'])
     return {
       from: expandHome(root),
-      branch: `${TASK_BRANCH_PREFIX}${task.slice(task.indexOf('/') + 1)}`,
+      branch: await this.boxBranch(task, expandHome(root)),
       base: head.stdout.trim(),
       ...(name.ok && email.ok && name.stdout.trim() && email.stdout.trim()
         ? { author: { name: name.stdout.trim(), email: email.stdout.trim() } }
-        : {}),
+        : // Given nobody, its node would commit as Tade.
+          this.plainFor(task)
+          ? { author: { ...NOBODY } }
+          : {}),
     }
   }
 
@@ -3930,6 +4162,7 @@ export class Workbench {
   ): Promise<string> {
     const project = task.split('/')[0] ?? ''
     const configured = this.config.projects[project]
+    const testCommand = answersFor(this.config, project).test_command
     const said = await taskSaid(this.home, task)
     const { intent, produces, merges } = said
     // A box's checkout is its own, whatever the project's agents share here.
@@ -3972,9 +4205,10 @@ export class Workbench {
       // Its push is Tade's to make: its box cannot reach the forge (`pushTold`).
       boxed: !!inBox,
       commit: this.config.agents.commit,
+      noAttribution: noAttributionFor(this.config, project),
       instructions: this.config.agents.instructions,
       push,
-      ...(configured?.test_command ? { testCommand: configured.test_command } : {}),
+      ...(testCommand ? { testCommand } : {}),
       // In a box too: checks_run runs them there, through its node (`inBox`).
       ...(checks ? { checks } : {}),
       ...(inBox ? (inBox.setup ? { setup: inBox.setup } : {}) : await setupTold(this.home, task)),
@@ -4124,6 +4358,31 @@ export class Workbench {
   }
 
   /**
+   * The skills a person may invoke by name in a task's agent: its own project's, from the folder
+   * it works in, those of the account it runs as, and those Tade launched it with. Never another
+   * project's. Each is `off`, saying so, while no agent is there to use it.
+   */
+  async agentSkills(task: string): Promise<SkillsHere> {
+    if (this.boxed) return { skills: [], why: SKILLS_IN_BOX }
+    const lane = this.registry.get(`${task}/agent` as LaneId)
+    if (lane?.kind !== 'agent') return { skills: [], why: 'no agent has worked on this yet' }
+    const harness = lane.harness ?? (await this.harnessOf(task))
+    const account = await this.accountOf(task, harness)
+    const adapter = this.adapterFor(harness, account)
+    if (!adapter.skills) return { skills: [], why: `${harness} takes no skill by name` }
+    const found = await adapter.skills(lane.id as RunId, [lane.spec.cwd])
+    const project = task.split('/')[0] ?? task
+    const off = lane.alive ? null : 'its agent is not running'
+    return {
+      skills: invocable(
+        found.map((one) => ({ ...one, off: one.off ?? off })),
+        (one) => skillOwner(one, () => project, account ?? null),
+      ),
+      why: null,
+    }
+  }
+
+  /**
    * Where that agent's own words and work are read from, for a thread to read
    * (`agent-work.ts`); null for a task no agent ran.
    */
@@ -4226,7 +4485,11 @@ export class Workbench {
   ): WorkerModel | undefined {
     const route = resolveRoute(this.config, query)
     const id = harness ?? route.harness
-    const adapter = this.adapterFor(id)
+    const account = this.accountUsing(id, query.project ?? null, route.account)
+    const adapter = this.adapterFor(
+      id,
+      this.swappedFor(id, account, projectSender(query.project ?? null)),
+    )
     const chosen = model ?? startingModel(routeIn(route, id), []).model
     return adapter.launchModel ? adapter.launchModel(chosen) : chosen
   }
@@ -4314,11 +4577,80 @@ export class Workbench {
     // asked only here, where somebody asked, never on a beat.
     for (const view of views) {
       const key = `${view.harness}\u0000${view.name ?? ''}`
+      const lister = this.lister(view.harness, view.name)
+      const models = lister.modelList?.() ?? null
+      if (models) {
+        view.models = models
+        if (view.status.signedIn && signInMoved(view, Date.now()))
+          this.askLater(view.harness, view.name)
+      }
       const mark = identityOf(view.harness, view.status)
       if (mark === null) this.identities.delete(key)
       else this.identities.set(key, mark)
     }
     return views
+  }
+
+  /** What answers for one sign-in's list of models: its adapter, or where agents are boxed one made to ask. */
+  private lister(harness: string, name: string | null): WorkerAdapter {
+    if (!this.boxed) return this.adapterFor(harness, name)
+    const key = adapterKey(harness, name)
+    const made = this.listers.get(key)
+    if (made) return made
+    const lister = this.harnesses[harness]?.({
+      ...this.harnessOptions,
+      modelsDir: accountModelsDir(this.home),
+      ...(name ? { account: this.accountFor(name) } : {}),
+    })
+    if (!lister) throw new Error(`no harness called ${harness}`)
+    this.listers.set(key, lister)
+    return lister
+  }
+
+  /**
+   * Ask accounts for their models now — one, or every one there is — each on
+   * its own, so one that does not answer costs the others nothing. No model
+   * turn is made. What each has after it, a failure on it in words.
+   */
+  async refreshModels(only?: { harness: string; name: string | null }): Promise<AccountModels[]> {
+    const which = only ? [only] : signIns(this.config)
+    const asked = await Promise.all(
+      which.map(({ harness, name }) => this.lister(harness, name).refreshModels?.()),
+    )
+    return asked.filter((one): one is AccountModels => !!one)
+  }
+
+  /**
+   * The beat's: every account due to be asked again (`modelsDue`). Whether any
+   * was, here or in the background since the last look.
+   */
+  async refreshDueModels(now = Date.now()): Promise<boolean> {
+    if (process.env.PI_OFFLINE) return false
+    const moved = this.modelsMoved
+    this.modelsMoved = false
+    const due = signIns(this.config).filter(({ harness, name }) => {
+      const list = this.lister(harness, name).modelList?.()
+      return !!list && modelsDue(list, now)
+    })
+    await Promise.all(due.map((one) => this.refreshModels(one)))
+    return moved || due.length > 0
+  }
+
+  /** An account that was added, or signed in as somebody else, asked in the background. */
+  private askLater(harness: string, name: string | null): void {
+    if (process.env.PI_OFFLINE) return
+    this.refreshModels({ harness, name }).then(
+      () => {
+        this.modelsMoved = true
+      },
+      (err: unknown) =>
+        this.log.append({
+          type: 'warning',
+          detail: {
+            message: `could not ask for the models of ${signInSaid(name)}: ${String(err)}`,
+          },
+        }),
+    )
   }
 
   /**
@@ -4370,6 +4702,7 @@ export class Workbench {
       type: 'state_change',
       detail: { account: name, harness: req.harness, kind, added: true, by: req.by?.by ?? 'you' },
     })
+    this.askLater(req.harness, name)
   }
 
   /**
@@ -4420,10 +4753,14 @@ export class Workbench {
     if (this.config.workers.accounts[account.harness] === name) {
       await this.writeConfig(`workers.accounts.${account.harness}`, undefined)
     }
-    // And every project that named it: each goes back to the machine's answer.
-    for (const [project, said] of Object.entries(this.config.projects)) {
-      if (said.accounts?.[account.harness] === name)
+    // And every project and group that named it: each goes back to the answer under its own.
+    for (const project of Object.keys(this.config.projects)) {
+      if (ownAnswers(this.config, project).accounts?.[account.harness] === name)
         await this.writeConfig(`projects.${project}.accounts.${account.harness}`, undefined)
+    }
+    for (const [group, said] of Object.entries(this.config.groups)) {
+      if (said.accounts?.[account.harness] === name)
+        await this.writeConfig(`groups.${group}.accounts.${account.harness}`, undefined)
     }
     // And every task size that named it: each goes back to the harness's account row.
     for (const [size, entry] of Object.entries(this.config.workers.sizes)) {
@@ -4433,6 +4770,8 @@ export class Workbench {
     await this.writeConfig(`accounts.${name}`, undefined, false, by)
     delete this.adapters[adapterKey(account.harness, name)]
     this.accountDirs.delete(adapterKey(account.harness, name))
+    this.listers.delete(adapterKey(account.harness, name))
+    await rm(accountModelsFile(this.home, name), { force: true })
     await this.log.append({
       type: 'state_change',
       detail: { account: name, harness: account.harness, removed: true, by: by?.by ?? 'you' },
@@ -4440,8 +4779,13 @@ export class Workbench {
   }
 
   /** Give an account a folder the person has, or with null the one Tade makes (`setFolder`). */
-  setAccountFolder(name: string, folder: string | null, asked?: Asked): Promise<string> {
-    return setFolder(this.folders(), name, folder, asked)
+  async setAccountFolder(name: string, folder: string | null, asked?: Asked): Promise<string> {
+    const said = await setFolder(this.folders(), name, folder, asked)
+    this.listers.clear()
+    // Another folder is another account, whose list the old one's never was.
+    await rm(accountModelsFile(this.home, name), { force: true })
+    this.askLater(this.config.accounts[name]?.harness ?? 'durable', name)
+    return said
   }
 
   /** The own sign-in's label moved to an account in a folder the person has (`moveOwn`). */
@@ -4679,12 +5023,13 @@ export class Workbench {
     const from = this.adapterFor(harness, kept ? kept.account : current)
     const to = this.adapterFor(harness, req.account ?? undefined)
     // Asked before it is stopped: one that could not start there goes on where it is.
-    await this.accountReady(
-      req.task,
-      req.account ?? undefined,
-      to,
-      await this.lastModelOf(req.task, harness),
-    )
+    const on = await this.lastModelOf(req.task, harness)
+    await this.accountReady(req.task, req.account ?? undefined, to, on)
+    const has = on && from !== to ? await to.settleModel?.(on) : undefined
+    if (has && !has.ok)
+      throw new ModelNotThere(
+        `${req.task} stays where it is: ${has.reason}. Switch its model first`,
+      )
     // Its conversation goes along, and with it whatever it could be told where it was.
     const stays =
       kept && moveRefused(this.config, senderOfTask(req.task), kept.account ?? null, req.account)
@@ -4762,6 +5107,9 @@ export class Workbench {
       throw new Error(`${name} is not an account paid for with an API key`)
     }
     await this.writeConfig(accountKey(name), key.trim() === '' ? undefined : key.trim(), true)
+    // Another key may have other models.
+    await rm(accountModelsFile(this.home, name), { force: true })
+    this.askLater(this.config.accounts[name].harness, name)
     return 'config.yaml'
   }
 
@@ -4828,9 +5176,16 @@ export class Workbench {
    *
    * `now`: read now rather than at the turn's next boundary — its turn is
    * stopped and the words start the next one, where its harness can do that.
+   *
+   * `skill`: the one the message calls (`agentSkills`), which goes with it.
    */
-  async steerAgent(task: string, message: string, opts: { now?: boolean } = {}): Promise<void> {
+  async steerAgent(
+    task: string,
+    message: string,
+    opts: { now?: boolean; skill?: SkillSaid } = {},
+  ): Promise<void> {
     if (this.boxed) {
+      if (opts.skill) throw new WorkerRefusedError(SKILLS_IN_BOX)
       // Through the node holding its box, whose supervision says it into its turn.
       if (!this.boxed.steer) throw new Error(`steering ${task}'s agent in its box ${NOT_FROM_HERE}`)
       return this.boxed.steer(task, message, opts.now ? { now: true } : {})
@@ -4839,16 +5194,16 @@ export class Workbench {
     if (!this.registry.get(lane)?.alive) throw new Error(`no agent running on ${task}`)
     await this.sayNames(task, [{ what: 'a message', text: message }])
     try {
-      await this.workers.steer(lane as RunId, message, opts.now ? { now: true } : {})
+      await this.workers.steer(lane as RunId, message, opts)
     } catch (err) {
-      // Words its harness would not type are not typed past it either.
-      if (err instanceof WorkerRefusedError) throw err
+      // Words its harness would not type are not typed past it either, nor a whole skill.
+      if (err instanceof WorkerRefusedError || opts.skill) throw err
       const why = await this.whyNotTyped(task, lane)
       if (why !== null) throw new WorkerRefusedError(`nothing was typed: ${why}`)
       // Past the adapter, which says which of its commands a steer may run, so
       // as words whatever they begin with (`steeredWords`): a command nobody
       // can vouch for is never run by typing it.
-      const words = steeredWords(message, { commands: [] })
+      const words = withSkill(steeredWords(message, { commands: [] }))
       // Tade's words, typed: never to be taken for the person's (`saidByTade`).
       this.workers.told(lane as RunId, words)
       // The newline is the send: without it the words sit in pi's input box.
@@ -4987,7 +5342,7 @@ export class Workbench {
     if (
       !undo &&
       (!config.workers.sizes[to]?.model ||
-        config.projects[project]?.worker ||
+        answersFor(config, project).worker ||
         (source && config.workers.sources[source]))
     ) {
       throw new Error(
@@ -5006,20 +5361,26 @@ export class Workbench {
       route.provider && route.model && !route.model.startsWith(`${route.provider}/`)
         ? `${route.provider}/${route.model}`
         : route.model
+    // As this account has it: `opus` in a route is the newest Opus here.
+    const runsAs = async (name: string | undefined) => {
+      const found = name === undefined ? undefined : await adapter.settleModel?.({ id: name })
+      return found?.ok && found.model?.provider ? `${found.model.provider}/${found.model.id}` : name
+    }
+    const expected = undo ? undefined : await runsAs(modelName(current))
     if (
       undo
         ? live.model !== undo.model ||
           live.account !== undo.account ||
           live.sessionId !== undo.sessionId ||
           (undo.thinking !== null && live.thinking !== undo.thinking)
-        : modelName(current) !== live.model ||
+        : expected !== live.model ||
           (current.thinking !== undefined && current.thinking !== live.thinking)
     ) {
       throw new Error(
         'the agent is not on the expected model, thinking level or conversation; its own choice stays in place',
       )
     }
-    const named = undo ? undo.before : modelName(target)
+    const named = undo ? undo.before : await runsAs(modelName(target))
     if (!named || named === live.model)
       throw new Error(`the ${to} size does not name a different model`)
     const models = await adapter.models()
@@ -5138,13 +5499,15 @@ export class Workbench {
   }
 
   /**
-   * What one harness offers to run, on the account its new agents use: for
-   * choosing a model before there is any agent to ask, which is what Settings
-   * and the orchestrator's own picker do.
+   * What one harness offers to run on an account — null for its own sign-in,
+   * and where none is said the one its new agents use: for choosing a model
+   * before there is any agent to ask, which is what Settings and the
+   * orchestrator's own picker do.
    */
-  async harnessModels(harness: string): Promise<HarnessModels> {
+  async harnessModels(harness: string, account?: string | null): Promise<HarnessModels> {
     try {
-      return await modelsOffered(this.adapterFor(harness, this.accountUsing(harness)))
+      const on = account === undefined ? this.accountUsing(harness) : account
+      return await modelsOffered(this.adapterFor(harness, on))
     } catch {
       return { harness, models: [], why: 'is not a harness Tade runs' }
     }
@@ -5165,7 +5528,13 @@ export class Workbench {
 
   /** A model said for a task's agent, among what its harness offers. Throws what to ask. */
   async resolveModelFor(task: string, said: string): Promise<{ provider: string; id: string }> {
-    const found = await this.adapterFor(await this.harnessOf(task)).resolveModel(said)
+    const harness = await this.harnessOf(task)
+    const account = this.swappedFor(
+      harness,
+      await this.accountOf(task, harness),
+      senderOfTask(task),
+    )
+    const found = await this.adapterFor(harness, account).resolveModel(said)
     if (!found.ok) throw new Error(found.reason)
     return { provider: found.provider, id: found.id }
   }
@@ -5237,8 +5606,14 @@ export class Workbench {
    * The model someone named, among the ones they are signed in to. Throws what
    * to ask them when it is not one model: before anything is started on it.
    */
-  async resolveModel(said: string, harness?: string): Promise<{ provider: string; id: string }> {
-    const found = await this.adapterFor(harness).resolveModel(said)
+  async resolveModel(
+    said: string,
+    harness?: string,
+    project: string | null = null,
+  ): Promise<{ provider: string; id: string }> {
+    const id = harness ?? resolveRoute(this.config, project ? { project } : {}).harness
+    const account = this.swappedFor(id, this.accountUsing(id, project), projectSender(project))
+    const found = await this.adapterFor(id, account).resolveModel(said)
     if (!found.ok) throw new Error(found.reason)
     return { provider: found.provider, id: found.id }
   }
@@ -5659,7 +6034,7 @@ export class Workbench {
    */
   private async guardParallel(task: string, pastLimit: boolean): Promise<PastLimit | null> {
     const project = task.split('/')[0] ?? ''
-    const limit = this.config.projects[project]?.max_parallel
+    const limit = answersFor(this.config, project).max_parallel
     if (!limit) return null
     const finished = finishedFrom(await this.log.read({ types: ['task_done'] }))
     if (finished.has(task)) return null
@@ -5746,7 +6121,17 @@ export class Workbench {
     if (!at?.model) return undefined
     const offered =
       adapter.provider === null && providerInDoubt(at) ? (await modelsOffered(adapter)).models : []
-    return startingModel(at, offered).model
+    const { model } = startingModel(at, offered)
+    if (this.boxed) return model
+    const found = await adapter.settleModel?.(model)
+    if (!found || found.ok) return found?.model ?? model
+    // It is for a refusal that may never come, so the agent starts without it, and that is said.
+    await this.log.append({
+      type: 'warning',
+      task,
+      detail: { message: `${task} has no fallback model to move to: ${found.reason}` },
+    })
+    return undefined
   }
 
   /**
@@ -5766,6 +6151,11 @@ export class Workbench {
     // spelling and not a name — and handing a harness both would ask it for
     // `openrouter/openrouter/anthropic/claude-opus-5`.
     return id ? { id } : undefined
+  }
+
+  /** Whether closing has begun: from here on nothing may be begun through this, or written. */
+  get isClosing(): boolean {
+    return this.closing !== null
   }
 
   /**
@@ -5830,6 +6220,9 @@ export class Workbench {
     await this.close()
   }
 }
+
+/** An agent was not moved: the account it would run as does not have the model it is on. */
+class ModelNotThere extends Error {}
 
 /** A level someone wrote down, if it is one there is. */
 function isThinkingLevel(level: string): level is ThinkingLevel {
@@ -5921,9 +6314,10 @@ function withReadForBox(
   ])
 }
 
-function withTade(extras: WorkerExtras | undefined, told: string): WorkerExtras {
+function withTade(extras: WorkerExtras | undefined, told: string, plain: boolean): WorkerExtras {
   return {
     ...(extras ?? {}),
+    ...(plain ? { plain: true as const } : {}),
     instructions: [told, extras?.instructions ?? '']
       .filter((part) => part.trim() !== '')
       .join('\n\n'),

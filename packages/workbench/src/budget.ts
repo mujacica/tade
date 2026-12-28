@@ -1,4 +1,5 @@
 import {
+  answersFor,
   noSpend,
   pricesFrom,
   spendFrom,
@@ -27,7 +28,7 @@ export async function guardBudget(
   requireKnown = false,
 ): Promise<void> {
   const project = task.split('/')[0] ?? ''
-  const budgets = { project: tade.config.projects[project]?.budget, machine: tade.config.budget }
+  const budgets = { project: answersFor(tade.config, project).budget, machine: tade.config.budget }
   if (!budgets.project && !budgets.machine.usd_per_day && !budgets.machine.tokens_per_day) return
   let events: TadeEvent[]
   try {

@@ -10,6 +10,7 @@
 // file of its own beside it (`produces-path.ts`, `host-names.ts`,
 // `feed-lines.ts`, `settings-shown.ts`, …), never imported here by a back door.
 
+export * from './account-models.ts'
 export * from './addresses.ts'
 export * from './borrows.ts'
 export * from './budget.ts'
@@ -26,10 +27,13 @@ export * from './failed-answer.ts'
 export * from './feed-lines.ts'
 export * from './fleet-waits.ts'
 export * from './gone.ts'
+export * from './group-writes.ts'
+export * from './groups.ts'
 export * from './hooks.ts'
 export * from './inbox-attention.ts'
 export * from './intake-inbox.ts'
 export * from './intake-sources.ts'
+export * from './jobs.ts'
 export * from './limits.ts'
 export * from './mark.ts'
 export * from './model.ts'

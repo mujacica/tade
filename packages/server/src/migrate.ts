@@ -169,6 +169,7 @@ const STAYS: Record<string, string> = {
   remotes: 'what other machines said of themselves: machine links end at the switch (§8.4)',
   servers: 'servers this machine is linked to, as a device: the server is not its own device',
   'lanes.json': 'lanes in this machine’s tmux; the server’s agents run in boxes on its nodes',
+  models: 'which models each account said it has: the server asks its own',
   'window.json': 'this machine’s window',
   'tade.lock': 'whoever held the old home',
   runs: 'sockets and run folders of the old window',
@@ -191,6 +192,7 @@ const STAYS: Record<string, string> = {
   checks: 'the old machine’s queue and slots for check runs, one suite at a time on it',
   'events.jsonl': '',
   'memory.jsonl': '',
+  'attribution.jsonl': '',
   'schedules.jsonl': '',
   'config.yaml': '',
   jev: '',
@@ -353,6 +355,11 @@ export function settingFate(
   const project = /^projects\.([^.]+)\./.exec(key)?.[1]
   if (project !== undefined && server.projects.has(project))
     return { key, fate: 'theirs', why: `the server has a project called ${project} of its own` }
+  // A group is read whole, as a project is: half of one put under the server's own of that name
+  // would change what the server's projects answer.
+  const group = /^groups\.([^.]+)\./.exec(key)?.[1]
+  if (group !== undefined && server.has(`groups.${group}`))
+    return { key, fate: 'theirs', why: `the server has a group called ${group} of its own` }
   if (server.has(key)) return { key, fate: 'theirs', why: 'the server set it itself' }
   // A grant is read whole: one leaf of the old one — `mode`, `reply` — put
   // into one the server wrote would widen it, so a server with any grant of
@@ -364,6 +371,8 @@ export function settingFate(
   const doc = parseDocument('{}')
   // A project's key is read beside a root, which every project has: the clone's.
   if (project !== undefined) doc.setIn(['projects', project, 'root'], '/')
+  // And the group it names beside it: whether that comes too is asked of the whole plan.
+  if (/^projects\.[^.]+\.group$/.test(key)) doc.setIn(['groups', String(value)], doc.createNode({}))
   doc.setIn(key.split('.'), doc.createNode(value))
   const read = parseConfig(doc.toString())
   if (!read.ok)
@@ -526,6 +535,7 @@ export async function planMigration(opts: {
   for (const [what, file] of [
     ['notes', 'memory.jsonl'],
     ['schedules and watches', 'schedules.jsonl'],
+    ['whose commits and reviews are', 'attribution.jsonl'],
     ['Jev’s findings, accounts and verdicts', join('jev', 'reviews.jsonl')],
   ] as const) {
     const one = await linesPlan(what, join(from, file), join(home, file))
@@ -562,6 +572,19 @@ export async function planMigration(opts: {
       }),
     )
   }
+
+  // A project named into a group that does not come, and is not there, would not load.
+  const groupThere = (name: string) =>
+    plan.settings.some((one) => one.fate === 'carried' && one.key.startsWith(`groups.${name}.`)) ||
+    [...serverLeaves.keys()].some((key) => key.startsWith(`groups.${name}.`))
+  const named = new Map(leavesOf(fromRaw))
+  plan.settings = plan.settings.map((one) =>
+    one.fate === 'carried' &&
+    /^projects\.[^.]+\.group$/.test(one.key) &&
+    !groupThere(String(named.get(one.key)))
+      ? { key: one.key, fate: 'left', why: 'its group does not come with it' }
+      : one,
+  )
 
   // Projects, their repositories and their records.
   const projectsDir = join(from, 'projects')

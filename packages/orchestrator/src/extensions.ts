@@ -16,6 +16,8 @@ import {
   loadable,
   loadableSkills,
   loadConfig,
+  noAttributionFor,
+  projectsTold,
   routingOf,
   runProgram,
   runtimeDir,
@@ -304,7 +306,11 @@ export async function loadExtensions(opts: {
     brokered: mcp.extensions,
     root,
     ...(opts.safe ? { safe: true } : {}),
-    config: { extensions: settings, projects: opts.config.projects },
+    config: {
+      extensions: settings,
+      projects: projectsTold(opts.config),
+      agents: opts.config.agents,
+    },
     routing: routingOf(opts.config),
     home: opts.home,
     ...(opts.env ? { env: opts.env } : {}),
@@ -593,7 +599,7 @@ export async function sendBack(
         ? `It begins from ${branch}, the branch that task left.`
         : shared
           ? 'That task worked in the project’s own checkout: its commits are already in it.'
-          : 'Its branch is not there any more, so this begins from the base: read what was committed under its Tade-Task trailer.',
+          : `Its branch is not there any more, so this begins from the base${noAttributionFor(tade.config, project) ? '.' : ': read what was committed under its Tade-Task trailer.'}`,
       '',
       'What it was asked, verbatim:',
       intent,
@@ -625,7 +631,7 @@ export function workbenchExtensions(
       // since the window opened is what the next agent gets.
       const all = host.specs('agent').length === host.specs('agent', project).length
       const tools = writeToolList(host, 'agent', home, all ? undefined : project)
-      const pieces = host.harness(harness)
+      const pieces = host.harness(harness, project)
       const skills = skillsFor(host, harness, pieces.skills, project)
       const instructions = host.agentPrompt({ name: project, root: cwd }, { boxed: !!boxed })
       return {

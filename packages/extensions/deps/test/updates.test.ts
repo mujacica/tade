@@ -1,5 +1,6 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { recordAttribution } from '@tade/core'
 import { ExtensionHost } from '@tade/extensions-core'
 import { describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
@@ -592,6 +593,21 @@ describe('a package it has already tried', () => {
     const looked = await look(await host(repo.root, home, registry(ANSWERS), { attempts: 1 }))
     expect(looked.found[0]?.key).toBe('patch:@types/node@22.1.3,left-pad@1.3.1,lodash@4.17.21')
     expect(looked.found.map((one) => one.key)).not.toContain('held:lodash@4.17.21')
+  })
+
+  it('knows a bump waiting on its branch by Tade’s record, where its commit says nothing', async () => {
+    const { repo, home } = place()
+    schedule(home)
+    alreadyBumped(home, ['patch:left-pad@1.3.0,lodash@4.17.21'])
+    const held = async () =>
+      (await look(await host(repo.root, home, registry(ANSWERS), { attempts: 1 }))).found.some(
+        (one) => one.key === 'held:lodash@4.17.21',
+      )
+    const sha = repo.git('commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'bump').trim()
+    repo.git('branch', 'bump-0', sha)
+    expect(await held()).toBe(true)
+    await recordAttribution(home, [{ kind: 'commit', sha, task: 'shop/bump-0' }])
+    expect(await held()).toBe(false)
   })
 
   it('is held by a try whose commit reached the checkout without it', async () => {

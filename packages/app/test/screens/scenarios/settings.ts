@@ -1,4 +1,10 @@
-import { ConfigSchema, machineNameByDefault, type SettingGroup, settingsOf } from '@tade/core'
+import {
+  ConfigSchema,
+  machineNameByDefault,
+  neverRead,
+  type SettingGroup,
+  settingsOf,
+} from '@tade/core'
 import { settingsPanel } from '../../../src/panels/settings/state.ts'
 import { awayFixture } from './away.ts'
 import { base, frame, NOW, type Scenario, utcDate } from './fixtures.ts'
@@ -22,6 +28,18 @@ const ACCOUNTS_SHOWN = [
     why: null,
     status: { signedIn: true, who: 'you@example.com', plan: 'max', problem: null },
     limits: { windows: [{ minutes: 300, used: 34, resetsAt: 1_789_900_000_000 }] },
+    models: {
+      account: null,
+      who: null,
+      readAt: NOW - 2 * 3_600_000,
+      triedAt: NOW - 2 * 3_600_000,
+      problem: null,
+      models: ['opus-5-6', 'sonnet-5-6', 'haiku-5-5'].map((id) => ({
+        id: `claude-code/claude-${id}`,
+        provider: 'claude-code',
+        name: id,
+      })),
+    },
     agents: 3,
     forNewAgents: true,
     canSignIn: true,
@@ -34,6 +52,7 @@ const ACCOUNTS_SHOWN = [
     why: null,
     status: { signedIn: false, who: null, plan: null, problem: 'not signed in yet' },
     limits: null,
+    models: neverRead('work'),
     agents: 0,
     forNewAgents: false,
     // A company repository on the company's sign-in, whatever the machine's is.
@@ -229,6 +248,27 @@ function settingsFacts(
   }
 }
 
+/** Two projects sharing a group's answers, one of them with an answer of its own over it. */
+function groupFacts() {
+  const config = ConfigSchema.parse({
+    projects: {
+      checkout: { root: '~/src/checkout', group: 'client-a', push: 'never', sync: 'off' },
+      search: { root: '~/src/search', group: 'client-a' },
+      infra: { root: '~/src/infra' },
+    },
+    groups: {
+      'client-a': {
+        title: 'Client A',
+        push: 'branch',
+        sync: 'off',
+        budget: { usd_per_day: 20 },
+        checks: { full: 'per-task' },
+      },
+    },
+  })
+  return { ...settingsFacts(), budgetWarnings: 0, settings: onTheLaptop(settingsOf(config)) }
+}
+
 /** The away view as the Away page of Settings is handed it: on, with one phone paired. */
 function awayOn() {
   const fixture = awayFixture()
@@ -262,7 +302,7 @@ export const SETTINGS_SCREENS: Scenario[] = [
   {
     name: 'settings-task-size-bump-history',
     about: 'Recent task size bumps: the task, both models, the detector and when it happened.',
-    state: { ...base(), panel: { ...settingsPanel('task-bumps'), scroll: 102, following: false } },
+    state: { ...base(), panel: { ...settingsPanel('task-bumps'), scroll: 106, following: false } },
     frame: frame({ panel: bumpFacts }),
   },
   {
@@ -330,6 +370,22 @@ export const SETTINGS_SCREENS: Scenario[] = [
       'they do, and what it may spend a day.',
     state: { ...base(), panel: { ...settingsPanel('projects', '', 'search'), row: 4 } },
     frame: frame({ panel: settingsFacts() }),
+  },
+  {
+    name: 'settings-project-in-a-group',
+    about:
+      'A project in a group: beside each value who gives it — this project, its group or this ' +
+      'machine — and, for the row you are on, how to give its own answer up for the group’s.',
+    state: { ...base(), panel: { ...settingsPanel('projects', '', 'checkout'), row: 6 } },
+    frame: frame({ panel: groupFacts() }),
+  },
+  {
+    name: 'settings-project-groups',
+    about:
+      'What several projects share, set once: which projects are in the group, each with what ' +
+      'putting it in or taking it out would change, and then the group’s own answers.',
+    state: { ...base(), panel: { ...settingsPanel('project-groups', '', 'client-a'), row: 4 } },
+    frame: frame({ panel: groupFacts() }),
   },
   {
     name: 'settings-intake',

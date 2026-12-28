@@ -86,8 +86,8 @@ export const FLOOR: Record<string, number> = {
   // user of their own had taken 117 lines out of `src` (9b6725f6).
   // Not measured when it came in (its tests were written, not run, under the rule that agents
   // run none): the first full run sets it — at or just under what it reads. 75 -> 78 at 79.3%,
-  // as the ratchet asked on CI.
-  'packages/harnesses/durable': 78,
+  // as the ratchet asked on CI. 78 -> 81 at 82.1% with each account's own list of models.
+  'packages/harnesses/durable': 81,
   // 84 -> 90 at 91.9% on both OSes, as the ratchet asked, with the scope test's second pass.
   'packages/extensions/sentry': 90,
   // Went up when `checks_propose` went: what a project checks is read from its
@@ -344,6 +344,7 @@ export const UNSEEN: Record<string, string> = {
   'packages/cli/src/commands/server.ts': 'a command of the binary',
   'packages/cli/src/commands/setup.ts': 'a command of the binary',
   'packages/cli/src/commands/spend.ts': 'a command of the binary',
+  'packages/cli/src/commands/usage.ts': 'a command of the binary',
   'packages/cli/src/commands/stats.ts': 'a command of the binary',
   'packages/cli/src/commands/status.ts': 'a command of the binary',
   'packages/cli/src/commands/summary.ts': 'a command of the binary',
@@ -437,6 +438,7 @@ export const LOADED: Record<string, number> = {
   'packages/cli/src/commands/server.ts': 2,
   'packages/cli/src/commands/setup.ts': 1,
   'packages/cli/src/commands/spend.ts': 1,
+  'packages/cli/src/commands/usage.ts': 1,
   // Three: loading it filters the facets it offers (`OFFERED`), whose arrow runs then.
   'packages/cli/src/commands/stats.ts': 3,
   'packages/cli/src/commands/status.ts': 1,

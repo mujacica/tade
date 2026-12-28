@@ -1,6 +1,13 @@
 import { homedir } from 'node:os'
 import { glyphOf, RunnerError, readChecks } from '@tade/checks-core'
-import { checksFor, configRefused, defaultConfigPath, loadConfig, tadeHome } from '@tade/core'
+import {
+  answersFor,
+  checksFor,
+  configRefused,
+  defaultConfigPath,
+  loadConfig,
+  tadeHome,
+} from '@tade/core'
 import { collectStatus, writeTests } from '@tade/status'
 import { runProjectChecks } from '@tade/workbench/checks'
 import { laneLivenessFromFile } from '@tade/workbench/lane-liveness'
@@ -53,7 +60,7 @@ export function registerCheck(program: Command, io: Io, setExit: (code: number) 
       const worktree = found.task.worktree
       const head = found.task.git?.head ?? null
       const project = found.project.name
-      const test = cfg.config.projects[project]?.test_command
+      const test = answersFor(cfg.config, project).test_command
       const read = await readChecks({
         name: project,
         root: worktree,

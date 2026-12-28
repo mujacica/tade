@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { ROUTES, withUpstreams } from '@tade/egress'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkrepo, runGit, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { checkOut, copyCheckout, Mirrors, mirrorCredential, mirrorFolder } from '../src/checkout.ts'
 
@@ -199,6 +199,25 @@ describe('a node’s mirror of a private repository', () => {
     const at = await forge()
     const mirrors = new Mirrors({ home: tmp('tade-node-'), say: () => {} })
     await expect(mirrors.warm(`${at.url}/acme/public.git`)).rejects.toThrow(/git clone failed/)
+    expect(at.sent.length).toBeGreaterThan(0)
+    expect(at.sent.every((one) => one === null)).toBe(true)
+  })
+
+  it('never asks the askpass program it was started with, which would wait for a person', async () => {
+    const at = await forge()
+    const bin = tmp('tade-askpass-')
+    const asked = join(bin, 'asked')
+    const askpass = join(bin, 'askpass.sh')
+    writeFileSync(askpass, `#!/bin/sh\necho "$1" >> '${asked}'\necho somebody\n`, { mode: 0o755 })
+    vi.stubEnv('GIT_ASKPASS', askpass)
+    vi.stubEnv('SSH_ASKPASS', askpass)
+    try {
+      const mirrors = new Mirrors({ home: tmp('tade-node-'), say: () => {} })
+      await expect(mirrors.warm(`${at.url}/acme/public.git`)).rejects.toThrow(/git clone failed/)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+    expect(existsSync(asked)).toBe(false)
     expect(at.sent.length).toBeGreaterThan(0)
     expect(at.sent.every((one) => one === null)).toBe(true)
   })

@@ -204,8 +204,9 @@ async function sayWhatItWeighs(io: Io, json: boolean): Promise<void> {
   const record = weight.lines - weight.sampled
   io.out(`${weight.path}  ${mb(weight.bytes)}  ${count(weight.lines)} lines`)
   io.out(
-    `  ${count(weight.sampled)} (${mb(weight.sampledBytes)}) are sampled lane output: a byte` +
-      ' count each, for bytes that live in the lane’s scrollback, that nothing reads back.',
+    `  ${count(weight.sampled)} (${mb(weight.sampledBytes)}) are sampled trace lines: lane byte` +
+      ' counts, whose bytes live in scrollback, and panel opens, whose usage figures become lower' +
+      ' bounds once old samples go.',
   )
   io.out(
     `  ${count(record)} (${mb(weight.bytes - weight.sampledBytes)}) are the only record there is` +

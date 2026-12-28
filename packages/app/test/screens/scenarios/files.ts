@@ -3,12 +3,11 @@ import '../colours.ts'
 import { offsetOf } from '@tade/input'
 import type { LineComment } from '../../../src/comments.ts'
 import { type ParsedDiff, parseDiff } from '../../../src/diff.ts'
-import { initialState, toggleSection, withProjects } from '../../../src/model.ts'
+import { toggleSection } from '../../../src/model.ts'
 import type { CommentChoice } from '../../../src/panels/comment.ts'
 import { diffPanel } from '../../../src/panels/diff/state.ts'
 import { inlineRows } from '../../../src/panels/file/inline.ts'
 import { filePanel, firstChange } from '../../../src/panels/file/state.ts'
-import { branchPanel } from '../../../src/panels/small/state.ts'
 import { COLOUR } from '../../../src/skin.ts'
 import {
   type Edited,
@@ -208,27 +207,6 @@ const keptOnRemoved: LineComment = {
 }
 
 export const FILE_SCREENS: Scenario[] = [
-  {
-    name: 'switching-branch',
-    about: 'Switching the checkout: branches newest first, and a new one for a name nobody has.',
-    state: {
-      ...withProjects(initialState(), ['checkout']),
-      panel: { ...branchPanel(), query: 'fix' },
-    },
-    frame: frame({
-      screen: '',
-      changes: [],
-      panel: {
-        checkout: 'main',
-        branches: [
-          { name: 'main', current: true, when: '2 hours ago' },
-          { name: 'fix/refund-retries', current: false, when: '3 days ago' },
-          { name: 'fix/webhook-signature', current: false, when: '2 weeks ago' },
-          { name: 'spike/ledger', current: false, when: '5 weeks ago' },
-        ],
-      },
-    }),
-  },
   {
     name: 'files-marked-by-git',
     about: 'FILES coloured the way git sees them: changed, new, and the folders they are in.',

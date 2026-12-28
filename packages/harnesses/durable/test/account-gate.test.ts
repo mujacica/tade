@@ -1,7 +1,7 @@
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
-import { createModels } from '@earendil-works/pi-ai/models'
+import { createModels, type Models } from '@earendil-works/pi-ai/models'
 import {
   type FauxResponseStep,
   fauxAssistantMessage,
@@ -21,6 +21,7 @@ import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { AccountGate, gated, heldBy, holdsToo } from '../src/account-gate.ts'
 import type { DurableLaunch } from '../src/launch.ts'
 import { CLAUDE_CODE } from '../src/models.ts'
+import { PlainRequests, plainModels } from '../src/plain.ts'
 import { openLaunchRoot } from '../src/resume.ts'
 
 // The gate on a real Pi Durable Harness, in memory, on pi-ai's faux provider standing where Claude
@@ -61,6 +62,8 @@ async function world(opts: {
   sender?: Sender
   steps?: FauxResponseStep[]
   keepRecentTokens?: number
+  /** With no attribution, as `Agent` and the orchestrator's process put the two together. */
+  plain?: boolean
 }): Promise<World> {
   const home = tmp('tade-gate-')
   const write = (yaml: string) => writeFileSync(join(home, 'config.yaml'), yaml)
@@ -78,6 +81,7 @@ async function world(opts: {
     store: join(home, 'runs', 'durable', 'x.sqlite'),
     limits: join(home, 'limits.json'),
     account: opts.account,
+    models: null,
     model: { provider: CLAUDE_CODE, modelId: 'm' },
     modelGiven: true,
     family: null,
@@ -88,6 +92,8 @@ async function world(opts: {
     auth: null,
     modules: [],
     withoutOwnTools: false,
+    recordCommits: null,
+    plain: opts.plain === true,
   } as DurableLaunch
   const gate = new AccountGate({
     launch,
@@ -95,10 +101,13 @@ async function world(opts: {
     env: opts.account ? { CLAUDE_CONFIG_DIR: join(home, 'accounts', opts.account) } : {},
   })
   const cwd = tmp('tade-gate-cwd-')
+  const asked = opts.plain
+    ? plainModels(new PlainRequests([], { skills: [], cwd }))
+    : (one: Models) => one
   const harness = await Harness.open(
     new MemoryStorage(),
     {
-      models: () => gated(models, gate),
+      models: () => gated(asked(models), gate),
       registry: createRegistry(),
       env: () => new NodeExecutionEnv({ cwd }),
       settings: {
@@ -158,6 +167,15 @@ describe('a turn', () => {
     expect((await one.say('go on')).status).toBe('done')
     expect(one.sent()).toBe(1)
     expect(await told(one)).toContain('the words I typed')
+  })
+
+  it('is asked with no attribution on as well, and what it refuses is not sent', async () => {
+    const one = await world({ yaml: CONFIG, account: 'bluefin-team', plain: true })
+    expect((await one.say('fix it')).status).toBe('unanswered')
+    expect(one.sent()).toBe(0)
+    const linked = await world({ yaml: CONFIG, account: 'northwind', plain: true })
+    expect((await linked.say('fix it')).status).toBe('done')
+    expect(linked.sent()).toBe(1)
   })
 
   it('reads the links at each request: one unlinked mid-conversation is refused next', async () => {

@@ -1,15 +1,20 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import {
+  accountFor,
   type ChangedLine,
   type Config,
   clearedByHarness,
   copiedHosts,
   copiesUnreadSays,
+  effectsSaid,
   extensionsGroup,
   findSecret,
   GITHUB_APP,
   GITHUB_APP_IN,
+  type GroupWrite,
   goneSaid,
+  groupNameFrom,
+  groupWrites,
   HARNESS_CHOICES,
   heldSays,
   historyOf,
@@ -18,17 +23,21 @@ import {
   loadConfig,
   marked,
   modelChosen,
+  NEW_GROUP,
   nameThisMachine,
   openedGroup,
   orchestratorAccount,
   ownSignInName,
   parseSetting,
+  projectsMoved,
+  projectsTold,
   providerBeside,
   refusedSays,
   resolveRoute,
   routingOf,
   type SettingChange,
   type SettingGroup,
+  sameAsGroup,
   secretPath,
   settingsOf,
   type ThinkingLevel,
@@ -38,7 +47,7 @@ import {
 import type { SuggestedSetting } from '@tade/core/model-suggestions'
 import { intakeGroup } from '@tade/core/settings-intake'
 import { inTime, isCredential } from '@tade/web'
-import { CREDENTIAL, foldConfigChanges } from '@tade/workbench/config-changes'
+import { CREDENTIAL, changeOf, foldConfigChanges, heldIn } from '@tade/workbench/config-changes'
 import { BUMP_GROUP } from '../bump-history.ts'
 import type { Frame } from '../frame.ts'
 import { checkTalkKey } from '../keys.ts'
@@ -650,7 +659,7 @@ export class Settings implements Subject {
     // The extensions with them, because a project opened is a project every
     // extension may be asked about and every watch may look at — on the next
     // call and the next look, not after Tade is started again.
-    this.wire.opts.extensions?.useProjects(config.projects)
+    this.wire.opts.extensions?.useProjects(projectsTold(config), config.agents)
     this.wire.opts.extensions?.useRouting(routingOf(config))
     // And an MCP server turned off, by whichever door: off is at once, and so
     // is the end of its session, and of its program where it runs one.
@@ -678,7 +687,9 @@ export class Settings implements Subject {
   async save(panel: SettingsPanel, path: string, value: string): Promise<void> {
     try {
       const told = await this.write(path, value)
-      this.wire.put({ ...this.wire.state, panel: { ...panel, saved: told, error: null } })
+      // A group just made is the one to go on with.
+      const scope = path === NEW_GROUP ? groupNameFrom(value) : panel.scope
+      this.wire.put({ ...this.wire.state, panel: { ...panel, scope, saved: told, error: null } })
     } catch (err) {
       this.wire.put({ ...this.wire.state, panel: { ...panel, saved: null, error: why(err) } })
     }
@@ -889,10 +900,16 @@ export class Settings implements Subject {
     const config = this.wire.opts.config
     const harness =
       path === 'orchestrator.thinking' ? config.orchestrator.harness : resolveRoute(config).harness
-    const ask = this.wire.opts.models ?? ((id: string) => this.wire.opts.client.harnessModels(id))
+    const account =
+      path === 'orchestrator.thinking'
+        ? orchestratorAccount(config)
+        : accountFor(config, null, harness)
+    const ask =
+      this.wire.opts.models ??
+      ((id: string, on?: string | null) => this.wire.opts.client.harnessModels(id, on))
     let offered: Awaited<ReturnType<typeof ask>>
     try {
-      offered = await ask(harness)
+      offered = await ask(harness, account)
     } catch (err) {
       this.said(`Could not read ${harness}’s model catalog to check thinking levels: ${why(err)}`)
       return
@@ -920,6 +937,8 @@ export class Settings implements Subject {
       await this.ensureModelLevels(path)
     }
     const had = this.wire.opts.config
+    const shared = groupWrites(this.wire.opts.config, path, value)
+    if (shared !== null) return this.regroup(path, value, shared, by, said)
     const groups = this.reachable()
     const rows = groups.flatMap((group) => group.settings)
     const setting = rows.find((one) => one.path === path)
@@ -1058,6 +1077,52 @@ export class Settings implements Subject {
   }
 
   /**
+   * A change to which projects share what (`groupWrites`): every key it writes in one go,
+   * put back as they were where the config would not load, and a line in the journal each.
+   * Says which values are others now, and never clears a project's own answers unasked.
+   */
+  private async regroup(
+    path: string,
+    value: string,
+    writes: readonly GroupWrite[],
+    by: string,
+    said: string,
+  ): Promise<string> {
+    if (writes.length === 0) return 'Nothing to change: it is so already.'
+    const changed = effectsSaid(this.wire.opts.config, path, value, this.wire.opts.client.boxes)
+    const held = heldIn(this.path)
+    const before = readFileOrNull(this.path)
+    for (const one of writes) writeSetting(this.path, one.path, one.value)
+    const loaded = await loadConfig(this.path)
+    if (!loaded.ok) {
+      if (before !== null) writeFileSync(this.path, before)
+      throw new Error(loaded.issues[0]?.message ?? 'the config would not load with that')
+    }
+    const left = leftOnOwn(this.wire.opts.config, loaded.config)
+    if (left) {
+      if (before !== null) writeFileSync(this.path, before)
+      throw new Error(left)
+    }
+    this.use(loaded.config)
+    this.deps.loadAccounts()
+    for (const one of writes) {
+      const change = changeOf(held, one.path, one.value, by)
+      if (change !== null) void this.recorded({ ...change, ...(said ? { said } : {}) })
+    }
+    const same = projectsMoved(writes).flatMap((project) => {
+      const twice = sameAsGroup(loaded.config, project).length
+      return twice === 0
+        ? []
+        : [
+            ` ${project} says ${twice} of them itself exactly as the group does, and they stay: Projects › ${project} › Said twice clears them.`,
+          ]
+    })
+    const what =
+      changed.length === 0 ? ' No value changes.' : ` What changed: ${changed.join('; ')}.`
+    return `Saved. It applies now.${what}${same.join('')}`
+  }
+
+  /**
    * A setting's value on the clipboard, said in the panel rather than in the
    * strip under it: the page is over the window, so a notice down there is a
    * notice nobody watching this field can see.
@@ -1116,6 +1181,16 @@ export class Settings implements Subject {
   }
 }
 
+/** A file as it is, to put back; null where there is none yet. */
+function readFileOrNull(path: string): string | null {
+  try {
+    return readFileSync(path, 'utf8')
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw err
+  }
+}
+
 /** The public name's row, and the trusted hostnames Tade once copied a name written in it into. */
 const PUBLIC = 'surfaces.web.public'
 const TRUSTED = 'surfaces.web.trusted_hosts'
@@ -1156,7 +1231,7 @@ const SWITCH = /^(?:extensions|mcp)(?:\.|$)/
 
 /** Which account a harness's new agents run as: the machine's, a project's, or a task size's. */
 const ACCOUNT_ROW =
-  /^(?:(?:workers|projects\.[^.]+)\.accounts\.[^.]+|workers\.sizes\.(?:small|medium|large)\.account)$/
+  /^(?:(?:workers|(?:projects|groups)\.[^.]+)\.accounts\.[^.]+|projects\.[^.]+\.group|workers\.sizes\.(?:small|medium|large)\.account)$/
 
 /** Which account the orchestrator runs as: a row of its own, and a button on the Accounts page. */
 const OWN_ACCOUNT = 'orchestrator.account'

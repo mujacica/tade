@@ -279,6 +279,19 @@ export function accountRequestsSpool(home: string): string {
 }
 
 /**
+ * The models one account has, as it last said them (`AccountModels`): a file
+ * each, the harness's own sign-in's under the one name no account can have.
+ */
+export function accountModelsFile(home: string, account: string | null): string {
+  return join(accountModelsDir(home), `${account ?? 'default'}.json`)
+}
+
+/** The folder of those files. */
+export function accountModelsDir(home: string): string {
+  return join(home, 'models')
+}
+
+/**
  * Where what Tade records *about a directory* goes — check runs, the run lock,
  * what is running now.
  *

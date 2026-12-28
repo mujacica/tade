@@ -17,7 +17,8 @@ import type { Setting, SettingGroup } from '@tade/core'
  */
 export function isCredential(group: Pick<SettingGroup, 'id'>, setting: Setting): boolean {
   if (group.id === 'credentials') return true
-  if (setting.type.kind === 'key') return false
+  // Nor is a switch or an act, whatever a project or a group was called.
+  if (['key', 'flag', 'act'].includes(setting.type.kind)) return false
   const leaf = setting.path.split('.').at(-1) ?? ''
   return /(?:^|_)(?:key|token|secret|password)$/.test(leaf)
 }

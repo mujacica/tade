@@ -25,6 +25,8 @@ Tade's own changes:
   `STATUS_BACKOFF_MS`) under a 60 s deadline (`STATUS_TIMEOUT_MS`); `captureProcess` runs its child in a
   process group of its own and says a deadline as `CaptureTimeout` rather than a bare SIGKILL; and every
   check that did not answer is told to `onStatusTrouble`, which `src/heal.ts` declares a harness fault.
+- `captureProcess` waits for its child's output to close after the exit, for `OUTPUT_GRACE_MS` at most
+  (held by `test/status.test.ts`): an answer still unread at the exit was taken for none.
 - one process holding many agents (the agent host, `src/host.ts`): `createClaudeCodeProvider(fixed)` takes
   one agent's own environment — its `CLAUDE_CONFIG_DIR`, and `PI_CLAUDE_CODE_CWD`, the folder `stream.ts`
   starts `claude` in — laid over the process's for every check and request, and
@@ -35,5 +37,11 @@ Tade's own changes:
   `test/tool-name.test.ts`), rather than Pi Durable answering `tool_unavailable` for a tool it has.
 - a sign-in that went says the line for the folder it is in (`loginHint` in `claude-cli.ts`): plain
   `claude auth login` signs in another one.
+- a model is asked for by its exact id and never by an alias (`exactRoute` in `model-catalog.ts`): `opus`
+  moved from 5.5 to 5.6 under agents told to run 5.5. An account's own models, one newer than Pi's catalog
+  included, are made with `claudeModel`, whose `route` `stream.ts` asks for; which older ones think
+  adaptively is read from Pi's catalog.
+- the model list is asked with `initialize` and no message after it (`discoverClaudeModels`), so asking can
+  never be a turn.
 
 Upgrading means taking upstream again and reapplying all of them.

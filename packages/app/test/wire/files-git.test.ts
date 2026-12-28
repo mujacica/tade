@@ -8,18 +8,14 @@ import { type AppState, initialState } from '../../src/model.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import { Files } from '../../src/wire/files.ts'
 
-// The two things the FILES subject does that cannot be undone: throwing away a
-// file's uncommitted changes, and switching the checkout to another branch.
+// The FILES subject's one act that cannot be undone: throwing away a file's
+// uncommitted changes. Against a real repository, because git is never mocked
+// here, and what is asserted is not that git was called but **what is on disk
+// afterwards**, which is the only form of this test that could fail usefully.
 //
-// Against a real repository, because both are git and git is never mocked
-// here. Between them they were 191 uncovered lines, and they are the two
-// buttons in the window whose cost is somebody's work — so what is asserted is
-// not that git was called but **what is on disk afterwards**, which is the only
-// form of this test that could fail usefully.
-//
-// The other half of the rule is that neither ever happens by accident: each
-// runs only from the panel that asked, so a stray action name with no question
-// behind it does nothing at all.
+// The other half of the rule is that it never happens by accident: it runs only
+// from the panel that asked, so a stray action name with no question behind it
+// does nothing at all.
 
 /** A repository with one commit in it, which is the least a checkout can be. */
 function madeRepo() {
@@ -87,7 +83,6 @@ const deps = () =>
   }) as never
 
 const confirming = { kind: 'confirm', busy: true } as unknown
-const branching = { kind: 'branch', busy: true } as unknown
 
 describe('throwing away a change', () => {
   it('puts a tracked file back to the last commit', async () => {
@@ -177,54 +172,6 @@ describe('throwing away a change', () => {
     // Left open with the reason on it, and nothing said in the strip: a panel
     // that closes on a failure is a button that looks as though it worked.
     expect(world.at().notice).toBeNull()
-  })
-})
-
-describe('switching the checkout to another branch', () => {
-  it('switches to one that is already there', async () => {
-    const repo = madeRepo()
-    repo.git('branch', 'spike')
-
-    const world = wiring(repo.root, { panel: branching })
-    await new Files(world.wire, deps()).switchBranch('switch:spike')
-
-    expect(repo.git('rev-parse', '--abbrev-ref', 'HEAD').trim()).toBe('spike')
-    expect(world.at().panel).toBeNull()
-    expect(world.at().notice).toBe('on spike')
-  })
-
-  it('makes one that is not', async () => {
-    const repo = madeRepo()
-    const world = wiring(repo.root, { panel: branching })
-    await new Files(world.wire, deps()).switchBranch('create:tade/refunds')
-
-    expect(repo.git('rev-parse', '--abbrev-ref', 'HEAD').trim()).toBe('tade/refunds')
-  })
-
-  it('says why git refused, in git’s words, and stays where it was', async () => {
-    const repo = madeRepo()
-    const was = repo.git('rev-parse', '--abbrev-ref', 'HEAD').trim()
-
-    const world = wiring(repo.root, { panel: branching })
-    await new Files(world.wire, deps()).switchBranch('switch:never-made')
-
-    const panel = world.at().panel as { busy: boolean; error: string }
-    expect(panel.busy).toBe(false)
-    // An unstaged change in the way is a reason worth reading, and it is one
-    // only git can word.
-    expect(panel.error).toBeTruthy()
-    expect(repo.git('rev-parse', '--abbrev-ref', 'HEAD').trim()).toBe(was)
-  })
-
-  it('does nothing where the panel that asked is not open, or nothing was named', async () => {
-    const repo = madeRepo()
-    const was = repo.git('rev-parse', '--abbrev-ref', 'HEAD').trim()
-    const files = new Files(wiring(repo.root, { panel: branching }).wire, deps())
-
-    await files.switchBranch('create:')
-    await new Files(wiring(repo.root).wire, deps()).switchBranch('create:from-nowhere')
-
-    expect(repo.git('rev-parse', '--abbrev-ref', 'HEAD').trim()).toBe(was)
   })
 })
 

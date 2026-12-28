@@ -1,5 +1,6 @@
 import {
   ago,
+  answersFor,
   type Budget,
   checkBudget,
   defaultConfigPath,
@@ -176,7 +177,7 @@ export function registerSpend(program: Command, io: Io, setExit: (code: number) 
       }
       for (const name of projects) {
         const spend = report.byProject[name]
-        const note = against(spend, cfg.ok ? cfg.config.projects[name]?.budget : undefined)
+        const note = against(spend, cfg.ok ? answersFor(cfg.config, name).budget : undefined)
         io.out(`  ${line(name, width, spend, ran.byProject[name])}${note}`)
       }
       // The machine's own budget is the total's, every project together (`budget.ts`).

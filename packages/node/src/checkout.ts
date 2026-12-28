@@ -75,8 +75,11 @@ async function git(
     ...(opts.cwd ? { cwd: opts.cwd } : {}),
     timeoutMs: opts.ms ?? GIT_MS,
     maxBuffer: 1024 * 1024,
-    // Nobody is there to type a password for an address that asks for one.
-    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', ...opts.env },
+    // Nobody is there to type a password for an address that asks for one, in a
+    // terminal or in the window an editor's askpass opens (VS Code sets one in
+    // every shell of its): git waits for that until the deadline. Empty, it
+    // also keeps git from `core.askPass` and `SSH_ASKPASS`.
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '', ...opts.env },
   })
   if (ran.code === 0) return ran.stdout
   const said = ran.stderr.trim().split('\n').slice(-3).join(' ')

@@ -175,6 +175,8 @@ export interface ToolSpec {
   title?: string
   /** The MCP server it is brokered from, where it is one (`ExtensionTool.server`). */
   server?: string
+  /** An extension of the person's own declares it: its words are theirs. */
+  theirs?: boolean
   description: string
   parameters: Record<string, unknown>
 }
@@ -211,9 +213,15 @@ export interface HostOptions {
     projects: Readonly<
       Record<
         string,
-        { root: string; test_command?: string | undefined } & LinkedProjects['projects'][string]
+        {
+          root: string
+          test_command?: string | undefined
+          no_attribution?: 'on' | 'off' | undefined
+        } & LinkedProjects['projects'][string]
       >
     >
+    /** The machine's answer, for a project that has not said; off where nobody says. */
+    agents?: { no_attribution: boolean }
   }
   home: string
   routing?: ReturnType<NonNullable<ExtensionContext['routing']>>
@@ -624,13 +632,22 @@ export class ExtensionHost {
    * extension may be asked *about*, never whether it works, so opening one
    * costs an assignment and no `ready()` call.
    */
-  useProjects(projects: HostOptions['config']['projects']): void {
-    this.opts.config = { ...this.opts.config, projects }
+  useProjects(
+    projects: HostOptions['config']['projects'],
+    agents: HostOptions['config']['agents'] = this.opts.config.agents,
+  ): void {
+    this.opts.config = { ...this.opts.config, projects, ...(agents ? { agents } : {}) }
   }
 
   useRouting(config: NonNullable<HostOptions['routing']>): void {
-    const { workers, projects, orchestrator, accounts } = config
-    this.opts.routing = { workers, projects, orchestrator, ...(accounts ? { accounts } : {}) }
+    const { workers, projects, groups, orchestrator, accounts } = config
+    this.opts.routing = {
+      workers,
+      projects,
+      groups,
+      orchestrator,
+      ...(accounts ? { accounts } : {}),
+    }
   }
 
   /**
@@ -1211,6 +1228,7 @@ export class ExtensionHost {
           label: `${entry.extension.title}: ${tool.title ?? tool.name.slice(entry.extension.name.length + 1).replace(/_/g, ' ')}`,
           ...(tool.title ? { title: tool.title } : {}),
           ...(tool.server ? { server: tool.server } : {}),
+          ...(entry.loaded.source === 'yours' ? { theirs: true } : {}),
           description: tool.description,
           parameters: tool.parameters,
         })),
@@ -1590,7 +1608,8 @@ export class ExtensionHost {
   }
 
   /** What an agent working in a project is told about the extensions it can use there. */
-  agentPrompt(project: ProjectRef, agent: { boxed: boolean } = { boxed: false }): string {
+  agentPrompt(asked: ProjectRef, agent: { boxed: boolean } = { boxed: false }): string {
+    const project = plainIn(this.opts, asked.name) ? { ...asked, noAttribution: true } : asked
     const lines = this.ready()
       .filter((entry) => this.givenTo(project.name, entry))
       .map((entry) =>
@@ -1603,7 +1622,7 @@ export class ExtensionHost {
   }
 
   /** The harness-native pieces the ready extensions ship for one harness, as absolute paths. */
-  harness(id: string): { extensions: string[]; skills: string[] } {
+  harness(id: string, project?: string): { extensions: string[]; skills: string[] } {
     const out = { extensions: [] as string[], skills: [] as string[] }
     for (const entry of this.ready()) {
       const pieces = entry.extension.harness?.[id]
@@ -1611,7 +1630,8 @@ export class ExtensionHost {
       const root = entry.extension.root ?? process.cwd()
       const at = (path: string) => (isAbsolute(path) ? path : resolve(root, path))
       out.extensions.push(...(pieces.extensions ?? []).map(at).filter((path) => existsSync(path)))
-      out.skills.push(...(pieces.skills ?? []).map(at).filter((path) => existsSync(path)))
+      const skills = project && plainIn(this.opts, project) ? pieces.plainSkills : undefined
+      out.skills.push(...(skills ?? pieces.skills ?? []).map(at).filter((path) => existsSync(path)))
     }
     return out
   }
@@ -1706,6 +1726,7 @@ function projectsOf(opts: HostOptions): ProjectRef[] {
     name: project,
     root: value.root,
     ...(value.test_command ? { test: value.test_command } : {}),
+    ...(plainIn(opts, project) ? { noAttribution: true } : {}),
   }))
 }
 
@@ -1718,6 +1739,17 @@ function connectionOf(entry: Entry, tool?: ExtensionTool): string | null {
   if (tool?.server !== undefined) return tool.server
   if (entry.loaded.source === 'mcp') return entry.extension.name.replace(/^mcp-/, '')
   return entry.extension.connection ? entry.extension.name : null
+}
+
+/**
+ * Whether Tade's name stays out of a project's repository and forge, as the config says now.
+ * What a project is told with is its answer already, its group's under it (`projectsTold`).
+ */
+function plainIn(opts: HostOptions, project: string): boolean {
+  const { agents, projects } = opts.config
+  return projects[project]?.no_attribution
+    ? projects[project].no_attribution === 'on'
+    : agents?.no_attribution === true
 }
 
 /** The window a tool is handed, or none: an agent's, only its own project's. */

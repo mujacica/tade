@@ -1,4 +1,4 @@
-import { closeWaitsOn, closeWhenDoneFor, type TadeEvent } from '@tade/core'
+import { answeredAt, closeWaitsOn, closeWhenDoneFor, type TadeEvent } from '@tade/core'
 import { eventNews, eventTell } from '../inbox.ts'
 import { withTranscript } from '../model.ts'
 import { problem, tadeDid } from '../transcript.ts'
@@ -140,11 +140,9 @@ export class CloseWhenDone {
     this.notBefore.delete(`close:${task}`)
     this.said.delete(`close:${task}`)
     // After it happened: a line for a close that then failed is worse than none.
-    const own = this.wire.opts.config.projects[projectOf(task)]?.close_when_done
     const setting = closeWhenDoneFor(this.wire.opts.config, projectOf(task))
-      ? own
-        ? `projects.${projectOf(task)}.close_when_done`
-        : 'agents.close_when_done'
+      ? (answeredAt(this.wire.opts.config, projectOf(task), 'close_when_done') ??
+        'agents.close_when_done')
       : 'boxed'
     await client.log
       .append({
