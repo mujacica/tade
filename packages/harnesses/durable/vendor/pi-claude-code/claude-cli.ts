@@ -593,15 +593,9 @@ export async function discoverClaudeModels(
   // A probe that exits before taking its input fails these writes with EPIPE; its exit code reports the failure, and an
   // unheard stream error would crash the host instead (Ultimate #547832, test/e2e/claude-code.test.ts).
   child.stdin?.on("error", () => {});
-  child.stdin?.write(
-    `${JSON.stringify({ type: "control_request", request_id: requestId, request: { subtype: "initialize" } })}\n`,
-  );
+  // Tade: `initialize` alone, and no message after it: with none there is nothing a turn could answer.
   child.stdin?.end(
-    `${JSON.stringify({
-      type: "user",
-      message: { role: "user", content: [{ type: "text", text: "model-catalog-probe" }] },
-      shouldQuery: false,
-    })}\n`,
+    `${JSON.stringify({ type: "control_request", request_id: requestId, request: { subtype: "initialize" } })}\n`,
   );
 
   let models: DiscoveredClaudeModel[] | undefined;

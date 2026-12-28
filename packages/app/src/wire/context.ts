@@ -328,7 +328,7 @@ export interface AppOptions {
    * gathered across them, because no harness could run one. The workbench
    * answers this unless something else is given.
    */
-  models?: (harness: string) => Promise<HarnessModels>
+  models?: (harness: string, account?: string | null) => Promise<HarnessModels>
   /** How each provider with credentials is paid for: signed in, or a key. */
   credentials?: () => Promise<Record<string, 'signed-in' | 'api-key' | 'env-key'>>
   /** Providers' own API-key figures, read by `Live` on a slow clock and cached. */

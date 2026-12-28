@@ -45,6 +45,8 @@ export interface Choice {
    * for another harness is a name that harness never heard of.
    */
   harness?: string
+  /** Whose model it is, marked as the setting's own is (`modelRowAccount`). */
+  account?: string | null
 }
 
 /** The choices matching what was typed: every word, in any order. */
@@ -259,8 +261,11 @@ export const ASK_TADE = 'ask-tade'
  */
 export function choicesFor(setting: Setting, models: readonly Choice[]): Choice[] {
   if (setting.type.kind === 'model') {
-    const harness = setting.type.harness
-    return models.filter((model) => model.harness === undefined || model.harness === harness)
+    const { harness, account } = setting.type
+    return models.filter(
+      (model) =>
+        model.harness === undefined || (model.harness === harness && model.account === account),
+    )
   }
   if (setting.type.kind === 'choice') {
     const about = setting.type.about ?? {}

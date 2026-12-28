@@ -2,6 +2,16 @@ import { mkdirSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
+import {
+  type AccountModels,
+  MODELS_EVERY_MS,
+  MODELS_RETRY_MS,
+  modelListSaid,
+  modelListTrouble,
+  modelOf,
+  modelsDue,
+  neverRead,
+} from '../src/account-models.ts'
 import { type Config, ConfigSchema } from '../src/config.ts'
 import { parseConfig } from '../src/config-file.ts'
 import {
@@ -23,6 +33,7 @@ import {
 } from '../src/project.ts'
 import { settingReach } from '../src/reach.ts'
 import { settingsOf } from '../src/settings.ts'
+import { modelRowAccount } from '../src/settings-models.ts'
 import { openedGroup } from '../src/settings-opened.ts'
 
 // A durable agent on Claude reaches it through the Claude Code a person is signed in to, the same
@@ -229,4 +240,61 @@ describe('the own sign-in as an account', () => {
     const accounts = { ci: { harness: 'durable', kind: 'api-key', key: 'sk-secret' } }
     expect(JSON.stringify(routingOf(parsed({ accounts })))).not.toContain('sk-secret')
   })
+})
+
+// Which models an account has, and how old that list is.
+
+const NOW = 1_790_000_000_000
+const HOUR = 60 * 60_000
+const list = (over: Partial<AccountModels> = {}): AccountModels => ({
+  account: 'work',
+  who: 'mark',
+  readAt: NOW - 2 * HOUR,
+  triedAt: NOW - 2 * HOUR,
+  problem: null,
+  models: [{ id: 'claude-code/claude-haiku-4-5-20251001', provider: 'claude-code', name: 'Haiku' }],
+  ...over,
+})
+
+describe('an account’s list of models', () => {
+  it('says how old it is, that a refresh failed, and that it was never read', () => {
+    expect(modelListSaid(list(), NOW)).toBe('1 model, read 2h ago')
+    expect(modelListSaid(list({ problem: 'timed out' }), NOW)).toBe(
+      '1 model, read 2h ago; the last refresh failed: timed out',
+    )
+    expect(modelListSaid(neverRead('work'), NOW)).toBe('models never read')
+    expect(modelListTrouble(list(), NOW)).toBeNull()
+    expect(modelListTrouble(neverRead(null), NOW)).toBe('your own sign-in: models never read')
+  })
+
+  it('is due a day after it answered, an hour after it did not, and at once where never asked', () => {
+    expect(modelsDue(neverRead('work'), NOW)).toBe(true)
+    expect(modelsDue(list(), NOW)).toBe(false)
+    expect(modelsDue(list({ triedAt: NOW - MODELS_EVERY_MS }), NOW)).toBe(true)
+    expect(modelsDue(list({ triedAt: NOW - MODELS_RETRY_MS, problem: 'x' }), NOW)).toBe(true)
+    expect(modelsDue(list({ triedAt: NOW - 1_000, problem: 'x' }), NOW)).toBe(false)
+    expect(modelsDue(list({ triedAt: NOW + HOUR }), NOW)).toBe(true)
+  })
+
+  it('finds a dated model by its undated id', () => {
+    expect(modelOf(list(), 'claude-code/claude-haiku-4-5')?.name).toBe('Haiku')
+    expect(modelOf(list(), 'claude-code/claude-haiku-4')).toBeNull()
+  })
+})
+
+it('has a model row choose among the account it is for, where that is not the machine’s', () => {
+  const config = ConfigSchema.parse({
+    accounts: { team: { harness: 'durable' }, solo: { harness: 'durable' } },
+    projects: { site: { root: '/site', worker: 'site', accounts: { durable: 'solo' } } },
+    workers: {
+      accounts: { durable: 'team' },
+      sizes: { large: { account: 'solo' }, small: { account: 'team' } },
+      routes: { default: { harness: 'durable' }, site: { harness: 'durable' } },
+    },
+  })
+  expect(modelRowAccount(config, 'orchestrator.model')).toBeNull()
+  expect(modelRowAccount(config, 'workers.sizes.large.model')).toBe('solo')
+  expect(modelRowAccount(config, 'workers.sizes.small.model')).toBeUndefined()
+  expect(modelRowAccount(config, 'workers.routes.site.model')).toBe('solo')
+  expect(modelRowAccount(config, 'workers.routes.default.model')).toBeUndefined()
 })

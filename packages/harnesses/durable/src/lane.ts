@@ -19,9 +19,10 @@ import { runProgram } from '@tade/core'
 import { type SessionUsage, WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
 import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
 import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
-import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
 import { claudeAccount, codexAccount, signInOf } from './account.ts'
+import { AccountList } from './account-list.ts'
 import { reread } from './catalog.ts'
+import { claudeProvider } from './claude-models.ts'
 import {
   BANNER_SAYS,
   bannerSettled,
@@ -452,7 +453,7 @@ let everything: Promise<Models> | null = null
 /** Claude through the Claude Code sign-in, and nothing else: all a Claude agent needs. */
 function claudeOnly(): Models {
   const only = createModels()
-  only.setProvider(createClaudeCodeProvider() as never)
+  only.setProvider(claudeProvider(undefined, new AccountList(launch.models, null)) as never)
   return only
 }
 
@@ -472,7 +473,9 @@ function allModels(): Promise<Models> {
         allowModelNetwork: false,
       })
       // As whichever account this lane's `CLAUDE_CONFIG_DIR` names: the lane's, never the window's.
-      runtime.registerNativeProvider(createClaudeCodeProvider() as never)
+      runtime.registerNativeProvider(
+        claudeProvider(undefined, new AccountList(launch.models, null)) as never,
+      )
       return runtime
     })()
   }

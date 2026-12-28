@@ -37,5 +37,11 @@ Tade's own changes:
   `test/tool-name.test.ts`), rather than Pi Durable answering `tool_unavailable` for a tool it has.
 - a sign-in that went says the line for the folder it is in (`loginHint` in `claude-cli.ts`): plain
   `claude auth login` signs in another one.
+- a model is asked for by its exact id and never by an alias (`exactRoute` in `model-catalog.ts`): `opus`
+  moved from 5.5 to 5.6 under agents told to run 5.5. An account's own models, one newer than Pi's catalog
+  included, are made with `claudeModel`, whose `route` `stream.ts` asks for; which older ones think
+  adaptively is read from Pi's catalog.
+- the model list is asked with `initialize` and no message after it (`discoverClaudeModels`), so asking can
+  never be a turn.
 
 Upgrading means taking upstream again and reapplying all of them.

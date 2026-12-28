@@ -249,6 +249,7 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
     comments: extra.comments ?? null,
     commentTo: extra.commentTo ?? [],
     choices: extra.choices ?? [],
+    modelTroubles: extra.modelTroubles ?? [],
     settings: extra.settings ?? [],
     accounts: extra.accounts ?? [],
     updates: extra.updates ?? null,

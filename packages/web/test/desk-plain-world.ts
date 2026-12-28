@@ -648,6 +648,7 @@ export const ACCOUNTS: AccountsAnswer = {
       who: 'sam@example.com',
       plan: 'Max',
       problem: null,
+      models: '9 models, read 2h ago',
       windows: [{ label: '5h', minutes: 300, used: 42 }],
       agents: 3,
       forNewAgents: true,

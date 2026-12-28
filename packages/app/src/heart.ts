@@ -47,6 +47,7 @@ import {
   withTranscript,
 } from './model.ts'
 import { type Entry, REPEAT_MS, tadeDid } from './transcript.ts'
+import { ModelLists } from './wire/account-models.ts'
 import { AccountsHere } from './wire/accounts-here.ts'
 import { agentMenuDoors } from './wire/agent-doors.ts'
 import { Agents, type AgentsDeps } from './wire/agents.ts'
@@ -504,6 +505,8 @@ export class Heart {
   readonly saidReading: SaidReading | null
   /** Work moved off a plan running low, and back (`workers.swap`, `swaps.ts`). */
   readonly swaps: AccountSwaps
+  /** Each account's own list of models, asked again daily (`wire/account-models.ts`). */
+  readonly modelLists: ModelLists
   /** What agents that are done left on the disk, swept; and the disk, watched. */
   readonly disk: DiskWatch
   /** Tool calls the harness or Tade failed, put to the orchestrator once per kind. */
@@ -690,6 +693,9 @@ export class Heart {
     // The workbench answers agents' tools and the orchestrator's: it searches through this.
     opts.client.useSaid?.(this.saidReading?.search ?? null)
     this.swaps = new AccountSwaps(this.wire, () => this.orchestrator.followSwap())
+    this.modelLists = new ModelLists(this.wire, () => {
+      void face.settings.refreshModels().then(() => this.draw())
+    })
     this.disk = new DiskWatch(this.wire, () => this.told)
     this.faults = new Faults(this.wire, () => this.told)
     this.projects = new Projects(this.wire, {
@@ -1177,6 +1183,7 @@ export class Heart {
         this.stucks.beat()
         this.waits.beat(this.now())
         this.swaps.beat(this.now())
+        this.modelLists.beat(this.now())
         this.disk.beat()
         this.faults.beat(this.now())
         this.undecided.beat(this.now())

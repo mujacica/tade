@@ -124,6 +124,8 @@ export interface PanelContext {
   commentTo?: readonly CommentChoice[]
   /** Models an agent can be started on. */
   choices: readonly Choice[]
+  /** What is wrong with an account's list of models, marked as its choices are: never read, or old. */
+  modelTroubles?: readonly { harness: string; account?: string | null; said: string }[]
   /** Every setting, grouped, as it is now. */
   settings: readonly SettingGroup[]
   /** Recorded task size bumps and detector fires; absent until the journal answers. */
@@ -247,7 +249,7 @@ export interface PanelContext {
    * own words for why; `asking` while what it runs is being asked again and
    * the list is what it said last. Null before any picker has been opened.
    */
-  modelsFrom: { harness: string; why: string | null; asking?: boolean } | null
+  modelsFrom: { harness: string; why: string | null; asking?: boolean; trouble?: string } | null
   /** What the model panel is choosing for, as it is called: `the orchestrator`, `agent-1`. */
   modelTarget: string
   /** The model it is on now. */

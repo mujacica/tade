@@ -23,6 +23,8 @@ export const DurableLaunch = z.object({
    * skills are told to the agent (`prompt.ts`). Absent for every other account.
    */
   folder: z.object({ name: z.string().min(1), dir: z.string().min(1) }).optional(),
+  /** Its account's own list of models (`AccountModels`), read as it changes; null where it runs as none. */
+  models: z.string().nullable().default(null),
   /** The model a new conversation starts on, or a start gives a resumed conversation. */
   model: Ref.nullable(),
   /**

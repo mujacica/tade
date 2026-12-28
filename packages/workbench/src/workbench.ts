@@ -5,11 +5,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readRunsWithoutTails, type Shell } from '@tade/checks-core'
 import {
+  type AccountModels,
   AccountName,
   type AccountSwap,
   type AgentSignal,
   type Asker,
   accountFor,
+  accountModelsDir,
+  accountModelsFile,
+  accountSaid,
   atOnceIn,
   type BackgroundWork,
   type Caution,
@@ -45,6 +49,7 @@ import {
   machineLabel,
   modelDetail,
   modelLastRunOn,
+  modelsDue,
   NeedsUnmet,
   type Note,
   needsOf,
@@ -175,6 +180,7 @@ import {
   listAccounts,
   noConversationSays,
   planSources,
+  signInMoved,
   signIns,
   toldAnything,
   wasTold,
@@ -635,6 +641,12 @@ export class Workbench {
   private readonly extensions: WorkbenchExtensions | null
   /** A route's provider and model that disagree, said once a window (`modelFor`). */
   private readonly disagreeing = new Set<string>()
+  /** Agents a swap left where they were for want of their model there, each said once. */
+  private readonly stayed = new Set<string>()
+  /** An account was asked in the background since the beat last looked (`refreshDueModels`). */
+  private modelsMoved = false
+  /** Adapters made only to ask for an account's models, where agents are boxed (`lister`). */
+  private readonly listers = new Map<string, WorkerAdapter>()
   /** Agents past the limit's guard and not yet listed as running (`guardParallel`). */
   private readonly pastGuard = new Set<string>()
   /** The temporary folders of removed tasks, settled one after another (`scratch.ts`). */
@@ -871,6 +883,8 @@ export class Workbench {
       const harnessOptions: HarnessOptions = {
         runDir: join(opts.home, 'runs'),
         socketDir: runtimeDir(opts.home),
+        // A box's agents run on its node's route, which is no account of this home's.
+        ...(opts.held?.agents ? {} : { modelsDir: accountModelsDir(opts.home) }),
         approvals: config.approvals.mode,
         // An agent's lane ends with this window under `pty`: one that had not reached its host
         // yet is handed to it as the window lets go (`DurableAdapter.detach`).
@@ -1966,13 +1980,28 @@ export class Workbench {
       ownName: (harness, name) => (name === null ? ownSignInName(this.config, harness) : null),
       write: (line) => this.writeSwap(line),
       move: async (agent, to) => {
-        const moved = await this.setAgentAccount({
-          task: agent.task,
-          worktree: agent.worktree,
-          account: to,
-          by: 'swap',
-        })
-        return { carried: moved.carried }
+        try {
+          const moved = await this.setAgentAccount({
+            task: agent.task,
+            worktree: agent.worktree,
+            account: to,
+            by: 'swap',
+          })
+          return { carried: moved.carried }
+        } catch (err) {
+          if (!(err instanceof ModelNotThere)) throw err
+          // Looked at again every pass, so said once: the others move all the same.
+          const key = `${agent.task}\u0000${to ?? ''}`
+          if (!this.stayed.has(key)) {
+            this.stayed.add(key)
+            await this.log.append({
+              type: 'warning',
+              task: agent.task,
+              detail: { message: err.message },
+            })
+          }
+          return null
+        }
       },
     })
   }
@@ -2378,7 +2407,7 @@ export class Workbench {
       : await modelOnRoute(
           resolved,
           harness,
-          this.adapterFor(harness),
+          this.adapterFor(harness, this.accountUsing(harness, req.project, resolved.account)),
           this.disagreeing,
           async (message) => {
             await this.log.append({ type: 'warning', detail: { message } })
@@ -2411,7 +2440,7 @@ export class Workbench {
           await this.log.append(event)
         },
         createTask: (req) => this.createTask(req),
-        resolveModel: (said) => this.resolveModel(said),
+        resolveModel: (said, project) => this.resolveModel(said, undefined, project),
         keyOf: this.keyOf(),
       },
       plan,
@@ -2449,7 +2478,11 @@ export class Workbench {
       adapter,
       resuming,
     )
-    return checkLaunch(adapter, model, cwd, { harness, account: account ?? null })
+    const choice = { harness, account: account ?? null }
+    const found = await adapter.settleModel?.(model)
+    if (found && !found.ok)
+      return { choice, selected: { id: '' }, check: { kind: 'blocked', because: found.reason } }
+    return checkLaunch(adapter, found?.model ?? model, cwd, choice)
   }
 
   /**
@@ -3182,6 +3215,32 @@ export class Workbench {
     if (trouble) throw new Error(`${task} runs as ${account}, and nothing was started: ${trouble}`)
   }
 
+  /** A configured model as the account has it; throws what it has where that is not one of them. */
+  private async settled(
+    task: string,
+    adapter: WorkerAdapter,
+    model: WorkerModel | undefined,
+  ): Promise<WorkerModel | undefined> {
+    const found = await adapter.settleModel?.(model)
+    if (!found) return model
+    if (!found.ok) throw new Error(`${task} was not started: ${found.reason}`)
+    return found.model
+  }
+
+  /** A conversation coming back on a model its account no longer has: said, and left on it. */
+  private async sayModelGone(task: string, harness: string, adapter: WorkerAdapter): Promise<void> {
+    const on = await this.lastModelOf(task, harness)
+    const found = on ? await adapter.settleModel?.(on) : undefined
+    if (!found || found.ok) return
+    await this.log.append({
+      type: 'warning',
+      task,
+      detail: {
+        message: `${task} goes on in its conversation on a model it may no longer reach: ${found.reason}. Switch its model`,
+      },
+    })
+  }
+
   private async launchModel(
     req: Pick<StartRunRequest, 'task' | 'model'>,
     harness: string,
@@ -3267,8 +3326,11 @@ export class Workbench {
     // not is told again what it last ran on, as the journal heard it.
     const keeps = resuming && adapter.capabilities.resumeKeeps
     const thinking = req.thinking ?? (keeps ? undefined : await this.thinkingFor(req.task, harness))
-    const model = await this.launchModel(req, harness, adapter, resuming)
-    await this.accountReady(req.task, account, adapter, model)
+    const asked = await this.launchModel(req, harness, adapter, resuming)
+    await this.accountReady(req.task, account, adapter, asked)
+    // One coming back stays on the model its conversation has, which nothing here chooses.
+    const model = keeps && !asked ? asked : await this.settled(req.task, adapter, asked)
+    if (keeps && !asked) await this.sayModelGone(req.task, harness, adapter)
     const choice = { harness, account: account ?? null }
     if (verified) {
       // The source can take time to ask. Do not start on a route other than
@@ -4152,7 +4214,8 @@ export class Workbench {
   ): WorkerModel | undefined {
     const route = resolveRoute(this.config, query)
     const id = harness ?? route.harness
-    const adapter = this.adapterFor(id)
+    const account = this.accountUsing(id, query.project ?? null, route.account)
+    const adapter = this.adapterFor(id, this.swappedFor(id, account))
     const chosen = model ?? startingModel(routeIn(route, id), []).model
     return adapter.launchModel ? adapter.launchModel(chosen) : chosen
   }
@@ -4240,11 +4303,80 @@ export class Workbench {
     // asked only here, where somebody asked, never on a beat.
     for (const view of views) {
       const key = `${view.harness}\u0000${view.name ?? ''}`
+      const lister = this.lister(view.harness, view.name)
+      const models = lister.modelList?.() ?? null
+      if (models) {
+        view.models = models
+        if (view.status.signedIn && signInMoved(view, Date.now()))
+          this.askLater(view.harness, view.name)
+      }
       const mark = identityOf(view.harness, view.status)
       if (mark === null) this.identities.delete(key)
       else this.identities.set(key, mark)
     }
     return views
+  }
+
+  /** What answers for one sign-in's list of models: its adapter, or where agents are boxed one made to ask. */
+  private lister(harness: string, name: string | null): WorkerAdapter {
+    if (!this.boxed) return this.adapterFor(harness, name)
+    const key = adapterKey(harness, name)
+    const made = this.listers.get(key)
+    if (made) return made
+    const lister = this.harnesses[harness]?.({
+      ...this.harnessOptions,
+      modelsDir: accountModelsDir(this.home),
+      ...(name ? { account: this.accountFor(name) } : {}),
+    })
+    if (!lister) throw new Error(`no harness called ${harness}`)
+    this.listers.set(key, lister)
+    return lister
+  }
+
+  /**
+   * Ask accounts for their models now — one, or every one there is — each on
+   * its own, so one that does not answer costs the others nothing. No model
+   * turn is made. What each has after it, a failure on it in words.
+   */
+  async refreshModels(only?: { harness: string; name: string | null }): Promise<AccountModels[]> {
+    const which = only ? [only] : signIns(this.config)
+    const asked = await Promise.all(
+      which.map(({ harness, name }) => this.lister(harness, name).refreshModels?.()),
+    )
+    return asked.filter((one): one is AccountModels => !!one)
+  }
+
+  /**
+   * The beat's: every account due to be asked again (`modelsDue`). Whether any
+   * was, here or in the background since the last look.
+   */
+  async refreshDueModels(now = Date.now()): Promise<boolean> {
+    if (process.env.PI_OFFLINE) return false
+    const moved = this.modelsMoved
+    this.modelsMoved = false
+    const due = signIns(this.config).filter(({ harness, name }) => {
+      const list = this.lister(harness, name).modelList?.()
+      return !!list && modelsDue(list, now)
+    })
+    await Promise.all(due.map((one) => this.refreshModels(one)))
+    return moved || due.length > 0
+  }
+
+  /** An account that was added, or signed in as somebody else, asked in the background. */
+  private askLater(harness: string, name: string | null): void {
+    if (process.env.PI_OFFLINE) return
+    this.refreshModels({ harness, name }).then(
+      () => {
+        this.modelsMoved = true
+      },
+      (err: unknown) =>
+        this.log.append({
+          type: 'warning',
+          detail: {
+            message: `could not ask for the models of ${accountSaid(name)}: ${String(err)}`,
+          },
+        }),
+    )
   }
 
   /**
@@ -4296,6 +4428,7 @@ export class Workbench {
       type: 'state_change',
       detail: { account: name, harness: req.harness, kind, added: true, by: req.by?.by ?? 'you' },
     })
+    this.askLater(req.harness, name)
   }
 
   /**
@@ -4354,6 +4487,8 @@ export class Workbench {
     await this.writeConfig(`accounts.${name}`, undefined, false, by)
     delete this.adapters[adapterKey(account.harness, name)]
     this.accountDirs.delete(adapterKey(account.harness, name))
+    this.listers.delete(adapterKey(account.harness, name))
+    await rm(accountModelsFile(this.home, name), { force: true })
     await this.log.append({
       type: 'state_change',
       detail: { account: name, harness: account.harness, removed: true, by: by?.by ?? 'you' },
@@ -4361,8 +4496,13 @@ export class Workbench {
   }
 
   /** Give an account a folder the person has, or with null the one Tade makes (`setFolder`). */
-  setAccountFolder(name: string, folder: string | null, asked?: Asked): Promise<string> {
-    return setFolder(this.folders(), name, folder, asked)
+  async setAccountFolder(name: string, folder: string | null, asked?: Asked): Promise<string> {
+    const said = await setFolder(this.folders(), name, folder, asked)
+    this.listers.clear()
+    // Another folder is another account, whose list the old one's never was.
+    await rm(accountModelsFile(this.home, name), { force: true })
+    this.askLater(this.config.accounts[name]?.harness ?? 'durable', name)
+    return said
   }
 
   /** The own sign-in's label moved to an account in a folder the person has (`moveOwn`). */
@@ -4517,12 +4657,13 @@ export class Workbench {
     const from = this.adapterFor(harness, kept ? kept.account : current)
     const to = this.adapterFor(harness, req.account ?? undefined)
     // Asked before it is stopped: one that could not start there goes on where it is.
-    await this.accountReady(
-      req.task,
-      req.account ?? undefined,
-      to,
-      await this.lastModelOf(req.task, harness),
-    )
+    const on = await this.lastModelOf(req.task, harness)
+    await this.accountReady(req.task, req.account ?? undefined, to, on)
+    const has = on && from !== to ? await to.settleModel?.(on) : undefined
+    if (has && !has.ok)
+      throw new ModelNotThere(
+        `${req.task} stays where it is: ${has.reason}. Switch its model first`,
+      )
     const lane = `${req.task}/agent` as LaneId
     const running = this.registry.get(lane)?.alive === true
     if (running) await this.stopAgent(req.task)
@@ -4596,6 +4737,9 @@ export class Workbench {
       throw new Error(`${name} is not an account paid for with an API key`)
     }
     await this.writeConfig(accountKey(name), key.trim() === '' ? undefined : key.trim(), true)
+    // Another key may have other models.
+    await rm(accountModelsFile(this.home, name), { force: true })
+    this.askLater(this.config.accounts[name].harness, name)
     return 'config.yaml'
   }
 
@@ -4839,20 +4983,26 @@ export class Workbench {
       route.provider && route.model && !route.model.startsWith(`${route.provider}/`)
         ? `${route.provider}/${route.model}`
         : route.model
+    // As this account has it: `opus` in a route is the newest Opus here.
+    const runsAs = async (name: string | undefined) => {
+      const found = name === undefined ? undefined : await adapter.settleModel?.({ id: name })
+      return found?.ok && found.model?.provider ? `${found.model.provider}/${found.model.id}` : name
+    }
+    const expected = undo ? undefined : await runsAs(modelName(current))
     if (
       undo
         ? live.model !== undo.model ||
           live.account !== undo.account ||
           live.sessionId !== undo.sessionId ||
           (undo.thinking !== null && live.thinking !== undo.thinking)
-        : modelName(current) !== live.model ||
+        : expected !== live.model ||
           (current.thinking !== undefined && current.thinking !== live.thinking)
     ) {
       throw new Error(
         'the agent is not on the expected model, thinking level or conversation; its own choice stays in place',
       )
     }
-    const named = undo ? undo.before : modelName(target)
+    const named = undo ? undo.before : await runsAs(modelName(target))
     if (!named || named === live.model)
       throw new Error(`the ${to} size does not name a different model`)
     const models = await adapter.models()
@@ -4964,13 +5114,15 @@ export class Workbench {
   }
 
   /**
-   * What one harness offers to run, on the account its new agents use: for
-   * choosing a model before there is any agent to ask, which is what Settings
-   * and the orchestrator's own picker do.
+   * What one harness offers to run on an account — null for its own sign-in,
+   * and where none is said the one its new agents use: for choosing a model
+   * before there is any agent to ask, which is what Settings and the
+   * orchestrator's own picker do.
    */
-  async harnessModels(harness: string): Promise<HarnessModels> {
+  async harnessModels(harness: string, account?: string | null): Promise<HarnessModels> {
     try {
-      return await modelsOffered(this.adapterFor(harness, this.accountUsing(harness)))
+      const on = account === undefined ? this.accountUsing(harness) : account
+      return await modelsOffered(this.adapterFor(harness, on))
     } catch {
       return { harness, models: [], why: 'is not a harness Tade runs' }
     }
@@ -4991,7 +5143,9 @@ export class Workbench {
 
   /** A model said for a task's agent, among what its harness offers. Throws what to ask. */
   async resolveModelFor(task: string, said: string): Promise<{ provider: string; id: string }> {
-    const found = await this.adapterFor(await this.harnessOf(task)).resolveModel(said)
+    const harness = await this.harnessOf(task)
+    const account = this.swappedFor(harness, await this.accountOf(task, harness))
+    const found = await this.adapterFor(harness, account).resolveModel(said)
     if (!found.ok) throw new Error(found.reason)
     return { provider: found.provider, id: found.id }
   }
@@ -5063,8 +5217,14 @@ export class Workbench {
    * The model someone named, among the ones they are signed in to. Throws what
    * to ask them when it is not one model: before anything is started on it.
    */
-  async resolveModel(said: string, harness?: string): Promise<{ provider: string; id: string }> {
-    const found = await this.adapterFor(harness).resolveModel(said)
+  async resolveModel(
+    said: string,
+    harness?: string,
+    project: string | null = null,
+  ): Promise<{ provider: string; id: string }> {
+    const id = harness ?? resolveRoute(this.config, project ? { project } : {}).harness
+    const account = this.swappedFor(id, this.accountUsing(id, project))
+    const found = await this.adapterFor(id, account).resolveModel(said)
     if (!found.ok) throw new Error(found.reason)
     return { provider: found.provider, id: found.id }
   }
@@ -5572,7 +5732,17 @@ export class Workbench {
     if (!at?.model) return undefined
     const offered =
       adapter.provider === null && providerInDoubt(at) ? (await modelsOffered(adapter)).models : []
-    return startingModel(at, offered).model
+    const { model } = startingModel(at, offered)
+    if (this.boxed) return model
+    const found = await adapter.settleModel?.(model)
+    if (!found || found.ok) return found?.model ?? model
+    // It is for a refusal that may never come, so the agent starts without it, and that is said.
+    await this.log.append({
+      type: 'warning',
+      task,
+      detail: { message: `${task} has no fallback model to move to: ${found.reason}` },
+    })
+    return undefined
   }
 
   /**
@@ -5661,6 +5831,9 @@ export class Workbench {
     await this.close()
   }
 }
+
+/** An agent was not moved: the account it would run as does not have the model it is on. */
+class ModelNotThere extends Error {}
 
 /** A level someone wrote down, if it is one there is. */
 function isThinkingLevel(level: string): level is ThinkingLevel {
