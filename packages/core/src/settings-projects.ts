@@ -217,7 +217,7 @@ const MACHINE_ANSWERS =
  */
 function projectAnswers(config: Config, name: string, boxed: boolean): Setting[] {
   const place = projectPlace(config, name, boxed)
-  const rows = [...answerRows(config, place, boxed), sharedBuildsRow(config, name)]
+  const rows = answerRows(config, place, boxed)
   const group = groupOf(config, name)
   if (Object.keys(config.groups).length === 0) return rows
   const shared = new Map(
@@ -332,6 +332,8 @@ function answerRows(config: Config, place: Place, boxed: boolean): Setting[] {
       keywords: [name, 'setup', 'install', 'worktree', 'prepare', 'bootstrap'],
       scope: name,
     },
+    // A project's own, never a group's: beside the setup that builds what it shares.
+    ...(place.group ? [] : [sharedBuildsRow(config, name)]),
     {
       path: `${at}.prepare.deadline_minutes`,
       title: 'Setup deadline',
