@@ -339,7 +339,27 @@ describe('the orchestrator for whatever holds the home', () => {
     const { tools } = await opening()
     const asked: Asked = []
     const it = holding(asked)
-    tools.hold(it.held)
+    class CleanupHolding {
+      queueTools = it.held.queueTools
+      configTools = it.held.configTools
+      watchTools = it.held.watchTools
+      awayTools = it.held.awayTools
+      attachThinker = it.held.attachThinker
+      keepThinkerModel = it.held.keepThinkerModel
+      thinkerMovedTo = it.held.thinkerMovedTo
+      thinkerFailed = it.held.thinkerFailed
+      heart = {
+        removeAgents: async (tasks: readonly string[]) => {
+          asked.push(['agents.remove', tasks])
+          return [null, 'git said no']
+        },
+      }
+      // Like App.removeAgents, this needs its receiver: extracting the method loses `heart`.
+      removeAgents(tasks: readonly string[]) {
+        return this.heart.removeAgents(tasks)
+      }
+    }
+    tools.hold(new CleanupHolding())
     expect(await over(tools, 'worker/remove', { tasks: ['app/one', 'app/two'] })).toEqual([
       null,
       'git said no',

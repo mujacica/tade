@@ -422,7 +422,7 @@ async function seat(o: OrchestratingOptions, id: string): Promise<Seat> {
     onTerminal: (terminal) => void held?.holding.showTerminal?.(terminal),
     // Files you attached go to the agents the orchestrator starts in answer.
     handOff: async (task) => (await held?.holding.handOff?.(task, id)) ?? { note: '', images: [] },
-    removeAgents: (tasks) => part((one) => one.holding.removeAgents, 'removing agents')(tasks),
+    removeAgents: (tasks) => part((one) => one.holding, 'removing agents').removeAgents(tasks),
     queue: {
       describe: async () => queue().describe(hears()),
       change: async (req) => queue().change(req),
