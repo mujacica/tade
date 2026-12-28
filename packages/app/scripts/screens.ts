@@ -83,8 +83,9 @@ if (page >= 0) {
   const dir = resolve(next && !next.startsWith('--') ? next : join(process.cwd(), 'tade-page'))
   const picture = (await drawPictures()).find((one) => one.file === PAGE_REEL.file)?.svg
   const visits = (['dark', 'light'] as const).flatMap((theme) => {
-    const { desk, phones } = awayPictureVisits(theme)
-    return [desk, ...phones]
+    const { desk, phones, threads } = awayPictureVisits(theme)
+    // The Threads place is drawn in dark only (`pageFrames`), so it is asked of a browser in dark only.
+    return [desk, ...phones, ...(theme === 'dark' ? [threads.desk, ...threads.phones] : [])]
   })
   const checks = await stillsInBrowser(PAGE_REEL.world, visits, {
     dir,

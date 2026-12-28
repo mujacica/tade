@@ -217,6 +217,17 @@ export async function stillsInBrowser(
           },
         }),
     ...(world.menus === undefined ? {} : { menus: world.menus }),
+    // The Threads place, as the picture's `/api/threads` answers it (`still-visit.ts`).
+    ...(world.threads === undefined
+      ? {}
+      : {
+          threads: {
+            read: async (name, query) => {
+              const said = world.threads?.(name, new URLSearchParams(query))
+              return said === undefined ? null : JSON.stringify(said)
+            },
+          },
+        }),
     tickets,
     // The keypress at the machine, answered yes: every paired device is the
     // person's own, so there is nothing else to answer.
