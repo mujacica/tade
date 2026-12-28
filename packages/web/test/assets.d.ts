@@ -1654,6 +1654,62 @@ declare module '*/assets/next/inbox-press.js' {
   export function thereActs(ctx: unknown, row: Record<string, any>): ReturnType<typeof cardActsOf>
 }
 
+declare module '*/assets/next/threads.js' {
+  type Said = Record<string, any>
+  type Row = {
+    key: string
+    mark: { glyph: string; tone: string }
+    title: string
+    age: string
+    n: string
+    said: string
+    where: string
+    loud: boolean
+  }
+  type Message = {
+    key: string
+    author: string
+    by: string
+    agent: boolean
+    at: string
+    clock: string
+    reply: boolean
+    words: { kind: string; says: string }[]
+    card?: { waiting: string; rev: string }
+  }
+  export function threadsPath(of: string, query?: Record<string, string | null | undefined>): string
+  export function smallCount(n: number): string
+  export function railOf(places: Said | null): {
+    unread: number
+    pinned: { kind: string; key: string; name: string; n: number }[]
+    channels: { key: string; name: string; n: number; muted: boolean }[]
+  }
+  export function markOf(thread: Said, done?: boolean): { glyph: string; tone: string }
+  export function agoOf(at: string | null | undefined, now: number): string
+  export function authorOf(line: Said, thread: Said | null): string
+  export function rowOf(thread: Said, channel: string | null, now: number, done?: boolean): Row
+  export function projectsIn(threads: readonly Said[]): string[]
+  export function rowsOf(
+    threads: readonly Said[],
+    channel: string | null,
+    project: string,
+    now: number,
+    done?: (task: string) => boolean,
+  ): Row[]
+  export function clockOf(at: string): string
+  export function isReply(line: Said, thread: Said | null): boolean
+  export function messagesOf(view: Said | null): Message[]
+  export function headOf(thread: Said | null, channels: readonly Said[] | undefined): string
+  export function cardRow<T extends Said>(card: { waiting: string }, rows: readonly T[]): T | null
+}
+
+declare module '*/assets/next/threads-screen.js' {
+  export function threadsScreen(
+    ctx: unknown,
+    shell: unknown,
+  ): { node: any; title: any; update(view: unknown): void; type(): void; close(): void }
+}
+
 declare module '*/assets/next/machine-screen.js' {
   import type { Row, Section } from '*/assets/next/folds.js'
   import type { Store } from '*/assets/store.js'

@@ -86,6 +86,22 @@ export interface WebThreadReads {
 /** Why the threads are not read here, in a page's words: this Tade keeps none it shows. */
 export const NO_THREAD_READS = 'this Tade does not show its threads to a device'
 
+/**
+ * What `GET /api/threads` asks, out of its query: `of` names the read
+ * (`places`, `threads`, `thread`) and the rest is that read's own query, read
+ * and refused by the half as a `tade/1` read's is. Null for any other `of`.
+ */
+export function threadsWanted(
+  query: URLSearchParams,
+): { name: 'places' | 'threads' | 'thread'; query: string } | null {
+  const of = query.get('of')
+  if (of !== 'places' && of !== 'threads' && of !== 'thread') return null
+  if (query.getAll('of').length > 1) return null
+  const rest = new URLSearchParams(query)
+  rest.delete('of')
+  return { name: of, query: rest.toString() }
+}
+
 /** Why the settings are not read here, in a page's words: this Tade reads none. */
 export const NO_SETTINGS_READS = 'this Tade does not say its settings to a device'
 

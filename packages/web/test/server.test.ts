@@ -21,6 +21,7 @@ import {
   FoundPageSchema,
   SaidPageSchema,
 } from '../src/protocol.ts'
+import { NO_THREAD_READS, type WebThreadReads } from '../src/reads.ts'
 import { BODY_MAX, CSRF_HEADER, pathOf, queryOf } from '../src/request.ts'
 import { NOTHING_SAID, SAID_WORDS, type WebSaid } from '../src/said-find.ts'
 import type { Told } from '../src/server.ts'
@@ -627,6 +628,36 @@ describe('finding what agents said, across their conversations', () => {
     }
     expect(asked).toEqual([])
     expect(await opened('/api/said?q=token')).toMatchObject({ found: [], why: 'off' })
+  })
+})
+
+describe('reading the Threads place', () => {
+  const opened = async (path: string, threads?: WebThreadReads) => {
+    const one = await start({}, threads === undefined ? {} : { owned: { threads } })
+    const paired = await pair(one)
+    return ask(one, path, { headers: { cookie: paired.cookie } })
+  }
+
+  it('hands the window the read `of` names and its own query, and answers its JSON as it is', async () => {
+    const asked: string[][] = []
+    const threads: WebThreadReads = {
+      read: async (name, query) => {
+        asked.push([name, query])
+        return query === 'bad=1' ? null : JSON.stringify({ name, why: null })
+      },
+    }
+    const got = await opened('/api/threads?of=thread&thread=topic%3Ak7f2', threads)
+    expect(got.status).toBe(200)
+    expect(JSON.parse(got.text)).toEqual({ name: 'thread', why: null })
+    expect(asked).toEqual([['thread', 'thread=topic%3Ak7f2']])
+    // A read the window would not answer, and one that is no read: malformed, never a guess.
+    expect((await opened('/api/threads?of=threads&bad=1', threads)).status).toBe(400)
+    expect((await opened('/api/threads?of=work', threads)).status).toBe(400)
+  })
+
+  it('says why where this Tade shows no threads', async () => {
+    const got = await opened('/api/threads?of=places')
+    expect(JSON.parse(got.text)).toEqual({ why: NO_THREAD_READS })
   })
 })
 

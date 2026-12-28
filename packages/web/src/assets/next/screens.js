@@ -15,7 +15,7 @@ import { closedWaiting, closedWaitingSaid, parts, projectsView } from './work.js
 import { pressOn } from './work-acts.js'
 
 /** Read when they are opened. */
-const LATER = ['project', 'terminals', 'machine', 'timeline', 'server', 'tree', 'plain']
+const LATER = ['project', 'terminals', 'machine', 'timeline', 'server', 'threads', 'tree', 'plain']
 const DRAWN = ['projects', 'docs', ...LATER]
 
 /** By their word in the address. */
@@ -37,6 +37,8 @@ const readProject = async () =>
     .projectScreen
 const readMachine = async () => (await import('./machine-screen.js')).machineScreen
 const readTimeline = async () => (await import('./timeline-screen.js')).timelineScreen
+const readThreads = async () =>
+  (await Promise.all([import('./threads-screen.js'), import('./threads.js')]))[0].threadsScreen
 const readTree = async () => (await Promise.all(treeFiles()))[0].treeScreen
 const readPlain = async () =>
   (
@@ -77,6 +79,7 @@ export function screensOf(ctx) {
     terminals: later('terminals-screen', 'Shells', readShells, () => 'Shells'),
     machine: later('machine-screen', '', readMachine, () => 'This machine'),
     timeline: later('timeline-screen', 'Timeline', readTimeline, () => 'Timeline'),
+    threads: later('threads-screen', 'Threads', readThreads, () => 'Threads'),
     server: later(
       'server-screen',
       '',

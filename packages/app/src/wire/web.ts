@@ -874,7 +874,12 @@ export class Away implements Subject {
         finish: trees.finish,
         plain: plain.acting,
         presses: pressDoorsFor(this.wire, this.deps, trees.finish),
-        ...(this.deps.threads === undefined ? {} : { threads: this.deps.threads.acting }),
+        ...(this.deps.threads === undefined
+          ? {}
+          : {
+              threads: this.deps.threads.acting,
+              threadSay: (thread, text, key, device) => this.threadSaid(thread, text, key, device),
+            }),
         queue: () => ({
           items: this.wire.live?.queued ?? [],
           events: this.wire.live?.queueFacts().events ?? [],
@@ -915,6 +920,8 @@ export class Away implements Subject {
       }),
       trees: trees.trees,
       plain: plain.plain,
+      // The Threads place, read by the page as a device reads it over `tade/1` (`thread-reads.ts`).
+      ...(this.deps.threads === undefined ? {} : { threads: this.deps.threads.reads }),
       saidPicture: (id) => (this.talking() ? this.pictureIn(id) : Promise.resolve(null)),
       looking: (device, at) => this.push.looking(device, at),
       // Tade started again from the person's own phone, as the strip's reload.

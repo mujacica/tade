@@ -231,7 +231,9 @@ export const PAGE_REEL = {
     'Away on a laptop: an agent asking to run npm i stripe@15, the orchestrator along the ' +
     'bottom, and a queued agent’s action dropdown in light mode. On a phone: agent rows with ' +
     'quick actions, the docked reply composer, the machines and screens drawer, and the size ' +
-    'picker for starting a queued agent.',
+    'picker for starting a queued agent. Threads: Pinned and Channels down the side, ' +
+    '#releases’ threads from two projects, and a thread whose agent’s question is a card ' +
+    'answered in place, also in the Inbox.',
   width: 1280,
   height: 800,
   /** Where a phone would type it, which is where `tade web` says it listens. */
@@ -265,12 +267,35 @@ export const PAGE_REEL = {
 
 const REFUND_FLOW_ACTIONS = 'More about Refund flow on the ledger'
 
+/**
+ * The Threads place in the reel (Amir, 28 Dec: "Channels only, one default
+ * #general"): on the desk the rail, #releases' threads and a thread with its
+ * agent's question as a card; on phones the rail, the list and the thread.
+ */
+export const THREADS_PAGE = {
+  channel: '/?v=threads&w=channel:releases',
+  thread: '/?v=threads&w=channel:releases&at=task:checkout/stripe-v15',
+  rail: '/?v=threads',
+} as const
+
 /** The light views trade a repeat for the dropdown and the size picker it opens. */
-export function awayPictureVisits(theme: 'dark' | 'light'): { desk: Visit; phones: Visit[] } {
+export function awayPictureVisits(theme: 'dark' | 'light'): {
+  desk: Visit
+  phones: Visit[]
+  threads: { desk: Visit; phones: Visit[] }
+} {
   const { desk, phone } = PAGE_REEL
   const [agents, approval, inbox] = phone.paths
   const onPhone = { ...phone, theme }
+  const threads = {
+    desk: { ...desk, theme, paths: [THREADS_PAGE.thread] },
+    phones: [THREADS_PAGE.rail, THREADS_PAGE.channel, THREADS_PAGE.thread].map((path) => ({
+      ...onPhone,
+      paths: [path],
+    })),
+  }
   return {
+    threads,
     desk:
       theme === 'dark'
         ? { ...desk, theme }
@@ -588,20 +613,46 @@ export interface Written {
 async function pageFrames(
   reel: typeof PAGE_REEL | typeof SERVER_REEL,
   theme: 'dark' | 'light',
-): Promise<{ desk: PageFrame[]; phone: PageFrame }> {
+): Promise<{ desk: PageFrame[]; phone: PageFrame; threads: PageFrame[] }> {
   const away = reel === PAGE_REEL
   const visits = away
     ? awayPictureVisits(theme)
-    : { desk: { ...reel.desk, theme }, phones: [{ ...reel.phone, theme }] }
-  const stills = await stillsOf(reel.world, [visits.desk, ...visits.phones])
+    : { desk: { ...reel.desk, theme }, phones: [{ ...reel.phone, theme }], threads: null }
+  // The Threads place, in dark only: after the laptop's first screen, and its phones after theirs.
+  const threads = visits.threads !== null && theme === 'dark' ? visits.threads : null
+  const stills = await stillsOf(reel.world, [
+    visits.desk,
+    ...visits.phones,
+    ...(threads === null ? [] : [threads.desk, ...threads.phones]),
+  ])
+  // One still a path: the laptop's, then the phones', then the Threads place's.
+  const phones = visits.phones.reduce((sum, one) => sum + one.paths.length, 0)
   const desk = stills.slice(0, visits.desk.paths.length)
-  const phone = stills.slice(visits.desk.paths.length)
+  const phone = stills.slice(visits.desk.paths.length, visits.desk.paths.length + phones)
+  const threaded = stills.slice(visits.desk.paths.length + phones)
   const deskTitles = away
     ? [theme === 'dark' ? 'Agent approval and the orchestrator' : 'Actions for a queued agent']
     : ['Inbox', 'Linked Mac Studio', 'Intake']
   const phoneTitle = away
     ? `${theme === 'dark' ? 'Agent quick actions' : 'Task size picker'} · reply composer · machines and screens`
     : 'Inbox · linked Mac Studio · conversation with Tade'
+  const threadFrames: PageFrame[] =
+    threaded.length === 0
+      ? []
+      : [
+          {
+            stills: threaded.slice(0, 1),
+            hold: reel.deskHold,
+            caption: `${reel.at} · Threads: #releases and a thread · ${theme}`,
+            about: `Threads on a laptop, ${theme}`,
+          },
+          {
+            stills: threaded.slice(1),
+            hold: reel.phoneHold,
+            caption: `${reel.at} · Threads · #releases · a thread · ${theme}`,
+            about: `Threads on a phone, ${theme}`,
+          },
+        ]
   return {
     desk: desk.map((still, i) => ({
       stills: [still],
@@ -615,6 +666,7 @@ async function pageFrames(
       caption: `${reel.at} · ${phoneTitle} · ${theme}`,
       about: `${phoneTitle} on a phone, ${theme}`,
     },
+    threads: threadFrames,
   }
 }
 
@@ -627,8 +679,8 @@ async function pageFrames(
 async function drawPage(reel: typeof PAGE_REEL | typeof SERVER_REEL): Promise<Drawn> {
   const frames: PageFrame[] = []
   for (const theme of ['dark', 'light'] as const) {
-    const { desk, phone } = await pageFrames(reel, theme)
-    frames.push(...desk, phone)
+    const { desk, phone, threads } = await pageFrames(reel, theme)
+    frames.push(...desk, phone, ...threads)
   }
   return {
     file: reel.file,

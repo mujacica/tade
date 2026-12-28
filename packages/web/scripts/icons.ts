@@ -118,7 +118,10 @@ function even(n: number): number {
 }
 
 /**
- * A PNG of those pixels: 8-bit truecolour, one IDAT, no ancillary chunks.
+ * A PNG of those pixels: 1-bit indexed over a palette of the two colours, one
+ * IDAT, no ancillary chunks. The same pixels as truecolour in a ninth of the
+ * bytes (5,612 → about 600 for the four), which is room the install's hard
+ * bound (`installable.test.ts`) gave to the Threads place.
  *
  * Hand-written because the alternative is a dependency, and a dependency here
  * would be the one thing `test/assets.test.ts` refuses in this folder — a
@@ -132,23 +135,31 @@ function even(n: number): number {
  * the wrong trade for a file that is already small enough to read.
  */
 export function encodePng(icon: Icon, pixels: Buffer): Buffer {
-  const stride = icon.size * 3
+  const palette = Buffer.from([...GROUND, ...AMBER])
+  // One bit a pixel, the leftmost the highest, each row its whole bytes.
+  const stride = Math.ceil(icon.size / 8)
   const raw = Buffer.alloc((stride + 1) * icon.size)
   for (let y = 0; y < icon.size; y += 1) {
     raw[y * (stride + 1)] = 0
-    pixels.copy(raw, y * (stride + 1) + 1, y * stride, (y + 1) * stride)
+    for (let x = 0; x < icon.size; x += 1) {
+      const at = (y * icon.size + x) * 3
+      if (!pixels.subarray(at, at + 3).equals(palette.subarray(3))) continue
+      const byte = y * (stride + 1) + 1 + (x >> 3)
+      raw[byte] = (raw[byte] ?? 0) | (0x80 >> (x & 7))
+    }
   }
   const head = Buffer.alloc(13)
   head.writeUInt32BE(icon.size, 0)
   head.writeUInt32BE(icon.size, 4)
-  head[8] = 8 // bits per sample
-  head[9] = 2 // truecolour, no alpha
+  head[8] = 1 // bits per index: two colours
+  head[9] = 3 // indexed over PLTE, no alpha: no tRNS chunk
   head[10] = 0 // deflate
   head[11] = 0 // the only filter method there is
   head[12] = 0 // no interlace
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk('IHDR', head),
+    chunk('PLTE', palette),
     chunk('IDAT', deflateSync(raw, { level: 9 })),
     chunk('IEND', Buffer.alloc(0)),
   ])

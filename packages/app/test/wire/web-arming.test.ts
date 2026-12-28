@@ -174,3 +174,55 @@ describe('the person’s own device, built at the turn', () => {
     )
   })
 })
+
+describe('words said in a thread from away', () => {
+  const one: Device = {
+    id: DEVICE,
+    label: 'phone',
+    digest: 'a'.repeat(64),
+    host: 'tade.example.com',
+    csrf: 'x'.repeat(43),
+    until: Date.now() + 86_400_000,
+    pairedAt: Date.now(),
+    clear: false,
+    from: '203.0.113.9',
+    revoked: null,
+    owner: false,
+    passkey: null,
+  }
+  const asking = (devices: Device[], threadSay?: (...said: string[]) => Promise<string | null>) =>
+    webAsking({
+      talking: () => true,
+      devices: () => devices,
+      seen: () => ({ busy: false, whose: '' }),
+      ask: async () => {},
+      stop: async () => false,
+      said: () => {},
+      theirs: () => {},
+      ...(threadSay === undefined ? {} : { threadSay }),
+      now: () => Date.now(),
+    })
+  const call = { thread: 'topic:k7f2', said: 'Generic', key: 'k'.repeat(16) }
+  const from = { how: 'remote' as const, device: DEVICE }
+
+  it('go where the person’s typed in it go, as their device, and say what refused them', async () => {
+    const heard: string[][] = []
+    const said = asking([one], async (...args) => {
+      heard.push(args)
+      return heard.length === 1 ? null : 'that thread is gone'
+    })
+    expect(await said.thread?.(call, from)).toMatchObject({ did: true })
+    expect(heard).toEqual([['topic:k7f2', 'Generic', 'k'.repeat(16), DEVICE]])
+    expect(await said.thread?.(call, from)).toMatchObject({
+      did: false,
+      said: 'that thread is gone',
+    })
+  })
+
+  it('are refused from a device no longer paired, and where this machine shows no threads', async () => {
+    await expect(
+      asking([{ ...one, revoked: 'gone' }], async () => null).thread?.(call, from),
+    ).rejects.toThrow(/not paired/)
+    await expect(asking([one]).thread?.(call, from)).rejects.toThrow(/shows no threads/)
+  })
+})

@@ -77,6 +77,7 @@ import { PreviewOrigins, previewBack, previewDoor } from './preview-origins.ts'
 import { navigates, type PreviewAt, previewAt, previewRouteFor, refuseUpgrade } from './previews.ts'
 import { carryPush } from './pushed.ts'
 import { projectionKey, type Reach } from './reach.ts'
+import { NO_THREAD_READS, threadsWanted } from './reads.ts'
 import { Receipts } from './receipts.ts'
 import { followAssets, isServerCode, SETTLE_MS, serverDir, watchFolder } from './reloading.ts'
 import { askingOf, goneSignal, header, pathOf, queryOf, readBody, wentAway } from './request.ts'
@@ -794,6 +795,13 @@ export function webServer(opts: ServerOptions): WebServer {
       }
       case 'said find':
         return json(res, await saidHere(queryOf(req.url ?? '/'), opts.said, goneSignal(res)))
+      case 'threads': {
+        const wanted = threadsWanted(queryOf(req.url ?? '/'))
+        if (wanted === null) return answer(res, refuse('malformed'))
+        if (opts.threads === undefined) return json(res, { why: NO_THREAD_READS })
+        const body = await opts.threads.read(wanted.name, wanted.query)
+        return body === null ? answer(res, refuse('malformed')) : jsonText(res, body)
+      }
       case 'agent menu':
         return json(res, await menuHere(found.params, reachOf(device), menuStanding(), opts))
       case 'agent skills':

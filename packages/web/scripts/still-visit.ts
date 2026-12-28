@@ -208,6 +208,13 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
         world.work?.(`${decodeURIComponent(work[1] ?? '')}/${decodeURIComponent(work[2] ?? '')}`) ??
           noWork('none'),
       )
+    // The Threads place: the read `of` names, answered as the window's half answers it.
+    if (url.pathname === '/api/threads') {
+      const of = url.searchParams.get('of')
+      if (of !== 'places' && of !== 'threads' && of !== 'thread') return answered(400, null)
+      const said = world.threads?.(of, url.searchParams)
+      return answered(200, said ?? { why: 'this Tade does not show its threads to a device' })
+    }
     const agent = /^\/api\/agent\/([^/]+)\/([^/]+)$/.exec(url.pathname)
     if (agent !== null)
       return answered(

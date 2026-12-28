@@ -20,14 +20,15 @@ export const FIND_KEY = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ??
   : 'Ctrl K'
 
 /**
- * The screens: the Inbox, the agents, the conversation with Tade, and
+ * The screens: the Inbox, the threads, the agents, the conversation with Tade, and
  * Settings, lit on the machine's screens but not on the drawer's others
  * (`MORE`). `also` are the views each is lit on.
- * The rail down the right has the first three at every size, and stands in a
+ * The rail down the right has the first four at every size, and stands in a
  * Duo's right strip where there is one (`asideOf`); the drawer has all four.
  */
 const TABS = [
   { key: 'you', word: 'Inbox', icon: 'inbox', count: true },
+  { key: 'threads', word: 'Threads', icon: 'hash' },
   {
     key: 'agents',
     word: 'Agents',

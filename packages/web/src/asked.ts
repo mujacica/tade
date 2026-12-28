@@ -84,10 +84,28 @@ const StopBody = z.strictObject({
   to: z.string().regex(TALK_ID).optional(),
 })
 
+/**
+ * Words in one thread (`/api/ask/thread`): its key as `tade/1` spells one, and
+ * the words, bounded and never trimmed into meaning, as a message's are.
+ */
+const ThreadSayBody = z.strictObject({
+  was: z.string().min(1).max(64),
+  key: z.string().regex(KEY),
+  rev: z.int().nonnegative(),
+  thread: z
+    .string()
+    .max(232)
+    .regex(/^(?:task|effort|finding|review|run|asked|topic|general):[!-~]{1,224}$/),
+  said: z
+    .string()
+    .max(ASK_BOUND)
+    .refine((text) => text.trim() !== '', { message: 'say something' }),
+})
+
 /** One asked-for thing about the conversation, parsed and ready. */
 export interface Saying {
-  /** `ask` or `stop`: the word in the journal, and the route's own name. */
-  verb: 'ask' | 'stop'
+  /** `ask`, `stop` or `thread`: the word in the journal, and the route's own name. */
+  verb: 'ask' | 'stop' | 'thread'
   was: string
   key: string
   rev: number
@@ -163,10 +181,34 @@ export function readStop(body: unknown): ReadingAsk {
   }
 }
 
-/** The two things a device may ask of the conversation, by the name in the path. */
+/** Words in one thread, read out of a body: the thread's own, never the conversation with Tade. */
+export function readThreadSay(body: unknown): ReadingAsk {
+  const got = ThreadSayBody.safeParse(body)
+  if (!got.success) return { ok: false }
+  const call = got.data
+  return {
+    ok: true,
+    saying: {
+      verb: 'thread',
+      was: call.was,
+      key: call.key,
+      rev: call.rev,
+      payload: `thread=${call.thread}\nsaid=${call.said}`,
+      // A count and the thread, never the words, as a message's line says.
+      said: `said ${call.said.length} characters in a thread`,
+      run: (asking, from) => {
+        if (asking.thread === undefined) throw new NotOffered('this machine shows no threads')
+        return asking.thread({ thread: call.thread, said: call.said, key: call.key }, from)
+      },
+    },
+  }
+}
+
+/** The things a device may ask of the conversation, by the name in the path. */
 export const SAYINGS: Readonly<Record<string, (body: unknown) => ReadingAsk>> = {
   ask: readAsk,
   stop: readStop,
+  thread: readThreadSay,
 }
 
 /**

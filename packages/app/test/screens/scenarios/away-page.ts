@@ -1,4 +1,12 @@
 import { addSpend, markOf, noSpend, type PlanSource, planStandings, type Spend } from '@tade/core'
+import {
+  type PlaceSaid,
+  PlacesSaid,
+  type ThreadLineSaid,
+  type ThreadSaid,
+  ThreadsSaid,
+  ThreadViewSaid,
+} from '@tade/protocol/threads'
 import type {
   AgentIn,
   CheckRunIn,
@@ -1086,6 +1094,139 @@ function buildBoxHeld(): ServerHeld {
 
 const BUILD_BOX = buildBoxHeld()
 
+/**
+ * The Threads place (Amir, 28 Dec: "Channels only, one default #general"), as
+ * `GET /api/threads` answers it: #general and the channels made, a channel's
+ * threads from two projects, and a thread whose agent's question waits — held
+ * to the protocol's own schemas, so the picture cannot draw a shape no machine sends.
+ */
+const iso = (minutes: number) => new Date(ago(minutes)).toISOString()
+const channel = (name: string, over: Partial<PlaceSaid> = {}): PlaceSaid => ({
+  key: `channel:${name}`,
+  name,
+  unread: 0,
+  waiting: 0,
+  threads: 0,
+  muted: false,
+  archived: false,
+  pinned: false,
+  follows: [],
+  rev: name,
+  ...over,
+})
+const threadOf = (key: string, over: Partial<ThreadSaid>): ThreadSaid => ({
+  key,
+  kind: key.slice(0, key.indexOf(':')) as ThreadSaid['kind'],
+  home: 'channel:releases',
+  linkedInto: [],
+  project: null,
+  title: key,
+  task: null,
+  subjects: [],
+  last: null,
+  unread: 0,
+  waiting: 0,
+  state: 'open',
+  pinned: false,
+  followed: false,
+  muted: false,
+  rev: key.slice(0, 60),
+  ...over,
+})
+const STRIPE_THREAD = threadOf('task:checkout/stripe-v15', {
+  project: 'checkout',
+  task: 'checkout/stripe-v15',
+  title: 'stripe-v15',
+  waiting: 1,
+  unread: 1,
+  state: 'waiting',
+  last: { at: iso(2), by: 'agent', says: 'Run npm i stripe@15 to pull in the new API?' },
+})
+const RELEASES: ThreadSaid[] = [
+  STRIPE_THREAD,
+  threadOf('topic:release-2-4', {
+    title: 'Release 2.4',
+    pinned: true,
+    unread: 2,
+    last: { at: iso(9), by: 'orchestrator', says: 'Notes drafted; ledger-api lands first.' },
+  }),
+  threadOf('finding:sentry.new-errors:4121', {
+    project: 'checkout',
+    title: 'Sentry: TypeError in refunds.ts',
+    last: { at: iso(38), by: 'watch', says: '14 events in the last hour' },
+  }),
+  threadOf('task:search/reindex', {
+    project: 'search',
+    task: 'search/reindex',
+    title: 'reindex',
+    last: { at: iso(170), by: 'agent', says: 'Reindexed 2.1M documents, 0 errors.' },
+  }),
+  threadOf('run:weekly-notes:2026-12-26', {
+    project: 'checkout',
+    title: 'Weekly notes · Fri 26 Dec',
+    last: { at: iso(60 * 50), by: 'tade', says: '3 merged, 1 red check' },
+  }),
+]
+const THREAD_PLACES = PlacesSaid.parse({
+  default: 'channel:general',
+  pinned: [{ kind: 'thread', key: 'topic:release-2-4', title: 'Release 2.4' }],
+  channels: [
+    channel('general', { unread: 1, threads: 4 }),
+    channel('releases', { unread: 3, waiting: 1, threads: RELEASES.length }),
+    channel('incidents', { unread: 1, threads: 2 }),
+  ],
+  archived: [],
+  left: 0,
+  why: null,
+})
+const STRIPE_LINES: ThreadLineSaid[] = [
+  { seq: 1, at: iso(30), by: 'you', kind: 'said', says: 'Upgrade checkout to Stripe 15.' },
+  {
+    seq: 2,
+    at: iso(29),
+    by: 'orchestrator',
+    kind: 'said',
+    says: 'Started stripe-v15 in checkout. It will ask before it installs anything.',
+  },
+  {
+    seq: 3,
+    at: iso(12),
+    by: 'agent',
+    kind: 'said',
+    says: 'The webhook signature check moved to stripe.webhooks.constructEventAsync.',
+  },
+  {
+    seq: 4,
+    at: iso(2),
+    by: 'agent',
+    kind: 'card',
+    says: 'Run npm i stripe@15 to pull in the new API?',
+    card: { waiting: 'approval:checkout/stripe-v15:req_31', rev: 'req_31' },
+  },
+]
+
+function threadsRead(name: 'places' | 'threads' | 'thread', query: URLSearchParams): unknown {
+  if (name === 'places') return THREAD_PLACES
+  if (name === 'threads') {
+    const open = query.get('channel') ?? ''
+    return ThreadsSaid.parse({
+      channel: open,
+      threads: open === 'channel:releases' ? RELEASES : [],
+      left: 0,
+      automations: [],
+      why: null,
+    })
+  }
+  const thread = RELEASES.find((one) => one.key === query.get('thread')) ?? null
+  return ThreadViewSaid.parse({
+    thread,
+    lines: thread === STRIPE_THREAD ? STRIPE_LINES : [],
+    left: 0,
+    agentWords: 'read',
+    why: null,
+  })
+}
+
 export const PAGE_WORLD: World = {
   now: NOW,
   devices: [DESK, PHONE, AWAY_PHONE],
@@ -1102,6 +1243,7 @@ export const PAGE_WORLD: World = {
         },
   agent: (id) => (id === 'checkout/stripe-v15' ? STRIPE : null),
   work: (id) => (id === 'checkout/stripe-v15' ? STRIPE_WORK : null),
+  threads: threadsRead,
   menus: {
     menu: async (id) => (id === 'checkout/refund-flow' ? { items: REFUND_FLOW_MENU } : null),
   },

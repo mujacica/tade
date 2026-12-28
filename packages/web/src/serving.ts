@@ -24,6 +24,7 @@ import type { WebPreviews } from './previews.ts'
 import type { WebPushing } from './pushing.ts'
 import type { Reach } from './reach.ts'
 import type { WebReading } from './reading.ts'
+import type { WebThreadReads } from './reads.ts'
 import type { WebRestarting } from './restarted.ts'
 import type { WebSaid } from './said-find.ts'
 import type { WebSentPicture } from './sent-picture.ts'
@@ -272,6 +273,12 @@ export interface ServerOptions {
   opened?: WebOpened
   /** The plain screens: settings, usage, notes and the like (`plain.ts`). Absent, none is read. */
   plain?: WebPlain
+  /**
+   * The Threads place (`GET /api/threads`): `tade/1`'s `places`, `threads` and
+   * `thread` reads, answered for the page by the same half. Absent, the page is
+   * told this Tade shows no threads (`NO_THREAD_READS`).
+   */
+  threads?: WebThreadReads
   /**
    * Which ports each agent's dev servers listen on, as the window last looked
    * (`previews.ts`): the only ports a preview is carried to. Absent — a Tade

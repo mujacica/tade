@@ -300,6 +300,9 @@ describe('the real folder', () => {
       'next/talk-find.js',
       // Every account's limits beside the conversation, read after the first paint.
       'next/talk-usage.js',
+      // The Threads place, read when it is first opened (`screens.js`).
+      'next/threads-screen.js',
+      'next/threads.js',
       'next/timeline-screen.js',
       'next/tree-checks.js',
       'next/tree-edit.js',
@@ -350,6 +353,8 @@ describe('the real folder', () => {
         // The terminals, linked as they open (`screens.js`).
         'next/shell.css',
         'next/talk-usage.css',
+        // The Threads place's, linked as it opens (`threads-screen.js`).
+        'next/threads.css',
         // A tree's screens and a document's comments, linked as they open (`treeSheet`).
         'next/tree.css',
         // The list over a box, linked by `trigger-list.js` when it is first opened.
@@ -576,8 +581,17 @@ describe('the real folder', () => {
     // 135 KiB with Usage and money's board (asked for by the person): its tiles, chart,
     // ranking and two columns, in `plain-screen.js` and Settings' sheet, both read when a
     // plain screen opens, so the first visit takes none of it and no file is added.
-    expect(after).toBeLessThan(135 * 1024)
+    // With the Threads place on Away (asked for by the person: "Channels only, one default
+    // #general", laid out as Slack's): the channel sidebar with New thread and New channel, a
+    // channel's threads newest first, and a thread's conversation with agents as cards and its
+    // reply box (`threads.js`, `threads-screen.js`, `threads.css`), about 6.6 KiB, all read when
+    // Threads is first opened, so the first visit takes only its tab.
+    expect(after).toBeLessThan(140 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
+    // IBM Plex Mono went without its hinting tables (`cvt`, `fpgm`, `prep`) the same
+    // day, for the Threads place's room under the install's bound: the same glyph
+    // outlines, metrics and names, 14,708 bytes to 10,000. macOS and iOS ignore
+    // hinting; small mono text on Windows is drawn a little softer.
     expect(type).toBeLessThan(84 * 1024)
   })
 
@@ -725,6 +739,9 @@ describe('the real folder', () => {
     // 424 KiB with the list a slash opens over a box (above): 433,210 bytes measured on 2026-12-28.
     // 426 KiB with the orchestrators by name (above), about 2.6 KiB: 435,829 bytes measured on
     // 2026-12-28.
-    expect(wire).toBeLessThan(426 * 1024)
+    // The Threads place (`threads.js`, `threads-screen.js`, `threads.css`, about 6.6 KiB, read
+    // when it opens), with the home-screen icons as a 1-bit palette of their two colours
+    // (`scripts/icons.ts`), 5,612 bytes to 646, and IBM Plex Mono without its hinting.
+    expect(wire).toBeLessThan(440 * 1024)
   })
 })

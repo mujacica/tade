@@ -91,6 +91,12 @@ export interface World {
   agent: (task: string) => AgentIn | null
   /** The newest page of one agent's own words, where the world has any. */
   work?: (task: string) => WorkPageOut | null
+  /**
+   * The Threads place as `GET /api/threads` answers it: the read `of` names
+   * (`places`, `threads`, `thread`) and its own query, the protocol's JSON.
+   * Absent, this Tade shows no threads.
+   */
+  threads?: (name: 'places' | 'threads' | 'thread', query: URLSearchParams) => unknown
   menus?: WebMenus
 }
 

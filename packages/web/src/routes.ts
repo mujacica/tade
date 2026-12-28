@@ -298,6 +298,10 @@ export const ROUTES: readonly Route[] = [
   // index of what was said, cleaned before it was kept, never what a tool printed. Nothing about
   // the work changes.
   { method: 'GET', path: '/api/said', name: 'said find', needs: 'read', mutates: false },
+  // **The Threads place** (`reads.ts`'s `WebThreadReads`): the channels, one channel's threads,
+  // one thread's lines, each the very answer `tade/1`'s `places`, `threads` and `thread` reads
+  // give, out of the fold the window's Threads place draws. Nothing about the work changes.
+  { method: 'GET', path: '/api/threads', name: 'threads', needs: 'read', mutates: false },
   // **One agent, read while somebody is looking at it.** A `GET`, like every
   // other read, and it changes nothing about the work: what asking does is
   // tell the window that a device is still looking, which is what keeps it

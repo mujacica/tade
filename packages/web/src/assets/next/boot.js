@@ -170,6 +170,9 @@ const ctx = {
     else if (onPlain(place))
       go(place.view === 'settings' ? HOME : { ...HOME, view: 'settings' }, 'replace')
     else if (place.view === 'machine') go(HOME, 'replace')
+    // A thread goes back to its channel, a channel to the Threads place.
+    else if (place.view === 'threads' && (place.at !== '' || place.of !== ''))
+      go({ ...place, at: '', of: place.at === '' ? '' : place.of }, 'replace')
     // An agent's Timeline goes back to the agent.
     else if (onTimeline(place)) go({ ...HOME, task: place.of }, 'replace')
     else go({ ...place, view: 'projects', project: null }, 'replace')
@@ -347,6 +350,7 @@ function go(asked, how) {
     onCard(next) ||
     next.view === 'project' ||
     next.view === 'machine' ||
+    (next.view === 'threads' && next.of !== '') ||
     onTimeline(next) ||
     onTree(next) ||
     onShells(next) ||

@@ -69,6 +69,8 @@ export interface Halving {
   presses: PressDoors
   /** The thread verbs (`thread-reads.ts`), where this window holds threads; absent, `not_offered`. */
   threads?: ThreadActing
+  /** Words a device said in a thread (`thread-reads.ts`): null once handed on, or why not. */
+  threadSay?: (thread: string, text: string, key: string, device: string) => Promise<string | null>
   talking: () => boolean
   /** The devices as they are **now**, so a grant narrowed a second ago counts. */
   devices: () => readonly Device[]
@@ -130,6 +132,7 @@ export function halvesFor(surface: Surface, deps: Halving): Partial<ServerOption
             handed: (said, device, keys) => deps.talk.handed?.(said, device, keys),
             heldBack: async (text, device, sent) =>
               (await deps.talk.heldBack?.(text, device, sent)) ?? null,
+            ...(deps.threadSay === undefined ? {} : { threadSay: deps.threadSay }),
             now: () => deps.now(),
             to: (id) => deps.talkWith?.(id)?.talk ?? null,
           }),

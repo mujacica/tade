@@ -29,35 +29,62 @@ import { MANIFEST_FILE } from '../src/installable.ts'
 
 const DIR = assetsDir()
 
-/** A PNG, as much of one as this writes: 8-bit truecolour, filter 0. */
-function decode(bytes: Buffer): { width: number; height: number; colour: number; pixels: Buffer } {
+/**
+ * A PNG, as much of one as this writes: filter 0, 8-bit truecolour or indexed
+ * over a palette at 1 or 8 bits — the pixels come out as RGB either way, so a file is held to
+ * what it shows rather than to how it is spelled.
+ */
+function decode(bytes: Buffer): {
+  width: number
+  height: number
+  colour: number
+  pixels: Buffer
+  alpha: boolean
+} {
   expect([...bytes.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
   let at = 8
   let head: Buffer | null = null
+  let palette: Buffer | null = null
+  let alpha = false
   const parts: Buffer[] = []
   while (at < bytes.length) {
     const length = bytes.readUInt32BE(at)
     const kind = bytes.subarray(at + 4, at + 8).toString('ascii')
     const body = bytes.subarray(at + 8, at + 8 + length)
     if (kind === 'IHDR') head = Buffer.from(body)
+    if (kind === 'PLTE') palette = Buffer.from(body)
+    if (kind === 'tRNS') alpha = true
     if (kind === 'IDAT') parts.push(Buffer.from(body))
     at += 12 + length
   }
   if (head === null) throw new Error('no IHDR')
   const width = head.readUInt32BE(0)
   const height = head.readUInt32BE(4)
-  expect(head[8]).toBe(8) // bits per sample
+  const colour = head[9] ?? -1
+  // 8 bits per sample for truecolour; 1 or 8 per index, for two colours or more.
+  const depth = head[8] ?? 0
+  expect(colour === 3 ? [1, 8] : [8]).toContain(depth)
   expect(head[12]).toBe(0) // no interlace, so the rows are the rows
+  expect([2, 3]).toContain(colour)
   const raw = inflateSync(Buffer.concat(parts))
-  const stride = width * 3
-  const pixels = Buffer.alloc(stride * height)
+  const stride = colour === 3 ? Math.ceil((width * depth) / 8) : width * 3
+  const pixels = Buffer.alloc(width * 3 * height)
   for (let row = 0; row < height; row += 1) {
     // Filter 0 on every line, which is what the encoder writes. Anything else
     // would mean undoing a predictor here, and the file is flat colour.
     expect(raw[row * (stride + 1)]).toBe(0)
-    raw.copy(pixels, row * stride, row * (stride + 1) + 1, (row + 1) * (stride + 1))
+    const line = raw.subarray(row * (stride + 1) + 1, (row + 1) * (stride + 1))
+    if (colour === 2) line.copy(pixels, row * width * 3)
+    else {
+      if (palette === null) throw new Error('indexed with no PLTE')
+      for (let x = 0; x < width; x += 1) {
+        const index = depth === 8 ? (line[x] ?? 0) : ((line[x >> 3] ?? 0) >> (7 - (x & 7))) & 1
+        expect(index * 3 + 3).toBeLessThanOrEqual(palette.length)
+        palette.copy(pixels, (row * width + x) * 3, index * 3, index * 3 + 3)
+      }
+    }
   }
-  return { width, height, colour: head[9] ?? -1, pixels }
+  return { width, height, colour, pixels, alpha }
 }
 
 /**
@@ -122,8 +149,12 @@ describe('every icon is the drawing, redrawn', () => {
     // icon is filled with black by iOS, which against `--ground` reads as a
     // mistake rather than a choice — so the ground is painted in and the
     // channel is not there to get wrong.
+    // Indexed (3) over a palette of the two colours, with no `tRNS` chunk, is
+    // as opaque as truecolour: the same pixels in a third of the bytes.
     for (const icon of ICONS) {
-      expect(decode(readFileSync(join(DIR, icon.name))).colour, icon.name).toBe(2)
+      const file = decode(readFileSync(join(DIR, icon.name)))
+      expect([2, 3], icon.name).toContain(file.colour)
+      expect(file.alpha, icon.name).toBe(false)
     }
   })
 
@@ -245,6 +276,6 @@ describe('the shell asks for them', () => {
     expect(name.endsWith('.png')).toBe(true)
     const file = decode(readFileSync(join(DIR, name)))
     expect(file.width).toBe(180)
-    expect(file.colour).toBe(2)
+    expect(file.alpha).toBe(false)
   })
 })

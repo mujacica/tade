@@ -253,6 +253,7 @@ export async function start(
       | 'earlier'
       | 'finding'
       | 'said'
+      | 'threads'
       | 'asking'
       | 'saidPicture'
       | 'sentPicture'

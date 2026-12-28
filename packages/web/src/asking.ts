@@ -59,6 +59,13 @@ export interface HandedFile {
   bytes: Buffer
 }
 
+/** Words said in one thread: its key, the words verbatim, and the press's key. */
+export interface ThreadSayCall {
+  thread: string
+  said: string
+  key: string
+}
+
 /**
  * Stop the turn in flight.
  *
@@ -98,6 +105,12 @@ export interface WebAsking {
   /** Hand the words over as one turn, under the device's arm as the list has it now. */
   ask(call: AskCall, from: From): Promise<Outcome>
   stop(call: StopCall, from: From): Promise<Outcome>
+  /**
+   * Words said in one thread (`/api/ask/thread`), taken as the window's Threads
+   * place takes the person's typed there (`ThreadTalk.typed`). Absent, where
+   * this machine shows no threads: `not_offered`.
+   */
+  thread?(call: ThreadSayCall, from: From): Promise<Outcome>
   /**
    * Keep a file for the message that will name it, and answer its id. The same
    * file twice is the same id, so one sent again after a lost signal is kept

@@ -22,6 +22,7 @@ export const VIEWS = [
   'machine',
   'timeline',
   'server',
+  'threads',
 ]
 
 /** The screens of one tree's work: a project's checkout, or a task's own. */
@@ -47,6 +48,12 @@ export const onShells = (place) => place.view === 'terminals'
 
 /** Whether a place is an agent's Timeline: its project, and the task as `of`. */
 export const onTimeline = (place) => place.view === 'timeline'
+
+/**
+ * Whether a place is the Threads place: a channel open (`of`, `w=`), a thread
+ * in it (`at`), and a project as its filter (`project`, `j=`).
+ */
+export const onThreads = (place) => place.view === 'threads'
 
 /** Whether a place is one of the plain screens (`plain.js`), which have one thing open or none. */
 export const onPlain = (place) => PLAIN_VIEWS.includes(place.view)
@@ -85,21 +92,24 @@ export function placeOf(search) {
   const tree = TREE_VIEWS.includes(asked)
   const shells = asked === 'terminals'
   const timeline = asked === 'timeline'
-  const takes = tree || shells || timeline || asked === 'project'
+  const threads = asked === 'threads'
+  const takes = tree || shells || timeline || threads || asked === 'project'
   // A project's agents, where a phone keeps the sidebar: its project, or the one last looked at.
   const agents = asked === 'agents'
   const project = (takes || agents) && named !== null && named !== '' ? named : null
   // A project's screen with no project is the list of them, and so is a Timeline of nobody.
   const view =
-    (takes && !shells && project === null) || (timeline && !query.get('w')) ? 'projects' : asked
+    (takes && !shells && !threads && project === null) || (timeline && !query.get('w'))
+      ? 'projects'
+      : asked
   const task = query.get('t')
   const item = view === 'you' && !task ? query.get('i') : null
   return {
     view: [VIEWS, TREE_VIEWS, PLAIN_VIEWS].some((all) => all.includes(view)) ? view : 'you',
     project,
-    of: tree || timeline || (shells && project !== null) ? (query.get('w') ?? '') : '',
+    of: tree || timeline || threads || (shells && project !== null) ? (query.get('w') ?? '') : '',
     at:
-      tree || shells || asked === 'server' || PLAIN_VIEWS.includes(asked)
+      tree || shells || threads || asked === 'server' || PLAIN_VIEWS.includes(asked)
         ? (query.get('at') ?? '')
         : '',
     task: task === null || task === '' ? null : task,
@@ -154,12 +164,18 @@ export function pathOf(place) {
   const shells = onShells(place)
   const timeline = onTimeline(place)
   if (
-    (tree || shells || timeline || place.view === 'project' || place.view === 'agents') &&
+    (tree ||
+      shells ||
+      timeline ||
+      place.view === 'project' ||
+      place.view === 'agents' ||
+      place.view === 'threads') &&
     place.project !== null
   ) {
     query.set('j', place.project)
   }
   if ((shells || timeline) && place.project !== null && place.of !== '') query.set('w', place.of)
+  if (place.view === 'threads' && place.of !== '') query.set('w', place.of)
   if (tree) {
     for (const [name, held] of [
       ['w', place.of],
@@ -168,7 +184,10 @@ export function pathOf(place) {
       if (held !== undefined && held !== '') query.set(name, held)
     }
   }
-  if ((onPlain(place) || shells || place.view === 'server') && place.at !== '')
+  if (
+    (onPlain(place) || shells || place.view === 'server' || place.view === 'threads') &&
+    place.at !== ''
+  )
     query.set('at', place.at)
   for (const one of uniq(place.projects)) query.append('p', one)
   if (place.byProject) query.set('by', 'project')
