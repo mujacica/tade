@@ -116,18 +116,22 @@ describe('a touch screen', () => {
 
   // Too short for a dock, the screen scrolls rather than its `.scroll` (work.css),
   // so the screen is what ends above the band: browser-desk-plain.ts measured
-  // Notes' and Usage's rows under the home indicator at duo-small-side.
+  // Notes' and Usage's rows under the home indicator at duo-small-side, and a
+  // project's screen, whose dock scrolls with it there, its queue and rows too.
   it('ends a short screen above the home indicator, not the column inside it', () => {
-    const has = new Set([...HAS, '.screen', '.scroll'])
+    const has = new Set([...HAS, '.screen', '.scroll', '.dock'])
     const sheet = sheetFor({ width: 678, height: 466, pointer: 'coarse', scope: 'f' }, has)
     expect(sheet).toContain(
-      '.still-html.f:not(.keyboard-up) .screen-pane > .screen:not(:has(> .dock)){margin-bottom: var(--sab)}',
+      '.still-html.f:not(.keyboard-up) .screen-pane > .screen{margin-bottom: var(--sab)}',
     )
     expect(sheet).toContain(
       '.still-html.f:not(.keyboard-up) .screen:not(:has(> .dock)) > .scroll{margin-bottom: 0}',
     )
+    expect(sheet).toContain(
+      '.still-html.f:not(.keyboard-up) .screen-pane > .screen > .dock{padding-bottom: var(--s2)}',
+    )
     const tall = sheetFor({ width: 390, height: 844, pointer: 'coarse', scope: 'f' }, has)
-    expect(tall).not.toContain('.screen-pane > .screen:not(:has(> .dock)){margin-bottom')
+    expect(tall).not.toContain('.screen-pane > .screen{margin-bottom')
   })
 
   it('keeps the document fixed and the real top inset inside its row', () => {
