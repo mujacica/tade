@@ -19,6 +19,7 @@ import {
   modelsDue,
   neverRead,
 } from '../src/account-models.ts'
+import { renamedConfig, renamesFrom } from '../src/account-renames.ts'
 import { accountsOfCompany, companiesOf, companyOfAccount } from '../src/companies.ts'
 import { composeAgentPrompt } from '../src/compose.ts'
 import { type Config, ConfigSchema } from '../src/config.ts'
@@ -36,6 +37,7 @@ import {
 import { connectionGiven, envGiven, mayKnowOf, notesGiven, projectsNamed } from '../src/given.ts'
 import { groupWrites, neverMoved } from '../src/group-writes.ts'
 import { answersFor, companyOf, projectsTold } from '../src/groups.ts'
+import { plansSaidFrom } from '../src/limits.ts'
 import {
   bareModel,
   linkRows,
@@ -106,6 +108,7 @@ import { settingReach } from '../src/reach.ts'
 import { settingsOf } from '../src/settings.ts'
 import { modelRowAccount } from '../src/settings-models.ts'
 import { openedGroup } from '../src/settings-opened.ts'
+import { spendFrom } from '../src/spend.ts'
 
 // A durable agent on Claude reaches it through the Claude Code a person is signed in to, the same
 // sign-ins Tade's Claude Code harness ran on. That harness is gone, so what an older Tade filed as
@@ -1554,5 +1557,92 @@ describe('an account’s provider', () => {
     expect(providerOf({})).toBe('anthropic')
     expect(providerTitle(providerOf(CARDS.accounts.deepseek ?? {}))).toBe('DeepSeek')
     expect(PROVIDERS.find((one) => one.id === 'deepseek')?.pays).toEqual(['api-key'])
+  })
+})
+
+describe('renaming an added account', () => {
+  const RENAME = ConfigSchema.parse({
+    accounts: {
+      'claude-work': { harness: 'durable', every_project: true },
+      side: { harness: 'durable', company: 'home' },
+    },
+    projects: {
+      atlas: { root: '/a', links: [{ account: 'claude-work', model: 'opus' }] },
+      lumen: { root: '/l', accounts: { durable: 'claude-work' } },
+      garden: { root: '/g', group: 'home' },
+    },
+    groups: { home: { title: 'Home', company: true, orchestrator: { account: 'side' } } },
+    orchestrator: { account: 'claude-work' },
+    workers: {
+      accounts: { durable: 'claude-work' },
+      sizes: { large: { account: 'claude-work' } },
+      default_names: { durable: 'mine' },
+    },
+  })
+  const writes = (from: string, to: string) =>
+    Object.fromEntries(renamedConfig(RENAME, from, to).map((one) => [one.key, one.value]))
+
+  it('renames the account and every place the config names it, in one set of writes', () => {
+    const all = writes('claude-work', 'Work')
+    expect(all['accounts.claude-work']).toBeUndefined()
+    expect('accounts.claude-work' in all).toBe(true)
+    expect(all['accounts.work']).toMatchObject({ harness: 'durable', every_project: true })
+    expect(all['workers.accounts.durable']).toBe('work')
+    expect(all['orchestrator.account']).toBe('work')
+    expect(all['workers.sizes.large.account']).toBe('work')
+    expect(all['projects.lumen.accounts.durable']).toBe('work')
+    expect(all['projects.atlas.links']).toEqual([{ account: 'work', model: 'opus' }])
+    expect(writes('side', 'house')['groups.home.orchestrator.account']).toBe('house')
+  })
+
+  it('refuses before writing a name that is invalid, taken, default or the own sign-in’s', () => {
+    expect(() => renamedConfig(RENAME, 'claude-work', 'side')).toThrow(/already an account/)
+    expect(() => renamedConfig(RENAME, 'claude-work', 'default')).toThrow(/own sign-in/)
+    expect(() => renamedConfig(RENAME, 'claude-work', 'mine')).toThrow(/your own sign-in is called/)
+    expect(() => renamedConfig(RENAME, 'claude-work', 'no spaces')).toThrow(/cannot name/)
+    expect(() => renamedConfig(RENAME, 'ghost', 'x')).toThrow(/no account called ghost/)
+  })
+
+  it('reads a line written under an old name as the account it is now, through every rename', () => {
+    const line = (from: string, to: string, seq: number) =>
+      ({ seq, ts: '', type: 'account_renamed', detail: { from, to } }) as unknown as TadeEvent
+    const now = renamesFrom([line('claude-work', 'work', 1), line('work', 'job', 2)])
+    expect(now('claude-work')).toBe('job')
+    expect(now('work')).toBe('job')
+    expect(now('side')).toBe('side')
+    expect(now(null)).toBeNull()
+    // A name taken again after it was renamed away is the newer account's.
+    const again = renamesFrom([line('a', 'b', 1), line('c', 'a', 2)])
+    expect(again('c')).toBe('a')
+  })
+
+  it('files spend and a plan reading written under the old name as the renamed account’s', () => {
+    const renamed = renamesFrom([
+      { seq: 9, ts: '', type: 'account_renamed', detail: { from: 'claude-work', to: 'work' } },
+    ] as unknown as TadeEvent[])
+    const at = '2026-12-28T10:00:00.000Z'
+    const old = [
+      {
+        seq: 1,
+        ts: at,
+        type: 'usage',
+        task: 'app/x',
+        detail: { harness: 'durable', account: 'claude-work', tokens: 10, usd: 0, model: 'm' },
+      },
+      {
+        seq: 2,
+        ts: at,
+        type: 'plan_said',
+        detail: {
+          harness: 'durable',
+          account: 'claude-work',
+          at: 1,
+          windows: [{ minutes: 300, used: 40, resetsAt: 9 }],
+        },
+      },
+    ] as unknown as TadeEvent[]
+    expect(Object.keys(spendFrom(old, { since: 0, renamed }).byAccount)).toEqual(['durable@work'])
+    expect([...plansSaidFrom(old, renamed).keys()].join()).toContain('work')
+    expect([...plansSaidFrom(old, renamed).keys()].join()).not.toContain('claude-work')
   })
 })

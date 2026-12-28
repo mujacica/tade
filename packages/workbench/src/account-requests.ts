@@ -51,6 +51,11 @@ export const AccountRequest = z.discriminatedUnion('do', [
     agentsTo: z.string().min(1).optional(),
   }),
   z.strictObject({
+    do: z.literal('rename'),
+    name: z.string().min(1),
+    to: z.string().min(1),
+  }),
+  z.strictObject({
     do: z.literal('remove'),
     name: z.string().min(1),
     /** The account its agents go on as. */
@@ -126,6 +131,7 @@ export type AccountActs = Pick<
   Workbench,
   | 'addAccount'
   | 'removeAccount'
+  | 'renameAccount'
   | 'useAccount'
   | 'nameOwnSignIn'
   | 'setAccountFolder'
@@ -174,6 +180,8 @@ export async function accountDone(
       return tade.givenSays(request.project)
     case 'folder':
       return tade.setAccountFolder(request.name, request.folder)
+    case 'rename':
+      return tade.renameAccount(request.name, request.to)
     case 'move-own':
       return tade.moveOwnSignIn({ folder: request.folder, name: request.name })
     case 'own':

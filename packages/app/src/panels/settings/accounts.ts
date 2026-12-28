@@ -114,6 +114,9 @@ export function accountActions(
         })
         actions.push({ id: id('own-off', harness, at), label: 'Turn off', harness, account: at })
       }
+      if (at !== null) {
+        actions.push({ id: id('rename', harness, at), label: 'Rename…', harness, account: at })
+      }
       if (at !== null && one.kind === 'subscription') {
         actions.push({ id: id('folder', harness, at), label: 'Its folder…', harness, account: at })
       }

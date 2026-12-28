@@ -1161,6 +1161,7 @@ export class Live {
       since,
       prices: pricesFrom(this.opts.config.prices),
       accounts: this.opts.config.accounts,
+      renamed: (name) => this.opts.client.accountNow(name),
     })
     this.spent = { since, of: this.usage.size, report }
     return report
@@ -1190,6 +1191,7 @@ export class Live {
       now,
       prices: pricesFrom(this.opts.config.prices),
       accounts: this.opts.config.accounts,
+      renamed: (name) => this.opts.client.accountNow(name),
     })
     this.keyFold = { since, of: this.usage.size, readings, rows }
     return rows

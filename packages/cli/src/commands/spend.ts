@@ -22,6 +22,7 @@ import {
   pricesFrom,
   RUNTIME_EVENTS,
   type Runtime,
+  renamesFrom,
   resetsIn,
   runFactsFrom,
   runtimeFrom,
@@ -94,11 +95,14 @@ export function registerSpend(program: Command, io: Io, setExit: (code: number) 
       // `run_started` that opened it, so usage written before it carried its
       // own still lands in the right bucket.
       const facts = runFactsFrom(runs)
+      // A line written under an account's old name is that account's (`account_renamed`).
+      const renamed = renamesFrom(await readJournal(tadeHome(), { types: ['account_renamed'] }))
       const report = spendFrom(events, {
         since,
         runs: facts,
         prices: pricesFrom(cfg.ok ? cfg.config.prices : {}),
         ...(cfg.ok ? { accounts: cfg.config.accounts } : {}),
+        renamed,
       })
       // Timed by what each run turned out to be on rather than by what its
       // route asked for, so one agent is one model row and not two.

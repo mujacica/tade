@@ -1,19 +1,19 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
-   ✓│  find a setting…            │ Accounts                                                                       │────
-  ▀▀│ □ Changed only           5  │                                                                                │    
-  ▄▄│                             │ Your sign-ins                                                                 ▕│    
-   #│  How agents work           ▕│ ▸ its own sign-in       ● you@example.com · max · 34% of 5h · 3 agents        ▕│    
-  ▀▀│    push never · approvals… ▕│                         3 models, read 2h ago                                 ▕│    
-────│                            ▕│     Sign in again…     Sign out     Name it…     Move to a folder…            ▕│    
-▖ ▄▄│▌ Models & money            ▕│                                                                               ▕│    
-▌  M│▌   Tade on its default · … ▕│     Turn off                                                                  ▕│    
-▘ ▀▀│▌                           ▕│   work                  ○ not signed in yet                                   ▕│    
-    │  Reaching you            ● ▕│                         new agents in infra · models never read               ▕│    
-    │    away off · reach loopb… ▕│     Sign in…     Its folder…     Use for new agents     Remove                ▕│    
-    │                            ▕│                                                                               ▕│    
-    │  Projects              ▲ 1 ▕│     Add an account…     Add one in a folder you have…                         ▕│    
+ ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
+    │  find a setting…            │ Accounts                                                                       │────
+ ▌ !│ □ Changed only           5  │                                                                                │    
+ ▌  │                             │ Your sign-ins                                                                 ▕│    
+    │  How agents work           ▕│ ▸ its own sign-in       ● you@example.com · max · 34% of 5h · 3 agents        ▕│    
+   ⠋│    push never · approvals… ▕│                         3 models, read 2h ago                                 ▕│    
+    │                            ▕│     Sign in again…     Sign out     Name it…     Move to a folder…            ▕│    
+    │▌ Models & money            ▕│                                                                               ▕│    
+ ▸ S│▌   Tade on its default · … ▕│     Turn off                                                                  ▕│    
+ ▸ A│▌                           ▕│   work                  ○ not signed in yet                                   ▕│    
+ ▾ C│  Reaching you            ● ▕│                         new agents in infra · models never read               ▕│    
+  M │    away off · muted        ▕│     Sign in…     Rename…     Its folder…     Use for new agents     Remove    ▕│    
+  A │                            ▕│                                                                               ▕│    
+  M │  Projects              ▲ 1 ▕│     Add an account…     Add one in a folder you have…                         ▕│    
     │    2 differ from machine   ▕│                                                                               ▕│    
     │                            ▕│     Add an API-key account…     Refresh models                                ▕│    
     │  Project groups            ▕│                                                                               ▕│╮   

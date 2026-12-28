@@ -303,6 +303,15 @@ function menuOf(one, call) {
           call('Turn off', { do: 'own', on: false }, { sure: 'Turn it off? Press again' }),
         ]
       : []),
+    ...(one.name !== null
+      ? [
+          call(
+            'Rename',
+            { do: 'rename', account: one.name },
+            { asks: [ask('name', 'Its new name', 'line', { value: one.name })] },
+          ),
+        ]
+      : []),
     ...(one.name !== null && !key
       ? [
           call(

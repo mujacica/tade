@@ -439,6 +439,15 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
     })
 
   accounts
+    .command('rename <name> <to>')
+    .description(
+      'Give an added account another name, everywhere the config names it: `tade accounts rename claude-work work`. A folder Tade made stays where it is, and what was recorded under the old name is the account’s',
+    )
+    .action(async (name: string, to: string) => {
+      await acting(io, setExit, { do: 'rename', name, to }, (said) => io.out(said ?? ''))
+    })
+
+  accounts
     .command('folder <name> [path]')
     .description(
       'Have an account be a Claude Code folder you already have: `tade accounts folder work ~/.claude-work`. The folder it had, and its sign-in, are left as they are',

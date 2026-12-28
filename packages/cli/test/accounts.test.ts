@@ -86,6 +86,23 @@ describe('tade accounts', () => {
     expect(config().workers?.accounts?.['durable']).toBeUndefined()
   })
 
+  it('renames one everywhere the config names it, and refuses a name that is taken', async () => {
+    writeFileSync(
+      join(home, 'config.yaml'),
+      'accounts:\n  claude-work:\n    harness: durable\n  side:\n    harness: durable\nworkers:\n  accounts:\n    durable: claude-work\n',
+    )
+    const config = () => parseYaml(readFileSync(join(home, 'config.yaml'), 'utf8'))
+    const renamed = await tade('accounts', 'rename', 'claude-work', 'work')
+    expect(renamed.code).toBe(0)
+    expect(renamed.stdout).toContain('is called work now')
+    expect(config().accounts.work).toMatchObject({ harness: 'durable' })
+    expect(config().accounts['claude-work']).toBeUndefined()
+    expect(config().workers.accounts.durable).toBe('work')
+    const taken = await tade('accounts', 'rename', 'work', 'side')
+    expect(taken.code).not.toBe(0)
+    expect(taken.stderr).toContain('already an account called side')
+  })
+
   it('adds an account of another provider as its key, and refuses one that has no plan', async () => {
     writeFileSync(join(home, 'config.yaml'), 'projects: {}\n')
     const config = () => parseYaml(readFileSync(join(home, 'config.yaml'), 'utf8'))

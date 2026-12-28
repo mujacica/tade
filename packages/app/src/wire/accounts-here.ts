@@ -203,6 +203,13 @@ export class AccountsHere implements WebAccounts {
         }
         case 'own':
           return await client.useOwnSignIn(call.on)
+        case 'rename': {
+          const thinks = client.orchestratorSignIn() === call.account
+          const said = await client.renameAccount(call.account, call.name)
+          // The orchestrator runs in a folder by account: started again under its new name.
+          if (thinks) this.deps.moveThinker()
+          return said
+        }
         case 'remove': {
           const folder = client.config?.accounts[call.account]?.folder
           await client.removeAccount(call.account)

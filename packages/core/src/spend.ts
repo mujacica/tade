@@ -491,6 +491,11 @@ export interface SpendWindow {
    * added beside a harness's own sign-in is a plan here too (`isMoney`).
    */
   accounts?: AccountKinds
+  /**
+   * What an account a line names is called now (`renamesFrom`): a line
+   * written before a rename is the renamed account's, never a row of its own.
+   */
+  renamed?: (name: string | null) => string | null
 }
 
 export interface SpendReport {
@@ -576,9 +581,10 @@ export function spendFrom(
     // the model's name: the id and the route are different facts.
     const own = runFactsOf(event)
     const run = (event.run && runs?.get(event.run)) || noRunFacts()
+    const named = own.account ?? run.account
     const facts: RunFacts = {
       harness: own.harness || run.harness,
-      account: own.account ?? run.account,
+      account: window.renamed ? window.renamed(named) : named,
       provider: own.provider || run.provider,
     }
     // Every bucket this event counts towards. The same numbers are added to
@@ -622,9 +628,15 @@ export function keySpendFrom(
     runs?: ReadonlyMap<string, RunFacts>
     prices?: PriceTable
     accounts?: AccountKinds
+    renamed?: (name: string | null) => string | null
   },
 ): KeySpend[] {
-  const common = { runs: opts.runs, prices: opts.prices, accounts: opts.accounts }
+  const common = {
+    runs: opts.runs,
+    prices: opts.prices,
+    accounts: opts.accounts,
+    ...(opts.renamed ? { renamed: opts.renamed } : {}),
+  }
   const ever = spendFrom(events, { ...common, since: 0 })
   const today = spendFrom(events, { ...common, since: startOfToday(opts.now) })
   const week = spendFrom(events, {

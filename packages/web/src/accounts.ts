@@ -140,6 +140,8 @@ export const AccountsCall = z.discriminatedUnion('do', [
   // Tade's own conversation to another account (`orchestrator.account`): empty is the own sign-in.
   z.strictObject({ do: z.literal('tade'), account: z.string().max(NAME_MAX) }),
   z.strictObject({ do: z.literal('remove'), account: Name }),
+  // An added account given another name, everywhere the config names it.
+  z.strictObject({ do: z.literal('rename'), account: Name, name: Name }),
   // An empty name takes the name away.
   z.strictObject({
     do: z.literal('name'),
