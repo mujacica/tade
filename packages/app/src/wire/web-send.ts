@@ -19,14 +19,21 @@ import { type ActingDeps, after } from './web-acting.ts'
 //
 // **Only an agent that was told something before is opened**, read off the
 // journal at the act: one never told anything would take the comments for its
-// first instruction and start the work, which is `start`'s to do. And only a
-// paired device's act reaches here — a share's reader has no door to either
-// verb (`shared.ts`), so what a reader wrote opens nothing.
+// first instruction and start the work, which is `start`'s to do. **Nor one
+// whose opening is another act's** (`refused`, the window's own Send's
+// `sendRefused`) — queued work, a stranger's request nobody approved — asked
+// here at the act as well as by the page's drawn control (`ableOn`'s
+// `reopens`): a row's revision does not carry where the work came from, so a
+// crafted call echoing it would otherwise get past both. And only a paired
+// device's act reaches here — a share's reader has no door to either verb
+// (`shared.ts`), so what a reader wrote opens nothing.
 
 /** What saying it needs of the window. */
 export interface SendDeps extends Pick<ActingDeps, 'steering'> {
   tade: Pick<ActingDeps['tade'], 'steerAgent' | 'lanes' | 'events'>
   lifecycle: Pick<ActingDeps['lifecycle'], 'agents'>
+  /** Why opening this task's stopped agent is another act's (`sendRefused`), or null. */
+  refused: (task: string) => string | null
 }
 
 /** `message`, said to `task`'s agent as `count` (`2 comments`), and what the page is answered. */
@@ -53,6 +60,10 @@ export async function sendTo(
   }
   // Running, and its harness takes no message: nothing to open, and nothing goes.
   if (laneNow(deps, task) === 'running') throw new NotOffered(how.why)
+  // `reopens`' own half, asked at the act as the window's Send asks it: never
+  // open what another act starts, whatever the page drew.
+  const refused = deps.refused(task)
+  if (refused !== null) throw new NotOffered(refused)
   let came: Awaited<ReturnType<ReturnType<SendDeps['lifecycle']['agents']>['tellReopening']>>
   try {
     came = await deps.lifecycle.agents().tellReopening(task, message, byOf(from))
