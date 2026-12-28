@@ -671,6 +671,9 @@ describe('the real folder', () => {
     // `pair.html`'s and `share.html`'s opening comments cut to a line each, as
     // `index.html`'s was, 420,692 bytes measured on 2026-12-27.
     // The same foot change, reusing the live word's bytes: 420,735 bytes measured.
-    expect(wire).toBeLessThan(411 * 1024)
+    // 412 KiB with the page's half of background jobs (2dbd7f416): a Stop in the
+    // foot for each (`frame.js`) and its verb (`acts.js`), sent and answered as
+    // every press is: 420,874 bytes measured on 2026-12-28, 10 over 411.
+    expect(wire).toBeLessThan(412 * 1024)
   })
 })
