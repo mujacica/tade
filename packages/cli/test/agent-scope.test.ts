@@ -379,7 +379,6 @@ beforeAll(async () => {
           remember: () => null,
         },
         answersFile: () => join(home, 'answers.jsonl'),
-        projectDir: (project) => join(home, 'projects', project),
       }),
     ],
     config: {

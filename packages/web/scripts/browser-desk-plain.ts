@@ -386,7 +386,7 @@ async function lookedAs(
     try {
       await go(page, origin, look.path)
       await look.does?.(page)
-      if (size.name === 'sidebar') {
+      if ((size.name as string) === 'sidebar') {
         // A narrow reading pane in a wide window: container rules, not the
         // viewport's media queries, must lay its contents out.
         await page.evaluate(`(() => {

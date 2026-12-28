@@ -557,7 +557,6 @@ export class App {
       this.notes,
       this.schedules,
       this.queue,
-      this.intake,
       this.orchestrators,
       this.comments,
       this.extensions,

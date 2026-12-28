@@ -10,10 +10,10 @@ import { StreamDecoder } from '@earendil-works/pi-durable/env'
 import { createBashTool } from '@earendil-works/pi-durable/tools'
 import { str } from '@earendil-works/pi-schema'
 import { lastingNode } from '@tade/core'
-import { type CommitsMade, trailerSaid } from './commits-made.ts'
 import { fenceIn, fencePrelude } from '@tade/core/search-fence'
 import { buildsIn, buildsPrelude } from '@tade/core/shared-builds'
 import { WORKER_ENV } from '@tade/harnesses-core'
+import { type CommitsMade, trailerSaid } from './commits-made.ts'
 import type { KeptExit, KeptSpec } from './keeper.ts'
 
 // `bash` for a durable agent whose commands outlive the process that holds it.

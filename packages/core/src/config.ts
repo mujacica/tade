@@ -454,6 +454,7 @@ export const GroupConfigSchema = ProjectConfigSchema.omit({
   share: true,
   allow: true,
   other_folders: true,
+  builds: true,
 }).extend({
   /** What to call it on screen, where that is not its name: renaming changes this alone. */
   title: z.string().min(1).optional(),
@@ -1381,7 +1382,15 @@ export type Config = Omit<Parsed, 'projects'> & {
     string,
     Pick<
       ProjectConfig,
-      'root' | 'title' | 'brief' | 'group' | 'links' | 'share' | 'allow' | 'other_folders'
+      | 'root'
+      | 'title'
+      | 'brief'
+      | 'group'
+      | 'links'
+      | 'share'
+      | 'allow'
+      | 'other_folders'
+      | 'builds'
     >
   >
 }

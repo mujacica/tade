@@ -456,6 +456,7 @@ export function webAsking(whole: AskingDeps): WebAsking {
     },
 
     async thread(call: ThreadSayCall, from: From): Promise<Outcome> {
+      const deps = whole
       // Asked of the list now, and never a machine link, as a message's arm is.
       const device = armOf(deps, from).how === 'owner' ? pairedNow(deps, from).id : ''
       if (deps.threadSay === undefined) throw new NotOffered('this machine shows no threads')

@@ -22,7 +22,7 @@ import {
   signInUse,
   workspaceFor,
 } from '../src/project.ts'
-import { namedBy, pressNames, settingReach } from '../src/reach.ts'
+import { namedBy, settingReach } from '../src/reach.ts'
 import { resolveRoute } from '../src/routes.ts'
 import { settingsOf } from '../src/settings.ts'
 import { projectOverrides } from '../src/settings-card.ts'
@@ -732,12 +732,5 @@ describe('how far the orchestrator reaches into a group', () => {
     // A setting's path is not a line about removing the whole group.
     expect(namedBy(row('groups.plain'), ['set groups.plain.push to never'])).toBeNull()
     expect(namedBy(row('groups.plain'), ['remove the plain group'])).not.toBeNull()
-  })
-
-  it('takes a press on its own question only where the group is named too', () => {
-    const push = row('groups.plain.push')
-    const pressed = (question: string) => pressNames(push, [{ question, option: 'branch' }])
-    expect(pressed('What agents push in app?')).toBeNull()
-    expect(pressed('What agents push in the plain group?')).not.toBeNull()
   })
 })

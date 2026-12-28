@@ -44,15 +44,7 @@ export interface Telling {
 
 export type TellingInput = Pick<
   OrchestratorOptions,
-  | 'config'
-  | 'now'
-  | 'extensions'
-  | 'journal'
-  | 'queue'
-  | 'efforts'
-  | 'person'
-  | 'whose'
-  | 'tells'
+  'config' | 'now' | 'extensions' | 'journal' | 'queue' | 'efforts' | 'person' | 'whose' | 'tells'
 > & {
   home: string
   /** The tools it wrote for itself that load beside Tade's own. */
