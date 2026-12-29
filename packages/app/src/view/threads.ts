@@ -11,9 +11,9 @@ import {
 } from '@tade/core/pure'
 import type { AgentWord, Frame, ThreadsFacts } from '../frame.ts'
 import { type Hit, pointingIn, rowHit, type Target } from '../hits.ts'
-import { type AppState, offsetOf } from '../model.ts'
+import { type AppState, offsetOf, sectionOpen, spinner, type ThreadSort } from '../model.ts'
 import type { Band, Skin } from '../skin.ts'
-import { blank, type Drawn, fit, type Pointer, Row, stack } from '../ui.ts'
+import { blank, type Drawn, type Pointer, Row, stack } from '../ui.ts'
 import { widthOf } from '../width.ts'
 import { AUTOMATIONS_ACTIONS, automationsShown } from './automations.ts'
 import {
@@ -27,6 +27,18 @@ import {
   tabList,
 } from './rows.ts'
 import { clockOf, shortened, wrapWords } from './text.ts'
+import {
+  agentWordOf,
+  ageOf,
+  archivedIn,
+  factsOf,
+  GROUP_SHOWN,
+  lastWords,
+  recentThreads,
+  SORT_WORDS,
+  sortThreads,
+  type ThreadAgentWord,
+} from './thread-list.ts'
 
 // The Threads place, drawn as the mockup draws it (THREADS.md §5, `tui.png`):
 // three columns. Down the side, THREADS and its count, PINNED, then CHANNELS
@@ -71,6 +83,14 @@ export const THREADS_ACTIONS = {
   /** Followed by a topic's key, or nothing for what is open: ask where it moves to. */
   move: 'threads-move:',
   followRule: 'threads-follow-rule',
+  /** Followed by a channel's key: a draft in that channel (its group's `+`, `N`). */
+  newIn: 'threads-new-in:',
+  /** Followed by a channel's key, or nothing for the one open: its next order (`s`). */
+  sort: 'threads-sort:',
+  /** `/`: Find, narrowed to threads — titles and words, archived ones too. */
+  search: 'threads-search',
+  /** Followed by a thread's key, or `draft`: the model chip's menu (`M`). */
+  model: 'threads-model:',
 } as const
 
 /** A place's name as the list says it: `# releases`, as the mockup draws a channel. */
@@ -116,53 +136,36 @@ export function markOfThread(thread: Thread): string {
   return '·'
 }
 
-/** How long ago, in the fewest characters. */
-function ago(at: number, now: number): string {
-  if (at <= 0 || now <= 0) return ''
-  const minutes = Math.max(0, Math.floor((now - at) / 60_000))
-  if (minutes < 1) return 'now'
-  if (minutes < 60) return `${minutes}m`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 48) return `${hours}h`
-  return `${Math.floor(hours / 24)}d`
+/** How a thread's own agent stands, in the tone its word is drawn in. */
+function agentTone(word: ThreadAgentWord, skin: Skin): (text: string) => string {
+  if (word === 'working') return skin.busy
+  if (word === 'asks you') return skin.waiting
+  return skin.hint
 }
 
 /**
- * A thread's second line, as the mockup draws it: its kind and where it is
- * from — `task · tade · linked`, `mcp.poll · github · quiet`, `topic · pinned
- * · 1 asks you`.
+ * The mark before a title down the side and on the channel page: `?` where it
+ * asks you, an amber `●` where something was said since you looked, the
+ * turning spinner where its agent is working, and nothing otherwise — a
+ * muted thread never lights.
  */
-export function threadUnder(thread: Thread, place: string | null): string {
-  const parts: string[] = []
-  if (thread.chat) parts.push('chat')
-  else if (thread.via !== undefined) parts.push(thread.via)
-  else if (thread.kind === 'finding' || thread.kind === 'run') {
-    parts.push(thread.kind === 'run' ? 'automation' : 'finding')
-  } else if (thread.kind === 'general') parts.push('conversation')
-  else parts.push(thread.kind)
-  if (thread.project !== null) parts.push(thread.project)
-  if (place !== null && thread.home !== place) parts.push('linked')
-  if (thread.pinned) parts.push('pinned')
-  if (thread.muted) parts.push('quiet')
-  if (thread.waiting > 0) parts.push(`${thread.waiting} asks you`)
-  return parts.join(' · ')
-}
-
-/** Who spoke last in a thread and what they said, in a line: `Tade: Yes, build 14 is in TestFlight.` */
-export function lastSaid(thread: Thread): string {
-  for (let i = thread.lines.length - 1; i >= 0; i--) {
-    const line = thread.lines[i] as ThreadLine
-    if (line.kind !== 'said') continue
-    return `${BY_WORDS[line.by]}: ${printable(line.says)}`
-  }
-  return ''
+function dotOf(
+  thread: Thread,
+  agent: ThreadAgentWord,
+  now: number,
+  skin: Skin,
+): [string, (t: string) => string] {
+  if (thread.waiting > 0) return ['?', skin.waiting]
+  if (thread.unread > 0 && !thread.muted) return ['●', skin.signal]
+  if (agent === 'working') return [spinner(now), skin.busy]
+  return [' ', skin.hint]
 }
 
 /**
- * One thread as a row of the middle list, as wide as an agent's line and as
- * present: its mark, title and age, an unread count where something was said
- * since you looked and a `◆` where an agent is in it; then its kind and where
- * it lives; then who spoke last.
+ * One thread as a row of the channel page (design §4.1): three lines — the
+ * dot, its title (lit where unread) and when it was last active; who spoke
+ * last and what they said; then its facts, its agent's state, model, messages,
+ * automations and what asks you.
  */
 function threadRow(
   width: number,
@@ -170,7 +173,9 @@ function threadRow(
   pointer: Pointer,
   thread: Thread,
   state: AppState,
+  facts: ThreadsFacts,
   now: number,
+  date: (at: number) => string,
 ): ListItem {
   const target: Target = { kind: 'action', name: `${THREADS_ACTIONS.thread}${thread.key}` }
   const chosen = state.threads.thread === thread.key
@@ -181,32 +186,71 @@ function threadRow(
       : null
   const inner = new Row(Math.max(0, width - TAB_EDGES), skin, pointer)
   const loud = thread.unread > 0 && !thread.muted
-  const mark = markOfThread(thread)
-  inner.text(mark, thread.waiting > 0 ? skin.waiting : skin.signal, target).space()
-  const age = ago(thread.last, now)
-  const agent = thread.task !== null || thread.key.startsWith('topic:') ? '' : ''
-  const count = loud ? String(Math.min(thread.unread, 99)) : ''
-  const right = widthOf(age) + (count ? widthOf(count) + 1 : 0) + 2 + widthOf(agent)
-  const room = Math.max(1, inner.width - inner.used - right)
+  const agent = agentWordOf(thread, facts.agents)
+  const [dot, tone] = dotOf(thread, agent, now, skin)
+  inner.text(dot, tone, target).space()
+  const age = ageOf(thread.last, now, date)
+  const room = Math.max(1, inner.width - inner.used - widthOf(age) - 2)
   inner.text(
-    shortened(printable(thread.title), room),
-    chosen ? skin.you : loud ? skin.you : (t) => t,
+    shortened(printable(thread.title) || thread.key, room),
+    chosen || loud ? skin.you : thread.archived ? skin.hint : skin.tab,
     target,
   )
   inner.right((r) => {
-    if (count) r.text(count, skin.signal, target).space()
     if (age) r.text(age, skin.hint, target).space()
   })
   const rows = [tabbed(width, skin, band, inner.build(), target)]
-  rows.push(
-    secondRow(width, skin, pointer, band, threadUnder(thread, state.threads.place), target, 2),
-  )
-  const said = lastSaid(thread)
+  const said = lastWords(thread)
   if (said !== '') rows.push(secondRow(width, skin, pointer, band, said, target, 2))
+  const told = factsOf(thread, agent, facts.models?.get(thread.key))
+  const under = [told.glyph && `${told.glyph} ${told.agent}`, told.rest].filter(Boolean).join(' · ')
+  if (under !== '') rows.push(secondRow(width, skin, pointer, band, under, target, 2))
   return { rows, band }
 }
 
-/** One place as a row of the rail: its name, and its unread on its right; the one open lit. */
+/** A thread as one row down the side: its dot, title and age — the one open lit. */
+function sideThreadRow(
+  width: number,
+  skin: Skin,
+  pointer: Pointer,
+  thread: Thread,
+  state: AppState,
+  facts: ThreadsFacts,
+  now: number,
+  date: (at: number) => string,
+  glyph?: string,
+): { text: string; hits: Hit[] } {
+  const target: Target = { kind: 'action', name: `${THREADS_ACTIONS.thread}${thread.key}` }
+  const on = state.threads.thread === thread.key
+  const loud = thread.unread > 0 && !thread.muted
+  const row = new Row(width, skin, pointer).space()
+  const [dot, tone] = glyph
+    ? [glyph, skin.signal]
+    : dotOf(thread, agentWordOf(thread, facts.agents), now, skin)
+  row.text(dot, tone, target).space()
+  const age = ageOf(thread.last, now, date)
+  row.text(
+    shortened(
+      printable(thread.title) || thread.key,
+      Math.max(4, width - row.used - widthOf(age) - 2),
+    ),
+    on || loud
+      ? skin.you
+      : pointingIn(pointer.hover, [target])
+        ? skin.link
+        : thread.archived || thread.muted
+          ? skin.hint
+          : skin.tab,
+    target,
+  )
+  row.right((r) => {
+    if (age) r.text(age, skin.hint, target).space()
+  })
+  const built = row.build()
+  return on ? { ...built, text: skin.selected(built.text) } : built
+}
+
+/** One channel as a row: its name, its unread and `muted`; the one open lit. For archived channels. */
 function placeRow(
   width: number,
   skin: Skin,
@@ -215,7 +259,7 @@ function placeRow(
   state: AppState,
 ): { text: string; hits: Hit[] } {
   const target: Target = { kind: 'action', name: `${THREADS_ACTIONS.place}${place.key}` }
-  const on = placeOpen(state) === place.key
+  const on = placeOpen(state) === place.key && state.threads.thread === null
   const row = new Row(width, skin, pointer).space(2)
   const lit = pointingIn(pointer.hover, [target])
   row.text(
@@ -232,31 +276,6 @@ function placeRow(
   return on ? { ...built, text: skin.selected(built.text) } : built
 }
 
-/** A pinned thread as a row of the rail: `★ Release 0.6.0`, and its unread. */
-function pinnedThreadRow(
-  width: number,
-  skin: Skin,
-  pointer: Pointer,
-  thread: Thread,
-  state: AppState,
-): { text: string; hits: Hit[] } {
-  const target: Target = { kind: 'action', name: `${THREADS_ACTIONS.thread}${thread.key}` }
-  const on = state.threads.thread === thread.key
-  const row = new Row(width, skin, pointer).space(2)
-  row.text('★ ', skin.signal, target)
-  row.text(
-    shortened(printable(thread.title), Math.max(4, width - 10)),
-    on ? skin.you : pointingIn(pointer.hover, [target]) ? skin.link : skin.tab,
-    target,
-  )
-  row.right((r) => {
-    if (thread.unread > 0 && !thread.muted)
-      r.text(String(Math.min(thread.unread, 99)), skin.signal, target).space()
-  })
-  const built = row.build()
-  return on ? { ...built, text: skin.selected(built.text) } : built
-}
-
 /** The channel open: the one chosen, else `#general` — the list is never of nothing. */
 export function placeOpen(state: Pick<AppState, 'threads'>): string {
   return state.threads.place === null
@@ -264,18 +283,22 @@ export function placeOpen(state: Pick<AppState, 'threads'>): string {
     : channelOf(state.threads.place as PlaceView['key'])
 }
 
+/** How a channel is sorted on this face: recent activity unless somebody chose otherwise. */
+export function sortOf(state: Pick<AppState, 'threads'>, channel: string): ThreadSort {
+  return state.threads.sorts?.[channel] ?? 'recent'
+}
+
 /**
- * A channel's list of threads, as the middle column draws it: what asks you
- * first, then newest first, Older counted — every project's, whichever is chosen.
+ * A channel's threads as its group and its page list them: the live ones in
+ * its order, and how many went quiet (Older, on its page only) and were archived.
  */
-export function placeThreads(place: PlaceView): { shown: Thread[]; older: number } {
+export function placeThreads(
+  place: PlaceView,
+  sort: ThreadSort = 'recent',
+): { shown: Thread[]; older: number } {
   const all = place.threads
   const live = all.filter((one) => !one.older)
-  const shown = [
-    ...live.filter((one) => one.waiting > 0),
-    ...live.filter((one) => one.waiting === 0),
-  ]
-  return { shown, older: all.length - live.length }
+  return { shown: sortThreads(live, sort), older: all.length - live.length }
 }
 
 /** The channel open, as the area has it, or undefined while the threads are read. */
@@ -285,32 +308,66 @@ function openPlace(state: AppState, facts: Frame['threads']): PlaceView | undefi
   return [...facts.area.channels, ...facts.area.archived].find((one) => one.key === key)
 }
 
+/** The section a channel's group is, by its key: what folding it writes down. */
+export const groupId = (channel: string): string => `threads-group:${channel}`
+
+/** The fold of a channel's Archived row, closed until opened (`state.opened`). */
+export const archivedId = (channel: string): string => `threads-archived:${channel}`
+
+/**
+ * Every thread down the side, in the order it is drawn: each live channel's
+ * group as it is sorted, a thread linked into two counted once, where it is
+ * first. What `j`, `k`, `J` and `K` step through.
+ */
+export function sideOrder(state: AppState, facts: ThreadsFacts): Thread[] {
+  const seen = new Set<string>()
+  const out: Thread[] = []
+  for (const place of facts.area.channels) {
+    for (const one of placeThreads(place, sortOf(state, place.key)).shown) {
+      if (seen.has(one.key)) continue
+      seen.add(one.key)
+      out.push(one)
+    }
+  }
+  return out
+}
+
 /**
  * What `j`, `k` and enter in the Threads place open (`THREADS_KEYS`), as the
  * action its row's click runs, or null where there is nothing to open: the
- * next thread of the open channel's list (`by` 1), the one before (-1), or the
- * first where none is open (0). From nothing, `k` is the last.
+ * next thread down the side (`by` 1), the one before (-1), or the first where
+ * none is open (0); from nothing, `k` is the last. `unread` steps only between
+ * threads with something unread (`J`, `K`).
  */
 export function threadsStep(
   state: AppState,
   facts: Frame['threads'],
   by: -1 | 0 | 1,
+  unread = false,
 ): string | null {
-  const open = openPlace(state, facts)
-  if (open === undefined) return null
-  const rows = placeThreads(open).shown.map((one) => ({
-    key: one.key,
-    action: `${THREADS_ACTIONS.thread}${one.key}`,
-  }))
-  if (rows.length === 0) return null
+  if (facts === undefined || 'loading' in facts) return null
+  const all = sideOrder(state, facts)
   const at =
-    state.threads.thread === null ? -1 : rows.findIndex((one) => one.key === state.threads.thread)
-  if (by === 0) return at === -1 ? (rows[0]?.action ?? null) : null
-  const to = at === -1 ? (by === 1 ? 0 : rows.length - 1) : at + by
-  return rows[to]?.action ?? null
+    state.threads.thread === null ? -1 : all.findIndex((one) => one.key === state.threads.thread)
+  const action = (one: Thread | undefined) => (one ? `${THREADS_ACTIONS.thread}${one.key}` : null)
+  if (by === 0) return at === -1 ? action(all[0]) : null
+  if (unread) {
+    const start = at === -1 ? (by === 1 ? -1 : all.length) : at
+    for (let i = start + by; i >= 0 && i < all.length; i += by) {
+      const one = all[i] as Thread
+      if (one.unread > 0 && !one.muted) return action(one)
+    }
+    return null
+  }
+  return action(at === -1 ? (by === 1 ? all[0] : all.at(-1)) : all[at + by])
 }
 
-/** The rail: PINNED, then CHANNELS with `+` — nothing else (channels only). */
+/**
+ * Down the side (design §10 and its addendum): RECENT, the threads you were
+ * last in; PINNED; then each channel as a group — `# name`, its unread, its
+ * order and `+` — listing its newest threads, a draft at the top, `+ N more`
+ * to its page and a folded Archived under it; archived channels last.
+ */
 export function threadSections(
   state: AppState,
   frame: Frame,
@@ -331,7 +388,20 @@ export function threadSections(
     ]
   }
   const { area } = facts
+  const now = frame.now ?? 0
+  const date = frame.date ?? clockOf(frame)
+  const side = (thread: Thread, glyph?: string) =>
+    sideThreadRow(width, skin, pointer, thread, state, facts, now, date, glyph)
   const sections: Section[] = []
+  const recent = recentThreads(facts)
+  if (recent.length > 0) {
+    sections.push({
+      id: 'threads-recent',
+      label: 'RECENT',
+      count: null,
+      rows: () => recent.map((one) => side(one.thread)),
+    })
+  }
   if (area.pinned.length > 0) {
     sections.push({
       id: 'threads-pinned',
@@ -340,32 +410,85 @@ export function threadSections(
       rows: () =>
         area.pinned.map((one) =>
           one.kind === 'thread'
-            ? pinnedThreadRow(width, skin, pointer, one.thread, state)
+            ? side(one.thread, '★')
             : placeRow(width, skin, pointer, one.place, state),
         ),
     })
   }
-  const newChannel: Target = { kind: 'action', name: THREADS_ACTIONS.newChannel }
-  sections.push({
-    id: 'threads-channels',
-    label: 'CHANNELS',
-    count: null,
-    actions: [{ label: '+', target: newChannel, look: 'add' }],
-    rows: () => area.channels.map((one) => placeRow(width, skin, pointer, one, state)),
-  })
-  if (area.archived.length > 0) {
+  for (const place of area.channels) {
+    const sort = sortOf(state, place.key)
+    const { shown } = placeThreads(place, sort)
+    const archived = archivedIn(facts, place.key)
     sections.push({
-      id: 'threads-archived',
-      label: 'ARCHIVED',
-      count: area.archived.length,
-      quiet: true,
-      rows: () => area.archived.map((one) => placeRow(width, skin, pointer, one, state)),
+      id: groupId(place.key),
+      label: placeName(place),
+      count: place.unread > 0 ? Math.min(place.unread, 99) : null,
+      actions: [
+        {
+          label: SORT_WORDS[sort],
+          target: { kind: 'action', name: `${THREADS_ACTIONS.sort}${place.key}` },
+          small: true,
+        },
+        {
+          label: '+',
+          target: { kind: 'action', name: `${THREADS_ACTIONS.newIn}${place.key}` },
+          look: 'add',
+        },
+      ],
+      rows: (row) => {
+        const out: { text: string; hits: Hit[] }[] = []
+        const draft = state.threads.draft
+        if (draft !== undefined && draft.place === place.key && state.threads.thread === null) {
+          const built = row().space().text('✎ ', skin.signal).text('New thread', skin.you).build()
+          out.push({ ...built, text: skin.selected(built.text) })
+        }
+        for (const one of shown.slice(0, GROUP_SHOWN)) out.push(side(one))
+        const page: Target = { kind: 'action', name: `${THREADS_ACTIONS.place}${place.key}` }
+        const more = shown.length - GROUP_SHOWN
+        const onPage =
+          state.threads.thread === null && draft === undefined && placeOpen(state) === place.key
+        if (more > 0 || (shown.length === 0 && draft?.place !== place.key)) {
+          const said = more > 0 ? `+ ${more} more` : 'nothing yet — + starts one'
+          const built = row()
+            .space(3)
+            .text(said, pointingIn(pointer.hover, [page]) ? skin.link : skin.hint, page)
+            .build()
+          out.push(onPage ? { ...built, text: skin.selected(built.text) } : built)
+        }
+        if (archived.length > 0) {
+          const open = sectionOpen(state, archivedId(place.key), true)
+          const fold: Target = { kind: 'section', section: archivedId(place.key), quiet: true }
+          out.push(
+            row()
+              .space(3)
+              .text(`${open ? '▾' : '▸'} Archived ${archived.length}`, skin.hint, fold)
+              .build(),
+          )
+          if (open) for (const one of archived) out.push(side(one))
+        }
+        return out
+      },
     })
   }
+  const newChannel: Target = { kind: 'action', name: THREADS_ACTIONS.newChannel }
+  sections.push({
+    id: 'threads-archived',
+    label: 'ARCHIVED CHANNELS',
+    count: area.archived.length > 0 ? area.archived.length : null,
+    quiet: true,
+    actions: [{ label: '+', target: newChannel, look: 'add' }],
+    rows: (row) =>
+      area.archived.length === 0
+        ? [row().space(3).text('none — + makes a channel', skin.hint).build()]
+        : area.archived.map((one) => placeRow(width, skin, pointer, one, state)),
+  })
   return sections
 }
 
-/** The rail's head: THREADS and its count, the threads with something said since you looked. */
+/**
+ * The side's head: THREADS and how many have something unread, `✎ new` and
+ * `/` to search them — every thread's titles and words, archived ones too.
+ */
 export function threadsHead(
   frame: Frame,
   width: number,
@@ -379,6 +502,10 @@ export function threadsHead(
     if (unread > 0) row.badge(String(Math.min(unread, 99))).space()
   }
   row.text('THREADS', skin.label)
+  row.right((r) => {
+    r.chip('✎ new', { kind: 'action', name: THREADS_ACTIONS.newThread }).space()
+    r.chip('/', { kind: 'action', name: THREADS_ACTIONS.search }).space()
+  })
   return [row.build(), blank(width)]
 }
 
@@ -557,22 +684,16 @@ export function filedReply(line: Pick<ThreadLine, 'type' | 'by' | 'says'>): bool
   return line.type === 'said_back' && line.by === 'agent' && line.says === ''
 }
 
-/** How wide the middle list is, out of the pane: as the mockup gives it, about a third. */
-export function listWidth(width: number): number {
-  return Math.max(28, Math.min(48, Math.floor(width * 0.36)))
-}
-
-/** The keys under the middle list, as the mockup says them. */
-const LIST_KEYS = ['n new · T talk about this · / cmds', 'p pin · m mute · a autos · ⌫ archive']
-
-/** The keys under the conversation, as the mockup says them. */
-const THREAD_KEYS = '1–3 pick · y recommended · @tade asks Tade · @<task> steers it · / commands'
+/** The keys under the channel page and a thread, as §10 says them. */
+const LIST_KEYS = 'j/k move · J/K unread · n new · s sort · / search · a autos'
+const THREAD_KEYS = 'M model · p pin · m mute · f follow · r rename · ⌫ archive · @tade asks Tade'
 
 /**
- * The Threads place's pane, as the mockup draws it: the open channel's threads
- * down a middle column — Threads | Autos, each thread two or three rows, the
- * channel's follow rule under them and the keys at the foot — and the open
- * thread's whole conversation on the right, scrolling like a chat.
+ * The Threads place's pane (design §10): the two columns are the side and
+ * this. With a thread open, its conversation (`right`, the whole width); with
+ * a draft, the empty page a new thread starts on; with neither, the channel
+ * open — its threads with their three lines of facts, its order, its Older
+ * and Archived — or its Autos (`a`).
  */
 export function renderThreadsPane(
   state: AppState,
@@ -585,24 +706,64 @@ export function renderThreadsPane(
 ): Drawn {
   const facts = frame.threads
   if (facts === undefined || 'loading' in facts) return right(width, height)
-  const left = Math.min(listWidth(width), Math.max(0, width - 30))
-  if (left < 24) return right(width, height)
-  const list = renderList(state, frame, left, height, skin, pointer)
-  const other = right(width - left - 1, height)
-  const rows: string[] = []
-  const hits: Hit[] = []
-  for (let i = 0; i < height; i++) {
-    rows.push(`${fit(list.rows[i] ?? '', left)}${skin.chrome('│')}${other.rows[i] ?? ''}`)
-  }
-  hits.push(...list.hits)
-  for (const hit of other.hits)
-    hits.push({ ...hit, from: hit.from + left + 1, to: hit.to + left + 1 })
-  const regions = other.regions ? Object.fromEntries(Object.entries(other.regions)) : undefined
-  return { rows, hits, ...(regions ? { regions } : {}) }
+  if (state.threads.thread !== null || state.threads.automations === true)
+    return right(width, height)
+  if (state.threads.draft !== undefined)
+    return renderDraft(state, frame, width, height, skin, pointer)
+  return renderChannel(state, frame, width, height, skin, pointer)
 }
 
-/** The middle column: the channel's name and its tabs, its threads, its follow rule, and its keys. */
-function renderList(
+/**
+ * A new thread before anything is sent in it (design §3.1): an empty page, and
+ * above the line where it goes and what it will run on. Nothing is written
+ * until the first send; leaving it drops it.
+ */
+function renderDraft(
+  state: AppState,
+  frame: Frame,
+  width: number,
+  height: number,
+  skin: Skin,
+  pointer: Pointer,
+): Drawn {
+  const facts = frame.threads as ThreadsFacts
+  const draft = state.threads.draft as NonNullable<AppState['threads']['draft']>
+  const model = facts.models?.get(DRAFT_MODEL)
+  const head = new Row(width, skin, pointer).space()
+  head.text('✎ New thread', skin.you).space(2).text(placeLabel(draft.place, facts.area), skin.where)
+  head.right((r) => {
+    r.chip(`${model?.label ?? 'model'} ▾`, {
+      kind: 'action',
+      name: `${THREADS_ACTIONS.model}${DRAFT_MODEL}`,
+    }).space()
+  })
+  const rows = [head.build(), rule(width, skin), blank(width), blank(width)]
+  for (const said of [
+    'Say what it is about on the line below: the first thing you send starts it,',
+    'with an agent of its own on this model, and names it from your words.',
+    'Nothing is kept until then — leave it and it is gone.',
+  ])
+    rows.push(
+      new Row(width, skin, pointer)
+        .space(2)
+        .text(shortened(said, width - 3), skin.hint)
+        .build(),
+    )
+  while (rows.length < height) rows.push(blank(width))
+  return stack(rows.slice(0, height))
+}
+
+/** A rule across, under a head. */
+function rule(width: number, skin: Skin): { text: string; hits: Hit[] } {
+  return { text: skin.chrome('─'.repeat(Math.max(0, width))), hits: [] }
+}
+
+/**
+ * The channel page (design §4.2): its name, its order and default model, and
+ * Threads | Autos; then every live thread with its three lines, Older and the
+ * archived ones counted, and the keys at the foot.
+ */
+function renderChannel(
   state: AppState,
   frame: Frame,
   width: number,
@@ -612,23 +773,29 @@ function renderList(
 ): Drawn {
   const facts = frame.threads as ThreadsFacts
   const place = openPlace(state, facts)
+  const key = placeOpen(state)
   const now = frame.now ?? 0
+  const date = frame.date ?? clockOf(frame)
+  const sort = sortOf(state, key)
   const top: { text: string; hits: Hit[] }[] = []
   const head = new Row(width, skin, pointer).space()
-  const name = place ? placeName(place) : placeLabel(placeOpen(state), facts.area)
-  head.text(shortened(name, Math.max(6, width - 24)), skin.you).space(2)
-  const autos = automationsShown({ threads: { place: placeOpen(state), thread: null } }, frame)
+  head.text(place ? placeName(place) : placeLabel(key, facts.area), skin.you).space(2)
+  const autos = automationsShown({ threads: { place: key, thread: null } }, frame)
   const toggle: Target = { kind: 'action', name: AUTOMATIONS_ACTIONS.toggle }
-  const onAutos = state.threads.automations === true && state.threads.thread === null
-  head.tab('Threads', toggle, !onAutos).space()
-  head.tab(autos.length > 0 ? `Autos ${autos.length}` : 'Autos', toggle, onAutos)
+  head.tab('Threads', toggle, true).space()
+  head.tab(autos.length > 0 ? `Autos ${autos.length}` : 'Autos', toggle, false)
   head.right((r) => {
-    r.icon('+', { kind: 'action', name: THREADS_ACTIONS.newThread }).space()
+    r.chip(`sorted ${SORT_WORDS[sort]}`, {
+      kind: 'action',
+      name: `${THREADS_ACTIONS.sort}${key}`,
+    }).space()
+    r.icon('+', { kind: 'action', name: `${THREADS_ACTIONS.newIn}${key}` }).space()
   })
   top.push(head.build())
-  // Who made it and what it follows, as the mockup's second line says.
+  const model = facts.models?.get(key)
   const about = [
-    place === undefined || place.key === DEFAULT_PLACE ? 'everything nobody’s project' : 'yours',
+    key === DEFAULT_PLACE ? 'everything nobody’s project' : 'yours',
+    ...(model ? [`default model ${model.label}${model.account ? ` · ${model.account}` : ''}`] : []),
     ...(place && place.projects.length > 0 ? [`links ${place.projects.join(', ')}`] : []),
   ].join(' · ')
   top.push(
@@ -638,40 +805,49 @@ function renderList(
       .build(),
   )
   const foot: { text: string; hits: Hit[] }[] = []
-  if (place && place.follows.length > 0) {
-    for (const rule of place.follows)
-      foot.push(
-        new Row(width, skin, pointer)
-          .space()
-          .text(
-            shortened(
-              `follows: ${rule.kind}:${rule.match ?? '*'} in ${rule.projects.length > 0 ? rule.projects.join(', ') : 'every project'}`,
-              width - 2,
-            ),
-            skin.hint,
-          )
-          .build(),
-      )
-    foot.push(blank(width))
-  }
-  for (const keys of LIST_KEYS)
+  for (const rule of place?.follows ?? [])
     foot.push(
       new Row(width, skin, pointer)
         .space()
-        .text(shortened(keys, width - 2), skin.hint)
+        .text(
+          shortened(
+            `follows: ${rule.kind}:${rule.match ?? '*'} in ${rule.projects.length > 0 ? rule.projects.join(', ') : 'every project'}`,
+            width - 2,
+          ),
+          skin.hint,
+        )
         .build(),
     )
-  const { shown, older } = place === undefined ? { shown: [], older: 0 } : placeThreads(place)
-  const items = shown.map((thread) => threadRow(width, skin, pointer, thread, state, now))
+  foot.push(
+    new Row(width, skin, pointer)
+      .space()
+      .text(shortened(LIST_KEYS, width - 2), skin.hint)
+      .build(),
+  )
+  const { shown, older } = place === undefined ? { shown: [], older: 0 } : placeThreads(place, sort)
+  const archived = archivedIn(facts, key)
+  const items = shown.map((thread) =>
+    threadRow(width, skin, pointer, thread, state, facts, now, date),
+  )
   const body: { text: string; hits: Hit[] }[] =
     items.length === 0
       ? [
           blank(width),
-          new Row(width, skin, pointer).space(2).text('Nothing filed here yet.', skin.hint).build(),
+          new Row(width, skin, pointer)
+            .space(2)
+            .text(
+              'Nothing here yet: n starts a thread, and the first thing you send names it.',
+              skin.hint,
+            )
+            .build(),
         ]
       : tabList(items, width)
-  if (older > 0)
-    body.push(new Row(width, skin, pointer).space(2).text(`${older} older`, skin.hint).build())
+  const counted = [
+    older > 0 ? `${older} older` : '',
+    archived.length > 0 ? `${archived.length} archived, under the channel down the side` : '',
+  ].filter(Boolean)
+  if (counted.length > 0)
+    body.push(new Row(width, skin, pointer).space(2).text(counted.join(' · '), skin.hint).build())
   const room = Math.max(0, height - top.length - foot.length)
   const offset = offsetOf(state, 'list', body.length, room)
   const seen = body.length > room ? body.slice(offset, offset + room) : body
@@ -696,11 +872,16 @@ function renderList(
   return stack([...top, ...middle, ...foot].slice(0, height))
 }
 
+/** The key a draft's model is said under in `ThreadsFacts.models`. */
+export const DRAFT_MODEL = 'draft'
+
 /**
- * The open thread on the right, as the mockup draws it: its head — mark,
- * title, kind and home, `N of M ‹ ›` — then its links, then the whole
- * conversation as one list read from the foot, scrolled like every page
- * (`paged`), and the keys under it.
+ * The open thread (design §10): row 1 its dot, title, channel, how its agent
+ * stands and the model chip; row 2 its messages, when it began and where its
+ * agent stands; a rule; then the whole conversation read from the foot — a
+ * question drawn once as a card, a `─ New ─` rule above what was said since
+ * you last looked, and `◆ working…` while its agent is in a turn — and the
+ * keys under it.
  */
 export function renderThread(
   state: AppState,
@@ -715,53 +896,68 @@ export function renderThread(
   const key = state.threads.thread
   const thread = key === null ? null : (facts.fold.byKey.get(key) ?? null)
   if (thread === null) return null
+  const now = frame.now ?? 0
   const clock = clockOf(frame)
   const cards = new Map((frame.waiting ?? []).map((one) => [one.key, one]))
-  const place = openPlace(state, facts)
-  const order = place ? placeThreads(place).shown : []
-  const at = order.findIndex((one) => one.key === thread.key)
+  const agent = agentWordOf(thread, facts.agents)
+  const model = facts.models?.get(thread.key)
   const head = new Row(width, skin, pointer).space()
-  head.text(`${markOfThread(thread)} `, skin.signal)
-  head.text(shortened(printable(thread.title), Math.max(6, Math.floor(width / 2) - 6)), skin.you)
-  head.space(2).text(thread.kind === 'general' ? 'conversation' : thread.kind, skin.hint)
-  const home = thread.channels[0]
-  if (home) head.text(' · home ', skin.hint).text(placeLabel(home, facts.area), skin.where)
-  if (at >= 0 && order.length > 1) {
-    head.right((r) => {
-      r.text(`${at + 1} of ${order.length}`, skin.hint).space()
-      const before = order[at - 1]
-      const after = order[at + 1]
-      r.icon('‹', {
+  const chip = (r: Row) => {
+    if (model)
+      r.chip(`${model.label}${model.from === 'thread' ? ' •' : ''} ▾`, {
         kind: 'action',
-        name: before ? `${THREADS_ACTIONS.thread}${before.key}` : THREADS_ACTIONS.back,
-      })
-      r.icon('›', {
-        kind: 'action',
-        name: after ? `${THREADS_ACTIONS.thread}${after.key}` : THREADS_ACTIONS.back,
-      })
-    })
+        name: `${THREADS_ACTIONS.model}${thread.key}`,
+      }).space()
+    r.icon(thread.pinned ? '★' : '☆', {
+      kind: 'action',
+      name: `${THREADS_ACTIONS.pin}${thread.key}`,
+    }).space()
   }
-  const links: string[] = []
-  if (thread.task) links.push(`task ${thread.task}`)
-  for (const subject of thread.subjects) links.push(printable(subject))
+  const probe = new Row(width, skin)
+  chip(probe)
+  const room = () => Math.max(0, width - head.used - probe.used - 2)
+  head.text(
+    shortened(printable(thread.title) || thread.key, Math.max(8, Math.floor(width / 2))),
+    skin.you,
+  )
+  const home = thread.channels[0]
+  if (home && room() > 8)
+    head.space(2).text(shortened(placeLabel(home, facts.area), room()), skin.where)
+  if (agent !== null && room() > 6) {
+    const word =
+      agent === 'working'
+        ? `${spinner(now)} working`
+        : `${agent === 'stopped' ? '◇' : agent === 'asks you' ? '?' : '◆'} ${agent}`
+    head.space(2).text(shortened(word, room()), agentTone(agent, skin))
+  }
+  head.right(chip)
+  const about: string[] = []
+  if (thread.messages > 0) about.push(`${thread.messages} msg${thread.messages === 1 ? '' : 's'}`)
+  if (thread.first > 0) about.push(`started ${(frame.date ?? clock)(thread.first)}`)
+  if (model?.account) about.push(model.account)
+  if (model?.pending) about.push('switches after this turn')
+  if (thread.task) about.push(`task ${thread.task}`)
+  for (const subject of thread.subjects) about.push(printable(subject))
   if (thread.channels.length > 1)
-    links.push(
+    about.push(
       `also in ${thread.channels
         .slice(1)
         .map((one) => placeLabel(one, facts.area))
         .join(', ')}`,
     )
+  if (thread.automations > 0) about.push(`⏱ ${thread.automations}`)
+  if (thread.autoArchived) about.push('archived for going quiet: anything said brings it back')
+  else if (thread.archived) about.push('archived')
   const top = [head.build()]
-  if (links.length > 0)
+  if (about.length > 0)
     top.push(
       new Row(width, skin, pointer)
         .space()
-        .text(shortened(`links: ${links.join(' · ')}`, width - 2), skin.hint)
+        .text(shortened(about.join(' · '), width - 2), skin.hint)
         .build(),
     )
-  top.push(blank(width))
+  top.push(rule(width, skin))
   const keys = [
-    blank(width),
     new Row(width, skin, pointer)
       .space()
       .text(shortened(THREAD_KEYS, width - 2), skin.hint)
@@ -769,6 +965,7 @@ export function renderThread(
   ]
   const said = facts.said?.thread === thread.key ? facts.said : null
   const lines = withAgentWords(thread.lines, said?.words ?? [], thread.left > 0)
+  const since = state.threads.since
   const lay = (w: number): { text: string; hits: Hit[] }[] => {
     const rows: { text: string; hits: Hit[] }[] = []
     if (thread.left > 0)
@@ -778,10 +975,22 @@ export function renderThread(
     if (lines.length === 0)
       rows.push(new Row(w, skin, pointer).space().text('Nothing said here yet.', skin.hint).build())
     let previous: ThreadLine | null = null
+    let ruled = false
     for (const line of lines) {
-      // A card stands apart, with a row of room either side; a pause of an hour is a new stretch.
-      const card = line.kind === 'card' || previous?.kind === 'card'
-      if (previous !== null && (card || line.at - previous.at > 60 * 60_000)) rows.push(blank(w))
+      // The first thing said since you last looked, under a rule that stays until you leave.
+      if (!ruled && since !== undefined && line.at >= since && line.by !== 'you') {
+        ruled = true
+        const label = '─ New '
+        rows.push({
+          text: skin.signal(`${label}${'─'.repeat(Math.max(0, w - widthOf(label)))}`),
+          hits: [],
+        })
+      } else if (
+        previous !== null &&
+        (line.kind === 'card' || previous.kind === 'card' || line.at - previous.at > 60 * 60_000)
+      )
+        // A card stands apart, with a row of room either side; a pause of an hour is a new stretch.
+        rows.push(blank(w))
       rows.push(...lineRows(line, thread, w, skin, pointer, clock, cards, isReply(line, thread)))
       previous = line
     }
@@ -789,14 +998,21 @@ export function renderThread(
       rows.push(
         new Row(w, skin, pointer).space().text('reading what its agent said…', skin.hint).build(),
       )
+    if (agent === 'working')
+      rows.push(
+        new Row(w, skin, pointer)
+          .space()
+          .text(`${spinner(now)} working…`, skin.busy)
+          .build(),
+      )
     return rows
   }
-  const room = Math.max(1, height - top.length - keys.length)
+  const body = Math.max(1, height - top.length - keys.length)
   // Read from the foot, as a conversation is: the newest line is the point.
-  const body = paged(lay, room, width, 'page', state, skin)
+  const paged_ = paged(lay, body, width, 'page', state, skin)
   const fill: { text: string; hits: Hit[] }[] = []
-  for (let gap = room - body.length; gap > 0; gap--) fill.push(blank(width))
-  return stack([...top, ...fill, ...body, ...keys].slice(0, height))
+  for (let gap = body - paged_.length; gap > 0; gap--) fill.push(blank(width))
+  return stack([...top, ...fill, ...paged_, ...keys].slice(0, height))
 }
 
 /**
@@ -818,11 +1034,11 @@ export function automationsTitle(state: AppState, frame: Frame): string {
   return place === null ? '' : placeLabel(place, facts.area)
 }
 
-/** The Threads place's pane with no thread open: what to do, in a line. */
+/** The Threads place's pane with a thread open that is no longer there: what to do, in a line. */
 export function renderNoThread(width: number, height: number, skin: Skin, pointer: Pointer): Drawn {
   const rows: { text: string; hits: Hit[] }[] = [blank(width), blank(width)]
   const row = new Row(width, skin, pointer).space(2)
-  row.text('Choose a thread from the list, or start one: ', skin.hint)
+  row.text('Choose a thread down the side, or start one: ', skin.hint)
   row.chip('New thread', { kind: 'action', name: THREADS_ACTIONS.newThread }).space(2)
   row.chip('New channel', { kind: 'action', name: THREADS_ACTIONS.newChannel })
   rows.push(row.build())

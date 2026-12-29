@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { ThreadsFacts } from '../src/frame.ts'
 import { THREADS_KEYS, threadsKeyOf } from '../src/keys.ts'
 import { type AppState, initialState, withProjects } from '../src/model.ts'
-import { THREADS_ACTIONS, threadsStep } from '../src/view/threads.ts'
+import { sideOrder, THREADS_ACTIONS, threadsStep } from '../src/view/threads.ts'
 
 // The Threads place's keys (THREADS.md §8 row 1.5): which key is which, and
 // what `j`, `k` and enter open, over the fixture journal's fold — the rows the
@@ -32,7 +32,7 @@ const at = (threads: AppState['threads']): AppState => ({
 })
 
 describe('the Threads place’s keys', () => {
-  it('reads j, k, enter, n, T, p, m and a as the place’s, and nothing else', () => {
+  it('reads the place’s keys, and nothing else', () => {
     expect(threadsKeyOf('j')).toBe('next')
     expect(threadsKeyOf('k')).toBe('previous')
     expect(threadsKeyOf('enter')).toBe('open')
@@ -44,20 +44,31 @@ describe('the Threads place’s keys', () => {
     expect(threadsKeyOf('m')).toBe('mute')
     // The open place's or thread's Automations (row 2.1).
     expect(threadsKeyOf('a')).toBe('automations')
+    // Design §10 and its addendum: unread, a draft in a channel named, follow, rename,
+    // archive, the model chip, the order and search — a capital as kitty spells it too.
+    expect(threadsKeyOf('J')).toBe('nextUnread')
+    expect(threadsKeyOf('shift+k')).toBe('previousUnread')
+    expect(threadsKeyOf('N')).toBe('newIn')
+    expect(threadsKeyOf('f')).toBe('follow')
+    expect(threadsKeyOf('r')).toBe('rename')
+    expect(threadsKeyOf('backspace')).toBe('archive')
+    expect(threadsKeyOf('shift+m')).toBe('model')
+    expect(threadsKeyOf('s')).toBe('sort')
+    expect(threadsKeyOf('/')).toBe('search')
     // `t` is a word starting, and up is what you said.
     for (const other of ['t', 'x', 'up', 'down']) expect(threadsKeyOf(other)).toBeNull()
     expect(new Set(Object.values(THREADS_KEYS)).size).toBe(Object.values(THREADS_KEYS).length)
   })
 
-  it('steps through a place’s threads, opening each as its row’s click does', () => {
+  it('steps through the threads down the side in the order they are drawn, as a click opens each', () => {
     const shown = facts()
-    const releases = shown.area.channels.find((one) => one.key === 'channel:releases')
-    const keys = (releases?.threads ?? []).filter((one) => !one.older).map((one) => one.key)
-    expect(keys.length).toBeGreaterThan(1)
+    const open = (thread: string | null) => at({ place: null, thread })
+    const keys = sideOrder(open(null), shown).map((one) => one.key)
+    expect(keys.length).toBeGreaterThan(2)
     const [first, second] = keys as [string, string]
-    const open = (thread: string | null) => at({ place: 'channel:releases', thread })
     expect(threadsStep(open(null), shown, 0)).toBe(`${THREADS_ACTIONS.thread}${first}`)
     expect(threadsStep(open(null), shown, 1)).toBe(`${THREADS_ACTIONS.thread}${first}`)
+    expect(threadsStep(open(null), shown, -1)).toBe(`${THREADS_ACTIONS.thread}${keys.at(-1)}`)
     expect(threadsStep(open(first), shown, 1)).toBe(`${THREADS_ACTIONS.thread}${second}`)
     expect(threadsStep(open(second), shown, -1)).toBe(`${THREADS_ACTIONS.thread}${first}`)
     // Past either end, and enter on what is already open, open nothing.
@@ -65,14 +76,46 @@ describe('the Threads place’s keys', () => {
     expect(threadsStep(open(first), shown, 0)).toBeNull()
   })
 
-  it('with no channel chosen, steps through #general’s threads: the list is never of nothing', () => {
+  it('crosses every channel’s group, a thread linked into two counted once', () => {
     const shown = facts()
-    const general = shown.area.channels.find((one) => one.key === 'channel:general')
-    const first = general?.threads.find((one) => !one.older)?.key
-    expect(first).toBeDefined()
-    expect(threadsStep(at({ place: null, thread: null }), shown, 1)).toBe(
-      `${THREADS_ACTIONS.thread}${first}`,
+    const keys = sideOrder(at({ place: null, thread: null }), shown).map((one) => one.key)
+    expect(new Set(keys).size).toBe(keys.length)
+    const homes = new Set(keys.map((key) => shown.fold.byKey.get(key)?.channels[0]))
+    expect(homes.size).toBeGreaterThan(1)
+  })
+
+  it('follows each channel’s own order: by name, a–z', () => {
+    const shown = facts()
+    const state = at({ place: null, thread: null })
+    // The channel with the most threads in the fixture, sorted by name on this face alone.
+    const busiest = [...shown.area.channels].sort((a, b) => b.threads.length - a.threads.length)[0]
+    const key = busiest?.key ?? 'channel:general'
+    const named = { ...state, threads: { ...state.threads, sorts: { [key]: 'name' as const } } }
+    const titles = sideOrder(named, shown)
+      .filter((one) => one.channels[0] === key)
+      .map((one) => one.title)
+    expect(titles.length).toBeGreaterThan(1)
+    expect(titles).toEqual(
+      [...titles].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })),
     )
+    // Every other channel stays as it was: by its newest activity.
+    expect(sideOrder(named, shown).filter((one) => one.channels[0] !== key)).toEqual(
+      sideOrder(state, shown).filter((one) => one.channels[0] !== key),
+    )
+  })
+
+  it('steps only between threads with something unread on J and K', () => {
+    const shown = facts()
+    const state = at({ place: null, thread: null })
+    const loud = sideOrder(state, shown).filter((one) => one.unread > 0 && !one.muted)
+    const first = threadsStep(state, shown, 1, true)
+    expect(first).toBe(loud[0] ? `${THREADS_ACTIONS.thread}${loud[0].key}` : null)
+    if (loud[0]) {
+      const open = at({ place: null, thread: loud[0].key })
+      expect(threadsStep(open, shown, 1, true)).toBe(
+        loud[1] ? `${THREADS_ACTIONS.thread}${loud[1].key}` : null,
+      )
+    }
   })
 
   it('opens nothing while the threads are still being read', () => {

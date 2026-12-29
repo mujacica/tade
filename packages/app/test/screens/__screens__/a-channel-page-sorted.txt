@@ -1,0 +1,46 @@
+ ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+▖ ▄▄▄ │  3  THREADS                   ✎ new   /  ▕│ # general    Threads     Autos                                                              sorted a–z   +  
+▌  1  │                                          ▕│ everything nobody’s project · default model Opus 5.5                                                        
+▘ ▀▀▀ │ ▾ RECENT                                 ▕│                                                                                                             
+  ▄▄▄ │ ● Fan noise on the laptop            10m ▕│  ● Disk space in Downloads                                                                            49m   
+   #  │ ● Disk space in Downloads            49m ▕│    agent: 41 GB in 212 files older than a year, most of it .dmg installers.                                 
+  ▀▀▀ │ ? Release 0.6.0                      20m ▕│    ◆ idle · Opus 5.5 · 2 msgs                                                                               
+──────│   Regal plan scrutiny              12:22 ▕│                                                                                                             
+▖ ▄▄▄ │                                          ▕│  ● Fan noise on the laptop                                                                            10m   
+▌  M  │ ▾ PINNED                                 ▕│    Tade: Window at 0.2 cores, agents idle. Something outside Tade. Started an agent here to look; it has…   
+▘ ▀▀▀ │  # releases                            1 ▕│    ◆ working · Opus 5.5 · 2 msgs                                                                            
+      │ ★ Release 0.6.0                      20m ▕│                                                                                                             
+      │                                          ▕│    Regal plan scrutiny                                                                              12:22   
+      │ ▾ # general  2                a–z    +   ▕│    You: ok, write it up as a one-pager                                                                      
+      │ ● Disk space in Downloads            49m ▕│    Mistral 5 flash · 2 msgs                                                                                 
+      │ ● Fan noise on the laptop            10m ▕│                                                                                                             
+      │   Regal plan scrutiny              12:22 ▕│  1 archived, under the channel down the side                                                                
+      ┃   ▾ Archived 1                           ▕│                                                                                                             
+      │   Harness for Junior               12:05 ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │ ▾ # releases  1            recent    +   ▕│                                                                                                             
+      │ ? Release 0.6.0                      20m ▕│                                                                                                             
+      │   mobile-0-1-0-testflight            40m ▕│                                                                                                             
+      │   Weekly release notes · 2026-09-… 13:00 ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │ ▾ # incidents              recent    +   ▕│                                                                                                             
+      │   TypeError: rank is undefined in r… 30m ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │ ▸ ARCHIVED CHANNELS                  +   ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+──────│                                          ▕│                                                                                                             
+   ⊞  │                                          ▕│                                                                                                             
+   ⌥  │                                          ▕│                                                                                                             
+   ○  │                                          ▕│ j/k move · J/K unread · n new · s sort · / search · a autos                                                 
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                                                                                                
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Ask Tade anything                                                                                                                                              
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+                                                         away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

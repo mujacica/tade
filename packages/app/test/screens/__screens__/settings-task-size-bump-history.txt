@@ -5,26 +5,26 @@
   ▀▀│ □ Changed only           5  │                                                                                │    
   ▄▄│                             │  Tade on its default · agents on their default · budget none · tokens none …   │    
    #│  How agents work           ▕│                                                                                │    
-  ▀▀│    push never · approvals… ▕│ No progress                     ────████ on                                   ▕│    
-────│                            ▕│   0 · Detect fully observed successful turns with no attributable progress    ▕│    
-▖ ▄▄│▌ Models & money            ▕│                                                                               ▕│    
-▌  M│▌   Tade on its default · … ▕│ Turns without progress            ‹   6   ›                                   ▕│    
-▘ ▀▀│▌                           ▕│                                                                               ▕│    
-    │  Reaching you            ● ▕│ Over time                       ────████ on                                   ▕│    
-    │    away off · reach loopb… ▕│   0 · Detect active work far past the median for its size                     ▕│    
-    │                            ▕│                                                                               ▕│    
-    │  Projects              ▲ 1 ▕│ Median multiplier                 ‹   3   ›                                   ▕│    
-    │    2 differ from machine   ▕│                                                                               ▕│    
-    │                            ▕│ Minimum sample size               ‹   10   ›                                  ▕│    
+  ▀▀│    push never · approvals… ▕│                                                                               ▕│    
+────│                            ▕│ Confirmed Jev finding           ████──── off                                  ▕│    
+▖ ▄▄│▌ Models & money            ▕│   0 · Use cited, confirmed human or orchestrator verdicts about this task     ▕│    
+▌  M│▌   Tade on its default · … ▕│                                                                               ▕│    
+▘ ▀▀│▌                           ▕│ No progress                     ────████ on                                   ▕│    
+    │  Reaching you            ● ▕│   0 · Detect fully observed successful turns with no attributable progress    ▕│    
+    │    away off · reach loopb… ▕│                                                                               ▕│    
+    │                            ▕│ Turns without progress            ‹   6   ›                                   ▕│    
+    │  Projects              ▲ 1 ▕│                                                                               ▕│    
+    │    2 differ from machine   ▕│ Over time                       ────████ on                                   ▕│    
+    │                            ▕│   0 · Detect active work far past the median for its size                     ▕│    
     │  Project groups            ▕│                                                                               ▕│╮   
-────│    none yet                ▕│ Minimum active time               ‹   15   ›                                  ▕││   
+────│    none yet                ▕│ Median multiplier                 ‹   3   ›                                   ▕││   
    ⊞│                            ▕│                                                                               ▕││   
-   ⌥│  This machine            ● ▕│                                                                               ▕│╯   
-   ○│    laptop · awake          ▕│ Recent bumps                                                                  ▕│    
-━   │                            ▕│ checkout/retry-stripe                                                         ▕│   ━
-    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ openrouter/mistral-small → openrouter/sol                                     █│    
-    │  Tade itself               ▕│ Repeated failure · 2026-09-13 13:34 UTC                                       █│   ▕
-    │    telemetry · extensions… ▕│                                                                               █│   ▕
+   ⌥│  This machine            ● ▕│ Minimum sample size               ‹   10   ›                                  ▕│╯   
+   ○│    laptop · awake          ▕│                                                                               ▕│    
+━   │                            ▕│ Minimum active time               ‹   15   ›                                  █│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               █│    
+    │  Tade itself               ▕│                                                                               █│   ▕
+    │    telemetry · extensions… ▕│ Recent bumps                                                                  ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

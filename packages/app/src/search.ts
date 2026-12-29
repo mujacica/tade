@@ -658,7 +658,8 @@ export function searchResults(raw: string, sources: SearchSources): SearchEntry[
         return query.text !== '' || (kind !== 'file' && kind !== 'document')
     }
   }
-  const limit = (kind: SearchKind) => (query.scope === 'all' ? SHOWN[kind] : NARROWED)
+  // A filter narrows to threads alone, as a scope narrows to one kind: then the longer list.
+  const limit = (kind: SearchKind) => (query.scope === 'all' && !filtered ? SHOWN[kind] : NARROWED)
 
   const out: SearchEntry[] = []
   for (const group of GROUPS) {
@@ -982,7 +983,7 @@ function terminalResults(
 //
 // Filters narrow, and with one in the box only threads are shown:
 // `in:#releases` `in:tade` (a place it is in, home or linked), `from:@tade`
-// `from:@you` `from:@<agent>` (whose words), `is:waiting|pinned|muted|
+// `from:@you` `from:@<agent>` (whose words), `is:thread|waiting|pinned|muted|
 // followed|unread|archived`, `has:pr|sentry|task|…` (what it is linked to).
 
 /** A thread as search reads it: the fold's thread, where it is shown, and the words in its file. */
@@ -1093,6 +1094,9 @@ function threadPasses(one: SearchThread, filter: ThreadFilter): boolean {
           return thread.unread > 0
         case 'archived':
           return thread.archived
+        // Every thread: what the Threads place's `/` opens with, so only threads are listed.
+        case 'thread':
+          return true
         default:
           // A state nobody can be in narrows to nothing, rather than being passed over.
           return false

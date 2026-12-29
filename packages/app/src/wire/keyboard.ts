@@ -37,6 +37,7 @@ import {
   normalKey,
   pasteKey,
   sendsNow,
+  type ThreadsKey,
   threadsKeyOf,
 } from '../keys.ts'
 import { resolveLayout } from '../layout.ts'
@@ -529,17 +530,30 @@ export class Keyboard implements Subject {
     const what = threadsKeyOf(parseKey(data) ?? '')
     if (what === null) return false
     const state = this.wire.state
-    const step = (by: -1 | 0 | 1) => {
-      const action = threadsStep(state, this.deps.threads(), by)
+    const step = (by: -1 | 0 | 1, unread = false) => {
+      const action = threadsStep(state, this.deps.threads(), by, unread)
       if (action !== null) this.deps.run(action)
     }
+    const pressed: Partial<Record<ThreadsKey, string>> = {
+      new: THREADS_ACTIONS.newThread,
+      newIn: 'threads-new-named',
+      pin: THREADS_ACTIONS.pin,
+      mute: THREADS_ACTIONS.mute,
+      follow: THREADS_ACTIONS.follow,
+      rename: THREADS_ACTIONS.rename,
+      archive: THREADS_ACTIONS.archive,
+      model: THREADS_ACTIONS.model,
+      sort: THREADS_ACTIONS.sort,
+      search: THREADS_ACTIONS.search,
+      automations: AUTOMATIONS_ACTIONS.toggle,
+    }
+    const action = pressed[what]
     if (what === 'next') step(1)
     else if (what === 'previous') step(-1)
+    else if (what === 'nextUnread') step(1, true)
+    else if (what === 'previousUnread') step(-1, true)
     else if (what === 'open') step(0)
-    else if (what === 'new') this.deps.run(THREADS_ACTIONS.newThread)
-    else if (what === 'pin') this.deps.run(THREADS_ACTIONS.pin)
-    else if (what === 'mute') this.deps.run(THREADS_ACTIONS.mute)
-    else if (what === 'automations') this.deps.run(AUTOMATIONS_ACTIONS.toggle)
+    else if (action !== undefined) this.deps.run(action)
     else {
       const outcome = keyOutcome({ kind: 'orchestrator' }, state, this.wire.now())
       if (outcome?.state) this.wire.put(outcome.state)

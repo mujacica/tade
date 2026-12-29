@@ -28,6 +28,8 @@ export type MenuSubject =
   | { kind: 'background' }
   /** The lower pane's Threads tab, on the thread it shows. */
   | { kind: 'thread-tab'; thread: string }
+  /** What a thread's own agent runs on, or a draft's (`draft`): the model chip's menu (design §5.3). */
+  | { kind: 'thread-model'; thread: string }
   /** Pictures dropped or pasted on the window, waiting to be given to someone. */
   | { kind: 'images'; paths: string[] }
   /** Which account an agent runs as: `current` empty for its harness's own sign-in. */
@@ -163,6 +165,29 @@ export function bottomNewItems(
       ...(keys.thread ? { note: keys.thread } : {}),
     },
     { id: 'thread-agent', label: 'New thread with an agent' },
+  ]
+}
+
+/** The model chip's first item: nothing told, so as the thread's channel. */
+export const AS_CHANNEL = 'as-channel'
+
+/**
+ * What a thread's model chip offers (design §5.3): as its channel first, then
+ * the sizes and routes, the one told marked ✓.
+ */
+export function threadModelItems(
+  choices: readonly { value: string; label: string }[],
+  told: string,
+  channel: string,
+): MenuItem[] {
+  return [
+    { id: AS_CHANNEL, label: `As ${channel}`, ...(told === '' ? { note: '✓' } : {}) },
+    ...choices.map((one, i) => ({
+      id: one.value,
+      label: one.label,
+      ...(one.value === told ? { note: '✓' } : {}),
+      ...(i === 0 ? { divider: true } : {}),
+    })),
   ]
 }
 

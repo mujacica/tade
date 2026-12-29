@@ -130,8 +130,11 @@ export function threadBelow(
   doors(probe)
   const left = () => Math.max(0, width - head.used - probe.used - 2)
   head.text(shortened(printable(thread.title) || key, Math.max(8, Math.floor(width / 4))), skin.you)
-  const what = [thread.kind === 'general' ? 'default thread' : thread.kind]
-  what.push(placeLabel(thread.home, facts.area))
+  // Where it is and what it runs on, never what kind of thread it is (design §4.1).
+  const what = [placeLabel(thread.home, facts.area)]
+  const model = facts.models?.get(key)
+  if (model) what.push(`${model.label}${model.account ? ` · ${model.account}` : ''}`)
+  if (thread.messages > 0) what.push(`${thread.messages} msg${thread.messages === 1 ? '' : 's'}`)
   if (thread.task) what.push(thread.task)
   const about = what.join(' · ')
   const running = agent?.state === 'running'

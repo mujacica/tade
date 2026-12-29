@@ -4,14 +4,19 @@ import { stopThreadAgent, threadAgentIn, threadAgentsKnown } from '@tade/workben
 import type { Frame } from '../frame.ts'
 import { DEFAULT_BINDINGS } from '../keys.ts'
 import { ORCHESTRATOR_TAB, showThreadTab, THREAD_TAB } from '../model.ts'
-import { bottomNewItems, threadTabMenuItems } from '../panels/menu/state.ts'
+import {
+  AS_CHANNEL,
+  bottomNewItems,
+  threadModelItems,
+  threadTabMenuItems,
+} from '../panels/menu/state.ts'
 import { splitThread, terminalSplitShown } from '../split.ts'
 import {
   THREAD_TAB_ACTIONS,
   type ThreadAgentShown,
   unreadThreadStep,
 } from '../view/thread-below.ts'
-import { THREADS_ACTIONS } from '../view/threads.ts'
+import { DRAFT_MODEL, placeLabel, THREADS_ACTIONS } from '../view/threads.ts'
 import {
   type Actions,
   flash,
@@ -52,6 +57,15 @@ export interface ThreadTabDeps {
    * (`ThreadTalk.bringBackChat`): null where it was running already.
    */
   bringBackChat?(thread: string): Promise<{ said: string; resumed: boolean } | null>
+  /**
+   * What a thread's model chip offers and does (`thread-more.ts`): the sizes and
+   * routes, and a choice told for a thread — applied between its agent's turns.
+   * Absent, the chip says it cannot change.
+   */
+  models?: {
+    choices(): { models: readonly { value: string; label: string }[] }
+    change(thread: string, model: string): Promise<string>
+  }
 }
 
 export class ThreadTab implements Subject {
@@ -139,6 +153,34 @@ export class ThreadTab implements Subject {
   menus(): Menus {
     const keys = { ...DEFAULT_BINDINGS, ...this.wire.opts.config.surfaces.window.keys }
     return {
+      // The model chip (design §5.3): as its channel, a size, a route; a draft's goes with its first send.
+      'thread-model': {
+        title: () => 'Model for this thread',
+        items: (subject) => {
+          const shown = this.deps.threads.shown()
+          const told =
+            subject.thread === DRAFT_MODEL
+              ? (this.wire.state.threads.draft?.model ?? '')
+              : (this.deps.threads.placesTold()?.threads.get(subject.thread)?.model?.model ?? '')
+          const home =
+            subject.thread === DRAFT_MODEL
+              ? (this.wire.state.threads.draft?.place ?? '')
+              : (shown?.fold.byKey.get(subject.thread)?.home ?? '')
+          const channel = shown ? placeLabel(home, shown.area) : 'its channel'
+          return threadModelItems(this.deps.models?.choices().models ?? [], told, channel)
+        },
+        choose: async (subject, item) => {
+          const model = item === AS_CHANNEL ? '' : item
+          if (subject.thread === DRAFT_MODEL) {
+            this.deps.threads.draftModel(model)
+            return
+          }
+          if (this.deps.models === undefined)
+            throw new Error('This window cannot change a thread’s model.')
+          flash(this.wire, await this.deps.models.change(subject.thread, model))
+          this.wire.draw()
+        },
+      },
       'bottom-new': {
         title: () => 'Open below',
         items: () => bottomNewItems({ thread: keys.new_thread, terminal: keys.new_terminal }),

@@ -797,6 +797,30 @@ export interface ThreadsFacts {
    * Absent where the open thread has no agent, or the window cannot read records.
    */
   said?: { thread: string; words: readonly AgentWord[] | null }
+  /**
+   * When the person last looked at each thread (`thread_seen`), by its key: what
+   * RECENT reads beside the lines they wrote. Absent, RECENT is what they wrote alone.
+   */
+  seen?: ReadonlyMap<string, number>
+  /** How each topic's own agent stands now, where one is running; absent is not running. */
+  agents?: ReadonlyMap<string, 'working' | 'idle'>
+  /**
+   * What each topic, each channel and the draft runs on (`threadModelOf`), by its
+   * key — `draft` for the draft — as its chip says it. Absent where nothing resolved one.
+   */
+  models?: ReadonlyMap<string, ThreadModelShown>
+}
+
+/** What a thread's own agent runs on, as its chip says it. */
+export interface ThreadModelShown {
+  /** `Opus 5.5`. */
+  label: string
+  /** Where it came from: the thread's own choice, its channel's, every thread's, or the default. */
+  from: 'thread' | 'channel' | 'threads' | 'default'
+  /** The account by name, or null for the harness's own sign-in. */
+  account: string | null
+  /** A change told while its agent was in a turn, applied after it. */
+  pending: boolean
 }
 
 /** One thing an agent said, out of its own record: its number there, when (ms), its words cleaned. */

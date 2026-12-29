@@ -1,6 +1,6 @@
 import { printable } from '@tade/core/pure'
 import type { Frame } from '../frame.ts'
-import { type Hit, rowHit, shift } from '../hits.ts'
+import { type Hit, rowHit, shift, type Target } from '../hits.ts'
 import { type AppState, somethingTyped, THREAD_TAB, threadTypedInto } from '../model.ts'
 import type { Skin } from '../skin.ts'
 import { talkingTo } from '../talk-tab.ts'
@@ -53,13 +53,25 @@ function threadPlace(state: AppState, frame: Frame): string | null {
  * elsewhere; and how to name the other.
  */
 function invite(state: AppState, frame: Frame, thread: string | null): string {
+  const facts = frame.threads
+  const folded = facts === undefined || 'loading' in facts ? undefined : facts
+  // A draft (design §3.1): where the first send starts it, and on what.
+  const draft = state.side === 'threads' && thread === null ? state.threads.draft : undefined
+  if (draft !== undefined && talkingTo(state) === null) {
+    const model = folded?.models?.get('draft')?.label
+    return `Start a thread in ${placeLabel(draft.place, folded?.area ?? null)}${model ? ` · ${model}` : ''} · the first thing you send names it`
+  }
   if (thread === null)
     return `Ask ${(talkingTo(state) === null && talkedTo(frame)) || 'Tade'} anything`
-  // In the Threads place, as the mockup says it: where the line goes, channel and thread.
-  if (state.bottom !== THREAD_TAB)
-    return `Ask Tade anything · in ${threadPlace(state, frame) ?? thread}`
-  const facts = frame.threads
-  const one = facts === undefined || 'loading' in facts ? undefined : facts.fold.byKey.get(thread)
+  // In the Threads place (design §10): a topic's bare line is its own agent's, a task's its task's.
+  if (state.bottom !== THREAD_TAB) {
+    const key = threadTypedInto(state)
+    const own = key !== null && (key.startsWith('topic:') || key.startsWith('task:'))
+    return own
+      ? `Reply to the agent · @tade asks ${frame.threadAsks ?? 'Tade'} · / commands`
+      : `Ask Tade anything · in ${threadPlace(state, frame) ?? thread}`
+  }
+  const one = folded?.fold.byKey.get(thread)
   const key = state.bottomThread
   const own = frame.threadTab?.thread === key ? frame.threadTab?.agent : null
   const agent =
@@ -69,6 +81,23 @@ function invite(state: AppState, frame: Frame, thread: string | null): string {
   return agent
     ? `Steer the agent · @tade asks ${frame.threadAsks ?? 'Tade'} · / commands`
     : `Ask ${frame.threadAsks ?? 'Tade'} · @<task> · / commands`
+}
+
+/**
+ * The model chip at the foot of the Threads place: the open topic's, or a
+ * draft's, with its account where it is not the harness's own — `Opus 5.5 ·
+ * personal ▾`. Null anywhere else, and for a thread with no agent of its own.
+ */
+function modelChip(state: AppState, frame: Frame): { label: string; target: Target } | null {
+  if (state.side !== 'threads' || state.bottom === THREAD_TAB || talkingTo(state) !== null)
+    return null
+  const facts = frame.threads
+  if (facts === undefined || 'loading' in facts) return null
+  const key = state.threads.thread ?? (state.threads.draft ? 'draft' : null)
+  const model = key === null ? undefined : facts.models?.get(key)
+  if (model === undefined || key === null) return null
+  const label = `${model.label}${model.account ? ` · ${model.account}` : ''} ▾`
+  return { label, target: { kind: 'action', name: `threads-model:${key}` } }
 }
 
 /** The orchestrator in front, by name, where there are several (`talks.ts`). */
@@ -183,6 +212,9 @@ export function inputBox(
       line.text(`◌ ${state.held}▏`, skin.hint)
     } else {
       line.text(invite(state, frame, thread), skin.hint)
+      // What a thread's agent runs on, at the foot where the line is (design §10): the chip.
+      const chip = modelChip(state, frame)
+      if (chip !== null) line.right((r) => r.chip(chip.label, chip.target).space())
     }
     const built = line.build()
     hits.push(...shift(built.hits, content.length + 1))

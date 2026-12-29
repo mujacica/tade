@@ -21,14 +21,14 @@
    ⊞  │                                          ▕│  ▸ Read src/webhooks.ts                                                                                     
    ⌥  │ ▸ NOTES  4                          +    ▕│  ▸ Edit src/webhooks.ts  +12 −4                                                                             
    ○  │ ▾ GIT                                    ▕│  ▸ bash npm i stripe@15                                                                                     
-━   orchestrator     # Fan noise · # general  ● ≡   ╭─ Open below ────────────────╮━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+━   orchestrator     # Fan noise on the laptop · # g╭─ Open below ────────────────╮━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                     │▌ Terminal           ctrl+t ▕│                                                                             
- Fan noise  topic · # general   ◆ agent here/k7f2 · │────────────────────────────▕│                                                         Stop   Move…   Pin  
+ Fan noise on the laptop  # general · 2 msgs   ◆ age│────────────────────────────▕│~                                                        Stop   Move…   Pin  
                                                     │  New thread   ctrl+shift+t ▕│                                                                             
                agent. Stop: tade_run_stop here/k7f2 │  New thread with an agent  ▕│                                                                            ▕
  agent  13:49  mds_stores at 180% for 20 min: Spotli╰─────────────────────────────╯eloper. Exclude it?                                                         █
  agent  13:50  asked you in the Inbox: Wants to run sudo mdutil -i off ~/Library/Developer                                                                     █
-─ ↳ Fan noise ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+─ ↳ Fan noise on the laptop ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Steer the agent · @tade asks Tade · / commands                                                                                                                 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
                                                          away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

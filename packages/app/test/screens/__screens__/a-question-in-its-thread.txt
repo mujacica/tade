@@ -1,26 +1,26 @@
  ▄▀   T A D E    Threads  # releases                                                       ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │  1  THREADS                              ▕│ # releases    Threads     Autos    +  │ ✓ mobile-0-1-0-testflight  task · home # releases      2 of 3  ‹  › 
-▌  1  │                                          ▕│ yours · links tade-mobile, tade       │ links: task tade-mobile/mobile-0-1-0-testflight                     
-▘ ▀▀▀ │ ▾ PINNED                                 ▕│                                       │                                                                     
-  ▄▄▄ │  # releases                            1 ▕│  ? Release 0.6.0              1 20m   │                                                                     
-   #  │  ★ Release 0.6.0                       1 ▕│    topic · pinned · 1 asks you        │                                                                     
-  ▀▀▀ │                                          ▕│    Tade: Made Weekly release notes…   │                                                                     
-──────│ ▾ CHANNELS                           +   ▕│                                       │                                                                     
-▖ ▄▄▄ │  # general                               ▕│ ▌✓ mobile-0-1-0-testflight      40m   │                                                                     
-▌  M  │  # releases                            1 ▕│ ▌  task · tade-mobile · linked        │                                                                     
-▘ ▀▀▀ │  # incidents                             ▕│                                       │                                                                     
-      ┃                                          ▕│  ○ Weekly release notes · 2026-… 1h   │                                                                     
-      │                                          ▕│    automation · tade                  │                                                                     
-      │                                          ▕│                                       │                                                                     
-      │                                          ▕│                                       │                                                                     
-      │                                          ▕│                                       │                                                                     
-      │                                          ▕│                                       │                                                                     
-      │                                          ▕│                                       │                                                                     
-──────│                                          ▕│ follows: task:release-* in tade, tad… │ Tade   12:20  Ship Tade Mobile 0.1.0 to TestFlight                  
-   ⊞  │                                          ▕│                                       │ agent  13:20  Build 14 is in TestFlight.                            
-   ⌥  │                                          ▕│ n new · T talk about this · / cmds    │                                                                     
-   ○  │                                          ▕│ p pin · m mute · a autos · ⌫ archive  │ 1–3 pick · y recommended · @tade asks Tade · @<task> steers it · /… 
+▖ ▄▄▄ │  1  THREADS                   ✎ new   /  ▕│ mobile-0-1-0-testflight  # releases                                                                      ☆  
+▌  1  │                                          ▕│ started Sun 13 Sep 12:20 · task tade-mobile/mobile-0-1-0-testflight                                         
+▘ ▀▀▀ │ ▾ RECENT                                 ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ▄▄▄ │ ? Release 0.6.0                      20m ▕│                                                                                                             
+   #  │                                          ▕│                                                                                                             
+  ▀▀▀ │ ▾ PINNED                                 ▕│                                                                                                             
+──────│  # releases                            1 ▕│                                                                                                             
+▖ ▄▄▄ │ ★ Release 0.6.0                      20m ▕│                                                                                                             
+▌  M  │                                          ▕│                                                                                                             
+▘ ▀▀▀ │ ▾ # general                recent    +   ▕│                                                                                                             
+      ┃   nothing yet — + starts one             ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │ ▾ # releases  1            recent    +   ▕│                                                                                                             
+      │ ? Release 0.6.0                      20m ▕│                                                                                                             
+      │   mobile-0-1-0-testflight            40m ▕│                                                                                                             
+      │   Weekly release notes · 2026-09-… 13:00 ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+──────│ ▾ # incidents              recent    +   ▕│                                                                                                             
+   ⊞  │   TypeError: rank is undefined in r… 30m ▕│ Tade   12:20  Ship Tade Mobile 0.1.0 to TestFlight                                                          
+   ⌥  │                                          ▕│ agent  13:20  Build 14 is in TestFlight.                                                                    
+   ○  │ ▸ ARCHIVED CHANNELS                  +   ▕│ M model · p pin · m mute · f follow · r rename · ⌫ archive · @tade asks Tade                                
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕
@@ -29,6 +29,6 @@
                                                                                                                                                                ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
 ─ ↳ mobile-0-1-0-testflight ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Ask Tade anything · in # releases › mobile-0-1-0-testflight                                                                                                    
+ Reply to the agent · @tade asks Tade · / commands                                                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
                                                          away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

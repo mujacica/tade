@@ -153,7 +153,7 @@ export interface PromptPanel {
     /** A follow rule for a channel, `task tade release-*`: `target` is its key. */
     | 'channel-follow'
     /** A topic thread to start in the place open: its title. */
-    | 'thread-new'
+    | 'thread-new-in'
     /** A thread's new title: `target` is its key. */
     | 'thread-rename'
     /** A place to show a thread in as well: `target` is the thread's key. */

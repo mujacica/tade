@@ -1,6 +1,6 @@
 import type { TadeEvent } from '@tade/core'
 import { placesFrom, ThreadFolder, threadArea, type Waiting, waitingThreads } from '@tade/core/pure'
-import type { Frame, ThreadsFacts } from '../../../src/frame.ts'
+import type { Frame, ThreadModelShown, ThreadsFacts } from '../../../src/frame.ts'
 import { type AppState, type ScheduleView, showThreadTab } from '../../../src/model.ts'
 import { bottomNewItems, menuPanel } from '../../../src/panels/menu/state.ts'
 import { frame, NOW, type Scenario } from './fixtures.ts'
@@ -135,12 +135,41 @@ export const ASKED_LINES: TadeEvent[] = Array.from({ length: 10 }, (_, i) =>
  * (THREADS-FLOW.md §3.1): the old chat, with a home and a title.
  */
 export const FAN_LINES: TadeEvent[] = [
+  line(70, 'thread_started', null, {
+    thread: 'topic:d15c',
+    home: 'channel:general',
+    title: 'Disk space in Downloads',
+    said: 'what is taking all the space in Downloads?',
+    by: 'you',
+  }),
+  line(71, 'said_back', null, {
+    text: '41 GB in 212 files older than a year, most of it .dmg installers.',
+    thread: 'topic:d15c',
+    author: 'agent',
+  }),
+  line(20, 'thread_started', null, {
+    thread: 'topic:p1an',
+    home: 'channel:general',
+    title: 'Regal plan scrutiny',
+    said: 'read the Regal plan and tell me what is weak in it',
+    by: 'you',
+  }),
+  line(22, 'said', null, { text: 'ok, write it up as a one-pager', thread: 'topic:p1an' }),
+  line(23, 'thread_seen', null, { thread: 'topic:p1an', upTo: NOW - 97 * MINUTE }),
+  line(5, 'thread_started', null, {
+    thread: 'topic:o1d0',
+    home: 'channel:general',
+    title: 'Harness for Junior',
+    said: 'which harness should Junior run on?',
+    by: 'you',
+  }),
+  line(6, 'thread_archived', null, { thread: 'topic:o1d0', by: 'tade', auto: true }),
   line(108, 'thread_started', null, {
     thread: 'topic:k7f2',
     home: 'channel:general',
-    title: 'Fan noise',
+    title: 'Fan noise on the laptop',
     said: 'why is my laptop’s fan going?',
-    by: 'orchestrator',
+    by: 'you',
   }),
   line(108, 'said_back', null, {
     text: 'Window at 0.2 cores, agents idle. Something outside Tade. Started an agent here to look; it has no task and no project, and costs like any agent. Stop: tade_run_stop here/k7f2',
@@ -165,7 +194,10 @@ export function threadsFacts(
   ])
   for (const one of lines) folder.add(one)
   const fold = folder.finish({ places, projects, waiting, now: NOW })
-  return { area: threadArea(fold, places), fold, links: waitingThreads(waiting, fold) }
+  // When each was last looked at, as the window hands it beside the fold: what RECENT reads.
+  const seen = new Map<string, number>()
+  for (const [key, told] of places.threads) if (told.seenUpTo > 0) seen.set(key, told.seenUpTo)
+  return { area: threadArea(fold, places), fold, links: waitingThreads(waiting, fold), seen }
 }
 
 const PROJECTS = ['tade', 'tade-mobile', 'search']
@@ -246,6 +278,7 @@ const AUTOMATIONS: ScheduleView[] = [
   },
 ]
 const wide = (over: Partial<Frame> = {}): Frame => frame({ width: 160, height: 34, ...over })
+const tall = (over: Partial<Frame> = {}): Frame => frame({ width: 160, height: 46, ...over })
 const facts = () => threadsFacts(THREAD_LINES, PROJECTS, RELEASE_WAITS)
 const inThreads = (place: string | null, thread: string | null): AppState => ({
   ...onThisMac(),
@@ -267,6 +300,25 @@ const fanFacts = (): ThreadsFacts => ({
     ],
   },
 })
+/** What the window hands beside the fold: each topic's model and how its agent stands. */
+const OPUS: ThreadModelShown = { label: 'Opus 5.5', from: 'default', account: null, pending: false }
+const figures = (): Pick<ThreadsFacts, 'models' | 'agents'> => ({
+  models: new Map<string, ThreadModelShown>([
+    ['topic:k7f2', OPUS],
+    ['topic:d15c', OPUS],
+    ['topic:p1an', { ...OPUS, label: 'Mistral 5 flash', from: 'thread' }],
+    ['topic:r060', OPUS],
+    ['channel:general', OPUS],
+    ['channel:releases', OPUS],
+    ['draft', OPUS],
+  ]),
+  agents: new Map([
+    ['topic:k7f2', 'working' as const],
+    ['topic:d15c', 'idle' as const],
+  ]),
+})
+/** Every thread, with the fan thread's agent reply and the figures beside the fold. */
+const generalFacts = (): ThreadsFacts => ({ ...fanFacts(), ...figures() })
 const fanTab = (): Partial<Frame> => ({
   threads: fanFacts(),
   waiting: INBOX,
@@ -343,6 +395,50 @@ export const THREAD_SCREENS: Scenario[] = [
       'task’s conversation is its agent’s, shown here only because it was filed.',
     state: inThreads('channel:releases', 'task:tade-mobile/mobile-0-1-0-testflight'),
     frame: wide({ threads: facts(), waiting: RELEASE_WAITS }),
+  },
+  {
+    name: 'a-thread-agent-replying',
+    about:
+      'As §10 draws it: the side is RECENT — the threads you were last in — PINNED, then each ' +
+      'channel a group with its unread, its order and +, its newest threads one line each ' +
+      '(dot, title, age), + N more and a folded Archived. The open thread takes the rest: its ' +
+      'title, channel, agent working and the model chip; its messages and when it began; the ' +
+      'conversation with a ─ New ─ rule above what came since you looked, and the agent at work.',
+    state: {
+      ...inThreads('channel:general', 'topic:k7f2'),
+      threads: { place: 'channel:general', thread: 'topic:k7f2', since: NOW - 11 * MINUTE },
+    },
+    frame: tall({ threads: generalFacts(), waiting: RELEASE_WAITS }),
+  },
+  {
+    name: 'a-new-thread-draft',
+    about:
+      'n in Threads: a new thread is a draft on this face alone — a ✎ New thread row at the top ' +
+      'of its channel, an empty page saying the first send starts it and names it, and its model ' +
+      'chip. Nothing is in the journal until something is sent; leaving it drops it.',
+    state: {
+      ...inThreads('channel:general', null),
+      threads: { place: 'channel:general', thread: null, draft: { place: 'channel:general' } },
+      dictation: '',
+    },
+    frame: tall({ threads: generalFacts(), waiting: RELEASE_WAITS }),
+  },
+  {
+    name: 'a-channel-page-sorted',
+    about:
+      'A channel opened by its name: every live thread with three lines — dot, title, when; who ' +
+      'spoke last; its agent, model, messages and what asks you — sorted by name (s cycles recent, ' +
+      'unread, newest, a–z, said in the heading), Archived opened under it down the side.',
+    state: {
+      ...inThreads('channel:general', null),
+      threads: {
+        place: 'channel:general',
+        thread: null,
+        sorts: { 'channel:general': 'name' },
+      },
+      opened: ['threads-archived:channel:general'],
+    },
+    frame: tall({ threads: generalFacts(), waiting: RELEASE_WAITS }),
   },
   {
     name: 'a-channels-automations',

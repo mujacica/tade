@@ -31,7 +31,7 @@ function facts(): ThreadsFacts {
   return { fold, area: threadArea(fold, places), links: new Map() }
 }
 
-function searchIn(home: string) {
+function searchIn(home: string, shown: ThreadsFacts = facts()) {
   let state: AppState = initialState()
   const ran: string[] = []
   const wire = {
@@ -50,7 +50,6 @@ function searchIn(home: string) {
     now: () => NOW,
     draw: () => {},
   } as unknown as Wiring
-  const shown = facts()
   const search = new Search(wire, {
     threads: () => shown,
     plans: () => [],
@@ -115,6 +114,32 @@ describe('thread search, wired', () => {
     expect(threadRows(window.search).map((one) => parseThreadId(one.id))).toContain(
       'task:tade/apns-push-sender',
     )
+  })
+
+  it('finds any thread by its name from Find, archived ones too, said archived', async () => {
+    const shown = facts()
+    const one = shown.fold.threads.find((thread) => thread.title.split(' ').length > 1)
+    if (!one) throw new Error('the fixture has no thread with a name of two words')
+    const window = searchIn(mkdtempSync(join(tmpdir(), 'tade-search-threads-')), shown)
+    window.search.open(one.title.split(' ').slice(0, 2).join(' '))
+    await settled(window.search)
+    expect(threadRows(window.search).map((row) => parseThreadId(row.id))).toContain(one.key)
+    // Archived by hand, it is still found — said so — because archiving is never deleting.
+    one.archived = true
+    window.search.open(`${one.title} `)
+    await settled(window.search)
+    const found = threadRows(window.search).find((row) => parseThreadId(row.id) === one.key)
+    expect(found?.note).toContain('archived')
+  })
+
+  it('lists only threads for the Threads place’s /, every one of them with nothing else typed', async () => {
+    const window = searchIn(mkdtempSync(join(tmpdir(), 'tade-search-threads-')))
+    window.search.open('is:thread ')
+    await settled(window.search)
+    const kinds = new Set(window.search.entries().map((one) => one.kind))
+    expect([...kinds]).toEqual(['thread'])
+    // Narrowed to threads, the long list: every one of the fixture's, not Find's first eight.
+    expect(threadRows(window.search).length).toBe(facts().fold.threads.length)
   })
 
   it('opens the thread a result is about, and closes search', async () => {

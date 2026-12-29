@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest'
 import type { ThreadsFacts } from '../../src/frame.ts'
 import { type AppState, initialState, withProjects } from '../../src/model.ts'
 import { AUTOMATIONS_ACTIONS } from '../../src/view/automations.ts'
-import { THREADS_ACTIONS, threadUnder } from '../../src/view/threads.ts'
+import { factsOf } from '../../src/view/thread-list.ts'
+import { THREADS_ACTIONS } from '../../src/view/threads.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import {
   type AutomationRequest,
@@ -39,6 +40,7 @@ function windowWith(
     startTask?: ConstructorParameters<typeof Threads>[1]['startTask']
     summarise?: ConstructorParameters<typeof Threads>[1]['summarise']
     schedule?: ConstructorParameters<typeof Threads>[1]['schedule']
+    start?: ConstructorParameters<typeof Threads>[1]['start']
     /** A Tade Server's held Tade, for this user (`Workbench.scope`); a laptop's has none. */
     scope?: { user: string; owner: boolean }
   } = {},
@@ -105,6 +107,7 @@ function windowWith(
     ...(opts.startTask ? { startTask: opts.startTask } : {}),
     ...(opts.summarise ? { summarise: opts.summarise } : {}),
     ...(opts.schedule ? { schedule: opts.schedule } : {}),
+    ...(opts.start ? { start: opts.start } : {}),
   })
   return {
     threads,
@@ -202,20 +205,88 @@ describe('the Threads subject', () => {
     )
   })
 
-  it('starts a topic in the place open, with a key minted once', async () => {
+  it('opens a new thread as a draft that writes nothing until its first send', async () => {
+    const told: { thread: string; words: string }[] = []
+    const window = windowWith(lines(), [], {
+      start: async (thread, words) => {
+        told.push({ thread, words })
+      },
+    })
+    await read(window)
+    window.set({ side: 'threads', threads: { place: 'channel:releases', thread: null } })
+    const before = window.appended.length
+    await window.threads.actions()[THREADS_ACTIONS.newThread]?.('')
+    // A draft, in the channel open, with the line open to type in: nothing in the journal.
+    expect(window.state.threads.draft).toEqual({ place: 'channel:releases' })
+    expect(window.state.dictation).not.toBeNull()
+    expect(window.appended.length).toBe(before)
+    // Its model chosen on the chip goes with the first send.
+    window.threads.draftModel('small')
+    const key = await window.threads.sendDraft(
+      'Ideas for 0.7: what we cut from 0.6 and what the phone app still needs before launch',
+    )
+    const started = window.appended.find((one) => one.type === 'thread_started')
+    expect(started?.detail).toMatchObject({
+      thread: key,
+      home: 'channel:releases',
+      // Its first words, cut at a word to 40: Tade's small model names it a moment later.
+      title: 'Ideas for 0.7: what we cut from 0.6…',
+      by: 'you',
+    })
+    expect(String(key)).toMatch(/^topic:[0-9a-f]{8}$/)
+    expect(window.appended.find((one) => one.type === 'thread_model')?.detail).toMatchObject({
+      thread: key,
+      model: 'small',
+    })
+    // Its own agent is told the words, and the draft is gone: the thread is open in its place.
+    expect(told).toEqual([{ thread: key, words: expect.stringMatching(/^Ideas for 0\.7/) }])
+    expect(window.state.threads.draft).toBeUndefined()
+    expect(window.state.threads.thread).toBe(key)
+    expect(window.threads.shown()?.fold.byKey.get(String(key))?.home).toBe('channel:releases')
+  })
+
+  it('drops a draft left unsent, with no line written', async () => {
+    const window = windowWith()
+    await read(window)
+    window.set({ side: 'threads', threads: { place: null, thread: null } })
+    const before = window.appended.length
+    await window.threads.actions()[THREADS_ACTIONS.newThread]?.('')
+    expect(window.state.threads.draft).toEqual({ place: 'channel:general' })
+    // Leaving it — another channel — drops it; a line that is a command never starts one.
+    expect(await window.threads.sendDraft('/pin')).toBeNull()
+    await window.threads.actions()[THREADS_ACTIONS.place]?.('channel:releases')
+    expect(window.state.threads.draft).toBeUndefined()
+    expect(await window.threads.sendDraft('anything')).toBeNull()
+    expect(window.appended.length).toBe(before)
+  })
+
+  it('cycles a channel’s order with s, kept per channel and back to recent', async () => {
     const window = windowWith()
     await read(window)
     window.set({ side: 'threads', threads: { place: 'channel:releases', thread: null } })
-    await window.threads
-      .prompts()
-      ['thread-new']?.({ kind: 'prompt' } as never, 'Ideas for 0.7', undefined)
-    const started = window.appended.at(-1)
-    expect(started?.type).toBe('thread_started')
-    expect(started?.detail).toMatchObject({ home: 'channel:releases', title: 'Ideas for 0.7' })
-    const key = String(started?.detail?.thread)
-    expect(key).toMatch(/^topic:[0-9a-f]{8}$/)
-    expect(window.state.threads.thread).toBe(key)
-    expect(window.threads.shown()?.fold.byKey.get(key)?.home).toBe('channel:releases')
+    const sort = () => window.threads.actions()[THREADS_ACTIONS.sort]?.('')
+    const said: (string | undefined)[] = []
+    for (let i = 0; i < 4; i++) {
+      await sort()
+      said.push(window.state.threads.sorts?.['channel:releases'])
+    }
+    expect(said).toEqual(['unread', 'created', 'name', undefined])
+  })
+
+  it('restores an archived thread with the key that archived it', async () => {
+    const window = windowWith()
+    await read(window)
+    window.set({
+      side: 'threads',
+      threads: { place: 'channel:general', thread: 'task:tade/apns-push-sender' },
+    })
+    await window.threads.actions()[THREADS_ACTIONS.archive]?.('task:tade/apns-push-sender')
+    expect(window.appended.at(-1)?.type).toBe('thread_archived')
+    await window.threads.actions()[THREADS_ACTIONS.archive]?.('task:tade/apns-push-sender')
+    expect(window.appended.at(-1)).toMatchObject({
+      type: 'thread_restored',
+      detail: { thread: 'task:tade/apns-push-sender' },
+    })
   })
 
   it('pins and unpins what is open, each one line, read back by the fold', async () => {
@@ -349,7 +420,7 @@ describe('on a team’s Tade Server: each person’s own places (THREADS.md §3.
     expect(window.threads.shown()?.fold.byKey.has('topic:u2b')).toBe(false)
   })
 
-  it('marks a thread begun in Slack with the platform, where its kind would be', async () => {
+  it('says no kind word under a thread begun in Slack: its facts and who spoke last', async () => {
     const window = windowWith([
       said(9_010, 'task_created', 'u_1', {}),
       {
@@ -364,7 +435,8 @@ describe('on a team’s Tade Server: each person’s own places (THREADS.md §3.
     window.set({ side: 'threads' })
     const thread = (await read(window)).fold.byKey.get('task:pay/refunds')
     if (!thread) throw new Error('no thread for the Slack task')
-    expect(threadUnder(thread, 'channel:general')).toMatch(/^slack · pay/)
+    const told = factsOf(thread, null, undefined)
+    expect(`${told.agent} ${told.rest}`).not.toMatch(/\b(chat|conversation|topic|task)\b/)
   })
 
   it('folds every line on a laptop, which has one person', async () => {
@@ -755,7 +827,9 @@ describe('automations from a thread or a place', () => {
     await window.threads.actions()[AUTOMATIONS_ACTIONS.toggle]?.('')
     expect(window.state.threads.automations).toBe(true)
     await window.threads.actions()[THREADS_ACTIONS.thread]?.('topic:t1')
-    expect(window.state.threads).toEqual({ place: 'channel:releases', thread: 'topic:t1' })
+    // Its lines again, not its Automations (`since` is where its `─ New ─` rule goes).
+    expect(window.state.threads).toMatchObject({ place: 'channel:releases', thread: 'topic:t1' })
+    expect(window.state.threads.automations).toBeUndefined()
     await window.threads.actions()[AUTOMATIONS_ACTIONS.toggle]?.('')
     expect(window.state.threads.automations).toBe(true)
     await window.threads.actions()[AUTOMATIONS_ACTIONS.toggle]?.('')

@@ -1,26 +1,26 @@
  ▄▀   T A D E    Threads  # releases                                                       ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │  1  THREADS                              ▕│ # releases    Threads     Autos 2     │                                                                     
-▌  1  │                                          ▕│ yours · links tade-mobile, tade       │  # releases   Threads   Automations 2                               
-▘ ▀▀▀ │ ▾ PINNED                                 ▕│                                       │─────────────────────────────────────────────────────────────────────
-  ▄▄▄ │  # releases                            1 ▕│  ? Release 0.6.0              1 20m   │                                                                     
-   #  │  ★ Release 0.6.0                       1 ▕│    topic · pinned · 1 asks you        │ ON A CLOCK 1                                                        
-  ▀▀▀ │                                          ▕│    Tade: Made Weekly release notes…   │                                                                     
-──────│ ▾ CHANNELS                           +   ▕│                                       │  ↻ Weekly release notes  every Friday at 16:00                      
-▖ ▄▄▄ │  # general                               ▕│  ✓ mobile-0-1-0-testflight      40m   │    asks the orchestrator · a thread each run in #releases           
-▌  M  │  # releases                            1 ▕│    task · tade-mobile · linked        │     Pause   Run now  next 16:00                                     
-▘ ▀▀▀ │  # incidents                             ▕│                                       │                                                                     
-      ┃                                          ▕│  ○ Weekly release notes · 2026-… 1h   │                                                                     
-      │                                          ▕│    automation · tade                  │ PAUSED 1                                                            
-      │                                          ▕│                                       │                                                                     
-      │                                          ▕│                                       │  ‖ Tags pushed  every day at 09:00                                  
-      │                                          ▕│                                       │    asks the orchestrator · posts in #releases                       
-      │                                          ▕│                                       │     Resume  paused                                                  
-      │                                          ▕│                                       │                                                                     
-──────│                                          ▕│ follows: task:release-* in tade, tad… │                                                                     
-   ⊞  │                                          ▕│                                       │   Every…   Watch…   or /every fri 16:00 what to do · /watch a watch 
-   ⌥  │                                          ▕│ n new · T talk about this · / cmds    │                                                                     
-   ○  │                                          ▕│ p pin · m mute · a autos · ⌫ archive  │                                                                     
+▖ ▄▄▄ │  1  THREADS                   ✎ new   /  ▕│                                                                                                             
+▌  1  │                                          ▕│  # releases   Threads   Automations 2                                                                       
+▘ ▀▀▀ │ ▾ RECENT                                 ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ▄▄▄ │ ? Release 0.6.0                      20m ▕│                                                                                                             
+   #  │                                          ▕│ ON A CLOCK 1                                                                                                
+  ▀▀▀ │ ▾ PINNED                                 ▕│                                                                                                             
+──────│  # releases                            1 ▕│  ↻ Weekly release notes  every Friday at 16:00                                                              
+▖ ▄▄▄ │ ★ Release 0.6.0                      20m ▕│    asks the orchestrator · a thread each run in #releases                                                   
+▌  M  │                                          ▕│     Pause   Run now  next 16:00                                                                             
+▘ ▀▀▀ │ ▾ # general                recent    +   ▕│                                                                                                             
+      ┃   nothing yet — + starts one             ▕│                                                                                                             
+      │                                          ▕│ PAUSED 1                                                                                                    
+      │ ▾ # releases  1            recent    +   ▕│                                                                                                             
+      │ ? Release 0.6.0                      20m ▕│  ‖ Tags pushed  every day at 09:00                                                                          
+      │   mobile-0-1-0-testflight            40m ▕│    asks the orchestrator · posts in #releases                                                               
+      │   Weekly release notes · 2026-09-… 13:00 ▕│     Resume  paused                                                                                          
+      │                                          ▕│                                                                                                             
+──────│ ▾ # incidents              recent    +   ▕│                                                                                                             
+   ⊞  │   TypeError: rank is undefined in r… 30m ▕│   Every…   Watch…   or /every fri 16:00 what to do · /watch a watch                                         
+   ⌥  │                                          ▕│                                                                                                             
+   ○  │ ▸ ARCHIVED CHANNELS                  +   ▕│                                                                                                             
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

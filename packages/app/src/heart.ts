@@ -107,6 +107,7 @@ import { AccountSwaps } from './wire/swaps.ts'
 import { talkWire } from './wire/talk-wire.ts'
 import { TaskRequests } from './wire/task-requests.ts'
 import { ThreadArchive } from './wire/thread-archive.ts'
+import { threadFigures } from './wire/thread-figures.ts'
 import { ThreadModelChange } from './wire/thread-model-change.ts'
 import { fileNamed, repliedNowOf, ThreadMore } from './wire/thread-more.ts'
 import { ThreadReads } from './wire/thread-reads.ts'
@@ -481,12 +482,29 @@ export class Heart {
    * a channel's default written as settings, and a start told its words.
    */
   private threadMore(): ThreadMore {
-    this.threadMoreNow = this.makeThreadMore()
+    this.threadMoreNow ??= this.makeThreadMore()
     return this.threadMoreNow
   }
 
   /** The second shape's resolver, once made: what the reply notice reads a reply's words with. */
   private threadMoreNow: ThreadMore | null = null
+
+  /** What a thread's model chip offers here, and a choice told from it (`ThreadModelChange`). */
+  threadModelDoors(): {
+    choices(): { models: readonly { value: string; label: string }[] }
+    change(thread: string, model: string): Promise<string>
+  } {
+    const more = this.threadMore()
+    return {
+      choices: () => more.choices(),
+      change: async (thread, model) => {
+        const models = this.threadModels
+        if (models === null) throw new Error('This window cannot change a thread’s model.')
+        const done = await models.change(thread, { model, account: '', thinking: '' }, 'you')
+        return done.said
+      },
+    }
+  }
 
   private makeThreadMore(): ThreadMore {
     const client = this.wire.opts.client
@@ -940,6 +958,21 @@ export class Heart {
         oldChats(this.wire.opts.client, {
           between: () => new Promise<void>((resolve) => setImmediate(resolve)),
         }),
+      // A draft's first words: its own agent started on them, on what its thread runs on.
+      start: async (thread, words) => {
+        await threadAgentIn(this.wire.opts.client, thread, { prompt: words })
+        await this.wire.live?.refresh()
+      },
+      // What each topic and channel runs on and how each agent stands, for the chips and rows.
+      figures: (fold, channels, draft) =>
+        threadFigures(
+          this.wire.opts.client,
+          this.wire.opts.config,
+          this.threadMore(),
+          fold,
+          channels,
+          draft,
+        ),
     })
     // Threads quiet past their days, archived by themselves on open and hourly (`thread-archive.ts`).
     this.threadArchive = new ThreadArchive({
@@ -1731,6 +1764,22 @@ export class Heart {
   /** What the orchestrator's `tade_machines` and `tade_env_move` do, answered here. */
   inventoryTools(): InventoryTools {
     return this.inventory.tools()
+  }
+
+  /**
+   * A line typed on a new thread's empty page (design §3.1): the thread is made
+   * now, its agent told the words, and true. False where no draft is open, or
+   * it is a command — the window's own act, never the words a thread begins with.
+   */
+  sayInDraft(said: string): boolean {
+    const draft = this.wire.state.threads.draft
+    if (draft === undefined || this.wire.state.threads.thread !== null) return false
+    if (said.trim() === '' || said.trimStart().startsWith('/')) return false
+    // Shown at once as theirs in the main conversation, as a line in a thread is.
+    void this.threads.sendDraft(said).catch((err: unknown) => {
+      this.wire.note(err)
+    })
+    return true
   }
 
   /**

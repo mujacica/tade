@@ -1,21 +1,21 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
-   ✓│  how long conversations     │ 1 setting for “how long conversations”                                         │────
+   ✓│  how long conversations     │ 3 settings for “how long conversations” — best first                           │────
   ▀▀│ □ Changed only           5  │                                                                                │    
-  ▄▄│                             │▌Conversations of removed tasks   14 days, 10 GB                               ▕│    
-   #│  How agents work           ▕│▌                                This machine › Journal — how long a removed   ▕│    
-  ▀▀│    push never · approvals… ▕│▌                                task’s agent conversation is kept compressed… ▕│    
+  ▄▄│                             │▌Archive quiet threads after               ‹   14   ›                          ▕│    
+   #│  How agents work           ▕│▌                                        Models & money › Threads — days; a    ▕│    
+  ▀▀│    push never · approvals… ▕│▌                                        thread nothing was said in for this … ▕│    
 ────│                            ▕│▌                                                                              ▕│    
-▖ ▄▄│  Models & money            ▕│                                                                               ▕│    
-▌  M│    Tade on its default · … ▕│ ────────────────────────────────────────────────────────────────────────      ▕│    
-▘ ▀▀│                            ▕│ Not it?  Ask Tade — it reads every setting and says which                     ▕│    
-    │  Reaching you            ● ▕│                                                                               ▕│    
-    │    away off · reach loopb… ▕│                                                                               ▕│    
+▖ ▄▄│  Models & money            ▕│ general — Archive quiet threads in #g…   ‹  as every thread (14 days)  ›      ▕│    
+▌  M│    Tade on its default · … ▕│                                         Models & money › Threads              ▕│    
+▘ ▀▀│                            ▕│                                                                               ▕│    
+    │  Reaching you            ● ▕│ Conversations of removed tasks           14 days, 10 GB                       ▕│    
+    │    away off · reach loopb… ▕│                                         This machine › Journal                ▕│    
     │                            ▕│                                                                               ▕│    
     │  Projects              ▲ 1 ▕│                                                                               ▕│    
-    │    2 differ from machine   ▕│                                                                               ▕│    
-    │                            ▕│                                                                               ▕│    
+    │    2 differ from machine   ▕│ ────────────────────────────────────────────────────────────────────────      ▕│    
+    │                            ▕│ Not it?  Ask Tade — it reads every setting and says which                     ▕│    
     │  Project groups            ▕│                                                                               ▕│╮   
 ────│    none yet                ▕│                                                                               ▕││   
    ⊞│                            ▕│                                                                               ▕││   

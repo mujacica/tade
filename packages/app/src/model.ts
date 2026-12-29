@@ -356,6 +356,21 @@ export interface AppState {
     place: string | null
     thread: string | null
     automations?: boolean
+    /**
+     * A new thread nobody has sent anything in yet (design §3.1): kept only
+     * here, on this face, in the channel it will go to and with the model
+     * chosen for it. The first send writes the thread; leaving it drops it,
+     * with no journal line, so an abandoned one is never in the list.
+     */
+    draft?: { place: string; model?: string }
+    /**
+     * When the first line the person had not seen was said, as the thread was
+     * opened: the `─ New ─` rule sits above it until they leave the thread,
+     * though opening it is what settles its unread.
+     */
+    since?: number
+    /** How each channel's threads are ordered, by its key, where it is not by activity. */
+    sorts?: Readonly<Record<string, ThreadSort>>
   }
   /**
    * The thread the lower pane's Threads tab shows (`THREAD_TAB`), by its key:
@@ -544,6 +559,20 @@ export interface TerminalTab {
 
 /** The orchestrator's tab in the bottom panel, which cannot be closed. */
 export const ORCHESTRATOR_TAB = 'orchestrator'
+
+/**
+ * How a channel's threads are ordered down the side (design addendum): newest
+ * activity first by default, as Claude Desktop does (D3); then what has
+ * something unread first, newest begun first, or by name. `s` steps through them.
+ */
+export const THREAD_SORTS = ['recent', 'unread', 'created', 'name'] as const
+export type ThreadSort = (typeof THREAD_SORTS)[number]
+
+/** The order after `sort`, as `s` and the heading's chip step through them. */
+export function nextThreadSort(sort: ThreadSort | undefined): ThreadSort {
+  const at = THREAD_SORTS.indexOf(sort ?? 'recent')
+  return THREAD_SORTS[(at + 1) % THREAD_SORTS.length] as ThreadSort
+}
 
 /**
  * The lower pane's Threads tab: the thread in `bottomThread`, with the line to

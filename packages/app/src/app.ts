@@ -460,7 +460,11 @@ export class App {
       copy: (text) => copySpanSaying(this.wire, text, (data) => this.terminal.write(data)),
       act: (said) => void this.router.act(said),
       // A line typed with a thread open is that thread's (`thread-talk.ts`).
-      say: (said) => this.servers.say(said) || this.heart.sayInThread(said) || this.front.say(said),
+      say: (said) =>
+        this.servers.say(said) ||
+        this.heart.sayInDraft(said) ||
+        this.heart.sayInThread(said) ||
+        this.front.say(said),
       threads: () => this.heart.threads.shown() ?? undefined,
       skills: () => this.skills.shown(),
     })
@@ -601,6 +605,7 @@ export class App {
         threads: this.heart.threads,
         run: (action) => this.router.run(action),
         bringBackChat: (thread) => this.heart.threadTalk.bringBackChat(thread),
+        models: this.heart.threadModelDoors(),
       }),
       this.heart.links,
     ]
@@ -617,6 +622,7 @@ export class App {
       skills: () => this.skills.shown(),
       sendSkill: (said) => this.skills.send(said),
     })
+    this.heart.threads.run = (action) => this.router.run(action)
     this.closed = new Promise((resolve) => {
       this.settle = resolve
     })

@@ -26,12 +26,22 @@ import {
 } from '@tade/core'
 import { automationName, everyOf } from '../commands.ts'
 import type { AgentWord, Frame, ThreadsFacts } from '../frame.ts'
-import { openedThread, projects, THREAD_TAB, threadTypedInto } from '../model.ts'
+import {
+  nextThreadSort,
+  openedThread,
+  openLine,
+  projects,
+  THREAD_TAB,
+  threadTypedInto,
+} from '../model.ts'
+import { menuPanel } from '../panels/menu/state.ts'
 import { type PromptPanel, promptPanel } from '../panels/small/state.ts'
 import { AUTOMATIONS_ACTIONS } from '../view/automations.ts'
-import { placeOpen, THREADS_ACTIONS } from '../view/threads.ts'
+import { firstUnreadAt } from '../view/thread-list.ts'
+import { DRAFT_MODEL, placeOpen, sortOf, THREADS_ACTIONS } from '../view/threads.ts'
 import { type AgentWords, agentWordsThrough } from './agent-words.ts'
 import { type Actions, notify, type Prompts, type Subject, type Wiring, why } from './context.ts'
+import { firstWords } from './thread-reads.ts'
 
 // The Threads place (THREADS.md §3): what is said about one subject, kept in
 // one place, and every project a section with a default thread of its own.
@@ -55,6 +65,9 @@ import { type Actions, notify, type Prompts, type Subject, type Wiring, why } fr
 
 /** How many lines of the journal one turn of the event loop reads. */
 const PAGE = 2_000
+
+/** How often what each thread runs on and how its agent stands are asked again, at most. */
+export const FIGURES_MS = 2_000
 
 /** How long after a read that failed it is tried again: never once a frame against a broken journal. */
 export const READ_AGAIN_MS = 30_000
@@ -101,6 +114,25 @@ export interface ThreadsDeps {
    * Absent, they say they cannot. Answers with what it made, in words.
    */
   schedule?(req: AutomationRequest): Promise<string>
+  /**
+   * Make a thread and its agent in one act, from a draft's first words
+   * (`ThreadReads`'s `start`): titled by them, on `model` ('' as its channel).
+   * Answers its key. Absent, a draft cannot be sent.
+   */
+  start?(thread: string, words: string): Promise<void>
+  /**
+   * What each topic, each channel and the draft runs on, and how each topic's
+   * agent stands (`thread-more.ts`, the lanes): what the chips and rows say.
+   * Absent, they say nothing of either.
+   */
+  figures?(
+    fold: ThreadsShown['fold'],
+    channels: readonly string[],
+    draft: string | null,
+  ): {
+    models: ThreadsShown['models']
+    agents: ThreadsShown['agents']
+  }
 }
 
 /** A schedule `/every` or `/watch` asks for: the part of `ScheduleRequest` they say. */
@@ -127,6 +159,11 @@ export function postsHere(where: string): { place?: string; thread?: string } {
 export class Threads implements Subject {
   private readonly wire: Wiring
   private readonly deps: ThreadsDeps
+  /**
+   * Run another subject's action by name, as a press does (`Router.run`): set by
+   * the window once its router is made, after this; `/` opens Find through it.
+   */
+  run: ((action: string) => Promise<void> | void) | null = null
   /** Every line read and heard, oldest first: what the places are folded from. */
   private lines: TadeEvent[] = []
   private folder: ThreadFolder | null = null
@@ -371,8 +408,49 @@ export class Threads implements Subject {
     const shown = this.shown()
     if (shown === null) return { threads: { loading: this.failed ?? 'reading the threads…' } }
     const said = this.saidIn(shown)
-    return { threads: said === null ? shown : { ...shown, said } }
+    return { threads: { ...this.figured(shown), ...(said === null ? {} : { said }) } }
   }
+
+  /**
+   * The fold with what the side and the rows read beside it: when each thread
+   * was last seen (RECENT), what each runs on and how each agent stands. The
+   * figures are asked once per fold and draft, never once per frame.
+   */
+  private figured(shown: ThreadsShown): ThreadsShown {
+    const seen = new Map<string, number>()
+    for (const [key, told] of this.places?.threads ?? [])
+      if (told.seenUpTo > 0) seen.set(key, told.seenUpTo)
+    const draft = this.wire.state.threads.draft
+    const draftKey = draft ? `${draft.place}\n${draft.model ?? ''}` : null
+    const at = Math.floor(this.wire.now() / FIGURES_MS)
+    if (
+      this.figures?.shown !== shown ||
+      this.figures.draft !== draftKey ||
+      this.figures.at !== at
+    ) {
+      const channels = [...shown.area.channels, ...shown.area.archived].map((one) => one.key)
+      const got = this.deps.figures?.(
+        shown.fold,
+        channels,
+        draft ? `${draft.model ?? ''}\0${draft.place}` : null,
+      )
+      this.figures = { shown, draft: draftKey, at, got: got ?? null }
+    }
+    const got = this.figures.got
+    return {
+      ...shown,
+      seen,
+      ...(got?.models ? { models: got.models } : {}),
+      ...(got?.agents ? { agents: got.agents } : {}),
+    }
+  }
+
+  private figures: {
+    shown: ThreadsShown
+    draft: string | null
+    at: number
+    got: { models: ThreadsShown['models']; agents: ThreadsShown['agents'] } | null
+  } | null = null
 
   /**
    * What the open thread's agent said, as the last look at its record found it: only for the
@@ -434,11 +512,23 @@ export class Threads implements Subject {
   private open(next: Partial<typeof this.wire.state.threads>): void {
     const state = this.wire.state
     // Choosing a place or a thread shows its threads or lines; only `a` shows its Automations.
+    // Leaving a draft drops it, unwritten (design §3.1): only `newDraft` makes one.
     const moved = next.place !== undefined || next.thread !== undefined
-    const { automations: _shown, ...kept } = state.threads
+    const { automations: _shown, draft: _draft, since: _since, ...kept } = state.threads
     const merged = { ...(moved ? kept : state.threads), ...next }
     const { automations, ...rest } = merged
-    const threads = automations === true ? { ...rest, automations } : rest
+    // The `─ New ─` rule: above the first line not yet seen in the thread being opened,
+    // read before opening it writes `thread_seen`, and kept until the thread is left.
+    const opening =
+      next.thread !== undefined && next.thread !== null && next.thread !== state.threads.thread
+    const since = opening ? this.firstUnseen(next.thread as string) : undefined
+    const threads = {
+      ...rest,
+      ...(automations === true ? { automations } : {}),
+      ...(since !== undefined ? { since } : {}),
+    }
+    if (!opening && since === undefined && state.threads.since !== undefined && !moved)
+      threads.since = state.threads.since
     // The lower pane's Threads tab is a view of the thread opened last (`openedThread`).
     this.wire.put({
       ...openedThread(state, threads.thread),
@@ -447,6 +537,77 @@ export class Threads implements Subject {
       scroll: next.place !== undefined ? 0 : state.scroll,
     })
     this.seen()
+    this.wire.draw()
+  }
+
+  /** When the first line not yet seen in a thread was said, or undefined where all of it was. */
+  private firstUnseen(key: string): number | undefined {
+    const thread = this.kept?.shown.fold.byKey.get(key)
+    if (thread === undefined || thread.unread === 0) return undefined
+    const seen = this.places?.threads.get(key)?.seenUpTo ?? 0
+    return firstUnreadAt(thread, seen) ?? undefined
+  }
+
+  /**
+   * A new thread as a draft (design §3.1): the page empty, the line open, in
+   * `place` — the channel open, else `#general`. Nothing is written until the
+   * first send (`sendDraft`); leaving it drops it.
+   */
+  newDraft(place?: string): void {
+    const into = place && place !== '' ? place : placeOpen(this.wire.state)
+    const state = this.wire.state
+    const { automations: _a, since: _s, ...kept } = state.threads
+    this.wire.put(
+      openLine({
+        ...state,
+        side: 'threads',
+        threads: { ...kept, place: into, thread: null, draft: { place: into } },
+      }),
+    )
+    this.wire.draw()
+  }
+
+  /**
+   * The first words sent in a draft (design §3.1): the thread is written now,
+   * titled by its first words (Tade's small model names it a moment later),
+   * with its model where one was chosen, and its agent told the words — in one
+   * act (`start`). Null where no draft is open, so the line goes where it would.
+   */
+  async sendDraft(text: string): Promise<string | null> {
+    const draft = this.wire.state.threads.draft
+    if (draft === undefined || this.wire.state.threads.thread !== null) return null
+    const words = text.trim()
+    if (words === '' || words.startsWith('/')) return null
+    const thread = `topic:${randomUUID().slice(0, 8)}`
+    // Its first words are nobody's choice of title: Tade's small model names it a moment later.
+    await this.tell('thread_started', {
+      thread,
+      home: draft.place,
+      title: firstWords(words),
+      said: words,
+    })
+    if (draft.model)
+      await this.tell('thread_model', { thread, model: draft.model, account: '', thinking: '' })
+    this.open({ place: draft.place, thread })
+    // Its own agent, told the words; the thread stays though it was refused, and says why.
+    if (this.deps.start !== undefined)
+      await this.deps.start(thread, words).catch((err: unknown) => {
+        notify(this.wire, `Its agent did not start: ${why(err)}`)
+        this.wire.draw()
+      })
+    return thread
+  }
+
+  /** The draft's model, chosen on its chip before anything is sent: '' as its channel. */
+  draftModel(model: string): void {
+    const state = this.wire.state
+    const draft = state.threads.draft
+    if (draft === undefined) return
+    const { model: _was, ...rest } = draft
+    this.wire.put({
+      ...state,
+      threads: { ...state.threads, draft: model === '' ? rest : { ...rest, model } },
+    })
     this.wire.draw()
   }
 
@@ -525,6 +686,15 @@ export class Threads implements Subject {
         act(async () => {
           const target = key || this.current()
           if (!target) return
+          // An archived thread comes back: archiving takes it off the list, never out of reach.
+          if (
+            placeKey(target) === null &&
+            this.shown()?.fold.byKey.get(target)?.archived === true
+          ) {
+            await this.tell('thread_restored', { thread: target })
+            notify(this.wire, 'Back in its channel.')
+            return
+          }
           if (placeKey(target) !== null) {
             if (placeKey(target) === DEFAULT_PLACE)
               throw new Error('#general is renamed, never archived.')
@@ -536,7 +706,43 @@ export class Threads implements Subject {
           this.open({ thread: null })
         }),
       [THREADS_ACTIONS.newChannel]: () => this.ask('channel-new', 'New channel', 'NAME'),
-      [THREADS_ACTIONS.newThread]: () => this.ask('thread-new', 'New thread', 'TITLE'),
+      // A draft, never a form (design §3.1): the first thing sent in it makes the thread.
+      [THREADS_ACTIONS.newThread]: () => this.newDraft(),
+      [THREADS_ACTIONS.newIn]: (place) => this.newDraft(place),
+      // `N`: a draft in a channel you name.
+      'threads-new-named': () => this.ask('thread-new-in', 'New thread in', '#CHANNEL'),
+      [THREADS_ACTIONS.sort]: (place) => {
+        const state = this.wire.state
+        const key = place || placeOpen(state)
+        const sorts = { ...state.threads.sorts, [key]: nextThreadSort(sortOf(state, key)) }
+        if (sorts[key] === 'recent') delete sorts[key]
+        this.wire.put({ ...state, threads: { ...state.threads, sorts } })
+        this.wire.draw()
+      },
+      // `/`: Find, narrowed to threads — titles and words, archived ones included (`is:thread`).
+      [THREADS_ACTIONS.search]: () => this.run?.('search:is:thread '),
+      // `M` and the chip: what its agent runs on (`thread-tab.ts`'s `thread-model` menu).
+      [THREADS_ACTIONS.model]: (key, from) => {
+        const { thread, draft } = this.wire.state.threads
+        const target = key || thread || (draft ? DRAFT_MODEL : '')
+        if (target === '' || (target !== DRAFT_MODEL && !target.startsWith('topic:'))) {
+          notify(
+            this.wire,
+            'Only a thread of its own has a model: a task’s agent runs on its task’s.',
+          )
+          this.wire.draw()
+          return
+        }
+        this.wire.put({
+          ...this.wire.state,
+          panel: menuPanel(
+            { kind: 'thread-model', thread: target },
+            'Model for this thread',
+            from ? { row: from.row, col: from.col, control: true } : null,
+          ),
+        })
+        this.wire.draw()
+      },
       [THREADS_ACTIONS.rename]: () => {
         const target = this.current()
         const place = this.wire.state.threads.place
@@ -779,15 +985,12 @@ export class Threads implements Subject {
         await this.tell('place_follows', { place: panel.target, rule })
         done()
       },
-      'thread-new': async (_panel, text) => {
-        const title = text.trim()
-        if (title === '') throw new Error('A thread needs a title.')
-        // In the channel open, `#general` where none was chosen: there are no sections now.
-        const place = placeOpen(this.wire.state)
-        const thread = `topic:${randomUUID().slice(0, 8)}`
-        await this.tell('thread_started', { thread, home: place, title, said: title })
+      // `N`: a draft in the channel named; nothing is written until its first send.
+      'thread-new-in': async (_panel, text) => {
+        const into = this.placeNamed(text)
+        if (into === null) throw new Error('Name a channel: #general, #releases.')
         done()
-        this.open({ place, thread })
+        this.newDraft(into)
       },
       'thread-rename': async (panel, text) => {
         const title = text.trim()

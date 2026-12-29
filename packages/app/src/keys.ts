@@ -232,20 +232,33 @@ export type InboxKey = keyof typeof INBOX_KEYS
  */
 export const THREADS_KEYS = {
   /**
-   * The next row of the list down the side, and the one before: a thread
-   * opened in the pane, or, on the list of every place, a place opened.
+   * The next thread down the side, and the one before, across the channel
+   * groups in the order each is sorted: opened in the pane.
    */
   next: 'j',
   previous: 'k',
-  /** The first row of the list, where none is open. */
+  /** The next and the one before with something unread (design §10). */
+  nextUnread: 'J',
+  previousUnread: 'K',
+  /** The first thread, where none is open. */
   open: 'enter',
-  /** A new thread, in the place open. */
+  /** A new thread, a draft until something is sent in it: in the channel open, or one you name. */
   new: 'n',
+  newIn: 'N',
   /** Talk about this: the line to Tade, opened. */
   talk: 'T',
-  /** Pin or unpin, mute or unmute, what is open. */
+  /** Pin or unpin, mute or unmute, follow or not, rename, archive or restore what is open. */
   pin: 'p',
   mute: 'm',
+  follow: 'f',
+  rename: 'r',
+  archive: 'backspace',
+  /** What the open thread's agent runs on: the model chip's menu. */
+  model: 'M',
+  /** The open channel's order: recent, unread first, newest begun, by name. */
+  sort: 's',
+  /** Search the threads, titles and words, archived ones too: Find, narrowed to threads. */
+  search: '/',
   /** The open place's or thread's Automations (row 2.1), and back to its threads. */
   automations: 'a',
 } as const
@@ -254,10 +267,11 @@ export type ThreadsKey = keyof typeof THREADS_KEYS
 /** What a key pressed in the Threads place does, or null where it is not one of its keys. */
 export function threadsKeyOf(key: string): ThreadsKey | null {
   // Not the arrows: with nothing on the line, up is what you said before.
-  // `T` arrives as `shift+t` from a terminal speaking the kitty protocol.
-  if (key === 'shift+t') return 'talk'
+  // `T` arrives as `shift+t` from a terminal speaking the kitty protocol, and so does every capital.
+  const shifted = /^shift\+([a-z])$/.exec(key)
+  const said = shifted ? (shifted[1] as string).toUpperCase() : key
   for (const [what, pressed] of Object.entries(THREADS_KEYS))
-    if (pressed === key) return what as ThreadsKey
+    if (pressed === said) return what as ThreadsKey
   return null
 }
 

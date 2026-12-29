@@ -233,7 +233,8 @@ export class Search implements Subject {
   }
 
   actions(): Actions {
-    return { search: () => this.open() }
+    // `search:` with words after it opens with them in the box: the Threads place's `/` (`is:thread`).
+    return { search: () => this.open(), 'search:': (query) => this.open(query) }
   }
 
   submits(): Submits {

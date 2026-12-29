@@ -5,25 +5,25 @@
   ▀▀│ □ Changed only           5  │                                                                                │    
   ▄▄│                             │  Tade on its default · agents on their default · budget none · tokens none …   │    
    #│  How agents work           ▕│                                                                                │    
-  ▀▀│    push never · approvals… ▕│                                                                               ▕│    
+  ▀▀│    push never · approvals… ▕│ Thinking in #general             as every thread (the harness decide… ▾       ▕│    
 ────│                            ▕│                                                                               ▕│    
-▖ ▄▄│▌ Models & money            ▕│ BUDGETS                                                                       ▕│    
-▌  M│▌   Tade on its default · … ▕│ Budget a day                      ‹   no budget   ›           ● checkout: 5 › ▕│    
-▘ ▀▀│▌                           ▕│                                                                               ▕│    
-    │  Reaching you            ● ▕│ Tokens a day                      ‹   no budget   ›                           ▕│    
-    │    away off · reach loopb… ▕│                                                                               ▕│    
-    │                            ▕│                                                                               ▕│    
-    │  Projects              ▲ 1 ▕│ TASK SIZE BUMPS                                                               █│    
-    │    2 differ from machine   ▕│ Automatic bumps                 ────████ on                                   █│    
+▖ ▄▄│▌ Models & money            ▕│ Account in #general              as every thread (own sign-in)        ▾       ▕│    
+▌  M│▌   Tade on its default · … ▕│                                                                               ▕│    
+▘ ▀▀│▌                           ▕│ Archive quiet threads in #gen…    ‹   as every thread (14 days)   ›           ▕│    
+    │  Reaching you            ● ▕│                                                                               ▕│    
+    │    away off · reach loopb… ▕│ Replies in #general              as every thread (all)                ▾       ▕│    
     │                            ▕│                                                                               █│    
+    │  Projects              ▲ 1 ▕│                                                                               █│    
+    │    2 differ from machine   ▕│ BUDGETS                                                                       █│    
+    │                            ▕│ Budget a day                      ‹   no budget   ›           ● checkout: 5 › ▕│    
     │  Project groups            ▕│                                                                               ▕│╮   
-────│    none yet                ▕│ ▾ Advanced · 26                                                               ▕││   
+────│    none yet                ▕│ Tokens a day                      ‹   no budget   ›                           ▕││   
    ⊞│                            ▕│                                                                               ▕││   
    ⌥│  This machine            ● ▕│                                                                               ▕│╯   
-   ○│    laptop · awake          ▕│ MODELS & MONEY                                                                ▕│    
-━   │                            ▕│▌Agent fallback model             no fallback                          ▾       ▕│   ━
-    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│▌                                the model new agents move to when a request   ▕│    
-    │  Tade itself               ▕│▌                                is refused on content policy, from the next … ▕│   ▕
+   ○│    laptop · awake          ▕│ TASK SIZE BUMPS                                                               ▕│    
+━   │                            ▕│▌Automatic bumps                 ────████ on                                   ▕│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│▌                                Automatically move eligible agents up one     ▕│    
+    │  Tade itself               ▕│▌                                configured task size                          ▕│   ▕
     │    telemetry · extensions… ▕│▌                                                                              ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
