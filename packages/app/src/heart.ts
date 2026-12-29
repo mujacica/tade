@@ -1775,9 +1775,14 @@ export class Heart {
     const draft = this.wire.state.threads.draft
     if (draft === undefined || this.wire.state.threads.thread !== null) return false
     if (said.trim() === '' || said.trimStart().startsWith('/')) return false
-    // Shown at once as theirs in the main conversation, as a line in a thread is.
+    // What refused it is said where the person is looking, never only kept: going quiet looks like thinking.
     void this.threads.sendDraft(said).catch((err: unknown) => {
       this.wire.note(err)
+      notify(
+        this.wire,
+        `The thread was not started: ${err instanceof Error ? err.message : String(err)}`,
+      )
+      this.wire.draw()
     })
     return true
   }
