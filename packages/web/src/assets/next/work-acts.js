@@ -61,19 +61,9 @@ export function queueActs(view, item, session) {
       add('queue', 'Start now', { change: 'start' }, { key: 'start' })
     }
   }
+  // One press, as the window's queue menu removes it, with a moment to undo it (`queue-part.js`).
   const after = waitersOn(view, row)
-  add(
-    'remove',
-    'Remove',
-    {},
-    {
-      key: 'remove',
-      sure:
-        after.length === 0
-          ? 'Remove it? Press again'
-          : `Remove it, and hold ${after.join(', ')}? Press again`,
-    },
-  )
+  add('remove', 'Remove', {}, { key: 'remove', holds: after })
   return made
 }
 

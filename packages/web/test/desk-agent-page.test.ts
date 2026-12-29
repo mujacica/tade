@@ -1221,7 +1221,7 @@ describe('its menu', () => {
     await settled()
     await pick('Remove agent')
     expect(stored.get('tade.next.unsent')).toContain('to one that is closed')
-    await pick('Yes, remove agent')
+    await pick('Remove agent')
     expect(page.posts().at(-1)?.path).toBe('/api/act/remove')
     expect(stored.get('tade.next.unsent')).not.toContain('to one that is closed')
     expect(stored.get('tade.next.unsent')).not.toContain('of a line of its work')
@@ -1335,11 +1335,9 @@ describe('its menu', () => {
     expect(items(dialog)).toContain('Remove agent')
     const link = dialog.querySelectorAll('a').find((one) => one.textContent === 'shell')
     expect(link?.getAttribute('href')).toContain('v=terminals')
+    // One press, as the window marks it finished in one keypress: no confirm.
     await pick('Mark finished')
-    expect(page.posts()).toEqual([])
-    // Its confirm asks once more, and its own press does it.
-    expect(doc.querySelector('.confirm[open]')?.textContent).toContain('Mark finished?')
-    await pick('Yes, mark finished')
+    expect(doc.querySelector('.confirm[open]')).toBeNull()
     expect(page.posts().at(-1)?.path).toBe('/api/act/done')
     expect([dialog.open, page.saidIn('.head-came')]).toEqual([false, 'done'])
   })
@@ -1495,7 +1493,7 @@ describe('its menu', () => {
     const { page, pick } = await menu()
     await pick('Remove agent')
     expect(page.posts()).toEqual([])
-    await pick('Yes, remove agent')
+    await pick('Remove agent')
     expect(page.posts().at(-1)).toMatchObject({ path: '/api/act/remove', body: { confirm: true } })
   })
 

@@ -32,7 +32,8 @@ import type { World } from '../../../../web/scripts/still.ts'
 import { ableOn } from '../../../src/away.ts'
 import { awayMenuOf } from '../../../src/away-menu.ts'
 import { placeCollections } from '../../../src/away-there.ts'
-import { queueMenuItems } from '../../../src/panels/menu/state.ts'
+import { menuItems, queueMenuItems } from '../../../src/panels/menu/state.ts'
+import { confirmRemovePanel, removeQuestionOf } from '../../../src/panels/small/state.ts'
 import type { GlanceHeld, ServerHeld, ServerLine } from '../../../src/servers.ts'
 import { usagePage } from '../../../src/wire/web-plain-usage.ts'
 import { NOW } from './fixtures.ts'
@@ -1022,6 +1023,37 @@ const REFUND_FLOW_MENU = awayMenuOf(queueMenuItems({ state: { kind: 'waiting' } 
 )
 
 /**
+ * The refunds agent's menu, as the window builds it: at work, nothing has said
+ * it is finished, and its worktree has work that is not merged — so its Remove
+ * asks, by the window's own rule (`removeQuestionOf`), and the picture of a
+ * confirm is that question.
+ */
+const REFUNDS_MENU = awayMenuOf(menuItems({ lane: 'agent', state: 'working' }, 4), {
+  title: 'Partial refunds from the order page',
+  offers: null,
+  models: null,
+  running: true,
+  thinking: null,
+  levels: [],
+  accounts: null,
+  budgetUsd: null,
+}).map((item) =>
+  item.id !== 'remove'
+    ? item
+    : {
+        ...item,
+        remove: removeQuestionOf(
+          confirmRemovePanel('checkout/refunds', null, {
+            unfinished: { said: 'editing src/refunds.ts', running: true },
+          }),
+          'worktree',
+          4,
+          1,
+        ),
+      },
+)
+
+/**
  * build-box, as this Mac holds it: what its stream and its own Tade's glance
  * said of its projects and agents — the same as its rail tile — folded by the
  * window's own fold (`placeCollections`), so choosing it draws its page by the
@@ -1290,6 +1322,11 @@ export const PAGE_WORLD: World = {
   // Usage and money, read as the window's half reads it, over the Spend panel's week.
   plain: (page, wanted) => (page === 'usage' ? usagePage(wanted, spendWeek) : null),
   menus: {
-    menu: async (id) => (id === 'checkout/refund-flow' ? { items: REFUND_FLOW_MENU } : null),
+    menu: async (id) =>
+      id === 'checkout/refund-flow'
+        ? { items: REFUND_FLOW_MENU }
+        : id === 'checkout/refunds'
+          ? { items: REFUNDS_MENU }
+          : null,
   },
 }

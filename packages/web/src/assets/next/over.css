@@ -216,42 +216,65 @@
   }
 }
 
-/* An act you cannot undo, confirmed (`sureButton`): a drawer at the right at a
-   desk, a sheet at the foot on a phone. It says what happens and on which
-   machine, and asks for one more press — never a passkey. */
+/* An act you cannot undo, confirmed (`sureButton`): a small card in the
+   middle at a desk, a sheet at the foot on a phone. One line of question, one
+   of what changes, Keep and the act side by side at its foot. */
 .over.confirm {
-  width: min(440px, 100vw);
-  max-height: 100dvh;
-  height: 100dvh;
-  margin: 0 0 0 auto;
-  border-radius: 0;
-  border-width: 0 0 0 1px;
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r3);
   background: var(--card);
-  padding: calc(var(--s5) + var(--sat)) var(--s5) calc(var(--s5) + var(--sab));
-  gap: var(--s4);
+  padding: var(--s4) var(--s4) var(--s4) var(--s5);
+  gap: var(--s2);
+  box-shadow: 0 16px 48px var(--shade);
 }
 .over.confirm[open] {
-  animation: drawer-in 0.18s var(--ease);
+  animation: sheet-in 0.16s var(--ease);
+}
+.confirm-top {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
 }
 .confirm-h {
-  font-size: var(--fs4);
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  line-height: 1.3;
+  flex: 1;
+  padding-top: var(--s1);
+  font-size: var(--fs3);
+  font-weight: 650;
+  line-height: 1.35;
+}
+.confirm-x {
+  min-width: 32px;
+  min-height: 32px;
+  margin: calc(-1 * var(--s1)) calc(-1 * var(--s1)) 0 0;
+  color: var(--dim);
+}
+@media (pointer: coarse) {
+  .confirm-x {
+    min-width: var(--tap);
+    min-height: var(--tap);
+    margin: calc(-1 * var(--s3)) calc(-1 * var(--s3)) 0 0;
+  }
 }
 .confirm-what {
-  display: grid;
-  gap: var(--s1);
-  padding: var(--s3) var(--s4);
-  border: 1px solid var(--line);
-  border-radius: var(--r2);
-  background: var(--raised);
-  font-size: var(--fs2);
+  color: var(--dim);
 }
 .confirm-acts {
-  margin-top: auto;
-  display: grid;
+  display: flex;
+  justify-content: flex-end;
   gap: var(--s2);
+  margin-top: var(--s3);
+}
+/* Beside its press, so a compact head's rule that hides a press's words (`agent-head.css`) is undone here. */
+.over.confirm .btn-words:not(:empty) {
+  display: inline;
+}
+.btn.main.is-loss {
+  background: var(--st-fail);
+  border-color: var(--st-fail);
+  color: var(--bg);
 }
 .btn.wide {
   width: 100%;
@@ -271,12 +294,6 @@
   display: grid;
   gap: 2px;
 }
-@keyframes drawer-in {
-  from {
-    transform: translateX(24px);
-    opacity: 0;
-  }
-}
 @keyframes sheet-in {
   from {
     transform: translateY(24px);
@@ -285,20 +302,26 @@
 }
 @media (max-width: 720px) {
   /* Held to the foot rather than by an auto margin: a modal dialog is fixed at
-     top and bottom both, so an auto height would stretch to the cap and leave
-     the question far above its presses. */
+     top and bottom both, so an auto height would stretch to the cap. */
   .over.confirm {
     width: 100vw;
-    height: auto;
     max-height: 80dvh;
     inset: auto 0 0;
     margin: 0;
     border-width: 1px 0 0;
     border-radius: 18px 18px 0 0;
-    padding: var(--s5) var(--s4) calc(var(--s5) + var(--sab));
+    padding: var(--s5) calc(var(--s4) + var(--sar)) calc(var(--s4) + var(--sab))
+      calc(var(--s4) + var(--sal));
   }
-  .over.confirm[open] {
-    animation-name: sheet-in;
+  .confirm-x {
+    display: none;
+  }
+  /* A finger's presses, still side by side: the row shared by what each says. */
+  .confirm-acts > .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-height: var(--tap);
+    padding: 0 var(--s3);
   }
 }
 @media (prefers-reduced-motion: reduce) {

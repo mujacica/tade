@@ -230,9 +230,9 @@ describe('the keys and ⌘K across the rail', () => {
     const chosen = actsThere(places(), 'ipax', false)
     expect(chosen.map((one) => [one.name, one.where, one.place, one.verb, one.sure])).toEqual([
       ['Set aside: b', 'ipax · Shop', 'ipax', 'park', false],
-      ['Stop: b', 'ipax · Shop', 'ipax', 'stop', true],
+      ['Stop: b', 'ipax · Shop', 'ipax', 'stop', false],
       ['Set aside: a', 'ipax · Shop', 'ipax', 'park', false],
-      ['Stop: a', 'ipax · Shop', 'ipax', 'stop', true],
+      ['Stop: a', 'ipax · Shop', 'ipax', 'stop', false],
     ])
     expect(actsThere(places(), HERE, false)).toEqual([])
     expect(actsThere(places(), HERE, true).map((one) => one.key)).toEqual(

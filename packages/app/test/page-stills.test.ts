@@ -97,11 +97,13 @@ describe("the away page's named stills", async () => {
     expect(words(find)).toContain('Stop: Upgrade Stripe to v15')
   })
 
-  it('draws the confirm an act you cannot undo opens, naming the machine it is on', () => {
+  it('draws the confirm removing an agent that would lose something opens, saying what', () => {
     const [drawer] = modals(confirm)
     expect(drawer).toMatch(/^<dialog class="over confirm"/)
-    expect(drawer).toContain('Stop on build-box')
-    expect(drawer).toContain('Keep it as it is')
+    expect(drawer).toContain('Remove Partial refunds from the order page?')
+    expect(drawer).toContain('Nothing has said it is finished.')
+    expect(drawer).toContain('Remove anyway')
+    expect(drawer).toContain('Keep')
     // Drawn last, as the top layer would put it: nothing of the page is over it.
     expect(confirm?.body.endsWith('</dialog>')).toBe(true)
   })

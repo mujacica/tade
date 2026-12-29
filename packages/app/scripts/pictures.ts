@@ -360,17 +360,21 @@ export const FIND_PAGE = {
   visit: { ...PAGE_REEL.desk, presses: ['Find or do anything'] },
 } as const satisfies PageStill
 
-/** Asks once: an act you cannot undo, on another machine, opens a confirm that names it. */
+/**
+ * Asks only where the window asks: removing an agent that would lose something
+ * opens a small confirm saying what, with its other answers beside Keep.
+ */
 export const CONFIRM_PAGE = {
   about:
-    'Stop pressed on an agent at build-box: a drawer asks “Stop?”, says it is on build-box, and ' +
-    'offers Stop on build-box or Keep it as it is — one more press, and no passkey.',
+    'Remove agent pressed on refunds, still at work with unmerged changes: a small dialog asks ' +
+    '“Remove Partial refunds from the order page?”, says nothing has said it is finished and what its worktree holds, and ' +
+    'offers Keep, Mark finished and a red Remove anyway side by side — one more press, no passkey.',
   at: PAGE_REEL.at,
   world: PAGE_REEL.world,
   visit: {
     ...PAGE_REEL.desk,
-    paths: ['/?m=build-box&v=agents&j=mobile&t=mobile/flaky-e2e'],
-    presses: ['Stop'],
+    paths: ['/?v=agents&j=checkout&t=checkout/refunds'],
+    presses: ['More about this agent', 'Remove agent…'],
   },
 } as const satisfies PageStill
 

@@ -1,9 +1,8 @@
 // The terminal Agents list's one filter. Like window.json's hidingDone it is
 // one preference for the view, saved at the press, and defaults to showing all.
 
-import { el, into } from '../dom.js'
 import { headActs, press, standing } from './acts.js'
-import { button, confirmAct } from './make.js'
+import { confirmAct } from './make.js'
 
 const DONE_FILTER = 'tade:agents:hide-finished'
 
@@ -28,12 +27,15 @@ export function keepFinishedFilter(hide, storage) {
   }
 }
 
+/** Agents being removed behind an Undo (`undo.js`): off the list while it is held. */
+export const leaving = new Set()
+
 /** The mark from the window, not a guess from the lane or review. */
 export const finishedAgent = (row) => row.task?.mark === 'done'
 
 /** As in the terminal, hiding finished work never hides the agent you have open. */
 export const showsAgent = (row, focused, hide = false) =>
-  !hide || !finishedAgent(row) || row.id === focused
+  !leaving.has(row.key) && (!hide || !finishedAgent(row) || row.id === focused)
 
 /** An old agent's work is still readable without opening its live lane. */
 export const historyOnly = (row) =>
@@ -45,40 +47,6 @@ export const paneActs = (row, session) =>
     (one) =>
       !(row?.kind === 'task' && one.verb === 'remove') && !(row?.queued && one.verb === 'done'),
   )
-
-/** The terminal's Remove panel, or the consequences for one piece of its queue. */
-export function removeQuestion(ctx, row, item, keep, answer) {
-  const queued = row.queued != null
-  const waiters = queued
-    ? (ctx.rows?.() ?? []).filter((one) =>
-        one.queued?.waitsOn?.some((wait) => wait.task === row.id),
-      )
-    : []
-  const lines = item.remove?.lines ?? [
-    ...(!queued && row.task?.finished !== true ? ['Nothing has said it is finished.'] : []),
-    ...(waiters.length ? [`Removing it holds ${waiters.map((one) => one.name).join(', ')}.`] : []),
-    row.task?.shared === true
-      ? 'Takes it off the list; the checkout and the conversation stay.'
-      : 'Deletes the worktree and branch; the conversation stays.',
-  ]
-  const cancel = button('Keep it', { does: keep })
-  const picks = [cancel]
-  const offer = (verb, words, kind = 'wide') => {
-    picks.push(button(words, { kind, does: () => void answer(verb, {}, picks) }))
-  }
-  if (item.remove?.resume && standing(row, 'start', ctx.session()).kind === 'yes')
-    offer('start', 'Resume')
-  if (item.remove?.finish && standing(row, 'done', ctx.session()).kind === 'yes')
-    offer('done', 'Mark finished')
-  offer('remove', item.remove?.anyway ? 'Remove anyway' : 'Remove', 'wide is-danger')
-  return {
-    cancel,
-    nodes: [
-      ...lines.map((words) => el('p', { class: 'wmenu-line', text: words })),
-      into(el('div', { class: 'wmenu-item' }), ...picks),
-    ],
-  }
-}
 
 /** Freeze the names and revisions shown. Remove only those, one at a time. */
 export function cleanupAgents(ctx, listed, forgot) {

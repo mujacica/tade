@@ -459,6 +459,51 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   }
 }
 
+/* What was done in one press, with a moment to take it back (`undo.js`): at
+   the foot, over everything, clear of a phone's own band. */
+.toast {
+  position: fixed;
+  z-index: 900;
+  left: 50%;
+  top: calc(var(--s3) + var(--sat));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  max-width: min(480px, calc(100vw - 32px));
+  padding: var(--s1) var(--s1) var(--s1) var(--s4);
+  border-radius: var(--r2);
+  background: var(--ink);
+  color: var(--bg);
+  box-shadow: 0 8px 28px var(--shade);
+  animation: sheet-in 0.16s var(--ease);
+}
+.toast[hidden] {
+  display: none;
+}
+/* Only its Undo takes a press: what it lies over for a moment is still reached. */
+.toast,
+.toast > span {
+  pointer-events: none;
+}
+.toast .toast-undo {
+  pointer-events: auto;
+}
+.toast > span {
+  padding: var(--s2) 0;
+}
+.toast .toast-undo {
+  color: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+  }
+}
+
 /* The follow-up dialogs for an action that needs words or a choice. */
 .wmenu-group {
   margin: var(--s3) var(--s4) 0;

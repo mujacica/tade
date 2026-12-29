@@ -203,7 +203,17 @@ async function serve(home: string) {
       const is = [pictureOf(800, 500), pictureOf(2400, 300), pictureOf(300, 1600)][wanted.at]
       return is === undefined ? null : { type: 'image/png', bytes: is }
     },
-    menus: { menu: async () => ({ items: MENU }) },
+    menus: {
+      menu: async () => ({
+        items: finishedRemove
+          ? MENU.map((one) =>
+              one.remove === undefined
+                ? one
+                : { ...one, remove: { lines: [], anyway: false, resume: false, finish: false } },
+            )
+          : MENU,
+      }),
+    },
     readingFor: (reach: Reach) => {
       const made =
         held.get(reach.device) ?? projector(deskInput({ reach }), NOW, { agent: () => deskAgent() })
@@ -219,8 +229,12 @@ async function serve(home: string) {
   return { server, origin: `http://${at}`, tickets }
 }
 
+/** Whether Remove is a finished agent's, which the window closes without a word. */
+let finishedRemove = false
+
 /** Start over: each agent's record as it is made up. */
 function world(): void {
+  finishedRemove = false
   records.clear()
   records.set(WORKING, deskWork({ going: true }))
   records.set(ASKS, deskWork({ question: true }))
@@ -255,6 +269,7 @@ const LONG: DeskEvent[] = [
 ]
 
 const menusOnly = process.argv.includes('--menus-only')
+const confirmsOnly = process.argv.includes('--confirms')
 
 const LOOKS: {
   name: string
@@ -343,6 +358,33 @@ const LOOKS: {
       await page.waitForSelector('.wmenu[open]')
     },
   },
+  // The questions that remain: the Remove panel of an unfinished agent, and a final press's confirm.
+  {
+    name: 'confirm-remove',
+    path: WORKING,
+    does: async (page) => {
+      await page.keyboard.press('m')
+      await page.click('.agent-actions .action-label:text-is("Remove agent")')
+      await page.waitForSelector('.over.confirm[open]')
+      await page.waitForTimeout(250)
+    },
+  },
+  // A finished agent with nothing to lose goes in one press, as the window's `×`: a toast with Undo.
+  {
+    name: 'confirm-undo',
+    path: WORKING,
+    before: () => {
+      finishedRemove = true
+    },
+    does: async (page) => {
+      await page.keyboard.press('m')
+      await page.click('.agent-actions .action-label:text-is("Remove agent")')
+      await page.waitForSelector('.toast:not([hidden])')
+      // The menu hands the focus back to its press, whose tooltip is the keyboard's, not this look's.
+      await page.evaluate(`document.activeElement?.blur()`)
+      await page.waitForTimeout(300)
+    },
+  },
   {
     name: 'agent-long',
     path: WORKING,
@@ -420,6 +462,7 @@ async function looked(
   })
   for (const look of LOOKS) {
     if (menusOnly && !['agent-menu', 'agent-model'].includes(look.name)) continue
+    if (confirmsOnly && !look.name.startsWith('confirm-')) continue
     const where = `${look.name} @ ${size.name} ${dark ? 'dark' : 'light'}`
     try {
       world()
@@ -1016,7 +1059,7 @@ async function sent(made: Engine, origin: string, state: object): Promise<void> 
   const pick = (words: string) => {
     const label = JSON.stringify(words)
     return page.click(
-      `.agent-actions .action-label:text-is(${label}), .wmenu[open] .btn .btn-words:text-is(${label})`,
+      `.agent-actions .action-label:text-is(${label}), :is(.wmenu, .confirm)[open] .btn .btn-words:text-is(${label})`,
     )
   }
   await pick('Thinking')
@@ -1251,12 +1294,16 @@ async function run(): Promise<void> {
       await pictures(made, origin, state, [SIZES[0], SIZES[6]])
       return
     }
-    await headed(made, origin, state)
+    if (!confirmsOnly) await headed(made, origin, state)
     if (process.argv.includes('--head-only')) return
-    const only = process.argv.includes('--quick') ? [SIZES[0], SIZES[6]] : SIZES
+    const only = confirmsOnly
+      ? [SIZES[0], SIZES[1], SIZES[5], SIZES[6]]
+      : process.argv.includes('--quick')
+        ? [SIZES[0], SIZES[6]]
+        : SIZES
     for (const size of only)
       for (const dark of [true, false]) await looked(made, origin, state, size, dark)
-    if (menusOnly) return
+    if (menusOnly || confirmsOnly) return
     await written(made, origin, state)
     await swiped(made, origin, state)
     await readBack(made, origin, state)

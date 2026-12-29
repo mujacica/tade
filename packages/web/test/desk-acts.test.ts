@@ -54,9 +54,9 @@ describe('what may be pressed', () => {
     expect(acts.map((one) => one.word)).toEqual(['Done', 'Set aside', 'Stop'])
   })
 
-  it('asks twice before what cannot be taken back, and only there', () => {
+  it('asks before only what the window asks before: Stop and Done are one press there and here', () => {
     const acts = headActs(rowNamed('webhook-retries'), DEVICE)
-    expect(acts.filter((one) => one.sure === true).map((one) => one.verb)).toEqual(['done', 'stop'])
+    expect(acts.filter((one) => one.sure === true).map((one) => one.verb)).toEqual([])
   })
 
   it('says, before removing an agent nothing has said is finished, that it is not', () => {
@@ -75,9 +75,9 @@ describe('what may be pressed', () => {
       sureQuestion('Remove agent', sureOf('remove', 'Remove agent', { finished: false })),
     ).toBe('Nothing has said it is finished. Remove it anyway?')
     expect(sureQuestion('Done', undefined)).toBe('Done?')
-    // The confirm's own press says the act and where; with no machine named, a plain yes.
+    // The confirm's own press says the act and where; with no machine named, the act alone.
     expect(sureMain('Merge #412', 'ipax')).toBe('Merge #412 on ipax')
-    expect(sureMain('Remove agent', '')).toBe('Yes, remove agent')
+    expect(sureMain('Remove agent', '')).toBe('Remove agent')
   })
 
   it('draws every state the window draws with the window’s own glyph, and its word beside it', () => {

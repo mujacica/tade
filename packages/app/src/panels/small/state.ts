@@ -45,6 +45,66 @@ export const REMOVE_SHARED = "Its work is in the project's checkout, which stays
 export const REMOVE_CLEAN = 'Nothing in it is unmerged.'
 export const REMOVE_DOCUMENT = 'It produced a document nobody has read yet, which is kept:'
 
+/** The one sentence the away view says of removing a shared-checkout agent: both of the window's lines in one. */
+export const REMOVE_SHARED_KEEPS = 'Takes it off the list. Its work and conversation stay.'
+
+/** Work in a worktree of its own that is not merged: changed files, or commits ahead. */
+export function unmergedIn(
+  workspace: string | undefined,
+  changes: number,
+  ahead: number | null | undefined,
+): boolean {
+  return workspace === 'worktree' && (changes > 0 || (ahead ?? 0) > 0)
+}
+
+/**
+ * Whether removing an agent asks first — the window's `×` and the away view's
+ * Remove alike, so the two cannot drift: only where it would lose something,
+ * unmerged work or an agent nothing has said is finished. An unread document
+ * is kept when its task goes, so it is said in the question, never the reason
+ * for one. Another machine's agent always asks, which is that machine's door.
+ */
+export function removeAsks(
+  panel: Pick<ConfirmRemovePanel, 'unfinished'>,
+  unmerged: boolean,
+): boolean {
+  return unmerged || !!panel.unfinished
+}
+
+/**
+ * The window's Remove question as the away view asks it: its lines, whether it
+ * asks at all (`anyway`, by `removeAsks`), and which other answers it offers.
+ * Where it does not ask, a page removes at once with a moment to undo it.
+ */
+export function removeQuestionOf(
+  panel: ConfirmRemovePanel,
+  workspace: string | undefined,
+  changes: number,
+  ahead: number,
+): { lines: string[]; anyway: boolean; resume: boolean; finish: boolean } {
+  const shared = panel.shared === true
+  const unmerged = unmergedIn(workspace, changes, ahead)
+  const answers = removeAnswers(panel)
+  const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
+  return {
+    lines: [
+      ...(panel.unfinished ? [REMOVE_UNFINISHED.replace(/:$/, '.')] : []),
+      ...(unmerged
+        ? [
+            `${REMOVE_UNMERGED} ${plural(changes, 'changed file')}, ${plural(ahead, 'commit')} ahead.`,
+          ]
+        : shared
+          ? []
+          : [REMOVE_CLEAN]),
+      ...(panel.unread ? [REMOVE_DOCUMENT.replace(/:$/, '.')] : []),
+      shared ? REMOVE_SHARED_KEEPS : removingKeeps(false),
+    ],
+    anyway: removeAsks(panel, unmerged),
+    resume: answers.includes('resume'),
+    finish: answers.includes('finish'),
+  }
+}
+
 export function removingKeeps(shared: boolean): string {
   return shared
     ? 'Takes it off the list; the checkout and the conversation stay.'

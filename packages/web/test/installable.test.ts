@@ -321,6 +321,8 @@ describe('the real folder', () => {
       'next/trees.js',
       // Only loaded when a slash is first typed in a box (`trigger.js`).
       'next/trigger-list.js',
+      // Removed behind an Undo, read with the agent menu and the queue (`agent-menu.js`).
+      'next/undo.js',
     ])
     // A screen's files are asked for together: one found only inside another would
     // be one more wait, each as long as the line is slow.
@@ -643,7 +645,12 @@ describe('the real folder', () => {
     // word (§4.4), asked for by the person (`tade1-threads-knows-state-notify`): about 0.75 KiB in
     // `threads-find.js` and `threads.js`, read when Threads opens or its bell is first pressed, so
     // the first visit takes none of it; 157,394 before it left 302 bytes: 158,143 bytes measured.
-    expect(after).toBeLessThan(155 * 1024)
+    // 156 KiB with the away view asking only where the window asks (2026-12-29, asked for by the
+    // person: "I don't have these popups in tui when closing done agent"): a finished agent or a
+    // queued piece removed in one press behind a toast with Undo (`undo.js`, 0.8 KiB, and its
+    // lines in `agent-menu.js`, `queue-part.js`, `agent.css`), read with the menu and the queue;
+    // the first visit lost 298 bytes to the smaller confirm: 159,113 bytes measured, it 136,376.
+    expect(after).toBeLessThan(156 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     // IBM Plex Mono went without its hinting tables (`cvt`, `fpgm`, `prep`) the same
     // day, for the Threads place's room under the install's bound: the same glyph

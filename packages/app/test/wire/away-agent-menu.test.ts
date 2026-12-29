@@ -134,10 +134,7 @@ describe('the rest of an agent’s menu, from away', () => {
       expect.objectContaining({
         id: 'remove',
         remove: expect.objectContaining({
-          lines: expect.arrayContaining([
-            "Its work is in the project's checkout, which stays.",
-            'Takes it off the list; the checkout and the conversation stay.',
-          ]),
+          lines: expect.arrayContaining(['Takes it off the list. Its work and conversation stay.']),
         }),
       }),
     )

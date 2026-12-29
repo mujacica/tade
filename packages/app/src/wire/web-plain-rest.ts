@@ -79,7 +79,6 @@ export function chatsPage(shown: ChatsShown, wanted: PlainWanted): PlainPage {
               presses: [
                 pressOf('chat', 'Close', chatsRev(open), {
                   typed: { change: 'close', chat: openChatKey(one) },
-                  sure: 'Close it? Press again',
                 }),
               ],
             }),
@@ -238,7 +237,6 @@ export function foldersPage(shown: FoldersShown, wanted: PlainWanted): PlainPage
                       pressOf('close', 'Close', one.rev, {
                         about: one.name,
                         typed: { confirm: true },
-                        sure: 'Close it? Press again',
                       }),
                     ]
                   : []),

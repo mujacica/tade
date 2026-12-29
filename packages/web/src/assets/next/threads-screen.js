@@ -17,7 +17,7 @@ import { deliver, press, standing } from './acts.js'
 import { SPLIT } from './aside.js'
 import { askInTime, readSaid } from './in-time.js'
 import { cardActsOf } from './inbox-press.js'
-import { button, sureButton, topHeading } from './make.js'
+import { button, topHeading } from './make.js'
 import { HOME, pathOf } from './place.js'
 import { filesIn } from './talk-row.js'
 import {
@@ -194,7 +194,7 @@ export function threadsScreen(ctx, shell) {
   const linking = el('div', { class: 'th-where' })
   const link = button('Link…', { kind: 'bare', does: () => (linking.hidden = !linking.hidden) })
   const openAgent = el('a', { class: 'btn bare', text: 'Open agent' })
-  const stop = sureButton('Stop', () => void stopIt(), { kind: 'bare' })
+  const stop = button('Stop', { kind: 'bare', does: () => void stopIt() })
   const sortPress = button('Recent activity', {
     kind: 'bare th-sort',
     icon: 'filter',

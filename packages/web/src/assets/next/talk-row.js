@@ -19,7 +19,7 @@ import {
   thinkingSaid,
 } from '../talk-words.js'
 import { rowMark } from './folds.js'
-import { button, foldable, markIn, markOf, sureButton } from './make.js'
+import { button, foldable, markIn, markOf } from './make.js'
 import { lostSaid } from './outbox.js'
 import { opensPicture } from './picture-open.js'
 import { HOME, pathOf } from './place.js'
@@ -359,7 +359,7 @@ function waitingOf(on) {
     said,
     button('Send again', { does: () => on.again(key()) }),
     button('Change it', { does: () => on.change(key()) }),
-    sureButton('Delete it', () => on.clear(key()), { sure: 'Delete it? Press again' }),
+    button('Delete it', { does: () => on.clear(key()) }),
   )
   node.tadeBubble = bubble
   into(node, el('div', { class: 'files' }), bubble.node, line)

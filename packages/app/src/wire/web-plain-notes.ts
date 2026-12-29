@@ -91,7 +91,6 @@ function noteRow(one: Note): PlainRow {
       }),
       pressOf('note', 'Forget', key, {
         typed: { change: 'forget', note: key, scope: '', words: '' },
-        sure: 'Forget it? Press again',
       }),
     ],
   })

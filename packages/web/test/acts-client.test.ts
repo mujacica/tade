@@ -307,13 +307,12 @@ describe('what happens to what somebody typed', () => {
 })
 
 describe('which presses ask again first', () => {
-  it('is the one that asking again does not undo, and the two that cut something off', () => {
-    // Marking work finished starts whatever waits on it, which pressing the
-    // same thing twice does not undo, so it takes a second tap. Stopping an
-    // agent cuts off the turn it was in and closing a project takes its own
-    // settings with it, so they take a second tap too.
-    expect(SENT.filter((verb) => confirms(verb))).toEqual(['done', 'stop'])
-    expect(confirms('close')).toBe(true)
+  it('is only what the window asks before: removing an agent, where it would lose something', () => {
+    // The window stops an agent, marks one finished and closes a project in one
+    // keypress, so the page does in one press too.
+    expect(SENT.filter((verb) => confirms(verb))).toEqual([])
+    expect(confirms('remove')).toBe(true)
+    expect(confirms('close')).toBe(false)
     expect(confirms('add')).toBe(false)
   })
 })

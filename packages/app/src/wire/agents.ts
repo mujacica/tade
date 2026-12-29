@@ -46,6 +46,8 @@ import {
   closeDonePanel,
   confirmRemovePanel,
   promptPanel,
+  removeAsks,
+  unmergedIn,
 } from '../panels/small/state.ts'
 import { answering, unanswered } from '../pending.ts'
 import { approvalId } from '../reality.ts'
@@ -584,11 +586,9 @@ export class Agents implements Subject {
    */
   async closeAgent(task: string): Promise<void> {
     const facts = this.wire.live?.factsOf(task)
-    const unmerged =
-      facts?.workspace === 'worktree' &&
-      ((this.wire.live?.changes(task).length ?? 0) > 0 || (facts.ahead ?? 0) > 0)
+    const changes = this.wire.live?.changes(task).length ?? 0
     const panel = this.removePanel(task)
-    if (unmerged || panel.unfinished) {
+    if (removeAsks(panel, unmergedIn(facts?.workspace, changes, facts?.ahead))) {
       this.wire.put({ ...this.wire.state, panel })
       this.wire.draw()
       return

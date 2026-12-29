@@ -396,7 +396,6 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
                 presses: [
                   pressOf('note', 'Forget it', `n${n}`, {
                     typed: { change: 'forget', note: `note-${n}`, words: '', scope: '' },
-                    sure: 'Forget it? Press again',
                   }),
                 ],
               }),
@@ -420,7 +419,6 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
             presses: [
               pressOf('tool', 'Turn it off', 'e-on', {
                 typed: { kind: 'extension', name: 'sentry', on: false },
-                sure: 'Turn it off? Press again',
               }),
             ],
           }),
@@ -528,7 +526,6 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
               pressOf('timer', 'Run it now', 't1', {
                 about: 'harbor-web',
                 typed: { clock: 's1', change: 'run', name: '' },
-                sure: 'Run it now? Press again',
               }),
               pressOf('timer', 'Rename', 't1', {
                 about: 'harbor-web',
@@ -538,7 +535,6 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
               pressOf('timer', 'Remove', 't1', {
                 about: 'harbor-web',
                 typed: { clock: 's1', change: 'remove', name: '' },
-                sure: 'Remove it? Press again',
               }),
             ],
           }),
@@ -627,7 +623,6 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
               pressOf('close', 'Close', 'p1', {
                 about: 'harbor-web',
                 typed: { confirm: true },
-                sure: 'Close it? Press again',
               }),
             ],
           }),

@@ -255,8 +255,10 @@ describe('what a row of a queue offers', () => {
       },
     ])
     expect(waitersOn(view, view.items[0]?.row as Row)).toEqual(['b'])
-    expect(acts(view, 'a').at(-1)?.sure).toBe('Remove it, and hold b? Press again')
-    expect(acts(view, 'b').at(-1)?.sure).toBe('Remove it? Press again')
+    // One press with Undo, as the window's queue menu removes it; what it holds is said in the toast.
+    expect(acts(view, 'a').at(-1)).toMatchObject({ verb: 'remove', holds: ['b'] })
+    expect(acts(view, 'a').at(-1)?.sure).toBeUndefined()
+    expect(acts(view, 'b').at(-1)?.holds).toEqual([])
   })
 
   it('offers what the machine takes, and nothing where it said nothing of the project', () => {

@@ -383,8 +383,11 @@ describe('a document that is open', () => {
     expect(one.posts()).toEqual([])
     // The confirm says what it asks and where, and its own press does it.
     expect(one.text()).toContain('Go ahead, starting search-build?')
-    expect(one.text()).toContain('On this machine')
-    await one.press('Yes, go ahead')
+    // Its own press in the confirm, the act's own words beside Keep.
+    const yes = one.node.querySelector('.over.confirm .btn.main') as StillElement
+    expect(yes.textContent).toBe('Go ahead')
+    click(yes)
+    await settled()
     expect(one.posts()).toMatchObject([
       {
         path: '/api/act/decide',

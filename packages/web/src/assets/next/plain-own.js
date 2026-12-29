@@ -161,7 +161,7 @@ function accountRow(one, call) {
                 ],
               },
             ),
-            call('Turn off', { do: 'own', on: false }, { sure: 'Turn it off? Press again' }),
+            call('Turn off', { do: 'own', on: false }),
           ]
         : []),
       ...(one.name !== null && one.kind === 'subscription'
@@ -185,15 +185,7 @@ function accountRow(one, call) {
           ]
         : []),
       ...(one.signedIn
-        ? [
-            call(
-              'Sign out',
-              { do: 'sign-out', harness: one.harness, account: one.name },
-              {
-                sure: 'Sign it out? Press again',
-              },
-            ),
-          ]
+        ? [call('Sign out', { do: 'sign-out', harness: one.harness, account: one.name })]
         : []),
       ...(one.name === null
         ? []
@@ -533,7 +525,7 @@ export function sharesPage(answer, now) {
           id: one.id,
           comments: !one.comments,
         }),
-        call('Revoke', { press: 'revoke', id: one.id }, { sure: 'Revoke it? Press again' }),
+        call('Revoke', { press: 'revoke', id: one.id }),
       ],
     }),
   )

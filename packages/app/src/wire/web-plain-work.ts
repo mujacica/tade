@@ -211,23 +211,19 @@ function scheduleRow(
     long: one.prompt === '' ? one.said : one.prompt,
     presses: [
       ...hushPress(one, hushed),
-      press('run', 'Run it now', { sure: 'Run it now? Press again' }),
+      press('run', 'Run it now'),
       ...(sizes === undefined
         ? []
         : [press('size', 'Change size', { asks: [sizeField(sizes, one.size ?? 'medium')] })]),
       // What a watch finds reaches a phone, or only its thread's count (`setLoud`).
       ...(one.watch === undefined
         ? []
-        : [
-            one.watch.loud
-              ? press('quiet', 'Make quiet', { sure: 'Only count what it finds? Press again' })
-              : press('loud', 'Make loud', { sure: 'Push what it finds? Press again' }),
-          ]),
+        : [one.watch.loud ? press('quiet', 'Make quiet') : press('loud', 'Make loud')]),
       press('rename', 'Rename', {
         typed: { clock: one.id, change: 'rename' },
         asks: [askOf('name', 'Its name', { value: one.name })],
       }),
-      press('remove', 'Remove', { sure: 'Remove it? Press again' }),
+      press('remove', 'Remove'),
     ],
   })
 }

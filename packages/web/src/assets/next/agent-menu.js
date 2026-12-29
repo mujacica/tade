@@ -4,13 +4,13 @@
 import { el, into, textIn } from '../dom.js'
 import { press, standing, sureOf } from './acts.js'
 import { actionList } from './agent-action-list.js'
-import { removeQuestion } from './agent-lifecycle.js'
 import { handedFrom, handing, handSaid, handTo, wantSaid } from './hand.js'
 import { askInTime, readSaid } from './in-time.js'
 import { copyLink } from './link-copy.js'
 import { button, confirmAct } from './make.js'
 import { dialogOf } from './over.js'
 import { HOME, pathOf, treePlace } from './place.js'
+import { undoable } from './undo.js'
 
 // The groups, ordered inside each as the machine gave them. An unknown item
 // stays in Settings (or last if it is destructive), never disappears.
@@ -81,7 +81,7 @@ export function agentMenuOf(ctx, on) {
     }
   }
 
-  function run(row, verb, word, typed = {}, sure = ['stop', 'done', 'remove'].includes(verb)) {
+  function run(row, verb, word, typed = {}, sure = verb === 'remove') {
     const go = () => void send(row, verb, typed)
     if (sure) confirmAct(word, go, { sure: sureOf(verb, word, row.task) })
     else go()
@@ -216,22 +216,43 @@ export function agentMenuOf(ctx, on) {
     if (!node.open) node.showModal()
   }
 
+  /**
+   * Remove, by the window's own rule (`removeAsks`, carried as `anyway`): a
+   * finished agent with nothing to lose goes in one press, with a moment to
+   * undo it, as `×` closes one there; one that would lose something asks, with
+   * what it would lose and what it probably meant instead.
+   */
   function removing(row, item) {
-    if (item.remove === undefined && !row.queued) {
+    const how = item.remove
+    if (how === undefined && !row.queued) {
       // Older machines do not send the terminal's Remove panel yet.
       run(row, 'remove', item.label)
       return
     }
-    const { cancel, nodes } = removeQuestion(
-      ctx,
-      row,
-      item,
-      () => node.close(),
-      (verb, typed, where) => send(row, verb, typed, where),
-    )
-    body.replaceChildren(...nodes)
-    openedFor(row, `Remove ${row.name}?`)
-    cancel.focus()
+    const waiters = (ctx.rows?.() ?? [])
+      .filter((one) => one.queued?.waitsOn?.some((wait) => wait.task === row.id))
+      .map((one) => one.name)
+    const holds = waiters.length ? ` Holds ${waiters.join(', ')}.` : ''
+    const go = async () => {
+      const got = await press(ctx, row, 'remove')
+      on.report(got.said, 'remove', row, got.ok)
+      return got
+    }
+    if (how?.anyway !== true) {
+      void undoable(ctx, row.key, `Removed ${row.name}.${holds}`, go)
+      return
+    }
+    const also = []
+    const may = (verb) => standing(row, verb, ctx.session()).kind === 'yes'
+    if (how.resume && may('start'))
+      also.push({ words: 'Resume', does: () => void send(row, 'start', {}) })
+    if (how.finish && may('done'))
+      also.push({ words: 'Mark finished', does: () => void send(row, 'done', {}) })
+    confirmAct(`Remove ${row.name}`, () => void go(), {
+      yes: 'Remove anyway',
+      what: `${how.lines.join(' ')}${holds}`,
+      also,
+    })
   }
 
   /** Share: one press makes a link to its changes and copies it, drawn here (`shares.js`). */

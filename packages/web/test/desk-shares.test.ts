@@ -78,7 +78,8 @@ describe('Settings › Shares', () => {
       path: '/api/shares',
       body: { press: 'set', id: '0123456789abcdef', comments: false },
     })
-    expect(row.presses[1].sure).not.toBe('')
+    // One press, as the window's Settings › Shares revokes one.
+    expect(row.presses[1].sure).toBe('')
   })
 
   it('says when nothing is shared, and when links are off', () => {

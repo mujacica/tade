@@ -5,6 +5,7 @@ import { positionOf } from '../src/assets/next/agent-action-list.js'
 import { agentHeadRead } from '../src/assets/next/agent-head-later.js'
 import { rowActions } from '../src/assets/next/agent-row-actions.js'
 import { everyRow } from '../src/assets/next/folds.js'
+import { UNDO_MS } from '../src/assets/next/inbox-card.js'
 import { paneOf } from '../src/assets/next/pane.js'
 import { HOME } from '../src/assets/next/place.js'
 import { applySnapshot, emptyStore } from '../src/assets/store.js'
@@ -39,12 +40,21 @@ const removal: MenuItemIn = {
   remove: {
     lines: [
       'Nothing has said it is finished.',
-      'Its work is in the project’s checkout, which stays.',
-      'Takes it off the list; the checkout and the conversation stay.',
+      'Takes it off the list. Its work and conversation stay.',
     ],
     anyway: true,
     resume: false,
     finish: true,
+  },
+}
+/** A finished agent in the shared checkout: the window's `×` closes it without a word (`removeAsks`). */
+const finishedRemoval: MenuItemIn = {
+  ...removal,
+  remove: {
+    lines: ['Takes it off the list. Its work and conversation stay.'],
+    anyway: false,
+    resume: false,
+    finish: false,
   },
 }
 
@@ -141,6 +151,9 @@ function face(
     get dialog() {
       return doc.querySelector('.wmenu[open]') as StillElement
     },
+    get confirm() {
+      return doc.querySelector('.over.confirm[open]') as StillElement
+    },
     get dropdown() {
       return doc.querySelector('.agent-actions[open]') as StillElement
     },
@@ -213,15 +226,19 @@ describe('Away agent actions', () => {
     expect(page.node.querySelector('.dock')?.hidden).toBe(false)
   })
 
-  it('asks before removal, names what is kept, and sends the revision that was confirmed', async () => {
+  it('asks before removal only where the window would, names what is kept, and sends the revision confirmed', async () => {
     const page = face([removal])
     await page.open(source)
     await page.menu()
     await page.pick('Remove agent…')
     expect(page.sent).toEqual([])
-    expect(page.dialog.textContent).toContain('Nothing has said it is finished.')
-    expect(page.dialog.textContent).toContain('the checkout and the conversation stay.')
-    await page.pick('Keep it')
+    expect(page.confirm.textContent).toContain('Nothing has said it is finished.')
+    expect(page.confirm.textContent).toContain('Its work and conversation stay.')
+    // Its other answers beside Keep and the act, the act last.
+    expect(
+      page.confirm.querySelectorAll('.confirm-acts .btn').map((one) => one.textContent),
+    ).toEqual(['Keep', 'Mark finished', 'Remove anyway'])
+    await page.pick('Keep')
     expect(page.sent).toEqual([])
     await page.menu()
     await page.pick('Remove agent…')
@@ -235,7 +252,29 @@ describe('Away agent actions', () => {
     ])
   })
 
-  it('uses the terminal’s own Mark finished and Stop agent presses once the menu is read', async () => {
+  it('removes a finished agent with nothing to lose at once, with a moment to undo it', async () => {
+    const page = face([finishedRemoval])
+    await page.open(source)
+    await page.menu()
+    await page.pick('Remove agent…')
+    // No question, as the window's `×`: a toast, and nothing sent while Undo can take it back.
+    expect(page.confirm).toBeNull()
+    expect(page.doc.querySelector('.toast')?.textContent).toContain(`Removed ${source.name}.`)
+    expect(page.sent).toEqual([])
+    page.doc.querySelector('.toast-undo')?.click()
+    vi.advanceTimersByTime(UNDO_MS + 1)
+    await page.settle()
+    expect(page.sent).toEqual([])
+    await page.menu()
+    await page.pick('Remove agent…')
+    vi.advanceTimersByTime(UNDO_MS + 1)
+    await page.settle()
+    expect(page.sent).toEqual([
+      { path: '/api/act/remove', body: expect.objectContaining({ was: source.task.rev }) },
+    ])
+  })
+
+  it('uses the terminal’s own Mark finished and Stop agent presses, each one press as there', async () => {
     const page = face([
       verb('mark-done', 'Mark finished', { kind: 'verb', verb: 'done' }),
       verb('stop', 'Stop agent', { kind: 'verb', verb: 'stop' }),
@@ -244,13 +283,10 @@ describe('Away agent actions', () => {
     await page.menu()
     await page.pick('Mark finished')
     expect(page.dropdown).toBeNull()
-    expect(page.sent).toEqual([])
-    await page.pick('Yes, mark finished')
+    expect(page.confirm).toBeNull()
     expect(page.sent.map((one) => one.path)).toEqual(['/api/act/done'])
     await page.menu()
     await page.pick('Stop agent')
-    expect(page.sent).toHaveLength(1)
-    await page.pick('Yes, stop agent')
     expect(page.sent.map((one) => one.path)).toEqual(['/api/act/done', '/api/act/stop'])
   })
 
@@ -272,12 +308,9 @@ describe('Away agent actions', () => {
       if (action === 'start' && lane === 'none') continue // First start has its own size flow.
       row.querySelector('.side-row-quick')?.click()
       await page.settle()
-      if (action === 'stop' || action === 'done') {
-        expect(page.sent.some((one) => one.path === `/api/act/${action}`)).toBe(false)
-        await page.pick(`Yes, ${label.toLowerCase()}`)
-      } else if (action === 'remove') {
+      if (action === 'remove') {
         expect(page.sent.some((one) => one.path.endsWith('/remove'))).toBe(false)
-        expect(page.dialog.textContent).toContain('the checkout and the conversation stay.')
+        expect(page.confirm.textContent).toContain('Its work and conversation stay.')
         await page.pick('Remove anyway')
       }
       expect(page.sent.at(-1)).toMatchObject({

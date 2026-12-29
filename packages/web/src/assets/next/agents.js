@@ -7,7 +7,13 @@ import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { agentCost, agentTokens, workedElapsed } from '../figures.js'
 import { icon } from '../icons.js'
 import { standing } from './acts.js'
-import { finishedAgent, hidesFinished, keepFinishedFilter, showsAgent } from './agent-lifecycle.js'
+import {
+  finishedAgent,
+  hidesFinished,
+  keepFinishedFilter,
+  leaving,
+  showsAgent,
+} from './agent-lifecycle.js'
 import { menuTrigger, rowActions } from './agent-row-actions.js'
 import { rowMark, sorted } from './folds.js'
 import { button, markIn, markOf } from './make.js'
@@ -148,7 +154,9 @@ export function agentsView(store, rows, project, place, now, hideFinished = fals
   // The SMART QUEUE as the resolved tree has it (`queue-tree.js`), and the part the filter shows.
   const waiting = rows.filter((row) => row.queued !== null && row.project === project)
   const tree = queueTreeOf(waiting)
-  const shown = tree.filter((one) => one.row.id === place.task || shownBy(scope, one))
+  const shown = tree.filter(
+    (one) => !leaving.has(one.row.key) && (one.row.id === place.task || shownBy(scope, one)),
+  )
   const stems = stemsOf(shown)
   const clock = (at) => momentSaid(at, now)
   const branch = host?.desk?.branch ?? null

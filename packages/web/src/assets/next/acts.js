@@ -38,7 +38,9 @@ export function headActs(row, session) {
   return said
 }
 
-const SURE = new Set(['done', 'stop', 'remove'])
+// The window stops an agent and marks it finished in one keypress, so the page
+// does in one press; Remove asks by the window's own rule (`agent-menu.js`).
+const SURE = new Set(['remove'])
 
 /**
  * What a press that asks twice says the first time. Removing an agent nothing

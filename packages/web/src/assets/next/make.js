@@ -1,6 +1,6 @@
 // The small things every part of the Desk is made of: an icon, a mark, a
 // button, and a button that asks once more before it does something final —
-// in a confirm drawer (a sheet on a phone) that says what happens and where.
+// in a small confirm (a sheet on a phone) that says what happens and where.
 
 import { el, into, textIn } from '../dom.js'
 import { icon } from '../icons.js'
@@ -471,23 +471,27 @@ export function sureQuestion(words, sure) {
   return asked === '' ? `${words}?` : asked
 }
 
-/** What the confirm's own press says: the act, and on which machine. */
+/** What the confirm's own press says: the act, and on which machine where one is named. */
 export function sureMain(words, on = machine) {
-  if (on !== '') return `${words} on ${on}`
-  return `Yes, ${words.charAt(0).toLowerCase()}${words.slice(1)}`
+  return on === '' ? words : `${words} on ${on}`
 }
 
 /** What the confirm's other press says: nothing happens. */
-export const KEEP_IT = 'Keep it as it is'
+export const KEEP_IT = 'Keep'
+
+/** A final press that loses something is drawn red in its confirm; the rest in the page's own colour. */
+const LOSES = /^(remove|delete|close|sign|revoke|forget|throw|turn off)/i
 
 /**
- * A button that does something final: the press opens a confirm — a drawer at
- * a desk, a sheet on a phone — that says what happens and on which machine,
- * and one more press there does it. It asks for no passkey (the door asked at
- * the login): it is what stops a mis-tap, and the body's own `confirm` literal
- * is the other half. `opts.what` is a line saying what changes, where the
- * question alone does not; `opts.again` is the key that presses it (`m` on a
- * merge), which pressed again in its confirm is the second press.
+ * A button that does something final: the press opens a confirm — a small
+ * dialog at a desk, a sheet at the foot of a phone — that asks in one line,
+ * says what changes in one more where the question alone does not
+ * (`opts.what`), and does it on one more press, beside Keep. It asks for no
+ * passkey (the door asked at the login): it is what stops a mis-tap, and the
+ * body's own `confirm` literal is the other half. `opts.again` is the key that
+ * presses it (`m` on a merge), which pressed again in its confirm is the
+ * second press. Only what the window asks before is asked here: an act it
+ * does in one keypress is one press here too.
  */
 export function sureButton(words, does, opts = {}) {
   const node = button(words, opts)
@@ -507,37 +511,37 @@ export function sureButton(words, does, opts = {}) {
   return node
 }
 
-/** The same confirm, opened by something that is not a press of its own: ⌘K's acts. */
+/**
+ * The same confirm, opened by something that is not a press of its own: ⌘K's
+ * acts, and the Remove question, whose other answers are `opts.also` —
+ * `{ words, does }` each, drawn between Keep and the act — and whose act says
+ * its own words (`opts.yes`).
+ */
 export function confirmAct(words, does, opts = {}) {
   return confirmOf(null, words, does, opts)
 }
 
-/** The confirm itself, beside the press that opened it, and gone once it closes. */
+/** The confirm itself, over the page, and gone once it closes. */
 function confirmOf(from, words, does, opts) {
-  const sheet = el('dialog', {
-    class: 'over confirm',
-    attrs: { 'aria-label': sureQuestion(words, opts.sure) },
-  })
-  const what = el('div', { class: 'confirm-what' })
-  if (opts.what !== undefined && opts.what !== '') into(what, el('span', { text: opts.what }))
-  into(
-    what,
-    el('span', {
-      class: 'quiet',
-      text: machine === '' ? 'On this machine' : `On ${machine}`,
-    }),
-  )
-  const yes = button(sureMain(words), { kind: 'main wide' })
-  const no = button(KEEP_IT, { kind: 'quiet wide', does: () => sheet.close() })
-  yes.addEventListener('click', () => {
+  const asked = sureQuestion(words, opts.sure)
+  const sheet = el('dialog', { class: 'over confirm', attrs: { 'aria-label': asked } })
+  const done = (then) => () => {
     sheet.close()
-    does()
+    then()
+  }
+  const yes = button(opts.yes ?? sureMain(words), {
+    kind: LOSES.test(words) ? 'main is-loss' : 'main',
+    does: done(does),
   })
+  const no = button(KEEP_IT, { kind: 'quiet', does: () => sheet.close() })
+  const also = (opts.also ?? []).map((one) => button(one.words, { does: done(one.does) }))
+  const shut = button('', { kind: 'bare confirm-x', icon: 'close', label: 'Close' })
+  shut.addEventListener('click', () => sheet.close())
   into(
     sheet,
-    el('h3', { class: 'confirm-h', text: sureQuestion(words, opts.sure) }),
-    what,
-    into(el('div', { class: 'confirm-acts' }), yes, no),
+    into(el('div', { class: 'confirm-top' }), el('h3', { class: 'confirm-h', text: asked }), shut),
+    ...(opts.what ? [el('p', { class: 'confirm-what', text: opts.what })] : []),
+    into(el('div', { class: 'confirm-acts' }), no, ...also, yes),
   )
   sheetGestures(sheet, () => sheet.close())
   // Its key pressed again (`m` on a merge): the page takes no key under a modal, so the confirm does.
@@ -545,14 +549,14 @@ function confirmOf(from, words, does, opts) {
     if (opts.again === undefined || event.ctrlKey || event.metaKey || event.altKey) return
     if (event.key.toLowerCase() !== opts.again) return
     event.preventDefault()
-    sheet.close()
-    does()
+    done(does)()
   })
   sheet.addEventListener('close', () => {
     sheet.remove()
     from?.focus?.()
   })
-  // Beside its press, so a menu it is in keeps it, and the top layer puts it over everything.
+  // Beside its press, so a menu it is in keeps it and a press drawn again takes
+  // its question with it; the top layer puts it over everything.
   if (from === null || from.isConnected === false) document.body.append(sheet)
   else from.after(sheet)
   sheet.showModal()

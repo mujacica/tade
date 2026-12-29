@@ -9,7 +9,7 @@
 import { actsOf } from '../acts.js'
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
-import { button, sureButton } from './make.js'
+import { button } from './make.js'
 import { HOME, pathOf, shellPlace } from './place.js'
 import { gridOf } from './shell-grid.js'
 import {
@@ -422,7 +422,7 @@ export function shellScreen(ctx, shell) {
       }
     },
   })
-  const shut = sureButton('Close', () => void close(), { sure: 'Close? What runs in it stops' })
+  const shut = button('Close', { does: () => void close() })
   into(acts, another, renamed, shut, naming)
 
   const named = (task) => ctx.rows().find((row) => row.id === task)?.name

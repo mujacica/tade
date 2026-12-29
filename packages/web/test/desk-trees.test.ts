@@ -2023,7 +2023,7 @@ describe('a file edited in the page', () => {
     expect(editor(all).querySelector('.confirm')?.textContent).toContain(
       'Throw away what you wrote here?',
     )
-    pressIn(all, 'Yes, read it again')
+    click(editor(all).querySelector('.over.confirm .btn.main') as StillElement)
     await settled()
     await all.at()
     expect(box(all).value).toBe('written by its agent\n')

@@ -6,6 +6,7 @@
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { press } from './acts.js'
+import { leaving } from './agent-lifecycle.js'
 import { rowMark } from './folds.js'
 import { button, sureButton } from './make.js'
 import { HOME, pathOf } from './place.js'
@@ -69,6 +70,17 @@ export function queuePart(ctx) {
   async function did(item, act) {
     if (act.off) {
       say(`${act.why}.`, false)
+      return
+    }
+    if (act.verb === 'remove') {
+      const holds = act.holds?.length ? ` Holds ${act.holds.join(', ')}.` : ''
+      // Read on the press: removing is rare, and the queue's screen asks for its files at once.
+      const { undoable } = await import('./undo.js')
+      void undoable(ctx, item.row.key, `Removed ${item.row.name}.${holds}`, async () => {
+        const got = await press(ctx, item.row, 'remove')
+        if (!got.ok) say(`${item.row.name} ${got.said}`, false)
+        return got
+      })
       return
     }
     say('Sending…', true)
@@ -288,12 +300,14 @@ export function queuePart(ctx) {
     textIn(lead, view.lead)
     drawGraph()
     textIn(head.count, counts ?? (view.items.length === 0 ? '' : String(view.items.length)))
-    keyed(list, view.items, (one) => one.key, rowNode, rowIn)
+    // A piece removed behind an Undo is off the list until it comes back (`undo.js`).
+    const here = (one) => !leaving.has(one.row.key)
+    keyed(list, view.items.filter(here), (one) => one.key, rowNode, rowIn)
     list.hidden = view.items.length === 0
     asideHead.node.hidden = view.aside.length === 0
     textIn(asideHead.count, String(view.aside.length))
     aside.hidden = view.aside.length === 0
-    keyed(aside, view.aside, (one) => one.key, rowNode, rowIn)
+    keyed(aside, view.aside.filter(here), (one) => one.key, rowNode, rowIn)
     // A row that moved takes the focus with it.
     if (was !== null && !node.contains(document.activeElement)) {
       for (const one of node.querySelectorAll('.qr')) {

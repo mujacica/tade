@@ -19,16 +19,7 @@ import {
   providerName,
 } from '../panels/models/state.ts'
 import type { AccountShown } from '../panels/settings/accounts.ts'
-import {
-  type ConfirmRemovePanel,
-  REMOVE_CLEAN,
-  REMOVE_DOCUMENT,
-  REMOVE_SHARED,
-  REMOVE_UNFINISHED,
-  REMOVE_UNMERGED,
-  removeAnswers,
-  removingKeeps,
-} from '../panels/small/state.ts'
+import { type ConfirmRemovePanel, removeQuestionOf, removingKeeps } from '../panels/small/state.ts'
 import { notify, type Wiring } from './context.ts'
 import { queuedRev } from './web-plain-work.ts'
 
@@ -343,29 +334,10 @@ async function menuFor(
     accounts,
     budgetUsd,
   })
-  if (remove !== undefined) {
-    const item = menu.find((each) => each.id === 'remove')
-    const shared = remove.shared === true
-    const files = wire.live?.changes(task).length ?? 0
-    const commits = facts?.ahead ?? 0
-    const unmerged = !shared && (files > 0 || commits > 0)
-    const answers = removeAnswers(remove)
-    if (item)
-      item.remove = {
-        lines: [
-          ...(remove.unfinished ? [REMOVE_UNFINISHED.replace(/:$/, '.')] : []),
-          shared
-            ? REMOVE_SHARED
-            : unmerged
-              ? `${REMOVE_UNMERGED} ${files} changed file${files === 1 ? '' : 's'}, ${commits} commit${commits === 1 ? '' : 's'} ahead.`
-              : REMOVE_CLEAN,
-          ...(remove.unread ? [REMOVE_DOCUMENT.replace(/:$/, '.')] : []),
-          removingKeeps(shared),
-        ],
-        anyway: unmerged || !!remove.unfinished,
-        resume: answers.includes('resume'),
-        finish: answers.includes('finish'),
-      }
+  const item = menu.find((each) => each.id === 'remove')
+  if (remove !== undefined && item) {
+    const changes = wire.live?.changes(task).length ?? 0
+    item.remove = removeQuestionOf(remove, facts?.workspace, changes, facts?.ahead ?? 0)
   }
   return { items: menu }
 }

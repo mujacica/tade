@@ -337,7 +337,7 @@ export function pressesThere(agent) {
           : agent.parked
             ? 'Pick up again'
             : 'Set aside',
-    sure: verb === 'stop',
+    sure: false,
   }))
 }
 

@@ -293,18 +293,14 @@ export function afterAnswer(answer, sentence) {
 }
 
 /**
- * Whether a press needs asking again before it happens.
- *
- * One of the verbs is not undoable by asking again — marking work finished
- * starts whatever waits on it — and two more are destructive-adjacent:
- * stopping an agent cuts off whatever turn it was in, and closing a project
- * takes its own settings with it. So each takes a second tap. The schema's own
- * `confirm` literal is the other half and neither stands in for the other:
- * this is what stops a mis-tap, and the literal is what stops a body that
- * means *do not*.
+ * Whether a press may need asking again before it happens: only where the
+ * window asks. It stops an agent, marks one finished and closes a project in
+ * one keypress, so the page does in one press; removing an agent asks there
+ * only where it would lose something (`removeAsks`), and the page by the same
+ * rule (`agent-menu.js`). The schema's own `confirm` literal is the other half
+ * and neither stands in for the other: this is what stops a mis-tap, and the
+ * literal is what stops a body that means *do not*.
  */
 export function confirms(verb) {
-  // Removing an agent deletes its worktree and branch: not undone by asking
-  // again.
-  return verb === 'done' || verb === 'stop' || verb === 'close' || verb === 'remove'
+  return verb === 'remove'
 }
