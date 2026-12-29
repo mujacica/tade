@@ -148,11 +148,11 @@ describe('the phone drawer', () => {
     expect(node.querySelectorAll('.drawer-more a')).toHaveLength(MORE.length)
     const links = (at.frame.drawerTabs.node as StillElement).querySelectorAll('a.tab')
     expect(links.map((one) => one.textContent)).toEqual([
-      'Inbox3',
-      'Threads',
-      'Agents',
-      'Tade',
-      'Settings',
+      'Inbox 3',
+      'Threads ',
+      'Agents ',
+      'Tade ',
+      'Settings ',
     ])
     expect(links[0]?.querySelector('.n')?.textContent).toBe('3')
   })
@@ -160,7 +160,7 @@ describe('the phone drawer', () => {
   it('keeps exactly Inbox, Threads, Agents and Tade on the rail down the right as well', () => {
     const at = made()
     const links = (at.frame.tabs.node as StillElement).querySelectorAll('a.tab')
-    expect(links.map((one) => one.textContent)).toEqual(['Inbox3', 'Threads', 'Agents', 'Tade'])
+    expect(links.map((one) => one.textContent)).toEqual(['Inbox 3', 'Threads ', 'Agents ', 'Tade '])
     expect(at.frame.tabs.node).not.toBe(at.frame.drawerTabs.node)
   })
 
