@@ -94,10 +94,10 @@ export interface World {
   work?: (task: string) => WorkPageOut | null
   /**
    * The Threads place as `GET /api/threads` answers it: the read `of` names
-   * (`places`, `threads`, `thread`) and its own query, the protocol's JSON.
-   * Absent, this Tade shows no threads.
+   * (`places`, `threads`, `thread`, `thread search`, `recent threads`) and its own
+   * query, the protocol's JSON. Absent, this Tade shows no threads.
    */
-  threads?: (name: 'places' | 'threads' | 'thread', query: URLSearchParams) => unknown
+  threads?: (name: string, query: URLSearchParams) => unknown
   /**
    * One plain screen as `GET /api/plain/:page` answers it (`plain.ts`): usage,
    * settings and the like, as the window's half reads them. Absent, or null

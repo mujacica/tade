@@ -34,8 +34,14 @@ describe('the desk’s rail', () => {
     rail.update([], face, true)
     const node = rail.node as StillElement
     const order = node.children.map((one) => String(one.getAttribute('class')).split(' ')[1] ?? '')
-    expect(order).toEqual(['', 'rail-inbox', 'rail-threads', '', ''])
+    expect(order).toEqual(['', 'rail-inbox', 'rail-threads', '', '', ''])
     expect(node.children[3]?.getAttribute('class')).toBe('rail-rule')
+    // Extensions and Settings at its foot, as the window's rail has them, each opening its screen.
+    const foot = node.querySelectorAll('.rail-foot a')
+    expect(foot.map((one) => one.getAttribute('aria-label'))).toEqual(['Extensions', 'Settings'])
+    foot[1]?.dispatchEvent(new StillEvent('click'))
+    expect(screens).toEqual(['settings'])
+    screens.length = 0
     const threads = node.querySelector('.rail-threads') as StillElement
     expect(threads.getAttribute('href')).toBe('/?v=threads')
     expect(threads.getAttribute('aria-label')).toBe('Threads')

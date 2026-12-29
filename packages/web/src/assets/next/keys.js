@@ -43,6 +43,14 @@ export function wireKeys(ctx, { moving, pane, docs, screens, talk, card, onTalk,
       ctx.find()
       return
     }
+    // ⌘J folds the orchestrator to a bar and back; ⌘. a screen's own sidebar (Threads').
+    const mod = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey
+    if (mod && (event.key === 'j' || event.key === '.')) {
+      event.preventDefault()
+      if (event.key === 'j') ctx.foldTade()
+      else screens.fold()
+      return
+    }
     // ⌘1…⌘9 choose a tile on the rail, where the browser hands them to the page.
     if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
       const id = nthPlace(ctx.store().places, Number(event.key))

@@ -124,14 +124,14 @@ describe('a touch screen', () => {
     )
   })
 
-  it('keeps a Threads composer above the home indicator', () => {
+  // The Threads place's columns end above the band, so its box and every row scrolled
+  // in the sidebar or a channel's page are clear of it, not the box alone.
+  it('keeps the Threads place above the home indicator, its composer with it', () => {
     const sheet = sheetFor(
       { width: 390, height: 844, pointer: 'coarse', scope: 'f' },
-      new Set([...HAS, '.th-box']),
+      new Set([...HAS, '.th-grid', '.th-box']),
     )
-    expect(lastOf(sheet, '.th-box', 'padding')).toBe(
-      'var(--s2) var(--s3) max(var(--s3), var(--sab))',
-    )
+    expect(lastOf(sheet, '.th-grid', 'margin-bottom')).toBe('var(--sab)')
   })
 
   // Too short for a dock, the screen scrolls rather than its `.scroll` (work.css),

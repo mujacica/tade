@@ -214,6 +214,7 @@ const ctx = {
   /** Tade's mark opens the drawer at every size; the machine pill, the machines' own sheet. */
   openSheet: () => sheets.open(drawer),
   openMachines: () => sheets.open(sheet),
+  foldTade: () => dock?.fold(),
   closeSheet: () => sheets.close(),
 }
 

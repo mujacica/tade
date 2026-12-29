@@ -66,13 +66,13 @@ const LOOKS = [
   // This machine chosen on the rail: its agents, queue and work, and an agent open beside them.
   { name: 'machine', path: '/?v=agents&j=parcel-api' },
   { name: 'machine-agent', path: '/?v=agents&j=parcel-api&t=parcel-api/refill-limiter' },
-  // Threads: the channels, one channel's stream, and one thread. On a phone
-  // these are three screens, one column at a time.
-  { name: 'threads-rail', path: '/?v=threads', waits: '.th-rail li a', phone: true },
+  // Threads: the channels, one channel's page, and one thread. On a phone
+  // these are three screens, one column at a time (`browser-desk-threads.ts` has the rest).
+  { name: 'threads-rail', path: '/?v=threads', waits: '.th-group a', phone: true },
   {
     name: 'threads-channel',
     path: '/?v=threads&w=channel:releases',
-    waits: '.th-stream li a',
+    waits: '.th-page .th-rows li a',
     phone: true,
   },
   {

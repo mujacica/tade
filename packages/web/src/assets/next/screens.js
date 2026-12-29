@@ -1,11 +1,10 @@
 // The screens that take the pane whole. Each is built once and patched from one
-// view (`work.js`). The Queue, the Projects and the Documents come with the page;
-// the rest are read when they are first opened (`later.js`), so a phone that
+// view (`work.js`). The Projects come with the page; the rest, the Documents
+// among them, are read when they are first opened (`later.js`), so a phone that
 // never opens one never pays for it. Every file a screen adds is asked for at
 // once, so that costs one answer and not one for each file under another.
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
-import { docsScreen } from './docs-screen.js'
 import { laterScreen } from './later.js'
 import { button, topHeading } from './make.js'
 import { sheetRead } from './pane-later.js'
@@ -15,8 +14,18 @@ import { closedWaiting, closedWaitingSaid, parts, projectsView } from './work.js
 import { pressOn } from './work-acts.js'
 
 /** Read when they are opened. */
-const LATER = ['project', 'terminals', 'machine', 'timeline', 'server', 'threads', 'tree', 'plain']
-const DRAWN = ['projects', 'docs', ...LATER]
+const LATER = [
+  'docs',
+  'project',
+  'terminals',
+  'machine',
+  'timeline',
+  'server',
+  'threads',
+  'tree',
+  'plain',
+]
+const DRAWN = ['projects', ...LATER]
 
 /** By their word in the address. */
 export const PANE_VIEWS = [...DRAWN.slice(0, -2), ...TREE_VIEWS, ...PLAIN_VIEWS]
@@ -39,6 +48,10 @@ const readMachine = async () => (await import('./machine-screen.js')).machineScr
 const readTimeline = async () => (await import('./timeline-screen.js')).timelineScreen
 const readThreads = async () =>
   (await Promise.all([import('./threads-screen.js'), import('./threads.js')]))[0].threadsScreen
+const readDocs = async () => {
+  const { docsScreen } = await import('./docs-screen.js')
+  return (ctx, shell) => docsScreen(ctx, shell, filterBar(ctx))
+}
 const readTree = async () => (await Promise.all(treeFiles()))[0].treeScreen
 const readPlain = async () =>
   (
@@ -75,7 +88,7 @@ export function screensOf(ctx) {
   const screens = {
     projects: projectsScreen(ctx),
     project: later('project-screen', '', readProject, (place) => place.project),
-    docs: docsScreen(ctx, shellOf('docs-screen', 'Documents'), filterBar(ctx)),
+    docs: laterScreen(ctx, shellOf('docs-screen', 'Documents'), readDocs, () => 'Documents'),
     terminals: later('terminals-screen', 'Shells', readShells, () => 'Shells'),
     machine: later('machine-screen', '', readMachine, () => 'This machine'),
     timeline: later('timeline-screen', 'Timeline', readTimeline, () => 'Timeline'),
@@ -100,9 +113,11 @@ export function screensOf(ctx) {
       for (const key of DRAWN) screens[key].node.hidden = key !== now
       screens[now].update(view)
       // The list is put away wherever a screen is open (`frame.css`), so its name is the page's.
-      topHeading(screens[now].title, true)
+      topHeading(screens[now].title, screens[now].titled?.() !== false)
     },
     type: () => screens[now].type?.(),
+    /** ⌘.: the screen's own sidebar put away or back, where it has one (Threads). */
+    fold: () => screens[now].fold?.(),
     /** The one press a screen is for: a merge, a run of the checks. */
     press: () => screens[now].press?.(),
     /** Nothing here is on the screen: nothing is read on. */

@@ -212,7 +212,8 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
     // The Threads place: the read `of` names, answered as the window's half answers it.
     if (url.pathname === '/api/threads') {
       const of = url.searchParams.get('of')
-      if (of !== 'places' && of !== 'threads' && of !== 'thread') return answered(400, null)
+      const reads = ['places', 'threads', 'thread', 'thread search', 'recent threads']
+      if (of === null || !reads.includes(of)) return answered(400, null)
       const said = world.threads?.(of, url.searchParams)
       return answered(200, said ?? { why: 'this Tade does not show its threads to a device' })
     }

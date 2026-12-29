@@ -55,9 +55,14 @@ export const CUT_ALLOWED: readonly Cut[] = [
   // The Desk's: what an agent was asked, over 420 characters, with `Show all`
   // under it that opens every character in place (`foldable`, next/make.js).
   { selector: '.fold-text.is-folded', how: 'clamp', mark: 'button.more' },
-  // A thread's opening line in a channel's stream, four lines as Slack draws it;
-  // the row opens the thread, where the whole conversation wraps.
-  { selector: '.th-says', how: 'clamp', mark: null },
+  // A thread's title on its row, and who spoke last and what on the line under it,
+  // one line each as Claude Desktop's list draws them (design `threads-ux-pass` §4.1,
+  // asked for on 28 Dec): the row's title says the title and how it began whole on
+  // hover, and pressing it opens the thread, where every word wraps.
+  { selector: '.th-r1 b', how: 'ellipsis', mark: null },
+  { selector: '.th-r2', how: 'ellipsis', mark: null },
+  // A channel's name in its group's head: the head opens the channel's page, named whole.
+  { selector: 'a.th-group-hd > :nth-child(2)', how: 'ellipsis', mark: null },
   // What an agent is doing, on one line of its row in the Inbox: the person asked
   // on 2026-12-06 for one plain line per agent, so a screen holds many. Its row
   // opens the agent, where all of it is. A command is never cut where its row

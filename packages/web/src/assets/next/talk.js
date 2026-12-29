@@ -459,6 +459,7 @@ export function talkScreen(ctx, of = { id: null }) {
       composer.update(talk, name)
       draw()
       const now = talk?.busy === true
+      classOn(node, 'is-busy', now)
       if (busy && !now) ctx.announce(`${name} answered.`)
       busy = now
       if (now && ticking === null)

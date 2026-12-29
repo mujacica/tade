@@ -59,7 +59,7 @@ export function roomIn(name, { width, height, rail, column, panel, dock }) {
 
 /**
  * What a kept value reads as: every size it names that is one, each held to its
- * bounds, and `dock` where the panel is at a side.
+ * bounds, `dock` where the panel is at a side, and `folded` where ⌘J put it away.
  */
 export function sizesIn(text) {
   let read = null
@@ -75,6 +75,7 @@ export function sizesIn(text) {
   for (const name of Object.keys(SIZES))
     if (typeof read[name] === 'number') out[name] = sized(name, read[name])
   if (read.dock !== DOCKS[0] && DOCKS.includes(read.dock)) out.dock = read.dock
+  if (read.folded === true) out.folded = true
   return out
 }
 
@@ -139,6 +140,13 @@ export function sizesOn(body) {
     dock,
     dockTo(at) {
       held.dock = at
+      keep(held)
+    },
+    /** ⌘J: the orchestrator folded to a bar, kept on this device (design §6, D8). */
+    folded: () => held.folded === true,
+    fold(on) {
+      if (on) held.folded = true
+      else delete held.folded
       keep(held)
     },
     /** Back where it starts, and nothing kept for it. */

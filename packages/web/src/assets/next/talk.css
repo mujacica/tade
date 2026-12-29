@@ -53,6 +53,33 @@
     font-weight: 650;
   }
 }
+/* Folded by ⌘J (`dock.js`): a 28px bar along its edge, its head alone, pressed to bring it back;
+   at a side a 28px strip. The amber dot is something said while folded; the mark turns while it thinks. */
+body.tade-folded:not(.on-talk) {
+  /* biome-ignore lint/complexity/noImportantStyles: beats the dragged size on <body>. */
+  --h-orch: 28px !important;
+  --w-orch: 28px;
+}
+.tade-folded:not(.on-talk) .tade > :not(.mh),
+.tade-folded:not(.on-talk) .grip-orch {
+  display: none;
+}
+.tade-folded:not(.on-talk) .tade > .mh {
+  min-height: 0;
+  height: 27px;
+  padding: 0 var(--s3);
+  cursor: pointer;
+}
+.tade-folded:not(.on-talk) .tade > .mh::after {
+  content: "◆ idle · ⌘J";
+  margin-left: auto;
+  color: var(--faint);
+  font-size: var(--fs1);
+}
+.tade-folded .tade.is-busy > .mh::after {
+  content: "◆ thinking… · ⌘J";
+  color: var(--st-work);
+}
 .tade:focus,
 .tade:focus-visible {
   outline: 0;

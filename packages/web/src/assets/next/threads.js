@@ -12,6 +12,35 @@ export function threadsPath(of, query = {}) {
 /** A count, small: none at nought, and never past 99. */
 export const smallCount = (n) => (n > 0 ? String(Math.min(n, 99)) : '')
 
+/** What this device keeps of the Threads place: each channel's sort, the groups folded, the sidebar put away. */
+const THREADS_KEY = 'tade.next.threads'
+
+/** What was kept, or nothing where the browser keeps nothing. */
+export function threadsKept() {
+  try {
+    const read = JSON.parse(globalThis.localStorage?.getItem(THREADS_KEY) ?? '{}')
+    return {
+      sort: read?.sort && typeof read.sort === 'object' ? read.sort : {},
+      folded: Array.isArray(read?.folded)
+        ? read.folded.filter((one) => typeof one === 'string')
+        : [],
+      side: read?.side === true,
+    }
+  } catch {
+    // Not JSON, or a private window: nothing kept.
+    return { sort: {}, folded: [], side: false }
+  }
+}
+
+/** Keep them: where the browser will not, they hold until the page closes. */
+export function keepThreads(kept) {
+  try {
+    globalThis.localStorage?.setItem(THREADS_KEY, JSON.stringify(kept))
+  } catch {
+    // Not kept.
+  }
+}
+
 /** The rail: Threads (unread, muted not counted), PINNED, then CHANNELS, `#general` first; a pin of a channel gone left out. */
 export function railOf(places) {
   const channels = (places?.channels ?? []).map((one) => ({
@@ -72,69 +101,133 @@ export function authorOf(line, thread) {
   return task ? agentName(task) : 'agent'
 }
 
-/** What kind of thread it is, in a word: the platform it was begun on (`via`) where it says one. */
-const kindSaid = (thread) =>
-  thread.chat
-    ? 'chat'
-    : thread.via
-      ? thread.via
-      : thread.kind === 'run'
-        ? 'automation'
-        : thread.agent
-          ? 'thread agent'
-          : thread.kind
+/** A day's start, local, in ms. */
+const dayStart = (ms) => new Date(ms).setHours(0, 0, 0, 0)
 
-/** How many replies and when the last came, as Slack says it under a message: `3 replies · last reply 5m`. */
-export function repliesSaid(n, at, now) {
-  if (!(n > 0)) return ''
-  const age = agoOf(at, now)
-  return `${n} repl${n === 1 ? 'y' : 'ies'}${age && ` · last reply ${age === 'now' ? 'now' : age}`}`
+/**
+ * When, as a row says it: `now`, `9m`, `14:05` today, `Yesterday`, `Mon`
+ * within the week, then `12 Dec`. Never a bare `3d`, which reads like a
+ * duration (design §4.1).
+ */
+export function ageSaid(at, now) {
+  const ms = Date.parse(at ?? '')
+  if (!(ms > 0)) return ''
+  const minutes = Math.max(0, Math.floor((now - ms) / 60_000))
+  if (minutes < 1) return 'now'
+  if (minutes < 60) return `${minutes}m`
+  const days = Math.round((dayStart(now) - dayStart(ms)) / 864e5)
+  if (days === 0) return clockOf(at)
+  if (days === 1) return 'Yesterday'
+  const [day, month] = new Date(ms).toDateString().split(' ')
+  return days < 7 ? day : `${new Date(ms).getDate()} ${month}`
+}
+
+/** When it was last active and began, and its title folded for comparing: the machine's sort keys, else the page's guess. */
+const keysOf = (thread) => ({
+  active: Date.parse(thread.sort?.active ?? thread.last?.at ?? '') || 0,
+  created: Date.parse(thread.sort?.created ?? thread.opening?.at ?? thread.last?.at ?? '') || 0,
+  title: thread.sort?.title ?? (thread.title ?? '').toLowerCase(),
+})
+
+/** How a channel's threads may be put in order, the first the default (design addendum). */
+export const SORTS = [
+  { key: 'recent', said: 'Recent activity' },
+  { key: 'unread', said: 'Unread first' },
+  { key: 'created', said: 'Newest created' },
+  { key: 'name', said: 'Name' },
+]
+
+/** Threads in the order asked for, a copy: never the read's own list sorted under the page. */
+export function sortedBy(threads, by = 'recent') {
+  const keyed = threads.map((one) => [one, keysOf(one)])
+  const recent = (a, b) => b[1].active - a[1].active
+  const order =
+    {
+      recent,
+      unread: (a, b) =>
+        Number(b[0].unread > 0 && !b[0].muted) - Number(a[0].unread > 0 && !a[0].muted) ||
+        recent(a, b),
+      created: (a, b) => b[1].created - a[1].created || recent(a, b),
+      name: (a, b) => a[1].title.localeCompare(b[1].title) || recent(a, b),
+    }[by] ?? recent
+  return keyed.sort(order).map(([one]) => one)
+}
+
+/** How its agent stands, as a row says it: a mark, a word and its tone; null where it has none. */
+export function agentSaid(thread) {
+  if (thread.waiting > 0) return { mark: '◆', said: 'asks you', tone: 'need' }
+  if (thread.state === 'working') return { mark: '◆', said: 'working', tone: 'work' }
+  if (thread.agent?.state === 'running') return { mark: '◆', said: 'idle', tone: 'idle' }
+  if (thread.agent) return { mark: '◇', said: 'stopped', tone: 'idle' }
+  return null
 }
 
 /**
- * One thread in a channel's stream, as Slack's: who began it, when, what, then
- * its replies. An older Tade says no first line: its title is the words.
+ * One thread as every list draws it (design §4.1): unread, its title, when,
+ * who spoke last and what, then its agent, model, messages, automations and
+ * what asks you. Nothing in it is a kind word (`chat`, `topic`, `conversation`).
  */
-export function rowOf(thread, channel, now, done = false) {
-  const first = thread.opening ?? thread.last
-  const words = (thread.opening?.says ?? thread.title ?? '').replace(/\s+/g, ' ').trim()
-  const where = [kindSaid(thread)]
-  if (thread.project !== null) where.push(thread.project)
-  if (thread.home !== channel) where.push('linked')
-  if (thread.muted) where.push('quiet')
-  const title = thread.title || thread.key
-  const replies = thread.replies ?? (thread.opening ? 0 : thread.last ? 1 : 0)
+export function factsOf(thread, now) {
+  const last = thread.last
+  const who = last ? (last.who ?? authorOf(last, thread)) : ''
+  const agent = agentSaid(thread)
+  const meta = []
+  if (agent)
+    meta.push({
+      said: `${agent.mark} ${agent.said}`,
+      tone: agent.tone,
+      live: agent.said === 'working',
+    })
+  else if (thread.task)
+    meta.push({ said: thread.state, tone: thread.state === 'working' ? 'work' : 'idle' })
+  if (thread.model?.label) meta.push({ said: thread.model.label, tone: '' })
+  if (thread.messages > 0)
+    meta.push({ said: `${thread.messages} msg${thread.messages === 1 ? '' : 's'}`, tone: '' })
+  if (thread.automations > 0) meta.push({ said: `⏱ ${thread.automations}`, tone: '' })
+  if (thread.waiting > 0 && agent?.said !== 'asks you')
+    meta.push({ said: `? ${thread.waiting}`, tone: 'need' })
   return {
     key: thread.key,
-    mark: markOf(thread, done),
-    by: first?.by === 'device' ? 'you' : (first?.by ?? 'tade'),
-    author: first ? authorOf(first, thread) : 'Tade',
-    at: first?.at ?? '',
-    clock: first ? clockOf(first.at) : '',
-    title,
-    says: words || title,
-    about: [...(words.startsWith(title) ? [] : [title]), ...where].join(' · '),
-    replies: repliesSaid(replies, thread.last?.at, now),
-    n: thread.muted ? '' : smallCount(thread.unread),
+    title: thread.title || thread.key,
+    age: ageSaid(last?.at ?? thread.sort?.active, now),
     loud: thread.unread > 0 && !thread.muted,
+    muted: thread.muted,
+    pinned: thread.pinned,
+    who,
+    // Where the words could not be read the machine says `''`: never `replied (line N)`.
+    says: (last?.says ?? '').replace(/\s+/g, ' ').trim() || (last ? '…' : ''),
+    meta,
+    // Hovered: the whole title and how it began.
+    tip: [thread.title, thread.opening?.says].filter(Boolean).join('\n\n'),
   }
 }
 
-/** A channel's stream, oldest first so the newest is by the box: every project's (Amir, 28 Dec). */
-export function rowsOf(threads, channel, now, done = () => false) {
-  const at = (one) => Date.parse(one.opening?.at ?? one.last?.at ?? '') || 0
-  return threads
-    .toSorted((a, b) => at(a) - at(b))
-    .map((one) => rowOf(one, channel, now, one.task !== null && done(one.task)))
+/** A channel's group in the sidebar: its newest few, and how many more are on its page. */
+export function groupOf(threads, most = 5) {
+  const newest = sortedBy(
+    threads.filter((one) => one.state !== 'archived'),
+    'recent',
+  )
+  return { shown: newest.slice(0, most), more: Math.max(0, newest.length - most) }
 }
 
-/** The threads you are in, across channels: followed, unread or asking, each once, newest first. */
-export function yoursOf(lists) {
-  const seen = new Map()
-  for (const one of lists.flat())
-    if (one.followed || one.waiting > 0 || (one.unread > 0 && !one.muted)) seen.set(one.key, one)
-  const at = (one) => Date.parse(one.last?.at ?? '') || 0
-  return [...seen.values()].sort((a, b) => at(b) - at(a))
+/** A snippet as three pieces — before, found, after — out of where the machine says the words are. */
+export function spanned(snippet, span) {
+  const from = Math.max(0, Math.min(snippet.length, span?.from ?? 0))
+  const to = Math.min(snippet.length, from + Math.max(0, span?.length ?? 0))
+  return [snippet.slice(0, from), snippet.slice(from, to), snippet.slice(to)]
+}
+
+/** What a model chip says: the thread's own, else its channel's, else every thread's; `•` where it was chosen here. */
+export function chipOf(thread, channel, places) {
+  const model = thread?.model ?? channel?.model ?? places?.model ?? null
+  if (model === null) return null
+  const said = model.label || model.asked || 'Model'
+  return {
+    said: `${said}${model.account && model.from === 'thread' ? ` · ${model.account}` : ''}`,
+    told: model.from === 'thread',
+    pending: model.pending === true,
+  }
 }
 
 /** The day a line was said on, as a conversation divides them: `Today`, `Yesterday`, `Fri 26 Dec`. */
@@ -205,24 +298,20 @@ export function messagesOf(view) {
   return out
 }
 
-/** A thread's head: chips — its kind, project and how it stands — then where it lives. */
+/** A thread's head: how its agent stands, then what it runs on, how many messages and where it lives. */
 export function headOf(thread, channels) {
   if (thread === null) return { chips: [], where: '' }
   const name = (key) => `#${channels?.find((one) => one.key === key)?.name ?? key}`
-  const chips = [{ said: kindSaid(thread), tone: '' }]
-  if (thread.project !== null) chips.push({ said: thread.project, tone: '' })
-  const stands = thread.agent
-    ? thread.agent.state
-    : thread.waiting > 0
-      ? 'asks you'
-      : thread.state === 'working'
-        ? 'working'
-        : ''
-  const tone = { 'asks you': 'need', running: 'work', working: 'work' }[stands] ?? 'idle'
-  if (stands !== '') chips.push({ said: stands, tone })
+  const agent = agentSaid(thread)
+  const chips = agent ? [{ said: `${agent.mark} ${agent.said}`, tone: agent.tone }] : []
+  if (!agent && thread.task) chips.push({ said: thread.state, tone: 'idle' })
   const where = []
+  if (thread.model?.label)
+    where.push(thread.model.label + (thread.model.pending ? ' after this turn' : ''))
+  if (thread.messages > 0) where.push(`${thread.messages} msgs`)
+  if (thread.project !== null) where.push(thread.project)
   if (thread.home !== null) where.push(`in ${name(thread.home)}`)
-  for (const one of thread.linkedInto) where.push(`linked into ${name(one)}`)
+  for (const one of thread.linkedInto) where.push(`↗ ${name(one)}`)
   return { chips, where: where.join(' · ') }
 }
 

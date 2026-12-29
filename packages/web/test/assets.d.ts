@@ -1469,6 +1469,11 @@ declare module '*/assets/next/find.js' {
   export function documentsFound(
     page: unknown,
   ): (Found & { key: string; where: string; id: string })[]
+  export function threadsFound(
+    places: unknown,
+    lists: readonly unknown[],
+    recent: unknown,
+  ): (Found & { key: string; where: string; group: string; thread: string; home: string })[]
 }
 
 declare module '*/assets/next/frame.js' {
@@ -1688,19 +1693,17 @@ declare module '*/assets/next/inbox-press.js' {
 
 declare module '*/assets/next/threads.js' {
   type Said = Record<string, any>
-  type Row = {
+  type Facts = {
     key: string
-    mark: { glyph: string; tone: string }
-    by: string
-    author: string
-    at: string
-    clock: string
     title: string
-    says: string
-    about: string
-    replies: string
-    n: string
+    age: string
     loud: boolean
+    muted: boolean
+    pinned: boolean
+    who: string
+    says: string
+    meta: { said: string; tone: string; live?: boolean }[]
+    tip: string
   }
   type Message = {
     key: string
@@ -1715,6 +1718,12 @@ declare module '*/assets/next/threads.js' {
   }
   export function threadsPath(of: string, query?: Record<string, string | null | undefined>): string
   export function smallCount(n: number): string
+  export function threadsKept(): { sort: Record<string, string>; folded: string[]; side: boolean }
+  export function keepThreads(kept: {
+    sort: Record<string, string>
+    folded: string[]
+    side: boolean
+  }): void
   export function railOf(places: Said | null): {
     unread: number
     pinned: { kind: string; key: string; glyph: string; name: string; n: number }[]
@@ -1722,16 +1731,25 @@ declare module '*/assets/next/threads.js' {
   }
   export function markOf(thread: Said, done?: boolean): { glyph: string; tone: string }
   export function agoOf(at: string | null | undefined, now: number): string
+  export function ageSaid(at: string | null | undefined, now: number): string
   export function authorOf(line: Said, thread: Said | null): string
-  export function rowOf(thread: Said, channel: string | null, now: number, done?: boolean): Row
-  export function repliesSaid(n: number, at: string | null | undefined, now: number): string
-  export function yoursOf(lists: readonly (readonly Said[])[]): Said[]
-  export function rowsOf(
-    threads: readonly Said[],
-    channel: string | null,
-    now: number,
-    done?: (task: string) => boolean,
-  ): Row[]
+  export const SORTS: readonly { key: string; said: string }[]
+  export function sortedBy<T extends Said>(threads: readonly T[], by?: string): T[]
+  export function agentSaid(thread: Said): { mark: string; said: string; tone: string } | null
+  export function factsOf(thread: Said, now: number): Facts
+  export function groupOf<T extends Said>(
+    threads: readonly T[],
+    most?: number,
+  ): { shown: T[]; more: number }
+  export function spanned(
+    snippet: string,
+    span: { from: number; length: number } | null | undefined,
+  ): [string, string, string]
+  export function chipOf(
+    thread: Said | null,
+    channel: Said | null,
+    places: Said | null,
+  ): { said: string; told: boolean; pending: boolean } | null
   export function clockOf(at: string): string
   export function isReply(line: Said, thread: Said | null): boolean
   export function messagesOf(view: Said | null): Message[]
@@ -1751,10 +1769,18 @@ declare module '*/assets/next/threads.js' {
 }
 
 declare module '*/assets/next/threads-screen.js' {
+  export const DRAFT: string
   export function threadsScreen(
     ctx: unknown,
     shell: unknown,
-  ): { node: any; title: any; update(view: unknown): void; type(): void; close(): void }
+  ): {
+    node: any
+    title: any
+    update(view: unknown): void
+    type(): void
+    fold(): void
+    close(): void
+  }
 }
 
 declare module '*/assets/next/machine-screen.js' {

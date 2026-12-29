@@ -49,7 +49,22 @@ export function dockOf(ctx, sizes, talk) {
     )
   }
 
+  /** ⌘J, or its bar pressed: folded to a bar along its edge, or back at the size it had. */
+  function fold(on = !sizes.folded()) {
+    sizes.fold(on)
+    talk.through(() => classOn(document.body, 'tade-folded', on))
+    ctx.announce(on ? 'Tade is folded: ⌘J brings it back.' : '')
+    if (!on) talk.type()
+  }
+  classOn(document.body, 'tade-folded', sizes.folded())
+  // The bar it folds to is its head: pressed, it comes back.
+  document.addEventListener('click', (event) => {
+    if (!sizes.folded() || event.target.closest?.('.tade > .mh') == null) return
+    if (event.target.closest('button, a') === null) fold(false)
+  })
+
   return {
+    fold,
     /** `onTalk`: the conversation has the whole page, and no side. `had`: the first visit is drawn. */
     update(onTalk, had) {
       const fits = !onTalk && globalThis.matchMedia?.(SIDE_FITS).matches === true

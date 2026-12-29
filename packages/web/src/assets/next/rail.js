@@ -531,7 +531,24 @@ export function railOf(ctx) {
   })
   const rule = el('span', { class: 'rail-rule', attrs: { 'aria-hidden': 'true' } })
   const tiles = el('div', { class: 'rail-tiles' })
-  into(node, brand, inbox, threads, rule, tiles)
+  // At its foot, as the window's rail has them: Extensions, then Settings.
+  const foot = el('div', { class: 'rail-foot' })
+  for (const [view, glyph, word] of [
+    ['extensions', 'queue', 'Extensions'],
+    ['settings', 'settings', 'Settings'],
+  ]) {
+    const link = el('a', {
+      class: 'rail-tile rail-foot-tile',
+      attrs: { href: `/?v=${view}`, 'aria-label': word, title: word },
+    })
+    into(foot, into(link, icon(glyph), el('span', { class: 'rail-tip', text: word })))
+    link.addEventListener('click', (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      event.preventDefault()
+      ctx.screen(view)
+    })
+  }
+  into(node, brand, inbox, threads, rule, tiles, foot)
   return {
     node,
     /**

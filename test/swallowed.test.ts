@@ -395,6 +395,9 @@ const ALLOWED: Record<string, number> = {
   // Where each machine was left, as agents-at.js keeps this machine's agents: a
   // private window refuses localStorage, and then it is kept for the page alone.
   'packages/web/src/assets/next/machine-at.js': 2,
+  // A browser that keeps nothing: each Threads channel sorts by recent activity, no group is
+  // folded and the sidebar is out, and what is chosen holds until the page closes.
+  'packages/web/src/assets/next/threads.js': 2,
   'packages/web/src/assets/offline.js': 3,
   // Two of these are still the finding on tade/away-push-notifications:
   // `pushState` and the `registered()` it reads both turn a browser that would

@@ -269,6 +269,8 @@ describe('the real folder', () => {
       'next/doc-comments.js',
       // Moving the orchestrator's panel, read after the first paint (`dock.js`).
       'next/dock-move.js',
+      // Every document's list, read when Documents is first opened (`screens.js`).
+      'next/docs-screen.js',
       // Only loaded when a path is opened (`file-links.js`).
       'next/file-view.js',
       // Find itself, read the first time it opens (`boot.js`'s `openFind`).
@@ -302,7 +304,9 @@ describe('the real folder', () => {
       // Only loaded when Start needs the person's size choice.
       'next/start-size.js',
       'next/talk-find.js',
-      // The Threads place, read when it is first opened (`screens.js`).
+      // The Threads place, read when it is first opened (`screens.js`), and its search, sort
+      // menu and Archived the first time they are wanted (`threads-find.js`).
+      'next/threads-find.js',
       'next/threads-screen.js',
       'next/threads.js',
       'next/timeline-screen.js',
@@ -493,6 +497,11 @@ describe('the real folder', () => {
     // once opened (asked for by the person): `?thumb=1`, a lazy load and the row's list
     // (`talk-row.js`, `talk.css`), the viewer's zoom, pan and steps read on its first press
     // (`picture-view.js`): 138,234 bytes measured on 2026-12-29.
+    // The same bound held with the orchestrator folding to a bar on ⌘J, kept per device (`dock.js`,
+    // `sizes.js`, `talk.css`), ⌘. for a screen's own sidebar (`keys.js`) and Extensions and
+    // Settings at the rail's foot (`rail.js`, `frame.css`), about 0.6 KiB, made room for by
+    // Documents' list leaving for its first open (`docs-screen.js`, 2.6 KiB): 136,645 bytes
+    // measured on 2026-12-29.
     expect(wire).toBeLessThan(135 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
@@ -621,7 +630,15 @@ describe('the real folder', () => {
     // 143 KiB until Find (⌘K) left the first visit for its first open (`find.js`, 3.3 KiB on
     // the wire), so the Agents place could draw the window's sections and its Smart Queue under
     // the first visit's hard 135 KiB: moved, not grown — the install's bound is where it was.
-    expect(after).toBeLessThan(147 * 1024)
+    // 154 KiB with the Threads place as Claude Desktop's two columns (design `threads-ux-pass`,
+    // 2026-12-29, asked for by the person: "Build it with every recommendation"): the sidebar's
+    // Recent, Pinned and channel groups, three-line rows, the draft New thread, the model chip,
+    // `↓ N new`, the channel page and ⌘. (`threads.js`, `threads-screen.js`, `threads.css`); its
+    // search, sort menu, model menu and Archived read the first time they are wanted
+    // (`threads-find.js`, 2.6 KiB); ⌘K's threads (`find.js`); and Documents' list come from the
+    // first visit (`docs-screen.js`, 2.6 KiB), which made the room for ⌘J's bar and the rail's
+    // foot there: 157,237 bytes measured, the first visit 136,645.
+    expect(after).toBeLessThan(154 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     // IBM Plex Mono went without its hinting tables (`cvt`, `fpgm`, `prep`) the same
     // day, for the Threads place's room under the install's bound: the same glyph

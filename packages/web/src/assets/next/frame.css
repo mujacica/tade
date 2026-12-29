@@ -485,6 +485,22 @@ body.on-inbox .grip-side {
 .mood-seen {
   --tile: var(--inbox-seen);
 }
+/* Extensions and Settings at its foot, the window's rail's. */
+.rail-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: auto;
+}
+.rail-foot .rail-tile:last-child {
+  margin-bottom: var(--s4);
+}
+.rail-foot-tile {
+  color: var(--dim);
+}
+.rail-foot-tile:hover {
+  color: var(--ink);
+}
 /* Threads under the Inbox: a quiet tile with its icon, lit as a machine is. */
 .rail-threads {
   color: var(--dim);

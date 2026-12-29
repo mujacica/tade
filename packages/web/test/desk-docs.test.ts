@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import { ANNOTATE_MOST, BOUNDS, REVIEW_MOST } from '../src/acting.ts'
 import {
@@ -504,6 +504,12 @@ describe('the list of documents', () => {
       })
       await settled()
     }
+    // Read on its first open (`screens.js`): asked for, then drawn.
+    await paint()
+    await vi.waitUntil(async () => {
+      await paint()
+      return node.querySelector('.docs-screen')?.textContent.includes('decide') === true
+    })
     await paint()
     await paint()
     const screen = node.querySelector('.docs-screen') as StillElement
@@ -531,6 +537,11 @@ describe('the list of documents', () => {
       screens.update({ store: here.store, rows, place: { ...HOME, view: 'docs' }, now: NOW })
       await settled()
     }
+    await paint()
+    await vi.waitUntil(async () => {
+      await paint()
+      return node.querySelector('.docs-screen')?.textContent.includes('decide') === true
+    })
     await paint()
     await paint()
     const screen = node.querySelector('.docs-screen') as StillElement

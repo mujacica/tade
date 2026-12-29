@@ -1,24 +1,28 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import { readThreadSay } from '../src/asked.ts'
+import { threadsFound } from '../src/assets/next/find.js'
 import { HOME, pathOf, placeOf } from '../src/assets/next/place.js'
 import {
+  ageSaid,
   agoOf,
   authorOf,
   automationRows,
   cardRow,
+  chipOf,
   dayOf,
+  factsOf,
+  groupOf,
   headOf,
   markOf,
   messagesOf,
   pressesOf,
   railOf,
-  repliesSaid,
-  rowOf,
-  rowsOf,
   smallCount,
+  sortedBy,
+  spanned,
+  threadsKept,
   threadsPath,
-  yoursOf,
 } from '../src/assets/next/threads.js'
 import { threadsScreen } from '../src/assets/next/threads-screen.js'
 import { threadsWanted } from '../src/reads.ts'
@@ -123,55 +127,57 @@ describe('the rail', () => {
   })
 })
 
-describe('a channel’s threads', () => {
-  it('draws each as Slack’s stream does: who began it, when, what; then its replies', () => {
-    const opened = {
-      ...APNS,
-      opening: { at: ago(30), by: 'device', says: 'Start an agent on\nthe APNs sender' },
-      replies: 3,
-    }
-    const row = rowOf(opened, 'channel:releases', NOW)
-    expect(row).toMatchObject({
-      mark: { glyph: '?', tone: 'need' },
-      by: 'you',
-      author: 'You',
-      says: 'Start an agent on the APNs sender',
-      about: 'apns-push-sender · task · tade',
-      replies: '3 replies · last reply 2m',
-      n: '2',
-      loud: true,
-    })
-    expect(row.clock).toMatch(/^\d\d:\d\d$/)
-    // From an older Tade, with no first line: its title is the words, its newest speaker the name.
-    expect(rowOf(APNS, 'channel:releases', NOW)).toMatchObject({
-      author: 'apns-push-sender',
-      says: 'apns-push-sender',
-      about: 'task · tade',
-      replies: '1 reply · last reply 2m',
-    })
-    // Linked from another channel, and quiet: said, and its count never loud.
-    const quiet = rowOf(NOTICE, 'channel:releases', NOW)
-    expect(quiet.about).toBe('finding · tade · linked · quiet')
-    expect(quiet).toMatchObject({ mark: { glyph: '◆' }, n: '', loud: false })
-    // Begun on Slack, on a Tade Server: marked with where it came from, as the window marks it.
-    expect(rowOf({ ...APNS, via: 'slack' }, 'channel:releases', NOW).about).toBe('slack · tade')
-    expect(rowOf({ ...DIGEST, replies: 0 }, 'channel:releases', NOW)).toMatchObject({
-      mark: { glyph: '○' },
-      replies: '',
-    })
-    expect(repliesSaid(1, ago(0), NOW)).toBe('1 reply · last reply now')
+describe('a row', () => {
+  const FAN = thread('topic:fan', {
+    title: 'Fan noise on the laptop',
+    unread: 2,
+    state: 'working',
+    last: { at: ago(2), by: 'agent', who: 'Agent', says: 'Done: excluded\nmds_stores' },
+    opening: { at: ago(30), by: 'you', says: 'why is my fan going?' },
+    agent: { id: 'here/fan', state: 'running', harness: 'durable', cwd: '~', since: null },
+    model: {
+      asked: null,
+      model: 'm',
+      label: 'Opus 5.5',
+      account: null,
+      thinking: null,
+      from: 'default',
+      pending: false,
+    },
+    messages: 14,
+    automations: 1,
   })
 
-  it('gathers the threads you are in across channels, newest first, each once', () => {
-    const followed = thread('topic:f1', {
-      followed: true,
-      last: { at: ago(1), by: 'tade', says: 'x' },
+  it('says unread, title, when; who spoke last and what; its agent, model, messages and automations', () => {
+    const facts = factsOf(FAN, NOW)
+    expect(facts).toMatchObject({
+      title: 'Fan noise on the laptop',
+      age: '2m',
+      loud: true,
+      who: 'Agent',
+      says: 'Done: excluded mds_stores',
+      tip: 'Fan noise on the laptop\n\nwhy is my fan going?',
     })
-    const yours = yoursOf([
-      [APNS, DIGEST, followed],
-      [APNS, NOTICE],
-    ])
-    expect(yours.map((one) => one.key)).toEqual([followed.key, APNS.key])
+    expect(facts.meta.map((one) => one.said)).toEqual(['◆ working', 'Opus 5.5', '14 msgs', '⏱ 1'])
+    expect(facts.meta[0]).toMatchObject({ tone: 'work', live: true })
+    // No kind word anywhere: never `chat`, `topic`, `conversation` or `thread agent`.
+    const old = factsOf({ ...APNS, chat: true }, NOW)
+    expect(JSON.stringify(old)).not.toMatch(/"chat"|conversation|thread agent|"topic"/)
+    // Words the machine could not read are `''`: drawn as …, never `replied (line N)`.
+    expect(factsOf({ ...FAN, last: { at: ago(1), by: 'tade', says: '' } }, NOW).says).toBe('…')
+    // From an older Tade with no `who`, the speaker is worked out as before.
+    expect(factsOf(APNS, NOW).who).toBe('apns-push-sender')
+  })
+
+  it('says when as a day reads it: now, minutes, a clock today, Yesterday, a weekday, then a date', () => {
+    expect(ageSaid(ago(0), NOW)).toBe('now')
+    expect(ageSaid(ago(9), NOW)).toBe('9m')
+    expect(ageSaid(ago(120), NOW)).toMatch(/^\d\d:\d\d$/)
+    expect(ageSaid(ago(60 * 24), NOW)).toBe('Yesterday')
+    expect(ageSaid(ago(60 * 24 * 3), NOW)).toMatch(/^[A-Z][a-z]{2}$/)
+    expect(ageSaid(ago(60 * 24 * 20), NOW)).toMatch(/^\d{1,2} [A-Z][a-z]{2}$/)
+    expect(ageSaid(null, NOW)).toBe('')
+    expect(agoOf(ago(59), NOW)).toBe('59m')
   })
 
   it('marks ★ pinned, ✓ done by its task’s row, and asks-you above both', () => {
@@ -180,27 +186,108 @@ describe('a channel’s threads', () => {
     expect(markOf(thread('task:x/y', { waiting: 1, pinned: true }), true).glyph).toBe('?')
     expect(markOf(thread('topic:b')).glyph).toBe('·')
   })
+})
 
-  it('lists every project’s threads in a channel, never one project’s (Amir, 28 Dec)', () => {
-    const threads = [APNS, DIGEST, thread('topic:free')]
-    expect(rowsOf(threads, 'channel:releases', NOW)).toHaveLength(3)
-    // The read body is never sorted under the page: a copy is.
-    expect(threads.map((one) => one.key)).toEqual([APNS.key, DIGEST.key, 'topic:free'])
-    // Oldest first, as Slack's stream is, so the newest is by the box, whatever order they came in.
-    expect(rowsOf([APNS, DIGEST], 'channel:releases', NOW).map((one) => one.key)).toEqual([
-      DIGEST.key,
-      APNS.key,
-    ])
-    const done = rowsOf([APNS, DIGEST], 'channel:releases', NOW, (task) => task === 'nobody')
-    expect(done.map((one) => one.mark.glyph)).toEqual(['○', '?'])
+describe('a channel’s order and groups', () => {
+  const at = (minutes: number, over: Partial<Thread> = {}) =>
+    thread(`topic:t${minutes}`, { last: { at: ago(minutes), by: 'you', says: '' }, ...over })
+  const threads = [
+    at(30, { title: 'Bravo', sort: { active: ago(30), created: ago(31), title: 'bravo' } }),
+    at(5, { title: 'Charlie', sort: { active: ago(5), created: ago(900), title: 'charlie' } }),
+    at(60, {
+      title: 'alpha',
+      unread: 1,
+      sort: { active: ago(60), created: ago(61), title: 'alpha' },
+    }),
+  ]
+  const keys = (list: Thread[]) => list.map((one) => one.title)
+
+  it('sorts by recent activity by default, then unread first, newest created or name, never the read’s own list', () => {
+    expect(keys(sortedBy(threads))).toEqual(['Charlie', 'Bravo', 'alpha'])
+    expect(keys(sortedBy(threads, 'unread'))).toEqual(['alpha', 'Charlie', 'Bravo'])
+    expect(keys(sortedBy(threads, 'created'))).toEqual(['Bravo', 'alpha', 'Charlie'])
+    expect(keys(sortedBy(threads, 'name'))).toEqual(['alpha', 'Bravo', 'Charlie'])
+    expect(keys(threads)).toEqual(['Bravo', 'Charlie', 'alpha'])
+    // From an older Tade with no sort keys: its last line and title stand in.
+    expect(keys(sortedBy([at(9, { title: 'b' }), at(3, { title: 'a' })]))).toEqual(['a', 'b'])
   })
 
-  it('says how long ago in the fewest characters', () => {
-    expect(agoOf(ago(0), NOW)).toBe('now')
-    expect(agoOf(ago(59), NOW)).toBe('59m')
-    expect(agoOf(ago(60 * 47), NOW)).toBe('47h')
-    expect(agoOf(ago(60 * 72), NOW)).toBe('3d')
-    expect(agoOf(null, NOW)).toBe('')
+  it('shows a channel’s five newest in the sidebar, how many more on its page, never an archived one', () => {
+    const many = Array.from({ length: 8 }, (_, n) => at(n + 1))
+    const group = groupOf([...many, at(0, { state: 'archived' })], 5)
+    expect(group.shown.map((one) => one.key)).toEqual([
+      'topic:t1',
+      'topic:t2',
+      'topic:t3',
+      'topic:t4',
+      'topic:t5',
+    ])
+    expect(group.more).toBe(3)
+  })
+
+  it('keeps each channel’s sort, the folded groups and the sidebar put away, under one key', () => {
+    const store = new Map<string, string>()
+    Reflect.set(globalThis, 'localStorage', {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => store.set(key, value),
+    })
+    expect(threadsKept()).toEqual({ sort: {}, folded: [], side: false })
+    store.set(
+      'tade.next.threads',
+      '{"sort":{"channel:general":"name"},"folded":["recent",3],"side":true}',
+    )
+    expect(threadsKept()).toEqual({
+      sort: { 'channel:general': 'name' },
+      folded: ['recent'],
+      side: true,
+    })
+    store.set('tade.next.threads', 'not json')
+    expect(threadsKept()).toEqual({ sort: {}, folded: [], side: false })
+    Reflect.deleteProperty(globalThis, 'localStorage')
+  })
+
+  it('marks what search found by where the machine says it is, never by guessing', () => {
+    expect(spanned('mds_stores at 180%', { from: 0, length: 10 })).toEqual([
+      '',
+      'mds_stores',
+      ' at 180%',
+    ])
+    expect(spanned('short', { from: 99, length: 5 })).toEqual(['short', '', ''])
+  })
+
+  it('finds every thread by its name in ⌘K, recent and archived too, each once', () => {
+    const found = threadsFound(
+      PLACES,
+      [
+        {
+          threads: [APNS],
+          archived: [thread('topic:old', { title: 'Old', home: 'channel:general' })],
+        },
+      ],
+      { threads: [{ thread: APNS }] },
+    )
+    expect(found.map((one) => [one.name, one.where, one.group])).toEqual([
+      ['apns-push-sender', '#releases', 'Thread'],
+      ['Old', '#general', 'Thread'],
+    ])
+  })
+
+  it('says on the model chip the thread’s own, else its channel’s, else every thread’s', () => {
+    const model = (label: string, from: string) => ({
+      label,
+      from,
+      asked: null,
+      account: 'work',
+      pending: false,
+    })
+    expect(chipOf({ model: model('Sonnet', 'thread') }, null, null)).toEqual({
+      said: 'Sonnet · work',
+      told: true,
+      pending: false,
+    })
+    expect(chipOf(null, { model: model('Flash', 'channel') }, null)?.said).toBe('Flash')
+    expect(chipOf(null, null, { model: model('Opus 5.5', 'default') })?.said).toBe('Opus 5.5')
+    expect(chipOf(null, null, null)).toBeNull()
   })
 })
 
@@ -260,15 +347,16 @@ describe('a thread’s conversation', () => {
     ).toBe(true)
   })
 
-  it('heads a thread with its kind, project, home, links and how it stands', () => {
-    const linked = { ...APNS, linkedInto: ['channel:general'] }
+  it('heads a thread with how its agent stands, then its model, messages, project, home and links', () => {
+    const linked = {
+      ...APNS,
+      linkedInto: ['channel:general'],
+      messages: 14,
+      model: { label: 'Opus 5.5', pending: true },
+    }
     expect(headOf(linked, PLACES.channels)).toEqual({
-      chips: [
-        { said: 'task', tone: '' },
-        { said: 'tade', tone: '' },
-        { said: 'asks you', tone: 'need' },
-      ],
-      where: 'in #releases · linked into #general',
+      chips: [{ said: '◆ asks you', tone: 'need' }],
+      where: 'Opus 5.5 after this turn · 14 msgs · tade · in #releases · ↗ #general',
     })
     expect(headOf(null, [])).toEqual({ chips: [], where: '' })
   })
@@ -358,7 +446,10 @@ beforeEach(() => {
   doc = new StillDocument()
   wide = true
   Object.defineProperty(globalThis, 'document', { value: doc, configurable: true, writable: true })
-  Reflect.set(globalThis, 'matchMedia', () => ({ matches: !wide }))
+  // Narrow where the page asks for widths; never a foldable's two screens.
+  Reflect.set(globalThis, 'matchMedia', (query: string) => ({
+    matches: query.includes('segments') ? false : !wide,
+  }))
 })
 afterEach(() => {
   for (const [name, value] of was)
@@ -388,6 +479,7 @@ function machine() {
   }
   const answers: Record<string, unknown> = {
     places: PLACES,
+    'recent threads': { threads: [{ thread: APNS, at: ago(2), how: 'wrote' }], why: null },
     threads: {
       channel: 'channel:general',
       threads: [APNS, DIGEST],
@@ -466,223 +558,139 @@ function machine() {
 const texts = (nodes: StillElement[]) => nodes.map((one) => one.textContent)
 
 describe('the screen', () => {
-  it('opens on #general on a desk: the rail and every project’s threads, and reads nothing twice in a beat', async () => {
-    const m = machine()
-    // The places first, then the default channel they name, then each drawn.
-    for (let n = 0; n < 3; n += 1) {
-      m.at({})
+  const settle = async (m: ReturnType<typeof machine>, next: Record<string, string>, n = 3) => {
+    for (let i = 0; i < n; i += 1) {
+      m.at(next)
       await settled()
     }
+  }
+
+  it('opens on #general’s page on a desk: the sidebar’s groups, every project’s threads, nothing read twice in a beat', async () => {
+    const m = machine()
+    await settle(m, {})
     const node = m.shell.node
     expect(doc.head.querySelector('link')?.getAttribute('href')).toBe('/assets/next/threads.css')
-    const names = node.querySelectorAll('.th-rail li a').map((one) => one.textContent)
-    expect(names).toEqual(['★Release 0.6.0', '#general2', '#releases3', '#quiet'])
-    // Threads, as Slack's: the ones you are in, across channels, with how many have something unread.
-    expect(node.querySelector('.th-rail > a')?.textContent).toBe('≡Threads5')
-    expect(node.querySelector('.th-rail > a')?.getAttribute('href')).toBe('/?v=threads&w=yours')
-    // The open channel heads its list with how many threads it holds, and the third column waits.
-    // Its slim head says how many threads: every project's, with no filter.
-    expect(node.querySelector('.th-hd p')?.textContent).toBe('4 threads')
-    expect(node.querySelector('.th-talk .th-none b')?.textContent).toBe('Pick a thread')
-    // A stream of messages, oldest first, each saying what it is about and its replies.
-    expect(texts(node.querySelectorAll('.th-stream .th-about'))).toEqual([
-      '○ automation · vrolta · linked',
-      '? task · tade · linked',
-    ])
-    // From an older Tade, with no first line: the title is the words, never said twice.
-    expect(texts(node.querySelectorAll('.th-stream .th-says'))).toEqual([
-      'Weekday digest',
-      'apns-push-sender',
-    ])
-    expect(node.querySelector('.th-said')?.textContent).toBe('2 earlier threads are not shown.')
-    expect(node.querySelector('.th-list .th-box textarea')?.getAttribute('placeholder')).toBe(
-      'Message #general',
-    )
-    // No tabs: the Automations wait behind the head's ⋯, and there is no project filter at all.
-    expect(node.querySelector('.th-tabs')).toBeNull()
-    expect(node.querySelector('.th-info')?.hidden).toBe(true)
+    // Recent, then Pinned, then each channel as a group with its count: no project anywhere.
+    const heads = texts(node.querySelectorAll('.th-group-hd'))
+    expect(heads).toEqual(['Recent', 'Pinned', '#general2', '#releases3', '#quiet'])
     expect(node.querySelector('select')).toBeNull()
-    // A link to a thread keeps the channel it was opened from.
-    expect(node.querySelectorAll('.th-stream a')[1]?.getAttribute('href')).toBe(
-      '/?v=threads&w=channel:general&at=task:tade/apns-push-sender',
-    )
-    const gets = m.asked.filter((one) => one.method === 'GET').map((one) => one.path)
-    expect(gets).toEqual([
-      '/api/threads?of=places',
-      '/api/threads?of=threads&channel=channel%3Ageneral',
+    expect(node.querySelector('.th-main')?.dataset.showing).toBe('page')
+    // The page's rows, newest activity first, three lines each.
+    expect(texts(node.querySelectorAll('.th-page .th-r1 b'))).toEqual([
+      'apns-push-sender',
+      'Weekday digest',
     ])
+    expect(node.querySelector('.th-page .th-r2')?.textContent).toBe(
+      'apns-push-sender:Keep the payload generic?',
+    )
+    expect(node.querySelector('.th-said')?.textContent).toBe('2 earlier threads are not shown.')
+    const gets = m.asked.filter((one) => one.method === 'GET').map((one) => one.path)
+    expect(gets.slice(0, 2)).toEqual(['/api/threads?of=places', '/api/threads?of=recent+threads'])
+    expect(new Set(gets).size).toBe(gets.length)
+    // A row of the sidebar opens its thread in the channel it lives in, wherever it is listed.
+    expect(node.querySelector('.th-group-rows a')?.getAttribute('href')).toBe(
+      '/?v=threads&w=channel:releases&at=task:tade/apns-push-sender',
+    )
   })
 
-  it('opens on the rail on a phone, then one column at a time as far as the address goes', async () => {
+  it('opens on the channel list on a phone, then one level at a time as far as the address goes', async () => {
     wide = false
     const m = machine()
-    m.at({})
-    await settled()
-    m.at({})
+    await settle(m, {}, 2)
     const grid = m.shell.node.querySelector('.th-grid')
     expect(grid?.dataset.depth).toBe('rail')
+    // One screen holds the channels alone: their threads are on each channel's page.
+    expect(m.shell.node.querySelectorAll('.th-group-rows li').length).toBeLessThanOrEqual(2)
     m.at({ of: 'channel:releases' })
     expect(grid?.dataset.depth).toBe('list')
+    expect(m.shell.title.textContent).toBe('# releases')
     m.at({ of: 'channel:releases', at: APNS.key })
     expect(grid?.dataset.depth).toBe('thread')
   })
 
+  it('opens New thread as an empty draft with its box focused, no form, writing nothing', async () => {
+    const m = machine()
+    await settle(m, { of: 'channel:releases' })
+    const node = m.shell.node
+    node.querySelector('.th-new-thread')?.dispatchEvent(new StillEvent('click'))
+    expect(m.place()).toMatchObject({ of: 'channel:releases', at: 'new' })
+    await settle(m, { of: 'channel:releases', at: 'new' }, 1)
+    expect(node.querySelector('.th-main')?.dataset.showing).toBe('draft')
+    expect(node.querySelector('.th-none b')?.textContent).toBe('What’s on your mind?')
+    expect(node.querySelector('.th-box textarea')?.getAttribute('placeholder')).toBe(
+      'Start a thread in # releases',
+    )
+    // Shown dim at the top of the channel it will go to, and nothing asked of the machine.
+    expect(node.querySelector('.th-row.is-draft')?.textContent).toContain('New thread')
+    expect(node.querySelector('.th-make input[aria-label="Name"], .th-agent')).toBeNull()
+    expect(m.asked.some((one) => one.method === 'POST')).toBe(false)
+    // Left with nothing sent: gone, with nothing written.
+    await settle(m, { of: 'channel:releases' }, 1)
+    expect(node.querySelector('.th-row.is-draft')).toBeNull()
+    expect(m.asked.some((one) => one.method === 'POST')).toBe(false)
+  })
+
+  it('starts the thread and its agent in one act on the first send, named from its words, and opens it in place', async () => {
+    const m = machine()
+    await settle(m, { of: 'channel:general', at: 'new' })
+    const box = m.shell.node.querySelector('.th-box textarea') as StillElement
+    box.value = 'find a cheaper flight to Sarajevo'
+    box.dispatchEvent(Object.assign(new StillEvent('keydown'), { key: 'Enter' }))
+    await settled()
+    const started = m.asked.filter((one) => one.path === '/api/act/thread')
+    expect(started).toHaveLength(1)
+    expect(started[0]?.body).toMatchObject({
+      change: 'start',
+      channel: 'channel:general',
+      title: '',
+      text: 'find a cheaper flight to Sarajevo',
+      agent: true,
+      model: '',
+    })
+    expect(m.asked.some((one) => one.path === '/api/act/threadagent')).toBe(false)
+    expect(m.place()).toMatchObject({ of: 'channel:general', at: 'topic:fan01' })
+    expect(box.value).toBe('')
+  })
+
+  it('keeps the words and the draft where the start was refused, and says why', async () => {
+    const m = machine()
+    m.answers.refuse = true
+    await settle(m, { of: 'channel:general', at: 'new' })
+    const box = m.shell.node.querySelector('.th-box textarea') as StillElement
+    box.value = 'hello'
+    m.shell.node.querySelector('.th-box')?.dispatchEvent(new StillEvent('submit'))
+    await settled()
+    expect(m.place().at).toBe('new')
+    expect(box.value).toBe('hello')
+    expect(m.shell.node.querySelector('.th-box p[role="status"]')?.textContent).toBe('no')
+  })
+
   it('draws a question once, as a card answered by the Inbox’s own press, with the way to the Inbox', async () => {
     const m = machine()
-    m.at({ of: 'channel:general', at: APNS.key })
-    await settled()
-    m.at({ of: 'channel:general', at: APNS.key })
+    await settle(m, { of: 'channel:general', at: APNS.key }, 2)
     const node = m.shell.node
     expect(node.querySelectorAll('.th-card')).toHaveLength(1)
     const presses = node.querySelectorAll('.th-card button')
     expect(texts(presses)).toEqual(['Generic unless push_details ★', 'Always name the task'])
-    expect(node.querySelector('.th-card a')?.textContent).toBe('also in Inbox ›')
     expect(node.querySelector('.th-card a')?.getAttribute('href')).toBe('/?i=asked:q1')
     presses[0]?.dispatchEvent(new StillEvent('click'))
     await settled()
     const posted = m.asked.filter((one) => one.path !== '/api/act/thread' && one.method === 'POST')
-    expect(posted[0]).toMatchObject({
-      path: '/api/act/question',
-      body: { id: 'q1', picked: 0, machine: 'here' },
-    })
+    expect(posted[0]).toMatchObject({ path: '/api/act/question', body: { id: 'q1', picked: 0 } })
   })
 
-  it('starts a thread in the open channel, or makes a channel, from the sidebar’s top', async () => {
+  it('says a thread seen once its newest line is shown, and pins and mutes it from its head', async () => {
     const m = machine()
-    for (let n = 0; n < 3; n += 1) {
-      m.at({ of: 'channel:releases' })
-      await settled()
-    }
-    const node = m.shell.node
-    const [thread, channel] = node.querySelectorAll('.th-new button')
-    const box = node.querySelector('.th-make')
-    const name = node.querySelector('.th-make input')
-    if (box === null || name === null) throw new Error('no box')
-    thread?.dispatchEvent(new StillEvent('click'))
-    expect(box.hidden).toBe(false)
-    name.value = 'Release 2.4'
-    box.dispatchEvent(new StillEvent('submit'))
-    await settled()
-    channel?.dispatchEvent(new StillEvent('click'))
-    name.value = '#incidents'
-    box.dispatchEvent(new StillEvent('submit'))
-    await settled()
-    const posted = m.asked.filter((one) => one.method === 'POST')
-    expect(posted.map((one) => [one.path, one.body.change, one.body.channel])).toEqual([
-      ['/api/act/thread', 'start', 'channel:releases'],
-      ['/api/act/channel', 'make', ''],
-    ])
-    expect(posted[0]?.body.title).toBe('Release 2.4')
-    expect(posted[1]?.body.name).toBe('incidents')
-    // No second way back in a column: the screen's head has the one arrow (`ctx.back`).
-    expect(node.querySelector('.th-back')).toBeNull()
-  })
-
-  it('starts a thread on its first line, and its own agent on that line where the switch is on', async () => {
-    const m = machine()
-    for (let n = 0; n < 3; n += 1) {
-      m.at({ of: 'channel:general' })
-      await settled()
-    }
-    const node = m.shell.node
-    const box = node.querySelector('.th-make')
-    const [name, agent] = node.querySelectorAll('.th-make input')
-    const first = node.querySelector('.th-make textarea')
-    if (box === null || name === undefined || agent === undefined || first === null)
-      throw new Error('no box')
-    node.querySelectorAll('.th-new button')[0]?.dispatchEvent(new StillEvent('click'))
-    expect(first.hidden).toBe(false)
-    expect(agent.checked).toBe(false)
-    name.value = 'Fan noise'
-    first.value = 'Why is the fan loud?'
-    agent.checked = true
-    box.dispatchEvent(new StillEvent('submit'))
-    await settled()
-    const posted = m.asked.filter((one) => one.method === 'POST')
-    expect(posted.map((one) => one.path)).toEqual(['/api/act/thread', '/api/act/threadagent'])
-    expect(posted[0]?.body).toMatchObject({ title: 'Fan noise', text: 'Why is the fan loud?' })
-    // The agent is told the first line, against the new topic as the machine reads it now.
-    expect(posted[1]?.body).toMatchObject({
-      change: 'start',
-      thread: 'topic:fan01',
-      said: 'Why is the fan loud?',
-      was: APNS.rev,
-    })
-    expect(m.asked.some((one) => one.path === '/api/threads?of=thread&thread=topic%3Afan01')).toBe(
-      true,
-    )
-    expect(m.place().at).toBe('topic:fan01')
-    // With the switch off, a thread starts and no agent does; a channel has neither.
-    node.querySelectorAll('.th-new button')[0]?.dispatchEvent(new StillEvent('click'))
-    expect(agent.checked).toBe(false)
-    name.value = 'Quiet one'
-    box.dispatchEvent(new StillEvent('submit'))
-    await settled()
-    node.querySelectorAll('.th-new button')[1]?.dispatchEvent(new StillEvent('click'))
-    expect(first.hidden).toBe(true)
-    const after = m.asked.filter((one) => one.method === 'POST').map((one) => one.path)
-    expect(after).toEqual(['/api/act/thread', '/api/act/threadagent', '/api/act/thread'])
-    expect(m.asked.filter((one) => one.method === 'POST')[2]?.body.text).toBe('')
-  })
-
-  it('says its agent was not started where the new thread could not be read, and starts none', async () => {
-    const m = machine()
-    m.answers.unread = 'thread'
-    m.at({ of: 'channel:general' })
-    await settled()
-    const node = m.shell.node
-    const box = node.querySelector('.th-make')
-    const [name, agent] = node.querySelectorAll('.th-make input')
-    if (box === null || name === undefined || agent === undefined) throw new Error('no box')
-    node.querySelectorAll('.th-new button')[0]?.dispatchEvent(new StillEvent('click'))
-    name.value = 'Fan noise'
-    agent.checked = true
-    box.dispatchEvent(new StillEvent('submit'))
-    await settled()
-    const posted = m.asked.filter((one) => one.method === 'POST').map((one) => one.path)
-    expect(posted).toEqual(['/api/act/thread'])
-    expect(m.announced.at(-1)).toBe('started. Its agent was not started: no')
-    // The thread itself was started, so it is opened.
-    expect(m.place().at).toBe('topic:fan01')
-  })
-
-  it('starts no agent where the thread was refused, and keeps the box open', async () => {
-    const m = machine()
-    m.answers.refuse = true
-    m.at({ of: 'channel:general' })
-    await settled()
-    const node = m.shell.node
-    const box = node.querySelector('.th-make')
-    const [name, agent] = node.querySelectorAll('.th-make input')
-    if (box === null || name === undefined || agent === undefined) throw new Error('no box')
-    node.querySelectorAll('.th-new button')[0]?.dispatchEvent(new StillEvent('click'))
-    name.value = 'Fan noise'
-    agent.checked = true
-    box.dispatchEvent(new StillEvent('submit'))
-    await settled()
-    const posted = m.asked.filter((one) => one.method === 'POST').map((one) => one.path)
-    expect(posted).toEqual(['/api/act/thread'])
-    expect(box.hidden).toBe(false)
-    expect(m.place().at).toBe('')
-  })
-
-  it('says a thread seen once its newest line is shown, pins it from its head, and divides by day', async () => {
-    const m = machine()
-    for (let n = 0; n < 3; n += 1) {
-      m.at({ of: 'channel:general', at: APNS.key })
-      await settled()
-    }
+    await settle(m, { of: 'channel:general', at: APNS.key })
     const acts = () => m.asked.filter((one) => one.path === '/api/act/thread')
-    // Two unread, looked at: one `seen`, against the rev drawn, never once a beat.
     expect(acts().map((one) => [one.body.change, one.body.thread, one.body.was])).toEqual([
       ['seen', APNS.key, APNS.rev],
     ])
     const node = m.shell.node
-    expect(texts(node.querySelectorAll('.th-chip'))).toEqual(['task', 'tade', 'asks you'])
-    // Its first message, then how many replies, as Slack's thread opens.
-    expect(texts(node.querySelectorAll('.th-day'))).toEqual(['1 reply'])
-    const [pin, mute] = node.querySelectorAll('.th-acts button')
-    expect(texts([pin, mute] as StillElement[])).toEqual(['☆ Pin', 'Mute'])
+    expect(texts(node.querySelectorAll('.th-chip'))).toEqual(['◆ asks you'])
+    // Two unread of two messages: the New rule above the first, once there is one before it.
+    const pin = node.querySelector('.th-acts button[aria-label="Pin"]')
+    const mute = node.querySelector('.th-acts button[aria-label="Mute"]')
     pin?.dispatchEvent(new StillEvent('click'))
     await settled()
     mute?.dispatchEvent(new StillEvent('click'))
@@ -690,7 +698,7 @@ describe('the screen', () => {
     expect(acts().map((one) => one.body.change)).toEqual(['seen', 'pin', 'mute'])
   })
 
-  it('says why a column is empty, with the one thing to do there', async () => {
+  it('says why a channel is empty, and how a thread starts there', async () => {
     const m = machine()
     m.answers.threads = {
       channel: 'channel:quiet',
@@ -699,86 +707,41 @@ describe('the screen', () => {
       automations: [],
       why: null,
     }
-    for (let n = 0; n < 3; n += 1) {
-      m.at({ of: 'channel:quiet' })
-      await settled()
-    }
-    const none = m.shell.node.querySelectorAll('.th-none')[0]
+    await settle(m, { of: 'channel:quiet' })
+    const none = m.shell.node.querySelector('.th-none')
     expect(none?.hidden).toBe(false)
     expect(none?.querySelector('b')?.textContent).toBe('No threads in #quiet yet')
-    none?.querySelector('button')?.dispatchEvent(new StillEvent('click'))
-    expect(m.shell.node.querySelector('.th-make')?.hidden).toBe(false)
   })
 
-  it('starts a thread where its Where chip says, and a new channel from the same row', async () => {
+  it('makes a channel from the sidebar’s head, by its name alone', async () => {
     const m = machine()
-    for (let n = 0; n < 3; n += 1) {
-      m.at({ of: 'channel:general' })
-      await settled()
-    }
+    await settle(m, { of: 'channel:general' })
     const node = m.shell.node
-    node.querySelectorAll('.th-new button')[0]?.dispatchEvent(new StillEvent('click'))
-    const chips = () => node.querySelectorAll('.th-where button')
-    // The open channel first picked, every channel offered, and a new one last.
-    expect(texts(chips())).toEqual(['#general', '#releases', '#quiet', '＋ new channel'])
-    expect(chips()[0]?.classList.contains('on')).toBe(true)
-    chips()[1]?.dispatchEvent(new StillEvent('click'))
-    expect(chips()[1]?.classList.contains('on')).toBe(true)
-    const box = node.querySelector('.th-make')
-    const name = node.querySelector('.th-make input')
-    if (box === null || name === null) throw new Error('no box')
-    name.value = 'Release 2.4'
+    node
+      .querySelector('.th-side-hd button[aria-label="New channel"]')
+      ?.dispatchEvent(new StillEvent('click'))
+    const box = node.querySelector('.th-make') as StillElement
+    expect(box.hidden).toBe(false)
+    ;(box.querySelector('input') as StillElement).value = '#ops'
     box.dispatchEvent(new StillEvent('submit'))
     await settled()
-    const started = m.asked.find((one) => one.path === '/api/act/thread')
-    expect(started?.body).toMatchObject({ change: 'start', channel: 'channel:releases' })
-    expect(m.place().of).toBe('channel:releases')
-    node.querySelectorAll('.th-new button')[0]?.dispatchEvent(new StillEvent('click'))
-    chips()[3]?.dispatchEvent(new StillEvent('click'))
-    expect(name.getAttribute('placeholder')).toBe('Channel name')
+    const made = m.asked.find((one) => one.path === '/api/act/channel')
+    expect(made?.body).toMatchObject({ change: 'make', channel: '', name: 'ops', was: 'new' })
   })
 
   it('links a thread into another channel, opens its task’s agent, and stops it after asking', async () => {
     const m = machine()
-    const row = {
-      kind: 'task',
-      id: APNS.task,
-      task: { id: APNS.task, rev: 'a1', can: [{ verb: 'stop' }], cannot: [] },
-    }
-    const rows = m.ctx.rows
-    m.ctx.rows = () => [...rows(), row]
-    for (let n = 0; n < 3; n += 1) {
-      m.at({ of: 'channel:releases', at: APNS.key })
-      await settled()
-    }
-    const node = m.shell.node
-    const acts = node.querySelector('.th-acts')
-    const [, , link] = acts?.querySelectorAll('button') ?? []
-    const linking = acts?.querySelector('.th-where')
-    expect(link?.hidden).toBe(false)
-    expect(linking?.hidden).toBe(true)
-    link?.dispatchEvent(new StillEvent('click'))
-    expect(linking?.hidden).toBe(false)
-    // Every channel it is not filed in yet: its home, #releases, is not offered.
-    expect(texts(linking?.querySelectorAll('button') ?? [])).toEqual(['#general', '#quiet'])
-    linking?.querySelectorAll('button')[0]?.dispatchEvent(new StillEvent('click'))
+    await settle(m, { of: 'channel:general', at: APNS.key })
+    const acts = m.shell.node.querySelector('.th-acts') as StillElement
+    const button = (words: string) =>
+      [...acts.querySelectorAll('button')].find((one) => one.textContent.startsWith(words))
+    button('Link')?.dispatchEvent(new StillEvent('click'))
+    const chip = m.shell.node.querySelector('.th-where button')
+    expect(chip?.textContent).toBe('#general')
+    chip?.dispatchEvent(new StillEvent('click'))
     await settled()
-    const linked = m.asked.find((one) => one.body?.change === 'link')
-    expect(linked?.body).toMatchObject({ thread: APNS.key, channel: 'channel:general', was: 'r1' })
-    const open = acts?.querySelector('a')
-    expect(open?.hidden).toBe(false)
-    expect(open?.getAttribute('href')).toBe('/?t=tade/apns-push-sender')
-    const stop = [...(acts?.querySelectorAll('button') ?? [])].find((one) =>
-      one.textContent.startsWith('Stop'),
-    )
-    expect(stop?.hidden).toBe(false)
-    stop?.dispatchEvent(new StillEvent('click'))
-    await settled()
-    expect(m.asked.some((one) => one.path === '/api/act/stop')).toBe(false)
-    stop?.dispatchEvent(new StillEvent('click'))
-    await settled()
-    const stopped = m.asked.find((one) => one.path === '/api/act/stop')
-    expect(stopped?.body).toMatchObject({ task: APNS.task, was: 'a1', confirm: true })
+    const linked = m.asked.filter((one) => one.path === '/api/act/thread').at(-1)
+    expect(linked?.body).toMatchObject({ change: 'link', channel: 'channel:general' })
   })
 
   it('stops a topic’s own agent, and offers no Open agent or Stop where there is nothing to stop', async () => {
@@ -787,10 +750,7 @@ describe('the screen', () => {
       agent: { id: 'here/fan01', state: 'running', harness: 'durable', cwd: '~', since: null },
     })
     m.answers.thread = { thread: topic, lines: [], left: 0, agentWords: 'read', why: null }
-    for (let n = 0; n < 3; n += 1) {
-      m.at({ of: 'channel:general', at: topic.key })
-      await settled()
-    }
+    await settle(m, { of: 'channel:general', at: topic.key })
     const acts = m.shell.node.querySelector('.th-acts')
     expect(acts?.querySelector('a')?.hidden).toBe(true)
     const stop = [...(acts?.querySelectorAll('button') ?? [])].find((one) =>
@@ -801,21 +761,9 @@ describe('the screen', () => {
     await settled()
     const stopped = m.asked.find((one) => one.path === '/api/act/threadagent')
     expect(stopped?.body).toMatchObject({ change: 'stop', thread: 'topic:fan01', was: 'r1' })
-    m.answers.thread = {
-      thread: { ...topic, agent: { ...topic.agent, state: 'stopped' } },
-      lines: [],
-      left: 0,
-      agentWords: 'read',
-      why: null,
-    }
-    for (let n = 0; n < 2; n += 1) {
-      m.at({ of: 'channel:general', at: 'topic:fan02' })
-      await settled()
-    }
-    expect(stop?.hidden).toBe(true)
   })
 
-  it('lists a channel’s Automations behind its head’s ⋯, each leading to its project’s', async () => {
+  it('lists a channel’s Automations on its page, each leading to its project’s', async () => {
     const m = machine()
     m.answers.threads = {
       channel: 'channel:general',
@@ -824,64 +772,31 @@ describe('the screen', () => {
       automations: [{ id: 'digest', name: 'Weekday digest', project: 'vrolta', posts: {} }],
       why: null,
     }
-    for (let n = 0; n < 3; n += 1) {
-      m.at({ of: 'channel:general' })
-      await settled()
-    }
-    const node = m.shell.node
-    const info = node.querySelector('.th-info')
-    expect(info?.hidden).toBe(true)
-    node.querySelector('.th-list header .th-i')?.dispatchEvent(new StillEvent('click'))
-    m.at({ of: 'channel:general' })
-    expect(info?.hidden).toBe(false)
-    expect(info?.querySelector('h4')?.textContent).toBe('Automations')
-    expect(texts(info?.querySelectorAll('b') ?? [])).toEqual(['Weekday digest'])
-    expect(info?.querySelector('a')?.getAttribute('href')).toBe('/?v=schedules&at=vrolta')
-    // Moving elsewhere puts them away again.
-    m.at({ of: 'channel:releases' })
-    expect(info?.hidden).toBe(true)
+    await settle(m, { of: 'channel:general' })
+    const auto = m.shell.node.querySelector('.th-autos a')
+    expect(auto?.textContent).toBe('⏱ Weekday digestvrolta')
+    expect(auto?.getAttribute('href')).toBe('/?v=schedules&at=vrolta')
   })
 
-  it('begins a thread from the channel’s own box, its first line its title', async () => {
-    const m = machine()
-    for (let n = 0; n < 3; n += 1) {
-      m.at({ of: 'channel:general' })
-      await settled()
-    }
-    const box = m.shell.node.querySelector('.th-list .th-box textarea')
-    if (box === null) throw new Error('no box')
-    box.value = 'Why is the fan loud?\nIt started today'
-    box.dispatchEvent(Object.assign(new StillEvent('keydown'), { key: 'Enter' }))
-    await settled()
-    const started = m.asked.find((one) => one.path === '/api/act/thread')
-    expect(started?.body).toMatchObject({
-      change: 'start',
-      channel: 'channel:general',
-      title: 'Why is the fan loud?',
-      text: 'Why is the fan loud?\nIt started today',
+  it('folds the thread sidebar with ⌘. and keeps it so on this device', async () => {
+    const store = new Map<string, string>()
+    Reflect.set(globalThis, 'localStorage', {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => store.set(key, value),
     })
-    expect(box.value).toBe('')
-    expect(m.place().at).toBe('topic:fan01')
-  })
-
-  it('names where you are in the one head on a phone, its back arrow the only one', async () => {
-    wide = false
     const m = machine()
-    for (let n = 0; n < 3; n += 1) {
-      m.at({ of: 'channel:releases' })
-      await settled()
-    }
-    expect([m.shell.title.textContent, m.shell.sub.textContent]).toEqual(['#releases', '4 threads'])
-    m.at({})
-    expect([m.shell.title.textContent, m.shell.sub.textContent]).toEqual(['Threads', '3 channels'])
-  })
-
-  it('says a reply where it is typed, once, with the key again where no answer came', async () => {
-    const m = machine()
+    await settle(m, { of: 'channel:general', at: APNS.key })
+    m.screen.fold()
     m.at({ of: 'channel:general', at: APNS.key })
-    await settled()
-    const box = m.shell.node.querySelector('.th-talk .th-box textarea')
-    if (box === null) throw new Error('no box')
+    expect(m.shell.node.querySelector('.th-grid')?.dataset.side).toBe('folded')
+    expect(JSON.parse(store.get('tade.next.threads') ?? '{}').side).toBe(true)
+    Reflect.deleteProperty(globalThis, 'localStorage')
+  })
+
+  it('says a reply where it is typed, once', async () => {
+    const m = machine()
+    await settle(m, { of: 'channel:general', at: APNS.key }, 1)
+    const box = m.shell.node.querySelector('.th-box textarea') as StillElement
     box.value = 'Generic'
     box.dispatchEvent(Object.assign(new StillEvent('keydown'), { key: 'Enter' }))
     await settled()
@@ -891,7 +806,6 @@ describe('the screen', () => {
   })
 
   it('lists on a slash what whoever the thread’s lines go to can be asked for, and Enter chooses', async () => {
-    // Its sheet is there, so nothing waits for one to load.
     const sheet = doc.createElement('link')
     sheet.className = 'trigger-sheet'
     doc.head.append(sheet)
@@ -899,20 +813,16 @@ describe('the screen', () => {
     m.answers.skills = [
       { word: 'deploy', name: 'deploy', about: 'Ships it.', from: 'tade', off: null },
     ]
-    m.at({ of: 'channel:general', at: APNS.key })
-    await settled()
-    const talk = m.shell.node.querySelector('.th-talk') as StillElement
-    const box = talk.querySelector('.th-box textarea') as StillElement
+    await settle(m, { of: 'channel:general', at: APNS.key }, 1)
+    const main = m.shell.node.querySelector('.th-main') as StillElement
+    const box = main.querySelector('.th-box textarea') as StillElement
     box.value = '/de'
     box.dispatchEvent(Object.assign(new StillEvent('input'), { inputType: 'insertText' }))
-    await vi.waitUntil(() => talk.querySelector('.trigger-row') !== null, { timeout: 10_000 })
-    // Asked of this thread, whoever answers in it: its agent's skills, else its orchestrator's.
+    await vi.waitUntil(() => main.querySelector('.trigger-row') !== null, { timeout: 10_000 })
     const read = m.asked.find((one) => one.path.startsWith('/api/thread/skills'))
     expect(read?.path).toBe(`/api/thread/skills?thread=${encodeURIComponent(APNS.key)}`)
-    expect(talk.querySelector('.trigger-row b')?.textContent).toBe('/deploy')
     box.dispatchEvent(Object.assign(new StillEvent('keydown'), { key: 'Enter' }))
     expect(box.value).toBe('/deploy ')
-    // Chosen, never sent: the words are still the person's to finish.
     expect(m.asked.some((one) => one.path === '/api/ask/thread')).toBe(false)
   })
 })

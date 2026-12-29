@@ -1,0 +1,234 @@
+// The Threads place's read-later half (`threads-screen.js`), read the first
+// time it is wanted so the first visit and the place's own opening carry none
+// of it: search over what was said — titles and lines, in the open channel or
+// all, archived threads too, what was found marked — the sort menu kept per
+// channel on this device, the model chip's menu, and a channel's Archived
+// section, folded at its foot (design addendum, §5.3).
+
+import { el, into, keyed, textIn } from '../dom.js'
+import { actionList } from './agent-action-list.js'
+import { askInTime, readSaid } from './in-time.js'
+import { sheetRead } from './pane-later.js'
+import { ageSaid, factsOf, SORTS, spanned, threadsPath } from './threads.js'
+
+/** How long typing rests before it is a search: every letter would be one. */
+const REST_MS = 250
+
+/** `parts`: the screen's own nodes and what it keeps (`threadsScreen`). */
+export function threadsFind(ctx, parts) {
+  const menu = actionList('Threads')
+  const sheet = () =>
+    sheetRead('agent-pane-sheet', 'agent.css').then(
+      () => true,
+      (err) => {
+        ctx.announce(`The menu could not open (${err?.message ?? err}).`)
+        return false
+      },
+    )
+  /** Whether a search looks in every channel, or the open one. */
+  let everywhere = true
+  let due = 0
+  let asked = 0
+
+  const scope = el('button', { class: 'btn bare th-scope', attrs: { type: 'button' } })
+  scope.addEventListener('click', () => {
+    everywhere = !everywhere
+    void search(parts.find.value)
+  })
+
+  /** What was found, each a row: its title, its channel and when, then the words with what was found marked. */
+  function drawHits(answer, q) {
+    const shown = answer?.hits ?? []
+    parts.hits.hidden = q === ''
+    keyed(
+      parts.hits,
+      [{ key: 'scope' }, ...shown.map((hit) => ({ ...hit, key: `${hit.thread}:${hit.n ?? 't'}` }))],
+      (one) => one.key,
+      (one) => {
+        if (one.key === 'scope')
+          return into(el('li', { class: 'th-hits-hd' }), scope, el('span', { class: 'quiet' }))
+        const link = into(
+          el('a', { class: 'th-row' }),
+          into(el('span', { class: 'th-r1' }), el('b'), el('span', { class: 'th-age' })),
+          el('span', { class: 'th-r2' }),
+        )
+        link.addEventListener('click', (event) => {
+          event.preventDefault()
+          parts.go(one.thread, one.channel)
+        })
+        return into(el('li'), link)
+      },
+      (item, one) => {
+        if (one.key === 'scope') {
+          const channel = parts.places()?.channels?.find((each) => each.key === parts.open())
+          textIn(scope, everywhere || !channel ? 'In every channel ▾' : `In # ${channel.name} ▾`)
+          const n = shown.length + (answer?.left ?? 0)
+          const said = answer === null ? 'Looking…' : answer.why ? answer.why : `${n} found`
+          textIn(item.lastChild, said)
+          return
+        }
+        const link = item.firstChild
+        const [title, age] = link.firstChild.children
+        textIn(title, `${one.archived ? '▣ ' : ''}${one.title}`)
+        textIn(age, ageSaid(one.at, Date.now()))
+        link.setAttribute('href', `/?v=threads&w=${one.channel ?? ''}&at=${one.thread}`)
+        const [before, found, after] = spanned(one.snippet, one.span)
+        const words = link.lastChild
+        const said = `${one.who ? `${one.who}: ` : ''}${before}\u0000${found}\u0000${after}`
+        if (words.dataset.said === said) return
+        words.dataset.said = said
+        words.replaceChildren(
+          ...(one.who ? [el('span', { class: 'th-who', text: `${one.who}:` }), ' '] : []),
+          before,
+          el('mark', { text: found }),
+          after,
+        )
+      },
+    )
+  }
+
+  /** Search what was said: titles and lines, archived threads too. */
+  function search(typed) {
+    clearTimeout(due)
+    const q = typed.trim()
+    if (q === '') {
+      asked++
+      drawHits(null, '')
+      return
+    }
+    drawHits(null, q)
+    due = setTimeout(async () => {
+      const mine = ++asked
+      const channel = everywhere ? null : parts.open() || null
+      const answer = await askInTime(ctx.ask, threadsPath('thread search', { q, channel }))
+      if (mine !== asked) return
+      drawHits(
+        answer.status === 200
+          ? answer.body
+          : { hits: [], left: 0, why: readSaid(answer, ctx.sentence) },
+        q,
+      )
+    }, REST_MS)
+  }
+
+  /** The open channel's order, kept for it on this device. */
+  async function sortMenu() {
+    const channel = parts.open()
+    if (channel === '' || !(await sheet())) return
+    if (!menu.open(parts.sortPress, 'Sort threads')) return
+    const now = parts.kept.sort[channel] ?? 'recent'
+    menu.draw([
+      SORTS.map((one) => ({
+        label: one.said,
+        glyph: 'filter',
+        on: one.key === now,
+        pick() {
+          if (one.key === 'recent') delete parts.kept.sort[channel]
+          else parts.kept.sort[channel] = one.key
+          parts.keep()
+          parts.paint()
+        },
+      })),
+    ])
+  }
+
+  /** What a thread runs on: as its channel, a size, a model, then thinking and the account (§5.3). */
+  async function modelMenu(chip, { thread, pick }) {
+    if (!(await sheet())) return
+    if (!menu.open(chip, 'What it runs on')) return
+    const places = parts.places()
+    const channel = places?.channels?.find((each) => each.key === (thread?.home ?? parts.open()))
+    const mine = thread?.model
+    const told = mine?.from === 'thread'
+    const choice = (over) => ({
+      model: mine?.asked ?? '',
+      account: mine?.account ?? '',
+      thinking: mine?.thinking ?? '',
+      ...over,
+    })
+    const choices = places?.models ?? []
+    const levels = choices.find((one) => one.value === (mine?.asked ?? ''))?.thinking ?? []
+    menu.draw(
+      [
+        [
+          {
+            label: channel ? `As # ${channel.name}` : 'As its channel',
+            glyph: 'hash',
+            value: channel?.model?.label ?? places?.model?.label ?? '',
+            on: !told,
+            pick: () => pick({ model: '', account: '', thinking: '' }),
+          },
+        ],
+        choices.map((one) => ({
+          label: one.label,
+          glyph: 'thought',
+          on: told && mine?.asked === one.value,
+          pick: () => pick(choice({ model: one.value, label: one.label })),
+        })),
+        levels.map((level) => ({
+          label: `Thinking: ${level}`,
+          glyph: 'thought',
+          on: mine?.thinking === level,
+          pick: () => pick(choice({ thinking: level })),
+        })),
+        (places?.accounts ?? []).map((account) => ({
+          label: `Account: ${account}`,
+          glyph: 'person',
+          on: mine?.account === account,
+          pick: () => pick(choice({ account })),
+        })),
+      ].filter((group) => group.length > 0),
+      mine?.pending ? 'Switches after this turn' : '',
+    )
+  }
+
+  /** A channel's Archived: folded at its foot, each a row; a new message brings one back. */
+  function archived(answer, href, now) {
+    const node = parts.archived
+    if (node.firstChild === null) {
+      const fold = el('button', {
+        class: 'btn bare th-archived-hd',
+        attrs: { type: 'button', 'aria-expanded': 'false' },
+      })
+      fold.addEventListener('click', () => {
+        const open = fold.getAttribute('aria-expanded') !== 'true'
+        fold.setAttribute('aria-expanded', String(open))
+        node.lastChild.hidden = !open
+      })
+      const list = el('ol', { class: 'th-rows' })
+      list.hidden = true
+      into(node, fold, list)
+    }
+    const [fold, list] = node.children
+    const threads = answer?.archived ?? []
+    const n = threads.length + (answer?.archivedLeft ?? 0)
+    textIn(fold, `Archived · ${n}`)
+    keyed(
+      list,
+      threads,
+      (one) => one.key,
+      () =>
+        into(
+          el('li'),
+          into(
+            el('a', { class: 'th-row' }),
+            into(el('span', { class: 'th-r1' }), el('b'), el('span', { class: 'th-age' })),
+            el('span', { class: 'th-r2' }),
+          ),
+        ),
+      (item, one) => {
+        const facts = factsOf(one, now)
+        const link = item.firstChild
+        textIn(link.firstChild.firstChild, facts.title)
+        textIn(link.firstChild.lastChild, facts.age)
+        textIn(
+          link.lastChild,
+          one.autoArchived ? 'Went quiet: a new message brings it back' : 'Archived',
+        )
+        link.setAttribute('href', href(one.key))
+      },
+    )
+  }
+
+  return { search, sortMenu, modelMenu, archived }
+}

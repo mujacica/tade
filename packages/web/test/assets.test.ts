@@ -46,6 +46,7 @@ const KEEPERS = new Map([
   ['next/agent-lifecycle.js', 'DONE_FILTER'],
   ['next/agents-at.js', 'AGENTS_AT_KEY'],
   ['next/machine-at.js', 'MACHINE_AT_KEY'],
+  ['next/threads.js', 'THREADS_KEY'],
   ['unsent.js', 'UNSENT_KEY'],
   ['next/unsent.js', 'UNSENT_KEY'],
 ])
@@ -237,8 +238,10 @@ describe('what the client may never do', () => {
       const text = readFileSync(join(DIR, name), 'utf8')
       expect(text, name).not.toContain('document.cookie')
       expect(text, name).not.toContain('sessionStorage')
-      // **Eight things are kept in `localStorage`.** How wide or tall each pane
-      // was dragged and where the orchestrator's is docked (`next/sizes.js`), which version of Tade the restart bar was put
+      // **Nine things are kept in `localStorage`.** How wide or tall each pane
+      // was dragged, where the orchestrator's is docked and whether ⌘J folded it (`next/sizes.js`),
+      // each Threads channel's sort, its folded groups and whether ⌘. put its sidebar away
+      // (`next/threads.js`), which version of Tade the restart bar was put
       // away for (`next/restart-hidden.js`), why no copy of the page was kept when
       // its bar was put away (`next/copy-hidden.js`), light, dark or the system's as
       // this device chose it (`next/theme.js`), the Agents list's Hide finished

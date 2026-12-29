@@ -30,6 +30,7 @@ export const KIND_RANK = {
   Question: 0,
   Persona: 0,
   Project: 1,
+  Thread: 2,
   Document: 2,
   Setting: 3,
   Screen: 4,
@@ -128,6 +129,30 @@ export function documentsFound(page) {
 }
 
 /**
+ * Every thread there is, by its name, as things to go to (⌘K): each channel's
+ * own, archived ones too, and what was recent, once each — never one project's.
+ */
+export function threadsFound(places, lists, recent) {
+  const named = new Map((places?.channels ?? []).map((one) => [one.key, `#${one.name}`]))
+  const seen = new Map()
+  for (const thread of [
+    ...(recent?.threads ?? []).map((one) => one.thread),
+    ...lists.flatMap((one) => [...(one?.threads ?? []), ...(one?.archived ?? [])]),
+  ])
+    if (thread?.key && !seen.has(thread.key))
+      seen.set(thread.key, {
+        key: `thread:${thread.key}`,
+        name: thread.title || thread.key,
+        said: '',
+        where: named.get(thread.home) ?? '',
+        group: 'Thread',
+        thread: thread.key,
+        home: thread.home ?? '',
+      })
+  return [...seen.values()]
+}
+
+/**
  * Find: type, and go to an agent, a project, a document, a setting, a machine,
  * a screen or an action. One compact row each — its name, where it is, what it
  * is — so a screen holds many, as the window's own ctrl+k does. What was said
@@ -182,6 +207,7 @@ export function findOf(ctx) {
   /** Settings the machine found for what is typed, and this machine's documents. */
   let settings = []
   let documents = []
+  let threads = []
   /** Whether what is shown is what was said in the conversations, rather than names. */
   let saying = false
   /** What is on this page, and what was said before it. */
@@ -218,6 +244,12 @@ export function findOf(ctx) {
               documents
                 .filter((one) => !items.some((held) => held.id === one.id))
                 .map((one) => ours({ ...one, does: go({ ...HOME, task: one.id }) })),
+              threads.map((one) =>
+                ours({
+                  ...one,
+                  does: go({ ...HOME, view: 'threads', of: one.home, at: one.thread }),
+                }),
+              ),
             ]
           : []),
       )
@@ -381,6 +413,23 @@ export function findOf(ctx) {
     if (!saying) search()
   }
 
+  /** Every thread by its name: the channels, then each one's threads and what was recent. */
+  async function lookThreads() {
+    const path = (of, query = {}) => `/api/threads?${new URLSearchParams({ of, ...query })}`
+    const places = await askInTime(ctx.ask, path('places'))
+    if (!node.open || places.status !== 200 || !Array.isArray(places.body?.channels)) return
+    const answers = await Promise.all([
+      askInTime(ctx.ask, path('recent threads')),
+      ...places.body.channels.map((one) =>
+        askInTime(ctx.ask, path('threads', { channel: one.key })),
+      ),
+    ])
+    if (!node.open) return
+    const bodies = answers.map((one) => (one.status === 200 ? one.body : null))
+    threads = threadsFound(places.body, bodies.slice(1), bodies[0])
+    if (!saying) search()
+  }
+
   const choose = (one) => {
     if (one === undefined) return
     if (one.stays !== true) node.close()
@@ -432,6 +481,7 @@ export function findOf(ctx) {
       widen(false)
       input.focus()
       void lookDocuments()
+      void lookThreads()
       if (typed !== '') search()
       if (enter) entered = true
     },

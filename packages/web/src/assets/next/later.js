@@ -50,6 +50,9 @@ export function laterScreen(ctx, shell, read, named) {
     },
     type: () => screen?.type?.(),
     press: () => screen?.press?.(),
+    fold: () => screen?.fold?.(),
+    /** Whether its head is the page's heading: false where the screen names itself lower down (Threads' two columns). */
+    titled: () => screen?.titled?.(),
     close() {
       if (screen === null) tried = reading
       else screen.close?.()

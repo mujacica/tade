@@ -2,6 +2,7 @@ import { addSpend, markOf, noSpend, type PlanSource, planStandings, type Spend }
 import {
   type PlaceSaid,
   PlacesSaid,
+  RecentThreadsSaid,
   type ThreadLineSaid,
   type ThreadSaid,
   ThreadsSaid,
@@ -1116,6 +1117,16 @@ const channel = (name: string, over: Partial<PlaceSaid> = {}): PlaceSaid => ({
   rev: name,
   ...over,
 })
+/** What a thread's own agent runs on, as a laptop says it to a device that reads `threadModels`. */
+const OPUS = {
+  asked: null,
+  model: 'claude-opus-5-5',
+  label: 'Opus 5.5',
+  account: null,
+  thinking: null,
+  from: 'default' as const,
+  pending: false,
+}
 const threadOf = (key: string, over: Partial<ThreadSaid>): ThreadSaid => ({
   key,
   kind: key.slice(0, key.indexOf(':')) as ThreadSaid['kind'],
@@ -1142,9 +1153,15 @@ const STRIPE_THREAD = threadOf('task:checkout/stripe-v15', {
   waiting: 1,
   unread: 1,
   state: 'waiting',
-  last: { at: iso(2), by: 'agent', says: 'Run npm i stripe@15 to pull in the new API?' },
+  last: {
+    at: iso(2),
+    by: 'agent',
+    who: 'stripe-v15',
+    says: 'Run npm i stripe@15 to pull in the new API?',
+  },
   opening: { at: iso(30), by: 'you', says: 'Upgrade checkout to Stripe 15.' },
   replies: 3,
+  messages: 4,
 })
 const RELEASES: ThreadSaid[] = [
   STRIPE_THREAD,
@@ -1152,9 +1169,14 @@ const RELEASES: ThreadSaid[] = [
     title: 'Release 2.4',
     pinned: true,
     unread: 2,
-    last: { at: iso(9), by: 'orchestrator', says: 'Notes drafted; ledger-api lands first.' },
+    last: { at: iso(9), by: 'agent', who: 'Agent', says: 'Notes drafted; ledger-api lands first.' },
     opening: { at: iso(80), by: 'you', says: 'Draft the 2.4 release notes, ledger-api first.' },
     replies: 4,
+    state: 'working',
+    agent: { id: 'here/rel24', state: 'running', harness: 'durable', cwd: '~', since: iso(80) },
+    model: OPUS,
+    messages: 9,
+    automations: 1,
   }),
   threadOf('finding:sentry.new-errors:4121', {
     project: 'checkout',
@@ -1217,8 +1239,17 @@ const STRIPE_LINES: ThreadLineSaid[] = [
   },
 ]
 
-function threadsRead(name: 'places' | 'threads' | 'thread', query: URLSearchParams): unknown {
+function threadsRead(name: string, query: URLSearchParams): unknown {
   if (name === 'places') return THREAD_PLACES
+  if (name === 'recent threads')
+    return RecentThreadsSaid.parse({
+      threads: RELEASES.slice(0, 3).map((thread) => ({
+        thread,
+        at: thread.last?.at,
+        how: 'wrote',
+      })),
+      why: null,
+    })
   if (name === 'threads') {
     const open = query.get('channel') ?? ''
     return ThreadsSaid.parse({
