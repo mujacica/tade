@@ -1,4 +1,4 @@
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { CHATS, placesFrom, type TadeEvent, type TaskId, threadsFrom } from '@tade/core'
@@ -17,6 +17,7 @@ import {
   BACKGROUND_ENDED,
   bringBackThreadAgent,
   type ClosedChatHost,
+  channelSummariesFor,
   chatCwd,
   chatFromSession,
   chatSessions,
@@ -36,7 +37,7 @@ import {
   threadAgentsKnown,
 } from '../src/chats.ts'
 import { terminalsFrom } from '../src/terminals.ts'
-import { readThreadWords, ThreadWords } from '../src/thread-words.ts'
+import { readThreadWords, summaryInThread, ThreadWords, threadFile } from '../src/thread-words.ts'
 import { Workbench } from '../src/workbench.ts'
 import { FakeAdapter } from './workers-harness.ts'
 
@@ -520,6 +521,67 @@ describe('thread agents: here/<topic> (THREADS-FLOW.md §4)', () => {
       { id: agent.id, topic: 'topic:b2', cwd: somewhere },
     ])
   }, 120_000)
+})
+
+describe('a channel’s summaries, as a thread agent there is told them (design §9.1)', () => {
+  it('reads the newest summarised other threads of its channel from their files, and says one it could not read', async () => {
+    const home = tmp('tade-channel-summaries-')
+    const lines: TadeEvent[] = []
+    let seq = 0
+    const add = (type: string, detail: Record<string, unknown>) =>
+      lines.push({
+        seq: ++seq,
+        ts: new Date(Date.UTC(2026, 11, 28, 9, seq)).toISOString(),
+        type,
+        urgency: 'routine',
+        task: null,
+        lane: null,
+        run: null,
+        detail,
+      } as TadeEvent)
+    const append = async (input: { type: string; detail?: Record<string, unknown> }) => {
+      add(input.type, input.detail ?? {})
+      return lines.at(-1) as TadeEvent
+    }
+    for (const [thread, place] of [
+      ['topic:me', 'channel:general'],
+      ['topic:disk', 'channel:general'],
+      ['topic:wifi', 'channel:general'],
+      ['topic:ops', 'channel:ops'],
+      ['topic:gone', 'channel:general'],
+    ] as const)
+      add('thread_started', { thread, home: place, title: thread.slice(6), said: 'x', by: 'you' })
+    await summaryInThread(home, append as never, 'topic:disk', 'Cleared old DMGs.', 1, {
+      author: 'tade',
+      surface: 'tade',
+    })
+    await summaryInThread(home, append as never, 'topic:wifi', 'Router on channel 13.', 2, {
+      author: 'tade',
+      surface: 'tade',
+    })
+    await summaryInThread(home, append as never, 'topic:ops', 'Another channel.', 3, {
+      author: 'tade',
+      surface: 'tade',
+    })
+    // A summary whose thread's file is not a file: said, and left out.
+    add('thread_summary', { thread: 'topic:gone', upTo: 4, n: 1 })
+    mkdirSync(threadFile(home, 'topic:gone'), { recursive: true })
+    const trouble: string[] = []
+    const told = await channelSummariesFor(home, placesFrom(lines), 'topic:me', 5, (thread) =>
+      trouble.push(thread),
+    )
+    expect(told).toEqual([
+      { title: 'wifi', summary: 'Router on channel 13.' },
+      { title: 'disk', summary: 'Cleared old DMGs.' },
+    ])
+    expect(trouble).toEqual(['topic:gone'])
+    // At most `most`, newest summarised first: the one slot is the unreadable one's, left out.
+    expect(await channelSummariesFor(home, placesFrom(lines), 'topic:me', 1)).toEqual([])
+    expect(await channelSummariesFor(home, placesFrom(lines), 'topic:me', 2)).toEqual([
+      { title: 'wifi', summary: 'Router on channel 13.' },
+    ])
+    expect(await channelSummariesFor(home, placesFrom(lines), 'topic:nobody')).toEqual([])
+  })
 })
 
 /**
