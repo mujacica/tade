@@ -200,10 +200,10 @@ async function opened(
   return { context, page, noise }
 }
 
-const NAMES = `[...document.querySelectorAll('.rail-tade, .tabs:not(.phone-drawer *) .talk-tab')].filter((one) => one.checkVisibility()).map((one) => (one.querySelector('.rail-tip, .talk-name')).textContent).join(', ')`
+const NAMES = `[...document.querySelectorAll('.rail-tade, .phone-drawer[open] .talk-tab, .tabs:not(.phone-drawer *) .talk-tab')].filter((one) => one.checkVisibility()).map((one) => (one.querySelector('.rail-tip, .talk-name')).textContent).join(', ')`
 const BOXES = `[...document.querySelectorAll('.team-agent .team-head > b')].map((one) => one.textContent).join(', ')`
 const pressed = (name: string) =>
-  `(() => { const one = [...document.querySelectorAll('.rail-tade, .talk-tab')].filter((x) => x.checkVisibility()).find((x) => x.textContent.includes('${name}')); one?.click(); return one !== undefined })()`
+  `(() => { const one = [...document.querySelectorAll('.rail-tade, .phone-drawer[open] .talk-tab, .tabs:not(.phone-drawer *) .talk-tab')].filter((x) => x.checkVisibility()).find((x) => x.textContent.includes('${name}')); one?.click(); return one !== undefined })()`
 
 /** Every size: who there is to talk to, on a project's own page too, and who works for the one open. */
 async function looked(made: Engine, origin: string, state: object): Promise<void> {
@@ -226,6 +226,8 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
       )
       await page.waitForSelector('.tade', { state: 'attached', timeout: 8_000 })
       await page.waitForTimeout(500)
+      // Narrow, the bar along the bottom has the screens alone: the names are the drawer's.
+      if (size.width <= 720) await page.click('.phone-brand')
       const names = await page.evaluate(NAMES)
       note('named', where, names === 'Tade, Northwind, Bluefin', String(names))
       await shot(page, `project-${size.name}-${dark ? 'dark' : 'light'}`)
