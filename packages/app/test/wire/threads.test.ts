@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import type { EventInput, TadeEvent, Waiting } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import type { ThreadsFacts } from '../../src/frame.ts'
-import { type AppState, initialState, withProjects } from '../../src/model.ts'
+import { type AppState, initialState, THREAD_TAB, withProjects } from '../../src/model.ts'
 import { AUTOMATIONS_ACTIONS } from '../../src/view/automations.ts'
 import { factsOf } from '../../src/view/thread-list.ts'
 import { THREADS_ACTIONS } from '../../src/view/threads.ts'
@@ -243,6 +243,34 @@ describe('the Threads subject', () => {
     expect(window.state.threads.draft).toBeUndefined()
     expect(window.state.threads.thread).toBe(key)
     expect(window.threads.shown()?.fold.byKey.get(String(key))?.home).toBe('channel:releases')
+  })
+
+  it('keeps a lower-pane draft there until its first send makes the thread', async () => {
+    const window = windowWith()
+    await read(window)
+    window.set({
+      side: 'agents',
+      bottom: 'orchestrator',
+      bottomThread: null,
+      threads: { place: null, thread: null },
+    })
+    const before = window.appended.length
+
+    window.threads.newDraft('channel:releases', true)
+
+    expect(window.state.bottom).toBe(THREAD_TAB)
+    expect(window.state.bottomThread).toBeNull()
+    expect(window.state.threads.draft).toEqual({ place: 'channel:releases' })
+    expect(window.state.dictation).not.toBeNull()
+    expect(window.appended.length).toBe(before)
+
+    const key = await window.threads.sendDraft('the first line')
+
+    expect(window.appended.filter((one) => one.type === 'thread_started')).toHaveLength(1)
+    expect(window.state.bottom).toBe(THREAD_TAB)
+    expect(window.state.bottomThread).toBe(key)
+    expect(window.state.threads.thread).toBe(key)
+    expect(window.state.threads.draft).toBeUndefined()
   })
 
   it('drops a draft left unsent, with no line written', async () => {

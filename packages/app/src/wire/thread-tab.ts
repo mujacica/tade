@@ -248,14 +248,19 @@ export class ThreadTab implements Subject {
   /**
    * A new topic in the lower pane, with the line open to type in it. Its home
    * is `#general` — channels only — with the project in front kept as its
-   * filter, and none for one with an agent, which is nobody's project. Called
-   * `New thread` until its first line names it; its agent, where asked for, is
+   * filter, and none for one with an agent, which is nobody's project. Without
+   * an agent it is a draft: nothing is written until the first send. One with
+   * an agent is called `New thread` until its first line names it; its agent is
    * started now, so the first line steers it.
    */
   private async newThread(agent: boolean): Promise<void> {
     const project = this.wire.state.project
     // An older reader takes `project:` for its project; this one reads it as #general (`channelOf`).
     const home = agent || project === null ? DEFAULT_PLACE : sectionOf(project)
+    if (!agent) {
+      this.deps.threads.newDraft(home, true)
+      return
+    }
     const thread = `topic:${randomUUID().slice(0, 8)}`
     await this.deps.threads.told(
       'thread_started',
@@ -264,7 +269,7 @@ export class ThreadTab implements Subject {
     )
     this.wire.put(showThreadTab(this.wire.state, thread))
     this.wire.draw()
-    if (agent) await this.start()
+    await this.start()
   }
 
   /** The Threads tab in front, on the thread opened last; said where there is none yet. */

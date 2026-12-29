@@ -43,6 +43,7 @@ import {
   foldersHeldOn,
   folderTrouble,
   GIVE_UP,
+  goneChannels,
   groupTitle,
   HERE,
   harnessNow,
@@ -998,6 +999,38 @@ export class Workbench {
       // person who goes on believing it works.
       for (const said of loaded.ok ? loaded.warnings : []) {
         await log.append({ type: 'warning', detail: { message: `config.yaml: ${said}` } })
+      }
+      // A channel answer whose channel is not here is read past too, and said
+      // once a window beside the other config warnings. Archived channels are
+      // in this fold and keep their answers. A failed look says it could not
+      // check, never that every configured channel is gone.
+      if (loaded.ok && Object.keys(config.channels).length > 0) {
+        const lines = await log.read({ types: PLACE_LINES }).catch(async (cause: unknown) => {
+          await log.append({
+            type: 'warning',
+            detail: {
+              message: `config.yaml: the channels could not be read, so channels.* could not be checked: ${String(cause)}`,
+            },
+          })
+          return null
+        })
+        if (lines !== null) {
+          const scope = opts.held?.user
+          const mine = lines.filter(
+            (line) => scope === undefined || line.for == null || line.for === scope.user,
+          )
+          const places = placesFrom(mine)
+          for (const id of goneChannels(
+            config,
+            places.channels.map((one) => one.id),
+          ))
+            await log.append({
+              type: 'warning',
+              detail: {
+                message: `config.yaml: channels.${id} is ignored: #${id} is gone or was never made`,
+              },
+            })
+        }
       }
       // One adapter per harness there is; the route's is the default.
       const harnessOptions: HarnessOptions = {

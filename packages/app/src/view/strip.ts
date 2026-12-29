@@ -2,7 +2,7 @@ import { printable } from '@tade/core/pure'
 import { type Action, isAction, matchActions } from '../commands.ts'
 import type { Frame } from '../frame.ts'
 import { type Hit, rowHit, sameTarget, shift } from '../hits.ts'
-import { type AppState, activeTerminal, THREAD_TAB } from '../model.ts'
+import { type AppState, activeTerminal, THREAD_TAB, threadDraft } from '../model.ts'
 import { BAR } from '../scrollbar.ts'
 import type { Regions } from '../selection.ts'
 import type { Skin } from '../skin.ts'
@@ -117,7 +117,7 @@ export function renderStrip(
     }
   }
 
-  if (state.bottom === THREAD_TAB && state.bottomThread !== null) {
+  if (state.bottom === THREAD_TAB && (state.bottomThread !== null || threadDraft(state) !== null)) {
     const split = terminalSplitShown(state)
     // The thread's own lines, for selecting in: its half starts at the panel's
     // left and top either way, so its rows are where they were drawn.

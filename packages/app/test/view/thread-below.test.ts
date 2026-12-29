@@ -48,6 +48,14 @@ const strip = (state: AppState, over: Partial<Frame> = {}, width = 140, height =
 }
 
 const onTopic = (): AppState => showThreadTab({ ...initialState(), project: 'tade' }, 'topic:r060')
+const onDraft = (): AppState => ({
+  ...initialState(),
+  side: 'threads',
+  bottom: THREAD_TAB,
+  bottomThread: null,
+  dictation: '',
+  threads: { place: 'channel:general', thread: null, draft: { place: 'channel:general' } },
+})
 
 describe('the Threads tab', () => {
   it('sits after the orchestrator, named by the thread and its home, and draws the thread', () => {
@@ -66,6 +74,16 @@ describe('the Threads tab', () => {
 
   it('is not there before any thread was opened', () => {
     expect(strip(initialState())[0]).not.toContain('#')
+  })
+
+  it('draws an unsent New thread as a draft, with no thread key yet', () => {
+    const rows = strip(onDraft())
+    const body = rows.join('\n')
+    expect(rows[0]).toContain('✎ New thread')
+    expect(body).toContain('Nothing written yet')
+    expect(body).toContain('# general')
+    expect(body).not.toContain('No thread open')
+    expect(threadTypedInto(onDraft())).toBeNull()
   })
 
   it('says a stopped agent is brought back by typing, and offers to start it', () => {
@@ -94,8 +112,10 @@ describe('the Threads tab', () => {
       [40, 3],
       [60, 6],
       [200, 30],
-    ] as const)
+    ] as const) {
       strip(onTopic(), {}, width, height)
+      strip(onDraft(), {}, width, height)
+    }
   })
 
   it('says a thread gone from the journal, rather than drawing nothing', () => {
@@ -132,6 +152,18 @@ describe('which thread the tab shows', () => {
   it('comes in front on nothing where no thread was ever opened', () => {
     const state = initialState()
     expect(showThreadTab(state)).toBe(state)
+  })
+
+  it('comes back to an unsent lower-pane draft', () => {
+    const state = { ...onDraft(), bottom: 'orchestrator' }
+    expect(showThreadTab(state).bottom).toBe(THREAD_TAB)
+    expect(showThreadTab(state).bottomThread).toBeNull()
+  })
+
+  it('drops the draft when a real thread takes its tab', () => {
+    const state = showThreadTab(onDraft(), 'topic:r060')
+    expect(state.threads.draft).toBeUndefined()
+    expect(threadTypedInto(state)).toBe('topic:r060')
   })
 })
 

@@ -1,7 +1,7 @@
 import { printable, type Thread } from '@tade/core/pure'
 import type { Frame, ThreadsFacts } from '../frame.ts'
 import { type Hit, rowHit, type Target } from '../hits.ts'
-import type { AppState } from '../model.ts'
+import { type AppState, threadDraft } from '../model.ts'
 import type { Regions } from '../selection.ts'
 import type { Skin } from '../skin.ts'
 import { blank, type Pointer, Row } from '../ui.ts'
@@ -102,13 +102,43 @@ export function threadBelow(
 ): { rows: { text: string; hits: Hit[] }[]; regions: Regions } {
   const facts = frame.threads
   const key = state.bottomThread
+  const draft = threadDraft(state)
   const said = (text: string) => ({
     rows: [new Row(width, skin, pointer).space(1).text(text, skin.hint).build()],
     regions: {},
   })
-  if (key === null) return said('No thread open.')
+  if (key === null && draft === null) return said('No thread open.')
   if (facts === undefined) return said('reading the threads…')
   if ('loading' in facts) return said(facts.loading)
+  if (key === null && draft !== null) {
+    const head = new Row(width, skin, pointer).space(1).text('✎ New thread', skin.you)
+    const model = facts.models?.get('draft')
+    const about = [
+      placeLabel(draft.place, facts.area),
+      model ? `${model.label}${model.account ? ` · ${model.account}` : ''}` : null,
+    ]
+      .filter((one) => one !== null)
+      .join(' · ')
+    const left = Math.max(0, width - head.used - 3)
+    if (left > 1) head.space(2).text(shortened(about, left), skin.hint)
+    const rows = [head.build()]
+    if (room > 1) rows.push(blank(width))
+    if (room > 2)
+      rows.push(
+        new Row(width, skin, pointer)
+          .space(1)
+          .text(
+            shortened(
+              'Nothing written yet. Send the first line to start it.',
+              Math.max(1, width - 2),
+            ),
+            skin.hint,
+          )
+          .build(),
+      )
+    return { rows: rows.slice(0, room), regions: {} }
+  }
+  if (key === null) return said('No thread open.')
   const thread = facts.fold.byKey.get(key) ?? null
   if (thread === null) return said(`${key} is not a thread here any more.`)
   const agent = frame.threadTab?.thread === key ? frame.threadTab.agent : null

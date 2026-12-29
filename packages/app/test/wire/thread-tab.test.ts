@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type AppState, initialState, showThreadTab } from '../../src/model.ts'
+import { type AppState, initialState, showThreadTab, THREAD_TAB } from '../../src/model.ts'
 import { THREAD_TAB_ACTIONS } from '../../src/view/thread-below.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import { ThreadTab } from '../../src/wire/thread-tab.ts'
@@ -65,6 +65,50 @@ function tab(
   })
   return { subject, stopped, brought, state: () => state }
 }
+
+describe('a new thread in the lower pane', () => {
+  it('opens New thread as a draft, with no journal line before the first send', async () => {
+    let state = initialState()
+    const drafts: { place: string; below: boolean | undefined }[] = []
+    const appended: { type: string; detail: Record<string, unknown> }[] = []
+    const wire = {
+      opts: { config: { surfaces: { window: { keys: {} } } }, client: {} },
+      get state() {
+        return state
+      },
+      put: (next: AppState) => {
+        state = next
+      },
+      live: null,
+      now: () => NOW,
+      draw: () => {},
+      note: () => {},
+    } as unknown as Wiring
+    const threads = {
+      newDraft: (place: string, below?: boolean) => {
+        drafts.push({ place, below })
+        state = {
+          ...state,
+          side: 'threads',
+          bottom: THREAD_TAB,
+          bottomThread: null,
+          threads: { place, thread: null, draft: { place } },
+        }
+      },
+      told: async (type: string, detail: Record<string, unknown>) => {
+        appended.push({ type, detail })
+      },
+    } as unknown as Threads
+    const subject = new ThreadTab(wire, { threads, run: () => {} })
+
+    await subject.actions()['new-thread']?.('')
+
+    expect(drafts).toEqual([{ place: 'channel:general', below: true }])
+    expect(appended).toEqual([])
+    expect(state.bottom).toBe(THREAD_TAB)
+    expect(state.bottomThread).toBeNull()
+  })
+})
 
 describe('the Threads tab on a chat from before threads', () => {
   it('says it stopped, read off its lane, and offers to bring it back', () => {

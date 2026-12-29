@@ -374,9 +374,9 @@ export interface AppState {
   }
   /**
    * The thread the lower pane's Threads tab shows (`THREAD_TAB`), by its key:
-   * the one opened last — from the Threads place, `ctrl+j`, a new thread — or
-   * null, and then there is no such tab. One tab, a view of a thread; the
-   * Threads place is the list (THREADS-FLOW.md §6).
+   * the one opened last — from the Threads place, `ctrl+j`, a new thread. Null
+   * means no such tab, or an unsent draft in `threads.draft` with no key yet.
+   * One tab, a view of a thread; the Threads place is the list (THREADS-FLOW.md §6).
    */
   bottomThread: string | null
   /** How many rows that thread is scrolled back from its newest line. */
@@ -581,12 +581,21 @@ export function nextThreadSort(sort: ThreadSort | undefined): ThreadSort {
  */
 export const THREAD_TAB = 'thread'
 
+/** A new thread with nothing sent in it yet, or null where the open thread is a real one. */
+export function threadDraft(
+  state: Pick<AppState, 'threads'>,
+): NonNullable<AppState['threads']['draft']> | null {
+  return state.threads.thread === null ? (state.threads.draft ?? null) : null
+}
+
 /** The Threads tab in front, on `thread` where one is given, with the line open to type in it. */
 export function showThreadTab(state: AppState, thread: string | null = null): AppState {
   const key = thread ?? state.bottomThread ?? state.threads.thread
-  if (key === null) return state
+  if (key === null && threadDraft(state) === null) return state
+  const { draft: _draft, ...withoutDraft } = state.threads
   return {
     ...openLine(state),
+    threads: key === null || state.threads.draft === undefined ? state.threads : withoutDraft,
     bottom: THREAD_TAB,
     bottomThread: key,
     threadScroll: key === state.bottomThread ? state.threadScroll : 0,

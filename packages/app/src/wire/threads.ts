@@ -551,9 +551,10 @@ export class Threads implements Subject {
   /**
    * A new thread as a draft (design §3.1): the page empty, the line open, in
    * `place` — the channel open, else `#general`. Nothing is written until the
-   * first send (`sendDraft`); leaving it drops it.
+   * first send (`sendDraft`); leaving it drops it. `below` puts the empty page
+   * in the lower pane's Threads tab too, with no thread key until that send.
    */
-  newDraft(place?: string): void {
+  newDraft(place?: string, below = false): void {
     const into = place && place !== '' ? place : placeOpen(this.wire.state)
     const state = this.wire.state
     const { automations: _a, since: _s, ...kept } = state.threads
@@ -561,6 +562,15 @@ export class Threads implements Subject {
       openLine({
         ...state,
         side: 'threads',
+        ...(below
+          ? {
+              bottom: THREAD_TAB,
+              bottomThread: null,
+              threadScroll: 0,
+              keyboard: 'pane' as const,
+              bottomMode: state.bottomMode === 'min' ? ('open' as const) : state.bottomMode,
+            }
+          : {}),
         threads: { ...kept, place: into, thread: null, draft: { place: into } },
       }),
     )

@@ -19,6 +19,7 @@ import {
   ORCHESTRATOR_TAB,
   THREAD_TAB,
   terminalsOf,
+  threadDraft,
 } from '../model.ts'
 import type { HeldLines } from '../scroll.ts'
 import { BAR } from '../scrollbar.ts'
@@ -261,28 +262,33 @@ export function bottomTabs(
   }
   // The one Threads tab, on the thread opened last (THREADS-FLOW.md §6): its
   // title and home, and beside it the dot a thread wears in the list — `!`
-  // while a card in it waits on you, `●` while something in it is unread.
-  if (state.bottomThread !== null) {
+  // while a card in it waits on you, `●` while something in it is unread. An
+  // unsent New thread is a draft tab, with no key or thread menu yet.
+  const key = state.bottomThread
+  const draft = key === null ? threadDraft(state) : null
+  if (key !== null || draft !== null) {
     const facts = threads === undefined || 'loading' in threads ? null : threads
-    const thread = facts?.fold.byKey.get(state.bottomThread) ?? null
+    const thread = key === null ? null : (facts?.fold.byKey.get(key) ?? null)
     const target: Target = { kind: 'bottom-tab', tab: THREAD_TAB }
-    const menu: Target = {
-      kind: 'menu',
-      subject: { kind: 'thread-tab', thread: state.bottomThread },
-    }
-    const label = threadTabLabel(
-      thread,
-      state.bottomThread,
-      facts?.area ?? null,
-      Math.max(12, Math.floor(width / 4)),
-    )
+    const menu: Target | null =
+      key === null ? null : { kind: 'menu', subject: { kind: 'thread-tab', thread: key } }
+    const room = Math.max(12, Math.floor(width / 4))
+    const label =
+      key === null
+        ? shortened('✎ New thread', room)
+        : threadTabLabel(thread, key, facts?.area ?? null, room)
     row
       .space()
-      .tab(label, target, state.bottom === THREAD_TAB, pointingIn(state.hover, [target, menu]))
+      .tab(
+        label,
+        target,
+        state.bottom === THREAD_TAB,
+        pointingIn(state.hover, menu === null ? [target] : [target, menu]),
+      )
     if (thread !== null && thread.waiting > 0) row.text('!', skin.waiting)
     else if (thread !== null && thread.unread > 0 && !thread.muted) row.text('●', skin.signal)
     else row.space()
-    row.icon('≡', menu)
+    if (menu !== null) row.icon('≡', menu)
   }
   for (const terminal of terminalsOf(state)) {
     const on = terminal.id === state.bottom
