@@ -163,12 +163,6 @@ body > .tabs {
   white-space: nowrap;
   font-size: var(--fs1);
 }
-@media (max-width: 720px) {
-  /* A phone's top has room for whose conversation it is, and its agents say the projects. */
-  .top-inbox .is-list {
-    display: none;
-  }
-}
 .talk-tab i {
   position: absolute;
   top: 6px;
@@ -217,6 +211,7 @@ body > .tabs {
     width: 1px;
     height: 1px;
     overflow: hidden;
+    white-space: nowrap;
     clip-path: inset(50%);
   }
   .talk-names .tab {
@@ -605,16 +600,16 @@ body.on-inbox .grip-side {
 .top-inbox > :first-child {
   flex: none;
 }
-.top-inbox .quiet {
-  font-weight: 400;
-  color: var(--dim);
-}
 /* The cross-project places (`crossPlace`): no tab is drawn there, on a desk or a phone. */
 body.on-cross:not(.elsewhere) .top-tabs {
   display: none;
 }
-body.on-cross:not(.elsewhere) .top-inbox {
+body:is(.on-cross, .on-tades):not(.elsewhere) .top-inbox {
   display: flex;
+}
+/* One of several orchestrators: its name, then its own projects' tabs. */
+body.on-tades .top-inbox {
+  flex: none;
 }
 .ptabs-row {
   display: flex;

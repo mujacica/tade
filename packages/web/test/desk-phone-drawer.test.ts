@@ -135,7 +135,7 @@ describe('the phone drawer', () => {
     expect(at.drawer.node.open).toBe(true)
   })
 
-  it('puts machines above the Inbox, Threads, Agents, Tade, Projects and Accounts nav, then the screens that are not settings, then Usage and Settings at its foot, and no projects: they are along the top', () => {
+  it('puts machines above the Inbox, Threads, Agents, Tade, Groups, Projects and Accounts nav, then the screens that are not settings, then Usage and Settings at its foot, and no projects: they are along the top', () => {
     const at = made()
     const node = at.drawer.node as StillElement
     expect(node.querySelectorAll('.drawer-machine')).toHaveLength(2)
@@ -162,6 +162,7 @@ describe('the phone drawer', () => {
       'Threads ',
       'Agents ',
       'Tade ',
+      'Groups ',
       'Projects ',
       'Accounts ',
     ])
@@ -182,8 +183,8 @@ describe('the phone drawer', () => {
     expect(foot()).toEqual(['page', null])
     at.drawer.update([], 'schedules')
     expect(foot()).toEqual([null, null])
-    // Projects and Accounts have a link of their own above.
-    for (const own of ['links', 'accounts']) {
+    // Groups, Projects and Accounts have a link of their own above.
+    for (const own of ['groups', 'links', 'accounts']) {
       at.drawer.update([], own)
       expect(foot(), own).toEqual([null, null])
     }
@@ -193,12 +194,12 @@ describe('the phone drawer', () => {
     const at = made()
     at.frame.update(view(0))
     for (const nav of [at.frame.tabs.node, at.frame.drawerTabs.node] as StillElement[]) {
-      expect(nav.querySelectorAll('.n').map((one) => one.textContent)).toEqual(Array(6).fill(''))
+      expect(nav.querySelectorAll('.n').map((one) => one.textContent)).toEqual(Array(7).fill(''))
       expect(nav.querySelectorAll('a.tab')[0]?.getAttribute('aria-label')).toBe('Inbox')
     }
   })
 
-  it('keeps the same down the right, Projects and Accounts for a wide page alone: a narrow one’s bar has four', () => {
+  it('keeps the same down the right, Groups, Projects and Accounts for a wide page alone: a narrow one’s bar has four', () => {
     const at = made()
     const links = (at.frame.tabs.node as StillElement).querySelectorAll('a.tab')
     expect(links.map((one) => one.textContent)).toEqual([
@@ -206,12 +207,13 @@ describe('the phone drawer', () => {
       'Threads ',
       'Agents ',
       'Tade ',
+      'Groups ',
       'Projects ',
       'Accounts ',
     ])
     expect(
       links.filter((one) => one.classList.contains('wide-only')).map((one) => one.textContent),
-    ).toEqual(['Projects ', 'Accounts '])
+    ).toEqual(['Groups ', 'Projects ', 'Accounts '])
     expect(at.frame.tabs.node).not.toBe(at.frame.drawerTabs.node)
   })
 
@@ -225,6 +227,7 @@ describe('the phone drawer', () => {
       '/?v=threads',
       left,
       '/?v=tade',
+      '/?v=groups',
       '/?v=links',
       '/?v=accounts',
     ])

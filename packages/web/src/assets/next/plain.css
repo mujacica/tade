@@ -48,6 +48,8 @@
 }
 .plain-row {
   display: grid;
+  /* A long select gives way, rather than the row growing past a phone's edge. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s1);
   padding: var(--s3) 0;
   border-bottom: 1px solid var(--line);
@@ -296,12 +298,15 @@
   margin-top: var(--s2);
 }
 /* A project's page: its picker kept in view as the page scrolls under it. */
+/* No wider than the page, whatever is in it: the picker's names give way (below). */
+.set-main:has(> .set-picker) {
+  grid-template-columns: minmax(0, 1fr);
+}
 .set-picker {
   position: sticky;
   top: 0;
   z-index: 3;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--s2);
   padding: var(--s2) var(--s3);
@@ -309,7 +314,16 @@
   border-radius: 8px;
   background: var(--side);
 }
+.set-picker .btn {
+  flex: none;
+  min-width: var(--tap);
+  padding: 0 var(--s2);
+  white-space: nowrap;
+}
+/* A long name gives way before the page is made wider than a phone. */
 .set-picker select {
+  flex: 0 1 auto;
+  min-width: 0;
   min-height: 36px;
   padding: 0 var(--s2);
   border: 1px solid var(--line2);
@@ -318,7 +332,114 @@
   color: var(--ink);
   font-weight: 700;
 }
+/* A phone's width is the name's: the list has every one of them already. */
+@media (max-width: 720px) {
+  .set-picker > .btn[aria-label] {
+    display: none;
+  }
+  .set-picker select {
+    flex: 1;
+  }
+}
 .set-picker [aria-disabled="true"] {
   opacity: 0.4;
   pointer-events: none;
+}
+/* An account's mark: its letter on its colour, the machines' own wheel (`account-marks.js`). */
+.acct-mark {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-right: var(--s2);
+  border-radius: var(--r);
+  background: var(--tile, var(--m-off));
+  color: var(--main-ink);
+  font: 600 var(--fs1) / 1 var(--mono);
+}
+/* What runs where, a line each: Projects, Groups. */
+.acct-lists {
+  display: grid;
+  gap: var(--s3);
+}
+.acct-name {
+  margin: 0 0 var(--s1);
+  color: var(--dim);
+  font-size: var(--fs2);
+}
+.acct-list ul {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.acct-list li {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+}
+.acct-dot {
+  /* As wide as a mark, so names stand under one another. */
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-right: var(--s2);
+  background: radial-gradient(circle, var(--dim) 3px, transparent 3.5px);
+}
+.acct-list .is-quiet {
+  color: var(--dim);
+}
+.acct-list .is-warn {
+  color: var(--st-need);
+}
+/* A card is one link: its title's, over all of it. */
+.account-cards .plain-part {
+  position: relative;
+}
+.card-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.account-cards .plain-part:has(.card-link):hover {
+  border-color: var(--line2);
+  background: var(--hover);
+}
+.plain-screen .account-cards h3 {
+  display: flex;
+  align-items: center;
+}
+.plain-screen .plain-name:has(.acct-mark) {
+  display: inline-flex;
+  align-items: center;
+}
+/* What a change would do, read before it is done. */
+.plain-part.is-asking {
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--st-need);
+  border-radius: 8px;
+  background: var(--card);
+}
+/* Accounts and projects a line each, what may be done with it at the end of its line. */
+.account-cards
+  :is([data-key="uses"], [data-key="add"], [data-key="accounts"], [data-key="projects"])
+  .plain-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.account-cards
+  :is([data-key="uses"], [data-key="add"], [data-key="accounts"], [data-key="projects"])
+  .plain-row
+  > :not(.plain-head, .plain-presses) {
+  grid-column: 1 / -1;
+}
+.account-cards
+  :is([data-key="uses"], [data-key="add"], [data-key="accounts"], [data-key="projects"])
+  .plain-row
+  > .plain-presses {
+  grid-row: 1;
+  grid-column: 2;
+  justify-content: flex-end;
 }

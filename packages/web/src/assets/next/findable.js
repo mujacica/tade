@@ -51,6 +51,8 @@ const MACHINE_ACTS = [
   ['notes', 'Remember a note', 'Or change one, or forget it'],
   ['settings', 'Change a setting', 'Any of them, from here'],
   ['accounts', 'Add, use or sign out an account', 'Who agents run as'],
+  ['links', 'Choose which accounts a project runs on', 'Add one or remove one'],
+  ['groups', 'Make or change a group of projects', 'Its accounts and its own Tade'],
   ['devices', 'Pair a device or link a Tade Server', 'Or let one in, or sign one out'],
   ['updates', 'Update Tade', 'Or reload it'],
   ['branches', 'Rename or push an agent’s branch', 'Agent worktrees'],

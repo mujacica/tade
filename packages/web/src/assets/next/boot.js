@@ -523,12 +523,17 @@ function draw() {
   document.body.classList.toggle('on-talk', onTalk())
   document.body.classList.toggle('on-inbox', place.view === 'you')
   document.body.classList.toggle('on-agents', place.view === 'agents')
-  // A cross-project place's head names the place alone, at every size; no project tab is drawn.
-  document.body.classList.toggle('on-cross', crossPlace(place))
+  // A cross-project place's head names the place alone, at every size; no project tab is drawn, but
+  // one of several orchestrators has its own projects', none lit, each leading to its agents.
+  const cross = crossPlace(place)
+  const its = place.view === 'tade' && chosen === HERE && tades.find((one) => one.on)?.projects
+  document.body.classList.toggle('on-cross', cross && !its?.length)
+  document.body.classList.toggle('on-tades', !!its?.length)
   document.body.classList.toggle('held', how === 'unreachable' || how === 'closed')
   const names = projectNames(projects)
   const project = projectNow(place, rows, names)
-  projectTabs.update(tabsView(names, rows, project, place))
+  const tabs = tabsView(names, rows, cross ? null : project, place)
+  projectTabs.update(its?.length ? tabs.filter((one) => its.includes(one.key)) : tabs)
   side.update(
     agentsView(held.store, rows, project, place, now, side.hidesFinished(), side.scope(project)),
   )

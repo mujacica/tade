@@ -253,6 +253,8 @@ describe('the real folder', () => {
       ),
     )
     expect([...later].sort()).toEqual([
+      // Projects, Accounts and Groups, read with the plain screens.
+      'next/account-marks.js',
       'next/agent-action-list.js',
       'next/agent-feed.js',
       'next/agent-find.js',
@@ -280,6 +282,7 @@ describe('the real folder', () => {
       'next/findable.js',
       // The foot's usage card, read the first time it is opened (`frame.js`'s `planOf`).
       'next/foot-card.js',
+      'next/groups-page.js',
       // What came of a press handed to Tade: the panes that say it are all read later.
       'next/hand-line.js',
       // Only loaded when Copy link is pressed, or with what draws it.
@@ -291,6 +294,8 @@ describe('the real folder', () => {
       // Only loaded when a picture is opened whole.
       'next/picture-view.js',
       'next/plain-own.js',
+      'next/plain-parts.js',
+      'next/plain-picker.js',
       'next/plain-screen.js',
       // Settings › Projects, read with the plain screens (`plain-screen.js`).
       'next/project-cards.js',
@@ -699,7 +704,12 @@ describe('the real folder', () => {
     // first opened: 173,264 bytes measured.
     // 174 KiB with a document's own pane come from the first visit (`docs-pane.js`,
     // `hand-line.js`), which made room there for main's bottom bar: 177,863 bytes measured.
-    expect(after).toBeLessThan(174 * 1024)
+    // 179 KiB with Groups its own place beside Projects and Accounts, every account by a mark of
+    // its own, and Add and Remove beside each (2026-12-29, asked for by the person: "refactor
+    // project groups", "link unlink confusing"): `groups-page.js`, `account-marks.js`,
+    // `plain-parts.js`, `plain-picker.js` and their rules in `plain.css`, about 4.5 KiB, read
+    // with the plain screens: 182,578 bytes measured.
+    expect(after).toBeLessThan(179 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     // IBM Plex Mono went without its hinting tables (`cvt`, `fpgm`, `prep`) the same
     // day, for the Threads place's room under the install's bound: the same glyph

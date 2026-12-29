@@ -1,12 +1,20 @@
 import {
+  accountNamed,
   bareModel,
   type Config,
   canRunOnSaid,
   companyOf,
+  groupCards,
+  groupOf,
   groupTitle,
+  hasLinks,
   linkOffers,
   linksByWork,
   linkWouldSay,
+  mayRunOnNames,
+  ownSignInOn,
+  perCompany,
+  tadeCard,
 } from '@tade/core'
 import type { ProjectCard, ProjectsAnswer, ProjectsCall, WebProjects } from '@tade/web'
 import type { LinkChange } from '@tade/workbench/linking'
@@ -39,16 +47,17 @@ export class ProjectsHere implements WebProjects {
     let said: string | null = null
     let trouble = false
     let seen: string | undefined
+    const asks = call.do === 'says' || call.do === 'says-group'
     if (call.do !== 'look') {
       try {
         const got = await this.press(call)
         said = got.said
         seen = got.seen
-        if (call.do !== 'says') this.record(device, `project ${call.do}`, 'done')
+        if (!asks) this.record(device, `project ${call.do}`, 'done')
       } catch (err) {
         said = why(err)
         trouble = true
-        if (call.do !== 'says') this.record(device, `project ${call.do}`, 'failed')
+        if (!asks) this.record(device, `project ${call.do}`, 'failed')
       }
     }
     const lists = (account: string) => {
@@ -57,8 +66,17 @@ export class ProjectsHere implements WebProjects {
         ? []
         : list.models.map((one) => ({ id: bareModel(one.id), name: one.name }))
     }
+    const config = this.config()
     return {
-      projects: cardsOf(this.config(), lists),
+      projects: cardsOf(config, lists),
+      groups: groupCards(config),
+      tade: tadeCard(config),
+      several: perCompany(config),
+      accounts: [
+        ...(ownSignInOn(config) ? [accountNamed(config, null)] : []),
+        ...Object.keys(config.accounts),
+      ],
+      own: accountNamed(config, null),
       said,
       trouble,
       ...(seen === undefined ? {} : { seen }),
@@ -73,6 +91,15 @@ export class ProjectsHere implements WebProjects {
     call: Exclude<ProjectsCall, { do: 'look' }>,
   ): Promise<{ said: string; seen?: string }> {
     const client = this.wire.opts.client
+    if (call.do === 'says-group') {
+      const means = await client.linkingSays(call.change)
+      return { said: means, seen: means }
+    }
+    if (call.do === 'group') {
+      const done = await client.link(call.change, call.seen)
+      this.deps.use()
+      return { said: done }
+    }
     if (call.do === 'unlink') {
       const change: LinkChange = {
         do: 'unlink',
@@ -120,9 +147,13 @@ export function cardsOf(
 ): ProjectCard[] {
   return Object.keys(config.projects).map((name) => {
     const company = companyOf(config, name)
+    const group = groupOf(config, name)
     return {
       name,
       runsOn: canRunOnSaid(config, name),
+      accounts: mayRunOnNames(config, name),
+      linked: hasLinks(config, name),
+      group: group === null ? null : { id: group, title: groupTitle(config, group) },
       company: company === null ? null : groupTitle(config, company),
       work: linksByWork(config, name),
       offers: linkOffers(config, name).map((one) => ({ ...one, models: modelsOf(one.account) })),

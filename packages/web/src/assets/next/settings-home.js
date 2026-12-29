@@ -123,10 +123,11 @@ export function settingsHome() {
     ),
     el('span', { class: 'set-go', text: '›', attrs: { 'aria-hidden': 'true' } }),
   )
-  // Projects and Accounts have their own place in the menu (`frame.js`): said, and reached, from here too.
+  // Groups, Projects and Accounts have their own place in the menu (`frame.js`): said, and reached, from here too.
   const menu = el('p', { class: 'set-menu quiet' })
-  into(menu, el('span', { text: 'Projects and Accounts are in the menu: ' }))
+  into(menu, el('span', { text: 'These are in the menu: ' }))
   for (const [view, words] of [
+    ['groups', 'Groups'],
     ['links', 'Projects'],
     ['accounts', 'Accounts'],
   ]) {

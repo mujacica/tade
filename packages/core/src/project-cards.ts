@@ -28,7 +28,8 @@ function carriers(config: Config): (string | null)[] {
   return [...(ownSignInOn(config) ? [null] : []), ...Object.keys(config.accounts)]
 }
 
-const named = (config: Config, account: string | null): string =>
+/** An account as a person reads it: its name, or what the own sign-in is called. */
+export const accountNamed = (config: Config, account: string | null): string =>
   account ?? Object.values(config.workers.default_names)[0] ?? 'your own sign-in'
 
 /** The accounts a project may run on, by name, in the order the config has them. */
@@ -36,7 +37,7 @@ export function mayRunOnNames(config: Config, project: string): string[] {
   return carriers(config)
     .filter((account) => account === null || config.accounts[account]?.kind !== 'api-key')
     .filter((account) => mayRunOn(config, project, account))
-    .map((account) => named(config, account))
+    .map((account) => accountNamed(config, account))
 }
 
 /**

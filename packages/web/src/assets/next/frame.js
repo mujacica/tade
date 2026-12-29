@@ -8,7 +8,6 @@
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { whenSaid } from '../figures.js'
-import { joined } from '../glyphs.js'
 import { icon } from '../icons.js'
 import { deliver } from './acts.js'
 import {
@@ -46,8 +45,10 @@ const TABS = [
     also: ['project', 'terminals', 'timeline', 'changes', 'commits', 'checks', 'reviews', 'files'],
   },
   { key: 'tade', word: 'Tade', icon: 'talk' },
-  // What each project may run on, and linking accounts to it (`project-cards.js`). It and Accounts
-  // are the drawer's on a narrow page, whose bar along the bottom keeps its four (`phone.css`).
+  // Projects that belong together, and what each runs on (`groups-page.js`, `project-cards.js`).
+  // These and Accounts are the drawer's on a narrow page, whose bar along the bottom keeps its
+  // four (`phone.css`).
+  { key: 'groups', word: 'Groups', icon: 'copy', wide: true },
   { key: 'links', word: 'Projects', icon: 'folder', wide: true },
   // Who agents and Tade run as: its own place, never a link at the foot of Settings.
   { key: 'accounts', word: 'Accounts', icon: 'person', wide: true },
@@ -141,12 +142,6 @@ const CROSS_WORDS = {
   terminals: 'Shells',
 }
 
-/** Names in a sentence, the first few of many: `harbor-web, parcel-api, ledger and 2 more`. */
-export function listSaid(names) {
-  if (names.length === 0) return 'no project'
-  return joined(names.length > 5 ? [...names.slice(0, 4), `${names.length - 4} more`] : names)
-}
-
 /** Along the top: the phone's drawer mark, the project tabs, and Find. */
 function topOf(ctx) {
   const node = el('header', { class: 'top' })
@@ -169,15 +164,14 @@ function topOf(ctx) {
   // On a cross-project place, the tabs' place says only what is open, so no project is lit.
   const inbox = el('div', { class: 'top-inbox' })
   const where = el('span', { text: 'Inbox' })
-  const its = el('span', { class: 'quiet is-list' })
-  into(inbox, where, its)
+  into(inbox, where)
   const find = button('Find or do anything', {
     kind: 'find-press',
     icon: 'search',
     key: FIND_KEY,
     does: () => ctx.find(),
   })
-  into(node, here, slot, inbox, find)
+  into(node, here, inbox, slot, find)
   return {
     node,
     /** Where the project tabs go (`agents.js`'s `projectTabsOf`). */
@@ -188,7 +182,7 @@ function topOf(ctx) {
     logo,
     update(view) {
       textIn(name, view.machine ?? '')
-      // One of several orchestrators is by its name, over the projects that are its.
+      // One of several orchestrators is by its name, its projects the tabs beside it (`boot.js`).
       const tade = view.place?.view === 'tade' ? view.talks?.find((one) => one.on) : undefined
       textIn(
         where,
@@ -197,9 +191,6 @@ function topOf(ctx) {
           PLAIN_WORDS[view.place?.view]?.name ??
           'Inbox',
       )
-      textIn(its, tade === undefined ? '' : listSaid(tade.projects))
-      its.title = tade?.projects.join(', ') ?? ''
-      its.hidden = tade === undefined
       const waiting = view.all?.need ?? 0
       classOn(logo, 'hot', waiting > 0)
       const said =
@@ -305,7 +296,7 @@ export function talksList(ctx) {
           classOn(link, 'busy', one.busy)
           if (looking && one.on) link.setAttribute('aria-current', 'page')
           else link.removeAttribute('aria-current')
-          const { said } = one
+          const said = one.said ?? one.name
           if (link.getAttribute('aria-label') !== said) link.setAttribute('aria-label', said)
           if (link.title !== said) link.title = said
         },

@@ -1493,7 +1493,6 @@ declare module '*/assets/next/frame.js' {
     update(view: unknown): void
   }
   export const ASIDE_PX: number
-  export function listSaid(names: readonly string[]): string
   export function startedTip(openedAt: string | null | undefined, now: number): string
   export function asideOf(at?: {
     left?: number
@@ -3186,9 +3185,21 @@ declare module '*/assets/next/keys.js' {
 
 declare module '*/assets/next/project-cards.js' {
   export function projectCardsPage(
-    answer: { projects: readonly Record<string, unknown>[] },
+    answer: { projects: readonly unknown[]; accounts?: readonly string[]; own?: string },
     at: string,
-  ): {
-    parts: { rows: { name: string; to?: { page: string; at: string } }[] }[]
-  }
+    asking?: unknown,
+  ): any
+}
+
+declare module '*/assets/next/groups-page.js' {
+  export function groupsPage(
+    answer: unknown,
+    settings: { parts: readonly unknown[] },
+    at: string,
+    asking?: unknown,
+  ): any
+}
+
+declare module '*/assets/next/account-marks.js' {
+  export function marksOf(names: readonly string[]): Map<string, { letter: string; tone: number }>
 }

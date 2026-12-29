@@ -219,7 +219,7 @@ export function inboxCardOf(ctx, opts) {
       undo.hidden = true
       return
     }
-    const where = `${held.row.project || 'Tade'} › ${agentOf(held.row)}`
+    const where = `${held.row.project || held.row.from || 'Tade'} › ${agentOf(held.row)}`
     const words =
       held.timer !== null
         ? `${held.word} · ${where} · sending`
@@ -279,7 +279,7 @@ export function inboxCardOf(ctx, opts) {
     sayHeld()
     const asked = askedOf(one.row).replace(/\s+/g, ' ').trim()
     draftToTade(
-      `I changed my mind about ${one.row.project || 'Tade'} › ${agentOf(one.row)}${asked ? ` (“${asked}”)` : ''}: I answered “${one.word}”. Undo what you can, and `,
+      `I changed my mind about ${one.row.project || one.row.from || 'Tade'} › ${agentOf(one.row)}${asked ? ` (“${asked}”)` : ''}: I answered “${one.word}”. Undo what you can, and `,
       [],
       one.row.project,
     )
@@ -387,7 +387,7 @@ export function inboxCardOf(ctx, opts) {
     prev.disabled = at <= 0
     next.disabled = at === -1 || at >= queue.length - 1
     if (row === null) return
-    textIn(project, row.project || 'Tade')
+    textIn(project, row.project || row.from || 'Tade')
     textIn(agent, agentOf(row))
     // Another machine's item says which; this machine's says its name.
     const on = row.machine ?? view.machine

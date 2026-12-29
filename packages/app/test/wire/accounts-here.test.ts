@@ -329,4 +329,47 @@ describe('this machine’s projects, at its door', () => {
     ])
     expect(used).toHaveLength(1)
   })
+
+  it('changes a group only by what was read, and says every group, Tade’s own among them', async () => {
+    const asked: unknown[][] = []
+    const grouped = ConfigSchema.parse({
+      projects: {
+        atlas: { root: '/a', group: 'gale', links: [{ account: 'gale-team' }] },
+        lumen: { root: '/l' },
+      },
+      accounts: { 'gale-team': { harness: 'durable', company: 'gale' } },
+      groups: { gale: { title: 'Gale', company: true, orchestrator: { account: 'gale-team' } } },
+      orchestrator: { per_company: true },
+    })
+    const journal: { detail?: unknown }[] = []
+    const client = {
+      config: grouped,
+      linkingSays: async (change: unknown) => {
+        asked.push(['says', change])
+        return 'Gale is no longer kept apart.'
+      },
+      link: async (change: unknown, seen: string) => {
+        asked.push(['link', change, seen])
+        return 'done'
+      },
+      modelsOf: () => null,
+      log: { append: async (line: { detail?: unknown }) => void journal.push(line) },
+    }
+    const wire = { opts: { config: grouped, client }, note: () => {} } as unknown as Wiring
+    const used: number[] = []
+    const subject = new ProjectsHere(wire, { use: () => void used.push(1) })
+    const look = await subject.carry({ do: 'look' }, 'phone1')
+    expect(look.several).toBe(true)
+    expect(look.groups[0]).toMatchObject({ id: 'gale', projects: ['atlas'], company: true })
+    expect(look.tade).toMatchObject({ name: 'Tade', projects: ['lumen'] })
+    expect(look.accounts).toContain('gale-team')
+    const change = { do: 'company' as const, group: 'gale', on: false }
+    const says = await subject.carry({ do: 'says-group', change }, 'phone1')
+    expect(says.seen).toBe('Gale is no longer kept apart.')
+    // Read and not done: nothing is written down, and nobody's settings moved.
+    expect([journal.length, used.length]).toEqual([0, 0])
+    await subject.carry({ do: 'group', change, seen: says.seen ?? '' }, 'phone1')
+    expect(asked.at(-1)).toEqual(['link', change, 'Gale is no longer kept apart.'])
+    expect([journal.length, used.length]).toEqual([1, 1])
+  })
 })

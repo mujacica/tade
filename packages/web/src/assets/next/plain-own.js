@@ -4,6 +4,7 @@
 // here names its own door (`post`) instead of a verb.
 
 import { momentsIn } from '../figures.js'
+import { marksOf } from './account-marks.js'
 
 const part = (key, title, over = {}) => ({
   key,
@@ -108,7 +109,7 @@ export function accountsPage(answer) {
           ...(all.length > 0 ? [call('Refresh models', { do: 'models' })] : []),
         ],
       }),
-      ...all.map((one) => accountPart(one, call)),
+      ...all.map((one) => accountPart(one, call, marksOf(all.map(accountName)))),
       ...(off ? [ownPart(answer, call)] : []),
       ...machineParts(answer),
       part('keys', '', { said: answer.keys ?? '' }),
@@ -217,10 +218,13 @@ function addPress(harness, providers, off, call) {
   )
 }
 
+/** An account as every page names it. */
+const accountName = (one) => one.name ?? one.ownName ?? 'Claude Code on this machine'
+
 /** One account's card: what it can tell, its main act, and the rest in its menu. */
-function accountPart(one, call) {
+function accountPart(one, call, coloured) {
   const key = one.kind === 'api-key'
-  const name = one.name ?? one.ownName ?? 'Claude Code on this machine'
+  const name = accountName(one)
   const state =
     one.problem !== null
       ? 'Not working'
@@ -250,6 +254,7 @@ function accountPart(one, call) {
       ]
     : []
   return part(`account:${one.harness}:${one.name ?? ''}`, name, {
+    mark: coloured.get(name),
     marks,
     half: true,
     said: key ? KEY_CANNOT_CARRY : '',

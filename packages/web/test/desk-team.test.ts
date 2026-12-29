@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
-import { listSaid } from '../src/assets/next/frame.js'
 import { inboxFace, railOf } from '../src/assets/next/rail.js'
 import { rowsOfTalk, tadesOf } from '../src/assets/next/talks.js'
 import {
@@ -239,13 +238,6 @@ describe('who there is to talk to', () => {
   it('is one, over every agent, where there is one', () => {
     expect(tadesOf([], rows).map((one) => [one.name, one.on])).toEqual([['Tade', true]])
     expect(rowsOfTalk(rows, [], null)).toEqual(rows)
-  })
-
-  it('says its projects, the first few of many', () => {
-    expect(listSaid([])).toBe('no project')
-    expect(listSaid(['a'])).toBe('a')
-    expect(listSaid(['a', 'b', 'c'])).toBe('a, b and c')
-    expect(listSaid(['a', 'b', 'c', 'd', 'e', 'f'])).toBe('a, b, c, d and 2 more')
   })
 })
 

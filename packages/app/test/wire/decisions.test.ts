@@ -5,6 +5,8 @@ import { stripTerminalSequences } from '@earendil-works/pi-tui'
 import {
   answeredFrom,
   approvedFrom,
+  type Config,
+  ConfigSchema,
   type Document,
   type EventInput,
   LEFTOVERS_KEY,
@@ -58,6 +60,8 @@ function windowWith(
     there?: ThereDoor
     /** The projects open here; every one where not said. */
     projects?: readonly string[]
+    /** The whole config, for a window with several orchestrators. */
+    config?: Config
     finished?: readonly string[]
     /** The tasks a gate holds (`QueueFacts.gated`). */
     gated?: readonly string[]
@@ -81,6 +85,7 @@ function windowWith(
   const wire = {
     opts: {
       home,
+      ...(linked.config ? { config: linked.config } : {}),
       ...(linked.projects
         ? { config: { projects: Object.fromEntries(linked.projects.map((one) => [one, {}])) } }
         : {}),
@@ -548,6 +553,39 @@ describe('answering', () => {
       }),
     ])
     expect(w.told).toEqual(['The person answered "A or B?" from the Inbox: B.'])
+  })
+
+  it('says on the page which orchestrator asked, and on its answer after', async () => {
+    const asked = line(1, 'question_asked', {
+      id: 'q1',
+      question: 'A or B?',
+      options: ['A', 'B'],
+      to: 'person',
+      by: 'orchestrator',
+      with: 'gale',
+    })
+    const own = line(2, 'question_asked', {
+      id: 'q2',
+      question: 'C or D?',
+      options: ['C', 'D'],
+      to: 'person',
+      by: 'orchestrator',
+    })
+    const config = ConfigSchema.parse({
+      groups: { gale: { title: 'Gale', company: true } },
+      orchestrator: { per_company: true },
+    })
+    const w = windowWith([], [asked, own], '/nowhere', { config })
+    const waiting = w.decisions.forAway([]).waiting
+    expect(waiting.map((one) => [one.key, one.from])).toEqual(
+      expect.arrayContaining([
+        ['asked:q1', 'Gale'],
+        ['asked:q2', undefined],
+      ]),
+    )
+    const answered = line(3, 'question_answered', { id: 'q1', answer: 'B', picked: 1, by: 'you' })
+    const after = windowWith([], [asked, answered], '/nowhere', { config })
+    expect(after.decisions.forAway([]).answered[0]).toMatchObject({ answer: 'B', from: 'Gale' })
   })
 
   it('answers a Tade Server surface proposal silently, for the server to read', async () => {

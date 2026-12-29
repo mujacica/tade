@@ -1,4 +1,5 @@
 import type { IncomingMessage } from 'node:http'
+import type { GroupCard } from '@tade/core'
 import { z } from 'zod'
 import type { Device } from './devices.ts'
 import { type Refusal, refuse } from './errors.ts'
@@ -23,8 +24,14 @@ export interface ProjectCard {
   name: string
   /** Which accounts it may run on, in words (`canRunOnSaid`). */
   runsOn: string
+  /** The same accounts by name, for a mark each (`mayRunOnNames`). */
+  accounts: string[]
+  /** Whether somebody chose them: false is every account no project links. */
+  linked: boolean
   /** The company it is, by its title, or null. */
   company: string | null
+  /** The group it is in, by name and title, or null. */
+  group: { id: string; title: string } | null
   /** Its links by kind of work, heaviest first. */
   work: {
     size: 'small' | 'medium' | 'large'
@@ -39,6 +46,15 @@ export interface ProjectCard {
 /** What the page draws, after a look or a press. */
 export interface ProjectsAnswer {
   projects: ProjectCard[]
+  /** Every group, as the Groups page draws it. */
+  groups: GroupCard[]
+  /** Tade's own orchestrator, beside the groups': the projects it hears of and its account. */
+  tade: { name: string; projects: string[]; account: string }
+  /** Whether each company has an orchestrator of its own. */
+  several: boolean
+  /** Every account by name, so each wears one mark on every page, and what the own sign-in is called. */
+  accounts: string[]
+  own: string
   /** What a press did, what a link would do, or why not. */
   said: string | null
   /** Whether `said` is trouble rather than news. */
@@ -46,6 +62,17 @@ export interface ProjectsAnswer {
   /** After `says`: the words to send back as `seen` with the link, exactly as the machine said them. */
   seen?: string
 }
+
+/**
+ * What may be changed of a group past its settings, each what `tade companies` does: kept
+ * apart or not, an account given to it or taken back, and an orchestrator a company.
+ */
+export const GroupChange = z.discriminatedUnion('do', [
+  z.strictObject({ do: z.literal('company'), group: Name, on: z.boolean() }),
+  z.strictObject({ do: z.literal('give'), account: Name, company: Name.nullable() }),
+  z.strictObject({ do: z.literal('orchestrators'), each: z.boolean() }),
+])
+export type GroupChange = z.infer<typeof GroupChange>
 
 /** What a call asks: a look, what a link would do, or one press. Nothing else is read. */
 export const ProjectsCall = z.discriminatedUnion('do', [
@@ -72,6 +99,9 @@ export const ProjectsCall = z.discriminatedUnion('do', [
     account: Name,
     model: Model.optional(),
   }),
+  // A group's: what it would do and what stops, then done while that is still true.
+  z.strictObject({ do: z.literal('says-group'), change: GroupChange }),
+  z.strictObject({ do: z.literal('group'), change: GroupChange, seen: z.string().max(8000) }),
 ])
 export type ProjectsCall = z.infer<typeof ProjectsCall>
 

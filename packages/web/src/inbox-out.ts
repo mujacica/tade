@@ -34,6 +34,8 @@ export const WaitingRowSchema = z.strictObject({
   group: z.enum(WAITING_GROUPS),
   owner: z.enum(['person', 'orchestrator', 'later']),
   project: z.string(),
+  /** The orchestrator that asked it, by name, where the machine has several: its answer goes there. */
+  from: z.string().max(120).optional(),
   /** The task it is about, or null for a question nobody's task put. */
   task: z.string().nullable(),
   /** A document's name inside its task's folder, as the page's document rows name it. */
@@ -95,6 +97,8 @@ export type WaitingRow = z.infer<typeof WaitingRowSchema>
 export const AnsweredRowSchema = z.strictObject({
   key: z.string(),
   kind: z.enum(['asked', 'approval', 'lane', 'document', 'proposal']),
+  /** The orchestrator that asked it, by name, where the machine has several. */
+  from: z.string().max(120).optional(),
   task: z.string().nullable(),
   says: SaidSchema.nullable(),
   answer: SaidSchema.nullable(),
@@ -132,15 +136,17 @@ export type InboxOut = z.infer<typeof InboxOutSchema>
 export interface InboxIn {
   waiting: readonly (Waiting & {
     doc: string | null
+    /** What the orchestrator that asked is called, where there are several. */
+    from?: string
     /** Where its card is in the threads (`waitingPlaces`), where it is in one. */
     thread?: { thread: string; places: readonly string[] }
   })[]
-  answered: readonly Answered[]
+  answered: readonly (Answered & { from?: string })[]
 }
 
 /** Answered as it is carried: the person's first, then Tade's, newest first in each, to the bound. */
-function carried(answered: readonly Answered[]): {
-  rows: Answered[]
+function carried(answered: InboxIn['answered']): {
+  rows: InboxIn['answered'][number][]
   left: { mine: number; tade: number }
 } {
   const mine = answered.filter((one) => one.mine !== false)
@@ -188,10 +194,11 @@ export function answeredBefore(
 }
 
 /** One answered row as a page reads it. */
-function answeredOut(one: Answered, budget: Pick<Budget, 'text'>): AnsweredRow {
+function answeredOut(one: InboxIn['answered'][number], budget: Pick<Budget, 'text'>): AnsweredRow {
   return {
     key: one.key,
     kind: one.kind,
+    ...(one.from === undefined ? {} : { from: one.from.slice(0, 120) }),
     task: one.task,
     says: textOf(one.says, budget.text),
     answer: textOf(one.answer, budget.text),
@@ -223,6 +230,7 @@ export function inboxOut(inbox: InboxIn, budget: Pick<Budget, 'text'>): InboxOut
       group: one.group,
       owner: one.owner,
       project: one.project,
+      ...(one.from === undefined ? {} : { from: one.from.slice(0, 120) }),
       task: one.task,
       doc: one.doc,
       since: one.since,

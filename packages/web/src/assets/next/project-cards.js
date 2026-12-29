@@ -1,117 +1,150 @@
-// Settings › Projects, its own place in the menu: a card per project saying
-// what it may run on, and one project's page with its picker kept in view,
-// its accounts and models by kind of work, and Link an account. Every sentence
-// about what runs where is the machine's (`project-cards.ts`), never this page's.
-// Its answers come from `/api/projects`, put into the shape every plain screen
-// is drawn from; a press here names its own door (`post`), as Accounts' does.
+// Projects, its own place in the menu: a card per project with the accounts it runs on, a
+// mark each, and one project's page, where each account it uses has Remove beside it and
+// each it could use has Add. Every sentence about what runs where is the machine's
+// (`project-cards.ts`), never this page's. Its answers come from `/api/projects`, put into the
+// shape every plain screen is drawn from; a press here names its own door (`post`).
 
-const PROJECTS = '/api/projects'
-
-/** What asks for the machine's projects. */
-export const PROJECTS_ASKED = { do: 'look' }
-
-const part = (key, title, over = {}) => ({
-  key,
-  title,
-  said: '',
-  blocks: [],
-  rows: [],
-  presses: [],
-  ...over,
-})
-const row = (key, name, over = {}) => ({
-  key,
-  name,
-  said: '',
-  tone: '',
-  facts: [],
-  long: '',
-  url: '',
-  to: null,
-  file: null,
-  presses: [],
-  ...over,
-})
-const press = (words, body, over = {}) => ({
-  verb: '',
-  about: '',
-  was: '',
-  typed: {},
-  asks: [],
-  sure: '',
-  off: '',
-  words,
-  post: { path: PROJECTS, body },
-  ...over,
-})
-const ask = (name, label, kind = 'line', over = {}) => ({
-  name,
-  label,
-  kind,
-  value: '',
-  options: [],
-  empty: false,
-  ...over,
-})
-const fact = (name, words, tone = '') => ({ name, words, tone })
+import { marksOf } from './account-marks.js'
+import { cardsPage, fact, part, pickerOf, press, row, sayingPart } from './plain-parts.js'
 
 /** What each size of work is called where a person reads it: `link-rows.ts`' `WORK`. */
-const WORK = { large: 'Heavy work', medium: 'Normal work', small: 'Easy work' }
+const WORK = { large: 'Heavy', medium: 'Normal', small: 'Easy' }
+
+/** Your own sign-in, where the machine did not say its name. */
+const OWN = 'your own sign-in'
+
+/** Sizes in words: every one of them, or which. */
+const workSaid = (sizes) =>
+  sizes.length === 3
+    ? 'every kind of work'
+    : `${sizes.map((one, at) => (at === 0 ? WORK[one] : WORK[one].toLowerCase())).join(' and ')} work`
 
 /**
- * The page: every project's card, or with `at` one project's own. `linking` is
- * what a link would do, as the machine said it after `says`, with what to send back.
+ * The page: every project's card, or with `at` one project's own. `asking` is what adding
+ * an account would do, as the machine said it after `says`, with what to send back.
  */
-export function projectCardsPage(answer, at, linking = null) {
+export function projectCardsPage(answer, at, asking = null) {
   const all = answer.projects ?? []
+  const marks = marksOf(answer.accounts ?? [])
   const one = all.find((each) => each.name === at)
-  return {
-    page: 'links',
-    at: one === undefined ? '' : one.name,
-    tabs: [],
-    by: [],
-    said:
-      one === undefined
-        ? 'What each project may run on, and its own settings.'
-        : `Settings for ${one.name} only. Anything not set here follows Settings.`,
-    parts: one === undefined ? all.map(cardOf) : projectParts(one, all, linking),
-    next: null,
-    why: null,
-    ...(one === undefined ? {} : { up: { at: '', words: 'Projects', picker: pickerOf(all, one) } }),
-  }
+  const words = 'Projects'
+  if (one === undefined)
+    return cardsPage(
+      'links',
+      words,
+      all.map((each) => cardOf(each, marks, answer.own ?? OWN)),
+      'The accounts each project runs on. Open one to add or remove an account.',
+    )
+  return cardsPage(
+    'links',
+    words,
+    projectParts(one, marks, answer.own ?? OWN, asking),
+    '',
+    one.name,
+    pickerOf(
+      'links',
+      words,
+      all.map((each) => ({ id: each.name, title: each.name })),
+      one.name,
+    ),
+  )
 }
 
-/** One project's card: what it may run on, linking to its own page. */
-function cardOf(one) {
+/** One project's card: the accounts it runs on in the order they are tried, and its group. */
+function cardOf(one, marks, own) {
+  const links = linksOf(one, own)
+  const names = [...new Set(links.length > 0 ? links.map((each) => each.name) : one.accounts)]
+  // An account every one of whose links is off now carries nothing, and says so.
+  const off = (name) => links.length > 0 && links.every((each) => each.name !== name || each.off)
   return part(`project:${one.name}`, one.name, {
     half: true,
-    marks: one.company === null ? [] : [one.company],
+    to: { page: 'links', at: one.name },
+    marks: one.group ? [one.group.title] : [],
     rows: [
-      // Named, so the whole card is one link to its page and a screen reader says where.
-      row(`runs:${one.name}`, `Open ${one.name}`, {
-        facts: [fact('Can run on', one.runsOn)],
-        to: { page: 'links', at: one.name },
+      row(`runs:${one.name}`, '', {
+        // Nothing to run on is said whole, by the machine: which link is missing, and why.
+        facts: names.length === 0 ? [fact('Runs on', one.runsOn, 'warn')] : [],
+        lists:
+          names.length === 0
+            ? []
+            : [
+                {
+                  name: links.length > 0 ? 'Runs on' : 'Runs on any free account',
+                  items: names.map((name) => ({
+                    words: name,
+                    mark: marks.get(name),
+                    ...(off(name) ? { note: 'not used now', tone: 'quiet' } : {}),
+                  })),
+                },
+              ],
       }),
     ],
   })
 }
 
-/** The picker that names the project and moves to the one before or after it. */
-function pickerOf(all, one) {
-  const at = all.findIndex((each) => each.name === one.name)
-  return {
-    names: all.map((each) => each.name),
-    before: all[at - 1]?.name ?? null,
-    after: all[at + 1]?.name ?? null,
-  }
+/** What a project links, a row an account and model, with the kinds of work each is for. */
+function linksOf(one, own) {
+  const found = new Map()
+  for (const kind of one.work)
+    for (const each of kind.rows) {
+      const key = `${each.account ?? ''}:${each.model}`
+      const had = found.get(key) ?? { ...each, key, name: each.account ?? own, sizes: [], order: 0 }
+      had.sizes.push(kind.size)
+      had.order = Math.max(had.order, each.at)
+      found.set(key, had)
+    }
+  return [...found.values()].sort((a, b) => a.order - b.order)
 }
 
-/** One project's page: what it may run on, its links by kind of work, and Link an account. */
-function projectParts(one, _all, linking) {
-  const parts = [
-    part('runs', '', {
+function projectParts(one, marks, own, asking) {
+  const links = linksOf(one, own)
+  const none = one.work.filter((kind) => kind.rows.length === 0)
+  const free = links.length > 0 ? [] : (one.accounts ?? [])
+  return [
+    part('uses', `Accounts ${one.name} runs on`, {
+      said:
+        links.length === 0
+          ? one.runsOn
+          : links.length > 1
+            ? 'Tried from the top: the next is used when one has run out.'
+            : '',
       rows: [
-        row('runs', '', { facts: [fact('Can run on', one.runsOn)] }),
+        ...links.map((each) => usedRow(one, each, marks, links.length === 1)),
+        ...free.map((name) =>
+          row(`free:${name}`, name, { mark: marks.get(name), said: 'free for any project' }),
+        ),
+        ...(links.length > 0 && none.length > 0
+          ? [
+              row(
+                'none',
+                `Nothing for ${none.map((kind) => WORK[kind.size].toLowerCase()).join(' or ')} work`,
+                {
+                  said: 'Add an account for it, or it cannot start.',
+                  tone: 'warn',
+                },
+              ),
+            ]
+          : []),
+      ],
+    }),
+    asking === null
+      ? addPart(one, marks)
+      : sayingPart(`Add ${asking.account} to ${one.name}?`, asking, 'Add it', {
+          do: 'link',
+          project: one.name,
+          account: asking.account,
+          ...(asking.model ? { model: asking.model } : {}),
+          ...(asking.for ? { for: asking.for } : {}),
+        }),
+    part('rest', '', {
+      rows: [
+        ...(one.group
+          ? [
+              row('group', `Its group, ${one.group.title}`, {
+                to: { page: 'groups', at: one.group.id },
+              }),
+            ]
+          : []),
         // Its rows in Settings, and what its agents reached for outside it, which only that page has.
         row('settings', 'Its other settings', {
           to: { page: 'settings', at: `projects/${one.name}` },
@@ -119,114 +152,75 @@ function projectParts(one, _all, linking) {
       ],
     }),
   ]
-  for (const kind of one.work) {
-    parts.push(
-      part(`work:${kind.size}`, `${WORK[kind.size]} · tried in this order`, {
-        half: true,
-        said: kind.rows.length === 0 ? 'Nothing is linked for it.' : '',
-        rows: kind.rows.map((each) =>
-          row(
-            `link:${kind.size}:${each.at}:${each.account ?? ''}:${each.model}`,
-            `${each.at}  ${each.account ?? 'your own sign-in'}`,
-            {
-              said: each.model === '' ? 'any model it has' : each.model,
-              tone: each.off === '' ? '' : 'bad',
-              facts: each.off === '' ? [] : [fact('Not used', each.off, 'bad')],
-              presses: [
-                press(
-                  'Unlink',
-                  {
-                    do: 'unlink',
-                    project: one.name,
-                    account: each.account ?? 'default',
-                    ...(each.model === '' ? {} : { model: each.model }),
-                  },
-                  { sure: 'Unlink it? Press again', menu: true },
-                ),
-              ],
-            },
-          ),
-        ),
-      }),
-    )
-  }
-  parts.push(linkPart(one, linking))
-  return parts
 }
 
-/** Link an account: only those the rules allow, the rest greyed out with why, and what it would change. */
-function linkPart(one, linking) {
-  const may = one.offers.filter((each) => each.off === '')
-  const not = one.offers.filter((each) => each.off !== '')
-  if (linking !== null) {
-    return part('linking', `Link ${linking.account} to ${one.name}`, {
-      blocks: [{ name: 'What it changes', words: linking.said, code: false }],
-      presses: [
-        press(
-          'Link it',
-          {
-            do: 'link',
-            project: one.name,
-            account: linking.account,
-            ...(linking.model ? { model: linking.model } : {}),
-            ...(linking.for ? { for: linking.for } : {}),
-            seen: linking.seen,
-          },
-          { main: true },
-        ),
-        { ...press('Cancel', PROJECTS_ASKED), post: { does: 'unlinking' } },
-      ],
-    })
-  }
-  const models = may.flatMap((each) =>
-    each.models.map((model) => ({
-      value: model.id,
-      words: model.name,
-      note: '',
-      when: { ask: 'account', is: [each.account] },
-    })),
-  )
-  return part('link', '', {
-    said: not.length === 0 ? '' : not.map((each) => `${each.account}: ${each.off}`).join(' · '),
-    presses:
-      may.length === 0
-        ? []
-        : [
-            press(
-              'Link an account',
-              { do: 'says', project: one.name },
-              {
-                main: true,
-                asks: [
-                  ask('account', 'Account', 'pick', {
-                    value: may[0].account,
-                    options: may.map((each) => ({
-                      value: each.account,
-                      words: each.account,
-                      note:
-                        each.models.length === 0
-                          ? 'Its models were never read: every model it has.'
-                          : '',
-                    })),
-                  }),
-                  ask('model', 'Model', 'pick', {
-                    value: '',
-                    empty: true,
-                    options: [{ value: '', words: 'Every model it has', note: '' }, ...models],
-                  }),
-                  ask('for', 'For', 'pick', {
-                    value: '',
-                    empty: true,
-                    options: [
-                      { value: '', words: 'Every kind of work', note: '' },
-                      { value: 'large', words: 'Heavy work', note: '' },
-                      { value: 'medium', words: 'Normal work', note: '' },
-                      { value: 'small', words: 'Easy work', note: '' },
-                    ],
-                  }),
-                ],
-              },
-            ),
-          ],
+/** One account it uses: for what, and Remove beside it. The only one says why it stays. */
+function usedRow(one, each, marks, only) {
+  return row(`link:${each.key}`, each.name, {
+    mark: marks.get(each.name),
+    said: `${each.model === '' ? 'any model' : each.model} · ${workSaid(each.sizes)}`,
+    facts: each.off === '' ? [] : [fact('Not used', each.off, 'bad')],
+    presses: [
+      press(
+        'Remove',
+        {
+          do: 'unlink',
+          project: one.name,
+          account: each.account ?? 'default',
+          ...(each.model === '' ? {} : { model: each.model }),
+        },
+        only
+          ? { off: 'Its only account: add another first.' }
+          : { sure: `Remove ${each.name}? Press again` },
+      ),
+    ],
   })
+}
+
+/** The accounts it does not use, each with Add; one it may not have says why in its place. */
+function addPart(one, marks) {
+  if (one.offers.length === 0) return part('add', '')
+  return part('add', 'Add an account', {
+    rows: one.offers.map((each) =>
+      row(`add:${each.account}`, each.account, {
+        mark: marks.get(each.account),
+        said: each.off,
+        tone: 'quiet',
+        presses: each.off === '' ? [addPress(one, each)] : [],
+      }),
+    ),
+  })
+}
+
+const pick = (name, label, options, note = '') => ({
+  name,
+  label,
+  kind: 'pick',
+  value: '',
+  empty: true,
+  options: options.map(([value, words]) => ({ value, words, note })),
+})
+
+function addPress(one, each) {
+  return press(
+    'Add',
+    { do: 'says', project: one.name, account: each.account },
+    {
+      save: 'See what it changes',
+      asks: [
+        pick(
+          'model',
+          'Model',
+          [['', 'Every model it has'], ...each.models.map((model) => [model.id, model.name])],
+          each.models.length === 0 ? 'Its models were never read.' : '',
+        ),
+        pick('for', 'For', [
+          ['', 'Every kind of work'],
+          ['large', 'Heavy work'],
+          ['medium', 'Normal work'],
+          ['small', 'Easy work'],
+        ]),
+      ],
+    },
+  )
 }
