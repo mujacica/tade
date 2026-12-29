@@ -35,7 +35,7 @@ import type {
   Readed,
   Viewed,
 } from './place.ts'
-import { THREAD_READS } from './place.ts'
+import { THREAD_MODEL_READS, THREAD_READS } from './place.ts'
 import type { PushAsk } from './push-tokens.ts'
 import { ScriptedThreads } from './scripted-threads.ts'
 import {
@@ -106,6 +106,7 @@ export class ScriptedBackend implements LinkBackend {
     models: true,
     figures: true,
     attachments: true,
+    threadModels: true,
     hunks: true,
     settings: true,
     threads: true,
@@ -737,7 +738,8 @@ export class ScriptedBackend implements LinkBackend {
   private readHere(ask: ReadAsk, by: string): Readed {
     if (ask.name === 'hunks') return readHunksOf(this.diffs, ask)
     if (ask.name === 'attachment') return this.readAttachment(ask)
-    if (THREAD_READS.includes(ask.name)) return this.threads.read(ask)
+    if (THREAD_READS.includes(ask.name) || THREAD_MODEL_READS.includes(ask.name))
+      return this.threads.read(ask)
     if (ask.name === 'settings')
       return readSettingsOf(this.settings, ask, this.happenings.get(by) ?? NOTICE_HAPPENINGS)
     return readDocumentsOf(this.documents, ask)

@@ -82,7 +82,10 @@ export interface WebSettingsReads {
  * `threads.ts`), bounded there. The query is the half's to read and refuse.
  */
 export interface WebThreadReads {
-  read(name: 'places' | 'threads' | 'thread', query: string): Promise<string | null>
+  read(
+    name: 'places' | 'threads' | 'thread' | 'thread search' | 'recent threads',
+    query: string,
+  ): Promise<string | null>
 }
 
 /**
@@ -177,7 +180,13 @@ export async function readHere(
   attachments?: WebAttachmentReads,
 ): Promise<ReadHere> {
   const query = new URLSearchParams(ask.query)
-  if (ask.name === 'places' || ask.name === 'threads' || ask.name === 'thread') {
+  if (
+    ask.name === 'places' ||
+    ask.name === 'threads' ||
+    ask.name === 'thread' ||
+    ask.name === 'thread search' ||
+    ask.name === 'recent threads'
+  ) {
     // The machine's own, and a query its half reads; one it would not answer is malformed.
     if (ask.task !== 'here' || ask.n !== null) return malformed
     if (!threads) return { body: null, refused: NO_THREAD_READS }

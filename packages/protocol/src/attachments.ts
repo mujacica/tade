@@ -25,6 +25,11 @@ import { z } from 'zod'
 // **No path crosses either way**: an id is only ever looked up in the
 // conversation or the agent's record that said it, and a file Tade did not
 // write for it is answered as nothing (`why: 'gone'`).
+//
+// **A thread's line names its files too** (`threads.ts`'s `ThreadLineSaid.files`):
+// the same shape, its ids the 24 hex a device's handed file was given, read
+// with the same `attachment` read of `here` — looked up only among the thread
+// lines that name that id.
 
 /** The most pixels a small picture is on its long side: twice the 160–240 px it is drawn at, for a sharp screen. */
 export const THUMB_EDGE = 480
@@ -38,10 +43,17 @@ export const ATTACHMENT_PIECE = 40 * 1024
 /** The most files said with one message: the page's `FILES_BOUND`. */
 export const FILES_MOST = 10
 
+/**
+ * A file's id of either kind a message names: `<when>-<n>-<which>`, its line in
+ * an orchestrator's conversation, or 24 hex — a file handed over for words in
+ * a thread (`/api/ask/file`), looked up only among the thread lines that name it.
+ */
+export const SAID_FILE_ID = /^(?:\d{1,15}-\d{1,6}-\d{1,4}|[0-9a-f]{24})$/
+
 /** One file said with a message: asked for by its `id`, never a path. */
 export const AttachmentFile = z.strictObject({
-  /** `<when>-<n>-<which>`: the line it was said on and its place there, looked up in the conversation. */
-  id: z.string().regex(/^\d{1,15}-\d{1,6}-\d{1,4}$/),
+  /** `<when>-<n>-<which>` in a conversation, or a thread's handed file's 24 hex (`SAID_FILE_ID`). */
+  id: z.string().regex(SAID_FILE_ID),
   /** Its own name, as it was handed over. */
   name: z.string().min(1).max(200),
   /** Whether it is a picture a device may draw (png, jpeg, gif, webp); otherwise it is named. */
@@ -62,8 +74,8 @@ export interface AttachmentWanted {
   record: string | null
 }
 
-/** An id of either kind: a conversation's file, or an agent's picture by `<n>-<at>`. */
-const ID = /^(?:\d{1,15}-\d{1,6}-\d{1,4}|\d{1,15}-\d{1,3})$/
+/** An id of any kind: a conversation's or a thread's file, or an agent's picture by `<n>-<at>`. */
+const ID = /^(?:\d{1,15}-\d{1,6}-\d{1,4}|[0-9a-f]{24}|\d{1,15}-\d{1,3})$/
 
 /**
  * What an `attachment` read's query asks — `id`, `size`, and `from` for a

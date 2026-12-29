@@ -55,7 +55,13 @@ import { SCRIPTED_LANE, ScriptedServer } from './scripted.ts'
 import type { NodeSession } from './serve.ts'
 import { SETTINGS_READ_PATHS, SettingsSaid } from './settings.ts'
 import type { TaskStartSizes } from './standing.ts'
-import { PlacesSaid, ThreadsSaid, ThreadViewSaid } from './threads.ts'
+import {
+  PlacesSaid,
+  RecentThreadsSaid,
+  ThreadSearchSaid,
+  ThreadsSaid,
+  ThreadViewSaid,
+} from './threads.ts'
 
 // `tade/1`'s two conformance suites (design §8.4): **every server against a
 // scripted client, and every client against a scripted server**, so the two
@@ -237,6 +243,18 @@ export interface ServerUnderTest {
    */
   threading?(): Promise<{ topic: string }>
   /**
+   * Make the topic `threading` answered quiet past its channel's days and sweep
+   * it, as the window's hourly sweep does (`threads.archive_after_days`):
+   * archived by Tade, never deleted. Absent on a server that archives nothing by itself.
+   */
+  quieting?(topic: string): Promise<void>
+  /**
+   * Make the topic `threading` answered hold a line the person said with
+   * `ATTACHED`'s picture, its id a handed file's 24 hex (`THREAD_FILE_ID`).
+   * Absent on a server whose threads carry no pictures.
+   */
+  threadPicturing?(topic: string): Promise<void>
+  /**
    * Make the server's own Tade hold its notifications' details off
    * (`surfaces.web.push_details` false), its quiet hours `SETTING_QUIET`, and
    * `SETTING_KEY` as a key it keeps (`surfaces.web.apns_key`, or another
@@ -314,6 +332,9 @@ export interface ServerUnderTest {
   attaching?(): Promise<void>
   close(): Promise<void>
 }
+
+/** The id of the picture a thread line under test was said with (`threadPicturing`). */
+export const THREAD_FILE_ID = 'abcdef0123456789abcdef01'
 
 /** What a server under test holds said with a picture (`attaching`). */
 export const ATTACHED = {
@@ -2478,6 +2499,283 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(malformed.outcome).toBeNull()
       expect(malformed.refused).toBeTruthy()
       expect(raw.closed).toBeNull()
+    })
+
+    it('says threads’ second shape only to a device whose hello reads it: models, sort keys, search and recent (threadModels)', async () => {
+      const token = await sessionOf(server, await linkDevice(server))
+      const ask = (name: string, query: string) => ({ name, task: 'here', n: null, query })
+      const read = async (raw: Raw, id: string, name: string, query = '') => {
+        raw.send({ t: 'read', id, place: 'here', ask: ask(name, query) })
+        return raw.next('readed', (frame) => frame.id === id)
+      }
+      const newer = await socket(token, {
+        streams: true,
+        says: true,
+        acts: true,
+        threadModels: true,
+      })
+      if (!server.threading) return
+      if (newer.welcome.caps.threadModels !== true) {
+        // One that says none says why, and refuses search and recent in words.
+        expect(newer.welcome.why.threadModels).toBeTruthy()
+        const refused = await read(newer.raw, 'm0', 'recent threads')
+        expect(refused.body).toBeNull()
+        expect(refused.refused).toBeTruthy()
+        return
+      }
+      const { topic } = await server.threading()
+      const places = PlacesSaid.parse(
+        JSON.parse((await read(newer.raw, 'm1', 'places')).body ?? '{}'),
+      )
+      const channel = places.channels.find((one) => one.name === THREADED_CHANNEL)
+      // What a model chip offers, and what every thread runs on where nothing says.
+      expect(places.models?.length).toBeGreaterThan(0)
+      expect(places.model?.label).toBeTruthy()
+      expect(channel?.model?.label).toBeTruthy()
+      const query = `channel=${encodeURIComponent(channel?.key ?? '')}`
+      const list = ThreadsSaid.parse(
+        JSON.parse((await read(newer.raw, 'm2', 'threads', query)).body ?? '{}'),
+      )
+      const one = list.threads.find((each) => each.key === topic)
+      expect(one?.model?.label).toBeTruthy()
+      expect(one?.model?.pending).toBe(false)
+      expect(one?.messages).toBeGreaterThanOrEqual(0)
+      expect(one?.titled).toBeTruthy()
+      expect(one?.sort?.title).toBe(THREADED_TITLE.toLowerCase())
+      expect(one?.sort?.active).toBeTruthy()
+      expect(one?.sort?.created).toBeTruthy()
+      if (one?.last) expect(one.last.who).toBeTruthy()
+      // An older device reads the very same thread in today's shape.
+      const older = await socket(token, { streams: true, says: true, acts: true })
+      const old = ThreadsSaid.parse(
+        JSON.parse((await read(older.raw, 'o1', 'threads', query)).body ?? '{}'),
+      )
+      const was = old.threads.find((each) => each.key === topic)
+      expect(was).toBeDefined()
+      for (const field of ['model', 'messages', 'sort', 'titled', 'automations'])
+        expect(was).not.toHaveProperty(field)
+      expect(was?.last ?? {}).not.toHaveProperty('who')
+      const oldPlaces = PlacesSaid.parse(
+        JSON.parse((await read(older.raw, 'o2', 'places')).body ?? '{}'),
+      )
+      expect(oldPlaces).not.toHaveProperty('models')
+      const refused = await read(older.raw, 'o3', 'thread search', 'q=release')
+      expect(refused.body).toBeNull()
+      expect(refused.refused).toBeTruthy()
+      // Said in it, then found by what was said and by its title, in every channel and in one.
+      newer.raw.send({
+        t: 'say',
+        id: 'y1',
+        conversation: `thread:${topic}`,
+        text: 'the flaky checkout test again',
+        key: key(),
+      })
+      await newer.raw.next('said', (frame) => frame.id === 'y1')
+      const search = async (id: string, q: string, within?: string) =>
+        ThreadSearchSaid.parse(
+          JSON.parse(
+            (
+              await read(
+                newer.raw,
+                id,
+                'thread search',
+                `q=${encodeURIComponent(q)}${within ? `&channel=${encodeURIComponent(within)}` : ''}`,
+              )
+            ).body ?? '{}',
+          ),
+        )
+      const found = await search('s1', 'flaky checkout')
+      const hit = found.hits.find((each) => each.thread === topic && each.in === 'line')
+      expect(hit).toBeDefined()
+      expect(hit?.snippet.slice(hit.span.from, hit.span.from + hit.span.length).toLowerCase()).toBe(
+        'flaky',
+      )
+      const titled = await search('s2', THREADED_TITLE.split(' ')[0] ?? '', channel?.key)
+      expect(titled.hits.some((each) => each.thread === topic && each.in === 'title')).toBe(true)
+      expect(
+        (await search('s3', 'flaky', 'channel:general')).hits.some((each) => each.thread === topic),
+      ).toBe(false)
+      for (const bad of ['', 'q=x&path=/etc', 'channel=channel%3Ageneral']) {
+        const got = await read(newer.raw, `s4${bad}`.slice(0, 32), 'thread search', bad)
+        expect(got.body).toBeNull()
+      }
+      // The threads the person was last active in: this one, which they just wrote in.
+      const recent = RecentThreadsSaid.parse(
+        JSON.parse((await read(newer.raw, 'r1', 'recent threads')).body ?? '{}'),
+      )
+      expect(recent.threads[0]?.thread.key).toBe(topic)
+      expect(recent.threads[0]?.how).toBe('wrote')
+      // Its model told: what its next turn starts on, from the thread itself.
+      const now = ThreadViewSaid.parse(
+        JSON.parse(
+          (await read(newer.raw, 'v1', 'thread', `thread=${encodeURIComponent(topic)}`)).body ??
+            '{}',
+        ),
+      )
+      newer.raw.send({
+        t: 'act',
+        id: 'g1',
+        verb: 'thread',
+        body: {
+          machine: 'here',
+          key: key(),
+          rev: 0,
+          change: 'model',
+          thread: topic,
+          was: now.thread?.rev,
+          model: 'small',
+        },
+      })
+      expect((await newer.raw.next('acted', (frame) => frame.id === 'g1')).outcome?.did).toBe(true)
+      const told = ThreadViewSaid.parse(
+        JSON.parse(
+          (await read(newer.raw, 'v2', 'thread', `thread=${encodeURIComponent(topic)}`)).body ??
+            '{}',
+        ),
+      )
+      expect(told.thread?.model).toMatchObject({ asked: 'small', from: 'thread' })
+      // Started with its own agent and its first words as its title, in one act.
+      newer.raw.send({
+        t: 'act',
+        id: 'g2',
+        verb: 'thread',
+        body: {
+          machine: 'here',
+          key: key(),
+          rev: 0,
+          change: 'start',
+          thread: '',
+          channel: channel?.key,
+          text: 'why is the fan so loud on this laptop today',
+          was: '-',
+        },
+      })
+      const started = await newer.raw.next('acted', (frame) => frame.id === 'g2')
+      expect(started.outcome?.did).toBe(true)
+      const fresh = ThreadViewSaid.parse(
+        JSON.parse(
+          (
+            await read(
+              newer.raw,
+              'v3',
+              'thread',
+              `thread=${encodeURIComponent(started.outcome?.rev ?? '')}`,
+            )
+          ).body ?? '{}',
+        ),
+      )
+      expect(fresh.thread?.title.length).toBeLessThanOrEqual(41)
+      expect(fresh.thread?.title.startsWith('why is the fan')).toBe(true)
+      expect(fresh.thread?.agent?.state).toBe('running')
+      expect(fresh.lines.some((line) => line.says.startsWith('why is the fan'))).toBe(true)
+      expect(newer.raw.closed).toBeNull()
+    })
+
+    it('archives a quiet thread by itself, finds it still, and brings it back with a new line', async () => {
+      const token = await sessionOf(server, await linkDevice(server))
+      const { raw, welcome } = await socket(token, {
+        streams: true,
+        says: true,
+        threadModels: true,
+      })
+      if (!server.threading || !server.quieting || welcome.caps.threadModels !== true) return
+      const { topic } = await server.threading()
+      const view = async (id: string) => {
+        raw.send({
+          t: 'read',
+          id,
+          place: 'here',
+          ask: {
+            name: 'thread',
+            task: 'here',
+            n: null,
+            query: `thread=${encodeURIComponent(topic)}`,
+          },
+        })
+        return ThreadViewSaid.parse(
+          JSON.parse((await raw.next('readed', (frame) => frame.id === id)).body ?? '{}'),
+        )
+      }
+      await server.quieting(topic)
+      const quiet = await view('q1')
+      expect(quiet.thread?.state).toBe('archived')
+      expect(quiet.thread?.autoArchived).toBe(true)
+      // Archived is not gone: search finds it.
+      raw.send({
+        t: 'read',
+        id: 'q2',
+        place: 'here',
+        ask: {
+          name: 'thread search',
+          task: 'here',
+          n: null,
+          query: `q=${encodeURIComponent(THREADED_TITLE)}`,
+        },
+      })
+      const found = ThreadSearchSaid.parse(
+        JSON.parse((await raw.next('readed', (frame) => frame.id === 'q2')).body ?? '{}'),
+      )
+      expect(found.hits.find((one) => one.thread === topic)?.archived).toBe(true)
+      // Any new line brings it back.
+      raw.send({
+        t: 'say',
+        id: 'q3',
+        conversation: `thread:${topic}`,
+        text: 'still on this',
+        key: key(),
+      })
+      await raw.next('said', (frame) => frame.id === 'q3')
+      const back = await view('q4')
+      expect(back.thread?.state).not.toBe('archived')
+      expect(back.thread).not.toHaveProperty('autoArchived')
+    })
+
+    it('names a thread line’s picture only to a device whose hello reads it, and reads it as a conversation’s', async () => {
+      const token = await sessionOf(server, await linkDevice(server))
+      const { raw, welcome } = await socket(token, { streams: true, attachments: true })
+      if (!server.threading || !server.threadPicturing || welcome.caps.attachments !== true) return
+      const { topic } = await server.threading()
+      await server.threadPicturing(topic)
+      const view = async (on: Raw, id: string) => {
+        on.send({
+          t: 'read',
+          id,
+          place: 'here',
+          ask: {
+            name: 'thread',
+            task: 'here',
+            n: null,
+            query: `thread=${encodeURIComponent(topic)}`,
+          },
+        })
+        return ThreadViewSaid.parse(
+          JSON.parse((await on.next('readed', (frame) => frame.id === id)).body ?? '{}'),
+        )
+      }
+      const line = (await view(raw, 'p1')).lines.find((one) => one.files !== undefined)
+      expect(line?.files?.[0]).toMatchObject({
+        id: THREAD_FILE_ID,
+        name: ATTACHED.name,
+        picture: true,
+      })
+      raw.send({
+        t: 'read',
+        id: 'p2',
+        place: 'here',
+        ask: {
+          name: 'attachment',
+          task: 'here',
+          n: null,
+          query: `id=${THREAD_FILE_ID}&size=thumb`,
+        },
+      })
+      const small = AttachmentSaid.parse(
+        JSON.parse((await raw.next('readed', (frame) => frame.id === 'p2')).body ?? '{}'),
+      )
+      expect(small.why).toBeNull()
+      expect(small.bytes).toBeLessThanOrEqual(THUMB_BYTES)
+      const older = await socket(token, { streams: true })
+      for (const one of (await view(older.raw, 'p3')).lines) expect(one).not.toHaveProperty('files')
     })
 
     it('starts a topic’s own agent and stops it, at the rev drawn (THREADS-FLOW.md §7.3)', async () => {

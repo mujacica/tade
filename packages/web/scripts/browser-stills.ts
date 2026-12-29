@@ -223,6 +223,7 @@ export async function stillsInBrowser(
       : {
           threads: {
             read: async (name, query) => {
+              if (name === 'thread search' || name === 'recent threads') return null
               const said = world.threads?.(name, new URLSearchParams(query))
               return said === undefined ? null : JSON.stringify(said)
             },

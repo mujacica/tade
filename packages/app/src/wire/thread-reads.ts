@@ -125,7 +125,10 @@ export class ThreadReads implements WebThreadReads {
     }
   }
 
-  async read(name: 'places' | 'threads' | 'thread', query: string): Promise<string | null> {
+  async read(
+    name: 'places' | 'threads' | 'thread' | 'thread search' | 'recent threads',
+    query: string,
+  ): Promise<string | null> {
     const asked = threadsAsked({ name, task: 'here', n: null, query })
     if (asked === null) return null
     const { input } = await this.input()
@@ -165,6 +168,7 @@ export class ThreadReads implements WebThreadReads {
         })
       }, ok.kept.length)
     }
+    if (asked.name === 'thread search' || asked.name === 'recent threads') return null
     const thread = input.fold.byKey.get(asked.thread)
     const agent = thread ? agentOf(thread.task, thread.key) : null
     const words = agent === null ? [] : this.deps.words(agent)

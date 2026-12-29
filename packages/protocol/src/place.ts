@@ -434,7 +434,9 @@ export function fitPlaceView(view: PlaceView, most: number): PlaceView {
  * (`settings`, `settings.ts`); and the threads (`threads.ts`): the places,
  * `task` `here` and nothing in the query (`places`), the threads in one channel,
  * the query `channel=…[&q=…]` (`threads`), and one thread's lines, the query
- * `thread=…` (`thread`).
+ * `thread=…` (`thread`); and, to a device whose hello says `threadModels`, what
+ * was said in them, the query `q=…[&channel=…]` (`thread search`), and the
+ * threads the person was last active in, nothing in the query (`recent threads`).
  */
 export const READS = [
   'work',
@@ -449,6 +451,8 @@ export const READS = [
   'threads',
   'thread',
   'attachment',
+  'thread search',
+  'recent threads',
 ] as const
 export type ReadName = (typeof READS)[number]
 
@@ -479,6 +483,14 @@ export const SETTINGS_READS: readonly ReadName[] = ['settings']
  * `here`: what a welcome's `threads` says a server answers of its own.
  */
 export const THREAD_READS: readonly ReadName[] = ['places', 'threads', 'thread']
+
+/**
+ * What was said in the threads, and the threads the person was last active in
+ * (`threads.ts`'s `ThreadSearchSaid`, `RecentThreadsSaid`), `task` `here`:
+ * answered by a server whose welcome says `threads` to a device whose hello
+ * says `threadModels`, and refused in words to any other.
+ */
+export const THREAD_MODEL_READS: readonly ReadName[] = ['thread search', 'recent threads']
 
 /** A picture said with a message, made small or whole (`attachments.ts`): its own Tade answers it. */
 export const ATTACHMENT_READS: readonly ReadName[] = ['attachment']

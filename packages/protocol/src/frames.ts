@@ -539,6 +539,16 @@ export const CAPABILITIES = [
    * gets no `files` on any line.
    */
   'attachments',
+  /**
+   * Threads' second shape (design §5.4 and its addendum): what a thread's
+   * agent runs on (`ThreadSaid.model`), its messages, automations, title's
+   * source, notice rule, sort keys and who said its last line; a channel's
+   * model; the model chip's choices on `places`; the `thread search` and
+   * `recent threads` reads; and the `thread` verb's `model` change and start
+   * with its agent. Said by a server's welcome where it says `threads`, read by
+   * a device whose hello says it; an older device gets today's shapes.
+   */
+  'threadModels',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 

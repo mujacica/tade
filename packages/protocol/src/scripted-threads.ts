@@ -1,14 +1,22 @@
+import type { AttachmentFile } from './attachments.ts'
 import type { Outcome } from './frames.ts'
 import type { ReadAsk, Readed } from './place.ts'
 import {
   CHANNEL_CHANGES,
+  type ModelChoiceSaid,
   type PlaceSaid,
   type PlacesSaid,
+  RECENT_MOST,
+  type RecentThreadsSaid,
   THREAD_AGENT_CHANGES,
   type THREAD_BYS,
   THREAD_CHANGES,
+  THREAD_HITS_MOST,
   THREAD_KINDS,
+  type ThreadHitSaid,
+  type ThreadModelSaid,
   type ThreadSaid,
+  type ThreadSearchSaid,
   type ThreadsSaid,
   type ThreadViewSaid,
   threadsAsked,
@@ -30,6 +38,22 @@ interface Channel {
   archived: boolean
   muted: boolean
   pinned: boolean
+  /** Its default model (`channels.<id>.model`), '' as every thread. */
+  model: string
+}
+
+/** What a model chip may offer in a scripted Tade: the three sizes. */
+export const SCRIPTED_MODELS: readonly ModelChoiceSaid[] = [
+  { value: 'small', label: 'Small · Mistral 5 flash', size: 'small', thinking: [] },
+  { value: 'medium', label: 'Medium · Opus 5.5', size: 'medium', thinking: ['low', 'high'] },
+  { value: 'large', label: 'Large · Opus 5.5', size: 'large', thinking: ['low', 'high', 'max'] },
+]
+
+/** What a size or a model id is called on a chip, here. */
+const LABELS: Readonly<Record<string, string>> = {
+  small: 'Mistral 5 flash',
+  medium: 'Opus 5.5',
+  large: 'Opus 5.5',
 }
 
 interface HeldThread {
@@ -42,7 +66,7 @@ interface HeldThread {
   followed: boolean
   muted: boolean
   archived: boolean
-  agent: { id: string; running: boolean; since: string } | null
+  agent: { id: string; running: boolean; since: string; busy: boolean } | null
   lines: {
     seq: number
     at: string
@@ -50,15 +74,42 @@ interface HeldThread {
     kind: 'said' | 'notice' | 'card'
     says: string
     card?: { waiting: string; rev: string }
+    files?: AttachmentFile[]
   }[]
   seen: number
+  created: string
+  /** Its own model, '' as its channel; and one told while its agent's turn ran. */
+  model: string
+  pending: boolean
+  autoArchived: boolean
+  /** When the person last wrote in it or opened it, and which. */
+  active: { at: string; how: 'wrote' | 'opened' } | null
 }
 
 const rev = (parts: readonly unknown[]): string => parts.join('|').slice(0, 64)
 
+/** A title from the first words, cut at a word to 40 characters (design §3.3). */
+const firstWords = (text: string): string => {
+  const words = text.replace(/\s+/g, ' ').trim()
+  if (words.length <= 40) return words
+  const cut = words.slice(0, 39)
+  const at = cut.lastIndexOf(' ')
+  return `${(at > 15 ? cut.slice(0, at) : cut).trimEnd()}…`
+}
+
+const whoOf = (by: (typeof THREAD_BYS)[number]): string =>
+  by === 'you' ? 'You' : by === 'agent' ? 'Agent' : by === 'orchestrator' ? 'Tade' : 'Tade'
+
 export class ScriptedThreads {
   private readonly channels: Channel[] = [
-    { key: 'channel:general', name: 'general', archived: false, muted: false, pinned: false },
+    {
+      key: 'channel:general',
+      name: 'general',
+      archived: false,
+      muted: false,
+      pinned: false,
+      model: '',
+    },
   ]
   private readonly threads = new Map<string, HeldThread>()
   private seq = 0
@@ -68,8 +119,28 @@ export class ScriptedThreads {
   channel(name: string): string {
     const key = `channel:${name}`
     if (!this.channels.some((one) => one.key === key))
-      this.channels.push({ key, name, archived: false, muted: false, pinned: false })
+      this.channels.push({ key, name, archived: false, muted: false, pinned: false, model: '' })
     return key
+  }
+
+  /**
+   * A thread going quiet past its channel's days, as a sweep finds it: archived
+   * by Tade (`autoArchived`), never one pinned or one with a card waiting.
+   */
+  sweep(key: string): boolean {
+    const one = this.threads.get(key)
+    if (!one || one.archived || one.pinned || one.lines.some((line) => line.card)) return false
+    one.archived = true
+    one.autoArchived = true
+    return true
+  }
+
+  /** A thread's agent in the middle of a turn, or done with it: a model told meanwhile waits for its end. */
+  busy(key: string, busy: boolean): void {
+    const one = this.threads.get(key)
+    if (!one?.agent) return
+    one.agent.busy = busy
+    if (!busy) one.pending = false
   }
 
   /** A test's thread, filed into a channel: with a card waiting on the person, where `card` names one. */
@@ -82,6 +153,8 @@ export class ScriptedThreads {
       lines?: readonly string[]
       card?: { says: string; waiting: string; rev: string }
       agent?: { id: string; running: boolean }
+      /** Its lines' pictures, by line: the files the first line went with. */
+      files?: AttachmentFile[]
     } = {},
   ): void {
     const lines: HeldThread['lines'] = (over.lines ?? []).map((says) => ({
@@ -110,9 +183,16 @@ export class ScriptedThreads {
       followed: false,
       muted: false,
       archived: false,
-      agent: over.agent ? { ...over.agent, since: new Date().toISOString() } : null,
-      lines,
+      agent: over.agent ? { ...over.agent, since: new Date().toISOString(), busy: false } : null,
+      lines: lines.map((line, i) =>
+        i === 0 && over.files ? { ...line, files: over.files } : line,
+      ),
       seen: 0,
+      created: new Date().toISOString(),
+      model: '',
+      pending: false,
+      autoArchived: false,
+      active: null,
     })
   }
 
@@ -125,18 +205,25 @@ export class ScriptedThreads {
     return null
   }
 
-  /** A line said into a thread's conversation (`say`), as the person. */
-  said(key: string, text: string): boolean {
+  /** A line said into a thread's conversation (`say`), as the person: a new line brings an archived one back. */
+  said(key: string, text: string, files?: AttachmentFile[]): boolean {
     const one = this.threads.get(key)
     if (!one) return false
+    const at = new Date().toISOString()
     one.lines.push({
       seq: ++this.seq,
-      at: new Date().toISOString(),
+      at,
       by: 'you',
       kind: 'said',
       says: text,
+      ...(files && files.length > 0 ? { files } : {}),
     })
     one.followed = true
+    one.active = { at, how: 'wrote' }
+    if (one.archived && one.autoArchived) {
+      one.archived = false
+      one.autoArchived = false
+    }
     return true
   }
 
@@ -159,6 +246,9 @@ export class ScriptedThreads {
         archived: this.channels.filter((one) => one.archived).map((one) => this.placeSaid(one)),
         left: 0,
         why: null,
+        models: [...SCRIPTED_MODELS],
+        accounts: ['personal'],
+        model: this.modelSaid('', 'default', false),
       }
       return { body: JSON.stringify(said), refused: null }
     }
@@ -178,7 +268,26 @@ export class ScriptedThreads {
       }
       return { body: JSON.stringify(said), refused: null }
     }
+    if (asked.name === 'thread search') return this.search(asked.q, asked.channel)
+    if (asked.name === 'recent threads') {
+      const said: RecentThreadsSaid = {
+        threads: [...this.threads.values()]
+          .filter((one) => one.active !== null)
+          .sort((a, b) => (b.active?.at ?? '').localeCompare(a.active?.at ?? ''))
+          .slice(0, RECENT_MOST)
+          .map((one) => ({
+            thread: this.threadSaid(one),
+            at: one.active?.at ?? one.created,
+            how: one.active?.how ?? 'opened',
+          })),
+        why: null,
+      }
+      return { body: JSON.stringify(said), refused: null }
+    }
     const one = this.threads.get(asked.thread)
+    if (one)
+      one.active =
+        one.active?.how === 'wrote' ? one.active : { at: new Date().toISOString(), how: 'opened' }
     const said: ThreadViewSaid = one
       ? {
           thread: this.threadSaid(one),
@@ -196,9 +305,28 @@ export class ScriptedThreads {
     const call = (body ?? {}) as Record<string, unknown>
     const str = (name: string) => (typeof call[name] === 'string' ? (call[name] as string) : '')
     if (call.machine !== 'here' || typeof call.key !== 'string' || typeof call.was !== 'string')
-      return verb === 'thread' || verb === 'channel' || verb === 'threadagent' ? 'malformed' : null
+      return verb === 'thread' ||
+        verb === 'channel' ||
+        verb === 'threadagent' ||
+        verb === 'channelmodel'
+        ? 'malformed'
+        : null
     const was = str('was')
     const change = str('change')
+    if (verb === 'channelmodel') {
+      const one = this.channels.find((each) => each.key === str('channel'))
+      if (!one) return { did: false, rev: 'gone', said: 'there is no such channel' }
+      const now = this.placeSaid(one).rev
+      if (was !== now)
+        return { did: false, rev: now, said: 'that channel changed since your screen showed it' }
+      if (one.model === str('model')) return { did: false, rev: now, said: 'as it was' }
+      one.model = str('model')
+      return {
+        did: true,
+        rev: this.placeSaid(one).rev,
+        said: `new threads in #${one.name} run on ${LABELS[one.model || 'medium'] ?? one.model}`,
+      }
+    }
     if (verb === 'channel') {
       if (!(CHANNEL_CHANGES as readonly string[]).includes(change)) return 'malformed'
       if (change === 'make') {
@@ -216,6 +344,7 @@ export class ScriptedThreads {
           archived: false,
           muted: false,
           pinned: false,
+          model: '',
         })
         return { did: true, rev: `channel:${id}`, said: `made #${name}` }
       }
@@ -236,12 +365,33 @@ export class ScriptedThreads {
       if (!(THREAD_CHANGES as readonly string[]).includes(change)) return 'malformed'
       if (change === 'start') {
         const channel = this.channels.find((one) => one.key === str('channel') && !one.archived)
-        if (!channel || str('title').trim() === '') return 'malformed'
-        const key = `topic:s${(++this.minted).toString(16).padStart(7, '0')}`
-        this.file(key, { home: channel.key, title: str('title').trim() })
         const text = str('text').trim()
-        if (text !== '') this.said(key, text)
-        return { did: true, rev: key, said: `started in #${channel.name}` }
+        // Its title: the one given, else its first words (design §3.3), cut at a word to 40.
+        const title = str('title').trim() || firstWords(text)
+        if (!channel || title === '') return 'malformed'
+        const key = `topic:s${(++this.minted).toString(16).padStart(7, '0')}`
+        this.file(key, { home: channel.key, title })
+        const held = this.threads.get(key)
+        if (held) held.model = str('model')
+        const files = Array.isArray(call.files)
+          ? (call.files as unknown[])
+              .filter((id): id is string => typeof id === 'string')
+              .map((id) => ({ id, name: `${id.slice(0, 6)}.png`, picture: true }))
+          : undefined
+        if (text !== '') this.said(key, text, files)
+        // With its own agent told the words, in one act, unless it says not (design §3.1).
+        if (call.agent !== false && held)
+          held.agent = {
+            id: `here/${key.slice('topic:'.length)}`,
+            running: true,
+            since: new Date().toISOString(),
+            busy: true,
+          }
+        return {
+          did: true,
+          rev: key,
+          said: `started in #${channel.name}${call.agent !== false ? ', with its agent' : ''}`,
+        }
       }
       const one = this.threads.get(str('thread'))
       if (!one) return { did: false, rev: 'gone', said: 'there is no such thread' }
@@ -254,7 +404,12 @@ export class ScriptedThreads {
         return true
       }
       let did = true
-      if (change === 'rename') one.title = str('title').trim()
+      if (change === 'model') {
+        did = one.model !== str('model')
+        one.model = str('model')
+        // A running agent in its turn switches once the turn ends.
+        if (did && one.agent?.running && one.agent.busy) one.pending = true
+      } else if (change === 'rename') one.title = str('title').trim()
       else if (change === 'move') {
         if (!one.key.startsWith('topic:')) return 'malformed'
         one.home = str('channel')
@@ -268,9 +423,10 @@ export class ScriptedThreads {
       else if (change === 'follow' || change === 'unfollow')
         did = flag('followed', change === 'follow')
       else if (change === 'mute' || change === 'unmute') did = flag('muted', change === 'mute')
-      else if (change === 'archive' || change === 'restore')
+      else if (change === 'archive' || change === 'restore') {
         did = flag('archived', change === 'archive')
-      else if (change === 'seen') {
+        one.autoArchived = false
+      } else if (change === 'seen') {
         did = one.seen < one.lines.length
         one.seen = one.lines.length
       }
@@ -292,6 +448,7 @@ export class ScriptedThreads {
           id: `here/${key.slice('topic:'.length)}`,
           running: true,
           since: one.agent?.since ?? new Date().toISOString(),
+          busy: false,
         }
         return {
           did: true,
@@ -304,6 +461,79 @@ export class ScriptedThreads {
       return { did: true, rev: this.threadSaid(one).rev, said: 'stopped' }
     }
     return null
+  }
+
+  /** What was said in its threads, archived ones too: titles and lines with every word, newest first. */
+  private search(q: string, channel: string | null): Readed {
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean)
+    const hits: ThreadHitSaid[] = []
+    for (const one of this.threads.values()) {
+      if (channel !== null && one.home !== channel && !one.linked.includes(channel)) continue
+      const base = {
+        thread: one.key,
+        title: one.title,
+        channel: one.home,
+        archived: one.archived,
+      }
+      const found = (text: string) => words.every((word) => text.toLowerCase().includes(word))
+      const span = (text: string) => {
+        const from = text.toLowerCase().indexOf(words[0] ?? '')
+        return { from: Math.max(from, 0), length: from < 0 ? 0 : (words[0] ?? '').length }
+      }
+      if (found(one.title))
+        hits.push({
+          ...base,
+          in: 'title',
+          n: null,
+          at: one.lines.at(-1)?.at ?? one.created,
+          by: null,
+          who: null,
+          snippet: one.title.slice(0, 300),
+          span: span(one.title.slice(0, 300)),
+        })
+      one.lines.forEach((line, i) => {
+        if (!found(line.says)) return
+        const snippet = line.says.replace(/\s+/g, ' ').slice(0, 300)
+        hits.push({
+          ...base,
+          in: 'line',
+          n: i + 1,
+          at: line.at,
+          by: line.by,
+          who: line.by === 'you' ? 'You' : line.by === 'agent' ? 'Agent' : 'Tade',
+          snippet,
+          span: span(snippet),
+        })
+      })
+    }
+    hits.sort((a, b) => b.at.localeCompare(a.at))
+    const said: ThreadSearchSaid = {
+      q,
+      channel,
+      hits: hits.slice(0, THREAD_HITS_MOST),
+      left: Math.max(hits.length - THREAD_HITS_MOST, 0),
+      unread: 0,
+      why: null,
+    }
+    return { body: JSON.stringify(said), refused: null }
+  }
+
+  /** What a thread or a channel runs on, as said here. */
+  private modelSaid(
+    asked: string,
+    from: ThreadModelSaid['from'],
+    pending: boolean,
+  ): ThreadModelSaid {
+    const value = asked || 'medium'
+    return {
+      asked: asked || null,
+      model: value === 'small' ? 'openrouter/mistralai/mistral-5-flash' : 'claude-opus-5-5',
+      label: LABELS[value] ?? value.slice(0, 40),
+      account: 'personal',
+      thinking: null,
+      from,
+      pending,
+    }
   }
 
   private inChannel(key: string): HeldThread[] {
@@ -329,6 +559,8 @@ export class ScriptedThreads {
       archived: one.archived,
       pinned: one.pinned,
       follows: [],
+      model: this.modelSaid(one.model, one.model ? 'channel' : 'default', false),
+      notify: 'all',
       rev: rev([one.name, one.pinned, one.muted, one.archived]),
     }
   }
@@ -347,7 +579,42 @@ export class ScriptedThreads {
       title: one.title,
       task: one.task,
       subjects: [],
-      last: last ? { at: last.at, by: last.by, says: last.says.slice(0, 300) } : null,
+      last: last
+        ? { at: last.at, by: last.by, who: whoOf(last.by), says: last.says.slice(0, 300) }
+        : null,
+      ...(one.lines[0]
+        ? {
+            opening: {
+              at: one.lines[0].at,
+              by: one.lines[0].by,
+              who: whoOf(one.lines[0].by),
+              says: one.lines[0].says.slice(0, 300),
+            },
+          }
+        : {}),
+      messages: one.lines.filter((line) => line.kind === 'said').length,
+      automations: 0,
+      titled: 'person',
+      notify: one.muted ? 'none' : 'all',
+      sort: {
+        active: last?.at ?? one.created,
+        created: one.created,
+        title: one.title.toLowerCase().slice(0, 300),
+      },
+      ...(one.autoArchived ? { autoArchived: true as const } : {}),
+      ...(one.key.startsWith('topic:')
+        ? {
+            model: (() => {
+              const channel = this.channels.find((each) => each.key === one.home)
+              const asked = one.model || channel?.model || ''
+              return this.modelSaid(
+                asked,
+                one.model ? 'thread' : channel?.model ? 'channel' : 'default',
+                one.pending,
+              )
+            })(),
+          }
+        : {}),
       unread: Math.max(one.lines.length - one.seen, 0),
       waiting,
       state: one.archived

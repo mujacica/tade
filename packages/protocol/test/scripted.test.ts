@@ -23,6 +23,7 @@ import {
   serverConformance,
   startSizesFor,
   TALKED,
+  THREAD_FILE_ID,
   THREADED_CHANNEL,
   THREADED_TITLE,
   TOOL_CALLED,
@@ -218,6 +219,20 @@ serverConformance('scripted', async () => {
         lines: ['what goes in it?'],
       })
       return { topic }
+    },
+    quieting: async (topic) => {
+      server.backend.threads.sweep(topic)
+    },
+    threadPicturing: async (topic) => {
+      server.backend.threads.said(topic, 'this one', [
+        { id: THREAD_FILE_ID, name: ATTACHED.name, picture: true },
+      ])
+      const thumb = attachedPicture(240, 60)
+      server.backend.pictures.set(THREAD_FILE_ID, {
+        type: 'image/png',
+        bytes: attachedPicture(),
+        thumb: { type: 'image/png', bytes: thumb, width: 240, height: 60 },
+      })
     },
     // A loud automation's finding: no task, so nothing to open.
     finding: async (device) => {

@@ -191,6 +191,10 @@ export const NO_THREADS_HERE =
 export const NO_ATTACHMENTS_HERE =
   'that Tade is older than this device and names no picture said with a message: update it'
 
+/** Why no thread model, search or recent threads: the server's welcome does not say `threadModels`. */
+export const NO_THREAD_MODELS_HERE =
+  'that Tade is older than this device and says no thread’s model, search or recent threads: update it'
+
 /** Why a glance carries no machine on a task: the server's welcome does not say `machine`. */
 export const NO_MACHINE =
   'that Tade is older than this device and says no task’s machine: update it'
@@ -1193,6 +1197,8 @@ export class LinkClient {
           figures: true,
           // And what went with a message: its files on the line, and the `attachment` read.
           attachments: true,
+          // And threads' second shape: models, sort keys, search and recent (`threadModels`).
+          threadModels: true,
           // It reads a `code` on `refused` and `closed` (`REASONS`).
           reasons: true,
           ...(this.opts.caps ?? { streams: true, says: true, acts: true, terminal: true }),

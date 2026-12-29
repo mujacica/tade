@@ -268,6 +268,8 @@ export interface PlaceReadAsk {
     | 'places'
     | 'threads'
     | 'thread'
+    | 'thread search'
+    | 'recent threads'
     | 'attachment'
   task: string
   n: number | null

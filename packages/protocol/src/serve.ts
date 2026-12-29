@@ -32,6 +32,7 @@ import {
   NO_SPEND,
   NO_TALKS,
   NO_TELLS,
+  NO_THREAD_MODELS_HERE,
   NO_THREADS_HERE,
   NO_TOOLS,
   NO_TURNS,
@@ -116,12 +117,14 @@ import {
   SETTINGS_READS,
   SHARE_MS,
   type ShareAsk,
+  THREAD_MODEL_READS,
   THREAD_READS,
   VIEW_MS,
   type Viewed,
 } from './place.ts'
 import type { PushAsk } from './push-tokens.ts'
 import type { ProjectStanding } from './standing.ts'
+import { threadsToldTo } from './threads.ts'
 
 // The server end of `tade/1`: the HTTP before a session, the one WebSocket per
 // device after it, and the bookkeeping both need — link codes, devices,
@@ -378,6 +381,11 @@ export interface BackendCapabilities {
    * and answers the `attachment` read of its own place (`attachments.ts`).
    */
   attachments?: boolean
+  /**
+   * Whether its threads say their second shape (`threads.ts`'s `threadModels`
+   * fields) and answer `thread search` and `recent threads`: only with `threads`.
+   */
+  threadModels?: boolean
   /**
    * Whether an approval may be answered for the rest of its task (`answer`'s
    * `always: 'task'`). No backend keeps such a rule yet, so none says it.
@@ -1439,6 +1447,7 @@ export class LinkServer {
           models: frame.caps.models === true,
           figures: frame.caps.figures === true,
           attachments: frame.caps.attachments === true,
+          threadModels: frame.caps.threadModels === true,
           notices: frame.caps.notices === true,
         })
       }
@@ -1534,6 +1543,8 @@ class Peer {
   private readsFigures = false
   /** Whether its device reads what went with a message (`Message.files`), which no other is sent. */
   private readsAttachments = false
+  /** Whether its device reads threads' second shape (`threadModels`), which no other is sent. */
+  private readsThreadModels = false
   /** Older clients read a `code` on a strict `refused` or `closed` frame as malformed (`reasons`). */
   private readsReasons = false
   /** Verbs relayed down to this socket's local Tade and not yet answered, by the frame's id. */
@@ -1668,6 +1679,7 @@ class Peer {
       models?: boolean
       figures?: boolean
       attachments?: boolean
+      threadModels?: boolean
       notices?: boolean
     } = {
       place: false,
@@ -1698,6 +1710,7 @@ class Peer {
     this.readsModels = offers.models === true
     this.readsFigures = offers.figures === true
     this.readsAttachments = offers.attachments === true
+    this.readsThreadModels = offers.threadModels === true
     this.readsReasons = offers.reasons === true
     this.offersNotices = offers.notices === true
     const caps = this.backend.capabilities
@@ -1751,6 +1764,7 @@ class Peer {
         settings: this.readsOwnSettings,
         threads: this.readsOwnThreads,
         attachments: this.readsOwnAttachments,
+        threadModels: this.saysThreadModels,
         always: caps.always === true && caps.acts,
         holds: true,
       },
@@ -1785,6 +1799,9 @@ class Peer {
         ...(this.readsOwnAttachments
           ? {}
           : { attachments: caps.why.attachments ?? NO_ATTACHMENTS_HERE }),
+        ...(this.saysThreadModels
+          ? {}
+          : { threadModels: caps.why.threadModels ?? NO_THREAD_MODELS_HERE }),
         ...(caps.always === true && caps.acts ? {} : { always: caps.why.always ?? NO_ALWAYS }),
         ...(this.saysOnGlance('places') ? {} : { places: caps.why.places ?? NO_PLACES }),
         ...(this.saysOnGlance('limits') ? {} : { limits: caps.why.limits ?? NO_LIMITS }),
@@ -2066,6 +2083,11 @@ class Peer {
       this.backend.read !== undefined &&
       !this.isNode
     )
+  }
+
+  /** Whether its threads say their second shape and answer search and recent (`threadModels`). */
+  private get saysThreadModels(): boolean {
+    return this.readsOwnThreads && this.backend.capabilities.threadModels === true
   }
 
   /** Whether it answers the threads' reads of its own place (`threads`). */
@@ -2617,6 +2639,24 @@ class Peer {
           })
         }
         // The places, a place's threads and a thread's lines, which its own Tade answers: from any device but a node.
+        if (frame.place === HERE_PLACE && THREAD_MODEL_READS.includes(frame.ask.name)) {
+          if (!this.saysThreadModels || !this.readsThreadModels || !this.backend.read)
+            return this.out({
+              t: 'readed',
+              id: frame.id,
+              body: null,
+              refused: this.saysThreadModels
+                ? 'this device did not say it reads threads’ second shape (threadModels)'
+                : (caps(this.backend).threadModels ?? NO_THREAD_MODELS_HERE),
+            })
+          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          return this.out({
+            t: 'readed',
+            id: frame.id,
+            body: readed.body,
+            refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
+          })
+        }
         if (frame.place === HERE_PLACE && THREAD_READS.includes(frame.ask.name)) {
           if (!this.readsOwnThreads || !this.backend.read)
             return this.out({
@@ -2629,7 +2669,14 @@ class Peer {
           return this.out({
             t: 'readed',
             id: frame.id,
-            body: readed.body,
+            // Each field an older device would read as malformed goes only to one whose hello reads it.
+            body:
+              readed.body === null
+                ? null
+                : threadsToldTo(frame.ask.name, readed.body, {
+                    threadModels: this.readsThreadModels && this.saysThreadModels,
+                    attachments: this.readsAttachments && this.readsOwnAttachments,
+                  }),
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }

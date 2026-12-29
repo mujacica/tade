@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { AttachmentFiles, FILES_MOST } from './attachments.ts'
 
 // Threads and places, as `tade/1` reads them (THREADS.md §7, THREADS-FLOW.md
 // §7.3): the places — Pinned, Channels, Sections — the threads in one place,
@@ -76,6 +77,52 @@ export const ThreadAgentSaid = z.strictObject({
 })
 export type ThreadAgentSaid = z.infer<typeof ThreadAgentSaid>
 
+/** Where a thread's model came from: its own choice, its channel's, every thread's, or the `medium` default. */
+export const THREAD_MODEL_FROM = ['thread', 'channel', 'threads', 'default'] as const
+
+/** Where a thread's title came from: somebody chose it, Tade named it, or it is its first words. */
+export const THREAD_TITLED = ['person', 'tade', 'first-words'] as const
+
+/** When a thread tells the person a reply came: every reply, only when it asks, or never. */
+export const THREAD_NOTIFY = ['all', 'asks', 'none'] as const
+
+/**
+ * What a thread's own agent runs on, resolved there (`@tade/core`'s
+ * `threadModelOf`, design §5.1): the thread's own choice, its channel's, every
+ * thread's, else the `medium` size. Only to a device whose hello says
+ * `threadModels`.
+ */
+export const ThreadModelSaid = z.strictObject({
+  /** What was asked for, as written: `medium`, a route, a model id; null where nothing was. */
+  asked: z.string().max(120).nullable(),
+  /** What it resolves to now: the model id a new turn starts on; null where the harness decides. */
+  model: z.string().max(120).nullable(),
+  /** Short, for a chip: `Opus 5.5`. */
+  label: z.string().max(40),
+  /** The account it runs as by name; null for the harness's own sign-in. */
+  account: z.string().max(80).nullable(),
+  /** How hard it thinks; null where the harness decides. */
+  thinking: z.string().max(40).nullable(),
+  /** Where `asked` came from. */
+  from: z.enum(THREAD_MODEL_FROM),
+  /** A change told while its agent's turn ran: it applies once that turn ends. */
+  pending: z.boolean(),
+})
+export type ThreadModelSaid = z.infer<typeof ThreadModelSaid>
+
+/** A line as a list draws it: when, by whom, who that is in words, and its words. */
+const LineSaid = z.strictObject({
+  at: When,
+  by: z.enum(THREAD_BYS),
+  /**
+   * Who said it, as a row names them — `You`, `Tade`, `Agent`, a task's name —
+   * so no device guesses it from `by`. Only to a device whose hello says `threadModels`.
+   */
+  who: z.string().max(120).optional(),
+  /** Its words: read from the thread's own file where the journal keeps only a line number; `''` where they could not be read. */
+  says: z.string().max(300),
+})
+
 /** How a thread stands, derived there: something in it waits on you, its agent works, or neither. */
 export const THREAD_STATES = ['waiting', 'working', 'open', 'older', 'archived'] as const
 
@@ -92,16 +139,17 @@ export const ThreadSaid = z.strictObject({
   task: z.string().max(300).nullable(),
   /** What it is linked to by hand: `pr:…`, `sentry:…`, `linear:…`, `doc:…`. */
   subjects: z.array(z.string().max(300)).max(16),
-  /** Its newest line, or null for a thread with none yet. */
-  last: z.strictObject({ at: When, by: z.enum(THREAD_BYS), says: z.string().max(300) }).nullable(),
+  /**
+   * Its newest message — somebody's words, never a notice or a card where it
+   * has any — or null for a thread with none yet.
+   */
+  last: LineSaid.nullable(),
   /**
    * Its first line, as a channel's stream draws a thread (Slack's: the message
    * that began it, its replies under it). Absent where it is no longer kept,
    * and from an older Tade, which a device draws from its title instead.
    */
-  opening: z
-    .strictObject({ at: When, by: z.enum(THREAD_BYS), says: z.string().max(300) })
-    .optional(),
+  opening: LineSaid.optional(),
   /** How many lines came after its first: "3 replies". Absent from an older Tade. */
   replies: z.int().nonnegative().optional(),
   unread: z.int().nonnegative(),
@@ -112,8 +160,33 @@ export const ThreadSaid = z.strictObject({
   muted: z.boolean(),
   /** A topic's own agent; absent on a thread that never had one. */
   agent: ThreadAgentSaid.optional(),
-  /** A chat from before threads (`task:chats/<n>`), drawn marked *chat*. */
+  /**
+   * A chat from before threads (`task:chats/<n>`). No longer drawn as a word
+   * (design §4.1); still sent to a device that does not say `threadModels`.
+   */
   chat: z.literal(true).optional(),
+  /**
+   * What its own agent runs on (design §5.4): on a topic, which has an agent of
+   * its own or would start one; absent elsewhere. This and the three after it
+   * only to a device whose hello says `threadModels`.
+   */
+  model: ThreadModelSaid.optional(),
+  /** Its messages, every one: the person's, Tade's and its agent's words, never a tool's output, a notice or a card. */
+  messages: z.int().nonnegative().optional(),
+  /** Schedules posting into it, or the one it is a run or finding of. */
+  automations: z.int().nonnegative().optional(),
+  /** Where its title came from. */
+  titled: z.enum(THREAD_TITLED).optional(),
+  /** When it tells the person a reply came, resolved: muted is `none`. */
+  notify: z.enum(THREAD_NOTIFY).optional(),
+  /**
+   * What the surfaces sort by (design addendum), so none works it out: its
+   * last activity and when it began (ISO), and its title folded for
+   * comparing. Unread is `unread`. Only to a device whose hello says `threadModels`.
+   */
+  sort: z.strictObject({ active: When, created: When, title: z.string().max(300) }).optional(),
+  /** Archived by Tade for going quiet (`threads.archive_after_days`), not by a person: any new line brings it back. */
+  autoArchived: z.literal(true).optional(),
   /**
    * The platform its task was begun on, on a Tade Server (`slack`): drawn
    * marked with it, in `#general` with its project as a filter (THREADS.md §3.6).
@@ -153,6 +226,10 @@ export const PlaceSaid = z.strictObject({
   archived: z.boolean(),
   pinned: z.boolean(),
   follows: z.array(FollowSaid).max(16),
+  /** What a new thread in it runs on (`channels.<id>.*`, else every thread's): only to a device whose hello says `threadModels`. */
+  model: ThreadModelSaid.optional(),
+  /** When its threads tell the person a reply came, as its row says or every thread's: likewise. */
+  notify: z.enum(THREAD_NOTIFY).optional(),
   /** What a `channel` verb about it echoes as `was`: moves with its name, pin, mute, archive and rules. */
   rev: z.string().min(1).max(64),
 })
@@ -160,6 +237,25 @@ export type PlaceSaid = z.infer<typeof PlaceSaid>
 
 /** The most places one `places` answer carries, every list together. */
 export const PLACES_MOST = 200
+
+/** The most choices a model chip is offered, and accounts. */
+export const MODEL_CHOICES_MOST = 40
+export const ACCOUNT_CHOICES_MOST = 16
+
+/**
+ * One thing a model chip may offer (design §5.3): a size, a route, or a
+ * model, as the `model` change takes it in `model`, with what it resolves to.
+ */
+export const ModelChoiceSaid = z.strictObject({
+  /** What the `model` change is sent: `medium`, a route's name, a model id. */
+  value: z.string().max(120),
+  /** As a menu says it: `Medium · Opus 5.5`. */
+  label: z.string().max(60),
+  size: z.enum(['small', 'medium', 'large']).nullable(),
+  /** The thinking levels it takes, where they are known; none where its harness decides. */
+  thinking: z.array(z.string().max(40)).max(8),
+})
+export type ModelChoiceSaid = z.infer<typeof ModelChoiceSaid>
 
 /** A `places` read's answer: the Threads area, top to bottom — PINNED, then CHANNELS. */
 export const PlacesSaid = z.strictObject({
@@ -182,6 +278,16 @@ export const PlacesSaid = z.strictObject({
   left: z.int().nonnegative(),
   /** Why there are none — not read yet — or null where the lists are the answer. */
   why: z.string().max(300).nullable(),
+  /**
+   * What a model chip may offer, bounded, so a device draws the picker without
+   * knowing the config; and every thread's own default. Only to a device whose
+   * hello says `threadModels`.
+   */
+  models: z.array(ModelChoiceSaid).max(MODEL_CHOICES_MOST).optional(),
+  /** The accounts a thread may run as, by name. */
+  accounts: z.array(z.string().max(80)).max(ACCOUNT_CHOICES_MOST).optional(),
+  /** What a thread runs on where neither it nor its channel says (`threads.*`, else medium). */
+  model: ThreadModelSaid.optional(),
 })
 export type PlacesSaid = z.infer<typeof PlacesSaid>
 
@@ -212,6 +318,55 @@ export const ThreadsSaid = z.strictObject({
 })
 export type ThreadsSaid = z.infer<typeof ThreadsSaid>
 
+/** The most hits one `thread search` answers; the rest are counted. */
+export const THREAD_HITS_MOST = 50
+
+/** One place words were found: a thread's title, or one of its lines, with where in the snippet they are. */
+export const ThreadHitSaid = z.strictObject({
+  thread: ThreadKey,
+  /** Its title as now; its channel, null where it is in none. */
+  title: z.string().max(300),
+  channel: PlaceKey.nullable(),
+  archived: z.boolean(),
+  /** `title` where the title has the words, `line` where a line does. */
+  in: z.enum(['title', 'line']),
+  /** The line's place in its thread's file, where `in` is `line`; null for the title. */
+  n: z.int().nonnegative().nullable(),
+  at: When,
+  by: z.enum(THREAD_BYS).nullable(),
+  who: z.string().max(120).nullable(),
+  /** A short piece of the words around what was found, on one line. */
+  snippet: z.string().max(300),
+  /** Where the first word found is in `snippet`: from, and how long, in UTF-16 units. */
+  span: z.strictObject({ from: z.int().nonnegative(), length: z.int().nonnegative() }),
+})
+export type ThreadHitSaid = z.infer<typeof ThreadHitSaid>
+
+/** A `thread search` read's answer: the hits, newest first, and what could not be read. */
+export const ThreadSearchSaid = z.strictObject({
+  q: z.string().max(200),
+  channel: PlaceKey.nullable(),
+  hits: z.array(ThreadHitSaid).max(THREAD_HITS_MOST),
+  /** Hits that did not fit. */
+  left: z.int().nonnegative(),
+  /** Threads whose words could not be read now: searched by title alone. */
+  unread: z.int().nonnegative(),
+  why: z.string().max(300).nullable(),
+})
+export type ThreadSearchSaid = z.infer<typeof ThreadSearchSaid>
+
+/** The most threads `recent threads` answers. */
+export const RECENT_MOST = 20
+
+/** A `recent threads` read's answer: the threads the person last wrote in or opened, newest first. */
+export const RecentThreadsSaid = z.strictObject({
+  threads: z
+    .array(z.strictObject({ thread: ThreadSaid, at: When, how: z.enum(['wrote', 'opened']) }))
+    .max(RECENT_MOST),
+  why: z.string().max(300).nullable(),
+})
+export type RecentThreadsSaid = z.infer<typeof RecentThreadsSaid>
+
 /** One line of a thread. */
 export const ThreadLineSaid = z.strictObject({
   /** The journal's seq; an agent's own words, which the journal does not hold, are 0. */
@@ -230,6 +385,13 @@ export const ThreadLineSaid = z.strictObject({
   asked: z.string().max(80).optional(),
   /** The task it is about, where that is not the thread's own. */
   task: z.string().max(300).optional(),
+  /**
+   * The pictures and files said with it, each asked for by its id with the
+   * `attachment` read (`attachments.ts`, task `here`): the shape a
+   * conversation's `Message.files` has. Only to a device whose hello says
+   * `attachments`, and absent where none went.
+   */
+  files: AttachmentFiles.optional(),
 })
 export type ThreadLineSaid = z.infer<typeof ThreadLineSaid>
 
@@ -254,7 +416,8 @@ export const THREADS_READ_TASK = 'here'
 /**
  * What a threads read asks, or null where it is not one this machine answers:
  * `places` with nothing in the query; `threads` with `channel=<key>` and
- * optional `q=<words>`; `thread` with `thread=<key>`.
+ * optional `q=<words>`; `thread` with `thread=<key>`; `thread search` with
+ * `q=<words>` and optional `channel=<key>`; `recent threads` with nothing.
  */
 export function threadsAsked(ask: {
   name: string
@@ -265,6 +428,8 @@ export function threadsAsked(ask: {
   | { name: 'places' }
   | { name: 'threads'; channel: string; q: string }
   | { name: 'thread'; thread: string }
+  | { name: 'thread search'; q: string; channel: string | null }
+  | { name: 'recent threads' }
   | null {
   if (ask.task !== THREADS_READ_TASK || ask.n !== null) return null
   const query = new URLSearchParams(ask.query)
@@ -281,6 +446,16 @@ export function threadsAsked(ask: {
     if (!ThreadKey.safeParse(thread).success || keys.some((key) => key !== 'thread')) return null
     return { name: 'thread', thread }
   }
+  if (ask.name === 'thread search') {
+    const q = (query.get('q') ?? '').trim()
+    const channel = query.get('channel')
+    if (q === '' || q.length > 200 || keys.some((key) => key !== 'q' && key !== 'channel'))
+      return null
+    if (keys.some((key) => query.getAll(key).length > 1)) return null
+    if (channel !== null && !PlaceKey.safeParse(channel).success) return null
+    return { name: 'thread search', q, channel }
+  }
+  if (ask.name === 'recent threads') return ask.query === '' ? { name: 'recent threads' } : null
   return null
 }
 
@@ -290,15 +465,19 @@ export function threadsAsked(ask: {
  * `thread` (start, rename, move, link, unlink, pin, unpin, follow,
  * unfollow, mute, unmute, archive, restore, seen), `channel` (make, rename,
  * archive, restore, pin, unpin, mute, unmute, follow, unfollow) and
- * `threadagent` (start, stop: a topic's own agent, THREADS-FLOW.md §7.3).
+ * `threadagent` (start, stop: a topic's own agent, THREADS-FLOW.md §7.3) and
+ * `channelmodel` (what a new thread in a channel runs on: three settings).
  */
-export const THREAD_VERBS = ['thread', 'channel', 'threadagent'] as const
+export const THREAD_VERBS = ['thread', 'channel', 'threadagent', 'channelmodel'] as const
 
 /**
- * What the `thread` verb does: `start` a topic in a channel, and the rest
- * about one thread. `start` assumes nothing (`was` is not compared); every
- * other compares the thread's `rev`. Words go in by `say` on the thread's
- * conversation (`thread:<key>`), never by a verb.
+ * What the `thread` verb does: `start` a topic in a channel — with its own
+ * agent told the words, in one act, unless `agent: false` — and the rest
+ * about one thread. `model` tells what its agent runs on (`''` as its
+ * channel); a running agent switches once its turn ends. `start` assumes
+ * nothing (`was` is not compared); every other compares the thread's `rev`.
+ * Words go in by `say` on the thread's conversation (`thread:<key>`), never
+ * by a verb.
  */
 export const THREAD_CHANGES = [
   'start',
@@ -315,9 +494,14 @@ export const THREAD_CHANGES = [
   'archive',
   'restore',
   'seen',
+  'model',
 ] as const
 
-/** What the `channel` verb does: `make` assumes nothing, the rest compare the channel's `rev`. */
+/**
+ * What the `channel` verb does: `make` assumes nothing, the rest compare the
+ * channel's `rev`. Its default model is a setting (`channels.<id>.*`), so it is
+ * the `channelmodel` verb's, at the scope a setting needs.
+ */
 export const CHANNEL_CHANGES = [
   'make',
   'rename',
@@ -337,6 +521,9 @@ export const CHANNEL_CHANGES = [
  * it. At the agents scope, as starting and stopping any agent is.
  */
 export const THREAD_AGENT_CHANGES = ['start', 'stop'] as const
+
+/** A file a device handed over for words (`/api/ask/file`), by the id it was given. */
+const FileId = z.string().regex(/^[0-9a-f]{24}$/)
 
 const Common = {
   machine: z.literal('here'),
@@ -359,11 +546,28 @@ export const ThreadActBody = z
     channel: z.union([z.literal(''), PlaceKey]).default(''),
     /** `start`: what it begins with, or nothing. */
     text: z.string().max(8_000).default(''),
-    /** `start`, `rename`: its title. */
+    /** `start`, `rename`: its title — for `start`, its first words where none is given. */
     title: z.string().max(300).default(''),
+    /** `start`: with its own agent, told `text` first (design §3.1). */
+    agent: z.boolean().default(true),
+    /** `start`, `model`: a size, a route's name or a model id; `''` as its channel. */
+    model: z.string().max(120).default(''),
+    /** `start`, `model`: an account's name; `''` as its channel. */
+    account: z.string().max(80).default(''),
+    /** `start`, `model`: a thinking level; `''` as its channel. */
+    thinking: z.string().max(40).default(''),
+    /** `start`: what went with its words, by the ids `/api/ask/file` gave (24 hex each). */
+    files: z.array(FileId).min(1).max(FILES_MOST).optional(),
   })
   .refine((body) => (body.change === 'start') === (body.thread === ''))
-  .refine((body) => !['start', 'rename'].includes(body.change) || body.title.trim() !== '')
+  .refine((body) => body.change !== 'rename' || body.title.trim() !== '')
+  .refine((body) => body.change !== 'start' || body.title.trim() !== '' || body.text.trim() !== '')
+  .refine((body) => body.change === 'start' || body.files === undefined)
+  .refine(
+    (body) =>
+      ['start', 'model'].includes(body.change) ||
+      (body.model === '' && body.account === '' && body.thinking === ''),
+  )
   .refine(
     (body) => ['start', 'move', 'link', 'unlink'].includes(body.change) === (body.channel !== ''),
   )
@@ -394,3 +598,95 @@ export const ThreadAgentActBody = z.strictObject({
   said: z.string().max(8_000).default(''),
 })
 export type ThreadAgentActBody = z.infer<typeof ThreadAgentActBody>
+
+/**
+ * The `channelmodel` verb's body: what a new thread in a channel runs on,
+ * written as `channels.<id>.model`, `.account` and `.thinking` through the one
+ * path settings are written by — so at the `projects` scope the `set` verb
+ * has, never a thread's `steer`. `''` is as every thread. `was` is the
+ * channel's `rev`.
+ */
+export const ChannelModelActBody = z.strictObject({
+  ...Common,
+  channel: PlaceKey,
+  model: z.string().max(120),
+  account: z.string().max(80),
+  thinking: z.string().max(40),
+})
+export type ChannelModelActBody = z.infer<typeof ChannelModelActBody>
+
+/** The fields of a thread only a device whose hello says `threadModels` is sent. */
+const THREAD_V2 = [
+  'model',
+  'messages',
+  'automations',
+  'titled',
+  'notify',
+  'sort',
+  'autoArchived',
+] as const
+
+/**
+ * A threads read's answer as one device is told it: the second shape's fields
+ * (`threadModels`) and a line's `files` (`attachments`) only where its hello
+ * reads them, since an older one reads a field it does not know as malformed.
+ * An answer that does not parse as JSON is handed on as it is: the schema
+ * already held it there.
+ */
+export function threadsToldTo(
+  name: string,
+  body: string,
+  reads: { threadModels: boolean; attachments: boolean },
+): string {
+  if (reads.threadModels && reads.attachments) return body
+  let said: Record<string, unknown>
+  try {
+    said = JSON.parse(body) as Record<string, unknown>
+  } catch {
+    return body
+  }
+  const thread = (one: unknown): unknown => {
+    if (reads.threadModels || one === null || typeof one !== 'object') return one
+    const out = { ...(one as Record<string, unknown>) }
+    for (const field of THREAD_V2) delete out[field]
+    for (const end of ['last', 'opening'] as const) {
+      const line = out[end]
+      if (line !== null && typeof line === 'object') {
+        const { who: _who, ...rest } = line as Record<string, unknown>
+        out[end] = rest
+      }
+    }
+    return out
+  }
+  const place = (one: unknown): unknown => {
+    if (reads.threadModels || one === null || typeof one !== 'object') return one
+    const { model: _model, notify: _notify, ...rest } = one as Record<string, unknown>
+    return rest
+  }
+  const list = (value: unknown, each: (one: unknown) => unknown) =>
+    Array.isArray(value) ? value.map(each) : value
+  if (name === 'places') {
+    if (reads.threadModels) return body
+    const { models: _m, accounts: _a, model: _d, ...rest } = said
+    return JSON.stringify({
+      ...rest,
+      channels: list(rest.channels, place),
+      archived: list(rest.archived, place),
+    })
+  }
+  if (name === 'threads') {
+    if (reads.threadModels) return body
+    return JSON.stringify({ ...said, threads: list(said.threads, thread) })
+  }
+  if (name === 'thread') {
+    const lines = reads.attachments
+      ? said.lines
+      : list(said.lines, (one) => {
+          if (one === null || typeof one !== 'object') return one
+          const { files: _files, ...rest } = one as Record<string, unknown>
+          return rest
+        })
+    return JSON.stringify({ ...said, thread: thread(said.thread), lines })
+  }
+  return body
+}
