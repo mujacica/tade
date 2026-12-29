@@ -59,6 +59,7 @@ import {
   type LaneId,
   type LookTrouble,
   leftOnOwn,
+  linkedTo,
   linkRows,
   linksInUse,
   loadConfig,
@@ -5390,9 +5391,10 @@ export class Workbench {
       throw new Error(`${name} is not a ${harness} account`)
     }
     const owner = name === undefined ? null : companyOfAccount(this.config, name)
-    if (owner !== null && owner !== companyOf(this.config, project ?? null))
+    const linked = project !== undefined && linkedTo(this.config, project).includes(name ?? null)
+    if (owner !== null && !linked && owner !== companyOf(this.config, project ?? null))
       throw new Error(
-        `${name ?? 'your own sign-in'} is ${groupTitle(this.config, owner)}'s, and only ${groupTitle(this.config, owner)}'s projects run on it`,
+        `${name ?? 'your own sign-in'} is ${groupTitle(this.config, owner)}'s, and only ${groupTitle(this.config, owner)}'s projects and those linked to it run on it`,
       )
     if (project === undefined) {
       await this.writeConfig(`workers.accounts.${harness}`, name ?? undefined)

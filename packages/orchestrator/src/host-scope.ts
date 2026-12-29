@@ -1,6 +1,7 @@
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import {
+  accountsLinked,
   companyOfAccount,
   configFor,
   documentsDir,
@@ -375,7 +376,7 @@ function knowsAccount(tade: Workbench, id: string, account: string | null): bool
   if (hearsAll(tade.config, id)) return true
   if (account !== null) return Object.hasOwn(configFor(tade.config, id).accounts, account)
   const owner = companyOfAccount(tade.config, null)
-  return owner === null ? id === TADE : owner === id
+  return (owner === null ? id === TADE : owner === id) || accountsLinked(tade.config, id).has(null)
 }
 
 /** What was said, looked for in each of its projects rather than everywhere and then sorted out. */

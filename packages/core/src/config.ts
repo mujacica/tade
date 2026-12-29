@@ -171,7 +171,7 @@ export const Account = z.strictObject({
   every_project: z.boolean().optional(),
   /**
    * The company it belongs to, a project group by its name (`companies.ts`):
-   * one or none. It then carries that company's projects and nobody else's.
+   * one or none. It then carries that company's projects, and those of no company that link it.
    */
   company: GroupName.optional(),
   /** A mark of who was signed in (`identityOf`) when it was given to its company, as a link keeps one. */

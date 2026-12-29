@@ -2,7 +2,15 @@ import { carriesSaid } from './account-cards.ts'
 import type { Config } from './config.ts'
 import { companyOf, groupTitle } from './groups.ts'
 import { linkRows, linksWith, rowNotTheirs, workWord } from './link-rows.ts'
-import { companyOfCarrier, hasLinks, linkedBy, linkedTo, linksInUse, mayRunOn } from './links.ts'
+import {
+  companyOfCarrier,
+  hasLinks,
+  linkedBy,
+  linkedTo,
+  linksInUse,
+  mayLink,
+  mayRunOn,
+} from './links.ts'
 import { ownSignInOn } from './own-sign-in.ts'
 import { TASK_SIZES, type TaskSize } from './task-size.ts'
 
@@ -84,7 +92,7 @@ export interface LinkOffer {
 
 /**
  * Which accounts may be linked to a project: a plan of the same company as the
- * project (or of none, for a project of none). A key account cannot carry work
+ * project, or any for a project of none (`mayLink`). A key account cannot carry work
  * yet, and another company's never carries this one's: both greyed out, never hidden.
  */
 export function linkOffers(config: Config, project: string): LinkOffer[] {
@@ -96,13 +104,13 @@ export function linkOffers(config: Config, project: string): LinkOffer[] {
       if (config.accounts[account]?.kind === 'api-key')
         return { account, off: 'can’t yet: a key account' }
       const owner = companyOfCarrier(config, account)
-      if (owner !== company)
+      if (!mayLink(config, project, account))
         return {
           account,
           off:
             owner === null
               ? `not ${groupTitle(config, company ?? '')}'s`
-              : `${groupTitle(config, owner)}'s: carries only its own projects`,
+              : `${groupTitle(config, owner)}'s: never carries another company's`,
         }
       return { account, off: '' }
     })

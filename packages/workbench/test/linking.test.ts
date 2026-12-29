@@ -243,12 +243,15 @@ describe('companies', () => {
     await groups()
     await link('ledger', 'northwind')
     await link('tides', 'northwind')
-    await expect(client.linkingSays({ do: 'company', group: 'nw', on: true })).rejects.toThrow(
-      'northwind is linked to tides too',
+    // `tides` is no company's yet, so it goes on sharing the account.
+    const says = await client.linkingSays({ do: 'company', group: 'nw', on: true })
+    expect(says).toContain('tides, of no company, goes on using them.')
+    await change({ do: 'company', group: 'nw', on: true })
+    await expect(client.linkingSays({ do: 'company', group: 'bf', on: true })).rejects.toThrow(
+      "northwind is Northwind's",
     )
     await change({ do: 'clear', project: 'tides' })
     await change({ do: 'every', account: 'bluefin-pro', on: true })
-    await change({ do: 'company', group: 'nw', on: true })
     await change({ do: 'company', group: 'bf', on: true })
     const refused = (one: LinkChange) => expect(client.linkingSays(one)).rejects
     await refused({ do: 'give', account: 'bluefin-pro', company: 'nw' }).toThrow(

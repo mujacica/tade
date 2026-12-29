@@ -211,7 +211,9 @@ says whose it is (`accounts.<name>.company`, `workers.own_company`): one company
 two. All of it is `never`, and `tade companies` is where it is said. `core/src/companies.ts` has the
 reading. A company's projects run only on its own accounts, and only on those they link
 (`mayRunOn`); any of its accounts may be sent any of its projects' content, linked or not
-(`mayBeSent`), so its orchestrator runs on one no project links. What offers accounts asks
+(`mayBeSent`), so its orchestrator runs on one no project links. A project of no company may link a
+company's account, and shares it because the person said so; one company's project never reaches
+another's (`mayLink`, the one place that says it). What offers accounts asks
 `accountsOffered(config, harness, company)`. Putting a project in a company or taking it out is the
 person's too, whichever row says it (`neverMoved`).
 

@@ -1,6 +1,14 @@
 import type { Config } from './config.ts'
-import { groupTitle } from './groups.ts'
-import { companyOfCarrier, linkedBy, linksInUse, mayRunOn, seesEveryProject } from './links.ts'
+import { companyOf, groupTitle } from './groups.ts'
+import {
+  companyOfCarrier,
+  linkedBy,
+  linksInUse,
+  mayRunOn,
+  seesEveryProject,
+  sendRefused,
+} from './links.ts'
+import { holdsOf, perCompany, TADE } from './orchestrators.ts'
 import { ownSignInOn } from './own-sign-in.ts'
 
 export * from './account-providers.ts'
@@ -30,10 +38,17 @@ export function carriesSaid(config: Config, account: string | null): string {
       ? 'none: every project links another account'
       : `none of ${groupTitle(config, company)}'s link it yet`
   if (!linksInUse(config) || may.length === projects.length) return 'every project'
-  const whose = company === null ? '' : ` (${groupTitle(config, company)}'s)`
+  if (company !== null) {
+    const own = may.filter((one) => companyOf(config, one) === company)
+    const shared = may.filter((one) => companyOf(config, one) !== company)
+    return [
+      ...(own.length > 0 ? [`${list(own)} (${groupTitle(config, company)}'s)`] : []),
+      ...(shared.length > 0 ? [`${list(shared)} (linked by you)`] : []),
+    ].join(', and ')
+  }
   const linking = linkedBy(config, account)
-  const unlinked = may.length > 0 && linking.length === 0 && company === null
-  return `${list(may)}${unlinked ? ` (${may.length === 1 ? 'it links' : 'they link'} nothing)` : whose}`
+  const unlinked = linking.length === 0
+  return `${list(may)}${unlinked ? ` (${may.length === 1 ? 'it links' : 'they link'} nothing)` : ''}`
 }
 
 /** One account offered to Tade itself, or not, and why not. */
@@ -48,13 +63,17 @@ export interface TadeOffer {
 /**
  * Which accounts Tade's own conversation may run as: only one allowed to see
  * every project, because that conversation has every project in it
- * (`sendRefused`). The rest are listed greyed out with the reason, never hidden.
+ * (`sendRefused`); with one per company, one that may carry each project it hears of. The rest are listed greyed out with the reason, never hidden.
  */
 export function tadeOffers(config: Config, ownName: string | null): TadeOffer[] {
   const out: TadeOffer[] = []
   const why = (account: string | null): string => {
     if (account !== null && config.accounts[account]?.kind === 'api-key')
       return 'can’t yet: a key account'
+    if (perCompany(config))
+      return sendRefused(config, holdsOf(config, TADE), account) === null
+        ? ''
+        : 'not linked to every project Tade hears of'
     const company = companyOfCarrier(config, account)
     if (company !== null) return `${groupTitle(config, company)}'s: never sees every project`
     if (linksInUse(config) && !seesEveryProject(config, account))

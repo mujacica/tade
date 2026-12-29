@@ -7,6 +7,7 @@ import {
   type Carrier,
   type Holds,
   hasLinks,
+  linkedTo,
   linksInUse,
   type Sender,
   seesEveryProject,
@@ -317,15 +318,28 @@ export function configFor<T extends Config>(config: T, id: string): T {
   const groups = new Set([...heard].flatMap((project) => groupOf(config, project) ?? []))
   const knows = (company: string | null) =>
     id === TADE ? company === null || config.groups[company]?.tade_reaches === true : company === id
-  const own = knows(companyOfAccount(config, null))
+  // A company's account its projects link is one of the person's to it, and whose it is stays unsaid.
+  const linked = accountsLinked(config, id)
+  const own = knows(companyOfAccount(config, null)) || linked.has(null)
   return {
     ...config,
     projects: kept(config.projects, (name) => heard.has(name)),
     groups: kept(config.groups, (name) => name === id || groups.has(name)),
-    accounts: kept(config.accounts, (name) => knows(companyOfAccount(config, name))),
+    accounts: Object.fromEntries(
+      Object.entries(config.accounts).flatMap(([name, account]) => {
+        if (knows(account.company ?? null)) return [[name, account]]
+        const { company: _company, who: _who, ...rest } = account
+        return linked.has(name) ? [[name, rest]] : []
+      }),
+    ),
     workers: own ? config.workers : { ...config.workers, default_names: {} },
     orchestrator: orchestratorSettings(config, id),
   }
+}
+
+/** The accounts linked by the projects an orchestrator hears of, null for the own sign-in. */
+export function accountsLinked(config: Orchestrated, id: string): ReadonlySet<string | null> {
+  return new Set(heardOf(config, id).flatMap((project) => linkedTo(config, project)))
 }
 
 /** The project a task or a scope is of. */
@@ -342,20 +356,24 @@ export function mayHearTask(config: Orchestrated, id: string, task: string): boo
   return mayHear(config, id, project)
 }
 
-/** Every name an orchestrator may not hear: projects, what they are shown as, their companies and those companies' accounts. */
+/**
+ * Every name an orchestrator may not hear: projects, what they are shown as, their companies,
+ * and those companies' accounts but the ones its own projects link.
+ */
 export function unheardNames(config: Orchestrated, id: string): string[] {
   if (hearsAll(config, id)) return []
   const companies = companiesOf(config).filter((company) =>
     id === TADE ? config.groups[company]?.tade_reaches !== true : company !== id,
   )
+  const linked = accountsLinked(config, id)
   const projects = Object.entries(config.projects).flatMap(([name, { title }]) =>
     mayHear(config, id, name) ? [] : [name, ...(title ? [title] : [])],
   )
   return [
     ...projects,
     ...companies.flatMap((one) => [one, groupTitle(config, one)]),
-    ...Object.keys(config.accounts).filter((one) =>
-      companies.includes(companyOfAccount(config, one) ?? ''),
+    ...Object.keys(config.accounts).filter(
+      (one) => companies.includes(companyOfAccount(config, one) ?? '') && !linked.has(one),
     ),
   ]
 }

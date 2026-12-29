@@ -81,6 +81,7 @@ import {
   reachSays,
   switchSays,
   TADE,
+  unheardNames,
   writesFreely,
 } from '../src/orchestrators.ts'
 import {
@@ -1077,11 +1078,9 @@ describe('companies, and the accounts that are their own', () => {
             group: 'northwind',
             links: [{ account: 'bf-team' }, { account: 'loose' }],
           },
-          notebook: { root: '/n', links: [{ account: 'nw-spare' }] },
         },
       })
       expect(linkedTo(c, 'ledger')).toEqual([])
-      expect(linkedTo(c, 'notebook')).toEqual([])
       const read = parseConfig(
         [
           'accounts: { bf-team: { harness: durable, company: bluefin } }',
@@ -1097,6 +1096,62 @@ describe('companies, and the accounts that are their own', () => {
       const c = companies()
       expect(mayRunOn(c, 'notebook', 'loose')).toBe(true)
       expect(mayRunOn(c, 'notebook', 'nw-spare')).toBe(false)
+    })
+
+    describe('a project of no company that links a company’s account', () => {
+      const shared = (over: Record<string, unknown> = {}) => {
+        const c = companies(over)
+        const { notebook } = c.projects
+        if (notebook) notebook.links = [{ account: 'nw-agents' }]
+        return c
+      }
+
+      it('shares it, and the company’s own projects go on as they were', () => {
+        const c = shared()
+        expect(linkedTo(c, 'notebook')).toEqual(['nw-agents'])
+        expect(sendRefused(c, agent('notebook'), 'nw-agents')).toBeNull()
+        expect(accountFor(c, 'notebook', 'durable')).toBe('nw-agents')
+        expect(sendRefused(c, agent('ledger'), 'nw-agents')).toBeNull()
+        expect(rowNotTheirs(c, 'notebook', 'nw-agents')).toBeNull()
+        expect(carriesSaid(c, 'nw-agents')).toBe(
+          "ledger (Northwind's), and notebook (linked by you)",
+        )
+      })
+
+      it('opens nothing else: not its other accounts, another company, or a chat', () => {
+        const c = shared()
+        expect(mayBeSent(c, 'notebook', 'nw-spare')).toBe(false)
+        expect(mayBeSent(c, 'tides', 'nw-agents')).toBe(false)
+        expect(mayBeSent(c, 'ledger', 'bf-team')).toBe(false)
+        expect(sendRefused(c, { projects: [] }, 'nw-agents')).not.toBeNull()
+        expect(sendRefused(c, { projects: ['notebook', 'tides'] }, 'nw-agents')).toContain(
+          "carries only Northwind's projects and what links it (notebook)",
+        )
+      })
+
+      it('needs a company there is', () => {
+        const plain = { northwind: { title: 'Northwind' }, bluefin: { company: true }, hobby: {} }
+        const c = shared({ groups: plain })
+        expect(linkedTo(c, 'notebook')).toEqual([])
+      })
+
+      it('lets Tade run on it where every project it hears of links it, unsaid whose it is', () => {
+        const c = shared({ orchestrator: { per_company: true } })
+        const offers = (one: Config) =>
+          tadeOffers(one, null).flatMap(({ account, off }) => (off === '' ? [account] : []))
+        expect(heardOf(c, TADE)).toEqual(['notebook'])
+        expect(offers(c)).toContain('nw-agents')
+        expect(offers(c)).not.toContain('nw-spare')
+        const told = configFor(c, TADE)
+        expect(told.accounts['nw-agents']).toEqual({
+          ...c.accounts['nw-agents'],
+          company: undefined,
+        })
+        expect(told.accounts).not.toHaveProperty('nw-spare')
+        expect(linkedTo(told, 'notebook')).toEqual(['nw-agents'])
+        expect(unheardNames(c, TADE)).not.toContain('nw-agents')
+        expect(unheardNames(c, TADE)).toContain('nw-spare')
+      })
     })
   })
 
@@ -1699,7 +1754,8 @@ describe('what the Projects page says, from the rules', () => {
   it('offers only accounts the rules allow, the rest greyed with why', () => {
     expect(linkOffers(P, 'atlas')).toEqual([
       { account: 'side', off: '' },
-      { account: 'home', off: "Home's: carries only its own projects" },
+      // A company's: `atlas` is in none, so it may share it.
+      { account: 'home', off: '' },
       { account: 'deepseek', off: 'can’t yet: a key account' },
     ])
     expect(linkOffers(P, 'garden').find((one) => one.account === 'side')?.off).toBe("not Home's")
