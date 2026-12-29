@@ -702,12 +702,13 @@ process.stdin.on('data', (bytes) => {
     terminal.press('\x1b')
     expect(shown('last-answer')).toBe(false)
     // Page down reads on to the answers; up an arrow at a time goes back.
-    // A page at a time until the answers are in view: how many pages that is is the card's height.
-    await until('its last answer', () => {
-      if (shown('last-answer') && !shown('clause-0 of')) return true
+    // One press a drawn frame: several pages before a frame can skip the window the answers are in.
+    for (let left = 10; left > 0 && !(shown('last-answer') && !shown('clause-0 of')); left--) {
+      const drawn = terminal.written.length
       terminal.press('\x1b[6~')
-      return false
-    })
+      await until('the card to page', () => terminal.written.length > drawn)
+    }
+    expect(shown('last-answer') && !shown('clause-0 of')).toBe(true)
     terminal.press('\x1b[5~')
     terminal.press('\x1b[5~')
     for (const _ of Array(30)) terminal.press('\x1b[A')
