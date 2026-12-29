@@ -1,0 +1,268 @@
+import type { Thread, ThreadFold, ThreadLine } from '@tade/core/pure'
+import { describe, expect, it } from 'vitest'
+import { type RepliedNow, repliedBetween, repliedWas } from '../src/noticed.ts'
+import { threadsWanted } from '../src/reads.ts'
+import {
+  recentThreadsOut,
+  snippetOf,
+  type ThreadsIn,
+  type ThreadsMore,
+  threadOut,
+  threadSearchOut,
+  threadViewOut,
+  whoSaid,
+} from '../src/threads-out.ts'
+
+// Threads' second shape (`threadModels`, design §5.4 and its addendum), as the
+// projection says it: what a thread's agent runs on, true words for `last` and
+// `opening` read from the thread's file where the journal keeps only a number,
+// the sort keys, files on a line, search across what was said, recent threads,
+// and the `replied` notice (§7.1).
+
+const NOW = Date.parse('2026-12-29T12:00:00.000Z')
+
+const said = (seq: number, by: ThreadLine['by'], says: string, more: Partial<ThreadLine> = {}) =>
+  ({
+    seq,
+    at: NOW - (100 - seq) * 60_000,
+    type: by === 'agent' ? 'said_back' : 'said',
+    by,
+    kind: 'said',
+    says,
+    ...more,
+  }) as ThreadLine
+
+const thread = (over: Partial<Thread> = {}): Thread =>
+  ({
+    key: 'topic:fan',
+    kind: 'topic',
+    home: 'channel:general',
+    linkedInto: [],
+    project: null,
+    title: 'Fan noise on the laptop',
+    task: null,
+    lines: [
+      said(1, 'you', 'why is the fan so loud'),
+      // A thread agent's reply: its words are line 2 of the thread's file, not the journal's.
+      said(2, 'agent', '', { n: 2 }),
+      { ...said(3, 'tade', 'allowed: bash'), kind: 'notice' },
+    ],
+    left: 0,
+    first: NOW - 99 * 60_000,
+    last: NOW - 97 * 60_000,
+    unread: 1,
+    waiting: 0,
+    subjects: [],
+    pinned: false,
+    followed: true,
+    muted: false,
+    archived: false,
+    older: false,
+    channels: ['channel:general'],
+    messages: 2,
+    automations: 1,
+    titled: 'tade',
+    ...over,
+  }) as Thread
+
+const model = {
+  asked: 'small',
+  model: 'openrouter/mistralai/mistral-5-flash',
+  label: 'Mistral 5 flash',
+  account: null,
+  thinking: null,
+  from: 'thread' as const,
+  pending: false,
+}
+
+const more = (file: Record<number, string> | null = { 2: 'mds_stores is reindexing' }) =>
+  ({
+    modelOf: () => model,
+    channelModel: () => ({ ...model, from: 'channel' as const }),
+    notifyOf: () => 'all' as const,
+    channelNotify: () => 'all' as const,
+    wordsAt: (_thread: string, n: number) => (file === null ? null : (file[n] ?? null)),
+  }) satisfies ThreadsMore
+
+const input = (one: Thread, extra?: ThreadsMore): ThreadsIn => {
+  const fold: ThreadFold = {
+    threads: [one],
+    byKey: new Map([[one.key, one]]),
+    threadOfTask: () => 'task:x',
+    threadOfAsked: () => null,
+  }
+  return {
+    fold,
+    area: { pinned: [], channels: [], archived: [] } as unknown as ThreadsIn['area'],
+    places: { threads: new Map() } as unknown as ThreadsIn['places'],
+    clean: (text) => text,
+    agents: new Map(),
+    now: NOW,
+    ...(extra ? { more: extra } : {}),
+  }
+}
+
+describe('a thread in the second shape', () => {
+  it('says its model, counts, sort keys and who said its last message in words', () => {
+    const out = threadOut(thread(), input(thread(), more()))
+    expect(out.model).toEqual(model)
+    expect(out).toMatchObject({ messages: 2, automations: 1, titled: 'tade', notify: 'all' })
+    expect(out.sort).toEqual({
+      active: new Date(NOW - 97 * 60_000).toISOString(),
+      created: new Date(NOW - 99 * 60_000).toISOString(),
+      title: 'fan noise on the laptop',
+    })
+    // Its last message, not the notice after it, and the agent's real words from the file.
+    expect(out.last).toMatchObject({ by: 'agent', who: 'Agent', says: 'mds_stores is reindexing' })
+    expect(out.opening).toMatchObject({ by: 'you', who: 'You', says: 'why is the fan so loud' })
+  })
+
+  it('says nothing — never "replied (line N)" — where the file cannot be read', () => {
+    const out = threadOut(thread(), input(thread(), more(null)))
+    expect(out.last?.says).toBe('')
+  })
+
+  it('is today’s shape where the window gives no second shape', () => {
+    const out = threadOut(thread(), input(thread()))
+    for (const field of ['model', 'messages', 'sort', 'titled', 'notify'])
+      expect(out).not.toHaveProperty(field)
+    expect(out.last).not.toHaveProperty('who')
+    // Today's last is the newest line, as it always was.
+    expect(out.last?.says).toBe('allowed: bash')
+  })
+
+  it('names who said a line: you, Tade, or a task’s agent by its name', () => {
+    expect(whoSaid({ by: 'device' }, { task: null })).toBe('You')
+    expect(whoSaid({ by: 'orchestrator' }, { task: null })).toBe('Tade')
+    expect(whoSaid({ by: 'agent' }, { task: 'tade/fix-login' })).toBe('fix-login')
+  })
+
+  it('carries what went with a line, by id, and the words of a reply from its file', () => {
+    const picture = { id: 'abcdef0123456789abcdef01', name: 'header.png', picture: true }
+    const one = thread({
+      lines: [
+        said(1, 'you', 'see this', { files: [picture] }),
+        said(2, 'orchestrator', '', { n: 2 }),
+      ],
+    })
+    const view = threadViewOut(input(one, more({ 2: 'cut off at 40px' })), one.key, [], null)
+    expect(view.lines[0]?.files).toEqual([picture])
+    expect(view.lines[1]?.says).toBe('cut off at 40px')
+  })
+})
+
+describe('searching what was said', () => {
+  it('finds titles and lines, archived too, with the span of what it found', () => {
+    const one = thread({ archived: true })
+    const out = threadSearchOut(input(one), 'reindexing', null, () => [
+      {
+        n: 2,
+        at: new Date(NOW).toISOString(),
+        author: 'agent',
+        text: 'mds_stores is reindexing ~/Library',
+      },
+    ])
+    expect(out.hits).toHaveLength(1)
+    const hit = out.hits[0]
+    expect(hit).toMatchObject({
+      thread: 'topic:fan',
+      in: 'line',
+      n: 2,
+      archived: true,
+      by: 'agent',
+    })
+    expect(hit?.snippet.slice(hit.span.from, hit.span.from + hit.span.length)).toBe('reindexing')
+    const titled = threadSearchOut(input(one), 'laptop fan', null, () => [])
+    expect(titled.hits[0]).toMatchObject({ in: 'title' })
+  })
+
+  it('keeps to one channel where asked, and searches the fold where the file cannot be read', () => {
+    const one = thread()
+    expect(threadSearchOut(input(one), 'fan', 'channel:releases', () => []).hits).toEqual([])
+    const unread = threadSearchOut(input(one), 'loud', null, () => null)
+    expect(unread.unread).toBe(1)
+    expect(unread.hits.some((hit) => hit.in === 'line')).toBe(true)
+  })
+
+  it('cuts a long line around the words, and says where they are in the piece', () => {
+    const long = `${'a '.repeat(200)}needle ${'b '.repeat(200)}`
+    const got = snippetOf(long, ['needle'])
+    expect(got?.snippet.startsWith('…')).toBe(true)
+    expect(got?.snippet.slice(got.span.from, got.span.from + 6)).toBe('needle')
+    expect(snippetOf('nothing here', ['needle'])).toBeNull()
+  })
+})
+
+describe('recent threads', () => {
+  it('are the ones the person last wrote in or opened, newest first', () => {
+    const one = thread()
+    const wrote = recentThreadsOut(input(one), () => 0)
+    expect(wrote.threads[0]).toMatchObject({ how: 'wrote' })
+    const opened = recentThreadsOut(input(one), () => NOW)
+    expect(opened.threads[0]).toMatchObject({ how: 'opened', at: new Date(NOW).toISOString() })
+    const never = thread({ lines: [said(2, 'agent', 'hi')] })
+    expect(recentThreadsOut(input(never), () => 0).threads).toEqual([])
+  })
+})
+
+describe('the replied notice (design §7.1)', () => {
+  const now = (over: Partial<RepliedNow> = {}): RepliedNow => ({
+    thread: 'topic:fan',
+    repliedAt: 2_000,
+    tells: true,
+    open: false,
+    title: 'Fan noise',
+    channel: '#general',
+    says: 'mds_stores is reindexing',
+    ...over,
+  })
+
+  it('is a reply newer than the last beat in a thread that tells, nobody looking at it', () => {
+    const before = repliedWas([now({ repliedAt: 1_000 })])
+    const changes = repliedBetween(before, [now()])
+    expect(changes).toHaveLength(1)
+    expect(changes[0]).toMatchObject({
+      what: 'replied',
+      thread: 'topic:fan',
+      title: 'Fan noise · #general: mds_stores is reindexing',
+    })
+  })
+
+  it('is nothing on the first beat, for a reply already seen, a quiet thread or an open one', () => {
+    expect(repliedBetween(null, [now()])).toEqual([])
+    const before = repliedWas([now()])
+    expect(repliedBetween(before, [now()])).toEqual([])
+    const older = repliedWas([now({ repliedAt: 1_000 })])
+    expect(repliedBetween(older, [now({ tells: false })])).toEqual([])
+    expect(repliedBetween(older, [now({ open: true })])).toEqual([])
+  })
+})
+
+describe('the page’s /api/threads', () => {
+  it('asks for search and recent by `of`, the rest the read’s own query', () => {
+    const asked = (path: string) => threadsWanted(new URL(path, 'http://here').searchParams)
+    expect(asked('/api/threads?of=thread+search&q=flaky&channel=channel%3Ageneral')).toEqual({
+      name: 'thread search',
+      query: 'q=flaky&channel=channel%3Ageneral',
+    })
+    expect(asked('/api/threads?of=recent+threads')).toEqual({ name: 'recent threads', query: '' })
+  })
+})
+
+describe('a channel’s archived threads', () => {
+  it('are their own list in the second shape, and in neither list of today’s', async () => {
+    const { threadsOut } = await import('../src/threads-out.ts')
+    const one = thread({ archived: true })
+    const area = {
+      pinned: [],
+      channels: [{ key: 'channel:general', name: 'general', threads: [], follows: [] }],
+      archived: [],
+    } as unknown as ThreadsIn['area']
+    const v2 = threadsOut({ ...input(one, more()), area }, 'channel:general', '', [])
+    expect(v2?.threads).toEqual([])
+    expect(v2?.archived?.map((each) => each.key)).toEqual(['topic:fan'])
+    expect(v2?.archivedLeft).toBe(0)
+    const today = threadsOut({ ...input(one), area }, 'channel:general', '', [])
+    expect(today).not.toHaveProperty('archived')
+  })
+})

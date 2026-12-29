@@ -9,12 +9,13 @@ import type {
   WebAccounts,
   WebSharing,
 } from '@tade/web'
+import type { RepliedNow } from '@tade/web/noticed'
 import type { WebThreadReads } from '@tade/web/reads'
 import type { ThreadActing } from '@tade/web/verbs-threads'
 import type { Waking } from './doorbell.ts'
 import type { SaidReading } from './said.ts'
 import type { Settings } from './settings.ts'
-import type { Talking, TalkWith } from './web-asking.ts'
+import type { Talking, TalkWith, ThreadSaidFile } from './web-asking.ts'
 import type { AwayHeld, FactoryHeld } from './web-beat.ts'
 import type { Lifecycle } from './web-lifecycle.ts'
 import type { PlainFace } from './web-plain.ts'
@@ -180,7 +181,20 @@ export interface AwayDeps {
     acting: ThreadActing
     /** The thread a task's lines go to, or null while its route is unread. */
     threadOfTask?(task: string): string | null
-    say(thread: string, text: string, key: string, device: string): Promise<string | null>
+    say(
+      thread: string,
+      text: string,
+      key: string,
+      device: string,
+      /** What went with the words, by id and where each is kept here (`web-asking.ts`). */
+      files?: readonly ThreadSaidFile[],
+    ): Promise<string | null>
+    /** Whether a line of a thread names this handed file's id: only such a file is read as a picture. */
+    namesFile?(id: string): boolean
+    /** Each thread's newest reply, and whether it tells (`repliedNowOf`): what a push says `replied` of. */
+    replied?(): readonly RepliedNow[]
+    /** Whether the reads say threads' second shape (`threadModels`): models, sort keys, search, recent. */
+    secondShape?: boolean
     /** The skills a line typed in a thread may call, whoever it goes to (`thread-skills.ts`). */
     skills?(thread: string): Promise<SkillsHere>
   }

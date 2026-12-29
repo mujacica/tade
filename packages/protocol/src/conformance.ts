@@ -2554,6 +2554,7 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(was).toBeDefined()
       for (const field of ['model', 'messages', 'sort', 'titled', 'automations'])
         expect(was).not.toHaveProperty(field)
+      expect(old).not.toHaveProperty('archived')
       expect(was?.last ?? {}).not.toHaveProperty('who')
       const oldPlaces = PlacesSaid.parse(
         JSON.parse((await read(older.raw, 'o2', 'places')).body ?? '{}'),
@@ -2700,6 +2701,24 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       const quiet = await view('q1')
       expect(quiet.thread?.state).toBe('archived')
       expect(quiet.thread?.autoArchived).toBe(true)
+      // Out of its channel's list, and in its Archived section.
+      const home = quiet.thread?.home ?? ''
+      raw.send({
+        t: 'read',
+        id: 'q5',
+        place: 'here',
+        ask: {
+          name: 'threads',
+          task: 'here',
+          n: null,
+          query: `channel=${encodeURIComponent(home)}`,
+        },
+      })
+      const listed = ThreadsSaid.parse(
+        JSON.parse((await raw.next('readed', (frame) => frame.id === 'q5')).body ?? '{}'),
+      )
+      expect(listed.threads.some((one) => one.key === topic)).toBe(false)
+      expect(listed.archived?.some((one) => one.key === topic)).toBe(true)
       // Archived is not gone: search finds it.
       raw.send({
         t: 'read',

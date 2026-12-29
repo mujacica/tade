@@ -2,6 +2,7 @@ import {
   type ChannelConfig,
   type Config,
   OWN_SIGN_IN,
+  THREAD_ARCHIVE_DAYS,
   THREAD_NOTIFY_CHOICES,
   type ThinkingLevel,
 } from './config.ts'
@@ -188,6 +189,24 @@ function everyThread(
       ],
       keywords: ['thread', 'title', 'name', 'rename', 'small model'],
     },
+    {
+      path: 'threads.archive_after_days',
+      title: 'Archive quiet threads after',
+      section: 'Every thread',
+      means: `days; a thread nothing was said in for this long is archived by itself — never one pinned or one asking you, never deleted, and any new line brings it back; 0 is never`,
+      value: String(own.archive_after_days),
+      fallback: `${THREAD_ARCHIVE_DAYS} days`,
+      type: { kind: 'number', unit: 'days', from: 0 },
+      live: true,
+      saidAs: [
+        'archive quiet threads after',
+        'archive threads after',
+        'auto archive threads',
+        'auto-archive threads',
+        'thread archiving',
+      ],
+      keywords: ['thread', 'archive', 'auto-archive', 'quiet', 'old', 'clean up', 'days'],
+    },
     notifyRow({
       path: 'threads.notify',
       title: 'Tell me when a thread replies',
@@ -204,7 +223,10 @@ function everyThread(
   ]
 }
 
-/** One channel's four rows (`channels.<id>.*`), each `''` as every thread. */
+/** Every thread's quiet days, as a fallback says them. */
+const archiveSaid = (days: number): string => (days === 0 ? 'never' : `${days} days`)
+
+/** One channel's five rows (`channels.<id>.*`), each `''` as every thread. */
 function channelRows(
   config: Config,
   channel: ChannelNamed,
@@ -267,6 +289,19 @@ function channelRows(
       empty: (who) => asEvery(every.account ?? who),
       saidAs: said('account'),
     }),
+    {
+      path: `${at}.archive_after_days`,
+      title: `Archive quiet threads in ${named} after`,
+      section,
+      scope: channel.id,
+      means: `days; a thread in ${named} nothing was said in for this long is archived by itself, never deleted; 0 is never; empty is as every thread (${archiveSaid(config.threads.archive_after_days)})`,
+      value: own.archive_after_days === undefined ? '' : String(own.archive_after_days),
+      fallback: `as every thread (${archiveSaid(config.threads.archive_after_days)})`,
+      type: { kind: 'number', unit: 'days', from: 0 },
+      live: true,
+      saidAs: said('archiving').concat(said('archive')),
+      keywords: ['thread', 'channel', channel.name, 'archive', 'auto-archive', 'quiet'],
+    },
     notifyRow({
       path: `${at}.notify`,
       title: `Replies in ${named}`,

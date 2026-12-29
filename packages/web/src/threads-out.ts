@@ -71,6 +71,32 @@ export interface ThreadAgentOut {
 }
 
 export type ThreadBy = 'you' | 'orchestrator' | 'agent' | 'tade' | 'watch' | 'device'
+
+/** What a thread's agent runs on, resolved by the window (`threadModelOf`): the protocol's `ThreadModelSaid`. */
+export interface ThreadModelOut {
+  asked: string | null
+  model: string | null
+  label: string
+  account: string | null
+  thinking: string | null
+  from: 'thread' | 'channel' | 'threads' | 'default'
+  pending: boolean
+}
+
+/** A line as a list draws it. */
+export interface LineOut {
+  at: string
+  by: ThreadBy
+  who?: string
+  says: string
+}
+
+/** A file said with a line, by its id: the protocol's `AttachmentFile`. */
+export interface FileOut {
+  id: string
+  name: string
+  picture: boolean
+}
 export type ThreadStateOut = 'waiting' | 'working' | 'open' | 'older' | 'archived'
 
 export interface ThreadOut {
@@ -82,8 +108,8 @@ export interface ThreadOut {
   title: string
   task: string | null
   subjects: string[]
-  last: { at: string; by: ThreadBy; says: string } | null
-  opening?: { at: string; by: ThreadBy; says: string }
+  last: LineOut | null
+  opening?: LineOut
   replies?: number
   unread: number
   waiting: number
@@ -95,6 +121,13 @@ export interface ThreadOut {
   chat?: true
   /** The platform its task was begun on, on a Tade Server: `slack`. */
   via?: string
+  model?: ThreadModelOut
+  messages?: number
+  automations?: number
+  titled?: 'person' | 'tade' | 'first-words'
+  notify?: 'all' | 'asks' | 'none'
+  sort?: { active: string; created: string; title: string }
+  autoArchived?: true
   rev: string
 }
 
@@ -114,6 +147,8 @@ export interface PlaceOut {
   archived: boolean
   pinned: boolean
   follows: FollowOut[]
+  model?: ThreadModelOut
+  notify?: 'all' | 'asks' | 'none'
   rev: string
 }
 
@@ -124,6 +159,17 @@ export interface PlacesOut {
   archived: PlaceOut[]
   left: number
   why: string | null
+  models?: ModelChoiceOut[]
+  accounts?: string[]
+  model?: ThreadModelOut
+}
+
+/** One thing a model chip may offer: the protocol's `ModelChoiceSaid`. */
+export interface ModelChoiceOut {
+  value: string
+  label: string
+  size: 'small' | 'medium' | 'large' | null
+  thinking: string[]
 }
 
 export interface AutomationOut {
@@ -139,7 +185,12 @@ export interface ThreadsOut {
   left: number
   automations: AutomationOut[]
   why: string | null
+  archived?: ThreadOut[]
+  archivedLeft?: number
 }
+
+/** The most archived threads one channel's read carries: `ARCHIVED_PAGE`, said again. */
+export const ARCHIVED_MOST = 50
 
 export interface ThreadLineOut {
   seq: number
@@ -150,6 +201,7 @@ export interface ThreadLineOut {
   card?: { waiting: string; rev: string }
   asked?: string
   task?: string
+  files?: FileOut[]
 }
 
 export interface ThreadViewOut {
@@ -170,6 +222,28 @@ export interface ThreadsIn {
   /** Each topic's own agent, by its thread's key. */
   agents: ReadonlyMap<string, ThreadAgentIn>
   now: number
+  /**
+   * The second shape's facts, where the window gives them (`threadModels`):
+   * absent, a thread says today's shape. The window resolves them; this file
+   * only says them.
+   */
+  more?: ThreadsMore
+}
+
+/** What the window resolves for the second shape (design §5.4): read from the config and the threads' files. */
+export interface ThreadsMore {
+  /** What a topic's agent runs on (`threadModelOf`), and a change waiting for its turn's end. */
+  modelOf(thread: Thread): ThreadModelOut | null
+  /** What a channel's new threads run on. */
+  channelModel(channel: string): ThreadModelOut
+  /** When a thread tells the person it replied, resolved (`threadNotifyOf`). */
+  notifyOf(thread: Thread): 'all' | 'asks' | 'none'
+  channelNotify(channel: string): 'all' | 'asks' | 'none'
+  /**
+   * A line's words where the journal keeps only its number (`said_back`, a
+   * summary): read from the thread's own file; `''` where they could not be read.
+   */
+  wordsAt(thread: string, n: number): string | null
 }
 
 const cut = (text: string, most: number): string => {
@@ -262,12 +336,82 @@ function agentOut(agent: ThreadAgentIn): ThreadAgentOut {
   }
 }
 
+/** Who said a line, as a row names them: never left to a device to guess from `by`. */
+export function whoSaid(
+  line: Pick<ThreadLine, 'by' | 'task'>,
+  thread: Pick<Thread, 'task'>,
+): string {
+  switch (line.by) {
+    case 'you':
+    case 'device':
+      return 'You'
+    case 'orchestrator':
+    case 'tade':
+      return 'Tade'
+    case 'watch':
+      return 'Automation'
+    case 'agent': {
+      const task = line.task ?? thread.task
+      return task ? (task.split('/').at(-1) ?? task).slice(0, 120) : 'Agent'
+    }
+  }
+}
+
+/** A line's words: its own, else — a reply that keeps only its number — its thread file's, where given. */
+export function wordsOfLine(
+  line: Pick<ThreadLine, 'says' | 'n'>,
+  thread: string,
+  more: ThreadsMore | undefined,
+): string {
+  if (line.says !== '' || line.n === undefined || more === undefined) return line.says
+  return more.wordsAt(thread, line.n) ?? ''
+}
+
+/**
+ * The line a row says as its last: its newest message — somebody's words —
+ * passing over notices and cards after it, where it has one kept; else its
+ * newest line. Only in the second shape: today's says the newest line.
+ */
+function lastOf(thread: Thread, more: boolean): ThreadLine | undefined {
+  if (!more) return thread.lines.at(-1)
+  return thread.lines.findLast((one) => one.kind === 'said') ?? thread.lines.at(-1)
+}
+
+function lineOut(
+  line: ThreadLine,
+  thread: Thread,
+  input: Pick<ThreadsIn, 'clean' | 'more'>,
+): LineOut {
+  return {
+    at: iso(line.at),
+    by: line.by,
+    ...(input.more ? { who: input.clean(whoSaid(line, thread)).slice(0, 120) } : {}),
+    says: cut(input.clean(wordsOfLine(line, thread.key, input.more)), THREADS_OUT_MOST.last),
+  }
+}
+
+/** A title folded for comparing: lower case, marks and spacing taken out. */
+export function sortTitle(title: string): string {
+  return title
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, THREADS_OUT_MOST.title)
+}
+
 /** One thread, as a list draws it. */
-export function threadOut(thread: Thread, input: Pick<ThreadsIn, 'clean' | 'agents'>): ThreadOut {
+export function threadOut(
+  thread: Thread,
+  input: Pick<ThreadsIn, 'clean' | 'agents' | 'more'>,
+): ThreadOut {
   const agent = input.agents.get(thread.key)
-  const newest = thread.lines.at(-1)
+  const more = input.more
+  const newest = lastOf(thread, more !== undefined)
   // Its first line only while it is still kept: past `THREAD_LINES_KEPT` it is not known here.
   const first = thread.left === 0 ? thread.lines[0] : undefined
+  const model = more?.modelOf(thread) ?? null
   const state: ThreadStateOut = thread.archived
     ? 'archived'
     : thread.waiting > 0
@@ -290,23 +434,8 @@ export function threadOut(thread: Thread, input: Pick<ThreadsIn, 'clean' | 'agen
     subjects: thread.subjects
       .slice(0, THREADS_OUT_MOST.subjects)
       .map((one) => cut(input.clean(one), 300)),
-    last:
-      newest === undefined
-        ? null
-        : {
-            at: iso(newest.at),
-            by: newest.by,
-            says: cut(input.clean(newest.says), THREADS_OUT_MOST.last),
-          },
-    ...(first === undefined
-      ? {}
-      : {
-          opening: {
-            at: iso(first.at),
-            by: first.by,
-            says: cut(input.clean(first.says), THREADS_OUT_MOST.last),
-          },
-        }),
+    last: newest === undefined ? null : lineOut(newest, thread, input),
+    ...(first === undefined ? {} : { opening: lineOut(first, thread, input) }),
     replies: Math.max(thread.left + thread.lines.length - 1, 0),
     unread: thread.unread,
     waiting: thread.waiting,
@@ -317,11 +446,26 @@ export function threadOut(thread: Thread, input: Pick<ThreadsIn, 'clean' | 'agen
     ...(agent === undefined ? {} : { agent: agentOut(agent) }),
     ...(thread.chat === true ? { chat: true as const } : {}),
     ...(thread.via === undefined ? {} : { via: thread.via }),
+    ...(more === undefined
+      ? {}
+      : {
+          ...(model === null ? {} : { model }),
+          messages: thread.messages,
+          automations: thread.automations,
+          titled: thread.titled,
+          notify: more.notifyOf(thread),
+          sort: {
+            active: iso(thread.last),
+            created: iso(thread.first),
+            title: sortTitle(input.clean(thread.title)),
+          },
+          ...(thread.autoArchived ? { autoArchived: true as const } : {}),
+        }),
     rev: threadRev(thread, agent),
   }
 }
 
-function placeOut(place: PlaceView, clean: (text: string) => string): PlaceOut {
+function placeOut(place: PlaceView, clean: (text: string) => string, more?: ThreadsMore): PlaceOut {
   return {
     key: place.key,
     name: cut(clean(place.name), 120),
@@ -336,12 +480,15 @@ function placeOut(place: PlaceView, clean: (text: string) => string): PlaceOut {
       projects: one.projects.slice(0, 32),
       match: one.match === null ? null : cut(clean(one.match), 200),
     })),
+    ...(more === undefined
+      ? {}
+      : { model: more.channelModel(place.key), notify: more.channelNotify(place.key) }),
     rev: placeRev(place),
   }
 }
 
 /** The Threads area, top to bottom — PINNED, then CHANNELS — bounded, what is left out counted. */
-export function placesOut(input: Pick<ThreadsIn, 'area' | 'clean'>): PlacesOut {
+export function placesOut(input: Pick<ThreadsIn, 'area' | 'clean' | 'more'>): PlacesOut {
   let room: number = THREADS_OUT_MOST.places
   let left = 0
   const take = <T>(rows: readonly T[]): T[] => {
@@ -350,13 +497,13 @@ export function placesOut(input: Pick<ThreadsIn, 'area' | 'clean'>): PlacesOut {
     room -= kept.length
     return kept
   }
-  const { area, clean } = input
+  const { area, clean, more } = input
   // The default channel first, then the rest as made: what a phone draws as its list.
   const ordered = [
     ...area.channels.filter((one) => one.key === DEFAULT_CHANNEL),
     ...area.channels.filter((one) => one.key !== DEFAULT_CHANNEL),
   ]
-  const channels = take(ordered).map((one) => placeOut(one, clean))
+  const channels = take(ordered).map((one) => placeOut(one, clean, more))
   // A pin of a section, or of a thread filed in no channel, is no channel's: not said.
   const pins = area.pinned.filter((one) =>
     one.kind === 'place' ? one.place.key.startsWith('channel:') : filedIn(one.thread).length > 0,
@@ -370,7 +517,7 @@ export function placesOut(input: Pick<ThreadsIn, 'area' | 'clean'>): PlacesOut {
           title: cut(clean(one.thread.title), THREADS_OUT_MOST.title),
         },
   )
-  const archived = take(area.archived).map((one) => placeOut(one, clean))
+  const archived = take(area.archived).map((one) => placeOut(one, clean, more))
   return { default: DEFAULT_CHANNEL, pinned, channels, archived, left, why: null }
 }
 
@@ -420,6 +567,28 @@ export function threadsOut(
         },
       })),
     why: null,
+    ...(input.more === undefined ? {} : archivedIn(input, view.key, words)),
+  }
+}
+
+/**
+ * A channel's archived threads, newest first, with the words asked for in
+ * their titles: what its Archived section draws. Out of the fold, since the
+ * area holds only what is not archived; bounded, what does not fit counted.
+ */
+function archivedIn(
+  input: ThreadsIn,
+  channel: string,
+  words: readonly string[],
+): { archived: ThreadOut[]; archivedLeft: number } {
+  const all = input.fold.threads
+    .filter((one) => one.archived && filedIn(one).includes(channel))
+    .filter((one) => words.every((word) => one.title.toLowerCase().includes(word)))
+    .sort((a, b) => b.last - a.last)
+  const kept = all.slice(0, ARCHIVED_MOST)
+  return {
+    archived: kept.map((one) => threadOut(one, input)),
+    archivedLeft: all.length - kept.length,
   }
 }
 
@@ -478,10 +647,19 @@ export function threadViewOut(
         at: iso(line.at),
         by: line.by,
         kind: line.kind,
-        says: cut(input.clean(line.says), THREADS_OUT_MOST.words),
+        says: cut(input.clean(wordsOfLine(line, thread.key, input.more)), THREADS_OUT_MOST.words),
         ...(card === null ? {} : { card }),
         ...(line.asked ? { asked: line.asked.slice(0, 80) } : {}),
         ...(line.task ? { task: line.task } : {}),
+        ...(line.files && line.files.length > 0
+          ? {
+              files: line.files.slice(0, 10).map((one) => ({
+                id: one.id,
+                name: cut(input.clean(one.name), 200),
+                picture: one.picture,
+              })),
+            }
+          : {}),
       }
     })
   const agent: ThreadLineOut[] = (words ?? []).map((word) => ({
@@ -516,4 +694,201 @@ export function waitingPlaces(
   const places = filedIn(thread)
   if (places.length === 0) return null
   return { thread: link.thread, places: places.slice(0, THREADS_OUT_MOST.linked + 1) }
+}
+
+/** The protocol's `ThreadHitSaid`, said again. */
+export interface ThreadHitOut {
+  thread: string
+  title: string
+  channel: string | null
+  archived: boolean
+  in: 'title' | 'line'
+  n: number | null
+  at: string
+  by: ThreadBy | null
+  who: string | null
+  snippet: string
+  span: { from: number; length: number }
+}
+
+export interface ThreadSearchOut {
+  q: string
+  channel: string | null
+  hits: ThreadHitOut[]
+  left: number
+  unread: number
+  why: string | null
+}
+
+/** One line of a thread's own file, as the search reads it (`ThreadWord`). */
+export interface ThreadWordIn {
+  n: number
+  at: string
+  author: string
+  text: string
+}
+
+/** The most hits one search answers, and how much of a line goes around what was found. */
+export const SEARCH_MOST = 50
+const AROUND = 160
+
+/** The words to look for: each of two letters or more, lower case, at most eight. */
+export function searchWords(q: string): string[] {
+  return [
+    ...new Set(
+      q
+        .toLowerCase()
+        .split(/\s+/)
+        .filter((one) => one.length >= 2),
+    ),
+  ].slice(0, 8)
+}
+
+/**
+ * A piece of `text` on one line around the first of `words`, and where that
+ * word is in it — or null where not every word is in the text.
+ */
+export function snippetOf(
+  text: string,
+  words: readonly string[],
+): { snippet: string; span: { from: number; length: number } } | null {
+  const flat = text.replace(/\s+/g, ' ').trim()
+  const lower = flat.toLowerCase()
+  if (words.length === 0 || !words.every((word) => lower.includes(word))) return null
+  const first = words[0] ?? ''
+  const at = lower.indexOf(first)
+  if (flat.length <= AROUND) return { snippet: flat, span: { from: at, length: first.length } }
+  const start = Math.max(0, at - Math.floor(AROUND / 3))
+  const lead = start > 0 ? '…' : ''
+  const piece = flat.slice(start, start + AROUND)
+  const tail = start + AROUND < flat.length ? '…' : ''
+  return {
+    snippet: `${lead}${piece}${tail}`,
+    span: { from: at - start + lead.length, length: first.length },
+  }
+}
+
+const byOfAuthor = (author: string): ThreadBy =>
+  author === 'you'
+    ? 'you'
+    : author.startsWith('device ')
+      ? 'device'
+      : author === 'agent'
+        ? 'agent'
+        : author === 'tade'
+          ? 'orchestrator'
+          : 'tade'
+
+/**
+ * What was said in the threads (design addendum): every thread whose title or
+ * whose words have every one of `q`'s words, archived ones too, in one channel
+ * or all — the words read from each thread's own file where `wordsOf` holds it
+ * (null: not readable now, searched by title and its fold's lines alone) and
+ * from its fold's lines otherwise. Newest first; what does not fit is counted.
+ */
+export function threadSearchOut(
+  input: Pick<ThreadsIn, 'fold' | 'clean'>,
+  q: string,
+  channel: string | null,
+  wordsOf: (thread: string) => readonly ThreadWordIn[] | null | undefined,
+): ThreadSearchOut {
+  const words = searchWords(q)
+  const hits: ThreadHitOut[] = []
+  let unread = 0
+  for (const thread of input.fold.threads) {
+    const filed = filedIn(thread)
+    if (channel !== null ? !filed.includes(channel) : filed.length === 0) continue
+    const home = filed.includes(thread.home) ? thread.home : (filed[0] ?? null)
+    const title = cut(input.clean(thread.title), THREADS_OUT_MOST.title)
+    const base = { thread: thread.key, title, channel: home, archived: thread.archived }
+    const titled = snippetOf(title, words)
+    if (titled)
+      hits.push({
+        ...base,
+        in: 'title',
+        n: null,
+        at: iso(thread.last),
+        by: null,
+        who: null,
+        ...titled,
+      })
+    const file = wordsOf(thread.key)
+    if (file === null) unread++
+    const lines: { n: number | null; at: string; by: ThreadBy; who: string; text: string }[] = file
+      ? file.map((one) => ({
+          n: one.n,
+          at: one.at,
+          by: byOfAuthor(one.author),
+          who: whoSaid({ by: byOfAuthor(one.author) }, thread),
+          text: one.text,
+        }))
+      : thread.lines
+          .filter((one) => one.kind === 'said' || one.kind === 'summary')
+          .map((one) => ({
+            n: one.n ?? null,
+            at: iso(one.at),
+            by: one.by,
+            who: whoSaid(one, thread),
+            text: one.says,
+          }))
+    for (const line of lines) {
+      const found = snippetOf(input.clean(line.text), words)
+      if (!found) continue
+      hits.push({
+        ...base,
+        in: 'line',
+        n: line.n,
+        at: line.at,
+        by: line.by,
+        who: line.who,
+        ...found,
+      })
+    }
+  }
+  hits.sort((a, b) => b.at.localeCompare(a.at) || (b.n ?? 0) - (a.n ?? 0))
+  return {
+    q: q.slice(0, 200),
+    channel,
+    hits: hits.slice(0, SEARCH_MOST),
+    left: Math.max(hits.length - SEARCH_MOST, 0),
+    unread,
+    why: words.length === 0 ? 'say words of two letters or more' : null,
+  }
+}
+
+/** The protocol's `RecentThreadsSaid`, said again. */
+export interface RecentThreadsOut {
+  threads: { thread: ThreadOut; at: string; how: 'wrote' | 'opened' }[]
+  why: string | null
+}
+
+/** The most threads `recent threads` answers. */
+export const RECENT_MOST = 20
+
+/**
+ * The threads the person was last active in, newest first (design addendum):
+ * where they last wrote — a line of theirs in its fold — or opened it, as
+ * `seen` says (`thread_seen`, ms), whichever is newer. Filed into a channel only.
+ */
+export function recentThreadsOut(
+  input: ThreadsIn,
+  seen: (thread: string) => number,
+): RecentThreadsOut {
+  const rows: { thread: Thread; at: number; how: 'wrote' | 'opened' }[] = []
+  for (const thread of input.fold.threads) {
+    if (filedIn(thread).length === 0) continue
+    const wrote = thread.lines.findLast((one) => one.by === 'you' || one.by === 'device')?.at ?? 0
+    const opened = seen(thread.key)
+    if (wrote === 0 && opened === 0) continue
+    rows.push(
+      wrote >= opened ? { thread, at: wrote, how: 'wrote' } : { thread, at: opened, how: 'opened' },
+    )
+  }
+  rows.sort((a, b) => b.at - a.at)
+  return {
+    threads: rows
+      .slice(0, RECENT_MOST)
+      .map((one) => ({ thread: threadOut(one.thread, input), at: iso(one.at), how: one.how })),
+    why: null,
+  }
 }

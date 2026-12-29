@@ -184,8 +184,22 @@ const ThreadModelConfig = {
   notify: z.enum(THREAD_NOTIFY_CHOICES).optional(),
 }
 
+/**
+ * How many quiet days archive a thread by itself (`threadArchiveDaysOf`); 0 is
+ * never. A pinned thread and one with a question waiting are never archived,
+ * and nothing is deleted.
+ */
+const ArchiveAfterDays = z.int().min(0).max(3650)
+
+/** What nothing says: two weeks, as a quiet thread folds under Older (`QUIET_MS`). */
+export const THREAD_ARCHIVE_DAYS = 14
+
 /** One channel's own answers, by its minted id (`channel:<id>` without its kind): a rename never moves them. */
-export const ChannelConfigSchema = z.strictObject(ThreadModelConfig)
+export const ChannelConfigSchema = z.strictObject({
+  ...ThreadModelConfig,
+  /** Its own quiet days, over every thread's; unset is as every thread. */
+  archive_after_days: ArchiveAfterDays.optional(),
+})
 export type ChannelConfig = z.infer<typeof ChannelConfigSchema>
 
 /** Every thread's answers, under each channel's (`threads`). */
@@ -197,6 +211,8 @@ export const ThreadsConfigSchema = z
      * (`small`, unset), a route or a model; `off` keeps its first words.
      */
     titles: z.string().trim().min(1).max(120).optional(),
+    /** Quiet days before a thread is archived by itself; 0 is never (`THREAD_ARCHIVE_DAYS`). */
+    archive_after_days: ArchiveAfterDays.default(THREAD_ARCHIVE_DAYS),
   })
   .prefault({})
 

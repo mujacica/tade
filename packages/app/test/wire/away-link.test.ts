@@ -25,6 +25,7 @@ import {
   SETTING_KEY,
   SETTING_QUIET,
   serverConformance,
+  THREAD_FILE_ID,
   THREADED_CHANNEL,
   THREADED_TITLE,
   TOOL_CALLED,
@@ -42,6 +43,8 @@ import type { ServerHeld } from '../../src/servers.ts'
 import { emptyTranscript } from '../../src/transcript.ts'
 import { LINK_DEVICES_FILE } from '../../src/wire/away-link.ts'
 import type { Wiring } from '../../src/wire/context.ts'
+import { ThreadModelChange } from '../../src/wire/thread-model-change.ts'
+import { ThreadMore } from '../../src/wire/thread-more.ts'
 import { ThreadReads } from '../../src/wire/thread-reads.ts'
 import { ThreadTalk } from '../../src/wire/thread-talk.ts'
 import { Threads } from '../../src/wire/threads.ts'
@@ -228,6 +231,31 @@ function threadsFor(wire: Wiring): AwayDeps['threads'] {
     },
   })
   const agents = new Map<string, { running: boolean }>()
+  // Threads' second shape, as `heart.ts` hands it: the config as it is, and a model change
+  // applied between turns (`ThreadModelChange`) — here every stood-in agent is idle.
+  const models = new ThreadModelChange({
+    tell: (detail, by) => threads.told('thread_model', detail, by),
+    standing: async (thread) =>
+      agents.get(thread)?.running ? 'idle' : agents.has(thread) ? 'stopped' : 'none',
+    restart: async () => {},
+    subscribe: (fn) => wire.opts.client.log.subscribe(fn, { types: ['turn_done'] }),
+    agentOf: (thread) => (thread.startsWith('topic:') ? `here/${thread.slice(6)}` : null),
+    warn: () => {},
+  })
+  const more = new ThreadMore({
+    home: wire.opts.home,
+    config: () => wire.opts.config,
+    thinksAt: () => [],
+    told: (thread) => threads.placesTold()?.threads.get(thread),
+    pending: (thread) => models.pending(thread),
+    channelMuted: () => false,
+    changeModel: (thread, told, by) => models.change(thread, told, by),
+    channelModelSet: async () => 'set',
+    startWith: async (thread) => {
+      agents.set(thread, { running: true })
+    },
+    fileOf: async (id) => (id === THREAD_FILE_ID ? { name: ATTACHED.name, picture: true } : null),
+  })
   const reads = new ThreadReads({
     threads,
     waiting: () => [],
@@ -256,10 +284,18 @@ function threadsFor(wire: Wiring): AwayDeps['threads'] {
       agents.set(thread, { running: false })
     },
     now: () => Date.now(),
+    more,
   })
   return {
     reads,
     acting: reads.acting(),
+    secondShape: true,
+    namesFile: (id) =>
+      threads
+        .shown()
+        ?.fold.threads.some((one) =>
+          one.lines.some((line) => line.files?.some((file) => file.id === id)),
+        ) ?? false,
     say: async (thread, text, key, device) => {
       try {
         await talk.typed(thread, text, { device, key })
@@ -368,6 +404,26 @@ serverConformance('a laptop’s Away', async () => {
       })
       await held.get(one.wire)?.ready()
       return { topic }
+    },
+    // A line said with a picture a device handed over: kept where devices' files are, by its id.
+    threadPicturing: async (topic) => {
+      const folder = join(one.wire.opts.home, 'orchestrator', 'attachments')
+      mkdirSync(folder, { recursive: true })
+      writeFileSync(join(folder, `${THREAD_FILE_ID}-${ATTACHED.name}`), attachedPicture())
+      await new ThreadWords(one.wire.opts.home, (input) => one.client.log.append(input)).say(
+        topic,
+        'this one',
+        {
+          key: `k${Date.now()}`,
+          surface: 'device',
+          files: [{ id: THREAD_FILE_ID, name: ATTACHED.name, picture: true }],
+        },
+      )
+      await held.get(one.wire)?.ready()
+    },
+    // Quiet past its days, as the window's hourly sweep finds it: Tade's told line.
+    quieting: async (topic) => {
+      await held.get(one.wire)?.told('thread_archived', { thread: topic, auto: true }, 'tade')
     },
     // A watch the person made loud finds something between two beats: the window's own beat
     // decides a notice of it and posts it down the device's socket.

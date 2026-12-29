@@ -117,14 +117,23 @@ export const NO_THREAD_READS = 'this Tade does not show its threads to a device'
 
 /**
  * What `GET /api/threads` asks, out of its query: `of` names the read
- * (`places`, `threads`, `thread`) and the rest is that read's own query, read
+ * (`places`, `threads`, `thread`, `thread search`, `recent threads`) and the
+ * rest is that read's own query, read
  * and refused by the half as a `tade/1` read's is. Null for any other `of`.
  */
-export function threadsWanted(
-  query: URLSearchParams,
-): { name: 'places' | 'threads' | 'thread'; query: string } | null {
+export function threadsWanted(query: URLSearchParams): {
+  name: 'places' | 'threads' | 'thread' | 'thread search' | 'recent threads'
+  query: string
+} | null {
   const of = query.get('of')
-  if (of !== 'places' && of !== 'threads' && of !== 'thread') return null
+  if (
+    of !== 'places' &&
+    of !== 'threads' &&
+    of !== 'thread' &&
+    of !== 'thread search' &&
+    of !== 'recent threads'
+  )
+    return null
   if (query.getAll('of').length > 1) return null
   const rest = new URLSearchParams(query)
   rest.delete('of')
@@ -253,8 +262,8 @@ export async function readHere(
 /**
  * A read of a picture said with a message: `id`, `size` (`thumb` or `whole`), `from` for a piece
  * of a whole one, and `record` for an agent's — the protocol's `attachmentWanted`, said again —
- * and nothing else of the query. A file of the conversation is `here`'s; a picture sent to an
- * agent is its task's, by `<n>-<at>` in the record it names.
+ * and nothing else of the query. A file of the conversation, or one a thread's line names by its
+ * 24 hex, is `here`'s; a picture sent to an agent is its task's, by `<n>-<at>` in the record it names.
  */
 async function readAttachment(
   ask: PlaceReadAsk,
@@ -270,7 +279,8 @@ async function readAttachment(
   const from = query.get('from') ?? '0'
   const record = query.get('record')
   const agents = ask.task !== 'here'
-  const said = /^\d{1,15}-\d{1,6}-\d{1,4}$/.test(id)
+  // A conversation's file by its line, or one handed over for words in a thread (24 hex).
+  const said = /^(?:\d{1,15}-\d{1,6}-\d{1,4}|[0-9a-f]{24})$/.test(id)
   const sent =
     agents && /^\d{1,15}-\d{1,3}$/.test(id) && /^[\w-]{1,64}$/.test(record ?? '')
       ? { record: record as string, n: Number(id.split('-')[0]), at: Number(id.split('-')[1]) }

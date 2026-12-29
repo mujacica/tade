@@ -57,7 +57,7 @@ const line = (
 describe('the config of threads', () => {
   it('parses an empty file to nothing said, so medium holds', () => {
     const r = parseConfig('')
-    expect(r.ok && r.config.threads).toEqual({})
+    expect(r.ok && r.config.threads).toEqual({ archive_after_days: 14 })
     expect(r.ok && r.config.channels).toEqual({})
   })
 
@@ -65,7 +65,12 @@ describe('the config of threads', () => {
     const r = parseConfig(
       'threads:\n  model: small\n  notify: asks\n  titles: "off"\nchannels:\n  releases:\n    model: flash\n    thinking: low\n',
     )
-    expect(r.ok && r.config.threads).toEqual({ model: 'small', notify: 'asks', titles: 'off' })
+    expect(r.ok && r.config.threads).toEqual({
+      model: 'small',
+      notify: 'asks',
+      titles: 'off',
+      archive_after_days: 14,
+    })
     expect(r.ok && r.config.channels.releases).toEqual({ model: 'flash', thinking: 'low' })
   })
 
@@ -327,21 +332,24 @@ describe('Settings › Threads (§5.2)', () => {
       { id: 'releases', name: 'releases' },
       { id: 'general', name: 'general' },
     ]).map((one) => one.path)
-    expect(paths.slice(0, 5)).toEqual([
+    expect(paths.slice(0, 6)).toEqual([
       'threads.model',
       'threads.thinking',
       'threads.account',
       'threads.titles',
+      'threads.archive_after_days',
       'threads.notify',
     ])
-    expect(paths.slice(5)).toEqual([
+    expect(paths.slice(6)).toEqual([
       'channels.general.model',
       'channels.general.thinking',
       'channels.general.account',
+      'channels.general.archive_after_days',
       'channels.general.notify',
       'channels.releases.model',
       'channels.releases.thinking',
       'channels.releases.account',
+      'channels.releases.archive_after_days',
       'channels.releases.notify',
     ])
   })

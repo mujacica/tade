@@ -2,6 +2,7 @@ import type { AttachmentFile } from './attachments.ts'
 import type { Outcome } from './frames.ts'
 import type { ReadAsk, Readed } from './place.ts'
 import {
+  ARCHIVED_PAGE,
   CHANNEL_CHANGES,
   type ModelChoiceSaid,
   type PlaceSaid,
@@ -265,6 +266,16 @@ export class ScriptedThreads {
         left: inIt.length - found.length,
         automations: [],
         why: channel ? null : 'there is no such channel here',
+        archived: channel
+          ? [...this.threads.values()]
+              .filter(
+                (one) =>
+                  one.archived && (one.home === channel.key || one.linked.includes(channel.key)),
+              )
+              .slice(0, ARCHIVED_PAGE)
+              .map((one) => this.threadSaid(one))
+          : [],
+        archivedLeft: 0,
       }
       return { body: JSON.stringify(said), refused: null }
     }

@@ -356,10 +356,22 @@ export interface AskingDeps {
    * (`thread-reads.ts`'s `say`): null once handed on, or why not. Absent, a
    * thread's words are `not_offered`.
    */
-  threadSay?: (thread: string, text: string, key: string, device: string) => Promise<string | null>
+  threadSay?: (
+    thread: string,
+    text: string,
+    key: string,
+    device: string,
+    files?: readonly ThreadSaidFile[],
+  ) => Promise<string | null>
   now: () => number
   /** The same of another orchestrator, by its id (`talks.ts`); null where there is none such. */
   to?: (id: string) => Talking | null
+}
+
+/** A file handed over for words in a thread: its id, and where it is kept here. */
+export interface ThreadSaidFile {
+  id: string
+  path: string
 }
 
 /** What an ask reaches: the conversation of the orchestrator it names, or Tade's. */
@@ -460,7 +472,17 @@ export function webAsking(whole: AskingDeps): WebAsking {
       // Asked of the list now, and never a machine link, as a message's arm is.
       const device = armOf(deps, from).how === 'owner' ? pairedNow(deps, from).id : ''
       if (deps.threadSay === undefined) throw new NotOffered('this machine shows no threads')
-      const refused = await deps.threadSay(call.thread, call.said, call.key, device)
+      // Every file it names has to be here still, before anything is written, as a message's.
+      const files: ThreadSaidFile[] = []
+      for (const id of call.files ?? []) {
+        const path = (await deps.files?.path(id)) ?? null
+        if (path === null) throw new NotThere('a file that came with it is not here')
+        files.push({ id, path })
+      }
+      const refused =
+        files.length === 0
+          ? await deps.threadSay(call.thread, call.said, call.key, device)
+          : await deps.threadSay(call.thread, call.said, call.key, device, files)
       if (refused !== null) return { did: false, rev: 'thread', said: refused }
       return { did: true, rev: 'thread', said: 'said in the thread' }
     },

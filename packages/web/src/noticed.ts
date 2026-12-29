@@ -51,10 +51,12 @@ import { loopbackHost } from './surface.ts'
 // saying four things happened, not four buzzes.
 
 /**
- * The transitions a phone is for: five a task makes, and `found`, a loud
- * automation's finding (`findingLoud`), last because it waits on nobody.
+ * The transitions a phone is for: five a task makes; `found`, a loud
+ * automation's finding (`findingLoud`); and `replied`, a thread's agent or Tade
+ * answering in a thread that tells (`threadNotifyOf`, D6) — last, so it is the
+ * first a budget drops, because it waits on nobody.
  */
-export const HAPPENINGS = ['wants', 'stuck', 'held', 'red', 'done', 'found'] as const
+export const HAPPENINGS = ['wants', 'stuck', 'held', 'red', 'done', 'found', 'replied'] as const
 export type Happening = (typeof HAPPENINGS)[number]
 
 /**
@@ -75,6 +77,11 @@ const SAYS: Readonly<
     who: 'Something',
     one: 'is new from an automation',
     many: (n) => `${n} things are new from automations`,
+  },
+  replied: {
+    who: 'A thread',
+    one: 'replied',
+    many: (n) => `${n} threads replied`,
   },
 }
 
@@ -289,6 +296,65 @@ export function foundBetween(was: ReadonlySet<string> | null, now: readonly Foun
     }))
 }
 
+/**
+ * A thread as the reply notice reads it: its key, its newest reply by an agent
+ * or Tade (ms, 0 for none), whether a reply in it tells (`replyTells` over
+ * `threadNotifyOf`: muted, `asks` and `none` never; `all` in threads the
+ * person started, wrote in or follows), its title and its reply's words for a
+ * detailed notice only.
+ */
+export interface RepliedNow {
+  thread: string
+  /** When its agent or Tade last said something in it (ms); 0 where neither has. */
+  repliedAt: number
+  tells: boolean
+  /** Whether the person is looking at it now, on any surface: then nothing rings. */
+  open: boolean
+  /** What it is called, and how its channel is called: only ever used with `push_details` on. */
+  title: string
+  channel: string
+  /** The reply's own first words: only ever used with `push_details` on. */
+  says: string
+}
+
+/** The most of a reply's words a detailed notice carries (design §7.1). */
+const REPLY_SAYS_MOST = 80
+
+/**
+ * The replies worth a notice since the last beat (design §7.1, D6): a thread
+ * whose newest reply is newer than the last beat saw, that tells, and that
+ * nobody is looking at. `was` null is the first beat, which only learns. Each
+ * is keyed by the thread and the reply's time, so the next reply is news again.
+ */
+export function repliedBetween(
+  was: ReadonlyMap<string, number> | null,
+  now: readonly RepliedNow[],
+): Change[] {
+  if (was === null) return []
+  const out: Change[] = []
+  for (const one of now) {
+    const before = was.get(one.thread) ?? 0
+    if (one.repliedAt <= before || !one.tells || one.open) continue
+    const words = one.says.replace(/\s+/g, ' ').trim()
+    const says = words.length > REPLY_SAYS_MOST ? `${words.slice(0, REPLY_SAYS_MOST - 1)}…` : words
+    out.push({
+      task: one.thread,
+      project: '',
+      what: 'replied',
+      // "Fan noise · #general: mds_stores is reindexing…", only ever under `push_details`.
+      title: `${one.title}${one.channel ? ` · ${one.channel}` : ''}${says ? `: ${says}` : ''}`,
+      rev: String(one.repliedAt),
+      thread: one.thread,
+    })
+  }
+  return out
+}
+
+/** What `repliedBetween` reads next beat: each thread's newest reply, by key. */
+export function repliedWas(now: readonly RepliedNow[]): Map<string, number> {
+  return new Map(now.map((one) => [one.thread, one.repliedAt]))
+}
+
 /** Everything that decides whether a notice is sent, and what it may say. */
 export interface Noticing {
   now: number
@@ -371,8 +437,12 @@ export interface Notice {
 export const NOTICE_TAG = 'tade'
 export const NOTICE_TITLE = 'Tade'
 
-/** What a notification is about, as an Inbox kind — or `done`, which waits on nobody. */
-export type NoticeCategory = WaitingKind | 'done'
+/**
+ * What a notification is about, as an Inbox kind — or `done` and `replied`,
+ * which wait on nobody: a reply has its own, so a native app offers Reply on
+ * it (Tade Mobile's `tade.thread`) and Open on finished work.
+ */
+export type NoticeCategory = WaitingKind | 'done' | 'replied'
 
 /**
  * Each transition as the Inbox kind it shows up as (`waitingItems`): an
@@ -388,6 +458,8 @@ export const NOTICE_CATEGORIES: Readonly<Record<Happening, NoticeCategory>> = {
   // A loud finding: work proposed is a proposal, and so is one told loudly —
   // the nearest Inbox kind to "an automation brought you this".
   found: 'proposal',
+  // A reply waits on nobody: its own word, so a device offers Reply into its thread.
+  replied: 'replied',
 }
 
 /**
@@ -473,11 +545,13 @@ export function noticeFor(all: readonly Change[], noticing: Noticing): Noticed {
       body: bodyOf(fresh, noticing.details),
       tag: NOTICE_TAG,
       category: NOTICE_CATEGORIES[worst],
-      // A finding is no task, so a notice naming one opens the page's root.
-      ...(named === null || named.what === 'found'
+      // A finding and a reply are no task, so a notice naming one opens the page's root.
+      ...(named === null || named.what === 'found' || named.what === 'replied'
         ? {}
         : { opens: addressPath({ kind: 'task', task: named.task }) }),
-      ...(named?.rev === undefined || named.what === 'found' ? {} : { rev: named.rev }),
+      ...(named?.rev === undefined || named.what === 'found' || named.what === 'replied'
+        ? {}
+        : { rev: named.rev }),
       ...(thread === undefined ? {} : { thread }),
     },
     keys: fresh.map(keyOf),
@@ -494,6 +568,8 @@ export function noticeFor(all: readonly Change[], noticing: Noticing): Noticed {
  * beats is one.
  */
 export function keyOf(change: Change): string {
+  // A reply is news each time: keyed by when it came (`rev`), so the next one is told too.
+  if (change.what === 'replied') return `${change.task}\n${change.what}\n${change.rev ?? ''}`
   return `${change.task}\n${change.what}`
 }
 
@@ -519,7 +595,8 @@ function bodyOf(changes: readonly Change[], details: boolean): string {
     const one = namedIn(changes, details)
     const named = one === null ? '' : `${one.title} `
     // `Work wants your answer` with the setting off; `api-v2 wants your
-    // answer` with a title and the setting on.
+    // answer` with a title and the setting on. A reply named says its thread and words.
+    if (worst === 'replied' && one !== null) return `${one.title}${also}`
     return `${named === '' ? `${says.who ?? 'Work'} ` : named}${says.one}${also}`
   }
   return `${says.many(mine.length)}${also}`
@@ -548,6 +625,8 @@ function threadOf(change: Change): string | undefined {
       key = findingThread(change.task.slice(0, at), change.task.slice(at + 1))
     }
   }
+  // A reply's `task` is its thread's key, and that is the thread.
+  if (key === undefined && change.what === 'replied') key = change.task
   key ??=
     change.what === 'found' ? undefined : (topicOfAgent(change.task) ?? taskThread(change.task))
   return key !== undefined && threadKind(key) !== null ? key : undefined

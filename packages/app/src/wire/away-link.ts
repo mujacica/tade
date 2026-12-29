@@ -29,6 +29,7 @@ import {
   type ReadAsk,
   type Readed,
   SETTINGS_READS,
+  THREAD_MODEL_READS,
   THREAD_READS,
 } from '@tade/protocol/place'
 import type { PushAsk } from '@tade/protocol/push-tokens'
@@ -175,6 +176,9 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     talks: deps.talks !== undefined,
     // And what went with a message, named on its line and read small or whole (`attachments.ts`).
     attachments: deps.read !== undefined && deps.files !== undefined,
+    // And threads' second shape — models, sort keys, search, recent — where the window resolves it.
+    threadModels:
+      deps.read !== undefined && deps.threadSay !== undefined && deps.threadModels === true,
     why: {
       ...LAPTOP_CAPABILITIES.why,
       ...(deps.talks === undefined ? { talks: NOT_TALKS } : {}),
@@ -183,6 +187,9 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
         : {}),
       ...(deps.look === undefined ? { looks: NOT_LOOKED } : {}),
       ...(deps.read === undefined || deps.threadSay === undefined ? { threads: NOT_THREADS } : {}),
+      ...(deps.read !== undefined && deps.threadSay !== undefined && deps.threadModels === true
+        ? {}
+        : { threadModels: NOT_THREAD_MODELS }),
       ...(deps.peek === undefined ? { peeks: NOT_PEEKED } : {}),
       ...(deps.read === undefined
         ? {
@@ -206,6 +213,8 @@ const WORK_READS: readonly ReadAsk['name'][] = ['work', 'work text', 'work find'
 const NOT_HUNKS = 'this machine shows a file’s diff on its Away page'
 const NOT_SETTINGS = 'this machine shows its settings on its Away page'
 const NOT_THREADS = 'this machine shows no threads to a device'
+const NOT_THREAD_MODELS =
+  'this machine says no thread’s model, search or recent threads to a device'
 const NOT_TALKS = 'this machine lets a device talk only to Tade’s own orchestrator'
 const NOT_ATTACHMENTS = 'this machine shows the pictures said with a message on its Away page'
 
@@ -263,6 +272,8 @@ export interface AwayLinkDeps {
    * reads, and its welcome says `threads` false.
    */
   threadSay?: (thread: string, text: string, key: string, device: string) => Promise<string | null>
+  /** Whether the threads say their second shape and answer search and recent (`threadModels`). */
+  threadModels?: boolean
   /**
    * What went with a person's words to an orchestrator (`web.ts`'s `saidFiles`, off the
    * conversation the window holds): each file's id, name and whether it is a picture, for the
@@ -659,7 +670,7 @@ export class AwayBackend implements LinkBackend {
     const hunks = HUNK_READS.includes(ask.name)
     const settings = SETTINGS_READS.includes(ask.name)
     const work = WORK_READS.includes(ask.name)
-    const threads = THREAD_READS.includes(ask.name)
+    const threads = THREAD_READS.includes(ask.name) || THREAD_MODEL_READS.includes(ask.name)
     const attachment = ATTACHMENT_READS.includes(ask.name)
     if (
       place !== 'here' ||

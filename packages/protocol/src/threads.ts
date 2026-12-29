@@ -294,6 +294,9 @@ export type PlacesSaid = z.infer<typeof PlacesSaid>
 /** The most threads one `threads` answer carries; the rest are counted. */
 export const THREADS_PAGE = 100
 
+/** The most archived threads one `threads` answer carries; the rest are counted. */
+export const ARCHIVED_PAGE = 50
+
 /** A schedule that posts into a place or a thread (THREADS.md §3.7). */
 export const AutomationSaid = z.strictObject({
   id: z.string().min(1).max(200),
@@ -315,6 +318,13 @@ export const ThreadsSaid = z.strictObject({
   /** Its Automations: schedules whose `posts` name it. */
   automations: z.array(AutomationSaid).max(50),
   why: z.string().max(300).nullable(),
+  /**
+   * Its archived threads, newest first, for its Archived section: still found,
+   * never deleted. Only to a device whose hello says `threadModels`.
+   */
+  archived: z.array(ThreadSaid).max(ARCHIVED_PAGE).optional(),
+  /** Archived threads that did not fit. */
+  archivedLeft: z.int().nonnegative().optional(),
 })
 export type ThreadsSaid = z.infer<typeof ThreadsSaid>
 
@@ -676,7 +686,8 @@ export function threadsToldTo(
   }
   if (name === 'threads') {
     if (reads.threadModels) return body
-    return JSON.stringify({ ...said, threads: list(said.threads, thread) })
+    const { archived: _archived, archivedLeft: _left, ...rest } = said
+    return JSON.stringify({ ...rest, threads: list(rest.threads, thread) })
   }
   if (name === 'thread') {
     const lines = reads.attachments

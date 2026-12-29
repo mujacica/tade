@@ -60,6 +60,14 @@ export interface ThreadAct {
   cwd?: string
 }
 
+/** A file said with words in a thread: its id, its own name, whether it is a picture, and where it is kept. */
+export interface SaidWithFile {
+  id: string
+  name: string
+  picture: boolean
+  path: string
+}
+
 /** What `tade_threads` asks: which threads, in which place, with which words in the title. */
 export interface ThreadList {
   kind?: 'all' | 'waiting' | 'unread'
@@ -102,8 +110,17 @@ export interface ThreadTalkDeps {
   projects(): readonly string[]
   /** Steer an agent here, as Send does (`Agents.tellReopening`); throws what that throws. */
   steer(task: string, words: string, skill?: SkillSaid): Promise<string>
-  /** Ask the orchestrator, `above` its words as Tade's (`Orchestrator.ask`), and hand back its answer. */
-  ask(words: string, above: string, thread: string, skill?: SkillSaid): Promise<string>
+  /**
+   * Ask the orchestrator, `above` its words as Tade's (`Orchestrator.ask`), with
+   * the files that went with them by path, and hand back its answer.
+   */
+  ask(
+    words: string,
+    above: string,
+    thread: string,
+    skill?: SkillSaid,
+    files?: readonly string[],
+  ): Promise<string>
   /** Say something in the main conversation, as Tade did it (`tadeDid`). */
   said(text: string, thread: string): void
   /**
@@ -170,18 +187,27 @@ export class ThreadTalk {
     from?: { device: string; key: string },
     /** The skill the line calls (`slash-skills.ts`), which goes with it to whoever it is for. */
     skill?: SkillSaid,
+    /** What a device handed over with it: on its `said` line by id, and to whoever it is for. */
+    files: readonly SaidWithFile[] = [],
   ): Promise<{ to: 'tade' | string; answer?: string }> {
     if (threadKind(thread) === null) throw new Error(`${thread} is not a thread`)
-    const { to, text } = addressed(line, thread, this.deps.tasks())
-    if (text === '') throw new Error('Say something after the mention.')
+    const addressedTo = addressed(line, thread, this.deps.tasks())
+    const to = addressedTo.to
+    if (addressedTo.text === '') throw new Error('Say something after the mention.')
+    const named = files.map(({ id, name, picture }) => ({ id, name, picture }))
     await this.deps.words.say(
       thread,
       line.trim(),
       from === undefined
-        ? { key: randomUUID(), surface: 'tade' }
-        : { key: from.key, surface: 'device', author: `device ${from.device}` },
+        ? { key: randomUUID(), surface: 'tade', files: named }
+        : { key: from.key, surface: 'device', author: `device ${from.device}`, files: named },
     )
-    await this.named(thread, text)
+    await this.named(thread, addressedTo.text)
+    // An agent is steered with words, so it is told where each picture is kept: it reads them there.
+    const text =
+      files.length === 0
+        ? addressedTo.text
+        : `${addressedTo.text}\n\n(${files.length === 1 ? 'A picture went' : `${files.length} pictures went`} with this: ${files.map((one) => one.path).join(', ')})`
     if (to.to === 'agent') {
       // A chat from before threads, typed to in its own thread: brought back
       // first under its old id, and what that was — its conversation carried
@@ -214,7 +240,13 @@ export class ThreadTalk {
       from === undefined
         ? where
         : `${cameFromAway({ how: 'owner', device: from.device, theirs: true })}\n\n${where}`
-    const answer = await this.deps.ask(text, above, thread, skill)
+    const answer = await this.deps.ask(
+      addressedTo.text,
+      above,
+      thread,
+      skill,
+      files.map((one) => one.path),
+    )
     if (answer.trim() !== '') await this.deps.words.reply(thread, answer, BY_TADE)
     return { to: 'tade', answer }
   }

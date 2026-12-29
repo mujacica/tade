@@ -100,6 +100,8 @@ const ThreadSayBody = z.strictObject({
     .string()
     .max(ASK_BOUND)
     .refine((text) => text.trim() !== '', { message: 'say something' }),
+  /** The files handed over for it (`handed.ts`), by the id each was given: shown under its line. */
+  files: z.array(z.string().regex(FILE_ID)).min(1).max(FILES_BOUND).optional(),
 })
 
 /** One asked-for thing about the conversation, parsed and ready. */
@@ -193,12 +195,20 @@ export function readThreadSay(body: unknown): ReadingAsk {
       was: call.was,
       key: call.key,
       rev: call.rev,
-      payload: `thread=${call.thread}\nsaid=${call.said}`,
+      payload: `thread=${call.thread}\n${call.files ? `files=${call.files.join(',')}\n` : ''}said=${call.said}`,
       // A count and the thread, never the words, as a message's line says.
       said: `said ${call.said.length} characters in a thread`,
       run: (asking, from) => {
         if (asking.thread === undefined) throw new NotOffered('this machine shows no threads')
-        return asking.thread({ thread: call.thread, said: call.said, key: call.key }, from)
+        return asking.thread(
+          {
+            thread: call.thread,
+            said: call.said,
+            key: call.key,
+            ...(call.files ? { files: call.files } : {}),
+          },
+          from,
+        )
       },
     },
   }

@@ -156,6 +156,43 @@ export interface ThreadLine {
   asked?: string
   /** The task it is about, where that is not the thread's own (a line in an effort or a topic). */
   task?: string | null
+  /**
+   * The pictures and files said with it, by the id each was handed over as
+   * (`/api/ask/file`, 24 hex) — never a path. Absent where none went.
+   */
+  files?: ThreadFile[]
+  /**
+   * Its line in the thread's own file (`thread.jsonl`), where the journal keeps
+   * only that: a reply's words are read from there (`said_back`, `thread_summary`).
+   */
+  n?: number
+}
+
+/** A file said with a line of a thread: its id, its own name, and whether a device may draw it. */
+export interface ThreadFile {
+  id: string
+  name: string
+  picture: boolean
+}
+
+/** The most files one line carries: the away view's `FILES_BOUND`. */
+export const THREAD_FILES_MOST = 10
+
+const FILE_ID = /^[0-9a-f]{24}$/
+
+/** What a line's `files` says, as a thread keeps it: only well-formed ones, at most `THREAD_FILES_MOST`. */
+export function threadFilesOf(said: unknown): ThreadFile[] {
+  if (!Array.isArray(said)) return []
+  const out: ThreadFile[] = []
+  for (const one of said) {
+    if (out.length >= THREAD_FILES_MOST) break
+    if (one === null || typeof one !== 'object') continue
+    const { id, name, picture } = one as Record<string, unknown>
+    if (typeof id !== 'string' || !FILE_ID.test(id) || typeof name !== 'string' || name === '')
+      continue
+    out.push({ id, name: name.slice(0, 200), picture: picture === true })
+  }
+  return out
 }
 
 /** Where a line lands: its thread, the thread's home, and what is known of it from the line. */
@@ -689,6 +726,8 @@ export interface Thread {
   channels: PlaceKey[]
   /** A chat from before threads (`task:chats/<n>`): drawn marked *chat* (THREADS-FLOW.md §4.8). */
   chat?: true
+  /** Archived by Tade for going quiet (`threads.archive_after_days`), not by a person; any new line undoes it. */
+  autoArchived?: true
   /** The platform its task was begun on (a Slack thread, on a Server): drawn marked with it. */
   via?: string
   /**
@@ -765,6 +804,20 @@ function byOf(event: TadeEvent): ThreadBy {
 
 /** A line's words as a thread draws them: somebody's own where it carries them, else Tade's. */
 function lineOf(event: TadeEvent): Omit<ThreadLine, 'seq' | 'at' | 'type'> {
+  const words = wordsOf(event)
+  const n = event.detail.n
+  const line =
+    typeof n === 'number' && Number.isInteger(n) && n > 0 && 'thread' in event.detail
+      ? { ...words, n }
+      : words
+  // What went with the person's words, by id (`said`, a topic begun with them).
+  if (event.type !== 'said' && event.type !== 'thread_started') return line
+  const files = threadFilesOf(event.detail.files)
+  return files.length === 0 ? line : { ...line, files }
+}
+
+/** A line's words and kind, without what went with them. */
+function wordsOf(event: TadeEvent): Omit<ThreadLine, 'seq' | 'at' | 'type'> {
   const d = event.detail
   const by = byOf(event)
   const of = (kind: ThreadLineKind, says: string, more: Partial<ThreadLine> = {}) => ({
@@ -1117,7 +1170,12 @@ export class ThreadFolder {
       thread.pinned = pins.has(thread.key)
       thread.followed = told.followed || thread.lines.some((line) => line.by === 'you')
       thread.muted = told.muted
-      thread.archived = told.archived
+      // Archived by Tade for going quiet, and spoken in since: back, by any line (design addendum).
+      const quietSince = told.autoArchivedAt
+      const woke = quietSince !== undefined && thread.last > quietSince
+      thread.archived = told.archived && !woke
+      if (thread.archived && quietSince !== undefined) thread.autoArchived = true
+      else delete thread.autoArchived
       let unread = 0
       for (const line of thread.lines) if (line.at > told.seenUpTo && countsUnread(line)) unread++
       thread.unread = unread

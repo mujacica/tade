@@ -1,5 +1,5 @@
 import { OWN_SIGN_IN, signsInAs } from './borrows.ts'
-import type { ChannelConfig, Config } from './config.ts'
+import { type ChannelConfig, type Config, THREAD_ARCHIVE_DAYS } from './config.ts'
 import type { PlaceChannel, ThreadModelTold, ThreadNotify } from './places.ts'
 import { accountFor, isAccountOf, isOwnSignIn } from './project.ts'
 import { type ResolvedRoute, resolveRoute, sizeModel } from './routes.ts'
@@ -69,7 +69,7 @@ export function channelConfigId(channel: string | null | undefined): string | nu
 }
 
 /** One layer's answers, as text: a told thinking level is checked where it is read (`levelOf`). */
-type Said = { [K in keyof ChannelConfig]?: string | undefined }
+type Said = { [K in Exclude<keyof ChannelConfig, 'archive_after_days'>]?: string | undefined }
 
 /** The layers a thread's answer is read through, innermost first, each with where it is from. */
 function layers(
@@ -247,4 +247,65 @@ export function goneChannels(config: Pick<Config, 'channels'>, ids: Iterable<str
   return Object.keys(config.channels)
     .filter((id) => !here.has(id))
     .sort()
+}
+
+/** How many quiet days archive a thread by itself, resolved, and where that was said. */
+export interface ThreadArchiveAnswer {
+  /** 0 is never. */
+  days: number
+  from: Exclude<ThreadModelFrom, 'thread'>
+}
+
+/**
+ * How many quiet days archive a thread in `channel` by itself (design addendum):
+ * its channel's `archive_after_days`, else every thread's, else
+ * `THREAD_ARCHIVE_DAYS`; 0 is never. A channel gone from the config is read
+ * past, as every channel answer is.
+ */
+export function threadArchiveDaysOf(
+  config: Pick<Config, 'threads' | 'channels'>,
+  channel: string | null | undefined,
+): ThreadArchiveAnswer {
+  const id = channelConfigId(channel)
+  const own = id === null ? undefined : config.channels[id]?.archive_after_days
+  if (own !== undefined) return { days: own, from: 'channel' }
+  // Parsed, every thread's always says: the default is that value unchanged.
+  const every = config.threads.archive_after_days ?? THREAD_ARCHIVE_DAYS
+  return { days: every, from: every === THREAD_ARCHIVE_DAYS ? 'default' : 'threads' }
+}
+
+/** A thread as the archive sweep reads it. */
+export interface QuietThread {
+  key: string
+  home: string
+  /** When anything last happened in it (ms). */
+  last: number
+  pinned: boolean
+  archived: boolean
+  /** What waits on the person in it: a thread with a question open is never archived. */
+  waiting: number
+  /** Its channel is pinned: never archived either, as the thread's own pin. */
+  channelPinned?: boolean
+}
+
+const DAY_MS = 24 * 60 * 60_000
+
+/**
+ * The threads the sweep archives now, by Tade (`thread_archived`, `auto: true`):
+ * quiet for their channel's days, never pinned, never with a question open,
+ * never archived already, never where the days are 0. Pure: `now` is handed in.
+ */
+export function threadsToArchive(
+  config: Pick<Config, 'threads' | 'channels'>,
+  threads: readonly QuietThread[],
+  now: number,
+): string[] {
+  const out: string[] = []
+  for (const one of threads) {
+    if (one.archived || one.pinned || one.channelPinned || one.waiting > 0) continue
+    const { days } = threadArchiveDaysOf(config, one.home)
+    if (days <= 0) continue
+    if (now - one.last >= days * DAY_MS) out.push(one.key)
+  }
+  return out
 }

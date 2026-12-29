@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { type From, NotOffered, type Outcome, type WebActing } from './acting.ts'
+import { FILE_ID, FILES_BOUND } from './asking.ts'
 import type { Scope } from './surface.ts'
 import type { Asked, Reading, Verb } from './verbs.ts'
 
@@ -51,6 +52,7 @@ export const THREAD_CHANGES = [
   'archive',
   'restore',
   'seen',
+  'model',
 ] as const
 export const CHANNEL_CHANGES = [
   'make',
@@ -66,6 +68,13 @@ export const CHANNEL_CHANGES = [
 ] as const
 export const THREAD_AGENT_CHANGES = ['start', 'stop'] as const
 
+/** A model, an account or a thinking level, as typed: no spaces at its ends, nothing a terminal reads. */
+const Said = (most: number) =>
+  z
+    .string()
+    .max(most)
+    .regex(/^[\w./:@[\]-]*$/)
+
 /** What a thread may begin with. */
 const START_MOST = 8_000
 
@@ -79,19 +88,45 @@ const ThreadBody = z
     channel: z.union([z.literal(''), Channel]).default(''),
     /** `start`: what it begins with, or nothing. */
     text: z.string().max(START_MOST).default(''),
-    /** `start`, `rename`: its title. */
+    /** `start`, `rename`: its title — for `start`, its first words where none is given. */
     title: z
       .string()
       .max(300)
       .regex(/^[^\p{Cc}]*$/u)
       .default(''),
+    /** `start`: with its own agent, told `text` first (design §3.1). */
+    agent: z.boolean().default(true),
+    /** `start`, `model`: a size, a route or a model id; `''` as its channel. */
+    model: Said(120).default(''),
+    /** `start`, `model`: an account's name; `''` as its channel. */
+    account: Said(80).default(''),
+    /** `start`, `model`: a thinking level; `''` as its channel. */
+    thinking: Said(40).default(''),
+    /** `start`: what went with its words, by the ids `/api/ask/file` gave. */
+    files: z.array(z.string().regex(FILE_ID)).min(1).max(FILES_BOUND).optional(),
   })
   .refine((body) => (body.change === 'start') === (body.thread === ''))
-  .refine((body) => !['start', 'rename'].includes(body.change) || body.title.trim() !== '')
+  .refine((body) => body.change !== 'rename' || body.title.trim() !== '')
+  .refine((body) => body.change !== 'start' || body.title.trim() !== '' || body.text.trim() !== '')
+  .refine((body) => body.change === 'start' || body.files === undefined)
+  .refine(
+    (body) =>
+      ['start', 'model'].includes(body.change) ||
+      (body.model === '' && body.account === '' && body.thinking === ''),
+  )
   .refine(
     (body) => ['start', 'move', 'link', 'unlink'].includes(body.change) === (body.channel !== ''),
   )
   .refine((body) => body.change !== 'move' || body.thread.startsWith('topic:'))
+
+/** What a new thread in a channel runs on: three settings, `''` each as every thread. */
+const ChannelModelBody = z.strictObject({
+  ...Common,
+  channel: Channel,
+  model: Said(120),
+  account: Said(80),
+  thinking: Said(40),
+})
 
 const Rule = z.strictObject({
   kind: z.enum(['task', 'finding', 'review', 'effort']),
@@ -130,6 +165,7 @@ const ThreadAgentBody = z.strictObject({
 export type ThreadCall = Omit<z.infer<typeof ThreadBody>, 'machine' | 'key' | 'rev'>
 export type ChannelCall = Omit<z.infer<typeof ChannelBody>, 'machine' | 'key' | 'rev'>
 export type ThreadAgentCall = Omit<z.infer<typeof ThreadAgentBody>, 'machine' | 'key' | 'rev'>
+export type ChannelModelCall = Omit<z.infer<typeof ChannelModelBody>, 'machine' | 'key' | 'rev'>
 
 /**
  * What a machine that holds threads adds to its acting half: each optional, so
@@ -140,6 +176,7 @@ export interface ThreadActing {
   thread?(call: ThreadCall, from: From): Promise<Outcome>
   channel?(call: ChannelCall, from: From): Promise<Outcome>
   threadagent?(call: ThreadAgentCall, from: From): Promise<Outcome>
+  channelmodel?(call: ChannelModelCall, from: From): Promise<Outcome>
 }
 
 /** Why a machine took no thread verb: it holds no threads a device may change. */
@@ -206,6 +243,7 @@ const THREAD_SAID: Record<(typeof THREAD_CHANGES)[number], string> = {
   archive: 'archived a thread',
   restore: 'brought a thread back',
   seen: 'looked at a thread',
+  model: 'chose what a thread runs on',
 }
 
 /**
@@ -217,12 +255,23 @@ export const THREAD: Verb = verbOf({
   needs: 'steer',
   about: 'start a thread in a channel, or pin, mute, follow, move, link or archive one',
   body: ThreadBody,
-  fields: ({ change, thread, channel, text, title }) => ({ change, thread, channel, text, title }),
+  fields: ({ change, thread, channel, text, title, agent, model, account, thinking, files }) => ({
+    change,
+    thread,
+    channel,
+    text,
+    title,
+    agent,
+    model,
+    account,
+    thinking,
+    files: files ?? null,
+  }),
   said: ({ change }) => THREAD_SAID[change],
   run:
-    ({ was, change, thread, channel, text, title }): Asked['run'] =>
+    ({ key: _key, rev: _rev, machine: _machine, ...call }): Asked['run'] =>
     (acting, from) =>
-      reach(acting, 'thread')({ was, change, thread, channel, text, title }, from),
+      reach(acting, 'thread')(call, from),
 })
 
 const CHANNEL_SAID: Record<(typeof CHANNEL_CHANGES)[number], string> = {
@@ -274,4 +323,22 @@ export const THREAD_AGENT: Verb = verbOf({
       reach(acting, 'threadagent')({ was, change, thread, said }, from),
 })
 
-export const THREAD_VERBS: readonly Verb[] = [THREAD, CHANNEL, THREAD_AGENT]
+/**
+ * What a new thread in a channel runs on (`channels.<id>.model`, `.account`,
+ * `.thinking`): a setting, so at the `projects` scope the `set` verb has, and
+ * written through the one path settings are written by.
+ */
+export const CHANNEL_MODEL: Verb = verbOf({
+  name: 'channelmodel',
+  needs: 'projects',
+  about: 'choose what new threads in a channel run on: a setting',
+  body: ChannelModelBody,
+  fields: ({ channel, model, account, thinking }) => ({ channel, model, account, thinking }),
+  said: () => 'chose what a channel’s threads run on',
+  run:
+    ({ was, channel, model, account, thinking }): Asked['run'] =>
+    (acting, from) =>
+      reach(acting, 'channelmodel')({ was, channel, model, account, thinking }, from),
+})
+
+export const THREAD_VERBS: readonly Verb[] = [THREAD, CHANNEL, THREAD_AGENT, CHANNEL_MODEL]

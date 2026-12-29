@@ -127,6 +127,12 @@ export interface ThreadTold {
   followed: boolean
   muted: boolean
   archived: boolean
+  /**
+   * When Tade archived it for going quiet (`thread_archived` with `auto: true`,
+   * `threads.archive_after_days`); absent where a person did, or nobody. A line
+   * after it brings the thread back, in the fold.
+   */
+  autoArchivedAt?: number
   /** What the person has looked at in it, up to (ms): what unread is counted after. */
   seenUpTo: number
   /** A summary beside it (`thread_summary`), never in place of a word: as of when, and line `n`. */
@@ -463,7 +469,13 @@ export function placesFrom(events: readonly TadeEvent[]): Places {
       case 'thread_archived':
       case 'thread_restored': {
         const key = text(detail.thread)
-        if (key !== '') put(key, { archived: event.type === 'thread_archived' })
+        if (key === '') break
+        // Archived by Tade for going quiet: any line newer than it brings the thread back (the fold).
+        const auto = event.type === 'thread_archived' && detail.auto === true
+        put(key, {
+          archived: event.type === 'thread_archived',
+          autoArchivedAt: auto ? timeOf(event.ts) : undefined,
+        })
         break
       }
       case 'thread_seen': {

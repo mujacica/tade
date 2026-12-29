@@ -43,8 +43,11 @@ import {
   type Pusher,
   type PushTo,
   pusher,
+  type RepliedNow,
   reachOf,
   readPushes,
+  repliedBetween,
+  repliedWas,
   rootOf,
   type Signing,
   sendable,
@@ -151,6 +154,11 @@ export interface Pushes {
    * loud (`findingLoud`): a quiet one is read and never sent. None where not given.
    */
   found?: () => readonly FoundNow[]
+  /**
+   * Each thread's newest reply, whether it tells and whether somebody is
+   * looking at it (`repliedBetween`): none where not given.
+   */
+  replied?: () => readonly RepliedNow[]
   /** The same tasks as a Live Activity reads them (`liveTaskOf`): none where not given. */
   liveTasks?: () => readonly LiveTask[]
   /**
@@ -246,6 +254,8 @@ export class WebPush {
   private was: Map<string, TaskWas> | null = null
   /** The findings the last beat saw, by key: what a loud one is new against (`foundBetween`). */
   private foundWas: Set<string> | null = null
+  /** Each thread's newest reply the last beat saw: what a new one is new against (`repliedBetween`). */
+  private repliedWas: Map<string, number> | null = null
   private readonly standing = new Map<string, Standing>()
   private sender: Pusher | null = null
   /** The APNs sender, and what its key was made of, so a changed key is a new sender. */
@@ -392,6 +402,7 @@ export class WebPush {
     if (live.pushes.length === 0 && posting.length === 0) {
       this.was = null
       this.foundWas = null
+      this.repliedWas = null
       return
     }
     // A key is needed before a browser can be sent anything, and generating
@@ -442,6 +453,7 @@ export class WebPush {
     if (posting.length === 0) {
       this.was = null
       this.foundWas = null
+      this.repliedWas = null
       return
     }
     const changes = this.changesNow()
@@ -460,10 +472,17 @@ export class WebPush {
     const found = this.deps.found?.() ?? []
     const before = this.was
     const foundBefore = this.foundWas
+    const replied = this.deps.replied?.() ?? []
+    const repliedBefore = this.repliedWas
     this.was = new Map(tasks.map((task) => [task.id, wasOf(task)]))
     this.foundWas = new Set(found.map((one) => one.key))
+    this.repliedWas = repliedWas(replied)
     if (before === null) return []
-    return [...changesBetween(before, tasks), ...foundBetween(foundBefore, found)]
+    return [
+      ...changesBetween(before, tasks),
+      ...foundBetween(foundBefore, found),
+      ...repliedBetween(repliedBefore, replied),
+    ]
   }
 
   /** Whether one device is told about these changes, by every limit a notification has. */
@@ -1094,6 +1113,8 @@ export interface Pushed {
   thread?: (task: string) => string | null | undefined
   /** What the automations found, each with whether it is loud (`foundNowOf`): none where not given. */
   found?: () => readonly FoundNow[]
+  /** Each thread's newest reply, and whether it tells (`repliedNowOf`): none where not given. */
+  replied?: () => readonly RepliedNow[]
   /** The paired devices as they are now, so a phone signed out counts. */
   devices: () => readonly Device[]
   /** What waits on the person, already cleaned, and this machine's name: absent where not held. */
@@ -1146,6 +1167,7 @@ export function pushFor(
     attention: () => attentionFor('push', config().surfaces.web.attention),
     tasks: () => away.tasks().map((task) => noticeable(task, away.thread?.(task.id))),
     ...(away.found ? { found: away.found } : {}),
+    ...(away.replied ? { replied: away.replied } : {}),
     liveTasks: () => away.tasks().map(liveTaskOf),
     // Counted only for what is followed, and only once its tree moved (`live-lines.ts`).
     liveLines: (followed) => {

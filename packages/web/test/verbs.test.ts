@@ -205,6 +205,13 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   thread: { ...MACHINE, change: 'pin', thread: 'topic:k7f2' },
   channel: { ...MACHINE, change: 'mute', channel: 'channel:releases' },
   threadagent: { ...MACHINE, change: 'start', thread: 'topic:k7f2' },
+  channelmodel: {
+    ...MACHINE,
+    channel: 'channel:releases',
+    model: 'small',
+    account: '',
+    thinking: '',
+  },
 }
 
 /** That verb's own valid body, with whatever a test wants changed. */
@@ -247,6 +254,12 @@ const DELIBERATE = [
   // A file edited in the page (decided 16 Dec, the spike's P11): a path inside
   // the tree, which the window follows and confines at the act (`web-save.ts`).
   'save path',
+  // What a thread's own agent runs on, and a channel's new threads (design §5.4, Amir 28 Dec):
+  // a size, a route or a model id by its shape, resolved through the routes the config already
+  // has (`threadModelOf`) — never a command, a path or a harness; a channel's is a setting, at
+  // the `projects` scope `set` has.
+  'thread model',
+  'channelmodel model',
 ]
 
 function asked(over: Record<string, unknown> = {}) {
@@ -378,6 +391,8 @@ describe('the verb table', () => {
         ['channel', 'steer'],
         // A topic's own agent costs like any agent.
         ['threadagent', 'agents'],
+        // A channel's default model is a setting, as `set` is.
+        ['channelmodel', 'projects'],
       ]),
     )
     // And none of them is `read`, which would skip what an act is asked.
@@ -685,6 +700,7 @@ describe('the lifecycle verbs', () => {
       'thread',
       'channel',
       'threadagent',
+      'channelmodel',
     ])
     const got = CLOSE.read({ ...PROJECT, confirm: true })
     if (!got.ok) throw new Error('that body did not parse')
@@ -1184,6 +1200,7 @@ describe('the route table', () => {
       '/api/act/thread',
       '/api/act/channel',
       '/api/act/threadagent',
+      '/api/act/channelmodel',
     ])
     for (const route of ACTS) {
       expect(route.method).toBe('POST')

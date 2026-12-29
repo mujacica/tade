@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import {
   type Arming,
   agentBack,
+  channelConfigId,
   channelsNamed,
   keptFromCleanup,
   loadConfig,
@@ -10,6 +11,7 @@ import {
   printable,
   TADE,
   type TadeEvent,
+  threadAgentOf,
   titlesOf,
   writtenFor,
 } from '@tade/core'
@@ -104,6 +106,9 @@ import { Stucks } from './wire/stuck.ts'
 import { AccountSwaps } from './wire/swaps.ts'
 import { talkWire } from './wire/talk-wire.ts'
 import { TaskRequests } from './wire/task-requests.ts'
+import { ThreadArchive } from './wire/thread-archive.ts'
+import { ThreadModelChange } from './wire/thread-model-change.ts'
+import { fileNamed, repliedNowOf, ThreadMore } from './wire/thread-more.ts'
 import { ThreadReads } from './wire/thread-reads.ts'
 import { type ThreadSkillsDeps, threadSkillFor, threadSkills } from './wire/thread-skills.ts'
 import { ThreadTalk, type ThreadTools, threadTyping } from './wire/thread-talk.ts'
@@ -115,6 +120,7 @@ import { AgentWaitsWire } from './wire/waits.ts'
 import { Away, type AwayDeps } from './wire/web.ts'
 import { talkingThrough, talkSkills } from './wire/web-asking.ts'
 import { steeringFor } from './wire/web-beat.ts'
+import { keptFiles } from './wire/web-files.ts'
 import { knownHere } from './wire/web-lanes.ts'
 import { revokeShare, shareStoreFor, sharesShown, sharingFor } from './wire/web-shares.ts'
 import { reloadStopsOf } from './wire/window.ts'
@@ -468,6 +474,87 @@ export function saidSince(was: readonly Entry[], now: readonly Entry[]): Said[] 
 }
 
 export class Heart {
+  /**
+   * What the window resolves for threads' second shape on `tade/1`
+   * (`thread-more.ts`): the config as it is now, what was told of each
+   * thread, a model change applied between turns (`thread-model-change.ts`),
+   * a channel's default written as settings, and a start told its words.
+   */
+  private threadMore(): ThreadMore {
+    this.threadMoreNow = this.makeThreadMore()
+    return this.threadMoreNow
+  }
+
+  /** The second shape's resolver, once made: what the reply notice reads a reply's words with. */
+  private threadMoreNow: ThreadMore | null = null
+
+  private makeThreadMore(): ThreadMore {
+    const client = this.wire.opts.client
+    const files = keptFiles(this.wire.opts.home)
+    this.threadModels = new ThreadModelChange({
+      tell: (detail, by) => this.threads.told('thread_model', detail, by),
+      standing: async (thread) => {
+        const one = (await threadAgentsKnown(client)).get(thread as `topic:${string}`)
+        if (one === undefined) return 'none'
+        if (!one.running) return 'stopped'
+        return client.turnOf(`${one.agent}/agent`) === 'running' ? 'running' : 'idle'
+      },
+      // Stopped and brought back on its conversation, which starts it on what its thread now says.
+      restart: async (thread) => {
+        await stopThreadAgentOp(client, thread)
+        await threadAgentIn(client, thread, {})
+        await this.wire.live?.refresh()
+      },
+      subscribe: (fn) => client.log.subscribe(fn, { types: ['turn_done'] }),
+      agentOf: (thread) => threadAgentOf(thread),
+      warn: (message) => {
+        void client.log.append({ type: 'warning', detail: { message } })
+      },
+    })
+    const models = this.threadModels
+    return new ThreadMore({
+      home: this.wire.opts.home,
+      config: () => this.wire.opts.config,
+      thinksAt: (harness) => client.capabilitiesOf(harness)?.thinkingLevels ?? [],
+      told: (thread) => this.threads.placesTold()?.threads.get(thread),
+      pending: (thread) => models.pending(thread),
+      channelMuted: (channel) =>
+        this.threads.shown()?.area.channels.find((one) => one.key === channel)?.muted ?? false,
+      changeModel: (thread, told, by) => models.change(thread, told, by),
+      // Three settings, through the one path every setting is written by.
+      channelModelSet: async (channel, told, by) => {
+        const id = channelConfigId(channel)
+        if (id === null) throw new Error(`${channel} is not a channel`)
+        const said: string[] = []
+        for (const key of ['model', 'account', 'thinking'] as const) {
+          const path = `channels.${id}.${key}`
+          const now = this.wire.opts.config.channels[id]?.[key] ?? ''
+          if (now === told[key]) continue
+          said.push(await this.settings.write(path, told[key], by))
+        }
+        return said.length === 0 ? 'it was so already' : said.join('; ')
+      },
+      // Its own agent, told the words, the pictures that went with them named by where they are.
+      startWith: async (thread, prompt, ids) => {
+        const paths: string[] = []
+        for (const id of ids) {
+          const path = await files.path(id)
+          if (path !== null) paths.push(path)
+        }
+        const told =
+          paths.length === 0
+            ? prompt
+            : `${prompt}\n\n(${paths.length === 1 ? 'A picture went' : `${paths.length} pictures went`} with this: ${paths.join(', ')})`
+        await threadAgentIn(client, thread, { prompt: told })
+        await this.wire.live?.refresh()
+      },
+      fileOf: async (id) => {
+        const path = await files.path(id)
+        return path === null ? null : fileNamed(path)
+      },
+    })
+  }
+
   private readonly opts: AppOptions
   private readonly face: Face
   private current: AppState = initialState()
@@ -550,6 +637,9 @@ export class Heart {
    * journal and kept, and the told lines that say where threads live.
    */
   readonly threads: Threads
+  readonly threadArchive: ThreadArchive
+  /** A thread's model told and applied between turns (`thread-model-change.ts`), once tade/1 is wired. */
+  threadModels: ThreadModelChange | null = null
   /** A line typed in a thread, and `tade_thread` (`wire/thread-talk.ts`). */
   readonly threadTalk: ThreadTalk
   /** What the orchestrator left running so its turn could end (`wire/jobs.ts`). */
@@ -851,6 +941,15 @@ export class Heart {
           between: () => new Promise<void>((resolve) => setImmediate(resolve)),
         }),
     })
+    // Threads quiet past their days, archived by themselves on open and hourly (`thread-archive.ts`).
+    this.threadArchive = new ThreadArchive({
+      threads: this.threads,
+      config: () => this.wire.opts.config,
+      now: () => this.now(),
+      trouble: (message) => {
+        void this.wire.opts.client.log.append({ type: 'warning', detail: { message } })
+      },
+    })
     this.orchestrators.threadAbout = () => {
       const thread = threadTypedInto(this.wire.state)
       return thread === null ? undefined : this.threads.about(thread)
@@ -883,8 +982,8 @@ export class Heart {
           `${task} was not told: ${sent === 'untold' ? 'it was never started' : sent === 'nowhere' ? 'Tade does not know where it works' : 'it is being opened already'}`,
         )
       },
-      ask: (message, above, thread, skill) =>
-        this.orchestrators.of(threadIn(thread)).ask(message, above, [], skill),
+      ask: (message, above, thread, skill, files) =>
+        this.orchestrators.of(threadIn(thread)).ask(message, above, files ?? [], skill),
       said: (text, thread) => this.orchestrators.of(threadIn(thread)).didInThread(text),
       // A topic's own agent is the workbench's, by the topic (`threadAgentIn`).
       startAgent: async (thread, req) => {
@@ -952,6 +1051,8 @@ export class Heart {
         await this.wire.live?.refresh()
       },
       now: () => this.now(),
+      // Threads' second shape on tade/1 (`threadModels`): models, words from the files, search.
+      more: this.threadMore(),
     })
     // Whose skills a thread's line may call: its agent's, else its orchestrator's (`thread-skills.ts`).
     const threadSkillsOf: ThreadSkillsDeps = {
@@ -966,13 +1067,46 @@ export class Heart {
         reads: threadReads,
         acting: threadReads.acting(),
         threadOfTask: (task) => this.threads.threadOfTask(task),
+        secondShape: true,
+        // A handed file is a picture only where a thread's line names it (`threadPictureSaid`).
+        namesFile: (id) =>
+          this.threads
+            .shown()
+            ?.fold.threads.some((one) =>
+              one.lines.some((line) => line.files?.some((file) => file.id === id)),
+            ) ?? false,
+        // A reply in a thread that tells, for the push beat's `replied` (design §7.1).
+        replied: () => {
+          const shown = this.threads.shown()
+          const more = this.threadMoreNow
+          if (shown === null || more === null) return []
+          const config = this.wire.opts.config
+          const open = threadTypedInto(this.wire.state)
+          return repliedNowOf(shown.fold.threads, {
+            config,
+            told: (thread) => this.threads.placesTold()?.threads.get(thread),
+            channelMuted: (channel) =>
+              shown.area.channels.find((one) => one.key === channel)?.muted ?? false,
+            channelName: (channel) =>
+              shown.area.channels.find((one) => one.key === channel)?.name ??
+              channel.slice('channel:'.length),
+            open: (thread) => thread === open,
+            wordsAt: (thread, n) => more.words(thread)?.find((one) => one.n === n)?.text ?? null,
+          })
+        },
         // A device's words in a thread go where the person's typed there go (`ThreadTalk.typed`),
         // with the skill they call, looked up again here among whoever they reach's own.
-        say: async (thread, text, key, device) => {
+        say: async (thread, text, key, device, files) => {
           try {
             const called = await threadSkillFor(thread, text, threadSkillsOf)
             if ('refused' in called) return called.refused
-            await this.threadTalk.typed(thread, text, { device, key }, called.skill)
+            await this.threadTalk.typed(
+              thread,
+              text,
+              { device, key },
+              called.skill,
+              (files ?? []).map((one) => ({ ...one, ...fileNamed(one.path) })),
+            )
             return null
           } catch (err) {
             return err instanceof Error ? err.message.slice(0, 300) : String(err).slice(0, 300)
@@ -1346,6 +1480,7 @@ export class Heart {
         this.swaps.beat(this.now())
         this.modelLists.beat(this.now())
         this.disk.beat()
+        this.threadArchive.beat()
         this.faults.beat(this.now())
         for (const one of orchestrators) this.undecidedOf(one.id).beat(this.now())
         void this.sync.beat()

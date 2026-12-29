@@ -1276,7 +1276,11 @@ export const EventType = z.enum([
   /** A thread muted: it raises no count; a question in it still reaches the Inbox. */
   'thread_muted',
   'thread_unmuted',
-  /** A thread archived (`thread`): out of the list, still found by search. */
+  /**
+   * A thread archived (`thread`): out of the list, still found by search. With
+   * `auto: true` (`by: tade`) Tade archived it for going quiet
+   * (`threads.archive_after_days`), and any line after it brings it back.
+   */
   'thread_archived',
   'thread_restored',
   /**

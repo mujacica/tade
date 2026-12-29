@@ -129,6 +129,7 @@ import { startAlone } from './queue.ts'
 import type { RecordDoor } from './record-door.ts'
 import { settingReads } from './setting-reads.ts'
 import { standingOf, startSizesOf } from './standing-said.ts'
+import type { ThreadSaidFile } from './web-asking.ts'
 import { armingFor, type Paired, seenFrom, talkSkills, webAsking } from './web-asking.ts'
 import { awayThereFrom } from './web-away-there.ts'
 import { type AwayHeld, nothingYet, partsFrom, talkFor, upSinceOf } from './web-beat.ts'
@@ -138,7 +139,7 @@ import { connectingFor } from './web-connect.ts'
 import type { AwayDeps } from './web-deps.ts'
 import { documentsFor, documentsHeld } from './web-documents.ts'
 import { pagesBack } from './web-earlier.ts'
-import { pictureSaid } from './web-files.ts'
+import { keptFiles, pictureSaid, threadPictureSaid } from './web-files.ts'
 import { type Finding, findingFor } from './web-finding.ts'
 import { builtFrom, turnTo } from './web-follow.ts'
 import { halvesFor } from './web-halves.ts'
@@ -405,6 +406,10 @@ export class Away implements Subject {
         // Loud ones only ever reach a phone (`findingLoud`); the rest stay in their thread.
         found: () =>
           this.found.of({ live: wire.live, schedules: () => wire.opts.client.schedules() }),
+        // A reply in a thread that tells (design §7.1, D6), read off the threads' own fold.
+        ...(this.deps.threads?.replied === undefined
+          ? {}
+          : { replied: () => this.deps.threads?.replied?.() ?? [] }),
         devices: () => this.pushedTo(),
         // What the Inbox holds for the person, cleaned with the keys known here: what the Lock Screen says.
         waiting: () => this.deps.inbox?.(this.known()).waiting ?? [],
@@ -745,10 +750,11 @@ export class Away implements Subject {
     text: string,
     key: string,
     device: string,
+    files?: readonly ThreadSaidFile[],
   ): Promise<string | null> {
     const threads = this.deps.threads
     if (threads === undefined) return Promise.resolve('this machine shows no threads to a device')
-    return threads.say(thread, text, key, device)
+    return threads.say(thread, text, key, device, files)
   }
 
   /**
@@ -928,7 +934,8 @@ export class Away implements Subject {
           ? {}
           : {
               threads: this.deps.threads.acting,
-              threadSay: (thread, text, key, device) => this.threadSaid(thread, text, key, device),
+              threadSay: (thread, text, key, device, files) =>
+                this.threadSaid(thread, text, key, device, files),
             }),
         queue: () => ({
           items: this.wire.live?.queued ?? [],
@@ -1923,7 +1930,9 @@ export class Away implements Subject {
         ...(this.deps.threads === undefined
           ? {}
           : {
-              threadSay: (thread, text, key, device) => this.threadSaid(thread, text, key, device),
+              threadSay: (thread: string, text: string, key: string, device: string) =>
+                this.threadSaid(thread, text, key, device),
+              threadModels: this.deps.threads.secondShape === true,
             }),
         asked: (code, ask) => this.askLink(code, ask),
         noted: (what) => {
@@ -2506,8 +2515,11 @@ export class Away implements Subject {
     }
   }
 
-  /** A picture said in any of the conversations. */
+  /** A picture said in any of the conversations, or with words in a thread (`threadPictureSaid`). */
   private async pictureIn(id: string): ReturnType<typeof pictureSaid> {
+    const named = this.deps.threads?.namesFile
+    if (named !== undefined && /^[0-9a-f]{24}$/.test(id))
+      return threadPictureSaid(keptFiles(this.wire.opts.home), id, named)
     const own = await pictureSaid(this.wire.state.transcript, id)
     if (own !== null) return own
     for (const { id: whose } of this.deps.talks?.() ?? []) {

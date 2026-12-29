@@ -84,6 +84,8 @@ export interface ThreadSay {
   surface: string
   author?: string
   typedAt?: number
+  /** What went with the words, by the id each was handed over as: written on the `said` line, never a path. */
+  files?: readonly { id: string; name: string; picture: boolean }[]
 }
 
 export class ThreadWords {
@@ -153,6 +155,7 @@ export class ThreadWords {
           key: from.key,
           surface: from.surface,
           ...(from.typedAt === undefined ? {} : { typedAt: from.typedAt }),
+          ...(from.files && from.files.length > 0 ? { files: from.files } : {}),
         },
       })
       claim.seq = event.seq

@@ -122,3 +122,28 @@ export async function pictureSaid(transcript: Transcript, id: string): Promise<S
     throw err
   }
 }
+
+/**
+ * A picture said with words in a thread (`tade/1`'s `ThreadLineSaid.files`), by the
+ * id it was handed over as (24 hex): only one a thread line names (`named`) — so an
+ * id a device made up, or one handed over and never said, is no picture — read from
+ * where devices' files are kept, never a path from the asker.
+ */
+export async function threadPictureSaid(
+  kept: KeptFiles,
+  id: string,
+  named: (id: string) => boolean,
+): Promise<SaidPicture | null> {
+  if (!FILE_ID.test(id) || !named(id)) return null
+  const path = await kept.path(id)
+  const type = path === null ? null : imageType(path)
+  if (path === null || type === null) return null
+  try {
+    const found = await stat(path)
+    if (!found.isFile() || found.size > IMAGE_MAX_BYTES) return null
+    return { type, bytes: await readFile(path) }
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw err
+  }
+}

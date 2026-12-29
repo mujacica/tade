@@ -15,6 +15,7 @@ import type { AgentMenuDoors } from './agent-doors.ts'
 import { type ActingDeps, webActing } from './web-acting.ts'
 import { agentActing } from './web-agent.ts'
 import { annotateActing } from './web-annotate.ts'
+import type { ThreadSaidFile } from './web-asking.ts'
 import { type Talking, type TalkWith, talkSkills, webAsking } from './web-asking.ts'
 import { steeringFor } from './web-beat.ts'
 import { decideActing } from './web-decide.ts'
@@ -70,7 +71,13 @@ export interface Halving {
   /** The thread verbs (`thread-reads.ts`), where this window holds threads; absent, `not_offered`. */
   threads?: ThreadActing
   /** Words a device said in a thread (`thread-reads.ts`): null once handed on, or why not. */
-  threadSay?: (thread: string, text: string, key: string, device: string) => Promise<string | null>
+  threadSay?: (
+    thread: string,
+    text: string,
+    key: string,
+    device: string,
+    files?: readonly ThreadSaidFile[],
+  ) => Promise<string | null>
   talking: () => boolean
   /** The devices as they are **now**, so a grant narrowed a second ago counts. */
   devices: () => readonly Device[]

@@ -190,7 +190,15 @@ describe('words said in a thread from away', () => {
     owner: false,
     passkey: null,
   }
-  const asking = (devices: Device[], threadSay?: (...said: string[]) => Promise<string | null>) =>
+  const asking = (
+    devices: Device[],
+    threadSay?: (
+      thread: string,
+      text: string,
+      key: string,
+      device: string,
+    ) => Promise<string | null>,
+  ) =>
     webAsking({
       talking: () => true,
       devices: () => devices,

@@ -19,7 +19,10 @@ import { z } from 'zod'
 // machine whose welcome says it: an older device reads a frame it does not
 // know as malformed.
 
-/** What a notice is about, as an Inbox kind (`@tade/core`'s `WaitingKind`), or `done`. */
+/**
+ * What a notice is about, as an Inbox kind (`@tade/core`'s `WaitingKind`), or
+ * `done` or `replied` — a thread's reply, which a device answers with Reply.
+ */
 export const NOTICE_KINDS = [
   'asked',
   'approval',
@@ -32,10 +35,24 @@ export const NOTICE_KINDS = [
   'stuck',
   'guest',
   'done',
+  'replied',
 ] as const
 
-/** Which transition it is about (`@tade/web`'s `HAPPENINGS`), worst first: `found` is a loud automation's finding. */
-export const NOTICE_HAPPENINGS = ['wants', 'stuck', 'held', 'red', 'done', 'found'] as const
+/**
+ * Which transition it is about (`@tade/web`'s `HAPPENINGS`), worst first:
+ * `found` is a loud automation's finding, `replied` a thread's agent or Tade
+ * answering in a thread that tells (design §7.1). A device that does not know
+ * one reads it as another (Tade Mobile's `Happening.other`).
+ */
+export const NOTICE_HAPPENINGS = [
+  'wants',
+  'stuck',
+  'held',
+  'red',
+  'done',
+  'found',
+  'replied',
+] as const
 
 export const PostedNotice = z.strictObject({
   /** The worst transition it says, which a device may sound differently. */

@@ -488,7 +488,9 @@ describe('a finding is quiet unless its automation is loud or it proposes work (
       send: false,
       why: 'quiet hours',
     })
-    expect(HAPPENINGS.at(-1)).toBe('found')
+    // A reply comes after a finding: the first a budget drops (design §7.1).
+    expect(HAPPENINGS.at(-2)).toBe('found')
+    expect(HAPPENINGS.at(-1)).toBe('replied')
   })
 })
 
