@@ -148,6 +148,13 @@
 }
 .phone-drawer .talks {
   gap: var(--s1);
+  /* Under the middle of the icon above. */
+  margin: 0 0 0 var(--s5);
+  padding-left: var(--s2);
+}
+.phone-drawer .talk-tab {
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 44px;
 }
 .phone-drawer .talk-name {
   text-align: left;
@@ -386,8 +393,12 @@
     white-space: nowrap;
   }
   /* The bar keeps its four: several orchestrators are named in the drawer. */
-  body > .tabs .tab.by-names {
-    display: flex;
+  body > .tabs .tab.over-on {
+    background: var(--sel);
+    color: var(--ink);
+  }
+  body > .tabs .tab.over-on .ic {
+    color: var(--st-work);
   }
   body > .tabs :is(.talks, .wide-only) {
     display: none;

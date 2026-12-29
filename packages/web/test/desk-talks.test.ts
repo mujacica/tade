@@ -160,6 +160,12 @@ describe('what is typed and sent', () => {
 })
 
 describe('the list of them', () => {
+  /** The link the names are nested under. */
+  const above = (nav: StillElement) => {
+    const all = [...nav.children] as StillElement[]
+    return all[all.findIndex((each) => each.classList.contains('talks')) - 1]
+  }
+
   it('has a mark for something said since it was looked at', () => {
     const [, northwind] = TALKS as [TalkListed, TalkListed]
     expect(isNew(northwind, new Map(), false)).toBe(true)
@@ -168,7 +174,7 @@ describe('the list of them', () => {
     expect(talkOfProject(TALKS, 'nobody-has-it')).toBeNull()
   })
 
-  it('takes the Tade screen’s place in the rail and the drawer, and only where there are several', () => {
+  it('is nested under the Tade screen’s link in the rail and the drawer, only where there are several', () => {
     const { ctx, one } = page()
     const frame = frameOf(ctx)
     const draw = (talks: unknown[]) =>
@@ -193,8 +199,19 @@ describe('the list of them', () => {
         'Bluefin, answering',
       ])
       expect(names[0]?.getAttribute('aria-current')).toBe('page')
+      const over = above(nav)
+      expect(over?.textContent).toBe('Tades')
+      expect(over?.hidden).toBeFalsy()
+      // The one in front is the one lit, never both.
+      expect(over?.classList.contains('on')).toBe(false)
+      expect(over?.classList.contains('over-on')).toBe(true)
+      expect(over?.getAttribute('aria-current')).toBe('true')
     }
     draw([])
-    expect((frame.tabs.node as StillElement).querySelector('.talks')?.hidden).toBe(true)
+    for (const nav of [frame.tabs.node, frame.drawerTabs.node] as StillElement[]) {
+      expect(nav.querySelector('.talks')?.hidden).toBe(true)
+      expect(above(nav)?.textContent).toBe('Tade')
+      expect(above(nav)?.getAttribute('aria-current')).toBe('page')
+    }
   })
 })

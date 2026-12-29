@@ -119,10 +119,6 @@ body > .tabs {
   width: 20px;
   height: 20px;
 }
-/* Tade's link where several orchestrators are named in its place (`talksList`). */
-.tabs .tab.by-names {
-  display: none;
-}
 .tab:hover {
   background: var(--hover);
   color: var(--ink);
@@ -134,7 +130,7 @@ body > .tabs {
 .tab.on .ic {
   color: var(--st-work);
 }
-/* The orchestrators by name, where there are several: a list in the Tade screen's place. */
+/* The orchestrators by name, where there are several: nested under the Tade screen's link. */
 .talks {
   flex: 0 1 auto;
   display: grid;
@@ -144,6 +140,13 @@ body > .tabs {
 }
 .talks[hidden] {
   display: none;
+}
+.talks.nested {
+  margin: 0 var(--s1);
+  border-left: 2px solid var(--line);
+}
+.nested .tab {
+  min-height: 44px;
 }
 .talk-name {
   max-width: 100%;
@@ -162,6 +165,17 @@ body > .tabs {
   border-radius: 50%;
   background: none;
 }
+.nested .talk-tab i {
+  top: 2px;
+  right: 2px;
+  left: auto;
+}
+/* A phone on its side has no height for both: the names stand in the link's place. */
+@media (min-width: 721px) and (max-height: 480px) {
+  body > .tabs > .tab:has(+ .talks:not([hidden])) {
+    display: none;
+  }
+}
 .talk-tab.fresh i {
   background: var(--need-fill);
 }
@@ -178,6 +192,12 @@ body > .tabs {
     flex-wrap: wrap;
     gap: var(--s1);
   }
+  .talk-names::before {
+    content: "Tades";
+    align-self: center;
+    color: var(--dim);
+    font: 500 var(--fs1) / 1.2 var(--ui);
+  }
   .has-names > h2 {
     position: absolute;
     width: 1px;
@@ -191,9 +211,6 @@ body > .tabs {
     min-height: 32px;
     padding: 0 var(--s3);
     font-size: var(--fs2);
-  }
-  .talk-names .tab .ic {
-    display: none;
   }
   .talk-names .tab.in-front {
     background: var(--sel);

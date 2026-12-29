@@ -52,6 +52,9 @@ const TABS = [
   { key: 'accounts', word: 'Accounts', icon: 'person', wide: true },
 ]
 
+/** What the Tade screen's link is called where there are several: a word the narrow rail has room for. */
+const TADES = 'Tades'
+
 export function frameOf(ctx) {
   const top = topOf(ctx)
   const tabs = tabsOf(ctx, TABS)
@@ -203,6 +206,7 @@ function tabsOf(ctx, shown) {
     return link
   })
   const talks = talksList(ctx)
+  talks.node.classList.add('nested')
   into(
     node,
     ...links.flatMap((link, at) => (shown[at].key === 'tade' ? [link, talks.node] : [link])),
@@ -214,13 +218,16 @@ function tabsOf(ctx, shown) {
       talks.update(view)
       for (const [at, tab] of shown.entries()) {
         const link = links[at]
-        // Several orchestrators are listed by name in its place, except on the bottom
-        // bar, which keeps its four and leaves the names to the drawer (`phone.css`).
-        if (tab.key === 'tade') classOn(link, 'by-names', several)
+        // Several orchestrators are nested under it by name, and the one in front is the one lit:
+        // the link itself only on the bottom bar, which leaves the names to the drawer (`phone.css`).
+        const over = tab.key === 'tade' && several
+        if (tab.key === 'tade') textIn(link.children[1], over ? TADES : tab.word)
         const now = view.place.view
         const on = now === tab.key || (tab.also ?? []).includes(now)
-        classOn(link, 'on', on)
-        if (on) link.setAttribute('aria-current', 'page')
+        classOn(link, 'on', on && !over)
+        classOn(link, 'over-on', on && over)
+        // The page is the name's; what is over it is only where the page is.
+        if (on) link.setAttribute('aria-current', over ? 'true' : 'page')
         else link.removeAttribute('aria-current')
         const n = tab.count === true ? view.all.need : 0
         classOn(link, 'hot', tab.count === true && n > 0)
@@ -260,10 +267,10 @@ export function talksList(ctx) {
         (one) => one.id ?? 'own',
         (one) => {
           const link = placeLink(ctx, 'tab talk-tab', () => ctx.talkWith(one.id))
-          return into(link, icon('talk'), el('span', { class: 'talk-name' }), el('i'))
+          return into(link, el('span', { class: 'talk-name' }), el('i'))
         },
         (link, one) => {
-          textIn(link.children[1], one.name)
+          textIn(link.firstChild, one.name)
           if (link.getAttribute('href') !== href) link.setAttribute('href', href)
           classOn(link, 'on', looking && one.on)
           classOn(link, 'in-front', one.on)
