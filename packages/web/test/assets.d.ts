@@ -1399,6 +1399,7 @@ declare module '*/assets/next/agents.js' {
 }
 
 declare module '*/assets/next/agent-lifecycle.js' {
+  export const leaving: Set<string>
   export function hidesFinished(storage?: Pick<Storage, 'getItem'>): boolean
   export function keepFinishedFilter(
     hide: boolean,
@@ -2006,6 +2007,7 @@ declare module '*/assets/next/team-screen.js' {
     ctx: any,
     node: any,
     talk: any,
+    pane?: any,
   ): { look(view: { on: boolean; rows: readonly any[]; store: any; now: number }): void }
 }
 
@@ -3189,7 +3191,12 @@ declare module '*/assets/next/keys.js' {
 
 declare module '*/assets/next/project-cards.js' {
   export function projectCardsPage(
-    answer: { projects: readonly unknown[]; accounts?: readonly string[]; own?: string },
+    answer: {
+      projects: readonly unknown[]
+      accounts?: readonly string[]
+      own?: string
+      levels?: readonly string[]
+    },
     at: string,
     asking?: unknown,
   ): any

@@ -1,11 +1,15 @@
 // Who is working, beside the conversation with an orchestrator: its own box, a wire to a box for
 // each of its agents, and a dot along the wire as words go one way or the other. A box pressed opens
-// a line to say something to that agent, the same one its own page has (`boxName`). Where there is no
+// a line to say something to that agent, the same one its own page has (`boxName`); under it are the
+// presses its row in the sidebar has: open, stop or start, remove, and its menu. Where there is no
 // room beside the conversation it is a bar over it that opens. The rules are `team.js`'s.
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
+import { icon } from '../icons.js'
 import { chatOf, talkOf } from '../store.js'
 import { press, standing } from './acts.js'
+import { leaving } from './agent-lifecycle.js'
+import { menuTrigger } from './agent-row-actions.js'
 import { SPLIT } from './aside.js'
 import { button, markIn, markOf } from './make.js'
 import { HOME, pathOf } from './place.js'
@@ -32,10 +36,20 @@ const APART_MS = 180
 const MEETS = 22
 
 const WIDE = '(min-width: 961px)'
+/** What a box offers beside Open, each only where the row says it may be pressed now. */
+const PRESSES = [
+  { verb: 'stop', word: 'Stop', icon: 'stop' },
+  { verb: 'start', word: 'Start', icon: 'play' },
+  { verb: 'remove', word: 'Remove', icon: 'close' },
+]
+
 const mediaIs = (query) => globalThis.matchMedia?.(query)?.matches === true
 
-/** `talk` is the page's conversations (`talksIn`): whose is in front, and the box you type in. */
-export function teamOn(ctx, node, talk) {
+/**
+ * `talk` is the page's conversations (`talksIn`): whose is in front, and the box you type in.
+ * `pane` carries out a box's presses and menu, by the rules the sidebar's rows go by.
+ */
+export function teamOn(ctx, node, talk, pane) {
   const kept = teamKept()
   const boxes = boxesOf(ctx, () => ctx.paint())
   /** What was said to each agent, by whom, from the conversation or from here. */
@@ -131,9 +145,27 @@ export function teamOn(ctx, node, talk) {
     send.setAttribute('type', 'submit')
     const field = into(el('div', { class: 'team-field' }), input, send)
     const said = el('p', { class: 'team-came', attrs: { role: 'status' } })
-    const link = el('a', { class: 'team-open', text: 'Open its page' })
-    into(form, field, said, link)
-    into(item, head, form)
+    into(form, field, said)
+    const link = el('a', { class: 'btn bare team-open' })
+    into(link, icon('forward'), el('span', { class: 'btn-words', text: 'Open' }))
+    const presses = PRESSES.map((one) => {
+      const made = button(one.word, {
+        kind: 'bare',
+        icon: one.icon,
+        does: () => pane?.rowQuick(box.row, { verb: one.verb, word: one.word }, made),
+      })
+      return { verb: one.verb, word: one.word, made }
+    })
+    const more = menuTrigger(button('', { kind: 'bare team-more', icon: 'more' }), (from, edge) =>
+      pane?.rowMenu(box.row, link.getAttribute('href'), from, edge),
+    )
+    const acts = into(
+      el('div', { class: 'team-acts' }),
+      link,
+      ...presses.map((one) => one.made),
+      more,
+    )
+    into(item, head, form, acts)
     const box = {
       item,
       head,
@@ -146,6 +178,8 @@ export function teamOn(ctx, node, talk) {
       field,
       said,
       link,
+      presses,
+      more,
       row: null,
       look: '',
     }
@@ -232,6 +266,14 @@ export function teamOn(ctx, node, talk) {
       textIn(box.words, toldSaid(last.words, open === row.key))
       classOn(box.by, 'is-you', last.by === 'You')
     }
+    const href = pathOf({ ...HOME, task: row.id })
+    if (box.link.getAttribute('href') !== href) box.link.setAttribute('href', href)
+    box.link.setAttribute('aria-label', `Open ${row.name}`)
+    for (const { verb, word, made } of box.presses) {
+      made.hidden = standing(row, verb, ctx.session()).kind !== 'yes'
+      made.setAttribute('aria-label', `${word} ${row.name}`)
+    }
+    box.more.setAttribute('aria-label', `More about ${row.name}`)
     const on = open === row.key
     classOn(item, 'is-open', on)
     box.head.setAttribute('aria-expanded', on ? 'true' : 'false')
@@ -252,8 +294,6 @@ export function teamOn(ctx, node, talk) {
       box.input.value = draft
       fits(box)
     }
-    const href = pathOf({ ...HOME, task: row.id })
-    if (box.link.getAttribute('href') !== href) box.link.setAttribute('href', href)
   }
 
   function countsIn(at, team) {
@@ -346,7 +386,9 @@ export function teamOn(ctx, node, talk) {
       const all = talk.here(store) ? talk.shown() : []
       const tades = tadesOf(all, rows)
       const tade = tades.find((one) => one.on) ?? tades[0]
-      draw({ tade, rows: rowsOfTalk(rows, all, tade.id), store: talk.store(store), now })
+      // One being removed is gone while its Undo is held, as it is from the sidebar.
+      const here = rowsOfTalk(rows, all, tade.id).filter((row) => !leaving.has(row.key))
+      draw({ tade, rows: here, store: talk.store(store), now })
     },
   }
 

@@ -79,6 +79,15 @@ export const AccountRequest = z.discriminatedUnion('do', [
         first: z.boolean().optional(),
       }),
       z.strictObject({
+        do: z.literal('relink'),
+        project: z.string().min(1),
+        row: z.int().min(1),
+        account: z.string().min(1),
+        was: ProjectLink.shape.model,
+        model: ProjectLink.shape.model,
+        thinking: ProjectLink.shape.thinking,
+      }),
+      z.strictObject({
         do: z.literal('unlink'),
         project: z.string().min(1),
         account: z.string().min(1),

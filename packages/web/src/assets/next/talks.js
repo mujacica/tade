@@ -183,7 +183,7 @@ export function talksIn(ctx, deps) {
  * Who works for the orchestrator in front, beside its conversation: read when that screen is first
  * opened (`team-screen.js`), and again the next time where it could not be.
  */
-export function teamBeside(ctx, talk) {
+export function teamBeside(ctx, talk, pane) {
   const node = el('aside', { class: 'team', attrs: { 'aria-label': 'Who is working' } })
   node.hidden = true
   let team = null
@@ -200,7 +200,7 @@ export function teamBeside(ctx, talk) {
           sheetRead('team-sheet', 'team.css'),
         ]).then(
           ([{ teamOn }]) => {
-            team = teamOn(ctx, node, talk)
+            team = teamOn(ctx, node, talk, pane)
             ctx.paint()
           },
           (err) => ctx.announce(`Who is working could not be shown (${err?.message ?? err}).`),

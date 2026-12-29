@@ -1,5 +1,5 @@
 import type { IncomingMessage } from 'node:http'
-import type { GroupCard } from '@tade/core'
+import { type GroupCard, THINKING_LEVELS } from '@tade/core'
 import { z } from 'zod'
 import type { Device } from './devices.ts'
 import { type Refusal, refuse } from './errors.ts'
@@ -18,6 +18,14 @@ const NAME_MAX = 64
 const Name = z.string().min(1).max(NAME_MAX)
 const Model = z.string().max(200)
 const Size = z.enum(['small', 'medium', 'large'])
+const Thinking = z.enum(THINKING_LEVELS)
+
+/** One model an account last said it has: `id` as a link writes it, `levels` empty where it did not say. */
+export interface LinkModel {
+  id: string
+  name: string
+  levels: string[]
+}
 
 /** One project as its card draws it. */
 export interface ProjectCard {
@@ -36,11 +44,20 @@ export interface ProjectCard {
   work: {
     size: 'small' | 'medium' | 'large'
     work: string
-    rows: { at: number; account: string | null; model: string; off: string }[]
+    rows: {
+      at: number
+      row: number
+      account: string | null
+      model: string
+      thinking: string
+      off: string
+    }[]
   }[]
   /** Accounts that may be linked to it, and why not of the rest. */
-  /** Each with the models it last said it has (`id` as a link writes it), empty where never read. */
-  offers: { account: string; off: string; models: { id: string; name: string }[] }[]
+  /** Each with the models it last said it has, empty where never read. */
+  offers: { account: string; off: string; models: LinkModel[] }[]
+  /** The accounts it links, null for the own sign-in, each with its models as `offers` has them. */
+  uses: { account: string | null; models: LinkModel[] }[]
 }
 
 /** What the page draws, after a look or a press. */
@@ -55,6 +72,8 @@ export interface ProjectsAnswer {
   /** Every account by name, so each wears one mark on every page, and what the own sign-in is called. */
   accounts: string[]
   own: string
+  /** Every level an agent can be told to think at, least to most. */
+  levels: readonly string[]
   /** What a press did, what a link would do, or why not. */
   said: string | null
   /** Whether `said` is trouble rather than news. */
@@ -74,6 +93,16 @@ export const GroupChange = z.discriminatedUnion('do', [
 ])
 export type GroupChange = z.infer<typeof GroupChange>
 
+/** One link as the page drew it, and what it is to say: a model or thinking left out is none named. */
+const Relink = {
+  project: Name,
+  row: z.int().min(1).max(1000),
+  account: Name,
+  was: Model.optional(),
+  model: Model.optional(),
+  thinking: Thinking.optional(),
+}
+
 /** What a call asks: a look, what a link would do, or one press. Nothing else is read. */
 export const ProjectsCall = z.discriminatedUnion('do', [
   z.strictObject({ do: z.literal('look') }),
@@ -83,6 +112,7 @@ export const ProjectsCall = z.discriminatedUnion('do', [
     account: Name,
     model: Model.optional(),
     for: z.array(Size).max(3).optional(),
+    thinking: Thinking.optional(),
   }),
   z.strictObject({
     do: z.literal('link'),
@@ -90,9 +120,13 @@ export const ProjectsCall = z.discriminatedUnion('do', [
     account: Name,
     model: Model.optional(),
     for: z.array(Size).max(3).optional(),
+    thinking: Thinking.optional(),
     /** What `says` answered, which must still be true. */
     seen: z.string().max(8000),
   }),
+  // One link's model and thinking: what the change would do, then done while that is still true.
+  z.strictObject({ do: z.literal('says-relink'), ...Relink }),
+  z.strictObject({ do: z.literal('relink'), ...Relink, seen: z.string().max(8000) }),
   z.strictObject({
     do: z.literal('unlink'),
     project: Name,

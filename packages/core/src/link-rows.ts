@@ -75,6 +75,12 @@ export function isLine(said: string): boolean {
   return /^[a-z]+$/.test(bareModel(said))
 }
 
+/** The lines among some models, each once, in the order they come: `opus` for `claude-opus-5-6`. */
+export function linesIn(ids: readonly string[]): string[] {
+  const lines = ids.map((id) => /^claude-([a-z]+)-\d/.exec(bareModel(id))?.[1])
+  return [...new Set(lines.filter((one) => one !== undefined))]
+}
+
 /** Whether a name — one model, or a line — covers a model of this id. */
 export function nameCovers(said: string, id: string): boolean {
   const name = bareModel(said)
@@ -254,6 +260,54 @@ export function linksWith(
   })
   if (said.first) return [row, ...rows.filter((_, index) => index !== at)]
   return at < 0 ? [...rows, row] : rows.map((one, index) => (index === at ? row : one))
+}
+
+/** One link as somebody saw it, and the model and thinking it is to have: all it says of both. */
+export interface LinkEdit {
+  /** Its place in the list, from 1. */
+  row: number
+  account: string
+  /** The model it named when they looked; absent for every model the account has. */
+  was?: string | undefined
+  /** Absent for every model the account has. */
+  model?: string | undefined
+  /** Absent for what is thought where a link does not say. */
+  thinking?: ThinkingLevel | undefined
+}
+
+/**
+ * The links of a project with one changed where it stands: its model and thinking are
+ * what is said, left out as well as named, which `linksWith` reads as unchanged. Its
+ * place, sizes and who it was linked as stay. Throws where it is not the link that was
+ * looked at any more, or would be a second one for the same model.
+ */
+export function linksEdited(config: Linking, project: string, said: LinkEdit): ProjectLink[] {
+  const had = config.projects[project]?.links ?? []
+  const at = said.row - 1
+  const one = had[at]
+  if (!one || !sameAccount(config, one.account, said.account) || !sameModel(one.model, said.was))
+    throw new Error(`${project}’s links have changed since you looked: look again`)
+  if (sameModel(one.model, said.model) && one.thinking === said.thinking)
+    throw new Error('that is what it says already')
+  if (
+    !sameModel(one.model, said.model) &&
+    had.some(
+      (other, index) =>
+        index !== at &&
+        sameAccount(config, other.account, one.account) &&
+        sameModel(other.model, said.model),
+    )
+  )
+    throw new Error(
+      `${project} links ${said.model ? bareModel(said.model) : 'every model'} on ${accountSaid(config, isOwn(config, one.account) ? null : one.account)} already: change that link, or remove it first`,
+    )
+  const { model: _model, thinking: _thinking, ...rest } = one
+  const row: ProjectLink = {
+    ...rest,
+    ...(said.model ? { model: bareModel(said.model) } : {}),
+    ...(said.thinking ? { thinking: said.thinking } : {}),
+  }
+  return had.map((other, index) => (index === at ? row : other))
 }
 
 /** The links of a project without an account, or without one model of it. */

@@ -253,7 +253,7 @@ const filter = filterOf(ctx)
 /** The conversations, with one of them in front (`talks.js`). */
 const talk = talksIn(ctx, { held, follow: (store, on) => following(store, on) })
 /** Who works for the one in front, beside it on its screen (`team-screen.js`). */
-const team = teamBeside(ctx, talk)
+const team = teamBeside(ctx, talk, pane)
 /**
  * Find and everything there is to find (`find.js`, `findable.js`): read the first time Find is
  * opened (`later.js`'s reason), so the first visit never pays for either. Find opens as soon as

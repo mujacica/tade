@@ -709,7 +709,10 @@ describe('the real folder', () => {
     // project groups", "link unlink confusing"): `groups-page.js`, `account-marks.js`,
     // `plain-parts.js`, `plain-picker.js` and their rules in `plain.css`, about 4.5 KiB, read
     // with the plain screens: 182,578 bytes measured.
-    expect(after).toBeLessThan(179 * 1024)
+    // 180 KiB with a link's model and thinking changed where it stands (`project-cards.js`) and an
+    // agent's presses on its box (`team-screen.js`), both asked for by the person (2026-12-30):
+    // 183,372 bytes measured.
+    expect(after).toBeLessThan(180 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     // IBM Plex Mono went without its hinting tables (`cvt`, `fpgm`, `prep`) the same
     // day, for the Threads place's room under the install's bound: the same glyph

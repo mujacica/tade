@@ -443,3 +443,18 @@
   grid-column: 2;
   justify-content: flex-end;
 }
+/* What a press asks has the row's whole width under its name; its Cancel brings the presses back. */
+.account-cards
+  :is([data-key="uses"], [data-key="add"], [data-key="accounts"], [data-key="projects"])
+  .plain-row
+  > .plain-presses:has(> .plain-form) {
+  grid-row: 2;
+  grid-column: 1 / -1;
+}
+.account-cards
+  :is([data-key="uses"], [data-key="add"], [data-key="accounts"], [data-key="projects"])
+  .plain-row
+  > .plain-presses:has(> .plain-form)
+  > :not(.plain-form) {
+  display: none;
+}

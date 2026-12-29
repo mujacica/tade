@@ -4926,13 +4926,14 @@ export class Workbench {
   }
 
   /**
-   * The models an added account last said it has, by name, as its list file
-   * holds them; never a built-in list, and empty where it was never read.
+   * The models an account last said it has, by name — null for the own
+   * sign-in — as its list file holds them; never a built-in list, and empty
+   * where it was never read.
    */
-  modelsOf(name: string): AccountModels | null {
-    const account = this.config.accounts[name]
-    if (!account) return null
-    return this.lister(account.harness, name).modelList?.() ?? null
+  modelsOf(name: string | null): AccountModels | null {
+    const harness = name === null ? 'durable' : this.config.accounts[name]?.harness
+    if (harness === undefined) return null
+    return this.lister(harness, name).modelList?.() ?? null
   }
 
   /** What a sign-in said it is, kept for `paysFor`: what it no longer says is forgotten. */

@@ -4,6 +4,7 @@ import {
   accountSaid,
   accountsOfCompany,
   allowedTo,
+  bareModel,
   type Carrier,
   type Config,
   companyOf,
@@ -17,10 +18,12 @@ import {
   hasLinks,
   holdsOf,
   isOwnSignIn,
+  type LinkEdit,
   linkedBy,
   linkedTo,
   linkedWho,
   linkRows,
+  linksEdited,
   linksInUse,
   linksWith,
   linksWithout,
@@ -80,6 +83,8 @@ export type LinkChange =
       /** Tried before the others. */
       first?: boolean | undefined
     }
+  /** The model and thinking of one link, where it stands (`linksEdited`). */
+  | ({ do: 'relink'; project: string } & LinkEdit)
   /** An account, or one model of it. */
   | { do: 'unlink'; project: string; account: string; model?: string | undefined }
   /** Every link of a project: it goes to any account nobody links again. */
@@ -232,6 +237,11 @@ function changed(
         ...(folders ? [{ key: `projects.${change.project}.other_folders`, value: undefined }] : []),
       ],
     }
+  }
+  if (change.do === 'relink') {
+    const links = linksEdited(config, change.project, change)
+    project.links = links
+    return { after, writes: [{ key, value: links }] }
   }
   const name = accountOf(config, change.account) ?? 'default'
   if (change.do === 'link') {
@@ -531,7 +541,7 @@ export async function linkingSays(on: LinkHost, change: LinkChange): Promise<str
     return allowMeans(change)
   }
   if (change.do === 'folders') return foldersMean(on, after, change)
-  if (change.do === 'link' && change.model) {
+  if ((change.do === 'link' || change.do === 'relink') && change.model) {
     const account = accountOf(on.config, change.account)
     const lacks = await on.lacks(account, change.model, change.thinking)
     if (lacks) throw new Error(lacks)
@@ -635,6 +645,8 @@ function meansOf(
       linkedTo(after, change.project).includes(accountOf(config, change.account))
       ? `Nothing of ${change.project} will run on ${change.model} as ${name} any more. ${order}`
       : `Nothing of ${change.project} will be sent to ${name} any more.`
+  if (change.do === 'relink')
+    return `New agents of ${change.project} on ${name} will run ${editSaid(change)}. ${order}`
   const first = config.projects[change.project]?.links === undefined
   const owner = companyOfAccount(config, accountOf(config, change.account))
   return [
@@ -648,6 +660,10 @@ function meansOf(
     order,
   ].join(' ')
 }
+
+/** What a changed link says now: `claude-opus-5-6, thinking high`. */
+const editSaid = ({ model, thinking }: LinkEdit): string =>
+  `${model ? bareModel(model) : 'any model it has'}${thinking ? `, thinking ${thinking}` : ''}`
 
 function allowMeans({
   do: how,
@@ -714,6 +730,7 @@ export async function linkNow(
   const name = accountSaid(after, accountOf(after, change.account))
   if (change.do === 'every')
     return change.on ? `${name} may see every project.` : `${name} may not see every project.`
+  if (change.do === 'relink') return `${change.project} runs ${editSaid(change)} on ${name}.`
   return `${change.project} is linked to ${list(linkedTo(after, change.project).map((one) => accountSaid(after, one)))}.`
 }
 
