@@ -7,6 +7,8 @@ import { objectIn, textOf, workIn } from '@tade/harnesses-core'
 import {
   ATTACHED,
   attachedPicture,
+  CARDED_ACCOUNT,
+  CARDED_PROJECT,
   CHECK_ROWS_SAID,
   CHECKED_AGO_MS,
   COMMIT_SUBJECT_SAID,
@@ -42,8 +44,10 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { gitEnv, tmp } from '../../../../test/fixtures/mkrepo.ts'
 import type { ServerHeld } from '../../src/servers.ts'
 import { emptyTranscript } from '../../src/transcript.ts'
+import { AccountsHere } from '../../src/wire/accounts-here.ts'
 import { LINK_DEVICES_FILE } from '../../src/wire/away-link.ts'
 import type { Wiring } from '../../src/wire/context.ts'
+import { ProjectsHere } from '../../src/wire/projects-here.ts'
 import { ThreadModelChange } from '../../src/wire/thread-model-change.ts'
 import { ThreadMore } from '../../src/wire/thread-more.ts'
 import { ThreadReads } from '../../src/wire/thread-reads.ts'
@@ -175,6 +179,16 @@ async function laptop(
 ): Promise<Machine> {
   const one: Machine = await machine({
     threads: (wire) => threadsFor(wire),
+    // Settings' Accounts, Projects and Groups, by the window's own halves (`card-reads.ts`).
+    cards: (wire) => ({
+      accounts: new AccountsHere(wire, {
+        use: () => {},
+        reread: () => {},
+        moveThinker: () => {},
+        setTade: async () => 'Tade runs as it.',
+      }),
+      projects: new ProjectsHere(wire, { use: () => {} }),
+    }),
     // Its agents' own records, read as its Away page reads them (`work`).
     ...agentRecord(),
     talking: true,
@@ -711,6 +725,28 @@ serverConformance('a laptop’s Away', async () => {
           },
         },
       }
+    },
+    // An account and a project it may link, and a key kept beside them: the card pages' (`cards`).
+    carding: async () => {
+      const held = one.wire.opts.config
+      const config = {
+        ...held,
+        accounts: {
+          ...held.accounts,
+          [CARDED_ACCOUNT]: {
+            harness: held.orchestrator.harness,
+            kind: 'subscription',
+            share: true,
+          },
+        },
+        projects: {
+          ...held.projects,
+          [CARDED_PROJECT]: { ...(held.projects.app as (typeof held.projects)[string]) },
+        },
+        surfaces: { ...held.surfaces, web: { ...held.surfaces.web, apns_key: SETTING_KEY } },
+      } as typeof held
+      one.wire.opts.config = config
+      ;(one.client as unknown as { config: typeof held }).config = config
     },
     // The first task in a worktree of its own: one file gained lines, a key among them, and one
     // file gained more than a read carries — uncommitted, as an agent leaves them.

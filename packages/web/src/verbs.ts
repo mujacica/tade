@@ -17,6 +17,7 @@ import {
 } from './acting.ts'
 import type { Scope } from './surface.ts'
 import { SOURCE_MOST, TreePath } from './trees.ts'
+import { CARD_VERBS } from './verbs-cards.ts'
 import { MACHINE_VERBS } from './verbs-machine.ts'
 import { PRESS_VERBS } from './verbs-presses.ts'
 import { THREAD_VERBS } from './verbs-threads.ts'
@@ -1487,6 +1488,7 @@ export const VERBS: readonly Verb[] = [
   ...MACHINE_VERBS,
   ...PRESS_VERBS,
   ...THREAD_VERBS,
+  ...CARD_VERBS,
 ]
 
 /** The verb of that name, or null. The one lookup, and it is closed. */

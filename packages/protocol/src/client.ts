@@ -183,6 +183,10 @@ export const NO_HUNKS_HERE =
 export const NO_SETTINGS_HERE =
   'that Tade is older than this device and says none of its settings: update it'
 
+/** Why a server's accounts and projects are not read: its welcome does not say `cards`. */
+export const NO_CARDS_HERE =
+  'that Tade is older than this device and shows its accounts and projects only on its Away page: update it'
+
 /** Why a server's threads are not read: its welcome does not say `threads`. */
 export const NO_THREADS_HERE =
   'that Tade is older than this device and keeps no threads it can show: update it'
@@ -810,8 +814,13 @@ export class LinkClient {
       own && (ask.name === 'places' || ask.name === 'threads' || ask.name === 'thread')
     if (welcome !== null && threads && welcome.caps.threads !== true)
       throw new Error(welcome.why.threads ?? NO_THREADS_HERE)
+    // `place.ts`'s `CARD_READS`, said again.
+    const cards = own && (ask.name === 'accounts' || ask.name === 'projects')
+    if (welcome !== null && cards && welcome.caps.cards !== true)
+      throw new Error(welcome.why.cards ?? NO_CARDS_HERE)
     if (
       welcome !== null &&
+      !cards &&
       !documents &&
       !commits &&
       !hunks &&

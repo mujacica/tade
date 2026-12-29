@@ -581,6 +581,16 @@ export const CAPABILITIES = [
    * calls need none: the `work` read carries each answer whole, cleaned.
    */
   'toolPreview',
+  /**
+   * Settings' card pages (`place.ts`'s `accounts` and `projects` reads): the
+   * accounts with who Tade runs as, and the projects with their links, the
+   * groups and Tade's own card — each the JSON its away view's
+   * `/api/accounts` and `/api/projects` answer a look with — and the
+   * `accounts` and `projects` verbs that press on them as those routes do,
+   * linking in two steps. A server that says it in its welcome answers both
+   * for its own place (`here`); a device draws none of those pages where it does not.
+   */
+  'cards',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 

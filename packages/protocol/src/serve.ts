@@ -8,6 +8,7 @@ import {
   NO_ALWAYS,
   NO_ASKS_SETS,
   NO_ATTACHMENTS_HERE,
+  NO_CARDS_HERE,
   NO_CHECK_ROWS,
   NO_COMMITS_HERE,
   NO_DOCUMENTS_HERE,
@@ -102,6 +103,7 @@ import { fitCalled } from './packed.ts'
 import type { PeekAsk, PeekNow } from './peek.ts'
 import {
   ATTACHMENT_READS,
+  CARD_READS,
   COMMIT_READS,
   DOCUMENT_READS,
   HUNK_READS,
@@ -359,6 +361,8 @@ export interface BackendCapabilities {
   settings?: boolean
   /** Whether it answers the threads' reads of its own place (`THREAD_READS`) and their verbs (`threads.ts`). */
   threads?: boolean
+  /** Whether it answers Settings' card pages of its own place (`CARD_READS`) and their verbs (`cards`). */
+  cards?: boolean
   /**
    * Whether it says which machine each task on a glance is on, and the other
    * places' tasks (`GlanceTask.machine`, `Glance.elsewhere`).
@@ -1798,6 +1802,7 @@ class Peer {
         commits: this.readsOwnCommits,
         hunks: this.readsOwnHunks,
         settings: this.readsOwnSettings,
+        cards: this.readsOwnCards,
         threads: this.readsOwnThreads,
         attachments: this.readsOwnAttachments,
         hands: this.takesHands,
@@ -1833,6 +1838,7 @@ class Peer {
         ...(this.readsOwnCommits ? {} : { commits: caps.why.commits ?? NO_COMMITS_HERE }),
         ...(this.readsOwnHunks ? {} : { hunks: caps.why.hunks ?? NO_HUNKS_HERE }),
         ...(this.readsOwnSettings ? {} : { settings: caps.why.settings ?? NO_SETTINGS_HERE }),
+        ...(this.readsOwnCards ? {} : { cards: caps.why.cards ?? NO_CARDS_HERE }),
         ...(this.readsOwnThreads ? {} : { threads: caps.why.threads ?? NO_THREADS_HERE }),
         ...(this.readsOwnAttachments
           ? {}
@@ -2103,6 +2109,13 @@ class Peer {
   private get readsOwnSettings(): boolean {
     return (
       this.backend.capabilities.settings === true && this.backend.read !== undefined && !this.isNode
+    )
+  }
+
+  /** Whether it answers a read of Settings' card pages, the accounts and the projects (`cards`). */
+  private get readsOwnCards(): boolean {
+    return (
+      this.backend.capabilities.cards === true && this.backend.read !== undefined && !this.isNode
     )
   }
 
@@ -2807,6 +2820,23 @@ class Peer {
                     threadModels: this.readsThreadModels && this.saysThreadModels,
                     attachments: this.readsAttachments && this.readsOwnAttachments,
                   }),
+            refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
+          })
+        }
+        // Settings' card pages, the accounts and the projects, which its own Tade answers: from any device but a node.
+        if (frame.place === HERE_PLACE && CARD_READS.includes(frame.ask.name)) {
+          if (!this.readsOwnCards || !this.backend.read)
+            return this.out({
+              t: 'readed',
+              id: frame.id,
+              body: null,
+              refused: caps(this.backend).cards ?? NO_CARDS_HERE,
+            })
+          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          return this.out({
+            t: 'readed',
+            id: frame.id,
+            body: readed.body,
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }

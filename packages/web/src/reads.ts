@@ -108,6 +108,21 @@ export interface WebAttachmentReads {
   trouble(what: string, err: unknown): void
 }
 
+/**
+ * Settings' card pages, as a read asks them (`tade/1`'s `accounts` and `projects`, `cards`):
+ * the window's half, out of the very halves its away view's `/api/accounts` and
+ * `/api/projects` answer a look with, each with the revision their verbs take as `was`.
+ * `projects` with `says=<call>` in its query is what a link or a group's change would do,
+ * read first and changing nothing, as the page's `says` press is. Null where the query is
+ * none it reads.
+ */
+export interface WebCardReads {
+  read(name: 'accounts' | 'projects', query: string, device: string): Promise<string | null>
+}
+
+/** Why the card pages are not read here: this Tade shows its accounts and projects only on its page. */
+export const NO_CARD_READS = 'this Tade shows its accounts and projects only on its Away page'
+
 /** What a picture may be sent as: `handed.ts`'s `PICTURE_TYPES`, said again so this stays pure. */
 const DRAWN = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
 
@@ -189,8 +204,19 @@ export async function readHere(
   by?: string,
   threads?: WebThreadReads,
   attachments?: WebAttachmentReads,
+  cards?: WebCardReads,
 ): Promise<ReadHere> {
   const query = new URLSearchParams(ask.query)
+  if (ask.name === 'accounts' || ask.name === 'projects') {
+    // The machine's own; the half reads its query and refuses one it does not know.
+    if (ask.task !== 'here' || ask.n !== null) return malformed
+    if (!cards) return { body: null, refused: NO_CARD_READS }
+    const body = await cards.read(ask.name, ask.query, by ?? '')
+    if (body === null) return malformed
+    return bytes(body) <= most
+      ? { body, refused: null }
+      : { body: null, refused: 'that page is too long to carry to a device' }
+  }
   if (
     ask.name === 'places' ||
     ask.name === 'threads' ||

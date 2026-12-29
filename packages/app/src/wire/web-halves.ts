@@ -9,6 +9,7 @@ import type {
   WebPushing,
 } from '@tade/web'
 import { NotOffered, surfaceOf } from '@tade/web'
+import type { CardsActing } from '@tade/web/verbs-cards'
 import type { ThreadActing } from '@tade/web/verbs-threads'
 import type { Workbench } from '@tade/workbench'
 import type { AgentMenuDoors } from './agent-doors.ts'
@@ -70,6 +71,8 @@ export interface Halving {
   presses: PressDoors
   /** The thread verbs (`thread-reads.ts`), where this window holds threads; absent, `not_offered`. */
   threads?: ThreadActing
+  /** Settings' card presses (`card-reads.ts`), where the window holds its accounts and projects; absent, `not_offered`. */
+  cards?: CardsActing
   /** Words a device said in a thread (`thread-reads.ts`): null once handed on, or why not. */
   threadSay?: (
     thread: string,
@@ -216,6 +219,8 @@ function actingFor(deps: Halving): ServerOptions['acting'] {
     ...pressActing({ ...doors, presses: deps.presses }),
     // The Threads place's own buttons, pressed on a device (`thread-reads.ts`).
     ...(deps.threads ?? {}),
+    // Settings' Accounts, Projects and Groups, pressed on a device (`card-reads.ts`).
+    ...(deps.cards ?? {}),
   }
 }
 

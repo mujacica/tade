@@ -212,6 +212,9 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
     account: '',
     thinking: '',
   },
+  // Settings' card pages (`verbs-cards.ts`): an account renamed, a link taken away.
+  accounts: { ...MACHINE, press: { do: 'rename', account: 'work', name: 'office' } },
+  projects: { ...MACHINE, press: { do: 'unlink', project: 'tade', account: 'work' } },
 }
 
 /** That verb's own valid body, with whatever a test wants changed. */
@@ -393,6 +396,9 @@ describe('the verb table', () => {
         ['threadagent', 'agents'],
         // A channel's default model is a setting, as `set` is.
         ['channelmodel', 'projects'],
+        // What accounts run as and which projects they carry are the config's, as `set` is.
+        ['accounts', 'projects'],
+        ['projects', 'projects'],
       ]),
     )
     // And none of them is `read`, which would skip what an act is asked.
@@ -701,6 +707,8 @@ describe('the lifecycle verbs', () => {
       'channel',
       'threadagent',
       'channelmodel',
+      'accounts',
+      'projects',
     ])
     const got = CLOSE.read({ ...PROJECT, confirm: true })
     if (!got.ok) throw new Error('that body did not parse')
@@ -1201,6 +1209,8 @@ describe('the route table', () => {
       '/api/act/channel',
       '/api/act/threadagent',
       '/api/act/channelmodel',
+      '/api/act/accounts',
+      '/api/act/projects',
     ])
     for (const route of ACTS) {
       expect(route.method).toBe('POST')

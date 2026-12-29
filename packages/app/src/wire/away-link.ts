@@ -23,6 +23,7 @@ import { publicKeyOf } from '@tade/protocol/keys'
 import { fitPeek, type PeekAsk, PeekNow } from '@tade/protocol/peek'
 import {
   ATTACHMENT_READS,
+  CARD_READS,
   COMMIT_READS,
   DOCUMENT_READS,
   HUNK_READS,
@@ -180,6 +181,8 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     attachments: deps.read !== undefined && deps.files !== undefined,
     // And a device's own pictures and files, handed over in pieces and named on its words (`hands`).
     hands: deps.hands === true,
+    // And Settings' Accounts, Projects and Groups, as its Away's own routes answer them (`card-reads.ts`).
+    cards: deps.read !== undefined && deps.cards === true,
     // And threads' second shape — models, sort keys, search, recent — where the window resolves it.
     threadModels:
       deps.read !== undefined && deps.threadSay !== undefined && deps.threadModels === true,
@@ -190,6 +193,7 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
         ? { attachments: NOT_ATTACHMENTS }
         : {}),
       ...(deps.hands === true ? {} : { hands: NOT_HANDS }),
+      ...(deps.read !== undefined && deps.cards === true ? {} : { cards: NOT_CARDS }),
       ...(deps.look === undefined ? { looks: NOT_LOOKED } : {}),
       ...(deps.read === undefined || deps.threadSay === undefined ? { threads: NOT_THREADS } : {}),
       ...(deps.read !== undefined && deps.threadSay !== undefined && deps.threadModels === true
@@ -223,6 +227,7 @@ const NOT_THREAD_MODELS =
 const NOT_TALKS = 'this machine lets a device talk only to Tade’s own orchestrator'
 const NOT_ATTACHMENTS = 'this machine shows the pictures said with a message on its Away page'
 const NOT_HANDS = 'this machine takes a device’s files on its Away page'
+const NOT_CARDS = 'this machine shows its accounts and projects only on its Away page'
 
 const NOT_LOOKED = 'this machine says where its projects stand on its Away page'
 const NOT_PEEKED = 'this machine says what a checkout holds on its Away page'
@@ -282,6 +287,8 @@ export interface AwayLinkDeps {
   hands?: boolean
   /** Whether the threads say their second shape and answer search and recent (`threadModels`). */
   threadModels?: boolean
+  /** Whether the window holds Settings' card pages, the accounts and the projects, for a device (`cards`). */
+  cards?: boolean
   /**
    * What went with a person's words to an orchestrator (`web.ts`'s `saidFiles`, off the
    * conversation the window holds): each file's id, name and whether it is a picture, for the
@@ -711,6 +718,7 @@ export class AwayBackend implements LinkBackend {
     const work = WORK_READS.includes(ask.name)
     const threads = THREAD_READS.includes(ask.name) || THREAD_MODEL_READS.includes(ask.name)
     const attachment = ATTACHMENT_READS.includes(ask.name)
+    const cards = CARD_READS.includes(ask.name)
     if (
       place !== 'here' ||
       !(
@@ -720,14 +728,18 @@ export class AwayBackend implements LinkBackend {
         work ||
         threads ||
         attachment ||
+        cards ||
         DOCUMENT_READS.includes(ask.name)
       )
     )
       return {
         body: null,
         refused:
-          'a laptop answers only a read of its own agents’ work, documents, a task’s commits, a file’s diff, its settings or its threads here',
+          'a laptop answers only a read of its own agents’ work, documents, a task’s commits, a file’s diff, its settings, its accounts and projects or its threads here',
       }
+    // Settings' card pages, where the window holds them for a device (`card-reads.ts`).
+    if (cards && (this.deps.read === undefined || this.deps.cards !== true))
+      return { body: null, refused: NOT_CARDS }
     // A picture said with a message, where the window names them for a device.
     if (attachment && (this.deps.read === undefined || this.deps.files === undefined))
       return { body: null, refused: NOT_ATTACHMENTS }
