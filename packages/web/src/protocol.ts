@@ -285,6 +285,8 @@ export const TaskRowSchema = z.strictObject({
   workspace: z.enum(['checkout', 'worktree']),
   shared: z.boolean(),
   effort: z.string().nullable(),
+  /** Its size and how a bump moved it (`AgentPane.sizeChange`); absent for nothing to say. */
+  sizeChange: z.string().max(80).optional(),
   done: z.enum(DONE_RULES).nullable(),
   produces: z.strictObject({ name: z.string(), written: z.boolean() }).nullable(),
   harness: z.string().nullable(),

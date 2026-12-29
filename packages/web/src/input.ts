@@ -252,6 +252,11 @@ export interface TaskIn {
   effort: string
   /** Metadata: the persona its agent is told as, by name (`TaskFile.persona`). Absent for none. */
   persona?: string
+  /**
+   * Metadata: its size, and how a bump moved it, as the window's row says beside what it does
+   * (`AgentPane.sizeChange`: `medium → large`, `medium · bump held`). Absent for nothing to say.
+   */
+  sizeChange?: string
   /** Metadata. Null where the task file says nothing. */
   done: DoneRule | null
   /** Metadata: the document's name, and whether it has been written. */

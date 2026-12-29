@@ -9,6 +9,7 @@ import {
   NO_CHECK_ROWS,
   NO_COMMITS_HERE,
   NO_DOCUMENTS_HERE,
+  NO_FIGURES,
   NO_FOOT,
   NO_GLANCES,
   NO_HUNKS_HERE,
@@ -368,6 +369,8 @@ export interface BackendCapabilities {
   talks?: boolean
   /** Whether it puts tokens by model today on a glance (`Glance.models`). */
   models?: boolean
+  /** Whether it puts agent figures and the queue's tree on a glance (`figures`, `tree`). */
+  figures?: boolean
   /**
    * Whether an approval may be answered for the rest of its task (`answer`'s
    * `always: 'task'`). No backend keeps such a rule yet, so none says it.
@@ -1427,6 +1430,7 @@ export class LinkServer {
           foot: frame.caps.foot === true,
           talks: frame.caps.talks === true,
           models: frame.caps.models === true,
+          figures: frame.caps.figures === true,
           notices: frame.caps.notices === true,
         })
       }
@@ -1519,6 +1523,7 @@ class Peer {
   private readsFoot = false
   private readsTalks = false
   private readsModels = false
+  private readsFigures = false
   /** Older clients read a `code` on a strict `refused` or `closed` frame as malformed (`reasons`). */
   private readsReasons = false
   /** Verbs relayed down to this socket's local Tade and not yet answered, by the frame's id. */
@@ -1651,6 +1656,7 @@ class Peer {
       foot?: boolean
       talks?: boolean
       models?: boolean
+      figures?: boolean
       notices?: boolean
     } = {
       place: false,
@@ -1679,6 +1685,7 @@ class Peer {
     this.readsFoot = offers.foot === true
     this.readsTalks = offers.talks === true
     this.readsModels = offers.models === true
+    this.readsFigures = offers.figures === true
     this.readsReasons = offers.reasons === true
     this.offersNotices = offers.notices === true
     const caps = this.backend.capabilities
@@ -1710,6 +1717,7 @@ class Peer {
         foot: this.saysOnGlance('foot'),
         talks: this.saysOnGlance('talks'),
         models: this.saysOnGlance('models'),
+        figures: this.saysOnGlance('figures'),
         machines: caps.machines === true && this.backend.machines !== undefined,
         tools: this.lendsTools,
         peeks: caps.peeks === true && this.backend.peek !== undefined,
@@ -1777,6 +1785,7 @@ class Peer {
         ...(this.saysOnGlance('foot') ? {} : { foot: caps.why.foot ?? NO_FOOT }),
         ...(this.saysOnGlance('talks') ? {} : { talks: caps.why.talks ?? NO_TALKS }),
         ...(this.saysOnGlance('models') ? {} : { models: caps.why.models ?? NO_MODELS }),
+        ...(this.saysOnGlance('figures') ? {} : { figures: caps.why.figures ?? NO_FIGURES }),
         // A backend that cannot say a project's checkout says so, whatever it wrote (R3).
         ...(caps.peeks === true && this.backend.peek !== undefined ? {} : { peeks: NO_PEEKS }),
         ...(this.takesPushes
@@ -1985,7 +1994,8 @@ class Peer {
       | 'asksSets'
       | 'foot'
       | 'talks'
-      | 'models',
+      | 'models'
+      | 'figures',
   ): boolean {
     const caps = this.backend.capabilities
     return caps.glances === true && this.backend.glance !== undefined && caps[what] === true
@@ -2351,6 +2361,7 @@ class Peer {
           foot: this.readsFoot && this.saysOnGlance('foot'),
           talks: this.readsTalks && this.saysOnGlance('talks'),
           models: this.readsModels && this.saysOnGlance('models'),
+          figures: this.readsFigures && this.saysOnGlance('figures'),
         })
         return this.out({ t: 'glanced', id: frame.id, glance })
       }

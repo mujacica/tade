@@ -1,6 +1,6 @@
 // The agents sidebar: one project's, as the window's side draws it — AGENTS,
-// SMART QUEUE, AUTOMATIONS, then links to its work — and the project tabs over
-// it. `agentsView` and `tabsView` are pure (`test/desk-agents.test.ts`); the
+// SMART QUEUE, AUTOMATIONS, CHANGES, FILES, NOTES and GIT, in its order and its
+// words (`view/sidebar.ts`) — and the project tabs over it. `agentsView` and `tabsView` are pure (`test/desk-agents.test.ts`); the
 // two nodes are below them.
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
@@ -8,11 +8,20 @@ import { agentCost, agentTokens, workedElapsed } from '../figures.js'
 import { icon } from '../icons.js'
 import { standing } from './acts.js'
 import { finishedAgent, hidesFinished, keepFinishedFilter, showsAgent } from './agent-lifecycle.js'
-import { rowActions } from './agent-row-actions.js'
+import { menuTrigger, rowActions } from './agent-row-actions.js'
 import { rowMark, sorted } from './folds.js'
-import { button, MARK_GLYPHS, markIn, markOf } from './make.js'
+import { button, markIn, markOf } from './make.js'
 import { HOME, pathOf, treePlace } from './place.js'
-import { clocksOf, hostsOf, queueView } from './work.js'
+import {
+  QUEUE_SCOPES,
+  queueLook,
+  queueSays,
+  queueTreeOf,
+  shownBy,
+  stemsOf,
+  toldOf,
+} from './queue-tree.js'
+import { clocksOf, hostsOf, momentSaid } from './work.js'
 
 /** A wire moment as a number; null where none was said or it cannot be read. */
 function moment(at) {
@@ -92,7 +101,7 @@ export function tabsView(names, rows, chosen, place) {
 }
 
 /** One project's sidebar: its agents, its queue, its schedules and where its work is. */
-export function agentsView(store, rows, project, place, now, hideFinished = false) {
+export function agentsView(store, rows, project, place, now, hideFinished = false, scope = 'all') {
   if (project === null) return null
   const here = rows.filter(
     (row) => row.project === project && row.kind === 'task' && !row.queued && row.group !== 'queue',
@@ -110,11 +119,14 @@ export function agentsView(store, rows, project, place, now, hideFinished = fals
       worked === null ? null : { ...worked, since: moment(worked.since) },
       now,
     )
+    // The window's size mark beside what it does (`sizeChange`), where it says one.
+    const size = row.task?.sizeChange ?? ''
     return {
       key: row.key,
       row,
       group,
       name: row.name,
+      size,
       tokens: agentTokens(facts?.spend),
       runtime: agentCost(facts?.spend, elapsed, worked?.unknown === true),
       what:
@@ -133,9 +145,17 @@ export function agentsView(store, rows, project, place, now, hideFinished = fals
   }
   const finished = done.map(asAgent)
   const host = hostsOf(store, { ...HOME, projects: [project] })[0] ?? null
-  const queue = host === null ? null : queueView(host, rows, now)
+  // The SMART QUEUE as the resolved tree has it (`queue-tree.js`), and the part the filter shows.
+  const waiting = rows.filter((row) => row.queued !== null && row.project === project)
+  const tree = queueTreeOf(waiting)
+  const shown = tree.filter((one) => one.row.id === place.task || shownBy(scope, one))
+  const stems = stemsOf(shown)
+  const clock = (at) => momentSaid(at, now)
   const branch = host?.desk?.branch ?? null
-  const tree = { project, of: '' }
+  const at = { project, of: '' }
+  const notes = [...(store.rows?.notes?.values() ?? [])].filter(
+    (one) => one.scope === null || one.scope === project,
+  ).length
   return {
     project,
     agents: [
@@ -148,40 +168,52 @@ export function agentsView(store, rows, project, place, now, hideFinished = fals
     done: finished,
     all: here.length,
     hideFinished,
-    queue:
-      queue === null
-        ? []
-        : [...queue.items, ...queue.aside].map((one) => ({
-            key: one.key,
-            row: one.row,
-            name: one.row.name,
-            why: one.why,
-            href: pathOf({ ...HOME, view: 'agents', project, task: one.row.id }),
-          })),
-    paused: queue?.paused !== null && queue?.paused !== undefined,
+    scope,
+    queued: tree.length,
+    queue: shown.map((one, i) => {
+      const look = queueLook(one.row, one.parent === null, clock)
+      return {
+        key: one.row.key,
+        row: one.row,
+        name: one.row.name,
+        ...look,
+        stem: stems[i].stem,
+        bars: stems[i].bars,
+        says: queueSays(one.row, project),
+        told: toldOf(one.row),
+        on: one.row.id === place.task,
+        href: pathOf({ ...HOME, view: 'agents', project, task: one.row.id }),
+      }
+    }),
+    paused: host?.desk?.queue?.paused != null,
+    plan: tree.some((one) => one.parent !== null)
+      ? pathOf({ ...HOME, view: 'project', project })
+      : '',
     clocks: host === null ? [] : clocksOf(host, now),
+    // CHANGES, FILES, NOTES and GIT, as the window's side heads them, each opening its screen.
     links: [
       {
         key: 'changes',
         word: 'Changes',
-        said: branch?.dirty ? String(branch.dirty) : '',
-        href: pathOf(treePlace(HOME, tree, 'changes')),
+        n: branch?.dirty ?? null,
+        said: branch?.base ? `vs ${branch.base.replace(/^origin\//, '')}` : '',
+        href: pathOf(treePlace(HOME, at, 'changes')),
       },
-      { key: 'files', word: 'Files', said: '', href: pathOf(treePlace(HOME, tree, 'files')) },
+      {
+        key: 'files',
+        word: 'Files',
+        n: null,
+        said: '',
+        href: pathOf(treePlace(HOME, at, 'files')),
+      },
+      { key: 'notes', word: 'Notes', n: notes, said: '', href: pathOf({ ...HOME, view: 'notes' }) },
       {
         key: 'commits',
         word: 'Git',
+        n: null,
         said: branch === null ? '' : [branch.name, branch.head].filter(Boolean).join(' · '),
-        href: pathOf(treePlace(HOME, tree, 'commits')),
+        href: pathOf(treePlace(HOME, at, 'commits')),
       },
-      {
-        key: 'overview',
-        word: 'Overview',
-        said: '',
-        href: pathOf({ ...HOME, view: 'project', project }),
-      },
-      { key: 'notes', word: 'Notes', said: '', href: pathOf({ ...HOME, view: 'notes' }) },
-      { key: 'chats', word: 'Chats', said: '', href: pathOf({ ...HOME, view: 'chats' }) },
     ],
     started: pathOf({ ...HOME, view: 'start', at: project }),
   }
@@ -280,6 +312,22 @@ function sectionOf(word, open = true) {
   }
 }
 
+/**
+ * CHANGES, FILES, NOTES and GIT: a heading as the window's, folded, that opens its screen — what
+ * the window lists under each is that screen's, a press away, never a second drawing of it here.
+ */
+function linkSectionOf() {
+  const node = el('a', { class: 'sb sb-link is-shut' })
+  into(
+    node,
+    icon('chevron'),
+    el('span', { class: 'sb-w' }),
+    el('span', { class: 'sb-n' }),
+    el('span', { class: 'sb-r' }),
+  )
+  return into(el('li'), node)
+}
+
 /** The sidebar: one project's agents, queue, schedules and work. */
 export function agentsSideOf(ctx, pane) {
   let hideFinished = hidesFinished()
@@ -321,16 +369,73 @@ export function agentsSideOf(ctx, pane) {
   const clocks = sectionOf('Automations', false)
   const clockList = el('ol', { class: 'c-list' })
   clocks.body.append(clockList)
-  const work = sectionOf('Work')
-  const links = el('ul', { class: 'w-links' })
-  work.body.append(links)
+  // The filter over the queue, and its plan, as the window's: `all` `next`, and `plan` at the right.
+  const scopes = el('div', { class: 'q-scopes', attrs: { role: 'group', 'aria-label': 'Show' } })
+  const plan = el('a', { class: 'q-plan', text: 'plan' })
+  const queueHead = el('div', { class: 'side-section-head' })
+  queue.head.before(queueHead)
+  into(queueHead, queue.head, plan)
+  queue.body.prepend(scopes)
+  const queueNone = el('p', { class: 'sb-none' })
+  queue.body.append(queueNone)
+  const work = el('ul', { class: 'w-links' })
   const empty = el('p', { class: 'sb-none side-empty', text: 'No project is open here.' })
-  into(node, head, agents.node, queue.node, clocks.node, work.node, empty)
+  into(node, head, agents.node, queue.node, clocks.node, work, empty)
 
   function actionsFor(item, quick = false) {
     item.classList.add('side-row')
     item.tadeActions = rowActions(item, ctx, pane, quick)
     return item.tadeActions.node
+  }
+
+  /**
+   * A queued piece's presses, as the window's tab has them under the pointer (`queueRow`):
+   * pause it, or ▶ start it where it is paused; remove it; and ≡, its whole menu — move up and
+   * down among the ready, hold, start now. Each only where the session may (`standing`).
+   */
+  function queueActs(item) {
+    item.classList.add('side-row')
+    const pause = button('', {
+      kind: 'bare side-row-quick',
+      icon: 'pause',
+      does: () => quickOn(pause),
+    })
+    const play = button('', {
+      kind: 'bare side-row-quick',
+      icon: 'play',
+      does: () => quickOn(play),
+    })
+    const remove = button('', {
+      kind: 'bare side-row-quick',
+      icon: 'close',
+      does: () => quickOn(remove),
+    })
+    const more = menuTrigger(
+      button('', { kind: 'bare side-row-more', icon: 'more' }),
+      (from, edge) => pane?.rowMenu(item.tadeRow.row, item.tadeRow.href, from, edge),
+    )
+    const quickOn = (from) => pane?.rowQuick(item.tadeRow.row, from.tadeAction, from)
+    const node = into(el('div', { class: 'side-row-acts' }), pause, play, remove, more)
+    item.tadeActs = {
+      update(one) {
+        node.hidden = one.row.task === null
+        const paused = one.row.queued.state.kind === 'paused'
+        const session = ctx?.session()
+        const may = (verb) => !!session && standing(one.row, verb, session).kind === 'yes'
+        // ▶ is a start, the same press as Start now: it lifts a park and a pause (`queueRow`).
+        pause.tadeAction = { verb: 'queue', word: 'Pause', with: { change: 'pause' } }
+        play.tadeAction = { verb: 'queue', word: 'Start now', with: { change: 'start' } }
+        pause.hidden = paused || !may('queue')
+        play.hidden = !paused || !may('queue')
+        pause.setAttribute('aria-label', `Pause ${one.name}`)
+        play.setAttribute('aria-label', `Start ${one.name} now`)
+        remove.tadeAction = { verb: 'remove', word: 'Remove' }
+        remove.hidden = !may('remove')
+        remove.setAttribute('aria-label', `Remove ${one.name} from the queue`)
+        more.setAttribute('aria-label', `More about ${one.name}`)
+      },
+    }
+    return node
   }
 
   function actionsIn(item, one) {
@@ -349,7 +454,12 @@ export function agentsSideOf(ctx, pane) {
         const top = el('span', { class: 'ag-1' })
         into(top, el('b'), el('span', { class: 'ag-t' }))
         const what = el('span', { class: 'ag-s' })
-        into(what, el('span', { class: 'ag-w' }), el('span', { class: 'ag-r' }))
+        into(
+          what,
+          el('span', { class: 'ag-z' }),
+          el('span', { class: 'ag-w' }),
+          el('span', { class: 'ag-r' }),
+        )
         into(link, markOf('off'), top, what)
         return into(item, link, actionsFor(item, true))
       },
@@ -357,10 +467,13 @@ export function agentsSideOf(ctx, pane) {
         const link = item.firstChild
         const [mark, top, what] = link.children
         markIn(mark, one.group === 'done' ? 'done' : rowMark(one.row))
-        textIn(top.firstChild, one.name)
-        textIn(top.lastChild, one.tokens)
-        textIn(what.firstChild, one.what)
-        textIn(what.lastChild, one.runtime)
+        const [name, tokens] = top.children
+        textIn(name, one.name)
+        textIn(tokens, one.tokens)
+        const [size, words, runtime] = what.children
+        textIn(size, one.size)
+        textIn(words, one.what)
+        textIn(runtime, one.runtime)
         link.className = `ag is-${one.group}${one.on ? ' on' : ''}`
         if (one.on) link.setAttribute('aria-current', 'true')
         else link.removeAttribute('aria-current')
@@ -370,14 +483,20 @@ export function agentsSideOf(ctx, pane) {
     )
   }
 
+  /** What the SMART QUEUE shows, per project, as the window keeps it (`queueViews`). */
+  const scoped = new Map()
+  let shownProject = ''
   return {
     node,
     hidesFinished: () => hideFinished,
+    /** The queue's filter in the project named: `all` where nobody said otherwise. */
+    scope: (project) => scoped.get(project) ?? 'all',
     update(view) {
       const has = view !== null
       empty.hidden = has
-      for (const one of [head, agents.node, queue.node, clocks.node, work.node]) one.hidden = !has
+      for (const one of [head, agents.node, queue.node, clocks.node, work]) one.hidden = !has
       if (!has) return
+      shownProject = view.project
       textIn(title, view.project)
       if (start.getAttribute('href') !== view.started) start.setAttribute('href', view.started)
       agents.count(
@@ -391,8 +510,28 @@ export function agentsSideOf(ctx, pane) {
       hideDone.setAttribute('aria-pressed', String(view.hideFinished))
       closeDone.hidden =
         !ctx || !finished.some((one) => standing(one.row, 'remove', ctx.session()).kind === 'yes')
-      queue.node.hidden = view.queue.length === 0
-      queue.count(view.queue.length, view.paused ? 'paused' : '')
+      // Always there, as the window's: with nothing waiting its heading says so, folded.
+      queue.count(view.queued, view.paused ? 'paused' : '')
+      plan.hidden = view.plan === ''
+      if (view.plan !== '' && plan.getAttribute('href') !== view.plan)
+        plan.setAttribute('href', view.plan)
+      scopes.hidden = view.queued < 2 && view.scope === 'all'
+      keyed(
+        scopes,
+        QUEUE_SCOPES,
+        (one) => one,
+        (one) =>
+          button(one, {
+            kind: 'chip',
+            does: () => {
+              scoped.set(shownProject, one)
+              ctx?.paint()
+            },
+          }),
+        (chip, one) => chip.setAttribute('aria-pressed', String(one === view.scope)),
+      )
+      queueNone.hidden = view.queue.length > 0
+      textIn(queueNone, view.queued === 0 ? 'Nothing waits to start.' : 'Nothing is next.')
       keyed(
         queued,
         view.queue,
@@ -400,30 +539,42 @@ export function agentsSideOf(ctx, pane) {
         () => {
           const item = el('li')
           const link = el('a', { class: 'qi' })
-          into(
-            link,
-            el('span', {
-              class: 'mk mk-queue',
-              text: MARK_GLYPHS.queue,
-              attrs: { 'aria-hidden': 'true' },
-            }),
-            el('b'),
+          const top = into(el('span', { class: 'qi-1' }), el('span', { class: 'qi-stem' }))
+          into(top, el('span', { class: 'mk', attrs: { 'aria-hidden': 'true' } }), el('b'))
+          into(top, el('span', { class: 'qi-when' }))
+          const says = into(
             el('span', { class: 'qi-why' }),
+            el('span', { class: 'qi-bars' }),
+            el('span'),
           )
-          return into(item, link, actionsFor(item))
+          const told = into(
+            el('span', { class: 'qi-told' }),
+            el('span', { class: 'qi-bars' }),
+            el('span'),
+          )
+          into(link, top, says, told)
+          return into(item, link, queueActs(item))
         },
         (item, one) => {
           const link = item.firstChild
-          const group = rowMark(one.row) === 'parked' ? 'parked' : 'queue'
-          textIn(link.children[0], MARK_GLYPHS[group])
-          link.children[0].className = `mk mk-${group}`
-          textIn(link.children[1], one.name)
-          textIn(link.children[2], one.why)
+          const [top, says, told] = link.children
+          const [stem, mark, name, when] = top.children
+          textIn(stem, one.stem)
+          textIn(mark, one.glyph)
+          mark.className = `mk mk-${one.tone}`
+          textIn(name, one.name)
+          textIn(when, one.when)
+          textIn(says.firstChild, one.bars)
+          textIn(says.lastChild, one.says)
+          told.hidden = one.told === ''
+          textIn(told.firstChild, one.bars)
+          textIn(told.lastChild, one.told)
+          classOn(link, 'on', one.on)
           if (link.getAttribute('href') !== one.href) link.setAttribute('href', one.href)
-          actionsIn(item, one)
+          item.tadeRow = one
+          item.tadeActs.update(one)
         },
       )
-      clocks.node.hidden = view.clocks.length === 0
       const off = view.clocks.filter((one) => one.paused).length
       clocks.count(view.clocks.length, off === 0 ? '' : `${off} paused`)
       keyed(
@@ -438,20 +589,16 @@ export function agentsSideOf(ctx, pane) {
         },
       )
       keyed(
-        links,
+        work,
         view.links,
         (one) => one.key,
-        () => {
-          const item = el('li')
-          const link = el('a', { class: 'wl' })
-          into(link, el('span'), el('span', { class: 'wl-s' }))
-          item.append(link)
-          return item
-        },
+        linkSectionOf,
         (item, one) => {
           const link = item.firstChild
-          textIn(link.firstChild, one.word)
-          textIn(link.lastChild, one.said)
+          const [, word, n, said] = link.children
+          textIn(word, one.word)
+          textIn(n, one.n === null || one.n === undefined ? '' : String(one.n))
+          textIn(said, one.said)
           if (link.getAttribute('href') !== one.href) link.setAttribute('href', one.href)
         },
       )

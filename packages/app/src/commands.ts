@@ -220,8 +220,7 @@ function windowActions(
     },
     {
       name: '/threads',
-      about:
-        'one conversation per subject: a section per project, your channels — /threads #releases',
+      about: 'one conversation per subject, in your channels, every project’s — /threads #releases',
       ready: true,
     },
     {

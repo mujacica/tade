@@ -125,6 +125,9 @@ function placeLink(ctx, klass, go) {
   return link
 }
 
+/** What the top says in place of the tabs on a place that is every project's (`crossPlace`). */
+const CROSS_WORDS = { you: 'Inbox', threads: 'Threads', tade: 'Tade' }
+
 /** Along the top: the phone's drawer mark, the project tabs, and Find. */
 function topOf(ctx) {
   const node = el('header', { class: 'top' })
@@ -144,9 +147,11 @@ function topOf(ctx) {
   logo.addEventListener('click', () => ctx.openSheet())
   into(here, brand, name, logo)
   const slot = el('div', { class: 'top-tabs' })
-  // On the Inbox, in the tabs' place: it is every project's, so none is lit.
+  // On a place that is every project's — the Inbox, Threads, Tade — in the tabs' place: what is
+  // open and that it is everybody's, so no project is lit (the window's `renderTop`).
   const inbox = el('div', { class: 'top-inbox' })
-  into(inbox, el('span', { text: 'Inbox' }), el('span', { class: 'quiet', text: 'every project' }))
+  const where = el('span', { text: 'Inbox' })
+  into(inbox, where, el('span', { class: 'quiet', text: 'every project' }))
   const find = button('Find or do anything', {
     kind: 'find-press',
     icon: 'search',
@@ -164,6 +169,7 @@ function topOf(ctx) {
     logo,
     update(view) {
       textIn(name, view.machine ?? '')
+      textIn(where, CROSS_WORDS[view.place?.view] ?? 'Inbox')
       const waiting = view.all?.need ?? 0
       classOn(logo, 'hot', waiting > 0)
       const said =

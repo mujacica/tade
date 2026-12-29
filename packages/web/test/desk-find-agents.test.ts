@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lookedSaid } from '../src/assets/next/over.js'
+import { lookedSaid } from '../src/assets/next/find.js'
 import { withAgents } from '../src/assets/next/talk-find.js'
 
 // Find's look through the conversations: beside the conversation with Tade, what every agent said,

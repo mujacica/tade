@@ -12,7 +12,6 @@ import {
   markOf,
   messagesOf,
   pressesOf,
-  projectsIn,
   railOf,
   repliesSaid,
   rowOf,
@@ -182,19 +181,17 @@ describe('a channel’s threads', () => {
     expect(markOf(thread('topic:b')).glyph).toBe('·')
   })
 
-  it('takes a project as a filter on the list, never as a place', () => {
+  it('lists every project’s threads in a channel, never one project’s (Amir, 28 Dec)', () => {
     const threads = [APNS, DIGEST, thread('topic:free')]
-    expect(projectsIn(threads)).toEqual(['tade', 'vrolta'])
-    expect(rowsOf(threads, 'channel:releases', 'vrolta', NOW).map((one) => one.key)).toEqual([
-      DIGEST.key,
-    ])
-    expect(rowsOf(threads, 'channel:releases', '', NOW)).toHaveLength(3)
+    expect(rowsOf(threads, 'channel:releases', NOW)).toHaveLength(3)
+    // The read body is never sorted under the page: a copy is.
+    expect(threads.map((one) => one.key)).toEqual([APNS.key, DIGEST.key, 'topic:free'])
     // Oldest first, as Slack's stream is, so the newest is by the box, whatever order they came in.
-    expect(rowsOf([APNS, DIGEST], 'channel:releases', '', NOW).map((one) => one.key)).toEqual([
+    expect(rowsOf([APNS, DIGEST], 'channel:releases', NOW).map((one) => one.key)).toEqual([
       DIGEST.key,
       APNS.key,
     ])
-    const done = rowsOf([APNS, DIGEST], 'channel:releases', '', NOW, (task) => task === 'nobody')
+    const done = rowsOf([APNS, DIGEST], 'channel:releases', NOW, (task) => task === 'nobody')
     expect(done.map((one) => one.mark.glyph)).toEqual(['○', '?'])
   })
 
@@ -339,10 +336,16 @@ describe('where it is asked and said', () => {
     expect(readThreadSay({ ...body, extra: 1 }).ok).toBe(false)
   })
 
-  it('keeps a channel, a thread and a project filter in the address', () => {
-    const at = { ...HOME, view: 'threads', of: 'channel:releases', at: APNS.key, project: 'tade' }
+  it('keeps a channel and a thread in the address, and never a project', () => {
+    const at = { ...HOME, view: 'threads', of: 'channel:releases', at: APNS.key }
     expect(placeOf(pathOf(at).slice(1))).toEqual(at)
-    expect(placeOf('?v=threads')).toMatchObject({ view: 'threads', of: '', at: '', project: null })
+    expect(pathOf({ ...at, project: 'tade' })).toBe(pathOf(at))
+    expect(placeOf('?v=threads&j=tade')).toMatchObject({
+      view: 'threads',
+      of: '',
+      at: '',
+      project: null,
+    })
   })
 })
 
@@ -463,7 +466,7 @@ function machine() {
 const texts = (nodes: StillElement[]) => nodes.map((one) => one.textContent)
 
 describe('the screen', () => {
-  it('opens on #general on a desk: the rail, its threads and their filter, and reads nothing twice in a beat', async () => {
+  it('opens on #general on a desk: the rail and every project’s threads, and reads nothing twice in a beat', async () => {
     const m = machine()
     // The places first, then the default channel they name, then each drawn.
     for (let n = 0; n < 3; n += 1) {
@@ -478,7 +481,7 @@ describe('the screen', () => {
     expect(node.querySelector('.th-rail > a')?.textContent).toBe('≡Threads5')
     expect(node.querySelector('.th-rail > a')?.getAttribute('href')).toBe('/?v=threads&w=yours')
     // The open channel heads its list with how many threads it holds, and the third column waits.
-    // Its slim head says how many threads; the projects are its filter, behind ⋯.
+    // Its slim head says how many threads: every project's, with no filter.
     expect(node.querySelector('.th-hd p')?.textContent).toBe('4 threads')
     expect(node.querySelector('.th-talk .th-none b')?.textContent).toBe('Pick a thread')
     // A stream of messages, oldest first, each saying what it is about and its replies.
@@ -495,14 +498,10 @@ describe('the screen', () => {
     expect(node.querySelector('.th-list .th-box textarea')?.getAttribute('placeholder')).toBe(
       'Message #general',
     )
-    // No tabs: the filter and the Automations wait behind the head's ⋯.
+    // No tabs: the Automations wait behind the head's ⋯, and there is no project filter at all.
     expect(node.querySelector('.th-tabs')).toBeNull()
     expect(node.querySelector('.th-info')?.hidden).toBe(true)
-    expect(texts(node.querySelectorAll('select option'))).toEqual([
-      'Every project',
-      'tade',
-      'vrolta',
-    ])
+    expect(node.querySelector('select')).toBeNull()
     // A link to a thread keeps the channel it was opened from.
     expect(node.querySelectorAll('.th-stream a')[1]?.getAttribute('href')).toBe(
       '/?v=threads&w=channel:general&at=task:tade/apns-push-sender',

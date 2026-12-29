@@ -5,6 +5,7 @@ import {
   CHECKED_AGO_MS,
   clientConformance,
   DOCUMENT_WORDS_SAID,
+  FIGURED,
   FOOT_SAID,
   GLANCED_PLAN,
   HUNKED_KEY,
@@ -121,6 +122,57 @@ serverConformance('scripted', async () => {
       server.backend.glanced = {
         ...(server.backend.glanced ?? emptyGlance()),
         jobs: [...server.backend.jobs].map(([id, one]) => ({ id, ...one })),
+      }
+    },
+    // An agent at work with its figures, and a two-piece chain behind it, as the window's tree.
+    figuring: async () => {
+      const by = { kind: 'orchestrator' as const, name: 'orchestrator' }
+      const waits = (on: string) => ({ kind: 'waiting' as const, on: [on] })
+      server.backend.glanced = {
+        ...(server.backend.glanced ?? emptyGlance()),
+        tasks: [
+          {
+            task: FIGURED.agent,
+            project: FIGURED.project,
+            title: null,
+            mark: 'working',
+            reason: 'agent running',
+            wantsYou: false,
+            question: false,
+            stalled: false,
+            parked: false,
+            checks: 'unknown',
+            approval: null,
+            movedAt: null,
+            rev: 'r-schema',
+            figures: {
+              tokens: FIGURED.tokens,
+              usd: { n: 0.62, mark: '' },
+              worked: { ms: 934_000, since: null, floor: false },
+              doing: 'Running the tests',
+            },
+          },
+        ],
+        queue: [
+          {
+            task: FIGURED.front,
+            project: FIGURED.project,
+            state: waits(FIGURED.agent),
+            order: null,
+            place: 0,
+            waitsOn: [{ task: FIGURED.agent, why: null }],
+            tree: { parent: null, depth: 1, ahead: 1, by, told: FIGURED.told, at: 0 },
+          },
+          {
+            task: FIGURED.behind,
+            project: FIGURED.project,
+            state: waits(FIGURED.front),
+            order: null,
+            place: 1,
+            waitsOn: [{ task: FIGURED.front, why: null }],
+            tree: { parent: FIGURED.front, depth: 2, ahead: 1, by, told: null, at: 1 },
+          },
+        ],
       }
     },
     // Scripted holds no orchestrator to clean a call from: its line, as a real one makes it.

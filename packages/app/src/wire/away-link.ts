@@ -138,6 +138,8 @@ export const LAPTOP_CAPABILITIES: BackendCapabilities = {
   // And the orchestrators to choose between — Tade's and a company's each — and the tokens each model took.
   talks: true,
   models: true,
+  // Each agent row's figures and each queued piece's place in the tree, off the same snapshot.
+  figures: true,
   turns: true,
   looks: true,
   peeks: true,

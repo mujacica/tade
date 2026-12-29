@@ -60,9 +60,12 @@ export function agentDoing(task, queued, group) {
   if (group === 'work') {
     const doing = doingSaid(task.doing)
     if (task.stalled === true) return `Quiet for a while${doing === '' ? '' : `: ${doing}`}`
-    return doing || reason || 'Working'
+    // The window's words (`view/rows.ts`'s `doing`): a gate's check or a wait (`waiting on CI`)
+    // is its own word, never hidden under a tool or `working`.
+    if (/^(checking · |waiting )/.test(task.reason ?? '')) return reason
+    return doing || (reason && reason !== 'Agent running' ? reason : 'Working')
   }
-  if (group === 'idle') return 'Its turn is over'
+  if (group === 'idle') return 'Idle · its turn is over'
   if (task.parked === true) return 'Set aside'
   return reason || 'Not running'
 }

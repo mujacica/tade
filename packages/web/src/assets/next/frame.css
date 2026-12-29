@@ -551,14 +551,13 @@ body.on-inbox .grip-side {
   font-weight: 400;
   color: var(--dim);
 }
-/* A touch screen keeps the projects in view on the Inbox too: they are where it goes next. */
-@media (min-width: 721px) and (pointer: fine) {
-  body.on-inbox:not(.elsewhere) .top-tabs {
-    display: none;
-  }
-  body.on-inbox:not(.elsewhere) .top-inbox {
-    display: flex;
-  }
+/* The Inbox, Threads and Tade are every project's: no tab is drawn there, on a desk or a
+   phone (Amir, 28 Dec: "they are project-agnostic"). */
+body.on-cross:not(.elsewhere) .top-tabs {
+  display: none;
+}
+body.on-cross:not(.elsewhere) .top-inbox {
+  display: flex;
 }
 .ptabs-row {
   display: flex;

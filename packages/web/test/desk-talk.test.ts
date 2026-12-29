@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { dateSaid, findIn, lookedSaid, passageOf } from '../src/assets/next/find.js'
 import { everyRow } from '../src/assets/next/folds.js'
-import { dateSaid, findIn, lookedSaid, passageOf } from '../src/assets/next/over.js'
 import {
   callSaid,
   DETAIL_MOST,

@@ -453,6 +453,7 @@ export function taskIn(task: Task, extra: TaskExtra, pending: number): TaskIn {
     shared: workspace === 'checkout',
     effort: task.effort ?? '',
     ...(task.persona ? { persona: task.persona } : {}),
+    ...(sizeChangeOf(task) ? { sizeChange: sizeChangeOf(task) } : {}),
     done: task.done ?? null,
     produces: task.produces === undefined ? null : { name: task.produces, written: extra.produced },
     harness: extra.ran.harness,
@@ -493,6 +494,17 @@ export function taskIn(task: Task, extra: TaskExtra, pending: number): TaskIn {
     review: git?.pr ?? null,
     ...(extra.vitals === undefined ? {} : { vitals: extra.vitals }),
   }
+}
+
+/**
+ * Its size and how a bump moved it, as the window's row says it (`reality.ts`'s `sizeChange`):
+ * `medium → large`, `medium · bump undone`, `medium · bump held`; '' where nothing moved.
+ */
+export function sizeChangeOf(task: Pick<Task, 'bump' | 'bump_hold' | 'size'>): string {
+  if (task.bump?.state === 'applied') return `${task.bump.from} → ${task.bump.to}`
+  if (task.bump?.state === 'undone') return `${task.bump.from} · bump undone`
+  if (task.bump_hold || task.bump) return `${task.size ?? 'size'} · bump held`
+  return ''
 }
 
 /**

@@ -469,18 +469,11 @@ export class Threads implements Subject {
       })
     const buttons: Actions = {
       [THREADS_ACTIONS.side]: () => this.open({}),
-      // `/threads #releases tade`: a channel, and a project to narrow its list to — a filter, never a place.
+      // `/threads #releases`: a channel. Never a project to narrow it to — threads are project-agnostic.
       '/threads': (rest) => {
-        const [first = '', second = ''] = rest.trim().split(/\s+/)
-        const named = first.replace(/^#/, '')
+        const named = (rest.trim().split(/\s+/)[0] ?? '').replace(/^#/, '')
         const channel = this.places?.channels.find((one) => one.id === named || one.name === named)
-        const project = (channel ? second : first) || null
-        const known = project !== null && projects(this.wire.state).includes(project)
-        this.open({
-          place: channel ? channel.key : null,
-          thread: null,
-          project: known ? project : null,
-        })
+        this.open({ place: channel ? channel.key : null, thread: null })
       },
       [THREADS_ACTIONS.place]: (place) =>
         this.open({ place: place === '' ? null : place, thread: null }),

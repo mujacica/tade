@@ -9,11 +9,13 @@ import {
   askedOf,
   checkRowsOf,
   elsewhereOf,
+  figuresOf,
   footOf,
   inboxSaysOf,
   limitsOf,
   spendOf,
   talksOf,
+  treesOf,
 } from '../../src/wire/away-glance.ts'
 
 // What a phone's machine pill and an iPad's machine card read off a glance:
@@ -457,5 +459,86 @@ describe('the orchestrators a glance lists', () => {
       talks,
     }
     expect(GlanceSchema.safeParse(glance).success).toBe(true)
+  })
+})
+
+describe('what the window’s agent row and SMART QUEUE say, for a device (`figures`)', () => {
+  const task = (id: string, over: Record<string, unknown> = {}) =>
+    ({
+      id,
+      project: 'tree',
+      mark: 'working',
+      state: 'working',
+      reason: 'agent running',
+      stalled: false,
+      parked: false,
+      approval: null,
+      question: false,
+      review: null,
+      doing: { tool: 'Bash', about: 'pnpm test', at: '2026-12-28T10:00:00.000Z', ok: null },
+      intent: null,
+      origin: { kind: 'orchestrator', name: 'orchestrator' },
+      ...over,
+    }) as unknown as Snapshot['tasks'][number]
+
+  it('carries tokens, money, worked time and the row’s own doing words, and none where none was said', () => {
+    const working = task('tree/schema', {
+      sizeChange: 'medium → large',
+      vitals: {
+        worked: { ms: 934_000, unknown: false, since: '2026-12-28T10:00:00.000Z' },
+        row: { spend: spend({ tokens: 4_100_000, usd: 0.62, usdExact: 0.62 }), run: null },
+      },
+    })
+    const said = figuresOf(working)
+    expect(said).toMatchObject({
+      tokens: 4_100_000,
+      usd: { n: 0.62, mark: '' },
+      worked: { ms: 934_000, since: '2026-12-28T10:00:00.000Z', floor: false },
+      size: 'medium → large',
+    })
+    expect(said.doing).toBe('Running the tests')
+    // A wait on CI is its own word, never hidden under the tool it ran last.
+    expect(figuresOf(task('tree/w', { reason: 'waiting on CI' })).doing).toBe('Waiting on CI')
+    // Nothing said is null, never nought.
+    expect(figuresOf(task('tree/new', { doing: null }))).toMatchObject({
+      tokens: null,
+      usd: null,
+      worked: null,
+    })
+  })
+
+  it('places each queued piece in the window’s tree: what it hangs from, how deep, how many ahead', () => {
+    const waits = (task: string, on: string[]) =>
+      ({
+        task,
+        project: 'tree',
+        state: { kind: 'waiting', on },
+        order: null,
+        place: 0,
+        waitsOn: on.map((one) => ({ task: one, why: null })),
+      }) as unknown as Snapshot['queue'][number]
+    const snapshot = {
+      tasks: [
+        task('tree/api', { intent: { words: 'Build the API\nand more', more: false } }),
+        task('tree/client', { origin: { kind: 'you', name: 'you' } }),
+      ],
+      queue: [waits('tree/client', ['tree/api']), waits('tree/api', ['tree/schema', 'tree/db'])],
+    } as unknown as Snapshot
+    const trees = treesOf(snapshot)
+    expect(trees.get('tree/api')).toEqual({
+      parent: null,
+      depth: 1,
+      ahead: 2,
+      by: { kind: 'orchestrator', name: 'orchestrator' },
+      told: 'Build the API',
+      at: 0,
+    })
+    expect(trees.get('tree/client')).toMatchObject({
+      parent: 'tree/api',
+      depth: 2,
+      told: null,
+      at: 1,
+    })
+    expect(trees.get('tree/client')?.by.kind).toBe('you')
   })
 })

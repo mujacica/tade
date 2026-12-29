@@ -4,10 +4,12 @@ import type {
   GlanceCheck,
   GlanceDocument,
   GlanceElsewhere,
+  GlanceFigures,
   GlanceFoot,
   GlanceLimit,
   GlancePlace,
   GlanceQueued,
+  GlanceQueueTree,
   GlanceSpend,
   GlanceTalk,
   GlanceTask,
@@ -32,6 +34,7 @@ import {
 import { ProjectName } from '@tade/protocol/standing'
 import { placesGlanced } from '@tade/web/place-rows'
 import type { PlanRow, QueueRow, Snapshot, TaskRow } from '@tade/web/protocol'
+import { agentDoing, queueTreeOf } from '@tade/web/queue-figures'
 import type { SpendOut } from '@tade/web/spend-out'
 import type { TalkListed } from '@tade/web/talks'
 import type { ActionsView, CheckView } from '../frame.ts'
@@ -158,6 +161,7 @@ function taskOf(
   task: TaskRow,
   beside: GlanceBeside = {},
   says: string | undefined = undefined,
+  queued: QueueRow | null = null,
 ): GlanceTask {
   const looked = beside.checks?.(task.id) ?? null
   const command = task.approval?.command ?? null
@@ -188,6 +192,7 @@ function taskOf(
     movedAt: task.movedAt,
     rev: cut(task.rev, 64),
     ...(task.vitals === undefined ? {} : { vitals: vitalsOf(task.vitals) }),
+    figures: figuresOf(task, queued),
     // The machine answering: what its own tile on the rail is called, and what an act here carries.
     machine: 'here',
     ...(looked === null ? {} : { checkRows: checkRowsOf(looked) }),
@@ -236,6 +241,62 @@ export function elsewhereOf(beside: GlanceBeside): { rows: GlanceElsewhere[]; mo
   const ordered = elsewhereOrder(rows)
   const kept = ordered.slice(0, GLANCE_ELSEWHERE_MOST)
   return { rows: kept, more: ordered.length - kept.length }
+}
+
+/**
+ * What the window's agent row says beyond its mark (`GlanceFigures`), off the row the page
+ * draws: its whole life's tokens and money (`vitals.row.spend`), its worked time, its doing in
+ * the very words the page's row says (`agentDoing`) and its size. Each null is not said.
+ */
+export function figuresOf(task: TaskRow, queued: QueueRow | null = null): GlanceFigures {
+  const spend = task.vitals?.row?.spend ?? null
+  const worked = task.vitals?.worked ?? null
+  const kinds =
+    spend === null
+      ? 0
+      : [spend.usdExact, spend.usdEstimated, spend.usdListed].filter((n) => n > 0).length
+  const mark =
+    spend === null ? '' : kinds > 1 || spend.usdEstimated > 0 ? '~' : spend.usdListed > 0 ? '≈' : ''
+  const doing = agentDoing(task, queued)
+  return {
+    tokens: spend === null || spend.tokens <= 0 ? null : spend.tokens,
+    usd: spend === null || spend.usd <= 0 ? null : { n: spend.usd, mark },
+    worked: worked === null ? null : { ms: worked.ms, since: worked.since, floor: worked.unknown },
+    doing: cut(doing, GLANCE_SAYS_WORDS),
+    ...(task.sizeChange ? { size: cut(task.sizeChange, 80) } : {}),
+  }
+}
+
+/**
+ * Each queued piece's place in the SMART QUEUE's tree (`GlanceQueueTree`), as the page's side
+ * draws it (`queue-tree.js`, the window's `queueTree`): what it hangs from, how deep, how many
+ * it waits behind, who asked and the first line of what its agent will be told — one project's
+ * tree at a time, since a wait never crosses one.
+ */
+export function treesOf(snapshot: Snapshot): Map<string, GlanceQueueTree> {
+  const tasks = new Map(snapshot.tasks.map((one) => [one.id, one]))
+  const out = new Map<string, GlanceQueueTree>()
+  const projects = new Set(snapshot.queue.map((one) => one.project))
+  for (const project of projects) {
+    const rows = snapshot.queue
+      .filter((one) => one.project === project)
+      .map((one) => ({ id: one.task, queued: one, task: tasks.get(one.task) ?? null }))
+    for (const [at, one] of queueTreeOf(rows).entries()) {
+      const task = one.row.task
+      const by = task?.origin ?? { kind: 'you' as const, name: 'you' }
+      const told = (task?.intent?.words ?? '').trim().split('\n')[0]?.trim() ?? ''
+      const state = one.row.queued.state
+      out.set(one.row.id, {
+        parent: one.parent,
+        depth: Math.min(one.depth, 64),
+        ahead: state.kind === 'waiting' ? state.on.length : 0,
+        by: { kind: by.kind, name: cut(by.name, 120) },
+        told: told === '' ? null : cut(told, 300),
+        at,
+      })
+    }
+  }
+  return out
 }
 
 /**
@@ -316,8 +377,9 @@ function stateOf(state: QueueRow['state']): QueueStateNow {
   }
 }
 
-function queuedOf(row: QueueRow): GlanceQueued {
+function queuedOf(row: QueueRow, tree: GlanceQueueTree | undefined = undefined): GlanceQueued {
   return {
+    ...(tree === undefined ? {} : { tree }),
     task: cut(row.task, 300),
     project: row.project,
     state: stateOf(row.state),
@@ -494,14 +556,16 @@ export function footOf(snapshot: Snapshot, strip: GlanceStrip | null): GlanceFoo
 export function glanceOf(snapshot: Snapshot | null, beside: GlanceBeside = {}): Glance | string {
   if (snapshot === null) return NOT_LOOKED_YET
   const says = inboxSaysOf(snapshot)
+  const inQueue = new Map(snapshot.queue.map((one) => [one.task, one]))
   const tasks = snapshot.tasks
     .filter((one) => !one.finished)
     .map((one, at) => ({ one, at, rank: rankOf(one) }))
     .sort((a, b) => a.rank - b.rank || a.at - b.at)
-    .map(({ one }) => taskOf(one, beside, says.task(one.id)))
+    .map(({ one }) => taskOf(one, beside, says.task(one.id), inQueue.get(one.id) ?? null))
   const elsewhere = beside.elsewhere === undefined ? null : elsewhereOf(beside)
+  const trees = treesOf(snapshot)
   const queue = snapshot.queue
-    .map(queuedOf)
+    .map((one) => queuedOf(one, trees.get(one.task)))
     .sort(
       (a, b) =>
         (a.project < b.project ? -1 : a.project > b.project ? 1 : 0) ||

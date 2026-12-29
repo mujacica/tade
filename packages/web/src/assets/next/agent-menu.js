@@ -328,7 +328,7 @@ export function agentMenuOf(ctx, on) {
       dropdown.close(false)
       if (standing(row, action.verb, ctx.session()).kind !== 'yes') return
       if (action.verb !== 'remove') {
-        run(row, action.verb, action.word)
+        run(row, action.verb, action.word, action.with)
         return
       }
       const got = await read(row)

@@ -50,8 +50,8 @@ export const onShells = (place) => place.view === 'terminals'
 export const onTimeline = (place) => place.view === 'timeline'
 
 /**
- * Whether a place is the Threads place: a channel open (`of`, `w=`), a thread
- * in it (`at`), and a project as its filter (`project`, `j=`).
+ * Whether a place is the Threads place: a channel open (`of`, `w=`) and a thread
+ * in it (`at`) — never a project, as threads are every project's (Amir, 28 Dec).
  */
 export const onThreads = (place) => place.view === 'threads'
 
@@ -93,15 +93,13 @@ export function placeOf(search) {
   const shells = asked === 'terminals'
   const timeline = asked === 'timeline'
   const threads = asked === 'threads'
-  const takes = tree || shells || timeline || threads || asked === 'project'
+  const takes = tree || shells || timeline || asked === 'project'
   // A project's agents, where a phone keeps the sidebar: its project, or the one last looked at.
   const agents = asked === 'agents'
   const project = (takes || agents) && named !== null && named !== '' ? named : null
   // A project's screen with no project is the list of them, and so is a Timeline of nobody.
   const view =
-    (takes && !shells && !threads && project === null) || (timeline && !query.get('w'))
-      ? 'projects'
-      : asked
+    (takes && !shells && project === null) || (timeline && !query.get('w')) ? 'projects' : asked
   const task = query.get('t')
   const item = view === 'you' && !task ? query.get('i') : null
   return {
@@ -164,12 +162,7 @@ export function pathOf(place) {
   const shells = onShells(place)
   const timeline = onTimeline(place)
   if (
-    (tree ||
-      shells ||
-      timeline ||
-      place.view === 'project' ||
-      place.view === 'agents' ||
-      place.view === 'threads') &&
+    (tree || shells || timeline || place.view === 'project' || place.view === 'agents') &&
     place.project !== null
   ) {
     query.set('j', place.project)

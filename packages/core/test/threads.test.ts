@@ -5,9 +5,11 @@ import { placesFrom } from '../src/places.ts'
 import { proposalsIn } from '../src/proposals.ts'
 import { spendFrom } from '../src/spend.ts'
 import {
+  findingThread,
   QUIET_MS,
   routeMemory,
   type ScheduleHome,
+  THREAD_KEY_MOST,
   THREAD_READS,
   ThreadFolder,
   threadArea,
@@ -686,7 +688,7 @@ describe('a question never makes a thread (Amir, 28 Dec)', () => {
     expect(threads.threads.some((one) => one.kind === 'asked')).toBe(false)
   })
 
-  it('files what the person says in the strip, and Tade’s answer, in #general’s Tade thread', () => {
+  it('files what the person says in the strip, and Tade’s answer, in no thread: the orchestrator has its own place', () => {
     const said = {
       ...asked(1, 'x'),
       type: 'said',
@@ -700,11 +702,9 @@ describe('a question never makes a thread (Amir, 28 Dec)', () => {
       detail: { text: 'Spotlight is indexing.' },
     } as TadeEvent
     const threads = threadsFrom([said, back], { places: placesFrom([]), now: T0 + 60_000 })
-    const tade = threads.byKey.get('general:here')
-    expect(tade).toMatchObject({ home: 'channel:general', title: 'Tade', project: null })
-    expect(tade?.lines.map((one) => one.by)).toEqual(['you', 'orchestrator'])
-    // Read where it was said, in the strip: never counted unread here.
-    expect(tade?.unread).toBe(0)
+    // A 'Tade' thread in #general was the orchestrator's conversation again (Amir, 28 Dec).
+    expect(threads.byKey.has('general:here')).toBe(false)
+    expect(threads.threads).toEqual([])
   })
 })
 
@@ -785,7 +785,7 @@ describe('a Tade Server’s threads, in the same model (THREADS.md §3.6, §8 ro
     const places = placesFrom(said)
     const memory = routeMemory(places)
     const threads = said.map((one) => threadOf(one, places, memory)?.thread)
-    expect(threads).toEqual(['general:here', 'topic:k7f2', 'task:pay/refunds', 'task:pay/refunds'])
+    expect(threads).toEqual([undefined, 'topic:k7f2', 'task:pay/refunds', 'task:pay/refunds'])
   })
 
   it('names no platform out of a line that is not one', () => {
@@ -794,5 +794,22 @@ describe('a Tade Server’s threads, in the same model (THREADS.md §3.6, §8 ro
     ]
     const fold = threadsFrom(odd, { places: placesFrom(odd), now: T0 })
     expect(fold.byKey.size).toBe(0)
+  })
+})
+
+describe('a finding’s thread key', () => {
+  it('stays inside the key bound, the same each time, two long ones apart', () => {
+    // A dependency watch's key names every package it would move (the journal had 400 characters).
+    const many = (n: string) =>
+      `patch:${Array.from({ length: 20 }, (_, i) => `@scope/package-${i}@1.7.${n}`).join(',')}`
+    const one = findingThread('dependency-updates-in-zahlenzauber', many('30'))
+    const two = findingThread('dependency-updates-in-zahlenzauber', many('31'))
+    expect(one.length).toBe(THREAD_KEY_MOST)
+    expect(threadKind(one)).toBe('finding')
+    expect(one).toMatch(/^finding:[!-~]+$/)
+    expect(findingThread('dependency-updates-in-zahlenzauber', many('30'))).toBe(one)
+    expect(two).not.toBe(one)
+    // A short one is what it always was, so a thread already filed keeps its key.
+    expect(findingThread('w', 'pr:12')).toBe('finding:w:pr:12')
   })
 })

@@ -356,8 +356,6 @@ export interface AppState {
     place: string | null
     thread: string | null
     automations?: boolean
-    /** The open channel's list narrowed to one project (`/threads #releases tade`): a filter, never a place. */
-    project?: string | null
   }
   /**
    * The thread the lower pane's Threads tab shows (`THREAD_TAB`), by its key:

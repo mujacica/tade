@@ -137,10 +137,10 @@ describe('how a pane and a list are laid out', () => {
   })
 
   it('draws a row’s press in a column of one width, and its rule under the press too', () => {
-    expect(ruled('next/side.css', '.grp-rows:has(> li.has-press) > li')).toMatch(
+    expect(ruled('next/inbox.css', '.grp-rows:has(> li.has-press) > li')).toMatch(
       /grid-template-columns: minmax\(0, 1fr\) \d+px/,
     )
-    expect(ruled('next/side.css', '.row-press')).toMatch(/(^|\s)width: \d+px/)
+    expect(ruled('next/inbox.css', '.row-press')).toMatch(/(^|\s)width: \d+px/)
     expect(ruled('next/work.css', '.in-work .row')).not.toContain('border-bottom')
     expect(ruled('next/work.css', '.in-work .grp-rows > li')).toContain('border-bottom')
   })

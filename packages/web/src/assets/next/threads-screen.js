@@ -21,7 +21,6 @@ import {
   headOf,
   messagesOf,
   pressesOf,
-  projectsIn,
   railOf,
   rowsOf,
   smallCount,
@@ -210,7 +209,8 @@ export function threadsScreen(ctx, shell) {
   // A channel, as Slack's: a slim head, its stream of messages, and the box that begins a thread.
   const listName = el('h3')
   const listSub = el('p', { class: 'quiet' })
-  // Its details — the project filter and its Automations — behind one press, never tabs.
+  // Its details — its Automations — behind one press, never tabs. No project filter: threads
+  // are every project's, whichever is chosen (Amir, 28 Dec).
   const infoOf = () =>
     button('', { kind: 'bare th-i', icon: 'more', label: 'Details', does: () => toggleInfo() })
   const info = infoOf()
@@ -226,13 +226,9 @@ export function threadsScreen(ctx, shell) {
     grid.dataset.info = String(grid.dataset.info !== 'true')
     ctx.paint()
   }
-  const filter = el('select', { attrs: { 'aria-label': 'Project' } })
-  filter.addEventListener('change', () =>
-    ctx.go({ ...ctx.place(), project: filter.value || null }, 'replace'),
-  )
   const autoHead = el('h4')
   const autoRows = el('ul', { class: 'th-rows' })
-  const details = into(el('div', { class: 'th-info' }), filter, autoHead, autoRows)
+  const details = into(el('div', { class: 'th-info' }), autoHead, autoRows)
   const rows = el('ol', { class: 'th-stream', attrs: { 'aria-live': 'polite' } })
   const listSaid = el('p', { class: 'quiet th-said' })
   const listNone = emptyOf('#', 'Start one', () => openMaking('thread'))
@@ -463,20 +459,9 @@ export function threadsScreen(ctx, shell) {
     const channel = held.places.body?.channels?.find((one) => one.key === open)
     textIn(listName, yours ? 'Threads' : channel ? `#${channel.name}` : '')
     const threads = yours ? yoursOf([...held.yours.lists.values()]) : (answer?.threads ?? [])
-    const projects = projectsIn(threads)
-    const project = place.project ?? ''
-    keyed(
-      filter,
-      ['', ...projects],
-      (one) => one,
-      (one) => el('option', { text: one || 'Every project', attrs: { value: one } }),
-      () => {},
-    )
-    filter.value = project
-    filter.hidden = projects.length < 2 && project === ''
     const done = (task) => ctx.rows().some((row) => row.id === task && row.group === 'done')
     // The Threads row is newest first, as Slack's; a channel oldest first, its newest by the box.
-    const shown = rowsOf(threads, open, project, now, done)
+    const shown = rowsOf(threads, open, now, done)
     if (yours) shown.reverse()
     const clocks = automationRows(answer)
     textIn(autoHead, clocks.length > 0 ? 'Automations' : 'No automation posts here')
@@ -501,7 +486,7 @@ export function threadsScreen(ctx, shell) {
       streamItem,
       (item, one) => {
         const of = yours ? homeOf(one.key) : open
-        fillStream(item, one, at(place, { of, at: one.key, project: place.project }), place)
+        fillStream(item, one, at(place, { of, at: one.key }), place)
       },
     )
     if (rows.dataset.of !== open) streamEnd = true
@@ -527,7 +512,7 @@ export function threadsScreen(ctx, shell) {
     const empty = !reading && shown.length === 0 && !held.threads.why
     const none = yours
       ? 'Nothing waits on you in a thread'
-      : `No threads in ${listName.textContent}${project && ` from ${project}`} yet`
+      : `No threads in ${listName.textContent} yet`
     listNone.say(empty, none)
     classOn(rows, 'is-reading', reading && !held.threads.why)
     textIn(

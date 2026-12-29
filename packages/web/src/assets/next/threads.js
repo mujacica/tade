@@ -120,17 +120,11 @@ export function rowOf(thread, channel, now, done = false) {
   }
 }
 
-/** The projects a channel's threads are in, for its filter: each once, in order. */
-export const projectsIn = (threads) => [
-  ...new Set(threads.map((one) => one.project).filter((one) => one !== null)),
-]
-
-/** A channel's stream, oldest first so the newest is by the box, of one project where one is chosen. */
-export function rowsOf(threads, channel, project, now, done = () => false) {
+/** A channel's stream, oldest first so the newest is by the box: every project's (Amir, 28 Dec). */
+export function rowsOf(threads, channel, now, done = () => false) {
   const at = (one) => Date.parse(one.opening?.at ?? one.last?.at ?? '') || 0
   return threads
-    .filter((one) => project === '' || one.project === project)
-    .sort((a, b) => at(a) - at(b))
+    .toSorted((a, b) => at(a) - at(b))
     .map((one) => rowOf(one, channel, now, one.task !== null && done(one.task)))
 }
 

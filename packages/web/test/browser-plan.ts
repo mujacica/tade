@@ -91,13 +91,15 @@ export const CUT_ALLOWED: readonly Cut[] = [
   { selector: '.ag-1 b', how: 'ellipsis', mark: null },
   // What it is doing on line two, shortened so its time and cost stay beside it.
   { selector: '.ag-w', how: 'ellipsis', mark: null },
-  // Queued work down the side: the row opens it, where why it waits is whole.
+  // Queued work down the side, as the window's tree: the row opens it, where why it waits and
+  // what its agent will be told are whole.
   { selector: '.qi b', how: 'ellipsis', mark: null },
-  { selector: '.qi-why', how: 'ellipsis', mark: null },
+  { selector: '.qi-why > span:last-child', how: 'ellipsis', mark: null },
+  { selector: '.qi-told > span:last-child', how: 'ellipsis', mark: null },
   // A schedule's name down the side; Schedules in Settings has every word.
   { selector: '.ci > span:first-child', how: 'ellipsis', mark: null },
-  // A branch and its commit beside Git, which opens them.
-  { selector: '.wl-s', how: 'ellipsis', mark: null },
+  // A branch and its commit beside GIT's heading, which opens them.
+  { selector: '.sb-link .sb-r', how: 'ellipsis', mark: null },
   // The phone's compact agent title: the whole name is its title and the
   // heading of its menu, while the strip keeps every action one finger away.
   { selector: '.agent-bar.is-compact .mh h2', how: 'ellipsis', mark: null },

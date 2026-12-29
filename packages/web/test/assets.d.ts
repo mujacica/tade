@@ -42,6 +42,7 @@ declare module '*/assets/live.js' {
 
 declare module '*/assets/figures.js' {
   export function duration(ms: number): string
+  export function dateSaid(at: string | number, now?: number): string
   export function runElapsed(
     run: { since: number; until: number | null },
     now: number | null,
@@ -1438,8 +1439,11 @@ declare module '*/assets/next/restart-hidden.js' {
 }
 
 declare module '*/assets/next/over.js' {
-  export const FIND_PAGE: number
   export function dialogOf(klass: string, label: string, opts?: { swipe?: boolean }): any
+}
+
+declare module '*/assets/next/find.js' {
+  export const FIND_PAGE: number
   export interface Found {
     name: string
     said: string
@@ -1702,13 +1706,11 @@ declare module '*/assets/next/threads.js' {
   export function agoOf(at: string | null | undefined, now: number): string
   export function authorOf(line: Said, thread: Said | null): string
   export function rowOf(thread: Said, channel: string | null, now: number, done?: boolean): Row
-  export function projectsIn(threads: readonly Said[]): string[]
   export function repliesSaid(n: number, at: string | null | undefined, now: number): string
   export function yoursOf(lists: readonly (readonly Said[])[]): Said[]
   export function rowsOf(
     threads: readonly Said[],
     channel: string | null,
-    project: string,
     now: number,
     done?: (task: string) => boolean,
   ): Row[]
@@ -2978,4 +2980,23 @@ declare module '*/assets/next/machine-at.js' {
   export function followIn(held: unknown, place: Place, open: unknown): void
   export function onMachine(next: Place, now: Place): Place
   export const QUIET: Readonly<Record<string, unknown>>
+}
+
+declare module '*/assets/next/queue-tree.js' {
+  export const QUEUE_SCOPES: readonly string[]
+  export function queueTreeOf<T extends { id: string }>(
+    rows: readonly T[],
+  ): { row: T; depth: number; parent: string | null }[]
+  export function shownBy(scope: string, one: { row: any; parent: string | null }): boolean
+  export function stemsOf(
+    shown: readonly { row: { id: string }; depth: number; parent: string | null }[],
+  ): { stem: string; bars: string }[]
+  export function askedMark(origin: { kind: string; name: string } | null | undefined): string
+  export function queueSays(row: any, project: string): string
+  export function queueLook(
+    row: any,
+    front: boolean,
+    clock: (at: string) => string,
+  ): { glyph: string; tone: string; when: string }
+  export function toldOf(row: any): string
 }

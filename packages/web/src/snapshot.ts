@@ -205,6 +205,7 @@ function taskRow(task: TaskIn, budget: Budget): TaskRow {
     workspace: task.workspace,
     shared: task.shared,
     effort: SOME(task.effort),
+    ...(task.sizeChange ? { sizeChange: task.sizeChange.slice(0, 80) } : {}),
     done: task.done,
     produces: task.produces,
     harness: SOME(task.harness),

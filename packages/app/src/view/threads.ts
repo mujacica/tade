@@ -31,8 +31,8 @@ import { clockOf, shortened, wrapWords } from './text.ts'
 // The Threads place, drawn as the mockup draws it (THREADS.md §5, `tui.png`):
 // three columns. Down the side, THREADS and its count, PINNED, then CHANNELS
 // with `+` — channels only (Amir, 28 Dec 2026: "Channels only, one default
-// #general"), so no section per project: a project is a filter on a channel's
-// list. In the middle, the open channel's threads, two or three rows each —
+// #general"), so no section per project, and no project filter either: threads
+// are project-agnostic (Amir, 28 Dec: "Threads shouldn't be selectable per project"). In the middle, the open channel's threads, two or three rows each —
 // mark, title, age; kind and where it lives; who spoke last — with Threads |
 // Autos, the channel's follow rule and the keys under them. On the right, the
 // open thread's whole conversation as one scrolling list, a question drawn
@@ -266,14 +266,10 @@ export function placeOpen(state: Pick<AppState, 'threads'>): string {
 
 /**
  * A channel's list of threads, as the middle column draws it: what asks you
- * first, then newest first, Older counted; filtered to one project where the
- * person said one (`project:` after the channel, `/threads #releases tade`).
+ * first, then newest first, Older counted — every project's, whichever is chosen.
  */
-export function placeThreads(
-  place: PlaceView,
-  project: string | null = null,
-): { shown: Thread[]; older: number } {
-  const all = place.threads.filter((one) => project === null || one.project === project)
+export function placeThreads(place: PlaceView): { shown: Thread[]; older: number } {
+  const all = place.threads
   const live = all.filter((one) => !one.older)
   const shown = [
     ...live.filter((one) => one.waiting > 0),
@@ -302,7 +298,7 @@ export function threadsStep(
 ): string | null {
   const open = openPlace(state, facts)
   if (open === undefined) return null
-  const rows = placeThreads(open, state.threads.project ?? null).shown.map((one) => ({
+  const rows = placeThreads(open).shown.map((one) => ({
     key: one.key,
     action: `${THREADS_ACTIONS.thread}${one.key}`,
   }))
@@ -621,11 +617,9 @@ function renderList(
   })
   top.push(head.build())
   // Who made it and what it follows, as the mockup's second line says.
-  const project = state.threads.project ?? null
   const about = [
     place === undefined || place.key === DEFAULT_PLACE ? 'everything nobody’s project' : 'yours',
     ...(place && place.projects.length > 0 ? [`links ${place.projects.join(', ')}`] : []),
-    ...(project !== null ? [`only ${project}`] : []),
   ].join(' · ')
   top.push(
     new Row(width, skin, pointer)
@@ -657,8 +651,7 @@ function renderList(
         .text(shortened(keys, width - 2), skin.hint)
         .build(),
     )
-  const { shown, older } =
-    place === undefined ? { shown: [], older: 0 } : placeThreads(place, project)
+  const { shown, older } = place === undefined ? { shown: [], older: 0 } : placeThreads(place)
   const items = shown.map((thread) => threadRow(width, skin, pointer, thread, state, now))
   const body: { text: string; hits: Hit[] }[] =
     items.length === 0
@@ -715,7 +708,7 @@ export function renderThread(
   const clock = clockOf(frame)
   const cards = new Map((frame.waiting ?? []).map((one) => [one.key, one]))
   const place = openPlace(state, facts)
-  const order = place ? placeThreads(place, state.threads.project ?? null).shown : []
+  const order = place ? placeThreads(place).shown : []
   const at = order.findIndex((one) => one.key === thread.key)
   const head = new Row(width, skin, pointer).space()
   head.text(`${markOfThread(thread)} `, skin.signal)

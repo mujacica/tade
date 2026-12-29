@@ -85,6 +85,38 @@ export const GlanceVitals = z.strictObject({
 })
 export type GlanceVitals = z.infer<typeof GlanceVitals>
 
+/**
+ * What the window's agent row says of an agent beyond its mark (`view/rows.ts`'s `taskRow`):
+ * its whole life's tokens and money, how long it has worked, what it is doing in the window's
+ * words, and its size. Each null is *not said*, never nought. Sent only to a device whose hello
+ * says `figures`.
+ */
+export const GlanceFigures = z.strictObject({
+  /** Every token its whole life used: the row's `4.1M tok`. Null where nothing was said. */
+  tokens: z.int().nonnegative().nullable(),
+  /**
+   * Its money in dollars, with how sure (`pricedOf`): `''` billed, `~` the harness's guess or
+   * mixed, `≈` priced here at list. Null where none of it is money (a plan's turns are not).
+   */
+  usd: z.strictObject({ n: z.number().nonnegative(), mark: z.enum(['', '~', '≈']) }).nullable(),
+  /**
+   * How long it has worked: `ms` up to `since`, and since then while a turn runs (`since` a
+   * moment, so the row moves only when a turn begins or ends: a device adds now − since).
+   * `floor` where some of its turns could not say, drawn `≥`. Null where never said.
+   */
+  worked: z
+    .strictObject({ ms: z.number().nonnegative(), since: When.nullable(), floor: z.boolean() })
+    .nullable(),
+  /**
+   * What it is doing, in the window's words: `Running the tests`, `waiting on CI`,
+   * `checking · done-gate`, `Quiet for a while: …`, `Idle · its turn is over`. Never a command.
+   */
+  doing: z.string().max(GLANCE_SAYS_WORDS),
+  /** Its size and how a bump moved it: `medium → large`; absent for nothing to say. */
+  size: z.string().max(80).optional(),
+})
+export type GlanceFigures = z.infer<typeof GlanceFigures>
+
 /** The most check rows one task carries on a glance (`GlanceTask.checkRows`). */
 export const GLANCE_CHECKS_MOST = 24
 
@@ -197,6 +229,8 @@ export const GlanceTask = z.strictObject({
    * nothing of it waits, or the frame had no room, which is *not said*.
    */
   says: z.string().max(GLANCE_SAYS_WORDS).optional(),
+  /** The agent row's figures (`GlanceFigures`). Only to a hello that says `figures`. */
+  figures: GlanceFigures.optional(),
 })
 export type GlanceTask = z.infer<typeof GlanceTask>
 
@@ -338,6 +372,39 @@ export const QueueStateNow = z.discriminatedUnion('kind', [
 ])
 export type QueueStateNow = z.infer<typeof QueueStateNow>
 
+/**
+ * Who asked for a piece of work (`@tade/core`'s `taskOrigin`): the person, the orchestrator,
+ * or an extension's, a schedule's, an intake source's or another agent's name — what the
+ * window's SMART QUEUE draws as `❯`, `◆` or that name before why it waits (`askedMark`).
+ */
+export const GlanceAsker = z.strictObject({
+  kind: z.enum(['you', 'orchestrator', 'extension', 'schedule', 'intake', 'agent']),
+  name: z.string().max(120),
+})
+export type GlanceAsker = z.infer<typeof GlanceAsker>
+
+/**
+ * Where a piece stands in its project's queue as the window's SMART QUEUE draws it
+ * (`model.ts`'s `queueTree`, `view/queue.ts`), so a device draws the same tree: what it hangs
+ * from (the deepest queued piece it waits on, null at the front), how deep, how many it waits
+ * behind, who asked, and the first line of what its agent will be told. Sent only to a device
+ * whose hello says `figures`.
+ */
+export const GlanceQueueTree = z.strictObject({
+  /** The queued task it hangs from in the tree; null at the front. Drawn one column right of it. */
+  parent: z.string().max(300).nullable(),
+  /** Its column: 0 at the front, one more per queued piece between it and the front. */
+  depth: z.int().nonnegative().max(64),
+  /** How many it still waits behind: the window's `N ahead`, said only at the front. */
+  ahead: z.int().nonnegative(),
+  by: GlanceAsker,
+  /** The first line of what its agent will be told; null where nobody said. Drawn as a quote. */
+  told: z.string().max(300).nullable(),
+  /** Where it is in the tree's order, first to last: rows sorted by it draw the window's list. */
+  at: z.int().nonnegative(),
+})
+export type GlanceQueueTree = z.infer<typeof GlanceQueueTree>
+
 /** One piece of queued work, in its project's order, with why it waits. */
 export const GlanceQueued = z.strictObject({
   task: z.string().min(3).max(300),
@@ -350,6 +417,8 @@ export const GlanceQueued = z.strictObject({
   waitsOn: z
     .array(z.strictObject({ task: z.string().max(300), why: z.string().max(300).nullable() }))
     .max(16),
+  /** Its place in the SMART QUEUE's tree. Only to a hello that says `figures`; absent is not said. */
+  tree: GlanceQueueTree.optional(),
 })
 export type GlanceQueued = z.infer<typeof GlanceQueued>
 
@@ -781,6 +850,8 @@ export interface GlanceReads {
   talks?: boolean
   /** Tokens by model today (`Glance.models`). */
   models?: boolean
+  /** Each agent row's figures and each queued piece's place in the tree (`figures`, `tree`). */
+  figures?: boolean
 }
 
 /**
@@ -815,15 +886,21 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
     const { sets, ...kept } = one
     return reads.asksSets === true && sets !== undefined ? { ...kept, sets } : kept
   }
+  const figured = reads.figures === true
   const row = <T extends GlanceTask | GlanceElsewhere>(one: T): T => {
-    const { vitals, machine: _machine, checkRows: rows, says: said, ...kept } = one
+    const { vitals, machine: _machine, checkRows: rows, says: said, figures, ...kept } = one
     return {
       ...kept,
       ...(reads.vitals && vitals !== undefined ? { vitals } : {}),
       ...(machine && one.machine !== undefined ? { machine: one.machine } : {}),
       ...(checkRows && rows !== undefined ? { checkRows: rows } : {}),
       ...(says && said !== undefined ? { says: said } : {}),
+      ...(figured && figures !== undefined ? { figures } : {}),
     } as T
+  }
+  const queued = (one: GlanceQueued): GlanceQueued => {
+    const { tree, ...kept } = one
+    return figured && tree !== undefined ? { ...kept, tree } : kept
   }
   const document = (one: GlanceDocument): GlanceDocument => {
     const { says: said, ...kept } = one
@@ -831,6 +908,7 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
   }
   return {
     ...rest,
+    queue: rest.queue.map(queued),
     ...(machine && elsewhere !== undefined
       ? { elsewhere: elsewhere.map(row), elsewhereMore: elsewhereMore ?? 0 }
       : {}),

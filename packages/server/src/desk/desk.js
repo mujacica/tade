@@ -822,7 +822,9 @@ async function deskPage(start = 'tade', task = null, returned = null) {
 
   function drawList() {
     const talks = [...heads.entries()]
+      // An agent's is its own place; so is the orchestrator's, never a 'Tade' thread beside it.
       .filter(([conversation]) => !conversation.startsWith('agent:'))
+      .filter(([conversation]) => conversation !== 'thread:general:here')
       .sort(([a, x], [b, y]) => {
         if (a === `orchestrator:${user}`) return -1
         if (b === `orchestrator:${user}`) return 1

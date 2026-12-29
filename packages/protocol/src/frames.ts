@@ -523,6 +523,13 @@ export const CAPABILITIES = [
    * whose hello says it.
    */
   'models',
+  /**
+   * What the window's agent row and SMART QUEUE say beyond a mark (`GlanceTask.figures`,
+   * `GlanceQueued.tree`): each agent's tokens, money, worked time, doing words and size, and
+   * each queued piece's parent, depth, ahead count, who asked and its quote. Said by a server's
+   * welcome, read by a device whose hello says it; an older device gets neither field.
+   */
+  'figures',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 

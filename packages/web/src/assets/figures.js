@@ -164,6 +164,16 @@ export function clockOf(at) {
   return `${two(when.getHours())}:${two(when.getMinutes())}:${two(when.getSeconds())}`
 }
 
+/** A day in short: `3 Oct`, with the year where it is not this one. */
+export function dateSaid(at, now = Date.now()) {
+  const when = new Date(at)
+  if (Number.isNaN(when.getTime())) return ''
+  const year = when.getFullYear()
+  const day = `${when.getDate()} ${MONTHS[when.getMonth()]}`
+  return year === new Date(now).getFullYear() ? day : `${day} ${year}`
+}
+const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')
+
 /** The same, to the minute, for a row that has no room for seconds. */
 export function shortClockOf(at) {
   return clockOf(at).slice(0, 5)

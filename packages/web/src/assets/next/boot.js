@@ -37,7 +37,7 @@ import { wireKeys } from './keys.js'
 import { listOf } from './list.js'
 import { chosenPlace, followIn, machineAtHeld, onMachine, QUIET, storesFor } from './machine-at.js'
 import { confirmsOn, tooltipsOn } from './make.js'
-import { filterOf, findOf } from './over.js'
+import { filterOf } from './over.js'
 import { paneLater } from './pane-later.js'
 import { phoneDrawerOf, sheetsOf } from './phone-drawer.js'
 import {
@@ -246,29 +246,53 @@ const card = inbox.card
 const docs = docsPaneOf(ctx)
 const screens = screensOf(ctx)
 const filter = filterOf(ctx)
-const find = findOf(ctx)
 /** The conversations, with one of them in front (`talks.js`). */
 const talk = talksIn(ctx, { held, follow: (store, on) => following(store, on) })
 /**
- * Everything there is to find (`findable.js`): read the first time Find is
- * opened (`later.js`'s reason), so a first open never pays for it. Find opens at
- * once, so nothing typed is lost, and is given its items when they come.
+ * Find and everything there is to find (`find.js`, `findable.js`): read the first time Find is
+ * opened (`later.js`'s reason), so the first visit never pays for either. Find opens as soon as
+ * it is here, and is given its items when they come.
  */
+let find = null
 let findableIn = null
 let readingFind = false
+/** Find's module, fetched once the page is idle, so a press nearly always opens it at once. */
+let findMade = null
+const findLater = () => (findMade ??= import('./find.js'))
 async function openFind() {
-  find.open()
+  find?.open()
   if (findableIn !== null || readingFind) return
   readingFind = true
+  // What is typed while Find is on its way is Find's, never a key's on the page under it.
+  let typed = ''
+  let enter = false
+  const early = (event) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return
+    if (event.key === 'Enter') enter = true
+    else if (event.key === 'Backspace') typed = typed.slice(0, -1)
+    else if (event.key.length === 1) typed += event.key
+    else return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+  }
+  if (find === null) addEventListener('keydown', early, true)
   try {
+    if (find === null) {
+      find = (await findLater()).findOf(ctx)
+      document.body.append(find.node)
+      removeEventListener('keydown', early, true)
+      find.open(typed, enter)
+    }
     const made = (await import('./findable.js')).findableOf
     findableIn = made(ctx, { opened: () => opened(), chosen: () => chosen, pane, screens, talk })
     find.arrived()
   } catch (err) {
     // A machine that is away cannot hand it over: said, with why, and asked again at the next opening.
+    findMade = null
     const why = err instanceof Error ? err.message : String(err)
     ctx.announce(`Find could not read what there is, as the machine did not answer (${why}).`)
   } finally {
+    removeEventListener('keydown', early, true)
     readingFind = false
   }
 }
@@ -502,11 +526,15 @@ function draw() {
   document.body.classList.toggle('on-talk', onTalk())
   document.body.classList.toggle('on-inbox', place.view === 'you')
   document.body.classList.toggle('on-agents', place.view === 'agents')
+  // Every project's — the Inbox, Threads, Tade: no project tab is drawn, at any size (`renderTop`).
+  document.body.classList.toggle('on-cross', ['you', 'threads', 'tade'].includes(place.view))
   document.body.classList.toggle('held', how === 'unreachable' || how === 'closed')
   const names = projectNames(projects)
   const project = projectNow(place, rows, names)
   projectTabs.update(tabsView(names, rows, project, place))
-  side.update(agentsView(held.store, rows, project, place, now, side.hidesFinished()))
+  side.update(
+    agentsView(held.store, rows, project, place, now, side.hidesFinished(), side.scope(project)),
+  )
   frame.update({
     place,
     counts,
@@ -839,7 +867,6 @@ function opens(devices) {
     sizes.grip('orch'),
     sizes.grip('orchw'),
     filter.node,
-    find.node,
     sheet.node,
     drawer.node,
     frame.announce,
@@ -851,6 +878,8 @@ function opens(devices) {
   // What is drawn is the screen as it is now, never as the page opened (`aside.js`).
   layoutOn(paint)
   setInterval(paint, 5_000)
+  // Find once nothing else is asked for: never part of the first paint, and quietly retried on its press.
+  setTimeout(() => findLater().catch(() => (findMade = null)), 3_000)
   // One clock for every agent row, never one per row. Moments cross on the row;
   // a tick only repaints while a working run is open and the stream is live.
   setInterval(() => {

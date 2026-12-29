@@ -106,14 +106,8 @@ describe('the side', () => {
       expect(['need', 'fail', 'review', 'work', 'idle', 'stall', 'done', 'off']).toContain(
         one.group,
       )
-    expect(view?.links.map((one) => one.key)).toEqual([
-      'changes',
-      'files',
-      'commits',
-      'overview',
-      'notes',
-      'chats',
-    ])
+    // CHANGES, FILES, NOTES, GIT: the window's sections, in its order (`view/sidebar.ts`).
+    expect(view?.links.map((one) => one.word)).toEqual(['Changes', 'Files', 'Notes', 'Git'])
     expect(agentsView(store, rows, null, HOME, NOW)).toBeNull()
   })
 

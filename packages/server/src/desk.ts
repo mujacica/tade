@@ -188,21 +188,17 @@ export const CORE_MODULES = new Set(['settings-search', 'settings-shown', 'setti
  * list to the view's whole import closure.
  */
 export const AWAY_MODULES = new Set([
-  'acts.js',
   'call-words.js',
-  'controls.js',
   'conversation.js',
   'dom.js',
   'figures.js',
   'glyphs.js',
   'icons.js',
   'markdown.js',
-  'rail-said.js',
   'store.js',
   'talk-words.js',
   'tool-said.js',
   'trouble.js',
-  'next/acts.js',
   'next/agent-feed.js',
   'next/agent-find.js',
   'next/agent-head.js',
@@ -211,26 +207,20 @@ export const AWAY_MODULES = new Set([
   'next/agent-items.js',
   'next/agent-row.js',
   'next/agent-work.js',
-  'next/docs.js',
   'next/folds.js',
-  'next/in-time.js',
   'next/inbox.js',
   // Copy link, read on its press (`make.js`'s `linkButton`).
   'next/link-copy.js',
   'next/make.js',
   'next/outbox.js',
-  'next/over.js',
   'next/picture-open.js',
   'next/picture-view.js',
   'next/place.js',
   'next/plain.js',
-  'next/rail.js',
-  'next/start-size.js',
   'next/talk-items.js',
   'next/talk-row.js',
   'next/vlist.js',
   'next/words.js',
-  'next/work.js',
 ])
 
 /**

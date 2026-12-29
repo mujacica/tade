@@ -207,6 +207,10 @@ export const NO_JOBS =
 export const NO_TALKS =
   'that Tade is older than this device and lets you talk only to its own orchestrator: update it'
 
+/** Why a glance carries no agent figures or queue tree: the server's welcome does not say `figures`. */
+export const NO_FIGURES =
+  'that Tade is older than this device and says only each agent’s mark and its queue’s order: update it'
+
 /** Why a glance carries no tokens by model: the server's welcome does not say `models`. */
 export const NO_MODELS =
   'that Tade is older than this device and says nothing of the tokens each model took today: update it'
@@ -1181,6 +1185,8 @@ export class LinkClient {
           // And the orchestrators to choose between, and the tokens each model took today.
           talks: true,
           models: true,
+          // And each agent row's figures and each queued piece's place in the tree.
+          figures: true,
           // It reads a `code` on `refused` and `closed` (`REASONS`).
           reasons: true,
           ...(this.opts.caps ?? { streams: true, says: true, acts: true, terminal: true }),

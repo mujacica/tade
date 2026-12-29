@@ -215,10 +215,6 @@
   :root:not(.keyboard-up) :is(.tade .talk-dock, .pane > .dock, .screen > .dock) {
     padding-bottom: max(var(--s2), var(--sab));
   }
-  /* The Inbox's own heading says it: the top keeps the projects to go to. */
-  .top > .top-inbox {
-    display: none;
-  }
   /* Tade's own page has no second header and no global box anywhere else.
      An agent's own pane and its own composer are not .tade, so they stay. */
   body.on-talk > .tade > .mh {

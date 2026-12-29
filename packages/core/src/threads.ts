@@ -91,14 +91,34 @@ export const threadName = (key: string): string => key.slice(key.indexOf(':') + 
 export const taskThread = (task: string): ThreadKey => `task:${task}`
 /** A project's default thread, from before channels: in `#general` now, its project a filter. */
 export const generalThread = (project: string): ThreadKey => `general:${project}`
+/** What the orchestrator's conversation was keyed as when it was a thread: no thread now, ever. */
+const ORCHESTRATORS = `general:${HERE}`
+
 /**
- * The orchestrator's own conversation, as `#general` shows it: what the person
- * said in the strip with no thread open, and what Tade answered there.
+ * A watch's finding's thread, by the schedule that found it and the finding's key — held to
+ * `THREAD_KEY_MOST` and printable ASCII, as every surface's schema takes a key. A dependency
+ * watch's key names every package it would move, and one past the bound was a thread no device
+ * could be told ("2 threads could not be said here"): its far end becomes a digest of the whole,
+ * so the same finding is the same thread every time and two long ones stay apart.
  */
-export const ORCHESTRATOR_THREAD: ThreadKey = `general:${HERE}`
-/** A watch's finding's thread, by the schedule that found it and the finding's key. */
-export const findingThread = (schedule: string, key: string): ThreadKey =>
-  `finding:${schedule}:${key}`
+export function findingThread(schedule: string, key: string): ThreadKey {
+  const whole = `finding:${schedule}:${key}`.replace(/[^!-~]/g, '_')
+  if (whole.length <= THREAD_KEY_MOST) return whole as ThreadKey
+  const digest = `~${keyDigest(whole)}`
+  return `${whole.slice(0, THREAD_KEY_MOST - digest.length)}${digest}` as ThreadKey
+}
+
+/** Two FNV-1a passes, 16 hex characters: a long key's tail, only ever compared, never secret. */
+function keyDigest(text: string): string {
+  let a = 0x811c9dc5
+  let b = 0x01000193
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i)
+    a = Math.imul(a ^ c, 0x01000193) >>> 0
+    b = Math.imul(b ^ c, 0x811c9dc5) >>> 0
+  }
+  return a.toString(16).padStart(8, '0') + b.toString(16).padStart(8, '0')
+}
 
 /** Who said a line in a thread, as every surface marks it. */
 export type ThreadBy = 'you' | 'orchestrator' | 'agent' | 'tade' | 'watch' | 'device'
@@ -543,11 +563,13 @@ export function threadOf(
     }
     case 'said':
     case 'said_back': {
-      // Said with no thread open is the orchestrator's conversation, `#general`'s.
+      // Said with no thread open is the orchestrator's conversation, which has its own place
+      // (the strip, the away view's Tade, a phone's orchestrator) and is no thread: a 'Tade'
+      // thread in `#general` was that conversation again, as "replied (line N)" rows (Amir, 28 Dec).
       const said = text(detail.thread) || threadOfConversation(text(detail.conversation), memory)
-      const thread = threadKind(said) === null ? ORCHESTRATOR_THREAD : (said as ThreadKey)
-      if (event.type === 'said') memory.lastWrote = thread
-      return routed(thread, thread === ORCHESTRATOR_THREAD ? 'Tade' : undefined)
+      if (threadKind(said) === null || said === ORCHESTRATORS) return null
+      if (event.type === 'said') memory.lastWrote = said as ThreadKey
+      return routed(said as ThreadKey)
     }
     case 'thread_started': {
       const thread = text(detail.thread)
@@ -913,7 +935,8 @@ export class ThreadFolder {
     this.seq = event.seq
     const memory = this.memory
     const routed = threadOf(event, this.places, memory, this.schedules)
-    if (routed === null) return
+    // The orchestrator's conversation is never a thread, whichever line names it (`ORCHESTRATORS`).
+    if (routed === null || routed.thread === ORCHESTRATORS) return
     const at = timeOf(event.ts)
     const all = this.all
     const thread = all.get(routed.thread) ?? this.make(routed.thread, routed, at)
@@ -1041,8 +1064,7 @@ export class ThreadFolder {
       thread.archived = told.archived
       let unread = 0
       for (const line of thread.lines) if (line.at > told.seenUpTo && countsUnread(line)) unread++
-      // The orchestrator's conversation was read where it was said: in the strip.
-      thread.unread = thread.key === ORCHESTRATOR_THREAD ? 0 : unread
+      thread.unread = unread
       thread.waiting = waitingIn.get(thread.key) ?? 0
       thread.channels = [
         ...(thread.home.startsWith('channel:') ? [thread.home] : []),

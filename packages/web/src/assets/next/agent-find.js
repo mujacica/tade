@@ -3,9 +3,8 @@
 // screen. The machine looks (`work-find.ts`), a bounded piece at a time.
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
-import { shortClockOf } from '../figures.js'
+import { dateSaid, shortClockOf } from '../figures.js'
 import { button } from './make.js'
-import { dateSaid } from './over.js'
 import { briefSaid, callSaid } from './talk-items.js'
 
 /** How many are found before it waits to be asked for more. */

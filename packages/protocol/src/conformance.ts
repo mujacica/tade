@@ -295,11 +295,29 @@ export interface ServerUnderTest {
    * server that runs none, which must then refuse `quit` in words.
    */
   jobbing?(): Promise<void>
+  /**
+   * Make the server's own Tade hold what the window's agent rows and SMART QUEUE say beyond a
+   * mark (`FIGURED`): `FIGURED.agent` at work on `FIGURED.tokens` tokens, and two queued pieces
+   * in `FIGURED.project`, `FIGURED.front` waiting behind the agent and `FIGURED.behind` behind
+   * it, asked for by the orchestrator. Absent on a server whose glance says none of it, which
+   * must then say so in its welcome.
+   */
+  figuring?(): Promise<void>
   close(): Promise<void>
 }
 
 /** The company orchestrator a server under test holds (`talking`), and what its glance says. */
 export const TALKED = { id: 'acme', name: 'Acme', project: 'acme-web', model: 'claude-opus-5-5' }
+
+/** What a server under test holds for the agent rows and the queue's tree (`figuring`). */
+export const FIGURED = {
+  project: 'tree',
+  agent: 'tree/schema',
+  tokens: 4_100_000,
+  front: 'tree/api',
+  behind: 'tree/client',
+  told: 'Build the API on the new schema',
+} as const
 
 /** The background job a server under test holds (`jobbing`). */
 export const JOB_SAID = { id: 'j-0a1b2c', what: 'pnpm build', kind: 'command' as const }
@@ -1788,6 +1806,48 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       }
       if (newer.welcome.caps.models === true)
         expect(glance.models?.rows.map((one) => one.model)).toContain(TALKED.model)
+    })
+
+    it('says each agent’s figures and the queue’s tree only to a device whose hello reads them, and why where it cannot', async () => {
+      const token = await sessionOf(server, await linkDevice(server, 'phone'))
+      await server.figuring?.()
+      const glanceOn = async (raw: Raw, id: string) => {
+        raw.send({ t: 'glance', id })
+        const at = await raw.heard(
+          (frame) => (frame.t === 'glanced' || frame.t === 'refused') && frame.id === id,
+          'an answer to a glance',
+        )
+        const answer = raw.frames[at]
+        return answer?.t === 'glanced' ? answer.glance : null
+      }
+      // An older device reads the frame as it always has: neither field, which is not "none".
+      const older = await socket(token, { streams: true, vitals: true })
+      const old = await glanceOn(older.raw, 'f1')
+      for (const one of old?.tasks ?? []) expect(one).not.toHaveProperty('figures')
+      for (const one of old?.queue ?? []) expect(one).not.toHaveProperty('tree')
+      expect(older.raw.closed).toBeNull()
+      const newer = await socket(token, { streams: true, figures: true })
+      const glance = await glanceOn(newer.raw, 'f2')
+      expect(newer.raw.closed).toBeNull()
+      if (newer.welcome.caps.figures !== true) {
+        expect(newer.welcome.why.figures).toBeTruthy()
+        for (const one of glance?.tasks ?? []) expect(one).not.toHaveProperty('figures')
+        for (const one of glance?.queue ?? []) expect(one).not.toHaveProperty('tree')
+        return
+      }
+      if (!server.figuring || glance === null) return
+      // The agent row: its tokens, and what it is doing in the window's words.
+      const agent = glance.tasks.find((one) => one.task === FIGURED.agent)
+      expect(agent?.figures?.tokens).toBe(FIGURED.tokens)
+      expect(agent?.figures?.doing).toBeTruthy()
+      // The tree: the front behind the agent, one ahead; the next hung from it, a column right.
+      const front = glance.queue.find((one) => one.task === FIGURED.front)
+      const behind = glance.queue.find((one) => one.task === FIGURED.behind)
+      expect(front?.tree).toMatchObject({ parent: null, ahead: 1, told: FIGURED.told })
+      expect(front?.tree?.by.kind).toBe('orchestrator')
+      expect(behind?.tree).toMatchObject({ parent: FIGURED.front })
+      expect(behind?.tree?.depth).toBe((front?.tree?.depth ?? 0) + 1)
+      expect(behind?.tree?.at).toBeGreaterThan(front?.tree?.at ?? 0)
     })
 
     it('talks to a company’s orchestrator on its own conversation, and refuses one it does not keep in words', async () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BOUNDS } from '../src/acting.ts'
+import { findIn } from '../src/assets/next/find.js'
 import {
   crossed,
   everyRow,
@@ -17,7 +18,6 @@ import {
   shareSaid,
 } from '../src/assets/next/folds.js'
 import { signInsOf } from '../src/assets/next/machine-screen.js'
-import { findIn } from '../src/assets/next/over.js'
 import { factsOf, STEER_MOST, steerSaid } from '../src/assets/next/pane.js'
 import { HOME } from '../src/assets/next/place.js'
 import { agentDoing, agoSaid, untilSaid } from '../src/assets/next/words.js'

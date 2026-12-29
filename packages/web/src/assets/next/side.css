@@ -205,33 +205,101 @@
 .ag.is-need .ag-w {
   color: var(--st-need);
 }
+/* Its size beside what it does, as the window's row (`sizeChange`). */
+.ag-z {
+  flex: none;
+  color: var(--faint);
+  font: 400 var(--fs1) var(--mono);
+}
+.ag-z:empty {
+  display: none;
+}
 .qi {
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr);
-  column-gap: var(--s1);
+  display: block;
   padding: var(--s1) var(--s2);
   border-radius: var(--r);
+  border-left: 2px solid transparent;
   font-size: var(--fs2);
 }
 .qi:hover {
   background: var(--hover);
 }
+.qi.on {
+  background: var(--sel);
+  border-left-color: var(--amber);
+}
+/* The window's tree (`view/queue.ts`): each piece right of what it waits on, hung from it by a
+   line in the mono the lines are drawn in, its reason and its quote under its name. */
+.qi-1,
+.qi-why,
+.qi-told {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  white-space: nowrap;
+}
+:is(.qi-stem, .qi-bars) {
+  flex: none;
+  font: 400 var(--fs2) / 1 var(--mono);
+  color: var(--faint);
+  white-space: pre;
+}
+.qi-bars {
+  padding-right: var(--s5);
+}
 .qi .mk {
+  width: var(--s5);
   font-size: var(--fs2);
 }
 .qi b {
-  font-weight: 500;
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
-.qi-why {
-  grid-column: 2;
+.qi-when {
+  flex: none;
+  padding-left: var(--s2);
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+.qi-why,
+.qi-told {
   color: var(--dim);
-  font-size: var(--fs2);
+}
+.qi-told {
+  color: var(--faint);
+  font-style: italic;
+}
+.qi-why > span:last-child {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+.qi-told > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.q-scopes {
+  display: flex;
+  gap: var(--s1);
+  padding: 0 var(--s2) var(--s1);
+}
+.q-scopes .btn[aria-pressed="true"] {
+  background: var(--amber);
+  color: var(--main-ink);
+}
+.q-plan {
+  flex: none;
+  margin-right: var(--s2);
+  padding: 0 var(--s2);
+  font: 600 var(--fs1) / 22px var(--mono);
+  color: var(--dim);
+  background: var(--hover);
+  border-radius: var(--r);
+}
+.q-plan:hover {
+  color: var(--ink);
 }
 .ci {
   display: flex;
@@ -255,23 +323,41 @@
 .ci.is-bad .ci-when {
   color: var(--st-fail);
 }
-.wl {
+/* CHANGES, FILES, NOTES, GIT: the window's headings, each opening its screen. */
+.w-links .sb-link {
   display: flex;
-  justify-content: space-between;
+  align-items: center;
   gap: var(--s2);
-  padding: var(--s1) var(--s2);
+  padding: var(--s2);
+  font: 600 var(--fs1) / 1.2 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim);
   border-radius: var(--r);
-  font-size: var(--fs2);
 }
-.wl:hover {
+.w-links .sb-link:hover {
+  color: var(--ink);
   background: var(--hover);
 }
-.wl-s {
-  color: var(--faint);
-  font: 400 var(--fs2) var(--mono);
+.sb-link .sb-r {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+@media (pointer: coarse) {
+  .w-links .sb-link,
+  .q-scopes .btn {
+    min-height: 44px;
+  }
+  .q-scopes .btn {
+    min-width: 44px;
+  }
+}
+.w-links .sb-link .ic {
+  width: 12px;
+  height: 12px;
+  transform: rotate(-90deg);
 }
 
 /* The Inbox's list, in the sidebar's place. */
@@ -529,64 +615,6 @@
   color: var(--dim);
   font-weight: 400;
   font-size: var(--fs2);
-}
-/* The one press that answers a row, beside its link (`rowPressOf`), in a column
-   of one width: mark | words | time | press, so the times line up down a list
-   whichever word each press says, and a row with none keeps the column empty. */
-.grp-rows:has(> li.has-press) > li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 102px;
-  column-gap: var(--s2);
-  align-items: center;
-}
-.row-press {
-  margin-right: var(--s3);
-  min-height: 32px;
-  width: 88px;
-  text-align: center;
-  padding: 0 var(--s2);
-  border: 1px solid var(--line2);
-  border-radius: var(--r);
-  background: var(--bg);
-  color: var(--ink);
-  font-size: var(--fs2);
-  white-space: nowrap;
-}
-.row-press:hover {
-  background: var(--hover);
-}
-/* The press is part of its row: the row's highlight reaches under it too. */
-.grp-rows > li:has(> .row:hover) {
-  background: var(--hover);
-}
-.grp-rows > li:has(> .row.on) {
-  background: var(--sel);
-}
-/* A question's, a form's or a persona's answers, each a press, under the row's line. */
-.row-choices {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  /* Apart, so two answers never read as one control. */
-  gap: var(--s2);
-  padding: 0 var(--s4) calc(var(--s2) + 2px) calc(var(--s6) + var(--s1));
-}
-.row-choices .btn {
-  min-height: 30px;
-  padding: 0 var(--s3);
-  font-size: var(--fs2);
-  white-space: normal;
-  text-align: left;
-}
-.grp-rows > li:has(> .row:hover) > .row-choices,
-.grp-rows > li:has(> .row.on) > .row-choices {
-  background: inherit;
-}
-@media (pointer: coarse) {
-  .row-press,
-  .row-choices .btn {
-    min-height: 44px;
-  }
 }
 body.held .rows,
 body.held .pane .scroll {

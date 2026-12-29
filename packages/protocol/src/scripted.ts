@@ -103,6 +103,7 @@ export class ScriptedBackend implements LinkBackend {
     foot: true,
     talks: true,
     models: true,
+    figures: true,
     hunks: true,
     settings: true,
     threads: true,

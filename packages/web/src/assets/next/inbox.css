@@ -425,3 +425,64 @@
 .icard-take-all {
   justify-self: start;
 }
+
+/* The Inbox's list's presses: read after `side.css`, whose rows they sit in (moved here so
+   that sheet keeps under its lines, `assets.test.ts`). */
+/* The one press that answers a row, beside its link (`rowPressOf`), in a column
+   of one width: mark | words | time | press, so the times line up down a list
+   whichever word each press says, and a row with none keeps the column empty. */
+.grp-rows:has(> li.has-press) > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 102px;
+  column-gap: var(--s2);
+  align-items: center;
+}
+.row-press {
+  margin-right: var(--s3);
+  min-height: 32px;
+  width: 88px;
+  text-align: center;
+  padding: 0 var(--s2);
+  border: 1px solid var(--line2);
+  border-radius: var(--r);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: var(--fs2);
+  white-space: nowrap;
+}
+.row-press:hover {
+  background: var(--hover);
+}
+/* The press is part of its row: the row's highlight reaches under it too. */
+.grp-rows > li:has(> .row:hover) {
+  background: var(--hover);
+}
+.grp-rows > li:has(> .row.on) {
+  background: var(--sel);
+}
+/* A question's, a form's or a persona's answers, each a press, under the row's line. */
+.row-choices {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  /* Apart, so two answers never read as one control. */
+  gap: var(--s2);
+  padding: 0 var(--s4) calc(var(--s2) + 2px) calc(var(--s6) + var(--s1));
+}
+.row-choices .btn {
+  min-height: 30px;
+  padding: 0 var(--s3);
+  font-size: var(--fs2);
+  white-space: normal;
+  text-align: left;
+}
+.grp-rows > li:has(> .row:hover) > .row-choices,
+.grp-rows > li:has(> .row.on) > .row-choices {
+  background: inherit;
+}
+@media (pointer: coarse) {
+  .row-press,
+  .row-choices .btn {
+    min-height: 44px;
+  }
+}
