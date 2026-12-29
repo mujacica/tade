@@ -4,7 +4,7 @@ import { parseConfig } from '../src/config-file.ts'
 import { DEFAULT_URGENCY, EventType, type TadeEvent } from '../src/events.ts'
 import { placesFrom } from '../src/places.ts'
 import { namedBy, settingReach } from '../src/reach.ts'
-import { channelRowToAdd, settingsOf } from '../src/settings.ts'
+import { channelRowToAdd, channelsNamed, settingsOf } from '../src/settings.ts'
 import {
   goneChannels,
   modelLabel,
@@ -357,6 +357,24 @@ describe('Settings › Threads (§5.2)', () => {
     )
     expect(channel?.title).toBe('Model in #ship-it')
     expect(channel?.fallback).toBe('as every thread (medium — claude-opus-5-5)')
+  })
+
+  it('names the area’s channels by id, archived ones too, and none before the area is read', () => {
+    const area = {
+      channels: [
+        { key: 'channel:general', name: 'general' },
+        { key: 'channel:releases', name: 'ship-it' },
+      ],
+      archived: [{ key: 'channel:old', name: 'old' }],
+    }
+    expect(channelsNamed(area)).toEqual([
+      { id: 'general', name: 'general' },
+      { id: 'releases', name: 'ship-it' },
+      { id: 'old', name: 'old' },
+    ])
+    expect(channelsNamed(null)).toBeNull()
+    const paths = rows(config(), channelsNamed(area) ?? []).map((one) => one.path)
+    expect(paths).toContain('channels.old.model')
   })
 
   it('draws a channel the config names that nobody listed, so it can be found and unset', () => {

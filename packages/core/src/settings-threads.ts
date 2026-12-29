@@ -38,6 +38,26 @@ export interface ChannelNamed {
   name: string
 }
 
+/**
+ * The channels of the Threads area as Settings › Threads names them, archived
+ * ones too (their answers still apply where a thread is moved back): ids, which
+ * key the config, and names now. Null where the area has not been read yet.
+ */
+export function channelsNamed(
+  area:
+    | {
+        channels: readonly { key: string; name: string }[]
+        archived: readonly { key: string; name: string }[]
+      }
+    | null
+    | undefined,
+): ChannelNamed[] | null {
+  if (!area) return null
+  return [...area.channels, ...area.archived]
+    .filter((one) => one.key.startsWith('channel:'))
+    .map((one) => ({ id: one.key.slice('channel:'.length), name: one.name }))
+}
+
 /** The channels drawn where nobody said which there are: `#general`, then every one the config answers for. */
 function channelsOf(config: Config, given?: readonly ChannelNamed[]): ChannelNamed[] {
   const listed = given ?? []

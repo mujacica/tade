@@ -42,7 +42,7 @@ import { KEEP_AWAKE_MEANS } from './sleep.ts'
 import { UNATTENDED_TURNS_DEFAULT, UNATTENDED_TURNS_MEANS } from './waits.ts'
 
 export { rowToAdd } from './settings-models.ts'
-export { type ChannelNamed, channelRowToAdd } from './settings-threads.ts'
+export { type ChannelNamed, channelRowToAdd, channelsNamed } from './settings-threads.ts'
 export { applySetting, type SettingValue } from './settings-values.ts'
 export { findableBy, KEY_BINDINGS, settingFound, settingLabel, stepped }
 
