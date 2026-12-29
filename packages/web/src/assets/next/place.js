@@ -58,6 +58,17 @@ export const onThreads = (place) => place.view === 'threads'
 /** Whether a place is one of the plain screens (`plain.js`), which have one thing open or none. */
 export const onPlain = (place) => PLAIN_VIEWS.includes(place.view)
 
+/** Whether a place is cross-project, so its head names the place alone instead of the project tabs. */
+const CROSS_VIEWS = ['you', 'threads', 'tade', 'docs', 'machine', 'projects']
+export function crossPlace(place) {
+  return (
+    place.task === null &&
+    (CROSS_VIEWS.includes(place.view) ||
+      onPlain(place) ||
+      (onShells(place) && place.project === null))
+  )
+}
+
 /** A place with nothing picked and nothing filtered. */
 export const HOME = Object.freeze({
   view: 'you',

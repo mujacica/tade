@@ -10,7 +10,7 @@ import { button, topHeading } from './make.js'
 import { sheetRead } from './pane-later.js'
 import { filtered, filterSaid, HOME, pathOf, TREE_VIEWS } from './place.js'
 import { PLAIN_VIEWS, PLAIN_WORDS } from './plain.js'
-import { closedWaiting, closedWaitingSaid, parts, projectsView } from './work.js'
+import { closedWaiting, closedWaitingSaid, projectsView } from './work.js'
 import { pressOn } from './work-acts.js'
 
 /** Read when they are opened. */
@@ -228,13 +228,8 @@ function projectsScreen(ctx) {
       const all = projectsView(store, rows, place, now)
       bar.update(place)
       const need = all.reduce((sum, one) => sum + one.need, 0)
-      textIn(
-        shell.sub,
-        parts([
-          all.length === 1 ? '1 project' : `${all.length} projects`,
-          need === 0 ? '' : needSaid(need),
-        ]),
-      )
+      // The place is already named Projects: its head does not repeat that word.
+      textIn(shell.sub, need === 0 ? '' : needSaid(need))
       keyed(
         list,
         all,

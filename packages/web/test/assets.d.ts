@@ -665,6 +665,7 @@ declare module '*/assets/next/place.js' {
   }
   export const DESK: string
   export const HOME: Place
+  export function crossPlace(place: Place): boolean
   export function onCard(place: Place): boolean
   export function placeOf(search: string): Place
   export function placeAt(pathname: string, search: string): Place

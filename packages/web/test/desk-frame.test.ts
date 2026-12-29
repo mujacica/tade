@@ -81,10 +81,10 @@ function tops(node: StillElement): string[] {
 }
 
 describe('the top heading, on a phone and beside the list', () => {
-  const frame = () => {
+  const frame = (place = HOME) => {
     const made = frameOf(ctx)
     made.update({
-      place: HOME,
+      place,
       counts: { need: 0, queue: 0 },
       all: { need: 0, queue: 0 },
       limits: [],
@@ -99,6 +99,31 @@ describe('the top heading, on a phone and beside the list', () => {
 
   it('is the list’s own where the list is', () => {
     expect(tops(frame().list)).toEqual(['Inbox'])
+  })
+
+  it('puts only the place’s name in a cross-project top head', () => {
+    for (const [view, words] of [
+      ['you', 'Inbox'],
+      ['threads', 'Threads'],
+      ['tade', 'Tade'],
+      ['docs', 'Documents'],
+      ['machine', 'This machine'],
+      ['projects', 'Projects'],
+      ['terminals', 'Shells'],
+      ['settings', 'Settings'],
+      ['usage', 'Usage and money'],
+      ['notes', 'Notes'],
+    ]) {
+      const head = frame({ ...HOME, view }).top.node.querySelector('.top-inbox') as StillElement
+      expect(head.textContent, view).toBe(words)
+    }
+  })
+
+  it('does not repeat project wording in the Projects head subtitle', () => {
+    const screens = screensOf(ctx)
+    screens.update({ store, rows, place: { ...HOME, view: 'projects' }, now: NOW, alone: true })
+    const screen = screens.node.querySelector('.projects-screen') as StillElement
+    expect(screen.querySelector('.sub')?.textContent).not.toMatch(/\bprojects?\b/i)
   })
 
   it.each([

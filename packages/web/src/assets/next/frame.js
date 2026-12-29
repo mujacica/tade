@@ -22,6 +22,7 @@ import { button } from './make.js'
 import { sheetRead } from './pane-later.js'
 import { MORE } from './phone-drawer.js'
 import { filtered, filterSaid, HOME, onPlain, pathOf } from './place.js'
+import { PLAIN_WORDS } from './plain.js'
 
 /** The key that opens Find and every act: ⌘K where the keyboard has one, else Ctrl K. */
 export const FIND_KEY = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '')
@@ -125,8 +126,16 @@ function placeLink(ctx, klass, go) {
   return link
 }
 
-/** What the top says in place of the tabs on a place that is every project's (`crossPlace`). */
-const CROSS_WORDS = { you: 'Inbox', threads: 'Threads', tade: 'Tade' }
+/** What the top says in place of the tabs on a cross-project place (`crossPlace`). */
+const CROSS_WORDS = {
+  you: 'Inbox',
+  threads: 'Threads',
+  tade: 'Tade',
+  docs: 'Documents',
+  machine: 'This machine',
+  projects: 'Projects',
+  terminals: 'Shells',
+}
 
 /** Along the top: the phone's drawer mark, the project tabs, and Find. */
 function topOf(ctx) {
@@ -147,12 +156,10 @@ function topOf(ctx) {
   logo.addEventListener('click', () => ctx.openSheet())
   into(here, brand, name, logo)
   const slot = el('div', { class: 'top-tabs' })
-  // On a place that is every project's — the Inbox, Threads, Tade — in the tabs' place: what is
-  // open and that it is everybody's, so no project is lit (the window's `renderTop`).
+  // On a cross-project place, the tabs' place says only what is open, so no project is lit.
   const inbox = el('div', { class: 'top-inbox' })
   const where = el('span', { text: 'Inbox' })
-  const everyone = el('span', { class: 'quiet', text: 'every project' })
-  into(inbox, where, everyone)
+  into(inbox, where)
   const find = button('Find or do anything', {
     kind: 'find-press',
     icon: 'search',
@@ -170,9 +177,7 @@ function topOf(ctx) {
     logo,
     update(view) {
       textIn(name, view.machine ?? '')
-      textIn(where, CROSS_WORDS[view.place?.view] ?? 'Inbox')
-      // Threads never speak of projects (Amir, 28 Dec).
-      everyone.hidden = view.place?.view === 'threads'
+      textIn(where, CROSS_WORDS[view.place?.view] ?? PLAIN_WORDS[view.place?.view]?.name ?? 'Inbox')
       const waiting = view.all?.need ?? 0
       classOn(logo, 'hot', waiting > 0)
       const said =

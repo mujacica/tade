@@ -42,6 +42,7 @@ import { filterOf } from './over.js'
 import { paneLater } from './pane-later.js'
 import { phoneDrawerOf, sheetsOf } from './phone-drawer.js'
 import {
+  crossPlace,
   DESK,
   docOf,
   filtered,
@@ -517,8 +518,8 @@ function draw() {
   document.body.classList.toggle('on-talk', onTalk())
   document.body.classList.toggle('on-inbox', place.view === 'you')
   document.body.classList.toggle('on-agents', place.view === 'agents')
-  // Every project's — the Inbox, Threads, Tade: no project tab is drawn, at any size (`renderTop`).
-  document.body.classList.toggle('on-cross', ['you', 'threads', 'tade'].includes(place.view))
+  // A cross-project place's head names the place alone, at every size; no project tab is drawn.
+  document.body.classList.toggle('on-cross', crossPlace(place))
   document.body.classList.toggle('held', how === 'unreachable' || how === 'closed')
   const names = projectNames(projects)
   const project = projectNow(place, rows, names)

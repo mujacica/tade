@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  crossPlace,
   filterSaid,
   HOME,
   inFilter,
@@ -91,6 +92,28 @@ describe('the Desk’s address', () => {
     expect(placeOf('?v=docs&j=tade')).toEqual({ ...HOME, view: 'docs' })
     expect(placeOf('?v=project&j=')).toEqual({ ...HOME, view: 'projects' })
     expect(pathOf({ ...HOME, project: 'tade' })).toBe('/')
+  })
+})
+
+describe('cross-project places', () => {
+  it('names the place alone rather than drawing a project tab', () => {
+    for (const view of [
+      'you',
+      'threads',
+      'tade',
+      'docs',
+      'machine',
+      'projects',
+      'settings',
+      'usage',
+      'notes',
+      'terminals',
+    ])
+      expect(crossPlace({ ...HOME, view }), view).toBe(true)
+    for (const view of ['agents', 'project', 'timeline', 'changes'])
+      expect(crossPlace({ ...HOME, view }), view).toBe(false)
+    expect(crossPlace({ ...HOME, view: 'terminals', project: 'parcel-api' })).toBe(false)
+    expect(crossPlace({ ...HOME, view: 'settings', task: 'parcel-api/refill-limiter' })).toBe(false)
   })
 })
 

@@ -554,10 +554,8 @@ body.on-inbox .grip-side {
   flex: 1;
   min-width: 0;
 }
-/* The Inbox is every project's on every machine, so no project's tab is lit by
-   it and none is drawn (the window's `renderTop` for DECISIONS): its name, and
-   that it is everybody's, in their place. A phone keeps its tabs, which lead
-   to each project's agents. */
+/* A cross-project place has no project tab lit by it and none is drawn: its
+   name alone stands in their place, at every width. */
 .top-inbox {
   display: none;
   flex: 1;
@@ -566,12 +564,7 @@ body.on-inbox .grip-side {
   gap: var(--s3);
   font-weight: 650;
 }
-.top-inbox .quiet {
-  font-weight: 400;
-  color: var(--dim);
-}
-/* The Inbox, Threads and Tade are every project's: no tab is drawn there, on a desk or a
-   phone (Amir, 28 Dec: "they are project-agnostic"). */
+/* The cross-project places (`crossPlace`): no tab is drawn there, on a desk or a phone. */
 body.on-cross:not(.elsewhere) .top-tabs {
   display: none;
 }
