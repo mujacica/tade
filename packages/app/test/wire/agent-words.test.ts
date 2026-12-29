@@ -359,7 +359,7 @@ describe('the Threads place hands the open thread its words', () => {
       draw: () => {},
       note: () => {},
     } as unknown as Wiring
-    return new Threads(wire, { waiting: () => [], words: reader })
+    return new Threads(wire, { waiting: () => [], archiveWaiting: () => [], words: reader })
   }
 
   async function factsOf(threads: Threads) {

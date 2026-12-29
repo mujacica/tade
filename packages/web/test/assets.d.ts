@@ -1918,6 +1918,12 @@ declare module '*/assets/next/talks.js' {
 }
 
 declare module '*/assets/next/later.js' {
+  export function findAhead(
+    read: () => Promise<unknown>,
+    announce: (said: string) => void,
+    reset: () => void,
+    ms?: number,
+  ): void
   interface LaterScreen {
     node: any
     title: any

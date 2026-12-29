@@ -51,6 +51,8 @@ function windowWith(
   const appended: EventInput[] = []
   let seq = 5_000
   let reads = 0
+  let waits = 0
+  let archiveWaits = 0
   const noted: string[] = []
   const schedules = [
     { id: 'sentry-unsampled', project: 'unsampled', name: 'Sentry', does: { kind: 'watch' } },
@@ -104,7 +106,14 @@ function windowWith(
     note: (err: unknown) => noted.push(err instanceof Error ? err.message : String(err)),
   } as unknown as Wiring
   const threads = new Threads(wire, {
-    waiting: () => waiting,
+    waiting: () => {
+      waits++
+      return waiting
+    },
+    archiveWaiting: () => {
+      archiveWaits++
+      return waiting
+    },
     ...(opts.startTask ? { startTask: opts.startTask } : {}),
     ...(opts.summarise ? { summarise: opts.summarise } : {}),
     ...(opts.schedule ? { schedule: opts.schedule } : {}),
@@ -117,6 +126,12 @@ function windowWith(
     noted,
     get reads() {
       return reads
+    },
+    get waits() {
+      return waits
+    },
+    get archiveWaits() {
+      return archiveWaits
     },
     later: (ms: number) => {
       now += ms
@@ -161,6 +176,36 @@ describe('the Threads subject', () => {
     expect(Object.keys(shown.area).sort()).toEqual(['archived', 'channels', 'pinned'])
     expect(shown.fold.byKey.has('general:tade')).toBe(false)
     window.threads.shown()
+    expect(window.reads).toBe(1)
+  })
+
+  it('folds the hourly archive from the same lines without asking the Inbox', async () => {
+    const window = windowWith()
+    let quiet = window.threads.forArchive()
+    for (let turn = 0; quiet === null && turn < 20; turn++) {
+      await new Promise((resolve) => setImmediate(resolve))
+      quiet = window.threads.forArchive()
+    }
+    if (quiet === null) throw new Error('the archive never read the threads')
+    expect(window.waits).toBe(0)
+    expect(window.archiveWaits).toBe(1)
+
+    const shown = window.threads.shown()
+    if (shown === null) throw new Error('the threads were never read')
+    const pinned = new Set(
+      shown.area.pinned.flatMap((one) => (one.kind === 'place' ? [one.place.key] : [])),
+    )
+    expect(quiet).toEqual(
+      shown.fold.threads.map((one) => ({
+        key: one.key,
+        home: one.home,
+        last: one.last,
+        pinned: one.pinned,
+        archived: one.archived,
+        waiting: one.waiting,
+        channelPinned: pinned.has(one.home),
+      })),
+    )
     expect(window.reads).toBe(1)
   })
 

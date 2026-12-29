@@ -34,6 +34,7 @@ import { emptySaid, foldedRows, needCount } from './inbox.js'
 import { inboxHeldOf } from './inbox-held.js'
 import { rowPress } from './inbox-press.js'
 import { heldKeys, wireKeys } from './keys.js'
+import { findAhead } from './later.js'
 import { listOf } from './list.js'
 import { chosenPlace, followIn, machineAtHeld, onMachine, QUIET, storesFor } from './machine-at.js'
 import { confirmsOn, tooltipsOn } from './make.js'
@@ -869,15 +870,9 @@ function opens(devices) {
   layoutOn(paint)
   setInterval(paint, 5_000)
   // Find once nothing else is asked for: never part of the first paint, and retried on its press.
-  setTimeout(
-    () =>
-      findLater().catch((err) => {
-        findMade = null
-        const why = err instanceof Error ? err.message : String(err)
-        ctx.announce(`Find could not be fetched ahead (${why}); it is fetched again when opened.`)
-      }),
-    3_000,
-  )
+  findAhead(findLater, ctx.announce, () => {
+    findMade = null
+  })
   // One clock for every agent row, never one per row. Moments cross on the row;
   // a tick only repaints while a working run is open and the stream is live.
   setInterval(() => {

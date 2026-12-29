@@ -1,7 +1,7 @@
 import type { Thread, ThreadFold, ThreadLine } from '@tade/core/pure'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { type RepliedNow, repliedBetween, repliedWas } from '../src/noticed.ts'
-import { readHere, threadsWanted } from '../src/reads.ts'
+import { readHere, threadsWanted, type WebAttachmentReads } from '../src/reads.ts'
 import {
   recentThreadsOut,
   snippetOf,
@@ -282,7 +282,7 @@ describe('a thread line’s picture, read by its handed id', () => {
       throw err
     },
   }
-  const read = (query: string) =>
+  const read = (query: string, reads: WebAttachmentReads = half) =>
     readHere(
       ask(query),
       undefined,
@@ -294,7 +294,7 @@ describe('a thread line’s picture, read by its handed id', () => {
       undefined,
       undefined,
       undefined,
-      half,
+      reads,
     )
 
   it('takes 24 hex as a conversation’s id is taken, and nothing else of that length', async () => {
@@ -308,5 +308,19 @@ describe('a thread line’s picture, read by its handed id', () => {
     ])
       expect((await read(bad)).body).toBeNull()
     expect(asked).toHaveLength(1)
+  })
+
+  it('says why an attachment read failed, and answers unread', async () => {
+    const failure = new Error('the attachment could not be read')
+    const trouble = vi.fn()
+    const got = await read('id=abcdef0123456789abcdef01&size=thumb', {
+      ...half,
+      said: async () => {
+        throw failure
+      },
+      trouble,
+    })
+    expect(JSON.parse(got.body ?? '{}')).toMatchObject({ why: 'unread', bytes: 0 })
+    expect(trouble).toHaveBeenCalledWith('picture abcdef0123456789abcdef01', failure)
   })
 })

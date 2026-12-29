@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
-import { laterScreen } from '../src/assets/next/later.js'
+import { findAhead, laterScreen } from '../src/assets/next/later.js'
 import { HOME } from '../src/assets/next/place.js'
 
 // A screen of the Desk that is read when it is first opened: its name and its way
@@ -14,7 +14,10 @@ beforeEach(() => {
   doc = new StillDocument()
   put(doc)
 })
-afterEach(() => put(was))
+afterEach(() => {
+  put(was)
+  vi.useRealTimers()
+})
 
 const VIEW = { place: { ...HOME, view: 'settings' } }
 
@@ -107,5 +110,27 @@ describe('a screen read when it is first opened', () => {
     one.screen.close()
     one.screen.update(VIEW)
     expect(one.reads).toHaveLength(2)
+  })
+})
+
+describe('Find fetched ahead', () => {
+  it('says when the fetch failed, and resets it so a press fetches again', async () => {
+    vi.useFakeTimers()
+    const announced: string[] = []
+    let reset = 0
+    findAhead(
+      () => Promise.reject(new Error('offline')),
+      (said) => announced.push(said),
+      () => {
+        reset++
+      },
+    )
+    await vi.advanceTimersByTimeAsync(2_999)
+    expect(announced).toEqual([])
+    await vi.advanceTimersByTimeAsync(1)
+    expect(reset).toBe(1)
+    expect(announced).toEqual([
+      'Find could not be fetched ahead (offline); it is fetched again when opened.',
+    ])
   })
 })

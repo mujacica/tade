@@ -12,6 +12,7 @@ import {
   type Places,
   placeKey,
   placesFrom,
+  type QuietThread,
   type ScheduleHome,
   type TadeEvent,
   THREAD_READS,
@@ -21,6 +22,7 @@ import {
   threadArea,
   threadIs,
   threadKind,
+  threadsFrom,
   type Waiting,
   waitingThreads,
 } from '@tade/core'
@@ -77,10 +79,10 @@ import { firstWords } from './thread-reads.ts'
 // started. Each through the one door (`log.append`), with `by` saying whose,
 // so a channel the orchestrator made is never read as the person's.
 //
-// **Asked while somebody looks, or a push needs a task's route**: the place
-// open, the Inbox's links, or a subscribed phone. Nothing is read for nobody,
-// and the first read waits for the window to be up (`Live.start`), never the
-// first frame.
+// **Asked while somebody looks, a push needs a task's route, or the hourly
+// archive sweeps**: the place open, the Inbox's links, a subscribed phone, or
+// that sweep. Nothing is read for anybody else, and the first read waits for
+// the window to be up (`Live.start`), never the first frame.
 
 /** How many lines of the journal one turn of the event loop reads. */
 const PAGE = 2_000
@@ -104,6 +106,8 @@ export type ThreadsShown = ThreadsFacts
 export interface ThreadsDeps {
   /** What waits (`Decisions.waiting`): each thread counts what in it waits on the person. */
   waiting(): readonly Waiting[]
+  /** The same waiting, from decision records alone (`Decisions.forThreads`), for the archive. */
+  archiveWaiting(): readonly Waiting[]
   /**
    * Start an agent on the person's words, as `+ New agent` does (`Agents.startAsked`):
    * what `/task` makes before saying the thread is its. Absent, `/task` says it cannot.
@@ -192,6 +196,8 @@ export class Threads implements Subject {
   /** Every line read and heard, oldest first: what the places are folded from. */
   private lines: TadeEvent[] = []
   private folder: ThreadFolder | null = null
+  /** The schedules the kept folder was made with, for the archive's separate fold. */
+  private scheduleHomes: ScheduleHome[] = []
   private places: Places | null = null
   /** How many place lines the places were last folded from. */
   private placeLines = -1
@@ -293,7 +299,8 @@ export class Threads implements Subject {
       this.failed = null
       this.lines = lines
       const places = placesFrom(lines)
-      const folder = new ThreadFolder(places, this.schedules())
+      this.scheduleHomes = this.schedules()
+      const folder = new ThreadFolder(places, this.scheduleHomes)
       for (const line of lines) folder.add(line)
       this.places = places
       this.placeLines = this.countPlaceLines()
@@ -412,6 +419,37 @@ export class Threads implements Subject {
       shown,
     }
     return shown
+  }
+
+  /**
+   * The quiet threads for the hourly archive, as the core's rule reads them.
+   * A fresh fold over the lines already held leaves the kept fold a page may
+   * be drawing untouched; no area, Inbox links or figures are built, and what
+   * waits comes from decision records rather than the away view's collections.
+   */
+  forArchive(): QuietThread[] | null {
+    this.read()
+    const places = this.placesNow()
+    if (this.folder === null || places === null) return null
+    const pins = new Set(places.pinned)
+    // Only a channel pin protects its threads, as the area's pinned places did; a project pin does not.
+    const pinned = new Set(places.channels.filter((one) => pins.has(one.key)).map((one) => one.key))
+    const fold = threadsFrom(this.lines, {
+      places,
+      schedules: this.scheduleHomes,
+      waiting: this.deps.archiveWaiting(),
+      chats: this.chats,
+      now: this.wire.now(),
+    })
+    return fold.threads.map((one) => ({
+      key: one.key,
+      home: one.home,
+      last: one.last,
+      pinned: one.pinned,
+      archived: one.archived,
+      waiting: one.waiting,
+      channelPinned: pinned.has(one.home),
+    }))
   }
 
   /**

@@ -398,6 +398,35 @@ describe('workers.swap over a real workbench', () => {
     expect(await client.log.read({ types: ['account_swapped'] })).toEqual([])
   })
 
+  it('says when the own sign-in’s kind could not be asked', async () => {
+    const repo = mkrepo()
+    const home = tmp('tade-swap-own-warning-')
+    writeFileSync(
+      join(home, 'config.yaml'),
+      `projects:\n  app:\n    root: ${repo.root}\nworkers:\n  swap:\n    enabled: true\n`,
+    )
+    const make = HARNESS_ADAPTERS.durable
+    if (!make) throw new Error('no durable in the registry')
+    client = await Workbench.open({
+      home,
+      harnessHome: tmp('tade-own-home-'),
+      harnesses: {
+        durable: (opts) => {
+          const adapter = make(opts)
+          adapter.account = async () => {
+            throw new Error('the sign-in could not be read')
+          }
+          return adapter
+        },
+      },
+    })
+    await client.balanceAccounts(NOW)
+    const warnings = await client.log.read({ types: ['warning'] })
+    expect(warnings.map((one) => one.detail.message)).toContain(
+      "could not ask what durable's own sign-in is: the sign-in could not be read",
+    )
+  })
+
   it('does nothing while the setting is off', async () => {
     const repo = mkrepo()
     const home = tmp('tade-swap-off-')

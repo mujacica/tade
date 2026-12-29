@@ -1,4 +1,4 @@
-import { type Config, threadsToArchive } from '@tade/core'
+import { type Config, type QuietThread, threadsToArchive } from '@tade/core'
 import type { Threads } from './threads.ts'
 
 // Threads that went quiet, archived by themselves (design addendum, Amir 29
@@ -17,7 +17,7 @@ import type { Threads } from './threads.ts'
 export const ARCHIVE_EVERY_MS = 3_600_000
 
 export interface ThreadArchiveDeps {
-  threads: Pick<Threads, 'shown' | 'told'>
+  threads: Pick<Threads, 'forArchive' | 'told'>
   config(): Config
   now(): number
   /** Said where a line could not be written: a warning, never silence. */
@@ -38,34 +38,22 @@ export class ThreadArchive {
     const now = this.deps.now()
     if (this.busy || now - this.sweptAt < ARCHIVE_EVERY_MS) return
     // Not read yet is not swept: the first beat after the fold is, which is the open's.
-    if (this.deps.threads.shown() === null) return
+    const quiet = this.deps.threads.forArchive()
+    if (quiet === null) return
     this.sweptAt = now
     this.busy = true
-    void this.sweep(now).finally(() => {
+    void this.sweep(now, quiet).finally(() => {
       this.busy = false
     })
   }
 
   /** One pass: the keys it archived. */
-  async sweep(now: number): Promise<string[]> {
-    const shown = this.deps.threads.shown()
-    if (shown === null) return []
-    const pinned = new Set(
-      shown.area.pinned.flatMap((one) => (one.kind === 'place' ? [one.place.key] : [])),
-    )
-    const due = threadsToArchive(
-      this.deps.config(),
-      shown.fold.threads.map((one) => ({
-        key: one.key,
-        home: one.home,
-        last: one.last,
-        pinned: one.pinned,
-        archived: one.archived,
-        waiting: one.waiting,
-        channelPinned: pinned.has(one.home),
-      })),
-      now,
-    )
+  async sweep(
+    now: number,
+    quiet: readonly QuietThread[] | null = this.deps.threads.forArchive(),
+  ): Promise<string[]> {
+    if (quiet === null) return []
+    const due = threadsToArchive(this.deps.config(), quiet, now)
     const done: string[] = []
     for (const thread of due) {
       try {

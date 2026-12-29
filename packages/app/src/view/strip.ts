@@ -13,7 +13,7 @@ import { blank, type Drawn, fit, type Pointer, Row, shiftRegions } from '../ui.t
 import { widthOf } from '../width.ts'
 import { bottomTabs, terminalBody } from './foot.ts'
 import { pointedIn, typingIn } from './lane.ts'
-import { inputBox, inputRows, talkedTo } from './line.ts'
+import { inputBox, inputRows } from './line.ts'
 import { machineViews } from './machine-view.ts'
 import { barBeside } from './rows.ts'
 import { splitView } from './split.ts'

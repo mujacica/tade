@@ -99,6 +99,7 @@ function talking(
   let chatReads = 0
   const threads = new Threads(wire, {
     waiting: () => [],
+    archiveWaiting: () => [],
     ...(opts.oldChats || opts.oldChatsFail
       ? {
           oldChats: async () => {

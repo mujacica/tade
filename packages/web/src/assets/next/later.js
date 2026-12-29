@@ -7,6 +7,17 @@
 import { el, into, textIn } from '../dom.js'
 import { button } from './make.js'
 
+/** Find's module fetched once the page is idle; a failure is said and reset so a press asks again. */
+export function findAhead(read, announce, reset, ms = 3_000) {
+  setTimeout(() => {
+    read().catch((err) => {
+      reset()
+      const why = err instanceof Error ? err.message : String(err)
+      announce(`Find could not be fetched ahead (${why}); it is fetched again when opened.`)
+    })
+  }, ms)
+}
+
 /** `read` answers what makes the screen; `named` is its name while it is read. */
 export function laterScreen(ctx, shell, read, named) {
   let screen = null

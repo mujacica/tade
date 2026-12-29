@@ -800,14 +800,14 @@ describe('the heart, with no screen', () => {
     })
     // biome-ignore lint/suspicious/noExplicitAny: the private build, counted
     const built = vi.spyOn(one.away as any, 'collections')
+    const swept = vi.spyOn(one.threadArchive, 'sweep')
     for (let n = 0; n < 3; n++) await one.live?.refresh()
     await until('the leftover waits on the orchestrator', () =>
       one.decisions.forOrchestrator().some((item) => item.key === 'proposal:app/fix-it'),
     )
-    // The hourly thread archive (`thread-archive.ts`) has swept once by now: it must know which
-    // threads have a question open to the person, which is the whole Inbox. Once an hour, never a beat.
-    built.mockClear()
     for (let n = 0; n < 3; n++) await one.live?.refresh()
+    // The hourly archive still sweeps once, but its read of what waits never builds a page's collections.
+    expect(swept).toHaveBeenCalledTimes(1)
     expect(built).not.toHaveBeenCalled()
   }, 30_000)
 

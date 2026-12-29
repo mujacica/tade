@@ -213,7 +213,11 @@ async function laptop(
  */
 const held = new WeakMap<Wiring, Threads>()
 function threadsFor(wire: Wiring): AwayDeps['threads'] {
-  const threads = new Threads(wire, { waiting: () => [], words: null })
+  const threads = new Threads(wire, {
+    waiting: () => [],
+    archiveWaiting: () => [],
+    words: null,
+  })
   held.set(wire, threads)
   // What the window's beat hands it as the journal is written (`heart.ts`'s subscription).
   wire.opts.client.subscribe((event) => threads.heard(event))

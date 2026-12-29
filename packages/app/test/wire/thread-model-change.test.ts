@@ -89,11 +89,11 @@ describe('the archive sweep', () => {
   it('archives what went quiet as Tade’s told line, on open and then hourly, never before a read', async () => {
     const DAY = 24 * 3_600_000
     let now = 100 * DAY
-    let shown: unknown = null
+    let quiet: unknown = null
     const told: { type: string; detail: Record<string, unknown>; by: string }[] = []
     const sweep = new ThreadArchive({
       threads: {
-        shown: () => shown as never,
+        forArchive: () => quiet as never,
         told: async (type, detail, by) => {
           told.push({ type, detail, by })
         },
@@ -104,16 +104,11 @@ describe('the archive sweep', () => {
     })
     sweep.beat()
     expect(told).toEqual([])
-    shown = {
-      area: { pinned: [] },
-      fold: {
-        threads: [
-          thread('topic:old', now - 15 * DAY),
-          thread('topic:new', now - DAY),
-          thread('topic:asks', now - 30 * DAY, { waiting: 1 }),
-        ],
-      },
-    }
+    quiet = [
+      thread('topic:old', now - 15 * DAY),
+      thread('topic:new', now - DAY),
+      thread('topic:asks', now - 30 * DAY, { waiting: 1 }),
+    ]
     sweep.beat()
     await new Promise((resolve) => setImmediate(resolve))
     expect(told).toEqual([

@@ -221,7 +221,7 @@ export class Decisions implements Subject {
     capped: string
     waiting: Waiting[]
   } | null = null
-  /** What waits on the orchestrator, as `forOrchestrator` last folded it, and what from. */
+  /** What waits, folded from decision records rather than away rows, and what from. */
   private tadeKept: {
     events: readonly TadeEvent[]
     size: number
@@ -401,10 +401,17 @@ export class Decisions implements Subject {
     this.tadeKept = null
   }
 
+  /** What waits on the orchestrator, for what tells it again (`undecided.ts`) on every beat. */
+  forOrchestrator(): Waiting[] {
+    return this.fromRecords('orchestrator')
+  }
+
+  /** What waits on the person, for the hourly thread archive, without building away collections. */
+  forThreads(): Waiting[] {
+    return this.fromRecords('person')
+  }
+
   /**
-   * What waits on the orchestrator (`owner: 'orchestrator'`), for what tells
-   * it again (`undecided.ts`) on every beat.
-   *
    * **Never through the away view's rows** (`deps.rows`, `Away.taskRows`):
    * asking for them builds the away collections, and a beat that asked every
    * two seconds built them with nobody looking — reading every check record
@@ -413,7 +420,7 @@ export class Decisions implements Subject {
    * the approvals pending, the last look's checks and the parks it saw. No
    * document is read for a brief either: nobody draws one here.
    */
-  forOrchestrator(): Waiting[] {
+  private fromRecords(owner: 'person' | 'orchestrator'): Waiting[] {
     const live = this.wire.live
     const events = this.events()
     const minute = Math.floor(this.wire.now() / 60_000)
@@ -464,9 +471,7 @@ export class Decisions implements Subject {
             for (const one of proposalsIn(events))
               if (!listed.has(one.proposal.task) && !(one.proposal.at <= lookedAt))
                 parks.push({ id: one.proposal.task, parked: true })
-            const waiting = this.fold(tasks, parks, events).filter(
-              (one) => one.owner === 'orchestrator',
-            )
+            const waiting = this.fold(tasks, parks, events)
             this.tadeKept = {
               events,
               size: events.length,
@@ -479,10 +484,11 @@ export class Decisions implements Subject {
             }
             return waiting
           })()
+    const waiting = all.filter((one) => one.owner === owner)
     const held = this.holding
-    if (held === null || held.timer === null) return all
+    if (held === null || held.timer === null) return waiting
     const keys = new Set(held.items.map((one) => one.item.key))
-    return all.filter((one) => !keys.has(one.key))
+    return waiting.filter((one) => !keys.has(one.key))
   }
 
   /** Start the bounded local reads, and answer the pieces already read. */

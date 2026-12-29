@@ -962,6 +962,7 @@ export class Heart {
     })
     this.threads = new Threads(this.wire, {
       waiting: () => this.decisions.waiting(),
+      archiveWaiting: () => this.decisions.forThreads(),
       // `/task` in a thread: the start `+ New agent` is, said once however often it arrives.
       startTask: (req) => this.agents.startAsked(req),
       // `/summary` in a thread: the orchestrator asked, and it files the summary there.

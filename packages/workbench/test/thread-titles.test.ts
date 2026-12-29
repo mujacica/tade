@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { ConfigSchema, type EventInput, placesFrom, type TadeEvent } from '@tade/core'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { EventLog } from '../src/events.ts'
 import {
@@ -172,6 +172,13 @@ describe('naming a thread (design §3.3, D5)', () => {
     )
     // Nothing is said in the thread.
     expect(await readThreadWords(t.home, 'topic:fan')).toEqual([])
+  })
+
+  it('lets a warning whose append fails throw, rather than dropping the failure', async () => {
+    const t = await opened({ [SMALL]: new Error('the model could not be reached') })
+    await t.append(startedWith('why is my laptop’s fan going so loud?'))
+    vi.spyOn(t.log, 'append').mockRejectedValue(new Error('the journal is full'))
+    await expect(t.titles.name('topic:fan')).rejects.toThrow('the journal is full')
   })
 
   it('never replaces a title somebody chose, and asks nothing where titles are off', async () => {
