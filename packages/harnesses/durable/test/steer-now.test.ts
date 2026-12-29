@@ -17,7 +17,7 @@ import {
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
-import { Inbox } from '../src/inbox.ts'
+import { Inbox, idOfRequest, requestOf } from '../src/inbox.ts'
 import { LaneInput } from '../src/input.ts'
 import { textOf } from '../src/signals.ts'
 import { sendsNow } from '../src/terminal.ts'
@@ -83,7 +83,7 @@ async function busy() {
   })
   await root.submit({ type: 'input', content: 'run the suite' }, context)
   await until(() => started.now)
-  return { root }
+  return { root, harness }
 }
 
 type Root = Awaited<ReturnType<typeof busy>>['root']
@@ -109,7 +109,7 @@ function looking(one: Inbox, root: Root): void {
   )
 }
 
-function inbox() {
+function inbox(harness: Harness | null = null) {
   const told: string[] = []
   const one = new Inbox(
     {
@@ -119,6 +119,7 @@ function inbox() {
       unsure: (why) => told.push(`unsure: ${why}`),
     },
     context,
+    (submission) => requestOf(harness, submission),
   )
   return { one, told }
 }
@@ -261,6 +262,44 @@ describe('words said now to a durable agent', () => {
     await until(() => told.includes('delivered o'))
     await root.waitForIdle(context)
     expect(await userWords(root)).toEqual(['run the suite', 'owed'])
+  })
+
+  it('stop the turn without losing a steer a host before this one left waiting in the store', async () => {
+    // 29 December: a steer was said behind a long `pnpm check`, and the agent host started again
+    // on new code 23 s later. The new host's inbox held nothing, while the steer still waited in
+    // the store; a steer said now 72 s after stopped the turn, the stop withdrew the old one, and
+    // nobody said it again — the agent never read it, and Tade was never told.
+    const { root, harness } = await busy()
+    await root.submit(
+      {
+        type: 'input',
+        content: 'run full gates in CI only',
+        whenBusy: 'steer',
+        requestId: 'tade-old',
+      },
+      context,
+    )
+    expect(await userWords(root)).toEqual(['run the suite'])
+    // The host after it: an inbox that never held the old steer.
+    const { one, told } = inbox(harness)
+    one.open(root)
+    looking(one, root)
+    one.now('stop the full run', 'new')
+    await until(() => told.includes('delivered new') && told.includes('delivered old'))
+    await root.waitForIdle(context)
+    const said = await userWords(root)
+    // Read now first, then the one left waiting, once each; never lost.
+    expect(said).toEqual(['run the suite', 'stop the full run', 'run full gates in CI only'])
+    expect(told.filter((line) => line.startsWith('lost'))).toEqual([])
+  })
+
+  it("know Tade's words again by the request id they were admitted under", () => {
+    expect(idOfRequest('tade-my8nvp8r-0-6ht01m')).toEqual({ id: 'my8nvp8r-0-6ht01m', again: 0 })
+    expect(idOfRequest('tade-abc~2')).toEqual({ id: 'abc', again: 2 })
+    // An opening is said once by its own id, never again as a steer; anything else is not Tade's.
+    expect(idOfRequest('tade-opening-35f14b256d4c547f')).toBeNull()
+    expect(idOfRequest(undefined)).toBeNull()
+    expect(idOfRequest('person-1')).toBeNull()
   })
 
   it('said before the conversation is open go first once it is', async () => {

@@ -413,6 +413,8 @@ import {
   type PendingApproval,
   type RunVitals,
   type StartRunRequest,
+  type SteerUnread,
+  type SteerWaits,
   type UpInLane,
   WorkerSupervisor,
 } from './workers.ts'
@@ -5573,23 +5575,27 @@ export class Workbench {
    * stopped and the words start the next one, where its harness can do that.
    *
    * `skill`: the one the message calls (`agentSkills`), which goes with it.
+   *
+   * Hands back the call a plain steer waits behind, where its agent is in one that has run a
+   * while (`WorkerSupervisor.steer`): read when it ends, which the sender is told. Null otherwise.
    */
   async steerAgent(
     task: string,
     message: string,
     opts: { now?: boolean; skill?: SkillSaid } = {},
-  ): Promise<void> {
+  ): Promise<SteerWaits | null> {
     if (this.boxed) {
       if (opts.skill) throw new WorkerRefusedError(SKILLS_IN_BOX)
       // Through the node holding its box, whose supervision says it into its turn.
       if (!this.boxed.steer) throw new Error(`steering ${task}'s agent in its box ${NOT_FROM_HERE}`)
-      return this.boxed.steer(task, message, opts.now ? { now: true } : {})
+      await this.boxed.steer(task, message, opts.now ? { now: true } : {})
+      return null
     }
     const lane = `${task}/agent` as LaneId
     if (!this.registry.get(lane)?.alive) throw new Error(`no agent running on ${task}`)
     await this.sayNames(task, [{ what: 'a message', text: message }])
     try {
-      await this.workers.steer(lane as RunId, message, opts)
+      return await this.workers.steer(lane as RunId, message, opts)
     } catch (err) {
       // Words its harness would not type are not typed past it either, nor a whole skill.
       if (err instanceof WorkerRefusedError || opts.skill) throw err
@@ -5604,7 +5610,13 @@ export class Workbench {
       // The newline is the send: without it the words sit in pi's input box.
       await this.registry.write(lane, Buffer.from(`${words}\n`, 'utf8'))
       await this.workers.sent(lane as RunId, 'typed', words, task as TaskId)
+      return null
     }
+  }
+
+  /** Plain steers still unread a while after they were said, each once (`WorkerSupervisor.steersUnread`). */
+  steersUnread(now: number): SteerUnread[] {
+    return this.workers.steersUnread(now)
   }
 
   /**
@@ -6408,8 +6420,8 @@ export class Workbench {
     await continueAgent(run, slept, on)
   }
 
-  steerRun(run: RunId, message: string): Promise<void> {
-    return this.workers.steer(run, message)
+  async steerRun(run: RunId, message: string): Promise<void> {
+    await this.workers.steer(run, message)
   }
 
   decideApproval(run: RunId, requestId: string, decision: PermissionDecision): Promise<void> {

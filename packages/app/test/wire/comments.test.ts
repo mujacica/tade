@@ -128,6 +128,7 @@ describe('the window, and a comment on a line of a change', () => {
     const opened: string[] = []
     client.steerAgent = async (task: string, message: string) => {
       steered.push({ task, message })
+      return null
     }
     // Its agent ran, was told what to do and has stopped: Send opens it again
     // where it left off, and then tells it — never a start carrying the words.

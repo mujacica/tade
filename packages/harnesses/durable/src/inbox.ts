@@ -1,4 +1,5 @@
-import type { Conversation, Submission } from '@earendil-works/pi-durable'
+import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
+import type { Conversation, Harness, Submission, SubmissionId } from '@earendil-works/pi-durable'
 import { withoutSkill } from '@tade/harnesses-core'
 
 // Words for a durable agent, from the moment its lane has them until they are in its conversation.
@@ -13,6 +14,32 @@ import { withoutSkill } from '@tade/harnesses-core'
 // not finished (`tools.ts`).
 
 type Context = Parameters<Conversation['submit']>[1]
+
+/**
+ * The request id an input was admitted under, by its submission id: how words this inbox never
+ * held are known again as Tade's (`orphans`). Undefined where it cannot say.
+ */
+export type RequestOf = (submission: SubmissionId) => Promise<string | undefined>
+
+/** `RequestOf` read off a Harness: the submission's own record, settled or not. */
+export async function requestOf(
+  harness: Pick<Harness, 'submission'> | null,
+  submission: SubmissionId,
+): Promise<string | undefined> {
+  const one = await harness?.submission(submission, BACKGROUND_CONTEXT)
+  return (await one?.status(BACKGROUND_CONTEXT))?.requestId
+}
+
+/**
+ * Tade's id for words, out of the request id they were admitted under (`tade-<id>`, `~n` for the
+ * n-th time they were said again), and how many times that was; null where it is not Tade's.
+ */
+export function idOfRequest(request: string | undefined): { id: string; again: number } | null {
+  const at = /^tade-(.+?)(?:~(\d+))?$/.exec(request ?? '')
+  const id = at?.[1]
+  if (!id || id.startsWith('opening')) return null
+  return { id, again: Number(at?.[2] ?? 0) }
+}
 
 /**
  * What the lane tells Tade about words with an id; words a person typed here have none. Told as
@@ -50,10 +77,12 @@ export class Inbox {
 
   private readonly says: InboxSays
   private readonly context: Context
+  private readonly requestOf: RequestOf | null
 
-  constructor(says: InboxSays, context: Context) {
+  constructor(says: InboxSays, context: Context, requestOf: RequestOf | null = null) {
     this.says = says
     this.context = context
+    this.requestOf = requestOf
   }
 
   /** Words for the agent: held until its conversation is open, then said there. */
@@ -134,16 +163,53 @@ export class Inbox {
       }
       // Nothing was still waiting: the agent has it all, and its turn goes on.
       if (!one && !withdrew) return
+      let withdrawn: Awaited<ReturnType<Conversation['abort']>>['withdrawn'] = []
       try {
-        await root.abort(this.context)
+        withdrawn = (await root.abort(this.context)).withdrawn
       } catch (err) {
         // Said anyway, as a steer into the turn that would not stop.
         this.says.unsure?.(`could not stop the turn: ${(err as Error).message}`)
       }
+      // Queued words this inbox never held, withdrawn by the stop: said again after these.
+      const orphans = await this.orphans(withdrawn)
       if (key && one) await this.submit(root, key, one)
       for (const [k, v] of rest) if (!v.submission) taken.push([k, v])
-      for (const [k, v] of taken) await this.submit(root, k, v)
+      for (const [k, v] of [...orphans, ...taken]) await this.submit(root, k, v)
     })
+  }
+
+  /**
+   * Words queued in the store that this inbox never held, which stopping the turn withdrew. A host
+   * that started again on new code opens with an empty inbox while the steer said to the one
+   * before it still waits in `pi.inbox`; on 29 December a word said now 72 s after such a steer
+   * withdrew it, and the agent never read it and nobody was told (`steer-now.test.ts`). So what
+   * the stop withdrew and nothing here took back is owed again, in the order it was queued, under
+   * Tade's id where its request id says one, so Tade is told when it lands.
+   */
+  private async orphans(
+    withdrawn: Awaited<ReturnType<Conversation['abort']>>['withdrawn'],
+  ): Promise<[string, Owed][]> {
+    const out: [string, Owed][] = []
+    for (const item of withdrawn) {
+      const words = wordsOf(item.content)
+      if (!words.trim()) continue
+      let request: string | undefined
+      try {
+        request = await this.requestOf?.(item.id)
+      } catch (err) {
+        this.says.unsure?.((err as Error).message)
+      }
+      const was = idOfRequest(request)
+      const id = was?.id ?? null
+      // A request id the store has not seen: the one withdrawn is settled, and would answer again.
+      const again = (was?.again ?? 0) + 1
+      const one: Owed = { id, words, whenBusy: item.mode, submission: null, again }
+      const key = id ?? `here-${++this.keys}`
+      if (this.owed.has(key)) continue
+      this.owed.set(key, one)
+      out.push([key, one])
+    }
+    return out
   }
 
   /** The conversation is open, and its opening said: what waited goes now, in order. */
@@ -246,4 +312,17 @@ export class Inbox {
       'reason' in status ? String(status.reason) : 'it was dropped',
     )
   }
+}
+
+/** The words of a queued input as the store keeps them: a string, or its text parts. */
+function wordsOf(content: unknown): string {
+  if (typeof content === 'string') return content
+  if (!Array.isArray(content)) return ''
+  return content
+    .map((part) =>
+      part && typeof part === 'object' && (part as { type?: unknown }).type === 'text'
+        ? String((part as { text?: unknown }).text ?? '')
+        : '',
+    )
+    .join('')
 }

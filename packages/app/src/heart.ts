@@ -104,6 +104,7 @@ import { type ServerTools, serverTools } from './wire/server-tools.ts'
 import { type Servers, serversFor } from './wire/servers.ts'
 import { Settings, type SettingsDeps, type SettingTools } from './wire/settings.ts'
 import { Stalls } from './wire/stalls.ts'
+import { SteersUnread } from './wire/steers-unread.ts'
 import { Stucks } from './wire/stuck.ts'
 import { AccountSwaps } from './wire/swaps.ts'
 import { talkWire } from './wire/talk-wire.ts'
@@ -619,6 +620,8 @@ export class Heart {
    * Tade itself stopped at a cap, said with what lifts it (`wire/stuck.ts`).
    */
   readonly stucks: Stucks
+  /** Plain steers still unread minutes after they were said, told once (`steers-unread.ts`). */
+  private readonly steersUnread: SteersUnread
   /** Agents that wait instead of polling, woken when what they wait for happens (`tade_wait`). */
   readonly waits: AgentWaitsWire
   /**
@@ -814,6 +817,11 @@ export class Heart {
     this.batches = new Batches(this.wire, this.orchestrators.about)
     this.stalls = new Stalls(this.wire, { comingBack: () => this.agents.comingBack() })
     this.turnsEnded = new TurnsEnded(this.wire, this.orchestrators.about)
+    this.steersUnread = new SteersUnread({
+      unread: (now) => this.wire.opts.client.steersUnread(now),
+      tell: (task, text) =>
+        tellOrKeep(this.wire, this.orchestrators.about(task), text, `${task} has a message unread`),
+    })
     this.stucks = new Stucks(this.wire, {
       orchestrator: this.orchestrators.about,
       of: (task) => this.wire.opts.client.stuckOf(task),
@@ -930,7 +938,9 @@ export class Heart {
       note: (text, id) => this.orchestrators.tellable(id).note(text),
       tell: (text, id) => this.orchestrators.tellable(id).tell(text),
       front: (id) => void this.orchestrators.show(id),
-      steer: (task, message, opts) => this.wire.opts.client.steerAgent(task, message, opts),
+      steer: async (task, message, opts) => {
+        await this.wire.opts.client.steerAgent(task, message, opts)
+      },
       // Read on the beat, by when the servers are here; less what is hidden here.
       machines: () => withoutHidden(this.servers.machines(), this.wire.state.there),
       there: () => face.agents.there(),
@@ -1534,6 +1544,7 @@ export class Heart {
         this.stalls.beat(this.now())
         this.turnsEnded.beat(this.now())
         this.stucks.beat()
+        this.steersUnread.beat(this.now())
         this.waits.beat(this.now())
         this.swaps.beat(this.now())
         this.modelLists.beat(this.now())

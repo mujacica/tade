@@ -16,8 +16,9 @@ import { fenceSaid } from '@tade/core/search-fence'
 import { WORKER_ENV } from '@tade/harnesses-core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { gitEnv, mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
-import { fencedLine, keptBash, sweepCalls } from '../src/calls.ts'
+import { alive, fencedLine, keptBash, sweepCalls } from '../src/calls.ts'
 import { CommitsMade } from '../src/commits-made.ts'
+import { Inbox } from '../src/inbox.ts'
 import type { Said } from '../src/said.ts'
 import { Watcher } from '../src/signals.ts'
 import { callWords } from '../src/words.ts'
@@ -271,6 +272,68 @@ describe('a command a durable agent runs', () => {
       }
     })
     expect(existsSync(marker)).toBe(false)
+  })
+
+  it('is stopped by words said now, which the agent reads at once; a plain steer waits for it', async () => {
+    // 29 December: a steer said 24 minutes into a `pnpm check` waited for it, and only one said
+    // now reached the agent. Held here with the real kept `bash`: a plain steer is not read while
+    // the command runs, and words said now stop the command — its keeper with it — and are read.
+    const home = tmp('tade-kept-')
+    const marker = join(tmp('tade-kept-mark-'), 'finished')
+    const { root, said } = await open(
+      join(home, 'a.sqlite'),
+      join(home, 'calls'),
+      tmp('tade-kept-cwd-'),
+      [
+        calling(
+          fauxToolCall(
+            'bash',
+            { command: `echo started; sleep 60; touch ${marker}` },
+            { id: 'c1' },
+          ),
+        ),
+        fauxAssistantMessage(fauxText('read it')),
+        fauxAssistantMessage(fauxText('and the other')),
+      ],
+    )
+    await root.submit({ type: 'input', content: 'run the suite' }, context)
+    await until(
+      () => existsSync(join(home, 'calls')) && readdirSync(join(home, 'calls')).length > 0,
+    )
+    const folder = join(home, 'calls', readdirSync(join(home, 'calls'))[0] as string)
+    await until(
+      () =>
+        existsSync(join(folder, 'out')) &&
+        readFileSync(join(folder, 'out'), 'utf8').includes('started'),
+    )
+    const keeper = Number(readFileSync(join(folder, 'pid'), 'utf8'))
+    const told: string[] = []
+    const inbox = new Inbox(
+      {
+        received: (id) => told.push(`received ${id}`),
+        delivered: (id) => told.push(`delivered ${id}`),
+        lost: (id, _words, why) => told.push(`lost ${id}: ${why}`),
+      },
+      context,
+    )
+    inbox.open(root)
+    const look = await root.watch(context)
+    look.start(async (call) => {
+      if (call.kind === 'value') void inbox.look()
+    })
+    inbox.say('only run the gates in CI', 'steer', 'plain')
+    await until(() => told.includes('received plain'))
+    // The command is no boundary: still running, the steer unread.
+    expect(await inbox.count()).toBe(1)
+    expect(alive(keeper)).toBe(true)
+    inbox.now('stop the full run', 'now')
+    await until(() => told.includes('delivered now') && told.includes('delivered plain'))
+    // Its keeper wrote down it was stopped, and the command never got to its end.
+    await until(() => !alive(keeper))
+    expect(existsSync(marker)).toBe(false)
+    const result = resultOf(said)
+    expect(result?.ok).toBe(false)
+    expect(told.filter((line) => line.startsWith('lost'))).toEqual([])
   })
 
   it('outlives the process holding the agent: a Harness opened again reads on, and it ran once', async () => {

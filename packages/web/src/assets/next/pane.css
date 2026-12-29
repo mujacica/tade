@@ -227,6 +227,16 @@
 .send:hover {
   background: var(--main);
 }
+/* Send now, beside Send while the agent works: the same size, outlined, so Send stays the one to press. */
+.send-now {
+  color: var(--main);
+  border-color: var(--main);
+  border-radius: 7px;
+  padding: 0 var(--s3);
+  min-width: 38px;
+  justify-content: center;
+  margin-right: var(--s1);
+}
 /* Nothing to send yet: the arrow alone, quiet, never a dimmed amber block. */
 .send.is-quiet,
 .send.is-quiet:hover {
@@ -541,7 +551,8 @@
     min-height: 44px;
     align-items: center;
   }
-  .send {
+  .send,
+  .send-now {
     min-width: 44px;
   }
   .quiet a {

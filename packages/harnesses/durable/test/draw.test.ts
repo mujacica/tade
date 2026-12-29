@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import {
   BANNER_MARK,
   BANNER_SAYS,
+  BEHIND_CALL,
   bannerSettled,
   callOf,
   doneAt,
@@ -90,10 +91,11 @@ describe('a lane’s conversation', () => {
       call('c1', 'bash', { command: 'sleep 600' }),
       (s) => drawn(s, { kind: 'sending', text: 'your fix is live' }),
     ])
-    // Drawn at once, under Tade's band, while the call is still running.
-    let lines = shown(screen, 1_000)
+    // Drawn at once, under Tade's band, while the call is still running — and said to wait for
+    // that call, with the key that does not wait: "not read yet" alone looked like being ignored.
+    let lines = shown(screen, 1_000, 100)
     expect(lines).toContain(' ◆ from Tade')
-    expect(lines).toContain(' ❯ your fix is live · not read yet')
+    expect(lines).toContain(` ❯ your fix is live · ${BEHIND_CALL}`)
     // The call ends and the agent reads it: the same words, confirmed, and never twice.
     screen = result('c1', true, '', 2_000)(screen)
     screen = drawn(screen, { kind: 'you', text: 'your fix is live' }, 2_000)

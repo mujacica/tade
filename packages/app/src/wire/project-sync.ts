@@ -612,7 +612,9 @@ export function projectSyncFor(
     append: async (line) => {
       await client.log.append({ type: line.type, task: null, detail: line.detail })
     },
-    steer: (task, message) => client.steerAgent(task, message),
+    steer: async (task, message) => {
+      await client.steerAgent(task, message)
+    },
     known: async (of) => {
       const own = await client.log.read({ types: [...MERGE_READS] })
       return mergesKnown(ownLines(own), of)

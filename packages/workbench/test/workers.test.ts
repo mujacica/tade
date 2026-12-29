@@ -10,6 +10,7 @@ import {
   clipped,
   TURN_WHY_MOST,
   turnWhy,
+  UNREAD_TOLD_MS,
   WorkerSupervisor,
   type WorkerSupervisorOptions,
 } from '../src/workers.ts'
@@ -144,6 +145,84 @@ describe('WorkerSupervisor', () => {
       }
       await expect(supervisor.steer('r1', 'hello')).rejects.toThrow('did not connect')
       expect(await logged(log, 'message_sent')).toEqual([])
+    })
+
+    it('say, behind a call that has run a while, that they are read only when it ends', async () => {
+      // 29 December: a steer said 24 minutes into a `pnpm check` was answered a bare ok, and the
+      // agent read it only once a second one said now had stopped the run.
+      const { log, adapter, supervisor } = await setup('bypass')
+      close = () => log.close()
+      const started = Date.now() - 18 * 60_000
+      adapter.emit('r1', { type: 'turn_started', at: started })
+      adapter.emit('r1', {
+        type: 'tool_call',
+        callId: 'c1',
+        tool: 'bash',
+        input: { command: 'pnpm check' },
+        at: started,
+      })
+      await until(async () => supervisor.turnOf('r1') === 'running')
+      const waits = await supervisor.steer('r1', 'only run the gates in CI')
+      expect(waits).toMatchObject({ tool: 'bash', about: 'pnpm check', since: started })
+      // Said now, the turn is stopped and the call with it: nothing waits.
+      expect(await supervisor.steer('r1', 'stop the run', { now: true })).toBeNull()
+      // A call that only just started is not waited behind for long: nothing to say.
+      adapter.emit('r1', { type: 'tool_result', callId: 'c1', ok: false })
+      adapter.emit('r1', {
+        type: 'tool_call',
+        callId: 'c2',
+        tool: 'bash',
+        input: {},
+        at: Date.now(),
+      })
+      expect(await supervisor.steer('r1', 'and then this')).toBeNull()
+    })
+
+    it('still unread minutes later are handed back once, with what they wait behind', async () => {
+      const { log, adapter, supervisor } = await setup('bypass')
+      close = () => log.close()
+      const started = Date.now() - 30 * 60_000
+      adapter.emit('r1', { type: 'turn_started', at: started })
+      adapter.emit('r1', {
+        type: 'tool_call',
+        callId: 'c1',
+        tool: 'bash',
+        input: { command: 'pnpm check' },
+        at: started,
+      })
+      await until(async () => supervisor.turnOf('r1') === 'running')
+      await supervisor.steer('r1', 'only run the gates in CI')
+      adapter.owed.set('r1', 1)
+      const said = Date.now()
+      // Not yet: a few minutes is what a command that ends on its own takes.
+      expect(supervisor.steersUnread(said + UNREAD_TOLD_MS - 1_000)).toEqual([])
+      const late = supervisor.steersUnread(said + UNREAD_TOLD_MS + 1_000)
+      expect(late).toHaveLength(1)
+      expect(late[0]).toMatchObject({
+        task: 'app/refunds',
+        words: 'only run the gates in CI',
+        behind: { tool: 'bash', about: 'pnpm check' },
+      })
+      // Once: a second look says nothing new.
+      expect(supervisor.steersUnread(said + 2 * UNREAD_TOLD_MS)).toEqual([])
+    })
+
+    it("read by the agent, or all read by its harness's count, are not handed back", async () => {
+      const { log, adapter, supervisor } = await setup('bypass')
+      close = () => log.close()
+      adapter.emit('r1', { type: 'turn_started' })
+      await until(async () => supervisor.turnOf('r1') === 'running')
+      await supervisor.steer('r1', 'first')
+      await supervisor.steer('r1', 'second')
+      adapter.owed.set('r1', 1)
+      adapter.emit('r1', { type: 'delivered', id: 'm1', words: 'first' })
+      await until(async () => (await logged(log, 'message_delivered')).length > 0)
+      const late = Date.now() + UNREAD_TOLD_MS + 1_000
+      expect(supervisor.steersUnread(late).map((one) => one.words)).toEqual(['second'])
+      // Its harness says it has read every word: nothing left to tell.
+      await supervisor.steer('r1', 'third')
+      adapter.owed.set('r1', 0)
+      expect(supervisor.steersUnread(late + UNREAD_TOLD_MS)).toEqual([])
     })
 
     it('keep its task from being marked done while any are unread', async () => {

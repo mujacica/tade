@@ -486,8 +486,8 @@ export class Supervision {
   }
 
   /** Words said to a run's agent, into its turn, by its harness's adapter; `now`, read at once. */
-  steer(run: RunId, message: string, opts: { now?: boolean } = {}): Promise<void> {
-    return this.supervisor.steer(run, message, opts)
+  async steer(run: RunId, message: string, opts: { now?: boolean } = {}): Promise<void> {
+    await this.supervisor.steer(run, message, opts)
   }
 
   /** What a run's agent was steered and has not read yet, read now (`WorkerAdapter.hurry`). */

@@ -230,8 +230,8 @@ export interface MachineOptions {
   factory?: () => FactoryHeld
   /** The config the window reads, where a test needs a grant in it. */
   config?: (over: { root: string; port: number }) => Config
-  /** What `steerAgent` does, where a test wants it to fail. */
-  steering?: (task: string, said: string) => Promise<void>
+  /** What `steerAgent` does, where a test wants it to fail, or to say what the words wait behind. */
+  steering?: (task: string, said: string) => Promise<unknown>
   /** A harness with no way to take a message mid-turn, as `offer()` reads one. */
   cannotSteer?: boolean
   /**
@@ -559,8 +559,9 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
           }
           if (name === 'steerAgent') {
             return async (task: string, said: string, opts?: { now?: boolean }) => {
-              if (over.steering) await over.steering(task, said)
+              const waits = over.steering ? await over.steering(task, said) : undefined
               told.push({ task, said, ...(opts?.now === true ? { now: true as const } : {}) })
+              return waits
             }
           }
           return Reflect.get(target, name) as unknown

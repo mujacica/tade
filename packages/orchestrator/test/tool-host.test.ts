@@ -1051,6 +1051,47 @@ describe('a steer that runs as one of its harness’s commands', () => {
   })
 })
 
+// 29 December: a steer said 24 minutes into a `pnpm check` was answered `ok`, and the agent read
+// nothing until a second one said now stopped the run. A bare ok read as "it was told".
+describe('a steer said behind a long tool call', () => {
+  let host: ToolHost | null = null
+
+  afterEach(async () => {
+    await host?.close()
+    host = null
+  })
+
+  it('answers what it waits behind, and that now would stop it; said now, it waits for nothing', async () => {
+    const asked: { now?: boolean }[] = []
+    const at = Date.now()
+    const tade = {
+      config: ConfigSchema.parse({}),
+      async steerAgent(_task: string, _message: string, opts: { now?: boolean } = {}) {
+        asked.push(opts)
+        return opts.now ? null : { tool: 'bash', about: 'pnpm check', since: at - 18 * 60_000, at }
+      },
+      async agentHarness() {
+        return { harness: 'durable', account: null, capabilities: { commands: null } }
+      },
+    } as unknown as Workbench
+    const path = join(tmp('tade-tools-'), 'tools.sock')
+    host = await ToolHost.listen({ tade, path })
+    const plain = await call(path, 'worker/steer', { task: 'app/refunds', message: 'CI only' })
+    expect(plain.result).toEqual({
+      ok: true,
+      queued:
+        'Its agent is in a tool call running 18 min (pnpm check); it reads this when that call ends. To stop the call and have it read now, send it again with now.',
+    })
+    const now = await call(path, 'worker/steer', {
+      task: 'app/refunds',
+      message: 'CI only',
+      now: true,
+    })
+    expect(now.result).toEqual({ ok: true })
+    expect(asked).toEqual([{}, { now: true }])
+  })
+})
+
 describe('removing agents for the orchestrator', () => {
   let host: ToolHost | null = null
 

@@ -55,6 +55,52 @@ import { producedDetail } from './tasks.ts'
 const TOLD_KEPT_MS = 60 * 60_000
 const TOLD_KEPT = 20
 
+/**
+ * How long a call must have run already before a plain steer said behind it says it waits. A
+ * minute: shorter than that, the call is a read or a quick command, and the steer is read in
+ * seconds; past it, the call may be a suite (the one on 29 December ran 25 minutes).
+ */
+export const WAIT_SAID_MS = 60_000
+/**
+ * How long a plain steer may wait unread before the orchestrator is told, once, naming the task,
+ * the wait and what runs. Five minutes: past any build or test run that ends on its own in good
+ * time, and short enough that a change of plan said behind a suite reaches it well before the
+ * suite ends. Never acted on by itself: saying it again with `now` is the sender's choice.
+ */
+export const UNREAD_TOLD_MS = 5 * 60_000
+/** How many unread steers are kept per run: older ones are said by their newer ones' wait. */
+const UNREAD_STEERS_KEPT = 8
+
+/** A call a run has under way (`Doings.running`): what a steer said behind it waits for. */
+export interface Behind {
+  tool: string
+  about: string
+  since: number
+}
+
+/** A plain steer said behind a call that has run `WAIT_SAID_MS` already: what its answer says. */
+export interface SteerWaits extends Behind {
+  /** When the steer was said. */
+  at: number
+}
+
+/** A plain steer still unread `UNREAD_TOLD_MS` after it was said (`steersUnread`). */
+export interface SteerUnread {
+  task: TaskId | null
+  run: string
+  at: number
+  words: string
+  /** What its agent is still running, where it is in a call; null where it is not. */
+  behind: Behind | null
+}
+
+interface UnreadSteer {
+  words: string
+  at: number
+  behind: Behind | null
+  told: boolean
+}
+
 export interface StartRunRequest {
   task: TaskId
   cwd: string
@@ -361,6 +407,12 @@ export class WorkerSupervisor {
   /** By run: what each agent has been doing lately; by task, what it wrote (`doing.ts`). */
   private readonly doing = new Doings()
   /**
+   * By run: plain steers its harness took and its agent has not read yet, oldest first, with what
+   * was running when each was said (`steerWaits`). In memory, like `doing`: the journal has
+   * `message_sent` and `message_delivered`, and this is only what the window watched between.
+   */
+  private readonly unreadSteers = new Map<string, UnreadSteer[]>()
+  /**
    * Hard-tier requests you have already refused, per run. Asking again for the
    * same thing is refused without troubling you; asking for something else is
    * new information and gets a fresh hearing.
@@ -572,13 +624,15 @@ export class WorkerSupervisor {
 
   /**
    * `now`: the turn stopped and the words said at once (`WorkerAdapter.steer`). `skill` goes to
-   * the harness beside the words, so what is written down is what was said.
+   * the harness beside the words, so what is written down is what was said. A plain steer said
+   * while its agent is in a call that has run `WAIT_SAID_MS` already hands back that call: it is
+   * read when the call ends, which the sender is told rather than a bare ok. Null otherwise.
    */
   async steer(
     run: RunId,
     message: string,
     opts: { now?: boolean; skill?: SkillSaid } = {},
-  ): Promise<void> {
+  ): Promise<SteerWaits | null> {
     this.require(run)
     this.told(run, message)
     const how = {
@@ -587,6 +641,51 @@ export class WorkerSupervisor {
     }
     await this.adapterOf(run).steer(run, message, opts.now || opts.skill ? how : undefined)
     await this.sent(run, 'steer', message)
+    // Read now stops the turn: nothing is waited behind, and nothing is left unread.
+    if (opts.now) {
+      this.unreadSteers.delete(run)
+      return null
+    }
+    const at = Date.now()
+    const behind = this.turns.get(run) === 'running' ? this.doing.running(run) : null
+    const kept = this.unreadSteers.get(run) ?? []
+    kept.push({ words: plainWords(message), at, behind, told: false })
+    this.unreadSteers.set(run, kept.slice(-UNREAD_STEERS_KEPT))
+    return behind && at - behind.since >= WAIT_SAID_MS ? { ...behind, at } : null
+  }
+
+  /**
+   * Plain steers said `UNREAD_TOLD_MS` ago or more that the agent has still not read, each handed
+   * back once (`told`), with the task and what it waits behind: what the window tells the
+   * orchestrator, which may say it again with `now`. Its harness's own count is asked first, so
+   * one whose agent has every word it was sent hands back nothing and forgets them.
+   */
+  steersUnread(now: number): SteerUnread[] {
+    const out: SteerUnread[] = []
+    for (const [run, kept] of this.unreadSteers) {
+      const state = this.runs.get(run)
+      if (!state || (state.adapter.unread?.(run) ?? 0) === 0) {
+        this.unreadSteers.delete(run)
+        continue
+      }
+      for (const one of kept) {
+        if (one.told || now - one.at < UNREAD_TOLD_MS) continue
+        one.told = true
+        const behind = this.turns.get(run) === 'running' ? this.doing.running(run) : null
+        out.push({ task: state.task, run, at: one.at, words: one.words, behind })
+      }
+    }
+    return out
+  }
+
+  /** A steer its agent has read: no longer waiting. Matched on its words, as its harness said them. */
+  private steerRead(run: string, words: string): void {
+    const kept = this.unreadSteers.get(run)
+    if (!kept) return
+    const read = plainWords(words)
+    const at = kept.findIndex((one) => sameWords(one.words, read, true))
+    if (at >= 0) kept.splice(at, 1)
+    if (kept.length === 0) this.unreadSteers.delete(run)
   }
 
   /** What was steered and is not read yet, read now (`WorkerAdapter.hurry`); its harness's words where it cannot. */
@@ -846,6 +945,7 @@ export class WorkerSupervisor {
     this.saidAbout.delete(run)
     this.lastSaid.delete(run)
     this.toldBy.delete(run)
+    this.unreadSteers.delete(run)
     this.timing.gone(run)
     this.doing.forget(run)
     const state = this.runs.get(run)
@@ -1074,6 +1174,7 @@ export class WorkerSupervisor {
         return
       }
       case 'delivered':
+        this.steerRead(run, signal.words)
         await this.log.append({
           type: 'message_delivered',
           task,

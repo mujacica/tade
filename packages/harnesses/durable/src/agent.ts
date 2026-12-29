@@ -49,7 +49,7 @@ import { Decision, gateExtension } from './gate.ts'
 import { healingExtension, statusFaults, toolNames } from './heal.ts'
 import type { HostToLane } from './host-wire.ts'
 import { openingId } from './host-wire.ts'
-import { Inbox } from './inbox.ts'
+import { Inbox, requestOf } from './inbox.ts'
 import type { DurableLaunch } from './launch.ts'
 import { Link } from './link.ts'
 import {
@@ -237,6 +237,8 @@ export class Agent {
         },
       },
       context,
+      // What a stop withdrew that this host never held is known again by its request id (`orphans`).
+      (submission) => requestOf(this.harness, submission),
     )
     const socket = this.env[WORKER_ENV.socket]
     this.link = socket

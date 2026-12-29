@@ -925,6 +925,55 @@ async function slashed(made: Engine, origin: string, state: object): Promise<voi
     }
 }
 
+/**
+ * Send now, beside a working agent's Send: hidden on an empty box, there once something is typed,
+ * saying what it does where a pointer rests, and sending the words with `now`, which stops the
+ * agent's turn — a running command with it — rather than waiting for its step to end.
+ */
+async function sentNow(made: Engine, origin: string, state: object): Promise<void> {
+  for (const name of ['desk', 'phone']) {
+    const size = SIZES.find((one) => one.name === name) as (typeof SIZES)[number]
+    const where = `send now ${name}`
+    const context = await contextOf(made, size, false, state)
+    const steered: { said: string; now?: boolean }[] = []
+    await context.route('**/api/act/steer', async (route) => {
+      steered.push(
+        JSON.parse(route.request().postData() ?? '{}') as { said: string; now?: boolean },
+      )
+      await route.fulfill({ contentType: 'application/json', body: '{"did":true,"said":"told"}' })
+    })
+    const page = await context.newPage()
+    const noise: string[] = []
+    page.on('pageerror', (one) => noise.push(one.message ?? ''))
+    try {
+      world(deskLines())
+      await page.goto(`${origin}/?v=agents&j=parcel-api&t=parcel-api/refill-limiter`)
+      const field = '.pane > .dock textarea'
+      await page.waitForSelector(field)
+      await page.waitForTimeout(400)
+      const press = '.pane > .dock .send-now'
+      const shown = async () =>
+        (await page.evaluate(`document.querySelector('${press}')?.checkVisibility() === true`)) ===
+        true
+      note('hidden on an empty box', where, !(await shown()), 'an empty box')
+      await page.fill(field, 'Stop the full run: only run the gates in CI.')
+      await page.waitForTimeout(100)
+      note('there once typed', where, await shown(), 'something typed')
+      const title = String(await page.evaluate(`document.querySelector('${press}')?.title ?? ''`))
+      note('says what it does', where, title.includes('a running command too'), title)
+      await page.click(press)
+      for (let at = 0; at < 100 && steered.length === 0; at += 1) await page.waitForTimeout(20)
+      const last = steered.at(-1)
+      note('sent with now', where, last?.now === true, JSON.stringify(last ?? null))
+      note('quiet', where, noise.length === 0, noise.join('; ') || 'nothing thrown')
+    } catch (problem) {
+      note('send now', where, false, problemSaid(problem))
+    } finally {
+      await context.close()
+    }
+  }
+}
+
 async function slashedAt(
   made: Engine,
   origin: string,
@@ -1570,6 +1619,10 @@ async function run(): Promise<void> {
       await thumbs(made, origin, state)
       return
     }
+    if (process.argv.includes('--send-now')) {
+      await sentNow(made, origin, state)
+      return
+    }
     for (const size of SIZES) {
       for (const dark of [true, false]) await looked(made, origin, state, size, dark)
     }
@@ -1583,6 +1636,7 @@ async function run(): Promise<void> {
     await thumbs(made, origin, state)
     await keyboard(made, origin, state)
     await slashed(made, origin, state)
+    await sentNow(made, origin, state)
     await turned(made, origin, state)
     await wide(made, origin, state)
     await timed(made, origin, state)

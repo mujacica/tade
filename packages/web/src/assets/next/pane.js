@@ -24,7 +24,7 @@ import { handButtonOf, handLineOf } from './hand-line.js'
 import { button, foldable, markIn, markOf, sureButton, topHeading } from './make.js'
 import { paneFrame } from './pane-later.js'
 import { HOME, pathOf, shellPlace, timelinePlace, treePlace } from './place.js'
-import { dockSendOn, historyOf, saidKeysOf, sendsNow } from './said-keys.js'
+import { dockSendOn, historyOf, saidKeysOf, sendNowOf, sendsNow } from './said-keys.js'
 import { triggerOn } from './trigger.js'
 import { boxesOf, boxName } from './unsent.js'
 import { agoSaid, STEER_MOST } from './words.js'
@@ -408,13 +408,14 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     })
     const send = button('', { kind: 'send', icon: 'send', label: 'Send' })
     dockSendOn(input, send)
+    const sendNow = sendNowOf(() => void go(true))
     const came = el('p', { class: 'came', attrs: { role: 'status' } })
     came.hidden = true
     const long = el('p', { class: 'came', attrs: { role: 'status' } })
     long.hidden = true
     stopSeat = el('span', { class: 'agent-dock-stop' })
     stopSeat.hidden = true
-    into(field, input, stopSeat, send)
+    into(field, input, stopSeat, sendNow, send)
     // What this agent was sent, back on ↑, ↓ and ctrl+r, as on Tade's box and the window's line.
     const put = (words) => {
       input.value = words
@@ -478,9 +479,9 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
         }
         return
       }
-      send.disabled = true
+      for (const one of [send, sendNow]) one.disabled = true
       const got = await told(words, came, boxName(to.key), '', now)
-      send.disabled = false
+      for (const one of [send, sendNow]) one.disabled = false
       if (!got.ok) return
       if (row?.key === to.key && input.value === words) {
         input.value = ''
@@ -501,6 +502,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       const can = steerSaid(input.value)
       saidIn(long, can.said, false)
       classOn(send, 'is-quiet', !can.goes)
+      sendNow.hidden = !can.goes || row?.group !== 'work' || asleep() !== null
     }
     input.addEventListener('keydown', (event) => {
       if (slash.key(event) || said.key(event)) return
@@ -564,6 +566,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
             ? `Answer it${through}`
             : `Message ${toWhom(row, through)}`
         if (input.getAttribute('placeholder') !== words) input.setAttribute('placeholder', words)
+        tell()
       },
     }
   }

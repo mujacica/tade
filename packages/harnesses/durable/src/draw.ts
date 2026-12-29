@@ -412,6 +412,21 @@ export function inOrder(lines: readonly RecordLine[]): RecordLine[] {
   return out
 }
 
+/**
+ * The mark on words sent while a call is running. A steer is read at the turn's next boundary, and
+ * a running call is none: on 29 December a steer sat unread behind a 25-minute test run, drawn as
+ * only "not read yet", which looks like an agent ignoring it. Said, with the key that does not wait.
+ */
+export const BEHIND_CALL = 'waits for the running call · ctrl+enter reads it now'
+
+/** Whether the turn has a call running, which words not read yet wait behind. */
+function callRunning(screen: Screen): boolean {
+  if (screen.thinking === null) return false
+  return screen.entries.some(
+    (entry) => entry.kind === 'tools' && entry.calls.some((call) => call.state === 'running'),
+  )
+}
+
 /** How many words sent are drawn as not read yet: what ctrl+enter on an empty box hurries. */
 export function waiting(screen: Screen): number {
   return screen.entries.filter((entry) => entry.kind === 'you' && entry.pending && !entry.lost)
@@ -1136,6 +1151,8 @@ export function entryLines(
   now: number,
   expanded = false,
   status: Status = {},
+  /** A call is running, so words not read yet wait for it to end (`behindCall`). */
+  behind = false,
 ): string[] {
   switch (entry.kind) {
     case 'banner':
@@ -1148,8 +1165,9 @@ export function entryLines(
         i === 0 ? ` ${paint.you('❯')} ${paint.you(line.slice(2))}` : ` ${paint.you(line)}`,
       )
       // Where it stands, after the words: on a line of its own where it would not fit beside them.
+      // Behind a running call it is read only when that ends, and ctrl+enter is how not to wait.
       const mark = entry.pending
-        ? paint.hint('not read yet')
+        ? paint.hint(behind ? BEHIND_CALL : 'not read yet')
         : entry.lost
           ? paint.bad('never reached the agent')
           : ''
@@ -1262,7 +1280,8 @@ function bannerLines(banner: Banner, status: Status, width: number, paint: Paint
  */
 function spaced(screen: Screen, at: number, width: number, paint: Paint, now: number): string[] {
   const entry = screen.entries[at] as Entry
-  const lines = entryLines(entry, width, paint, now, screen.expanded, screen.status)
+  const behind = entry.kind === 'you' && entry.pending && callRunning(screen)
+  const lines = entryLines(entry, width, paint, now, screen.expanded, screen.status, behind)
   if (lines.length === 0 || at === 0) return lines
   return ['', ...lines]
 }

@@ -39,7 +39,7 @@ import {
 import { blockFor } from './folder-block.ts'
 import { Decision, gateExtension } from './gate.ts'
 import { healingExtension, statusFaults, toolNames } from './heal.ts'
-import { Inbox } from './inbox.ts'
+import { Inbox, requestOf } from './inbox.ts'
 import { readLaunch } from './launch.ts'
 import { Link } from './link.ts'
 import {
@@ -290,6 +290,8 @@ const inbox = new Inbox(
     unsure: (why) => trouble('could not tell whether the agent has a message yet', new Error(why)),
   },
   context,
+  // What a stop withdrew that this lane never held is known again by its request id (`orphans`).
+  (submission) => requestOf(harness, submission),
 )
 
 function obey(command: WorkerCommand): void {

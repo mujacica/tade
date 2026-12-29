@@ -17,6 +17,7 @@ import {
   pastLimitSays,
   perCompany,
   planReport,
+  steerWaitsSaid,
   stuckSays,
   TADE,
   TASK_KINDS,
@@ -668,10 +669,12 @@ export class ToolHost {
         const message = String(p.message)
         // `now`: its turn stopped and the words read at once (`steerAgent`).
         const opts = p.now === true ? { now: true } : {}
-        await tade.steerAgent(task, message, opts).catch(async (err: unknown) => {
+        const waits = await tade.steerAgent(task, message, opts).catch(async (err: unknown) => {
           throw (await notStartedYet(tade, task)) ?? err
         })
-        return { ok: true, ...(await ranAsCommand(tade, task, message)) }
+        // Behind a long call it is read when the call ends: said, never a bare ok (`steer-waits.ts`).
+        const queued = waits ? { queued: steerWaitsSaid(waits, waits.at) } : {}
+        return { ok: true, ...queued, ...(await ranAsCommand(tade, task, message)) }
       },
       'worker/stop': async (p) => {
         await tade.stopAgent(String(p.task))

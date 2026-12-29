@@ -129,6 +129,18 @@ export class Doings {
     this.wrote.set(call.task, files)
   }
 
+  /**
+   * The oldest call a run has under way, and since when: what a plain steer waits behind, since
+   * a steer is read at the turn's next boundary and a running call is none (`steerWaits`).
+   */
+  running(run: string): { tool: string; about: string; since: number } | null {
+    let oldest: Doing | null = null
+    for (const [key, call] of this.calls)
+      if (key.startsWith(`${run}:`) && (oldest === null || call.did.at < oldest.at))
+        oldest = call.did
+    return oldest && { tool: oldest.tool, about: oldest.about, since: oldest.at }
+  }
+
   /** A stop, infrastructure fault or a checks queue wait is not a still turn. */
   outside(run: RunId): void {
     const turn = this.turn.get(run)
@@ -144,8 +156,10 @@ export class Doings {
       outside ? { ...end, external: true } : turn ? { ...end, moved: turn.moved } : end,
     )
     if (kept.ends.length > KEPT_TURNS) kept.ends.shift()
-    // The next turn begins where this one ended: nothing happens in between.
+    // The next turn begins where this one ended: nothing happens in between, and no call of this
+    // one is still under way, whether or not its harness said how each ended.
     this.turn.set(run, { moved: false })
+    for (const key of [...this.calls.keys()]) if (key.startsWith(`${run}:`)) this.calls.delete(key)
     return outside
   }
 

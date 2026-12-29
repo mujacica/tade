@@ -1,4 +1,12 @@
-import { type Asker, type Config, orderFirst, type Queued, type TadeEvent } from '@tade/core'
+import {
+  type Asker,
+  type Config,
+  orderFirst,
+  type Queued,
+  steerWaitsSaid,
+  type TadeEvent,
+  type WaitedBehind,
+} from '@tade/core'
 import type { SkillSaid, SkillsHere } from '@tade/harnesses-core'
 import {
   type AnswerCall,
@@ -145,11 +153,12 @@ export interface ActingDoors extends IntakeDoors {
   config: Config
   events(filter: { types?: readonly TadeEvent['type'][]; task?: string }): Promise<TadeEvent[]>
   markDone(task: string, how: { by: Asker; summary?: string }): Promise<void>
+  /** Hands back the call a plain steer waits behind, where it does (`Workbench.steerAgent`). */
   steerAgent(
     task: string,
     message: string,
     opts?: { now?: boolean; skill?: SkillSaid },
-  ): Promise<void>
+  ): Promise<unknown>
   /** What a task's agent was told and has not read yet, read now (`Workbench.hurryAgent`). */
   hurryAgent(task: string): Promise<void>
   /** The lanes the registry holds, dead ones with their specs included: lane truth at the act. */
@@ -363,11 +372,14 @@ export function steer(deps: ActingDeps, call: SteerCall, _from: From): Promise<O
     // The skill it calls goes with it, or nothing does (`web-skills.ts`).
     const called = await skillFor(call.said, () => deps.skills?.(call.task))
     if ('refused' in called) return { did: false, rev: after(facts), said: called.refused }
+    let waits: (WaitedBehind & { at: number }) | null = null
     try {
-      await deps.tade.steerAgent(call.task, call.said, {
-        ...(call.now === true ? { now: true } : {}),
-        ...(called.skill === undefined ? {} : { skill: called.skill }),
-      })
+      waits = waitsOf(
+        await deps.tade.steerAgent(call.task, call.said, {
+          ...(call.now === true ? { now: true } : {}),
+          ...(called.skill === undefined ? {} : { skill: called.skill }),
+        }),
+      )
     } catch (err) {
       // The agent went between the look and the write. A refusal with what is
       // true now, never a retry and never a second route to the same lane.
@@ -384,12 +396,32 @@ export function steer(deps: ActingDeps, call: SteerCall, _from: From): Promise<O
     // The parameter stays in the signature because `WebActing` declares one
     // for every verb: a provenance that could be left out of a method is one
     // that will be, in the commit that gives this verb a record of its own.
+    // Behind a long call it is read when the call ends, and the person is told so and how to
+    // have it read now (`steer-waits.ts`), never a plain "told" that reads as heard.
+    if (waits)
+      return {
+        did: true,
+        rev: after(facts),
+        said: `told its agent. ${steerWaitsSaid(waits, waits.at)}`,
+      }
     return {
       did: true,
       rev: after(facts),
       said: how.how === 'now' ? 'told its agent' : `told its agent, ${how.how}`,
     }
   })
+}
+
+/** What a steer's answer says it waits behind (`Workbench.steerAgent`), or null for nothing. */
+function waitsOf(said: unknown): (WaitedBehind & { at: number }) | null {
+  if (!said || typeof said !== 'object') return null
+  const one = said as Record<string, unknown>
+  return typeof one.tool === 'string' &&
+    typeof one.about === 'string' &&
+    typeof one.since === 'number' &&
+    typeof one.at === 'number'
+    ? { tool: one.tool, about: one.about, since: one.since, at: one.at }
+    : null
 }
 
 /**

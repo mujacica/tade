@@ -561,7 +561,7 @@ describe('task and run RPC', () => {
     const task = await client.createTask({ project: 'app', slug: 'refunds', intent: INTENT })
     await client.startAgent({ task: task.id, cwd: task.worktree, prompt: '' })
     // Only the supervisor is stood in for: what reaches it is the question.
-    const steered = vi.spyOn(client.workers, 'steer').mockResolvedValue()
+    const steered = vi.spyOn(client.workers, 'steer').mockResolvedValue(null)
     try {
       await client.steerAgent(task.id, 'stop that', { now: true })
       await client.steerAgent(task.id, 'and then this')

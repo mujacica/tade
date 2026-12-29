@@ -190,6 +190,20 @@ describe('telling an agent something', () => {
     ])
   })
 
+  it('says a plain steer waits behind a long tool call, and how to have it read now', async () => {
+    const since = Date.now() - 18 * 60_000
+    const one = await ready({
+      steering: async () => ({ tool: 'bash', about: 'pnpm check', since, at: Date.now() }),
+    })
+    one.running(one.task)
+    await one.refresh()
+    const got = await act(one.port, 'steer', { ...every(one), said: 'only run the gates in CI' })
+    expect(got.status).toBe(200)
+    // Never a bare "told": the person sees it is not read yet, what it waits for, and the way out.
+    expect(String(got.body.said)).toContain('tool call running 18 min (pnpm check)')
+    expect(String(got.body.said)).toContain('send it again with now')
+  })
+
   it('hurries what its agent was told and has not read yet, and only where one is running', async () => {
     const one = await ready()
     const idle = await act(one.port, 'hurry', every(one))

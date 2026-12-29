@@ -53,7 +53,7 @@ export interface GrammarWorkbench {
   ): Promise<void>
   runs(): Awaitable<Array<{ run: string; task: string }>>
   /** Tell the agent working on a task something, without stopping it. */
-  steerAgent(task: string, message: string): Promise<void>
+  steerAgent(task: string, message: string): Promise<unknown>
   /** Switch a running agent's model, said as people say it. Optional: a window without it says so. */
   setAgentModel?(task: string, said: string): Promise<{ provider: string; id: string }>
   parkTask(task: string, parked: boolean): Promise<{ task: string; parked: boolean }>
