@@ -1774,7 +1774,7 @@
   },
   {
     "name": "tade_steer",
-    "description": "Tell the agent working on a task something, without stopping it: it reads it at the next step of its turn. now: true stops its turn and says it at once instead, for what must be read before the step it is in ends — a long run going the wrong way. It is for an agent that is running: queued work has no agent yet, so what it will be told when it starts is changed with tade_queue_change retell.",
+    "description": "Tell the agent working on a task something, without stopping it: it reads it at the next step of its turn — and a tool call still running is no step, so behind a test suite or a build it waits until that ends, which the answer says (queued). now: true stops its turn, the running tool call included, and says it at once instead: for what must be read before the step it is in ends — a long run going the wrong way, a change of plan. It is for an agent that is running: queued work has no agent yet, so what it will be told when it starts is changed with tade_queue_change retell.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -1788,7 +1788,7 @@
         },
         "now": {
           "type": "boolean",
-          "description": "stop its turn and say it at once"
+          "description": "stop its turn, and any tool call running, and say it at once"
         }
       },
       "required": [
