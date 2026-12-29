@@ -34,15 +34,19 @@ export interface Thumb extends SaidPicture {
 
 const kept = new Map<string, Thumb | null>()
 
-/** The picture made small, or null where it could not be and is too big to be its own small one. */
+/**
+ * The picture made small, or null where it could not be and is too big to be its own small one.
+ * Why the processor could not read it goes to `trouble`, once a picture, as what is made is kept.
+ */
 export async function thumbOf(
   picture: SaidPicture,
+  trouble: (err: unknown) => void,
   ms = THUMB_MS,
   processor = pictureProcessor,
 ): Promise<Thumb | null> {
   const key = createHash('sha256').update(picture.bytes).digest('hex')
   if (kept.has(key)) return kept.get(key) ?? null
-  const made = await small(picture, ms, processor)
+  const made = await small(picture, trouble, ms, processor)
   kept.set(key, made)
   if (kept.size > KEPT) kept.delete(kept.keys().next().value as string)
   return made
@@ -50,6 +54,7 @@ export async function thumbOf(
 
 async function small(
   picture: SaidPicture,
+  trouble: (err: unknown) => void,
   ms: number,
   processor: typeof pictureProcessor,
 ): Promise<Thumb | null> {
@@ -77,8 +82,10 @@ async function small(
     if (type === null || bytes.length > THUMB_BYTES) return as()
     const size = prepared.resized?.to ?? null
     return { type, bytes, width: size?.width ?? null, height: size?.height ?? null }
-  } catch {
-    // A picture the processor could not read is drawn as its name, or as itself where it is small.
+  } catch (err) {
+    // A picture the processor could not read is drawn as its name, or as itself where it is small,
+    // and why is said where somebody reads it: the page only shows a name.
+    trouble(err)
     return as()
   } finally {
     clearTimeout(timer)

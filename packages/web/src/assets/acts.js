@@ -101,6 +101,7 @@ export const NEEDS = {
   thread: 'steer',
   channel: 'steer',
   threadagent: 'agents',
+  channelmodel: 'projects',
 }
 
 /**

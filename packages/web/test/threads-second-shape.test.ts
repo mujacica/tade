@@ -278,6 +278,9 @@ describe('a thread line’s picture, read by its handed id', () => {
     sent: async () => null,
     small: async (picture: { type: string; bytes: Buffer }) => picture,
     base64: (bytes: Uint8Array) => Buffer.from(bytes).toString('base64'),
+    trouble: (_what: string, err: unknown) => {
+      throw err
+    },
   }
   const read = (query: string) =>
     readHere(

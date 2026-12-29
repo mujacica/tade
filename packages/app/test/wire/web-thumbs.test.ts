@@ -13,15 +13,19 @@ const png = (width: number, height: number) => ({
 })
 
 /** A processor that never answers, or that cannot read anything. */
-type Processor = Parameters<typeof thumbOf>[2]
+type Processor = Parameters<typeof thumbOf>[3]
 const never = (async () => ({ prepare: () => new Promise(() => {}) })) as Processor
 const broken = (async () => ({
   prepare: () => Promise.reject(new Error('not a picture')),
 })) as Processor
 
+/** What a thumb said went wrong, as the away view writes it down. */
+const troubles: unknown[] = []
+const heard = (err: unknown) => troubles.push(err)
+
 describe('a picture made small', () => {
   it('is no more than THUMB_EDGE on its long side and THUMB_BYTES in all, and says its size', async () => {
-    const made = await thumbOf(png(ATTACHED.width, ATTACHED.height))
+    const made = await thumbOf(png(ATTACHED.width, ATTACHED.height), heard)
     expect(made).not.toBeNull()
     expect(made?.bytes.length).toBeLessThanOrEqual(THUMB_BYTES)
     expect(made?.width).toBe(THUMB_EDGE)
@@ -31,12 +35,14 @@ describe('a picture made small', () => {
 
   it('is the picture itself where it could not be made small in time and is small already', async () => {
     const tiny = png(40, 20)
-    expect(await thumbOf(tiny, 50, never)).toEqual({ ...tiny, width: null, height: null })
+    expect(await thumbOf(tiny, heard, 50, never)).toEqual({ ...tiny, width: null, height: null })
   })
 
   it('is nothing where it could not be made small and is too big to send as it is', async () => {
     // Noise-free bands pack small, so a picture this big is past THUMB_BYTES only by its size.
     const big = { type: 'image/png', bytes: Buffer.alloc(THUMB_BYTES + 1, 7) }
-    expect(await thumbOf(big, 50, broken)).toBeNull()
+    expect(await thumbOf(big, heard, 50, broken)).toBeNull()
+    // Drawn as its name, and why is said rather than dropped.
+    expect(troubles.map(String)).toContain('Error: not a picture')
   })
 })

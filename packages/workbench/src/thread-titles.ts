@@ -501,13 +501,12 @@ export class ThreadTitles {
     await this.host.log.append(line)
   }
 
+  /** A warning in the journal; a journal that will not take it throws, and nobody awaiting it is reported by the process watcher. */
   private async warn(thread: string | null, err: unknown): Promise<void> {
-    await this.host.log
-      .append({
-        type: 'warning',
-        task: thread?.startsWith('task:') ? thread.slice('task:'.length) : null,
-        detail: { message: err instanceof Error ? err.message : String(err) },
-      })
-      .catch(() => {})
+    await this.host.log.append({
+      type: 'warning',
+      task: thread?.startsWith('task:') ? thread.slice('task:'.length) : null,
+      detail: { message: err instanceof Error ? err.message : String(err) },
+    })
   }
 }

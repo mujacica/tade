@@ -1151,7 +1151,8 @@ export async function threadKnowsOf(
   const own = places.threads.get(key)?.summary
   let summary: ThreadKnown['summary'] = null
   if (own) {
-    const words = await readThreadWords(on.home, key).catch(() => [])
+    // A missing file is no words (`readThreadWords`); one that cannot be read throws, as the reads above do.
+    const words = await readThreadWords(on.home, key)
     const said = words.find((one) => one.n === own.n)
     if (said && said.text.trim() !== '')
       summary = { says: said.text.trim(), at: Date.parse(said.at) || own.upTo }

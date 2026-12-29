@@ -23,6 +23,7 @@ import { NOW } from '../test/fixtures.ts'
 import { until } from './browser-until.ts'
 import {
   contextOf,
+  DUO_OPEN,
   type Engine,
   engine,
   findings,
@@ -50,9 +51,7 @@ import {
 //
 // Run by hand, as `browser-desk.ts` is: `node scripts/browser-desk-threads.ts --shots DIR`.
 
-/** The Duo open: two screens of 475 with a 0-wide hinge, as its inner screen is (669 × 951 laid flat is 951 × 669). */
-const DUO_OPEN = { name: 'duo-open', width: 951, height: 669, touch: true, insets: [0, 0, 21, 0] }
-const SHAPES: readonly (Size | typeof DUO_OPEN)[] = [
+const SHAPES: readonly Size[] = [
   SIZES[0], // phone
   SIZES[8], // phone on its side
   SIZES[1], // the Duo closed

@@ -4933,7 +4933,15 @@ export class Workbench {
               late.unref?.()
             }),
           ])
-            .catch(() => null)
+            .catch(async (err: unknown) => {
+              // Asked once a window, so said once: the pass goes on without knowing this kind.
+              const why = err instanceof Error ? err.message : String(err)
+              await this.log.append({
+                type: 'warning',
+                detail: { message: `could not ask what ${harness}'s own sign-in is: ${why}` },
+              })
+              return null
+            })
             .finally(() => clearTimeout(late))
           if (status) this.keepKind(key, status)
         }),

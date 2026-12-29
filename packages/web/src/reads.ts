@@ -104,6 +104,8 @@ export interface WebAttachmentReads {
   ): Promise<(SaidPicture & { width?: number | null; height?: number | null }) | null>
   /** Bytes as standard base64: the window's, so this file needs nothing of Node's. */
   base64(bytes: Uint8Array): string
+  /** A read that failed, said where somebody reads it: the device is told only `unread`. */
+  trouble(what: string, err: unknown): void
 }
 
 /** What a picture may be sent as: `handed.ts`'s `PICTURE_TYPES`, said again so this stays pure. */
@@ -331,7 +333,10 @@ async function readAttachment(
       }),
       refused: null,
     }
-  } catch {
+  } catch (err) {
+    // A read the device gave up on is not trouble; anything else is said, and the device told `unread`.
+    if (!signal.aborted)
+      half.trouble(agents ? `a picture sent to ${ask.task}` : `picture ${id}`, err)
     return { body: none('unread'), refused: null }
   }
 }

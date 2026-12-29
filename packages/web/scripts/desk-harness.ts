@@ -35,7 +35,15 @@ export const SIZES = [
   { name: 'wide', width: 1920, height: 1080, touch: false, insets: [0, 0, 0, 0] },
   { name: 'phone-side', width: 844, height: 390, touch: true, insets: [0, 47, 21, 47] },
 ] as const
-export type Size = (typeof SIZES)[number]
+/** The Duo open: two screens of 475 with a 0-wide hinge, as its inner screen is (669 × 951 laid flat is 951 × 669). Not in SIZES: only a script that folds it (`browser-desk-threads.ts`) looks at it. */
+export const DUO_OPEN = {
+  name: 'duo-open',
+  width: 951,
+  height: 669,
+  touch: true,
+  insets: [0, 0, 21, 0],
+} as const
+export type Size = (typeof SIZES)[number] | typeof DUO_OPEN
 
 export const findings: Finding[] = []
 export const note = (check: string, where: string, ok: boolean, what: string) =>
@@ -44,6 +52,7 @@ export const note = (check: string, where: string, ok: boolean, what: string) =>
 // The browser's own shapes, as far as this uses them.
 export interface Page {
   goto(url: string, opts?: object): Promise<unknown>
+  reload(opts?: object): Promise<unknown>
   waitForSelector(selector: string, opts?: object): Promise<unknown>
   waitForURL(url: string | ((url: URL) => boolean), opts?: object): Promise<unknown>
   waitForTimeout(ms: number): Promise<void>

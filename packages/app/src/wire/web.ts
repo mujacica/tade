@@ -715,6 +715,24 @@ export class Away implements Subject {
     }
   }
 
+  /** A picture the processor could not make small, written down: the page draws only its name. */
+  private thumbTrouble(err: unknown): void {
+    const why = err instanceof Error ? err.message : String(err)
+    void this.log({
+      type: 'warning',
+      detail: { message: `the away view could not make a picture small: ${why}` },
+    })
+  }
+
+  /** An `attachment` read that failed, written down: the device is told only `unread`. */
+  private attachmentTrouble(what: string, err: unknown): void {
+    const why = err instanceof Error ? err.message : String(err)
+    void this.log({
+      type: 'warning',
+      detail: { message: `the away view could not read ${what}: ${why}` },
+    })
+  }
+
   /**
    * A picture said with a message for `tade/1`'s `attachment` read: out of the very halves the
    * page's two picture routes answer with, made small off the window's thread (`web-thumbs.ts`).
@@ -725,7 +743,8 @@ export class Away implements Subject {
       said: (id) => (this.talking() ? this.pictureIn(id) : Promise.resolve(null)),
       sent: (task, wanted, signal) =>
         sent === undefined ? Promise.resolve(null) : sent(task, wanted, signal),
-      small: (picture) => thumbOf(picture),
+      small: (picture) => thumbOf(picture, (err) => this.thumbTrouble(err)),
+      trouble: (what, err) => this.attachmentTrouble(what, err),
       base64: (bytes) => Buffer.from(bytes).toString('base64'),
     }
   }
@@ -982,7 +1001,7 @@ export class Away implements Subject {
       ...(this.deps.threads === undefined ? {} : { threads: this.deps.threads.reads }),
       saidPicture: (id) => (this.talking() ? this.pictureIn(id) : Promise.resolve(null)),
       // A picture made small for the row under its message (`?thumb=1`), off the window's thread.
-      thumb: (picture) => thumbOf(picture),
+      thumb: (picture) => thumbOf(picture, (err) => this.thumbTrouble(err)),
       looking: (device, at) => this.push.looking(device, at),
       // Tade started again from the person's own phone, as the strip's reload.
       restarting: this.restarting,

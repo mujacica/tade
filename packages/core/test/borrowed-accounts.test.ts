@@ -267,6 +267,8 @@ describe('the own sign-in as an account', () => {
       ['workers.sizes.medium.account', ',work'],
       ['workers.sizes.large.account', ',work'],
       ['workers.accounts.durable', 'work'],
+      ['threads.account', ',work'],
+      ['channels.general.account', ',work'],
       ['orchestrator.account', 'work'],
       ['projects.app.accounts.durable', ',work'],
     ])

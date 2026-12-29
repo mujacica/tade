@@ -1182,6 +1182,8 @@ declare module '*/assets/next/work-acts.js' {
     why: string
     key: string
     sure?: string
+    /** On Remove: the work that waits for this one and is left held by removing it. */
+    holds?: string[]
   }
   export function standingOn(
     host: Host,

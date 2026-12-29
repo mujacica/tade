@@ -724,8 +724,10 @@ export function threadsToldTo(
   let said: Record<string, unknown>
   try {
     said = JSON.parse(body) as Record<string, unknown>
-  } catch {
-    return body
+  } catch (cause) {
+    // Only a body that is not JSON is handed on as it is; anything else JSON.parse threw is not ours to keep.
+    if (cause instanceof SyntaxError) return body
+    throw cause
   }
   const thread = (one: unknown): unknown => {
     if (reads.threadModels || one === null || typeof one !== 'object') return one

@@ -868,8 +868,16 @@ function opens(devices) {
   // What is drawn is the screen as it is now, never as the page opened (`aside.js`).
   layoutOn(paint)
   setInterval(paint, 5_000)
-  // Find once nothing else is asked for: never part of the first paint, and quietly retried on its press.
-  setTimeout(() => findLater().catch(() => (findMade = null)), 3_000)
+  // Find once nothing else is asked for: never part of the first paint, and retried on its press.
+  setTimeout(
+    () =>
+      findLater().catch((err) => {
+        findMade = null
+        const why = err instanceof Error ? err.message : String(err)
+        ctx.announce(`Find could not be fetched ahead (${why}); it is fetched again when opened.`)
+      }),
+    3_000,
+  )
   // One clock for every agent row, never one per row. Moments cross on the row;
   // a tick only repaints while a working run is open and the stream is live.
   setInterval(() => {
