@@ -70,6 +70,7 @@ import { showAgent } from './opening.ts'
 import type { ThereDoor } from './server-agent.ts'
 import { type Waker, wakerOf } from './sleep.ts'
 import { askStartSize, sizeItems, taskStartSizes } from './start-size.ts'
+import { wireAbout } from './talk-wire.ts'
 
 /**
  * Agents removed at once behind the list. Each is mostly stopping its agent and
@@ -709,7 +710,7 @@ export class Agents implements Subject {
   async removeExactly(task: string, by: string): Promise<void> {
     const [error] = await this.removeAll([task], { by, why: 'removed from a device' })
     if (error) throw new Error(error)
-    notify(this.wire, `${by} removed ${task} — its worktree and branch with it`)
+    notify(wireAbout(this.wire, task), `${by} removed ${task} — its worktree and branch with it`)
     this.wire.draw()
   }
 
@@ -998,7 +999,7 @@ export class Agents implements Subject {
         title: task.title,
       })
       await this.wire.live?.refresh()
-      notify(this.wire, `${task.title} is working on ${branch}`)
+      notify(wireAbout(this.wire, task.id), `${task.title} is working on ${branch}`)
     } catch (err) {
       notify(this.wire, why(err))
     }
@@ -1290,7 +1291,7 @@ export class Agents implements Subject {
     this.reopened.add(task)
     await this.wire.opts.client.stopAgent(task)
     await this.wire.live?.refresh()
-    notify(this.wire, `${task} stopped by ${by} — its branch and worktree stay`)
+    notify(wireAbout(this.wire, task), `${task} stopped by ${by} — its branch and worktree stay`)
     this.wire.draw()
   }
 
@@ -1328,7 +1329,7 @@ export class Agents implements Subject {
       })
       await this.wire.live?.refresh()
       const past = lane.over ? `, ${pastLimitSays(projectOf(task), lane.over, 'opened')}` : ''
-      notify(this.wire, `${by} opened ${task} where it left off${past}`)
+      notify(wireAbout(this.wire, task), `${by} opened ${task} where it left off${past}`)
     } finally {
       this.opening.delete(task)
     }
@@ -1378,7 +1379,10 @@ export class Agents implements Subject {
       const past = lane.over ? `, ${pastLimitSays(projectOf(task), lane.over, 'opened')}` : ''
       // Said where you look, so it never happens silently: from away, by whom.
       const who = by === null ? 'opened' : `${by} opened`
-      notify(this.wire, `${who} ${task} where it left off, to tell it what was sent${past}`)
+      notify(
+        wireAbout(this.wire, task),
+        `${who} ${task} where it left off, to tell it what was sent${past}`,
+      )
     } finally {
       this.opening.delete(task)
     }

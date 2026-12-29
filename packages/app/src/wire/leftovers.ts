@@ -19,6 +19,7 @@ import { tadeDid } from '../transcript.ts'
 import { type Wiring, why } from './context.ts'
 import type { Tellable } from './handed.ts'
 import { putToOrchestrator, workNow } from './proposals.ts'
+import { wireAbout } from './talk-wire.ts'
 
 // What an agent found and did not fix, as one list on its own task: put to
 // the orchestrator the moment a report is written down (`leftovers_reported`)
@@ -228,7 +229,8 @@ async function decideAlone(
         )
       : ''
   const line = `${req.task}'s leftovers: ${by === 'orchestrator' ? 'the orchestrator' : by} decided — ${because}`
-  wire.put(withTranscript(wire.state, tadeDid(wire.state.transcript, line, wire.now())))
+  const on = wireAbout(wire, req.task)
+  on.put(withTranscript(on.state, tadeDid(on.state.transcript, line, on.now())))
   wire.draw()
   return `${joined(said)}. What you decided, and why, is written down.${moved}`
 }

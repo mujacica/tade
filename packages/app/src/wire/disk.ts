@@ -4,9 +4,11 @@ import {
   bytesSaid,
   type DiskConsumer,
   diskLowSays,
+  namesUnheard,
   runProgram,
   stringEnv,
   sweptSays,
+  TADE,
 } from '@tade/core'
 import type { Swept } from '@tade/workbench'
 import { notify, type Wiring } from './context.ts'
@@ -153,7 +155,18 @@ export class DiskWatch {
   private async warn(path: string, free: number, size: number): Promise<void> {
     const could = await this.wire.opts.client.sweepDisk(false)
     const top = await biggest(this.wire.opts.home)
-    const text = diskLowSays({ path, free, size, top, could: sweptSays(could.tallies, false) })
+    // Tade's to hear of, all but what names a company kept from it: that is counted, never named,
+    // since one such path would keep the whole warning from it (`Orchestrator.mayBeTold`).
+    const { config } = this.wire.opts
+    const kept = top.filter((one) => namesUnheard(config, TADE, one.path))
+    const text = diskLowSays({
+      path,
+      free,
+      size,
+      top: top.filter((one) => !kept.includes(one)),
+      could: sweptSays(could.tallies, false),
+      kept,
+    })
     await this.wire.opts.client.log.append({
       type: 'disk_low',
       detail: {
@@ -164,12 +177,15 @@ export class DiskWatch {
         could: sweptSays(could.tallies, false),
       },
     })
-    notify(
-      this.wire,
-      `The disk under ${path} has ${bytesSaid(free)} free: the orchestrator was told what is taking it.`,
-    )
+    const orchestrator = this.orchestrator()
+    const told = namesUnheard(config, TADE, text)
+      ? '' // The disk itself is one it may not hear of, which is said in its own line.
+      : orchestrator.started
+        ? `: the orchestrator was told what is taking it${keptSays(kept)}`
+        : `: the orchestrator is told with the next thing you say what is taking it${keptSays(kept)}`
+    notify(this.wire, `The disk under ${path} has ${bytesSaid(free)} free${told}.`)
     this.wire.draw()
-    tellOrKeep(this.wire, this.orchestrator(), text, 'the disk is running out')
+    tellOrKeep(this.wire, orchestrator, text, 'the disk is running out')
   }
 
   private troubled(err: unknown): void {
@@ -179,6 +195,13 @@ export class DiskWatch {
     notify(this.wire, said)
     this.wire.draw()
   }
+}
+
+/** What was left out of what the orchestrator is told, for the person; empty where nothing was. */
+function keptSays(kept: readonly DiskConsumer[]): string {
+  if (kept.length === 0) return ''
+  const bytes = bytesSaid(kept.reduce((sum, one) => sum + one.bytes, 0))
+  return `, but for ${kept.length === 1 ? 'a folder' : `${kept.length} folders`} (${bytes}) of projects it does not hear of`
 }
 
 /**

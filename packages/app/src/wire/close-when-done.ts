@@ -4,6 +4,7 @@ import { withTranscript } from '../model.ts'
 import { problem, tadeDid } from '../transcript.ts'
 import { type Wiring, why } from './context.ts'
 import type { Tellable } from './handed.ts'
+import { byOrchestrator, wireAbout } from './talk-wire.ts'
 
 // A finished agent's lane, closed by itself where `close_when_done` says.
 //
@@ -94,7 +95,7 @@ export class CloseWhenDone {
     if (!live) return
     this.letGo()
     const client = this.wire.opts.client
-    const closed: string[] = []
+    const closed: { task: string; project: string }[] = []
     for (const [task, facts] of live.closesOwed) {
       if (!facts.done || !this.closes(task)) continue
       void this.report(task, facts.done)
@@ -107,14 +108,17 @@ export class CloseWhenDone {
         looking: this.deps.looking(task),
       })
       if (waits || !this.due(`close:${task}`)) continue
-      if (await this.close(task, facts.done)) closed.push(task)
+      if (await this.close(task, facts.done)) closed.push({ task, project: projectOf(task) })
     }
     if (closed.length === 0) return
     await live.refresh()
-    const line = `Closed the agent on ${closed.join(', ')}: finished, and its work all stays.`
-    this.wire.put(
-      withTranscript(this.wire.state, tadeDid(this.wire.state.transcript, line, this.wire.now())),
-    )
+    // A line for each orchestrator whose agents they were: never one company's work in another's.
+    for (const mine of byOrchestrator(this.wire.opts.config, closed)) {
+      const names = mine.map((one) => one.task).join(', ')
+      const line = `Closed the agent on ${names}: finished, and its work all stays.`
+      const on = wireAbout(this.wire, mine[0]?.project ?? null)
+      on.put(withTranscript(on.state, tadeDid(on.state.transcript, line, on.now())))
+    }
     this.wire.draw()
   }
 
@@ -125,6 +129,7 @@ export class CloseWhenDone {
       await this.deps.close(task)
     } catch (err) {
       this.failed(
+        task,
         `close:${task}`,
         `Could not close the agent on ${task}: ${why(err)}. It stays open, and is tried again.`,
       )
@@ -168,6 +173,7 @@ export class CloseWhenDone {
       if (!this.notBefore.has(key)) this.notBefore.set(key, this.wire.now() + CLOSE_RETRY_MS)
       else if (this.due(key)) {
         this.say(
+          task,
           key,
           `${task} finished, and its agent stays open until the orchestrator can be told.`,
         )
@@ -184,6 +190,7 @@ export class CloseWhenDone {
       this.said.delete(key)
     } catch (err) {
       this.failed(
+        task,
         key,
         `Could not tell the orchestrator ${task} finished (${why(err)}), so its agent stays open, and it is tried again.`,
       )
@@ -222,18 +229,17 @@ export class CloseWhenDone {
     return (this.notBefore.get(key) ?? 0) <= this.wire.now()
   }
 
-  private failed(key: string, line: string): void {
+  private failed(task: string, key: string, line: string): void {
     this.notBefore.set(key, this.wire.now() + CLOSE_RETRY_MS)
-    this.say(key, line)
+    this.say(task, key, line)
   }
 
   /** Said once until it clears: nothing goes wrong silently, and nothing every two seconds. */
-  private say(key: string, line: string): void {
+  private say(task: string, key: string, line: string): void {
     if (this.said.has(key)) return
     this.said.add(key)
-    this.wire.put(
-      withTranscript(this.wire.state, problem(this.wire.state.transcript, line, this.wire.now())),
-    )
+    const on = wireAbout(this.wire, task)
+    on.put(withTranscript(on.state, problem(on.state.transcript, line, on.now())))
     this.wire.draw()
   }
 }
