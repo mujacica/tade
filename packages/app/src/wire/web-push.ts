@@ -275,6 +275,8 @@ export class WebPush {
   /** Whether all four parts of an APNs key are set, read or not: a set one that will not read says so itself. */
   private apnsSet = false
   private sendingTo = new Set<string>()
+  /** Background refreshes in flight, kept apart from the alert failure budget. */
+  private readonly wakingTo = new Set<string>()
   /**
    * Devices whose row is being written off, so two beats write one line.
    *
@@ -431,10 +433,15 @@ export class WebPush {
     const apns = live.pushes.some((one) => one.service !== 'web') && this.apnsNow() !== null
     const reachable = live.pushes.filter((one) => (one.service === 'web' ? signed : apns))
     if (reachable.length === 0 && posting.length === 0) return
-    const changes = this.changesNow()
-    if (changes.length === 0) return
-    for (const push of reachable) void this.tellOne(push, changes)
-    for (const device of posting) this.postOne(device, changes)
+    const { changes, answered } = this.changesNow()
+    if (changes.length === 0 && !answered) return
+    for (const push of reachable) {
+      // A silent refresh is not an alert: it is not spent against the
+      // presence, quiet-hours or hourly limits, and it needs no Live Activity.
+      if (answered && push.service !== 'web') void this.wakeOne(push)
+      void this.tellOne(push, changes)
+    }
+    if (changes.length > 0) for (const device of posting) this.postOne(device, changes)
   }
 
   /**
@@ -473,18 +480,19 @@ export class WebPush {
       this.itemsWas = null
       return
     }
-    const changes = this.changesNow()
+    const { changes } = this.changesNow()
     if (changes.length === 0) return
     for (const device of posting) this.postOne(device, changes)
   }
 
   /**
-   * What changed since the last beat: the tasks' transitions, and the loud
-   * findings that are new (`foundBetween`) — a finding that only tells raises
-   * its thread's count and is never here. The first beat has nothing to differ
-   * from, so it learns what is there and says nothing: silence, deliberately.
+   * What changed since the last beat: the tasks' transitions, the loud
+   * findings that are new (`foundBetween`), and whether an Inbox item stopped
+   * waiting. A finding that only tells raises its thread's count and is never
+   * here. The first beat has nothing to differ from, so it learns what is
+   * there and says nothing: silence, deliberately.
    */
-  private changesNow(): Change[] {
+  private changesNow(): { changes: Change[]; answered: boolean } {
     const tasks = this.deps.tasks()
     const found = this.deps.found?.() ?? []
     const before = this.was
@@ -493,20 +501,28 @@ export class WebPush {
     const repliedBefore = this.repliedWas
     const items = this.deps.liveItems?.() ?? []
     const itemsBefore = this.itemsWas
+    const keys = new Set(items.map((one) => one.key))
+    // Usually an answer; withdrawal or Later also needs the phone to draw
+    // what waits now rather than leave the old card on its Lock Screen.
+    const answered =
+      before !== null && itemsBefore !== null && [...itemsBefore].some((key) => !keys.has(key))
     this.was = new Map(tasks.map((task) => [task.id, wasOf(task)]))
     this.foundWas = new Set(found.map((one) => one.key))
     this.repliedWas = repliedWas(replied)
-    this.itemsWas = new Set(items.map((one) => one.key))
-    if (before === null) return []
+    this.itemsWas = keys
+    if (before === null) return { changes: [], answered: false }
     // Every Inbox item that began to wait on the person is news of its own
     // kind — a `tade_ask` question names no task, so no task's transition
     // ever told it — and an item on a task is that task's one notice.
-    return oneEach([
-      ...changesBetween(before, tasks),
-      ...waitingBetween(itemsBefore, items),
-      ...foundBetween(foundBefore, found),
-      ...repliedBetween(repliedBefore, replied),
-    ])
+    return {
+      changes: oneEach([
+        ...changesBetween(before, tasks),
+        ...waitingBetween(itemsBefore, items),
+        ...foundBetween(foundBefore, found),
+        ...repliedBetween(repliedBefore, replied),
+      ]),
+      answered,
+    }
   }
 
   /** Whether one device is told about these changes, by every limit a notification has. */
@@ -603,6 +619,65 @@ export class WebPush {
       await this.send(push, decided.notice, decided.keys, standing)
     } finally {
       this.sendingTo.delete(device)
+    }
+  }
+
+  /**
+   * A silent refresh for a phone whose Inbox item stopped waiting. This is
+   * independent of the alert sender's failure count: a broken alert must not
+   * leave the phone's widgets and activities stale as well.
+   */
+  private async wakeOne(push: Push): Promise<void> {
+    if (push.service === 'web' || this.wakingTo.has(push.device)) return
+    if (this.deps.reach(push.device) === null) return
+    this.wakingTo.add(push.device)
+    try {
+      const to: DeviceTo = { service: push.service, token: push.token, sandbox: push.sandbox }
+      const answer = await this.apnsSenderNow().background(to)
+      if (answer.kind === 'sent') {
+        this.deps.tell({
+          type: 'web_pushed',
+          detail: { device: push.device, background: true, status: answer.status },
+        })
+        return
+      }
+      if (answer.kind === 'gone') {
+        await this.forgetOne(push.device, 'gone at the push service')
+        this.deps.tell({
+          type: 'web_pushed',
+          detail: { device: push.device, background: true, status: answer.status, why: answer.why },
+        })
+        return
+      }
+      this.deps.tell(
+        answer.kind === 'refused'
+          ? {
+              type: 'warning',
+              detail: {
+                message: `a background refresh was refused: ${answer.why}`,
+                device: push.device,
+              },
+            }
+          : {
+              type: 'web_pushed',
+              detail: {
+                device: push.device,
+                background: true,
+                status: answer.status,
+                why: answer.why,
+              },
+            },
+      )
+    } catch (error) {
+      this.deps.tell({
+        type: 'warning',
+        detail: {
+          message: `a background refresh could not be sent: ${String(error).slice(0, 160)}`,
+          device: push.device,
+        },
+      })
+    } finally {
+      this.wakingTo.delete(push.device)
     }
   }
 

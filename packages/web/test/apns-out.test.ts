@@ -262,6 +262,31 @@ describe('one request to Apple', () => {
     expect(addresses).toEqual([{ address: '17.188.143.34', family: 4 }])
   })
 
+  it('sends a background refresh with no alert, at background priority', async () => {
+    const apple = await fakeApple()
+    const now = 1_700_000_000_000
+    const send = apnsPusher({
+      key: keyOf(),
+      resolve: publicAddress,
+      connect: apple.connect as never,
+      now: () => now,
+    })
+    const answer = await send.background({ service: 'apns', token: TOKEN, sandbox: false })
+    expect(answer).toEqual({ kind: 'sent', status: 200 })
+    const [one] = apple.got
+    expect(one?.headers).toMatchObject({
+      'apns-push-type': 'background',
+      'apns-topic': 'sh.tade.mobile',
+      'apns-priority': '5',
+      'apns-collapse-id': 'tade-refresh',
+      'apns-expiration': String(Math.floor(now / 1000) + PUSH_TTL_S),
+    })
+    expect(JSON.parse(one?.body ?? '{}')).toEqual({
+      aps: { 'content-available': 1 },
+      tade: { answered: true },
+    })
+  })
+
   it('goes to the sandbox host for a development build’s token', async () => {
     const apple = await fakeApple()
     const send = apnsPusher({

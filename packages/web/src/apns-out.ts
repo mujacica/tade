@@ -8,7 +8,7 @@ import {
 import { threadKind } from '@tade/core/pure'
 import { addressAllowed, type Resolved } from './endpoint.ts'
 import { type LiveItem, type LivePush, liveHeadersFor, livePayloadOf } from './live-out.ts'
-import type { Notice } from './noticed.ts'
+import { NOTICE_TAG, type Notice } from './noticed.ts'
 import {
   type DeviceTo,
   PUSH_TIMEOUT_MS,
@@ -225,6 +225,16 @@ export function apnsPayloadOf(notice: ApnsNotice): Record<string, unknown> {
   return Object.keys(tade).length === 0 ? { aps } : { aps, tade }
 }
 
+/**
+ * The bytes of a background refresh: no alert, no sound and no work's words.
+ * The app reads what waits on its kept session when this arrives, so an answer
+ * on any surface clears its widgets and activities even where no Live Activity
+ * was started.
+ */
+export function apnsBackgroundPayloadOf(): Record<string, unknown> {
+  return { aps: { 'content-available': 1 }, tade: { answered: true } }
+}
+
 /** An item as a notification's alert: who and where, then its own words. */
 function alertOf(item: LiveItem): { title: string; subtitle?: string; body: string } {
   const where = `${item.from} · ${item.machine}`
@@ -266,11 +276,13 @@ export interface ApnsSending {
 type Attempt = { status: number; reason: string } | { failed: string } | { timedOut: true }
 
 /**
- * The APNs sender: notifications (`send`) and Live Activity pushes (`live`,
- * `live-out.ts`) over **one** provider token, because Apple refuses a key
- * minted more often than every twenty minutes, whichever kind of push it is.
+ * The APNs sender: notifications (`send`), background refreshes (`background`)
+ * and Live Activity pushes (`live`, `live-out.ts`) over **one** provider token,
+ * because Apple refuses a key minted more often than every twenty minutes,
+ * whichever kind of push it is.
  */
 export interface ApnsSender extends Pusher<DeviceTo> {
+  background(to: DeviceTo): Promise<PushAnswer>
   live(to: DeviceTo, push: LivePush): Promise<PushAnswer>
 }
 
@@ -385,6 +397,10 @@ export function apnsPusher(opts: ApnsSending): ApnsSender {
       post(to, apnsPayloadOf(notice), (bearer, at) =>
         apnsHeadersFor(opts.key, to, notice, bearer, at),
       ),
+    background: (to) =>
+      post(to, apnsBackgroundPayloadOf(), (bearer, at) =>
+        apnsBackgroundHeadersFor(opts.key, to, bearer, at),
+      ),
     live: (to, push) =>
       post(to, livePayloadOf(push, now()), (bearer, at) =>
         liveHeadersFor(opts.key, to, push, bearer, at),
@@ -411,6 +427,28 @@ export function apnsHeadersFor(
     'apns-expiration': String(Math.floor(nowMs / 1000) + PUSH_TTL_S),
     // Replaces rather than stacks, as Web Push's `topic` does.
     'apns-collapse-id': notice.tag,
+    'content-type': 'application/json',
+  }
+}
+
+/** The headers of a background refresh: quiet, and for the app rather than an activity. */
+export function apnsBackgroundHeadersFor(
+  key: ApnsKey,
+  to: DeviceTo,
+  token: string,
+  nowMs: number,
+): Record<string, string> {
+  return {
+    ':method': 'POST',
+    ':path': `/3/device/${to.token}`,
+    authorization: `bearer ${token}`,
+    'apns-push-type': 'background',
+    'apns-topic': key.topic,
+    // The app reads the current state, so an older wake is harmless.
+    'apns-priority': '5',
+    'apns-expiration': String(Math.floor(nowMs / 1000) + PUSH_TTL_S),
+    // Beside the alert's tag, so a refresh cannot collapse a visible notice.
+    'apns-collapse-id': `${NOTICE_TAG}-refresh`,
     'content-type': 'application/json',
   }
 }

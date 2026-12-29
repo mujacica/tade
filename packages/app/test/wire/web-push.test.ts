@@ -1298,6 +1298,34 @@ describe('a native app pushed over tade/1: its token and its Live Activities', (
     changes: false,
   }
 
+  it('wakes the app when an Inbox item stops waiting, even with no Live Activity', async () => {
+    const it_ = await phone()
+    await it_.push.asked(DEVICE, {
+      kind: 'register',
+      service: 'apns',
+      token: token(1),
+      sandbox: false,
+    })
+    it_.sees([task()])
+    it_.itemsSee([QUESTION])
+    await it_.beat()
+    expect(it_.apns.backgrounds).toEqual([])
+    // The answer produces no visible transition of its own. The registered
+    // device token still gets a silent refresh, without an activity token.
+    it_.itemsSee([])
+    await it_.beat(() => it_.apns.backgrounds.length >= 1)
+    expect(it_.apns.backgrounds).toHaveLength(1)
+    expect(it_.apns.backgrounds[0]?.to).toEqual({
+      service: 'apns',
+      token: token(1),
+      sandbox: false,
+    })
+    expect(it_.apns.sent).toEqual([])
+    // The same empty Inbox is not a new answer on every beat.
+    await it_.beat()
+    expect(it_.apns.backgrounds).toHaveLength(1)
+  })
+
   it('alerts the phone for the orchestrator’s own question, with its category and answers', async () => {
     const it_ = await phone()
     await it_.push.asked(DEVICE, {
