@@ -10,6 +10,8 @@ import {
   nothingKnown,
   queueIn,
   ranOn,
+  saidFile,
+  saidFilesAt,
   steeringOf,
   taskIn,
 } from '../src/away.ts'
@@ -646,5 +648,46 @@ describe('how a harness says an agent may be told something', () => {
     expect(nothingKnown().steering.why.length).toBeGreaterThan(5)
     expect(nothingKnown().finished).toBe(false)
     expect(nothingKnown().queue).toBe('')
+  })
+})
+
+// What went with the person's words, as `tade/1` names it on their `said` line: found in the
+// conversation the window holds, by the very ids a page asks for its pictures with.
+describe('what went with words said to Tade', () => {
+  const at = 1_760_000_000_000
+  const transcript = {
+    ...emptyTranscript(),
+    entries: [
+      { kind: 'you', text: 'look', images: [], at, from: 'you' },
+      {
+        kind: 'you',
+        text: 'look',
+        images: ['/home/you/.tade/orchestrator/attachments/a1b2-shot.png', '/home/you/notes.har'],
+        at,
+        from: 'you',
+      },
+      { kind: 'you', text: 'look', images: ['/x/old.png'], at: at - 600_000, from: 'you' },
+    ] as Entry[],
+  }
+
+  it('names each by an id the conversation answers again, and never a path', () => {
+    const files = saidFilesAt(transcript, 'look', at + 1_000)
+    // The second line of that millisecond: `<at>-1-<which>`.
+    expect(files).toEqual([
+      { id: `${at}-1-0`, name: 'a1b2-shot.png', picture: true },
+      { id: `${at}-1-1`, name: 'notes.har', picture: false },
+    ])
+    expect(JSON.stringify(files)).not.toContain('/home')
+    expect(saidFile(transcript, files[0]?.id ?? '')).toBe(
+      '/home/you/.tade/orchestrator/attachments/a1b2-shot.png',
+    )
+  })
+
+  it('names none for other words, a line long before, or one with nothing with it', () => {
+    expect(saidFilesAt(transcript, 'other words', at)).toEqual([])
+    expect(saidFilesAt(transcript, 'look', at + 3_600_000)).toEqual([])
+    expect(
+      saidFilesAt({ ...transcript, entries: [transcript.entries[0] as Entry] }, 'look', at),
+    ).toEqual([])
   })
 })
