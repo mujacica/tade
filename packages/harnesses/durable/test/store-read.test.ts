@@ -356,6 +356,29 @@ describe('one entry', () => {
     expect(one).toMatchObject({ kind: 'result', ok: null })
   })
 
+  it("names the pictures said with a person's words in the history, so their line draws them again", () => {
+    const user = JSON.stringify({
+      id: 7,
+      kind: 'pi.user',
+      model: [
+        {
+          role: 'user',
+          content:
+            'How it looks today\n\n[picture: /home/a/.tade/orchestrator/durable/c/attachments/a8d3.jpg]',
+          timestamp: 1_798_560_000_904,
+        },
+      ],
+    })
+    expect(historyItems(user).items).toEqual([
+      {
+        kind: 'sent',
+        text: 'How it looks today',
+        images: ['/home/a/.tade/orchestrator/durable/c/attachments/a8d3.jpg'],
+        at: 1_798_560_000_904,
+      },
+    ])
+  })
+
   it('shows what a person said without the skill sent under it, an answer to a question too', () => {
     const skill = { name: 'deploy', path: '/s/deploy/SKILL.md', text: 'Run it.' }
     const sent = withSkill('/deploy the site', skill)

@@ -8,6 +8,7 @@ import {
   NO_HISTORY,
   noHarnessSpend,
   type ToolAnswer,
+  withoutPictures,
   withoutSkill,
 } from '@tade/harnesses-core'
 import { limitsOf } from './limits.ts'
@@ -60,10 +61,10 @@ export function historyItems(record: string): {
   if (!one) return none
   const { message, at } = one
   if (message.role === 'user') {
-    const text = withoutSkill(textOf(message.content))
-    return text
-      ? { items: [{ kind: 'sent', text, images: [], at }], results: [], opens: true }
-      : none
+    // The pictures said with it are lines `promptWithImages` put under its words: named again here, so the
+    // person's line names them (`Message.files`) and a device draws their thumbnails, as when it was said.
+    const { text, images } = withoutPictures(withoutSkill(textOf(message.content)))
+    return text ? { items: [{ kind: 'sent', text, images, at }], results: [], opens: true } : none
   }
   if (message.role === 'assistant') {
     const content = Array.isArray(message.content) ? message.content : []

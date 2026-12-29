@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
-import { promptWithImages } from '../src/pictures.ts'
+import { promptWithImages, withoutPictures } from '../src/pictures.ts'
 
 const picture = (bytes: string) => ({
   data: Buffer.from(bytes).toString('base64'),
@@ -24,6 +24,17 @@ describe('a picture a harness is pointed at', () => {
     const said = promptWithImages('look', [picture('one'), picture('two')], dir)
     expect(said).toMatch(/^look\n\n\[picture: .+\.png\]\n\[picture: .+\.png\]$/)
     expect(pathsIn(said).map((path) => readFileSync(path, 'utf8'))).toEqual(['one', 'two'])
+  })
+
+  it('is taken off its message again, its words and each path in order, for the history a surface draws', () => {
+    const dir = tmp('tade-pictures-')
+    const said = promptWithImages('How it looks today', [picture('one'), picture('two')], dir)
+    const back = withoutPictures(said)
+    expect(back.text).toBe('How it looks today')
+    expect(back.images).toEqual(pathsIn(said))
+    expect(withoutPictures('just words')).toEqual({ text: 'just words', images: [] })
+    // A line that only looks like one, in the middle of what was said, is the person's own words.
+    expect(withoutPictures('[picture: /x.png]\nthen words').images).toEqual([])
   })
 
   it('is a file of its own when two are written in the same millisecond', () => {

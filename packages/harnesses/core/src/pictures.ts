@@ -38,6 +38,27 @@ export function promptWithImages(
 }
 
 /**
+ * What a message said with the pictures `promptWithImages` named under it taken off again: its words, and
+ * each picture's path in order — what a page of history hands a surface as `sent`'s `images`, so a person's
+ * line names its pictures (`Message.files`) as it did when it was said. A message with none is as it was.
+ */
+export function withoutPictures(message: string): { text: string; images: string[] } {
+  const lines = message.split('\n')
+  const images: string[] = []
+  while (lines.length > 0) {
+    const last = lines[lines.length - 1] ?? ''
+    const named = /^\[picture: (\/.+)\]$/.exec(last)
+    if (named === null) break
+    images.unshift(named[1] as string)
+    lines.pop()
+  }
+  if (images.length === 0) return { text: message, images }
+  // The blank line `promptWithImages` put between the words and the first picture.
+  while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop()
+  return { text: lines.join('\n'), images }
+}
+
+/**
  * A path out of an agent's record as the one `promptWithImages` would have
  * written for that run: `<harness>/<run's folder>/attachments/<its own name>`
  * under `runDir`, said as those four parts, or null for any other path. Only
