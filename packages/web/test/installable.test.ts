@@ -269,6 +269,8 @@ describe('the real folder', () => {
       'next/doc-comments.js',
       // Moving the orchestrator's panel, read after the first paint (`dock.js`).
       'next/dock-move.js',
+      // The document itself, read when the first one is opened (`pane-later.js`).
+      'next/docs-pane.js',
       // Every document's list, read when Documents is first opened (`screens.js`).
       'next/docs-screen.js',
       // Only loaded when a path is opened (`file-links.js`).
@@ -278,6 +280,8 @@ describe('the real folder', () => {
       'next/findable.js',
       // The foot's usage card, read the first time it is opened (`frame.js`'s `planOf`).
       'next/foot-card.js',
+      // What came of a press handed to Tade: the panes that say it are all read later.
+      'next/hand-line.js',
       // Only loaded when Copy link is pressed, or with what draws it.
       'next/link-copy.js',
       // The passkey page, read only off this machine's door with no login that holds.
@@ -520,6 +524,9 @@ describe('the real folder', () => {
     // for by the person): their tiles are a machine's (`tileNode`), the list's third line takes
     // the rail's colours, and what the panel beside the conversation works out is read with it:
     // 138,137 bytes measured on 2026-12-29.
+    // The same bound held with main's bottom bar on a narrow page beside our screens in it, made
+    // room for by a document's own pane leaving for the first one opened (`docs-pane.js`,
+    // `hand-line.js`, 4.3 KiB): 134,204 bytes measured on 2026-12-29.
     expect(wire).toBeLessThan(135 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
@@ -690,7 +697,9 @@ describe('the real folder', () => {
     // the person: "I also see how prompts are running to some boxes of agents"): `team.js`,
     // `team-screen.js`, `team-kept.js` and `team.css`, about 7.3 KiB, read when the Tade screen is
     // first opened: 173,264 bytes measured.
-    expect(after).toBeLessThan(170 * 1024)
+    // 174 KiB with a document's own pane come from the first visit (`docs-pane.js`,
+    // `hand-line.js`), which made room there for main's bottom bar: 177,863 bytes measured.
+    expect(after).toBeLessThan(174 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     // IBM Plex Mono went without its hinting tables (`cvt`, `fpgm`, `prep`) the same
     // day, for the Threads place's room under the install's bound: the same glyph

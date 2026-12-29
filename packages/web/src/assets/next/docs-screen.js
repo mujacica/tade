@@ -4,8 +4,7 @@
 
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
-import { docPath, docSections } from './docs.js'
-import { CLOSE_WORD } from './docs-pane.js'
+import { CLOSE_WORD, docPath, docSections } from './docs.js'
 import { askInTime, LATE } from './in-time.js'
 import { listOf } from './list.js'
 import { button } from './make.js'

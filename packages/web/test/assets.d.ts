@@ -2764,9 +2764,26 @@ declare module '*/assets/next/docs.js' {
   }
 }
 
+declare module '*/assets/next/pane-later.js' {
+  export function docsLater(ctx: unknown): {
+    node: any
+    update(next: {
+      row: unknown
+      rows: readonly unknown[]
+      place: unknown
+      now: number
+      alone: boolean
+    }): void
+    type(): void
+  }
+}
+
 declare module '*/assets/next/docs-pane.js' {
   export const NOTE_MOST: number
-  export function docsPaneOf(ctx: unknown): {
+  export function docsPaneOf(
+    ctx: unknown,
+    node?: unknown,
+  ): {
     node: any
     update(next: {
       row: unknown

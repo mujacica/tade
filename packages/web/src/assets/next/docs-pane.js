@@ -5,7 +5,7 @@
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { markdownIn } from '../markdown.js'
-import { decidedSaid, docPath, readerOf, startsOf, wroteSaid } from './docs.js'
+import { CLOSE_WORD, decidedSaid, docPath, readerOf, startsOf, wroteSaid } from './docs.js'
 import { nameOf } from './folds.js'
 import { handedFrom } from './hand.js'
 import { handLineOf } from './hand-line.js'
@@ -16,9 +16,8 @@ import { whySaid } from './words.js'
 import { hostsOf, parts } from './work.js'
 import { pressOn, standingOn } from './work-acts.js'
 
-/** The two decisions' words: what each does, not what it is called in the record. */
+/** What going ahead is called; closing is `CLOSE_WORD` (`docs.js`), which the list says too. */
 export const GO_WORD = 'Go ahead'
-export const CLOSE_WORD = 'Close, nothing to do'
 
 /** How near its end the next piece is read. */
 const NEAR = 1_600
@@ -28,8 +27,11 @@ export const NOTE_MOST = 2_000
 /** How long the reason a document is deleted for may be (`BOUNDS.reason`). */
 const WHY_MOST = 1_000
 
-export function docsPaneOf(ctx) {
-  const node = el('main', { class: 'pane doc-pane', attrs: { tabindex: '-1' } })
+/** Drawn in `node`, the page's own until the first document is opened (`docsLater`). */
+export function docsPaneOf(
+  ctx,
+  node = el('main', { class: 'pane doc-pane', attrs: { tabindex: '-1' } }),
+) {
   node.hidden = true
   const head = el('header', { class: 'mh' })
   const back = button('', {

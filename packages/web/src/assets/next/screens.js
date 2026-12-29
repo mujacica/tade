@@ -62,6 +62,7 @@ const readPlain = async () =>
       import('./settings-groups.js'),
       import('./settings-edit.js'),
       import('./project-cards.js'),
+      import('./hand-line.js'),
       import('./setup-board.js'),
       import('./usage-board.js'),
       import('../setup-row.js'),

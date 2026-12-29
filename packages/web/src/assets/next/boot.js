@@ -24,7 +24,6 @@ import { layoutOn, overInbox, SPLIT } from './aside.js'
 import { asker, sentence, stream } from './ask.js'
 import { copyBarOf } from './copy-hidden.js'
 import { dockOf } from './dock.js'
-import { docsPaneOf } from './docs-pane.js'
 import { emptyOf, emptyScreen } from './empty.js'
 import { fileLinksOn } from './file-links.js'
 import { docsIn, everyRow, keyOf, limitsOf, openedIn, projectsIn, queuedIn } from './folds.js'
@@ -39,7 +38,7 @@ import { listOf } from './list.js'
 import { chosenPlace, followIn, machineAtHeld, onMachine, QUIET, storesFor } from './machine-at.js'
 import { confirmsOn, tooltipsOn } from './make.js'
 import { filterOf } from './over.js'
-import { paneLater } from './pane-later.js'
+import { docsLater, paneLater } from './pane-later.js'
 import { phoneDrawerOf, sheetsOf } from './phone-drawer.js'
 import {
   crossPlace,
@@ -248,7 +247,7 @@ const inbox = inboxHeldOf(ctx, {
   monogramOf,
 })
 const card = inbox.card
-const docs = docsPaneOf(ctx)
+const docs = docsLater(ctx)
 const screens = screensOf(ctx)
 const filter = filterOf(ctx)
 /** The conversations, with one of them in front (`talks.js`). */
