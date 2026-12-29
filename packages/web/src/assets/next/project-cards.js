@@ -110,7 +110,13 @@ function pickerOf(all, one) {
 function projectParts(one, _all, linking) {
   const parts = [
     part('runs', '', {
-      rows: [row('runs', '', { facts: [fact('Can run on', one.runsOn)] })],
+      rows: [
+        row('runs', '', { facts: [fact('Can run on', one.runsOn)] }),
+        // Its rows in Settings, and what its agents reached for outside it, which only that page has.
+        row('settings', 'Its other settings', {
+          to: { page: 'settings', at: `projects/${one.name}` },
+        }),
+      ],
     }),
   ]
   for (const kind of one.work) {

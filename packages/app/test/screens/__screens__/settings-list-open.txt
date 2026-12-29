@@ -1,30 +1,30 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
-    │  find a setting…            │ Talking to Tade                                                                │────
- ▌ !│ □ Changed only           5  │                                                                                │    
- ▌  │                             │  Tade on its default · muted · speech whisper-cpp · does not learn you         │    
-    │  Agents                    ▕│                                                                                │    
-   ⠋│    push never · approvals… ▕│ Model                the harness decides                  ▾      ↻ on restart █│    
-    │                            ▕│                                                                               █│    
-    │▌ Talking to Tade         ● ▕│ Thinking             the harness decides                  ▾                   █│    
- ▸ S│▌   Tade on its default · … ▕│                                                                               █│    
- ▸ A│▌                           ▕│▌Provider             the model names it                          ↻ on restart █│    
- ▾ C│  Away & notifications      ▕│▌                    the provider everything said to the orchestrator is sent  █│    
-  M │    away off · reach loopb… ▕│▌                    to, beside its model                                      █│    
-  A │                            ▕│▌                                                                              █│    
-  M │  Projects              ▲ 1 ▕│ Personality          Vanilla                              ▾                   █│    
-    │    2 differ from machine   ▕│                                                                               █│    
- ▾ F│                            ▕│ Learn how you talk  ████──── off                                              █│    
-   ▾│  Project groups            ▕│                     ╭─  ───────────────────────────────────── ▴ ─╮            ▕│    
-    │    none yet                ▕│                     │  ▏                                         │            ▕│    
-    │                            ▕│ VOICE               │ ON THIS MACHINE            private, no key │            ▕│    
-   ▸│  This machine            ● ▕│ Push to talk        │▌ whisper · base.en · on this machine     ✓ │            ▕│    
-    │    laptop · awake          ▕│                     │ IN THE CLOUD                   needs a key │            ▕│    
-━   │                            ▕│                     │  OpenAI · whisper-1                        │            ▕│   ━
-    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Mode                │  Groq · whisper-large-v3                   │o stop      ▕│    
-    │  Tade itself               ▕│                     ╰────────────────────────────────────────────╯            ▕│   ▕
-    │    telemetry · extensions… ▕│ Speech to text       whisper · base.en · on this machine  ▾      ↻ on restart ▕│   ▕
+  ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
+   ✓│  find a setting…            │ Talking to Tade                                                                │────
+  ▀▀│ □ Changed only           5  │                                                                                │    
+  ▄▄│                             │  Tade on its default · does not learn you                                      │    
+   #│  Agents                    ▕│                                                                                │    
+  ▀▀│    push never · approvals… ▕│ Model                the harness decides                  ▾      ↻ on restart ▕│    
+────│                            ▕│                                                                               ▕│    
+▖ ▄▄│▌ Talking to Tade           ▕│ Thinking             high                                 ▾                   ▕│    
+▌  M│▌   Tade on its default · … ▕│                                                                               ▕│    
+▘ ▀▀│▌                           ▕│ Provider             the model names it                          ↻ on restart ▕│    
+    │  Away & notifications    ● ▕│                                                                               ▕│    
+    │    away off · reach loopb… ▕│▌Personality          Vanilla                              ▾                   ▕│    
+    │                            ▕│▌                    ╭─  ───────────────────────────────────── ▴ ─╮            ▕│    
+    │  Projects              ▲ 1 ▕│ Learn how you talk  │  ▏                                         │            ▕│    
+    │    2 differ from machine   ▕│                     │ PERSONALITY                                │            ▕│    
+    │                            ▕│                     │▌ Vanilla                                 ✓ │            ▕│    
+    │  Project groups            ▕│ ▸ Advanced · 3   com│  Mission Control                           │ob time l…  ▕│╮   
+────│    none yet                ▕│                     │  Grumpy Senior                             │            ▕││   
+   ⊞│                            ▕│                     │  You                                       │            ▕││   
+   ⌥│  This machine            ● ▕│                     ╰────────────────────────────────────────────╯            ▕│╯   
+   ○│    laptop · awake          ▕│                                                                               ▕│    
+━   │                            ▕│                                                                               ▕│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
+    │  Tade itself               ▕│                                                                               ▕│   ▕
+    │    telemetry · extensions… ▕│                                                                               ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

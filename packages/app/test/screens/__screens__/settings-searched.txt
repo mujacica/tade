@@ -1,23 +1,17 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
-    │  how long conversations     │ 1 setting for “how long conversations”                                         │────
- ▌ !│ □ Changed only           5  │                                                                                │    
- ▌  │                             │▌Conversations of removed tasks   14 days, 10 GB                               ▕│    
-    │  Agents                    ▕│▌                                This machine › Journal — how long a removed   ▕│    
-   ⠋│    push never · approvals… ▕│▌                                task’s agent conversation is kept compressed… ▕│    
-    │                            ▕│▌                                                                              ▕│    
-    │  Talking to Tade         ● ▕│                                                                               ▕│    
- ▸ S│    Tade on its default · … ▕│ ────────────────────────────────────────────────────────────────────────      ▕│    
- ▸ A│                            ▕│ Not it?  Ask Tade — it reads every setting and says which                     ▕│    
- ▾ C│  Away & notifications      ▕│                                                                               ▕│    
-  M │    away off · reach loopb… ▕│                                                                               ▕│    
-  A │                            ▕│                                                                               ▕│    
-  M │  Projects              ▲ 1 ▕│                                                                               ▕│    
-    │    2 differ from machine   ▕│                                                                               ▕│    
- ▾ F│                            ▕│                                                                               ▕│    
-   ▾│  Project groups            ▕│                                                                               ▕│    
-    │    none yet                ▕│                                                                               ▕│    
+  ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
+   ✓│  how long conversations     │ 3 settings for “how long conversations” — best first                           │────
+  ▀▀│ □ Changed only           5  │                                                                                │    
+  ▄▄│                             │▌Archive quiet threads after               ‹   14   ›                          ▕│    
+   #│  Agents                    ▕│▌                                        Agents › Threads — days; a thread     ▕│    
+  ▀▀│    push never · approvals… ▕│▌                                        nothing was said in for this long is… ▕│    
+────│                            ▕│▌                                                                              ▕│    
+▖ ▄▄│  Talking to Tade           ▕│ general — Archive quiet threads in #g…   ‹  as every thread (14 days)  ›      ▕│    
+▌  M│    Tade on its default · … ▕│                                         Agents › Threads                      ▕│    
+▘ ▀▀│                            ▕│                                                                               ▕│    
+    │  Away & notifications    ● ▕│ Conversations of removed tasks           14 days, 10 GB                       ▕│    
+    │    away off · reach loopb… ▕│                                         This machine › Journal                ▕│    
     │                            ▕│                                                                               ▕│    
     │  Projects              ▲ 1 ▕│                                                                               ▕│    
     │    2 differ from machine   ▕│ ────────────────────────────────────────────────────────────────────────      ▕│    

@@ -1,28 +1,28 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
-    │  find a setting…            │ Agents                                                                         │────
- ▌ !│ □ Changed only           5  │                                                                                │    
- ▌  │                             │  push never · approvals bypass · checks before push · red hold · wakes 8 · …   │    
-    │▌ Agents                    ▕│                                                                                │    
-   ⠋│▌   push never · approvals… ▕│▌Agent thinking                   the harness decides                  ▾       ▕│    
-    │▌                           ▕│▌                                how hard new agents think; each agent can be  ▕│    
-    │  Talking to Tade         ● ▕│▌                                changed from its pane                         ▕│    
- ▸ S│    Tade on its default · … ▕│▌                                                                              █│    
- ▸ A│                            ▕│ SMALL TASKS                                                                   █│    
- ▾ C│  Away & notifications      ▕│ Model for small tasks            default — harness default for chang… ▾       █│    
-  M │    away off · reach loopb… ▕│                                                                               ▕│    
-  A │                            ▕│ Thinking for small tasks         the harness decides                  ▾       ▕│    
-  M │  Projects              ▲ 1 ▕│                                                                               ▕│    
+  ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
+   ✓│  find a setting…            │ Agents                                                                         │────
+  ▀▀│ □ Changed only           5  │                                                                                │    
+  ▄▄│                             │  push never · approvals bypass · checks before push · red hold · wakes 8 · …   │    
+   #│▌ Agents                    ▕│                                                                                │    
+  ▀▀│▌   push never · approvals… ▕│▌Agent thinking                   high                                 ▾       ▕│    
+────│▌                           ▕│▌                                how hard new agents think; high when unset,   ▕│    
+▖ ▄▄│  Talking to Tade           ▕│▌                                or the nearest a model can do; each agent ca… ▕│    
+▌  M│    Tade on its default · … ▕│▌                                                                              █│    
+▘ ▀▀│                            ▕│ SMALL TASKS                                                                   █│    
+    │  Away & notifications    ● ▕│ Model for small tasks            default — harness default for chang… ▾       ▕│    
+    │    away off · reach loopb… ▕│                                                                               ▕│    
+    │                            ▕│ Thinking for small tasks         high                                 ▾       ▕│    
+    │  Projects              ▲ 1 ▕│                                                                               ▕│    
     │    2 differ from machine   ▕│ MEDIUM TASKS                                                                  ▕│    
- ▾ F│                            ▕│ Model for medium tasks           default — harness default for chang… ▾       ▕│    
-   ▾│  Project groups            ▕│                                                                               ▕│    
-    │    none yet                ▕│ Thinking for medium tasks        the harness decides                  ▾       ▕│    
-    │                            ▕│                                                                               ▕│    
-   ▸│  This machine            ● ▕│ LARGE TASKS                                                                   ▕│    
-    │    laptop · awake          ▕│ Model for large tasks            default — harness default for chang… ▾       ▕│    
+    │                            ▕│ Model for medium tasks           default — harness default for chang… ▾       ▕│    
+    │  Project groups            ▕│                                                                               ▕│╮   
+────│    none yet                ▕│ Thinking for medium tasks        high                                 ▾       ▕││   
+   ⊞│                            ▕│                                                                               ▕││   
+   ⌥│  This machine            ● ▕│ LARGE TASKS                                                                   ▕│╯   
+   ○│    laptop · awake          ▕│ Model for large tasks            default — harness default for chang… ▾       ▕│    
 ━   │                            ▕│                                                                               ▕│   ━
-    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Thinking for large tasks         the harness decides                  ▾       ▕│    
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Thinking for large tasks         high                                 ▾       ▕│    
     │  Tade itself               ▕│                                                                               ▕│   ▕
     │    telemetry · extensions… ▕│ Use your own sign-in            ────████ on                                   ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕

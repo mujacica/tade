@@ -348,7 +348,7 @@ describe('what a linked project’s agents reached for', () => {
     const shown = rowsOf(settingsPage(rows, { at: 'projects/ledger', find: '', from: 0 }))
     // Against the very row's revision, so a press after it moved is refused.
     expect(allow?.was).toBe(
-      shown.find((one) => one.key === 'projects.ledger.allow.folders')?.presses[0]?.was,
+      shown.find((one) => one.key === 'projects.ledger.allow.folders')?.edit?.press.was,
     )
     const block = first?.presses.find((one) => one.words === 'Block')
     expect(block?.typed).toEqual({ setting: 'projects.ledger.other_folders', value: 'block' })

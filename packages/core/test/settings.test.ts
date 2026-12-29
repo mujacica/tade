@@ -1107,7 +1107,7 @@ describe('what a thinking row says where nothing is set', () => {
       const setting = thinkingRow(path)
       expect(setting.value).toBe('')
       expect(setting.fallback).toBe(DEFAULT_THINKING)
-      expect(describeSetting(setting)).toContain(`(${DEFAULT_THINKING})`)
+      expect(describeSetting(setting)).toContain(`(default: ${DEFAULT_THINKING})`)
     }
     expect(thinkingRow('workers.routes.default.thinking').means).toContain('high when unset')
     expect(thinkingRow('orchestrator.thinking').means).toContain('high when unset')

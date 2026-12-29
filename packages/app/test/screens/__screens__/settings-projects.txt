@@ -1,19 +1,19 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
-    │  find a setting…            │ Projects                                what is different about this project?  │────
- ▌ !│ □ Changed only           5  │ for   checkout    search    infra                                              │    
- ▌  │                             │                                                                                │    
-    │  Agents                    ▕│ Where the repository is   ~/src/search                           ↻ on restart █│    
-   ⠋│    push never · approvals… ▕│                                                                               █│    
-    │                            ▕│ Shown as                  search                                              █│    
-    │  Talking to Tade         ● ▕│                                                                               █│    
- ▸ S│    Tade on its default · … ▕│ Brief                     none                                   ↻ on restart █│    
- ▸ A│                            ▕│                                                                               █│    
- ▾ C│  Away & notifications      ▕│ Where agents work                                                             █│    
-  M │    away off · reach loopb… ▕│     ◉ as all projects do (checkout)                                           █│    
-  A │                            ▕│     ○ checkout                                                                █│    
-  M │▌ Projects              ▲ 1 ▕│     ○ worktree                                                                █│    
+  ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
+   ✓│  find a setting…            │ Projects                                what is different about this project?  │────
+  ▀▀│ □ Changed only           5  │ for   checkout    search    infra                                              │    
+  ▄▄│                             │                                                                                │    
+   #│  Agents                    ▕│ Where the repository is   ~/src/search                           ↻ on restart █│    
+  ▀▀│    push never · approvals… ▕│                                                                               █│    
+────│                            ▕│ Shown as                  search                                              █│    
+▖ ▄▄│  Talking to Tade           ▕│                                                                               █│    
+▌  M│    Tade on its default · … ▕│ Brief                     none                                   ↻ on restart █│    
+▘ ▀▀│                            ▕│                                                                               █│    
+    │  Away & notifications    ● ▕│ Where agents work                                                             █│    
+    │    away off · reach loopb… ▕│     ◉ as all projects do (checkout)                                           █│    
+    │                            ▕│     ○ checkout                                                                █│    
+    │▌ Projects              ▲ 1 ▕│     ○ worktree                                                                █│    
     │▌   2 differ from machine   ▕│                                                                               █│    
     │▌                           ▕│▌What agents push          never                                ▾              ▕│    
     │  Project groups            ▕│▌                         never: nothing of search reaches its remote; branch: ▕│╮   

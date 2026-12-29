@@ -312,7 +312,7 @@ function menuOf(one, call) {
               ],
             },
           ),
-          call('Turn off', { do: 'own', on: false }, { sure: 'Turn it off? Press again' }),
+          call('Turn off', { do: 'own', on: false }),
         ]
       : []),
     ...(one.name !== null
@@ -334,13 +334,7 @@ function menuOf(one, call) {
         ]
       : []),
     ...(one.signedIn && !key
-      ? [
-          call(
-            'Sign out',
-            { do: 'sign-out', harness: one.harness, account: one.name },
-            { sure: 'Sign it out? Press again' },
-          ),
-        ]
+      ? [call('Sign out', { do: 'sign-out', harness: one.harness, account: one.name })]
       : []),
     ...(one.name === null
       ? []

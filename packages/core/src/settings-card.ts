@@ -53,8 +53,6 @@ export const CARD: Readonly<Partial<Record<SettingsGroupId, Readonly<Record<stri
     },
     'talking-to-tade': {
       'orchestrator.model': { label: 'Tade on', unset: 'its default' },
-      'surfaces.voice.muted': { label: '', on: 'muted', off: 'speaking' },
-      'surfaces.voice.stt.driver': { label: 'speech' },
       'orchestrator.learn_you': { label: '', on: 'learns how you work', off: 'does not learn you' },
     },
     'away-and-notifications': {

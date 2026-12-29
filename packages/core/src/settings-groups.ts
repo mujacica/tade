@@ -54,13 +54,13 @@ export const GROUPS: readonly SettingsGroupShown[] = [
     title: 'Agents',
     question:
       'what agents may do without you, what they run on and what they may spend; every project follows these unless its own page says otherwise',
-    holds: ['agents', 'checks', 'queue', 'models', 'task-bumps'],
+    holds: ['agents', 'checks', 'queue', 'models', 'threads', 'task-bumps'],
   },
   {
     id: 'talking-to-tade',
     title: 'Talking to Tade',
     question: 'the one you talk to: what it runs on, how you talk to it, and what it learns',
-    holds: ['orchestrator', 'voice'],
+    holds: ['orchestrator'],
   },
   {
     id: 'away-and-notifications',
@@ -131,7 +131,6 @@ export const ROW_HOMES: Readonly<Record<string, SettingsGroupId>> = {
   'checks.suites': 'this-machine',
   'surfaces.window.notify': 'away-and-notifications',
   'surfaces.window.inbox_attention': 'away-and-notifications',
-  'surfaces.voice.talk.key': 'talking-to-tade',
   'transcripts.keep_days': 'server',
   boxes: 'server',
 }

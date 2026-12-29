@@ -448,7 +448,6 @@ describe('the list a setting drops', () => {
   ]
   /** What a list opened on `path` offers, with the keyboard on another row of the page. */
   const offered = (category: string, path: string, row: number): string[] => {
-    // Tall enough to reach Models & money's Advanced fold below the Threads rows.
     const { popups } = drawPanel(
       panelFor(category, { row, advanced: true, dropdown: { path, query: '', index: 0 } }),
       // Tall enough for a row low on Agents, which holds the models since the regrouping.

@@ -790,8 +790,9 @@ export function plainScreen(ctx, shell) {
       home: onHome,
       isServer: ctx.session()?.server === true,
     })
-    navIn(tabs, settings ? [] : page.tabs)
-    navIn(by, page.by)
+    board.update(page, place)
+    navIn(tabs, settings || page.usage !== undefined ? [] : page.tabs)
+    navIn(by, page.usage === undefined ? page.by : [])
     const chosen = place.view === 'links' ? (page.up?.picker ?? null) : null
     pickerIn(chosen)
     up.hidden = !settings || (page.up ?? null) === null

@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
-    │  find a setting…            │ 5 changed — not at their default, wherever each lives                          │────
- ▌ !│ ■ Changed only           5  │                                                                                │    
- ▌  │                             │▌Microphone                      MacBook Pro Microphone         ● ↻ on restart ▕│    
-    │  Agents                    ▕│▌                               ▁▁▁▁▁▁▁▁▁▁▁▁▁▁    Test                         ▕│    
-   ⠋│    push never · approvals… ▕│▌                               Talking to Tade › Voice — the input device, in ▕│    
-    │                            ▕│▌                               the system's own terms; the default when unset ▕│    
-    │  Talking to Tade         ● ▕│▌                                                                              ▕│    
- ▸ S│    Tade on its default · … ▕│ Quiet hours                     22:00    to  07:00             ● ↻ on restart ▕│    
- ▸ A│                            ▕│                                Talking to Tade › Voice                        ▕│    
- ▾ C│  Away & notifications      ▕│                                                                               ▕│    
-  M │    away off · reach loopb… ▕│ checkout — Budget a day          ‹   5   ›                                  ● ▕│    
-  A │                            ▕│                                Projects                                       ▕│    
-  M │  Projects              ▲ 1 ▕│                                                                               ▕│    
-    │    2 differ from machine   ▕│ search — Checks needed before   off                                  ▾      ● ▕│    
- ▾ F│                            ▕│                                Projects                                       ▕│    
-   ▾│  Project groups            ▕│                                                                               ▕│    
-    │    none yet                ▕│ Keep the machine awake         ────████ on                                  ● ▕│    
-    │                            ▕│                                This machine › Agents                          ▕│    
-   ▸│  This machine            ● ▕│                                                                               ▕│    
-    │    laptop · awake          ▕│                                                                               ▕│    
+  ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
+   ✓│  find a setting…            │ 5 changed — not at their default, wherever each lives                          │────
+  ▀▀│ ■ Changed only           5  │                                                                                │    
+  ▄▄│                             │▌Quiet hours                     22:00    to  07:00                          ● ▕│    
+   #│  Agents                    ▕│▌                               Away & notifications › Away view — when no     ▕│    
+  ▀▀│    push never · approvals… ▕│▌                               notification is sent, however urgent; it wait… ▕│    
+────│                            ▕│▌                                                                              ▕│    
+▖ ▄▄│  Talking to Tade           ▕│ Notifications                    ‹   6   ›                                  ● ▕│    
+▌  M│    Tade on its default · … ▕│                                Away & notifications › Away view               ▕│    
+▘ ▀▀│                            ▕│                                                                               ▕│    
+    │  Away & notifications    ● ▕│ checkout — Budget a day          ‹   5   ›                                  ● ▕│    
+    │    away off · reach loopb… ▕│                                Projects                                       ▕│    
+    │                            ▕│                                                                               ▕│    
+    │  Projects              ▲ 1 ▕│ search — Checks needed before   off                                  ▾      ● ▕│    
+    │    2 differ from machine   ▕│                                Projects                                       ▕│    
+    │                            ▕│                                                                               ▕│    
+    │  Project groups            ▕│ Keep the machine awake         ────████ on                                  ● ▕│╮   
+────│    none yet                ▕│                                This machine › Agents                          ▕││   
+   ⊞│                            ▕│                                                                               ▕││   
+   ⌥│  This machine            ● ▕│                                                                               ▕│╯   
+   ○│    laptop · awake          ▕│                                                                               ▕│    
 ━   │                            ▕│                                                                               ▕│   ━
     │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
     │  Tade itself               ▕│                                                                               ▕│   ▕

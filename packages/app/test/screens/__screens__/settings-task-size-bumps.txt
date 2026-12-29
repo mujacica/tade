@@ -1,29 +1,29 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
-    │  find a setting…            │ Agents                                                                         │────
- ▌ !│ □ Changed only           5  │                                                                                │    
- ▌  │                             │  push never · approvals bypass · checks before push · red hold · wakes 8 · …   │    
-    │▌ Agents                    ▕│                                                                                │    
-   ⠋│▌   push never · approvals… ▕│ Model for small tasks            default — harness default for chang… ▾       ▕│    
-    │▌                           ▕│                                                                               ▕│    
-    │  Talking to Tade         ● ▕│ Thinking for small tasks         the harness decides                  ▾       ▕│    
- ▸ S│    Tade on its default · … ▕│                                                                               ▕│    
- ▸ A│                            ▕│ MEDIUM TASKS                                                                  █│    
- ▾ C│  Away & notifications      ▕│ Model for medium tasks           default — harness default for chang… ▾       █│    
-  M │    away off · reach loopb… ▕│                                                                               █│    
-  A │                            ▕│ Thinking for medium tasks        the harness decides                  ▾       ▕│    
-  M │  Projects              ▲ 1 ▕│                                                                               ▕│    
-    │    2 differ from machine   ▕│ LARGE TASKS                                                                   ▕│    
- ▾ F│                            ▕│ Model for large tasks            default — harness default for chang… ▾       ▕│    
-   ▾│  Project groups            ▕│                                                                               ▕│    
-    │    none yet                ▕│ Thinking for large tasks         the harness decides                  ▾       ▕│    
+  ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
+   ✓│  find a setting…            │ Agents                                                                         │────
+  ▀▀│ □ Changed only           5  │                                                                                │    
+  ▄▄│                             │  push never · approvals bypass · checks before push · red hold · wakes 8 · …   │    
+   #│▌ Agents                    ▕│                                                                                │    
+  ▀▀│▌   push never · approvals… ▕│                                                                               ▕│    
+────│▌                           ▕│ Thinking for threads             as medium tasks (the harness decide… ▾       ▕│    
+▖ ▄▄│  Talking to Tade           ▕│                                                                               ▕│    
+▌  M│    Tade on its default · … ▕│ Account for threads              as medium tasks (own sign-in)        ▾       ▕│    
+▘ ▀▀│                            ▕│                                                                               ▕│    
+    │  Away & notifications    ● ▕│ Name new threads with            small — Default model                ▾       ▕│    
+    │    away off · reach loopb… ▕│                                                                               █│    
+    │                            ▕│ Archive quiet threads after       ‹   14   ›                                  █│    
+    │  Projects              ▲ 1 ▕│                                                                               ▕│    
+    │    2 differ from machine   ▕│ Tell me when a thread replies    all, in threads you started or wrot… ▾       ▕│    
     │                            ▕│                                                                               ▕│    
-   ▸│  This machine            ● ▕│ Use your own sign-in            ────████ on                                   ▕│    
-    │    laptop · awake          ▕│                                                                               ▕│    
-━   │                            ▕│▌Swap accounts when a plan run…  ────████ on                                   ▕│   ━
-    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│▌                                move work to another of your accounts as a    ▕│    
-    │  Tade itself               ▕│▌                                plan runs out                                 ▕│   ▕
+    │  Project groups            ▕│ IN #GENERAL                                                                   ▕│╮   
+────│    none yet                ▕│ Model in #general                as every thread (medium — Default m… ▾       ▕││   
+   ⊞│                            ▕│                                                                               ▕││   
+   ⌥│  This machine            ● ▕│ Thinking in #general             as every thread (the harness decide… ▾       ▕│╯   
+   ○│    laptop · awake          ▕│                                                                               ▕│    
+━   │                            ▕│▌Account in #general              as every thread (own sign-in)        ▾       ▕│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│▌                                which of your sign-ins a thread’s agent runs  ▕│    
+    │  Tade itself               ▕│▌                                as; empty is as every thread (own sign-in)    ▕│   ▕
     │    telemetry · extensions… ▕│▌                                                                              ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕

@@ -1,39 +1,39 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
-    │  find a setting…            │ Away & notifications     how Tade reaches you when you are not at this window  │────
- ▌ !│ □ Changed only           6  │                                                                                │    
- ▌  │                             │  away on · reach loopback · home network · public none · passkey 12h · trus…   │    
-    │  Agents                    ▕│                                                                                │    
-   ⠋│    push never · approvals… ▕│ NOTIFICATIONS                                                                 █│    
-    │                            ▕│▌Notifications           ████──── off                                          █│    
-    │  Talking to Tade         ● ▕│▌                        a desktop notification when an agent starts wanting   █│    
- ▸ S│    Tade on its default · … ▕│▌                        you while the window is behind something else, once … █│    
- ▸ A│                            ▕│▌                                                                              █│    
- ▾ C│▌ Away & notifications    ● ▕│ Inbox attention           ◉ full     ○ quiet     ○ off                        █│    
-  M │▌   away on · reach loopba… ▕│                                                                               █│    
-  A │▌                           ▕│ Serve the away view     ────████ on                                         ● █│    
-  M │  Projects              ▲ 1 ▕│                                                                               █│    
+  ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
+   ✓│  find a setting…            │ Away & notifications     how Tade reaches you when you are not at this window  │────
+  ▀▀│ □ Changed only           6  │                                                                                │    
+  ▄▄│                             │  away on · reach loopback · home network · public none · passkey 12h · trus…   │    
+   #│  Agents                    ▕│                                                                                │    
+  ▀▀│    push never · approvals… ▕│ NOTIFICATIONS                                                                 █│    
+────│                            ▕│▌Notifications           ████──── off                                          █│    
+▖ ▄▄│  Talking to Tade           ▕│▌                        a desktop notification when an agent starts wanting   █│    
+▌  M│    Tade on its default · … ▕│▌                        you while the window is behind something else, once … █│    
+▘ ▀▀│                            ▕│▌                                                                              █│    
+    │▌ Away & notifications    ● ▕│ Inbox attention           ◉ full     ○ quiet     ○ off                        █│    
+    │▌   away on · reach loopba… ▕│                                                                               █│    
+    │▌                           ▕│ Serve the away view     ────████ on                                         ● █│    
+    │  Projects              ▲ 1 ▕│                                                                               █│    
     │    2 differ from machine   ▕│ ● On — this Mac and your tailnet reach it                           port 7654 █│    
- ▾ F│                            ▕│                                                                               █│    
-   ▾│  Project groups            ▕│ THIS LAPTOP                                                                   █│    
+    │                            ▕│                                                                               █│    
+    │  Project groups            ▕│ THIS LAPTOP                                                                   █│    
     │    none yet                ▕│ http://localhost:7654                                            Open   Copy  █│    
     │                            ▕│ No pairing or passkey needed on this Mac.                                     █│    
-   ▸│  This machine            ● ▕│ Also http://127.0.0.1:7654                                                    █│    
+    │  This machine            ● ▕│ Also http://127.0.0.1:7654                                                    █│    
     │    laptop · awake          ▕│                                                                               █│    
     │                            ▕│ PHONE & OTHER DEVICES                                                         █│    
     │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ https://studio.yak-bebop.ts.net                                               █│    
- ▸ N│  Tade itself               ▕│ Tailscale · pairing and a passkey are required                                █│    
- ▾ G│    telemetry · extensions… ▕│ PAIR A DEVICE                                                       New code  █│    
-   r│                            ▕│                                                                               █│    
-   b│                            ▕│                                                                               █│    
-   f│                            ▕│      █▀▀▀▀▀█ ▄█▀█▀▄▀  ██ ▄▄█   █▀▀▀▀▀█                                        █│    
-   w│                            ▕│      █ ███ █ █ ▄  ▄▄▄▀▄▀ ▀█▄▄█ █ ███ █                                        █│    
-   p│                            ▕│      █ ▀▀▀ █  ▄    █ ▀▄█▀▄▄█▀▄ █ ▀▀▀ █                                        █│    
+    │  Tade itself               ▕│ Tailscale · pairing and a passkey are required                                █│    
+    │    telemetry · extensions… ▕│ PAIR A DEVICE                                                       New code  █│    
+    │                            ▕│                                                                               █│    
+    │                            ▕│                                                                               █│    
+    │                            ▕│      █▀▀▀▀▀█ ▄█▀█▀▄▀  ██ ▄▄█   █▀▀▀▀▀█                                        █│    
+    │                            ▕│      █ ███ █ █ ▄  ▄▄▄▀▄▀ ▀█▄▄█ █ ███ █                                        █│    
+    │                            ▕│      █ ▀▀▀ █  ▄    █ ▀▄█▀▄▄█▀▄ █ ▀▀▀ █                                        █│    
     │                            ▕│      ▀▀▀▀▀▀▀ █ ▀▄█ █ █ █ ▀ █▄▀ ▀▀▀▀▀▀▀                                        █│    
     │                            ▕│      ▀▄▄ ▄▄▀ █▄▀▄██▀▄ █▄▄  ▄█▀▀▀ ▄██▀                                         █│    
     │                            ▕│      █▀█▀█▀▀█▄▀▀▄█  █▄  ▄ ▀▄ ▀█▀▄█▄█▀                                         █│    
-    │                            ▕│      ▀█  █ ▀▀▀▄▀▄▀▀▀ ██ ▀▄▄ ▀▀▄▀   ▄██                                        █│    
+    │                            ▕│      ▀█  █ ▀▀▀▄▀▄▀▀▀ ██ ▀▄▄ ▀▀▄▀   ▄██                                        ▕│    
     │                            ▕│      ▀ █▀ ▀▀▄▄▀▄ █  ▀ ▀ ▄█ █▄▀█▀█▄██▀▄                                        ▕│    
     │                            ▕│      ▄ ▄▄▀▀▀▄█▀▀▀▀  █ ▀ █▄ █▄▀█▄▀▀▄▄▄█                                        ▕│    
     │                            ▕│        ▀ ▀▀▀█▀ ▄ ▄ ██ ▀█▀▄ ▀▀ █▀▀▄██▄█                                        ▕│    
@@ -46,11 +46,11 @@
     │                            ▕│      ▀▀▀▀▀▀▀ ▀ ▀▀  ▀▀▀▀    ▀ ▀  ▀   ▀                                         ▕│    
     │                            ▕│                                                                               ▕│    
     │                            ▕│                                                                               ▕│    
-    │                            ▕│                                                                               ▕│    
-    │                            ▕│ https://studio.yak-bebop.ts.net/pair#t=Qp3vNn1bXg7kQ2mPvR4tLz8   Open   Copy  ▕│    
-    │                            ▕│ Scan it with a phone’s camera, or open the link · 1:24 left                   ▕│    
-    │                            ▕│                                                                               ▕│    
-    │                            ▕│ DEVICES  1 paired · 1 connected                                               ▕│    
+    │                            ▕│                                                                               ▕│╮   
+────│                            ▕│ https://studio.yak-bebop.ts.net/pair#t=Qp3vNn1bXg7kQ2mPvR4tLz8   Open   Copy  ▕││   
+   ⊞│                            ▕│ Scan it with a phone’s camera, or open the link · 1:24 left                   ▕││   
+   ⌥│                            ▕│                                                                               ▕│╯   
+   ○│                            ▕│ DEVICES  1 paired · 1 connected                                               ▕│    
 ━   │                            ▕│                                                                               ▕│   ━
     │                            ▕│  ● iPhone  connected now                                            Sign out  ▕│    
     │                            ▕│    phone · from your network · paired Fri 11 Sep 09:12                        ▕│   ▕

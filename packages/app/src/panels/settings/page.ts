@@ -81,14 +81,12 @@ const SECTIONS: Readonly<Record<string, readonly (readonly [string, string | nul
   agents: [
     ['agents', null],
     ['models', 'Models'],
+    ['threads', 'Threads'],
     ['checks', 'Checks'],
     ['queue', 'Queue'],
     ['task-bumps', 'Task size bumps'],
   ],
-  'talking-to-tade': [
-    ['orchestrator', null],
-    ['voice', 'Voice'],
-  ],
+  'talking-to-tade': [['orchestrator', null]],
   'away-and-notifications': [
     ['window', 'Notifications'],
     ['away', null],

@@ -200,7 +200,7 @@ describe('the list of them', () => {
       ])
       expect(names[0]?.getAttribute('aria-current')).toBe('page')
       const over = above(nav)
-      expect(over?.textContent).toBe('Tades')
+      expect(over?.textContent).toBe('Tades ')
       expect(over?.hidden).toBeFalsy()
       // The one in front is the one lit, never both.
       expect(over?.classList.contains('on')).toBe(false)
@@ -210,7 +210,7 @@ describe('the list of them', () => {
     draw([])
     for (const nav of [frame.tabs.node, frame.drawerTabs.node] as StillElement[]) {
       expect(nav.querySelector('.talks')?.hidden).toBe(true)
-      expect(above(nav)?.textContent).toBe('Tade')
+      expect(above(nav)?.textContent).toBe('Tade ')
       expect(above(nav)?.getAttribute('aria-current')).toBe('page')
     }
   })

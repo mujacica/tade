@@ -325,6 +325,8 @@ describe('the real folder', () => {
       'next/trees.js',
       // Only loaded when a slash is first typed in a box (`trigger.js`).
       'next/trigger-list.js',
+      // Removed behind an Undo, read with the agent menu and the queue (`agent-menu.js`).
+      'next/undo.js',
       // Usage and money's board, read with the plain screens (`plain-screen.js`).
       'next/usage-board.js',
     ])
@@ -668,7 +670,13 @@ describe('the real folder', () => {
     // 135 KiB with Projects its own place (`project-cards.js`: a card per project, its page
     // with the picker kept in view, its links by kind of work and Link an account), read with
     // the screen: 137,759 bytes measured on 2026-12-28.
-    expect(after).toBeLessThan(135 * 1024)
+    // 148 KiB with both of those together once main was merged into the Settings work
+    // (2026-12-29): the Threads place and Usage's board beside the edit in place, Accounts
+    // and Projects, all read later and none of it on the first visit: 150,976 bytes measured.
+    // 162 KiB rebased on main's Threads as two columns, its bell's menu and the Undo toast, each
+    // counted above on its own (2026-12-29): 164,953 bytes measured.
+    // 163 KiB with main's Threads home on a phone (above) beside them: 165,760 bytes measured.
+    expect(after).toBeLessThan(163 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     // IBM Plex Mono went without its hinting tables (`cvt`, `fpgm`, `prep`) the same
     // day, for the Threads place's room under the install's bound: the same glyph
@@ -821,11 +829,17 @@ describe('the real folder', () => {
     // 424 KiB with the list a slash opens over a box (above): 433,210 bytes measured on 2026-12-28.
     // 426 KiB with the orchestrators by name (above), about 2.6 KiB: 435,829 bytes measured on
     // 2026-12-28.
+    // The Threads place (`threads.js`, `threads-screen.js`, `threads.css`, about 6.6 KiB, read
+    // when it opens), with the home-screen icons as a 1-bit palette of their two colours
+    // (`scripts/icons.ts`), 5,612 bytes to 646, and IBM Plex Mono without its hinting.
+    // 2026-12-28, Amir: "why do we have those stupid limits? let's make it 512kb".
     // 428 KiB with settings changed where they stand (`settings-edit.js`, a switch, a list or a
     // field per row, and the line that asks before a safety row moves): 437,583 bytes measured
     // on 2026-12-28, 1,359 over 426.
     // 430 KiB with Accounts its own place (above): 439,315 bytes measured on 2026-12-28.
     // 432 KiB with Projects its own place (above): 441,601 bytes measured on 2026-12-28.
-    expect(wire).toBeLessThan(432 * 1024)
+    // With main merged in (2026-12-29), the Settings work and the Threads place together:
+    // 443,742 bytes measured, under the bound above.
+    expect(wire).toBeLessThan(512 * 1024)
   })
 })

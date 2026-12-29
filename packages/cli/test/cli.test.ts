@@ -67,7 +67,7 @@ projects:
       'Tade itself',
     ])
     expect(r.stdout).toMatch(/^ {2}● When agents commit\s+when-done {2}\(default: [^)]+\)$/m)
-    expect(r.stdout).toMatch(/^ {2}● Thinking\s+high {2}\(default: [^)]+\)$/m)
+    expect(r.stdout).toMatch(/^ {2}● Thinking\s+medium {2}\(default: [^)]+\)$/m)
     expect(r.stdout).toMatch(/^ {2}● Serve the away view\s+true {2}\(default: false\)$/m)
     expect(r.stdout).toMatch(/^ {2}● app — Where the repository is\s+\/src\/app\b/m)
     expect(r.stdout).toMatch(/^ {2}● Keep the machine awake\s+true {2}\(default: false\)$/m)

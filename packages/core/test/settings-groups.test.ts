@@ -131,7 +131,7 @@ describe('the five groups', () => {
     expect(home('budget.usd_per_day')).toBe('agents')
     expect(home('orchestrator.model')).toBe('talking-to-tade')
     expect(home('surfaces.window.notify')).toBe('away-and-notifications')
-    expect(home('surfaces.voice.talk.key')).toBe('talking-to-tade')
+    expect(home('surfaces.web.attention.quiet')).toBe('away-and-notifications')
     expect(home('agents.push')).toBe('agents')
     expect(home('checks.before')).toBe('agents')
     expect(home('queue.holds')).toBe('agents')

@@ -3082,3 +3082,12 @@ declare module '*/assets/next/keys.js' {
   }): { stop(): { typed: string; enter: boolean } }
   export function wireKeys(ctx: unknown, parts: unknown): void
 }
+
+declare module '*/assets/next/project-cards.js' {
+  export function projectCardsPage(
+    answer: { projects: readonly Record<string, unknown>[] },
+    at: string,
+  ): {
+    parts: { rows: { name: string; to?: { page: string; at: string } }[] }[]
+  }
+}

@@ -1,19 +1,19 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
-    │  find a setting…            │ Tade itself           what Tade reports, and the keys and extensions it holds  │────
- ▌ !│ □ Changed only           5  │                                                                                │    
- ▌  │                             │  sends to nothing                                                              │    
-    │  Agents                    ▕│                                                                                │    
-   ⠋│    push never · approvals… ▕│ Updates ›                                                                     █│    
-    │                            ▕│                                                                               █│    
-    │  Talking to Tade         ● ▕│ Send to                     $TADE_TELEMETRY_DSN, or nothing i…   ↻ on restart █│    
- ▸ S│    Tade on its default · … ▕│                                                                               █│    
- ▸ A│                            ▕│▌Crashes and warnings       ────████ on                           ↻ on restart █│    
- ▾ C│  Away & notifications      ▕│▌                           Tade’s crashes and warnings as issues, with source █│    
-  M │    away off · reach loopb… ▕│▌                           lines from its files, never yours                  █│    
-  A │                            ▕│▌                                                                              █│    
-  M │  Projects              ▲ 1 ▕│ What happened around them  ────████ on                           ↻ on restart █│    
+  ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
+   ✓│  find a setting…            │ Tade itself           what Tade reports, and the keys and extensions it holds  │────
+  ▀▀│ □ Changed only           5  │                                                                                │    
+  ▄▄│                             │  sends to nothing                                                              │    
+   #│  Agents                    ▕│                                                                                │    
+  ▀▀│    push never · approvals… ▕│ Updates ›                                                                     █│    
+────│                            ▕│                                                                               █│    
+▖ ▄▄│  Talking to Tade           ▕│ Send to                     $TADE_TELEMETRY_DSN, or nothing i…   ↻ on restart █│    
+▌  M│    Tade on its default · … ▕│                                                                               █│    
+▘ ▀▀│                            ▕│▌Crashes and warnings       ────████ on                           ↻ on restart █│    
+    │  Away & notifications    ● ▕│▌                           Tade’s crashes and warnings as issues, with source █│    
+    │    away off · reach loopb… ▕│▌                           lines from its files, never yours                  █│    
+    │                            ▕│▌                                                                              █│    
+    │  Projects              ▲ 1 ▕│ What happened around them  ────████ on                           ↻ on restart █│    
     │    2 differ from machine   ▕│                                                                               █│    
     │                            ▕│ Numbers                    ────████ on                           ↻ on restart █│    
     │  Project groups            ▕│                                                                               █│╮   
