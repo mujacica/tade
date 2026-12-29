@@ -224,15 +224,17 @@ describe('the phone drawer', () => {
   it('says this machine’s free disk under its name, and nothing where it was not read', () => {
     const at = made()
     at.drawer.update(tilesOf(places(), HERE, 2, NOW, []), '', '412 GB free')
-    const subs = (at.drawer.node as StillElement)
-      .querySelectorAll('.drawer-machine .sub')
-      .map((one) => one.textContent)
+    const rows = (at.drawer.node as StillElement).querySelectorAll('.drawer-machine')
+    const subs = rows.map((one) => one.querySelector('.sub')?.textContent)
     expect(subs[0]).toMatch(/ · 412 GB free$/)
     expect(subs[1]).not.toMatch(/free/)
+    const shown = `${rows[0]?.querySelector('b')?.textContent} · ${subs[0]}`
+    expect(rows[0]?.getAttribute('aria-label')).toBe(shown)
+    expect(rows[0]?.getAttribute('aria-label')).toContain('412 GB free')
     at.drawer.update(tilesOf(places(), HERE, 2, NOW, []), '')
-    expect(
-      (at.drawer.node as StillElement).querySelectorAll('.drawer-machine .sub')[0]?.textContent,
-    ).not.toMatch(/free/)
+    const row = (at.drawer.node as StillElement).querySelector('.drawer-machine')
+    expect(row?.querySelector('.sub')?.textContent).not.toMatch(/free/)
+    expect(row?.getAttribute('aria-label')).not.toContain('free')
   })
 
   it('closes on an outside press and Escape', () => {
