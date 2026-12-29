@@ -80,7 +80,6 @@ export const GROUPS: readonly SettingsGroupShown[] = [
     title: 'Project groups',
     question: 'what do several projects share?',
     holds: ['project-groups'],
-    menu: true,
   },
   {
     id: 'this-machine',

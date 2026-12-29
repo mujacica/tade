@@ -74,6 +74,8 @@ describe('the five groups', () => {
     ])
     expect(GROUPS.filter((one) => one.link).map((one) => one.id)).toEqual(['tade-itself'])
     expect(GROUPS.filter((one) => one.serverOnly).map((one) => one.id)).toEqual(['server'])
+    // Settings leaves out what the menu has, and Projects is the only one it has (`frame.js`).
+    expect(GROUPS.filter((one) => one.menu).map((one) => one.id)).toEqual(['projects'])
   })
 
   it('place every group settingsOf builds, so nothing falls to Tade itself unasked', () => {
