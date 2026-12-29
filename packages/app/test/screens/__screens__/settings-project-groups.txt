@@ -4,13 +4,13 @@
    ✓│  find a setting…            │ Project groups                                what do several projects share?  │────
   ▀▀│ □ Changed only           7  │ for   Client A                                                                 │    
   ▄▄│                             │                                                                                │    
-   #│  How agents work           ▕│ New group                          type a name to make one                    █│    
+   #│  Agents                    ▕│ New group                          type a name to make one                    █│    
   ▀▀│    push never · approvals… ▕│                                                                               █│    
 ────│                            ▕│ Called                             Client A                                   █│    
-▖ ▄▄│  Models & money            ▕│                                                                               █│    
+▖ ▄▄│  Talking to Tade           ▕│                                                                               █│    
 ▌  M│    Tade on its default · … ▕│ PROJECTS IN IT                                                                █│    
 ▘ ▀▀│                            ▕│ checkout                          ────████ on                                 █│    
-    │  Reaching you              ▕│                                                                               █│    
+    │  Away & notifications      ▕│                                                                               █│    
     │    away off · reach loopb… ▕│ search                            ────████ on                                 █│    
     │                            ▕│                                                                               ▕│    
     │  Projects              ● 2 ▕│▌infra                             ████──── off                                ▕│    

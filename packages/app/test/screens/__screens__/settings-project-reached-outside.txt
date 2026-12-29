@@ -4,13 +4,13 @@
    ✓│  find a setting…            │ Projects                                what is different about this project?  │────
   ▀▀│ □ Changed only           0  │ for   checkout    search                                                       │    
   ▄▄│                             │                                                                                │    
-   #│  How agents work           ▕│     ◉ as all projects do (in-order)                                           ▕│    
+   #│  Agents                    ▕│     ◉ as all projects do (in-order)                                           ▕│    
   ▀▀│    push never · approvals… ▕│     ○ in-order                                                                ▕│    
 ────│                            ▕│     ○ evenly                                                                  ▕│    
-▖ ▄▄│  Models & money            ▕│                                                                               ▕│    
+▖ ▄▄│  Talking to Tade           ▕│                                                                               ▕│    
 ▌  M│    Tade on its default · … ▕│ Variables allowed              none                                           ▕│    
 ▘ ▀▀│                            ▕│                                                                               ▕│    
-    │  Reaching you              ▕│ Connections allowed            none                                           ▕│    
+    │  Away & notifications      ▕│ Connections allowed            none                                           ▕│    
     │    away off · reach loopb… ▕│                                                                               ▕│    
     │                            ▕│ Folders allowed                none                                           ▕│    
     │▌ Projects              ▲ 1 ▕│                                                                               ▕│    

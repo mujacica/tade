@@ -1,9 +1,13 @@
 import { createHash } from 'node:crypto'
 import {
   allowedWith,
+  CARD,
+  cardOf,
+  cardSaid,
   type DeclaredReaches,
   type FolderReport,
   GROUPS,
+  groupShown,
   inGroups,
   isChanged,
   lettable,
@@ -20,6 +24,7 @@ import {
 import {
   askOf,
   isCredential,
+  type PlainEdit,
   type PlainPage,
   type PlainPart,
   type PlainPress,
@@ -99,7 +104,7 @@ export function settingsAt(at: string): SettingsAt {
   if (at === 'changed' || at === 'safety') return { kind: at }
   if (at.startsWith('row/')) return { kind: 'row', path: at.slice('row/'.length) }
   const [id = '', scope = ''] = at.split('/')
-  const shown = GROUPS.find((one) => one.id === id) ?? GROUPS.find((one) => one.holds.includes(id))
+  const shown = groupShown(id) ?? GROUPS.find((one) => one.holds.includes(id))
   return { kind: 'group', id: shown?.id ?? id, scope }
 }
 
@@ -137,6 +142,7 @@ export function settingsPage(
     question: shown.question,
     n: changed.filter((row) => row.shown.id === shown.id).length,
     ...(shown.link ? { link: true } : {}),
+    ...(shown.menu ? { menu: true } : {}),
   }))
   const chips = [
     { at: 'changed', words: 'Changed', on: asked?.kind === 'changed', n: changed.length },
@@ -214,16 +220,21 @@ function glanceOf(shown: SettingsGroupFilled, mine: Mine): string {
     const names = shown.sections.flatMap((group) => group.scoped?.scopes ?? [])
     return names.length === 0 ? 'none yet' : names.map((one) => one.title).join(' · ')
   }
-  const own = all.filter(({ one }) => one.scope === undefined)
+  // The group's card first, in the words it is said in everywhere (`CARD`): `push branch · budget $40`.
+  const card = new Set(Object.keys(CARD[shown.id] ?? {}))
+  const carded = cardOf(shown).filter((line) => card.has(line.path))
+  const said = carded.filter(
+    (line) => line.safety || all.some(({ one }) => one.path === line.path && mine(one)),
+  )
+  const own = all.filter(({ one }) => one.scope === undefined && !card.has(one.path))
   const picked = [
-    ...own.filter(({ one }) => one.safety),
-    ...own.filter(({ one }) => !one.safety && mine(one)),
+    ...said.map((line) => cardSaid(line)),
+    ...own
+      .filter(({ one }) => one.safety || mine(one))
+      .map(({ group, one }) => `${glanceWord(one)} ${glanceValue(group, one)}`),
   ]
   if (picked.length === 0) return shown.question
-  return picked
-    .slice(0, 4)
-    .map(({ group, one }) => `${glanceWord(one)} ${glanceValue(group, one)}`)
-    .join(' · ')
+  return picked.slice(0, 4).join(' · ')
 }
 
 /** The parts of a path that say what kind of thing it is rather than which: `approvals.mode`. */
@@ -319,7 +330,13 @@ function groupPage(
     on === undefined || reached === undefined ? null : reachedPart(shown, on.id, reached)
   if (outside !== null) parts.push(outside)
   if (folded.length > 0)
-    parts.push(partOf('advanced', `Advanced · ${folded.length}`, { rows: folded, folded: true }))
+    parts.push(
+      partOf('advanced', `Advanced · ${folded.length}`, {
+        rows: folded,
+        folded: true,
+        said: 'Rarely changed; the default is right for nearly everybody.',
+      }),
+    )
   return {
     at: on === undefined ? shown.id : `${shown.id}/${on.id}`,
     by: scopes.map((one) => ({
@@ -521,7 +538,7 @@ function rowPage(
       { name: 'Means', words: one.means, code: false },
       ...(one.fallback === '' || secret
         ? []
-        : [{ name: 'When nothing is set', words: shownAs(one, one.fallback), code: false }]),
+        : [{ name: 'Default', words: shownAs(one, one.fallback), code: false }]),
       { name: 'Takes effect', words: one.live ? 'now' : 'on the next restart', code: false },
       {
         name: 'Who may change it',
@@ -615,6 +632,7 @@ function settingRow(group: SettingGroup, one: Setting, wide: boolean): PlainRow 
         ? 'Not set'
         : one.fallback
     : shownAs(one, one.value === '' ? one.fallback : one.value)
+  const edit = secret ? {} : editOf(group, one)
   return rowOf(one.path, wide ? settingLabel(one) : one.title, {
     said: now === '' ? 'Nothing set' : now,
     tone: one.value === '' ? 'quiet' : '',
@@ -623,14 +641,91 @@ function settingRow(group: SettingGroup, one: Setting, wide: boolean): PlainRow 
       ...(one.says
         ? [{ name: one.says.name, words: one.says.lines.join('; '), tone: '' as const }]
         : []),
-      ...(!secret && one.value !== '' && one.fallback !== ''
-        ? [{ name: 'When nothing is set', words: shownAs(one, one.fallback), tone: '' as const }]
+      ...(!secret && one.fallback !== '' && isChanged(one) && !edit.edit
+        ? [{ name: 'Default', words: shownAs(one, one.fallback), tone: '' as const }]
         : []),
       ...(one.live ? [] : [{ name: 'A change', words: 'needs a restart', tone: '' as const }]),
     ],
     long: one.means,
-    presses: pressesOf(group, one, secret),
+    // Where it is changed in place, its control holds its reset too.
+    presses: edit.edit ? [] : pressesOf(group, one, secret),
+    ...edit,
   })
+}
+
+/** Why a safety row asks before it moves off its default, as it is asked in place. */
+export const SAFETY_ASKS =
+  'This decides what agents may do without you, or what leaves this machine.'
+
+/**
+ * The control a row is changed with where it stands: a switch for a flag, a
+ * list for a choice, a field for a number or words. Every other kind — a key,
+ * hours, a model, an act — keeps its own presses.
+ */
+function editOf(group: SettingGroup, one: Setting): { edit?: PlainEdit } {
+  const type = one.type
+  // A press named for what it does (`Put it in`, `Make a group`), or one that
+  // says what it would change, is an act and keeps its button: a switch would
+  // hide what pressing it does.
+  if (one.says || (type.kind === 'flag' && type.words) || (type.kind === 'text' && type.press))
+    return {}
+  const press = pressOf('set', one.title, settingRev(group, one), {
+    typed: { setting: one.path },
+  })
+  const sure = one.safety === true ? SAFETY_ASKS : ''
+  const now = one.value === '' ? one.fallback : one.value
+  const reset = (one.answered ? one.value !== '' : isChanged(one)) ? resetWords(one) : ''
+  if (type.kind === 'flag')
+    return {
+      edit: {
+        kind: 'switch',
+        value: now === 'true' ? 'true' : 'false',
+        options: [
+          { value: 'false', words: shownAs(one, 'false') },
+          { value: 'true', words: shownAs(one, 'true') },
+        ],
+        hint: '',
+        press,
+        sure,
+        reset,
+      },
+    }
+  if (type.kind === 'choice') {
+    // A set with an empty option is "this one's own, or the answer above it":
+    // empty is chosen there, and the fallback never stands in for it.
+    const optional = type.options.includes('')
+    return {
+      edit: {
+        kind: 'pick',
+        value: optional ? one.value : now,
+        options: type.options.map((option) => ({
+          value: option,
+          words:
+            type.about?.[option]?.label ??
+            (option === ''
+              ? `${one.answered ? `As ${one.answered.under} says` : 'As it comes'}${one.fallback === '' ? '' : ` (${meantBy(one, one.fallback)})`}`
+              : meantBy(one, option)),
+        })),
+        hint: '',
+        press,
+        sure,
+        reset,
+      },
+    }
+  }
+  if (type.kind === 'number' || type.kind === 'text')
+    return {
+      edit: {
+        kind: 'line',
+        value: one.value,
+        options: [],
+        hint: one.fallback === '' ? 'Nothing set' : shownAs(one, one.fallback),
+        press,
+        sure,
+        reset,
+      },
+    }
+  return {}
 }
 
 /** A value as a person reads it: a flag's words, an option's own name, or what it means. */
@@ -664,6 +759,19 @@ export function meantBy(one: Pick<Setting, 'means'>, value: string): string {
   return value
 }
 
+/**
+ * What the press that unsets a value says: what the row goes back to, named.
+ *
+ * It said *Put it back*, which reads as undoing the last thing you did rather
+ * than as going back to what Tade does when nothing is set. Now it says where
+ * it goes — `↺ Default: Off` — and, on a project's row whose group or the
+ * machine answers once its own is gone, whose answer that is.
+ */
+export function resetWords(one: Setting): string {
+  const now = one.fallback === '' ? '' : `: ${shownAs(one, one.fallback)}`
+  return one.answered ? `↺ As ${one.answered.under} says${now}` : `↺ Default${now}`
+}
+
 function pressesOf(group: SettingGroup, one: Setting, secret: boolean): PlainPress[] {
   const was = settingRev(group, one)
   if (one.type.kind === 'act')
@@ -673,12 +781,14 @@ function pressesOf(group: SettingGroup, one: Setting, secret: boolean): PlainPre
         sure: one.type.sure,
       }),
     ]
-  const back = one.answered ? `Clear it: ${one.answered.under} answers` : 'Put it back'
-  const clear = pressOf('set', secret ? 'Remove it' : back, was, {
+  const clear = pressOf('set', secret ? 'Remove it' : resetWords(one), was, {
     typed: { setting: one.path, value: '' },
     sure: secret ? 'Remove it? Press again' : '',
   })
   const isSet = one.value !== ''
+  // The reset is offered beside a value somebody changed, never beside one that
+  // is what nothing set would be anyway: `↺ Default: Off` beside Off says nothing.
+  const resets = secret ? isSet : one.answered ? isSet : isChanged(one)
   const type = one.type
   if (type.kind === 'flag') {
     const on = (one.value === '' ? one.fallback : one.value) === 'true'
@@ -692,7 +802,7 @@ function pressesOf(group: SettingGroup, one: Setting, secret: boolean): PlainPre
           typed: { setting: one.path, value: on ? 'false' : 'true' },
         },
       ),
-      ...(isSet && words === undefined ? [clear] : []),
+      ...(resets && words === undefined ? [clear] : []),
     ]
   }
   const value = secret ? '' : one.value
@@ -718,6 +828,6 @@ function pressesOf(group: SettingGroup, one: Setting, secret: boolean): PlainPre
       typed: { setting: one.path },
       asks: [ask],
     }),
-    ...(isSet && (type.kind !== 'choice' || one.answered) ? [clear] : []),
+    ...(resets ? [clear] : []),
   ]
 }

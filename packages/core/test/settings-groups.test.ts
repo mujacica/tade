@@ -63,9 +63,9 @@ const rowsOf = (groups: typeof laptop) => groups.flatMap((group) => group.settin
 describe('the five groups', () => {
   it('are the five questions, then Tade itself as a link, then a server’s own', () => {
     expect(GROUPS.map((one) => one.title)).toEqual([
-      'How agents work',
-      'Models & money',
-      'Reaching you',
+      'Agents',
+      'Talking to Tade',
+      'Away & notifications',
       'Projects',
       'Project groups',
       'This machine',
@@ -74,6 +74,11 @@ describe('the five groups', () => {
     ])
     expect(GROUPS.filter((one) => one.link).map((one) => one.id)).toEqual(['tade-itself'])
     expect(GROUPS.filter((one) => one.serverOnly).map((one) => one.id)).toEqual(['server'])
+    // Settings leaves out what the menu has: Projects and Groups (`frame.js`).
+    expect(GROUPS.filter((one) => one.menu).map((one) => one.id)).toEqual([
+      'projects',
+      'project-groups',
+    ])
   })
 
   it('place every group settingsOf builds, so nothing falls to Tade itself unasked', () => {
@@ -126,13 +131,13 @@ describe('the five groups', () => {
     expect(home('agents.keep_awake')).toBe('this-machine')
     expect(home('machine.name')).toBe('this-machine')
     expect(home('checks.suites')).toBe('this-machine')
-    expect(home('budget.usd_per_day')).toBe('models-and-money')
-    expect(home('orchestrator.model')).toBe('models-and-money')
-    expect(home('surfaces.window.notify')).toBe('reaching-you')
-    expect(home('surfaces.web.attention.quiet')).toBe('reaching-you')
-    expect(home('agents.push')).toBe('how-agents-work')
-    expect(home('checks.before')).toBe('how-agents-work')
-    expect(home('queue.holds')).toBe('how-agents-work')
+    expect(home('budget.usd_per_day')).toBe('agents')
+    expect(home('orchestrator.model')).toBe('talking-to-tade')
+    expect(home('surfaces.window.notify')).toBe('away-and-notifications')
+    expect(home('surfaces.web.attention.quiet')).toBe('away-and-notifications')
+    expect(home('agents.push')).toBe('agents')
+    expect(home('checks.before')).toBe('agents')
+    expect(home('queue.holds')).toBe('agents')
     expect(home('projects.app.push')).toBe('projects')
     expect(home('telemetry.dsn')).toBe('tade-itself')
     expect(home('extensions.jev.key')).toBe('tade-itself')

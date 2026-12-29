@@ -33,6 +33,10 @@ export interface AccountShown {
   /** What its own sign-in is called, on that row, where somebody named it (`workers.default_names`). */
   ownName?: string | null
   kind: 'subscription' | 'api-key'
+  /** Whose it is, as the harness names the provider (`providerOf`). */
+  whose?: string
+  /** Which projects it may carry, in words worked out from the rules (`carriesSaid`). */
+  carries?: string
   /** The person's own folder it is, where it is one. */
   folder?: string | null
   canAdd: boolean
@@ -109,6 +113,9 @@ export function accountActions(
           account: at,
         })
         actions.push({ id: id('own-off', harness, at), label: 'Turn off', harness, account: at })
+      }
+      if (at !== null) {
+        actions.push({ id: id('rename', harness, at), label: 'Rename…', harness, account: at })
       }
       if (at !== null && one.kind === 'subscription') {
         actions.push({ id: id('folder', harness, at), label: 'Its folder…', harness, account: at })

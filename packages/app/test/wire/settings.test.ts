@@ -1,6 +1,13 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ConfigSchema, loadConfig, SEEN_BY_AGENTS, settingsOf, writeSetting } from '@tade/core'
+import {
+  ConfigSchema,
+  DEFAULT_THINKING,
+  loadConfig,
+  SEEN_BY_AGENTS,
+  settingsOf,
+  writeSetting,
+} from '@tade/core'
 import { sentryExtension } from '@tade/extension-sentry'
 import { ExtensionHost, type TadeExtension } from '@tade/extensions-core'
 import { asPaste } from '@tade/input'
@@ -64,10 +71,11 @@ describe('the window, and its settings', () => {
     // group of it. Which one is not the point — the list is longer than a
     // 24-row terminal and scrolls, and a row of it is two rows tall, so this
     // names one that is drawn.
-    expect(terminal.written).toContain('Models')
+    // A narrow terminal cuts the names: `Talking to …`, `Away & noti…`.
+    expect(shown(terminal)).toMatch(/Talking to|Away & noti/)
   })
 
-  it('opens size bumps from Models & money, edits them in place, and scrolls to recent model moves', async () => {
+  it('opens size bumps from Agents, edits them in place, and scrolls to recent model moves', async () => {
     terminal.resize(138, 38)
     await client.log.append({
       type: 'task_bumped',
@@ -78,13 +86,13 @@ describe('the window, and its settings', () => {
     const settings = await findSettings()
     click(settings.col + 1, settings.row)
     await until('the settings', () => terminal.written.includes('Where agents work'))
-    // Found by its words, and enter goes to it on its own page, Models & money.
+    // Found by its words, and enter goes to it on its own page, Agents.
     terminal.press('/')
     for (const key of 'automatic bumps') terminal.press(key)
     await until('found', () => shown(terminal).includes('1 setting for'))
     terminal.press('\r')
     terminal.press('\r')
-    await until('its page', () => shown(terminal).includes('what do they run on'))
+    await until('its page', () => shown(terminal).includes('Automatically move eligible agents'))
     // The switch every detector is behind is an everyday row; the detectors are
     // behind the page's fold, with what each has fired.
     terminal.press('\r')
@@ -128,6 +136,8 @@ describe('the window, and its settings', () => {
     click(button.col + 1, button.row)
     await until('the settings', () => terminal.written.includes('Where agents work'))
     terminal.written = ''
+    // The page opens on its link to Accounts; down once is where agents work.
+    terminal.press('\x1b[B')
     // Two choices are radios: the arrow moves to the other one and saves it.
     terminal.press('\x1b[C')
     await until('saved', () => terminal.written.includes('applies now'))
@@ -147,9 +157,9 @@ describe('the window, and its settings', () => {
     })
     const button = await findSettings()
     click(button.col + 1, button.row)
-    // Accounts is under Models & money, a link at the top of its page.
-    await until('the settings', () => terminal.written.includes('Models & money'))
-    const money = find('Models & money')
+    // Accounts is under Agents, a link at the top of its page.
+    await until('the settings', () => terminal.written.includes('Talking to Tade'))
+    const money = find('Agents')
     click(money.col + 1, money.row)
     await until('the link to Accounts', () => terminal.written.includes('Accounts ›'))
     const accounts = find('Accounts ›')
@@ -185,9 +195,9 @@ describe('the window, and its settings', () => {
     await start({ config })
     const button = await findSettings()
     click(button.col + 1, button.row)
-    // Accounts is under Models & money, a link at the top of its page.
-    await until('the settings', () => terminal.written.includes('Models & money'))
-    const money = find('Models & money')
+    // Accounts is under Agents, a link at the top of its page.
+    await until('the settings', () => terminal.written.includes('Talking to Tade'))
+    const money = find('Agents')
     click(money.col + 1, money.row)
     await until('the link to Accounts', () => terminal.written.includes('Accounts ›'))
     const accounts = find('Accounts ›')
@@ -273,9 +283,9 @@ describe('the window, and its settings', () => {
     await start()
     const button = await findSettings()
     click(button.col + 1, button.row)
-    // Accounts is under Models & money, a link at the top of its page.
-    await until('the settings', () => terminal.written.includes('Models & money'))
-    const money = find('Models & money')
+    // Accounts is under Agents, a link at the top of its page.
+    await until('the settings', () => terminal.written.includes('Talking to Tade'))
+    const money = find('Agents')
     click(money.col + 1, money.row)
     await until('the link to Accounts', () => terminal.written.includes('Accounts ›'))
     const accounts = find('Accounts ›')
@@ -314,9 +324,9 @@ describe('the window, and its settings', () => {
     })
     const button = await findSettings()
     click(button.col + 1, button.row)
-    // Accounts is under Models & money, a link at the top of its page.
-    await until('the settings', () => terminal.written.includes('Models & money'))
-    const money = find('Models & money')
+    // Accounts is under Agents, a link at the top of its page.
+    await until('the settings', () => terminal.written.includes('Talking to Tade'))
+    const money = find('Agents')
     click(money.col + 1, money.row)
     await until('the link to Accounts', () => terminal.written.includes('Accounts ›'))
     const accounts = find('Accounts ›')
@@ -351,9 +361,9 @@ describe('the window, and its settings', () => {
     await start({ config, restartThinker: async () => {} })
     const button = await findSettings()
     click(button.col + 1, button.row)
-    // Accounts is under Models & money, a link at the top of its page.
-    await until('the settings', () => terminal.written.includes('Models & money'))
-    const money = find('Models & money')
+    // Accounts is under Agents, a link at the top of its page.
+    await until('the settings', () => terminal.written.includes('Talking to Tade'))
+    const money = find('Agents')
     click(money.col + 1, money.row)
     await until('the link to Accounts', () => terminal.written.includes('Accounts ›'))
     const accounts = find('Accounts ›')
@@ -416,9 +426,9 @@ describe('the window, and its settings', () => {
     })
     const button = await findSettings()
     click(button.col + 1, button.row)
-    // Accounts is under Models & money, a link at the top of its page.
-    await until('the settings', () => terminal.written.includes('Models & money'))
-    const money = find('Models & money')
+    // Accounts is under Agents, a link at the top of its page.
+    await until('the settings', () => terminal.written.includes('Talking to Tade'))
+    const money = find('Agents')
     click(money.col + 1, money.row)
     await until('the link to Accounts', () => terminal.written.includes('Accounts ›'))
     const accounts = find('Accounts ›')
@@ -502,8 +512,7 @@ describe('the window, and its settings', () => {
     const button = await findSettings()
     click(button.col + 1, button.row)
     await until('the settings', () => terminal.written.includes('Where agents work'))
-    const models = find('Models')
-    click(models.col + 1, models.row)
+    // The models are a section of Agents, which the page opens on.
     await until('the agent model', () =>
       screenOf(terminal.written).some((row) => row.includes('Agent model')),
     )
@@ -904,25 +913,26 @@ describe('the window, and its settings', () => {
     const button = await findSettings()
     click(button.col + 1, button.row)
     await until('the settings', () => terminal.written.includes('Where agents work'))
-    // The one you talk to is under Models & money.
-    const page = find('Models & money')
+    // The one you talk to is under Talking to Tade.
+    const page = find('Talking to')
     click(page.col + 1, page.row)
     // The whole screen replayed rather than what changed since, because the
     // fields are found by where they are drawn.
     const shown = () => screenOf(terminal.written)
-    const field = (title: string) => {
+    // Each found by what it does when nothing is set: the harness picks the
+    // model, and Tade's default is how hard it thinks.
+    const field = (title: string, unset: string) => {
       const rows = shown()
       const row = rows.findIndex(
         // ` Model ` or, where the keyboard is on it, `▌Model `.
         (line) =>
-          (line.includes(` ${title}  `) || line.includes(`▌${title}  `)) &&
-          line.includes('the harness decides'),
+          (line.includes(` ${title}  `) || line.includes(`▌${title}  `)) && line.includes(unset),
       )
-      return { row, col: rows[row]?.indexOf('the harness decides') ?? -1 }
+      return { row, col: rows[row]?.lastIndexOf(unset) ?? -1 }
     }
-    await until('the orchestrator page', () => field('Thinking').row >= 0)
-    const model = field('Model')
-    const thinking = field('Thinking')
+    await until('the orchestrator page', () => field('Thinking', DEFAULT_THINKING).row >= 0)
+    const model = field('Model', 'the harness decides')
+    const thinking = field('Thinking', DEFAULT_THINKING)
     // No Harness row above them: there is one, and nobody is shown it.
     expect(shown().some((row) => row.includes('durable'))).toBe(false)
 
@@ -982,8 +992,7 @@ describe('the window, and its settings', () => {
     const button = await findSettings()
     click(button.col + 1, button.row)
     await until('the settings', () => terminal.written.includes('Where agents work'))
-    const models = find('Models')
-    click(models.col + 1, models.row)
+    // The models are a section of Agents, which the page opens on.
     const shown = () => screenOf(terminal.written)
     const field = () => {
       const rows = shown()

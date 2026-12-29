@@ -42,6 +42,10 @@ function acts(refuse?: string) {
     removeAccount: async (name) => {
       asked.push(['remove', name])
     },
+    renameAccount: async (name, to) => {
+      asked.push(['rename', name, to])
+      return `${name} is called ${to} now.`
+    },
     useAccount: async (harness, name, project) => {
       asked.push(['use', harness, name, project])
     },

@@ -1,29 +1,29 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
-   ✓│  find a setting…            │ Models & money                    what do they run on, as whom, for how much?  │────
+   ✓│  find a setting…            │ Agents                                                                         │────
   ▀▀│ □ Changed only           5  │                                                                                │    
-  ▄▄│                             │  Tade on its default · agents on their default · budget none · tokens none …   │    
-   #│  How agents work           ▕│                                                                                │    
-  ▀▀│    push never · approvals… ▕│ Thinking in #general             as every thread (the harness decide… ▾       ▕│    
-────│                            ▕│                                                                               ▕│    
-▖ ▄▄│▌ Models & money            ▕│ Account in #general              as every thread (own sign-in)        ▾       ▕│    
-▌  M│▌   Tade on its default · … ▕│                                                                               ▕│    
-▘ ▀▀│▌                           ▕│ Archive quiet threads in #gen…    ‹   as every thread (14 days)   ›           ▕│    
-    │  Reaching you            ● ▕│                                                                               ▕│    
-    │    away off · reach loopb… ▕│ Replies in #general              as every thread (all)                ▾       ▕│    
-    │                            ▕│                                                                               █│    
-    │  Projects              ▲ 1 ▕│                                                                               █│    
-    │    2 differ from machine   ▕│ BUDGETS                                                                       █│    
-    │                            ▕│ Budget a day                      ‹   no budget   ›           ● checkout: 5 › ▕│    
-    │  Project groups            ▕│                                                                               ▕│╮   
-────│    none yet                ▕│ Tokens a day                      ‹   no budget   ›                           ▕││   
+  ▄▄│                             │  push never · approvals bypass · checks before push · red hold · wakes 8 · …   │    
+   #│▌ Agents                    ▕│                                                                                │    
+  ▀▀│▌   push never · approvals… ▕│                                                                               ▕│    
+────│▌                           ▕│ Thinking for threads             as medium tasks (the harness decide… ▾       ▕│    
+▖ ▄▄│  Talking to Tade           ▕│                                                                               ▕│    
+▌  M│    Tade on its default · … ▕│ Account for threads              as medium tasks (own sign-in)        ▾       ▕│    
+▘ ▀▀│                            ▕│                                                                               ▕│    
+    │  Away & notifications    ● ▕│ Name new threads with            small — Default model                ▾       ▕│    
+    │    away off · reach loopb… ▕│                                                                               █│    
+    │                            ▕│ Archive quiet threads after       ‹   14   ›                                  █│    
+    │  Projects              ▲ 1 ▕│                                                                               ▕│    
+    │    2 differ from machine   ▕│ Tell me when a thread replies    all, in threads you started or wrot… ▾       ▕│    
+    │                            ▕│                                                                               ▕│    
+    │  Project groups            ▕│ IN #GENERAL                                                                   ▕│╮   
+────│    none yet                ▕│ Model in #general                as every thread (medium — Default m… ▾       ▕││   
    ⊞│                            ▕│                                                                               ▕││   
-   ⌥│  This machine            ● ▕│                                                                               ▕│╯   
-   ○│    laptop · awake          ▕│ TASK SIZE BUMPS                                                               ▕│    
-━   │                            ▕│▌Automatic bumps                 ────████ on                                   ▕│   ━
-    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│▌                                Automatically move eligible agents up one     ▕│    
-    │  Tade itself               ▕│▌                                configured task size                          ▕│   ▕
+   ⌥│  This machine            ● ▕│ Thinking in #general             as every thread (the harness decide… ▾       ▕│╯   
+   ○│    laptop · awake          ▕│                                                                               ▕│    
+━   │                            ▕│▌Account in #general              as every thread (own sign-in)        ▾       ▕│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│▌                                which of your sign-ins a thread’s agent runs  ▕│    
+    │  Tade itself               ▕│▌                                as; empty is as every thread (own sign-in)    ▕│   ▕
     │    telemetry · extensions… ▕│▌                                                                              ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕

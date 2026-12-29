@@ -7,12 +7,16 @@ import {
   type Carrier,
   type Holds,
   hasLinks,
+  linkedTo,
   linksInUse,
+  mayBeSent,
+  mayLink,
   type Sender,
   seesEveryProject,
   sendRefused,
 } from './links.ts'
 import { type Note, scopesOf } from './memory.ts'
+import { ownSignInOn } from './own-sign-in.ts'
 import { isOwnSignIn, orchestratorAccount } from './project.ts'
 import { TADE } from './tade-id.ts'
 
@@ -242,8 +246,58 @@ function tadeAccount(config: Orchestrated): string | null {
 }
 
 /**
+ * Why Tade cannot answer as it is set up, in words that say what to do, or null: the account
+ * it runs on may not be sent something its conversation may have in it. The gate refuses at
+ * the send (`sendRefused`), which is in the middle of a conversation; this is the same rule
+ * asked of the config, before anything is said.
+ */
+export function tadeHeld(config: Orchestrated): string | null {
+  const account = tadeAccount(config)
+  const holds = holdsOf(config, TADE)
+  const carries = (one: string | null) => sendRefused(config, holds, one) === null
+  if (carries(account)) return null
+  const name = accountSaid(config, account)
+  const others = [
+    ...(ownSignInOn(config as Config) ? [null] : []),
+    ...Object.keys(config.accounts).filter(
+      (one) =>
+        config.accounts[one]?.harness === config.orchestrator.harness &&
+        config.accounts[one]?.kind !== 'api-key',
+    ),
+  ].filter(carries)
+  const move =
+    others.length === 0
+      ? ''
+      : `have Tade run on ${others.map((one) => accountSaid(config, one)).join(' or ')} (Settings › Talking to Tade)`
+  const fix = (also: string) => {
+    const ways = [move, also].filter((one) => one !== '').join(', or ')
+    return ways === '' ? '' : ` ${ways[0]?.toUpperCase()}${ways.slice(1)}.`
+  }
+  // A company's account may carry nothing of another's, marked or not.
+  const mark =
+    companyOfAccount(config, account) === null
+      ? `mark ${name} with \`tade accounts every-project ${account ?? 'default'} on\``
+      : ''
+  if (holds.every)
+    return `Tade runs on ${name}, which may not see every project, so Tade cannot answer.${fix(
+      mark,
+    )}`
+  const not = holds.projects.filter((project) => !mayBeSent(config, project, account))
+  if (not.length === 0)
+    return `Tade runs on ${name}, which carries only the projects linked to it, and none of them is Tade’s, so Tade cannot answer.${fix('')}`
+  const link = not.filter((project) => mayLink(config, project, account))
+  return `Tade runs on ${name}, which may not be sent ${not.join(', ')}, so Tade cannot answer once ${not.length === 1 ? 'it is' : 'one of them is'} in the conversation.${fix(
+    link.length === not.length
+      ? link.map((one) => `\`tade links add ${one} ${account ?? 'default'}\``).join(' and ')
+      : mark,
+  )}`
+}
+
+/**
  * Why a config may not be saved after `before`: Tade would reach a company from an account
- * not marked for it, or a company's orchestrator run on an account that is not its own.
+ * not marked for it, a company's orchestrator run on an account that is not its own, or Tade
+ * be moved off an account it can answer on to one it cannot. A link that leaves Tade held is
+ * no refusal: it says so and asks first (`linking.ts`).
  */
 export function orchestratorsRefused(before: Orchestrated, after: Orchestrated): string | null {
   for (const company of companiesOf(after)) {
@@ -262,6 +316,10 @@ export function orchestratorsRefused(before: Orchestrated, after: Orchestrated):
       )
       if (why !== null) return why
     }
+  }
+  if (tadeAccount(after) !== tadeAccount(before) && tadeHeld(before) === null) {
+    const held = tadeHeld(after)
+    if (held !== null) return `${held} Nothing was saved.`
   }
   return null
 }
@@ -317,15 +375,28 @@ export function configFor<T extends Config>(config: T, id: string): T {
   const groups = new Set([...heard].flatMap((project) => groupOf(config, project) ?? []))
   const knows = (company: string | null) =>
     id === TADE ? company === null || config.groups[company]?.tade_reaches === true : company === id
-  const own = knows(companyOfAccount(config, null))
+  // A company's account its projects link is one of the person's to it, and whose it is stays unsaid.
+  const linked = accountsLinked(config, id)
+  const own = knows(companyOfAccount(config, null)) || linked.has(null)
   return {
     ...config,
     projects: kept(config.projects, (name) => heard.has(name)),
     groups: kept(config.groups, (name) => name === id || groups.has(name)),
-    accounts: kept(config.accounts, (name) => knows(companyOfAccount(config, name))),
+    accounts: Object.fromEntries(
+      Object.entries(config.accounts).flatMap(([name, account]) => {
+        if (knows(account.company ?? null)) return [[name, account]]
+        const { company: _company, who: _who, ...rest } = account
+        return linked.has(name) ? [[name, rest]] : []
+      }),
+    ),
     workers: own ? config.workers : { ...config.workers, default_names: {} },
     orchestrator: orchestratorSettings(config, id),
   }
+}
+
+/** The accounts linked by the projects an orchestrator hears of, null for the own sign-in. */
+export function accountsLinked(config: Orchestrated, id: string): ReadonlySet<string | null> {
+  return new Set(heardOf(config, id).flatMap((project) => linkedTo(config, project)))
 }
 
 /** The project a task or a scope is of. */
@@ -342,20 +413,24 @@ export function mayHearTask(config: Orchestrated, id: string, task: string): boo
   return mayHear(config, id, project)
 }
 
-/** Every name an orchestrator may not hear: projects, what they are shown as, their companies and those companies' accounts. */
+/**
+ * Every name an orchestrator may not hear: projects, what they are shown as, their companies,
+ * and those companies' accounts but the ones its own projects link.
+ */
 export function unheardNames(config: Orchestrated, id: string): string[] {
   if (hearsAll(config, id)) return []
   const companies = companiesOf(config).filter((company) =>
     id === TADE ? config.groups[company]?.tade_reaches !== true : company !== id,
   )
+  const linked = accountsLinked(config, id)
   const projects = Object.entries(config.projects).flatMap(([name, { title }]) =>
     mayHear(config, id, name) ? [] : [name, ...(title ? [title] : [])],
   )
   return [
     ...projects,
     ...companies.flatMap((one) => [one, groupTitle(config, one)]),
-    ...Object.keys(config.accounts).filter((one) =>
-      companies.includes(companyOfAccount(config, one) ?? ''),
+    ...Object.keys(config.accounts).filter(
+      (one) => companies.includes(companyOfAccount(config, one) ?? '') && !linked.has(one),
     ),
   ]
 }

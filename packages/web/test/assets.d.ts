@@ -1930,8 +1930,85 @@ declare module '*/assets/next/talks.js' {
     chosen(): string | null
     front(): { node: any }
     opened(project: string | null): { node: any }
-    shown(): { id: string | null; name: string; on: boolean; busy: boolean; fresh: boolean }[]
+    here(store: any): boolean
+    store(store: any): any
+    shown(): {
+      id: string | null
+      name: string
+      on: boolean
+      busy: boolean
+      fresh: boolean
+      projects: readonly string[]
+    }[]
     update(view: any): void
+  }
+  export function rowsOfTalk(rows: readonly any[], talks: readonly any[], id: string | null): any[]
+  export function tadesOf(
+    shown: readonly any[],
+    rows: readonly any[],
+    busy?: boolean,
+  ): (Listed & { on: boolean; tip: string; tipTone: string; letter: string; said: string })[]
+}
+
+declare module '*/assets/next/team.js' {
+  interface Team {
+    boxes: any[]
+    gone: any[]
+    running: number
+    need: number
+    failed: number
+    done: number
+  }
+  export const LEAVES: readonly (number | null)[]
+  export const LEAVE: number
+  export const TOLD_MOST: number
+  export function toldBy(
+    line: any,
+    byId: ReadonlyMap<string, any>,
+  ): { row: any; words: string } | null
+  export function leavesAt(
+    row: any,
+    seen: ReadonlyMap<string, number>,
+    minutes: number | null,
+  ): number | null
+  export function teamIn(
+    rows: readonly any[],
+    at: {
+      seen: ReadonlyMap<string, number>
+      minutes: number | null
+      now: number
+      open?: string | null
+    },
+  ): Team
+  export function countsSaid(team: Team): { key: string; said: string }[]
+  export function doingOf(
+    team: Team,
+    lines: readonly any[],
+    busy: boolean,
+    byId: ReadonlyMap<string, any>,
+  ): { state: string; tone: string; now: string }
+  export function toldSaid(words: string, open: boolean): string
+  export function boxSaid(row: any): { mark: string; state: string; what: string }
+  export function momentOf(rows: readonly any[], lines: readonly any[]): any
+  export function flightsIn(
+    was: any,
+    rows: readonly any[],
+    lines: readonly any[],
+  ): { from: string; to: string; tone: string }[]
+}
+
+declare module '*/assets/next/team-screen.js' {
+  export function teamOn(
+    ctx: any,
+    node: any,
+    talk: any,
+  ): { look(view: { on: boolean; rows: readonly any[]; store: any; now: number }): void }
+}
+
+declare module '*/assets/next/team-kept.js' {
+  export function teamKeptIn(text: string | null | undefined): {
+    minutes: number | null
+    seen: Map<string, number>
   }
 }
 
@@ -2686,9 +2763,26 @@ declare module '*/assets/next/docs.js' {
   }
 }
 
+declare module '*/assets/next/pane-later.js' {
+  export function docsLater(ctx: unknown): {
+    node: any
+    update(next: {
+      row: unknown
+      rows: readonly unknown[]
+      place: unknown
+      now: number
+      alone: boolean
+    }): void
+    type(): void
+  }
+}
+
 declare module '*/assets/next/docs-pane.js' {
   export const NOTE_MOST: number
-  export function docsPaneOf(ctx: unknown): {
+  export function docsPaneOf(
+    ctx: unknown,
+    node?: unknown,
+  ): {
     node: any
     update(next: {
       row: unknown
@@ -2778,7 +2872,13 @@ declare module '*/assets/next/rail.js' {
   export const HERE: 'here'
   export function railOf(ctx: unknown): {
     node: any
-    update(tiles: unknown, face?: unknown, on?: boolean, onThreads?: boolean): void
+    update(
+      tiles: unknown,
+      face?: unknown,
+      on?: boolean,
+      onThreads?: boolean,
+      talks?: { tades: readonly any[]; on: boolean },
+    ): void
   }
   export function sheetFace(ctx: unknown): ReturnType<typeof inboxFace>
   export function sheetOnInbox(ctx: unknown): boolean
@@ -3081,4 +3181,25 @@ declare module '*/assets/next/keys.js' {
     removeEventListener(type: string, fn: (event: any) => void, capture: boolean): void
   }): { stop(): { typed: string; enter: boolean } }
   export function wireKeys(ctx: unknown, parts: unknown): void
+}
+
+declare module '*/assets/next/project-cards.js' {
+  export function projectCardsPage(
+    answer: { projects: readonly unknown[]; accounts?: readonly string[]; own?: string },
+    at: string,
+    asking?: unknown,
+  ): any
+}
+
+declare module '*/assets/next/groups-page.js' {
+  export function groupsPage(
+    answer: unknown,
+    settings: { parts: readonly unknown[] },
+    at: string,
+    asking?: unknown,
+  ): any
+}
+
+declare module '*/assets/next/account-marks.js' {
+  export function marksOf(names: readonly string[]): Map<string, { letter: string; tone: number }>
 }

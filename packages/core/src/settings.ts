@@ -25,6 +25,7 @@ import { awayGroup } from './settings-away.ts'
 import { bumpGroup } from './settings-bump.ts'
 import { withDecimals } from './settings-decimals.ts'
 import { drawnHere, marked, NUMBER_MODIFIERS, SHARED_TITLES } from './settings-groups.ts'
+import { isChanged } from './settings-history.ts'
 import { intakeGroup } from './settings-intake.ts'
 import { keepGroup } from './settings-keep.ts'
 import { modelsGroup } from './settings-models.ts'
@@ -1104,7 +1105,14 @@ export function refusedSays(setting: Setting, said: string): string {
 
 /** One line per setting, for a list you choose from. */
 export function describeSetting(setting: Setting): string {
-  const shown = setting.value === '' ? `(${setting.fallback})` : setting.value
+  // What it is, and beside a value somebody changed what resetting it gives:
+  // the same words the Settings page puts on its reset (`↺ Default: Off`).
+  const shown =
+    setting.value === ''
+      ? `(default: ${setting.fallback})`
+      : setting.fallback !== '' && isChanged(setting)
+        ? `${setting.value}  (default: ${setting.fallback})`
+        : setting.value
   // Which project's brief, where it is one of several: a list that crosses
   // scopes says which per row, since the heading above it cannot.
   // And whose answer it is, where a group may have given it.

@@ -11,6 +11,7 @@
 // `feed-lines.ts`, `settings-shown.ts`, …), never imported here by a back door.
 
 export * from './account-models.ts'
+export * from './account-providers.ts'
 export * from './addresses.ts'
 export * from './borrows.ts'
 export * from './budget.ts'

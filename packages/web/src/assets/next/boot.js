@@ -24,7 +24,6 @@ import { layoutOn, overInbox, SPLIT } from './aside.js'
 import { asker, sentence, stream } from './ask.js'
 import { copyBarOf } from './copy-hidden.js'
 import { dockOf } from './dock.js'
-import { docsPaneOf } from './docs-pane.js'
 import { emptyOf, emptyScreen } from './empty.js'
 import { fileLinksOn } from './file-links.js'
 import { docsIn, everyRow, keyOf, limitsOf, openedIn, projectsIn, queuedIn } from './folds.js'
@@ -39,7 +38,7 @@ import { listOf } from './list.js'
 import { chosenPlace, followIn, machineAtHeld, onMachine, QUIET, storesFor } from './machine-at.js'
 import { confirmsOn, tooltipsOn } from './make.js'
 import { filterOf } from './over.js'
-import { paneLater } from './pane-later.js'
+import { docsLater, paneLater } from './pane-later.js'
 import { phoneDrawerOf, sheetsOf } from './phone-drawer.js'
 import {
   crossPlace,
@@ -75,7 +74,7 @@ import { keepRestartHidden, restartHiddenKept, restartPutAway } from './restart-
 import { reviewRows } from './review-rows.js'
 import { PANE_VIEWS, screensOf } from './screens.js'
 import { sizesOn } from './sizes.js'
-import { talksIn } from './talks.js'
+import { tadesOf, talksIn, teamBeside } from './talks.js'
 import { themeKept, themeOn } from './theme.js'
 import { unreached } from './unreached.js'
 
@@ -143,6 +142,8 @@ const ctx = {
     go(view === 'agents' ? agentsAt.back(next, place) : next, 'push')
   },
   talkWith: (id) => {
+    // They are this machine's, and named while another's is drawn.
+    if (chosen !== HERE) choose(HERE)
     talk.choose(id)
     ctx.screen('tade')
   },
@@ -246,11 +247,13 @@ const inbox = inboxHeldOf(ctx, {
   monogramOf,
 })
 const card = inbox.card
-const docs = docsPaneOf(ctx)
+const docs = docsLater(ctx)
 const screens = screensOf(ctx)
 const filter = filterOf(ctx)
 /** The conversations, with one of them in front (`talks.js`). */
 const talk = talksIn(ctx, { held, follow: (store, on) => following(store, on) })
+/** Who works for the one in front, beside it on its screen (`team-screen.js`). */
+const team = teamBeside(ctx, talk)
 /**
  * Find and everything there is to find (`find.js`, `findable.js`): read the first time Find is
  * opened (`later.js`'s reason), so the first visit never pays for either. Find opens as soon as
@@ -316,6 +319,8 @@ const sheets = sheetsOf([drawer, frame.top.logo], [sheet, pill.node])
 drawer.screens(frame.drawerTabs.node)
 /** The place on the rail that is chosen: this machine unless the address says another. */
 let chosen = HERE
+/** This machine's orchestrators, for the navbar (`tadesOf`). */
+let tades = []
 /** Choose a machine: where it was left, drawn from its own store (`machine-at.js`). */
 function choose(id, agent = null) {
   place = chosenPlace(machineAt, id, agent, place, () => history)
@@ -518,12 +523,17 @@ function draw() {
   document.body.classList.toggle('on-talk', onTalk())
   document.body.classList.toggle('on-inbox', place.view === 'you')
   document.body.classList.toggle('on-agents', place.view === 'agents')
-  // A cross-project place's head names the place alone, at every size; no project tab is drawn.
-  document.body.classList.toggle('on-cross', crossPlace(place))
+  // A cross-project place's head names the place alone, at every size; no project tab is drawn, but
+  // one of several orchestrators has its own projects', none lit, each leading to its agents.
+  const cross = crossPlace(place)
+  const its = place.view === 'tade' && chosen === HERE && tades.find((one) => one.on)?.projects
+  document.body.classList.toggle('on-cross', cross && !its?.length)
+  document.body.classList.toggle('on-tades', !!its?.length)
   document.body.classList.toggle('held', how === 'unreachable' || how === 'closed')
   const names = projectNames(projects)
   const project = projectNow(place, rows, names)
-  projectTabs.update(tabsView(names, rows, project, place))
+  const tabs = tabsView(names, rows, cross ? null : project, place)
+  projectTabs.update(its?.length ? tabs.filter((one) => its.includes(one.key)) : tabs)
   side.update(
     agentsView(held.store, rows, project, place, now, side.hidesFinished(), side.scope(project)),
   )
@@ -543,7 +553,7 @@ function draw() {
     all,
     outside: all.need - counts.need,
     agentsAt: agentsAt.at(chosen === HERE),
-    talks: chosen === HERE ? talk.shown() : [],
+    talks: chosen === HERE && talk.shown().length > 0 ? tades : [],
   })
   list.update({
     sections,
@@ -584,6 +594,7 @@ function draw() {
   if (pane.node.hidden) pane.rest()
   docs.update({ row: held.store.had ? read : null, rows, place, now, alone })
   talk.update({ store: held.store, rows, now, on: onTalk(), alone, open })
+  team.update({ store: held.store, rows, now, on: onTalk() })
   // The title, badge, pulse and notification over what waits (`inbox-held.js`).
   const crossedSaid = inbox.heed(
     held.store.had,
@@ -607,7 +618,9 @@ function railIn(need, now, total) {
   const shown = railShown(places)
   const onInbox = place.view === 'you' && chosen === HERE
   // This machine's tile counts its own agents, whichever machine is drawn.
-  const ownAgents = hereAgentsOf(held.store === held.own ? rows : everyRow(held.own))
+  const ownRows = held.store === held.own ? rows : everyRow(held.own)
+  const ownAgents = hereAgentsOf(ownRows)
+  tades = tadesOf(talk.shown(), ownRows, talkOf(held.own)?.busy === true)
   const tiles = tilesOf(places, onInbox ? '' : chosen, need, now, ownAgents)
   // One machine has no wide rail, but the phone's drawer still names it above the screens.
   const drawerTiles =
@@ -624,7 +637,10 @@ function railIn(need, now, total) {
   // What is in it, by kind, as the window's tile says it: every machine's rows (`inboxGroupOf`).
   const groups = inbox.groups()
   const face = inboxFace({ total, unseen: Math.min(total, unseen), tade }, groups)
-  rail.update(tiles, face, onInbox, place.view === 'threads')
+  rail.update(tiles, face, onInbox, place.view === 'threads', {
+    tades,
+    on: onTalk() && chosen === HERE,
+  })
   // On this machine's Inbox the pill says every machine, as the Inbox is.
   pill.update(tiles, place.view === 'you' && place.task === null)
   sheet.update(tiles, face, onInbox)
@@ -851,6 +867,7 @@ function opens(devices) {
     docs.node,
     screens.node,
     talk.front().node,
+    team.node,
     frame.foot.node,
     frame.tabs.node,
     sizes.grip('rail'),

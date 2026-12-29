@@ -25,10 +25,15 @@ import { SHARE_DAYS, SHARE_DAYS_MOST } from './shares.ts'
 import { PROJECT_SYNC } from './sync.ts'
 import { TaskSize } from './task-size.ts'
 import { TaskSource } from './task-source.ts'
-import { THINKING_LEVELS, type ThinkingLevel } from './thinking.ts'
+import {
+  DEFAULT_THINKING,
+  THINKING_LEVELS,
+  type ThinkingLevel,
+  thinkingWithin,
+} from './thinking.ts'
 import { UNATTENDED_TURNS_DEFAULT } from './waits.ts'
 
-export { THINKING_LEVELS, type ThinkingLevel }
+export { DEFAULT_THINKING, THINKING_LEVELS, type ThinkingLevel, thinkingWithin }
 
 // Schema for ~/.tade/config.yaml. Objects are strict so a typo'd key is named
 // rather than silently ignored: `parseConfig` reads past it and names it, the
@@ -82,7 +87,7 @@ export const WorkerRoute = z.strictObject({
   provider: z.string().optional(),
   /** Model id; may be `provider/id`. */
   model: z.string().optional(),
-  /** How hard new agents think: the harness's own default when unset. */
+  /** How hard new agents think: `DEFAULT_THINKING` when unset. */
   thinking: z.enum(THINKING_LEVELS).optional(),
   /**
    * A second model, spelled as `model` is, to move to when the first refuses
@@ -128,6 +133,16 @@ export const Account = z.strictObject({
   harness: Harness,
   /** Signed in to a plan, in the harness's own sign-in; or paid for with an API key Tade keeps. */
   kind: z.enum(['subscription', 'api-key']).default('subscription'),
+  /**
+   * Whose it is, as the harness names the provider: `anthropic`, `deepseek`,
+   * `openrouter`. Left out, it is Claude's, which every account was before
+   * there was a choice (`account-cards.ts`). Only Claude's can carry project
+   * work today; another's is a key said so on its card.
+   */
+  provider: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9-]*$/)
+    .optional(),
   /** Start it with your own settings, skills and plugins, rather than bare. */
   share: z.boolean().default(true),
   /**
@@ -156,7 +171,7 @@ export const Account = z.strictObject({
   every_project: z.boolean().optional(),
   /**
    * The company it belongs to, a project group by its name (`companies.ts`):
-   * one or none. It then carries that company's projects and nobody else's.
+   * one or none. It then carries that company's projects, and those of no company that link it.
    */
   company: GroupName.optional(),
   /** A mark of who was signed in (`identityOf`) when it was given to its company, as a link keeps one. */
@@ -228,7 +243,7 @@ export const ProjectLink = z.strictObject({
     .optional(),
   /** The sizes of work it is for; all of them where left out. */
   for: z.array(TaskSize).min(1).optional(),
-  /** How hard it thinks; the model's own default where left out. */
+  /** How hard it thinks; its route's, else `DEFAULT_THINKING`, where left out. */
   thinking: z.enum(THINKING_LEVELS).optional(),
   /** A mark of who was signed in (`identityOf`): somebody else there now is not who was linked. */
   who: z.string().min(1).optional(),
@@ -695,7 +710,7 @@ export const ConfigSchema = z
         // phone can share one session.
         provider: z.string().optional(),
         model: z.string().optional(),
-        /** How hard it thinks before it answers; the harness's own default when unset. */
+        /** How hard it thinks before it answers; `DEFAULT_THINKING` when unset. */
         thinking: z.enum(THINKING_LEVELS).optional(),
         /**
          * Which of its harness's accounts it runs as, so a plan that has run out

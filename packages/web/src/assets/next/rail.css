@@ -135,3 +135,23 @@
   color: var(--dim);
   font-size: var(--fs2);
 }
+/* The orchestrators, under Threads: a rule, a word over them, and a tile each. */
+.rail-tades {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+.rail-word {
+  margin-top: var(--s3);
+  color: var(--dim);
+  font: 500 var(--fs1) / 1.2 var(--ui);
+}
+.rail-tades .rail-tiles {
+  padding-top: var(--s3);
+}
+@media (min-width: 1101px) and (pointer: fine) {
+  .rail-tades:not([hidden]) {
+    display: flex;
+  }
+}

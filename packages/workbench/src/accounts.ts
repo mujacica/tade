@@ -3,19 +3,24 @@ import {
   type AccountsTold,
   accountDir,
   type Config,
+  carriesSaid,
+  companyOfAccount,
+  groupTitle,
   type InstallCommand,
   type InstallersHere,
   installWith,
   onOwnSignIn,
   orchestratorAccount,
-  ownSignInName,
+  ownSignInLabel,
   ownSignInOn,
   type PlanChoice,
   type PlanSaid,
   type PlanSource,
   type PlanWindow,
   planStandings,
+  providerOf,
   secretCommand,
+  seesEveryProject,
   signInUse,
   signsInAs,
   type TadeEvent,
@@ -49,6 +54,14 @@ export interface AccountView {
    */
   ownName: string | null
   kind: 'subscription' | 'api-key'
+  /** Whose account it is, as the harness names the provider (`providerOf`): `anthropic` where it says none. */
+  whose: string
+  /** Whether the person marked it as allowed to see every project. */
+  everyProject: boolean
+  /** The company it is, by its title; null where it is none's. */
+  company: string | null
+  /** Which projects it may carry, in words worked out from the rules (`carriesSaid`). */
+  carries: string
   /** The person's own folder it is, as they wrote it; null for one Tade made and for the own sign-in. */
   folder: string | null
   /** Whether this harness can have accounts beside its own. */
@@ -200,7 +213,7 @@ export function planSources(
             [adapter, ...(opts.borrowing?.(harness, name) ?? [])],
             opts.remembered?.(harness, name),
           )
-    const ownName = name === null ? ownSignInName(config, harness) : null
+    const ownName = name === null ? ownSignInLabel(config, harness) : null
     const identity = opts.identity?.(harness, name) ?? null
     return {
       harness,
@@ -454,8 +467,12 @@ export async function listAccounts(
     views.push({
       harness,
       name,
-      ownName: name === null ? ownSignInName(config, harness) : null,
+      ownName: name === null ? ownSignInLabel(config, harness) : null,
       kind: name ? (config.accounts[name]?.kind ?? 'subscription') : 'subscription',
+      whose: providerOf(name ? (config.accounts[name] ?? {}) : {}),
+      everyProject: seesEveryProject(config, name),
+      company: companyTitle(config, name),
+      carries: carriesSaid(config, name),
       folder: (name ? config.accounts[name]?.folder : undefined) ?? null,
       canAdd: adapter.capabilities.accounts,
       why: adapter.capabilities.accounts ? null : (adapter.capabilities.why.accounts ?? null),
@@ -485,4 +502,10 @@ export function signInMoved(view: AccountView, now: number): boolean {
   const who = identityOf(view.harness, view.status)
   if (list.triedAt === null || (who !== null && who !== list.who)) return true
   return list.problem !== null && now - list.triedAt >= LOOKED_MS
+}
+
+/** The company an account is, by its title; null where it is none's. */
+function companyTitle(config: Config, name: string | null): string | null {
+  const company = companyOfAccount(config, name)
+  return company === null ? null : groupTitle(config, company)
 }

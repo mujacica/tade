@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  DEFAULT_THINKING,
   documentsIn,
   givesWay,
   lastingNode,
@@ -746,7 +747,8 @@ describe('task and run RPC', () => {
     const lane = await client.startAgent({ task: fresh.id, cwd: fresh.worktree, prompt: '' })
     const launched = durableLaunchOf(lane.spec.args)
     expect(launched.model).toEqual({ provider: 'anthropic', modelId: 'claude-opus-5' })
-    expect(launched.thinking).toBeNull()
+    // Nobody chose a level for new agents, so they start on Tade's: the switch above was that agent's alone.
+    expect(launched.thinking).toBe(DEFAULT_THINKING)
 
     // A conversation to come back to keeps the model it was on: its store remembers it.
     const back = await client.createTask({ project: 'app', slug: 'back', intent: INTENT })
@@ -764,13 +766,13 @@ describe('task and run RPC', () => {
     )
     writeFileSync(
       join(home, 'config.yaml'),
-      `projects:\n  app:\n    root: ${repo.root}\n    max_parallel: 2\nworkers:\n  routes:\n    default:\n      thinking: high\n`,
+      `projects:\n  app:\n    root: ${repo.root}\n    max_parallel: 2\nworkers:\n  routes:\n    default:\n      thinking: low\n`,
     )
     await client.close()
     client = await Workbench.open({ home, version: '9.9.9' })
     const task = await client.createTask({ project: 'app', slug: 'deep', intent: INTENT })
     const lane = await client.startAgent({ task: task.id, cwd: task.worktree, prompt: '' })
-    expect(durableLaunchOf(lane.spec.args).thinking).toBe('high')
+    expect(durableLaunchOf(lane.spec.args).thinking).toBe('low')
   }, 60_000)
 
   it('refuses a second agent on the same task, even when the project allows two', async () => {

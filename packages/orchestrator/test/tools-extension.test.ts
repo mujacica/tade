@@ -528,6 +528,20 @@ describe('handing the list to pi', () => {
     expect(JSON.parse(answer.content[0]?.text ?? '')).toEqual({ opened: 1 })
   })
 
+  it('answers a picture as a picture, and offers opening one only to it that has no shell', async () => {
+    const picture = { mimeType: 'image/png', data: 'AAAA' }
+    const host = await hostListening(() => ({ picture }))
+    const { list, register } = await tools({ TADE_SOCKET: host.path })
+    expect(list.map((one) => one.name)).not.toContain('tade_file_read')
+    const pi = fakePi()
+    process.env.TADE_SCOPED = '1'
+    register(pi.api)
+    delete process.env.TADE_SCOPED
+    expect(
+      await pi.registered.get('tade_file_read')?.execute('c1', { path: '/a.png' }, null, null, {}),
+    ).toMatchObject({ content: [{ type: 'image', ...picture }] })
+  })
+
   it('lets a failure through as a throw, so pi marks the call failed', async () => {
     const host = await hostListening(() => ({ error: 'no such terminal' }))
     const { register } = await tools({ TADE_SOCKET: host.path })

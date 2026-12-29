@@ -1,7 +1,7 @@
 import { companyOfAccount } from './companies.ts'
 import type { Config, ProjectLink } from './config.ts'
 import { answeredAt, answersFor, companyOf, groupTitle } from './groups.ts'
-import { accountSaid, hasLinks, isOwn, type Linking } from './links.ts'
+import { accountSaid, hasLinks, isOwn, type Linking, mayLink } from './links.ts'
 import { TASK_SIZES, type TaskSize } from './task-size.ts'
 import type { ThinkingLevel } from './thinking.ts'
 
@@ -111,8 +111,8 @@ export function linkRows(config: Linking, project: string, size?: TaskSize): Lin
 }
 
 /**
- * Why a row's account is none this project may use, or null: it is another company's, or no
- * company's while the project is one's (`companies.ts`). Only a file written by hand has one.
+ * Why a row's account is none this project may use, or null: the project is a company's, and
+ * the account another's or nobody's (`mayLink`). Only a file written by hand has one.
  */
 export function rowNotTheirs(
   config: Linking,
@@ -121,10 +121,10 @@ export function rowNotTheirs(
 ): string | null {
   const owner = companyOfAccount(config, account)
   const company = companyOf(config, project)
-  if (owner === company) return null
+  if (mayLink(config, project, account)) return null
   return owner === null
     ? `it is not ${groupTitle(config, company ?? '')}'s, and ${project} runs only on ${groupTitle(config, company ?? '')}'s accounts`
-    : `it is ${groupTitle(config, owner)}'s, and carries only ${groupTitle(config, owner)}'s projects`
+    : `it is ${groupTitle(config, owner)}'s, and never carries another company's projects`
 }
 
 /** A row in a sentence: `bluefin-team · claude-opus-5-6`. `otherwise` is what is said of a row naming no model. */

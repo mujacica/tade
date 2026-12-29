@@ -45,9 +45,9 @@ import { updatesPart } from '/desk/updates-view.js'
 
 /** Each page's icon, out of the desk's sprite. */
 const ICONS = {
-  'how-agents-work': 'agents',
-  'models-and-money': 'queue',
-  'reaching-you': 'people',
+  agents: 'agents',
+  'talking-to-tade': 'queue',
+  'away-and-notifications': 'people',
   projects: 'proj',
   'project-groups': 'proj',
   'this-machine': 'laptop',

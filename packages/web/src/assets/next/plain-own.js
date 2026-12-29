@@ -4,6 +4,7 @@
 // here names its own door (`post`) instead of a verb.
 
 import { momentsIn } from '../figures.js'
+import { marksOf } from './account-marks.js'
 
 const part = (key, title, over = {}) => ({
   key,
@@ -68,138 +69,319 @@ export const ACCOUNTS_ASKED = { do: 'look' }
 
 /** A folder the person has; left empty, the one Tade makes. */
 const folderAsk = (value = '', empty = true) =>
-  ask('folder', 'A folder you have, like ~/.claude-work', 'line', { value, empty })
+  ask('folder', 'Its folder (a Claude Code folder you already keep, like ~/.claude-work)', 'line', {
+    value,
+    empty,
+  })
 
+/** Why a key account carries no project yet: `account-cards.ts`'s `KEY_CANNOT_CARRY`. */
+const KEY_CANNOT_CARRY =
+  'Can’t carry project work yet: an agent on a key runs on your own sign-in today.'
+
+/**
+ * Settings › Accounts, its own place in the menu: who Tade runs as, then one
+ * card per account showing only what that account can tell — a plan's
+ * windows, a key's spend — with its one main act as a button and the rest
+ * behind its name; then what this machine pays with that is no account yet.
+ * Every sentence about which projects an account may carry is the machine's,
+ * worked out from the separation rules (`carriesSaid`), never written here.
+ */
 export function accountsPage(answer) {
   const call = (words, body, over) => press(words, { path: ACCOUNTS, body }, over)
   const all = answer.accounts ?? []
   const off = answer.own === false
-  const found = [...new Map(all.map((one) => [one.harness, one])).values()]
-  // With the own sign-in off and none added, there is still what adds one.
-  const none = { harness: 'durable', title: 'Accounts', canAdd: true, why: null }
-  const harnesses = found.length === 0 && off ? [none] : found
+  const harness = all[0]?.harness ?? 'durable'
+  const canAdd = all.length === 0 || all.some((one) => one.canAdd)
+  const providers = answer.providers ?? []
+  // Nothing could be asked: said, and nothing drawn as though it had been.
+  if (answer.accounts === null)
+    return page('accounts', { said: answer.said ?? 'Its harnesses could not be asked.', parts: [] })
   return page('accounts', {
     said:
-      answer.accounts === null ? (answer.said ?? 'Its harnesses could not be asked.') : answer.keys,
-    parts: harnesses.map((harness) =>
-      part(harness.harness, harness.title, {
-        said: harness.canAdd ? '' : (harness.why ?? ''),
-        presses: harness.canAdd
-          ? [
-              call(
-                'Add an account',
-                { do: 'add', harness: harness.harness },
-                {
-                  asks: [
-                    ask('name', 'Its name'),
-                    ask('kind', 'Signed in by', 'pick', {
-                      value: 'subscription',
-                      options: [
-                        { value: 'subscription', words: 'A plan', note: '' },
-                        // An API key's agents run on the own sign-in.
-                        ...(off ? [] : [{ value: 'api-key', words: 'An API key', note: '' }]),
-                      ],
-                    }),
-                    folderAsk(),
-                  ],
-                },
-              ),
-              ...(off ? [call('Use your own sign-in', { do: 'own', on: true })] : []),
-              ...(all.length > 0 ? [call('Refresh models', { do: 'models' })] : []),
-            ]
-          : [],
-        rows: all
-          .filter((one) => one.harness === harness.harness)
-          .map((one) => accountRow(one, call)),
+      answer.accounts === null
+        ? (answer.said ?? 'Its harnesses could not be asked.')
+        : 'Who your agents and Tade run as, the models each has, and what each has left or has spent.',
+    parts: [
+      tadePart(answer, call),
+      part('add', '', {
+        presses: [
+          ...(canAdd ? [addPress(harness, providers, off, call)] : []),
+          ...(all.length > 0 ? [call('Refresh models', { do: 'models' })] : []),
+        ],
       }),
-    ),
+      ...all.map((one) => accountPart(one, call, marksOf(all.map(accountName)))),
+      ...(off ? [ownPart(answer, call)] : []),
+      ...machineParts(answer),
+      part('keys', '', { said: answer.keys ?? '' }),
+    ],
   })
 }
 
-function accountRow(one, call) {
-  const name = one.name ?? one.ownName ?? 'Default'
-  return row(`${one.harness}:${one.name ?? ''}`, name, {
-    said: one.problem !== null ? 'Not working' : one.signedIn ? 'Signed in' : 'Not signed in',
-    tone: one.problem !== null ? 'bad' : one.signedIn ? '' : 'warn',
-    facts: [
-      ...(one.who === null ? [] : [fact('As', one.who)]),
-      ...(one.folder ? [fact('Folder', one.folder)] : []),
-      ...(one.plan === null ? [] : [fact('Plan', one.plan)]),
-      ...(one.problem === null ? [] : [fact('Problem', one.problem, 'bad')]),
-      ...(one.windows.length === 0 ? [fact('Used', 'not known')] : []),
-      ...one.windows.map((each) =>
-        fact(each.label, `${Math.round(each.used)}% used`, each.used >= 90 ? 'bad' : ''),
-      ),
-      fact('Agents now', String(one.agents)),
-      ...(one.models ? [fact('Models', one.models)] : []),
-      ...(one.projects.length === 0 ? [] : [fact('Projects', one.projects.join(', '))]),
-      ...(one.forNewAgents ? [fact('New agents', 'use this one')] : []),
-      ...(one.install === null ? [] : [fact('To install it', one.install)]),
-    ],
-    presses: [
-      ...(one.forNewAgents
-        ? []
-        : [call('Use it for new agents', { do: 'use', harness: one.harness, account: one.name })]),
-      ...(one.name === null
-        ? [
-            call(
-              'Rename',
-              { do: 'name', harness: one.harness },
-              {
-                asks: [
-                  ask('name', 'What to call it', 'line', { value: one.ownName ?? '', empty: true }),
-                ],
-              },
-            ),
-            call(
-              'Move to a folder',
-              { do: 'move-own' },
-              {
-                asks: [
-                  folderAsk('', false),
-                  ...(one.ownName ? [] : [ask('name', 'What to call it')]),
-                ],
-              },
-            ),
-            call('Turn off', { do: 'own', on: false }),
-          ]
-        : []),
-      ...(one.name !== null && one.kind === 'subscription'
-        ? [
-            call(
-              'Folder',
-              { do: 'folder', account: one.name },
-              {
-                asks: [folderAsk(one.folder ?? '')],
-              },
-            ),
-          ]
-        : []),
-      ...(one.name !== null && one.kind === 'api-key'
-        ? [
-            call(
-              'Set its key',
-              { do: 'key', account: one.name },
-              { asks: [ask('key', 'The key', 'secret')] },
-            ),
-          ]
-        : []),
-      ...(one.signedIn
-        ? [call('Sign out', { do: 'sign-out', harness: one.harness, account: one.name })]
-        : []),
-      ...(one.name === null
-        ? []
-        : [
-            call(
-              'Remove',
-              { do: 'remove', account: one.name },
-              {
-                sure: `Remove it? ${one.folder ? `${one.folder} stays, signed in. ` : ''}Press again`,
-              },
-            ),
-          ]),
+/** "Tade runs as": only accounts allowed to see every project, the rest named with why not. */
+function tadePart(answer, call) {
+  const tade = answer.tade ?? { account: null, offers: [] }
+  const now = tade.offers.find((one) => one.account === tade.account)
+  const others = tade.offers.filter((one) => one.account !== tade.account)
+  const may = others.filter((one) => one.off === '')
+  return part('tade', 'Tade runs as', {
+    said: 'Only accounts allowed to see every project: Tade’s conversation has every project in it. Changing it asks first.',
+    rows: [
+      row('tade-now', now?.words ?? 'your own sign-in', {
+        said: 'now',
+        facts: others
+          .filter((one) => one.off !== '')
+          .map((one) => fact(one.words, one.off, 'quiet')),
+        presses:
+          may.length === 0
+            ? []
+            : [
+                call(
+                  'Move Tade',
+                  { do: 'tade' },
+                  {
+                    asks: [
+                      ask('account', 'To', 'pick', {
+                        value: may[0].account ?? '',
+                        options: may.map((one) => ({
+                          value: one.account ?? '',
+                          words: one.words,
+                          note: 'Tade starts again there, its conversation with it, once its turn is over.',
+                        })),
+                      }),
+                    ],
+                  },
+                ),
+              ],
+      }),
     ],
   })
+}
+
+/** The providers that may be paid for one way, by their ids. */
+const providersPaying = (providers, kind) =>
+  providers.filter((one) => one.pays.includes(kind)).map((one) => one.id)
+
+/** Add an account: the provider first, then how it pays, then only what that kind needs. */
+function addPress(harness, providers, off, call) {
+  return call(
+    'Add an account',
+    { do: 'add', harness },
+    {
+      main: true,
+      asks: [
+        ask('provider', 'Provider', 'pick', {
+          value: 'anthropic',
+          options: providers.map((one) => ({
+            value: one.id,
+            words: one.title,
+            note:
+              one.id === 'anthropic'
+                ? 'A plan you sign in to, with your CLAUDE.md, skills and plugins in its folder; or an API key.'
+                : `An API key. ${KEY_CANNOT_CARRY}`,
+          })),
+        }),
+        // Only the kinds the provider chosen above has (`when`).
+        ask('kind', 'Pays by', 'pick', {
+          value: 'subscription',
+          options: [
+            {
+              value: 'subscription',
+              words: 'A plan',
+              note: '',
+              when: { ask: 'provider', is: providersPaying(providers, 'subscription') },
+            },
+            // A key account's agents run on the own sign-in, so with it off a Claude key is not
+            // offered: it would carry nothing. Another provider's says it carries nothing yet.
+            ...(providersPaying(providers, 'api-key').filter((id) => !off || id !== 'anthropic')
+              .length === 0
+              ? []
+              : [
+                  {
+                    value: 'api-key',
+                    words: 'An API key',
+                    note: 'Set the key on its card once it is added.',
+                    when: {
+                      ask: 'provider',
+                      is: providersPaying(providers, 'api-key').filter(
+                        (id) => !off || id !== 'anthropic',
+                      ),
+                    },
+                  },
+                ]),
+          ],
+        }),
+        ask('name', 'Its name'),
+        // A folder, and what it says about CLAUDE.md, only for a Claude plan.
+        { ...folderAsk(), when: { ask: 'kind', is: ['subscription'] } },
+      ],
+    },
+  )
+}
+
+/** An account as every page names it. */
+const accountName = (one) => one.name ?? one.ownName ?? 'Claude Code on this machine'
+
+/** One account's card: what it can tell, its main act, and the rest in its menu. */
+function accountPart(one, call, coloured) {
+  const key = one.kind === 'api-key'
+  const name = accountName(one)
+  const state =
+    one.problem !== null
+      ? 'Not working'
+      : key
+        ? one.signedIn
+          ? 'Has a key'
+          : 'No key yet'
+        : one.signedIn
+          ? 'Signed in'
+          : 'Signed out'
+  const marks = [
+    `${one.provider}${key ? ' · API key' : one.plan ? ` · ${one.plan}` : ''}`,
+    state,
+    ...(one.forTade ? ['Tade'] : []),
+    ...(one.everyProject ? ['Sees every project'] : []),
+    ...(one.company ? [`${one.company}’s`] : []),
+  ]
+  // Its one main act: a key to set or change. A plan signs in on the machine
+  // (`tade accounts login`), which a page cannot run, so it has none here.
+  const main = key
+    ? [
+        call(
+          one.signedIn ? 'Change key' : 'Set its key',
+          { do: 'key', account: one.name },
+          { asks: [ask('key', `${one.provider} key`, 'secret')], main: true },
+        ),
+      ]
+    : []
+  return part(`account:${one.harness}:${one.name ?? ''}`, name, {
+    mark: coloured.get(name),
+    marks,
+    half: true,
+    said: key ? KEY_CANNOT_CARRY : '',
+    rows: [
+      row(`facts:${one.name ?? ''}`, '', {
+        facts: [
+          ...(one.who === null ? [] : [fact('As', one.who)]),
+          ...(one.folder ? [fact('Folder', one.folder)] : []),
+          ...(one.problem === null ? [] : [fact('Problem', one.problem, 'bad')]),
+          ...(!key && !one.signedIn && one.canSignIn && one.name !== null
+            ? [fact('To sign in', `tade accounts sign-in ${one.name}, on the machine`, 'warn')]
+            : []),
+          ...(key
+            ? [
+                fact(
+                  'Spent',
+                  one.spent
+                    ? `${one.spent} (Tade’s own count; billed per token)`
+                    : 'nothing counted yet',
+                ),
+              ]
+            : one.windows.length === 0
+              ? [fact('Used', 'not reported yet', 'quiet')]
+              : one.windows.map((each) =>
+                  fact(each.label, `${Math.round(each.used)}% used`, each.used >= 90 ? 'bad' : ''),
+                )),
+          fact('Projects', one.carries),
+          ...(one.agents > 0 ? [fact('Agents now', String(one.agents))] : []),
+          ...(one.models ? [fact('Models', one.models)] : []),
+          ...(one.install === null ? [] : [fact('To install it', one.install)]),
+        ],
+        presses: [...main, ...menuOf(one, call).map((each) => ({ ...each, menu: true }))],
+      }),
+    ],
+  })
+}
+
+/** What is done to an account less often: rename, change folder, sign out, remove. */
+function menuOf(one, call) {
+  const key = one.kind === 'api-key'
+  return [
+    ...(one.name === null
+      ? [
+          call(
+            'Rename',
+            { do: 'name', harness: one.harness },
+            {
+              asks: [
+                ask('name', 'What to call it', 'line', { value: one.ownName ?? '', empty: true }),
+              ],
+            },
+          ),
+          call(
+            'Move to a folder',
+            { do: 'move-own' },
+            {
+              asks: [
+                folderAsk('', false),
+                ...(one.ownName ? [] : [ask('name', 'What to call it')]),
+              ],
+            },
+          ),
+          call('Turn off', { do: 'own', on: false }),
+        ]
+      : []),
+    ...(one.name !== null
+      ? [
+          call(
+            'Rename',
+            { do: 'rename', account: one.name },
+            { asks: [ask('name', 'Its new name', 'line', { value: one.name })] },
+          ),
+        ]
+      : []),
+    ...(one.name !== null && !key
+      ? [
+          call(
+            'Change folder',
+            { do: 'folder', account: one.name },
+            { asks: [folderAsk(one.folder ?? '')] },
+          ),
+        ]
+      : []),
+    ...(one.signedIn && !key
+      ? [call('Sign out', { do: 'sign-out', harness: one.harness, account: one.name })]
+      : []),
+    ...(one.name === null
+      ? []
+      : [
+          call(
+            'Remove',
+            { do: 'remove', account: one.name },
+            {
+              sure: `Remove it? ${one.folder ? `${one.folder} stays, signed in. ` : ''}Press again`,
+            },
+          ),
+        ]),
+  ]
+}
+
+/** Claude Code's own ~/.claude sign-in, turned off: always a card, with the way back. */
+function ownPart(answer, call) {
+  return part('own', 'Claude Code on this machine', {
+    marks: ['Claude', 'Off'],
+    half: true,
+    said: '~/.claude is not used while this is off: nothing runs as it, and its name is shown nowhere else.',
+    presses: [call('Use it again', { do: 'own', on: true })],
+    rows: answer.ownName ? [row('own-name', '', { facts: [fact('Called', answer.ownName)] })] : [],
+  })
+}
+
+/** What this machine pays with that is no account: read only, and no project can link it yet. */
+function machineParts(answer) {
+  const keys = answer.machine ?? []
+  if (keys.length === 0) return []
+  return [
+    part('machine', 'On this machine', {
+      said: 'Keys this machine has that are no account. No project can link them yet.',
+      rows: keys.map((one) =>
+        row(`machine:${one.provider}`, one.provider, {
+          said: 'API key',
+          tone: 'quiet',
+          facts: [fact('From', one.where)],
+        }),
+      ),
+    }),
+  ]
 }
 
 const AWAY = '/api/away'

@@ -987,7 +987,7 @@ export class Orchestrator {
         // for new agents. Pass it on resume too, so a restart takes the saved choice.
         ...(model ? { model } : {}),
         // How hard it thinks, from its first turn: chosen like an agent's, and
-        // the harness's own default when nobody has.
+        // Tade's default (`DEFAULT_THINKING`) when nobody has.
         ...(route?.thinking ? { thinking: route.thinking } : {}),
         extras: mine,
         // What its tools need to find their way back to Tade, whichever harness

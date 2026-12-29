@@ -243,12 +243,15 @@ describe('companies', () => {
     await groups()
     await link('ledger', 'northwind')
     await link('tides', 'northwind')
-    await expect(client.linkingSays({ do: 'company', group: 'nw', on: true })).rejects.toThrow(
-      'northwind is linked to tides too',
+    // `tides` is no company's yet, so it goes on sharing the account.
+    const says = await client.linkingSays({ do: 'company', group: 'nw', on: true })
+    expect(says).toContain('tides, of no company, goes on using them.')
+    await change({ do: 'company', group: 'nw', on: true })
+    await expect(client.linkingSays({ do: 'company', group: 'bf', on: true })).rejects.toThrow(
+      "northwind is Northwind's",
     )
     await change({ do: 'clear', project: 'tides' })
     await change({ do: 'every', account: 'bluefin-pro', on: true })
-    await change({ do: 'company', group: 'nw', on: true })
     await change({ do: 'company', group: 'bf', on: true })
     const refused = (one: LinkChange) => expect(client.linkingSays(one)).rejects
     await refused({ do: 'give', account: 'bluefin-pro', company: 'nw' }).toThrow(
@@ -429,6 +432,28 @@ describe('the mark', () => {
     ).rejects.toThrow('ledger is linked to northwind')
     await change({ ...mark, on: false })
     expect(config().accounts['bluefin-pro'].every_project).toBeUndefined()
+  }, 60_000)
+})
+
+describe('Tade on an account that may not carry what it hears of', () => {
+  it('is said before a link is made, and no longer once every project links it', async () => {
+    const says = (project: string, account: string) =>
+      client.linkingSays({ do: 'link', project, account })
+    await change({ do: 'orchestrators', each: true })
+    await client.close()
+    const now = config()
+    now.orchestrator.account = 'northwind'
+    now.workers = { own_sign_in: false }
+    writeFileSync(join(home, 'config.yaml'), JSON.stringify(now))
+    client = await Workbench.open({ home, version: '9.9.9', harnessHome: tmp('tade-linking-own-') })
+    // The first link leaves the other project where Tade's account may not go.
+    const first = await says('ledger', 'northwind')
+    expect(first).toContain('Tade runs on northwind, which may not be sent tides')
+    expect(first).toContain('`tade links add tides northwind`')
+    await link('ledger', 'northwind')
+    // One that does not put it right says it still.
+    expect(await says('tides', 'bluefin-pro')).toContain('which may not be sent tides')
+    expect(await says('tides', 'northwind')).not.toContain('Tade cannot answer')
   }, 60_000)
 })
 

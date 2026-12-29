@@ -29,6 +29,7 @@ import {
   leftoverListsIn,
   markOf,
   openLeftovers,
+  orchestratorName,
   overridesFrom,
   proposalsIn,
   type SetChange,
@@ -640,6 +641,7 @@ export class Decisions implements Subject {
             : undefined
         return {
           ...one,
+          ...this.askedBy(one),
           says: clean(one.says),
           options: one.options.map(clean),
           ...(one.brief ? { brief: clean(one.brief) } : {}),
@@ -650,11 +652,17 @@ export class Decisions implements Subject {
       }),
       answered: this.answeredNow().map((one) => ({
         ...one,
+        ...this.askedBy(one),
         says: clean(one.says),
         answer: clean(one.answer),
         said: one.said === null ? null : clean(one.said),
       })),
     }
+  }
+
+  /** What the orchestrator that asked is called, where there are several to tell apart. */
+  private askedBy(one: Pick<Waiting, 'with'>): { from?: string } {
+    return one.with === undefined ? {} : { from: orchestratorName(this.wire.opts.config, one.with) }
   }
 
   /**

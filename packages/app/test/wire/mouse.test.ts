@@ -273,7 +273,7 @@ describe('the window, under the pointer', () => {
     terminal.press('\x1b[44;5u')
     await until('the settings panel', () => terminal.written.includes('find a setting'))
     await over('find a setting', caret)
-    await over('Models & money', hand)
+    await over('Talking to', hand)
   })
 
   it('moves an agent to where it is dragged in the list, and remembers it there', async () => {

@@ -317,10 +317,10 @@ describe('the doorbells', () => {
 })
 
 describe('the machine’s own table', () => {
-  it('is five routes, at this machine’s own door and a paired device’s, and none of the five jobs', () => {
+  it('is six routes, at this machine’s own door and a paired device’s, and none of the five jobs', () => {
     // Tade started again on the code on disk now (`restarted.ts`), the
     // orchestrator's sign-in driven from the phone (`signing-in.ts`), Settings
-    // › Accounts (`accounts.ts`), and the away view's own devices and codes
+    // › Accounts (`accounts.ts`), Settings › Projects (`projects.ts`), and the away view's own devices and codes
     // (`away-there.ts`), and shares (`shared.ts`) — named here, by path, so another cannot join them
     // without this line changing. Each is what the page asks; a paired device
     // is asked what acting asks off this machine's door (`test/theirs.test.ts`).
@@ -328,6 +328,7 @@ describe('the machine’s own table', () => {
       'POST /api/restart',
       'POST /api/orchestrator/sign-in',
       'POST /api/accounts',
+      'POST /api/projects',
       'POST /api/away',
       'POST /api/shares',
     ])

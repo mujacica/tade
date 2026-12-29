@@ -1,8 +1,5 @@
-import { constants } from 'node:fs'
-import { open, realpath } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
-import { keptPicture } from '@tade/harnesses-core'
-import { pictureType, type SaidPicture, type WebSentPicture } from '@tade/web'
+import { keptPicture, readKeptPicture } from '@tade/harnesses-core'
+import { pictureType, type WebSentPicture } from '@tade/web'
 import type { WorkSource } from '@tade/workbench'
 import { IMAGE_MAX_BYTES } from '../images.ts'
 import { WorkBusy, type WorkDoor } from './work-door.ts'
@@ -32,7 +29,10 @@ export function sentPictures(one: SentPictures): WebSentPicture {
       const path: unknown = typeof said === 'string' ? JSON.parse(said) : null
       if (typeof path !== 'string') return null
       const parts = keptPicture(source.options.runDir, `${task}/agent`, path)
-      return parts === null ? null : await pictureIn(source.options.runDir, parts)
+      if (parts === null) return null
+      const bytes = await readKeptPicture(source.options.runDir, parts, IMAGE_MAX_BYTES)
+      const type = bytes && pictureType(bytes)
+      return bytes && type ? { type, bytes } : null
     } catch (err) {
       // Too much asked at once is nothing to draw now, and nobody's trouble.
       if (!(err instanceof WorkBusy) && !signal.aborted) {
@@ -42,33 +42,3 @@ export function sentPictures(one: SentPictures): WebSentPicture {
     }
   }
 }
-
-/** The picture at `parts` under `runDir`, or null for a link, anything else, and one that is gone. */
-async function pictureIn(runDir: string, parts: readonly string[]): Promise<SaidPicture | null> {
-  try {
-    const path = join(await realpath(runDir), ...parts)
-    if ((await realpath(dirname(path))) !== dirname(path)) return null
-    const flags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
-    const handle = await open(path, flags)
-    try {
-      const { size, nlink } = await handle.stat().then((is) => (is.isFile() ? is : NOTHING))
-      // A second name for it is a file from somewhere else.
-      if (size === 0 || size > IMAGE_MAX_BYTES || nlink !== 1) return null
-      const bytes = Buffer.alloc(size)
-      const { bytesRead } = await handle.read(bytes, 0, size, 0)
-      // Asked again: a folder may have become a link since.
-      if ((await realpath(dirname(path))) !== dirname(path)) return null
-      const type = pictureType(bytes.subarray(0, bytesRead))
-      return type === null ? null : { type, bytes: bytes.subarray(0, bytesRead) }
-    } finally {
-      await handle.close()
-    }
-  } catch (err) {
-    // Gone is what a picture is after a week, and a link is refused by the open itself.
-    const code = (err as NodeJS.ErrnoException).code
-    if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'ELOOP' || code === 'ENXIO') return null
-    throw err
-  }
-}
-
-const NOTHING = { size: 0, nlink: 0 }

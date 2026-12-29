@@ -487,6 +487,8 @@ export function spendView(
     prices?: PriceTable
     /** How each added account is paid for, as `config.accounts` says (`isMoney`). */
     accounts?: AccountKinds
+    /** What an account a line names is called now (`renamesFrom`). */
+    renamed?: (name: string | null) => string | null
     /** Each key's journal fold and cached provider reading, from `Live.apiKeySpend`. */
     apiKeys?: readonly KeySpend[]
     /**
@@ -511,6 +513,7 @@ export function spendView(
     runs: facts,
     prices: opts.prices,
     accounts: opts.accounts,
+    ...(opts.renamed ? { renamed: opts.renamed } : {}),
   })
   const models = lastModels(usage)
   // What each run turned out to be on, so the hours and the dollars of one

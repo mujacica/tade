@@ -1,30 +1,30 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
-   ✓│  find a setting…            │ Models & money                    what do they run on, as whom, for how much?  │────
+   ✓│  find a setting…            │ Agents                                                                         │────
   ▀▀│ □ Changed only           5  │                                                                                │    
-  ▄▄│                             │  Tade on its default · agents on their default · budget none · tokens none …   │    
-   #│  How agents work           ▕│                                                                                │    
-  ▀▀│    push never · approvals… ▕│                                                                               ▕│    
-────│                            ▕│ Confirmed Jev finding           ████──── off                                  ▕│    
-▖ ▄▄│▌ Models & money            ▕│   0 · Use cited, confirmed human or orchestrator verdicts about this task     ▕│    
-▌  M│▌   Tade on its default · … ▕│                                                                               ▕│    
-▘ ▀▀│▌                           ▕│ No progress                     ────████ on                                   ▕│    
-    │  Reaching you            ● ▕│   0 · Detect fully observed successful turns with no attributable progress    ▕│    
-    │    away off · reach loopb… ▕│                                                                               ▕│    
-    │                            ▕│ Turns without progress            ‹   6   ›                                   ▕│    
-    │  Projects              ▲ 1 ▕│                                                                               ▕│    
-    │    2 differ from machine   ▕│ Over time                       ────████ on                                   ▕│    
-    │                            ▕│   0 · Detect active work far past the median for its size                     ▕│    
+  ▄▄│                             │  push never · approvals bypass · checks before push · red hold · wakes 8 · …   │    
+   #│▌ Agents                    ▕│                                                                                │    
+  ▀▀│▌   push never · approvals… ▕│                                                                               ▕│    
+────│▌                           ▕│ QUEUE                                                                         ▕│    
+▖ ▄▄│  Talking to Tade           ▕│ Automated work on a full plan   ────████ on                                   ▕│    
+▌  M│    Tade on its default · … ▕│                                                                               ▕│    
+▘ ▀▀│                            ▕│                                                                               ▕│    
+    │  Away & notifications    ● ▕│ TASK SIZE BUMPS                                                               ▕│    
+    │    away off · reach loopb… ▕│ Recorded fires · last 7 days                                                  ▕│    
+    │                            ▕│ Repeated failure                ────████ on                                   ▕│    
+    │  Projects              ▲ 1 ▕│   1 · Detect repeated failures of the same tool and problem                   ▕│    
+    │    2 differ from machine   ▕│                                                                               ▕│    
+    │                            ▕│ Failures to match                 ‹   3   ›                                   ▕│    
     │  Project groups            ▕│                                                                               ▕│╮   
-────│    none yet                ▕│ Median multiplier                 ‹   3   ›                                   ▕││   
+────│    none yet                ▕│ Shared evidence window            ‹   15   ›                                  ▕││   
    ⊞│                            ▕│                                                                               ▕││   
-   ⌥│  This machine            ● ▕│ Minimum sample size               ‹   10   ›                                  ▕│╯   
-   ○│    laptop · awake          ▕│                                                                               ▕│    
-━   │                            ▕│ Minimum active time               ‹   15   ›                                  █│   ━
-    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               █│    
-    │  Tade itself               ▕│                                                                               █│   ▕
-    │    telemetry · extensions… ▕│ Recent bumps                                                                  ▕│   ▕
+   ⌥│  This machine            ● ▕│ Failed correction               ────████ on                                   ▕│╯   
+   ○│    laptop · awake          ▕│   0 · Detect the same failure on a new attempt after a delivered correction   █│    
+━   │                            ▕│                                                                               █│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Same check failing              ────████ on                                   ▕│    
+    │  Tade itself               ▕│   0 · Detect repeated failures of an attributable required check              ▕│   ▕
+    │    telemetry · extensions… ▕│                                                                               ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

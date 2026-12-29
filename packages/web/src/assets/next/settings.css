@@ -201,6 +201,10 @@
     min-height: var(--tap);
     min-width: var(--tap);
   }
+  .set-edit.set-edit :is(select, input),
+  .set-picker.set-picker select {
+    min-height: var(--tap);
+  }
 }
 
 /* A page of Settings: where it is inside of, its name, then its parts. */
@@ -278,6 +282,145 @@
 .set-ask .btn {
   color: var(--main);
   font-weight: 700;
+}
+
+/* A setting changed where it stands (`settings-edit.js`): its control under its
+   name, saved as it changes, and the line that asks or says it was saved. */
+.set-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+.set-edit select,
+.set-edit input {
+  min-height: 36px;
+  max-width: 100%;
+  padding: 0 var(--s2);
+  border: 1px solid var(--line2);
+  border-radius: var(--r);
+  background: var(--bg);
+  color: var(--ink);
+}
+.set-edit input {
+  width: 14rem;
+}
+.set-switch {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line2);
+  border-radius: 13px;
+  background: var(--raised);
+}
+.set-switch i {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: 0 1px 2px var(--shade);
+  transition: left 0.15s var(--ease);
+}
+.set-switch[aria-checked="true"] {
+  border-color: var(--main);
+  background: var(--main);
+}
+.set-switch[aria-checked="true"] i {
+  left: 20px;
+}
+.set-edit-said {
+  margin: 0;
+  color: var(--st-done);
+  font-size: var(--fs2);
+  font-weight: 600;
+}
+.set-edit-said.is-bad {
+  color: var(--st-fail);
+}
+.set-edit-ask {
+  display: grid;
+  flex-basis: 100%;
+  gap: var(--s2);
+}
+.set-edit-says {
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  border-left: 3px solid var(--main);
+  border-radius: var(--r);
+  background: var(--raised);
+}
+.set-reset {
+  min-height: 32px;
+  padding: 0 var(--s2);
+  border-color: transparent;
+  background: none;
+  font-size: var(--fs2);
+}
+@media (pointer: coarse) {
+  .set-switch {
+    width: 52px;
+    height: 32px;
+    border-radius: 16px;
+  }
+  .set-switch i {
+    width: 26px;
+    height: 26px;
+  }
+  .set-switch[aria-checked="true"] i {
+    left: 22px;
+  }
+}
+/* Where there is room, the name on the left and its control on the right. */
+@container (min-width: 640px) {
+  .plain-row.is-edit {
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+    column-gap: var(--s4);
+  }
+  .plain-row.is-edit > * {
+    grid-column: 1;
+  }
+  .plain-row.is-edit > .set-edit-at {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    justify-self: end;
+    max-width: 26rem;
+  }
+  .plain-row.is-edit .set-edit {
+    justify-content: flex-end;
+  }
+}
+/* Where Projects and Accounts are now: the menu, said under the groups. */
+.set-menu {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
+  margin: var(--s2) 0 0;
+  padding: 0 var(--s3);
+  font-size: var(--fs2);
+}
+/* Set up, as a banner over the groups: where a new machine starts. */
+.set-banner {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  gap: var(--s3);
+  align-items: center;
+  min-height: var(--tap);
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  background: var(--card);
+}
+.set-banner:hover {
+  background: var(--hover);
+}
+.set-banner .set-go {
+  color: var(--dim);
+  font-size: var(--fs4);
 }
 /* Usage and money's board (`usage-board.js`): its figures, chart, ranking and two columns. */
 .ub {

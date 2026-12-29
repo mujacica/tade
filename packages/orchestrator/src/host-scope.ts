@@ -1,6 +1,7 @@
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import {
+  accountsLinked,
   companyOfAccount,
   configFor,
   documentsDir,
@@ -12,6 +13,7 @@ import {
   mayHearTask,
   namesUnheard,
   notesFor,
+  orchestratorFolder,
   orchestratorName,
   perCompany,
   pointsUnheard,
@@ -20,7 +22,11 @@ import {
   type TadeEvent,
   threadIs,
 } from '@tade/core'
+import { keptPicture, readKeptPicture } from '@tade/harnesses-core'
+import { pictureForModel } from '@tade/harnesses-core/fit'
 import type { SaidAsk, Workbench } from '@tade/workbench'
+import { ORCHESTRATOR_RUN } from './orchestrator.ts'
+import { isPicture, type PictureRead } from './picture-read.ts'
 
 // One orchestrator's half of Tade: what its tools see where there is one per company
 // (`core/src/orchestrators.ts`).
@@ -258,6 +264,8 @@ export function answered(
   p: Params = {},
 ): unknown {
   if (unscoped(tade, id)) return result
+  // A picture the person sent it has no names to look for, and its bytes would spell some by chance.
+  if (method === 'file/read' && isPicture(result)) return result
   const { config } = tade
   const { lines } = SCOPE[method]?.({}) ?? {}
   const said =
@@ -375,7 +383,7 @@ function knowsAccount(tade: Workbench, id: string, account: string | null): bool
   if (hearsAll(tade.config, id)) return true
   if (account !== null) return Object.hasOwn(configFor(tade.config, id).accounts, account)
   const owner = companyOfAccount(tade.config, null)
-  return owner === null ? id === TADE : owner === id
+  return (owner === null ? id === TADE : owner === id) || accountsLinked(tade.config, id).has(null)
 }
 
 /** What was said, looked for in each of its projects rather than everywhere and then sorted out. */
@@ -445,13 +453,38 @@ async function whereItIs(path: string): Promise<string | null> {
 /** The most of a file one read answers. */
 const READ_MOST = 60_000
 
+/** The most of a picture it is shown, as sent: what the window takes of one (`IMAGE_MAX_BYTES`). */
+const PICTURE_MOST = 20 * 1024 * 1024
+
 /**
- * A file of one of its projects, or a document one of its tasks wrote: what an orchestrator
- * with no shell reads with (`tade_file_read`). Where a path really is decides, so a link
- * inside a project leads nowhere else.
+ * A picture the person sent to this orchestrator, or null for any other path: the one shape
+ * Tade writes one at, in this one's own folder, so another's is a path like any other.
  */
-export async function readForIt(tade: Workbench, id: string, p: Params): Promise<string> {
+async function sentToIt(tade: Workbench, id: string, given: string): Promise<PictureRead | null> {
+  const runDir = join(tade.home, orchestratorFolder(tade.config, id))
+  const parts = keptPicture(runDir, ORCHESTRATOR_RUN, given)
+  if (parts === null) return null
+  const bytes = await readKeptPicture(runDir, parts, PICTURE_MOST)
+  if (bytes === null)
+    throw new Error('that picture is not kept any more: ask the person to send it again')
+  const shown = await pictureForModel(bytes, given)
+  if (shown === null) throw new Error('that is not a picture that can be opened')
+  return { picture: { mimeType: shown.mimeType, data: shown.data } }
+}
+
+/**
+ * A file of one of its projects, a document one of its tasks wrote, or a picture the person
+ * sent it: what an orchestrator with no shell reads with (`tade_file_read`). Where a path
+ * really is decides, so a link inside a project leads nowhere else.
+ */
+export async function readForIt(
+  tade: Workbench,
+  id: string,
+  p: Params,
+): Promise<string | PictureRead> {
   const given = expandHome(text(p.path))
+  const picture = await sentToIt(tade, id, given)
+  if (picture !== null) return picture
   const config = configFor(tade.config, id)
   const own = Object.entries(config.projects).flatMap(([name, { root }]) => [
     expandHome(root),

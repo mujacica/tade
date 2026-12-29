@@ -4,13 +4,13 @@
    ✓│  find a setting…            │ Tade itself           what Tade reports, and the keys and extensions it holds  │────
   ▀▀│ □ Changed only           5  │                                                                                │    
   ▄▄│                             │  sends to nothing                                                              │    
-   #│  How agents work           ▕│                                                                                │    
+   #│  Agents                    ▕│                                                                                │    
   ▀▀│    push never · approvals… ▕│▌Updates ›                                                                     █│    
 ────│                            ▕│▌                                                                              █│    
-▖ ▄▄│  Models & money            ▕│ Send to                     $TADE_TELEMETRY_DSN, or nothing i…   ↻ on restart █│    
+▖ ▄▄│  Talking to Tade           ▕│ Send to                     $TADE_TELEMETRY_DSN, or nothing i…   ↻ on restart █│    
 ▌  M│    Tade on its default · … ▕│                                                                               █│    
 ▘ ▀▀│                            ▕│ Crashes and warnings       ────████ on                           ↻ on restart █│    
-    │  Reaching you            ● ▕│                                                                               █│    
+    │  Away & notifications    ● ▕│                                                                               █│    
     │    away off · reach loopb… ▕│ What happened around them  ────████ on                           ↻ on restart █│    
     │                            ▕│                                                                               █│    
     │  Projects              ▲ 1 ▕│ Numbers                    ────████ on                           ↻ on restart █│    

@@ -1,4 +1,4 @@
-import type { AccountsAnswer } from '../src/accounts.ts'
+import type { AccountAway, AccountsAnswer } from '../src/accounts.ts'
 import type { AwayAnswer } from '../src/away-there.ts'
 import {
   askOf,
@@ -290,7 +290,7 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
         rows: [
           rowOf('orchestrator.thinking', 'How hard the orchestrator thinks', {
             said: 'medium',
-            facts: [fact('When nothing is set', 'the harness decides')],
+            facts: [fact('When nothing is set', 'high')],
             long: 'How hard it thinks before it answers. It moves from its next reply.',
             presses: [
               pressOf('set', 'Change', 's1', {
@@ -700,53 +700,87 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
   }),
 }
 
+/** One account as the page draws it, with what every one has. */
+const account = (over: Partial<AccountAway> & Pick<AccountAway, 'name'>): AccountAway => ({
+  harness: 'durable',
+  title: 'Accounts',
+  ownName: null,
+  kind: 'subscription',
+  provider: 'Claude',
+  everyProject: false,
+  company: null,
+  carries: 'every project',
+  forTade: false,
+  folder: null,
+  canAdd: true,
+  why: null,
+  signedIn: true,
+  who: null,
+  plan: null,
+  problem: null,
+  windows: [],
+  agents: 0,
+  forNewAgents: false,
+  projects: [],
+  canSignIn: true,
+  install: null,
+  ...over,
+})
+
 export const ACCOUNTS: AccountsAnswer = {
   said: null,
-  own: true,
+  own: false,
+  ownName: null,
   trouble: false,
   keys: 'An agent runs as you and can read every key Tade keeps.',
+  tade: {
+    account: 'work',
+    offers: [
+      { account: 'work', words: 'work', off: '' },
+      { account: 'side', words: 'side', off: 'not allowed to see every project' },
+      { account: 'deepseek', words: 'deepseek', off: 'can’t yet: a key account' },
+    ],
+  },
+  machine: [{ provider: 'OpenRouter', where: 'OPENROUTER_API_KEY' }],
+  providers: [
+    { id: 'anthropic', title: 'Claude', pays: ['subscription', 'api-key'] },
+    { id: 'deepseek', title: 'DeepSeek', pays: ['api-key'] },
+    { id: 'openrouter', title: 'OpenRouter', pays: ['api-key'] },
+  ],
   accounts: [
-    {
-      harness: 'durable',
-      title: 'Pi Durable',
-      name: null,
-      ownName: null,
-      kind: 'subscription',
-      folder: null,
-      canAdd: true,
-      why: null,
-      signedIn: true,
+    account({
+      name: 'work',
       who: 'sam@example.com',
       plan: 'Max',
-      problem: null,
+      everyProject: true,
+      forTade: true,
+      folder: '~/.claude-work',
+      carries: 'harbor-web and parcel-api',
       models: '9 models, read 2h ago',
-      windows: [{ label: '5h', minutes: 300, used: 42 }],
+      windows: [
+        { label: '5h', minutes: 300, used: 42 },
+        { label: '7d', minutes: 10080, used: 71 },
+      ],
       agents: 3,
       forNewAgents: true,
-      projects: [],
-      canSignIn: true,
-      install: null,
-    },
-    {
-      harness: 'durable',
-      title: 'Pi Durable',
-      name: 'work',
-      ownName: null,
+    }),
+    account({
+      name: 'side',
+      who: 'sam.home@example.com',
+      plan: 'Pro',
+      carries: 'atlas-docs (it links nothing)',
+      models: 'models never read',
+      windows: [{ label: '5h', minutes: 300, used: 8 }],
+    }),
+    account({
+      name: 'deepseek',
       kind: 'api-key',
-      folder: null,
-      canAdd: true,
-      why: null,
+      provider: 'DeepSeek',
+      carries: 'no project work yet',
       signedIn: false,
-      who: null,
-      plan: null,
-      problem: null,
-      windows: [],
-      agents: 0,
-      forNewAgents: false,
-      projects: ['parcel-api'],
       canSignIn: false,
-      install: null,
-    },
+      projects: ['parcel-api'],
+    }),
   ],
 }
 

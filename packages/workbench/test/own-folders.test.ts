@@ -424,6 +424,23 @@ describe('the own sign-in turned off', () => {
     expect((await client.accounts()).map((one) => one.name)).toEqual([null, 'work'])
   })
 
+  it('lends its old name to nothing: no plan, account or usage line is labelled with it', async () => {
+    // The usage panel said `@personal, @pickleball` for one plan, where
+    // `pickleball` was only the off sign-in's name (`ownSignInLabel`).
+    const dir = theirs()
+    await open(
+      BOTH(dir).replace(
+        'workers:\n',
+        'workers:\n  own_sign_in: false\n  default_names:\n    durable: pickleball\n',
+      ),
+    )
+    expect(client.config.workers.default_names.durable).toBe('pickleball')
+    expect(client.planUsage().map((one) => one.ownName ?? null)).toEqual([null])
+    const shown = await client.accounts()
+    expect(shown.map((one) => one.ownName)).toEqual([null])
+    expect(JSON.stringify([client.planUsage(), shown])).not.toContain('pickleball')
+  })
+
   it('refuses a start, a move and a config change that would run as it, with the reason', async () => {
     const dir = theirs()
     await open(BOTH(dir))

@@ -1,5 +1,5 @@
 import { isChatTask } from './chat.ts'
-import { accountsOfCompany, companiesInUse, companyOfAccount } from './companies.ts'
+import { accountsOfCompany, companiesInUse, companiesOf, companyOfAccount } from './companies.ts'
 import type { Config } from './config.ts'
 import { companyOf, groupTitle, membersOf } from './groups.ts'
 
@@ -11,7 +11,8 @@ import { companyOf, groupTitle, membersOf } from './groups.ts'
 // links. Where neither has one, everything is as it was without any of this.
 //
 // **A company closes them further** (`companies.ts`): its projects go only to accounts
-// they link, so one that links none goes nowhere, and its accounts carry its projects alone.
+// they link, so one that links none goes nowhere, and its accounts carry its projects, and
+// one of no company only where that links them (`mayLink`): never another company's.
 //
 // **Two questions, kept apart**, because an orchestrator runs on an account of
 // its own and reads about projects that link others:
@@ -101,11 +102,21 @@ export function linksInUse(config: Linking): boolean {
 }
 
 /**
+ * Whether a project's links may name an account: its company's own, and for a project of no
+ * company one of any, since the person's own work may go where they say. A company's project
+ * never reaches an account that is not its own.
+ */
+export function mayLink(config: Linking, project: string, account: string | null): boolean {
+  const owner = companyOfAccount(config, account)
+  const company = companyOf(config, project)
+  return owner === company || (company === null && companiesOf(config).includes(owner ?? ''))
+}
+
+/**
  * The accounts a project links, in the order they are written, null for the own
  * sign-in. One paid for with an API key is left out: nothing runs on its key
  * yet, so a link to it would be a link to the own sign-in under another name.
- * So is one that is not its company's: a company's projects run on its own accounts, and
- * a project of none on an account of none.
+ * So is one it may not link (`mayLink`).
  */
 export function linkedTo(config: Linking, project: string): (string | null)[] {
   if (!hasLinks(config, project)) return []
@@ -115,8 +126,7 @@ export function linkedTo(config: Linking, project: string): (string | null)[] {
       return config.accounts[account]?.kind === 'subscription' ? [account] : []
     },
   )
-  const company = companyOf(config, project)
-  return [...new Set(names)].filter((name) => companyOfAccount(config, name) === company)
+  return [...new Set(names)].filter((name) => mayLink(config, project, name))
 }
 
 /** The projects that link an account. */
@@ -174,8 +184,8 @@ const typed = (account: string | null): string => account ?? 'default'
 function linkIt(config: Linking, project: string, account: Carrier): string {
   const owner = companyOfCarrier(config, account)
   const company = companyOf(config, project)
-  if (owner !== null && owner !== company)
-    return `this one is ${groupTitle(config, owner)}'s, and carries only ${groupTitle(config, owner)}'s projects`
+  if (owner !== null && company !== null && owner !== company)
+    return `this one is ${groupTitle(config, owner)}'s, and never carries another company's projects`
   if (company !== null && owner === null)
     return `this one is not ${groupTitle(config, company)}'s: give it to them first, with \`tade companies add ${company} ${typeof account === 'string' ? account : 'default'}\``
   return account !== null && typeof account === 'object'
@@ -194,7 +204,13 @@ function carriesSaid(config: Linking, account: Carrier): string {
   const owner = companyOfCarrier(config, account)
   return owner === null
     ? `the projects linked to it (${list(linkedBy(config, account))})`
-    : `${groupTitle(config, owner)}'s projects`
+    : `${groupTitle(config, owner)}'s projects${sharedSaid(config, account)}`
+}
+
+/** The projects of no company that link a company's account, as what it carries is said; empty for none. */
+function sharedSaid(config: Linking, account: Carrier): string {
+  const shared = linkedBy(config, account).filter((one) => companyOf(config, one) === null)
+  return shared.length === 0 ? '' : ` and what links it (${list(shared)})`
 }
 
 /** Why `account` may not carry one project, and what to do about it. */
@@ -242,7 +258,7 @@ export function sendRefused(config: Linking, sender: Sender, account: Carrier): 
     const owner = companyOfCarrier(config, account)
     const only =
       owner !== null
-        ? `carries only ${groupTitle(config, owner)}'s projects`
+        ? `carries only ${carriesSaid(config, account)}`
         : carries.length > 0
           ? `is linked only to ${list(carries)}`
           : `is not linked to ${list(not)}`
@@ -333,8 +349,9 @@ export function linkWarnings(config: Config): string[] {
     if (links === undefined) continue
     const company = companyOf(config, project)
     for (const { account } of links) {
-      const owner = companyOfAccount(config, isOwn(config, account) ? null : account)
-      if (owner !== company)
+      const name = isOwn(config, account) ? null : account
+      const owner = companyOfAccount(config, name)
+      if (!mayLink(config, project, name))
         said.push(
           `projects.${project}.links names ${account}, which is ${owner === null ? 'no company’s' : `${groupTitle(config, owner)}'s`}, and ${project} is ${company === null ? 'in none' : `${groupTitle(config, company)}'s`}, so nothing in ${project} runs on it`,
         )

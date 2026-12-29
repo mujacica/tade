@@ -314,9 +314,9 @@ describe('the desk’s Settings, as every surface groups it', () => {
   it('draws the five questions, Server, then Tade itself as a link, and no keys', () => {
     const pages = deskPages(rows())
     expect(pages.map((one) => one.title)).toEqual([
-      'How agents work',
-      'Models & money',
-      'Reaching you',
+      'Agents',
+      'Talking to Tade',
+      'Away & notifications',
       'Project groups',
       'This machine',
       'Tade itself',
@@ -356,7 +356,7 @@ describe('the desk’s Settings, as every surface groups it', () => {
     const by = rowsByPath(groups)
     const pages = deskPages(rows('boxes:\n  allow: [github.com:443]\n'))
     const page = (id: string) => pageRows(pages.find((one) => one.id === id) as DeskPage, by)
-    const agents = page('how-agents-work')
+    const agents = page('agents')
     expect(summaryOf(agents).map((row) => row.path)).toEqual(
       expect.arrayContaining(['approvals.mode', 'agents.push', 'checks.before', 'checks.on_red']),
     )

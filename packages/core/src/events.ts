@@ -372,6 +372,12 @@ export const EventType = z.enum([
    * orchestrator is told, and the line is what tells it.
    */
   'account_swapped',
+  /**
+   * An added account was given another name (`renameAccount`): `from` and
+   * `to`. The journal is never rewritten, so every fold reads a line that
+   * names `from` as `to` from here back (`account-renames.ts`).
+   */
+  'account_renamed',
   /** A schedule came due: what it did then — or that it skipped runs Tade was closed for. */
   'schedule_fired',
   /** A schedule was made, renamed, paused, resumed or removed, and by whom. */
@@ -1525,6 +1531,7 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // Notable: the person asked not to have to do this, and still has to be
   // able to find where their work went and why.
   account_swapped: 'notable',
+  account_renamed: 'notable',
   schedule_fired: 'notable',
   schedule_changed: 'notable',
   // Routine: it looks on a clock, and a look that found nothing is not news.

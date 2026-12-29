@@ -1,17 +1,23 @@
+import type { Config, KeyReading, KeySpend } from '@tade/core'
 import {
   goneSaid,
   KEYS_AND_AGENTS,
   modelListSaid,
   modelsAsked,
   orchestratorAccount,
+  ownSignInName as ownNameOf,
   ownSignInName,
   ownSignInOn,
+  PROVIDERS,
+  providerTitle,
+  tadeOffers,
   windowLabel,
 } from '@tade/core'
 import type { AccountAway, AccountsAnswer, AccountsCall, WebAccounts } from '@tade/web'
 import type { AccountView } from '@tade/workbench'
 import { takeAccountRequests } from '@tade/workbench/account-requests'
 import { withTranscript } from '../model.ts'
+import { apiKeyRows } from '../spend.ts'
 import { problem } from '../transcript.ts'
 import { type Wiring, why } from './context.ts'
 
@@ -35,6 +41,11 @@ export interface AccountsHereDeps {
   reread: () => void
   /** The orchestrator started again where its account now is, once any turn it is in is over. */
   moveThinker: () => void
+  /**
+   * Tade's own account written through the one settings path, as the window's
+   * Settings page writes it, which moves the orchestrator: its words said back.
+   */
+  setTade: (account: string, device: string) => Promise<string>
 }
 
 export class AccountsHere implements WebAccounts {
@@ -55,7 +66,8 @@ export class AccountsHere implements WebAccounts {
     let trouble = false
     if (call.do !== 'look') {
       try {
-        said = await this.press(call)
+        said =
+          call.do === 'tade' ? await this.moveTade(call.account, device) : await this.press(call)
         this.record(device, `account ${call.do}`, 'done')
       } catch (err) {
         said = why(err)
@@ -68,9 +80,19 @@ export class AccountsHere implements WebAccounts {
       trouble = true
       return null
     })
+    const config = this.wire.opts.client.config ?? this.wire.opts.config
+    const ownName = ownNameOf(config, config.orchestrator.harness)
     return {
-      accounts: views?.map(awayOf) ?? null,
-      own: ownSignInOn(this.wire.opts.client.config ?? this.wire.opts.config),
+      accounts:
+        views?.map((view) => withSpend(awayOf(view), this.wire.live?.apiKeySpend() ?? [])) ?? null,
+      own: ownSignInOn(config),
+      ownName,
+      tade: {
+        account: orchestratorAccount(config),
+        offers: tadeOffers(config, ownName),
+      },
+      machine: machineKeys(this.wire.live?.keyReadingsHeld() ?? [], config),
+      providers: PROVIDERS.map((one) => ({ ...one, pays: [...one.pays] })),
       said,
       trouble,
       keys: KEYS_AND_AGENTS,
@@ -113,8 +135,27 @@ export class AccountsHere implements WebAccounts {
     }
   }
 
+  /**
+   * Tade's own conversation to another account: only one `tadeOffers` lets it
+   * have, refused in its words otherwise, and written through the settings path.
+   */
+  private async moveTade(account: string, device: string): Promise<string> {
+    const config = this.wire.opts.client.config ?? this.wire.opts.config
+    const offer = tadeOffers(config, ownNameOf(config, config.orchestrator.harness)).find(
+      (one) => (one.account ?? '') === account,
+    )
+    if (offer === undefined)
+      throw new Error(`${account || 'your own sign-in'} is not an account Tade can run as here`)
+    if (offer.off !== '') throw new Error(`Tade cannot run as ${offer.words}: ${offer.off}`)
+    try {
+      return await this.deps.setTade(account, device)
+    } finally {
+      this.changed()
+    }
+  }
+
   /** One press here, with the workbench's own act; what it did, said. Throws why not. */
-  private async press(call: Exclude<AccountsCall, { do: 'look' }>): Promise<string> {
+  private async press(call: Exclude<AccountsCall, { do: 'look' | 'tade' }>): Promise<string> {
     const client = this.wire.opts.client
     try {
       switch (call.do) {
@@ -135,6 +176,7 @@ export class AccountsHere implements WebAccounts {
             harness: call.harness,
             kind: call.kind,
             ...(folder ? { folder } : {}),
+            ...(call.provider ? { provider: call.provider } : {}),
           })
           const name = call.name.trim().toLowerCase()
           if (folder) return `${name} is added, in ${folder}.`
@@ -161,6 +203,13 @@ export class AccountsHere implements WebAccounts {
         }
         case 'own':
           return await client.useOwnSignIn(call.on)
+        case 'rename': {
+          const thinks = client.orchestratorSignIn() === call.account
+          const said = await client.renameAccount(call.account, call.name)
+          // The orchestrator runs in a folder by account: started again under its new name.
+          if (thinks) this.deps.moveThinker()
+          return said
+        }
         case 'remove': {
           const folder = client.config?.accounts[call.account]?.folder
           await client.removeAccount(call.account)
@@ -228,6 +277,11 @@ export function awayOf(view: AccountView): AccountAway {
     name: view.name,
     ownName: view.ownName,
     kind: view.kind,
+    provider: providerTitle(view.whose),
+    everyProject: view.everyProject,
+    company: view.company,
+    carries: view.carries,
+    forTade: view.forOrchestrator === true,
     folder: view.folder,
     canAdd: view.canAdd,
     why: view.why,
@@ -251,4 +305,41 @@ export function awayOf(view: AccountView): AccountAway {
         : view.install.cannot
       : null,
   }
+}
+
+/**
+ * The keys this machine pays with that are no account: in the environment or
+ * pi's own `auth.json`. Named by provider and where they are, never the key;
+ * one an account already is (a key account of that provider) is left out.
+ */
+export function machineKeys(
+  readings: readonly KeyReading[],
+  config: Pick<Config, 'accounts'>,
+): { provider: string; where: string }[] {
+  const accounted = new Set(
+    Object.values(config.accounts)
+      .filter((one) => one.kind === 'api-key')
+      .map((one) => one.provider ?? 'anthropic'),
+  )
+  return readings
+    .filter((one) => !accounted.has(one.provider))
+    .map((one) => ({
+      provider: providerTitle(one.provider),
+      where:
+        one.credential.kind === 'env-key'
+          ? (one.credential.variable ?? 'the environment')
+          : 'pi’s auth.json',
+    }))
+}
+
+/**
+ * A key account's spend on its card, by Tade's own count of its provider: what
+ * the Usage page says of that provider's key. Never nought for one nobody
+ * counted: nothing counted is left unsaid.
+ */
+export function withSpend(card: AccountAway, keys: readonly KeySpend[]): AccountAway {
+  if (card.kind !== 'api-key') return card
+  const id = PROVIDERS.find((one) => one.title === card.provider)?.id ?? card.provider
+  const row = apiKeyRows(keys).find((one) => one.id === id)
+  return { ...card, spent: row ? `${row.today} today · ${row.week} this week` : null }
 }

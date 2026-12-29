@@ -5,10 +5,10 @@
   ▀▀│ □ Changed only          11  │                                                                                │    
   ▄▄│                             │  intake on · what a server’s boxes may reach none · what one person may spe…   │    
    #│                            ▕│ from  GitHub    Linear                                                         │    
-  ▀▀│  Models & money            ▕│                                                                                │    
+  ▀▀│  Talking to Tade           ▕│                                                                                │    
 ────│    Tade on its default · … █│ Accept work from outside                ────████ on                         ● █│    
 ▖ ▄▄│                            █│                                                                               █│    
-▌  M│  Reaching you            ● █│ Connect GitHub                                                Open     Copy   █│    
+▌  M│  Away & notifications    ● █│ Connect GitHub                                                Open     Copy   █│    
 ▘ ▀▀│    away off · reach loopb… █│   http://localhost:7654/connect                                               █│    
     │                            █│   here, or from another machine through `ssh -L 7654:localhost:7654`          █│    
     │  Projects              ▲ 1 █│                                                                               █│    

@@ -4,13 +4,13 @@
    ✓│  how long conversations     │ 3 settings for “how long conversations” — best first                           │────
   ▀▀│ □ Changed only           5  │                                                                                │    
   ▄▄│                             │▌Archive quiet threads after               ‹   14   ›                          ▕│    
-   #│  How agents work           ▕│▌                                        Models & money › Threads — days; a    ▕│    
-  ▀▀│    push never · approvals… ▕│▌                                        thread nothing was said in for this … ▕│    
+   #│  Agents                    ▕│▌                                        Agents › Threads — days; a thread     ▕│    
+  ▀▀│    push never · approvals… ▕│▌                                        nothing was said in for this long is… ▕│    
 ────│                            ▕│▌                                                                              ▕│    
-▖ ▄▄│  Models & money            ▕│ general — Archive quiet threads in #g…   ‹  as every thread (14 days)  ›      ▕│    
-▌  M│    Tade on its default · … ▕│                                         Models & money › Threads              ▕│    
+▖ ▄▄│  Talking to Tade           ▕│ general — Archive quiet threads in #g…   ‹  as every thread (14 days)  ›      ▕│    
+▌  M│    Tade on its default · … ▕│                                         Agents › Threads                      ▕│    
 ▘ ▀▀│                            ▕│                                                                               ▕│    
-    │  Reaching you            ● ▕│ Conversations of removed tasks           14 days, 10 GB                       ▕│    
+    │  Away & notifications    ● ▕│ Conversations of removed tasks           14 days, 10 GB                       ▕│    
     │    away off · reach loopb… ▕│                                         This machine › Journal                ▕│    
     │                            ▕│                                                                               ▕│    
     │  Projects              ▲ 1 ▕│                                                                               ▕│    

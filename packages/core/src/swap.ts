@@ -67,14 +67,18 @@ function signIn(value: unknown): string | null {
  * room, so its own swap is over — which is what keeps two sign-ins from
  * pointing at each other.
  */
-export function swapsFrom(events: readonly TadeEvent[]): Map<string, AccountSwap> {
+export function swapsFrom(
+  events: readonly TadeEvent[],
+  /** What an account a line names is called now (`renamesFrom`). */
+  renamed: (name: string | null) => string | null = (name) => name,
+): Map<string, AccountSwap> {
   const swaps = new Map<string, AccountSwap>()
   for (const event of events) {
     if (event.type !== 'account_swapped' || event.task) continue
     const harness = event.detail.harness
     if (typeof harness !== 'string' || harness === '') continue
-    const from = signIn(event.detail.from)
-    const to = signIn(event.detail.to)
+    const from = renamed(signIn(event.detail.from))
+    const to = renamed(signIn(event.detail.to))
     const key = planKey(harness, from)
     if (event.detail.back === true) {
       swaps.delete(key)
@@ -128,11 +132,15 @@ export function swappedTo(
  */
 export function swapHomesFrom(
   events: readonly TadeEvent[],
+  renamed: (name: string | null) => string | null = (name) => name,
 ): Map<string, { home: string | null; on: string | null }> {
   const homes = new Map<string, { home: string | null; on: string | null }>()
   for (const event of events) {
     if (event.type !== 'account_swapped' || !event.task) continue
-    homes.set(event.task, { home: signIn(event.detail.home), on: signIn(event.detail.to) })
+    homes.set(event.task, {
+      home: renamed(signIn(event.detail.home)),
+      on: renamed(signIn(event.detail.to)),
+    })
   }
   return homes
 }

@@ -17,7 +17,18 @@ export const PLAIN_WORDS = {
   schedules: { name: 'Automations', said: 'Run one now, rename or remove it' },
   branches: { name: 'Branches', said: 'Rename or push an agent’s branch' },
   search: { name: 'Search in files', said: 'Words in a project’s files' },
-  accounts: { name: 'Accounts', said: 'Who agents run as, and what each plan has left' },
+  groups: {
+    name: 'Groups',
+    said: 'Projects that belong together, their accounts and their own Tade',
+  },
+  links: {
+    name: 'Projects',
+    said: 'Which accounts each project runs on, and adding or removing one',
+  },
+  accounts: {
+    name: 'Accounts',
+    said: 'Who agents and Tade run as, and what each has left or spent',
+  },
   devices: { name: 'Devices', said: 'What may open this page, pairing and notifications' },
   shares: { name: 'Shares', said: 'The links you handed out: read-only or not, and revoke' },
   notes: { name: 'Notes', said: 'What you told Tade to remember' },
