@@ -1,5 +1,6 @@
 // The drawer Tade's mark opens, at every size: machines, then the screens —
-// the rail's four (`frame.js`) — then the screens that are not settings
+// the rail's four (`frame.js`), and nothing more: Groups, Projects and Accounts
+// are Settings' — then the screens that are not settings
 // (`MORE`), and at its foot Usage and Settings (`FOOT`), which a narrow page
 // has nowhere else. The projects are along the top at every size, always in
 // view. The machine pill opens rail.js's own sheet.
@@ -22,13 +23,14 @@ export const FOOT = [
   { view: 'settings', word: 'Settings', icon: 'settings' },
 ]
 
-/** The plain screens with a tab of their own (`frame.js`), which Settings is never lit on. */
-const OWN = ['groups', 'links', 'accounts']
-
-/** Whether a foot link is the screen open: Settings is lit on every screen that is a setting. */
-const footOn = (view, now) =>
+/**
+ * Whether a foot link is the screen open: Settings is lit on every screen that
+ * is a setting — Groups, Projects and Accounts among them, which are Settings'
+ * and no place of their own (`settings-home.js`). The foot bar's gear asks the same.
+ */
+export const footOn = (view, now) =>
   view === now ||
-  (view === 'settings' && PLAIN_VIEWS.includes(now) && ![...MORE, ...OWN, 'usage'].includes(now))
+  (view === 'settings' && PLAIN_VIEWS.includes(now) && ![...MORE, 'usage'].includes(now))
 
 /** How near the left edge a finger starts a drawer swipe, and how far it travels. */
 export const DRAWER_EDGE = 24

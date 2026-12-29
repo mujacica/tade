@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { StillDocument, type StillElement } from '../scripts/still-dom.ts'
-import { settingsHome } from '../src/assets/next/settings-home.js'
+import { PLACES, settingsHome } from '../src/assets/next/settings-home.js'
 
 // Settings' home: its Changed and Safety filters are links, so the one that is
 // on is said as current. `aria-pressed` is a button's, and not read on a link.
@@ -54,5 +54,25 @@ describe('Settings’ filters', () => {
       [null, null],
       [null, null],
     ])
+  })
+})
+
+describe('Groups, Projects and Accounts', () => {
+  it('are rows of Settings’ home, each to its own page, drawn as its groups are', () => {
+    const home = settingsHome()
+    home.update({ tabs: [], chips: [], typed: '', on: true, home: true })
+    const rows = home.node.querySelectorAll('.is-places .set-group')
+    expect(rows.map((one: StillElement) => one.getAttribute('href'))).toEqual([
+      '/?v=groups',
+      '/?v=links',
+      '/?v=accounts',
+    ])
+    expect(rows.map((one: StillElement) => one.querySelector('b')?.textContent)).toEqual([
+      'Groups',
+      'Projects',
+      'Accounts',
+    ])
+    expect(PLACES.map((one) => one.view)).toEqual(['groups', 'links', 'accounts'])
+    expect(home.node.querySelector('.set-menu')).toBeNull()
   })
 })

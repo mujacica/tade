@@ -135,7 +135,7 @@ describe('the phone drawer', () => {
     expect(at.drawer.node.open).toBe(true)
   })
 
-  it('puts machines above the Inbox, Threads, Agents, Tade, Groups, Projects and Accounts nav, then the screens that are not settings, then Usage and Settings at its foot, and no projects: they are along the top', () => {
+  it('puts machines above the Inbox, Threads, Agents and Tade nav, then the screens that are not settings, then Usage and Settings at its foot, and no projects: they are along the top', () => {
     const at = made()
     const node = at.drawer.node as StillElement
     expect(node.querySelectorAll('.drawer-machine')).toHaveLength(2)
@@ -157,15 +157,7 @@ describe('the phone drawer', () => {
     expect(foot.map((one) => one.textContent)).toEqual(['Usage', 'Settings'])
     expect(foot.map((one) => one.getAttribute('href'))).toEqual(['/?v=usage', '/?v=settings'])
     const links = (at.frame.drawerTabs.node as StillElement).querySelectorAll('a.tab')
-    expect(links.map((one) => one.textContent)).toEqual([
-      'Inbox 3',
-      'Threads ',
-      'Agents ',
-      'Tade ',
-      'Groups ',
-      'Projects ',
-      'Accounts ',
-    ])
+    expect(links.map((one) => one.textContent)).toEqual(['Inbox 3', 'Threads ', 'Agents ', 'Tade '])
     expect(links[0]?.querySelector('.n')?.textContent).toBe('3')
   })
 
@@ -183,10 +175,10 @@ describe('the phone drawer', () => {
     expect(foot()).toEqual(['page', null])
     at.drawer.update([], 'schedules')
     expect(foot()).toEqual([null, null])
-    // Groups, Projects and Accounts have a link of their own above.
+    // Groups, Projects and Accounts are Settings', with no link of their own.
     for (const own of ['groups', 'links', 'accounts']) {
       at.drawer.update([], own)
-      expect(foot(), own).toEqual([null, null])
+      expect(foot(), own).toEqual([null, 'page'])
     }
   })
 
@@ -194,27 +186,38 @@ describe('the phone drawer', () => {
     const at = made()
     at.frame.update(view(0))
     for (const nav of [at.frame.tabs.node, at.frame.drawerTabs.node] as StillElement[]) {
-      expect(nav.querySelectorAll('.n').map((one) => one.textContent)).toEqual(Array(7).fill(''))
+      expect(nav.querySelectorAll('.n').map((one) => one.textContent)).toEqual(Array(4).fill(''))
       expect(nav.querySelectorAll('a.tab')[0]?.getAttribute('aria-label')).toBe('Inbox')
     }
   })
 
-  it('keeps the same down the right, Groups, Projects and Accounts for a wide page alone: a narrow one’s bar has four', () => {
+  it('keeps the same four down the right, and Groups, Projects and Accounts off it: they are Settings’', () => {
     const at = made()
     const links = (at.frame.tabs.node as StillElement).querySelectorAll('a.tab')
-    expect(links.map((one) => one.textContent)).toEqual([
-      'Inbox 3',
-      'Threads ',
-      'Agents ',
-      'Tade ',
-      'Groups ',
-      'Projects ',
-      'Accounts ',
-    ])
-    expect(
-      links.filter((one) => one.classList.contains('wide-only')).map((one) => one.textContent),
-    ).toEqual(['Groups ', 'Projects ', 'Accounts '])
+    expect(links.map((one) => one.textContent)).toEqual(['Inbox 3', 'Threads ', 'Agents ', 'Tade '])
     expect(at.frame.tabs.node).not.toBe(at.frame.drawerTabs.node)
+  })
+
+  it('has one gear for Settings at the foot bar’s end, lit on Settings and on Groups, Projects and Accounts', () => {
+    const at = made()
+    const foot = at.frame.foot.node as StillElement
+    const gear = at.frame.foot.gear as StillElement
+    expect(foot.querySelectorAll('.fb-set')).toEqual([gear])
+    expect(foot.children.at(-1)).toBe(gear)
+    expect(gear.getAttribute('href')).toBe('/?v=settings')
+    expect(gear.getAttribute('aria-label')).toBe('Settings')
+    for (const [on, now] of [
+      [true, 'settings'],
+      [true, 'groups'],
+      [true, 'links'],
+      [true, 'accounts'],
+      [false, 'usage'],
+      [false, 'agents'],
+    ] as const) {
+      at.frame.update({ ...view(), place: { ...HOME, view: now } })
+      expect(gear.getAttribute('aria-current'), now).toBe(on ? 'page' : null)
+      expect(gear.classList.contains('on'), now).toBe(on)
+    }
   })
 
   it('sends Agents back where the agents were left, and the rest to their own screens', () => {
@@ -227,9 +230,6 @@ describe('the phone drawer', () => {
       '/?v=threads',
       left,
       '/?v=tade',
-      '/?v=groups',
-      '/?v=links',
-      '/?v=accounts',
     ])
     at.frame.update({ ...view(), agentsAt: null })
     expect(links[2]?.getAttribute('href')).toBe('/?v=agents')

@@ -453,6 +453,8 @@ export const READS = [
   'attachment',
   'thread search',
   'recent threads',
+  'accounts',
+  'projects',
 ] as const
 export type ReadName = (typeof READS)[number]
 
@@ -491,6 +493,13 @@ export const THREAD_READS: readonly ReadName[] = ['places', 'threads', 'thread']
  * says `threadModels`, and refused in words to any other.
  */
 export const THREAD_MODEL_READS: readonly ReadName[] = ['thread search', 'recent threads']
+
+/**
+ * Settings' card pages (`cards`): the accounts and the projects with their
+ * groups, `task` `here` and an empty query, each the JSON its away view's own
+ * route answers a look with: what a welcome's `cards` says a server answers of its own.
+ */
+export const CARD_READS: readonly ReadName[] = ['accounts', 'projects']
 
 /** A picture said with a message, made small or whole (`attachments.ts`): its own Tade answers it. */
 export const ATTACHMENT_READS: readonly ReadName[] = ['attachment']

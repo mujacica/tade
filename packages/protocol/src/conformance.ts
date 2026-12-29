@@ -271,6 +271,13 @@ export interface ServerUnderTest {
    */
   setting?(): Promise<void>
   /**
+   * Make the server's own Tade hold Settings' card pages (`cards`): an account
+   * named `CARDED_ACCOUNT` and a project `CARDED_PROJECT`, and `SETTING_KEY` as a
+   * key it keeps. Absent on a server that shows its accounts and projects only
+   * on its own page, which must then say so in its welcome and refuse the reads in words.
+   */
+  carding?(): Promise<void>
+  /**
    * Make the server's own Tade hold what a phone's machine pill and an iPad's
    * machine card draw: two sign-ins — `GLANCED_PLAN`'s, read, and one nobody
    * could read — and `GLANCED_USD` billed today. And another place on its
@@ -491,6 +498,10 @@ export const THREADED_TITLE = 'Release 0.6.0'
 export const SETTING_QUIET = '23:00-07:00'
 /** A key a server under test keeps beside them (`setting`): never in a settings read. */
 export const SETTING_KEY = 'MIGTAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBHkwdwIBAQQgSETTINGKEY0123456789'
+
+/** The account and project `carding` makes a server hold. */
+export const CARDED_ACCOUNT = 'work'
+export const CARDED_PROJECT = 'shop'
 
 /** What a server under test billed today, exactly (`glancing`). */
 export const GLANCED_USD = 1.25
@@ -3195,6 +3206,111 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       for (const [id, ask] of [
         ['s3', settings('here', 'path=surfaces.web.apns_key')],
         ['s4', settings('demo/run')],
+      ] as const) {
+        raw.send({ t: 'read', id, place: 'here', ask })
+        const refused = await raw.next('readed', (frame) => frame.id === id)
+        expect(refused.body).toBeNull()
+        expect(refused.refused).toBeTruthy()
+      }
+      expect(raw.closed).toBeNull()
+    })
+
+    it('reads Settings’ accounts and projects with a rev, refuses a stale press, and never says a key', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      const card = (name: 'accounts' | 'projects', query = '', task = 'here') => ({
+        name,
+        task,
+        n: null,
+        query,
+      })
+      if (!server.carding) {
+        expect(welcome.caps.cards).not.toBe(true)
+        expect(welcome.why.cards).toBeTruthy()
+        raw.send({ t: 'read', id: 'k0', place: 'here', ask: card('projects') })
+        const said = await raw.next('readed', (frame) => frame.id === 'k0')
+        expect(said.body).toBeNull()
+        expect(said.refused).toBeTruthy()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      expect(welcome.caps.cards).toBe(true)
+      await server.carding()
+      raw.send({ t: 'read', id: 'k1', place: 'here', ask: card('accounts') })
+      const accounts = await raw.next('readed', (frame) => frame.id === 'k1')
+      expect(accounts.refused).toBeNull()
+      const read = JSON.parse(accounts.body ?? '{}') as { rev: string; tade: unknown }
+      expect(read.rev.length).toBeGreaterThan(0)
+      expect(read.tade).toBeTruthy()
+      raw.send({ t: 'read', id: 'k2', place: 'here', ask: card('projects') })
+      const projects = await raw.next('readed', (frame) => frame.id === 'k2')
+      expect(projects.refused).toBeNull()
+      const drawn = JSON.parse(projects.body ?? '{}') as {
+        rev: string
+        projects: { name: string }[]
+        groups: unknown[]
+        accounts: string[]
+      }
+      expect(drawn.rev).toBe(read.rev)
+      expect(drawn.projects.map((one) => one.name)).toContain(CARDED_PROJECT)
+      expect(drawn.accounts).toContain(CARDED_ACCOUNT)
+      expect(Array.isArray(drawn.groups)).toBe(true)
+      // A key the machine keeps is never said, on either page.
+      for (const body of [accounts.body, projects.body]) {
+        expect(body).not.toContain(SETTING_KEY)
+        expect(body).not.toContain(SETTING_KEY.slice(30, 50))
+      }
+      // What a link would do is read first, and changes nothing.
+      const says = { do: 'says', project: CARDED_PROJECT, account: CARDED_ACCOUNT }
+      raw.send({
+        t: 'read',
+        id: 'k3',
+        place: 'here',
+        ask: card('projects', `says=${encodeURIComponent(JSON.stringify(says))}`),
+      })
+      const would = JSON.parse(
+        (await raw.next('readed', (frame) => frame.id === 'k3')).body ?? '{}',
+      ) as { rev: string; seen?: string }
+      expect(would.rev).toBe(drawn.rev)
+      expect(typeof would.seen).toBe('string')
+      // A press on a screen drawn before they changed is refused, and nothing is done.
+      raw.send({
+        t: 'act',
+        id: 'k4',
+        verb: 'projects',
+        body: {
+          machine: 'here',
+          was: 'cstale0000000',
+          key: 'cardstale0001',
+          rev: 0,
+          press: { ...says, do: 'link', seen: would.seen ?? '' },
+        },
+      })
+      const stale = await raw.next('acted', (frame) => frame.id === 'k4')
+      expect(stale.outcome?.did ?? false).toBe(false)
+      raw.send({ t: 'read', id: 'k5', place: 'here', ask: card('projects') })
+      const after = JSON.parse(
+        (await raw.next('readed', (frame) => frame.id === 'k5')).body ?? '{}',
+      ) as { rev: string }
+      expect(after.rev).toBe(drawn.rev)
+      // A look is never a verb, a query it does not read is refused, and so is another task.
+      raw.send({
+        t: 'act',
+        id: 'k6',
+        verb: 'accounts',
+        body: {
+          machine: 'here',
+          was: drawn.rev,
+          key: 'cardlook00001',
+          rev: 0,
+          press: { do: 'look' },
+        },
+      })
+      expect((await raw.next('acted', (frame) => frame.id === 'k6')).outcome).toBeNull()
+      for (const [id, ask] of [
+        ['k7', card('accounts', 'path=accounts')],
+        ['k8', card('projects', 'says=%7B%7D')],
+        ['k9', card('projects', '', 'shop/a')],
       ] as const) {
         raw.send({ t: 'read', id, place: 'here', ask })
         const refused = await raw.next('readed', (frame) => frame.id === id)

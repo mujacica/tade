@@ -86,6 +86,24 @@ function groupIn(link, tab) {
   linkIn(link, tab.at, tab.on)
 }
 
+/** Settings' card pages (`plain-screen.js`'s `CARDS`): never on the rail, as in the native app. */
+export const PLACES = [
+  { view: 'groups', icon: 'copy' },
+  { view: 'links', icon: 'folder' },
+  { view: 'accounts', icon: 'person' },
+]
+
+/** One of `PLACES`, drawn as a group's row. */
+function placeRow(one) {
+  const link = groupRow()
+  const [mark, words] = link.children
+  mark.replaceChildren(icon(one.icon))
+  textIn(words.firstChild, PLAIN_WORDS[one.view].name)
+  textIn(words.lastChild, PLAIN_WORDS[one.view].said)
+  link.setAttribute('href', pathOf({ ...HOME, view: one.view }))
+  return link
+}
+
 export function settingsHome() {
   const node = el('nav', { class: 'settings-home', attrs: { 'aria-label': 'Settings' } })
   const chips = el('div', { class: 'set-chips' })
@@ -123,19 +141,12 @@ export function settingsHome() {
     ),
     el('span', { class: 'set-go', text: '›', attrs: { 'aria-hidden': 'true' } }),
   )
-  // Groups, Projects and Accounts have their own place in the menu (`frame.js`): said, and reached, from here too.
-  const menu = el('p', { class: 'set-menu quiet' })
-  into(menu, el('span', { text: 'These are in the menu: ' }))
-  for (const [view, words] of [
-    ['groups', 'Groups'],
-    ['links', 'Projects'],
-    ['accounts', 'Accounts'],
-  ]) {
-    const link = el('a', { text: words })
-    link.setAttribute('href', pathOf({ ...HOME, view }))
-    menu.append(link, ' ')
-  }
-  into(node, setup, chips, groups, links, menu, server, screens, theme)
+  const places = el('div', {
+    class: 'set-groups is-places',
+    attrs: { role: 'group', 'aria-label': 'Projects and accounts' },
+  })
+  for (const one of PLACES) places.append(placeRow(one))
+  into(node, setup, chips, groups, places, links, server, screens, theme)
   return {
     node,
     /**
@@ -162,7 +173,7 @@ export function settingsHome() {
       )
       keyed(
         groups,
-        // A group in the menu is listed only while it is the one open (an older link to it).
+        // A group with a card page (`menu`) is listed only while open (an older link).
         tabs.filter((one) => one.link !== true && (one.menu !== true || one.on)),
         (one) => one.at,
         groupRow,

@@ -194,8 +194,12 @@ describe('what a verb may never reach, as the verb table grows', () => {
     const threading = readFileSync(join(SRC, 'verbs-threads.ts'), 'utf8')
     const threads = /export interface ThreadActing \{([\s\S]*?)\n\}/.exec(threading)?.[1] ?? ''
     expect(threads, 'the ThreadActing block').not.toBe('')
+    // And Settings' card presses, lent by a machine that holds its accounts and projects (`verbs-cards.ts`).
+    const carding = readFileSync(join(SRC, 'verbs-cards.ts'), 'utf8')
+    const cards = /export interface CardsActing \{([\s\S]*?)\n\}/.exec(carding)?.[1] ?? ''
+    expect(cards, 'the CardsActing block').not.toBe('')
     const methods = [
-      ...`${block}\n${presses}\n${threads}`.matchAll(/^ {2}([a-z][A-Za-z]*)\??\(/gm),
+      ...`${block}\n${presses}\n${threads}\n${cards}`.matchAll(/^ {2}([a-z][A-Za-z]*)\??\(/gm),
     ].map((one) => one[1])
     expect(methods.filter((one) => one !== 'unlocked').sort()).toEqual(
       VERBS.map((verb) => verb.name).sort(),
@@ -642,6 +646,8 @@ describe('the sentences', () => {
       channel: 'make, rename, archive, pin or mute a channel',
       threadagent: 'start a thread’s own agent or stop it',
       channelmodel: 'choose what new threads in a channel run on',
+      accounts: 'add, sign out, rename or remove an account, or choose who agents and tade run as',
+      projects: 'link an account to a project or unlink it, or change a group',
       open: 'open a folder as a project',
       agent: 'start a new agent in your own words',
       timer: 'run, rename or remove a schedule or a watch',

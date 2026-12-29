@@ -271,6 +271,8 @@ export interface PlaceReadAsk {
     | 'thread search'
     | 'recent threads'
     | 'attachment'
+    | 'accounts'
+    | 'projects'
   task: string
   n: number | null
   query: string

@@ -859,6 +859,25 @@ body.on-tades .top-inbox {
   border-radius: 50%;
   background: var(--st-need);
 }
+/* Settings, one gear at the foot's end as the native app's strip has it: never given up. */
+.fb-set {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  align-self: stretch;
+  min-width: 32px;
+  margin-right: calc(-1 * var(--s2));
+  border-radius: var(--r);
+  color: var(--dim);
+}
+.fb-set:hover,
+.fb-set.on {
+  color: var(--ink);
+  background: var(--hover);
+}
+.fb-set.on {
+  color: var(--main);
+}
 /* Given up as the line narrows: what the extensions keep here, then the billed
    figure and the machine's own. */
 @container (max-width: 1240px) {

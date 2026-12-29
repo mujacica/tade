@@ -269,6 +269,11 @@ export interface MachineOptions {
   realKeys?: boolean
   /** What the harnesses say of their sign-ins, where a test needs an answer. */
   accounts?: () => Promise<AccountView[]>
+  /** Settings' Accounts and Projects halves (`AwayDeps.accounts`, `.projects`), where a test reads the card pages. */
+  cards?: (wire: Wiring) => {
+    accounts: NonNullable<AwayDeps['accounts']>
+    projects: NonNullable<AwayDeps['projects']>
+  }
   /**
    * The orchestrator's record, read back a page at a time, where a test reads
    * the conversation further back than the window holds — through the
@@ -444,6 +449,7 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
       spent === null ? { byTask: {}, byModel: {} } : { byTask: {}, byModel: spentOn, total: spent },
     // No API key is set here, which is what `Live` answers for none.
     apiKeySpend: () => [],
+    keyReadingsHeld: () => [],
     // The usage lines, folded, as the scorecards read each task's cost from them.
     spending: { size: 0, events: [] },
     get queued() {
@@ -595,6 +601,7 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     ...(over.plain === undefined ? {} : { plain: over.plain }),
     ...(over.inbox === undefined ? {} : { inbox: over.inbox }),
     ...(over.threads === undefined ? {} : { threads: over.threads(wire) }),
+    ...(over.cards === undefined ? {} : over.cards(wire)),
     ...(over.rail === true ? { places: railSource(() => rail) } : {}),
     ...(over.talks === undefined ? {} : { talks: over.talks }),
     ...(over.talkWith === undefined ? {} : { talkWith: over.talkWith }),

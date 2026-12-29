@@ -16,8 +16,14 @@ import {
   toldSaid,
 } from '../src/assets/next/team.js'
 import { teamKeptIn } from '../src/assets/next/team-kept.js'
-import { teamOn } from '../src/assets/next/team-screen.js'
+import { teamOn as teamIn3 } from '../src/assets/next/team-screen.js'
 import { emptyStore } from '../src/assets/store.js'
+
+/** With the place in the top bar its press goes in (`boot.js`'s `teamSlot`). */
+const teamOn = teamIn3 as unknown as (
+  ...args: [ctx: unknown, node: unknown, talk: unknown, slot?: unknown]
+) => ReturnType<typeof teamIn3>
+
 import { NOW } from './fixtures.ts'
 
 // Who works for one orchestrator, beside its conversation (`team.js`, `team-screen.js`), and every
@@ -302,7 +308,8 @@ describe('on the page', () => {
       { ...TALKS[1], on: true },
     ]
     const talk = { type, here: () => true, shown: () => own, store: (one: unknown) => one }
-    const team = teamOn(ctx, node, talk)
+    const slot = new StillDocument().createElement('div') as unknown as StillElement
+    const team = teamOn(ctx, node, talk, slot)
     const mine = row('ledger/a', 'work')
     mine.task = { ...mine.task, rev: 'r1', can: [{ verb: 'steer', how: 'next-turn' }] } as never
     const store = Object.assign(emptyStore(), { had: true })
@@ -312,6 +319,15 @@ describe('on the page', () => {
     const boxes = node.querySelectorAll('.team-agent')
     expect(boxes).toHaveLength(2)
     expect(node.querySelector('.team-boss')?.textContent).toContain('1 running')
+    // In the top bar, a press that says it calmly: the letter and one running, never a nought.
+    const press = slot.querySelector('.team-press') as StillElement
+    expect((press as unknown as { hidden: boolean }).hidden).toBe(false)
+    expect(press.querySelector('.team-press-n')?.textContent).toBe('⠿working1')
+    expect(press.title).toBe('Northwind: Waiting, 1 running')
+    expect((node as unknown as { hidden: boolean }).hidden).toBe(true)
+    press.dispatchEvent(new StillEvent('click'))
+    expect((node as unknown as { hidden: boolean }).hidden).toBe(false)
+    expect(press.getAttribute('aria-expanded')).toBe('true')
     ;(node.querySelector('.team-boss') as StillElement).dispatchEvent(new StillEvent('click'))
     expect(type).toHaveBeenCalled()
 
@@ -335,5 +351,17 @@ describe('on the page', () => {
     expect(node.querySelectorAll('.team-agent')).toHaveLength(2)
     team.look({ on: false, rows, store, now: NOW })
     expect((node as unknown as { hidden: boolean }).hidden).toBe(true)
+    expect((press as unknown as { hidden: boolean }).hidden).toBe(true)
+  })
+
+  it('has no press in the top bar where nobody works and nothing is being said', () => {
+    const ctx = { session: () => ({}), paint: () => {}, now: () => NOW }
+    const node = new StillDocument().createElement('aside') as unknown as StillElement
+    const slot = new StillDocument().createElement('div') as unknown as StillElement
+    const talk = { type: () => {}, here: () => true, shown: () => [], store: (one: unknown) => one }
+    const team = teamOn(ctx, node, talk, slot)
+    team.look({ on: true, rows: [], store: Object.assign(emptyStore(), { had: true }), now: NOW })
+    const press = slot.querySelector('.team-press') as unknown as { hidden: boolean }
+    expect(press.hidden).toBe(true)
   })
 })

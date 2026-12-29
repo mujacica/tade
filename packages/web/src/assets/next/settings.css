@@ -209,7 +209,18 @@
 
 /* A page of Settings: where it is inside of, its name, then its parts. */
 .set-up {
+  justify-self: start;
   font-size: var(--fs2);
+}
+.set-up:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+}
+@media (pointer: coarse) {
+  .set-up:not([hidden]) {
+    min-height: var(--tap);
+  }
 }
 .set-named {
   font: 700 var(--fs5) / 1.2 var(--ui);
@@ -394,14 +405,10 @@
     justify-content: flex-end;
   }
 }
-/* Where Projects and Accounts are now: the menu, said under the groups. */
-.set-menu {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s1) var(--s3);
-  margin: var(--s2) 0 0;
-  padding: 0 var(--s3);
-  font-size: var(--fs2);
+/* Groups, Projects and Accounts, under a rule. */
+.set-groups.is-places {
+  padding-top: var(--s2);
+  border-top: 1px solid var(--line);
 }
 /* Set up, as a banner over the groups: where a new machine starts. */
 .set-banner {

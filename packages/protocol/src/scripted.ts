@@ -127,7 +127,9 @@ export class ScriptedBackend implements LinkBackend {
     hunks: true,
     settings: true,
     threads: true,
-    why: {},
+    why: {
+      cards: 'a scripted Tade keeps no accounts or projects of its own',
+    },
   }
   /** The documents its own Tade holds, as a test sets them: what `documents` and `document piece` read. */
   readonly documents = new Map<string, { said: DocumentSaid; words: string }>()

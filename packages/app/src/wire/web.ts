@@ -98,6 +98,7 @@ import {
 } from '@tade/web'
 import { readHere, type WebAttachmentReads } from '@tade/web/reads'
 import type { ChecksPage } from '@tade/web/trees'
+import type { CardsActing } from '@tade/web/verbs-cards'
 import { keptHere, lastUpdates } from '@tade/workbench/programs'
 import { awayCollections, chatLines, saidFilesAt } from '../away.ts'
 import { ACTIVITY_TYPES, activityBefore, activityIn, type Moments } from '../away-activity.ts'
@@ -115,6 +116,7 @@ import { shortModel } from '../view/text.ts'
 import type { GlanceBeside } from './away-glance.ts'
 import { AwayLink, LAPTOP_USER, type LinkAsking } from './away-link.ts'
 import { TalkLines } from './away-talk-lines.ts'
+import { cardReads } from './card-reads.ts'
 import { sendRefused } from './comments.ts'
 import { commitReads } from './commit-reads.ts'
 import { type Actions, notify, type Subject, type Submits, type Wiring, why } from './context.ts'
@@ -657,6 +659,7 @@ export class Away implements Subject {
       plain: plain.acting,
       presses: pressDoorsFor(this.wire, this.deps, trees.finish),
       ...(this.deps.threads === undefined ? {} : { threads: this.deps.threads.acting }),
+      ...this.cardsActing(),
       queue: () => ({
         items: this.wire.live?.queued ?? [],
         events: this.wire.live?.queueFacts().events ?? [],
@@ -708,11 +711,28 @@ export class Away implements Subject {
         by,
         this.deps.threads?.reads,
         this.attachmentReads(),
+        this.cards() ?? undefined,
       )
       // A picture's bytes are base64, which carries no path and must not be read for one.
       if (read.body === null || ask.name === 'attachment') return read
       return { body: JSON.stringify(hidePathsIn(JSON.parse(read.body))), refused: null }
     }
+  }
+
+  /**
+   * Settings' card pages for a device (`card-reads.ts`): the accounts and the projects, out of the
+   * very halves `/api/accounts` and `/api/projects` answer with. Null where the window holds neither.
+   */
+  private cards(): ReturnType<typeof cardReads> | null {
+    const { accounts, projects } = this.deps
+    if (accounts === undefined || projects === undefined) return null
+    return cardReads({ accounts, projects, config: () => this.config(), known: () => this.known() })
+  }
+
+  /** The card presses for the acting half, where there are card pages. */
+  private cardsActing(): { cards?: CardsActing } {
+    const cards = this.cards()
+    return cards === null ? {} : { cards: { accounts: cards.accounts, projects: cards.projects } }
   }
 
   /** A picture the processor could not make small, written down: the page draws only its name. */
@@ -956,6 +976,7 @@ export class Away implements Subject {
               threadSay: (thread, text, key, device, files) =>
                 this.threadSaid(thread, text, key, device, files),
             }),
+        ...this.cardsActing(),
         queue: () => ({
           items: this.wire.live?.queued ?? [],
           events: this.wire.live?.queueFacts().events ?? [],
@@ -1948,6 +1969,8 @@ export class Away implements Subject {
         files: (event) => (this.talking() ? this.saidFiles(event) : []),
         // A device's own files, kept as its away view keeps a page's (`/api/ask/file`).
         hands: true,
+        // Settings' Accounts, Projects and Groups, where the window holds them (`card-reads.ts`).
+        cards: this.deps.accounts !== undefined && this.deps.projects !== undefined,
         // Words a device said in a thread, taken as its Threads place takes the person's.
         ...(this.deps.threads === undefined
           ? {}

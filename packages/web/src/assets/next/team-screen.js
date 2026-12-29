@@ -1,12 +1,12 @@
-// Who is working, beside the conversation with an orchestrator: its own box, a wire to a box for
-// each of its agents, and a dot along the wire as words go one way or the other. A box pressed opens
-// a line to say something to that agent, the same one its own page has (`boxName`). Where there is no
-// room beside the conversation it is a bar over it that opens. The rules are `team.js`'s.
+// Who is working for an orchestrator, from the top bar: one calm press (its letter, what it does,
+// and how many of its agents run, turning as the Agents rows do), which opens the overview under it —
+// its own box, a wire to a box for each of its agents, and a dot along the wire as words go one way or
+// the other. A box pressed opens a line to say something to that agent, the same one its own page has
+// (`boxName`). The conversation keeps the whole screen. The rules are `team.js`'s.
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { chatOf, talkOf } from '../store.js'
 import { press, standing } from './acts.js'
-import { SPLIT } from './aside.js'
 import { button, markIn, markOf } from './make.js'
 import { HOME, pathOf } from './place.js'
 import { rowsOfTalk, tadesOf } from './talks.js'
@@ -31,11 +31,17 @@ const APART_MS = 180
 /** Down to where a wire meets a box: the middle of its first line (`team.css`). */
 const MEETS = 22
 
-const WIDE = '(min-width: 961px)'
+/** The overview's widest, and how far it keeps from the screen's edges and from the press. */
+const OVER_MOST = 560
+const EDGE = 8
+const BELOW = 6
 const mediaIs = (query) => globalThis.matchMedia?.(query)?.matches === true
 
-/** `talk` is the page's conversations (`talksIn`): whose is in front, and the box you type in. */
-export function teamOn(ctx, node, talk) {
+/**
+ * `talk` is the page's conversations (`talksIn`): whose is in front, and the box you type in. `press`
+ * is the place in the top bar for the press that opens `node`.
+ */
+export function teamOn(ctx, node, talk, slot = null) {
   const kept = teamKept()
   const boxes = boxesOf(ctx, () => ctx.paint())
   /** What was said to each agent, by whom, from the conversation or from here. */
@@ -46,13 +52,22 @@ export function teamOn(ctx, node, talk) {
   let showing = false
   let gone = false
 
+  // The press: the orchestrator's letter, the word for what it does, and what its agents add up to.
   const bar = el('button', {
-    class: 'team-bar',
+    class: 'team-press',
     attrs: { type: 'button', 'aria-expanded': 'false', 'aria-controls': 'team-body' },
   })
-  const barWords = el('span', { class: 'team-counts' })
-  into(bar, el('b', { text: 'Agents' }), barWords, el('span', { class: 'team-fold' }))
+  const barTile = el('span', { class: 'team-press-tile', attrs: { 'aria-hidden': 'true' } })
+  const barWord = el('span', { class: 'team-press-word', attrs: { 'aria-hidden': 'true' } })
+  const barWords = el('span', { class: 'team-press-n', attrs: { 'aria-hidden': 'true' } })
+  const barSaid = el('span', { class: 'sr-only' })
+  into(bar, barTile, barWord, barWords, barSaid)
+  bar.hidden = true
   bar.addEventListener('click', () => shows(!showing))
+  slot?.append(bar)
+  node.hidden = true
+  node.setAttribute('role', 'dialog')
+  node.setAttribute('aria-label', 'Who is working')
 
   const body = el('div', { class: 'scroll team-body', attrs: { id: 'team-body' } })
   const canvas = el('div', { class: 'team-canvas' })
@@ -96,13 +111,49 @@ export function teamOn(ctx, node, talk) {
   into(foot, more, leave)
   into(canvas, boss, list)
   into(body, canvas, foot)
-  into(node, bar, body)
+  into(node, body)
 
   function shows(on) {
+    if (on === showing) return
     showing = on
-    classOn(node, 'is-open', on)
-    classOn(document.body, 'team-over', on)
+    node.hidden = !on
+    classOn(bar, 'is-open', on)
     bar.setAttribute('aria-expanded', on ? 'true' : 'false')
+    if (on) {
+      place()
+      document.addEventListener('pointerdown', outside, true)
+      document.addEventListener('keydown', escaped, true)
+      globalThis.addEventListener?.('resize', place)
+    } else {
+      document.removeEventListener('pointerdown', outside, true)
+      document.removeEventListener('keydown', escaped, true)
+      globalThis.removeEventListener?.('resize', place)
+    }
+  }
+
+  /** Under the press, its right edge at the press's, and never past an edge of the screen. */
+  function place() {
+    const at = bar.getBoundingClientRect?.()
+    const wide = globalThis.innerWidth ?? 0
+    if (at === undefined || wide === 0) return
+    const width = Math.min(OVER_MOST, wide - 2 * EDGE)
+    const left = Math.max(EDGE, Math.min(at.right - width, wide - EDGE - width))
+    node.style.left = `${left}px`
+    node.style.top = `${at.bottom + BELOW}px`
+    node.style.width = `${width}px`
+  }
+
+  function outside(event) {
+    if (!node.contains(event.target) && !bar.contains(event.target)) shows(false)
+  }
+
+  /** Escape closes it, unless it is a box's to close first (`boxNode`). */
+  function escaped(event) {
+    if (event.key !== 'Escape' || event.target?.closest?.('.team-say')) return
+    event.stopPropagation()
+    event.preventDefault()
+    shows(false)
+    bar.focus()
   }
 
   // ── one agent ───────────────────────────────────────────────────────────────
@@ -266,6 +317,51 @@ export function teamOn(ctx, node, talk) {
     )
   }
 
+  /**
+   * The press, as calm as it can be: the letter, a word only while the orchestrator works or somebody
+   * is waiting, and a mark with how many for each kind that is not nought — `⠋ 2  ! 1`, never a 0.
+   */
+  function pressIn(tade, is, team, busy) {
+    textIn(barTile, tade.mono)
+    const tone = `team-press-tile tone-${tade.tone}`
+    if (barTile.className !== tone) barTile.className = tone
+    const word = busy
+      ? is.now === 'Thinking'
+        ? 'Thinking'
+        : 'Working'
+      : is.tone === 'need'
+        ? is.state
+        : ''
+    textIn(barWord, word)
+    barWord.hidden = word === ''
+    const look = `team-press is-${busy ? 'work' : is.tone}`
+    if (bar.dataset.look !== look) {
+      bar.className = look
+      bar.dataset.look = look
+      classOn(bar, 'is-open', showing)
+    }
+    const marks = [
+      { key: 'work', n: team.running },
+      { key: 'need', n: team.need },
+      { key: 'fail', n: team.failed },
+    ].filter((one) => one.n > 0)
+    keyed(
+      barWords,
+      marks,
+      (one) => one.key,
+      (one) => into(el('span', { class: `team-press-c tc-${one.key}` }), markOf(one.key), el('b')),
+      (item, one) => textIn(item.lastChild, String(one.n)),
+    )
+    const counts = countsSaid(team).filter(
+      (one) => one.key !== 'done' && !one.said.startsWith('0 '),
+    )
+    const said = [`${tade.name}: ${busy ? word : is.state}`, ...counts.map((one) => one.said)].join(
+      ', ',
+    )
+    textIn(barSaid, said)
+    if (bar.title !== said) bar.title = said
+  }
+
   // ── what goes along the wires ───────────────────────────────────────────────
 
   /** Where one end is, in the canvas: the conversation, the orchestrator's foot, or a box's edge. */
@@ -339,8 +435,7 @@ export function teamOn(ctx, node, talk) {
         // What happens meanwhile is not played back.
         was = null
         shows(false)
-        node.hidden = true
-        for (const one of ['has-team', 'team-beside']) classOn(document.body, one, false)
+        bar.hidden = true
         return
       }
       const all = talk.here(store) ? talk.shown() : []
@@ -383,7 +478,7 @@ export function teamOn(ctx, node, talk) {
     const look = `team-boss is-${is.tone}`
     if (boss.className !== look) boss.className = look
     countsIn(counts, team)
-    countsIn(barWords, team)
+    pressIn(tade, is, team, busy)
 
     const shown = gone ? [...team.boxes, ...team.gone] : team.boxes
     keyed(list, shown, (row) => row.key, boxNode, fill)
@@ -399,11 +494,10 @@ export function teamOn(ctx, node, talk) {
     more.setAttribute('aria-expanded', gone ? 'true' : 'false')
     leave.hidden = team.done === 0 && team.gone.length === 0
 
-    const beside = mediaIs(WIDE) && !mediaIs(SPLIT)
-    if (beside) shows(false)
-    classOn(document.body, 'team-beside', beside)
-    classOn(document.body, 'has-team', beside || shown.length > 0)
-    node.hidden = !beside && shown.length === 0
+    // Nobody to show, and nothing to say: no press at all, rather than a nought.
+    bar.hidden = shown.length === 0 && team.gone.length === 0 && !busy
+    if (bar.hidden) shows(false)
+    if (showing) place()
 
     // Only once the page has the machine's rows: the first ones are where things stood.
     if (!store.had) return
