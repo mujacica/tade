@@ -305,6 +305,7 @@ export function threadRev(thread: Thread, agent: ThreadAgentIn | undefined): str
     `p${thread.pinned ? 1 : 0}`,
     `f${thread.followed ? 1 : 0}`,
     `m${thread.muted ? 1 : 0}`,
+    `n${thread.notify ?? ''}`,
     `a${thread.archived ? 1 : 0}`,
     `g${agent === undefined ? '-' : agent.running ? 'r' : agent.gone ? 'x' : 's'}`,
     thread.title,

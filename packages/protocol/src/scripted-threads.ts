@@ -14,7 +14,9 @@ import {
   THREAD_CHANGES,
   THREAD_HITS_MOST,
   THREAD_KINDS,
+  THREAD_NOTIFY,
   type ThreadHitSaid,
+  type ThreadKnowsSaid,
   type ThreadModelSaid,
   type ThreadSaid,
   type ThreadSearchSaid,
@@ -67,7 +69,17 @@ interface HeldThread {
   followed: boolean
   muted: boolean
   archived: boolean
-  agent: { id: string; running: boolean; since: string; busy: boolean } | null
+  agent: {
+    id: string
+    running: boolean
+    since: string
+    busy: boolean
+    /** Turns since its conversation began; `told` where it began told the thread (started fresh). */
+    turns: number
+    told: boolean
+  } | null
+  /** When it tells the person a reply came, as told: '' as its channel. */
+  notify: '' | (typeof THREAD_NOTIFY)[number]
   lines: {
     seq: number
     at: string
@@ -83,6 +95,8 @@ interface HeldThread {
   model: string
   pending: boolean
   autoArchived: boolean
+  /** Its summary, where one was written beside its words. */
+  summary?: string
   /** When the person last wrote in it or opened it, and which. */
   active: { at: string; how: 'wrote' | 'opened' } | null
 }
@@ -140,6 +154,8 @@ export class ScriptedThreads {
   busy(key: string, busy: boolean): void {
     const one = this.threads.get(key)
     if (!one?.agent) return
+    // A turn ended is one more its conversation remembers.
+    if (one.agent.busy && !busy) one.agent.turns += 1
     one.agent.busy = busy
     if (!busy) one.pending = false
   }
@@ -184,7 +200,10 @@ export class ScriptedThreads {
       followed: false,
       muted: false,
       archived: false,
-      agent: over.agent ? { ...over.agent, since: new Date().toISOString(), busy: false } : null,
+      agent: over.agent
+        ? { ...over.agent, since: new Date().toISOString(), busy: false, turns: 0, told: false }
+        : null,
+      notify: '',
       lines: lines.map((line, i) =>
         i === 0 && over.files ? { ...line, files: over.files } : line,
       ),
@@ -306,6 +325,7 @@ export class ScriptedThreads {
           left: 0,
           agentWords: one.agent ? 'read' : 'none',
           why: null,
+          ...(one.key.startsWith('topic:') ? { knows: this.knowsOf(one) } : {}),
         }
       : { thread: null, lines: [], left: 0, agentWords: 'none', why: 'there is no such thread' }
     return { body: JSON.stringify(said), refused: null }
@@ -374,6 +394,8 @@ export class ScriptedThreads {
     }
     if (verb === 'thread') {
       if (!(THREAD_CHANGES as readonly string[]).includes(change)) return 'malformed'
+      // `notify` goes with the `notify` change and no other (`ThreadActBody`).
+      if ((change === 'notify') !== (call.notify !== undefined)) return 'malformed'
       if (change === 'start') {
         const channel = this.channels.find((one) => one.key === str('channel') && !one.archived)
         const text = str('text').trim()
@@ -397,6 +419,8 @@ export class ScriptedThreads {
             running: true,
             since: new Date().toISOString(),
             busy: true,
+            turns: 0,
+            told: false,
           }
         return {
           did: true,
@@ -437,6 +461,16 @@ export class ScriptedThreads {
       else if (change === 'archive' || change === 'restore') {
         did = flag('archived', change === 'archive')
         one.autoArchived = false
+      } else if (change === 'notify') {
+        const notify = call.notify
+        if (notify !== '' && !(THREAD_NOTIFY as readonly unknown[]).includes(notify))
+          return 'malformed'
+        const told = notify as HeldThread['notify']
+        // Off is mute (design §7.3); every other answer unmutes it.
+        const muted = told === 'none'
+        did = one.notify !== told || one.muted !== muted
+        one.notify = told
+        one.muted = muted
       } else if (change === 'seen') {
         did = one.seen < one.lines.length
         one.seen = one.lines.length
@@ -460,11 +494,24 @@ export class ScriptedThreads {
           running: true,
           since: one.agent?.since ?? new Date().toISOString(),
           busy: false,
+          turns: one.agent?.turns ?? 0,
+          told: one.agent?.told ?? false,
         }
         return {
           did: true,
           rev: this.threadSaid(one).rev,
           said: back ? `brought back ${one.agent.id}` : `started ${one.agent.id}`,
+        }
+      }
+      if (change === 'fresh') {
+        if (!one.agent) return { did: false, rev: now, said: 'it never had an agent' }
+        // Its conversation set aside whole; a new one, told only the thread, its words kept.
+        one.agent = { ...one.agent, running: true, busy: false, turns: 0, told: true }
+        one.agent.since = new Date().toISOString()
+        return {
+          did: true,
+          rev: this.threadSaid(one).rev,
+          said: 'started fresh, told the thread so far; its old conversation is kept',
         }
       }
       if (!one.agent?.running) return { did: false, rev: now, said: 'it was not running' }
@@ -527,6 +574,35 @@ export class ScriptedThreads {
       why: null,
     }
     return { body: JSON.stringify(said), refused: null }
+  }
+
+  /** What a topic's own agent knows, as the *What it knows* sheet draws it (design §9.2). */
+  private knowsOf(one: HeldThread): ThreadKnowsSaid {
+    return {
+      conversation: one.agent
+        ? {
+            harness: 'scripted',
+            kept: !one.agent.told,
+            told: one.agent.told,
+            turns: one.agent.turns,
+            since: one.agent.since,
+          }
+        : null,
+      notes: [{ text: 'Answer in short sentences.', from: null }],
+      notesLeft: 0,
+      summaries: [...this.threads.values()]
+        .filter((each) => each.key !== one.key && each.home === one.home && each.summary)
+        .slice(0, 5)
+        .map((each) => ({ thread: each.key, title: each.title, summary: each.summary ?? '' })),
+      summary: one.summary ? { says: one.summary, at: one.created } : null,
+      fresh: one.agent ? null : 'it has no agent to start fresh yet',
+    }
+  }
+
+  /** A summary written beside a thread's words, as the small model's `thread_summary`. */
+  summarise(key: string, says: string): void {
+    const one = this.threads.get(key)
+    if (one) one.summary = says
   }
 
   /** What a thread or a channel runs on, as said here. */
@@ -606,7 +682,10 @@ export class ScriptedThreads {
       messages: one.lines.filter((line) => line.kind === 'said').length,
       automations: 0,
       titled: 'person',
-      notify: one.muted ? 'none' : 'all',
+      notify: one.muted ? 'none' : one.notify || 'all',
+      ...(one.agent?.running
+        ? { doing: one.lines.at(-1)?.card ? 'Waits for you' : one.agent.busy ? 'Thinking' : 'Idle' }
+        : {}),
       sort: {
         active: last?.at ?? one.created,
         created: one.created,
@@ -655,8 +734,10 @@ export class ScriptedThreads {
         one.pinned,
         one.followed,
         one.muted,
+        one.notify,
         one.archived,
         one.agent?.running ?? '-',
+        one.agent?.told ?? '-',
         one.title,
       ]),
     }

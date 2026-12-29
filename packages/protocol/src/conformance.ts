@@ -2781,6 +2781,112 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(back.thread).not.toHaveProperty('autoArchived')
     })
 
+    it('says what a topic’s agent knows and its state word, takes a bell’s notify, and starts it fresh told the thread (threadModels)', async () => {
+      const token = await sessionOf(server, await linkDevice(server))
+      const { raw, welcome } = await socket(token, {
+        streams: true,
+        says: true,
+        acts: true,
+        threadModels: true,
+      })
+      if (!server.threading || welcome.caps.threadModels !== true || !welcome.caps.acts) return
+      const { topic } = await server.threading()
+      const view = async (on: Raw, id: string) => {
+        on.send({
+          t: 'read',
+          id,
+          place: 'here',
+          ask: {
+            name: 'thread',
+            task: 'here',
+            n: null,
+            query: `thread=${encodeURIComponent(topic)}`,
+          },
+        })
+        return ThreadViewSaid.parse(
+          JSON.parse((await on.next('readed', (frame) => frame.id === id)).body ?? '{}'),
+        )
+      }
+      const act = async (id: string, verb: string, body: Record<string, unknown>) => {
+        raw.send({
+          t: 'act',
+          id,
+          verb,
+          body: { machine: 'here', key: key(), rev: 0, thread: topic, ...body },
+        })
+        return raw.next('acted', (frame) => frame.id === id)
+      }
+      // What it knows: a topic's, with no agent yet, so nothing kept and fresh not offered.
+      const first = await view(raw, 'k1')
+      expect(first.knows).toBeDefined()
+      expect(first.knows?.conversation).toBeNull()
+      expect(first.knows?.fresh).toBeTruthy()
+      expect(first.thread).not.toHaveProperty('doing')
+      // The bell: only when it asks, then off (a mute), then every reply (unmuted, followed).
+      const asks = await act('n1', 'thread', {
+        change: 'notify',
+        notify: 'asks',
+        was: first.thread?.rev,
+      })
+      expect(asks.outcome?.did).toBe(true)
+      const quiet = await view(raw, 'k2')
+      expect(quiet.thread?.notify).toBe('asks')
+      expect(quiet.thread?.rev).not.toBe(first.thread?.rev)
+      const again = await act('n2', 'thread', {
+        change: 'notify',
+        notify: 'asks',
+        was: quiet.thread?.rev,
+      })
+      expect(again.outcome?.did).toBe(false)
+      const off = await act('n3', 'thread', {
+        change: 'notify',
+        notify: 'none',
+        was: quiet.thread?.rev,
+      })
+      expect(off.outcome?.did).toBe(true)
+      const muted = await view(raw, 'k3')
+      expect(muted.thread).toMatchObject({ muted: true, notify: 'none' })
+      const all = await act('n4', 'thread', {
+        change: 'notify',
+        notify: 'all',
+        was: muted.thread?.rev,
+      })
+      expect(all.outcome?.did).toBe(true)
+      expect((await view(raw, 'k4')).thread).toMatchObject({ muted: false, notify: 'all' })
+      // A notify change with no answer, or one on another change, is malformed.
+      const unmuted = await view(raw, 'k4b')
+      const bare = await act('n5', 'thread', { change: 'notify', was: unmuted.thread?.rev })
+      expect(bare.outcome).toBeNull()
+      const stray = await act('n6', 'thread', {
+        change: 'pin',
+        notify: 'all',
+        was: unmuted.thread?.rev,
+      })
+      expect(stray.outcome).toBeNull()
+      // Its agent started: kept by its harness, and its state word said while it runs.
+      const before = await view(raw, 'k5')
+      const started = await act('f1', 'threadagent', { change: 'start', was: before.thread?.rev })
+      expect(started.outcome?.did).toBe(true)
+      const running = await view(raw, 'k6')
+      expect(running.knows?.conversation).toMatchObject({ kept: true, told: false })
+      expect(running.knows?.fresh).toBeNull()
+      expect(running.thread?.doing).toBeTruthy()
+      // Started fresh: a new conversation told only the thread, the thread's words kept.
+      const fresh = await act('f2', 'threadagent', { change: 'fresh', was: running.thread?.rev })
+      expect(fresh.outcome?.did).toBe(true)
+      const after = await view(raw, 'k7')
+      expect(after.thread?.agent?.state).toBe('running')
+      expect(after.knows?.conversation).toMatchObject({ told: true, kept: false })
+      expect(after.lines.length).toBeGreaterThanOrEqual(running.lines.length)
+      // An older device is told none of it.
+      const older = await socket(token, { streams: true, says: true, acts: true })
+      const old = await view(older.raw, 'k8')
+      expect(old).not.toHaveProperty('knows')
+      expect(old.thread).not.toHaveProperty('doing')
+      expect(old.thread).not.toHaveProperty('notify')
+      expect(raw.closed).toBeNull()
+    })
+
     it('names a thread line’s picture only to a device whose hello reads it, and reads it as a conversation’s', async () => {
       const token = await sessionOf(server, await linkDevice(server))
       const { raw, welcome } = await socket(token, { streams: true, attachments: true })

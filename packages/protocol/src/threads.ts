@@ -110,6 +110,9 @@ export const ThreadModelSaid = z.strictObject({
 })
 export type ThreadModelSaid = z.infer<typeof ThreadModelSaid>
 
+/** The most of a thread agent's state word (`ThreadSaid.doing`). */
+export const THREAD_DOING_MOST = 120
+
 /** A line as a list draws it: when, by whom, who that is in words, and its words. */
 const LineSaid = z.strictObject({
   at: When,
@@ -179,6 +182,12 @@ export const ThreadSaid = z.strictObject({
   titled: z.enum(THREAD_TITLED).optional(),
   /** When it tells the person a reply came, resolved: muted is `none`. */
   notify: z.enum(THREAD_NOTIFY).optional(),
+  /**
+   * What its own agent is doing now, in the words the agent rows use (design
+   * §4.4): `Thinking`, `Running the tests`, `Reading app.ts`, `Waits for you`.
+   * Absent where it has no agent running. Never a command.
+   */
+  doing: z.string().max(THREAD_DOING_MOST).optional(),
   /**
    * What the surfaces sort by (design addendum), so none works it out: its
    * last activity and when it began (ISO), and its title folded for
@@ -405,6 +414,57 @@ export const ThreadLineSaid = z.strictObject({
 })
 export type ThreadLineSaid = z.infer<typeof ThreadLineSaid>
 
+/** The most notes, and channel summaries, one `knows` carries. */
+export const KNOWS_NOTES_MOST = 30
+export const KNOWS_SUMMARIES_MOST = 5
+
+/**
+ * What a thread's own agent was told and remembers (design §9.2, the sheet
+ * *What it knows*): its conversation as its harness keeps it, the notes about
+ * everything it is told, its channel's other threads' summaries, and its own.
+ * Only to a device whose hello says `threadModels`, on a topic's `thread` read.
+ */
+export const ThreadKnowsSaid = z.strictObject({
+  /**
+   * Its conversation: null where it never had an agent. `kept` where its
+   * harness keeps it (Pi Durable), `told` where it was a new one told the
+   * thread so far (started fresh, or its old one was gone); `turns` since then,
+   * null where that could not be counted.
+   */
+  conversation: z
+    .strictObject({
+      harness: z.string().max(80),
+      kept: z.boolean(),
+      told: z.boolean(),
+      turns: z.int().nonnegative().nullable(),
+      since: When.nullable(),
+    })
+    .nullable(),
+  /** The notes about everything it is told at its start, newest first, word for word; `from` another machine's name. */
+  notes: z
+    .array(
+      z.strictObject({ text: z.string().max(THREAD_WORDS), from: z.string().max(80).nullable() }),
+    )
+    .max(KNOWS_NOTES_MOST),
+  /** Notes it is told that did not fit. */
+  notesLeft: z.int().nonnegative(),
+  /** Its channel's other threads it is told of, by their summaries, newest first. */
+  summaries: z
+    .array(
+      z.strictObject({
+        thread: ThreadKey,
+        title: z.string().max(300),
+        summary: z.string().max(THREAD_WORDS),
+      }),
+    )
+    .max(KNOWS_SUMMARIES_MOST),
+  /** Its own summary, where one was written beside its words. */
+  summary: z.strictObject({ says: z.string().max(THREAD_WORDS), at: When }).nullable(),
+  /** Why `threadagent` `fresh` is not offered, or null where it is. */
+  fresh: z.string().max(300).nullable(),
+})
+export type ThreadKnowsSaid = z.infer<typeof ThreadKnowsSaid>
+
 /** The most lines one `thread` answer carries: the newest, with how many went before. */
 export const THREAD_LINES_PAGE = 120
 
@@ -417,6 +477,8 @@ export const ThreadViewSaid = z.strictObject({
   /** Its agent's words were not read yet: ask again shortly for them. */
   agentWords: z.enum(['read', 'reading', 'none']),
   why: z.string().max(300).nullable(),
+  /** What its own agent knows (`ThreadKnowsSaid`): a topic's, to a device whose hello says `threadModels`. */
+  knows: ThreadKnowsSaid.optional(),
 })
 export type ThreadViewSaid = z.infer<typeof ThreadViewSaid>
 
@@ -473,9 +535,9 @@ export function threadsAsked(ask: {
  * The verbs about threads, each `act`ed with `machine: 'here'` and its body
  * read by `@tade/web`'s verb table (`verbs-threads.ts`), as every verb's is:
  * `thread` (start, rename, move, link, unlink, pin, unpin, follow,
- * unfollow, mute, unmute, archive, restore, seen), `channel` (make, rename,
+ * unfollow, mute, unmute, archive, restore, seen, model, notify), `channel` (make, rename,
  * archive, restore, pin, unpin, mute, unmute, follow, unfollow) and
- * `threadagent` (start, stop: a topic's own agent, THREADS-FLOW.md §7.3) and
+ * `threadagent` (start, stop, fresh: a topic's own agent, THREADS-FLOW.md §7.3) and
  * `channelmodel` (what a new thread in a channel runs on: three settings).
  */
 export const THREAD_VERBS = ['thread', 'channel', 'threadagent', 'channelmodel'] as const
@@ -484,7 +546,9 @@ export const THREAD_VERBS = ['thread', 'channel', 'threadagent', 'channelmodel']
  * What the `thread` verb does: `start` a topic in a channel — with its own
  * agent told the words, in one act, unless `agent: false` — and the rest
  * about one thread. `model` tells what its agent runs on (`''` as its
- * channel); a running agent switches once its turn ends. `start` assumes
+ * channel); a running agent switches once its turn ends. `notify` tells when
+ * it tells the person a reply came (`thread_notify`): `all`, `asks`, `none`
+ * (which mutes it too) or `''` as its channel. `start` assumes
  * nothing (`was` is not compared); every other compares the thread's `rev`.
  * Words go in by `say` on the thread's conversation (`thread:<key>`), never
  * by a verb.
@@ -505,6 +569,7 @@ export const THREAD_CHANGES = [
   'restore',
   'seen',
   'model',
+  'notify',
 ] as const
 
 /**
@@ -527,10 +592,12 @@ export const CHANNEL_CHANGES = [
 
 /**
  * What the `threadagent` verb does (THREADS-FLOW.md §7.3): `start` a topic's
- * own agent — or bring back the one it had, on its conversation — and `stop`
- * it. At the agents scope, as starting and stopping any agent is.
+ * own agent — or bring back the one it had, on its conversation — `stop` it,
+ * and `fresh`: its conversation set aside whole (never deleted) and a new one
+ * started told only the thread so far (design §9.2), its words in the thread
+ * kept. At the agents scope, as starting and stopping any agent is.
  */
-export const THREAD_AGENT_CHANGES = ['start', 'stop'] as const
+export const THREAD_AGENT_CHANGES = ['start', 'stop', 'fresh'] as const
 
 /** A file a device handed over for words (`/api/ask/file`), by the id it was given. */
 const FileId = z.string().regex(/^[0-9a-f]{24}$/)
@@ -568,6 +635,8 @@ export const ThreadActBody = z
     thinking: z.string().max(40).default(''),
     /** `start`: what went with its words, by the ids `/api/ask/file` gave (24 hex each). */
     files: z.array(FileId).min(1).max(FILES_MOST).optional(),
+    /** `notify`: every reply, only when it asks, never (muted), or `''` as its channel. */
+    notify: z.union([z.literal(''), z.enum(THREAD_NOTIFY)]).optional(),
   })
   .refine((body) => (body.change === 'start') === (body.thread === ''))
   .refine((body) => body.change !== 'rename' || body.title.trim() !== '')
@@ -582,6 +651,7 @@ export const ThreadActBody = z
     (body) => ['start', 'move', 'link', 'unlink'].includes(body.change) === (body.channel !== ''),
   )
   .refine((body) => body.change !== 'move' || body.thread.startsWith('topic:'))
+  .refine((body) => (body.change === 'notify') === (body.notify !== undefined))
 export type ThreadActBody = z.infer<typeof ThreadActBody>
 
 /** The `channel` verb's body: `channel` is '' only for `make`, which names it in `name`. */
@@ -632,6 +702,7 @@ const THREAD_V2 = [
   'automations',
   'titled',
   'notify',
+  'doing',
   'sort',
   'autoArchived',
 ] as const
@@ -697,7 +768,12 @@ export function threadsToldTo(
           const { files: _files, ...rest } = one as Record<string, unknown>
           return rest
         })
-    return JSON.stringify({ ...said, thread: thread(said.thread), lines })
+    const { knows: _knows, ...view } = said
+    return JSON.stringify({
+      ...(reads.threadModels ? said : view),
+      thread: thread(said.thread),
+      lines,
+    })
   }
   return body
 }

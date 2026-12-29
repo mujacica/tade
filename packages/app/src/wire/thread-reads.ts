@@ -427,6 +427,8 @@ export class ThreadReads implements WebThreadReads {
       case 'seen':
         if (thread.unread === 0) return same('nothing in it was new')
         return done('thread_seen', 'seen', { upTo: thread.last, surface: 'device' })
+      case 'notify':
+        return this.notify(thread, call.notify ?? '', from, out.rev)
       case 'model': {
         const m = this.deps.more
         if (m === undefined) throw new NotThere('this machine says no thread’s model to a device')
@@ -451,6 +453,37 @@ export class ThreadReads implements WebThreadReads {
           said: changed.said,
         }
       }
+    }
+  }
+
+  /**
+   * When a thread tells the person a reply came (design §7.3, the bell): Off
+   * is a mute (`thread_muted`), whose questions still reach the Inbox; *All
+   * replies* follows it too, since a reply tells only in a thread followed
+   * (`replyTells`); every answer but Off unmutes it and is told as
+   * `thread_notify` (`''` as its channel). The lines the window's own bell writes.
+   */
+  private async notify(
+    thread: { key: string; muted: boolean; followed: boolean },
+    notify: '' | 'all' | 'asks' | 'none',
+    from: From,
+    rev: string,
+  ): Promise<Outcome> {
+    const told = this.deps.threads.placesTold()?.threads.get(thread.key)?.notify ?? ''
+    const lines: [string, Record<string, unknown>][] = []
+    if (notify === 'none') {
+      if (!thread.muted) lines.push(['thread_muted', {}])
+    } else {
+      if (told !== notify) lines.push(['thread_notify', { notify }])
+      if (thread.muted) lines.push(['thread_unmuted', {}])
+      if (notify === 'all' && !thread.followed) lines.push(['thread_followed', {}])
+    }
+    if (lines.length === 0) return { did: false, rev, said: 'it tells you so already' }
+    for (const [type, more] of lines) await this.tell(type, { thread: thread.key, ...more }, from)
+    return {
+      did: true,
+      rev: await this.threadRev(thread.key),
+      said: NOTIFY_SAID[notify],
     }
   }
 
@@ -624,6 +657,14 @@ export function firstWords(text: string): string {
   const cut = words.slice(0, 39)
   const at = cut.lastIndexOf(' ')
   return `${(at > 15 ? cut.slice(0, at) : cut).trimEnd()}…`
+}
+
+/** What a bell's answer says it did. */
+const NOTIFY_SAID: Record<'' | 'all' | 'asks' | 'none', string> = {
+  '': 'tells you as its channel does',
+  all: 'tells you of every reply',
+  asks: 'tells you only when it asks',
+  none: 'muted: its questions still reach the Inbox',
 }
 
 /** `#general`'s id, out of its key. */

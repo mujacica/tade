@@ -53,6 +53,7 @@ export const THREAD_CHANGES = [
   'restore',
   'seen',
   'model',
+  'notify',
 ] as const
 export const CHANNEL_CHANGES = [
   'make',
@@ -66,7 +67,10 @@ export const CHANNEL_CHANGES = [
   'follow',
   'unfollow',
 ] as const
-export const THREAD_AGENT_CHANGES = ['start', 'stop'] as const
+export const THREAD_AGENT_CHANGES = ['start', 'stop', 'fresh'] as const
+
+/** When a thread tells the person a reply came (`thread_notify`), and `''` as its channel. */
+export const THREAD_NOTIFY_TOLD = ['', 'all', 'asks', 'none'] as const
 
 /** A model, an account or a thinking level, as typed: no spaces at its ends, nothing a terminal reads. */
 const Said = (most: number) =>
@@ -104,6 +108,8 @@ const ThreadBody = z
     thinking: Said(40).default(''),
     /** `start`: what went with its words, by the ids `/api/ask/file` gave. */
     files: z.array(z.string().regex(FILE_ID)).min(1).max(FILES_BOUND).optional(),
+    /** `notify`: every reply, only when it asks, never (muted), or `''` as its channel. */
+    notify: z.enum(THREAD_NOTIFY_TOLD).optional(),
   })
   .refine((body) => (body.change === 'start') === (body.thread === ''))
   .refine((body) => body.change !== 'rename' || body.title.trim() !== '')
@@ -118,6 +124,7 @@ const ThreadBody = z
     (body) => ['start', 'move', 'link', 'unlink'].includes(body.change) === (body.channel !== ''),
   )
   .refine((body) => body.change !== 'move' || body.thread.startsWith('topic:'))
+  .refine((body) => (body.change === 'notify') === (body.notify !== undefined))
 
 /** What a new thread in a channel runs on: three settings, `''` each as every thread. */
 const ChannelModelBody = z.strictObject({
@@ -244,6 +251,7 @@ const THREAD_SAID: Record<(typeof THREAD_CHANGES)[number], string> = {
   restore: 'brought a thread back',
   seen: 'looked at a thread',
   model: 'chose what a thread runs on',
+  notify: 'chose when a thread tells you it replied',
 }
 
 /**
@@ -255,7 +263,19 @@ export const THREAD: Verb = verbOf({
   needs: 'steer',
   about: 'start a thread in a channel, or pin, mute, follow, move, link or archive one',
   body: ThreadBody,
-  fields: ({ change, thread, channel, text, title, agent, model, account, thinking, files }) => ({
+  fields: ({
+    change,
+    thread,
+    channel,
+    text,
+    title,
+    agent,
+    model,
+    account,
+    thinking,
+    files,
+    notify,
+  }) => ({
     change,
     thread,
     channel,
@@ -266,6 +286,7 @@ export const THREAD: Verb = verbOf({
     account,
     thinking,
     files: files ?? null,
+    notify: notify ?? null,
   }),
   said: ({ change }) => THREAD_SAID[change],
   run:
@@ -312,11 +333,16 @@ export const CHANNEL: Verb = verbOf({
 export const THREAD_AGENT: Verb = verbOf({
   name: 'threadagent',
   needs: 'agents',
-  about: 'start a thread’s own agent, or bring back the one it had, or stop it',
+  about:
+    'start a thread’s own agent, or bring back the one it had, stop it, or start it fresh told only the thread',
   body: ThreadAgentBody,
   fields: ({ change, thread, said }) => ({ change, thread, said }),
   said: ({ change }) =>
-    change === 'start' ? 'started a thread’s agent' : 'stopped a thread’s agent',
+    change === 'start'
+      ? 'started a thread’s agent'
+      : change === 'fresh'
+        ? 'started a thread’s agent fresh'
+        : 'stopped a thread’s agent',
   run:
     ({ was, change, thread, said }): Asked['run'] =>
     (acting, from) =>
