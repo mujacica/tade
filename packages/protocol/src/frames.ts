@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { AttachmentFiles } from './attachments.ts'
+import { AttachmentFiles, FILES_MOST, HAND_MOST, HAND_PIECE, HANDED_ID } from './attachments.ts'
 import { Glance } from './glance.ts'
 import { LentTools, LentUse, LentUsed } from './lent.ts'
 import { MachinesNow } from './machines.ts'
@@ -540,6 +540,13 @@ export const CAPABILITIES = [
    */
   'attachments',
   /**
+   * A device's own pictures and files, handed over with its words (`attachments.ts`'s
+   * `HAND_PIECE`): `hand` frames carry one file in pieces and `handed` names the id it was kept
+   * by; a `say` to an orchestrator or a thread names those ids in `files`. Said by a server's
+   * welcome where it keeps what devices hand over, read by a device whose hello says it.
+   */
+  'hands',
+  /**
    * Threads' second shape (design §5.4 and its addendum): what a thread's
    * agent runs on (`ThreadSaid.model`), its messages, automations, title's
    * source, notice rule, sort keys and who said its last line; a channel's
@@ -620,6 +627,23 @@ export const ClientFrame = z.discriminatedUnion('t', [
     conversation: ConversationId,
     text: z.string().min(1).max(20_000),
     key: Key,
+    /** What went with the words, by the ids `handed` gave (`hands`): only to a server whose welcome says it. */
+    files: z.array(z.string().regex(HANDED_ID)).min(1).max(FILES_MOST).optional(),
+  }),
+  /**
+   * One piece of a file the device hands over (`hands`): `name` as it is called on the device,
+   * `from` where this piece begins, `data` the piece as base64 (`HAND_PIECE` bytes at most), and
+   * `last` on the final one. Answered by `handed` — with the kept id once `last` arrived — or
+   * `refused` in words. Pieces of one file share its `key`; one sent again is kept once.
+   */
+  z.strictObject({
+    t: z.literal('hand'),
+    id: Id,
+    key: Key,
+    name: z.string().min(1).max(200),
+    from: z.int().nonnegative().max(HAND_MOST),
+    data: z.string().max(Math.ceil((HAND_PIECE * 4) / 3) + 4),
+    last: z.boolean(),
   }),
   /**
    * Stop the turn in flight in this user's orchestrator conversation: the one
@@ -990,6 +1014,13 @@ export const ServerFrame = z.discriminatedUnion('t', [
     id: Id,
     why: z.string().min(1).max(300),
     code: Code.optional(),
+  }),
+  /** A `hand` piece was taken: how much of the file is held, and its id once the last piece came. */
+  z.strictObject({
+    t: z.literal('handed'),
+    id: Id,
+    held: z.int().nonnegative(),
+    file: z.string().regex(HANDED_ID).nullable(),
   }),
   /** A say was taken: the journal's line for it, or the first answer again. */
   z.strictObject({ t: z.literal('said'), id: Id, at: Cursor, again: z.boolean() }),

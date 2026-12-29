@@ -3,6 +3,7 @@ import type { Server as HttpServer, IncomingMessage, ServerResponse } from 'node
 import { createServer } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { type WebSocket, WebSocketServer } from 'ws'
+import { HAND_MOST } from './attachments.ts'
 import {
   NO_ALWAYS,
   NO_ASKS_SETS,
@@ -13,6 +14,7 @@ import {
   NO_FIGURES,
   NO_FOOT,
   NO_GLANCES,
+  NO_HANDS_HERE,
   NO_HUNKS_HERE,
   NO_INBOX_SAYS,
   NO_JOBS,
@@ -161,6 +163,10 @@ import { threadsToldTo } from './threads.ts'
 const HERE_PLACE = 'here'
 
 /** A device as the server knows it. */
+
+/** How many files one socket may be handing over at once, piece by piece. */
+const HANDING_MOST = 4
+
 export interface Device {
   id: string
   user: string
@@ -382,6 +388,12 @@ export interface BackendCapabilities {
    */
   attachments?: boolean
   /**
+   * Whether it keeps a device's own files handed over in pieces (`hand`) and takes their ids on a
+   * `say` (`LinkBackend.hand`, `files`): what its away view's `/api/ask/file` and a message's
+   * `files` do for a page.
+   */
+  hands?: boolean
+  /**
    * Whether its threads say their second shape (`threads.ts`'s `threadModels`
    * fields) and answer `thread search` and `recent threads`: only with `threads`.
    */
@@ -474,13 +486,26 @@ export interface LinkBackend {
     cut: () => void,
     refused?: (why: string) => void,
   ): Following | string
-  /** Say into a conversation, once per key: the journal's `seq` for it, and whether it was said before. */
+  /**
+   * Say into a conversation, once per key: the journal's `seq` for it, and whether it was said before.
+   * `files`, where the device handed some over first (`hands`), are their kept ids.
+   */
   say(
     asker: Asker,
     conversation: ConversationId,
     text: string,
     key: string,
+    files?: readonly string[],
   ): Promise<{ seq: number; again: boolean } | string>
+  /**
+   * Keep one file a device hands over, whole (`hands`): its name as the device calls it and its
+   * bytes, put together from its `hand` pieces here. The id it was kept by, the same file twice the
+   * same id; or why not, in words. Only where `capabilities.hands`.
+   */
+  hand?(
+    asker: Asker,
+    file: { name: string; bytes: Uint8Array },
+  ): Promise<string | { refused: string }>
   /**
    * Stop the turn in flight in one of this user's orchestrator conversations:
    * the one whose turn line (`TURN_TYPE`) is `turn`. Null where it stopped; a
@@ -1764,6 +1789,7 @@ class Peer {
         settings: this.readsOwnSettings,
         threads: this.readsOwnThreads,
         attachments: this.readsOwnAttachments,
+        hands: this.takesHands,
         threadModels: this.saysThreadModels,
         always: caps.always === true && caps.acts,
         holds: true,
@@ -1802,6 +1828,7 @@ class Peer {
         ...(this.saysThreadModels
           ? {}
           : { threadModels: caps.why.threadModels ?? NO_THREAD_MODELS_HERE }),
+        ...(this.takesHands ? {} : { hands: caps.why.hands ?? NO_HANDS_HERE }),
         ...(caps.always === true && caps.acts ? {} : { always: caps.why.always ?? NO_ALWAYS }),
         ...(this.saysOnGlance('places') ? {} : { places: caps.why.places ?? NO_PLACES }),
         ...(this.saysOnGlance('limits') ? {} : { limits: caps.why.limits ?? NO_LIMITS }),
@@ -2076,6 +2103,16 @@ class Peer {
     const { files: _files, ...message } = item.message
     return { ...item, message }
   }
+
+  /** Whether it takes a device's own files (`hands`): kept by its backend, never by a node. */
+  private get takesHands(): boolean {
+    return (
+      this.backend.capabilities.hands === true && this.backend.hand !== undefined && !this.isNode
+    )
+  }
+
+  /** The pieces of each file being handed over, by its key: put together until its last piece. */
+  private handing = new Map<string, { name: string; pieces: Buffer[]; held: number }>()
 
   private get readsOwnAttachments(): boolean {
     return (
@@ -2364,7 +2401,19 @@ class Peer {
             id: frame.id,
             why: this.backend.capabilities.why.says ?? 'no says here',
           })
-        const said = await this.backend.say(this.asker, frame.conversation, frame.text, frame.key)
+        if (frame.files !== undefined && !this.takesHands)
+          return this.out({
+            t: 'refused',
+            id: frame.id,
+            why: caps(this.backend).hands ?? NO_HANDS_HERE,
+          })
+        const said = await this.backend.say(
+          this.asker,
+          frame.conversation,
+          frame.text,
+          frame.key,
+          ...(frame.files === undefined ? [] : [frame.files]),
+        )
         if (typeof said === 'string') return this.out({ t: 'refused', id: frame.id, why: said })
         return this.out({
           t: 'said',
@@ -2372,6 +2421,61 @@ class Peer {
           at: { epoch: this.backend.epoch(), seq: said.seq },
           again: said.again,
         })
+      }
+      case 'hand': {
+        if (!this.takesHands || !this.backend.hand)
+          return this.out({
+            t: 'refused',
+            id: frame.id,
+            why: caps(this.backend).hands ?? NO_HANDS_HERE,
+          })
+        const piece = Buffer.from(frame.data, 'base64')
+        const was = this.handing.get(frame.key)
+        // A piece from where the file was held to: one sent again (a lost answer) is kept once.
+        const held = was?.held ?? 0
+        if (frame.from > held) {
+          this.handing.delete(frame.key)
+          return this.out({
+            t: 'refused',
+            id: frame.id,
+            why: 'a piece of that file went missing: hand it over again',
+          })
+        }
+        const fresh = piece.subarray(Math.max(0, held - frame.from))
+        const now = {
+          name: frame.name,
+          pieces: [...(was?.pieces ?? []), fresh],
+          held: held + fresh.length,
+        }
+        if (now.held > HAND_MOST) {
+          this.handing.delete(frame.key)
+          return this.out({
+            t: 'refused',
+            id: frame.id,
+            why: 'that file is too large to hand over',
+          })
+        }
+        if (!frame.last) {
+          // At most a few files are handed over at once: an abandoned one is let go.
+          if (!this.handing.has(frame.key) && this.handing.size >= HANDING_MOST) {
+            const oldest = this.handing.keys().next().value
+            if (oldest !== undefined) this.handing.delete(oldest)
+          }
+          this.handing.set(frame.key, now)
+          return this.out({ t: 'handed', id: frame.id, held: now.held, file: null })
+        }
+        this.handing.delete(frame.key)
+        const kept = await this.backend.hand(this.asker, {
+          name: frame.name,
+          bytes: new Uint8Array(Buffer.concat(now.pieces)),
+        })
+        if (typeof kept !== 'string')
+          return this.out({
+            t: 'refused',
+            id: frame.id,
+            why: kept.refused.slice(0, 300) || 'not kept',
+          })
+        return this.out({ t: 'handed', id: frame.id, held: now.held, file: kept })
       }
       case 'interrupt': {
         if (!this.backend.capabilities.turns || !this.backend.interrupt)

@@ -191,6 +191,9 @@ export const NO_THREADS_HERE =
 export const NO_ATTACHMENTS_HERE =
   'that Tade is older than this device and names no picture said with a message: update it'
 
+/** Why a server takes no files a device hands over (`hands`). */
+export const NO_HANDS_HERE = 'this machine keeps no files a device hands over'
+
 /** Why no thread model, search or recent threads: the server's welcome does not say `threadModels`. */
 export const NO_THREAD_MODELS_HERE =
   'that Tade is older than this device and says no thread’s model, search or recent threads: update it'

@@ -1945,6 +1945,8 @@ export class Away implements Subject {
         read: this.readsHere(),
         // What went with a person's words, named on their `said` line, while talking from away is on.
         files: (event) => (this.talking() ? this.saidFiles(event) : []),
+        // A device's own files, kept as its away view keeps a page's (`/api/ask/file`).
+        hands: true,
         // Words a device said in a thread, taken as its Threads place takes the person's.
         ...(this.deps.threads === undefined
           ? {}

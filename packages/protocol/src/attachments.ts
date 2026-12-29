@@ -44,6 +44,21 @@ export const ATTACHMENT_PIECE = 40 * 1024
 export const FILES_MOST = 10
 
 /**
+ * **A device hands a file over in pieces** (capability `hands`): a `hand` frame carries `HAND_PIECE`
+ * bytes of it at a time, as standard base64, from where the last one ended; the last piece says
+ * `last`, and its `handed` answer names the id the machine kept it by — the 24 hex its away view's
+ * `/api/ask/file` gives, the same file twice the same id. A `say` then names those ids in `files`,
+ * as a page's message does. Nothing is a path either way, and a file past `HAND_MOST` is refused.
+ */
+export const HAND_PIECE = 40 * 1024
+
+/** The most bytes of one file handed over: the page's `FILE_BYTES`. */
+export const HAND_MOST = 10 * 1024 * 1024
+
+/** A handed file's id: the first of a digest (`FILE_ID`). */
+export const HANDED_ID = /^[0-9a-f]{24}$/
+
+/**
  * A file's id of either kind a message names: `<when>-<n>-<which>`, its line in
  * an orchestrator's conversation, or 24 hex — a file handed over for words in
  * a thread (`/api/ask/file`), looked up only among the thread lines that name it.

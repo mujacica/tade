@@ -3,7 +3,14 @@ import { request } from 'node:http'
 import { deflateSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { WebSocket as Ws } from 'ws'
-import { ATTACHMENT_PIECE, AttachmentSaid, THUMB_BYTES, THUMB_EDGE } from './attachments.ts'
+import {
+  ATTACHMENT_PIECE,
+  AttachmentSaid,
+  HAND_PIECE,
+  HANDED_ID,
+  THUMB_BYTES,
+  THUMB_EDGE,
+} from './attachments.ts'
 import {
   LinkClient,
   type LinkState,
@@ -1997,6 +2004,63 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         else expect(AttachmentSaid.parse(JSON.parse(got.body)).why).toBe('gone')
       }
       expect(newer.raw.closed).toBeNull()
+    })
+
+    it('takes a device’s own file in pieces and its words naming it, only where its welcome says hands', async () => {
+      const token = await sessionOf(server, await linkDevice(server, 'phone'))
+      const { raw, welcome } = await socket(token, {
+        streams: true,
+        says: true,
+        attachments: true,
+        hands: true,
+      })
+      const bytes = Buffer.from(attachedPicture())
+      const piece = (id: string, key: string, from: number, last: boolean, data = bytes) => {
+        raw.send({
+          t: 'hand',
+          id,
+          key,
+          name: ATTACHED.name,
+          from,
+          data: data.subarray(from, from + HAND_PIECE).toString('base64'),
+          last,
+        })
+        return raw
+          .heard(
+            (frame) => (frame.t === 'handed' || frame.t === 'refused') && frame.id === id,
+            'an answer to a hand',
+          )
+          .then((at) => raw.frames.splice(at, 1)[0] as ServerFrame)
+      }
+      if (welcome.caps.hands !== true) {
+        // A server that keeps none says why, and refuses a piece in words — never ends the socket.
+        expect(welcome.why.hands).toBeTruthy()
+        const refused = await piece('h0', 'hand_key_0001', 0, true)
+        expect(refused.t).toBe('refused')
+        expect(raw.closed).toBeNull()
+        return
+      }
+      // In pieces of at most HAND_PIECE, the last naming the id it was kept by; a piece sent again is kept once.
+      let from = 0
+      let kept: string | null = null
+      for (let at = 0; from < bytes.length && at < 64; at += 1) {
+        const last = from + HAND_PIECE >= bytes.length
+        const got = await piece(`h${at}`, 'hand_key_0001', from, last)
+        expect(got.t).toBe('handed')
+        if (got.t !== 'handed') return
+        if (at === 0 && !last) {
+          const again = await piece('h0b', 'hand_key_0001', 0, false)
+          expect(again.t === 'handed' && again.held).toBe(got.held)
+        }
+        from = got.held
+        kept = got.file
+      }
+      expect(from).toBe(bytes.length)
+      expect(kept).toMatch(HANDED_ID)
+      // A piece past where the file was held to is refused in words, and the socket stays open.
+      const gap = await piece('hx', 'hand_key_0002', HAND_PIECE, true)
+      expect(gap.t).toBe('refused')
+      expect(raw.closed).toBeNull()
     })
 
     it('says each agent’s figures and the queue’s tree only to a device whose hello reads them, and why where it cannot', async () => {

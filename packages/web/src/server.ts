@@ -10,7 +10,7 @@ import { deskAt } from './addresses.ts'
 import { type MenuStanding, menuHere } from './agent-menu.ts'
 import { answerHere } from './answering.ts'
 import { carryAsk } from './asked.ts'
-import { chatRev } from './asking.ts'
+import { chatRev, FILE_BYTES } from './asking.ts'
 import { assetsDir, readAssets } from './assets.ts'
 import { awayThereHere } from './away-there.ts'
 import type { NetworkTls } from './certificates.ts'
@@ -1518,7 +1518,7 @@ export function webServer(opts: ServerOptions): WebServer {
   /** A `tade/1` device's words to Tade (`away-link.ts`): `carryAsk`, as a page's message. */
   async function linkAsk(
     device: Device,
-    words: { text: string; key: string; to?: string },
+    words: { text: string; key: string; to?: string; files?: readonly string[] },
     door: LinkAt,
   ): Promise<LinkCarried> {
     const asking = opts.asking
@@ -1537,11 +1537,64 @@ export function webServer(opts: ServerOptions): WebServer {
         rev: given.rev,
         said: words.text,
         ...(words.to === undefined ? {} : { to: words.to }),
+        ...(words.files === undefined || words.files.length === 0
+          ? {}
+          : { files: [...words.files] }),
       },
       { asking, ...given },
     )
     linkTold(at.request, answered, ({ task: _task, ...detail }) => ({ type: 'web_asked', detail }))
     return linkSaid(answered)
+  }
+
+  /** A `tade/1` device's words in a thread with its files (`hands`): `carryAsk`'s `thread`, as a page's. */
+  async function linkThread(
+    device: Device,
+    words: { thread: string; text: string; key: string; files: readonly string[] },
+    door: LinkAt,
+  ): Promise<LinkCarried> {
+    const asking = opts.asking
+    if (asking === undefined || !opts.surface.talking) {
+      return { outcome: null, again: false, refused: NO_TALKING }
+    }
+    await readReceipts()
+    const at = { origin: door.origin, request: randomUUID() }
+    const given = standing(device, at, () => asking.unlocked())
+    const answered = await carryAsk(
+      'thread',
+      {
+        was: chatRev({ busy: false }),
+        key: words.key,
+        rev: given.rev,
+        thread: words.thread,
+        said: words.text,
+        files: [...words.files],
+      },
+      { asking, ...given },
+    )
+    linkTold(at.request, answered, ({ task: _task, ...detail }) => ({ type: 'web_asked', detail }))
+    return linkSaid(answered)
+  }
+
+  /** A `tade/1` device's file (`hands`): kept as `/api/ask/file` keeps a page's, under the same lock. */
+  async function linkHand(
+    device: Device,
+    file: { name: string; bytes: Uint8Array },
+  ): Promise<{ id: string } | { refused: string }> {
+    const asking = opts.asking
+    if (asking?.keep === undefined || !opts.surface.talking) return { refused: NO_TALKING }
+    if (!asking.unlocked())
+      return { refused: 'this machine is locked: unlock it to hand it a file' }
+    if (file.bytes.length > FILE_BYTES) return { refused: 'that file is too large to hand over' }
+    try {
+      const id = await asking.keep(
+        { name: file.name, bytes: Buffer.from(file.bytes) },
+        { how: 'remote', device: device.id },
+      )
+      return { id }
+    } catch (error) {
+      return { refused: `it could not be kept: ${String(error).slice(0, 200)}` }
+    }
   }
 
   /**
@@ -1793,7 +1846,9 @@ export function webServer(opts: ServerOptions): WebServer {
     handle,
     linkAct,
     linkAsk,
+    linkHand,
     linkStop,
+    linkThread,
     async listen(): Promise<readonly string[]> {
       if (!opts.surface.enabled) return []
       const found = await files.read()

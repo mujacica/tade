@@ -481,7 +481,24 @@ export interface WebServer {
    */
   linkAsk(
     device: Device,
-    words: { text: string; key: string; to?: string },
+    words: { text: string; key: string; to?: string; files?: readonly string[] },
+    door: LinkAt,
+  ): Promise<LinkCarried>
+  /**
+   * A `tade/1` device's file, handed over whole (`hands`): kept as a page's `/api/ask/file` keeps one
+   * (`WebAsking.keep`), under the same lock and setting. Its id, or why not, in words.
+   */
+  linkHand(
+    device: Device,
+    file: { name: string; bytes: Uint8Array },
+  ): Promise<{ id: string } | { refused: string }>
+  /**
+   * A `tade/1` device's words in a thread with the files it handed over (`hands`), carried as a page's
+   * `/api/ask/thread` is (`carryAsk`'s `thread`): each file looked up by its id first, as a page's.
+   */
+  linkThread(
+    device: Device,
+    words: { thread: string; text: string; key: string; files: readonly string[] },
     door: LinkAt,
   ): Promise<LinkCarried>
   /** A `tade/1` device's stop for the turn in flight, carried as a page's is (`carryAsk`'s `stop`); of `to`'s where it names one. */

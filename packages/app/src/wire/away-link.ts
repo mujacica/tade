@@ -176,6 +176,8 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     talks: deps.talks !== undefined,
     // And what went with a message, named on its line and read small or whole (`attachments.ts`).
     attachments: deps.read !== undefined && deps.files !== undefined,
+    // And a device's own pictures and files, handed over in pieces and named on its words (`hands`).
+    hands: deps.hands === true,
     // And threads' second shape — models, sort keys, search, recent — where the window resolves it.
     threadModels:
       deps.read !== undefined && deps.threadSay !== undefined && deps.threadModels === true,
@@ -185,6 +187,7 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
       ...(deps.read === undefined || deps.files === undefined
         ? { attachments: NOT_ATTACHMENTS }
         : {}),
+      ...(deps.hands === true ? {} : { hands: NOT_HANDS }),
       ...(deps.look === undefined ? { looks: NOT_LOOKED } : {}),
       ...(deps.read === undefined || deps.threadSay === undefined ? { threads: NOT_THREADS } : {}),
       ...(deps.read !== undefined && deps.threadSay !== undefined && deps.threadModels === true
@@ -217,6 +220,7 @@ const NOT_THREAD_MODELS =
   'this machine says no thread’s model, search or recent threads to a device'
 const NOT_TALKS = 'this machine lets a device talk only to Tade’s own orchestrator'
 const NOT_ATTACHMENTS = 'this machine shows the pictures said with a message on its Away page'
+const NOT_HANDS = 'this machine takes a device’s files on its Away page'
 
 const NOT_LOOKED = 'this machine says where its projects stand on its Away page'
 const NOT_PEEKED = 'this machine says what a checkout holds on its Away page'
@@ -272,6 +276,8 @@ export interface AwayLinkDeps {
    * reads, and its welcome says `threads` false.
    */
   threadSay?: (thread: string, text: string, key: string, device: string) => Promise<string | null>
+  /** Whether its away view keeps files a device hands over (`WebAsking.keep`): what `hands` says. */
+  hands?: boolean
   /** Whether the threads say their second shape and answer search and recent (`threadModels`). */
   threadModels?: boolean
   /**
@@ -499,14 +505,29 @@ export class AwayBackend implements LinkBackend {
     conversation: string,
     text: string,
     key: string,
+    files?: readonly string[],
   ): Promise<{ seq: number; again: boolean } | string> {
     // Words in a thread: the window's Threads place takes them as theirs (`ThreadTalk.typed`).
     if (conversation.startsWith('thread:') && this.deps.threadSay !== undefined) {
       const thread = conversation.slice('thread:'.length)
       const heard = this.hearThreadSaid(thread, key)
       try {
-        const refused = await this.deps.threadSay(thread, text, key, linkedId(asker.device))
-        if (refused !== null) return refused
+        if (files !== undefined && files.length > 0) {
+          // With files: carried as a page's words in a thread are, each file looked up by its id first.
+          const server = this.deps.server()
+          const door = doorOf(asker)
+          if (server === null || door === null) return 'this machine’s Away is not listening'
+          const carried = await server.linkThread(
+            awayDevice(asker),
+            { thread, text, key, files },
+            door,
+          )
+          if (carried.refused !== null) return carried.refused
+          if (carried.outcome?.did !== true) return carried.outcome?.said ?? 'not said'
+        } else {
+          const refused = await this.deps.threadSay(thread, text, key, linkedId(asker.device))
+          if (refused !== null) return refused
+        }
         const seq = await heard.line
         return seq === null ? 'said, though nothing here wrote it down' : { seq, again: false }
       } finally {
@@ -532,7 +553,12 @@ export class AwayBackend implements LinkBackend {
     try {
       const carried = await server.linkAsk(
         awayDevice(asker),
-        { text, key, ...(talk === null ? {} : { to: talk }) },
+        {
+          text,
+          key,
+          ...(talk === null ? {} : { to: talk }),
+          ...(files === undefined ? {} : { files }),
+        },
         door,
       )
       if (carried.refused !== null) return carried.refused
@@ -552,6 +578,17 @@ export class AwayBackend implements LinkBackend {
    * flight now, by the newest turn line, so a press on a turn that ended — or
    * on one before the turn now — stops nothing. Null where it stopped.
    */
+  /** A device's own file (`hands`): kept as its away view keeps a page's (`WebServer.linkHand`). */
+  async hand(
+    asker: Asker,
+    file: { name: string; bytes: Uint8Array },
+  ): Promise<string | { refused: string }> {
+    const server = this.deps.server()
+    if (server === null) return { refused: 'this machine’s Away is not listening' }
+    const kept = await server.linkHand(awayDevice(asker), file)
+    return 'id' in kept ? kept.id : kept
+  }
+
   async interrupt(
     asker: Asker,
     conversation: ConversationId,

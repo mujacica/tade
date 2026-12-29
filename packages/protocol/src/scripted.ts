@@ -74,6 +74,20 @@ export const NO_SUCH_TALK = 'there is no such orchestrator here'
 /** The one lane the scripted backend has. */
 export const SCRIPTED_LANE = 'demo/echo/agent'
 
+/** A picture's type by its name's ending, or null for a file that is no picture a device draws. */
+function pictureType(name: string): string | null {
+  const ending = /\.([a-z]+)$/i.exec(name)?.[1]?.toLowerCase()
+  return ending === 'png'
+    ? 'image/png'
+    : ending === 'jpg' || ending === 'jpeg'
+      ? 'image/jpeg'
+      : ending === 'gif'
+        ? 'image/gif'
+        : ending === 'webp'
+          ? 'image/webp'
+          : null
+}
+
 export class ScriptedBackend implements LinkBackend {
   readonly name = 'scripted'
   readonly capabilities = {
@@ -358,12 +372,28 @@ export class ScriptedBackend implements LinkBackend {
     return { close: () => this.followers.delete(follower) }
   }
 
+  /** The files devices handed over (`hands`), by the id each was kept by: what a `say`'s `files` names. */
+  readonly handed = new Map<string, { name: string; bytes: Uint8Array }>()
+
+  async hand(
+    _asker: Asker,
+    file: { name: string; bytes: Uint8Array },
+  ): Promise<string | { refused: string }> {
+    if (file.bytes.length === 0) return { refused: 'that file is empty' }
+    const id = createHash('sha256').update(file.bytes).digest('hex').slice(0, 24)
+    this.handed.set(id, file)
+    return id
+  }
+
   async say(
     asker: Asker,
     conversation: ConversationId,
     text: string,
     key: string,
+    files?: readonly string[],
   ): Promise<{ seq: number; again: boolean } | string> {
+    if (files?.some((id) => !this.handed.has(id))) return 'a file that came with it is not here'
+
     const whose = orchestratorOf(conversation)
     if (whose !== null && whose.user !== asker.user)
       return 'a conversation with somebody else’s orchestrator is theirs alone'
@@ -373,12 +403,34 @@ export class ScriptedBackend implements LinkBackend {
       return before.text === text
         ? { seq: before.seq, again: true }
         : 'that key was used for other words'
+    // What came with it: each handed file named on the line, as a laptop names a page's (`Message.files`).
+    const at = Date.now()
+    const named: AttachmentFile[] = (files ?? []).map((id, which) => {
+      const file = this.handed.get(id) as { name: string; bytes: Uint8Array }
+      const type = pictureType(file.name)
+      const line = `${at}-0-${which}`
+      // Too small a server to make it small: the whole picture stands in for its thumbnail.
+      if (type !== null)
+        this.pictures.set(line, {
+          type,
+          bytes: file.bytes,
+          thumb: { type, bytes: file.bytes, width: 1, height: 1 },
+        })
+      return { id: line, name: file.name, picture: type !== null }
+    })
     const said = this.write({
       type: 'said',
       actor: asker.user,
       for: asker.user,
       detail: { conversation, surface: 'scripted', key },
-      message: { conversation, role: 'person', author: asker.user, surface: 'scripted', text },
+      message: {
+        conversation,
+        role: 'person',
+        author: asker.user,
+        surface: 'scripted',
+        text,
+        ...(named.length === 0 ? {} : { files: named }),
+      },
     })
     this.saids.set(key, { seq: said.seq, text })
     // Words in a thread are its lines too (`scripted-threads.ts`).
