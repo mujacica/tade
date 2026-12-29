@@ -286,9 +286,7 @@ describe('a line of the conversation', () => {
     for (const press of clicks) press.dispatchEvent(new StillEvent('click'))
     expect(on.again).toHaveBeenCalledWith('k')
     expect(on.change).toHaveBeenCalledWith('k')
-    // Words thrown away are asked about once more first.
-    expect(on.clear).not.toHaveBeenCalled()
-    clicks.at(-1)?.dispatchEvent(new StillEvent('click'))
+    // One press, as the window deletes a waiting message: nothing asks again.
     expect(on.clear).toHaveBeenCalledWith('k')
   })
 

@@ -106,7 +106,7 @@ describe('the Desk walk', () => {
       '/?v=threads&w=channel:releases&at=task:parcel-api/webhook-retries',
     ])
       expect(desk, path).toContain(`path: '${path}'`)
-    for (const waits of ['.th-rail li a', '.th-stream li a', '.th-lines li'])
+    for (const waits of ['.th-group a', '.th-page .th-rows li a', '.th-lines li'])
       expect(desk, waits).toContain(`waits: '${waits}'`)
     expect(desk.match(/phone: true/g)).toHaveLength(3)
     expect(desk).toContain(

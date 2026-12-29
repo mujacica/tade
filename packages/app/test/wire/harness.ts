@@ -492,7 +492,12 @@ export function windowUnderTest(bind?: (wired: Wired) => void): Wired {
     },
 
     headingRow(label = 'AGENTS'): { row: number; text: string } {
-      const lines = wired.sidebar().split('\n')
+      // The rail's columns blanked rather than cut, so a column read off `text` is the
+      // screen's own, and a click there lands where it was read.
+      const lines = screenOf(terminal.written).map((line) => {
+        const { from, to } = sideOf(line)
+        return ' '.repeat(from) + line.slice(from, to)
+      })
       const row = lines.findIndex((line) => line.includes(label))
       if (row < 0) throw new Error(`no ${label} heading on screen`)
       return { row, text: lines[row] ?? '' }

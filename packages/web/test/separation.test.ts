@@ -641,6 +641,7 @@ describe('the sentences', () => {
       thread: 'pin, mute, follow, move, link or archive one',
       channel: 'make, rename, archive, pin or mute a channel',
       threadagent: 'start a thread’s own agent or stop it',
+      channelmodel: 'choose what new threads in a channel run on',
       open: 'open a folder as a project',
       agent: 'start a new agent in your own words',
       timer: 'run, rename or remove a schedule or a watch',

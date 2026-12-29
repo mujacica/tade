@@ -65,7 +65,8 @@ describe('the window, closing a project', () => {
     // watches it vanish and calls that a pass.
     client.config = config
     const app = await start({ config })
-    await until('the first frame', () => terminal.written.includes('Settings'))
+    // Settings, at the rail's foot as `[⌥]` or along the bottom row as words where there is no rail.
+    await until('the first frame', () => /\[⌥\]|Settings/.test(terminal.written))
     return app
   }
 
@@ -291,7 +292,7 @@ describe('the window, closing a project', () => {
 
     const second = newTerminal()
     await start({ config: ConfigSchema.parse({ projects: client.config.projects }) })
-    await until('the second window', () => second.written.includes('Settings'))
+    await until('the second window', () => /\[⌥\]|Settings/.test(second.written))
     const bar = screenOf(second.written).find((line) => line.includes('T A D E')) ?? ''
     expect(bar).toContain('other')
     expect(bar).not.toContain('app')

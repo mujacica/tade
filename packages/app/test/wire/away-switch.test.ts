@@ -31,7 +31,7 @@ describe('the away view, turned on from Settings', () => {
   /** The window, over a home whose away view would listen on `port`, opened on the Away page. */
   async function onTheAwayPage(port: number): Promise<void> {
     await windowOver({ port })
-    const button = find('Settings ')
+    const button = find('[⌥]')
     click(button.col + 1, button.row)
     // The away view is under Reaching you.
     await until('the settings', () => terminal.written.includes('Reaching you'))
@@ -61,7 +61,10 @@ describe('the away view, turned on from Settings', () => {
         surfaces: { web: { ...web, network: false } },
       }),
     })
-    await until('the first frame', () => terminal.written.includes('Settings'))
+    // Settings is `[⌥]` at the rail's foot, named beside it or not as the rail is wide.
+    await until('the first frame', () =>
+      screenOf(terminal.written).some((row) => row.includes('[⌥]')),
+    )
   }
 
   /** Whether something answers on this machine at `port`. */

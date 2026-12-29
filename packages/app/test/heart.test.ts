@@ -804,6 +804,9 @@ describe('the heart, with no screen', () => {
     await until('the leftover waits on the orchestrator', () =>
       one.decisions.forOrchestrator().some((item) => item.key === 'proposal:app/fix-it'),
     )
+    // The hourly thread archive (`thread-archive.ts`) has swept once by now: it must know which
+    // threads have a question open to the person, which is the whole Inbox. Once an hour, never a beat.
+    built.mockClear()
     for (let n = 0; n < 3; n++) await one.live?.refresh()
     expect(built).not.toHaveBeenCalled()
   }, 30_000)

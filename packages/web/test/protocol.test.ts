@@ -47,12 +47,16 @@ const THREAD_LINES = 'packages/web/src/threads-out.ts'
 function boundaryCode(path: string): string {
   const text = code(path)
   if (path !== THREAD_LINES) return text
-  return text
-    .replaceAll(/\bkind(\s*:\s*)['"]said['"]/g, 'kind$1``')
-    .replaceAll(/^ {2}seq: number$/gm, '')
-    .replaceAll(/seq: line\.seq,/g, 'order: 0,')
-    .replaceAll(/seq: 0,/g, 'order: 0,')
-    .replaceAll(/a\.seq - b\.seq/g, 'a.order - b.order')
+  return (
+    text
+      .replaceAll(/\bkind(\s*:\s*)['"]said['"]/g, 'kind$1``')
+      // A line's kind read back, as `one.kind === 'said'`: which lines to draw, never one written.
+      .replaceAll(/\.kind === ['"]said['"]/g, '.kind === ``')
+      .replaceAll(/^ {2}seq: number$/gm, '')
+      .replaceAll(/seq: line\.seq,/g, 'order: 0,')
+      .replaceAll(/seq: 0,/g, 'order: 0,')
+      .replaceAll(/a\.seq - b\.seq/g, 'a.order - b.order')
+  )
 }
 
 describe('the schema is the test', () => {

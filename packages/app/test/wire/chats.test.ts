@@ -130,8 +130,9 @@ describe('the window, opening something in the lower pane', () => {
     for (const char of 'new thread') terminal.press(char)
     await until('the row', () => terminal.written.includes('New thread'))
     terminal.press('\r')
-    await until('the Threads tab', () =>
-      screenOf(terminal.written).some((row) => row.includes('# New thread')),
+    // A draft below, on the line: nothing is a thread until its first line is sent.
+    await until('the draft below', () =>
+      screenOf(terminal.written).some((row) => row.includes('Send the first line to start it')),
     )
     // A thread, and no agent: one is started only when asked for.
     expect(threadAgent(client)).toBeUndefined()
@@ -145,21 +146,34 @@ describe('the window, opening something in the lower pane', () => {
     for (const char of 'new thread') terminal.press(char)
     await until('the row', () => terminal.written.includes('New thread'))
     terminal.press('\r')
+    // A draft until its first line is sent, which makes the thread and keeps it in front.
+    await until('the draft below', () =>
+      screenOf(terminal.written).some((row) => row.includes('Send the first line to start it')),
+    )
+    for (const char of 'look at the fan') terminal.press(char)
+    terminal.press('\r')
+    // Named by its first line, as a new thread is.
     await until('the line in the thread', () =>
-      screenOf(terminal.written).some((row) => row.includes('↳ New thread')),
+      screenOf(terminal.written).some((row) => row.includes('↳ look at the fan')),
     )
     // Off to the orchestrator's tab, and back with ctrl+j from its empty line.
     const tab = find('orchestrator')
     click(tab.col + 1, tab.row)
+    // Its own legend below; the line still names the thread the Threads place above is open on.
     await until('the orchestrator in front', () =>
-      screenOf(terminal.written).every((row) => !row.includes('↳ New thread')),
+      screenOf(terminal.written).some((row) => row.includes('◆ the orchestrator')),
     )
     terminal.press('\x1b[106;5u')
-    await until('the Threads tab back', () =>
-      screenOf(terminal.written).some((row) => row.includes('↳ New thread')),
+    await until(
+      'the Threads tab back',
+      () =>
+        screenOf(terminal.written).every((row) => !row.includes('◆ the orchestrator')) &&
+        screenOf(terminal.written).some(
+          (row) => row.includes('you') && row.includes('look at the'),
+        ),
     )
     // Its menu, from the ≡ beside its tab: Open in Threads is the first item.
-    const label = find('# New thread')
+    const label = find('# look at the fan')
     const line = screenOf(terminal.written)[label.row] ?? ''
     click(line.indexOf('≡', label.col), label.row)
     await until('its menu', () =>

@@ -743,16 +743,19 @@ process.stdin.on('data', (bytes) => {
       'the line left',
       () => !screenOf(terminal.written).some((row) => row.includes('enter sends')),
     )
-    // n is the place's, never the first letter of a line to Tade.
+    // n is the place's, never the first letter of a line to Tade: a draft, with the line open
+    // on it for its first line, and the n not typed into it.
     terminal.press('n')
-    await until('the New thread prompt', () =>
-      screenOf(terminal.written).some((row) => row.includes('New thread') && row.includes('─')),
+    await until('the draft', () =>
+      screenOf(terminal.written).some((row) => row.includes('Nothing is kept until')),
     )
-    expect(screenOf(terminal.written).some((row) => row.includes('enter sends'))).toBe(false)
+    expect(screenOf(terminal.written).some((row) => /enter sends/.test(row))).toBe(true)
+    expect(screenOf(terminal.written).some((row) => /❯\s*n\s*$/.test(row))).toBe(false)
+    // Put away unsent: nothing was written, and the line is left.
     terminal.press('\x1b')
     await until(
-      'the prompt put away',
-      () => !screenOf(terminal.written).some((row) => row.includes('TITLE')),
+      'the line left',
+      () => !screenOf(terminal.written).some((row) => row.includes('enter sends')),
     )
     // T, as a kitty terminal spells it too: the line, open and empty.
     terminal.press('\x1b[116;2u')

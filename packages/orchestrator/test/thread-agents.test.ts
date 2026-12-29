@@ -141,8 +141,16 @@ describe('the orchestrator and a topic’s agent', () => {
     const first = text(
       await thread.run({ act: 'agent', thread: 'topic:k7f2', prompt: 'why' }, 'c1', {}),
     )
+    // On the harness its thread resolves to (`threadModelOf`): with nothing said, the default.
     expect(started).toEqual([
-      { task: 'here/k7f2', cwd: homedir(), worktree: '', prompt: 'why', extras: {} },
+      {
+        task: 'here/k7f2',
+        cwd: homedir(),
+        worktree: '',
+        prompt: 'why',
+        extras: {},
+        harness: 'durable',
+      },
     ])
     expect(first).toContain('started here/k7f2 in topic:k7f2, in ~ with pi')
     // Running, it is not started twice.

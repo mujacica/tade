@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Workbench } from '@tade/workbench'
 import { describe, expect, it } from 'vitest'
+import { RAIL } from '../../src/layout.ts'
 import type { AppState } from '../../src/model.ts'
 import { NOTCH } from '../../src/scroll.ts'
 import { type FakeTerminal, screenOf, until, windowUnderTest } from './harness.ts'
@@ -31,7 +32,8 @@ describe('the window, under the pointer', () => {
     )
     const lines = screenOf(terminal.written)
     const top = lines.findIndex((line) => line.includes('AGENTS'))
-    const bar = (lines[top] ?? '').indexOf('\u2502') - 1
+    // The sidebar's own divider: past the rail's boxes and their edge (`RAIL.boxes`).
+    const bar = (lines[top] ?? '').indexOf('\u2502', RAIL.boxes + 1) - 1
     expect(bar).toBeGreaterThan(10)
     const thumb = lines.findIndex((line) => line[bar] === '\u2588')
     expect(thumb).toBeGreaterThanOrEqual(top)
@@ -263,9 +265,10 @@ describe('the window, under the pointer', () => {
         terminal.written.slice(said).includes(shape),
       )
     }
-    await over('Settings', hand)
+    // The rail's foot is folded to its boxes at this width: Settings is `[⌥]`.
+    await over('[⌥]', hand)
     await over('Ask Tade anything', caret)
-    await over('Extensions', hand)
+    await over('[⊞]', hand)
     // A box you type a search into is a control and a field at once: a caret.
     terminal.press('\x1b[44;5u')
     await until('the settings panel', () => terminal.written.includes('find a setting'))
@@ -382,7 +385,8 @@ describe('the window, under the pointer', () => {
     await until('the first frame', () => terminal.written.includes('refunds'))
     const lines = screenOf(terminal.written)
     const row = lines.findIndex((line) => line.includes('AGENTS'))
-    const edge = (lines[row] ?? '').indexOf('│')
+    // The sidebar's own divider: past the rail's boxes and their edge (`RAIL.boxes`).
+    const edge = (lines[row] ?? '').indexOf('│', RAIL.boxes + 1)
     expect(edge).toBeGreaterThan(10)
     // Press on the edge, move with the button held, let go.
     terminal.press(`\x1b[<0;${edge + 1};${row + 1}M`)
@@ -390,10 +394,14 @@ describe('the window, under the pointer', () => {
     terminal.press(`\x1b[<0;${edge + 11};${row + 1}m`)
     await until('the new edge', () => {
       const after = screenOf(terminal.written)[row] ?? ''
-      return after.indexOf('│') === edge + 10 || after.indexOf('┃') === edge + 10
+      return (
+        after.indexOf('│', RAIL.boxes + 1) === edge + 10 ||
+        after.indexOf('┃', RAIL.boxes + 1) === edge + 10
+      )
     })
     await running.stop()
     const kept = JSON.parse(readFileSync(join(home, 'window.json'), 'utf8'))
-    expect(kept.sidebarWidth).toBe(edge + 10)
+    // Its width is counted from where the rail ends, so the rail's columns are not in it.
+    expect(kept.sidebarWidth).toBe(edge + 10 - (RAIL.boxes + 1))
   })
 })

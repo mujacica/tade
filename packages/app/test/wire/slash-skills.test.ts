@@ -69,9 +69,10 @@ describe('the menu’s rows for skills', () => {
     const names = all.map((one) => one.name)
     expect(names.indexOf('/deploy')).toBeGreaterThan(names.indexOf('/quit'))
     expect(names.slice(-2)).toEqual(['/deploy', '/notes-tidy'])
-    // `/n` is `/new` first, the skill after it.
+    // `/n` is the commands first (`/new`, then a thread's `/notify`), the skill after them.
     expect(matchActions(typing('/n'), '/n', skills).map((one) => one.name)).toEqual([
       '/new',
+      '/notify',
       '/notes-tidy',
     ])
   })

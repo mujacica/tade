@@ -201,6 +201,10 @@ describe('how a pane and a list are laid out', () => {
       '.ck > .mk margin-top': [7],
       // Starts where a row's words do: past its mark's column (`.row`, 22px).
       '.grp-rest margin': [22],
+      // A line of text centred on a 44px press beside it ((44 − 22) / 2): the picture viewer's
+      // count on its close, the open Duo's foot presses grown to a 44px target.
+      '.picture-count padding-top': [11],
+      'body > .footbar > .fb-plan > :is(.fb-step, .fb-acct) padding-block': [11],
     }
     const off: string[] = []
     for (const name of SHEETS.filter((one) => one.startsWith('next')))

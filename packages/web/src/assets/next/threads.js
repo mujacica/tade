@@ -360,7 +360,9 @@ export const bellOf = (thread) =>
 export function typingOf(thread) {
   const word = (thread?.doing ?? '').trim()
   if (word === '' || word === 'Idle') return 'thinking…'
-  return `${word.charAt(0).toLowerCase()}${word.slice(1)}…`
+  // The whole word, its first letter lowered, and an ellipsis that says it is under way: nothing is cut.
+  const lowered = word.charAt(0).toLowerCase() + word.slice(1)
+  return `${lowered}…`
 }
 
 /** The *What it knows* sheet's lines (§9.2), out of a thread read's `knows`: each a heading or a row. */

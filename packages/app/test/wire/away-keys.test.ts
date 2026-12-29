@@ -80,8 +80,9 @@ describe('a yes or a no to a device at the door', () => {
     // Short enough that the question, the code and the devices do not fit,
     // and a notch of the wheel over the panel scrolls the card off its top.
     terminal.resize(160, 40)
+    // The foot's figures (`away on │ model ▾`) are its last row, at whatever height it is drawn.
     await until('the window redrawn short', () =>
-      (shown()[terminal.rows - 1] ?? '').includes('Extensions'),
+      (shown()[terminal.rows - 1] ?? '').includes('away on'),
     )
     const card = find(CARD)
     terminal.press(`\x1b[<65;${card.col + 1};${card.row + 1}M`)

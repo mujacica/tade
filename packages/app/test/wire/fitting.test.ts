@@ -145,8 +145,9 @@ describe('the size each agent is made', () => {
     // Once each, and the size it came to rest at rather than one it passed through.
     const layout = resolveLayout({}, { width: 120, height: 40 })
     const pane = { cols: layout.mainWidth - BAR, rows: layout.bodyHeight - 2 }
+    // The strip is the whole width under the window, which the rail never takes (`stripWidth`).
     const strip = {
-      cols: layout.sidebarWidth + layout.mainWidth + 1 - BAR,
+      cols: layout.stripWidth - BAR,
       rows: layout.stripHeight - 2,
     }
     expect(sizes.map((one) => one.lane).sort()).toEqual([...lanes].sort())

@@ -143,6 +143,15 @@ it('says what waits on the person and how the queue stands, off the projection t
       order: null,
       place: expect.any(Number),
       waitsOn: [],
+      // Its place in the SMART QUEUE's tree, as the window draws it: alone, so at the front.
+      tree: {
+        parent: null,
+        depth: 0,
+        ahead: 0,
+        by: { kind: 'you', name: 'you' },
+        told: 'later',
+        at: 0,
+      },
     },
   ])
   const own = tade.heart.away.own()

@@ -213,12 +213,9 @@ describe('the terminals of a project', () => {
     expect(field.value).toBe('')
   })
 
-  it('close only at the second press, and say why where it was refused', async () => {
+  it('close at one press, as the window closes a terminal, and say why where it was refused', async () => {
     const on = screen()
     await on.open()
-    on.press('Close')
-    await on.settle()
-    expect(on.acting()).toEqual([])
     on.answers.close = { status: 403, body: { error: 'passkey' } }
     on.press('Close')
     await on.settle()
