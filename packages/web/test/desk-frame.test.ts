@@ -113,7 +113,7 @@ describe('the top heading, on a phone and beside the list', () => {
       ['settings', 'Settings'],
       ['usage', 'Usage and money'],
       ['notes', 'Notes'],
-    ]) {
+    ] as const) {
       const head = frame({ ...HOME, view }).top.node.querySelector('.top-inbox') as StillElement
       expect(head.textContent, view).toBe(words)
     }
