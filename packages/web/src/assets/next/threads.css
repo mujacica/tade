@@ -423,9 +423,6 @@ a.th-group-hd.on {
   font-size: var(--fs1);
   font-weight: 400;
 }
-.btn.th-owner:disabled {
-  color: var(--dim);
-}
 .th-chip {
   color: var(--dim);
   font: var(--fs1) / 1.5 var(--mono);

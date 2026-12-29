@@ -707,7 +707,7 @@ describe('an orchestrator for each company', () => {
       const answers = await asksEverything(home, id, roots)
       const started = JSON.stringify(adapter.starts[at])
       const limitation =
-        'You have no shell, terminals, background jobs or #general threads, so ask Tade for those or start an agent in one of your projects.'
+        'You have no shell, terminals or background jobs, and #general is Tade’s: say so, or start an agent in one of your projects.'
       if (id === TADE) expect(started).not.toContain(limitation)
       else expect(started).toContain(limitation)
       for (const mine of projects) expect(answers, id).toContain(MARKERS[mine])
