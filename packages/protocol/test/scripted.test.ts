@@ -196,6 +196,7 @@ serverConformance('scripted', async () => {
         tool: TOOL_CALLED.tool,
         brief: `"deploy --token [key] ${'refunds '.repeat(30)}`.slice(0, 159) + '…',
         outcome: 'failed',
+        preview: `${TOOL_CALLED.begins} [key] ${'because '.repeat(30)}`.slice(0, 99) + '…',
       })
     },
     pushTokens: async (device) => [...(server.backend.pushTokens.get(device)?.values() ?? [])],

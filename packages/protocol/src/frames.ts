@@ -258,23 +258,39 @@ export function turnOf(item: Pick<Item, 'type' | 'detail'>): { busy: boolean } |
  * of Tade's own), the arguments that tell you which call it was (`brief`,
  * credentials out, paths shortened, at most `TOOL_BRIEF_MOST` characters;
  * null where it was handed none) and how it went (`outcome`). **No message,
- * and never what it answered**: an older device reads it as one more line
- * with no message, which breaks nothing.
+ * and never the whole of what it answered**: only `preview`, the one line the
+ * away page and the window draw under the call — a failure's sentence or the
+ * answer's own summary, credentials out, on one line, at most
+ * `TOOL_PREVIEW_MOST` characters; null where it answered nothing — and that
+ * only to a device whose hello says `toolPreview`. An older device reads the
+ * line as one more with no message, which breaks nothing.
  */
 export const TOOL_TYPE = 'orchestrator_tool'
 
 /** The most characters of a tool line's `brief`: one row's worth, ending `…` where it was cut. */
 export const TOOL_BRIEF_MOST = 160
 
+/**
+ * The most characters of a tool line's `preview`, ending `…` where it was cut:
+ * the away page's and the window's (`@tade/core`'s `PREVIEW_MAX`), held equal by
+ * `@tade/server`'s `link.test.ts`.
+ */
+export const TOOL_PREVIEW_MOST = 100
+
 /** How a tool call went: `unknown` where its record does not say, never drawn as ok. */
 export type ToolOutcome = 'ok' | 'failed' | 'unknown'
 
 /** What a stream's tool line says: null for any other line, or one that does not read. */
-export function toolOf(
-  item: Pick<Item, 'type' | 'detail'>,
-): { tool: string; named: string | null; brief: string | null; outcome: ToolOutcome } | null {
+export function toolOf(item: Pick<Item, 'type' | 'detail'>): {
+  tool: string
+  named: string | null
+  brief: string | null
+  outcome: ToolOutcome
+  /** The one line of what it answered (`toolPreview`); null where none was said. */
+  preview: string | null
+} | null {
   if (item.type !== TOOL_TYPE) return null
-  const { tool, named, brief, outcome } = item.detail
+  const { tool, named, brief, outcome, preview } = item.detail
   if (typeof tool !== 'string' || tool === '') return null
   if (outcome !== 'ok' && outcome !== 'failed' && outcome !== 'unknown') return null
   return {
@@ -282,6 +298,7 @@ export function toolOf(
     named: typeof named === 'string' ? named : null,
     brief: typeof brief === 'string' ? brief : null,
     outcome,
+    preview: typeof preview === 'string' && preview !== '' ? preview : null,
   }
 }
 
@@ -556,6 +573,14 @@ export const CAPABILITIES = [
    * a device whose hello says it; an older device gets today's shapes.
    */
   'threadModels',
+  /**
+   * What a tool answered, in one cleaned line (`TOOL_PREVIEW_MOST`): the
+   * `preview` on the orchestrator's tool line (`TOOL_TYPE`), as the away page
+   * draws it under the call. Said by a server's welcome, read by a device whose
+   * hello says it; an older device gets no `preview` on any line. An agent's
+   * calls need none: the `work` read carries each answer whole, cleaned.
+   */
+  'toolPreview',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 

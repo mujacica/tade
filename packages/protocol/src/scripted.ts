@@ -122,6 +122,7 @@ export class ScriptedBackend implements LinkBackend {
     attachments: true,
     hands: true,
     threadModels: true,
+    toolPreview: true,
     hunks: true,
     settings: true,
     threads: true,
@@ -466,7 +467,12 @@ export class ScriptedBackend implements LinkBackend {
    */
   toolCalled(
     user: string,
-    line: { tool: string; brief: string | null; outcome: 'ok' | 'failed' | 'unknown' },
+    line: {
+      tool: string
+      brief: string | null
+      outcome: 'ok' | 'failed' | 'unknown'
+      preview?: string | null
+    },
   ): Item {
     const conversation = `orchestrator:${user}`
     return this.write({

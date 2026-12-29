@@ -143,6 +143,8 @@ export const LAPTOP_CAPABILITIES: BackendCapabilities = {
   models: true,
   // Each agent row's figures and each queued piece's place in the tree, off the same snapshot.
   figures: true,
+  // And what each of its orchestrator's tools answered, in the one line its Away page draws.
+  toolPreview: true,
   turns: true,
   looks: true,
   peeks: true,
@@ -359,11 +361,11 @@ export class AwayBackend implements LinkBackend {
   /**
    * A tool the orchestrator reached for, settled, said on the person's
    * conversation as a server says it (`Conversations.tool`): its name, the
-   * arguments that say which call, cleaned and cut to a row, and how it went —
-   * never what it answered.
+   * arguments that say which call, cleaned and cut to a row, how it went, and
+   * what it answered as one cleaned line (`preview`) — never the answer itself.
    */
   async tool(
-    call: { tool: string; named?: string; input?: unknown; state: string },
+    call: { tool: string; named?: string; input?: unknown; state: string; result?: string },
     known: readonly string[],
     places: Places,
     talk: string | null = null,

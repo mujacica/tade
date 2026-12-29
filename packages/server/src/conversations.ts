@@ -349,13 +349,15 @@ export class Conversations {
   /**
    * A tool the user's orchestrator reached for, settled, said on their
    * conversation (`TOOL_TYPE`): its name, the arguments that say which call
-   * cleaned and cut to a row (`toolLineOf`), and how it went — never what it
-   * answered, so the line is the journal's alone and has no file. Null for one
-   * still running, or one whose name cleaning left empty.
+   * cleaned and cut to a row (`toolLineOf`), how it went, and what it answered
+   * only as the one cleaned line the away page draws under it (`preview`, sent
+   * to a device whose hello says `toolPreview`) — never the answer itself, so
+   * the line is the journal's alone and has no file. Null for one still
+   * running, or one whose name cleaning left empty.
    */
   async tool(
     user: string,
-    call: { tool: string; named?: string; input?: unknown; state: string },
+    call: { tool: string; named?: string; input?: unknown; state: string; result?: string },
     known: readonly string[],
     places: Places,
     talk: string | null = null,

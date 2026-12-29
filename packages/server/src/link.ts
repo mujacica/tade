@@ -274,6 +274,8 @@ export class ServerBackend implements LinkBackend {
       terminal,
       node: nodes !== undefined,
       turns: this.opts.turns !== undefined,
+      // Its orchestrators' tool lines say what each answered, in one cleaned line (`Conversations.tool`).
+      toolPreview: true,
       looks: this.opts.looks !== undefined,
       glances: this.opts.glances !== undefined,
       // The rail, the plan limits and today's spend ride on the glance its person's Tade says.

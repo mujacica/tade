@@ -3,6 +3,7 @@ import { request } from 'node:http'
 import { connect } from 'node:net'
 import { join } from 'node:path'
 import { taskDir } from '@tade/core/home'
+import { PREVIEW_MAX } from '@tade/core/pure'
 import { LinkClient, LOGIN_LAPSED, SESSION_REFUSED, TerminalRefused } from '@tade/protocol/client'
 import {
   CHECK_ROWS_SAID,
@@ -27,7 +28,7 @@ import {
   TOOL_CALLED,
   VITALS_SAID,
 } from '@tade/protocol/conformance'
-import { sessionProof } from '@tade/protocol/frames'
+import { sessionProof, TOOL_PREVIEW_MOST } from '@tade/protocol/frames'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { askToLink, pollOnce, waitToBeLinked } from '@tade/protocol/linking'
 import { NOTICE_HAPPENINGS } from '@tade/protocol/notices'
@@ -340,7 +341,12 @@ serverConformance('Tade Server', async () => {
     toolCalled: async () => {
       await server.conversations.tool(
         'u_1',
-        { tool: TOOL_CALLED.tool, input: TOOL_CALLED.input, state: 'failed' },
+        {
+          tool: TOOL_CALLED.tool,
+          input: TOOL_CALLED.input,
+          state: 'failed',
+          result: TOOL_CALLED.answer,
+        },
         [TOOL_CALLED.key],
         { work: null, tade: home, home: null },
       )
@@ -774,6 +780,10 @@ serverConformance('Tade Server', async () => {
 })
 
 describe('Tade Server’s link', () => {
+  it('cuts a tool line’s preview where the away page cuts it', () => {
+    expect(TOOL_PREVIEW_MOST).toBe(PREVIEW_MAX)
+  })
+
   /** A server on a clock the test moves, so minutes of its limits pass without a sleep. */
   async function onClock(home: string) {
     const clock = { now: Date.parse('2026-12-11T12:00:00Z') }

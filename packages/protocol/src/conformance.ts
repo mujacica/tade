@@ -37,6 +37,7 @@ import {
   ServerFrame,
   sessionProof,
   TOOL_BRIEF_MOST,
+  TOOL_PREVIEW_MOST,
   TOOL_TYPE,
   toolOf,
   turnOf,
@@ -511,15 +512,21 @@ export const FOOT_SAID = {
 /**
  * The tool a server under test's orchestrator reaches for (`toolCalled`): a
  * command carrying a key and far more than a row of arguments, which failed
- * answering `answer`. Its line names the tool, says it failed, and carries
- * neither the key nor the answer nor more than `TOOL_BRIEF_MOST` of the rest.
+ * answering `answer` — a first line that names the key and runs past a row,
+ * then lines that stay home. Its line names the tool, says it failed, and
+ * carries neither the key nor the rest of the answer nor more than
+ * `TOOL_BRIEF_MOST` of the arguments; to a device that reads `toolPreview`, the
+ * first line of the answer, cleaned, on one line, at most `TOOL_PREVIEW_MOST`.
  */
 const TOOL_KEY = 'sk-tadeconformance0123456789abcdef'
 export const TOOL_CALLED = {
   tool: 'run_command',
   key: TOOL_KEY,
   input: { command: `deploy --token ${TOOL_KEY} ${'refunds '.repeat(200)}` },
-  answer: 'the whole answer stays on the machine',
+  answer: `deploy refused with token ${TOOL_KEY} ${'because '.repeat(30)}\nthe whole answer stays on the machine`,
+  /** What the preview begins with, and what never reaches it: the lines after the first. */
+  begins: 'deploy refused with token',
+  stays: 'the whole answer stays on the machine',
 } as const
 
 /** A device as the scripted client holds it. */
@@ -1343,7 +1350,38 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(brief.endsWith('…')).toBe(true)
       const said = JSON.stringify(heard.item)
       expect(said).not.toContain(TOOL_CALLED.key)
-      expect(said).not.toContain(TOOL_CALLED.answer)
+      expect(said).not.toContain(TOOL_CALLED.stays)
+      // A device that did not say `toolPreview` is handed no field it does not know.
+      expect(Object.hasOwn(heard.item.detail, 'preview')).toBe(false)
+    })
+
+    it('says what a tool answered in one cleaned line, only to a device that reads it', async () => {
+      if (!server.toolCalled) return
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device), {
+        streams: true,
+        toolPreview: true,
+      })
+      if (welcome.caps.toolPreview !== true) {
+        expect(welcome.why.toolPreview).toBeTruthy()
+        return
+      }
+      const conversation = `orchestrator:${welcome.user}`
+      raw.send({ t: 'sub', id: 's1', stream: `conversation/${conversation}`, from: null })
+      await backlog(raw, 's1')
+      await server.toolCalled()
+      const heard = await raw.next(
+        'ev',
+        (frame) => frame.sub === 's1' && frame.item.type === TOOL_TYPE,
+      )
+      const preview = toolOf(heard.item)?.preview ?? ''
+      expect(preview.startsWith(TOOL_CALLED.begins)).toBe(true)
+      expect(preview).not.toMatch(/[\n\r]/)
+      expect(preview.length).toBeLessThanOrEqual(TOOL_PREVIEW_MOST)
+      expect(preview.endsWith('…')).toBe(true)
+      const said = JSON.stringify(heard.item)
+      expect(said).not.toContain(TOOL_CALLED.key)
+      expect(said).not.toContain(TOOL_CALLED.stays)
     })
 
     it('says where a project of yours stands, and refuses one it has not', async () => {

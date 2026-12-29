@@ -1315,9 +1315,10 @@ export const EventType = z.enum([
    * A user's orchestrator reached for a tool and it settled, in
    * `conversation`: `tool`, `named` (what whoever lent it calls it), `brief`
    * (the arguments that say which call, credentials out, paths shortened, cut
-   * to a row) and `outcome`. Carried on that conversation's stream
+   * to a row), `outcome` and `preview` (the one cleaned line the away page
+   * draws under it, or null). Carried on that conversation's stream
    * (`@tade/protocol`'s `TOOL_TYPE`) so a device folds it to one row. **Never
-   * what it answered.**
+   * the whole of what it answered.**
    */
   'orchestrator_tool',
   /**

@@ -86,19 +86,23 @@ export interface ToolLine {
   named?: string
   brief: string | null
   outcome: 'ok' | 'failed' | 'unknown'
+  /** What it answered, in the one line the away page draws under it (`previewOf`); null for none. */
+  preview: string | null
 }
 
 /**
  * A settled call of the orchestrator's, as `tade/1`'s tool line says it: its
  * name and what whoever lent it calls it, cleaned by the screen's rule; the
  * arguments that say which call it was (`briefOut`: credentials out, paths
- * shortened) cut to `most` code points, ending `…`; and how it went. **Never
- * what it answered.** Each argument is read only as far as `LINE_MOST`, to the
- * word before, so a call handed a file costs a row's cleaning and a key is
+ * shortened) cut to `most` code points, ending `…`; how it went; and what it
+ * answered **only as the one line the away page draws under it** (`previewOf`:
+ * cleaned, one line, a failure's sentence cut to `PREVIEW_MAX` like the rest),
+ * never the answer itself. Each argument is read only as far as `LINE_MOST`, to
+ * the word before, so a call handed a file costs a row's cleaning and a key is
  * never cut in half before it is looked for. Null while it runs.
  */
 export function toolLineOf(
-  call: { tool: string; named?: string; input?: unknown; state: string },
+  call: { tool: string; named?: string; input?: unknown; state: string; result?: string },
   known: readonly string[],
   places: Places,
   most: number,
@@ -119,11 +123,13 @@ export function toolLineOf(
   const points = [...whole]
   const brief = points.length > most ? `${points.slice(0, most - 1).join('')}…` : whole
   const outcome = call.state === 'ok' ? 'ok' : call.state === 'failed' ? 'failed' : 'unknown'
+  const said = previewOf(call.tool, outcome, call.result ?? null, known)
   return {
     tool,
     ...(named === '' ? {} : { named }),
     brief: brief === '' ? null : brief,
     outcome,
+    preview: said === null ? null : clippedPreview(said),
   }
 }
 

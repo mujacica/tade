@@ -198,6 +198,10 @@ export const NO_HANDS_HERE = 'this machine keeps no files a device hands over'
 export const NO_THREAD_MODELS_HERE =
   'that Tade is older than this device and says no thread’s model, search or recent threads: update it'
 
+/** Why a tool line carries no preview: the server's welcome does not say `toolPreview`. */
+export const NO_TOOL_PREVIEW_HERE =
+  'that Tade is older than this device and says no line of what a tool answered: update it'
+
 /** Why a glance carries no machine on a task: the server's welcome does not say `machine`. */
 export const NO_MACHINE =
   'that Tade is older than this device and says no task’s machine: update it'
@@ -1202,6 +1206,8 @@ export class LinkClient {
           attachments: true,
           // And threads' second shape: models, sort keys, search and recent (`threadModels`).
           threadModels: true,
+          // And the one line of what each of the orchestrator's tools answered (`toolPreview`).
+          toolPreview: true,
           // It reads a `code` on `refused` and `closed` (`REASONS`).
           reasons: true,
           ...(this.opts.caps ?? { streams: true, says: true, acts: true, terminal: true }),

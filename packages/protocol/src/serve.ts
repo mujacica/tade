@@ -36,6 +36,7 @@ import {
   NO_TELLS,
   NO_THREAD_MODELS_HERE,
   NO_THREADS_HERE,
+  NO_TOOL_PREVIEW_HERE,
   NO_TOOLS,
   NO_TURNS,
   NO_VIEWS,
@@ -76,6 +77,7 @@ import {
   type StreamOf,
   sessionProof,
   streamOf,
+  TOOL_TYPE,
 } from './frames.ts'
 import { type Glance, glanceFor } from './glance.ts'
 import { fingerprintOf, publicKeyOf, signedBy } from './keys.ts'
@@ -398,6 +400,11 @@ export interface BackendCapabilities {
    * fields) and answer `thread search` and `recent threads`: only with `threads`.
    */
   threadModels?: boolean
+  /**
+   * Whether its orchestrator's tool lines carry the one cleaned line of what
+   * each answered (`TOOL_TYPE`'s `preview`).
+   */
+  toolPreview?: boolean
   /**
    * Whether an approval may be answered for the rest of its task (`answer`'s
    * `always: 'task'`). No backend keeps such a rule yet, so none says it.
@@ -1474,6 +1481,7 @@ export class LinkServer {
           attachments: frame.caps.attachments === true,
           threadModels: frame.caps.threadModels === true,
           notices: frame.caps.notices === true,
+          toolPreview: frame.caps.toolPreview === true,
         })
       }
       if (frame.t === 'hello') return peer.bye('malformed')
@@ -1572,6 +1580,7 @@ class Peer {
   private readsThreadModels = false
   /** Older clients read a `code` on a strict `refused` or `closed` frame as malformed (`reasons`). */
   private readsReasons = false
+  private readsToolPreview = false
   /** Verbs relayed down to this socket's local Tade and not yet answered, by the frame's id. */
   private readonly relaying = new Map<
     string,
@@ -1706,6 +1715,7 @@ class Peer {
       attachments?: boolean
       threadModels?: boolean
       notices?: boolean
+      toolPreview?: boolean
     } = {
       place: false,
       tells: false,
@@ -1737,6 +1747,7 @@ class Peer {
     this.readsAttachments = offers.attachments === true
     this.readsThreadModels = offers.threadModels === true
     this.readsReasons = offers.reasons === true
+    this.readsToolPreview = offers.toolPreview === true
     this.offersNotices = offers.notices === true
     const caps = this.backend.capabilities
     this.expireAt(until)
@@ -1791,6 +1802,7 @@ class Peer {
         attachments: this.readsOwnAttachments,
         hands: this.takesHands,
         threadModels: this.saysThreadModels,
+        toolPreview: this.saysToolPreview,
         always: caps.always === true && caps.acts,
         holds: true,
       },
@@ -1829,6 +1841,9 @@ class Peer {
           ? {}
           : { threadModels: caps.why.threadModels ?? NO_THREAD_MODELS_HERE }),
         ...(this.takesHands ? {} : { hands: caps.why.hands ?? NO_HANDS_HERE }),
+        ...(this.saysToolPreview
+          ? {}
+          : { toolPreview: caps.why.toolPreview ?? NO_TOOL_PREVIEW_HERE }),
         ...(caps.always === true && caps.acts ? {} : { always: caps.why.always ?? NO_ALWAYS }),
         ...(this.saysOnGlance('places') ? {} : { places: caps.why.places ?? NO_PLACES }),
         ...(this.saysOnGlance('limits') ? {} : { limits: caps.why.limits ?? NO_LIMITS }),
@@ -2098,10 +2113,21 @@ class Peer {
    * field as malformed.
    */
   private toldOf(item: Item): Item {
+    if (item.type === TOOL_TYPE && Object.hasOwn(item.detail, 'preview')) {
+      // What a tool answered, in its one line: only to a device whose hello reads it.
+      if (this.readsToolPreview && this.saysToolPreview) return item
+      const { preview: _preview, ...detail } = item.detail
+      return { ...item, detail }
+    }
     if (item.message?.files === undefined) return item
     if (this.readsAttachments && this.readsOwnAttachments) return item
     const { files: _files, ...message } = item.message
     return { ...item, message }
+  }
+
+  /** Whether its orchestrator's tool lines say what each answered, in one line (`toolPreview`). */
+  private get saysToolPreview(): boolean {
+    return this.backend.capabilities.toolPreview === true
   }
 
   /** Whether it takes a device's own files (`hands`): kept by its backend, never by a node. */

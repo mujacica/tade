@@ -1,3 +1,4 @@
+import { PREVIEW_MAX } from '@tade/core/pure'
 import { describe, expect, it } from 'vitest'
 import { agentOf } from '../src/agent.ts'
 import { CALL_ID_BYTES, callAsked, callKey } from '../src/answered.ts'
@@ -8,6 +9,7 @@ import {
   cleanWhole,
   inputText,
   NOWHERE,
+  previewOf,
   TURNS,
   toolLineOf,
   turnsOf,
@@ -357,7 +359,7 @@ describe('the line that names a call', () => {
 describe('toolLineOf: a settled call as tade/1 says it', () => {
   const places = { work: null, tade: '/Users/ana/.tade', home: '/Users/ana' }
 
-  it('names the call, says how it went, and never what it answered', () => {
+  it('names the call and says how it went, with no preview where nothing was answered', () => {
     expect(
       toolLineOf(
         { tool: 'read', input: { path: '/Users/ana/.tade/NAMES.md' }, state: 'ok' },
@@ -365,10 +367,45 @@ describe('toolLineOf: a settled call as tade/1 says it', () => {
         places,
         160,
       ),
-    ).toEqual({ tool: 'read', brief: '~/.tade/NAMES.md', outcome: 'ok' })
+    ).toEqual({ tool: 'read', brief: '~/.tade/NAMES.md', outcome: 'ok', preview: null })
     expect(
       toolLineOf({ tool: 'status', named: 'Tade · Status', state: 'unknown' }, [], places, 160),
-    ).toEqual({ tool: 'status', named: 'Tade · Status', brief: null, outcome: 'unknown' })
+    ).toEqual({
+      tool: 'status',
+      named: 'Tade · Status',
+      brief: null,
+      outcome: 'unknown',
+      preview: null,
+    })
+  })
+
+  it('previews what it answered as the away page does: one line, cleaned, cut to PREVIEW_MAX', () => {
+    const key = 'sk-abcdefghijklmnop0123456789'
+    const ok = toolLineOf(
+      { tool: 'bash', input: { command: 'ls' }, state: 'ok', result: 'first line\nsecond line' },
+      [],
+      places,
+      160,
+    )
+    expect(ok?.preview).toBe('first line')
+    expect(ok?.preview).toBe(previewOf('bash', 'ok', 'first line\nsecond line', []))
+    const json = toolLineOf({ tool: 'x', state: 'ok', result: '{"ok":true}' }, [], places, 160)
+    expect(json?.preview).toBe('{"ok":true}')
+    const failed = toolLineOf(
+      {
+        tool: 'bash',
+        state: 'failed',
+        result: `Error: refused ${key} ${'because '.repeat(40)}\nstack`,
+      },
+      [key],
+      places,
+      160,
+    )
+    expect(failed?.preview).not.toContain(key)
+    expect(failed?.preview).not.toContain('stack')
+    expect(failed?.preview).toHaveLength(PREVIEW_MAX)
+    expect(failed?.preview?.endsWith('…')).toBe(true)
+    expect(failed?.preview).not.toMatch(/\n/)
   })
 
   it('says nothing of a call still running', () => {
