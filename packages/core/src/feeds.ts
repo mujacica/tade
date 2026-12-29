@@ -253,6 +253,8 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   thread_restored: 'where this machine’s threads live, which its own window and away view draw',
   thread_seen: 'where this machine’s threads live, which its own window and away view draw',
   thread_summary: 'where this machine’s threads live, which its own window and away view draw',
+  thread_model: 'what one of this machine’s threads runs on, which only this machine starts',
+  thread_notify: 'when one of this machine’s threads tells the person, which its own surfaces do',
   said_back:
     'a server’s reply in a conversation, whose words are in that server’s own file and travel by tade/1',
   thread_message:

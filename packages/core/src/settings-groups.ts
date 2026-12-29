@@ -49,7 +49,7 @@ export const GROUPS: readonly SettingsGroupShown[] = [
     id: 'models-and-money',
     title: 'Models & money',
     question: 'what do they run on, as whom, for how much?',
-    holds: ['models', 'task-bumps', 'orchestrator'],
+    holds: ['models', 'threads', 'task-bumps', 'orchestrator'],
   },
   {
     id: 'reaching-you',

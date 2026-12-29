@@ -448,9 +448,10 @@ describe('the list a setting drops', () => {
   ]
   /** What a list opened on `path` offers, with the keyboard on another row of the page. */
   const offered = (category: string, path: string, row: number): string[] => {
+    // Tall enough to reach Models & money's Advanced fold below the Threads rows.
     const { popups } = drawPanel(
       panelFor(category, { row, advanced: true, dropdown: { path, query: '', index: 0 } }),
-      context({ settings: groups, choices: models, height: 90 }),
+      context({ settings: groups, choices: models, height: 120 }),
     )
     expect(popups, path).toHaveLength(1)
     return (popups[0]?.drawn.hits ?? []).flatMap(({ target }) =>

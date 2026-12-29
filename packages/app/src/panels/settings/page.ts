@@ -82,6 +82,7 @@ const SECTIONS: Readonly<Record<string, readonly (readonly [string, string | nul
   'models-and-money': [
     ['models', null],
     ['orchestrator', 'Tade, the one you talk to'],
+    ['threads', 'Threads'],
     ['agents', 'Budgets'],
     ['task-bumps', 'Task size bumps'],
   ],

@@ -84,12 +84,40 @@ export interface PlaceChannel {
   bound: readonly { integration: string; external: string }[]
 }
 
+/** Where a thread's title came from: somebody chose it, Tade's small model named it, or its first words. */
+export const THREAD_TITLED = ['person', 'tade', 'first-words'] as const
+export type ThreadTitled = (typeof THREAD_TITLED)[number]
+
+/** When a thread tells the person a reply came: every reply, only when it asks, or never. */
+export const THREAD_NOTIFY = ['all', 'asks', 'none'] as const
+export type ThreadNotify = (typeof THREAD_NOTIFY)[number]
+
+/**
+ * What a thread's own agent was told to run on, for that thread alone
+ * (`thread_model`): each absent where it is as its channel says. A size
+ * (`medium`), a route's name or a model id, as a size row takes one.
+ */
+export interface ThreadModelTold {
+  model?: string
+  account?: string
+  thinking?: string
+}
+
 /** What the person told about one thread. Every field is absent where nothing was. */
 export interface ThreadTold {
   /** A topic's, from `thread_started`: where it was begun, its title and the words it began with. */
   started?: { home: PlaceKey; title: string; said: string; by: string; at: number }
   /** Its title, as last renamed. */
   title?: string
+  /**
+   * Where its title came from, as last renamed: `tade` where the small model named it
+   * (`thread_renamed.auto`), `person` where somebody chose it. Absent where nothing renamed it.
+   */
+  titled?: Exclude<ThreadTitled, 'first-words'>
+  /** What its agent runs on, as told for this thread: absent where nothing was (as its channel). */
+  model?: ThreadModelTold
+  /** When it tells the person a reply came, as told: absent where as its channel (`thread_notify`). */
+  notify?: ThreadNotify
   /** Its home, as last moved (topics only: a subject thread's project is a fact of its task). */
   movedTo?: PlaceKey
   /** The places it was linked into by hand, beyond its home. */
@@ -152,6 +180,8 @@ export const PLACE_LINES = [
   'thread_restored',
   'thread_seen',
   'thread_summary',
+  'thread_model',
+  'thread_notify',
   'conversation_attached',
 ] as const
 
@@ -381,7 +411,16 @@ export function placesFrom(events: readonly TadeEvent[]): Places {
       case 'thread_renamed': {
         const key = text(detail.thread)
         const title = text(detail.title)
-        if (key !== '' && title !== '') put(key, { title })
+        if (key === '' || title === '') break
+        // Named by Tade's small model, it never replaces a title somebody chose: a person's
+        // rename, or the orchestrator naming the topic it started, stands (design §3.3).
+        if (detail.auto === true) {
+          const was = thread(key)
+          if (was.titled === 'person' || (was.started && startedNamed(was.started))) break
+          put(key, { title, titled: 'tade' })
+          break
+        }
+        put(key, { title, titled: 'person' })
         break
       }
       case 'thread_moved': {
@@ -443,6 +482,23 @@ export function placesFrom(events: readonly TadeEvent[]): Places {
         put(key, { summary: { upTo, n } })
         break
       }
+      case 'thread_model': {
+        const key = text(detail.thread)
+        if (key === '') break
+        // Each of the three as told, `''` as its channel: a line says all three, so it replaces.
+        const model = toldModel(detail)
+        const { model: _was, ...rest } = thread(key)
+        threads.set(key, model === null ? rest : { ...rest, model })
+        break
+      }
+      case 'thread_notify': {
+        const key = text(detail.thread)
+        if (key === '') break
+        const notify = THREAD_NOTIFY.find((one) => one === text(detail.notify))
+        const { notify: _was, ...rest } = thread(key)
+        threads.set(key, notify === undefined ? rest : { ...rest, notify })
+        break
+      }
       case 'conversation_attached': {
         // Local Tade's own threads: a task made in a topic is that topic's from then on.
         const key = text(detail.thread)
@@ -461,6 +517,32 @@ export function placesFrom(events: readonly TadeEvent[]): Places {
     archivedSections,
     threads,
     attached,
+  }
+}
+
+/**
+ * Whether a topic was begun with a title somebody chose: the orchestrator's
+ * `tade_thread start`, or a title that is not just its first words. A title
+ * that is the words it began with, or their start, was nobody's choice.
+ */
+export function startedNamed(started: NonNullable<ThreadTold['started']>): boolean {
+  if (started.title === '' || started.title === 'New thread') return false
+  if (started.by === 'orchestrator') return true
+  const words = started.said.replace(/\s+/g, ' ')
+  const title = started.title.replace(/[….]+$/, '').trim()
+  return words === '' ? false : !words.startsWith(title)
+}
+
+/** A thread's model as a `thread_model` line tells it, or null where it says every one is as its channel. */
+function toldModel(detail: Record<string, unknown>): ThreadModelTold | null {
+  const model = text(detail.model)
+  const account = text(detail.account)
+  const thinking = text(detail.thinking)
+  if (model === '' && account === '' && thinking === '') return null
+  return {
+    ...(model ? { model } : {}),
+    ...(account ? { account } : {}),
+    ...(thinking ? { thinking } : {}),
   }
 }
 

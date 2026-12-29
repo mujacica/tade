@@ -10,9 +10,9 @@
 ▖ ▄▄│▌ Models & money            ▕│ Agent model                      the harness decides                  ▾       █│    
 ▌  M│▌   Tade on its default · … ▕│                                                                               █│    
 ▘ ▀▀│▌                           ▕│ Agent thinking                   the harness decides                  ▾       █│    
-    │  Reaching you            ● ▕│                                                                               █│    
-    │    away off · reach loopb… ▕│ SMALL TASKS                                                                   █│    
-    │                            ▕│▌Model for small tasks            default — harness default for chang… ▾       █│    
+    │  Reaching you            ● ▕│                                                                               ▕│    
+    │    away off · reach loopb… ▕│ SMALL TASKS                                                                   ▕│    
+    │                            ▕│▌Model for small tasks            default — harness default for chang… ▾       ▕│    
     │  Projects              ▲ 1 ▕│▌                                the model small tasks start on where their    ▕│    
     │    2 differ from machine   ▕│▌                                project names no route, ahead of the role's … ▕│    
     │                            ▕│▌                                                                              ▕│    

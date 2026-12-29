@@ -35,12 +35,14 @@ import { projectGroups } from './settings-projects.ts'
 import { queueGroup } from './settings-queue.ts'
 import { sharesGroup } from './settings-shares.ts'
 import { findableBy, KEY_BINDINGS, settingFound, settingLabel, stepped } from './settings-shown.ts'
+import { type ChannelNamed, threadsGroup } from './settings-threads.ts'
 import type { SettingValue } from './settings-values.ts'
 import { windowGroup } from './settings-window.ts'
 import { KEEP_AWAKE_MEANS } from './sleep.ts'
 import { UNATTENDED_TURNS_DEFAULT, UNATTENDED_TURNS_MEANS } from './waits.ts'
 
 export { rowToAdd } from './settings-models.ts'
+export { type ChannelNamed, channelRowToAdd } from './settings-threads.ts'
 export { applySetting, type SettingValue } from './settings-values.ts'
 export { findableBy, KEY_BINDINGS, settingFound, settingLabel, stepped }
 
@@ -267,6 +269,8 @@ export function settingsOf(
   boxed = false,
   /** Supported thinking levels per model id (`provider/id`), from the harness's model catalog. */
   modelLevels?: Readonly<Record<string, readonly ThinkingLevel[]>>,
+  /** The channels there are (`placesFrom`), for a block of rows each; `#general` and those the config names where left out. */
+  channels?: readonly ChannelNamed[],
 ): SettingGroup[] {
   // Each side of the model question asks its own harness, and says which.
   const thinkerHarness = config.orchestrator.harness
@@ -673,6 +677,7 @@ export function settingsOf(
       ],
     },
     modelsGroup(config, thinksAt, modelLevels),
+    threadsGroup(config, thinksAt, modelLevels, channels),
     bumpGroup(config.workers.bump),
     orchestratorGroup(config, thinksAt(thinkerHarness), modelLevels, boxed),
     queueGroup(config),

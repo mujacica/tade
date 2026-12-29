@@ -610,6 +610,16 @@ export class Heart {
     this.settings = new Settings(this.wire, {
       ...face.settings,
       tellThinking: (level) => this.orchestrator.tellThinking(level),
+      // Settings › Threads draws a block of rows for each channel there is, archived ones too.
+      channels: () => {
+        const area = this.threads?.shown()?.area
+        return area
+          ? [...area.channels, ...area.archived].map((one) => ({
+              id: one.key.slice('channel:'.length),
+              name: one.name,
+            }))
+          : null
+      },
       thinkers: () => this.configured(),
       moveThinker: (afterTurn) => this.orchestrator.moveAccount(afterTurn),
       away: () => this.away,

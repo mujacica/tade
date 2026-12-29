@@ -403,6 +403,10 @@ describe('the shape of the rule', () => {
       'boxes',
       'budget',
       'checks',
+      // `asked`, like a size's model row: what a channel's threads run on, as whom, and when they tell you.
+      'channels',
+      // `asked`, the same: every thread's model, thinking, account, titles and replies.
+      'threads',
       // `asked`, like `disk`: whether and how long removed tasks' conversations are kept.
       'conversations',
       // `asked`: what Tade takes off the disk and when it warns — the

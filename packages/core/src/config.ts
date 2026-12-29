@@ -168,6 +168,38 @@ export { OWN_SIGN_IN }
 
 const ProjectAccount = z.union([z.literal(OWN_SIGN_IN), AccountName])
 
+/** When a thread tells the person a reply came: every reply, only when it asks, or never. */
+export const THREAD_NOTIFY_CHOICES = ['all', 'asks', 'none'] as const
+
+/**
+ * What threads' own agents run on (`threadModelOf`, `thread-models.ts`): a
+ * size (`medium`), a route's name or a model id, as a size row takes one; how
+ * hard they think; and as whom. Each unset is the next one out — a thread's
+ * own choice, its channel's, every thread's, then the `medium` size's.
+ */
+const ThreadModelConfig = {
+  model: z.string().trim().min(1).max(120).optional(),
+  thinking: z.enum(THINKING_LEVELS).optional(),
+  account: ProjectAccount.optional(),
+  notify: z.enum(THREAD_NOTIFY_CHOICES).optional(),
+}
+
+/** One channel's own answers, by its minted id (`channel:<id>` without its kind): a rename never moves them. */
+export const ChannelConfigSchema = z.strictObject(ThreadModelConfig)
+export type ChannelConfig = z.infer<typeof ChannelConfigSchema>
+
+/** Every thread's answers, under each channel's (`threads`). */
+export const ThreadsConfigSchema = z
+  .strictObject({
+    ...ThreadModelConfig,
+    /**
+     * What names a new thread from its first words (`threadTitlesOf`): a size
+     * (`small`, unset), a route or a model; `off` keeps its first words.
+     */
+    titles: z.string().trim().min(1).max(120).optional(),
+  })
+  .prefault({})
+
 /** One account and model a project's work may go to (`link-rows.ts`), and who it was signed in as when linked. */
 export const ProjectLink = z.strictObject({
   account: ProjectAccount,
@@ -1184,6 +1216,15 @@ export const ConfigSchema = z
     projects: z.record(z.string().regex(/^[a-z0-9][a-z0-9-]*$/), ProjectConfigSchema).default({}),
     /** Settings several projects share, by the name each project's `group` says. */
     groups: z.record(GroupName, GroupConfigSchema).default({}),
+    /** What every thread's own agent runs on, and when a thread tells you it replied (`thread-models.ts`). */
+    threads: ThreadsConfigSchema,
+    /**
+     * Each channel's own answers, by its id, over every thread's. A channel
+     * that is gone is read past: what it said is nobody's (`threadModelOf`).
+     */
+    channels: z
+      .record(z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/), ChannelConfigSchema)
+      .default({}),
     /** This machine. */
     machine: z
       .strictObject({
@@ -1328,6 +1369,22 @@ export const ConfigSchema = z
       if (message)
         ctx.addIssue({ code: 'custom', path: ['workers', 'sizes', size, 'account'], message })
     }
+    // A thread's account is one of the harness its model runs on: a route by name, else the default.
+    const threadAccount = (
+      where: (string | number)[],
+      one: { model?: string | undefined; account?: string | undefined },
+    ) => {
+      if (!one.account) return
+      const routeName = one.model && routes.includes(one.model) ? one.model : config.workers.default
+      const harness =
+        config.workers.routes[routeName]?.harness ??
+        Object.values(config.workers.routes)[0]?.harness ??
+        'durable'
+      const message = accountIssue(harness, one.account)
+      if (message) ctx.addIssue({ code: 'custom', path: [...where, 'account'], message })
+    }
+    threadAccount(['threads'], config.threads)
+    for (const [id, one] of Object.entries(config.channels)) threadAccount(['channels', id], one)
     // A group names a route and accounts as a project does, and is held to the same.
     for (const [section, entries] of [
       ['projects', config.projects],

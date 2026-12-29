@@ -1258,7 +1258,11 @@ export const EventType = z.enum([
    * words it began with, verbatim.
    */
   'thread_started',
-  /** A thread named (`thread`, `title`): its key stays. */
+  /**
+   * A thread named (`thread`, `title`, `by`): its key stays. `auto: true` where
+   * Tade's small model named it from its first words (`by: 'tade'`), which a
+   * title somebody chose is never replaced by (`ThreadTold.titled`).
+   */
   'thread_renamed',
   /** A topic moved to another home (`thread`, `from`, `into`). A task's thread is linked instead. */
   'thread_moved',
@@ -1282,6 +1286,18 @@ export const EventType = z.enum([
   'thread_seen',
   /** A summary beside a thread (`thread`, `upTo`, `n`, `text`), never in place of a word. */
   'thread_summary',
+  /**
+   * What a thread's own agent runs on, told for that thread (`thread`, `model`,
+   * `account`, `thinking`, `by`): each `''` where it is as its channel says
+   * (`threadModelOf`). Told like a pin, never configured: a fact of one thread.
+   */
+  'thread_model',
+  /**
+   * When a thread tells the person a reply came (`thread`, `notify`: `all`,
+   * `asks` or `none`; `''` as its channel says, `by`) — the bell's middle
+   * choice, beside `thread_followed` and `thread_muted` (`threadNotifyOf`).
+   */
+  'thread_notify',
   /**
    * Tade Server: a user's orchestrator began a turn (`busy: true`) or its
    * turn ended (`busy: false`, with `why` where it was stopped or its Tade
@@ -1760,6 +1776,8 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   thread_restored: 'routine',
   thread_seen: 'routine',
   thread_summary: 'routine',
+  thread_model: 'routine',
+  thread_notify: 'routine',
 
   // Notable: a thread became a task's, which is what "where did this come from" asks.
   conversation_attached: 'notable',

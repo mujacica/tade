@@ -9,6 +9,10 @@ import {
   placeKey,
   projectOfPlace,
   sectionOf,
+  startedNamed,
+  type ThreadModelTold,
+  type ThreadNotify,
+  type ThreadTitled,
   type ThreadTold,
   toldOf,
 } from './places.ts'
@@ -687,6 +691,43 @@ export interface Thread {
   chat?: true
   /** The platform its task was begun on (a Slack thread, on a Server): drawn marked with it. */
   via?: string
+  /**
+   * Messages in it, every one and not only the lines kept: the person's, Tade's
+   * and its agent's words (`countsMessage`) — never a tool's output, a notice or a card.
+   */
+  messages: number
+  /** Schedules posting into it, or the one it is a run or finding of (`automationsIn`). */
+  automations: number
+  /**
+   * Where its title came from: `person` where somebody chose it (a rename, a
+   * title the orchestrator gave the topic it started); `tade` where Tade named
+   * it — its small model, or its subject (a task's name, a finding's title);
+   * `first-words` where it is only the words it began with, which the small
+   * model may still name.
+   */
+  titled: ThreadTitled
+  /** What its own agent was told to run on, for this thread alone; absent where as its channel (`threadModelOf`). */
+  model?: ThreadModelTold
+  /** When it tells the person a reply came, as told for it; absent where as its channel (`threadNotifyOf`). */
+  notify?: ThreadNotify
+}
+
+/**
+ * Whether a line is a message in its thread (design §4.3): somebody's words —
+ * the person's, Tade's, its agent's, or a platform's — or the words a topic
+ * was begun with. Counted over every line, so a thread past its kept lines
+ * still says how many there were.
+ */
+export function countsMessage(event: Pick<TadeEvent, 'type' | 'detail'>): boolean {
+  if (event.type === 'thread_started') {
+    // The orchestrator's `start` writes its title as `said`: an echo, not words anybody said.
+    const said = text(event.detail.said)
+    return (
+      said !== '' &&
+      !(text(event.detail.by) === 'orchestrator' && said === text(event.detail.title))
+    )
+  }
+  return event.type === 'said' || event.type === 'said_back' || event.type === 'thread_message'
 }
 
 /**
@@ -711,7 +752,9 @@ export const QUIET_MS = 14 * 24 * 60 * 60_000
 function byOf(event: TadeEvent): ThreadBy {
   const by = text(event.detail.by)
   if (event.type === 'said') return 'you'
-  if (event.type === 'said_back') return 'orchestrator'
+  // A thread agent's reply, filed as a thread line on its turn's end (design §4.3): its own words.
+  if (event.type === 'said_back')
+    return text(event.detail.author) === 'agent' ? 'agent' : 'orchestrator'
   if (event.type === 'watch_found') return 'watch'
   if (by.startsWith('device ')) return 'device'
   if (by === 'agent') return 'agent'
@@ -772,7 +815,9 @@ function lineOf(event: TadeEvent): Omit<ThreadLine, 'seq' | 'at' | 'type'> {
     case 'said':
       return of('said', text(d.text))
     case 'said_back':
-      return of('said', text(d.text) || `replied (line ${String(d.n ?? '?')})`)
+      // No words on the line: they are line `n` of the thread's file, read where it is drawn,
+      // and never "replied (line N)" in their place (design §4.3).
+      return of('said', text(d.text))
     case 'thread_started':
       return of('said', text(d.said) || text(d.title), { by: byOf(event) })
     case 'conversation_attached':
@@ -924,6 +969,9 @@ export class ThreadFolder {
       archived: false,
       older: false,
       channels: [],
+      messages: 0,
+      automations: 0,
+      titled: 'first-words',
     }
     this.all.set(key, thread)
     return thread
@@ -947,6 +995,7 @@ export class ThreadFolder {
     if (own && own !== thread && event.task && memory.taskHome.get(event.task) === thread.key) {
       thread.lines = [...own.lines, ...thread.lines].sort((a, b) => a.seq - b.seq)
       thread.left += own.left
+      thread.messages += own.messages
       thread.first = Math.min(own.first || at, thread.first || at)
       all.delete(own.key)
     }
@@ -970,6 +1019,7 @@ export class ThreadFolder {
       thread.task = event.task
     thread.first = thread.first === 0 ? at : Math.min(thread.first, at)
     thread.last = Math.max(thread.last, at)
+    if (countsMessage(event)) thread.messages++
     thread.lines.push({ seq: event.seq, at, type: event.type, ...lineOf(event) })
     if (thread.lines.length > THREAD_LINES_KEPT) {
       thread.lines.shift()
@@ -1033,6 +1083,12 @@ export class ThreadFolder {
         thread.project = homed.project
       }
       thread.title = told.title ?? (thread.title || defaultTitle(thread))
+      thread.titled = titledOf(thread, told)
+      thread.automations = automationsIn(thread.key, [...this.schedules.values()]).length
+      if (told.model) thread.model = told.model
+      else delete thread.model
+      if (told.notify) thread.notify = told.notify
+      else delete thread.notify
       const linked: PlaceKey[] = []
       const link = (place: PlaceKey) => {
         if (place !== thread.home && !linked.includes(place)) linked.push(place)
@@ -1093,6 +1149,19 @@ export function threadsFrom(events: readonly TadeEvent[], input: ThreadInput): T
   const folder = new ThreadFolder(input.places, input.schedules)
   for (const event of events) folder.add(event)
   return folder.finish(input)
+}
+
+/**
+ * Where a thread's title came from (`Thread.titled`): as last renamed; else a
+ * topic's by how it was begun — a title that is its first words, or `New
+ * thread`, is nobody's choice — and a chat's from before threads its first
+ * line; else Tade's, out of its subject.
+ */
+function titledOf(thread: Pick<Thread, 'kind' | 'chat'>, told: ThreadTold): ThreadTitled {
+  if (told.titled) return told.titled
+  if (thread.chat) return 'first-words'
+  if (thread.kind !== 'topic') return 'tade'
+  return told.started && startedNamed(told.started) ? 'person' : 'first-words'
 }
 
 /** What a thread is called where nobody named it and its subject said nothing. */

@@ -11,11 +11,11 @@
 ▌  M│▌   Tade on its default · … ▕│ Budget a day                      ‹   no budget   ›           ● checkout: 5 › ▕│    
 ▘ ▀▀│▌                           ▕│                                                                               ▕│    
     │  Reaching you            ● ▕│ Tokens a day                      ‹   no budget   ›                           ▕│    
-    │    away off · reach loopb… ▕│                                                                               █│    
-    │                            ▕│                                                                               █│    
-    │  Projects              ▲ 1 ▕│ TASK SIZE BUMPS                                                               █│    
-    │    2 differ from machine   ▕│ Automatic bumps                 ────████ on                                   ▕│    
+    │    away off · reach loopb… ▕│                                                                               ▕│    
     │                            ▕│                                                                               ▕│    
+    │  Projects              ▲ 1 ▕│ TASK SIZE BUMPS                                                               █│    
+    │    2 differ from machine   ▕│ Automatic bumps                 ────████ on                                   █│    
+    │                            ▕│                                                                               █│    
     │  Project groups            ▕│                                                                               ▕│╮   
 ────│    none yet                ▕│ ▾ Advanced · 26                                                               ▕││   
    ⊞│                            ▕│                                                                               ▕││   

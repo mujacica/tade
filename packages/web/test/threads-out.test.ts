@@ -29,6 +29,9 @@ const thread = (title: string): Thread =>
     archived: false,
     older: false,
     channels: ['channel:general'],
+    messages: 0,
+    automations: 0,
+    titled: 'tade',
   }) as Thread
 
 describe('a rev', () => {

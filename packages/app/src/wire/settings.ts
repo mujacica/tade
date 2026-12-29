@@ -3,6 +3,7 @@ import {
   accountFor,
   allowedWith,
   type ChangedLine,
+  type ChannelNamed,
   type Config,
   clearedByHarness,
   copiedHosts,
@@ -124,6 +125,12 @@ export interface SettingsDeps {
    * refuses unsupported levels.
    */
   modelLevels?(): Readonly<Record<string, readonly ThinkingLevel[]>>
+  /**
+   * The channels there are, as their ids and names now, for a block of Settings ›
+   * Threads rows each; null while the threads are still being read, when
+   * `#general` and the channels the config names are drawn.
+   */
+  channels?(): readonly ChannelNamed[] | null
   /** Read what is installed on this machine, for the Updates page. */
   lookAtWhatIsInstalled(): void
   /** Tell the orchestrator how hard to think; the reason back, if it could not be told. */
@@ -493,6 +500,7 @@ export class Settings implements Subject {
       this.wire.opts.keptBy ?? null,
       this.wire.opts.client.boxes,
       this.modelLevels(),
+      this.deps.channels?.() ?? undefined,
     )
     // Intake's group only where something here reads a source: a loaded watch
     // that declares one (`WatchOffer.intake`). A Tade Server's held Tade
