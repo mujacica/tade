@@ -1,6 +1,7 @@
 import { stripTerminalSequences } from '@earendil-works/pi-tui'
 import { describe, expect, it } from 'vitest'
 import type { Frame } from '../src/frame.ts'
+import { RAIL } from '../src/layout.ts'
 import { draw } from '../src/view.ts'
 import { base, frame } from './screens/scenarios/fixtures.ts'
 
@@ -17,7 +18,8 @@ function side(over: Partial<Frame>): string[] {
     { ...base(), folded: [] },
     { ...frame({ height: 80 }), layout: { sidebarWidth: 40 }, ...over },
   )
-  return rows.map((row) => stripTerminalSequences(row).slice(0, 39))
+  // Past the rail and its edge, which from `RAIL.always` columns is always drawn.
+  return rows.map((row) => stripTerminalSequences(row).slice(RAIL.boxes + 1, RAIL.boxes + 1 + 39))
 }
 
 /** The row a section's heading is on, and the row under it. */

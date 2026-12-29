@@ -318,7 +318,11 @@ describe('what a subscription has left, in the strip', () => {
     // given up in and never the number: a control is kept over a figure,
     // because what is cut from the drawing is not cut from the program and
     // every figure here is one click away on the page this opens.
-    const narrow = plain(foot(strip({ width: 120 })))
+    //
+    // Drawn with the rail up (the Inbox open), so the window's own buttons are
+    // at its foot and not along this row: from `RAIL.always` columns that is
+    // every window, and the step held here is at a width under it.
+    const narrow = plain(foot(strip({ width: 84 }, { side: 'decisions' })))
     expect(narrow).toContain('claude-opus-5 ▾')
     expect(narrow).toContain('high ▾')
     expect(narrow).toContain('5h █████░ 78%')

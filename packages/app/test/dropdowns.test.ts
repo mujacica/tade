@@ -1,6 +1,7 @@
 import { stripTerminalSequences, visibleWidth } from '@earendil-works/pi-tui'
 import { describe, expect, it } from 'vitest'
 import type { Hit } from '../src/hits.ts'
+import { RAIL } from '../src/layout.ts'
 import { menuPanel, thinkingMenuItems } from '../src/panels/menu/state.ts'
 import { draw } from '../src/view.ts'
 import { base, frame } from './screens/scenarios/fixtures.ts'
@@ -87,7 +88,9 @@ describe('a dropdown opened from a control', () => {
   })
 
   it('drops under an agent’s thinking level, pulled back from the right edge', () => {
-    const width = 120
+    // 120 columns and the rail and its edge, which from `RAIL.always` columns
+    // is always drawn and comes off the pane.
+    const width = 120 + RAIL.boxes + 1
     // The side at the 30 columns a 120-column window gave it before the
     // default became 43 (`DEFAULTS.sidebarWidth`): the pane's header then has
     // room for its thinking level, which is the control this is about.

@@ -2,6 +2,7 @@ import { stripTerminalSequences, visibleWidth } from '@earendil-works/pi-tui'
 import { describe, expect, it } from 'vitest'
 import { acknowledge, conversationShown, FLASH_MS, flashing, unreadSince } from '../src/flash.ts'
 import type { Frame } from '../src/frame.ts'
+import { RAIL } from '../src/layout.ts'
 import {
   type AppState,
   initialState,
@@ -81,7 +82,9 @@ describe('an acknowledgement', () => {
   })
 
   it('is ink on the rule and never a block sitting on the buttons under it', () => {
-    const at = { ...frame(120), skin: COLOUR }
+    // Under `RAIL.always`, where the buttons are along the bottom row rather
+    // than at the rail's foot.
+    const at = { ...frame(RAIL.always - 4), skin: COLOUR }
     const plain = draw(window(), at)
     const flashed = draw(window(), { ...at, flash: 'opened tade/boot-splash where it left off' })
     const rule = flashed.rows.at(-2) ?? ''

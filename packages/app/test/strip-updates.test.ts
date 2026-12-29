@@ -2,7 +2,7 @@ import { noRuntime } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import type { Frame } from '../src/frame.ts'
 import type { Hit } from '../src/hits.ts'
-import { initialState, withProjects, withTasks } from '../src/model.ts'
+import { type AppState, initialState, withProjects, withTasks } from '../src/model.ts'
 import { COLOUR } from '../src/skin.ts'
 import { updatesChip } from '../src/view/foot.ts'
 import { draw } from '../src/view.ts'
@@ -46,8 +46,14 @@ const KEY: NonNullable<Frame['apiKeys']>[number] = {
   problem: null,
 }
 
-const drawn = (width: number, updates: Frame['updates'], skin = false, over: Partial<Frame> = {}) =>
-  draw(state(), {
+const drawn = (
+  width: number,
+  updates: Frame['updates'],
+  skin = false,
+  over: Partial<Frame> = {},
+  on: AppState = state(),
+) =>
+  draw(on, {
     width,
     height: 24,
     screen: '',
@@ -139,7 +145,10 @@ describe('updates, in the strip', () => {
   it('outlasts the figures for room, and never costs the strip its width', () => {
     const TOKENS = '1.9M tok'
     const widths = Array.from({ length: 101 }, (_, at) => 60 + at)
-    const rows = widths.map((width) => foot(drawn(width, BEHIND)))
+    // With the rail up, so the window's own buttons are at its foot and the
+    // row is the strip's alone, as it is from `RAIL.always` columns anyway.
+    const railed = { ...state(), side: 'decisions' as const }
+    const rows = widths.map((width) => foot(drawn(width, BEHIND, false, {}, railed)))
     for (const row of rows) if (row.includes(TOKENS)) expect(row).toContain('updates 3')
     expect(rows.some((row) => row.includes('updates 3') && !row.includes(TOKENS))).toBe(true)
   })

@@ -68,8 +68,11 @@ describe('a public name, set up from Settings', () => {
       config: ConfigSchema.parse({ projects: { app: { root: repo.root } }, surfaces: { web } }),
       domain: async (name: string) => seenFor(name),
     })
-    await until('the first frame', () => terminal.written.includes('Settings'))
-    const button = find('Settings ')
+    // At 160 columns the rail is always drawn, and Settings is its `⌥` at the foot.
+    await until('the first frame', () =>
+      screenOf(terminal.written).some((row) => row.includes('⌥')),
+    )
+    const button = find('⌥')
     click(button.col + 1, button.row)
     // The away view is under Reaching you.
     await until('the settings', () => terminal.written.includes('Reaching you'))
@@ -205,8 +208,11 @@ describe('a public name, set up from Settings', () => {
       }),
       domain,
     })
-    await until('the first frame', () => terminal.written.includes('Settings'))
-    const button = find('Settings ')
+    // At 160 columns the rail is always drawn, and Settings is its `⌥` at the foot.
+    await until('the first frame', () =>
+      screenOf(terminal.written).some((row) => row.includes('⌥')),
+    )
+    const button = find('⌥')
     click(button.col + 1, button.row)
     // The away view is under Reaching you.
     await until('the settings', () => terminal.written.includes('Reaching you'))

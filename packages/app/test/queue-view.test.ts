@@ -2,6 +2,7 @@ import { visibleWidth } from '@earendil-works/pi-tui'
 import { describe, expect, it } from 'vitest'
 import type { Frame } from '../src/frame.ts'
 import { sameTarget, type Target } from '../src/hits.ts'
+import { RAIL } from '../src/layout.ts'
 import {
   type AppState,
   focusTask,
@@ -638,8 +639,10 @@ describe('a page where an agent’s screen would be', () => {
     { ...withTasks(withProjects(initialState(), ['checkout']), waiting), project: 'checkout' },
     'checkout/client',
   )
+  // The widest past the rail and its edge, which from `RAIL.always` columns is
+  // always drawn: the page's room is what this is about, not the window's.
   const sizes = [
-    { width: 100, height: 30 },
+    { width: 100 + RAIL.boxes + 1, height: 30 },
     { width: 60, height: 18 },
     { width: 48, height: 16 },
   ]
@@ -735,7 +738,7 @@ describe('a page where an agent’s screen would be', () => {
   it('draws every run, finding and look a schedule’s page is handed, and drops no older one', () => {
     // What the fold keeps of each, and more findings than that: the page used
     // to stop at the newest eight runs and six of the rest, without a word.
-    const at = { width: 100, height: 30 }
+    const at = { width: 100 + RAIL.boxes + 1, height: 30 }
     const every = (one: ScheduleView, pattern: RegExp) => {
       let state: AppState = {
         ...withProjects(initialState(), ['checkout']),
@@ -815,7 +818,7 @@ describe('a page where an agent’s screen would be', () => {
     // each one out twice per repaint — once to learn it did not fit, once a
     // column narrower — for the room's worth drawn, so a notch of the wheel
     // cost what the page is long. Counted by the titles read, never timed.
-    const at = { width: 100, height: 30 }
+    const at = { width: 100 + RAIL.boxes + 1, height: 30 }
     let read = 0
     const watching: ScheduleView = {
       id: 'new-errors',

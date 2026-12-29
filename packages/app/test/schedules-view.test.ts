@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Frame } from '../src/frame.ts'
+import { RAIL } from '../src/layout.ts'
 import {
   type AppState,
   initialState,
@@ -104,9 +105,11 @@ const window = (over: Partial<AppState> = {}, projects = ['checkout']): AppState
  */
 const sideOf = (state: AppState, over: Partial<Frame> = {}) =>
   renderApp({ ...state, sizes: { sidebarWidth: 52, ...state.sizes } }, frame(over)).map((row) =>
-    // The side and nothing right of it, so joining the rows of a wrapped
-    // sentence back together does not join the divider in with them.
-    plain(row).slice(0, 52),
+    // The side and nothing either side of it — past the rail and its edge,
+    // which from `RAIL.always` columns is always drawn, and short of the
+    // divider — so joining the rows of a wrapped sentence back together joins
+    // neither in with them.
+    plain(row).slice(RAIL.boxes + 1, RAIL.boxes + 1 + 52),
   )
 
 /** The same at the side's own width, which is where a ladder has to give ground. */

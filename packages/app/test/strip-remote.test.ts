@@ -2,7 +2,7 @@ import { noRuntime } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import type { Frame } from '../src/frame.ts'
 import type { Hit } from '../src/hits.ts'
-import { initialState, withProjects, withTasks } from '../src/model.ts'
+import { type AppState, initialState, withProjects, withTasks } from '../src/model.ts'
 import { COLOUR } from '../src/skin.ts'
 import { draw } from '../src/view.ts'
 
@@ -35,8 +35,8 @@ const spending = {
 /** The jev line as the extension now says it: read over flagged, then the money. */
 const JEV = { extension: 'jev', text: 'jev 173/315 $0.47', tone: 'quiet', viewable: true } as const
 
-const drawn = (width: number, remote: Frame['remote'], skin = false) =>
-  draw(state(), {
+const drawn = (width: number, remote: Frame['remote'], skin = false, on: AppState = state()) =>
+  draw(on, {
     width,
     height: 24,
     screen: '',
@@ -102,8 +102,11 @@ describe('the away view, in the strip', () => {
   it('gives up away off before any figure, and keeps an away view that is up past them', () => {
     const TOKENS = '1.9M tok'
     const widths = Array.from({ length: 101 }, (_, at) => 60 + at)
-    const off = widths.map((width) => foot(drawn(width, OFF)))
-    const on = widths.map((width) => foot(drawn(width, { on: true, devices: 1 })))
+    // With the rail up, so the window's own buttons are at its foot and the
+    // row is the strip's alone, as it is from `RAIL.always` columns anyway.
+    const railed = { ...state(), side: 'decisions' as const }
+    const off = widths.map((width) => foot(drawn(width, OFF, false, railed)))
+    const on = widths.map((width) => foot(drawn(width, { on: true, devices: 1 }, false, railed)))
     // Off: wherever the chip is drawn, every figure is too.
     for (const row of off) if (row.includes('away off')) expect(row).toContain(TOKENS)
     expect(off.some((row) => row.includes(TOKENS) && !row.includes('away off'))).toBe(true)
