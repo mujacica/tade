@@ -209,6 +209,17 @@ serverConformance('scripted', async () => {
         category: 'approval',
       })
     },
+    // A thread's reply, with the key its Reply action answers in.
+    replied: async (device) => {
+      server.link.notify(device, {
+        happening: 'replied',
+        title: 'Tade',
+        says: 'Fan noise · #general: mds_stores…',
+        tag: 'tade',
+        category: 'replied',
+        thread: 'topic:fan-noise',
+      })
+    },
     // A channel the person made, and a topic started in it.
     threading: async () => {
       const home = server.backend.threads.channel(THREADED_CHANNEL)

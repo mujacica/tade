@@ -478,6 +478,7 @@ export function postedOf(notice: Notice): {
   category: NoticeCategory
   opens?: string
   rev?: string
+  thread?: string
 } {
   const category = notice.category ?? 'done'
   const happening =
@@ -495,6 +496,10 @@ export function postedOf(notice: Notice): {
     ...(opens === null || notice.rev === undefined || notice.rev.length > 128
       ? {}
       : { rev: notice.rev }),
+    // A reply has no task address, but its thread is what Reply answers in.
+    ...(notice.thread === undefined || threadKind(notice.thread) === null
+      ? {}
+      : { thread: notice.thread }),
   }
 }
 

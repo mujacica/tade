@@ -35,6 +35,7 @@ import { type Item, LINK_PATH, PROTOCOL, sessionProof } from '@tade/protocol/fra
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { askToLink, pollOnce } from '@tade/protocol/linking'
 import { WorkKept } from '@tade/web'
+import { postedOf } from '@tade/web/noticed'
 import type { WorkSource } from '@tade/workbench'
 import { ThreadWords } from '@tade/workbench/thread-words'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -377,6 +378,27 @@ serverConformance('a laptop’s Away', async () => {
       await one.refresh()
       one.waiting(one.task, `req-${Date.now()}`)
       await one.refresh()
+    },
+    // A reply notice through the same postedOf mapping and link door the beat uses.
+    replied: async (device) => {
+      const link = (
+        one.away as unknown as {
+          link: {
+            server: { notify: (to: string, notice: ReturnType<typeof postedOf>) => number }
+          } | null
+        }
+      ).link
+      if (link === null) throw new Error('not posting')
+      link.server.notify(
+        device,
+        postedOf({
+          title: 'Tade',
+          body: 'Fan noise · #general: mds_stores…',
+          tag: 'tade',
+          category: 'replied',
+          thread: 'topic:fan-noise',
+        }),
+      )
     },
     // A channel the person made, and a topic they started in it: the lines its buttons write.
     threading: async () => {

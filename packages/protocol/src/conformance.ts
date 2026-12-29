@@ -38,7 +38,7 @@ import { HUNK_BYTES_MOST, HUNK_LINES_MOST, HunksSaid } from './hunks.ts'
 import { makeDeviceKey, signWith } from './keys.ts'
 import { askToLink, pollOnce } from './linking.ts'
 import type { FeedBatch, LaneDoing, ToolCall } from './node.ts'
-import { NOTICE_HAPPENINGS } from './notices.ts'
+import { NOTICE_HAPPENINGS, PostedNotice } from './notices.ts'
 import {
   NotRelayed,
   type PlaceHandler,
@@ -294,6 +294,12 @@ export interface ServerUnderTest {
    * which must then say so in its welcome.
    */
   noticing?(device: string): Promise<void>
+  /**
+   * Make the server's own Tade decide a thread reply notification for this
+   * device, naming the thread its Reply action answers in. Absent on a server
+   * that posts no reply notices.
+   */
+  replied?(device: string): Promise<void>
   /**
    * Make the server's own Tade find something with an automation the person
    * made loud (`found`), after its beat has looked once: a finding is no task,
@@ -1582,6 +1588,32 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       )
       expect(quiet.raw.frames.some((frame) => frame.t === 'notice')).toBe(false)
       expect(quiet.raw.closed).toBeNull()
+      expect(posting.raw.closed).toBeNull()
+    })
+
+    it('carries the thread a replied notice answers in, which an older reader ignores', async () => {
+      const mac = await linkDevice(server, 'local')
+      const posting = await socket(await sessionOf(server, mac), { streams: true, notices: true })
+      if (!server.replied) {
+        expect(server.noticing).toBeUndefined()
+        return
+      }
+      expect(posting.welcome.caps.notices).toBe(true)
+      await server.replied(mac.id)
+      const { notice } = await posting.raw.next('notice')
+      expect(notice).toMatchObject({
+        happening: 'replied',
+        category: 'replied',
+        thread: 'topic:fan-noise',
+      })
+      // A reply is not a task: its thread is independent of opens and rev.
+      expect(notice.opens).toBeUndefined()
+      expect(notice.rev).toBeUndefined()
+      // A reader from before thread was added drops the unknown key, rather
+      // than refusing the whole notice.
+      const older = PostedNotice.omit({ thread: true }).parse(notice)
+      expect(older.happening).toBe('replied')
+      expect(older).not.toHaveProperty('thread')
       expect(posting.raw.closed).toBeNull()
     })
 

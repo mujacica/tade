@@ -58,7 +58,27 @@ describe('a notice a device posts itself', () => {
       expect(posted.says).toBe('Work moved')
       expect(posted.opens).toBeUndefined()
       expect(posted.rev).toBeUndefined()
+      expect(posted.thread).toBeUndefined()
     }
+  })
+
+  it('carries the thread a reply answers in, without a task address', () => {
+    const reply = {
+      title: 'Tade',
+      body: 'Fan noise · #general: mds_stores…',
+      tag: 'tade',
+      category: 'replied' as const,
+      thread: 'topic:fan-noise',
+    }
+    const posted = postedOf(reply)
+    expect(posted).toMatchObject({
+      happening: 'replied',
+      category: 'replied',
+      thread: 'topic:fan-noise',
+    })
+    expect(posted.opens).toBeUndefined()
+    expect(posted.rev).toBeUndefined()
+    expect(postedOf({ ...reply, thread: 'not-a-thread' }).thread).toBeUndefined()
   })
 
   it('carries a revision only beside the address it is of', () => {

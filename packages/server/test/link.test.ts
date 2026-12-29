@@ -289,6 +289,19 @@ serverConformance('Tade Server', async () => {
         rev: 'r1',
       })
     },
+    // A thread reply, with the key its Reply action answers in (`postsThere`).
+    replied: async (device) => {
+      const mine = server.linked?.devicesOf('u_1').some((one) => one.id === device) === true
+      if (!mine || !server.linked?.noticed().includes(device)) throw new Error('not posting')
+      server.linked.notify(device, {
+        happening: 'replied',
+        title: 'Tade',
+        says: 'Fan noise · #general: mds_stores…',
+        tag: 'tade',
+        category: 'replied',
+        thread: 'topic:fan-noise',
+      })
+    },
     // What its person's Tade decided for a loud automation's finding (`postsThere`): no task to open.
     finding: async (device) => {
       const mine = server.linked?.devicesOf('u_1').some((one) => one.id === device) === true

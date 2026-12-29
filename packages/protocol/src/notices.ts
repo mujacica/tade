@@ -11,8 +11,9 @@ import { z } from 'zod'
 //
 // **What a push may say and nothing more**, because it is the same notice: a
 // title and a line Tade wrote, one tag, the Inbox kind it is about, and — only
-// where `push_details` named one piece of work — that work's address and
-// revision (`PUSH_SAYS_NOTHING`). A device that posts it decides nothing:
+// where `push_details` named one piece of work — that work's address,
+// revision and thread (`PUSH_SAYS_NOTHING`); a reply may name its thread
+// without an address. A device that posts it decides nothing:
 // whether to tell is the machine's, on its own beat, and no frame asks for one.
 //
 // Sent only to a device whose hello said `notices` — it posts them — at a
@@ -54,7 +55,9 @@ export const NOTICE_HAPPENINGS = [
   'replied',
 ] as const
 
-export const PostedNotice = z.strictObject({
+// Fields are additive: an older reader strips a key it does not know rather
+// than ending its socket. The frame around the notice remains strict.
+export const PostedNotice = z.object({
   /** The worst transition it says, which a device may sound differently. */
   happening: z.enum(NOTICE_HAPPENINGS),
   /** The heading: always Tade's own name. */
@@ -69,5 +72,10 @@ export const PostedNotice = z.strictObject({
   opens: z.string().startsWith('/').max(260).optional(),
   /** That work's revision, which an action echoes as `was`: only beside `opens`. */
   rev: z.string().min(1).max(128).optional(),
+  /**
+   * The thread a reply answers in (`topic:…`, `task:…`, and the other thread
+   * keys). Optional: a reader that does not know the field ignores it.
+   */
+  thread: z.string().min(1).max(232).optional(),
 })
 export type PostedNotice = z.infer<typeof PostedNotice>
