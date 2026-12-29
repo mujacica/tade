@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { isAbsolute, join, relative, sep } from 'node:path'
+import { constants, mkdirSync, writeFileSync } from 'node:fs'
+import { open, realpath } from 'node:fs/promises'
+import { dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { forgetOldPictures } from '@tade/core'
 import { runFolderName } from './forget.ts'
 import type { WorkerImage } from './port.ts'
@@ -77,6 +78,41 @@ export function keptPicture(runDir: string, run: string, path: string): string[]
     attachments === 'attachments' &&
     /^[0-9a-f-]{36}\.[a-z0-9]{1,8}$/.test(name)
   return is ? parts : null
+}
+
+/**
+ * The bytes of the picture at `parts` (`keptPicture`) under `runDir`, or null for a link of
+ * either kind, anything that is not a file, one over `most` bytes, and one that is gone: an
+ * agent runs as you, so what stands at that path is not trusted to be what Tade wrote.
+ */
+export async function readKeptPicture(
+  runDir: string,
+  parts: readonly string[],
+  most: number,
+): Promise<Buffer | null> {
+  try {
+    const path = join(await realpath(runDir), ...parts)
+    if ((await realpath(dirname(path))) !== dirname(path)) return null
+    const flags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+    const handle = await open(path, flags)
+    try {
+      const is = await handle.stat()
+      // A second name for it is a file from somewhere else.
+      if (!is.isFile() || is.size === 0 || is.size > most || is.nlink !== 1) return null
+      const bytes = Buffer.alloc(is.size)
+      const { bytesRead } = await handle.read(bytes, 0, is.size, 0)
+      // Asked again: a folder may have become a link since.
+      if ((await realpath(dirname(path))) !== dirname(path)) return null
+      return bytes.subarray(0, bytesRead)
+    } finally {
+      await handle.close()
+    }
+  } catch (err) {
+    // Gone is what a picture is after a week, and a link is refused by the open itself.
+    const code = (err as NodeJS.ErrnoException).code
+    if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'ELOOP' || code === 'ENXIO') return null
+    throw err
+  }
 }
 
 /**

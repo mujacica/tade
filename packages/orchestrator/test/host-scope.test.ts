@@ -1,9 +1,18 @@
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { type Config, ConfigSchema, documentsDir, TADE, type TadeEvent } from '@tade/core'
+import {
+  type Config,
+  ConfigSchema,
+  documentsDir,
+  orchestratorFolder,
+  TADE,
+  type TadeEvent,
+} from '@tade/core'
+import { promptWithImages, runFolderName } from '@tade/harnesses-core'
 import type { SaidAsk, Workbench } from '@tade/workbench'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
+import { png, pngSize } from '../../../test/fixtures/png.ts'
 import {
   answered,
   callAllowed,
@@ -13,6 +22,8 @@ import {
   scopedTade,
   statusFor,
 } from '../src/host-scope.ts'
+import { ORCHESTRATOR_RUN as RUN } from '../src/orchestrator.ts'
+import { isPicture } from '../src/picture-read.ts'
 
 // What keeps one company's orchestrator from another's work (`host-scope.ts`), a barrier at a
 // time: which calls it may make, what an answer may have in it, what it reads, and which files.
@@ -353,6 +364,38 @@ describe('the files one of them may read', () => {
     writeFileSync(join(ledger, 'long.txt'), 'x'.repeat(60_010))
     expect(await read(join(ledger, 'long.txt'))).toContain(
       '(10 characters more: ask again with from 60000)',
+    )
+  })
+
+  it('are the pictures the person sent it, shown as pictures, and no other orchestrator’s', async () => {
+    const home = join(realpathSync(tmp('tade-scope-')), 'home')
+    const tade = tadeOf({ home })
+    const sent = (id: string, bytes: Buffer) => {
+      const dir = join(home, orchestratorFolder(tade.config, id), 'durable', runFolderName(RUN))
+      const image = { data: bytes.toString('base64'), mimeType: 'image/png' }
+      return /\[picture: (.+)\]/.exec(promptWithImages('look', [image], dir))?.[1] ?? ''
+    }
+    const read = (id: string, path: string) => readForIt(tade, id, { path })
+    const own = sent(TADE, png(40, 30))
+    const got = await read(TADE, own)
+    if (!isPicture(got)) throw new Error('not a picture')
+    expect(pngSize(Buffer.from(got.picture.data, 'base64'))).toEqual({ width: 40, height: 30 })
+    // As it is answered: its bytes are not read for names, which they could spell by chance.
+    const spells = { picture: { mimeType: 'image/png', data: 'a+tides/fix' } }
+    expect(answered(tade, TADE, 'file/read', spells)).toBe(spells)
+    expect(() => answered(tade, TADE, 'status/read', spells)).toThrow('not yours to hear of')
+
+    const not = 'there is no such file in your projects'
+    await expect(read(TADE, sent('northwind', png(4, 4)))).rejects.toThrow(not)
+    await expect(read('northwind', own)).rejects.toThrow(not)
+    // Its own folder is not opened by it: a picture alone, at the one shape Tade writes.
+    writeFileSync(join(own, '..', 'notes.txt'), 'a line')
+    await expect(read(TADE, join(own, '..', 'notes.txt'))).rejects.toThrow(not)
+    const link = own.replace(/[0-9a-f-]{36}/, '00000000-0000-4000-8000-000000000000')
+    symlinkSync(own, link)
+    await expect(read(TADE, link)).rejects.toThrow('not kept any more')
+    await expect(read(TADE, sent(TADE, Buffer.from('no picture')))).rejects.toThrow(
+      'not a picture that can be opened',
     )
   })
 })

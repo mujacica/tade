@@ -48,26 +48,40 @@ export async function fittingCopy(
   ms = FIT_MS,
   processor: Promise<ImageProcessor> = pictureProcessor(),
 ): Promise<string | null> {
-  const mimeType = TYPES[extname(path).toLowerCase()]
+  if (!TYPES[extname(path).toLowerCase()]) return null
+  const prepared = await pictureForModel(await readFile(path), path, ms, processor)
+  if (!prepared || !changed(prepared)) return null
+  const copy = join(
+    dirname(path),
+    `${basename(path, extname(path))}.fitted.${prepared.mimeType === 'image/jpeg' ? 'jpg' : 'png'}`,
+  )
+  await writeFile(copy, Buffer.from(prepared.data, 'base64'), { mode: 0o600 })
+  return copy
+}
+
+/**
+ * The picture in `bytes` as a model takes it, shrunk where it is too big, by the kind its
+ * `name` says it is; null for a name that is no picture's, and bytes that cannot be decoded.
+ * Throws where there is no answer in `ms`.
+ */
+export async function pictureForModel(
+  bytes: Uint8Array,
+  name: string,
+  ms = FIT_MS,
+  processor: Promise<ImageProcessor> = pictureProcessor(),
+): Promise<PreparedImage | null> {
+  const mimeType = TYPES[extname(name).toLowerCase()]
   if (!mimeType) return null
   let timer: NodeJS.Timeout | undefined
   try {
     const prepared = await Promise.race([
-      readFile(path).then(async (bytes) =>
-        (await processor).prepare(bytes, mimeType, DEFAULT_IMAGE_LIMITS),
-      ),
+      processor.then((one) => one.prepare(bytes, mimeType, DEFAULT_IMAGE_LIMITS)),
       new Promise<never>((_, fail) => {
         timer = setTimeout(() => fail(new Error(`not shrunk within ${ms / 1000} s`)), ms)
         timer.unref()
       }),
     ])
-    if (!prepared || !changed(prepared)) return null
-    const copy = join(
-      dirname(path),
-      `${basename(path, extname(path))}.fitted.${prepared.mimeType === 'image/jpeg' ? 'jpg' : 'png'}`,
-    )
-    await writeFile(copy, Buffer.from(prepared.data, 'base64'), { mode: 0o600 })
-    return copy
+    return prepared ?? null
   } finally {
     clearTimeout(timer)
   }
