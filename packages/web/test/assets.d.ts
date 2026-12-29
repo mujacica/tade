@@ -1499,6 +1499,10 @@ declare module '*/assets/next/frame.js' {
     right?: number
     segments?: readonly { left: number; top: number; width: number }[]
   }): number
+  export function railRight(
+    aside: number,
+    segments?: readonly { left: number; top: number; width: number }[],
+  ): boolean
 }
 
 declare module '*/assets/next/agents-at.js' {

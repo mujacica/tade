@@ -4,7 +4,7 @@
 // what the stylesheets lay the page out by changes (`LAYOUT_QUERIES`), so a page
 // turned into a shape is drawn exactly as one that opened in it.
 
-import { asideOf } from './frame.js'
+import { asideOf, railRight } from './frame.js'
 
 /** The insets as the page's own CSS has them (`--sal`, `--sar`), in pixels. */
 function insetsOf(probe) {
@@ -47,20 +47,35 @@ export function layoutOn(paint) {
   asideOn(document.documentElement, paint)
 }
 
-/** `has-aside` and `--aside` on the root, now and whenever the screen changes; `changed` hears each change. */
+/** A fold's halves either way: a change of either is a change of where the screens stand. */
+const SEGMENTED = [SPLIT, '(vertical-viewport-segments: 2), (spanning: single-fold-horizontal)']
+
+/** `has-aside`, `rail-right` and `--aside` on the root, now and whenever the screen changes; `changed` hears each change. */
 export function asideOn(root = document.documentElement, changed = () => {}) {
   if (typeof getComputedStyle !== 'function') return
   const probe = document.createElement('div')
   probe.className = 'aside-probe'
   probe.setAttribute('aria-hidden', 'true')
   document.body.append(probe)
-  let was = -1
+  let was = ''
   const fit = () => {
-    const segments = globalThis.visualViewport?.segments ?? globalThis.getWindowSegments?.() ?? []
-    const width = asideOf({ ...insetsOf(probe), segments: [...segments] })
-    if (width === was) return
-    was = width
+    // Today's browsers say them on `viewport` (the Viewport Segments API); older ones elsewhere.
+    const said =
+      globalThis.viewport?.segments ??
+      globalThis.visualViewport?.segments ??
+      globalThis.getWindowSegments?.() ??
+      []
+    const segments = [...said].map((one) => ({
+      left: one.left ?? one.x ?? 0,
+      top: one.top ?? one.y ?? 0,
+      width: one.width ?? 0,
+    }))
+    const width = asideOf({ ...insetsOf(probe), segments })
+    const right = railRight(width, segments)
+    if (`${width} ${right}` === was) return
+    was = `${width} ${right}`
     root.classList.toggle('has-aside', width > 0)
+    root.classList.toggle('rail-right', right)
     if (width > 0) root.style.setProperty('--aside', `${width}px`)
     else root.style.removeProperty('--aside')
     changed()
@@ -68,5 +83,6 @@ export function asideOn(root = document.documentElement, changed = () => {}) {
   globalThis.addEventListener('resize', fit, { passive: true })
   globalThis.addEventListener('orientationchange', fit, { passive: true })
   globalThis.visualViewport?.addEventListener?.('resize', fit, { passive: true })
+  for (const query of SEGMENTED) globalThis.matchMedia?.(query)?.addEventListener?.('change', fit)
   fit()
 }

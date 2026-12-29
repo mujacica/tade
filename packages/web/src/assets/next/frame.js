@@ -324,6 +324,21 @@ export function asideOf({ left = 0, right = 0, segments = [] } = {}) {
 }
 
 /**
+ * Whether the screens stand down the right even on a narrow screen: a Duo,
+ * never a phone. Closed, its strip down the right (`asideOf`'s width); held
+ * upright and open, its two screens one above the other. What the browser
+ * says, never the width: a Duo closed and a large phone are the same width,
+ * and a phone, which has neither, gets the floating bar along the bottom
+ * (`phone.css`).
+ */
+export function railRight(aside, segments = []) {
+  if (aside > 0) return true
+  if (segments.length !== 2) return false
+  const [one, two] = segments
+  return Math.abs(one.left - two.left) < 1 && two.top > one.top
+}
+
+/**
  * The foot bar: one line of figures — one account's limits as two bars, ‹ ›
  * stepping through the others, what the extensions keep there, today `≈ at
  * list` and billed, with a warning where this page is not live. The usage is

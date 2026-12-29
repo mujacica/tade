@@ -359,14 +359,20 @@
    band, never in it, and the page ends above it rather than scrolling under it:
    its regions keep no band of their own (`--sab` is the bar's), and the body
    keeps the bar's room. Inside an agent, and while the keys are up, it goes: the
-   agent's own head says where, and the composer needs the room. A Duo's strip
-   down the right is not used for it here: narrow is one column and one bar. */
+   agent's own head says where, and the composer needs the room.
+   A Duo, closed or held upright, keeps the rail down the right instead
+   (`rail-right`, `aside.js`'s `railRight`, read from the insets and the
+   segments, never the width): closed it stands in the Duo's strip and takes no
+   width from the page (`frame.css`); upright it takes the rail's width back.
+   Only a phone gets the bar. */
 @media (max-width: 720px) {
   body {
     --h-nav: 60px;
   }
-  body > .tabs,
-  :root.has-aside body > .tabs {
+  :root.rail-right:not(.has-aside) body {
+    --w-nav: 64px;
+  }
+  :root:not(.rail-right) body > .tabs {
     position: fixed;
     inset: auto var(--sar) max(var(--s2), var(--sab)) var(--sal);
     width: min(440px, calc(100vw - var(--sal) - var(--sar) - 2 * var(--s3)));
@@ -382,35 +388,35 @@
     background: var(--card);
     box-shadow: 0 6px 24px var(--shade);
   }
-  body > .tabs .tab {
+  :root:not(.rail-right) body > .tabs .tab {
     flex: 1 1 0;
     min-width: 44px;
     min-height: 44px;
     border-radius: 999px;
   }
-  body > .tabs .tab .n {
+  :root:not(.rail-right) body > .tabs .tab .n {
     left: calc(50% + 4px);
     white-space: nowrap;
   }
   /* The bar keeps its four: several orchestrators are named in the drawer. */
-  body > .tabs .tab.over-on {
+  :root:not(.rail-right) body > .tabs .tab.over-on {
     background: var(--sel);
     color: var(--ink);
   }
-  body > .tabs .tab.over-on .ic {
+  :root:not(.rail-right) body > .tabs .tab.over-on .ic {
     color: var(--st-work);
   }
-  body > .tabs :is(.talks, .wide-only) {
+  :root:not(.rail-right) body > .tabs :is(.talks, .wide-only) {
     display: none;
   }
-  body.pushed > .tabs,
-  .keyboard-up body > .tabs {
+  :root:not(.rail-right) body.pushed > .tabs,
+  :root.keyboard-up:not(.rail-right) body > .tabs {
     display: none;
   }
-  :root:not(.keyboard-up) body:not(.pushed):has(> .top) {
+  :root:not(.keyboard-up, .rail-right) body:not(.pushed):has(> .top) {
     padding-bottom: calc(var(--h-nav) + var(--s2) + max(var(--s2), var(--sab)));
   }
-  :root:not(.keyboard-up) body:not(.pushed) > :is(.side, .list, .pane, .tade) {
+  :root:not(.keyboard-up, .rail-right) body:not(.pushed) > :is(.side, .list, .pane, .tade) {
     --sab: 0px;
   }
 }
@@ -419,7 +425,7 @@
   body {
     --h-nav: 52px;
   }
-  body > .tabs .tab > span:not(.n) {
+  :root:not(.rail-right) body > .tabs .tab > span:not(.n) {
     position: absolute;
     width: 1px;
     height: 1px;
