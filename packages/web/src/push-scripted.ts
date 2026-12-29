@@ -86,19 +86,34 @@ export interface Lived {
   answer: PushAnswer
 }
 
-/** An APNs sender that is not one: notifications and Live Activity pushes kept, one queue of statuses. */
+/** One background refresh the scripted APNs sender kept. */
+export interface BackgroundPush {
+  to: DeviceTo
+  answer: PushAnswer
+}
+
+/** An APNs sender that is not one: notifications, refreshes and Live Activity pushes kept. */
 export interface ScriptedApns extends ScriptedPusher<DeviceTo>, ApnsSender {
   /** Every Live Activity push it was asked to send, oldest first. */
   readonly lived: readonly Lived[]
+  /** Every background refresh it was asked to send, oldest first. */
+  readonly backgrounds: readonly BackgroundPush[]
 }
 
-/** `scriptedPusher` over Apple's own table (`apnsAnswerFor`, `410` as `Unregistered`), with `live` beside `send`. */
+/** `scriptedPusher` over Apple's own table (`apnsAnswerFor`, `410` as `Unregistered`). */
 export function scriptedApns(answers: readonly number[] = []): ScriptedApns {
   const read = (status: number) => apnsAnswerFor(status, status === 410 ? 'Unregistered' : '')
   const alerts = scriptedPusher<DeviceTo>(answers, read, 200)
   const lived: Lived[] = []
+  const backgrounds: BackgroundPush[] = []
   return Object.assign(alerts, {
     lived,
+    backgrounds,
+    background(to: DeviceTo): Promise<PushAnswer> {
+      const answer = read(alerts.answers.shift() ?? 200)
+      backgrounds.push({ to, answer })
+      return Promise.resolve(answer)
+    },
     live(to: DeviceTo, push: LivePush): Promise<PushAnswer> {
       const answer = read(alerts.answers.shift() ?? 200)
       lived.push({ to, push, answer })

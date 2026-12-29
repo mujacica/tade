@@ -639,7 +639,7 @@ export function threadsScreen(ctx, shell) {
       name: 'Name',
     }[by]
     textIn(sortPress.querySelector('.btn-words'), sorted)
-    sortPress.setAttribute('aria-label', `Sort: ${sorted}`)
+    sortPress.setAttribute('aria-label', `${sorted} · Sort threads`)
     const model = chipOf(null, channel, held.places.body)
     return {
       title: channel ? `# ${channel.name}` : '',

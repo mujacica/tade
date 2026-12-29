@@ -59,6 +59,8 @@ const HAS = new Set([
   '.tab',
   '.tabs',
   '.ic',
+  '.th-one',
+  '.screen-pane',
 ])
 
 const layout = (width: number, pointer: 'coarse' | 'fine' = 'coarse') =>
@@ -105,6 +107,27 @@ describe('phone space at iPhone and Android widths', () => {
     expect(tokens).toContain(':root[data-theme="dark"]')
     const compact = read('agent-head.css').split('/* The agent-only phone strip')[1] ?? ''
     expect(compact).not.toMatch(/#[0-9a-f]{3,8}\b/i)
+  })
+})
+
+// Amir (29 Dec): the project tabs gone from Agents on a phone. 8ea129105 hid the
+// top on a phone while the Threads home is shown, by `.th-one` alone; leaving
+// Threads hides the screen pane and leaves the screen's own `.th-one` as it was,
+// so after one visit the top, project tabs and all, stayed gone on Agents and
+// every project until a reload. Only a shown pane may take the top away.
+describe('the top on a phone after Threads', () => {
+  it('is hidden by the Threads home only while its pane is shown', () => {
+    const rules = layout(390)
+      .split('}')
+      .filter(
+        (rule) =>
+          /\.th-one/.test(rule.split('{')[0] ?? '') && /> \.top\s*$/.test(rule.split('{')[0] ?? ''),
+      )
+    expect(rules.length).toBeGreaterThan(0)
+    for (const rule of rules) {
+      expect(rule).toContain('.screen-pane:not([hidden]) > .th-one')
+      expect(rule).toContain('display: none')
+    }
   })
 })
 

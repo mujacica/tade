@@ -2094,7 +2094,7 @@ async function readBack(made: Engine, origin: string, state: object): Promise<vo
   // Nothing moves under the reader while more is said.
   await page.mouse.wheel(0, 3_000)
   await page.waitForTimeout(300)
-  const place = `(() => { const box = document.querySelector('.talk-scroll').getBoundingClientRect(); const one = [...document.querySelectorAll('.tade .ti')].find((x) => x.getBoundingClientRect().bottom > box.top + 5); return one.dataset.k ?? one.textContent.slice(0, 40) + '@' + Math.round(one.getBoundingClientRect().top) })()`
+  const place = `(() => { const box = document.querySelector('.talk-scroll').getBoundingClientRect(); const one = [...document.querySelectorAll('.tade .ti')].find((x) => x.getBoundingClientRect().bottom > box.top + 5); if (one === undefined) return 'none'; return one.dataset.k ?? one.textContent.slice(0, 40) + '@' + Math.round(one.getBoundingClientRect().top) })()`
   // Once the wheel has come to rest and what it read in is drawn: what is
   // measured is what new lines do, not the scroll still settling.
   let before = await page.evaluate(place)
@@ -2110,7 +2110,12 @@ async function readBack(made: Engine, origin: string, state: object): Promise<vo
     await page.waitForTimeout(80)
   }
   const after = await page.evaluate(place)
-  note('nothing moves', 'desk', before === after, `${String(before)} then ${String(after)}`)
+  note(
+    'nothing moves',
+    'desk',
+    before !== 'none' && after !== 'none' && before === after,
+    `${String(before)} then ${String(after)}`,
+  )
   const press = await page.evaluate(`document.querySelector('.tade .latest').hidden`)
   note('a press down', 'desk', press === false, 'shown while reading further up')
   await page.click('.tade .latest')

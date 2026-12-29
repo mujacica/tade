@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import { composerOf } from '../src/assets/next/composer.js'
-import { ASIDE_PX, asideOf, frameOf } from '../src/assets/next/frame.js'
+import { ASIDE_PX, asideOf, frameOf, railRight } from '../src/assets/next/frame.js'
 import { DRAWER_SWIPE, FOOT, MORE, phoneDrawerOf } from '../src/assets/next/phone-drawer.js'
 import { HOME } from '../src/assets/next/place.js'
 import { PLAIN_WORDS } from '../src/assets/next/plain.js'
@@ -251,15 +251,17 @@ describe('the phone drawer', () => {
   it('says this machine’s free disk under its name, and nothing where it was not read', () => {
     const at = made()
     at.drawer.update(tilesOf(places(), HERE, 2, NOW, []), '', '412 GB free')
-    const subs = (at.drawer.node as StillElement)
-      .querySelectorAll('.drawer-machine .sub')
-      .map((one) => one.textContent)
+    const rows = (at.drawer.node as StillElement).querySelectorAll('.drawer-machine')
+    const subs = rows.map((one) => one.querySelector('.sub')?.textContent)
     expect(subs[0]).toMatch(/ · 412 GB free$/)
     expect(subs[1]).not.toMatch(/free/)
+    const shown = `${rows[0]?.querySelector('b')?.textContent} · ${subs[0]}`
+    expect(rows[0]?.getAttribute('aria-label')).toBe(shown)
+    expect(rows[0]?.getAttribute('aria-label')).toContain('412 GB free')
     at.drawer.update(tilesOf(places(), HERE, 2, NOW, []), '')
-    expect(
-      (at.drawer.node as StillElement).querySelectorAll('.drawer-machine .sub')[0]?.textContent,
-    ).not.toMatch(/free/)
+    const row = (at.drawer.node as StillElement).querySelector('.drawer-machine')
+    expect(row?.querySelector('.sub')?.textContent).not.toMatch(/free/)
+    expect(row?.getAttribute('aria-label')).not.toContain('free')
   })
 
   it('closes on an outside press and Escape', () => {
@@ -408,5 +410,33 @@ describe('a strip down the right the screen links may stand in', () => {
     expect(asideOf({ segments: [page, { left: 360, top: 0, width: 72 }] })).toBe(72)
     expect(asideOf({ segments: [page, { left: 380, top: 0, width: 360 }] })).toBe(0)
     expect(asideOf({ segments: [page, { left: 0, top: 400, width: 72 }] })).toBe(0)
+  })
+})
+
+// Amir (29 Dec): the menu on a Duo to the right, kept down on normal phones. A
+// Duo closed and a large phone are the same width, so it is what the browser
+// says of the screen that tells them apart, never the width.
+describe('whether the screens stand down the right on a narrow screen', () => {
+  it('does on a Duo closed: its strip down the right', () => {
+    expect(railRight(asideOf({ left: 0, right: 80 }))).toBe(true)
+  })
+
+  it('does on a Duo held upright: its two screens one above the other', () => {
+    const upright = [
+      { left: 0, top: 0, width: 669 },
+      { left: 0, top: 475, width: 669 },
+    ]
+    expect(railRight(asideOf({ segments: upright }), upright)).toBe(true)
+  })
+
+  it('does not on a phone, either way up, nor on a fold’s halves side by side', () => {
+    expect(railRight(asideOf({ left: 0, right: 0 }))).toBe(false)
+    expect(railRight(asideOf({ left: 47, right: 47 }))).toBe(false)
+    expect(railRight(0, [{ left: 0, top: 0, width: 390 }])).toBe(false)
+    const flat = [
+      { left: 0, top: 0, width: 475 },
+      { left: 475, top: 0, width: 475 },
+    ]
+    expect(railRight(asideOf({ segments: flat }), flat)).toBe(false)
   })
 })

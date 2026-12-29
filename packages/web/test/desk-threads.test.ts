@@ -685,6 +685,15 @@ describe('the screen', () => {
     )
   })
 
+  it('puts the sort order’s visible words at the start of its accessible name', async () => {
+    const m = machine()
+    await settle(m, {})
+    const sort = m.shell.node.querySelector('.th-sort') as StillElement
+    const shown = sort.querySelector('.btn-words')?.textContent ?? ''
+    expect(shown).toBe('Recent activity')
+    expect(sort.getAttribute('aria-label')).toBe(`${shown} · Sort threads`)
+  })
+
   it('opens on the channel list on a phone, then one level at a time as far as the address goes', async () => {
     wide = false
     const m = machine()

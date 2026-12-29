@@ -261,12 +261,15 @@ export function phoneDrawerOf(ctx) {
           badge.dataset.drawn = count
           badge.hidden = one.need === null || one.need <= 0
           classOn(badge, 'is-dot', count === '' && (one.need ?? 0) > 0)
+          // Label in name: the spoken words are the visible name and line, disk included.
+          const line = one.id === 'here' && disk ? `${one.line} · ${disk}` : one.line
+          const said = `${one.name} · ${line}`
           textIn(words.firstChild, one.name)
-          textIn(words.lastChild, one.id === 'here' && disk ? `${one.line} · ${disk}` : one.line)
+          textIn(words.lastChild, line)
           classOn(row, 'on', one.on)
           if (row.getAttribute('href') !== one.href) row.setAttribute('href', one.href)
-          if (row.getAttribute('aria-label') !== one.said) row.setAttribute('aria-label', one.said)
-          if (row.title !== one.said) row.title = one.said
+          if (row.getAttribute('aria-label') !== said) row.setAttribute('aria-label', said)
+          if (row.title !== said) row.title = said
           if (one.on) row.setAttribute('aria-current', 'page')
           else row.removeAttribute('aria-current')
         },

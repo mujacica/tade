@@ -881,7 +881,9 @@ a.th-group-hd.on {
   }
 }
 @media (max-width: 720px) {
-  body:has(> .screen-pane > .th-one:not([hidden])) > .top {
+  /* Only while the Threads home is the screen shown: the pane is kept, hidden, once
+     Threads has been opened, and Agents and every project need their tabs back. */
+  body:has(> .screen-pane:not([hidden]) > .th-one:not([hidden])) > .top {
     display: none;
   }
   .th-one .th-brand:not([hidden]) {

@@ -118,6 +118,19 @@ describe('the Desk walk', () => {
   })
 })
 
+describe('the desk talk read-back', () => {
+  it('does not throw when no row is drawn at the viewport edge', () => {
+    const expression = script('browser-desk-talk.ts').match(/const place = `([^`]+)`/)?.[1]
+    expect(expression).toBeDefined()
+    const read = new Function('document', `return ${expression}`) as (document: unknown) => unknown
+    const document = {
+      querySelector: () => ({ getBoundingClientRect: () => ({ top: 0 }) }),
+      querySelectorAll: () => [],
+    }
+    expect(read(document)).toBe('none')
+  })
+})
+
 describe('the edge check', () => {
   it('lets an icon identify a filled press at 3:1, as words do at 4.5:1', () => {
     const snippets = script('browser-snippets.ts')

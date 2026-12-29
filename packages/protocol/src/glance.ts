@@ -164,7 +164,7 @@ export const GlanceCheck = z.strictObject({
 })
 export type GlanceCheck = z.infer<typeof GlanceCheck>
 
-/** One unfinished task: what the projection says of it, and the revision an act on it echoes. */
+/** One task, finished ones too (`mark: 'done'`): what the projection says of it, and the revision an act on it echoes. */
 export const GlanceTask = z.strictObject({
   task: z.string().min(3).max(300),
   project: ProjectName,
@@ -753,7 +753,7 @@ export const GlanceFoot = z.strictObject({
 })
 export type GlanceFoot = z.infer<typeof GlanceFoot>
 
-/** Everything a glance says: every project, every unfinished task and every queued piece. */
+/** Everything a glance says: every project, every task — the finished last — and every queued piece. */
 export const Glance = z.strictObject({
   projects: z.array(GlanceProject).max(200),
   projectsMore: z.int().nonnegative(),

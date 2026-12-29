@@ -56,6 +56,7 @@ const HAS = new Set([
   '.composer',
   '.footbar',
   '.has-aside',
+  '.rail-right',
   '.latest',
   '.work',
 ])
@@ -72,13 +73,15 @@ const HAS_DESK = new Set([
 ])
 
 /** The last value a property is given for one selector, in the order the sheet has it. */
-function lastOf(sheet: string, selector: string, property: string): string | null {
+function lastOf(sheet: string, selector: string, property: string, root = ''): string | null {
+  // `root` is what the rule asks of `:root` too (`:not(.rail-right)`), as the sheet scopes it.
+  const wanted = root === '' ? `.f ${selector}` : `.still-html.f${root} ${selector}`
   let found: string | null = null
   for (const rule of sheet.split('}')) {
     const at = rule.indexOf('{')
     if (at === -1) continue
     const selectors = rule.slice(0, at).split(',')
-    if (!selectors.some((one) => one.trim() === `.f ${selector}`)) continue
+    if (!selectors.some((one) => one.trim() === wanted)) continue
     for (const declaration of rule.slice(at + 1).split(';')) {
       const [name, ...value] = declaration.split(':')
       if (name?.trim() === property) found = value.join(':').trim()
@@ -268,22 +271,19 @@ describe('one navigation model', () => {
         expect(sheet).not.toContain('grid-area: tabs')
       })
     else
-      it(`floats the screens in a bar along the bottom on a narrow one, nothing down the right: ${size.name}`, () => {
+      it(`floats the screens in a bar along the bottom on a narrow phone, nothing down the right: ${size.name}`, () => {
+        const phone = ':not(.rail-right)'
         expect(lastOf(sheet, '.still-body', '--w-nav')).toBe('0px')
-        expect(lastOf(sheet, '.still-body > .tabs', 'position')).toBe('fixed')
-        expect(lastOf(sheet, '.still-body > .tabs', 'flex-direction')).toBe('row')
+        expect(lastOf(sheet, '.still-body > .tabs', 'position', phone)).toBe('fixed')
+        expect(lastOf(sheet, '.still-body > .tabs', 'flex-direction', phone)).toBe('row')
         // On the home indicator's band, never in it, and each press a thumb's size.
-        expect(lastOf(sheet, '.still-body > .tabs', 'inset')).toBe(
+        expect(lastOf(sheet, '.still-body > .tabs', 'inset', phone)).toBe(
           'auto var(--sar) max(var(--s2), var(--sab)) var(--sal)',
         )
-        expect(lastOf(sheet, '.still-body > .tabs .tab', 'min-height')).toBe('44px')
-        expect(lastOf(sheet, '.still-body > .tabs .tab', 'min-width')).toBe('44px')
-        // A Duo's strip down the right does not pull it back into a rail.
-        expect(sheet).toContain(
-          '.f .still-body > .tabs,.still-html.f.has-aside .still-body > .tabs{position: fixed;',
-        )
+        expect(lastOf(sheet, '.still-body > .tabs .tab', 'min-height', phone)).toBe('44px')
+        expect(lastOf(sheet, '.still-body > .tabs .tab', 'min-width', phone)).toBe('44px')
         // Gone inside an agent and while the keys are up.
-        expect(lastOf(sheet, '.still-body.pushed > .tabs', 'display')).toBe('none')
+        expect(lastOf(sheet, '.still-body.pushed > .tabs', 'display', phone)).toBe('none')
       })
 
     it(`gives Tade and the Inbox the whole page on a touch screen: ${size.name}`, () => {
@@ -346,8 +346,9 @@ describe('one navigation model', () => {
       { width: 390, height: 844, pointer: 'coarse', scope: 'f' },
       new Set([...HAS, '.n']),
     )
-    expect(lastOf(sheet, '.still-body > .tabs .tab .n', 'white-space')).toBe('nowrap')
-    expect(lastOf(sheet, '.still-body > .tabs .tab .n', 'left')).toBe('calc(50% + 4px)')
+    const phone = ':not(.rail-right)'
+    expect(lastOf(sheet, '.still-body > .tabs .tab .n', 'white-space', phone)).toBe('nowrap')
+    expect(lastOf(sheet, '.still-body > .tabs .tab .n', 'left', phone)).toBe('calc(50% + 4px)')
   })
 
   // The same shot: the way back stood centred in its 44px, a long way from Tade's mark.
@@ -362,6 +363,34 @@ describe('one navigation model', () => {
       'flex-start',
     )
   })
+
+  // Amir (29 Dec): "move the menu on duo to the right and keep it down on normal
+  // phones". 20c0d4523 floated the bar at every width under 720px, the Duo's too.
+  // The Duo is told by `rail-right` (`railRight`: its strip or its upright fold),
+  // never the width, so every bar rule must ask for a phone and none a Duo.
+  for (const size of [
+    { name: 'Duo closed', width: 466, height: 678 },
+    { name: 'Duo upright', width: 669, height: 951 },
+  ] as const)
+    it(`keeps the screens down the right on a ${size.name}, the bar a phone's alone`, () => {
+      const sheet = sheetFor({ ...size, pointer: 'coarse', scope: 'f' }, HAS)
+      for (const rule of sheet.split('}')) {
+        const at = rule.indexOf('{')
+        if (at === -1 || !/position: fixed|flex-direction: row/.test(rule)) continue
+        for (const one of rule.slice(0, at).split(','))
+          if (/\.still-body > \.tabs$/.test(one.trim()))
+            expect(one.trim()).toBe('.still-html.f:not(.rail-right) .still-body > .tabs')
+      }
+      // As wide: down the right, at its foot, and its room in the body's right padding.
+      expect(lastOf(sheet, '.still-body > .tabs', 'position')).toBe('absolute')
+      expect(lastOf(sheet, '.still-body > .tabs', 'flex-direction')).toBe('column')
+      expect(lastOf(sheet, '.still-body', '--w-nav', '.rail-right:not(.has-aside)')).toBe('64px')
+      expect(lastOf(sheet, '.still-body', 'padding-right')).toContain('var(--w-nav)')
+      // Its page ends at its own foot: the bar's room is kept only where there is a bar.
+      expect(sheet).toContain(
+        '.still-html.f:not(.keyboard-up, .rail-right) .still-body:not(.pushed):has(> .top){padding-bottom: calc(var(--h-nav)',
+      )
+    })
 
   it('stands the screens in a Duo’s strip at its foot, taking no width from the page', () => {
     const sheet = sheetFor({ width: 951, height: 669, pointer: 'coarse', scope: 'f' }, HAS)
