@@ -289,9 +289,19 @@ export function threadsScreen(ctx, shell) {
   /** The read-later half: search, sort and Archived (`threads-find.js`). */
   let later = null
   const laterOf = async () => {
-    later ??= import('./threads-find.js').then((made) => made.threadsFind(ctx, parts))
+    later ??= import('./threads-find.js').then(
+      (made) => made.threadsFind(ctx, parts),
+      (err) => {
+        // Asked for again on the next press, and said now rather than going quiet.
+        later = null
+        ctx.announce(`Search and sorting could not be read (${err?.message ?? err}).`)
+        return NONE
+      },
+    )
     return later
   }
+  /** What stands in for the read-later half while it could not be read: each press does nothing. */
+  const NONE = { search() {}, sortMenu() {}, modelMenu() {}, archived() {} }
   const parts = {
     hits,
     find,

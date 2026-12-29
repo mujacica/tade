@@ -77,6 +77,9 @@ describe('what a device keeps', () => {
       orchw: SIZES.orchw.max,
     })
     expect(sizesIn('{"orch":300,"side":300}')).toEqual({ orch: 300, side: 300 })
+    // ⌘J folded the panel to a bar: kept as `true` alone, and its size kept beside it.
+    expect(sizesIn('{"orch":300,"folded":true}')).toEqual({ orch: 300, folded: true })
+    expect(sizesIn('{"folded":"yes"}')).toEqual({})
     for (const dock of ['"bottom"', '"top"', '3', 'null'])
       expect(sizesIn(`{"dock":${dock}}`)).toEqual({})
   })
