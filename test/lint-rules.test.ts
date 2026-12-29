@@ -24,9 +24,11 @@ writeFileSync(
 function lint(source: string) {
   const file = join(probeDir, 'probe.ts')
   writeFileSync(file, source)
+  // biome itself, never `pnpm exec`: under the suite's empty home corepack has
+  // no pnpm of its own and goes to the registry for one, which hung the run.
   const r = spawnSync(
-    'pnpm',
-    ['exec', 'biome', 'lint', '--colors=off', `--config-path=${probeDir}`, file],
+    join(root, 'node_modules', '.bin', 'biome'),
+    ['lint', '--colors=off', `--config-path=${probeDir}`, file],
     { cwd: root, encoding: 'utf8' },
   )
   const out = `${r.stdout}${r.stderr}`
