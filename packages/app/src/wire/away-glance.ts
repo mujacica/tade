@@ -53,8 +53,13 @@ export const NOT_LOOKED_YET = 'your Tade on the server has not looked at its pro
 const cut = (text: string, most: number): string =>
   text.length > most ? text.slice(0, most) : text
 
-/** Where a row goes in the order a person answers: what asks them first, finished never. */
+/**
+ * Where a row goes in the order a person answers: what asks them first, finished last —
+ * listed still, as the TUI's side and the away view's Agents keep a done agent until it is
+ * closed, and the first a glance cut to fit lets go.
+ */
 function rankOf(task: TaskRow): number {
+  if (task.finished) return 5
   if (task.wantsYou || task.question || task.approval !== null) return 0
   if (task.mark === 'failed' || task.stalled) return 1
   if (task.parked) return 2
@@ -557,10 +562,15 @@ export function glanceOf(snapshot: Snapshot | null, beside: GlanceBeside = {}): 
   if (snapshot === null) return NOT_LOOKED_YET
   const says = inboxSaysOf(snapshot)
   const inQueue = new Map(snapshot.queue.map((one) => [one.task, one]))
+  // Every task the page lists, the finished too (`agents.js`'s `done`), the newest finished first.
   const tasks = snapshot.tasks
-    .filter((one) => !one.finished)
     .map((one, at) => ({ one, at, rank: rankOf(one) }))
-    .sort((a, b) => a.rank - b.rank || a.at - b.at)
+    .sort(
+      (a, b) =>
+        a.rank - b.rank ||
+        (a.rank === 5 ? (b.one.movedAt ?? '').localeCompare(a.one.movedAt ?? '') : 0) ||
+        a.at - b.at,
+    )
     .map(({ one }) => taskOf(one, beside, says.task(one.id), inQueue.get(one.id) ?? null))
   const elsewhere = beside.elsewhere === undefined ? null : elsewhereOf(beside)
   const trees = treesOf(snapshot)

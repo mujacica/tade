@@ -182,7 +182,12 @@ it('says what waits on the person and how the queue stands, off the projection t
   }
   const finished = { ...row, id: `${PROJECT}/over`, name: 'over', finished: true }
   const said = glanceOf({ ...snapshot, tasks: [row, finished, asking] }) as Glance
-  expect(said.tasks.map((one) => one.task)).toEqual([`${PROJECT}/asks`, `${PROJECT}/later`])
+  // A finished task is listed too, last, as the TUI's side and the away view's Agents keep it.
+  expect(said.tasks.map((one) => one.task)).toEqual([
+    `${PROJECT}/asks`,
+    `${PROJECT}/later`,
+    `${PROJECT}/over`,
+  ])
   expect(said.tasks[0]?.approval).toEqual({
     id: 'ap1',
     tool: 'bash',
