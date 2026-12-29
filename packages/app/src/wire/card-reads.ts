@@ -81,8 +81,17 @@ function saysOf(query: string): ProjectsCall | null | typeof malformedSays {
 
 /** The card pages' reads and presses over the window's own halves. */
 export function cardReads(deps: CardReadsDeps): WebCardReads & Required<CardsActing> {
-  const clean = <T>(answer: T): T =>
-    JSON.parse(cleanText(JSON.stringify(answer), deps.known()).text) as T
+  // Each string by itself: cleaned as one JSON text, a path's hiding ran on past its quote and ate the fields after it.
+  const clean = <T>(answer: T): T => {
+    const known = deps.known()
+    const walk = (one: unknown): unknown => {
+      if (typeof one === 'string') return cleanText(one, known).text
+      if (Array.isArray(one)) return one.map(walk)
+      if (typeof one !== 'object' || one === null) return one
+      return Object.fromEntries(Object.entries(one).map(([key, inner]) => [key, walk(inner)]))
+    }
+    return walk(answer) as T
+  }
   const carded = <T extends object>(answer: T): Carded<T> =>
     clean({ ...answer, rev: cardsRev(deps.config()) })
   const said = (words: string | null): string =>
