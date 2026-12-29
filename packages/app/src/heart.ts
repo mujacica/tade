@@ -21,10 +21,12 @@ import type { SkillSaid } from '@tade/harnesses-core'
 import type { WebSharing } from '@tade/web'
 import {
   bringBackOldChat,
+  freshThreadAgent,
   oldChats,
   stopThreadAgent as stopThreadAgentOp,
   threadAgentIn,
   threadAgentsKnown,
+  threadKnowsOf,
 } from '@tade/workbench'
 import { ThreadWords } from '@tade/workbench/thread-words'
 import { placeCollections } from './away-there.ts'
@@ -107,7 +109,7 @@ import { AccountSwaps } from './wire/swaps.ts'
 import { talkWire } from './wire/talk-wire.ts'
 import { TaskRequests } from './wire/task-requests.ts'
 import { ThreadArchive } from './wire/thread-archive.ts'
-import { threadFigures } from './wire/thread-figures.ts'
+import { threadDoingOf, threadFigures } from './wire/thread-figures.ts'
 import { ThreadModelChange } from './wire/thread-model-change.ts'
 import { fileNamed, repliedNowOf, ThreadMore } from './wire/thread-more.ts'
 import { ThreadReads } from './wire/thread-reads.ts'
@@ -570,6 +572,19 @@ export class Heart {
         const path = await files.path(id)
         return path === null ? null : fileNamed(path)
       },
+      // A topic agent's state word, from the lanes and the calls in memory (`threadDoingOf`).
+      doingOf: (thread) => threadDoingOf(client, thread.key, thread.waiting),
+      // What it knows (design §9.2): the journal, the notes it is told, its channel's summaries.
+      knows: (thread) => threadKnowsOf(client, thread, client.memory.all()),
+      // Start fresh: its conversation set aside whole, a new one told only the thread.
+      fresh: async (thread, by) => {
+        const done = await freshThreadAgent(client, thread, {
+          why: 'the person started it fresh from its thread',
+          by,
+        })
+        await this.wire.live?.refresh()
+        return done.said
+      },
     })
   }
 
@@ -951,6 +966,15 @@ export class Heart {
       startTask: (req) => this.agents.startAsked(req),
       // `/summary` in a thread: the orchestrator asked, and it files the summary there.
       summarise: (thread) => this.threadTalk.summarise(thread),
+      // `/fresh`: its conversation set aside whole, a new one told only the thread (design §9.2).
+      fresh: async (thread) => {
+        const done = await freshThreadAgent(this.wire.opts.client, thread, {
+          why: 'the person started it fresh from its thread',
+          by: 'you',
+        })
+        await this.wire.live?.refresh()
+        return done.said
+      },
       // `/every` and `/watch`: a schedule posting where they were said, as the person.
       schedule: (req) => this.schedules.set(req),
       // The chats from before threads, under Older in #tade-here: read a page a turn, once.

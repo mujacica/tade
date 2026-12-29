@@ -279,6 +279,8 @@ export const FROM_AWAY: Readonly<Record<string, string>> = {
   '/summary': THREADS_ARE_HERE,
   '/pin': THREADS_ARE_HERE,
   '/mute': THREADS_ARE_HERE,
+  '/notify': THREADS_ARE_HERE,
+  '/fresh': THREADS_ARE_HERE,
   '/rename': THREADS_ARE_HERE,
   '/archive': THREADS_ARE_HERE,
   '/channel': THREADS_ARE_HERE,

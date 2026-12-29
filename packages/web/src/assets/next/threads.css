@@ -481,9 +481,9 @@ a.th-group-hd.on {
 .th-day.is-new::after {
   border-color: var(--amber);
 }
-/* Its agent at work: a row under the last message. */
+/* Its agent at work: a row under the last message, in its state word (`data-doing`). */
 .th-lines.is-typing::after {
-  content: "◆ thinking…";
+  content: attr(data-doing);
   display: block;
   padding: var(--s2) 0 0 var(--s6);
   color: var(--st-work);

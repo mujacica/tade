@@ -880,7 +880,7 @@ export const DRAFT_MODEL = 'draft'
  * stands and the model chip; row 2 its messages, when it began and where its
  * agent stands; a rule; then the whole conversation read from the foot — a
  * question drawn once as a card, a `─ New ─` rule above what was said since
- * you last looked, and `◆ working…` while its agent is in a turn — and the
+ * you last looked, and its state word (`◆ running the tests…`) while its agent is in a turn — and the
  * keys under it.
  */
 export function renderThread(
@@ -936,6 +936,9 @@ export function renderThread(
   if (thread.first > 0) about.push(`started ${(frame.date ?? clock)(thread.first)}`)
   if (model?.account) about.push(model.account)
   if (model?.pending) about.push('switches after this turn')
+  // The bell, where it is not every reply (`/notify`).
+  if (thread.muted) about.push('🔕 muted')
+  else if (thread.notify === 'asks') about.push('🔔 only when it asks')
   if (thread.task) about.push(`task ${thread.task}`)
   for (const subject of thread.subjects) about.push(printable(subject))
   if (thread.channels.length > 1)
@@ -998,13 +1001,18 @@ export function renderThread(
       rows.push(
         new Row(w, skin, pointer).space().text('reading what its agent said…', skin.hint).build(),
       )
-    if (agent === 'working')
+    // Its state word, as the agent rows say it (`threadDoingOf`): `Running the tests…`.
+    if (agent === 'working') {
+      const word = facts.doing?.get(thread.key)
+      const said =
+        word && word !== 'Idle' ? word.charAt(0).toLowerCase() + word.slice(1) : 'working'
       rows.push(
         new Row(w, skin, pointer)
           .space()
-          .text(`${spinner(now)} working…`, skin.busy)
+          .text(shortened(`${spinner(now)} ${printable(said)}…`, w - 2), skin.busy)
           .build(),
       )
+    }
     return rows
   }
   const body = Math.max(1, height - top.length - keys.length)

@@ -582,7 +582,7 @@ export class ScriptedThreads {
       conversation: one.agent
         ? {
             harness: 'scripted',
-            kept: !one.agent.told,
+            kept: true,
             told: one.agent.told,
             turns: one.agent.turns,
             since: one.agent.since,

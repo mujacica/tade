@@ -2876,7 +2876,7 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(fresh.outcome?.did).toBe(true)
       const after = await view(raw, 'k7')
       expect(after.thread?.agent?.state).toBe('running')
-      expect(after.knows?.conversation).toMatchObject({ told: true, kept: false })
+      expect(after.knows?.conversation).toMatchObject({ told: true })
       expect(after.lines.length).toBeGreaterThanOrEqual(running.lines.length)
       // An older device is told none of it.
       const older = await socket(token, { streams: true, says: true, acts: true })

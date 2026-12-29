@@ -8,12 +8,14 @@ import {
   agoOf,
   authorOf,
   automationRows,
+  bellOf,
   cardRow,
   chipOf,
   dayOf,
   factsOf,
   groupOf,
   headOf,
+  knowsOf,
   markOf,
   messagesOf,
   pressesOf,
@@ -23,6 +25,7 @@ import {
   spanned,
   threadsKept,
   threadsPath,
+  typingOf,
 } from '../src/assets/next/threads.js'
 import { threadsScreen } from '../src/assets/next/threads-screen.js'
 import { threadsWanted } from '../src/reads.ts'
@@ -557,6 +560,60 @@ function machine() {
 
 const texts = (nodes: StillElement[]) => nodes.map((one) => one.textContent)
 
+describe('a thread’s bell, its typing row and what its agent knows (design §4.4, §7.3, §9.2)', () => {
+  it('draws the bell as its answer says, muted first', () => {
+    expect(bellOf({ notify: 'all', muted: false })).toBe('🔔')
+    expect(bellOf({ notify: 'asks', muted: false })).toBe('🔔?')
+    expect(bellOf({ notify: 'asks', muted: true })).toBe('🔕')
+    expect(bellOf({ notify: 'none' })).toBe('🔕')
+    // An older Tade says no answer: every reply, as before.
+    expect(bellOf({ muted: false })).toBe('🔔')
+  })
+
+  it('says the agent rows’ state word on the typing row, and thinking where none is said', () => {
+    expect(typingOf({ doing: 'Running the tests' })).toBe('running the tests…')
+    expect(typingOf({ doing: 'Idle' })).toBe('thinking…')
+    expect(typingOf({})).toBe('thinking…')
+  })
+
+  it('lists what it knows: its conversation, the notes it is told, its channel’s threads, its summary', () => {
+    const knows = {
+      conversation: { harness: 'durable', kept: true, told: true, turns: 41, since: null },
+      notes: [
+        { text: 'Answer briefly.', from: null },
+        { text: 'Deploys are Fridays.', from: 'ipax' },
+      ],
+      notesLeft: 2,
+      summaries: [{ thread: 'topic:wifi', title: 'wifi', summary: 'Router on channel 13.' }],
+      summary: { says: 'Fan noise was Spotlight.', at: '2026-12-29T09:00:00Z' },
+      fresh: null,
+    }
+    expect(knowsOf(knows)).toEqual([
+      { head: 'Its conversation' },
+      { row: 'Kept by durable · 41 turns · started fresh' },
+      { head: 'Notes it is told' },
+      { row: 'Answer briefly.' },
+      { row: '(on ipax) Deploys are Fridays.' },
+      { row: '+ 2 more' },
+      { head: 'Its channel’s threads' },
+      { row: 'wifi: Router on channel 13.' },
+      { head: 'Its summary' },
+      { row: 'Fan noise was Spotlight.' },
+    ])
+    // No agent yet, nothing told: the conversation alone, and nothing from an older Tade.
+    const bare = {
+      ...knows,
+      conversation: null,
+      notes: [],
+      notesLeft: 0,
+      summaries: [],
+      summary: null,
+    }
+    expect(knowsOf(bare)).toEqual([{ head: 'Its conversation' }, { row: 'No agent yet' }])
+    expect(knowsOf(undefined)).toEqual([])
+  })
+})
+
 describe('the screen', () => {
   const settle = async (m: ReturnType<typeof machine>, next: Record<string, string>, n = 3) => {
     for (let i = 0; i < n; i += 1) {
@@ -679,7 +736,7 @@ describe('the screen', () => {
     expect(posted[0]).toMatchObject({ path: '/api/act/question', body: { id: 'q1', picked: 0 } })
   })
 
-  it('says a thread seen once its newest line is shown, and pins and mutes it from its head', async () => {
+  it('says a thread seen once its newest line is shown, and pins it from its head, its bell a menu', async () => {
     const m = machine()
     await settle(m, { of: 'channel:general', at: APNS.key })
     const acts = () => m.asked.filter((one) => one.path === '/api/act/thread')
@@ -690,12 +747,13 @@ describe('the screen', () => {
     expect(texts(node.querySelectorAll('.th-chip'))).toEqual(['◆ asks you'])
     // Two unread of two messages: the New rule above the first, once there is one before it.
     const pin = node.querySelector('.th-acts button[aria-label="Pin"]')
-    const mute = node.querySelector('.th-acts button[aria-label="Mute"]')
     pin?.dispatchEvent(new StillEvent('click'))
     await settled()
-    mute?.dispatchEvent(new StillEvent('click'))
-    await settled()
-    expect(acts().map((one) => one.body.change)).toEqual(['seen', 'pin', 'mute'])
+    expect(acts().map((one) => one.body.change)).toEqual(['seen', 'pin'])
+    // The bell opens its menu — All replies · Only when it asks · Off, and what it knows —
+    // rather than muting on a press (§7.3).
+    const bell = node.querySelector('.th-acts button[aria-label="Notifications and what it knows"]')
+    expect(bell?.textContent).toContain('🔔')
   })
 
   it('says why a channel is empty, and how a thread starts there', async () => {

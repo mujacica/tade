@@ -4,7 +4,7 @@
 
 import { groupOf as pageGroupOf } from './assets/next/folds.js'
 import { queueTreeOf as pageTreeOf } from './assets/next/queue-tree.js'
-import { agentDoing as pageDoing } from './assets/next/words.js'
+import { doingSaid, agentDoing as pageDoing } from './assets/next/words.js'
 import type { QueueRow, TaskRow } from './protocol.ts'
 
 /** A piece of the tree: its row, its column, and the queued task it hangs from. */
@@ -24,4 +24,13 @@ export function queueTreeOf<T extends { id: string; queued: QueueRow }>(
 /** What an agent is doing, in the words the page's row says it (`words.js`'s `agentDoing`). */
 export function agentDoing(task: TaskRow, queued: QueueRow | null): string {
   return String(pageDoing(task, queued, pageGroupOf(task, queued)))
+}
+
+/**
+ * A call an agent has open or just made, in the words the page's row says it
+ * (`words.js`'s `doingSaid`): `Running the tests`, `Reading app.ts`. Empty
+ * where nothing says. What a thread agent's typing row says (`ThreadSaid.doing`).
+ */
+export function doingWords(doing: { tool: string; about: string } | null): string {
+  return String(doingSaid(doing))
 }

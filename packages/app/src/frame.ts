@@ -805,6 +805,11 @@ export interface ThreadsFacts {
   /** How each topic's own agent stands now, where one is running; absent is not running. */
   agents?: ReadonlyMap<string, 'working' | 'idle'>
   /**
+   * Each running topic agent's state word, in the agent rows' words
+   * (`threadDoingOf`): `Thinking`, `Running the tests`, `Waits for you`, `Idle`.
+   */
+  doing?: ReadonlyMap<string, string>
+  /**
    * What each topic, each channel and the draft runs on (`threadModelOf`), by its
    * key — `draft` for the draft — as its chip says it. Absent where nothing resolved one.
    */

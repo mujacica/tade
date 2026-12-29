@@ -41,6 +41,25 @@ import { firstUnreadAt } from '../view/thread-list.ts'
 import { DRAFT_MODEL, placeOpen, sortOf, THREADS_ACTIONS } from '../view/threads.ts'
 import { type AgentWords, agentWordsThrough } from './agent-words.ts'
 import { type Actions, notify, type Prompts, type Subject, type Wiring, why } from './context.ts'
+
+/** What `/notify` was told: `all`, `asks`, `off` (or `none`, `mute`), or `channel` (`''`); null for anything else. */
+export function notifyNamed(text: string): '' | 'all' | 'asks' | 'none' | null {
+  const word = text.trim().toLowerCase()
+  if (word === 'all' || word === 'every' || word === 'every reply') return 'all'
+  if (word === 'asks' || word === 'ask' || word === 'only when it asks') return 'asks'
+  if (word === 'off' || word === 'none' || word === 'mute') return 'none'
+  if (word === 'channel' || word === 'as its channel') return ''
+  return null
+}
+
+/** What `/notify` says it did. */
+const NOTIFY_TOLD: Record<'' | 'all' | 'asks' | 'none', string> = {
+  '': 'It tells you as its channel does.',
+  all: 'It tells you of every reply.',
+  asks: 'It tells you only when it asks.',
+  none: 'Muted: its questions still reach the Inbox.',
+}
+
 import { firstWords } from './thread-reads.ts'
 
 // The Threads place (THREADS.md §3): what is said about one subject, kept in
@@ -98,6 +117,11 @@ export interface ThreadsDeps {
    */
   summarise?(thread: string): Promise<unknown>
   /**
+   * Start a topic's own agent fresh, told only the thread (`freshThreadAgent`):
+   * what `/fresh` does. Answers what it did, in words; absent, `/fresh` says it cannot.
+   */
+  fresh?(thread: string): Promise<string>
+  /**
    * What an agent said, out of its own record (`agent-words.ts`); absent, read through the
    * window's door to agents' records, and null where it has none.
    */
@@ -132,6 +156,7 @@ export interface ThreadsDeps {
   ): {
     models: ThreadsShown['models']
     agents: ThreadsShown['agents']
+    doing?: ThreadsShown['doing']
   }
 }
 
@@ -442,6 +467,7 @@ export class Threads implements Subject {
       seen,
       ...(got?.models ? { models: got.models } : {}),
       ...(got?.agents ? { agents: got.agents } : {}),
+      ...(got?.doing ? { doing: got.doing } : {}),
     }
   }
 
@@ -449,7 +475,11 @@ export class Threads implements Subject {
     shown: ThreadsShown
     draft: string | null
     at: number
-    got: { models: ThreadsShown['models']; agents: ThreadsShown['agents'] } | null
+    got: {
+      models: ThreadsShown['models']
+      agents: ThreadsShown['agents']
+      doing?: ThreadsShown['doing']
+    } | null
   } | null = null
 
   /**
@@ -870,6 +900,39 @@ export class Threads implements Subject {
           const from = this.kept?.shown.fold.byKey.get(target)?.home ?? null
           await this.tell('thread_moved', { thread: target, from, into })
           this.open({ place: into, thread: target })
+        }),
+      // The bell (design §7.3): every reply, only when it asks, or off — the lines tade/1's
+      // `notify` change writes (`thread-reads.ts`), so a phone and the keyboard leave the same.
+      '/notify': (rest) =>
+        act(async () => {
+          const target = threadTypedInto(this.wire.state)
+          if (target === null) return
+          const when = notifyNamed(rest)
+          if (when === null)
+            throw new Error(
+              'Tell it when: /notify all · /notify asks · /notify off · /notify channel',
+            )
+          const thread = this.shown()?.fold.byKey.get(target)
+          const told = this.placesTold()?.threads.get(target)?.notify ?? ''
+          if (when === 'none') {
+            if (!thread?.muted) await this.tell('thread_muted', { thread: target })
+          } else {
+            if (told !== when) await this.tell('thread_notify', { thread: target, notify: when })
+            if (thread?.muted) await this.tell('thread_unmuted', { thread: target })
+            if (when === 'all' && !thread?.followed)
+              await this.tell('thread_followed', { thread: target })
+          }
+          notify(this.wire, NOTIFY_TOLD[when])
+        }),
+      '/fresh': () =>
+        act(async () => {
+          const target = threadTypedInto(this.wire.state)
+          if (target === null) return
+          if (!target.startsWith('topic:'))
+            throw new Error('Only a topic has an agent of its own to start fresh.')
+          if (this.deps.fresh === undefined) throw new Error('This window starts no agent fresh.')
+          notify(this.wire, await this.deps.fresh(target))
+          this.wire.draw()
         }),
       '/summary': () =>
         act(async () => {

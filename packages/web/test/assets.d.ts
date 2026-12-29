@@ -1718,6 +1718,10 @@ declare module '*/assets/next/threads.js' {
   }
   export function threadsPath(of: string, query?: Record<string, string | null | undefined>): string
   export function smallCount(n: number): string
+  export function enterSends(box: unknown, send: () => unknown, list?: unknown): void
+  export function bellOf(thread: Said | null | undefined): string
+  export function typingOf(thread: Said | null | undefined): string
+  export function knowsOf(knows: Said | null | undefined): ({ head: string } | { row: string })[]
   export function threadsKept(): { sort: Record<string, string>; folded: string[]; side: boolean }
   export function keepThreads(kept: {
     sort: Record<string, string>

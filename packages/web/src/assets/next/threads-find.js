@@ -9,7 +9,10 @@ import { el, into, keyed, textIn } from '../dom.js'
 import { actionList } from './agent-action-list.js'
 import { askInTime, readSaid } from './in-time.js'
 import { sheetRead } from './pane-later.js'
-import { ageSaid, factsOf, SORTS, spanned, threadsPath } from './threads.js'
+import { ageSaid, factsOf, knowsOf, SORTS, spanned, threadsPath } from './threads.js'
+
+/** The bell's three answers (`ThreadSaid.notify`). */
+const BELL = { all: 'All replies', asks: 'Only when it asks', none: 'Off' }
 
 /** How long typing rests before it is a search: every letter would be one. */
 const REST_MS = 250
@@ -182,6 +185,35 @@ export function threadsFind(ctx, parts) {
     )
   }
 
+  /** The bell (§7.3), Start fresh and what its agent knows (§9.2), on one menu. */
+  async function bellMenu(bell, view, act, agentAct) {
+    const thread = view?.thread
+    const notify = async (notify) =>
+      ctx.announce((await act(thread, 'notify', '', { notify })).said)
+    const fresh = () => agentAct(thread, 'fresh')
+    if (!thread || !(await sheet()) || !menu.open(bell, 'Notifications')) return
+    const now = thread.muted ? 'none' : (thread.notify ?? 'all')
+    const knows = view.knows
+    menu.draw(
+      [
+        Object.entries(BELL).map(([value, label]) => ({
+          label,
+          glyph: 'talk',
+          on: now === value,
+          pick: () => notify(value),
+        })),
+        knows && thread.agent
+          ? [{ label: 'Start fresh', glyph: 'forward', off: knows.fresh ?? '', pick: fresh }]
+          : [],
+        knowsOf(knows).map((one) => ({
+          label: one.head ?? one.row,
+          glyph: one.head ? 'thought' : 'file',
+          off: ' ',
+        })),
+      ].filter((group) => group.length > 0),
+    )
+  }
+
   /** A channel's Archived: folded at its foot, each a row; a new message brings one back. */
   function archived(answer, href, now) {
     const node = parts.archived
@@ -230,5 +262,5 @@ export function threadsFind(ctx, parts) {
     )
   }
 
-  return { search, sortMenu, modelMenu, archived }
+  return { search, sortMenu, modelMenu, bellMenu, archived }
 }

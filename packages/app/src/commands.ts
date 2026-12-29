@@ -97,6 +97,20 @@ function threadActions(state: AppState, topic: string | null): Action[] {
       ready: onEither,
     },
     {
+      name: '/notify',
+      about: onThread
+        ? 'when it tells you a reply came: /notify all · /notify asks · /notify off'
+        : noThread,
+      ready: onThread,
+    },
+    {
+      name: '/fresh',
+      about: onTopic
+        ? 'start this topic’s agent over, told only the thread: its old conversation is kept'
+        : 'open a topic in Threads first',
+      ready: onTopic,
+    },
+    {
       name: '/rename',
       about: onEither ? 'name it: /rename what it is called' : nothing,
       ready: onEither,

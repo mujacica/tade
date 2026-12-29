@@ -55,6 +55,12 @@ export interface ThreadMoreDeps {
   channelModelSet: ThreadReadsMore['channelModelSet']
   startWith: ThreadReadsMore['startWith']
   fileOf: ThreadReadsMore['fileOf']
+  /** A topic agent's state word (`threadDoingOf`), read from memory; absent says none. */
+  doingOf?: ThreadReadsMore['doingOf']
+  /** What a topic's agent knows (`threadKnowsOf`); absent says none. */
+  knows?: ThreadReadsMore['knows']
+  /** Start a topic's agent fresh (`freshThreadAgent`); absent offers none. */
+  fresh?: ThreadReadsMore['fresh']
 }
 
 /** The pictures a device may draw: the kinds a model takes (`images.ts`). */
@@ -144,8 +150,15 @@ export class ThreadMore implements ThreadReadsMore {
   /** Each thread's file as last read, with its length then: read again only once it grew. */
   private readonly files = new Map<string, { size: number; lines: ThreadWordIn[] | null }>()
 
+  readonly doingOf?: ThreadReadsMore['doingOf']
+  readonly knows?: ThreadReadsMore['knows']
+  readonly fresh?: ThreadReadsMore['fresh']
+
   constructor(deps: ThreadMoreDeps) {
     this.deps = deps
+    if (deps.doingOf) this.doingOf = deps.doingOf
+    if (deps.knows) this.knows = deps.knows
+    if (deps.fresh) this.fresh = deps.fresh
   }
 
   modelOf(thread: { key: string; home: string; model?: unknown }): ThreadModelOut | null {

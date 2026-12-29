@@ -8,9 +8,8 @@
 // held on this device alone; the first send starts the thread and its agent in
 // one act, and a draft left empty is dropped with nothing written.
 //
-// **A question is drawn once**, answered by the Inbox card's own press
-// (`cardActsOf`). What is open is read again at most once a beat. Search, the sort menu and a channel's
-// Archived section are read the first time they are wanted (`threads-find.js`).
+// **A question is drawn once**, answered by the Inbox card's own press (`cardActsOf`). Search,
+// the sort, model and bell menus and Archived are read when first wanted (`threads-find.js`).
 
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
@@ -23,9 +22,11 @@ import { HOME, pathOf } from './place.js'
 import { filesIn } from './talk-row.js'
 import {
   automationRows,
+  bellOf,
   cardRow,
   chipOf,
   dayOf,
+  enterSends,
   factsOf,
   groupOf,
   headOf,
@@ -37,6 +38,7 @@ import {
   sortedBy,
   threadsKept,
   threadsPath,
+  typingOf,
 } from './threads.js'
 import { triggerOn } from './trigger.js'
 
@@ -76,17 +78,6 @@ function emptyOf(glyph) {
       textIn(sub, under)
     },
   }
-}
-
-/** Enter sends, as a conversation's box does; Shift+Enter is a new line. A list open over it goes first. */
-function enterSends(box, send, list = null) {
-  box.addEventListener('keydown', (event) => {
-    if (list?.key(event)) return
-    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
-      event.preventDefault()
-      void send()
-    }
-  })
 }
 
 /** One row of a list: unread dot, title and when; who spoke last and what; then its facts. */
@@ -198,8 +189,8 @@ export function threadsScreen(ctx, shell) {
   const title = el('h3')
   const chips = el('span', { class: 'th-chips' })
   const sub = el('p', { class: 'quiet' })
-  const pin = button('', { kind: 'bare th-i', label: 'Pin', does: () => toggle(pin, 'pin') })
-  const mute = button('', { kind: 'bare th-i', label: 'Mute', does: () => toggle(mute, 'mute') })
+  const pin = button('', { kind: 'bare th-i', label: 'Pin', does: () => pinIt() })
+  const mute = button('', { kind: 'bare th-i', label: 'Notify', does: () => void bellMenu() })
   const linking = el('div', { class: 'th-where' })
   const link = button('Link…', { kind: 'bare', does: () => (linking.hidden = !linking.hidden) })
   const openAgent = el('a', { class: 'btn bare', text: 'Open agent' })
@@ -297,7 +288,7 @@ export function threadsScreen(ctx, shell) {
     return later
   }
   /** What stands in for the read-later half while it could not be read: each press does nothing. */
-  const NONE = { search() {}, sortMenu() {}, modelMenu() {}, archived() {} }
+  const NONE = { search() {}, sortMenu() {}, modelMenu() {}, bellMenu() {}, archived() {} }
   const parts = {
     hits,
     find,
@@ -321,6 +312,8 @@ export function threadsScreen(ctx, shell) {
   async function sortMenu() {
     ;(await laterOf()).sortMenu()
   }
+  /** The bell (§7.3), Start fresh and what its agent knows (§9.2), on one menu. */
+  const bellMenu = async () => (await laterOf()).bellMenu(mute, held.thread.body, act, agentAct)
   async function modelMenu() {
     ;(await laterOf()).modelMenu(chip, {
       thread: held.thread.body?.thread ?? null,
@@ -425,25 +418,27 @@ export function threadsScreen(ctx, shell) {
     ctx.paint()
     return came
   }
-  async function toggle(press, what) {
+  async function pinIt() {
     const thread = held.thread.body?.thread
     if (!thread) return
-    press.disabled = true
-    const on = what === 'pin' ? thread.pinned : thread.muted
-    const came = await act(thread, on ? `un${what}` : what)
-    press.disabled = false
+    pin.disabled = true
+    const came = await act(thread, thread.pinned ? 'unpin' : 'pin')
+    pin.disabled = false
     ctx.announce(came.said)
   }
 
   /** Its topic's own agent, or else its task's, as the agent's own Stop does. */
   async function stopIt() {
     const thread = held.thread.body?.thread
-    const row = taskRow(thread)
+    if (pressesOf(thread).stop) return agentAct(thread, 'stop')
+    ctx.announce((await press(ctx, taskRow(thread), 'stop')).said)
+    held.thread.at = 0
+    ctx.paint()
+  }
+  /** A topic's own agent stopped, or started fresh told only the thread. */
+  async function agentAct(thread, change) {
     const fresh = { machine: 'here', was: thread?.rev, key: keyOf(), rev: ctx.revOf() }
-    const came = pressesOf(thread).stop
-      ? await deliver(ctx, 'threadagent', { ...fresh, change: 'stop', thread: thread.key })
-      : await press(ctx, row, 'stop')
-    ctx.announce(came.said)
+    ctx.announce((await deliver(ctx, 'threadagent', { ...fresh, change, thread: thread.key })).said)
     held.thread.at = 0
     ctx.paint()
   }
@@ -709,8 +704,8 @@ export function threadsScreen(ctx, shell) {
     )
     textIn(pin.querySelector('.btn-words'), thread?.pinned ? '★' : '☆')
     pin.setAttribute('aria-label', thread?.pinned ? 'Unpin' : 'Pin')
-    textIn(mute.querySelector('.btn-words'), thread?.muted ? '🔕' : '🔔')
-    mute.setAttribute('aria-label', thread?.muted ? 'Unmute' : 'Mute')
+    textIn(mute.querySelector('.btn-words'), bellOf(thread))
+    mute.setAttribute('aria-label', 'Notifications and what it knows')
     classOn(pin, 'on', thread?.pinned === true)
     classOn(mute, 'on', thread?.muted === true)
     const can = pressesOf(thread, channels)
@@ -794,8 +789,9 @@ export function threadsScreen(ctx, shell) {
         if (one.card !== undefined) drawCard(item, one.card)
       },
     )
-    // While its agent works: a typing row under the last message.
+    // While its agent works: a typing row under the last message, in its state word.
     classOn(lines, 'is-typing', thread?.state === 'working')
+    lines.dataset.doing = `◆ ${typingOf(thread)}`
     // Kept at the newest line until the person scrolls up; then `↓ N new` over the box.
     if (atEnd) {
       lines.scrollTop = lines.scrollHeight

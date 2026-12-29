@@ -340,3 +340,52 @@ export const cardRow = (card, rows) =>
       row.kind !== 'there' &&
       (row.waiting?.key ?? `approval:${row.id}:${row.task?.approval?.id}`) === card.waiting,
   ) ?? null
+
+/** Enter sends, as a conversation's box does; Shift+Enter is a new line. A list open over it goes first. */
+export function enterSends(box, send, list = null) {
+  box.addEventListener('keydown', (event) => {
+    if (list?.key(event)) return
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+      event.preventDefault()
+      void send()
+    }
+  })
+}
+
+/** The bell's face: off, only when it asks, or every reply (`ThreadSaid.notify`). */
+export const bellOf = (thread) =>
+  thread?.muted || thread?.notify === 'none' ? '🔕' : thread?.notify === 'asks' ? '🔔?' : '🔔'
+
+/** The typing row's words (§4.4): its agent's state word, as the agent rows say it, else thinking. */
+export function typingOf(thread) {
+  const word = (thread?.doing ?? '').trim()
+  if (word === '' || word === 'Idle') return 'thinking…'
+  return `${word.charAt(0).toLowerCase()}${word.slice(1)}…`
+}
+
+/** The *What it knows* sheet's lines (§9.2), out of a thread read's `knows`: each a heading or a row. */
+export function knowsOf(knows) {
+  if (!knows) return []
+  const c = knows.conversation
+  const n = c?.turns
+  const out = [
+    { head: 'Its conversation' },
+    {
+      row: !c
+        ? 'No agent yet'
+        : `${c.kept ? `Kept by ${c.harness}` : 'Not kept'} · ${n ?? '?'} turn${n === 1 ? '' : 's'}${c.told ? ' · started fresh' : ''}`,
+    },
+  ]
+  const group = (head, rows) =>
+    rows.length > 0 && out.push({ head }, ...rows.map((row) => ({ row })))
+  group('Notes it is told', [
+    ...knows.notes.map((one) => (one.from ? `(on ${one.from}) ${one.text}` : one.text)),
+    ...(knows.notesLeft > 0 ? [`+ ${knows.notesLeft} more`] : []),
+  ])
+  group(
+    'Its channel’s threads',
+    knows.summaries.map((one) => `${one.title}: ${one.summary}`),
+  )
+  group('Its summary', knows.summary ? [knows.summary.says] : [])
+  return out
+}

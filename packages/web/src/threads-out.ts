@@ -126,6 +126,7 @@ export interface ThreadOut {
   automations?: number
   titled?: 'person' | 'tade' | 'first-words'
   notify?: 'all' | 'asks' | 'none'
+  doing?: string
   sort?: { active: string; created: string; title: string }
   autoArchived?: true
   rev: string
@@ -210,6 +211,77 @@ export interface ThreadViewOut {
   left: number
   agentWords: 'read' | 'reading' | 'none'
   why: string | null
+  knows?: ThreadKnowsOut
+}
+
+/** What a topic's own agent knows: the protocol's `ThreadKnowsSaid` (design §9.2). */
+export interface ThreadKnowsOut {
+  conversation: {
+    harness: string
+    kept: boolean
+    told: boolean
+    turns: number | null
+    since: string | null
+  } | null
+  notes: { text: string; from: string | null }[]
+  notesLeft: number
+  summaries: { thread: string; title: string; summary: string }[]
+  summary: { says: string; at: string } | null
+  fresh: string | null
+}
+
+/** The most notes and summaries one `knows` carries: `KNOWS_NOTES_MOST`, `KNOWS_SUMMARIES_MOST`, said again. */
+export const KNOWS_NOTES = 30
+export const KNOWS_SUMMARIES = 5
+
+/** What `knows` is made of, as the window found it: every word still to be cleaned. */
+export interface ThreadKnowsIn {
+  conversation: {
+    harness: string
+    kept: boolean
+    told: boolean
+    turns: number | null
+    since: number | null
+  } | null
+  notes: readonly { text: string; from: string | null }[]
+  summaries: readonly { thread: string; title: string; summary: string }[]
+  summary: { says: string; at: number } | null
+  fresh: string | null
+}
+
+/** What a topic's agent knows, said: every word cleaned, each list bounded and what was cut counted. */
+export function knowsOut(knows: ThreadKnowsIn, clean: (text: string) => string): ThreadKnowsOut {
+  const notes = knows.notes.slice(0, KNOWS_NOTES)
+  return {
+    conversation:
+      knows.conversation === null
+        ? null
+        : {
+            harness: cut(knows.conversation.harness, 80),
+            kept: knows.conversation.kept,
+            told: knows.conversation.told,
+            turns: knows.conversation.turns,
+            since: knows.conversation.since === null ? null : iso(knows.conversation.since),
+          },
+    notes: notes.map((one) => ({
+      text: cut(clean(one.text), THREADS_OUT_MOST.words),
+      from: one.from === null ? null : cut(clean(one.from), 80),
+    })),
+    notesLeft: knows.notes.length - notes.length,
+    summaries: knows.summaries.slice(0, KNOWS_SUMMARIES).map((one) => ({
+      thread: one.thread,
+      title: cut(clean(one.title), THREADS_OUT_MOST.title),
+      summary: cut(clean(one.summary), THREADS_OUT_MOST.words),
+    })),
+    summary:
+      knows.summary === null
+        ? null
+        : {
+            says: cut(clean(knows.summary.says), THREADS_OUT_MOST.words),
+            at: iso(knows.summary.at),
+          },
+    fresh: knows.fresh === null ? null : cut(knows.fresh, 300),
+  }
 }
 
 /** What every projection here is handed beside the fold. */
@@ -239,6 +311,8 @@ export interface ThreadsMore {
   /** When a thread tells the person it replied, resolved (`threadNotifyOf`). */
   notifyOf(thread: Thread): 'all' | 'asks' | 'none'
   channelNotify(channel: string): 'all' | 'asks' | 'none'
+  /** Its own agent's state word, where one runs (`threadDoingOf`); null where none does. */
+  doingOf?(thread: Thread): string | null
   /**
    * A line's words where the journal keeps only its number (`said_back`, a
    * summary): read from the thread's own file; `''` where they could not be read.
@@ -455,6 +529,7 @@ export function threadOut(
           automations: thread.automations,
           titled: thread.titled,
           notify: more.notifyOf(thread),
+          ...doingSaid(more.doingOf?.(thread) ?? null, input.clean),
           sort: {
             active: iso(thread.last),
             created: iso(thread.first),
@@ -464,6 +539,12 @@ export function threadOut(
         }),
     rev: threadRev(thread, agent),
   }
+}
+
+/** A state word as a row carries it: cleaned, on one line, and absent where there is none. */
+function doingSaid(word: string | null, clean: (text: string) => string): { doing?: string } {
+  const said = word === null ? '' : clean(word).replace(/\s+/g, ' ').trim()
+  return said === '' ? {} : { doing: cut(said, 120) }
 }
 
 function placeOut(place: PlaceView, clean: (text: string) => string, more?: ThreadsMore): PlaceOut {

@@ -23,11 +23,13 @@ import {
   chatSessions,
   chatsFrom,
   chatsHeard,
+  freshThreadAgent,
   lostChats,
   openChat,
   openThreadAgent,
   reopenChat,
   reopenClosedChat,
+  STARTED_FRESH,
   stopThreadAgent,
   TOLD_THE_THREAD,
   threadAgentCwdRefused,
@@ -35,6 +37,8 @@ import {
   threadAgentsFrom,
   threadAgentsHeard,
   threadAgentsKnown,
+  threadConversationOf,
+  threadKnowsOf,
 } from '../src/chats.ts'
 import { terminalsFrom } from '../src/terminals.ts'
 import { readThreadWords, summaryInThread, ThreadWords, threadFile } from '../src/thread-words.ts'
@@ -486,6 +490,48 @@ describe('thread agents: here/<topic> (THREADS-FLOW.md §4)', () => {
     expect(asked[0]).toMatchObject({ worktree: '', extras: {}, cwd: somewhere })
   }, 180_000)
 
+  it('starts fresh told only the thread, its old conversation set aside whole, and says it in what it knows (design §9.2)', async () => {
+    await started('topic:f1', 'Fan noise')
+    await openThreadAgent(client, 'topic:f1', { cwd: somewhere })
+    const words = new ThreadWords(home, (input) => client.log.append(input))
+    await words.say('topic:f1', 'why is my laptop’s fan going?', { key: 'k1', surface: 'tade' })
+    await agentReplied(home, client.log, 'here/f1', 'mds_stores is reindexing ~/Library.')
+    client.memory.remember('Answer in short sentences.', null, 'you')
+    client.memory.remember('About the app only.', 'app', 'you')
+    const before = await threadKnowsOf(client, 'topic:f1', client.memory.all())
+    expect(before.conversation).toMatchObject({ harness: 'durable', kept: true, told: false })
+    expect(before.fresh).toBeNull()
+    // Only the notes about everything: a thread is nobody's project (D10).
+    expect(before.notes).toEqual([{ text: 'Answer in short sentences.', from: null }])
+    await durableConversation(home, 'here/f1', somewhere, 'why is the fan going?')
+    const asked: Parameters<Workbench['startAgent']>[0][] = []
+    const watched = Object.assign(Object.create(client) as Workbench, {
+      startAgent: (req: Parameters<Workbench['startAgent']>[0]) => {
+        asked.push(req)
+        return client.startAgent(req)
+      },
+    })
+    const done = await freshThreadAgent(watched, 'topic:f1', { why: 'asked', by: 'device d1' })
+    expect(done).toMatchObject({ said: STARTED_FRESH, agent: { id: 'here/f1/agent' } })
+    // Told the thread so far and nothing of the old conversation, which is kept aside.
+    const told = asked[0]?.prompt ?? ''
+    expect(told).toContain('the person: why is my laptop’s fan going?')
+    expect(told).toContain('agent: mds_stores is reindexing ~/Library.')
+    expect(existsSync(durableStoreOf(home, 'here/f1'))).toBe(false)
+    const [line] = await client.log.read({ types: ['conversation_unresumable'] })
+    expect(line).toMatchObject({
+      task: 'here/f1',
+      detail: { fresh: 'started', by: 'device d1', kept: expect.any(String) },
+    })
+    // Its words in the thread are kept.
+    expect((await readThreadWords(home, 'topic:f1')).length).toBe(2)
+    const after = await threadKnowsOf(client, 'topic:f1', client.memory.all())
+    expect(after.conversation).toMatchObject({ told: true, turns: 0 })
+    await expect(
+      freshThreadAgent(client, 'topic:none', { why: 'asked', by: 'you' }),
+    ).rejects.toThrow(/never had an agent/)
+  }, 180_000)
+
   it('files its last words in a turn as a line of its thread, counted as unread (design §4.3)', async () => {
     await started('topic:r1', 'Fan noise')
     await agentReplied(home, client.log, 'here/r1', 'It was Spotlight.')
@@ -521,6 +567,49 @@ describe('thread agents: here/<topic> (THREADS-FLOW.md §4)', () => {
       { id: agent.id, topic: 'topic:b2', cwd: somewhere },
     ])
   }, 120_000)
+})
+
+describe('a thread agent’s conversation, out of the journal (design §9.2)', () => {
+  const line = (seq: number, type: string, task: string, detail: Record<string, unknown> = {}) =>
+    ({
+      seq,
+      ts: new Date(Date.UTC(2026, 11, 29, 9, seq)).toISOString(),
+      type,
+      urgency: 'routine',
+      task,
+      lane: null,
+      run: null,
+      detail,
+    }) as TadeEvent
+
+  it('counts the turns since it began, and begins again where it was started fresh', () => {
+    const events = [
+      line(1, 'run_started', 'here/a1', { adapter: 'durable' }),
+      line(2, 'turn_done', 'here/a1'),
+      line(3, 'turn_done', 'here/b2'),
+      line(4, 'turn_done', 'here/a1'),
+    ]
+    expect(threadConversationOf(events, 'here/a1')).toEqual({
+      harness: 'durable',
+      told: false,
+      turns: 2,
+      since: Date.parse(events[0]?.ts ?? ''),
+    })
+    const fresh = [
+      ...events,
+      line(5, 'conversation_unresumable', 'here/a1', { fresh: 'started' }),
+      line(6, 'run_started', 'here/a1', { adapter: 'durable' }),
+      line(7, 'turn_done', 'here/a1'),
+    ]
+    expect(threadConversationOf(fresh, 'here/a1')).toMatchObject({ told: true, turns: 1 })
+    // Offered but not started is not a new conversation.
+    const offered = [
+      ...events,
+      line(5, 'conversation_unresumable', 'here/a1', { fresh: 'offered' }),
+    ]
+    expect(threadConversationOf(offered, 'here/a1')).toMatchObject({ told: false, turns: 2 })
+    expect(threadConversationOf(events, 'here/none')).toBeNull()
+  })
 })
 
 describe('a channel’s summaries, as a thread agent there is told them (design §9.1)', () => {
@@ -571,14 +660,14 @@ describe('a channel’s summaries, as a thread agent there is told them (design 
       trouble.push(thread),
     )
     expect(told).toEqual([
-      { title: 'wifi', summary: 'Router on channel 13.' },
-      { title: 'disk', summary: 'Cleared old DMGs.' },
+      { thread: 'topic:wifi', title: 'wifi', summary: 'Router on channel 13.' },
+      { thread: 'topic:disk', title: 'disk', summary: 'Cleared old DMGs.' },
     ])
     expect(trouble).toEqual(['topic:gone'])
     // At most `most`, newest summarised first: the one slot is the unreadable one's, left out.
     expect(await channelSummariesFor(home, placesFrom(lines), 'topic:me', 1)).toEqual([])
     expect(await channelSummariesFor(home, placesFrom(lines), 'topic:me', 2)).toEqual([
-      { title: 'wifi', summary: 'Router on channel 13.' },
+      { thread: 'topic:wifi', title: 'wifi', summary: 'Router on channel 13.' },
     ])
     expect(await channelSummariesFor(home, placesFrom(lines), 'topic:nobody')).toEqual([])
   })

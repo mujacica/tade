@@ -638,7 +638,12 @@ describe('the real folder', () => {
     // (`threads-find.js`, 2.6 KiB); ⌘K's threads (`find.js`); and Documents' list come from the
     // first visit (`docs-screen.js`, 2.6 KiB), which made the room for ⌘J's bar and the rail's
     // foot there: 157,237 bytes measured, the first visit 136,645.
-    expect(after).toBeLessThan(154 * 1024)
+    // 155 KiB with a thread's bell a menu — All replies, Only when it asks, Off — beside Start
+    // fresh and what its agent knows (design §7.3, §9.2), and the typing row in its agent's state
+    // word (§4.4), asked for by the person (`tade1-threads-knows-state-notify`): about 0.75 KiB in
+    // `threads-find.js` and `threads.js`, read when Threads opens or its bell is first pressed, so
+    // the first visit takes none of it; 157,394 before it left 302 bytes: 158,143 bytes measured.
+    expect(after).toBeLessThan(155 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     // IBM Plex Mono went without its hinting tables (`cvt`, `fpgm`, `prep`) the same
     // day, for the Threads place's room under the install's bound: the same glyph

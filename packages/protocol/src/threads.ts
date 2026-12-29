@@ -427,9 +427,10 @@ export const KNOWS_SUMMARIES_MOST = 5
 export const ThreadKnowsSaid = z.strictObject({
   /**
    * Its conversation: null where it never had an agent. `kept` where its
-   * harness keeps it (Pi Durable), `told` where it was a new one told the
-   * thread so far (started fresh, or its old one was gone); `turns` since then,
-   * null where that could not be counted.
+   * harness keeps conversations to come back to (Pi Durable); `told` where
+   * this one began told the thread so far (started fresh); `turns` it has
+   * ended since it began, null where that could not be counted; `since` when
+   * it began.
    */
   conversation: z
     .strictObject({

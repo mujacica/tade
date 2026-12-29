@@ -872,6 +872,20 @@ export interface ChannelSummary {
 /** How many of its channel's other threads a thread agent is told the summaries of (design §9.1). */
 export const CHANNEL_SUMMARIES = 5
 
+/** How many notes of each kind — this machine's, and another's — a thread agent is told. */
+export const THREAD_AGENT_NOTES = 15
+
+/**
+ * The notes a thread agent is told (decision D10): about everything and
+ * nothing narrower, since a thread is nobody's project — this machine's and
+ * another's apart, the newest `THREAD_AGENT_NOTES` of each. What the *What it
+ * knows* sheet lists (design §9.2), so it says what was told and nothing else.
+ */
+export function threadAgentNotes(notes: readonly Note[]): { here: Note[]; apart: Note[] } {
+  const { here, apart } = notesByWhere(notes.filter((note) => note.scope === null))
+  return { here: newest(here, THREAD_AGENT_NOTES), apart: newest(apart, THREAD_AGENT_NOTES) }
+}
+
 /** What a thread agent is told about finding the person's other threads (design §9.1). */
 export const SEARCH_THREADS_TOLD =
   'What the person said in their other threads is not in your conversation. When it would help to know what was said or decided there before, search them with tade_search_threads.'
@@ -935,22 +949,18 @@ export function composeChatPrompt(input: {
     sections.push(`The person’s own rules for every agent, in their words:\n${instructions}`)
   }
   if (!topic) return sections.join('\n\n')
-  // About everything, and nothing narrower: a thread is nobody's project (D10).
-  const { here, apart } = notesByWhere((input.notes ?? []).filter((note) => note.scope === null))
+  const { here, apart } = threadAgentNotes(input.notes ?? [])
   if (here.length > 0) {
     sections.push(
       [
         'Things the person told Tade that apply to everything, in their words:',
-        ...newest(here, 15).map((note) => `- ${note.text}`),
+        ...here.map((note) => `- ${note.text}`),
       ].join('\n'),
     )
   }
   if (apart.length > 0) {
     sections.push(
-      [
-        NOTES_FROM_ELSEWHERE,
-        ...newest(apart, 15).map((note) => `- ${fromOf(note)}${note.text}`),
-      ].join('\n'),
+      [NOTES_FROM_ELSEWHERE, ...apart.map((note) => `- ${fromOf(note)}${note.text}`)].join('\n'),
     )
   }
   const summaries = (input.channelSummaries ?? []).slice(0, CHANNEL_SUMMARIES)

@@ -15,11 +15,13 @@ import type { WebThreadReads } from '@tade/web/reads'
 import {
   type AgentWordIn,
   DEFAULT_CHANNEL,
+  knowsOut,
   type ModelChoiceOut,
   placeIn,
   placesOut,
   recentThreadsOut,
   type ThreadAgentIn,
+  type ThreadKnowsIn,
   type ThreadModelOut,
   type ThreadsIn,
   type ThreadsMore,
@@ -94,6 +96,12 @@ export interface ThreadReadsMore {
     followed: boolean
   }): 'all' | 'asks' | 'none'
   channelNotify(channel: string): 'all' | 'asks' | 'none'
+  /** A topic's own agent's state word, where one runs (`threadDoingOf`); null where none does. */
+  doingOf?(thread: { key: string; waiting: number }): string | null
+  /** What a topic's own agent knows (design §9.2): read from the journal, the notes and its channel's files. */
+  knows?(thread: string): Promise<ThreadKnowsIn>
+  /** Start a topic's own agent fresh, told only the thread (`freshThreadAgent`): what it did, in words. */
+  fresh?(thread: string, by: string): Promise<string>
   /** A thread's own file, as last read; null where it could not be read; undefined not read yet. */
   words(thread: string): readonly ThreadWordIn[] | null | undefined
   /** Read the files of these threads now, so the next answer has them (bounded by the caller). */
@@ -189,6 +197,12 @@ export class ThreadReads implements WebThreadReads {
                 followed: thread.followed,
               }),
             channelNotify: (channel) => m.channelNotify(channel),
+            ...(m.doingOf
+              ? {
+                  doingOf: (thread: { key: string; waiting: number }) =>
+                    m.doingOf?.({ key: thread.key, waiting: thread.waiting }) ?? null,
+                }
+              : {}),
             wordsAt: (thread, n) => {
               const file = m.words(thread)
               if (file === undefined || file === null) return null
@@ -310,7 +324,13 @@ export class ThreadReads implements WebThreadReads {
     const thread = input.fold.byKey.get(asked.thread)
     const agent = thread ? agentOf(thread.task, thread.key) : null
     const words = agent === null ? [] : this.deps.words(agent)
-    const out = threadViewOut(input, asked.thread, this.deps.waiting(), words)
+    const view = threadViewOut(input, asked.thread, this.deps.waiting(), words)
+    // What its own agent knows, on a topic's view: a sheet's worth, read only when asked.
+    const knows =
+      view.thread !== null && threadAgentOf(asked.thread) !== null && this.deps.more?.knows
+        ? knowsOut(await this.deps.more.knows(asked.thread), input.clean)
+        : null
+    const out = knows === null ? view : { ...view, knows }
     // A thread's lines are cut from the oldest end: the newest are what a device opens on.
     return fitted((most) => {
       const lines = out.lines.slice(Math.max(out.lines.length - most, 0))
@@ -617,10 +637,18 @@ export class ThreadReads implements WebThreadReads {
     return out.channels[0]?.rev ?? 'gone'
   }
 
-  private async threadAgent(call: ThreadAgentCall, _from: From): Promise<Outcome> {
+  private async threadAgent(call: ThreadAgentCall, from: From): Promise<Outcome> {
     const { thread, out } = await this.drawn(call.thread, call.was)
     if (threadAgentOf(thread.key) === null)
       throw new NotThere(`${thread.key} is not a topic, so it has no agent of its own`)
+    if (call.change === 'fresh') {
+      const fresh = this.deps.more?.fresh
+      if (fresh === undefined) throw new NotThere('this machine starts no thread’s agent fresh')
+      if (out.agent === undefined)
+        return { did: false, rev: out.rev, said: 'it has no agent to start fresh yet' }
+      const said = await fresh(thread.key, byOf(from))
+      return { did: true, rev: await this.threadRev(thread.key), said: said.slice(0, 300) }
+    }
     if (call.change === 'start') {
       if (out.agent?.state === 'running')
         return { did: false, rev: out.rev, said: 'it runs already' }

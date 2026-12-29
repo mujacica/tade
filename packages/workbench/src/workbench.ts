@@ -4301,6 +4301,18 @@ export class Workbench {
   }
 
   /**
+   * A thread agent's conversation set aside whole by its harness, so its next
+   * start opens a new one (`WorkerAdapter.setAside`, never deleted): what it is
+   * kept under, null where there was none. What `freshThreadAgent` asks.
+   */
+  async setAside(harness: string, task: string): Promise<string | null> {
+    const adapter = this.adapterFor(harness)
+    if (!adapter.setAside)
+      throw new Error(`${harness} cannot start ${task} over without its conversation`)
+    return adapter.setAside(task as TaskId)
+  }
+
+  /**
    * Whether this task's agent has a conversation to come back to, which its
    * harness keeps rather than Tade. A task that has one has been told what it
    * is for at least once.

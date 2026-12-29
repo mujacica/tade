@@ -1,7 +1,7 @@
 import { ConfigSchema } from '@tade/core'
 import type { LaneRecord } from '@tade/workbench/registry'
 import { describe, expect, it } from 'vitest'
-import { threadFigures } from '../../src/wire/thread-figures.ts'
+import { THREAD_WAITS, threadDoingOf, threadFigures } from '../../src/wire/thread-figures.ts'
 
 // What the Threads place's chips and rows say beside the fold: each topic's and
 // channel's model, a draft's, and how each running topic agent stands — read off
@@ -70,5 +70,48 @@ describe('thread figures', () => {
       'topic:d15c': 'idle',
     })
     expect(got.models.has('draft')).toBe(false)
+  })
+})
+
+describe('a thread agent’s state word (design §4.4)', () => {
+  const calls = (
+    did: { at: number; tool: string; about: string; ok: boolean | null }[],
+    end = 0,
+  ) => [{ task: 'here/k7f2', did, ends: end > 0 ? [{ at: end }] : [] }]
+  const lanes = (turn: 'running' | 'idle') => ({
+    lanes: () => [lane('here/k7f2/agent'), lane('here/gone/agent', false)],
+    turnOf: () => turn,
+  })
+
+  it('says the call it has open in the agent rows’ words, else thinking, idle between turns', () => {
+    const open = calls([{ at: 5, tool: 'bash', about: 'pnpm test', ok: null }], 2)
+    expect(threadDoingOf(lanes('running'), 'topic:k7f2', 0, open)).toBe('Running the tests')
+    // A call that ended, or one from a turn before, is not what it does now.
+    const done = calls([{ at: 5, tool: 'bash', about: 'pnpm test', ok: true }])
+    expect(threadDoingOf(lanes('running'), 'topic:k7f2', 0, done)).toBe('Thinking')
+    const before = calls([{ at: 1, tool: 'bash', about: 'pnpm test', ok: null }], 2)
+    expect(threadDoingOf(lanes('running'), 'topic:k7f2', 0, before)).toBe('Thinking')
+    expect(threadDoingOf(lanes('idle'), 'topic:k7f2', 0, open)).toBe('Idle')
+  })
+
+  it('says it waits for you where its thread asks, and nothing where no agent runs', () => {
+    expect(threadDoingOf(lanes('running'), 'topic:k7f2', 1, [])).toBe(THREAD_WAITS)
+    expect(threadDoingOf(lanes('running'), 'topic:gone', 0, [])).toBeNull()
+    expect(threadDoingOf(lanes('running'), 'task:tade/fix', 0, [])).toBeNull()
+  })
+
+  it('is said beside each running topic agent in the figures', () => {
+    const got = threadFigures(
+      {
+        ...lanes('running'),
+        workers: { doingByTask: () => calls([{ at: 5, tool: 'read', about: 'app.ts', ok: null }]) },
+      },
+      ConfigSchema.parse({}),
+      { modelOf: () => null, channelModel: (c) => model(c) },
+      { threads: [{ key: 'topic:k7f2', home: 'channel:general', waiting: 0 }] as never },
+      [],
+      null,
+    )
+    expect(Object.fromEntries(got.doing)).toEqual({ 'topic:k7f2': 'Reading app.ts' })
   })
 })

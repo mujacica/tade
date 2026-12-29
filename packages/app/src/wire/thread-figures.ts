@@ -1,4 +1,5 @@
 import { type Config, type ThreadFold, threadAgentOf, threadModelOf } from '@tade/core'
+import { doingWords } from '@tade/web/queue-figures'
 import type { ThreadModelOut } from '@tade/web/threads-out'
 import { threadAgentsFrom } from '@tade/workbench'
 import type { LaneRecord } from '@tade/workbench/registry'
@@ -21,10 +22,46 @@ export interface ModelsFor {
   channelModel(channel: string): ThreadModelOut
 }
 
-/** What is read of the workbench: its lanes, and whether one is in a turn. */
+/** What is read of the workbench: its lanes, whether one is in a turn, and the calls each agent made. */
 export interface LanesFor {
   lanes(): readonly LaneRecord[]
   turnOf(run: string): 'running' | 'idle' | 'unknown'
+  /** The supervisor's calls by agent (`WorkerSupervisor.doingByTask`); absent where none is kept. */
+  workers?: { doingByTask?(): readonly AgentCalls[] }
+}
+
+/** One agent's calls and turn endings, as `doingByTask` keeps them (in memory). */
+export interface AgentCalls {
+  task: string
+  did: readonly { at: number; tool: string; about: string; ok: boolean | null }[]
+  ends: readonly { at: number }[]
+}
+
+/** What a thread agent asking the person is said as: the agent rows' `Waits for you`. */
+export const THREAD_WAITS = 'Waits for you'
+
+/**
+ * A thread agent's state word (design §4.4, `ThreadSaid.doing`), in the words
+ * the agent rows say (`doingWords`): `Waits for you` where its thread asks,
+ * `Idle` between turns, the call it has open in a turn (`Running the tests`),
+ * else `Thinking`. Null where it is not running. Read from memory alone.
+ */
+export function threadDoingOf(
+  client: LanesFor,
+  topic: string,
+  waiting: number,
+  calls: readonly AgentCalls[] = client.workers?.doingByTask?.() ?? [],
+): string | null {
+  const agent = threadAgentOf(topic)
+  if (agent === null) return null
+  const run = `${agent}/agent`
+  if (!client.lanes().some((lane) => lane.id === run && lane.alive)) return null
+  if (waiting > 0) return THREAD_WAITS
+  if (client.turnOf(run) !== 'running') return 'Idle'
+  const mine = calls.find((one) => one.task === agent)
+  const ended = mine?.ends.at(-1)?.at ?? 0
+  const open = mine?.did.findLast((one) => one.at > ended && one.ok === null)
+  return (open ? doingWords(open) : '') || 'Thinking'
 }
 
 const shown = (out: ThreadModelOut): ThreadModelShown => ({
@@ -46,7 +83,11 @@ export function threadFigures(
   fold: Pick<ThreadFold, 'threads'>,
   channels: readonly string[],
   draft: string | null,
-): { models: NonNullable<ThreadsFacts['models']>; agents: NonNullable<ThreadsFacts['agents']> } {
+): {
+  models: NonNullable<ThreadsFacts['models']>
+  agents: NonNullable<ThreadsFacts['agents']>
+  doing: NonNullable<ThreadsFacts['doing']>
+} {
   const out = new Map<string, ThreadModelShown>()
   for (const thread of fold.threads) {
     if (threadAgentOf(thread.key) === null) continue
@@ -65,8 +106,13 @@ export function threadFigures(
     })
   }
   const agents = new Map<string, 'working' | 'idle'>()
+  const doing = new Map<string, string>()
+  const calls = client.workers?.doingByTask?.() ?? []
+  const waits = new Map(fold.threads.map((one) => [one.key, one.waiting ?? 0]))
   for (const one of threadAgentsFrom(client.lanes() as LaneRecord[])) {
     agents.set(one.topic, client.turnOf(one.id) === 'running' ? 'working' : 'idle')
+    const word = threadDoingOf(client, one.topic, waits.get(one.topic) ?? 0, calls)
+    if (word !== null) doing.set(one.topic, word)
   }
-  return { models: out, agents }
+  return { models: out, agents, doing }
 }

@@ -302,7 +302,7 @@ const fanFacts = (): ThreadsFacts => ({
 })
 /** What the window hands beside the fold: each topic's model and how its agent stands. */
 const OPUS: ThreadModelShown = { label: 'Opus 5.5', from: 'default', account: null, pending: false }
-const figures = (): Pick<ThreadsFacts, 'models' | 'agents'> => ({
+const figures = (): Pick<ThreadsFacts, 'models' | 'agents' | 'doing'> => ({
   models: new Map<string, ThreadModelShown>([
     ['topic:k7f2', OPUS],
     ['topic:d15c', OPUS],
@@ -315,6 +315,11 @@ const figures = (): Pick<ThreadsFacts, 'models' | 'agents'> => ({
   agents: new Map([
     ['topic:k7f2', 'working' as const],
     ['topic:d15c', 'idle' as const],
+  ]),
+  // The fan thread's agent mid-turn, in the agent rows' words (`threadDoingOf`).
+  doing: new Map([
+    ['topic:k7f2', 'Reading mds_stores.log'],
+    ['topic:d15c', 'Idle'],
   ]),
 })
 /** Every thread, with the fan thread's agent reply and the figures beside the fold. */
@@ -403,7 +408,8 @@ export const THREAD_SCREENS: Scenario[] = [
       'channel a group with its unread, its order and +, its newest threads one line each ' +
       '(dot, title, age), + N more and a folded Archived. The open thread takes the rest: its ' +
       'title, channel, agent working and the model chip; its messages and when it began; the ' +
-      'conversation with a ─ New ─ rule above what came since you looked, and the agent at work.',
+      'conversation with a ─ New ─ rule above what came since you looked, and what its agent is ' +
+      'doing now, in the agent rows’ words.',
     state: {
       ...inThreads('channel:general', 'topic:k7f2'),
       threads: { place: 'channel:general', thread: 'topic:k7f2', since: NOW - 11 * MINUTE },

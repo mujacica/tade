@@ -12,6 +12,7 @@ import {
   isChatLane,
   isChatTask,
   isThreadAgent,
+  type Note,
   nextChatTask,
   PLACE_LINES,
   placesFrom,
@@ -20,6 +21,7 @@ import {
   type TadeEvent,
   type TaskId,
   type ThinkingLevel,
+  threadAgentNotes,
   threadAgentOf,
   threadModelOf,
   topicOfAgent,
@@ -590,6 +592,14 @@ export interface ThreadAgentInfo extends ChatInfo {
 export interface ThreadAgentHost extends ClosedChatHost {
   stopAgent(task: string): Promise<void>
   /**
+   * Set an agent's conversation aside whole, so its next start opens a new
+   * one (`WorkerAdapter.setAside`, never deleted): what it is kept under, null
+   * where there was none. Absent where no harness here can.
+   */
+  setAside?(harness: string, task: string): Promise<string | null>
+  /** Where Tade writes down what was done (`conversation_unresumable`). */
+  readonly log?: { append(input: EventInput): Promise<TadeEvent> }
+  /**
    * The open projects, whose checkouts no thread agent stands in, and what a
    * thread's agent runs on (`threads.*`, `channels.*`, `threadModelOf`).
    */
@@ -680,7 +690,7 @@ export async function channelSummariesFor(
   most = 5,
   /** A summary whose thread's file could not be read: said, and left out. */
   trouble: (thread: string, err: unknown) => void = () => {},
-): Promise<{ title: string; summary: string }[]> {
+): Promise<{ thread: string; title: string; summary: string }[]> {
   const homeOf = (key: string) => {
     const told = places.threads.get(key)
     return told?.movedTo ?? told?.started?.home ?? null
@@ -691,7 +701,7 @@ export async function channelSummariesFor(
     .filter(([key, told]) => key !== topic && told.summary && homeOf(key) === channel)
     .sort(([, a], [, b]) => (b.summary?.upTo ?? 0) - (a.summary?.upTo ?? 0))
     .slice(0, most)
-  const out: { title: string; summary: string }[] = []
+  const out: { thread: string; title: string; summary: string }[] = []
   for (const [key, told] of others) {
     let words: ThreadWord[]
     try {
@@ -701,7 +711,8 @@ export async function channelSummariesFor(
       continue
     }
     const said = words.find((one) => one.n === told.summary?.n)?.text.trim() ?? ''
-    if (said !== '') out.push({ title: told.title ?? told.started?.title ?? key, summary: said })
+    if (said !== '')
+      out.push({ thread: key, title: told.title ?? told.started?.title ?? key, summary: said })
   }
   return out
 }
@@ -1001,6 +1012,174 @@ export async function bringBackThreadAgent(
   const agent = threadAgentInfo(record)
   if (!agent) throw new Error(`${task} did not start again in ${heard.cwd}`)
   return { agent, said: BACKGROUND_ENDED }
+}
+
+/** What a thread's agent started fresh says it did (design §9.2). */
+export const STARTED_FRESH =
+  'Started fresh: a new conversation told only the thread so far. Its old one is kept whole, never deleted.'
+
+/**
+ * "Start fresh" for a thread's agent (design §9.2): its conversation set
+ * aside whole by its harness (`setAside`, never deleted), and a new one started
+ * told only the thread so far (`threadSoFar`), on what its thread runs on now.
+ * Its words in the thread are the thread's and stay. Written down as
+ * `conversation_unresumable` with `fresh: 'started'`, who asked and where the
+ * old one is kept — the line a task's Start fresh writes, which `threadKnowsOf`
+ * reads back.
+ *
+ * Refused, in words, for a topic that never had an agent, a harness that
+ * cannot set a conversation aside, and a folder inside a project opened since.
+ */
+export async function freshThreadAgent(
+  on: ThreadAgentHost,
+  topic: string,
+  req: { why: string; by: string },
+): Promise<{ agent: ThreadAgentInfo; said: string }> {
+  const task = agentOfTopic(topic)
+  const key = topic.trim() as `topic:${string}`
+  const lines = await on.events({ types: [...PLACE_LINES, ...CHAT_EVENTS] })
+  const heard = threadAgentsHeard(lines).get(key)
+  if (!heard) throw new Error(`${key} never had an agent here, so there is nothing to start fresh`)
+  const refused = threadAgentCwdRefused(heard.cwd, on.config.projects)
+  if (refused) throw new Error(refused)
+  if (!on.setAside)
+    throw new Error(`${heard.harness} cannot set ${task}'s conversation aside to start it fresh`)
+  if (runningIn(on, task)) await on.stopAgent(task)
+  const kept = await on.setAside(heard.harness, task)
+  const places = placesFrom(lines)
+  const told = places.threads.get(key)
+  const words = await readThreadWords(on.home, key)
+  const record = await startWithoutTask(on, {
+    task,
+    cwd: heard.cwd,
+    prompt: threadSoFar(told?.title ?? told?.started?.title ?? '', words),
+    ...threadAgentOn(on.config, places, key),
+    openedAt: heard.openedAt,
+  })
+  const agent = threadAgentInfo(record)
+  if (!agent) throw new Error(`${task} did not start fresh in ${heard.cwd}`)
+  await on.log?.append({
+    type: 'conversation_unresumable',
+    task,
+    detail: { fresh: 'started', why: req.why, by: req.by, ...(kept ? { kept } : {}) },
+  })
+  return { agent, said: STARTED_FRESH }
+}
+
+/** What a thread's agent's conversation is now, out of the journal (`ThreadKnowsSaid.conversation`). */
+export interface ThreadConversationKnown {
+  harness: string
+  /** It began told the thread so far: started fresh. */
+  told: boolean
+  /** Turns it ended since it began. */
+  turns: number
+  /** When it began (ms): its first start, or its last fresh one. */
+  since: number
+}
+
+/**
+ * A thread agent's conversation as the journal says it (design §9.2): when it
+ * began — its first start, or the last time it was started fresh
+ * (`conversation_unresumable`) — and how many turns it ended since. Pure; null
+ * where it never ran.
+ */
+export function threadConversationOf(
+  events: readonly TadeEvent[],
+  agent: string,
+): ThreadConversationKnown | null {
+  let out = null as ThreadConversationKnown | null
+  for (const event of events) {
+    if (event.task !== agent) continue
+    const at = Date.parse(event.ts)
+    if (event.type === 'run_started') {
+      out ??= { harness: '', told: false, turns: 0, since: at }
+      out.harness = said(event.detail.adapter) || out.harness
+    } else if (event.type === 'conversation_unresumable' && event.detail.fresh === 'started') {
+      out = { harness: out?.harness ?? '', told: true, turns: 0, since: at }
+    } else if (event.type === 'turn_done' && out !== null) out.turns += 1
+  }
+  return out
+}
+
+/** What `threadConversationOf` reads. */
+export const THREAD_CONVERSATION_EVENTS = [
+  'run_started',
+  'conversation_unresumable',
+  'turn_done',
+] as const
+
+/** What a topic's own agent knows, as the window says it on tade/1 (`ThreadKnowsIn`, design §9.2). */
+export interface ThreadKnown {
+  conversation: {
+    harness: string
+    kept: boolean
+    told: boolean
+    turns: number | null
+    since: number | null
+  } | null
+  notes: { text: string; from: string | null }[]
+  summaries: { thread: string; title: string; summary: string }[]
+  summary: { says: string; at: number } | null
+  fresh: string | null
+}
+
+/**
+ * What a topic's own agent was told and remembers (design §9.2): its
+ * conversation as the journal says it (`threadConversationOf`) and whether its
+ * harness keeps one to come back to, the notes about everything it is told
+ * (`threadAgentNotes`), its channel's summaries (`channelSummariesFor`), its
+ * own summary read from its file, and why Start fresh is not offered.
+ */
+export async function threadKnowsOf(
+  on: Pick<ThreadAgentHost, 'events' | 'home' | 'resumeOf' | 'setAside'>,
+  topic: string,
+  notes: readonly Note[],
+): Promise<ThreadKnown> {
+  const key = topic.trim()
+  const agent = threadAgentOf(key)
+  const lines = await on.events({
+    types: [...PLACE_LINES, ...CHAT_EVENTS, ...THREAD_CONVERSATION_EVENTS],
+  })
+  const places = placesFrom(lines)
+  const now = agent === null ? null : threadConversationOf(lines, agent)
+  const harness =
+    now?.harness ||
+    (agent ? threadAgentsHeard(lines).get(key as `topic:${string}`)?.harness : '') ||
+    ''
+  const told = threadAgentNotes(notes)
+  const summaries = await channelSummariesFor(on.home, places, key)
+  const own = places.threads.get(key)?.summary
+  let summary: ThreadKnown['summary'] = null
+  if (own) {
+    const words = await readThreadWords(on.home, key).catch(() => [])
+    const said = words.find((one) => one.n === own.n)
+    if (said && said.text.trim() !== '')
+      summary = { says: said.text.trim(), at: Date.parse(said.at) || own.upTo }
+  }
+  return {
+    conversation:
+      now === null
+        ? null
+        : {
+            harness,
+            kept: harness !== '' && on.resumeOf(harness).shown,
+            told: now.told,
+            turns: now.turns,
+            since: Number.isNaN(now.since) ? null : now.since,
+          },
+    notes: [...told.here, ...told.apart].map((note) => ({
+      text: note.text,
+      from: note.from ?? null,
+    })),
+    summaries,
+    summary,
+    fresh:
+      now === null
+        ? 'it has no agent to start fresh yet'
+        : on.setAside
+          ? null
+          : 'its harness cannot set a conversation aside here',
+  }
 }
 
 /**

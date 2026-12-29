@@ -231,7 +231,7 @@ function threadsFor(wire: Wiring): AwayDeps['threads'] {
       throw new Error('no agent here')
     },
   })
-  const agents = new Map<string, { running: boolean }>()
+  const agents = new Map<string, { running: boolean; told?: boolean; turns?: number }>()
   // Threads' second shape, as `heart.ts` hands it: the config as it is, and a model change
   // applied between turns (`ThreadModelChange`) — here every stood-in agent is idle.
   const models = new ThreadModelChange({
@@ -256,6 +256,28 @@ function threadsFor(wire: Wiring): AwayDeps['threads'] {
       agents.set(thread, { running: true })
     },
     fileOf: async (id) => (id === THREAD_FILE_ID ? { name: ATTACHED.name, picture: true } : null),
+    // A stood-in agent's state word, what it knows and its fresh start: the window's own shapes.
+    doingOf: (thread) => {
+      const one = agents.get(thread.key)
+      if (!one?.running) return null
+      return thread.waiting > 0 ? 'Waits for you' : 'Thinking'
+    },
+    knows: async (thread) => {
+      const one = agents.get(thread)
+      return {
+        conversation: one
+          ? { harness: 'pi', kept: true, told: one.told ?? false, turns: one.turns ?? 0, since: 0 }
+          : null,
+        notes: [{ text: 'Answer in short sentences.', from: null }],
+        summaries: [],
+        summary: null,
+        fresh: one ? null : 'it has no agent to start fresh yet',
+      }
+    },
+    fresh: async (thread) => {
+      agents.set(thread, { running: true, told: true, turns: 0 })
+      return 'started fresh'
+    },
   })
   const reads = new ThreadReads({
     threads,

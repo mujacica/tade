@@ -41,6 +41,7 @@ function windowWith(
     summarise?: ConstructorParameters<typeof Threads>[1]['summarise']
     schedule?: ConstructorParameters<typeof Threads>[1]['schedule']
     start?: ConstructorParameters<typeof Threads>[1]['start']
+    fresh?: ConstructorParameters<typeof Threads>[1]['fresh']
     /** A Tade Server's held Tade, for this user (`Workbench.scope`); a laptop's has none. */
     scope?: { user: string; owner: boolean }
   } = {},
@@ -108,6 +109,7 @@ function windowWith(
     ...(opts.summarise ? { summarise: opts.summarise } : {}),
     ...(opts.schedule ? { schedule: opts.schedule } : {}),
     ...(opts.start ? { start: opts.start } : {}),
+    ...(opts.fresh ? { fresh: opts.fresh } : {}),
   })
   return {
     threads,
@@ -619,6 +621,45 @@ describe('the slash commands in a thread', () => {
       'thread_muted',
       'thread_archived',
     ])
+  })
+
+  it('tells the bell with /notify — only asks, off as a mute, all as unmuted and followed — and starts fresh with /fresh', async () => {
+    const asked: string[] = []
+    const window = windowWith(lines(), [], {
+      fresh: async (thread) => {
+        asked.push(thread)
+        return 'Started fresh.'
+      },
+    })
+    await read(window)
+    inThread(window, 'topic:t1', 'channel:releases')
+    const types = (from: number) =>
+      window.appended.slice(from).map((one) => [one.type, one.detail?.notify])
+    let from = window.appended.length
+    await window.threads.actions()['/notify']?.('asks')
+    expect(types(from)).toEqual([['thread_notify', 'asks']])
+    expect(window.threads.shown()?.fold.byKey.get('topic:t1')?.notify).toBe('asks')
+    from = window.appended.length
+    await window.threads.actions()['/notify']?.('off')
+    expect(types(from)).toEqual([['thread_muted', undefined]])
+    from = window.appended.length
+    await window.threads.actions()['/notify']?.('all')
+    expect(types(from).slice(0, 2)).toEqual([
+      ['thread_notify', 'all'],
+      ['thread_unmuted', undefined],
+    ])
+    // Every reply is told only in a thread followed (`replyTells`), so `all` follows it too.
+    expect(window.threads.shown()?.fold.byKey.get('topic:t1')).toMatchObject({
+      notify: 'all',
+      muted: false,
+      followed: true,
+    })
+    // A word it does not know writes nothing.
+    from = window.appended.length
+    await window.threads.actions()['/notify']?.('loudly')
+    expect(window.appended.length).toBe(from)
+    await window.threads.actions()['/fresh']?.('')
+    expect(asked).toEqual(['topic:t1'])
   })
 
   it('renames and links with the words said after it, as the prompt would have', async () => {
