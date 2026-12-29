@@ -1,19 +1,15 @@
 // The Threads place, read when first opened (design `threads-ux-pass` §2, D2):
-// Claude Desktop's two columns where there is room for them — a sidebar of
-// Recent, Pinned and each channel as a group of its newest threads, and the
-// open thread, a channel's page or a new thread beside it — and Slack's
-// drill-down where there is not: channels, a channel's page, a thread, one at
-// a time under one head. A foldable open is two columns, the sidebar on one
-// screen and the main column on the other, never a column across its hinge
-// (`threads.css`).
+// Claude Desktop's two columns where there is room — a sidebar of Recent, Pinned
+// and each channel's newest threads, and the thread, a channel's page or a draft
+// beside it — and Slack's drill-down where there is not, one level under one
+// head. A foldable open is the two columns, one each side of its hinge.
 //
 // **New thread is a draft** (§3): an empty conversation with its box focused,
 // held on this device alone; the first send starts the thread and its agent in
 // one act, and a draft left empty is dropped with nothing written.
 //
 // **A question is drawn once**, answered by the Inbox card's own press
-// (`cardActsOf`). What is open is read again at most once a beat: status is a
-// query, never a memory this page keeps. Search, the sort menu and a channel's
+// (`cardActsOf`). What is open is read again at most once a beat. Search, the sort menu and a channel's
 // Archived section are read the first time they are wanted (`threads-find.js`).
 
 import { keyOf } from '../controls.js'
