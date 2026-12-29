@@ -24,6 +24,7 @@ import { exitFor, said, sayReport, worstOf } from '../test/browser-plan.ts'
 import { deskAgent, deskInput } from '../test/desk-world.ts'
 import { NOW } from '../test/fixtures.ts'
 import { DUO_SHAPE, EDGE_CONTRAST } from './browser-snippets.ts'
+import { until } from './browser-until.ts'
 import {
   contextOf,
   type Engine,
@@ -918,11 +919,16 @@ async function tooltips(made: Engine, origin: string, state: object): Promise<vo
         const box = document.querySelector('.dock-press').getBoundingClientRect()
         return { x: box.left + box.width / 2, y: box.top + box.height / 2 }
       })()`)) as { x: number; y: number }
+      // Paced by the tip itself, never a fixed sleep: it shows after a 400ms
+      // timer, and a busy machine ran that past the 500ms this used to wait.
+      // What did not show by the deadline is the note's to say, not a throw.
+      const drawn = () =>
+        until(page, `document.querySelector('.tade-tooltip') !== null`, 3_000).catch(() => {})
       const hover = async () => {
         await page.mouse.move(0, 0)
         await page.waitForTimeout(30)
         await page.mouse.move(at.x, at.y)
-        await page.waitForTimeout(500)
+        await drawn()
       }
       await hover()
       const shown = (await page.evaluate(`(() => {
@@ -990,7 +996,7 @@ async function tooltips(made: Engine, origin: string, state: object): Promise<vo
 
       await page.mouse.move(0, 0)
       await page.evaluate(`document.querySelector('.dock-press').focus()`)
-      await page.waitForTimeout(500)
+      await drawn()
       const focused = (await page.evaluate(
         `document.querySelector('.tade-tooltip')?.textContent ?? ''`,
       )) as string
