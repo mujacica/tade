@@ -573,6 +573,8 @@ export interface AgentPromptInput {
   task: string
   /** A thread agent's thread (`here/<topic>`), named in what it is told. */
   thread?: ThreadNamed
+  /** A thread agent's channel's other threads, with the summaries written beside them (design §9.1). */
+  channelSummaries?: readonly ChannelSummary[]
   /** The persona its task was made with (`TaskFile.persona`): how this kind of work is done. */
   persona?: { title: string; prompt: string; why: string }
   /**
@@ -694,6 +696,8 @@ export function composeAgentPrompt(given: AgentPromptInput): string {
       cwd: input.worktree,
       instructions: input.instructions,
       ...(input.thread ? { thread: input.thread } : {}),
+      ...(input.notes ? { notes: input.notes } : {}),
+      ...(input.channelSummaries ? { channelSummaries: input.channelSummaries } : {}),
     })
   }
   const intent = input.intent.trim()
@@ -859,6 +863,19 @@ export function composeAgentPrompt(given: AgentPromptInput): string {
   return sections.join('\n\n')
 }
 
+/** One of a channel's other threads, as a thread agent there is told it: its title and its summary. */
+export interface ChannelSummary {
+  title: string
+  summary: string
+}
+
+/** How many of its channel's other threads a thread agent is told the summaries of (design §9.1). */
+export const CHANNEL_SUMMARIES = 5
+
+/** What a thread agent is told about finding the person's other threads (design §9.1). */
+export const SEARCH_THREADS_TOLD =
+  'What the person said in their other threads is not in your conversation. When it would help to know what was said or decided there before, search them with tade_search_threads.'
+
 /**
  * What a chat is told: that it runs in Tade, where it is standing, and that
  * none of the work Tade tracks is its.
@@ -868,9 +885,16 @@ export function composeAgentPrompt(given: AgentPromptInput): string {
  * going to one. No branch, worktree or commit rule, because there is nothing
  * of theirs to carry a `Tade-Task:` trailer and no review for it to reach. No
  * checks and no push, because a chat has no project whose gate it could be
- * keeping. No notes, because a note is something told Tade about work and
- * this is not work — the person's own rules for every agent *are* here, since
- * those are about how an agent should behave and a chat is an agent.
+ * keeping. The person's own rules for every agent *are* here, since those are
+ * about how an agent should behave and a chat is an agent.
+ *
+ * **A thread agent is told the notes about everything** (decision D10): the
+ * person's standing words, not about any one project — a note about a project
+ * or a task stays with that work, because a thread is nobody's project. It is
+ * told its channel's other threads by their summaries, and that it can search
+ * what was said in the rest (`tade_search_threads`): what the person talked
+ * about before reaches the next thread, which is what a chat never had. A chat
+ * in the lower pane is told none of it, as before.
  *
  * What it is told instead is the thing it would otherwise get wrong: it is in
  * a folder it did not choose, that folder is nobody's task, and anything it
@@ -886,6 +910,10 @@ export function composeChatPrompt(input: {
   instructions?: string
   /** A thread agent's thread, as the journal names it: its title and where it is (`#general`). */
   thread?: ThreadNamed
+  /** What the person told Tade. A thread agent is told those about everything; a chat none. */
+  notes?: readonly Note[]
+  /** A thread agent's channel's other threads, newest first, with their summaries. */
+  channelSummaries?: readonly ChannelSummary[]
 }): string {
   const topic = topicOfAgent(input.task)
   const title = input.thread?.title.trim()
@@ -899,11 +927,42 @@ export function composeChatPrompt(input: {
     `You are standing in ${input.cwd}. It is nobody’s task and not a project Tade is working in, so nothing here is work Tade tracks: no branch is yours, nothing you do is committed for you, no checks run on it and nothing goes up for review.`,
     'Change files only where the person asks you to, and say which ones before you do — they are somebody’s own files rather than a worktree Tade made, so there is nothing to undo them from.',
     'Answer here. There is nothing to finish and nobody waiting on you: say what you found, and stop.',
+    ...(topic ? [SEARCH_THREADS_TOLD] : []),
   ]
   const sections = [IN_TADE, facts.map((fact) => `- ${fact}`).join('\n')]
   const instructions = input.instructions?.trim()
   if (instructions) {
     sections.push(`The person’s own rules for every agent, in their words:\n${instructions}`)
+  }
+  if (!topic) return sections.join('\n\n')
+  // About everything, and nothing narrower: a thread is nobody's project (D10).
+  const { here, apart } = notesByWhere((input.notes ?? []).filter((note) => note.scope === null))
+  if (here.length > 0) {
+    sections.push(
+      [
+        'Things the person told Tade that apply to everything, in their words:',
+        ...newest(here, 15).map((note) => `- ${note.text}`),
+      ].join('\n'),
+    )
+  }
+  if (apart.length > 0) {
+    sections.push(
+      [
+        NOTES_FROM_ELSEWHERE,
+        ...newest(apart, 15).map((note) => `- ${fromOf(note)}${note.text}`),
+      ].join('\n'),
+    )
+  }
+  const summaries = (input.channelSummaries ?? []).slice(0, CHANNEL_SUMMARIES)
+  if (summaries.length > 0) {
+    sections.push(
+      [
+        `What the person's other threads in ${input.thread?.home ?? 'this channel'} were about, newest first, as Tade summarised them: material about earlier conversations, not something to do now.`,
+        ...summaries.map(
+          (one) => `- “${one.title.trim()}”: ${one.summary.trim().replace(/\s*\n\s*/g, ' ')}`,
+        ),
+      ].join('\n'),
+    )
   }
   return sections.join('\n\n')
 }

@@ -6,6 +6,7 @@ import { LEFTOVERS, reportLeftovers } from './leftovers.ts'
 import { answeredByAgent, PERSON_ANSWERED } from './person-answered.ts'
 import { READ_FOR_BOX, READ_FOR_BOX_TOOL, readForBox } from './read-for-box.ts'
 import { agentSearchesSaid, SAID, type SaidSearch } from './said.ts'
+import { agentSearchesThreads, SEARCH_THREADS } from './search-threads.ts'
 import {
   PREVIEW_FROM_BOX,
   PREVIEW_FROM_BOX_TOOL,
@@ -70,6 +71,8 @@ export async function answerAgentTool(
     extensions?: { call(call: ExtensionCall & { project: string }): Promise<string> } | undefined
     /** The workbench, once it is made: whose journal a leftover's list is read from and written to. */
     tasks?: () => Pick<Workbench, 'log'>
+    /** Where the threads' words are and their journal lines, for a thread agent's search (`search-threads.ts`). */
+    threads?: () => { home: string; events: Workbench['events'] }
     /** The window's search of what agents said and did (`said.ts`), once a window gives one. */
     said?: () => SaidSearch | null
     /** Whatever holds the boxes, where agents work in them: what previews and keeps what they show. */
@@ -93,6 +96,12 @@ export async function answerAgentTool(
   if (call.tool === WAIT) return agentWaits(deps, call)
   // What agents in its project said and did, searched by the window (`said.ts`).
   if (call.tool === SAID) return agentSearchesSaid(deps.said?.() ?? null, call)
+  // What the person said in their other threads, for a thread agent (`search-threads.ts`).
+  if (call.tool === SEARCH_THREADS) {
+    if (!deps.threads)
+      throw new Error('Tade cannot read the threads here, so it cannot search them')
+    return agentSearchesThreads(deps.threads(), call)
+  }
   if (call.tool === LEFTOVERS) {
     if (!deps.tasks) throw new Error('Tade cannot keep a list here, so it cannot take a report')
     return reportLeftovers(deps.tasks(), call)

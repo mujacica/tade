@@ -89,14 +89,8 @@ export interface ThreadSay {
 export class ThreadWords {
   private readonly home: string
   private readonly append: (input: EventInput) => Promise<TadeEvent>
-  /** Each file's lines, as read once and then added to by this one writer. */
-  private readonly files = new Map<string, Promise<ThreadWord[]>>()
   /** Keys already said: the first answer, and a digest of the words it was. */
   private readonly keys = new Map<string, { seq: number; digest: string }>()
-  /** Files whose last line was torn: the next line starts on a line of its own. */
-  private readonly torn = new Set<string>()
-  /** One write at a time, so `n` is never handed out twice. */
-  private tail: Promise<unknown> = Promise.resolve()
 
   constructor(home: string, append: (input: EventInput) => Promise<TadeEvent>) {
     this.home = home
@@ -116,7 +110,7 @@ export class ThreadWords {
 
   /** A thread's lines, oldest first; none for one never written. */
   async read(thread: ThreadKey): Promise<readonly ThreadWord[]> {
-    return [...(await this.lines(threadFile(this.home, threadOrThrow(thread))))]
+    return (await fileNow(threadFile(this.home, threadOrThrow(thread)))).lines
   }
 
   /**
@@ -178,18 +172,7 @@ export class ThreadWords {
     text: string,
     by: { author: string; surface: string },
   ): Promise<TadeEvent> {
-    const key = threadOrThrow(thread)
-    const line = await this.write(threadFile(this.home, key), {
-      at: new Date().toISOString(),
-      author: by.author,
-      surface: by.surface,
-      text,
-    })
-    return this.append({
-      type: 'said_back',
-      task: key.startsWith('task:') ? key.slice('task:'.length) : null,
-      detail: { thread: key, n: line.n, author: by.author, surface: by.surface },
-    })
+    return replyInThread(this.home, this.append, thread, text, by)
   }
 
   /**
@@ -203,57 +186,108 @@ export class ThreadWords {
     upTo: number,
     by: { author: string; surface: string },
   ): Promise<TadeEvent> {
-    const key = threadOrThrow(thread)
-    const line = await this.write(threadFile(this.home, key), {
-      at: new Date().toISOString(),
-      author: by.author,
-      surface: by.surface,
-      text,
-    })
-    return this.append({
-      type: 'thread_summary',
-      task: key.startsWith('task:') ? key.slice('task:'.length) : null,
-      detail: { thread: key, upTo, n: line.n, author: by.author, surface: by.surface },
-    })
-  }
-
-  private lines(path: string): Promise<ThreadWord[]> {
-    let held = this.files.get(path)
-    if (!held) {
-      held = readFile(path, 'utf8').then(
-        (text) => {
-          if (text !== '' && !text.endsWith('\n')) this.torn.add(path)
-          return wordsIn(text)
-        },
-        (cause: NodeJS.ErrnoException) => {
-          if (cause.code === 'ENOENT') return []
-          // A read that failed is not kept: the next one tries the disk again.
-          this.files.delete(path)
-          throw cause
-        },
-      )
-      this.files.set(path, held)
-    }
-    return held
+    return summaryInThread(this.home, this.append, thread, text, upTo, by)
   }
 
   private write(path: string, line: Omit<ThreadWord, 'n'>): Promise<ThreadWord> {
-    const run = this.tail.then(async () => {
-      const lines = await this.lines(path)
-      // The next number is the newest one's plus one, never the count plus one,
-      // so a gap left by compaction is never handed out again.
-      const n = lines.reduce((newest, one) => Math.max(newest, one.n), 0) + 1
-      const one: ThreadWord = { n, ...line }
-      await mkdir(dirname(path), { recursive: true, mode: 0o700 })
-      // After a torn last line, a newline first, so the new line is never glued to it.
-      const lead = this.torn.has(path) ? '\n' : ''
-      await appendFile(path, `${lead}${JSON.stringify(one)}\n`, { mode: 0o600 })
-      this.torn.delete(path)
-      lines.push(one)
-      return one
-    })
-    // The caller has the failure from `run`; the tail only keeps the writes in order.
-    this.tail = run.catch(() => undefined)
-    return run
+    return writeLine(path, line)
   }
+}
+
+/** Who wrote a line of a thread's file, and where. */
+export interface ThreadBy {
+  author: string
+  surface: string
+}
+
+/**
+ * Words said back in a thread — Tade's, or a thread agent's (`author: 'agent'`,
+ * filed at its turn's end, design §4.3): the words to its file, then the
+ * `said_back` line saying so, with `n` and never the words.
+ */
+export async function replyInThread(
+  home: string,
+  append: (input: EventInput) => Promise<TadeEvent>,
+  thread: string,
+  text: string,
+  by: ThreadBy,
+): Promise<TadeEvent> {
+  const key = threadOrThrow(thread)
+  const line = await writeLine(threadFile(home, key), {
+    at: new Date().toISOString(),
+    author: by.author,
+    surface: by.surface,
+    text,
+  })
+  return append({
+    type: 'said_back',
+    task: key.startsWith('task:') ? key.slice('task:'.length) : null,
+    detail: { thread: key, n: line.n, author: by.author, surface: by.surface },
+  })
+}
+
+/**
+ * A summary beside a thread: its words to the file as a line of their own,
+ * then the `thread_summary` line with `upTo` (ms) and `n`, never the words.
+ */
+export async function summaryInThread(
+  home: string,
+  append: (input: EventInput) => Promise<TadeEvent>,
+  thread: string,
+  text: string,
+  upTo: number,
+  by: ThreadBy,
+): Promise<TadeEvent> {
+  const key = threadOrThrow(thread)
+  const line = await writeLine(threadFile(home, key), {
+    at: new Date().toISOString(),
+    author: by.author,
+    surface: by.surface,
+    text,
+  })
+  return append({
+    type: 'thread_summary',
+    task: key.startsWith('task:') ? key.slice('task:'.length) : null,
+    detail: { thread: key, upTo, n: line.n, author: by.author, surface: by.surface },
+  })
+}
+
+/**
+ * Every write to a thread's file in this process, one at a time per file: the
+ * window's replies and the person's words (`ThreadWords` in the window), and an
+ * agent's reply filed at its turn's end (the workbench's own), so `n` is never
+ * handed out twice whichever of them writes. Each write reads the file as it is
+ * now — a thread's file is small, and a line another writer added is never
+ * numbered over.
+ */
+const writing = new Map<string, Promise<unknown>>()
+
+/** A file's lines as they are on disk now, and whether its last line was torn. */
+async function fileNow(path: string): Promise<{ lines: ThreadWord[]; torn: boolean }> {
+  const text = await readFile(path, 'utf8').catch((cause: NodeJS.ErrnoException) => {
+    if (cause.code === 'ENOENT') return ''
+    throw cause
+  })
+  return { lines: wordsIn(text), torn: text !== '' && !text.endsWith('\n') }
+}
+
+function writeLine(path: string, line: Omit<ThreadWord, 'n'>): Promise<ThreadWord> {
+  const run = (writing.get(path) ?? Promise.resolve()).then(async () => {
+    const { lines, torn } = await fileNow(path)
+    // The next number is the newest one's plus one, never the count plus one,
+    // so a gap left by compaction is never handed out again.
+    const n = lines.reduce((newest, one) => Math.max(newest, one.n), 0) + 1
+    const one: ThreadWord = { n, ...line }
+    await mkdir(dirname(path), { recursive: true, mode: 0o700 })
+    // After a torn last line, a newline first, so the new line is never glued to it.
+    await appendFile(path, `${torn ? '\n' : ''}${JSON.stringify(one)}\n`, { mode: 0o600 })
+    return one
+  })
+  // The caller has the failure from `run`; the chain only keeps the writes in order.
+  const tail = run.catch(() => undefined)
+  writing.set(path, tail)
+  void tail.then(() => {
+    if (writing.get(path) === tail) writing.delete(path)
+  })
+  return run
 }

@@ -6,7 +6,6 @@ import {
   reloadNamedBy,
   rowToAdd,
   saysYes,
-  settingFound,
   settingReach,
   settingsOf,
   spokenAs,

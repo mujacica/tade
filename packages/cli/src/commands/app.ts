@@ -48,6 +48,7 @@ import { orchestrating } from '../orchestrating.ts'
 import { finishWindow, hangingUp, onSignals } from '../quitting.ts'
 import { callAnswers, recordHistory, recordSearch } from '../record-search.ts'
 import { reporterLater, reportJournal } from '../telemetry.ts'
+import { threadDrafters } from '../thread-drafter.ts'
 import { serverHomeRefused } from '../with-workbench.ts'
 import { gather, serverDeclared } from './setup-facts.ts'
 
@@ -279,6 +280,8 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
           home,
           extensions: workbenchExtensions(extensions, home, () => windowForExtensions),
           report,
+          // A thread's title and summary, on the small route through the links door (`thread-drafter.ts`).
+          threadDrafters: threadDrafters(new OutsideDoor({ home })),
         })
         // What lent tools read from here on: the config as Settings keeps it now.
         const opened = client

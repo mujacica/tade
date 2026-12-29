@@ -349,7 +349,15 @@ describe('a line typed in a thread', () => {
     )
     await window.talk.typed('topic:n1', 'why is my laptop’s fan going?')
     expect(window.appended.filter((one) => one.type === 'thread_renamed')).toMatchObject([
-      { detail: { thread: 'topic:n1', title: 'why is my laptop’s fan going?', by: 'you' } },
+      // Tade's, not the person's: the small model's title may replace it (`thread-titles.ts`).
+      {
+        detail: {
+          thread: 'topic:n1',
+          title: 'why is my laptop’s fan going?',
+          by: 'tade',
+          auto: true,
+        },
+      },
     ])
     // Only once: the second line leaves its name alone.
     await window.talk.typed('topic:n1', 'and the disk?')

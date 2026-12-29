@@ -465,19 +465,25 @@ export function threadViewOut(
   const thread = threadKind(key) === null ? undefined : input.fold.byKey.get(key)
   if (thread === undefined)
     return { thread: null, lines: [], left: 0, agentWords: 'none', why: 'there is no such thread' }
-  const said: ThreadLineOut[] = thread.lines.map((line) => {
-    const card = cardOf(line, thread, waiting)
-    return {
-      seq: line.seq,
-      at: iso(line.at),
-      by: line.by,
-      kind: line.kind,
-      says: cut(input.clean(line.says), THREADS_OUT_MOST.words),
-      ...(card === null ? {} : { card }),
-      ...(line.asked ? { asked: line.asked.slice(0, 80) } : {}),
-      ...(line.task ? { task: line.task } : {}),
-    }
-  })
+  // An agent's replies filed as thread lines carry no words (design §4.3): where its record's words
+  // are here they are those replies, so the filed ones are not sent twice beside them.
+  const filed = (line: (typeof thread.lines)[number]) =>
+    (words ?? []).length > 0 && line.type === 'said_back' && line.by === 'agent' && line.says === ''
+  const said: ThreadLineOut[] = thread.lines
+    .filter((line) => !filed(line))
+    .map((line) => {
+      const card = cardOf(line, thread, waiting)
+      return {
+        seq: line.seq,
+        at: iso(line.at),
+        by: line.by,
+        kind: line.kind,
+        says: cut(input.clean(line.says), THREADS_OUT_MOST.words),
+        ...(card === null ? {} : { card }),
+        ...(line.asked ? { asked: line.asked.slice(0, 80) } : {}),
+        ...(line.task ? { task: line.task } : {}),
+      }
+    })
   const agent: ThreadLineOut[] = (words ?? []).map((word) => ({
     seq: 0,
     at: iso(word.at),

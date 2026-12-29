@@ -422,7 +422,9 @@ export function lineRows(
   const indent = reply ? 4 : 0
   const lead = `${by.padEnd(6)} ${clock(line.at)}  `
   const room = Math.max(8, width - indent - widthOf(lead) - 2)
-  const says = printable(line.says) || line.type.replace(/_/g, ' ')
+  // A reply whose words are in its thread's file and not read here says so, never its line's type.
+  const says =
+    printable(line.says) || (line.type === 'said_back' ? '…' : line.type.replace(/_/g, ' '))
   const card =
     line.kind === 'card' ? (line.asked ? cards.get(`asked:${line.asked}`) : undefined) : undefined
   const out: { text: string; hits: Hit[] }[] = []
@@ -522,11 +524,14 @@ function cardRows(
  * "N earlier lines".
  */
 export function withAgentWords(
-  lines: readonly ThreadLine[],
+  given: readonly ThreadLine[],
   words: readonly AgentWord[],
   cut: boolean,
 ): readonly ThreadLine[] {
-  if (words.length === 0) return lines
+  if (words.length === 0) return given
+  // Its replies filed as thread lines (design §4.3) carry no words in the fold: the record's are
+  // those same replies, so the filed ones are not drawn twice beside them.
+  const lines = given.filter((line) => !filedReply(line))
   const from = cut ? (lines[0]?.at ?? Number.NEGATIVE_INFINITY) : Number.NEGATIVE_INFINITY
   const out: ThreadLine[] = []
   let at = 0
@@ -545,6 +550,11 @@ export function withAgentWords(
   }
   while (at < lines.length) out.push(lines[at++] as ThreadLine)
   return out
+}
+
+/** A thread agent's reply as its thread files it (`said_back`, `author: agent`), whose words are in its file. */
+export function filedReply(line: Pick<ThreadLine, 'type' | 'by' | 'says'>): boolean {
+  return line.type === 'said_back' && line.by === 'agent' && line.says === ''
 }
 
 /** How wide the middle list is, out of the pane: as the mockup gives it, about a third. */

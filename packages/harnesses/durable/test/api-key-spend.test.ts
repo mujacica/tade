@@ -4,7 +4,8 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
-import { openRouterStart, readApiKeySpend } from '../src/api-key-spend.ts'
+import { openRouterBearer, openRouterStart, readApiKeySpend } from '../src/api-key-spend.ts'
+import { tadeSpecs } from '../src/tools.ts'
 
 // OpenRouter's own figures, read from a fake of its two endpoints. The key is
 // seen by that server in the Authorization header and nowhere in what comes back.
@@ -205,5 +206,49 @@ describe('API-key provider readings', () => {
         expect(JSON.stringify(rows)).not.toContain('broken-secret')
       },
     )
+  })
+})
+
+describe('the OpenRouter key a thread’s title is asked with', () => {
+  const signedIn = (auth: unknown) => {
+    const home = tmp('tade-or-bearer-')
+    const dir = join(home, '.pi', 'agent')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'auth.json'), JSON.stringify({ openrouter: auth }))
+    return home
+  }
+
+  it('is the key pi got by signing in to OpenRouter, while it holds', async () => {
+    const home = signedIn({ type: 'oauth', access: 'sk-or-v1-abc', refresh: '', expires: 2_000 })
+    expect(await openRouterBearer(home, {}, 1_000)).toEqual({
+      key: 'sk-or-v1-abc',
+      baseUrl: 'https://openrouter.ai/api/v1',
+    })
+    // Expired, it is no key; the environment's is.
+    expect(await openRouterBearer(home, { OPENROUTER_API_KEY: 'env-key' }, 3_000)).toEqual({
+      key: 'env-key',
+      baseUrl: 'https://openrouter.ai/api/v1',
+    })
+  })
+
+  it('is never a token that is not an OpenRouter key, and a saved key wins as pi’s own order says', async () => {
+    expect(
+      await openRouterBearer(signedIn({ type: 'oauth', access: 'eyJhbGciOi', expires: 9e15 }), {}),
+    ).toBeNull()
+    expect(await openRouterBearer(signedIn({ type: 'api_key', key: 'saved' }), {})).toMatchObject({
+      key: 'saved',
+    })
+  })
+})
+
+describe('the tools a durable agent is lent', () => {
+  it('lends the search of the person’s threads to a thread agent, and to nobody else', () => {
+    const names = (task: string) => tadeSpecs([], task).map((one) => one.name)
+    expect(names('here/k7f2')).toContain('tade_search_threads')
+    expect(names('app/refunds')).not.toContain('tade_search_threads')
+    expect(names('chats/3')).not.toContain('tade_search_threads')
+    expect(names('')).not.toContain('tade_search_threads')
+    // Every agent keeps the rest.
+    expect(names('here/k7f2')).toContain('tade_search_said')
   })
 })

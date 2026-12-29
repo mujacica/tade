@@ -94,6 +94,31 @@ async function openRouterKey(
   return key ? { key, baseUrl: OPENROUTER } : null
 }
 
+/**
+ * The OpenRouter key a one-off call outside the harness may use (a thread's title, `thread-titles`),
+ * in pi's own order: a saved key, one pi got by signing in to OpenRouter (an `sk-or-` key OpenRouter
+ * issued, unexpired — a key, never a subscription's token), a configured endpoint's, then the
+ * environment. Null where there is none. The key is handed to its caller and nowhere else.
+ */
+export async function openRouterBearer(
+  home = homedir(),
+  env: NodeJS.ProcessEnv = process.env,
+  now = Date.now(),
+): Promise<{ key: string; baseUrl: string } | null> {
+  const auth = record(record(await readJson(join(agentDir(env, home), 'auth.json')))?.openrouter)
+  const access = auth?.access
+  const expires = typeof auth?.expires === 'number' ? auth.expires : Number.POSITIVE_INFINITY
+  if (
+    auth?.type === 'oauth' &&
+    typeof access === 'string' &&
+    access.startsWith('sk-or-') &&
+    expires > now
+  ) {
+    return { key: access, baseUrl: OPENROUTER }
+  }
+  return openRouterKey(home, env)
+}
+
 /** Check a key already resolved by the request's runtime, never a different saved key. */
 export async function openRouterStart(
   key: string,

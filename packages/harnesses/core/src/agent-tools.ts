@@ -150,6 +150,29 @@ export const SEARCH_SAID_TOOL = {
   },
 } as const
 
+/**
+ * How a thread agent finds what the person said in their other threads (design §9.1): words in
+ * this machine's threads, newest first, with each thread's title, channel and date. Lent to
+ * thread agents only, and answered by the window (`@tade/workbench`'s `search-threads.ts`).
+ */
+export const SEARCH_THREADS_TOOL = {
+  name: 'tade_search_threads',
+  description:
+    "Find what the person said, and what was answered, in their other threads in Tade — by words in it, newest first, with each thread's title, channel and date: what they decided before, what an earlier thread found, where something was talked about. Use it when the person refers to an earlier conversation or something they said before.",
+  parameters: {
+    type: 'object',
+    properties: {
+      text: {
+        type: 'string',
+        description: 'The words to look for: every one of them is in what is found, any case.',
+      },
+      limit: { type: 'number', description: 'How many to find, 20 unless said, 20 at most.' },
+    },
+    required: ['text'],
+    additionalProperties: false,
+  },
+} as const
+
 /** The tool an agent reports with before it finishes. */
 export const LEFTOVERS_TOOL = {
   name: 'tade_leftovers',

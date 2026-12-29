@@ -595,7 +595,12 @@ async function open(): Promise<void> {
       files && told ? { ...parts, own: told.guide, skills: withSkills(parts.skills, told) } : parts,
     ),
   )
-  registry.install(tadeExtension(tadeSpecs(listed(process.env[WORKER_ENV.tools])), door))
+  registry.install(
+    tadeExtension(
+      tadeSpecs(listed(process.env[WORKER_ENV.tools]), process.env[WORKER_ENV.task] ?? ''),
+      door,
+    ),
+  )
   registry.install(
     gateExtension({
       gated: GATED,

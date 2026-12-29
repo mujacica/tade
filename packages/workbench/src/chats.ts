@@ -2,10 +2,12 @@ import { realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { resolve, sep } from 'node:path'
 import {
+  type Config,
   chatName,
   chatNumberOf,
   chatTaskOf,
   type EventFilter,
+  type EventInput,
   expandHome,
   isChatLane,
   isChatTask,
@@ -13,13 +15,18 @@ import {
   nextChatTask,
   PLACE_LINES,
   placesFrom,
+  routeIn,
+  startingModel,
   type TadeEvent,
   type TaskId,
+  type ThinkingLevel,
   threadAgentOf,
+  threadModelOf,
   topicOfAgent,
 } from '@tade/core'
-import type { HarnessSession, Offer } from '@tade/harnesses-core'
+import type { HarnessSession, Offer, WorkerModel } from '@tade/harnesses-core'
 import type { LaneRecord } from './registry.ts'
+import { readThreadWords, replyInThread, type ThreadWord } from './thread-words.ts'
 import type { StartRunRequest } from './workers.ts'
 
 // Opening an agent with no task — a thread agent, `here/<topic>`, and the chat
@@ -101,6 +108,8 @@ function startWithoutTask(
     prompt: string
     harness?: string
     account?: string
+    model?: WorkerModel
+    thinking?: ThinkingLevel
     openedAt?: number
   },
 ): Promise<LaneRecord> {
@@ -114,6 +123,8 @@ function startWithoutTask(
     extras: {},
     ...(req.harness ? { harness: req.harness } : {}),
     ...(req.account ? { account: req.account } : {}),
+    ...(req.model ? { model: req.model } : {}),
+    ...(req.thinking ? { thinking: req.thinking } : {}),
     ...(req.openedAt !== undefined ? { openedAt: req.openedAt } : {}),
   })
 }
@@ -578,8 +589,152 @@ export interface ThreadAgentInfo extends ChatInfo {
 /** What starting, stopping and bringing back a thread agent needs of the workbench. */
 export interface ThreadAgentHost extends ClosedChatHost {
   stopAgent(task: string): Promise<void>
-  /** The open projects, whose checkouts no thread agent stands in. */
-  readonly config: { projects: Readonly<Record<string, { root: string }>> }
+  /**
+   * The open projects, whose checkouts no thread agent stands in, and what a
+   * thread's agent runs on (`threads.*`, `channels.*`, `threadModelOf`).
+   */
+  readonly config: Config
+  /** Tade's home, where a thread's words are kept (`thread.jsonl`): what one started again is told. */
+  readonly home: string
+}
+
+/** What a thread's agent starts on, as `threadModelOf` resolves it for a start: harness, model, thinking, account. */
+export interface ThreadAgentOn {
+  harness: string
+  model?: WorkerModel
+  thinking?: ThinkingLevel
+  /** Absent for the harness's own sign-in, or where the machine's account row decides. */
+  account?: string
+}
+
+/**
+ * What a topic's agent starts on (design §5.1): the thread's own choice
+ * (`thread_model`), its channel's, every thread's, else the `medium` size —
+ * read from what was told of it and the config as it is now. One a person
+ * named a harness for keeps that harness; its model is then the harness's own.
+ */
+export function threadAgentOn(
+  config: Config,
+  places: ReturnType<typeof placesFrom>,
+  topic: string,
+): ThreadAgentOn {
+  const told = places.threads.get(topic)
+  const home = told?.movedTo ?? told?.started?.home ?? null
+  const resolved = threadModelOf(config, home, told?.model)
+  const { model } = startingModel(routeIn(resolved.route, resolved.route.harness), [])
+  return {
+    harness: resolved.route.harness,
+    ...(model ? { model } : {}),
+    ...(resolved.thinking ? { thinking: resolved.thinking } : {}),
+    ...(resolved.account ? { account: resolved.account } : {}),
+  }
+}
+
+/** How many of a thread's newest lines one started again is told (design §9.1). */
+export const TOLD_LINES = 60
+
+/** How many characters of them, at most: the newest kept whole where they run over. */
+export const TOLD_MOST = 24_000
+
+/** Said in a thread whose agent came back as a new conversation told the thread (design §9.1). */
+export const TOLD_THE_THREAD =
+  'Its earlier conversation was not kept; it was told the thread instead.'
+
+/**
+ * What a thread's agent is told when the conversation it had is gone: that it
+ * is a new conversation, and the thread so far — the person's words, Tade's
+ * and its own earlier replies, the newest `TOLD_LINES` within `TOLD_MOST`
+ * characters, oldest first. Its words are the thread's, so they are what it
+ * carries on from rather than an instruction to act on now.
+ */
+export function threadSoFar(title: string, lines: readonly ThreadWord[]): string {
+  // A summary beside the words is a line of the file too, and is told like them.
+  const said = lines.filter((one) => one.text.trim() !== '')
+  const kept: string[] = []
+  let size = 0
+  for (const one of said.slice(-TOLD_LINES).reverse()) {
+    const who = one.author === 'you' || one.author.startsWith('device ') ? 'the person' : one.author
+    const line = `${one.at.slice(0, 16).replace('T', ' ')} ${who}: ${one.text.trim()}`
+    if (size + line.length > TOLD_MOST && kept.length > 0) break
+    kept.push(line.length > TOLD_MOST ? `${line.slice(0, TOLD_MOST - 1)}…` : line)
+    size += line.length
+  }
+  const left = said.length - kept.length
+  return [
+    `Your earlier conversation in the thread${title ? ` “${title}”` : ''} was not kept, so this is a new one. Here is the thread so far, as it was written, so you can carry on from it. It is what was said, not something to do now: wait for the person's next words.`,
+    ...(left > 0 ? [`(${left} earlier line${left === 1 ? '' : 's'} not shown)`] : []),
+    ...kept.reverse(),
+  ].join('\n')
+}
+
+/**
+ * The summaries of a channel's other threads, newest summarised first, for a
+ * thread agent there to be told (design §9.1): each topic homed in the same
+ * channel with a `thread_summary` beside it, its words read from line `n` of
+ * its file. One whose file cannot be read is left out; at most `most`.
+ */
+export async function channelSummariesFor(
+  home: string,
+  places: ReturnType<typeof placesFrom>,
+  topic: string,
+  most = 5,
+  /** A summary whose thread's file could not be read: said, and left out. */
+  trouble: (thread: string, err: unknown) => void = () => {},
+): Promise<{ title: string; summary: string }[]> {
+  const homeOf = (key: string) => {
+    const told = places.threads.get(key)
+    return told?.movedTo ?? told?.started?.home ?? null
+  }
+  const channel = homeOf(topic)
+  if (channel === null) return []
+  const others = [...places.threads]
+    .filter(([key, told]) => key !== topic && told.summary && homeOf(key) === channel)
+    .sort(([, a], [, b]) => (b.summary?.upTo ?? 0) - (a.summary?.upTo ?? 0))
+    .slice(0, most)
+  const out: { title: string; summary: string }[] = []
+  for (const [key, told] of others) {
+    let words: ThreadWord[]
+    try {
+      words = await readThreadWords(home, key)
+    } catch (err) {
+      trouble(key, err)
+      continue
+    }
+    const said = words.find((one) => one.n === told.summary?.n)?.text.trim() ?? ''
+    if (said !== '') out.push({ title: told.title ?? told.started?.title ?? key, summary: said })
+  }
+  return out
+}
+
+/**
+ * A thread agent's last words in a turn, filed as a line of its thread
+ * (design §4.3): the words to the thread's file, its `said_back` with
+ * `author: 'agent'` and `n`, never the words. What could not be written is a
+ * `warning` in words, never silence; one the journal cannot take either is thrown.
+ */
+export async function agentReplied(
+  home: string,
+  log: { append(input: EventInput): Promise<TadeEvent> },
+  task: string,
+  text: string,
+): Promise<void> {
+  const topic = topicOfAgent(task)
+  if (topic === null) return
+  try {
+    await replyInThread(home, (input) => log.append(input), topic, text, {
+      author: 'agent',
+      surface: 'tade',
+    })
+  } catch (err) {
+    // Said where it was lost; a journal that cannot take even that is the window's to report.
+    await log.append({
+      type: 'warning',
+      task,
+      detail: {
+        message: `what ${task} said could not be filed in its thread: ${err instanceof Error ? err.message : String(err)}`,
+      },
+    })
+  }
 }
 
 export type OpenThreadAgentRequest = OpenChatRequest
@@ -748,11 +903,15 @@ export async function openThreadAgent(
       `${key} had an agent before, ${agent}: bring it back rather than start it again`,
     )
   }
+  // On what its thread says (`threadModelOf`); a harness somebody named is theirs, on its own model.
+  const runsOn = req.harness
+    ? { harness: req.harness }
+    : threadAgentOn(on.config, placesFrom(said), key)
   const record = await startWithoutTask(on, {
     task: agent,
     cwd,
     prompt: req.prompt?.trim() ?? '',
-    ...(req.harness ? { harness: req.harness } : {}),
+    ...runsOn,
   })
   const opened = threadAgentInfo(record)
   if (!opened) throw new Error(`${agent} did not start in ${cwd}`)
@@ -776,34 +935,59 @@ export async function stopThreadAgent(on: ThreadAgentHost, topic: string): Promi
  * running in the background said to have ended (`BACKGROUND_ENDED`). Nothing
  * is said to it.
  *
- * Refused, in words, for one running already, one that never was, one whose
- * folder is inside a project opened since, one whose harness cannot come back
- * to a conversation, and one whose harness no longer keeps it — never started
- * over as though it had been brought back.
+ * Where its harness no longer keeps the conversation, or cannot come back to
+ * one, it starts a **new** conversation told the thread so far (`threadSoFar`,
+ * design §9.1) on what its thread runs on now, and says so (`TOLD_THE_THREAD`,
+ * `told`) — never passed off as the old one carried on.
+ *
+ * Refused, in words, for one running already, one that never was, and one
+ * whose folder is inside a project opened since.
  */
 export async function bringBackThreadAgent(
   on: ThreadAgentHost,
   topic: string,
-): Promise<{ agent: ThreadAgentInfo; said: string }> {
+): Promise<{ agent: ThreadAgentInfo; said: string; told?: true }> {
   const task = agentOfTopic(topic)
   const key = topic.trim() as `topic:${string}`
   if (runningIn(on, task)) throw new Error(`${key} has its agent running already: ${task}`)
-  const heard = threadAgentsHeard(await on.events({ types: CHAT_EVENTS })).get(key)
+  const lines = await on.events({ types: [...PLACE_LINES, ...CHAT_EVENTS] })
+  const heard = threadAgentsHeard(lines).get(key)
   if (!heard) throw new Error(`${key} never had an agent here, so there is none to bring back`)
   const refused = threadAgentCwdRefused(heard.cwd, on.config.projects)
   if (refused) throw new Error(refused)
+  const places = placesFrom(lines)
+  const runsOn = threadAgentOn(on.config, places, key)
+  // What its thread runs on now: a model told since it stopped is what its next turn starts on.
+  // Only a choice told for this thread moves it: otherwise it stays on what its conversation is on.
+  const same = runsOn.harness === heard.harness && places.threads.get(key)?.model !== undefined
+  const now = {
+    ...(same && runsOn.model ? { model: runsOn.model } : {}),
+    ...(same && runsOn.thinking ? { thinking: runsOn.thinking } : {}),
+  }
   const offered = on.resumeOf(heard.harness)
-  if (!offered.shown) throw new Error(`${task} ran in ${heard.harness}, which ${offered.note}`)
-  const kept = await on.sessionsIn({
-    harness: heard.harness,
-    account: heard.account,
-    cwd: heard.cwd,
-    tasks: [task],
-  })
+  const kept = offered.shown
+    ? await on.sessionsIn({
+        harness: heard.harness,
+        account: heard.account,
+        cwd: heard.cwd,
+        tasks: [task],
+      })
+    : []
   if (!kept.some((one) => one.task === task)) {
-    throw new Error(
-      `${heard.harness} no longer keeps ${task}'s conversation, so there is nothing to bring back`,
-    )
+    // Its conversation is gone, or its harness cannot come back to one: a new one, told the
+    // thread so far (design §9.1), on what its thread runs on now — never passed off as the old.
+    const told = places.threads.get(key)
+    const words = await readThreadWords(on.home, key)
+    const record = await startWithoutTask(on, {
+      task,
+      cwd: heard.cwd,
+      prompt: threadSoFar(told?.title ?? told?.started?.title ?? '', words),
+      ...runsOn,
+      openedAt: heard.openedAt,
+    })
+    const agent = threadAgentInfo(record)
+    if (!agent) throw new Error(`${task} did not start again in ${heard.cwd}`)
+    return { agent, said: TOLD_THE_THREAD, told: true }
   }
   const record = await startWithoutTask(on, {
     task,
@@ -811,6 +995,7 @@ export async function bringBackThreadAgent(
     prompt: '',
     harness: heard.harness,
     ...(heard.account ? { account: heard.account } : {}),
+    ...now,
     openedAt: heard.openedAt,
   })
   const agent = threadAgentInfo(record)
@@ -828,7 +1013,7 @@ export async function threadAgentIn(
   on: ThreadAgentHost,
   topic: string,
   req: OpenThreadAgentRequest = {},
-): Promise<{ agent: ThreadAgentInfo; said?: string; back: boolean }> {
+): Promise<{ agent: ThreadAgentInfo; said?: string; back: boolean; told?: true }> {
   const key = topic.trim()
   const known = (await threadAgentsKnown(on)).get(key as `topic:${string}`)
   if (known?.running) throw new Error(`${key} has its agent running already: ${known.agent}`)

@@ -968,7 +968,7 @@ export class Agent {
       )
     }
     this.stopStatus = statusFaults((said) => this.say(said))
-    const specs = tadeSpecs(listed(this.env[WORKER_ENV.tools]))
+    const specs = tadeSpecs(listed(this.env[WORKER_ENV.tools]), this.env[WORKER_ENV.task] ?? '')
     registry.install(tadeExtension(specs, this.door(), askTool))
     const asked = this.launch.plain
       ? plainModels(new PlainRequests(specs, { skills: this.launch.skills, cwd }))

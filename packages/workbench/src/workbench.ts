@@ -20,6 +20,7 @@ import {
   branchOfTask,
   type Carrier,
   type Caution,
+  CHANNEL_SUMMARIES,
   type Config,
   ConfigSchema,
   cappedSays,
@@ -245,7 +246,7 @@ import { guardBudget } from './budget.ts'
 import { buildsEnv } from './builds.ts'
 import { checksQueueWait, externalProblem, stoppedInstruction } from './bump-detectors.ts'
 import { carryPiece, mcpForBox } from './carried.ts'
-import { reopenChat } from './chats.ts'
+import { agentReplied, channelSummariesFor, reopenChat } from './chats.ts'
 import { boxSetup, checksGate, checksTold, sharesCheckout } from './checks.ts'
 import {
   type CiSettledReport,
@@ -401,6 +402,7 @@ import {
   type TerminalInfo,
   terminalsFrom,
 } from './terminals.ts'
+import { type ThreadDrafters, ThreadTitles } from './thread-titles.ts'
 import { keyOf, stillUnheard, unheardLanes, unheardSaid } from './unheard.ts'
 import {
   type ExtensionCall,
@@ -446,6 +448,12 @@ export interface WorkbenchOptions {
    * is — only that there may be more to hand an agent than its prompt.
    */
   extensions?: WorkbenchExtensions
+  /**
+   * How a model is reached for a thread's title and summary (`thread-titles.ts`): whoever opens
+   * the window knows the routes and keys. Absent, threads keep their first words and nothing is
+   * summarised — a Tade Server, a test, `tade status`.
+   */
+  threadDrafters?: ThreadDrafters
   /**
    * Where Tade's own trouble goes. Nothing is sent unless the window opened
    * one that sends; what it is for here is timing agents' turns.
@@ -683,6 +691,8 @@ export class Workbench {
   private readonly stopBumpWakes: Unsubscribe | null
   /** Stops stopping a scheduled run's thread agent at its turn's end (`runAgentDone`). */
   private readonly stopRunAgents: Unsubscribe | null
+  /** Naming and summarising threads on the small route (`thread-titles.ts`); null where nothing reaches a model. */
+  readonly titles: ThreadTitles | null
   private readonly stoppingAgents = new Set<string>()
   /**
    * Every `account_swapped` line (`swap.ts`), read once at open and kept as
@@ -796,6 +806,7 @@ export class Workbench {
     harnessOptions: HarnessOptions
     harnesses: Readonly<Record<string, (opts: HarnessOptions) => WorkerAdapter>>
     extensions?: WorkbenchExtensions
+    threadDrafters?: ThreadDrafters
     machine: MachineFile
     boxed?: BoxedAgents
     answerTool?: (call: ExtensionCall) => Promise<string>
@@ -882,6 +893,21 @@ export class Workbench {
     this.kept = Schedules.open(opts.home, opts.scope ?? null)
     this.scope = opts.scope ?? null
     this.extensions = opts.extensions ?? null
+    // A server's journal is its own, and its threads its users': named there, not here.
+    this.titles =
+      opts.threadDrafters && !this.boxed
+        ? new ThreadTitles(
+            {
+              home: opts.home,
+              log: opts.log,
+              config: () => this.config,
+              events: (filter) => this.events(filter),
+              eventPages: (filter, size) => this.eventPages(filter, size),
+            },
+            opts.threadDrafters,
+          )
+        : null
+    this.titles?.start()
   }
 
   static async open(opts: WorkbenchOptions): Promise<Workbench> {
@@ -1027,10 +1053,23 @@ export class Workbench {
         onTitle: (task, title, named) => {
           void takeTitle(opts.home, task, title, named).catch(() => {})
         },
+        // A thread agent's last words in a turn are a line of its thread (design §4.3), so they
+        // count as unread, notify and show as its last line like an orchestrator's reply.
+        onThreadReply: (task, text) => {
+          agentReplied(opts.home, log, task, text).catch((error: unknown) =>
+            opts.report?.trouble({ error, where: 'a thread agent’s reply', task }),
+          )
+        },
         // A tool an agent calls runs in this process: Tade's own, or an extension's.
         onExtensionCall: (call) =>
           answerAgentTool(
-            { ...opts, log, tasks: () => workbench, said: () => workbench.said },
+            {
+              ...opts,
+              log,
+              tasks: () => workbench,
+              said: () => workbench.said,
+              threads: () => workbench,
+            },
             call,
           ),
         onBoundary: (task) => workbench.bumps.consider(task),
@@ -1057,6 +1096,7 @@ export class Workbench {
         harnessOptions,
         harnesses,
         ...(opts.extensions ? { extensions: opts.extensions } : {}),
+        ...(opts.threadDrafters ? { threadDrafters: opts.threadDrafters } : {}),
         machine: machine.file,
         ...(opts.held?.agents ? { boxed: opts.held.agents } : {}),
         ...(opts.held?.user ? { scope: opts.held.user } : {}),
@@ -1064,7 +1104,13 @@ export class Workbench {
         // The same answer for an agent in a box, whose call comes over its node's link.
         answerTool: (call) =>
           answerAgentTool(
-            { ...opts, log, tasks: () => workbench, said: () => workbench.said },
+            {
+              ...opts,
+              log,
+              tasks: () => workbench,
+              said: () => workbench.said,
+              threads: () => workbench,
+            },
             call,
           ),
       })
@@ -4353,12 +4399,25 @@ export class Workbench {
     )
     // A thread agent is told which thread it answers in, as the journal names it now.
     const topic = topicOfAgent(task)
-    const thread = topic
-      ? threadNamed(placesFrom(await this.log.read({ types: PLACE_LINES })), topic)
-      : null
+    const places = topic ? placesFrom(await this.log.read({ types: PLACE_LINES })) : null
+    const thread = topic && places ? threadNamed(places, topic) : null
+    // And what its channel's other threads were about, by their summaries (design §9.1).
+    const channelSummaries =
+      topic && places
+        ? await channelSummariesFor(this.home, places, topic, CHANNEL_SUMMARIES, (thread, err) => {
+            void this.log.append({
+              type: 'warning',
+              task,
+              detail: {
+                message: `${task} was not told ${thread}'s summary: ${err instanceof Error ? err.message : String(err)}`,
+              },
+            })
+          })
+        : []
     return composeAgentPrompt({
       task,
       ...(thread ? { thread } : {}),
+      ...(channelSummaries.length > 0 ? { channelSummaries } : {}),
       ...(said.reads ? { reads: said.reads } : {}),
       ...(said.persona ? { persona: said.persona } : {}),
       project,
@@ -6456,6 +6515,7 @@ export class Workbench {
     const step = (what: () => Promise<unknown>) => what().catch((err) => void trouble.push(err))
     this.stopBumpWakes?.()
     this.stopRunAgents?.()
+    this.titles?.stop()
     await step(() => this.bumps.close())
     await step(() => this.log.append({ type: 'tade_closing', detail: { pid: process.pid } }))
     // Let go of both, ending neither: saying `shutdown` to an agent because a

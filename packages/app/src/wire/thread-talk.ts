@@ -249,14 +249,19 @@ export class ThreadTalk {
     return back
   }
 
-  /** A thread still called `New thread` takes its title from the first line said in it. */
+  /**
+   * A thread still called `New thread` takes its title from the first line said in it — as
+   * Tade's (`auto: true`), not the person's: nobody chose those words as a title, so the small
+   * model's title replaces them a moment later (`thread-titles.ts`).
+   */
   private async named(thread: string, text: string): Promise<void> {
     // The threads as folded now: while they are still being read nothing is named, and a line
     // to Tade is never held up by them (`typed` says a failed read where it was said).
     const shown = this.deps.threads.shown()
     if (shown?.fold.byKey.get(thread)?.title !== UNNAMED_THREAD) return
     const title = titleFrom(text)
-    if (title !== '') await this.deps.threads.told('thread_renamed', { thread, title }, 'you')
+    if (title !== '')
+      await this.deps.threads.told('thread_renamed', { thread, title, auto: true }, 'tade')
   }
 
   /** What `tade_thread` does, answered here. */

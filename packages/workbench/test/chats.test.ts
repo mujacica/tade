@@ -1,7 +1,7 @@
 import { existsSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { CHATS, type TadeEvent, type TaskId } from '@tade/core'
+import { CHATS, placesFrom, type TadeEvent, type TaskId, threadsFrom } from '@tade/core'
 import { type HarnessSession, resumeOffer } from '@tade/harnesses-core'
 import { conversationKey } from '@tade/harnesses-durable'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -13,6 +13,7 @@ import {
 } from '../../../test/fixtures/durable.ts'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import {
+  agentReplied,
   BACKGROUND_ENDED,
   bringBackThreadAgent,
   type ClosedChatHost,
@@ -27,6 +28,7 @@ import {
   reopenChat,
   reopenClosedChat,
   stopThreadAgent,
+  TOLD_THE_THREAD,
   threadAgentCwdRefused,
   threadAgentIn,
   threadAgentsFrom,
@@ -34,6 +36,7 @@ import {
   threadAgentsKnown,
 } from '../src/chats.ts'
 import { terminalsFrom } from '../src/terminals.ts'
+import { readThreadWords, ThreadWords } from '../src/thread-words.ts'
 import { Workbench } from '../src/workbench.ts'
 import { FakeAdapter } from './workers-harness.ts'
 
@@ -390,6 +393,119 @@ describe('thread agents: here/<topic> (THREADS-FLOW.md §4)', () => {
       /no thread topic:none was started here/,
     )
     await expect(bringBackThreadAgent(client, 'topic:none')).rejects.toThrow(/never had an agent/)
+  })
+
+  it('starts on what its thread runs on: its own choice, else its channel’s, else medium (design §5.1)', async () => {
+    writeFileSync(
+      join(home, 'config.yaml'),
+      [
+        'projects:',
+        `  app:\n    root: ${repo.root}`,
+        'workers:',
+        '  routes:\n    default:\n      harness: durable\n      thinking: high',
+        '  sizes:',
+        '    small: openrouter/mistralai/mistral-5-flash',
+        '    medium:\n      model: anthropic/claude-opus-5-5\n      thinking: medium',
+        'channels:',
+        '  ops:\n    model: small\n    thinking: low',
+        '',
+      ].join('\n'),
+    )
+    await client.close()
+    client = await Workbench.open({ home, version: '9.9.9' })
+    const asked: Parameters<Workbench['startAgent']>[0][] = []
+    const watched = Object.assign(Object.create(client) as Workbench, {
+      startAgent: (req: Parameters<Workbench['startAgent']>[0]) => {
+        asked.push(req)
+        return client.startAgent(req)
+      },
+    })
+    // Nothing said: medium, with medium's thinking.
+    await started('topic:m1', 'Fan noise')
+    await openThreadAgent(watched, 'topic:m1', { cwd: somewhere })
+    // In a channel that says small.
+    await client.log.append({
+      type: 'thread_started',
+      detail: { thread: 'topic:m2', home: 'channel:ops', title: 'Disk', said: 'disk' },
+    })
+    await openThreadAgent(watched, 'topic:m2', { cwd: somewhere })
+    // Its own choice over its channel's.
+    await client.log.append({
+      type: 'thread_started',
+      detail: { thread: 'topic:m3', home: 'channel:ops', title: 'Refunds', said: 'refunds' },
+    })
+    await client.log.append({
+      type: 'thread_model',
+      detail: { thread: 'topic:m3', model: 'medium', account: '', thinking: 'max' },
+    })
+    await openThreadAgent(watched, 'topic:m3', { cwd: somewhere })
+    expect(asked.map(({ model, thinking, harness }) => ({ model, thinking, harness }))).toEqual([
+      {
+        harness: 'durable',
+        model: { id: 'anthropic/claude-opus-5-5' },
+        thinking: 'medium',
+      },
+      {
+        harness: 'durable',
+        model: { id: 'openrouter/mistralai/mistral-5-flash' },
+        thinking: 'low',
+      },
+      { harness: 'durable', model: { id: 'anthropic/claude-opus-5-5' }, thinking: 'max' },
+    ])
+    // What reached its harness is what was asked.
+    expect(launchOf('here/m2/agent')).toMatchObject({
+      model: { provider: 'openrouter', modelId: 'mistralai/mistral-5-flash' },
+      thinking: 'low',
+    })
+  }, 180_000)
+
+  it('starts again told the thread when its conversation is gone, and says so (design §9.1)', async () => {
+    await started('topic:g1', 'Fan noise')
+    const agent = await openThreadAgent(client, 'topic:g1', { cwd: somewhere })
+    // What was said in its thread: the person's words, and its own reply filed at a turn's end.
+    const words = new ThreadWords(home, (input) => client.log.append(input))
+    await words.say('topic:g1', 'why is my laptop’s fan going?', { key: 'k1', surface: 'tade' })
+    await agentReplied(home, client.log, 'here/g1', 'mds_stores is reindexing ~/Library.')
+    await stopThreadAgent(client, 'topic:g1')
+    const asked: Parameters<Workbench['startAgent']>[0][] = []
+    const watched = Object.assign(Object.create(client) as Workbench, {
+      startAgent: (req: Parameters<Workbench['startAgent']>[0]) => {
+        asked.push(req)
+        return client.startAgent(req)
+      },
+    })
+    // Its harness keeps nothing of it: never refused, never passed off as the old one.
+    const back = await bringBackThreadAgent(watched, 'topic:g1')
+    expect(back).toMatchObject({ said: TOLD_THE_THREAD, told: true, agent: { id: agent.id } })
+    const told = asked[0]?.prompt ?? ''
+    expect(told).toContain('Your earlier conversation in the thread “Fan noise” was not kept')
+    expect(told).toContain('the person: why is my laptop’s fan going?')
+    expect(told).toContain('agent: mds_stores is reindexing ~/Library.')
+    expect(told.indexOf('the person:')).toBeLessThan(told.indexOf('agent: mds_stores'))
+    expect(asked[0]).toMatchObject({ worktree: '', extras: {}, cwd: somewhere })
+  }, 180_000)
+
+  it('files its last words in a turn as a line of its thread, counted as unread (design §4.3)', async () => {
+    await started('topic:r1', 'Fan noise')
+    await agentReplied(home, client.log, 'here/r1', 'It was Spotlight.')
+    const [back] = await client.log.read({ types: ['said_back'] })
+    expect(back).toMatchObject({
+      task: null,
+      detail: { thread: 'topic:r1', n: 1, author: 'agent', surface: 'tade' },
+    })
+    expect(back?.detail).not.toHaveProperty('text')
+    expect((await readThreadWords(home, 'topic:r1')).map((one) => one.text)).toEqual([
+      'It was Spotlight.',
+    ])
+    const fold = threadsFrom(await client.events(), {
+      places: placesFrom(await client.events()),
+      now: Date.now(),
+    })
+    expect(fold.byKey.get('topic:r1')).toMatchObject({ unread: 1, messages: 2 })
+    expect(fold.byKey.get('topic:r1')?.lines.at(-1)).toMatchObject({ by: 'agent', kind: 'said' })
+    // A task's agent is no thread's: nothing is filed.
+    await agentReplied(home, client.log, 'app/refunds', 'done')
+    expect(await client.log.read({ types: ['said_back'] })).toHaveLength(1)
   })
 
   it('comes back with the window where it stood, as a chat does', async () => {

@@ -291,6 +291,18 @@ describe('words among the lines', () => {
     ])
   })
 
+  it('draws a reply filed as a thread line once, as the record’s words (design §4.3)', () => {
+    const filed = { ...line(20, ''), type: 'said_back', by: 'agent' as const }
+    const merged = withAgentWords(
+      [line(10, 'asked'), filed],
+      [{ n: 1, at: 19, says: 'answer' }],
+      false,
+    )
+    expect(merged.map((one) => `${one.by}:${one.says}`)).toEqual(['you:asked', 'agent:answer'])
+    // With no words read yet, the filed line stands for its reply.
+    expect(withAgentWords([line(10, 'asked'), filed], [], false)).toHaveLength(2)
+  })
+
   it('puts nothing above the first kept line where earlier lines were cut', () => {
     const merged = withAgentWords([line(10, 'kept')], [{ n: 1, at: 5, says: 'old' }], true)
     expect(merged.map((one) => one.says)).toEqual(['kept'])

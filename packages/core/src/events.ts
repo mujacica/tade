@@ -1260,8 +1260,9 @@ export const EventType = z.enum([
   'thread_started',
   /**
    * A thread named (`thread`, `title`, `by`): its key stays. `auto: true` where
-   * Tade's small model named it from its first words (`by: 'tade'`), which a
-   * title somebody chose is never replaced by (`ThreadTold.titled`).
+   * Tade named it (`by: 'tade'`) — its first words, or its small model from them
+   * (`drafted`, the model that answered) — which a title somebody chose is never
+   * replaced by (`ThreadTold.titled`). A thread a model named is never asked again.
    */
   'thread_renamed',
   /** A topic moved to another home (`thread`, `from`, `into`). A task's thread is linked instead. */

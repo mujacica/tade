@@ -12,8 +12,10 @@ import {
   isChatLane,
   isChatTask,
   isThreadAgent,
+  NOTES_FROM_ELSEWHERE,
   nextChatTask,
   placesFrom,
+  SEARCH_THREADS_TOLD,
   threadAgentOf,
   threadNamed,
   topicOfAgent,
@@ -236,6 +238,80 @@ describe('what a thread agent is told', () => {
         thread: { title: 'Fan noise', home: '#machine' },
       } as unknown as AgentPromptInput),
     ).toContain('the thread “Fan noise” in #machine')
+  })
+})
+
+describe('what a thread agent remembers (design §9.1, D10)', () => {
+  const note = (text: string, scope: string | null, from?: string) => ({
+    text,
+    scope,
+    at: `2026-12-2${text.length % 9}T10:00:00.000Z`,
+    source: 'window',
+    ...(from ? { from } : {}),
+  })
+  const notes = [
+    note('I prefer short answers with the command first', null),
+    note('the staging key rotated', 'app'),
+    note('tade/refunds waits on the webhook fix', 'app/refunds'),
+    note('my phone is a Pixel Fold', null, 'ipax'),
+  ] as never
+  const told = composeChatPrompt({
+    task: 'here/k7f2',
+    cwd: '/Users/someone',
+    instructions: 'say which file first',
+    thread: { title: 'Fan noise', home: '#general' },
+    notes,
+    channelSummaries: [
+      { title: 'Disk space', summary: 'Downloads held 40 GB.\nCleared old DMGs.' },
+      { title: 'Wi-Fi drops', summary: 'The router was on channel 13.' },
+    ],
+  })
+
+  it('is told the notes about everything, and none about a project or a task', () => {
+    expect(told).toContain('Things the person told Tade that apply to everything, in their words:')
+    expect(told).toContain('- I prefer short answers with the command first')
+    expect(told).not.toContain('the staging key rotated')
+    expect(told).not.toContain('waits on the webhook fix')
+    // One from another machine is material, under its own heading, never their words here.
+    expect(told).toContain(NOTES_FROM_ELSEWHERE)
+    expect(told).toContain('- (on ipax) my phone is a Pixel Fold')
+    // Their own rules, as every agent.
+    expect(told).toContain('say which file first')
+  })
+
+  it('is told its channel’s other threads by their summaries, as material, and how to search the rest', () => {
+    expect(told).toContain('other threads in #general were about')
+    expect(told).toContain('- “Disk space”: Downloads held 40 GB. Cleared old DMGs.')
+    expect(told).toContain('- “Wi-Fi drops”: The router was on channel 13.')
+    expect(told).toContain(SEARCH_THREADS_TOLD)
+  })
+
+  it('tells a chat in the lower pane none of it', () => {
+    const chat = composeChatPrompt({
+      task: `${CHATS}/4`,
+      cwd: '/Users/someone',
+      notes,
+      channelSummaries: [{ title: 'Disk', summary: 'x' }],
+    })
+    expect(chat).not.toContain('I prefer short answers')
+    expect(chat).not.toContain('tade_search_threads')
+    expect(chat).not.toContain('“Disk”')
+  })
+
+  it('is told the same through the one door every agent is told through', () => {
+    const through = composeAgentPrompt({
+      task: 'here/k7f2',
+      project: 'here',
+      worktree: '/Users/someone',
+      intent: '',
+      branch: '',
+      notes,
+      context: null,
+      thread: { title: 'Fan noise', home: '#general' },
+      channelSummaries: [{ title: 'Disk space', summary: 'Cleared.' }],
+    } as unknown as AgentPromptInput)
+    expect(through).toContain('- I prefer short answers with the command first')
+    expect(through).toContain('- “Disk space”: Cleared.')
   })
 })
 

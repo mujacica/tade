@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs'
 import type { Context } from '@earendil-works/chord/context'
 import { defineExtension, defineTool, type ToolRegistration } from '@earendil-works/pi-durable'
-import { toolSaid } from '@tade/core/pure'
+import { isThreadAgent, toolSaid } from '@tade/core/pure'
 import {
   ASK_TOOL,
   LEFTOVER_ITEMS,
   LEFTOVERS_TOOL,
   SEARCH_SAID_TOOL,
+  SEARCH_THREADS_TOOL,
   TOOL_CALL_MS,
   WAIT_TOOL,
 } from '@tade/harnesses-core/agent-tools'
@@ -152,14 +153,18 @@ export function namedTools(specs: readonly ToolSpec[]): Record<string, string> {
   return out
 }
 
-/** Every tool Tade gives a durable agent: what extensions lent it, and Tade's own. */
-export function tadeSpecs(lent: readonly ToolSpec[]): ToolSpec[] {
+/**
+ * Every tool Tade gives a durable agent: what extensions lent it, and Tade's own — and to a thread
+ * agent (`here/<topic>`, by its task) the search of the person's other threads too.
+ */
+export function tadeSpecs(lent: readonly ToolSpec[], task = ''): ToolSpec[] {
   const own = [
     DOCUMENT_READY,
     LEFTOVERS_TOOL as unknown as ToolSpec,
     ASK_TOOL as unknown as ToolSpec,
     WAIT_TOOL as unknown as ToolSpec,
     SEARCH_SAID_TOOL as unknown as ToolSpec,
+    ...(isThreadAgent(task) ? [SEARCH_THREADS_TOOL as unknown as ToolSpec] : []),
     DONE,
   ]
   const names = new Set(own.map((one) => one.name))

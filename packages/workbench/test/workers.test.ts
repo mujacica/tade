@@ -760,6 +760,36 @@ describe('WorkerSupervisor', () => {
     expect(first).toMatchObject({ run: 'r1', task: 'app/refunds' })
   })
 
+  it('hands a thread agent’s last words in a turn to its thread, and nobody else’s (design §4.3)', async () => {
+    const log = await EventLog.open({ path: join(tmp('tade-workers-'), 'events.jsonl') })
+    close = () => log.close()
+    const adapter = new FakeAdapter()
+    const replies: [string, string][] = []
+    const supervisor = new WorkerSupervisor({
+      home: tmp('tade-workers-home-'),
+      adapter,
+      log,
+      approvals: { mode: 'bypass' },
+      onThreadReply: (task, text) => replies.push([task, text]),
+    })
+    await supervisor.start({ run: 'h1', task: 'here/k7f2', cwd: WORKTREE, prompt: 'why?' })
+    await supervisor.start({ run: 't1', task: 'app/refunds', cwd: WORKTREE, prompt: 'fix it' })
+    for (const run of ['h1', 't1']) {
+      adapter.emit(run, { type: 'turn_started' })
+      adapter.emit(run, { type: 'message', text: 'Looking at the processes.' })
+      adapter.emit(run, { type: 'message', text: '  mds_stores is reindexing.  ' })
+      adapter.emit(run, { type: 'turn_done', status: 'ok' })
+    }
+    await until(async () => (await logged(log, 'turn_done')).length === 2)
+    // The newest, trimmed, once; a task's agent is its task's and never a thread line.
+    expect(replies).toEqual([['here/k7f2', 'mds_stores is reindexing.']])
+    // A turn that said nothing files nothing, and one turn's words are never the next's.
+    adapter.emit('h1', { type: 'turn_started' })
+    adapter.emit('h1', { type: 'turn_done', status: 'aborted' })
+    await until(async () => (await logged(log, 'turn_done')).length === 3)
+    expect(replies).toHaveLength(1)
+  })
+
   it('counts one call behind the egress proxy once: the proxy’s line, never the harness’s too', async () => {
     // On a key route the proxy writes a line for every model call it carries
     // (`@tade/egress`); the harness reports the same call as its turn ends.
