@@ -7,14 +7,18 @@ import {
   findingLoud,
   foundBetween,
   HAPPENINGS,
+  type ItemNow,
   keyOf,
   NOTICE_TAG,
   NOTICE_TITLE,
   type Noticing,
   noticeFor,
+  oneEach,
   payloadOf,
+  postedOf,
   rootOf,
   type TaskNow,
+  waitingBetween,
   wasOf,
 } from '../src/noticed.ts'
 
@@ -514,5 +518,93 @@ describe('which happenings a device chose (tade/1’s happenings)', () => {
 
   it('tells one that never chose about every one', () => {
     expect(noticeFor([red, done], noticing()).send && true).toBe(true)
+  })
+})
+
+describe('every Inbox item that waits on the person (waitingBetween)', () => {
+  // The 29 Dec question: the orchestrator's own `tade_ask`, which names no
+  // task, so no task's transition ever said it and the phone heard nothing.
+  const question: ItemNow = {
+    key: 'asked:df8e7323',
+    kind: 'asked',
+    from: 'tade',
+    task: null,
+    rev: null,
+  }
+  const approval: ItemNow = {
+    key: 'approval:shop/refunds:a1',
+    kind: 'approval',
+    from: 'refunds',
+    task: 'shop/refunds',
+    rev: 'p0.a1.q0',
+  }
+  const document: ItemNow = {
+    key: 'document:shop/plan',
+    kind: 'document',
+    from: 'plan',
+    task: 'shop/plan',
+    rev: 'r3',
+  }
+
+  it('learns what waits on the first beat and says nothing of it', () => {
+    expect(waitingBetween(null, [question])).toEqual([])
+  })
+
+  it('is news once for each item that began to wait, of its own kind', () => {
+    const changes = waitingBetween(new Set(), [question, document])
+    expect(changes.map((one) => [one.what, one.item?.kind])).toEqual([
+      ['wants', 'asked'],
+      ['wants', 'document'],
+    ])
+    expect(waitingBetween(new Set([question.key, document.key]), [question, document])).toEqual([])
+  })
+
+  it('leaves an approval on a task to that task’s own transition, never two notices', () => {
+    expect(waitingBetween(new Set(), [approval])).toEqual([])
+  })
+
+  it('says a task-less question as a question, with its kind and no address, details off or on', () => {
+    const [change] = waitingBetween(new Set(), [question])
+    const generic = noticeFor([change as Change], noticing())
+    expect(generic).toMatchObject({
+      send: true,
+      notice: { category: 'asked', body: 'Work asks you something' },
+    })
+    expect(generic.send && Object.keys(generic.notice).sort()).toEqual([
+      'body',
+      'category',
+      'tag',
+      'title',
+    ])
+    const named = noticeFor([change as Change], noticing({ details: true }))
+    expect(named).toMatchObject({
+      send: true,
+      notice: { category: 'asked', body: 'tade asks you something', about: question.key },
+    })
+    // A question nobody's task put opens no task and names no thread.
+    expect(named.send && named.notice.opens).toBeUndefined()
+    expect(named.send && named.notice.thread).toBeUndefined()
+    // A device that posts its own hears it as somebody waiting on the person.
+    expect(named.send && postedOf(named.notice)).toMatchObject({
+      happening: 'wants',
+      category: 'asked',
+    })
+  })
+
+  it('opens the task an item is about, with its revision, only with details on', () => {
+    const [change] = waitingBetween(new Set(), [document])
+    const named = noticeFor([change as Change], noticing({ details: true }))
+    expect(named).toMatchObject({
+      send: true,
+      notice: { category: 'document', opens: '/t/shop/plan', rev: 'r3', about: document.key },
+    })
+  })
+
+  it('is one notice for an agent that stopped to ask, its question, never the stop beside it', () => {
+    const stuck: Change = { task: 'shop/plan', project: 'shop', what: 'stuck', title: 'plan' }
+    const asked = waitingBetween(new Set(), [{ ...question, task: 'shop/plan', from: 'plan' }])
+    expect(oneEach([stuck, ...asked]).map((one) => one.item?.kind ?? one.what)).toEqual(['asked'])
+    // A stop with no question beside it is still told.
+    expect(oneEach([stuck])).toEqual([stuck])
   })
 })

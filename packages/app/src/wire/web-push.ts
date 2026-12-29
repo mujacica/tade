@@ -38,6 +38,7 @@ import {
   noticeable,
   noticeFor,
   type Outcome,
+  oneEach,
   type Push,
   type PushCall,
   type Pusher,
@@ -57,6 +58,7 @@ import {
   type TaskWas,
   type TokenCall,
   type WebPushing,
+  waitingBetween,
   wasOf,
 } from '@tade/web'
 import { type Lines, type LinesTree, LiveLines } from './live-lines.ts'
@@ -127,6 +129,10 @@ export const TRIES = 3
 
 /** The variable the APNs key is read from first: the environment always wins (`findSecret`). */
 export const APNS_KEY_ENV = 'TADE_APNS_KEY'
+
+/** What is said once where a phone's app is registered and this machine holds no APNs key. */
+export const NO_APNS_KEY =
+  'a phone’s app is registered for notifications and Live Activities, but this machine has no APNs key, so nothing reaches it while the app is closed'
 
 /** Whether a row and a subscription are the same one: the endpoint and both keys. */
 export function sameSubscription(row: PushCall, call: PushCall): boolean {
@@ -256,12 +262,18 @@ export class WebPush {
   private foundWas: Set<string> | null = null
   /** Each thread's newest reply the last beat saw: what a new one is new against (`repliedBetween`). */
   private repliedWas: Map<string, number> | null = null
+  /** The Inbox items waiting on the person the last beat saw: what a new one is new against (`waitingBetween`). */
+  private itemsWas: Set<string> | null = null
   private readonly standing = new Map<string, Standing>()
   private sender: Pusher | null = null
   /** The APNs sender, and what its key was made of, so a changed key is a new sender. */
   private apnsSender: { made: string; key: ApnsKey; sender: ApnsSender } | null = null
   /** The last APNs key that would not read, so it is said once and not every beat. */
   private apnsSaid = ''
+  /** Whether a phone's tokens with no APNs key to push them has been said, so it is said once. */
+  private keylessSaid = false
+  /** Whether all four parts of an APNs key are set, read or not: a set one that will not read says so itself. */
+  private apnsSet = false
   private sendingTo = new Set<string>()
   /**
    * Devices whose row is being written off, so two beats write one line.
@@ -389,9 +401,12 @@ export class WebPush {
     const live = sendable([...this.pushes], devices)
     const lives = liveSendable([...this.lives], devices)
     this.forgetOrphans([...new Set([...live.orphaned, ...lives.orphaned])])
+    this.sayKeyless(live.pushes.some((one) => one.service !== 'web') || lives.lives.length > 0)
     // The Live Activities first: a phone may follow agents with no
     // notifications, and nothing below returns before them.
-    if (lives.lives.length === 0) this.live.reset()
+    // With nothing to push to, the live half still counts the beat (no folds
+    // read), so an activity the phone starts next is one started, not caught up.
+    if (lives.lives.length === 0) this.live.beat([], [], false)
     else
       this.live.beat(
         lives.lives,
@@ -403,6 +418,7 @@ export class WebPush {
       this.was = null
       this.foundWas = null
       this.repliedWas = null
+      this.itemsWas = null
       return
     }
     // A key is needed before a browser can be sent anything, and generating
@@ -454,6 +470,7 @@ export class WebPush {
       this.was = null
       this.foundWas = null
       this.repliedWas = null
+      this.itemsWas = null
       return
     }
     const changes = this.changesNow()
@@ -474,15 +491,22 @@ export class WebPush {
     const foundBefore = this.foundWas
     const replied = this.deps.replied?.() ?? []
     const repliedBefore = this.repliedWas
+    const items = this.deps.liveItems?.() ?? []
+    const itemsBefore = this.itemsWas
     this.was = new Map(tasks.map((task) => [task.id, wasOf(task)]))
     this.foundWas = new Set(found.map((one) => one.key))
     this.repliedWas = repliedWas(replied)
+    this.itemsWas = new Set(items.map((one) => one.key))
     if (before === null) return []
-    return [
+    // Every Inbox item that began to wait on the person is news of its own
+    // kind — a `tade_ask` question names no task, so no task's transition
+    // ever told it — and an item on a task is that task's one notice.
+    return oneEach([
       ...changesBetween(before, tasks),
+      ...waitingBetween(itemsBefore, items),
       ...foundBetween(foundBefore, found),
       ...repliedBetween(repliedBefore, replied),
-    ]
+    ])
   }
 
   /** Whether one device is told about these changes, by every limit a notification has. */
@@ -524,13 +548,19 @@ export class WebPush {
    * on the person: its words and its answers, never a generic sentence.
    */
   private withItem(notice: Notice): Notice & { item?: LiveItem } {
+    const items = this.deps.liveItems?.() ?? []
+    // The one item the notice is about, by its key: a question nobody's task put has no address.
+    if (notice.about !== undefined) {
+      const item = items.find((one) => one.key === notice.about)
+      return item === undefined ? notice : { ...notice, item }
+    }
     if (notice.opens === undefined) return notice
     const task = notice.opens
       .replace(/^\/t\//, '')
       .split('/')
       .map(decodeURIComponent)
       .join('/')
-    const item = (this.deps.liveItems?.() ?? []).find((one) => one.task === task)
+    const item = items.find((one) => one.task === task)
     return item === undefined ? notice : { ...notice, item }
   }
 
@@ -1031,8 +1061,10 @@ export class WebPush {
       web.apns_topic === ''
     ) {
       this.apnsSender = null
+      this.apnsSet = false
       return null
     }
+    this.apnsSet = true
     const made = [found.value, web.apns_key_id, web.apns_team_id, web.apns_topic].join('\n')
     if (this.apnsSender?.made === made) return this.apnsSender.key
     try {
@@ -1059,6 +1091,28 @@ export class WebPush {
       }
       return null
     }
+  }
+
+  /**
+   * A phone's app gave its tokens and there is no APNs key to push them with:
+   * said once, in words somebody can act on, because otherwise nothing at all
+   * reaches the phone while its app is closed — no alert, no Live Activity —
+   * and nothing says why. Said again only after a key came and went.
+   */
+  private sayKeyless(tokens: boolean): void {
+    if (!tokens) return
+    if (this.apnsNow() !== null || this.apnsSet) {
+      this.keylessSaid = false
+      return
+    }
+    if (this.keylessSaid) return
+    this.keylessSaid = true
+    this.deps.tell({
+      type: 'warning',
+      detail: {
+        message: `${NO_APNS_KEY} — set surfaces.web.apns_key (or $${APNS_KEY_ENV}), apns_key_id, apns_team_id and apns_topic`,
+      },
+    })
   }
 
   private apnsSenderNow(): ApnsSender {
@@ -1178,12 +1232,23 @@ export function pushFor(
             trees.set(task.id, { root: task.worktree, head: task.git.head, xy: task.git.xy })
       return lines.beat(trees)
     },
-    liveItems: () =>
-      liveItemsOf(
-        away.waiting?.() ?? [],
-        away.tasks().map(liveTaskOf),
+    // Read each beat by notifications too, so nothing is folded while nothing
+    // waits, and only the tasks something waits on are read for their revision.
+    liveItems: () => {
+      const waiting = (away.waiting?.() ?? []).filter((one) => one.owner === 'person')
+      if (waiting.length === 0) return []
+      const on = new Set(waiting.flatMap((one) => (one.task === null ? [] : [one.task])))
+      return liveItemsOf(
+        waiting,
+        on.size === 0
+          ? []
+          : away
+              .tasks()
+              .filter((one) => on.has(one.id))
+              .map(liveTaskOf),
         away.machine?.() ?? 'this machine',
-      ),
+      )
+    },
     ...(deps.served ? { served: deps.served } : {}),
     devices: away.devices,
     // **Read off the device list at the moment of the send**, so a device

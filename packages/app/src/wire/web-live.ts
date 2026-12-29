@@ -11,6 +11,7 @@ import {
   type LiveTask,
   liveFor,
   liveKey,
+  sameState,
   summaryFor,
   summaryShows,
 } from '@tade/web'
@@ -59,9 +60,17 @@ export class LiveBeat {
   private readonly loud = new Map<string, number[]>()
   /** When a push-to-start last went to each device. */
   private readonly started = new Map<string, number>()
+  /** What each device's last push-to-start said: the summary it shows until told otherwise. */
+  private readonly startedWith = new Map<string, LiveState>()
   private readonly sending = new Set<string>()
   /** Whether something waited for the person last beat; null before the first. */
   private showed: boolean | null = null
+  /**
+   * Whether a beat with a sender has run since the window opened or pushes
+   * came on: a token seen on the very first such beat was there before and
+   * is caught up on nothing; one seen after it is an activity just started.
+   */
+  private beaten = false
   /**
    * The devices owed a push-to-start: something began to wait for the person
    * and they had none running. Kept until one is sent or none is wanted, so a
@@ -92,7 +101,14 @@ export class LiveBeat {
     items: readonly LiveItem[] = [],
   ): void {
     const sender = this.deps.sender()
-    if (sender === null || rows.length === 0) {
+    if (sender === null) {
+      this.reset()
+      this.beaten = false
+      return
+    }
+    const opening = !this.beaten
+    this.beaten = true
+    if (rows.length === 0) {
       this.reset()
       return
     }
@@ -127,9 +143,20 @@ export class LiveBeat {
       const state = stateOf(row)
       const was = this.sent.get(key)
       if (first || was === undefined || was.token !== row.token) {
-        // Seen for the first time, or a new token: what the phone shows is what it
-        // was started with. An activity for work already over is ended at once.
+        // Seen for the first time, or a new token. An activity for work already
+        // over is ended at once. One the phone has just started is told this
+        // machine's own state once, quietly: the app started it with what it
+        // could count itself — its tasks, never a question that names none —
+        // and that guess stood ("◆ 0") until something next moved.
+        const startedWith = row.task === null ? this.startedWith.get(row.device) : undefined
+        if (row.task === null) this.startedWith.delete(row.device)
         if (!first && state === null) this.send(sender, row, { event: 'end', state: summary }, now)
+        else if (
+          !opening &&
+          state !== null &&
+          (startedWith === undefined || !sameState(startedWith, state))
+        )
+          this.send(sender, row, { event: 'update', state, loud: false }, now)
         else this.sent.set(key, { state: state ?? summary, at: now, token: row.token })
         continue
       }
@@ -155,6 +182,7 @@ export class LiveBeat {
     const at = this.started.get(row.device)
     if (at !== undefined && now - at < LIVE_START_AGAIN_MS) return false
     this.started.set(row.device, now)
+    this.startedWith.set(row.device, summary)
     this.send(sender, row, { event: 'start', state: summary }, now)
     return true
   }

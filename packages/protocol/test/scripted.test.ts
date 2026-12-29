@@ -209,6 +209,16 @@ serverConformance('scripted', async () => {
         category: 'approval',
       })
     },
+    // The orchestrator's own question, which names no task: the notice its Tade's beat would post.
+    questioning: async (device) => {
+      server.link.notify(device, {
+        happening: 'wants',
+        title: 'Tade',
+        says: 'Work asks you something',
+        tag: 'tade',
+        category: 'asked',
+      })
+    },
     // A thread's reply, with the key its Reply action answers in.
     replied: async (device) => {
       server.link.notify(device, {

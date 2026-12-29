@@ -289,6 +289,18 @@ serverConformance('Tade Server', async () => {
         rev: 'r1',
       })
     },
+    // The orchestrator's own question, which names no task (`postsThere`): no address, no revision.
+    questioning: async (device) => {
+      const mine = server.linked?.devicesOf('u_1').some((one) => one.id === device) === true
+      if (!mine || !server.linked?.noticed().includes(device)) throw new Error('not posting')
+      server.linked.notify(device, {
+        happening: 'wants',
+        title: 'Tade',
+        says: 'Work asks you something',
+        tag: 'tade',
+        category: 'asked',
+      })
+    },
     // A thread reply, with the key its Reply action answers in (`postsThere`).
     replied: async (device) => {
       const mine = server.linked?.devicesOf('u_1').some((one) => one.id === device) === true

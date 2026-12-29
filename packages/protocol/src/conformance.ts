@@ -302,6 +302,13 @@ export interface ServerUnderTest {
    */
   noticing?(device: string): Promise<void>
   /**
+   * Make the server's own Tade put a question to the person that names no
+   * task — the orchestrator's own `tade_ask` — between two beats, for this
+   * device with a socket open that said `notices`. Absent on a server that
+   * posts none.
+   */
+  questioning?(device: string): Promise<void>
+  /**
    * Make the server's own Tade decide a thread reply notification for this
    * device, naming the thread its Reply action answers in. Absent on a server
    * that posts no reply notices.
@@ -1595,6 +1602,25 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       )
       expect(quiet.raw.frames.some((frame) => frame.t === 'notice')).toBe(false)
       expect(quiet.raw.closed).toBeNull()
+      expect(posting.raw.closed).toBeNull()
+    })
+
+    it('tells a device of a question that names no task, as a question', async () => {
+      // The orchestrator's own `tade_ask` waits in the Inbox with no task, so
+      // no task's transition says it: the item itself is the news, of its own kind.
+      const mac = await linkDevice(server, 'local')
+      const posting = await socket(await sessionOf(server, mac), { streams: true, notices: true })
+      if (!server.questioning) {
+        expect(server.noticing === undefined || posting.welcome.caps.notices === true).toBe(true)
+        return
+      }
+      expect(posting.welcome.caps.notices).toBe(true)
+      await server.questioning(mac.id)
+      const { notice } = await posting.raw.next('notice')
+      expect(notice).toMatchObject({ happening: 'wants', category: 'asked', title: 'Tade' })
+      // No task, so no address and no revision of one.
+      expect(notice.opens).toBeUndefined()
+      expect(notice.rev).toBeUndefined()
       expect(posting.raw.closed).toBeNull()
     })
 

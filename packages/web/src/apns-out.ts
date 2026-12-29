@@ -183,15 +183,17 @@ export type ApnsNotice = Notice & { item?: LiveItem }
  * category is an Inbox kind, and `rev`, `opens` and `thread` are there only
  * where the notice names one piece of work — which is `push_details` on.
  *
- * **With an item** — which is only ever beside `opens`, so only under
- * `push_details` — the alert is the item's: who asks and on which machine as
+ * **With an item** — which is only ever beside `opens` or `about`, so only
+ * under `push_details` — the alert is the item's: who asks and on which machine as
  * the title, its words as the body, a question's category, and beside them its
  * answers (`options`, `recommended`, `asked`), the machine's name and the
  * revision an answer is held to. Every one already cut to `LiveItem`'s bounds.
  */
 export function apnsPayloadOf(notice: ApnsNotice): Record<string, unknown> {
-  const item = notice.opens === undefined ? undefined : notice.item
-  const category = item?.kind === 'asked' ? 'asked' : notice.category
+  // Named work's item (`opens`), or the one Inbox item a notice is about
+  // (`about`, a question nobody's task put): both only with `push_details` on.
+  const item = notice.opens === undefined && notice.about === undefined ? undefined : notice.item
+  const category = item?.kind ?? notice.category
   const aps: Record<string, unknown> = {
     alert: item === undefined ? { title: notice.title, body: notice.body } : alertOf(item),
     sound: 'default',
@@ -216,6 +218,8 @@ export function apnsPayloadOf(notice: ApnsNotice): Record<string, unknown> {
           ...(item.options.length === 0 ? {} : { options: item.options }),
           ...(item.recommended === null ? {} : { recommended: item.recommended }),
           ...(item.asked === null ? {} : { asked: item.asked }),
+          // Said only where Tade knows: absent is the app's `unknown`, which offers Open alone.
+          ...(item.changes === undefined ? {} : { optionsChangeSettings: item.changes }),
         }),
   }
   return Object.keys(tade).length === 0 ? { aps } : { aps, tade }

@@ -158,6 +158,12 @@ function agentRecord(): { work: WorkDoor; agentWork: (task: string) => Promise<W
   return { work, agentWork }
 }
 
+/**
+ * The orchestrator's own questions the Inbox holds beside `q-route`, each
+ * naming no task: what the `questioning` hook puts between two beats.
+ */
+const askedHere = new WeakMap<Machine, { key: string; id: string }[]>()
+
 /** A machine with acting and talking on, listening, and a question waiting on the person. */
 async function laptop(
   over: {
@@ -167,7 +173,7 @@ async function laptop(
     talkWith?: AwayDeps['talkWith']
   } = {},
 ): Promise<Machine> {
-  const one = await machine({
+  const one: Machine = await machine({
     threads: (wire) => threadsFor(wire),
     // Its agents' own records, read as its Away page reads them (`work`).
     ...agentRecord(),
@@ -181,6 +187,23 @@ async function laptop(
     sizes: { small: 'server-flash', medium: 'server-sol', large: 'server-opus' },
     inbox: () => ({
       waiting: [
+        // Read at the call, after `one` is made: the questions put to it since.
+        ...(askedHere.get(one) ?? []).map((asked) => ({
+          key: asked.key,
+          rev: `person:${asked.id}`,
+          kind: 'asked' as const,
+          group: 'asks' as const,
+          owner: 'person' as const,
+          project: '',
+          task: null,
+          since: Date.now(),
+          says: 'How should the place menu work on narrow screens?',
+          options: ['Bottom tab bar', 'Side rail'],
+          recommended: 0,
+          asked: asked.id,
+          seen: false,
+          doc: null,
+        })),
         {
           key: 'asked:q-route',
           rev: 'r1',
@@ -403,6 +426,13 @@ serverConformance('a laptop’s Away', async () => {
       one.running(one.task)
       await one.refresh()
       one.waiting(one.task, `req-${Date.now()}`)
+      await one.refresh()
+    },
+    // The orchestrator's own question comes to wait between two beats: the
+    // window's beat tells the device of it, as a question, by the item alone.
+    questioning: async () => {
+      await one.refresh()
+      askedHere.set(one, [{ key: 'asked:conf-q', id: 'conf-q' }])
       await one.refresh()
     },
     // A reply notice through the same postedOf mapping and link door the beat uses.

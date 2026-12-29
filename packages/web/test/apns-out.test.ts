@@ -496,6 +496,52 @@ describe('what a notification carries to the app', () => {
     expect(apnsPayloadOf({ ...NOTICE, item: ITEM })).toEqual(apnsPayloadOf(NOTICE))
   })
 
+  it('says the orchestrator’s own question, which names no task, by the item it is about', () => {
+    // The 29 Dec question: no task, so no address — the notice names its item by key.
+    const question: LiveItem = {
+      ...ITEM,
+      key: 'asked:df8e7323',
+      from: 'tade',
+      machine: 'laptop',
+      task: null,
+      rev: null,
+      options: ['Bottom tab bar', 'Side rail'],
+      recommended: 0,
+      asked: 'df8e7323',
+      changes: false,
+    }
+    const payload = apnsPayloadOf({
+      ...NOTICE,
+      category: 'asked',
+      about: question.key,
+      item: question,
+    })
+    expect(payload.aps).toMatchObject({
+      alert: { title: 'tade asks · laptop', body: question.says },
+      category: 'asked',
+      'mutable-content': 1,
+    })
+    expect(payload.tade).toEqual({
+      key: 'asked:df8e7323',
+      machine: 'laptop',
+      options: ['Bottom tab bar', 'Side rail'],
+      recommended: 0,
+      asked: 'df8e7323',
+      // Known plain, so the app may offer its options as buttons.
+      optionsChangeSettings: false,
+    })
+  })
+
+  it('names an item’s own kind as the category: a document is a document', () => {
+    const document: LiveItem = { ...ITEM, kind: 'document', options: [], asked: null }
+    const aps = apnsPayloadOf({ ...NOTICE, opens: '/t/vrolta/ios-build', item: document }).aps as {
+      category: string
+      alert: Record<string, string>
+    }
+    expect(aps.category).toBe('document')
+    expect(aps.alert.subtitle).toBe('a document to decide')
+  })
+
   it('is one sender per service, registered by name (R1)', () => {
     expect(Object.keys(DEVICE_PUSHERS)).toEqual(['apns'])
   })
@@ -531,7 +577,7 @@ describe('a Live Activity push to Apple', () => {
       event: 'start',
       'attributes-type': 'TadeActivity',
       attributes: { task: null, project: '', name: 'Tade' },
-      alert: { title: 'Tade', body: '3 agents working · 2 need you' },
+      alert: { title: 'Tade', body: '2 need you · 3 agents working' },
       'content-state': { mark: 'needs-you', reason: '', waiting: 2, working: 3 },
       timestamp: Math.floor(at / 1000),
     })

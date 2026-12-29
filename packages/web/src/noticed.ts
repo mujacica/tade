@@ -174,7 +174,90 @@ export interface Change {
   rev?: string
   /** The thread the change belongs to; null where its route is not known yet. */
   thread?: string | null
+  /**
+   * The Inbox item it is about (`Waiting.key`) and that item's kind, for a
+   * change an Inbox item made (`waitingBetween`): the notice's category is the
+   * kind, and the item is what a native app's alert says and answers.
+   */
+  item?: { key: string; kind: NoticeCategory; task: string | null }
 }
+
+/**
+ * An Inbox item as a notification reads one: its key, its kind, whose it is
+ * and the task it is about. The person's own items alone (`liveItemsOf`).
+ */
+export interface ItemNow {
+  key: string
+  kind: string
+  /** Its task's name, or its project for a question nobody's task put. Named only with details on. */
+  from: string
+  task: string | null
+  rev: string | null
+}
+
+/**
+ * The Inbox kinds a task's own transition already tells (`changesBetween`):
+ * an approval is `wants`, a blocked task `stuck`, held work `held`, a failed
+ * one `red`. An item of one of these on a task is that transition, never a
+ * second notification about it.
+ */
+const TOLD_BY_TASK: ReadonlySet<string> = new Set(['approval', 'blocked', 'held', 'stuck'])
+
+/**
+ * The Inbox items that began to wait on the person since the last beat, each
+ * a change of its own kind — **every** one, so a question the orchestrator put
+ * with `tade_ask`, a document to decide or a request reaches a phone as an
+ * approval does. An item a task's transition already tells is left to it.
+ * `was` null is the first beat, which only learns what waits.
+ */
+export function waitingBetween(was: ReadonlySet<string> | null, now: readonly ItemNow[]): Change[] {
+  if (was === null) return []
+  const out: Change[] = []
+  for (const one of now) {
+    if (was.has(one.key)) continue
+    if (one.task !== null && TOLD_BY_TASK.has(one.kind)) continue
+    const kind = (NOTICE_KINDS_KNOWN as readonly string[]).includes(one.kind)
+      ? (one.kind as NoticeCategory)
+      : 'asked'
+    out.push({
+      task: one.key,
+      project: one.task === null ? '' : one.task.slice(0, one.task.indexOf('/')),
+      what: kind === 'red' ? 'red' : 'wants',
+      title: one.from,
+      ...(one.rev === null ? {} : { rev: one.rev }),
+      // A question nobody's task put names no thread: null, never a guessed one.
+      thread: one.task === null ? null : taskThread(one.task),
+      item: { key: one.key, kind, task: one.task },
+    })
+  }
+  return out
+}
+
+/**
+ * A beat's changes with each task's own transition dropped where an Inbox item
+ * on that task is new in the same beat: an agent that stopped to ask is one
+ * notification, its question, never "has stopped" beside it.
+ */
+export function oneEach(changes: readonly Change[]): Change[] {
+  const itemTasks = new Set(
+    changes.flatMap((one) => (one.item?.task == null ? [] : [one.item.task])),
+  )
+  return changes.filter((one) => one.item !== undefined || !itemTasks.has(one.task))
+}
+
+/** The Inbox kinds a notice may be about, as `NoticeCategory` spells them. */
+const NOTICE_KINDS_KNOWN = [
+  'asked',
+  'approval',
+  'held',
+  'blocked',
+  'document',
+  'proposal',
+  'request',
+  'red',
+  'stuck',
+  'guest',
+] as const satisfies readonly NoticeCategory[]
 
 /**
  * What changed between two beats, as the transitions a phone is for.
@@ -431,6 +514,11 @@ export interface Notice {
    * `push_details`; absent for a generic or coalesced notice.
    */
   thread?: string
+  /**
+   * The one Inbox item it names (`Waiting.key`), under `push_details` alone:
+   * what a native app's alert says in the item's own words and answers.
+   */
+  about?: string
 }
 
 /** The one tag, and the one title. Tade's own words, and not configurable. */
@@ -481,8 +569,11 @@ export function postedOf(notice: Notice): {
   thread?: string
 } {
   const category = notice.category ?? 'done'
+  // An Inbox kind no transition is named by — a question, a document, a
+  // request — is somebody waiting on the person: `wants`, as `waitingBetween` says it.
   const happening =
-    HAPPENINGS.find((what) => NOTICE_CATEGORIES[what] === category) ?? ('done' as const)
+    HAPPENINGS.find((what) => NOTICE_CATEGORIES[what] === category) ??
+    (category === 'red' ? ('red' as const) : ('wants' as const))
   // A revision goes only beside the address it is of, so one whose address
   // was too long to carry goes with it.
   const opens = notice.opens !== undefined && notice.opens.length <= 260 ? notice.opens : null
@@ -543,21 +634,31 @@ export function noticeFor(all: readonly Change[], noticing: Noticing): Noticed {
   // One notice about several threads has no one thread a Reply can name.
   const thread = named === null || fresh.length !== 1 ? undefined : threadOf(named)
   const worst = HAPPENINGS.find((what) => fresh.some((change) => change.what === what)) ?? 'done'
+  // One Inbox item alone is its own kind — a question is `asked`, a document
+  // `document` — so a native app offers that kind's answers; else the worst's.
+  const only = fresh.length === 1 ? fresh[0]?.item : undefined
+  // What a tap opens: the named task, or the task an item is about — a
+  // question nobody's task put, a finding and a reply open the page's root.
+  const opensTask =
+    named === null || named.what === 'found' || named.what === 'replied'
+      ? null
+      : named.item === undefined
+        ? named.task
+        : named.item.task
   return {
     send: true,
     notice: {
       title: NOTICE_TITLE,
       body: bodyOf(fresh, noticing.details),
       tag: NOTICE_TAG,
-      category: NOTICE_CATEGORIES[worst],
+      category: only?.kind ?? NOTICE_CATEGORIES[worst],
       // A finding and a reply are no task, so a notice naming one opens the page's root.
-      ...(named === null || named.what === 'found' || named.what === 'replied'
-        ? {}
-        : { opens: addressPath({ kind: 'task', task: named.task }) }),
+      ...(opensTask === null ? {} : { opens: addressPath({ kind: 'task', task: opensTask }) }),
       ...(named?.rev === undefined || named.what === 'found' || named.what === 'replied'
         ? {}
         : { rev: named.rev }),
       ...(thread === undefined ? {} : { thread }),
+      ...(named?.item === undefined ? {} : { about: named.item.key }),
     },
     keys: fresh.map(keyOf),
   }
@@ -576,6 +677,16 @@ export function keyOf(change: Change): string {
   // A reply is news each time: keyed by when it came (`rev`), so the next one is told too.
   if (change.what === 'replied') return `${change.task}\n${change.what}\n${change.rev ?? ''}`
   return `${change.task}\n${change.what}`
+}
+
+/** What one Inbox item of a kind says, with no name in it: a question asks rather than wants. */
+const ITEM_SAYS: Readonly<Partial<Record<NoticeCategory, string>>> = {
+  asked: 'asks you something',
+  document: 'has a document for you to decide',
+  proposal: 'proposes work',
+  request: 'has a request for you',
+  guest: 'has comments for you',
+  red: 'has gone red',
 }
 
 /**
@@ -602,7 +713,10 @@ function bodyOf(changes: readonly Change[], details: boolean): string {
     // `Work wants your answer` with the setting off; `api-v2 wants your
     // answer` with a title and the setting on. A reply named says its thread and words.
     if (worst === 'replied' && one !== null) return `${one.title}${also}`
-    return `${named === '' ? `${says.who ?? 'Work'} ` : named}${says.one}${also}`
+    // One Inbox item says what its kind asks: a question asks, a document waits on a decision.
+    const item = mine[0]?.item
+    const what = item === undefined ? says.one : (ITEM_SAYS[item.kind] ?? says.one)
+    return `${named === '' ? `${says.who ?? 'Work'} ` : named}${what}${also}`
   }
   return `${says.many(mine.length)}${also}`
 }

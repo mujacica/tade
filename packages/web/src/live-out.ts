@@ -125,6 +125,12 @@ export interface LiveItem {
   recommended: number | null
   /** The open question (`tade_ask`'s id) an option answers, or null. */
   asked: string | null
+  /**
+   * Whether pressing one of its options changes a setting (`Waiting.sets`):
+   * a native app offers plain options as buttons and sends one whose changes
+   * it cannot show to the Inbox. Absent where nothing said.
+   */
+  changes?: boolean
 }
 
 /** What one activity says: the app's `TadeActivity.ContentState`, in its own keys. */
@@ -218,6 +224,9 @@ export function liveItemsOf(
       options: [...one.options],
       recommended: one.recommended,
       asked: one.asked,
+      changes:
+        (one.sets ?? []).some((set) => set.length > 0) ||
+        (one.setsThere ?? []).some((there) => there.changes.length > 0),
     }))
 }
 
@@ -251,7 +260,7 @@ export function summaryFor(
   items: readonly LiveItem[],
   details: boolean,
 ): LiveState {
-  const counts = summaryOf(tasks)
+  const counts = summaryOf(tasks, items.length)
   const [top, second] = items
   if (!details || top === undefined) return counts
   return {
@@ -262,9 +271,15 @@ export function summaryFor(
   }
 }
 
-/** The summary: counts, and the worse of the two as its mark. Never a name. */
-export function summaryOf(tasks: readonly LiveTask[]): LiveState {
-  const waiting = tasks.filter((one) => one.mark === 'needs-you').length
+/**
+ * The summary: counts, and the worse of the two as its mark. Never a name.
+ *
+ * `items` is how many things wait on the person in the Inbox: a question the
+ * orchestrator put names no task, so a count of the tasks alone said `0` over
+ * the very question the card showed. The larger of the two is what waits.
+ */
+export function summaryOf(tasks: readonly LiveTask[], items = 0): LiveState {
+  const waiting = Math.max(tasks.filter((one) => one.mark === 'needs-you').length, items)
   const working = tasks.filter((one) => one.mark === 'working').length
   return {
     mark: waiting > 0 ? 'needs-you' : working > 0 ? 'working' : 'idle',
@@ -330,13 +345,17 @@ export function sameState(a: LiveState, b: LiveState): boolean {
   )
 }
 
-/** Whether a move is news, pushed loud: the mark moved, more want the person, or another item is first. */
+/**
+ * Whether a move is news, pushed loud and at once: the mark moved, the count
+ * of what waits moved **either way**, or another item is first. A count going
+ * down is somebody answering, on any surface, and a Lock Screen still showing
+ * what they answered is the stale card this exists to clear.
+ */
 export function isNews(was: LiveState, now: LiveState): boolean {
-  const topNow = now.top?.key ?? null
   return (
     was.mark !== now.mark ||
-    now.waiting > was.waiting ||
-    (topNow !== null && topNow !== (was.top?.key ?? null))
+    now.waiting !== was.waiting ||
+    (now.top?.key ?? null) !== (was.top?.key ?? null)
   )
 }
 
@@ -385,9 +404,16 @@ function contentOf(state: LiveState): Record<string, unknown> {
 /** The summary in Tade's words, for a push-to-start's alert: the widget's own sentence. */
 export function summarySaid(state: LiveState): string {
   if (state.top) return `${state.top.from}: ${state.top.says}`
-  const agents = state.working === 1 ? 'agent' : 'agents'
-  const need = state.waiting === 1 ? 'needs' : 'need'
-  return `${state.working} ${agents} working · ${state.waiting} ${need} you`
+  // Never a zero (tade-mobile §4): a part with nothing in it is left out.
+  const parts = [
+    ...(state.waiting > 0
+      ? [`${state.waiting} ${state.waiting === 1 ? 'needs' : 'need'} you`]
+      : []),
+    ...(state.working > 0
+      ? [`${state.working} ${state.working === 1 ? 'agent' : 'agents'} working`]
+      : []),
+  ]
+  return parts.length === 0 ? 'Nothing waits on you' : parts.join(' · ')
 }
 
 /**

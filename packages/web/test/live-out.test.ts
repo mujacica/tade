@@ -146,7 +146,9 @@ describe('what the summary says with details on (`LIVE_DETAILS`)', () => {
   })
 
   it('carries the top item and the next one’s line only with details', () => {
-    expect(summaryFor(tasks, items, false)).toEqual(summaryOf(tasks))
+    // Details off is the counts alone — and the Inbox's two items count, the question with no task too.
+    expect(summaryFor(tasks, items, false)).toEqual(summaryOf(tasks, 2))
+    expect(summaryFor(tasks, items, false).waiting).toBe(2)
     const shown = summaryFor(tasks, items, true)
     expect(shown.top?.says).toBe('git push origin main')
     expect(shown.next).toBe('pay: Which team?')

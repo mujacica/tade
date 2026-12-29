@@ -22,7 +22,7 @@ import {
   type TaskNow,
 } from '@tade/web'
 import { afterEach, describe, expect, it } from 'vitest'
-import { pushFor, TRIES, WebPush } from '../../src/wire/web-push.ts'
+import { NO_APNS_KEY, pushFor, TRIES, WebPush } from '../../src/wire/web-push.ts'
 
 // The window's half of notifications, driven against a push service that is
 // not one.
@@ -1036,7 +1036,12 @@ describe('a native app told through APNs', () => {
     expect(it_.pusher.sent).toHaveLength(1)
     expect(it_.apns.sent).toEqual([])
     expect(it_.apnsKeys).toEqual([])
-    expect(it_.told.filter((one) => one.type === 'warning')).toEqual([])
+    // Nothing failed, and why the phone hears nothing while its app is closed is said once.
+    const warnings = it_.told.filter((one) => one.type === 'warning')
+    expect(warnings).toHaveLength(1)
+    expect(String(warnings[0]?.detail.message)).toContain(NO_APNS_KEY)
+    await it_.beat()
+    expect(it_.told.filter((one) => one.type === 'warning')).toHaveLength(1)
   })
 
   it('says once, in its own words, that a key set wrong cannot be used', async () => {
@@ -1276,6 +1281,92 @@ describe('a native app pushed over tade/1: its token and its Live Activities', (
       ['end', token(3)],
       ['start', token(2)],
     ])
+  })
+
+  // The 29 Dec question: the orchestrator's own `tade_ask`, no task, while the app was closed.
+  const QUESTION: LiveItem = {
+    key: 'asked:df8e7323',
+    kind: 'asked',
+    from: 'tade',
+    machine: 'laptop',
+    says: 'How should the place menu work on narrow screens?',
+    task: null,
+    rev: null,
+    options: ['Bottom tab bar', 'Side rail'],
+    recommended: 0,
+    asked: 'df8e7323',
+    changes: false,
+  }
+
+  it('alerts the phone for the orchestrator’s own question, with its category and answers', async () => {
+    const it_ = await phone()
+    await it_.push.asked(DEVICE, {
+      kind: 'register',
+      service: 'apns',
+      token: token(1),
+      sandbox: false,
+    })
+    it_.sees([task()])
+    await it_.beat()
+    it_.itemsSee([QUESTION])
+    await it_.beat(() => it_.apns.sent.length >= 1)
+    expect(it_.apns.sent).toHaveLength(1)
+    const sent = it_.apns.sent[0]?.notice as { category?: string; item?: LiveItem; about?: string }
+    expect(sent.category).toBe('asked')
+    expect(sent.about).toBe(QUESTION.key)
+    expect(sent.item).toMatchObject({ options: QUESTION.options, asked: 'df8e7323' })
+    // Once told, the same question waiting on is not told again.
+    await it_.beat()
+    expect(it_.apns.sent).toHaveLength(1)
+  })
+
+  it('counts a question with no task in the summary, and ends it the beat it is answered anywhere', async () => {
+    const it_ = await phone()
+    await it_.push.asked(DEVICE, { kind: 'activity', task: null, token: token(3), sandbox: false })
+    it_.livesSee([live()])
+    it_.itemsSee([QUESTION])
+    await it_.beat()
+    // A second question arrives: the count goes up, pushed loud at once.
+    const second = { ...QUESTION, key: 'asked:q2', asked: 'q2', says: 'And the Duo?' }
+    it_.itemsSee([QUESTION, second])
+    await it_.beat(() => it_.apns.lived.length >= 1)
+    expect(it_.apns.lived[0]?.push).toMatchObject({
+      event: 'update',
+      loud: true,
+      state: { waiting: 2, top: { key: QUESTION.key } },
+    })
+    // One answered on another surface: the count goes down at once, never a minute later.
+    it_.itemsSee([second])
+    await it_.beat(() => it_.apns.lived.length >= 2)
+    expect(it_.apns.lived[1]?.push).toMatchObject({
+      event: 'update',
+      state: { waiting: 1, top: { key: 'asked:q2' } },
+    })
+    // The last one answered: the summary ends — never “needs you 0”.
+    it_.itemsSee([])
+    await it_.beat(() => it_.apns.lived.length >= 3)
+    expect(it_.apns.lived[2]?.push.event).toBe('end')
+    expect(
+      it_.apns.lived.some((one) => one.push.state.waiting === 0 && one.push.event !== 'end'),
+    ).toBe(false)
+  })
+
+  it('tells an activity the app started itself what this machine counts, once, quietly', async () => {
+    // The app counts its tasks alone, so it started the summary at “◆ 0” over a
+    // question that names no task; the next beat puts this machine's count on it.
+    const it_ = await phone()
+    it_.livesSee([live()])
+    it_.itemsSee([QUESTION])
+    await it_.beat()
+    await it_.push.asked(DEVICE, { kind: 'activity', task: null, token: token(3), sandbox: false })
+    await it_.beat(() => it_.apns.lived.length >= 1)
+    expect(it_.apns.lived[0]?.push).toMatchObject({
+      event: 'update',
+      loud: false,
+      state: { waiting: 1, top: { key: QUESTION.key } },
+    })
+    await it_.beat()
+    expect(it_.apns.lived).toHaveLength(1)
   })
 
   it('lets go of an activity the phone ended, and of one Apple says is gone', async () => {
