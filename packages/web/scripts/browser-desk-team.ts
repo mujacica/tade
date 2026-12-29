@@ -232,8 +232,17 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
       note('named', where, names === 'Tade, Northwind, Bluefin', String(names))
       await shot(page, `project-${size.name}-${dark ? 'dark' : 'light'}`)
       note('pressed', where, (await page.evaluate(pressed('Northwind'))) === true, 'Northwind')
-      await until(page, `document.querySelectorAll('.team-agent').length > 0`)
+      await until(page, `document.querySelector('.team-press')?.checkVisibility() === true`)
       await page.waitForTimeout(400)
+      await shot(page, `team-${size.name}-${dark ? 'dark' : 'light'}`)
+      const at = (await page.evaluate(
+        `(() => { const r = document.querySelector('.team-press').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`,
+      )) as [number, number]
+      await page.mouse.move(at[0], at[1])
+      await shot(page, `team-hover-${size.name}-${dark ? 'dark' : 'light'}`)
+      await page.click('.team-press')
+      await until(page, `document.querySelectorAll('.team-agent').length > 0`)
+      await page.waitForTimeout(300)
       const boxes = String(await page.evaluate(BOXES))
       note(
         'its agents',
@@ -241,14 +250,17 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
         boxes === 'checkout-form, refill-limiter, webhook-retries, refund-emails',
         boxes,
       )
-      await shot(page, `team-${size.name}-${dark ? 'dark' : 'light'}`)
-      const bar =
-        (await page.evaluate(`document.querySelector('.team-bar').checkVisibility()`)) === true
-      if (bar) {
-        await page.click('.team-bar')
-        await page.waitForTimeout(200)
-        await shot(page, `team-open-${size.name}-${dark ? 'dark' : 'light'}`)
-      }
+      await shot(page, `team-open-${size.name}-${dark ? 'dark' : 'light'}`)
+      note(
+        'over the page',
+        where,
+        (await page.evaluate(
+          `(() => { const at = document.querySelector('.team').getBoundingClientRect(); return at.left >= 0 && at.right <= innerWidth && at.bottom <= innerHeight })()`,
+        )) === true,
+        'the overview is on the screen',
+      )
+      await page.keyboard.press('Escape')
+      await until(page, `document.querySelector('.team').hidden`)
       if (size.height > 480) await measured(page, size, where, 0)
       await uncut(page, where)
       note('quiet', where, noise.length === 0, noise.join('; ') || 'nothing thrown')
@@ -264,11 +276,13 @@ async function played(made: Engine, origin: string, state: object): Promise<void
   const { context, page, noise } = await opened(made, origin, state, DESK, '/?v=tade')
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await until(page, `document.querySelector('.rail-tade') !== null`)
-  await until(page, `document.querySelectorAll('.team-agent').length > 0`)
+  await until(page, `document.querySelector('.team-press')?.checkVisibility() === true`)
   await page.waitForTimeout(400)
   await shot(page, 'flow-0-tade')
   await page.evaluate(pressed('Northwind'))
   await until(page, `document.querySelector('.tade .ti') !== null`)
+  await page.click('.team-press')
+  await until(page, `document.querySelectorAll('.team-agent').length > 0`)
   await page.waitForTimeout(600)
   const is = async (check: string, body: string, want: unknown) => {
     const got = await page.evaluate(body)
@@ -379,6 +393,8 @@ async function played(made: Engine, origin: string, state: object): Promise<void
   talks = []
   beat()
   await page.goto(`${origin}/?v=tade`)
+  await until(page, `document.querySelector('.team-press')?.checkVisibility() === true`)
+  await page.click('.team-press')
   await until(page, `document.querySelectorAll('.team-agent').length > 5`)
   await is('one alone', NAMES, 'Tade')
   await page.waitForTimeout(400)
