@@ -3000,3 +3000,11 @@ declare module '*/assets/next/queue-tree.js' {
   ): { glyph: string; tone: string; when: string }
   export function toldOf(row: any): string
 }
+
+declare module '*/assets/next/keys.js' {
+  export function heldKeys(on?: {
+    addEventListener(type: string, fn: (event: any) => void, capture: boolean): void
+    removeEventListener(type: string, fn: (event: any) => void, capture: boolean): void
+  }): { stop(): { typed: string; enter: boolean } }
+  export function wireKeys(ctx: unknown, parts: unknown): void
+}

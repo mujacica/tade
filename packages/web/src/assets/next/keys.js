@@ -8,6 +8,32 @@
 import { filtered, onPlain, onShells, onTimeline, onTree } from './place.js'
 import { nthPlace } from './rail.js'
 
+/**
+ * The keys typed while something is on its way (Find, read on its first open): kept for it, and
+ * never a key of the page under it. `stop()` lets go and hands back what was typed and whether
+ * Enter was pressed. `on` is where keys are heard: the window in a page.
+ */
+export function heldKeys(on = globalThis) {
+  let typed = ''
+  let enter = false
+  const early = (event) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return
+    if (event.key === 'Enter') enter = true
+    else if (event.key === 'Backspace') typed = typed.slice(0, -1)
+    else if (event.key.length === 1) typed += event.key
+    else return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+  }
+  on.addEventListener('keydown', early, true)
+  return {
+    stop() {
+      on.removeEventListener('keydown', early, true)
+      return { typed, enter }
+    },
+  }
+}
+
 /** What moves and what types, as `boot.js` holds them: read at each key, never kept. */
 export function wireKeys(ctx, { moving, pane, docs, screens, talk, card, onTalk, onScreen }) {
   let g = 0

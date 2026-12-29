@@ -33,7 +33,7 @@ import { frameOf } from './frame.js'
 import { emptySaid, foldedRows, needCount } from './inbox.js'
 import { inboxHeldOf } from './inbox-held.js'
 import { rowPress } from './inbox-press.js'
-import { wireKeys } from './keys.js'
+import { heldKeys, wireKeys } from './keys.js'
 import { listOf } from './list.js'
 import { chosenPlace, followIn, machineAtHeld, onMachine, QUIET, storesFor } from './machine-at.js'
 import { confirmsOn, tooltipsOn } from './make.js'
@@ -264,23 +264,12 @@ async function openFind() {
   if (findableIn !== null || readingFind) return
   readingFind = true
   // What is typed while Find is on its way is Find's, never a key's on the page under it.
-  let typed = ''
-  let enter = false
-  const early = (event) => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return
-    if (event.key === 'Enter') enter = true
-    else if (event.key === 'Backspace') typed = typed.slice(0, -1)
-    else if (event.key.length === 1) typed += event.key
-    else return
-    event.preventDefault()
-    event.stopImmediatePropagation()
-  }
-  if (find === null) addEventListener('keydown', early, true)
+  const early = find === null ? heldKeys() : null
   try {
     if (find === null) {
       find = (await findLater()).findOf(ctx)
       document.body.append(find.node)
-      removeEventListener('keydown', early, true)
+      const { typed, enter } = early.stop()
       find.open(typed, enter)
     }
     const made = (await import('./findable.js')).findableOf
@@ -292,7 +281,7 @@ async function openFind() {
     const why = err instanceof Error ? err.message : String(err)
     ctx.announce(`Find could not read what there is, as the machine did not answer (${why}).`)
   } finally {
-    removeEventListener('keydown', early, true)
+    early?.stop()
     readingFind = false
   }
 }
