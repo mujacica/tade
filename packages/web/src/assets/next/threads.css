@@ -687,6 +687,136 @@ a.th-group-hd.on {
   .th-box {
     padding: var(--s2) var(--s3) var(--s3);
   }
+  /* The home as Slack's: headings, then a row a channel. */
+  .th-one .th-group-top {
+    padding-left: var(--s1);
+  }
+  .th-one .th-folder {
+    display: none;
+  }
+  .th-one .th-group {
+    margin-top: var(--s4);
+  }
+  .th-one .th-group + .th-group:has(> .th-group-top > a) {
+    margin-top: 0;
+  }
+  .th-one .th-group-top .th-add {
+    display: none;
+  }
+  .th-one a.th-group-hd {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    grid-template-areas: "g name n" "g sub n";
+    column-gap: var(--s3);
+    min-height: 56px;
+    padding: var(--s2);
+  }
+  .th-one a.th-group-hd > .th-g {
+    grid-area: g;
+  }
+  .th-one a.th-group-hd > .th-g,
+  .th-add-channel > .th-g {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--r);
+    background: var(--raised);
+    line-height: 32px;
+  }
+  .th-one a.th-group-hd > :nth-child(2) {
+    grid-area: name;
+    color: var(--ink);
+    font-size: var(--fs3);
+    font-weight: 400;
+  }
+  .th-one a.th-group-hd.is-loud > :nth-child(2) {
+    font-weight: 650;
+  }
+  .th-one a.th-group-hd.is-muted > :nth-child(2) {
+    color: var(--faint);
+  }
+  .th-one a.th-group-hd > .th-n {
+    grid-area: n;
+  }
+  .th-group-sub {
+    display: none;
+  }
+  .th-one .th-group-sub:not(:empty) {
+    display: block;
+    grid-area: sub;
+    color: var(--faint);
+    font: 400 var(--fs1) / 1.4 var(--ui);
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .th-one a.th-group-hd:not(:has(.th-group-sub:not(:empty))) {
+    grid-template-areas: "g name n";
+  }
+  .th-one .th-group-rows .th-row {
+    min-height: 44px;
+    font-size: var(--fs3);
+  }
+  .th-add-channel {
+    width: calc(100% - var(--s1));
+    justify-content: flex-start;
+    gap: var(--s3);
+    min-height: 44px;
+    margin: var(--s1) 0 0 var(--s1);
+    padding: 0 var(--s2);
+    color: var(--dim);
+    font-size: var(--fs3);
+  }
+}
+.th-add-channel,
+.th-brand {
+  display: none;
+}
+/* One screen: its head is the page's only one, with Tade's mark and compose; the top bar steps aside. */
+@media (max-width: 1100px) {
+  .screen.th-one > .mh {
+    flex-wrap: nowrap;
+    gap: var(--s2);
+  }
+  .th-one > .mh > .acts {
+    flex: none;
+    flex-basis: auto;
+    flex-wrap: nowrap;
+    margin-left: auto;
+    padding-left: 0;
+  }
+  .th-one > .mh h2 {
+    flex: 0 1 auto;
+    min-width: min-content;
+  }
+  .th-one > .mh .sub {
+    flex: 1 1 0;
+    min-width: 0;
+    font-size: var(--fs1);
+  }
+  .th-one > .mh .th-sort {
+    min-width: 44px;
+    justify-content: center;
+    padding: 0 var(--s2);
+  }
+  .th-one[data-depth="rail"] > .mh h2 {
+    font-size: var(--fs5);
+  }
+  .th-one .th-add-channel:not([hidden]) {
+    display: inline-flex;
+  }
+}
+@media (max-width: 720px) {
+  body:has(> .screen-pane > .th-one:not([hidden])) > .top {
+    display: none;
+  }
+  .th-one .th-brand:not([hidden]) {
+    display: inline-flex;
+  }
+  .screen.th-one > .mh {
+    padding-top: calc(var(--s1) + var(--sat));
+  }
+  .th-one > .mh .th-sort .btn-words {
+    display: none;
+  }
 }
 /* A touch screen's columns end above its home band, so nothing scrolled is ever under it. */
 @media (pointer: coarse) {

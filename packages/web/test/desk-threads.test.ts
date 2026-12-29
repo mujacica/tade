@@ -20,6 +20,7 @@ import {
   messagesOf,
   pressesOf,
   railOf,
+  sectionsOf,
   smallCount,
   sortedBy,
   spanned,
@@ -226,6 +227,36 @@ describe('a channel’s order and groups', () => {
       'topic:t5',
     ])
     expect(group.more).toBe(3)
+  })
+
+  it('lays a phone’s home out as Slack’s: Recent, Pinned, Channels, then a row a channel with its newest thread', () => {
+    const rail = railOf(PLACES)
+    const recent = { threads: [{ thread: at(2), at: ago(2), how: 'wrote' }] }
+    const listed = (key: string) => (key === 'channel:general' ? { threads: [at(4), at(9)] } : null)
+    const phone = sectionsOf(rail, recent, listed, { one: true, now: NOW })
+    expect(phone.map((one) => one.key)).toEqual([
+      'recent',
+      'pinned',
+      'channels',
+      'channel:general',
+      'channel:releases',
+      'channel:quiet',
+    ])
+    // A channel's row folds no threads under it: it says its newest, and opens its page.
+    const general = phone.find((one) => one.key === 'channel:general')
+    expect(general).toMatchObject({ threads: [], more: 0, under: 'topic:t4 · 4m' })
+    expect(phone.find((one) => one.key === 'channel:releases')?.under).toBe('')
+    // A desk has no Channels heading: each channel is a group of its newest threads.
+    const desk = sectionsOf(rail, recent, listed, { one: false, now: NOW })
+    expect(desk.map((one) => one.key)).not.toContain('channels')
+    expect(desk.find((one) => one.key === 'channel:general')?.threads).toHaveLength(2)
+    // Amir's case: one channel, nothing pinned or recent.
+    const alone = railOf({ default: 'channel:general', channels: [place('general')] })
+    const home = sectionsOf(alone, null, () => ({ threads: [] }), { one: true, now: NOW })
+    expect(home.map((one) => [one.key, one.under ?? ''])).toEqual([
+      ['channels', ''],
+      ['channel:general', 'No threads yet'],
+    ])
   })
 
   it('keeps each channel’s sort, the folded groups and the sidebar put away, under one key', () => {
@@ -512,6 +543,7 @@ function machine() {
     node: doc.createElement('div'),
     title: doc.createElement('h2'),
     sub: doc.createElement('span'),
+    acts: doc.createElement('div'),
     scroll: doc.createElement('div'),
   }
   shell.node.append(shell.scroll)
@@ -658,6 +690,11 @@ describe('the screen', () => {
     expect(grid?.dataset.depth).toBe('rail')
     // One screen holds the channels alone: their threads are on each channel's page.
     expect(m.shell.node.querySelectorAll('.th-group-rows li').length).toBeLessThanOrEqual(2)
+    // One head: Threads alone, never a count of channels or a word of projects; compose is in it.
+    expect(m.shell.title.textContent).toBe('Threads')
+    expect(m.shell.sub.textContent).toBe('')
+    expect(m.shell.acts.querySelector('.th-new-thread')).not.toBeNull()
+    expect(m.shell.node.querySelector('.th-add-channel')?.hidden).toBe(false)
     m.at({ of: 'channel:releases' })
     expect(grid?.dataset.depth).toBe('list')
     expect(m.shell.title.textContent).toBe('# releases')

@@ -28,12 +28,12 @@ import {
   dayOf,
   enterSends,
   factsOf,
-  groupOf,
   headOf,
   keepThreads,
   messagesOf,
   pressesOf,
   railOf,
+  sectionsOf,
   smallCount,
   sortedBy,
   threadsKept,
@@ -46,8 +46,6 @@ import { triggerOn } from './trigger.js'
 const AGAIN_MS = 4_000
 /** How many threads a channel's group shows in the sidebar before `N more`. */
 const GROUP_MOST = 5
-/** How many threads Recent shows. */
-const RECENT_MOST = 5
 /** A draft's key in the address: never a thread's, which has a kind before its colon. */
 export const DRAFT = 'new'
 /** One column at a time: a phone either way up, or a foldable closed. Two on a desk and a foldable open. */
@@ -157,9 +155,23 @@ export function threadsScreen(ctx, shell) {
     does: () => fold(),
   })
   const sideHead = into(el('div', { class: 'th-side-hd' }), el('h3', { text: 'Threads' }), foldSide)
-  // New channel and New thread: the sidebar's head on two columns, the screen's on one.
+  // New channel and New thread: the sidebar's head on two columns (one screen: `update`).
   const makes = into(el('span', { class: 'th-makes' }), newChannel, newThread)
   sideHead.append(makes)
+  const addChannel = button('Add channel', {
+    kind: 'bare th-add-channel',
+    does: () => openMaking(),
+  })
+  addChannel.prepend(el('span', { class: 'th-g', text: '+', attrs: { 'aria-hidden': 'true' } }))
+  // Tade's mark, where one screen's Threads home has no top bar (`threads.css`).
+  const brand = button('', {
+    kind: 'bare th-i th-brand',
+    label: 'Open machines and screens',
+    does: () => ctx.openSheet?.(),
+  })
+  brand.prepend(el('span', { class: 'brand', attrs: { 'aria-hidden': 'true' } }))
+  if (shell.title.parentNode) shell.title.before(brand)
+  const backOf = shell.head?.querySelector('.back') ?? null
   // Search is read the first time it is focused (`threads-find.js`), with the sort menu and Archived.
   const find = el('input', {
     attrs: { type: 'search', 'aria-label': 'Search threads', placeholder: 'Search threads' },
@@ -176,7 +188,7 @@ export function threadsScreen(ctx, shell) {
   into(making, name, into(el('div', { class: 'th-make-go' }), cancel, makeSend))
   making.hidden = true
   const groups = el('div', { class: 'th-groups' })
-  into(side, sideHead, findBox, hits, making, groups)
+  into(side, sideHead, findBox, hits, making, groups, addChannel)
 
   // ── the main column: a thread's head, its conversation and box; or a channel's page ──
   const head = el('header', { class: 'th-head' })
@@ -502,32 +514,8 @@ export function threadsScreen(ctx, shell) {
   /** The sidebar: Recent, Pinned, then each channel as a group of its newest threads. */
   function drawSide(place, open, now, one) {
     const rail = railOf(held.places.body)
-    const recent = (held.recent.body?.threads ?? [])
-      .slice(0, RECENT_MOST)
-      .map((each) => each.thread)
-    const sections = []
-    if (recent.length > 0)
-      sections.push({ key: 'recent', name: 'Recent', threads: recent, fold: true })
-    const pinnedThreads = rail.pinned.filter((each) => each.kind === 'thread')
-    if (pinnedThreads.length > 0)
-      sections.push({
-        key: 'pinned',
-        name: 'Pinned',
-        fold: true,
-        threads: pinnedThreads.map((each) => ({ key: each.key, title: each.name, pinned: true })),
-      })
-    for (const channel of rail.channels) {
-      const listed = listOf(channel.key).body?.threads ?? []
-      const group = groupOf(listed, GROUP_MOST)
-      sections.push({
-        key: channel.key,
-        name: `# ${channel.name}`,
-        channel,
-        fold: true,
-        threads: one ? [] : group.shown,
-        more: group.more,
-      })
-    }
+    const listed = (key) => listOf(key).body
+    const sections = sectionsOf(rail, held.recent.body, listed, { one, now, most: GROUP_MOST })
     keyed(
       groups,
       sections,
@@ -540,6 +528,7 @@ export function threadsScreen(ctx, shell) {
             el('span', { class: 'th-g', text: '#' }),
             el('span'),
             el('span', { class: 'th-n' }),
+            el('span', { class: 'th-group-sub' }),
           )
         const add = each.channel
           ? button('', {
@@ -573,9 +562,10 @@ export function threadsScreen(ctx, shell) {
         const [top, list, more] = node.children
         const head = top.querySelector('.th-group-hd')
         if (each.channel) {
-          const [, word, n] = head.children
+          const [, word, n, under] = head.children
           textIn(word, each.channel.name)
           textIn(n, smallCount(each.channel.n))
+          textIn(under, each.under)
           hrefIn(head, at(place, { of: each.key }))
           const on = open === each.key && place.at === ''
           classOn(head, 'on', on)
@@ -583,7 +573,8 @@ export function threadsScreen(ctx, shell) {
           classOn(head, 'is-muted', each.channel.muted === true)
           head.toggleAttribute('aria-current', on)
         } else textIn(head, each.name)
-        const folded = kept.folded.includes(each.key)
+        // One screen folds nothing: a channel opens its page.
+        const folded = !one && kept.folded.includes(each.key)
         classOn(node, 'is-closed', folded)
         const shown = folded ? [] : each.threads
         // The draft, dim, at the top of the channel it will go to.
@@ -679,6 +670,7 @@ export function threadsScreen(ctx, shell) {
       name: 'Name',
     }[by]
     textIn(sortPress.querySelector('.btn-words'), sorted)
+    sortPress.setAttribute('aria-label', `Sort: ${sorted}`)
     const model = chipOf(null, channel, held.places.body)
     return {
       title: channel ? `# ${channel.name}` : '',
@@ -857,15 +849,15 @@ export function threadsScreen(ctx, shell) {
     const open = place.of || (place.at !== '' || !one ? first : '')
     if (open !== '') shownOpen = open
     else if (shownOpen === '') shownOpen = first
-    // The groups' threads: every channel on a desk, the open one alone on a phone.
+    // Every channel's threads: its group on a desk, its row's newest thread on a phone.
     for (const channel of held.places.body?.channels ?? [])
-      if (!one || channel.key === open)
-        read('threads', threadsPath('threads', { channel: channel.key }), now, listOf(channel.key))
+      read('threads', threadsPath('threads', { channel: channel.key }), now, listOf(channel.key))
     if (place.at !== '' && !draft) read('thread', threadsPath('thread', { thread: place.at }), now)
     else if (held.thread.body !== null && !draft) held.thread.body = null
     drawSide(place, open, now, one)
     const depth = place.at !== '' ? 'thread' : open !== '' ? 'list' : 'rail'
     grid.dataset.depth = shell.node.dataset.depth = depth
+    classOn(shell.node, 'th-one', one)
     grid.dataset.side = kept.side && !one ? 'folded' : 'open'
     // What the main column is: a thread, a draft, a channel's page, or nothing yet.
     const showing = draft ? 'draft' : place.at !== '' ? 'thread' : open !== '' ? 'page' : 'none'
@@ -878,6 +870,8 @@ export function threadsScreen(ctx, shell) {
     if (showing !== 'thread') for (const press_ of [link, openAgent, stop]) press_.hidden = true
     pin.hidden = mute.hidden = showing !== 'thread'
     sortPress.hidden = showing !== 'page'
+    // On one screen a channel's title and sort are the screen's head.
+    head.hidden = one && showing === 'page'
     let shown = { title: 'Threads', sub: '' }
     if (showing === 'thread') {
       const drawn = drawThread(now)
@@ -916,16 +910,24 @@ export function threadsScreen(ctx, shell) {
     // Two columns hide the screen's own head: the main column's title is the page's heading then.
     topHeading(title, !one)
     // One head, as Slack's: on a phone it names where you are, and its back arrow goes up a level.
-    const rail = railOf(held.places.body)
-    const n = rail.channels.length
-    const counted = held.places.body === null ? 'Reading…' : `${n} channel${n === 1 ? '' : 's'}`
+    // The home says Threads alone: never a count, never projects.
     const [shellTitle, shellSub] =
-      !one || depth === 'rail' ? ['Threads', held.places.why || counted] : [shown.title, shown.sub]
+      !one || depth === 'rail' ? ['Threads', held.places.why || ''] : [shown.title, shown.sub]
     textIn(shell.title, shellTitle)
     textIn(shell.sub, shellSub)
-    const makesAt = one ? shell.acts : sideHead
-    if (shell.acts && makes.parentNode !== makesAt) makesAt.append(makes)
-    makes.hidden = one && depth === 'thread'
+    // One screen: compose and sort in its head, Add channel the list's last row.
+    const composeAt = one ? shell.acts : makes
+    if (shell.acts && newThread.parentNode !== composeAt) composeAt.append(newThread)
+    const sortAt = one ? shell.acts : acts
+    if (shell.acts && sortPress.parentNode !== sortAt) sortAt.prepend(sortPress)
+    newThread.hidden = one && depth === 'thread'
+    newChannel.hidden = one
+    addChannel.hidden = !one || held.places.body === null
+    if (making.nextSibling !== (one ? addChannel : groups))
+      (one ? addChannel : groups).before(making)
+    // The home has Tade's mark, not a way back.
+    brand.hidden = !one || depth !== 'rail'
+    if (backOf) backOf.hidden = one && depth === 'rail'
     // Leaving a draft with nothing typed drops it: nothing was written, nothing is said.
     if (!draft) draftModel = null
   }

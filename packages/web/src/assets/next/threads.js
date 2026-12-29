@@ -211,6 +211,48 @@ export function groupOf(threads, most = 5) {
   return { shown: newest.slice(0, most), more: Math.max(0, newest.length - most) }
 }
 
+/** How many threads Recent shows. */
+const RECENT_MOST = 5
+
+/**
+ * The sidebar's sections, in order: Recent, Pinned, then each channel. On two columns a channel
+ * is a group of its newest threads; on one screen (`one`), as Slack's, the channels are rows under
+ * their own heading, each saying its newest thread and when, and opening its page.
+ */
+export function sectionsOf(rail, recentBody, listed, { one, now, most = 5 }) {
+  const sections = []
+  const recent = (recentBody?.threads ?? []).slice(0, RECENT_MOST).map((each) => each.thread)
+  if (recent.length > 0)
+    sections.push({ key: 'recent', name: 'Recent', threads: recent, fold: true })
+  const pinned = rail.pinned.filter((each) => each.kind === 'thread')
+  if (pinned.length > 0)
+    sections.push({
+      key: 'pinned',
+      name: 'Pinned',
+      fold: true,
+      threads: pinned.map((each) => ({ key: each.key, title: each.name, pinned: true })),
+    })
+  if (one && rail.channels.length > 0)
+    sections.push({ key: 'channels', name: 'Channels', threads: [], fold: false })
+  for (const channel of rail.channels) {
+    const body = listed(channel.key) ?? null
+    const group = groupOf(body?.threads ?? [], most)
+    const newest = group.shown[0]
+    const facts = newest ? factsOf(newest, now) : null
+    const under = facts ? `${facts.title} · ${facts.age}` : body !== null ? 'No threads yet' : ''
+    sections.push({
+      key: channel.key,
+      name: `# ${channel.name}`,
+      channel,
+      fold: true,
+      threads: one ? [] : group.shown,
+      more: one ? 0 : group.more,
+      under: one ? under : '',
+    })
+  }
+  return sections
+}
+
 /** A snippet as three pieces — before, found, after — out of where the machine says the words are. */
 export function spanned(snippet, span) {
   const from = Math.max(0, Math.min(snippet.length, span?.from ?? 0))

@@ -224,9 +224,17 @@ const acting = Object.fromEntries([
   ]),
 ]) as unknown as WebActing
 
+/** Amir's own case (28 Dec, Duo closed): one channel, nothing pinned, nothing recent yet. */
+let alone = false
+const ALONE: PlacesOut = {
+  ...PLACES,
+  pinned: [],
+  channels: [place('general', { unread: 2, waiting: 1, threads: GENERAL.length })],
+}
+
 async function read(name: string, query: string): Promise<string> {
   const wanted = new URLSearchParams(query)
-  if (name === 'places') return JSON.stringify(PLACES)
+  if (name === 'places') return JSON.stringify(alone ? ALONE : PLACES)
   if (name === 'threads') {
     const channel = wanted.get('channel') ?? ''
     const out: ThreadsOut & { archived?: ThreadOut[] } = {
@@ -275,7 +283,9 @@ async function read(name: string, query: string): Promise<string> {
   }
   if (name === 'recent threads')
     return JSON.stringify({
-      threads: GENERAL.slice(0, 5).map((one) => ({ thread: one, at: one.last?.at, how: 'wrote' })),
+      threads: (alone ? [] : GENERAL)
+        .slice(0, 5)
+        .map((one) => ({ thread: one, at: one.last?.at, how: 'wrote' })),
       why: null,
     })
   const one = [...GENERAL, ...ARCHIVED].find((each) => each.key === wanted.get('thread')) ?? null
@@ -372,7 +382,79 @@ async function opened(made: Engine, state: object, size: Size, dark: boolean) {
   return { context, page, noise, fold, cdp }
 }
 
+/** What a phone or the Duo closed shows: one head, the compose icon in it, Recent, Pinned, then the channels. */
+async function oneHead(page: Page, look: string, where: string): Promise<void> {
+  const seen = (await page.evaluate(`(() => {
+    const shown = (one) => one !== null && one.checkVisibility()
+    const heads = [...document.querySelectorAll('.top, .threads-screen > .mh, .th-side-hd, .th-head')]
+      .filter(shown).map((one) => one.className)
+    const compose = document.querySelector('.threads-screen > .mh .th-new-thread')
+    const loose = [...document.querySelectorAll('.th-makes, .th-add, .th-folder')].filter(shown).length
+    const sections = [...document.querySelectorAll('.th-group-hd')].filter(shown)
+      .map((one) => one.tagName === 'H4' ? one.textContent : '#')
+    const words = document.querySelector('.threads-screen')?.textContent ?? ''
+    return { heads, compose: shown(compose), loose, sections, projects: /project/i.test(words) }
+  })()`)) as {
+    heads: string[]
+    compose: boolean
+    loose: number
+    sections: string[]
+    projects: boolean
+  }
+  // A thread's row of presses under its title is its toolbar, not a second head: the home and a channel are checked.
+  if (look !== 'thread')
+    note('one head', where, seen.heads.length === 1, `heads drawn: ${seen.heads.join(', ')}`)
+  note(
+    'no project',
+    `${where} words`,
+    !seen.projects,
+    seen.projects ? 'says project' : 'never says project',
+  )
+  if (look === 'thread') return
+  note(
+    'compose',
+    where,
+    seen.compose,
+    seen.compose ? 'New thread is in the head' : 'not in the head',
+  )
+  note('no loose icons', where, seen.loose === 0, `${seen.loose} loose icons`)
+  if (look !== 'channels') return
+  const order = [...new Set(seen.sections)].join(' ')
+  const wanted = alone ? 'Channels #' : 'Recent Pinned Channels #'
+  note('home order', where, order === wanted, order)
+}
+
 async function looked(made: Engine, origin: string, state: object): Promise<void> {
+  // Amir's one channel, the home alone, on the one-screen shapes; then the full fixture everywhere.
+  alone = true
+  for (const shape of [SIZES[0], SIZES[1]]) {
+    const size = shape as Size
+    for (const dark of [false, true]) {
+      const { context, page } = await opened(made, state, size, dark)
+      const where = `alone @ ${size.name} ${dark ? 'dark' : 'light'}`
+      try {
+        await page.goto(`${origin}/?v=threads`)
+        await page.waitForSelector('.th-group a.th-group-hd', { timeout: 8_000 })
+        await page.waitForTimeout(450)
+        await oneHead(page, 'channels', where)
+        if (shots !== null)
+          await page.screenshot({
+            path: join(shots, `alone-${size.name}-${dark ? 'dark' : 'light'}.png`),
+          })
+        // A channel's row drills into its threads, newest first.
+        await page.click('.th-group a.th-group-hd')
+        await page.waitForSelector('.th-page .th-rows li', { timeout: 8_000 })
+        const first = await page.evaluate(
+          `document.querySelector('.th-page .th-rows li b')?.textContent`,
+        )
+        note('drill', where, first === 'Fan noise on the laptop', `first thread is ${first}`)
+      } catch (problem) {
+        note('drawn', where, false, said(problem))
+      }
+      await context.close()
+    }
+  }
+  alone = false
   for (const shape of SHAPES) {
     const size = shape as Size
     for (const dark of [false, true]) {
@@ -416,6 +498,8 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
             tabs === false,
             tabs ? 'project tabs are drawn' : 'no project tabs',
           )
+          if (size.touch && size.name !== 'duo-open' && size.name !== 'phone-side')
+            await oneHead(page, look.name, where)
           if (size.name === 'duo-open' && look.name !== 'channels') {
             // The list on the left screen, the thread on the right, nothing across the hinge.
             const list = await box(page, '.th-side')

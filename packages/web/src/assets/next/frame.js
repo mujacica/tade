@@ -151,7 +151,8 @@ function topOf(ctx) {
   // open and that it is everybody's, so no project is lit (the window's `renderTop`).
   const inbox = el('div', { class: 'top-inbox' })
   const where = el('span', { text: 'Inbox' })
-  into(inbox, where, el('span', { class: 'quiet', text: 'every project' }))
+  const everyone = el('span', { class: 'quiet', text: 'every project' })
+  into(inbox, where, everyone)
   const find = button('Find or do anything', {
     kind: 'find-press',
     icon: 'search',
@@ -170,6 +171,8 @@ function topOf(ctx) {
     update(view) {
       textIn(name, view.machine ?? '')
       textIn(where, CROSS_WORDS[view.place?.view] ?? 'Inbox')
+      // Threads never speak of projects (Amir, 28 Dec).
+      everyone.hidden = view.place?.view === 'threads'
       const waiting = view.all?.need ?? 0
       classOn(logo, 'hot', waiting > 0)
       const said =

@@ -1749,6 +1749,20 @@ declare module '*/assets/next/threads.js' {
     threads: readonly T[],
     most?: number,
   ): { shown: T[]; more: number }
+  export function sectionsOf(
+    rail: ReturnType<typeof railOf>,
+    recent: Said | null,
+    listed: (channel: string) => Said | null | undefined,
+    how: { one: boolean; now: number; most?: number },
+  ): {
+    key: string
+    name: string
+    threads: Said[]
+    fold: boolean
+    channel?: Said
+    more?: number
+    under?: string
+  }[]
   export function spanned(
     snippet: string,
     span: { from: number; length: number } | null | undefined,

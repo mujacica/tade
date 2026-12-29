@@ -650,7 +650,12 @@ describe('the real folder', () => {
     // queued piece removed in one press behind a toast with Undo (`undo.js`, 0.8 KiB, and its
     // lines in `agent-menu.js`, `queue-part.js`, `agent.css`), read with the menu and the queue;
     // the first visit lost 298 bytes to the smaller confirm: 159,113 bytes measured, it 136,376.
-    expect(after).toBeLessThan(156 * 1024)
+    // 157 KiB with the Threads home on a phone and the Duo closed laid out as Slack's (2026-12-29,
+    // asked for by the person, `away-threads-phone-home-broken`): one head with Tade's mark and the
+    // compose icon, Recent, Pinned, then Channels as rows with their newest thread, and Add channel
+    // at the list's foot (`threads.js`, `threads-screen.js`, `threads.css`), all read when Threads
+    // opens, so the first visit takes none of it: 159,967 bytes measured.
+    expect(after).toBeLessThan(157 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     // IBM Plex Mono went without its hinting tables (`cvt`, `fpgm`, `prep`) the same
     // day, for the Threads place's room under the install's bound: the same glyph
