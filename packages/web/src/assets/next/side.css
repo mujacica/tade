@@ -885,12 +885,13 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
   .sb-h {
     min-height: 44px;
   }
-  /* The arrows are 44px wide and the foot's own height, so nothing grows taller. */
-  .fb-step {
-    width: 44px;
-  }
+  /* The arrows and the gear are 44px each way, the foot's own row (`--h-foot`): never
+     squeezed narrower by the figures beside them nor shorter by the foot's padding. */
+  .fb-step,
   .fb-set {
-    min-width: 44px;
+    flex: none;
+    width: 44px;
+    min-height: 44px;
   }
   .clear {
     min-width: 44px;
