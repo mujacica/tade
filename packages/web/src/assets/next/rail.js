@@ -426,7 +426,7 @@ export async function pressThere(ctx, place, task, verb) {
 }
 
 /** One tile: its letter on its tone, its edge, its badge, and its name under it. */
-function tileNode(ctx) {
+function tileNode(ctx, does = (node) => ctx.choose(node.dataset.place ?? HERE)) {
   const node = el('a', { class: 'rail-tile' })
   const mono = el('span', { class: 'rail-letter', attrs: { 'aria-hidden': 'true' } })
   const badge = el('span', { class: 'rail-badge', attrs: { 'aria-hidden': 'true' } })
@@ -436,7 +436,7 @@ function tileNode(ctx) {
   node.addEventListener('click', (event) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
-    ctx.choose(node.dataset.place ?? HERE)
+    does(node)
   })
   return node
 }
@@ -491,9 +491,18 @@ function tileIn(node, tile) {
   else node.removeAttribute('aria-current')
 }
 
+/** One orchestrator's tile: a machine's, with a dot for something new said in it. */
+function tadeIn(node, one, on) {
+  node.tadeTalk = one.id
+  tileIn(node, { ...one, href: '/?v=tade', need: null, on })
+  node.classList.add('rail-tade')
+  node.children[1].hidden = !one.fresh
+  classOn(node.children[1], 'is-dot', one.fresh)
+}
+
 /**
  * The rail: Tade's mark, the Inbox's tile — what waits on you on every machine —
- * then under a rule each machine, this one first. Always there on a wide
+ * then the orchestrators, and under a rule each machine, this one first. Always there on a wide
  * screen, as the window's rail is while anything waits or a server is linked.
  */
 export function railOf(ctx) {
@@ -529,6 +538,15 @@ export function railOf(ctx) {
     event.preventDefault()
     ctx.screen('threads')
   })
+  // The orchestrators, on every screen and whichever project is open (`talks.js`'s `tadesOf`).
+  const crew = el('div', {
+    class: 'rail-tades',
+    attrs: { role: 'group', 'aria-label': 'Orchestrators' },
+  })
+  const word = el('span', { class: 'rail-word', text: 'Tades' })
+  const tades = el('div', { class: 'rail-tiles' })
+  const over = el('span', { class: 'rail-rule', attrs: { 'aria-hidden': 'true' } })
+  into(crew, over, word, tades)
   const rule = el('span', { class: 'rail-rule', attrs: { 'aria-hidden': 'true' } })
   const tiles = el('div', { class: 'rail-tiles' })
   // At its foot, as the window's rail has them: Extensions, then Settings.
@@ -548,14 +566,25 @@ export function railOf(ctx) {
       ctx.screen(view)
     })
   }
-  into(node, brand, inbox, threads, rule, tiles, foot)
+  into(node, brand, inbox, threads, crew, rule, tiles, foot)
   return {
     node,
     /**
      * The machines' tiles, the Inbox's face (`inboxFace`) with whether it is
-     * the one shown, and whether Threads is.
+     * the one shown, whether Threads is, and the orchestrators with whether
+     * one's conversation is.
      */
-    update(tilesNow, face = null, on = false, onThreads = false) {
+    update(tilesNow, face = null, on = false, onThreads = false, talks = { tades: [], on: false }) {
+      crew.hidden = talks.tades.length === 0
+      word.hidden = talks.tades.length < 2
+      rule.hidden = tilesNow.length === 0
+      keyed(
+        tades,
+        talks.tades,
+        (one) => one.id ?? 'own',
+        () => tileNode(ctx, (tile) => ctx.talkWith(tile.tadeTalk)),
+        (tile, one) => tadeIn(tile, one, talks.on && one.on),
+      )
       classOn(threads, 'on', onThreads)
       if (onThreads) threads.setAttribute('aria-current', 'page')
       else threads.removeAttribute('aria-current')

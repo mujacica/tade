@@ -3,7 +3,7 @@ import { StillDocument, type StillElement } from '../scripts/still-dom.ts'
 import { frameOf } from '../src/assets/next/frame.js'
 import { draftToTade, handTo } from '../src/assets/next/hand.js'
 import { HOME } from '../src/assets/next/place.js'
-import { askedOf, isNew, talkOfProject, talksIn } from '../src/assets/next/talks.js'
+import { askedOf, isNew, tadesOf, talkOfProject, talksIn } from '../src/assets/next/talks.js'
 import { applySnapshot, emptyStore } from '../src/assets/store.js'
 import { projector } from '../src/reading.ts'
 import type { TalkListed } from '../src/talks.ts'
@@ -190,13 +190,13 @@ describe('the list of them', () => {
         outside: 0,
         talks,
       })
-    draw(one.shown())
+    draw(tadesOf(one.shown(), []))
     for (const nav of [frame.tabs.node, frame.drawerTabs.node] as StillElement[]) {
       const names = nav.querySelectorAll('.talk-tab')
       expect(names.map((each) => each.getAttribute('aria-label'))).toEqual([
-        'Tade',
-        'Northwind, something new',
-        'Bluefin, answering',
+        'Tade idle',
+        'Northwind idle, something new',
+        'Bluefin idle, answering',
       ])
       expect(names[0]?.getAttribute('aria-current')).toBe('page')
       const over = above(nav)

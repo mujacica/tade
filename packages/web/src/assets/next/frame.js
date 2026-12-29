@@ -8,6 +8,7 @@
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { whenSaid } from '../figures.js'
+import { joined } from '../glyphs.js'
 import { icon } from '../icons.js'
 import { deliver } from './acts.js'
 import {
@@ -140,6 +141,12 @@ const CROSS_WORDS = {
   terminals: 'Shells',
 }
 
+/** Names in a sentence, the first few of many: `harbor-web, parcel-api, ledger and 2 more`. */
+export function listSaid(names) {
+  if (names.length === 0) return 'no project'
+  return joined(names.length > 5 ? [...names.slice(0, 4), `${names.length - 4} more`] : names)
+}
+
 /** Along the top: the phone's drawer mark, the project tabs, and Find. */
 function topOf(ctx) {
   const node = el('header', { class: 'top' })
@@ -162,7 +169,8 @@ function topOf(ctx) {
   // On a cross-project place, the tabs' place says only what is open, so no project is lit.
   const inbox = el('div', { class: 'top-inbox' })
   const where = el('span', { text: 'Inbox' })
-  into(inbox, where)
+  const its = el('span', { class: 'quiet is-list' })
+  into(inbox, where, its)
   const find = button('Find or do anything', {
     kind: 'find-press',
     icon: 'search',
@@ -180,7 +188,18 @@ function topOf(ctx) {
     logo,
     update(view) {
       textIn(name, view.machine ?? '')
-      textIn(where, CROSS_WORDS[view.place?.view] ?? PLAIN_WORDS[view.place?.view]?.name ?? 'Inbox')
+      // One of several orchestrators is by its name, over the projects that are its.
+      const tade = view.place?.view === 'tade' ? view.talks?.find((one) => one.on) : undefined
+      textIn(
+        where,
+        tade?.name ??
+          CROSS_WORDS[view.place?.view] ??
+          PLAIN_WORDS[view.place?.view]?.name ??
+          'Inbox',
+      )
+      textIn(its, tade === undefined ? '' : listSaid(tade.projects))
+      its.title = tade?.projects.join(', ') ?? ''
+      its.hidden = tade === undefined
       const waiting = view.all?.need ?? 0
       classOn(logo, 'hot', waiting > 0)
       const said =
@@ -232,7 +251,7 @@ function tabsOf(ctx, shown) {
         const n = tab.count === true ? view.all.need : 0
         classOn(link, 'hot', tab.count === true && n > 0)
         textIn(link.lastChild, n > 0 ? String(n) : '')
-        const said = `${tab.word}${n > 0 ? ` ${n}` : ''}`
+        const said = `${over ? TADES : tab.word}${n > 0 ? ` ${n}` : ''}`
         if (link.getAttribute('aria-label') !== said) link.setAttribute('aria-label', said)
         const href =
           tab.key === 'agents' && view.agentsAt
@@ -267,10 +286,18 @@ export function talksList(ctx) {
         (one) => one.id ?? 'own',
         (one) => {
           const link = placeLink(ctx, 'tab talk-tab', () => ctx.talkWith(one.id))
-          return into(link, el('span', { class: 'talk-name' }), el('i'))
+          return into(
+            link,
+            el('span', { class: 'talk-name' }),
+            el('i'),
+            ' ',
+            el('span', { class: 'talk-tip' }),
+          )
         },
         (link, one) => {
           textIn(link.firstChild, one.name)
+          textIn(link.lastChild, one.tip)
+          link.lastChild.dataset.tone = one.tipTone
           if (link.getAttribute('href') !== href) link.setAttribute('href', href)
           classOn(link, 'on', looking && one.on)
           classOn(link, 'in-front', one.on)
@@ -278,7 +305,7 @@ export function talksList(ctx) {
           classOn(link, 'busy', one.busy)
           if (looking && one.on) link.setAttribute('aria-current', 'page')
           else link.removeAttribute('aria-current')
-          const said = `${one.name}${one.busy ? ', answering' : one.fresh ? ', something new' : ''}`
+          const { said } = one
           if (link.getAttribute('aria-label') !== said) link.setAttribute('aria-label', said)
           if (link.title !== said) link.title = said
         },

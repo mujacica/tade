@@ -156,6 +156,19 @@ body > .tabs {
 .talk-tab.in-front {
   color: var(--ink);
 }
+/* What its agents add up to, under its name: a phone's row has room for the name alone. */
+.talk-tip {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: var(--fs1);
+}
+@media (max-width: 720px) {
+  /* A phone's top has room for whose conversation it is, and its agents say the projects. */
+  .top-inbox .is-list {
+    display: none;
+  }
+}
 .talk-tab i {
   position: absolute;
   top: 6px;
@@ -186,8 +199,9 @@ body > .tabs {
 .talk-names {
   display: none;
 }
+/* On its own screen the rail names them all, and the head says whose it is. */
 @media (min-width: 1101px) and (pointer: fine) {
-  .has-names .talk-names {
+  body:not(.on-talk) .has-names .talk-names {
     display: flex;
     flex-wrap: wrap;
     gap: var(--s1);
@@ -198,7 +212,7 @@ body > .tabs {
     color: var(--dim);
     font: 500 var(--fs1) / 1.2 var(--ui);
   }
-  .has-names > h2 {
+  body:not(.on-talk) .has-names > h2 {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -411,16 +425,19 @@ body.on-inbox .grip-side {
   color: var(--dim);
 }
 .rail-status[data-tone="running"],
+.talk-tip[data-tone="running"],
 .rail-status[data-tone="tade"] {
   color: var(--st-work);
 }
 .rail-status[data-tone="waiting"],
+.talk-tip[data-tone="waiting"],
 .rail-status[data-tone="asks"],
 .rail-status[data-tone="decide"],
 .rail-status[data-tone="proposed"] {
   color: var(--st-need);
 }
 .rail-status[data-tone="failing"],
+.talk-tip[data-tone="failing"],
 .rail-status[data-tone="red"],
 .rail-status[data-tone="stuck"] {
   color: var(--st-fail);
@@ -584,6 +601,13 @@ body.on-inbox .grip-side {
   align-items: baseline;
   gap: var(--s3);
   font-weight: 650;
+}
+.top-inbox > :first-child {
+  flex: none;
+}
+.top-inbox .quiet {
+  font-weight: 400;
+  color: var(--dim);
 }
 /* The cross-project places (`crossPlace`): no tab is drawn there, on a desk or a phone. */
 body.on-cross:not(.elsewhere) .top-tabs {

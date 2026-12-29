@@ -308,6 +308,10 @@ describe('the real folder', () => {
       // Only loaded when Start needs the person's size choice.
       'next/start-size.js',
       'next/talk-find.js',
+      // The agents beside a conversation, read when the Tade screen is first opened (`talks.js`).
+      'next/team-kept.js',
+      'next/team-screen.js',
+      'next/team.js',
       // The Threads place, read when it is first opened (`screens.js`), and its search, sort
       // menu and Archived the first time they are wanted (`threads-find.js`).
       'next/threads-find.js',
@@ -368,6 +372,8 @@ describe('the real folder', () => {
         'next/shares.css',
         // The terminals, linked as they open (`screens.js`).
         'next/shell.css',
+        // The agents beside a conversation, linked as the Tade screen opens (`talks.js`).
+        'next/team.css',
         // The Threads place's, linked as it opens (`threads-screen.js`).
         'next/threads.css',
         // A tree's screens and a document's comments, linked as they open (`treeSheet`).
@@ -510,6 +516,10 @@ describe('the real folder', () => {
     // Settings at the rail's foot (`rail.js`, `frame.css`), about 0.6 KiB, made room for by
     // Documents' list leaving for its first open (`docs-screen.js`, 2.6 KiB): 136,645 bytes
     // measured on 2026-12-29.
+    // The same bound held with every orchestrator in the navbar whichever project is open (asked
+    // for by the person): their tiles are a machine's (`tileNode`), the list's third line takes
+    // the rail's colours, and what the panel beside the conversation works out is read with it:
+    // 138,137 bytes measured on 2026-12-29.
     expect(wire).toBeLessThan(135 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
@@ -676,7 +686,11 @@ describe('the real folder', () => {
     // 162 KiB rebased on main's Threads as two columns, its bell's menu and the Undo toast, each
     // counted above on its own (2026-12-29): 164,953 bytes measured.
     // 163 KiB with main's Threads home on a phone (above) beside them: 165,760 bytes measured.
-    expect(after).toBeLessThan(163 * 1024)
+    // 170 KiB with who works for an orchestrator beside its conversation (2026-12-29, asked for by
+    // the person: "I also see how prompts are running to some boxes of agents"): `team.js`,
+    // `team-screen.js`, `team-kept.js` and `team.css`, about 7.3 KiB, read when the Tade screen is
+    // first opened: 173,264 bytes measured.
+    expect(after).toBeLessThan(170 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     // IBM Plex Mono went without its hinting tables (`cvt`, `fpgm`, `prep`) the same
     // day, for the Threads place's room under the install's bound: the same glyph
