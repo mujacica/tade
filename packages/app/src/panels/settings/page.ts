@@ -2,6 +2,7 @@ import type { Setting, SettingGroup } from '@tade/core'
 import {
   changedRows,
   GROUPS,
+  groupShown,
   inGroups,
   machinePathOf,
   projectKeyOf,
@@ -29,7 +30,7 @@ export const TADE_ITSELF = 'tade-itself'
 
 /** Where a page that is not a group is found from. */
 const UNDER: Readonly<Record<string, string>> = {
-  [ACCOUNTS]: 'models-and-money',
+  [ACCOUNTS]: 'agents',
   [UPDATES]: TADE_ITSELF,
 }
 
@@ -41,8 +42,11 @@ const UNDER: Readonly<Record<string, string>> = {
  */
 export function pageOf(category: string): string {
   if (category in UNDER || GROUPS.some((group) => group.id === category)) return category
+  // A group's name before the regrouping opens the group that holds its rows now.
+  const was = groupShown(category)
+  if (was) return was.id
   // Budgets were a page of their own, beside the models they pay for now.
-  if (category === 'budgets') return 'models-and-money'
+  if (category === 'budgets') return 'agents'
   return GROUPS.find((group) => group.holds.includes(category))?.id ?? GROUPS[0]?.id ?? ''
 }
 
@@ -74,22 +78,19 @@ export function pagesOf(groups: readonly SettingGroup[]): SettingsGroupFilled[] 
  * the page's own title says it. A group nobody names here is headed by its title.
  */
 const SECTIONS: Readonly<Record<string, readonly (readonly [string, string | null])[]>> = {
-  'how-agents-work': [
+  agents: [
     ['agents', null],
+    ['models', 'Models'],
+    ['threads', 'Threads'],
     ['checks', 'Checks'],
     ['queue', 'Queue'],
-  ],
-  'models-and-money': [
-    ['models', null],
-    ['orchestrator', 'Tade, the one you talk to'],
-    ['threads', 'Threads'],
-    ['agents', 'Budgets'],
     ['task-bumps', 'Task size bumps'],
   ],
-  'reaching-you': [
-    ['voice', null],
+  'talking-to-tade': [['orchestrator', null]],
+  'away-and-notifications': [
     ['window', 'Notifications'],
-    ['away', 'Away view'],
+    ['away', null],
+    ['shares', 'Shares'],
   ],
   'this-machine': [
     ['agents', null],

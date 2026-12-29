@@ -3,6 +3,13 @@ import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import {
+  carriesSaid,
+  PROVIDERS,
+  providerOf,
+  providerTitle,
+  tadeOffers,
+} from '../src/account-cards.ts'
+import {
   type AccountModels,
   MODELS_EVERY_MS,
   MODELS_RETRY_MS,
@@ -12,6 +19,7 @@ import {
   modelsDue,
   neverRead,
 } from '../src/account-models.ts'
+import { renamedConfig, renamesFrom } from '../src/account-renames.ts'
 import { accountsOfCompany, companiesOf, companyOfAccount } from '../src/companies.ts'
 import { composeAgentPrompt } from '../src/compose.ts'
 import { type Config, ConfigSchema } from '../src/config.ts'
@@ -29,6 +37,7 @@ import {
 import { connectionGiven, envGiven, mayKnowOf, notesGiven, projectsNamed } from '../src/given.ts'
 import { groupWrites, neverMoved } from '../src/group-writes.ts'
 import { answersFor, companyOf, projectsTold } from '../src/groups.ts'
+import { plansSaidFrom } from '../src/limits.ts'
 import {
   bareModel,
   linkRows,
@@ -72,6 +81,8 @@ import {
   reachSays,
   switchSays,
   TADE,
+  tadeHeld,
+  unheardNames,
   writesFreely,
 } from '../src/orchestrators.ts'
 import {
@@ -88,16 +99,25 @@ import {
   accountFor,
   isAccountOf,
   isOwnSignIn,
+  ownSignInLabel,
   ownSignInName,
   signInChosen,
   signInUse,
   signsInAs,
 } from '../src/project.ts'
+import {
+  canRunOnSaid,
+  linkOffers,
+  linksByWork,
+  linkWouldSay,
+  mayRunOnNames,
+} from '../src/project-cards.ts'
 import { type Queued, type QueueFacts, queueStateOf } from '../src/queue.ts'
 import { settingReach } from '../src/reach.ts'
 import { settingsOf } from '../src/settings.ts'
 import { modelRowAccount } from '../src/settings-models.ts'
 import { openedGroup } from '../src/settings-opened.ts'
+import { spendFrom } from '../src/spend.ts'
 
 // A durable agent on Claude reaches it through the Claude Code a person is signed in to, the same
 // sign-ins Tade's Claude Code harness ran on. That harness is gone, so what an older Tade filed as
@@ -149,6 +169,17 @@ describe('a sign-in an older Tade filed as Claude Code’s', () => {
   it('takes those accounts as durable’s', () => {
     expect(isAccountOf(config, 'work', 'durable')).toBe(true)
     expect(isAccountOf(config, 'ghost', 'durable')).toBe(false)
+  })
+
+  it('labels nothing with the own sign-in’s name while it is turned off', () => {
+    // `@personal, @pickleball` for one plan: `pickleball` was the off sign-in's
+    // name, drawn beside the account that really ran.
+    const off = { workers: { ...config.workers, own_sign_in: false } }
+    expect(ownSignInName(off, 'durable')).toBe('mine')
+    expect(ownSignInLabel(off, 'durable')).toBeNull()
+    expect(ownSignInLabel(config, 'durable')).toBe('mine')
+    // What a name means is still known: `mine` is the own sign-in, refused while off.
+    expect(isOwnSignIn(off, 'durable', 'mine')).toBe(true)
   })
 
   it('knows the own sign-in by the name somebody gave it', () => {
@@ -1048,11 +1079,9 @@ describe('companies, and the accounts that are their own', () => {
             group: 'northwind',
             links: [{ account: 'bf-team' }, { account: 'loose' }],
           },
-          notebook: { root: '/n', links: [{ account: 'nw-spare' }] },
         },
       })
       expect(linkedTo(c, 'ledger')).toEqual([])
-      expect(linkedTo(c, 'notebook')).toEqual([])
       const read = parseConfig(
         [
           'accounts: { bf-team: { harness: durable, company: bluefin } }',
@@ -1068,6 +1097,62 @@ describe('companies, and the accounts that are their own', () => {
       const c = companies()
       expect(mayRunOn(c, 'notebook', 'loose')).toBe(true)
       expect(mayRunOn(c, 'notebook', 'nw-spare')).toBe(false)
+    })
+
+    describe('a project of no company that links a company’s account', () => {
+      const shared = (over: Record<string, unknown> = {}) => {
+        const c = companies(over)
+        const { notebook } = c.projects
+        if (notebook) notebook.links = [{ account: 'nw-agents' }]
+        return c
+      }
+
+      it('shares it, and the company’s own projects go on as they were', () => {
+        const c = shared()
+        expect(linkedTo(c, 'notebook')).toEqual(['nw-agents'])
+        expect(sendRefused(c, agent('notebook'), 'nw-agents')).toBeNull()
+        expect(accountFor(c, 'notebook', 'durable')).toBe('nw-agents')
+        expect(sendRefused(c, agent('ledger'), 'nw-agents')).toBeNull()
+        expect(rowNotTheirs(c, 'notebook', 'nw-agents')).toBeNull()
+        expect(carriesSaid(c, 'nw-agents')).toBe(
+          "ledger (Northwind's), and notebook (linked by you)",
+        )
+      })
+
+      it('opens nothing else: not its other accounts, another company, or a chat', () => {
+        const c = shared()
+        expect(mayBeSent(c, 'notebook', 'nw-spare')).toBe(false)
+        expect(mayBeSent(c, 'tides', 'nw-agents')).toBe(false)
+        expect(mayBeSent(c, 'ledger', 'bf-team')).toBe(false)
+        expect(sendRefused(c, { projects: [] }, 'nw-agents')).not.toBeNull()
+        expect(sendRefused(c, { projects: ['notebook', 'tides'] }, 'nw-agents')).toContain(
+          "carries only Northwind's projects and what links it (notebook)",
+        )
+      })
+
+      it('needs a company there is', () => {
+        const plain = { northwind: { title: 'Northwind' }, bluefin: { company: true }, hobby: {} }
+        const c = shared({ groups: plain })
+        expect(linkedTo(c, 'notebook')).toEqual([])
+      })
+
+      it('lets Tade run on it where every project it hears of links it, unsaid whose it is', () => {
+        const c = shared({ orchestrator: { per_company: true } })
+        const offers = (one: Config) =>
+          tadeOffers(one, null).flatMap(({ account, off }) => (off === '' ? [account] : []))
+        expect(heardOf(c, TADE)).toEqual(['notebook'])
+        expect(offers(c)).toContain('nw-agents')
+        expect(offers(c)).not.toContain('nw-spare')
+        const told = configFor(c, TADE)
+        expect(told.accounts['nw-agents']).toEqual({
+          ...c.accounts['nw-agents'],
+          company: undefined,
+        })
+        expect(told.accounts).not.toHaveProperty('nw-spare')
+        expect(linkedTo(told, 'notebook')).toEqual(['nw-agents'])
+        expect(unheardNames(c, TADE)).not.toContain('nw-agents')
+        expect(unheardNames(c, TADE)).toContain('nw-spare')
+      })
     })
   })
 
@@ -1282,6 +1367,66 @@ describe('companies, and the accounts that are their own', () => {
       )
     })
 
+    it('says Tade is on an account that may not carry what it hears of, and what would do', () => {
+      const two = (account: string, over: Record<string, unknown> = {}) =>
+        each({
+          orchestrator: { per_company: true, account },
+          workers: { own_sign_in: false },
+          projects: {
+            notebook: { root: '/n', links: [{ account: 'loose' }, { account: 'nw-agents' }] },
+            garden: { root: '/g', links: [{ account: 'nw-agents' }] },
+          },
+          accounts: {
+            loose: { harness: 'durable' },
+            'nw-agents': { harness: 'durable', company: 'northwind' },
+          },
+          groups: { northwind: { title: 'Northwind', company: true } },
+          ...over,
+        })
+      const held = tadeHeld(two('loose'))
+      expect(held).toBe(
+        'Tade runs on loose, which may not be sent garden, so Tade cannot answer once it is in the conversation. Have Tade run on nw-agents (Settings › Talking to Tade), or `tade links add garden loose`.',
+      )
+      // The very rule the send is held to, so it is said where a send would be refused and nowhere else.
+      expect(sendRefused(two('loose'), holdsOf(two('loose'), TADE), 'loose')).not.toBeNull()
+      expect(sendRefused(two('nw-agents'), holdsOf(two('nw-agents'), TADE), 'nw-agents')).toBeNull()
+      expect(tadeHeld(two('nw-agents'))).toBeNull()
+      // Moving Tade off an account it answers on is refused; from one it does not, it may go anywhere.
+      expect(orchestratorsRefused(two('nw-agents'), two('loose'))).toBe(
+        `${held} Nothing was saved.`,
+      )
+      expect(orchestratorsRefused(two('loose'), two('nw-agents'))).toBeNull()
+      // Every project's one names the mark, and offers no company's account it could never use.
+      const every = tadeHeld(two('loose', { orchestrator: { account: 'loose' } }))
+      expect(every).toContain('may not see every project')
+      expect(every).toContain('`tade accounts every-project loose on`')
+      expect(every).not.toContain('Have Tade run on')
+      // Nothing linked and no company: nothing is held, so nothing is said.
+      expect(tadeHeld(ConfigSchema.parse({ projects: { a: { root: '/a' } } }))).toBeNull()
+    })
+
+    it('is a warning of the config, so it is read before anything is said to Tade', () => {
+      const file = (account: string) => {
+        const got = parseConfig(
+          [
+            `orchestrator: { per_company: true, account: ${account} }`,
+            'accounts: { one: { harness: durable }, both: { harness: durable } }',
+            'projects:',
+            '  a: { root: /a, links: [{ account: one }, { account: both }] }',
+            '  b: { root: /b, links: [{ account: both }] }',
+            '',
+          ].join('\n'),
+        )
+        return got.ok
+          ? got.warnings.filter((said) => said.startsWith('orchestrator.account'))
+          : null
+      }
+      expect(file('one')).toEqual([
+        expect.stringContaining('may not be sent b, so Tade cannot answer'),
+      ])
+      expect(file('both')).toEqual([])
+    })
+
     it('runs a company’s on one of its accounts, which no project has to link', () => {
       const c = each()
       expect(orchestratorSettings(c, 'northwind')).toMatchObject({
@@ -1448,4 +1593,239 @@ it('has a model row choose among the account it is for, where that is not the ma
     workers: config.workers,
   })
   expect(modelRowAccount(grouped, 'workers.routes.site.model')).toBe('solo')
+})
+
+// What the Accounts page says about each account, held to the separation
+// rules: a sentence naming where a project runs is `mayRunOn`, never prose.
+
+// The mockup's world: work and side are plans, home is a company's, deepseek a key.
+const CARDS = ConfigSchema.parse({
+  projects: {
+    atlas: { root: '/src/atlas', links: [{ account: 'work' }] },
+    harbor: { root: '/src/harbor', links: [{ account: 'work' }] },
+    lumen: { root: '/src/lumen' },
+    quill: { root: '/src/quill' },
+    garden: { root: '/src/garden', group: 'home', links: [{ account: 'home' }] },
+  },
+  groups: { home: { title: 'Home', company: true } },
+  accounts: {
+    work: { harness: 'durable', every_project: true },
+    side: { harness: 'durable' },
+    home: { harness: 'durable', company: 'home' },
+    deepseek: { harness: 'durable', kind: 'api-key', provider: 'deepseek' },
+  },
+  workers: { own_sign_in: false },
+})
+
+const cardProjects = Object.keys(CARDS.projects)
+const namedIn = (said: string) =>
+  cardProjects.filter((one) => new RegExp(`\\b${one}\\b`).test(said))
+
+describe('which projects an account may carry', () => {
+  it('names exactly the projects the gate lets run on it', () => {
+    for (const account of ['work', 'side', 'home']) {
+      const said = carriesSaid(CARDS, account)
+      const may = cardProjects.filter((project) => mayRunOn(CARDS, project, account))
+      expect(namedIn(said), `${account}: ${said}`).toEqual(may)
+    }
+  })
+
+  it('says why an unlinked account carries what it does, and a company’s whose', () => {
+    // lumen and quill link nothing, so they may run on an account nobody links.
+    expect(carriesSaid(CARDS, 'side')).toBe('lumen and quill (they link nothing)')
+    expect(carriesSaid(CARDS, 'work')).toBe('atlas and harbor')
+    expect(carriesSaid(CARDS, 'home')).toBe("garden (Home's)")
+  })
+
+  it('says a key carries no project work yet, whatever links it', () => {
+    expect(carriesSaid(CARDS, 'deepseek')).toBe('no project work yet')
+  })
+
+  it('says nothing can run on an account when every project links another', () => {
+    const all = ConfigSchema.parse({
+      projects: { atlas: { root: '/a', links: [{ account: 'work' }] } },
+      accounts: { work: { harness: 'durable' }, spare: { harness: 'durable' } },
+    })
+    expect(carriesSaid(all, 'spare')).toBe('none: every project links another account')
+    expect(cardProjects.some((one) => mayRunOn(all, one, 'spare'))).toBe(false)
+  })
+
+  it('is every project where nothing is linked anywhere', () => {
+    const open = ConfigSchema.parse({
+      projects: { a: { root: '/a' } },
+      accounts: { work: { harness: 'durable' } },
+    })
+    expect(carriesSaid(open, 'work')).toBe('every project')
+  })
+})
+
+describe('who Tade may run as', () => {
+  it('offers only what may see every project, and says why not of the rest', () => {
+    expect(tadeOffers(CARDS, null)).toEqual([
+      { account: 'work', words: 'work', off: '' },
+      { account: 'side', words: 'side', off: 'not allowed to see every project' },
+      { account: 'home', words: 'home', off: "Home's: never sees every project" },
+      { account: 'deepseek', words: 'deepseek', off: 'can’t yet: a key account' },
+    ])
+  })
+
+  it('lists the own sign-in while it is on, by its name', () => {
+    const on = ConfigSchema.parse({ accounts: { work: { harness: 'durable' } } })
+    expect(tadeOffers(on, 'mine')[0]).toEqual({ account: null, words: 'mine', off: '' })
+  })
+})
+
+describe('an account’s provider', () => {
+  it('is Claude where it says none, and as people call it otherwise', () => {
+    expect(providerOf({})).toBe('anthropic')
+    expect(providerTitle(providerOf(CARDS.accounts.deepseek ?? {}))).toBe('DeepSeek')
+    expect(PROVIDERS.find((one) => one.id === 'deepseek')?.pays).toEqual(['api-key'])
+  })
+})
+
+describe('renaming an added account', () => {
+  const RENAME = ConfigSchema.parse({
+    accounts: {
+      'claude-work': { harness: 'durable', every_project: true },
+      side: { harness: 'durable', company: 'home' },
+    },
+    projects: {
+      atlas: { root: '/a', links: [{ account: 'claude-work', model: 'opus' }] },
+      lumen: { root: '/l', accounts: { durable: 'claude-work' } },
+      garden: { root: '/g', group: 'home' },
+    },
+    groups: { home: { title: 'Home', company: true, orchestrator: { account: 'side' } } },
+    orchestrator: { account: 'claude-work' },
+    workers: {
+      accounts: { durable: 'claude-work' },
+      sizes: { large: { account: 'claude-work' } },
+      default_names: { durable: 'mine' },
+    },
+  })
+  const writes = (from: string, to: string) =>
+    Object.fromEntries(renamedConfig(RENAME, from, to).map((one) => [one.key, one.value]))
+
+  it('renames the account and every place the config names it, in one set of writes', () => {
+    const all = writes('claude-work', 'Work')
+    expect(all['accounts.claude-work']).toBeUndefined()
+    expect('accounts.claude-work' in all).toBe(true)
+    expect(all['accounts.work']).toMatchObject({ harness: 'durable', every_project: true })
+    expect(all['workers.accounts.durable']).toBe('work')
+    expect(all['orchestrator.account']).toBe('work')
+    expect(all['workers.sizes.large.account']).toBe('work')
+    expect(all['projects.lumen.accounts.durable']).toBe('work')
+    expect(all['projects.atlas.links']).toEqual([{ account: 'work', model: 'opus' }])
+    expect(writes('side', 'house')['groups.home.orchestrator.account']).toBe('house')
+  })
+
+  it('refuses before writing a name that is invalid, taken, default or the own sign-in’s', () => {
+    expect(() => renamedConfig(RENAME, 'claude-work', 'side')).toThrow(/already an account/)
+    expect(() => renamedConfig(RENAME, 'claude-work', 'default')).toThrow(/own sign-in/)
+    expect(() => renamedConfig(RENAME, 'claude-work', 'mine')).toThrow(/your own sign-in is called/)
+    expect(() => renamedConfig(RENAME, 'claude-work', 'no spaces')).toThrow(/cannot name/)
+    expect(() => renamedConfig(RENAME, 'ghost', 'x')).toThrow(/no account called ghost/)
+  })
+
+  it('reads a line written under an old name as the account it is now, through every rename', () => {
+    const line = (from: string, to: string, seq: number) =>
+      ({ seq, ts: '', type: 'account_renamed', detail: { from, to } }) as unknown as TadeEvent
+    const now = renamesFrom([line('claude-work', 'work', 1), line('work', 'job', 2)])
+    expect(now('claude-work')).toBe('job')
+    expect(now('work')).toBe('job')
+    expect(now('side')).toBe('side')
+    expect(now(null)).toBeNull()
+    // A name taken again after it was renamed away is the newer account's.
+    const again = renamesFrom([line('a', 'b', 1), line('c', 'a', 2)])
+    expect(again('c')).toBe('a')
+  })
+
+  it('files spend and a plan reading written under the old name as the renamed account’s', () => {
+    const renamed = renamesFrom([
+      { seq: 9, ts: '', type: 'account_renamed', detail: { from: 'claude-work', to: 'work' } },
+    ] as unknown as TadeEvent[])
+    const at = '2026-12-28T10:00:00.000Z'
+    const old = [
+      {
+        seq: 1,
+        ts: at,
+        type: 'usage',
+        task: 'app/x',
+        detail: { harness: 'durable', account: 'claude-work', tokens: 10, usd: 0, model: 'm' },
+      },
+      {
+        seq: 2,
+        ts: at,
+        type: 'plan_said',
+        detail: {
+          harness: 'durable',
+          account: 'claude-work',
+          at: 1,
+          windows: [{ minutes: 300, used: 40, resetsAt: 9 }],
+        },
+      },
+    ] as unknown as TadeEvent[]
+    expect(Object.keys(spendFrom(old, { since: 0, renamed }).byAccount)).toEqual(['durable@work'])
+    expect([...plansSaidFrom(old, renamed).keys()].join()).toContain('work')
+    expect([...plansSaidFrom(old, renamed).keys()].join()).not.toContain('claude-work')
+  })
+})
+
+describe('what the Projects page says, from the rules', () => {
+  // The mockup's world: work linked by atlas, side and spare linked by none, home a company's.
+  const P = ConfigSchema.parse({
+    projects: {
+      atlas: {
+        root: '/a',
+        links: [
+          { account: 'work', model: 'opus', for: ['large'] },
+          { account: 'work', model: 'sonnet', for: ['medium'] },
+        ],
+      },
+      lumen: { root: '/l' },
+      quill: { root: '/q' },
+      garden: { root: '/g', group: 'home', links: [{ account: 'home' }] },
+    },
+    groups: { home: { title: 'Home', company: true } },
+    accounts: {
+      work: { harness: 'durable' },
+      side: { harness: 'durable' },
+      home: { harness: 'durable', company: 'home' },
+      deepseek: { harness: 'durable', kind: 'api-key', provider: 'deepseek' },
+    },
+    workers: { own_sign_in: false },
+  })
+
+  it('says what each project can run on, and only what the gate lets it', () => {
+    for (const project of Object.keys(P.projects))
+      for (const name of mayRunOnNames(P, project)) expect(mayRunOn(P, project, name)).toBe(true)
+    expect(canRunOnSaid(P, 'atlas')).toBe('work (linked)')
+    expect(canRunOnSaid(P, 'lumen')).toBe(
+      'Nothing linked. It can run on accounts no project links: side.',
+    )
+    expect(canRunOnSaid(P, 'garden')).toBe('home (linked)')
+  })
+
+  it('lists a project’s links by kind of work, heaviest first', () => {
+    const rows = linksByWork(P, 'atlas')
+    expect(rows.map((one) => one.work)).toEqual(['heavy', 'normal', 'easy'])
+    expect(rows[0]?.rows).toEqual([{ at: 1, account: 'work', model: 'opus', off: '' }])
+    expect(rows[2]?.rows).toEqual([])
+  })
+
+  it('offers only accounts the rules allow, the rest greyed with why', () => {
+    expect(linkOffers(P, 'atlas')).toEqual([
+      { account: 'side', off: '' },
+      // A company's: `atlas` is in none, so it may share it.
+      { account: 'home', off: '' },
+      { account: 'deepseek', off: 'can’t yet: a key account' },
+    ])
+    expect(linkOffers(P, 'garden').find((one) => one.account === 'side')?.off).toBe("not Home's")
+  })
+
+  it('says what a link would strand, worked out before and after', () => {
+    // side is the only account no project links: linking it strands lumen and quill.
+    expect(linkWouldSay(P, 'atlas', 'side')).toBe(
+      'lumen and quill will have nothing to run on until you link an account. atlas may then run on side.',
+    )
+  })
 })

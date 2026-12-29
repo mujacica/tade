@@ -253,6 +253,8 @@ describe('the real folder', () => {
       ),
     )
     expect([...later].sort()).toEqual([
+      // Projects, Accounts and Groups, read with the plain screens.
+      'next/account-marks.js',
       'next/agent-action-list.js',
       'next/agent-feed.js',
       'next/agent-find.js',
@@ -269,6 +271,8 @@ describe('the real folder', () => {
       'next/doc-comments.js',
       // Moving the orchestrator's panel, read after the first paint (`dock.js`).
       'next/dock-move.js',
+      // The document itself, read when the first one is opened (`pane-later.js`).
+      'next/docs-pane.js',
       // Every document's list, read when Documents is first opened (`screens.js`).
       'next/docs-screen.js',
       // Only loaded when a path is opened (`file-links.js`).
@@ -278,6 +282,9 @@ describe('the real folder', () => {
       'next/findable.js',
       // The foot's usage card, read the first time it is opened (`frame.js`'s `planOf`).
       'next/foot-card.js',
+      'next/groups-page.js',
+      // What came of a press handed to Tade: the panes that say it are all read later.
+      'next/hand-line.js',
       // Only loaded when Copy link is pressed, or with what draws it.
       'next/link-copy.js',
       // The passkey page, read only off this machine's door with no login that holds.
@@ -287,12 +294,18 @@ describe('the real folder', () => {
       // Only loaded when a picture is opened whole.
       'next/picture-view.js',
       'next/plain-own.js',
+      'next/plain-parts.js',
+      'next/plain-picker.js',
       'next/plain-screen.js',
+      // Settings › Projects, read with the plain screens (`plain-screen.js`).
+      'next/project-cards.js',
       'next/project-screen.js',
       'next/question-sheet.js',
       'next/queue-graph.js',
       'next/queue-part.js',
       'next/server-screen.js',
+      // Changing a setting where it stands, with what opens it (`plain-screen.js`).
+      'next/settings-edit.js',
       'next/settings-groups.js',
       'next/settings-home.js',
       'next/setup-board.js',
@@ -304,6 +317,10 @@ describe('the real folder', () => {
       // Only loaded when Start needs the person's size choice.
       'next/start-size.js',
       'next/talk-find.js',
+      // The agents beside a conversation, read when the Tade screen is first opened (`talks.js`).
+      'next/team-kept.js',
+      'next/team-screen.js',
+      'next/team.js',
       // The Threads place, read when it is first opened (`screens.js`), and its search, sort
       // menu and Archived the first time they are wanted (`threads-find.js`).
       'next/threads-find.js',
@@ -323,6 +340,8 @@ describe('the real folder', () => {
       'next/trigger-list.js',
       // Removed behind an Undo, read with the agent menu and the queue (`agent-menu.js`).
       'next/undo.js',
+      // Usage and money's board, read with the plain screens (`plain-screen.js`).
+      'next/usage-board.js',
     ])
     // A screen's files are asked for together: one found only inside another would
     // be one more wait, each as long as the line is slow.
@@ -362,6 +381,8 @@ describe('the real folder', () => {
         'next/shares.css',
         // The terminals, linked as they open (`screens.js`).
         'next/shell.css',
+        // The agents beside a conversation, linked as the Tade screen opens (`talks.js`).
+        'next/team.css',
         // The Threads place's, linked as it opens (`threads-screen.js`).
         'next/threads.css',
         // A tree's screens and a document's comments, linked as they open (`treeSheet`).
@@ -504,6 +525,13 @@ describe('the real folder', () => {
     // Settings at the rail's foot (`rail.js`, `frame.css`), about 0.6 KiB, made room for by
     // Documents' list leaving for its first open (`docs-screen.js`, 2.6 KiB): 136,645 bytes
     // measured on 2026-12-29.
+    // The same bound held with every orchestrator in the navbar whichever project is open (asked
+    // for by the person): their tiles are a machine's (`tileNode`), the list's third line takes
+    // the rail's colours, and what the panel beside the conversation works out is read with it:
+    // 138,137 bytes measured on 2026-12-29.
+    // The same bound held with main's bottom bar on a narrow page beside our screens in it, made
+    // room for by a document's own pane leaving for the first one opened (`docs-pane.js`,
+    // `hand-line.js`, 4.3 KiB): 134,204 bytes measured on 2026-12-29.
     expect(wire).toBeLessThan(135 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
@@ -655,7 +683,33 @@ describe('the real folder', () => {
     // compose icon, Recent, Pinned, then Channels as rows with their newest thread, and Add channel
     // at the list's foot (`threads.js`, `threads-screen.js`, `threads.css`), all read when Threads
     // opens, so the first visit takes none of it: 159,967 bytes measured.
-    expect(after).toBeLessThan(157 * 1024)
+    // 132 KiB with settings changed where they stand (`settings-edit.js` and its rules in
+    // `settings.css`), read with Settings and never on the first visit, about 1.6 KiB:
+    // 134,161 bytes measured on 2026-12-28.
+    // 133 KiB with Accounts its own place (`plain-own.js`'s cards, Add asking the provider
+    // first, a card's ⋯ and its rules in `plain.css`), read with the screen: 135,713 bytes
+    // measured on 2026-12-28.
+    // 135 KiB with Projects its own place (`project-cards.js`: a card per project, its page
+    // with the picker kept in view, its links by kind of work and Link an account), read with
+    // the screen: 137,759 bytes measured on 2026-12-28.
+    // 148 KiB with both of those together once main was merged into the Settings work
+    // (2026-12-29): the Threads place and Usage's board beside the edit in place, Accounts
+    // and Projects, all read later and none of it on the first visit: 150,976 bytes measured.
+    // 162 KiB rebased on main's Threads as two columns, its bell's menu and the Undo toast, each
+    // counted above on its own (2026-12-29): 164,953 bytes measured.
+    // 163 KiB with main's Threads home on a phone (above) beside them: 165,760 bytes measured.
+    // 170 KiB with who works for an orchestrator beside its conversation (2026-12-29, asked for by
+    // the person: "I also see how prompts are running to some boxes of agents"): `team.js`,
+    // `team-screen.js`, `team-kept.js` and `team.css`, about 7.3 KiB, read when the Tade screen is
+    // first opened: 173,264 bytes measured.
+    // 174 KiB with a document's own pane come from the first visit (`docs-pane.js`,
+    // `hand-line.js`), which made room there for main's bottom bar: 177,863 bytes measured.
+    // 179 KiB with Groups its own place beside Projects and Accounts, every account by a mark of
+    // its own, and Add and Remove beside each (2026-12-29, asked for by the person: "refactor
+    // project groups", "link unlink confusing"): `groups-page.js`, `account-marks.js`,
+    // `plain-parts.js`, `plain-picker.js` and their rules in `plain.css`, about 4.5 KiB, read
+    // with the plain screens: 182,578 bytes measured.
+    expect(after).toBeLessThan(179 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     // IBM Plex Mono went without its hinting tables (`cvt`, `fpgm`, `prep`) the same
     // day, for the Threads place's room under the install's bound: the same glyph
@@ -812,6 +866,13 @@ describe('the real folder', () => {
     // when it opens), with the home-screen icons as a 1-bit palette of their two colours
     // (`scripts/icons.ts`), 5,612 bytes to 646, and IBM Plex Mono without its hinting.
     // 2026-12-28, Amir: "why do we have those stupid limits? let's make it 512kb".
+    // 428 KiB with settings changed where they stand (`settings-edit.js`, a switch, a list or a
+    // field per row, and the line that asks before a safety row moves): 437,583 bytes measured
+    // on 2026-12-28, 1,359 over 426.
+    // 430 KiB with Accounts its own place (above): 439,315 bytes measured on 2026-12-28.
+    // 432 KiB with Projects its own place (above): 441,601 bytes measured on 2026-12-28.
+    // With main merged in (2026-12-29), the Settings work and the Threads place together:
+    // 443,742 bytes measured, under the bound above.
     expect(wire).toBeLessThan(512 * 1024)
   })
 })

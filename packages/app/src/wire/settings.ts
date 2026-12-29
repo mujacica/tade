@@ -44,6 +44,7 @@ import {
   secretPath,
   settingsOf,
   type ThinkingLevel,
+  tadeHeld,
   tookBackSays,
   withoutCopies,
 } from '@tade/core'
@@ -94,6 +95,7 @@ import {
   type SettingWriting,
   settingTools,
 } from './setting-tools.ts'
+import { wireAbout } from './talk-wire.ts'
 import { DomainLook } from './web-domain.ts'
 
 // The Settings page, and the one path a setting is written by.
@@ -178,6 +180,8 @@ export class Settings implements Subject {
   /** A fold under way, so a slow disk never stacks beats; and what last stopped one (`fold`). */
   private folding: Promise<void> | null = null
   private foldTrouble: string | null = null
+  /** What was last said of Tade's own account (`sayHeld`). */
+  private heldSaid: string | null = null
   /** What the journal says was done to the setting whose detail is open, by its path. */
   private historyShown: { path: string; shown: HistoryShown } | null = null
   /** Model thinking levels learned lazily on write when no live `Routes` catalog was supplied. */
@@ -691,6 +695,22 @@ export class Settings implements Subject {
     // where somebody expects the code to appear, not the next time Tade starts.
     this.deps.away().follow()
     this.deps.thinkers?.()
+    this.sayHeld(config)
+  }
+
+  /**
+   * In Tade's own conversation, that Tade cannot answer on the account it runs on
+   * (`tadeHeld`): as Tade opens and when a change makes it so, once until it moves, rather
+   * than at the message that is refused.
+   */
+  sayHeld(config: Config): void {
+    const held = tadeHeld(config)
+    if (held === this.heldSaid) return
+    this.heldSaid = held
+    if (held === null) return
+    const wire = wireAbout(this.wire, null)
+    wire.put(withTranscript(wire.state, tadeDid(wire.state.transcript, held, wire.now())))
+    wire.draw()
   }
 
   /**

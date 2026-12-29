@@ -128,6 +128,17 @@ export function ownSignInName(config: Pick<Config, 'workers'>, harness: string):
 }
 
 /**
+ * The own sign-in's name where a line about something that ran or is used is
+ * labelled: only while the own sign-in is on. Turned off, it is no account, so
+ * its old label must not appear beside a real one — `@personal, @pickleball`
+ * for one plan, where `pickleball` was only the off sign-in's name. Rules that
+ * decide what a name means (`isOwnSignIn`) still read `ownSignInName`.
+ */
+export function ownSignInLabel(config: Pick<Config, 'workers'>, harness: string): string | null {
+  return config.workers.own_sign_in ? ownSignInName(config, harness) : null
+}
+
+/**
  * Whether a name chosen for one harness means its own sign-in: `default`, or
  * the name somebody gave it — so `workers.accounts.claude-code: work`, a
  * project's, the orchestrator's and one agent's move all mean the same thing

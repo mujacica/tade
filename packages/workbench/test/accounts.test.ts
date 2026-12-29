@@ -98,6 +98,29 @@ describe('accounts', () => {
     )
   })
 
+  it('renames one everywhere, its folder kept where it is, and the old name read as the new', async () => {
+    await client.addAccount({ name: 'claude-work', harness: 'durable' })
+    await client.useAccount('durable', 'claude-work')
+    const folder = join(home, 'accounts', 'claude-work')
+    const said = await client.renameAccount('claude-work', 'Work')
+    expect(said).toContain('is called work now')
+    // The folder Tade made is where it was, pinned, so its sign-in goes on.
+    expect(config().accounts['claude-work']).toBeUndefined()
+    expect(config().accounts.work).toMatchObject({ harness: 'durable', folder })
+    expect(existsSync(join(folder, '.claude.json'))).toBe(true)
+    expect(config().workers.accounts.durable).toBe('work')
+    // Written down, never rewritten: the old name now means the new.
+    const lines = await client.log.read({ types: ['account_renamed'] })
+    expect(lines.map((one) => one.detail)).toEqual([{ from: 'claude-work', to: 'work', by: 'you' }])
+    expect(client.accountNow('claude-work')).toBe('work')
+    // Refused before anything is written.
+    await client.addAccount({ name: 'side', harness: 'durable' })
+    const before = readFileSync(join(home, 'config.yaml'), 'utf8')
+    await expect(client.renameAccount('work', 'side')).rejects.toThrow(/already an account/)
+    await expect(client.renameAccount('work', 'default')).rejects.toThrow(/own sign-in/)
+    expect(readFileSync(join(home, 'config.yaml'), 'utf8')).toBe(before)
+  })
+
   it('reads no conversation for a task no agent ran, as an empty page rather than a throw', async () => {
     const task = await client.createTask({ project: 'app', slug: 'quiet', intent: 'nothing yet' })
     expect(await client.agentHistory(task.id, { limit: 20 })).toEqual({ items: [], earlier: null })

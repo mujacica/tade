@@ -4,13 +4,13 @@
    ✓│  find a setting…            │ Projects                                what is different about this project?  │────
   ▀▀│ □ Changed only           5  │ for   checkout    search    infra                                              │    
   ▄▄│                             │                                                                                │    
-   #│  How agents work           ▕│ Where the repository is   ~/src/search                           ↻ on restart █│    
+   #│  Agents                    ▕│ Where the repository is   ~/src/search                           ↻ on restart █│    
   ▀▀│    push never · approvals… ▕│                                                                               █│    
 ────│                            ▕│ Shown as                  search                                              █│    
-▖ ▄▄│  Models & money            ▕│                                                                               █│    
+▖ ▄▄│  Talking to Tade           ▕│                                                                               █│    
 ▌  M│    Tade on its default · … ▕│ Brief                     none                                   ↻ on restart █│    
 ▘ ▀▀│                            ▕│                                                                               █│    
-    │  Reaching you            ● ▕│ Where agents work                                                             █│    
+    │  Away & notifications    ● ▕│ Where agents work                                                             █│    
     │    away off · reach loopb… ▕│     ◉ as all projects do (checkout)                                           █│    
     │                            ▕│     ○ checkout                                                                █│    
     │▌ Projects              ▲ 1 ▕│     ○ worktree                                                                █│    

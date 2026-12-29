@@ -255,7 +255,7 @@ describe('Settings, on its Server page', async () => {
 
   it('draws the five questions and Server, opens on Server, and links its lists as pages', () => {
     const said = words(settings)
-    for (const title of ['How agents work', 'Models &amp; money', 'Reaching you', 'This machine'])
+    for (const title of ['Agents', 'Talking to Tade', 'Away &amp; notifications', 'This machine'])
       expect(settings?.body).toContain(`>${title}</button>`)
     expect(settings?.body).toMatch(/data-page="server"[^>]*aria-current="true"/)
     // Its card: what every box may reach and what a person may spend, never folded away.

@@ -398,6 +398,9 @@ const ALLOWED: Record<string, number> = {
   // A browser that keeps nothing: each Threads channel sorts by recent activity, no group is
   // folded and the sidebar is out, and what is chosen holds until the page closes.
   'packages/web/src/assets/next/threads.js': 2,
+  // A browser that keeps nothing: finished agents beside a conversation leave after the ten
+  // minutes they start at, and another time chosen holds until the page closes.
+  'packages/web/src/assets/next/team-kept.js': 2,
   'packages/web/src/assets/offline.js': 3,
   // Two of these are still the finding on tade/away-push-notifications:
   // `pushState` and the `registered()` it reads both turn a browser that would

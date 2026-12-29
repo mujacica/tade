@@ -1,6 +1,7 @@
 import { enableCompileCache } from 'node:module'
 import { connect } from 'node:net'
 import { createInterface } from 'node:readline'
+import type { PictureRead } from './picture-read.ts'
 import type { OrchestratorTool } from './tools-extension.ts'
 
 // Tade's own tools, served to a harness that speaks MCP — the orchestrator
@@ -179,7 +180,15 @@ async function call(id: unknown, params: Record<string, unknown>): Promise<void>
   const callId = String(meta?.['claudecode/toolUseId'] ?? `${Date.now()}-${name}`)
   try {
     const result = await tool.run(input, callId, { cwd: process.cwd() })
-    answer(id, typeof result === 'string' ? result : JSON.stringify(result, null, 2))
+    // A picture is shown as one, as pi is handed it (`shownAs`, which would be read here first).
+    const { picture } = (result ?? {}) as Partial<PictureRead>
+    if (picture)
+      send({
+        jsonrpc: '2.0',
+        id,
+        result: { content: [{ type: 'image', ...picture }], isError: false },
+      })
+    else answer(id, typeof result === 'string' ? result : JSON.stringify(result, null, 2))
   } catch (err) {
     // Said as the tool's failure, which is what the model reads and chooses
     // another route from: an error nobody sees is a conversation gone quiet.

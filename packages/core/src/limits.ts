@@ -711,7 +711,11 @@ export function planKey(harness: string, account: string | null): string {
  * whether one has started over since is `planStandings`' to decide, with the
  * clock it is given.
  */
-export function plansSaidFrom(events: readonly TadeEvent[]): Map<string, PlanSaid> {
+export function plansSaidFrom(
+  events: readonly TadeEvent[],
+  /** What an account a line names is called now (`renamesFrom`). */
+  renamed: (name: string | null) => string | null = (name) => name,
+): Map<string, PlanSaid> {
   const last = new Map<string, PlanSaid>()
   for (const event of events) {
     if (event.type !== 'plan_said') continue
@@ -723,7 +727,7 @@ export function plansSaidFrom(events: readonly TadeEvent[]): Map<string, PlanSai
     const windows = windowsSaid(event.detail.windows)
     if (windows.length === 0) continue
     // A harness on another's sign-ins (`signsInAs`) read that sign-in's plan.
-    const key = planKey(signsInAs(harness), account)
+    const key = planKey(signsInAs(harness), renamed(account))
     const was = last.get(key)
     if (was && was.at > at) continue
     last.set(key, { at, windows, remembered: true })

@@ -4,13 +4,13 @@
    ✓│  dark theme                 │ Nothing for “dark theme”                                                       │────
   ▀▀│ □ Changed only           5  │                                                                                │    
   ▄▄│                             │                                                                               ▕│    
-   #│  How agents work           ▕│ ────────────────────────────────────────────────────────────────────────      ▕│    
+   #│  Agents                    ▕│ ────────────────────────────────────────────────────────────────────────      ▕│    
   ▀▀│    push never · approvals… ▕│▌Nothing matches.  Ask Tade — it reads every setting and says which            ▕│    
 ────│                            ▕│▌                                                                              ▕│    
-▖ ▄▄│  Models & money            ▕│                                                                               ▕│    
+▖ ▄▄│  Talking to Tade           ▕│                                                                               ▕│    
 ▌  M│    Tade on its default · … ▕│                                                                               ▕│    
 ▘ ▀▀│                            ▕│                                                                               ▕│    
-    │  Reaching you            ● ▕│                                                                               ▕│    
+    │  Away & notifications    ● ▕│                                                                               ▕│    
     │    away off · reach loopb… ▕│                                                                               ▕│    
     │                            ▕│                                                                               ▕│    
     │  Projects              ▲ 1 ▕│                                                                               ▕│    

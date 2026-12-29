@@ -109,7 +109,33 @@ export function settingsHome() {
     server.append(into(el('li'), link))
   }
   const theme = themeChoice()
-  into(node, chips, groups, links, server, screens, theme)
+  // Setup is a banner over the groups, not a link under them: what is set up here, and what is next.
+  const setup = el('a', { class: 'set-banner' })
+  setup.setAttribute('href', pathOf({ ...HOME, view: 'setup' }))
+  into(
+    setup,
+    // An icon, not a mark: the banner does not know how setup stands, the board does.
+    into(el('span', { class: 'set-icon' }), icon('settings')),
+    into(
+      el('span', { class: 'set-words' }),
+      el('b', { text: 'Set up this machine' }),
+      el('span', { class: 'quiet', text: PLAIN_WORDS.setup.said }),
+    ),
+    el('span', { class: 'set-go', text: '›', attrs: { 'aria-hidden': 'true' } }),
+  )
+  // Groups, Projects and Accounts have their own place in the menu (`frame.js`): said, and reached, from here too.
+  const menu = el('p', { class: 'set-menu quiet' })
+  into(menu, el('span', { text: 'These are in the menu: ' }))
+  for (const [view, words] of [
+    ['groups', 'Groups'],
+    ['links', 'Projects'],
+    ['accounts', 'Accounts'],
+  ]) {
+    const link = el('a', { text: words })
+    link.setAttribute('href', pathOf({ ...HOME, view }))
+    menu.append(link, ' ')
+  }
+  into(node, setup, chips, groups, links, menu, server, screens, theme)
   return {
     node,
     /**
@@ -121,6 +147,8 @@ export function settingsHome() {
       node.hidden = !on
       if (!on) return
       server.hidden = !isServer
+      // A server sets itself up from its own screens (`SERVER_LINKS`); the banner is a machine's.
+      setup.hidden = isServer || !home
       classOn(node, 'is-page', home)
       keyed(
         chips,
@@ -134,7 +162,8 @@ export function settingsHome() {
       )
       keyed(
         groups,
-        tabs.filter((one) => one.link !== true),
+        // A group in the menu is listed only while it is the one open (an older link to it).
+        tabs.filter((one) => one.link !== true && (one.menu !== true || one.on)),
         (one) => one.at,
         groupRow,
         groupIn,

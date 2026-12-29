@@ -25,6 +25,7 @@ import {
   linksWith,
   linksWithout,
   mayHaveHeard,
+  mayLink,
   membersOf,
   modelRefused,
   type OtherFolders,
@@ -47,6 +48,7 @@ import {
   TASK_SIZES,
   type TaskSize,
   type ThinkingLevel,
+  tadeHeld,
   workSaid,
   workWord,
 } from '@tade/core'
@@ -235,10 +237,10 @@ function changed(
   if (change.do === 'link') {
     const owner = companyOfAccount(config, name === 'default' ? null : name)
     const company = companyOf(config, change.project)
-    if (owner !== company)
+    if (!mayLink(config, change.project, name === 'default' ? null : name))
       throw new Error(
         company === null || owner !== null
-          ? `${accountSaid(config, name === 'default' ? null : name)} is ${groupTitle(config, owner ?? '')}'s, and only ${groupTitle(config, owner ?? '')}'s projects link it`
+          ? `${accountSaid(config, name === 'default' ? null : name)} is ${groupTitle(config, owner ?? '')}'s, and never carries another company's projects`
           : `${change.project} is ${groupTitle(config, company)}'s, and links only ${groupTitle(config, company)}'s accounts: give it this one first, with \`tade companies add ${company} ${name}\``,
       )
   }
@@ -364,10 +366,17 @@ function asCompany(
   }
   for (const name of takenAlong(config, group)) {
     const said = accountSaid(config, name)
-    const others = linkedBy(config, name).filter((one) => groupOf(config, one) !== group)
+    const owner = companyOfAccount(config, name)
+    if (owner !== null)
+      throw new Error(
+        `${said} is ${groupTitle(config, owner)}'s, and an account belongs to one company: take ${title}'s link to it away first`,
+      )
+    const others = linkedBy(config, name).filter(
+      (one) => groupOf(config, one) !== group && companyOf(config, one) !== null,
+    )
     if (others.length > 0)
       throw new Error(
-        `${said} is linked to ${list(others)} too, and ${title}'s accounts carry only ${title}'s projects: take that link away first`,
+        `${said} is linked to ${list(others)} too, and ${title}'s accounts never carry another company's projects: take that link away first`,
       )
     if (seesEveryProject(config, name))
       throw new Error(
@@ -402,7 +411,9 @@ function given(
     throw new Error(
       `${said} is ${groupTitle(config, owner)}'s, and an account belongs to one company: take it from them first, with \`tade companies remove ${owner} ${change.account}\``,
     )
-  const others = linkedBy(config, name).filter((one) => companyOf(config, one) !== company)
+  const others = linkedBy(config, name).filter(
+    (one) => companyOf(config, one) !== null && companyOf(config, one) !== company,
+  )
   if (others.length > 0)
     throw new Error(
       `${said} is linked to ${list(others)}, which ${others.length === 1 ? 'is' : 'are'} not ${groupTitle(config, company)}'s: take ${others.length === 1 ? 'that link' : 'those links'} away first`,
@@ -532,13 +543,16 @@ export async function linkingSays(on: LinkHost, change: LinkChange): Promise<str
       ? 'Nothing that runs now stops because of it.'
       : `This stops because of it:\n${stops.map((one) => `  - ${one}`).join('\n')}`,
   )
+  // Tade's own account, held by this or before it: the time to say so is before a conversation.
+  const held = tadeHeld(after)
+  if (held !== null) lines.push(held)
   // The first link, or being a company's, takes things away from a project's agents: said before.
   for (const project of Object.keys(after.projects)) {
     if (hasLinks(on.config, project) || !hasLinks(after, project)) continue
-    const held = on.held(after, project)
-    if (held.length > 0)
+    const without = on.held(after, project)
+    if (without.length > 0)
       lines.push(
-        `${project}'s agents are no longer given:\n${held.join('\n')}\nA command that needs one of these fails without it. ${howToAllow(project)}`,
+        `${project}'s agents are no longer given:\n${without.join('\n')}\nA command that needs one of these fails without it. ${howToAllow(project)}`,
       )
     lines.push(foldersSaid(after, project, on.platform ?? process.platform))
   }
@@ -575,10 +589,17 @@ function meansOf(
       return `${title} will be a project group and no company: its accounts are nobody's, and each of its projects goes where it links, or anywhere no project links where it links none.`
     const members = membersOf(config, change.group)
     const bare = members.filter((one) => linkedTo(after, one).length === 0)
-    const along = accountsOfCompany(after, change.group).map((one) => accountSaid(config, one))
+    const accounts = accountsOfCompany(after, change.group)
+    const along = accounts.map((one) => accountSaid(config, one))
+    const shared = [...new Set(accounts.flatMap((one) => linkedBy(after, one)))].filter(
+      (one) => companyOf(after, one) === null,
+    )
     return [
       `${title} will be a company: ${members.length === 0 ? 'it has no projects yet' : list(members)}.`,
-      `Its projects go only to accounts of its own that they link, and its accounts carry nobody else's.`,
+      `Its projects go only to accounts of its own that they link, and its accounts carry no other company's.`,
+      ...(shared.length > 0
+        ? [`${list(shared)}, of no company, ${shared.length === 1 ? 'goes' : 'go'} on using them.`]
+        : []),
       ...(along.length > 0
         ? [`Its own from now on, being linked to its projects: ${list(along)}.`]
         : []),
@@ -591,7 +612,7 @@ function meansOf(
     const name = accountSaid(config, accountOf(config, change.account))
     if (change.company === null) return `${name} will be no company's.`
     const title = groupTitle(config, change.company)
-    return `${name} will be ${title}'s. It may be sent anything of ${title}'s projects, and nothing of anybody else's. A project's agents still run on it only where that project links it.`
+    return `${name} will be ${title}'s. It may be sent anything of ${title}'s projects, and nothing of another company's. A project's agents still run on it only where that project links it.`
   }
   if (change.do === 'clear')
     return `${change.project} will have no linked accounts: ${companyOf(config, change.project) === null ? 'it may go to any account no project links' : `it is ${groupTitle(config, companyOf(config, change.project) ?? '')}'s, so nothing of it runs until it links one again`}.${linksInUse(after) ? '' : ' No project links one after this, so nothing is held to links any more.'}`
@@ -615,9 +636,14 @@ function meansOf(
       ? `Nothing of ${change.project} will run on ${change.model} as ${name} any more. ${order}`
       : `Nothing of ${change.project} will be sent to ${name} any more.`
   const first = config.projects[change.project]?.links === undefined
+  const owner = companyOfAccount(config, accountOf(config, change.account))
   return [
     `The code of ${change.project} will be sent to Anthropic, on ${name}.`,
-    `From now on ${name} carries only the projects linked to it.`,
+    owner === null
+      ? `From now on ${name} carries only the projects linked to it.`
+      : companyOf(config, change.project) === owner
+        ? `${name} is ${groupTitle(config, owner)}'s.`
+        : `${name} is ${groupTitle(config, owner)}'s, and ${change.project} is not: they share it because you link it.`,
     ...(first ? [`${change.project} will run only on accounts linked to it.`] : []),
     order,
   ].join(' ')

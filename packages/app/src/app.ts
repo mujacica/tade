@@ -274,7 +274,9 @@ export class App {
             awaiting: () => this.said.awaiting,
             handle: (said, files) => this.said.handle(said, files),
           },
-          remember: (said, at) => this.keyboard.remember(said, at),
+          // `whose` too: a line that does not say whom it was said to is read by no orchestrator
+          // where there are several, so its own person's words were refused as not theirs.
+          remember: (said, at, whose) => this.keyboard.remember(said, at, whose),
           credentialProblem: (provider, runsAs) => this.machine.credentialProblem(provider, runsAs),
           machines: () => this.servers.machines(),
         },

@@ -8,6 +8,7 @@ import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import {
   type AccountModels,
+  DEFAULT_THINKING,
   lastingNode,
   modelOf,
   neverRead,
@@ -17,6 +18,7 @@ import {
   THINKING_LEVELS,
   type ThinkingLevel,
   type ToolEffect,
+  thinkingWithin,
   type Unsubscribe,
 } from '@tade/core'
 import {
@@ -674,7 +676,21 @@ export class DurableAdapter implements WorkerAdapter {
         ? placeClaude(this.kept.now(), named, Date.now())
         : null
     const run = wanted(found?.ok ? { provider: found.provider, id: found.id } : model, thinking)
-    return run.family === null ? run : { ...run, model: this.onAccount(run.model) }
+    const placed = run.family === null ? run : { ...run, model: this.onAccount(run.model) }
+    return { ...placed, thinking: placed.thinking ?? this.defaultThinking(placed.model) }
+  }
+
+  /**
+   * How hard a run nobody chose a level for thinks: Tade's default (`DEFAULT_THINKING`), within
+   * what its model can do where the account's list says (`thinkingWithin`) — a model without
+   * `high` takes the most it can, and one that cannot think runs at `off`. A model the list does
+   * not know is handed the default whole, and its provider takes the nearest it has at the
+   * request, by the same rule. Never asked of a level somebody chose: theirs goes as chosen.
+   */
+  private defaultThinking(model: ModelRef | null): ThinkingLevel {
+    const list = this.kept?.now()
+    const levels = model && list ? modelOf(list, refName(model))?.thinkingLevels : undefined
+    return levels?.length ? thinkingWithin(DEFAULT_THINKING, levels) : DEFAULT_THINKING
   }
 
   /** A family's model where the account has it; else what the account runs by itself. Nobody chose it. */

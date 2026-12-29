@@ -9,7 +9,9 @@ import { momentsIn } from '../figures.js'
 import { icon } from '../icons.js'
 import { OFF, ON, PUSH_SAID, pushState, showTest, subscribe, unsubscribe } from '../push.js'
 import { unheard } from '../trouble.js'
+import { listsIn, markNode } from './account-marks.js'
 import { deliver, maybeSaid } from './acts.js'
+import { groupsPage } from './groups-page.js'
 import { handing, handSaid } from './hand.js'
 import { handButtonOf } from './hand-line.js'
 import { askInTime, readSaid } from './in-time.js'
@@ -26,11 +28,18 @@ import {
   sharesPage,
   toldOf,
 } from './plain-own.js'
+import { PROJECTS_ASKED } from './plain-parts.js'
+import { pickerNode } from './plain-picker.js'
+import { projectCardsPage } from './project-cards.js'
+import { editNode } from './settings-edit.js'
 import { settingsHome } from './settings-home.js'
 import { setupBoard } from './setup-board.js'
+import { usageBoard } from './usage-board.js'
 
 /** The screens with something to look for in them. */
 const FINDS = ['settings', 'notes', 'search']
+/** Those drawn as cards: their doors answer what a press did as `said`, and whether it went wrong. */
+const CARDS = ['accounts', 'links', 'groups']
 
 const fileOf = ({ project, path }) => pathOf(treePlace(HOME, { project, of: '' }, 'files', path))
 
@@ -44,6 +53,8 @@ export function plainScreen(ctx, shell) {
   shell.head.after(tabs, by)
   /** Where an open setting or group is inside of: `‹ How agents work`. */
   const up = el('a', { class: 'set-up quiet' })
+  /** One project's or group's picker on its page (`plain-picker.js`), kept in view. */
+  const picker = pickerNode(ctx)
   /** A group's own name over its page: a phone has no list of them beside it. */
   const named = el('h3', { class: 'set-named' })
   const findBox = el('div', { class: 'plain-find' })
@@ -75,6 +86,7 @@ export function plainScreen(ctx, shell) {
   const side = into(el('div', { class: 'set-side' }), findBox, home.node)
   const main = into(
     el('div', { class: 'set-main' }),
+    picker.node,
     up,
     named,
     said,
@@ -101,6 +113,8 @@ export function plainScreen(ctx, shell) {
    * press meanwhile sent a second removal.
    */
   const sending = new Set()
+  /** What came of a row's in-place change, by its key, kept while its page is open. */
+  const noted = new Map()
 
   const where = () => ({ at: place?.at ?? '', find: wanted })
 
@@ -108,6 +122,10 @@ export function plainScreen(ctx, shell) {
     if (place === null) return
     const mine = ++asked
     const name = place.view
+    // A group's settings are on its own page now, and an older link to them leads there.
+    const [old, of = ''] = place.at.split('/')
+    if (name === 'settings' && old === 'project-groups')
+      return ctx.go({ ...HOME, view: 'groups', at: of }, 'replace')
     const got = await (OWN[name] ?? machine)(name)
     if (mine !== asked || place?.view !== name) return
     page = got
@@ -153,7 +171,30 @@ export function plainScreen(ctx, shell) {
     return answer.status === 200 ? answer.body : bad(answer)
   }
   /** The screens other doors answer, by their word. */
+  /** What a change would do, as the machine said it, while the person reads it before doing it. */
+  let weighed = null
+  /** The groups there were as they were last read, so one just made is opened. */
+  let grouped = null
   const OWN = {
+    async links() {
+      const answer = await ctx.ask('POST', '/api/projects', PROJECTS_ASKED)
+      return answer.status === 200 ? projectCardsPage(answer.body, place.at, weighed) : bad(answer)
+    },
+    // A group's projects and accounts from one door, its settings from Settings' own page of it.
+    async groups() {
+      const [answer, settings] = await Promise.all([
+        ctx.ask('POST', '/api/projects', PROJECTS_ASKED),
+        askInTime(ctx.ask, plainPath('settings', { at: `project-groups/${place?.at ?? ''}` })),
+      ])
+      if (answer.status !== 200) return bad(answer)
+      if (settings.status !== 200) return bad(settings)
+      const ids = answer.body.groups.map((one) => one.id)
+      const made = ids.filter((id) => grouped !== null && !grouped.includes(id))
+      grouped = ids
+      if (made.length === 1 && place?.at === '')
+        ctx.go({ ...HOME, view: 'groups', at: made[0] }, 'push')
+      return groupsPage(answer.body, settings.body, place?.at ?? '', weighed)
+    },
     async updates() {
       const got = await machine('updates')
       if (got.why !== null || !reloadAllowed(ctx.session())) return got
@@ -210,6 +251,12 @@ export function plainScreen(ctx, shell) {
       }
       return
     }
+    // Cancel, of what a change would do: it is put away, nothing sent.
+    if (press.post.does === 'unasked') {
+      weighed = null
+      return read()
+    }
+    if (press.post.does === 'talk') return ctx.talkWith(press.post.id)
     // Shown by this page's own worker: the machine is asked to send nothing.
     if (press.post.does === 'notify-test') {
       const { shown, why } = await showTest()
@@ -249,19 +296,42 @@ export function plainScreen(ctx, shell) {
     const { path, body } = press.post
     say('Sending…', true)
     const mine = ++asked
-    const answer = await ctx.ask('POST', path, { ...body, ...filled })
+    // A kind of work is a list on the wire; one chosen, or none for every kind.
+    const sent = { ...body, ...filled }
+    if (typeof sent.for === 'string') {
+      if (sent.for === '') delete sent.for
+      else sent.for = [sent.for]
+    }
+    if (sent.model === '') delete sent.model
+    const answer = await ctx.ask('POST', path, sent)
     if (mine !== asked) return
     if (answer.status !== 200 || unheard(answer)) return failed(answer)
-    const accounts = place.view === 'accounts'
+    const accounts = CARDS.includes(place.view)
     const words = accounts ? answer.body.said : (answer.body.cannot ?? answer.body.problem)
     const wrong = accounts ? answer.body.trouble === true : words !== null
-    say(words ?? 'Done.', !wrong)
+    // What a change would do is read first, then done only while it is still true.
+    const says = String(body.do).startsWith('says') && !wrong
+    weighed = says
+      ? {
+          account: body.account,
+          change: body.change,
+          model: filled.model || undefined,
+          for: filled.for ? [filled.for] : undefined,
+          said: words,
+          seen: answer.body.seen,
+        }
+      : null
+    say(says ? '' : (words ?? 'Done.'), !wrong)
     if (!wrong) open = null
-    page = accounts
-      ? accountsPage(answer.body)
-      : place.view === 'shares'
-        ? sharesPage(answer.body, ctx.now())
-        : ownDevices(answer.body, await pushState(ctx.shell()))
+    if (place.view === 'groups') return read()
+    page =
+      place.view === 'links'
+        ? projectCardsPage(answer.body, place.at, weighed)
+        : accounts
+          ? accountsPage(answer.body)
+          : place.view === 'shares'
+            ? sharesPage(answer.body, ctx.now())
+            : ownDevices(answer.body, await pushState(ctx.shell()))
     shown = page.parts
     draw()
   }
@@ -351,6 +421,7 @@ export function plainScreen(ctx, shell) {
     }
     if (press.asks.length > 0) {
       const made = button(press.words, {
+        ...(press.main === true ? { kind: 'main' } : {}),
         does: () => {
           open = open === holder ? null : holder
           holder.tadePress = press
@@ -379,19 +450,40 @@ export function plainScreen(ctx, shell) {
       })
     }
     return press.sure === ''
-      ? button(press.words, { does })
+      ? button(press.words, { does, ...(press.main === true ? { kind: 'main' } : {}) })
       : sureButton(press.words, does, { sure: press.sure })
   }
 
   function formNode(press) {
     const form = el('form', { class: 'plain-form' })
+    // A field or an option shown only while another field says one of `is` (`when`):
+    // Add an account asks the provider first, then only what that provider has.
+    const shows = (when) =>
+      when === undefined ||
+      when.is.includes(form.querySelector(`[name="${when.ask}"]`)?.value ?? '')
+    const follow = () => {
+      for (const label of form.querySelectorAll('.plain-field')) {
+        const ask = label.tadeAsk
+        label.hidden = !shows(ask.when)
+        const pick = label.querySelector('select')
+        if (pick === null) continue
+        for (const option of pick.options) option.hidden = !shows(option.tadeWhen)
+        if (pick.selectedOptions[0]?.hidden) {
+          const first = [...pick.options].find((one) => !one.hidden)
+          if (first) pick.value = first.value
+        }
+      }
+      for (const label of form.querySelectorAll('.plain-field')) label.tadeNote?.()
+    }
     const fields = press.asks.map((ask) => {
       const label = el('label', { class: 'plain-field' })
+      label.tadeAsk = ask
       const name = el('span', { text: ask.label })
       if (ask.kind === 'pick') {
         const pick = el('select', { attrs: { name: ask.name } })
         for (const option of ask.options) {
           const made = el('option', { text: option.words, attrs: { value: option.value } })
+          made.tadeWhen = option.when
           if (option.value === ask.value) made.setAttribute('selected', '')
           pick.append(made)
         }
@@ -399,7 +491,11 @@ export function plainScreen(ctx, shell) {
         const noteIn = () => {
           textIn(note, ask.options.find((one) => one.value === pick.value)?.note ?? '')
         }
-        pick.addEventListener('change', noteIn)
+        label.tadeNote = noteIn
+        pick.addEventListener('change', () => {
+          noteIn()
+          follow()
+        })
         noteIn()
         return into(label, name, pick, note)
       }
@@ -420,7 +516,7 @@ export function plainScreen(ctx, shell) {
     })
     const problem = el('p', { class: 'is-bad', attrs: { role: 'alert' } })
     problem.hidden = true
-    const save = button('Save', { kind: 'main' })
+    const save = button(press.save ?? 'Save', { kind: 'main' })
     save.setAttribute('type', 'submit')
     const cancel = button('Cancel', {
       does: () => {
@@ -431,7 +527,9 @@ export function plainScreen(ctx, shell) {
     form.addEventListener('submit', (event) => {
       event.preventDefault()
       const values = Object.fromEntries(new FormData(form).entries())
-      const { filled, missing } = filledIn(press.asks, values)
+      // What is hidden is not asked: it is neither missing nor sent.
+      const asked = press.asks.filter((ask) => shows(ask.when))
+      const { filled, missing } = filledIn(asked, values)
       problem.hidden = missing.length === 0
       textIn(problem, missing.length === 0 ? '' : `Fill in ${missing.join(', ')}.`)
       if (missing.length > 0) return
@@ -440,7 +538,9 @@ export function plainScreen(ctx, shell) {
         save.disabled = false
       })
     })
-    return into(form, ...fields, problem, into(el('div', { class: 'plain-presses' }), save, cancel))
+    into(form, ...fields, problem, into(el('div', { class: 'plain-presses' }), save, cancel))
+    follow()
+    return form
   }
 
   function rowNode() {
@@ -454,11 +554,40 @@ export function plainScreen(ctx, shell) {
     const out = el('a', { class: 'review-out', attrs: { rel: 'noreferrer', target: '_blank' } })
     const presses = el('div', { class: 'plain-presses' })
     item.tadeLong = long
-    return into(item, over, head, facts, long.node, out, presses)
+    item.tadeEdit = el('div', { class: 'set-edit-at' })
+    item.tadeLists = el('div', { class: 'acct-lists' })
+    head.after(item.tadeEdit)
+    return into(item, over, head, item.tadeEdit, facts, long.node, out, presses, item.tadeLists)
+  }
+
+  /** A row's value changed where it stands: sent as a press is, and the page read again. */
+  async function saveEdit(row, edit, value) {
+    const is = isOf(edit.press, { value })
+    const key = keyFor(is)
+    const got = await deliver(ctx, edit.press.verb, bodyOf(edit.press, { value }, key, ctx.revOf()))
+    lost = got.lost === true ? { is, key } : null
+    if (got.ok) noted.set(row.key, '✓ Saved')
+    else noted.delete(row.key)
+    if (got.ok) void read()
+    return got
+  }
+
+  function editIn(item, row) {
+    const slot = item.tadeEdit
+    const edit = row.edit ?? null
+    const is = JSON.stringify(edit)
+    slot.hidden = edit === null
+    if (slot.tadeIs === is) return
+    slot.tadeIs = is
+    slot.replaceChildren(
+      ...(edit === null
+        ? []
+        : [editNode(edit, (value) => saveEdit(row, edit, value), noted.get(row.key) ?? '')]),
+    )
   }
 
   function rowIn(item, row) {
-    const [, head, facts, , out, presses] = item.children
+    const [, head, , facts, , out, presses] = item.children
     textIn(item.tadeOver, row.over ?? '')
     item.tadeOver.hidden = (row.over ?? '') === ''
     classOn(item, 'is-changed', row.changed === true)
@@ -467,6 +596,9 @@ export function plainScreen(ctx, shell) {
     const locked = heldAt(row) !== ''
     item.classList.toggle('is-locked', locked)
     textIn(name, row.name)
+    if (row.mark) name.prepend(markNode(row.mark))
+    head.hidden = row.name === '' && row.said === ''
+    listsIn(item.tadeLists, row.lists ?? [])
     if (row.changed === true)
       name.prepend(
         el('span', { class: 'set-dot', attrs: { 'aria-hidden': 'true' } }),
@@ -482,6 +614,10 @@ export function plainScreen(ctx, shell) {
     else if (row.to === null) name.removeAttribute('href')
     else name.setAttribute('href', pathOf({ ...HOME, view: row.to.page, at: row.to.at }))
     textIn(word, row.said)
+    // Its value is the control under it, where it has one.
+    word.hidden = row.edit !== undefined
+    classOn(item, 'is-edit', row.edit !== undefined)
+    editIn(item, row)
     word.className = `plain-said ${row.tone === '' ? '' : `is-${row.tone}`}`.trim()
     facts.replaceChildren(
       ...row.facts
@@ -510,8 +646,29 @@ export function plainScreen(ctx, shell) {
     box.tadeIs = is
     const form =
       open === holder && holder.tadePress !== undefined ? formNode(holder.tadePress) : null
+    // What is done less often waits behind ⋯ (`menu`), the one main act beside it.
+    const menu = presses.filter((press) => press.menu === true)
+    const more =
+      menu.length === 0
+        ? []
+        : [
+            into(
+              el('details', {
+                class: 'plain-menu',
+                attrs: menu.some((press) => holder.tadePress === press && open === holder)
+                  ? { open: '' }
+                  : {},
+              }),
+              el('summary', { class: 'btn quiet', text: '⋯', attrs: { 'aria-label': 'More' } }),
+              into(
+                el('div', { class: 'plain-menu-list' }),
+                ...menu.map((press) => pressNode(press, holder)),
+              ),
+            ),
+          ]
     box.replaceChildren(
-      ...presses.map((press) => pressNode(press, holder)),
+      ...presses.filter((press) => press.menu !== true).map((press) => pressNode(press, holder)),
+      ...more,
       ...(form === null ? [] : [form]),
     )
     box.hidden = presses.length === 0
@@ -546,7 +703,18 @@ export function plainScreen(ctx, shell) {
       (item, one) => textIn(item.lastChild, one.words),
     )
     held.hidden = why.length === 0
-    textIn(head.firstChild, part.title)
+    // A card is one link to its own page, by its title.
+    if (part.to)
+      head.firstChild.replaceChildren(
+        el('a', {
+          class: 'card-link',
+          text: part.title,
+          attrs: { href: pathOf({ ...HOME, view: part.to.page, at: part.to.at }) },
+        }),
+      )
+    else textIn(head.firstChild, part.title)
+    if (part.mark) head.firstChild.prepend(markNode(part.mark))
+    classOn(node, 'is-asking', part.asking === true)
     const marks = part.marks ?? []
     keyed(
       head.lastChild,
@@ -623,6 +791,7 @@ export function plainScreen(ctx, shell) {
   function draw() {
     if (page === null || place === null) return
     parts.classList.toggle('away-devices', place.view === 'devices')
+    parts.classList.toggle('account-cards', CARDS.includes(place.view))
     const settings = place.view === 'settings'
     const onHome = settings && place.at === '' && wanted === ''
     classOn(shell.col, 'is-settings', settings)
@@ -638,6 +807,7 @@ export function plainScreen(ctx, shell) {
     board.update(page, place)
     navIn(tabs, settings || page.usage !== undefined ? [] : page.tabs)
     navIn(by, page.usage === undefined ? page.by : [])
+    picker.update(page.up?.picker ?? null)
     up.hidden = !settings || (page.up ?? null) === null
     const group = settings && up.hidden ? page.tabs.find((one) => one.on) : undefined
     named.hidden = group === undefined || onHome
@@ -706,6 +876,9 @@ export function plainScreen(ctx, shell) {
         return
       }
       open = null
+      weighed = null
+      grouped = null
+      noted.clear()
       typed = false
       wanted = ''
       find.value = ''
@@ -763,146 +936,4 @@ function joined(one, two) {
     else held.rows = [...held.rows, ...part.rows]
   }
   return out
-}
-
-// Usage and money's board: the figures the machine already said, drawn as tiles,
-// a chart, a ranking, the token split, the agents and the at-list card
-// (`web-plain-usage.ts`). Nothing is counted here, and it is built again only
-// when what it says changed. Its rules are in Settings' sheet, linked with it.
-
-const h = (tag, klass, ...kids) => into(el(tag, { class: klass }), ...kids)
-const t = (tag, text, klass) => el(tag, { text, class: klass })
-const wide = (node, name, share) => {
-  node.style.setProperty(name, `${Math.round(share * 1000) / 10}%`)
-  return node
-}
-
-function usageBoard() {
-  const node = h('div', 'ub')
-  const range = h('nav', 'ub-seg')
-  let open = false
-  let is = ''
-  let last = null
-
-  const seg = (nav, list, view) => {
-    nav.hidden = list.length < 2
-    nav.replaceChildren(
-      ...list.map((one) => {
-        const link = t('a', one.words, one.on ? 'on' : '')
-        link.setAttribute('href', pathOf({ ...HOME, view, at: one.at }))
-        return link
-      }),
-    )
-    return nav
-  }
-  const card = (klass, title, sub, ...kids) =>
-    h('section', `ub-card ${klass}`, h('header', '', t('h3', title), sub), ...kids)
-  const facts = (list) =>
-    h('dl', 'ub-facts', ...list.map((one) => h('div', '', t('dt', one.name), t('dd', one.figure))))
-  const row = (one) =>
-    h(
-      'li',
-      `ub-row${one.key === 'other' ? ' is-other' : ''}`,
-      t('span', one.name, 'ub-name'),
-      h('span', 'ub-meter', wide(el('i'), '--w', Math.max(0.005, one.bar))),
-      t('span', one.figure),
-      t('span', one.percent, 'quiet'),
-      t('span', one.cost, one.tone === 'quiet' ? 'quiet' : ''),
-    )
-
-  function draw(page, view) {
-    const b = page.usage
-    if (b.nothing !== '') return node.replaceChildren(t('p', b.nothing, 'quiet'))
-    const r = b.ranked
-    const all = t('button', open ? 'Show fewer' : `Show all ${r.rows.length}`, 'ub-all')
-    all.addEventListener('click', () => {
-      open = !open
-      draw(page, view)
-    })
-    all.hidden = r.other === null
-    const plans = [...b.plans, { name: '', said: b.swap, tone: 'quiet' }].filter((one) => one.said)
-    const bars = h(
-      'div',
-      `ub-bars${b.chart.bars.length > 14 ? ' is-many' : ''}`,
-      ...b.chart.bars.map((one) =>
-        h('div', '', t('small', one.figure), wide(el('i'), '--h', one.share), t('span', one.label)),
-      ),
-    )
-    node.replaceChildren(
-      h(
-        'div',
-        'ub-tiles',
-        ...b.tiles.map((one) =>
-          h('div', '', t('span', one.word), t('b', one.figure), t('small', one.more)),
-        ),
-      ),
-      h(
-        'ul',
-        'ub-plans',
-        ...plans.map((one) => h('li', `is-${one.tone}`, t('b', one.name), one.said)),
-      ),
-      card(
-        'ub-chart',
-        b.chart.title,
-        t('span', b.chart.said, 'quiet'),
-        h(
-          'div',
-          'ub-plot',
-          h('div', 'ub-axis', ...b.chart.axis.map((one) => t('span', one))),
-          bars,
-        ),
-      ),
-      card(
-        '',
-        r.title,
-        seg(h('nav', 'ub-seg'), page.by, view),
-        t('p', r.led, 'quiet'),
-        h(
-          'ul',
-          'ub-rows',
-          ...(open ? r.rows : r.rows.slice(0, r.shown)).map(row),
-          ...(open || !r.other ? [] : [row(r.other)]),
-        ),
-        all,
-      ),
-      h(
-        'div',
-        'ub-low',
-        card(
-          'ub-split',
-          'Tokens',
-          '',
-          h(
-            'div',
-            'ub-stack',
-            ...b.split.map((one) => wide(el('i'), '--w', Math.max(0.004, one.share))),
-          ),
-          facts(b.split),
-          h(
-            'div',
-            'ub-cost',
-            h('p', '', t('span', b.cost.name), t('b', b.cost.figure)),
-            ...b.cost.lines.map((one) => h('p', `is-${one.tone}`, t('span', one.name), one.figure)),
-            t('small', b.cost.said, 'quiet'),
-          ),
-        ),
-        card('', 'Agents', '', facts(b.agents)),
-      ),
-    )
-  }
-
-  return {
-    node,
-    range,
-    update(page, place) {
-      node.hidden = range.hidden = page.usage === undefined
-      if (node.hidden) return
-      seg(range, page.tabs, place.view)
-      const now = JSON.stringify([page.usage, page.by])
-      if (now === is && last === place.view) return
-      is = now
-      last = place.view
-      draw(page, place.view)
-    },
-  }
 }

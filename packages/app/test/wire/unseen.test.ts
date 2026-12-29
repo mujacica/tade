@@ -1,7 +1,8 @@
-import type { LaneId } from '@tade/core'
+import { ConfigSchema, type LaneId, mayRead, TADE } from '@tade/core'
 import type { Workbench } from '@tade/workbench'
 import { describe, expect, it } from 'vitest'
 import { ON_ANOTHER_MACHINE } from '../../src/faces.ts'
+import type { Orchestrators } from '../../src/wire/orchestrators.ts'
 import { FakeTerminal, SPAWNING_MS, until, windowUnderTest } from './harness.ts'
 
 // What a window nobody sits at (`tade serve`) reads of the agent in front of
@@ -79,5 +80,27 @@ describe('a window with no screen', () => {
     await wired.start()
     await agent()
     await until('the agent in front to be read', () => reads() > 0, SPAWNING_MS)
+  })
+
+  // A line that does not say whom it was said to is read by no orchestrator where there are
+  // several, so what the person said was refused as not theirs when it was passed on.
+  it('writes down whom the person’s words were said to, from their device and from the line', async () => {
+    const config = ConfigSchema.parse({
+      orchestrator: { per_company: true },
+      projects: { app: { root: wired.repo.root } },
+    })
+    const window = await wired.start({ config }, { looked: false, unseen: true })
+    const { orchestrators } = (window as unknown as { heart: { orchestrators: Orchestrators } })
+      .heart
+    orchestrators.of(TADE).theirSaid('watch the rehearsal requests')
+    orchestrators.of(TADE).say('round the totals in app')
+    const said = async () => client.events({ types: ['said'] })
+    await until('both lines', async () => (await said()).length === 2)
+    const lines = await said()
+    expect(lines.map((one) => one.detail)).toEqual([
+      expect.objectContaining({ text: 'watch the rehearsal requests', with: TADE }),
+      expect.objectContaining({ text: 'round the totals in app', with: TADE }),
+    ])
+    expect(lines.every((one) => mayRead(config, TADE, one))).toBe(true)
   })
 })

@@ -4,13 +4,13 @@
    ✓│  find a setting…            │ Projects                                what is different about this project?  │────
   ▀▀│ □ Changed only           7  │ for   checkout    search    infra                                              │    
   ▄▄│                             │                                                                                │    
-   #│  How agents work           ▕│ Where the repository is   ~/src/checkout                         ↻ on restart █│    
+   #│  Agents                    ▕│ Where the repository is   ~/src/checkout                         ↻ on restart █│    
   ▀▀│    push never · approvals… ▕│                                                                               █│    
 ────│                            ▕│ Shown as                  checkout                                            █│    
-▖ ▄▄│  Models & money            ▕│                                                                               █│    
+▖ ▄▄│  Talking to Tade           ▕│                                                                               █│    
 ▌  M│    Tade on its default · … ▕│ Brief                     none                                   ↻ on restart █│    
 ▘ ▀▀│                            ▕│                                                                               █│    
-    │  Reaching you              ▕│ Group                     Client A                             ▾            ● █│    
+    │  Away & notifications      ▕│ Group                     Client A                             ▾            ● █│    
     │    away off · reach loopb… ▕│                                                                               █│    
     │                            ▕│ Said twice                 Use the group’s                                    ▕│    
     │▌ Projects              ● 2 ▕│                                                                               ▕│    
@@ -19,10 +19,10 @@
     │  Project groups          ● ▕│     ○ checkout                                                                ▕│╮   
 ────│    Client A                ▕│     ○ worktree                                                                ▕││   
    ⊞│                            ▕│                                                                               ▕││   
-   ⌥│  This machine              ▕│▌What agents push          never                     ▾  ● this project · clear ▕│╯   
+   ⌥│  This machine              ▕│▌What agents push          never                   ▾  ● this project · ↺ reset ▕│╯   
    ○│    laptop · may sleep      ▕│▌                         never: nothing of checkout reaches its remote;       ▕│    
 ━   │                            ▕│▌                         branch: agents push the branch they are on; branch-… ▕│   ━
-    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│▌  From this project. r clears it, and the Client A group answers.             ▕│    
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│▌  From this project. r resets it, and the Client A group answers.             ▕│    
     │  Tade itself               ▕│▌                                                                              ▕│   ▕
     │    telemetry · extensions… ▕│ Worktree setup            what the project says                Tade’s default ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕

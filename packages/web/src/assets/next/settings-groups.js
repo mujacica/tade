@@ -9,9 +9,9 @@
 
 /** Each group's icon, by its id in `GROUPS`; another is drawn with `more`. */
 const ICONS = {
-  'how-agents-work': 'queue',
-  'models-and-money': 'person',
-  'reaching-you': 'inbox',
+  agents: 'queue',
+  'talking-to-tade': 'talk',
+  'away-and-notifications': 'inbox',
   projects: 'folder',
   'project-groups': 'copy',
   'this-machine': 'settings',
@@ -26,7 +26,9 @@ export const iconOf = (at) => ICONS[at] ?? 'more'
  * The screens Settings' home links to under the groups: the machine's own,
  * each with doors a row of settings has not (pairing, signing in, turning on).
  */
-export const MACHINE_SCREENS = ['setup', 'accounts', 'devices', 'shares', 'extensions', 'updates']
+// Accounts has its own place in the menu (`frame.js`), so it is not listed here.
+// Setup is the banner at the top of Settings' home (`settings-home.js`), so it is not listed here either.
+export const MACHINE_SCREENS = ['devices', 'shares', 'extensions', 'updates']
 
 /** A group's changed count, as its line says it: nothing where none is. */
 export const changedSaid = (tab) => ((tab.n ?? 0) > 0 ? String(tab.n) : '')

@@ -21,6 +21,7 @@ import type { Streams } from './peers.ts'
 import type { PlaceSource } from './places.ts'
 import type { WebPlain } from './plain.ts'
 import type { WebPreviews } from './previews.ts'
+import type { WebProjects } from './projects.ts'
 import type { WebPushing } from './pushing.ts'
 import type { Reach } from './reach.ts'
 import type { WebReading } from './reading.ts'
@@ -239,6 +240,11 @@ export interface ServerOptions {
    * `/api/accounts`, is the `404` of a path nobody wired.
    */
   accounts?: WebAccounts
+  /**
+   * Settings › Projects: each project's card and linking accounts to it
+   * (`projects.ts`). Absent, `/api/projects` is the `404` of a path nobody wired.
+   */
+  projects?: WebProjects
   /**
    * One of the orchestrator's calls' whole answer, out of its record
    * (`answered.ts`). Absent, the answer route says the record could not be read.

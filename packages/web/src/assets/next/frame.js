@@ -32,8 +32,8 @@ export const FIND_KEY = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ??
  * The screens: the Inbox, the threads, the agents and the conversation with Tade
  * (`also` are the views each is lit on). Down the right on a wide screen, and
  * standing in a Duo's right strip where there is one (`asideOf`); a floating bar
- * along the bottom on a narrow one (`phone.css`). The drawer has the same four,
- * and Usage and Settings at its foot (`phone-drawer.js`).
+ * along the bottom on a narrow one, without the `wide` ones (`phone.css`). The drawer has
+ * them all, and Usage and Settings at its foot (`phone-drawer.js`).
  */
 const TABS = [
   { key: 'you', word: 'Inbox', icon: 'inbox', count: true },
@@ -45,7 +45,17 @@ const TABS = [
     also: ['project', 'terminals', 'timeline', 'changes', 'commits', 'checks', 'reviews', 'files'],
   },
   { key: 'tade', word: 'Tade', icon: 'talk' },
+  // Projects that belong together, and what each runs on (`groups-page.js`, `project-cards.js`).
+  // These and Accounts are the drawer's on a narrow page, whose bar along the bottom keeps its
+  // four (`phone.css`).
+  { key: 'groups', word: 'Groups', icon: 'copy', wide: true },
+  { key: 'links', word: 'Projects', icon: 'folder', wide: true },
+  // Who agents and Tade run as: its own place, never a link at the foot of Settings.
+  { key: 'accounts', word: 'Accounts', icon: 'person', wide: true },
 ]
+
+/** What the Tade screen's link is called where there are several: a word the narrow rail has room for. */
+const TADES = 'Tades'
 
 export function frameOf(ctx) {
   const top = topOf(ctx)
@@ -161,7 +171,7 @@ function topOf(ctx) {
     key: FIND_KEY,
     does: () => ctx.find(),
   })
-  into(node, here, slot, inbox, find)
+  into(node, here, inbox, slot, find)
   return {
     node,
     /** Where the project tabs go (`agents.js`'s `projectTabsOf`). */
@@ -172,7 +182,15 @@ function topOf(ctx) {
     logo,
     update(view) {
       textIn(name, view.machine ?? '')
-      textIn(where, CROSS_WORDS[view.place?.view] ?? PLAIN_WORDS[view.place?.view]?.name ?? 'Inbox')
+      // One of several orchestrators is by its name, its projects the tabs beside it (`boot.js`).
+      const tade = view.place?.view === 'tade' ? view.talks?.find((one) => one.on) : undefined
+      textIn(
+        where,
+        tade?.name ??
+          CROSS_WORDS[view.place?.view] ??
+          PLAIN_WORDS[view.place?.view]?.name ??
+          'Inbox',
+      )
       const waiting = view.all?.need ?? 0
       classOn(logo, 'hot', waiting > 0)
       const said =
@@ -191,12 +209,14 @@ function tabsOf(ctx, shown) {
   const links = shown.map((tab) => {
     const link = placeLink(ctx, 'tab', () => ctx.screen(tab.key))
     link.setAttribute('aria-label', tab.word)
+    classOn(link, 'wide-only', tab.wide === true)
     // The space is a text node, not layout: axe and a screen reader read the
     // same `Inbox 3` as the label, while flex ignores the whitespace itself.
     into(link, icon(tab.icon), el('span', { text: tab.word }), ' ', el('span', { class: 'n' }))
     return link
   })
   const talks = talksList(ctx)
+  talks.node.classList.add('nested')
   into(
     node,
     ...links.flatMap((link, at) => (shown[at].key === 'tade' ? [link, talks.node] : [link])),
@@ -208,18 +228,21 @@ function tabsOf(ctx, shown) {
       talks.update(view)
       for (const [at, tab] of shown.entries()) {
         const link = links[at]
-        // Several orchestrators are listed by name in its place, except on the bottom
-        // bar, which keeps its four and leaves the names to the drawer (`phone.css`).
-        if (tab.key === 'tade') classOn(link, 'by-names', several)
+        // Several orchestrators are nested under it by name, and the one in front is the one lit:
+        // the link itself only on the bottom bar, which leaves the names to the drawer (`phone.css`).
+        const over = tab.key === 'tade' && several
+        if (tab.key === 'tade') textIn(link.children[1], over ? TADES : tab.word)
         const now = view.place.view
         const on = now === tab.key || (tab.also ?? []).includes(now)
-        classOn(link, 'on', on)
-        if (on) link.setAttribute('aria-current', 'page')
+        classOn(link, 'on', on && !over)
+        classOn(link, 'over-on', on && over)
+        // The page is the name's; what is over it is only where the page is.
+        if (on) link.setAttribute('aria-current', over ? 'true' : 'page')
         else link.removeAttribute('aria-current')
         const n = tab.count === true ? view.all.need : 0
         classOn(link, 'hot', tab.count === true && n > 0)
         textIn(link.lastChild, n > 0 ? String(n) : '')
-        const said = `${tab.word}${n > 0 ? ` ${n}` : ''}`
+        const said = `${over ? TADES : tab.word}${n > 0 ? ` ${n}` : ''}`
         if (link.getAttribute('aria-label') !== said) link.setAttribute('aria-label', said)
         const href =
           tab.key === 'agents' && view.agentsAt
@@ -254,10 +277,18 @@ export function talksList(ctx) {
         (one) => one.id ?? 'own',
         (one) => {
           const link = placeLink(ctx, 'tab talk-tab', () => ctx.talkWith(one.id))
-          return into(link, icon('talk'), el('span', { class: 'talk-name' }), el('i'))
+          return into(
+            link,
+            el('span', { class: 'talk-name' }),
+            el('i'),
+            ' ',
+            el('span', { class: 'talk-tip' }),
+          )
         },
         (link, one) => {
-          textIn(link.children[1], one.name)
+          textIn(link.firstChild, one.name)
+          textIn(link.lastChild, one.tip)
+          link.lastChild.dataset.tone = one.tipTone
           if (link.getAttribute('href') !== href) link.setAttribute('href', href)
           classOn(link, 'on', looking && one.on)
           classOn(link, 'in-front', one.on)
@@ -265,7 +296,7 @@ export function talksList(ctx) {
           classOn(link, 'busy', one.busy)
           if (looking && one.on) link.setAttribute('aria-current', 'page')
           else link.removeAttribute('aria-current')
-          const said = `${one.name}${one.busy ? ', answering' : one.fresh ? ', something new' : ''}`
+          const said = one.said ?? one.name
           if (link.getAttribute('aria-label') !== said) link.setAttribute('aria-label', said)
           if (link.title !== said) link.title = said
         },

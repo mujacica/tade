@@ -4,13 +4,13 @@
    ✓│  find a setting…            │ 5 changed — not at their default, wherever each lives                          │────
   ▀▀│ ■ Changed only           5  │                                                                                │    
   ▄▄│                             │▌Quiet hours                     22:00    to  07:00                          ● ▕│    
-   #│  How agents work           ▕│▌                               Reaching you › Away view — when no             ▕│    
+   #│  Agents                    ▕│▌                               Away & notifications › Away view — when no     ▕│    
   ▀▀│    push never · approvals… ▕│▌                               notification is sent, however urgent; it wait… ▕│    
 ────│                            ▕│▌                                                                              ▕│    
-▖ ▄▄│  Models & money            ▕│ Notifications                    ‹   6   ›                                  ● ▕│    
-▌  M│    Tade on its default · … ▕│                                Reaching you › Away view                       ▕│    
+▖ ▄▄│  Talking to Tade           ▕│ Notifications                    ‹   6   ›                                  ● ▕│    
+▌  M│    Tade on its default · … ▕│                                Away & notifications › Away view               ▕│    
 ▘ ▀▀│                            ▕│                                                                               ▕│    
-    │  Reaching you            ● ▕│ checkout — Budget a day          ‹   5   ›                                  ● ▕│    
+    │  Away & notifications    ● ▕│ checkout — Budget a day          ‹   5   ›                                  ● ▕│    
     │    away off · reach loopb… ▕│                                Projects                                       ▕│    
     │                            ▕│                                                                               ▕│    
     │  Projects              ▲ 1 ▕│ search — Checks needed before   off                                  ▾      ● ▕│    

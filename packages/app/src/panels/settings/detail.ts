@@ -65,7 +65,9 @@ export function detailLines(path: string, ctx: PanelContext, form: number): Line
     })
   }
   fact('What it means', machine.means)
-  fact('Default', machine.fallback === '' ? 'nothing set' : machine.fallback, 2)
+  // What `r` goes back to, said as the web page's reset says it (`↺ Default: off`).
+  const reset = setting.value !== '' && !setting.answered ? ' · r resets to it' : ''
+  fact('↺ Default', `${machine.fallback === '' ? 'nothing set' : machine.fallback}${reset}`, 2)
   if (setting.answered) fact('Comes from', setting.answered.by, 1)
   fact('Takes effect', machine.live ? 'now' : 'when Tade starts again', 1)
   fact('Who may change', REACH_SAID[settingReach(path).reach], 1)

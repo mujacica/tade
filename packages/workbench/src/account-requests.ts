@@ -30,6 +30,7 @@ export const AccountRequest = z.discriminatedUnion('do', [
     kind: z.enum(['subscription', 'api-key']),
     share: z.boolean(),
     folder: z.string().min(1).optional(),
+    provider: z.string().min(1).optional(),
   }),
   /** A folder the person has, or null for the one Tade makes. */
   z.strictObject({
@@ -48,6 +49,11 @@ export const AccountRequest = z.discriminatedUnion('do', [
     on: z.boolean(),
     /** Where the agents still on it go first. */
     agentsTo: z.string().min(1).optional(),
+  }),
+  z.strictObject({
+    do: z.literal('rename'),
+    name: z.string().min(1),
+    to: z.string().min(1),
   }),
   z.strictObject({
     do: z.literal('remove'),
@@ -125,6 +131,7 @@ export type AccountActs = Pick<
   Workbench,
   | 'addAccount'
   | 'removeAccount'
+  | 'renameAccount'
   | 'useAccount'
   | 'nameOwnSignIn'
   | 'setAccountFolder'
@@ -153,6 +160,7 @@ export async function accountDone(
         kind: request.kind,
         share: request.share,
         ...(request.folder ? { folder: request.folder } : {}),
+        ...(request.provider ? { provider: request.provider } : {}),
       })
       return request.name.trim().toLowerCase()
     case 'remove':
@@ -172,6 +180,8 @@ export async function accountDone(
       return tade.givenSays(request.project)
     case 'folder':
       return tade.setAccountFolder(request.name, request.folder)
+    case 'rename':
+      return tade.renameAccount(request.name, request.to)
     case 'move-own':
       return tade.moveOwnSignIn({ folder: request.folder, name: request.name })
     case 'own':

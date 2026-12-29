@@ -12,6 +12,7 @@ import {
   orchestratorAccount,
   ownSignInName,
   ownSignInOn,
+  PROVIDERS,
   runtimeDir,
   signInChosen,
   signInSaid,
@@ -302,17 +303,24 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
     .description(
       'Add an account beside your own sign-in, in a folder of its own, then sign it in: `tade accounts add work`',
     )
-    .option('--api-key', 'paid for with an API key rather than a subscription: set it in Settings')
+    .option(
+      '--provider <name>',
+      `whose it is: ${PROVIDERS.map((one) => one.id).join(', ')} (anthropic when left out). Every one but anthropic is an API key`,
+    )
+    .option(
+      '--api-key',
+      'paid for with the provider’s API key rather than a plan: set it in Settings',
+    )
     .option('--bare', 'start it without your own settings, skills and plugins')
     .option(
       '--folder <path>',
-      'a Claude Code folder you already have, like ~/.claude-work: used as it is, and never changed or removed',
+      'for a Claude plan: a Claude Code folder you already have, like ~/.claude-work, used as it is and never changed or removed',
     )
     .action(
       async (
         first: string,
         more: string | undefined,
-        opts: { apiKey?: boolean; bare?: boolean; folder?: string },
+        opts: { apiKey?: boolean; bare?: boolean; folder?: string; provider?: string },
       ) => {
         const { harness, rest } = harnessOff([first, more])
         const name = rest[0] ?? first
@@ -324,7 +332,12 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
             do: 'add',
             harness,
             name,
-            kind: opts.apiKey ? 'api-key' : 'subscription',
+            // A provider with no plan here is paid for with its key, said or not.
+            kind:
+              opts.apiKey || (opts.provider !== undefined && !paysByPlan(opts.provider))
+                ? 'api-key'
+                : 'subscription',
+            ...(opts.provider ? { provider: opts.provider } : {}),
             share: !opts.bare,
             ...(opts.folder ? { folder: opts.folder } : {}),
           },
@@ -333,7 +346,7 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
           },
         )
         if (!added) return
-        if (opts.apiKey) {
+        if (opts.apiKey || (opts.provider !== undefined && !paysByPlan(opts.provider))) {
           io.out(`added ${named}: set its key in Settings › Accounts`)
           return
         }
@@ -423,6 +436,15 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
         { do: 'remove', name, ...(opts.agentsTo ? { agentsTo: opts.agentsTo } : {}) },
         () => io.out(goneSaid(name, folder)),
       )
+    })
+
+  accounts
+    .command('rename <name> <to>')
+    .description(
+      'Give an added account another name, everywhere the config names it: `tade accounts rename claude-work work`. A folder Tade made stays where it is, and what was recorded under the old name is the account’s',
+    )
+    .action(async (name: string, to: string) => {
+      await acting(io, setExit, { do: 'rename', name, to }, (said) => io.out(said ?? ''))
     })
 
   accounts
@@ -563,5 +585,14 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
   )
   signing('sign-out').description(
     'Sign an account out — your own sign-in where none is named: `tade accounts sign-out work`',
+  )
+}
+
+/** Whether a provider can be paid for with a plan here: Claude, today. An unknown one is refused by the add itself. */
+function paysByPlan(provider: string): boolean {
+  return (
+    PROVIDERS.find((one) => one.id === provider.trim().toLowerCase())?.pays.includes(
+      'subscription',
+    ) ?? true
   )
 }

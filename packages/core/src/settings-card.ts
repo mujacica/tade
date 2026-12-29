@@ -41,21 +41,21 @@ interface CardWord {
  */
 export const CARD: Readonly<Partial<Record<SettingsGroupId, Readonly<Record<string, CardWord>>>>> =
   {
-    'how-agents-work': {
+    agents: {
       'agents.push': { label: 'push' },
       'approvals.mode': { label: 'approvals' },
       'checks.before': { label: 'checks before' },
       'checks.on_red': { label: 'red' },
       'agents.unattended_turns': { label: 'wakes' },
-    },
-    'models-and-money': {
-      'orchestrator.model': { label: 'Tade on', unset: 'its default' },
-      'workers.routes.default.model': { label: 'agents on', unset: 'their default' },
+      'workers.routes.default.model': { label: 'on', unset: 'their default' },
       'budget.usd_per_day': { label: 'budget', unset: 'none', before: '$' },
       'budget.tokens_per_day': { label: 'tokens', unset: 'none' },
-      'orchestrator.learn_you': { label: '', on: 'learns you', off: 'does not learn you' },
     },
-    'reaching-you': {
+    'talking-to-tade': {
+      'orchestrator.model': { label: 'Tade on', unset: 'its default' },
+      'orchestrator.learn_you': { label: '', on: 'learns how you work', off: 'does not learn you' },
+    },
+    'away-and-notifications': {
       'surfaces.web.enabled': { label: '', on: 'away on', off: 'away off' },
       'surfaces.web.bind': { label: 'reach' },
       'surfaces.web.network': { label: '', on: 'home network', off: 'no home network' },

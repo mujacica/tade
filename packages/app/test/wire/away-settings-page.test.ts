@@ -1,7 +1,12 @@
 import { ConfigSchema, settingsOf } from '@tade/core'
 import type { PlainPage } from '@tade/web'
 import { describe, expect, it } from 'vitest'
-import { HISTORY_MOST, settingsAt, settingsPage } from '../../src/wire/web-plain-settings.ts'
+import {
+  HISTORY_MOST,
+  SAFETY_ASKS,
+  settingsAt,
+  settingsPage,
+} from '../../src/wire/web-plain-settings.ts'
 
 // Settings on a page, grouped as every surface groups it (`GROUPS`): its home,
 // a group's page with the summary card, the Changed and Safety filters, a
@@ -22,9 +27,9 @@ describe('Settings’ home', () => {
     const home = page()
     expect(home.parts).toEqual([])
     expect(home.tabs.map((one) => one.words)).toEqual([
-      'How agents work',
-      'Models & money',
-      'Reaching you',
+      'Agents',
+      'Talking to Tade',
+      'Away & notifications',
       'Projects',
       'Project groups',
       'This machine',
@@ -38,7 +43,7 @@ describe('Settings’ home', () => {
     expect(agents?.said).toContain('push branch')
     expect(agents?.said).toContain('approvals')
     // A number is its figure and the first word of its unit, never the unit's own explanation.
-    expect(agents?.said).toContain('unattended turns 8 wakes ·')
+    expect(agents?.said).toContain('checks before')
     expect(agents?.n).toBe(1)
     expect(home.tabs.find((one) => one.at === 'projects')?.said).toBe(
       '2 projects · 1 differ from this machine',
@@ -50,7 +55,14 @@ describe('Settings’ home', () => {
   })
 
   it('takes an older group’s link to the group that holds it now', () => {
-    expect(settingsAt('task-bumps')).toEqual({ kind: 'group', id: 'models-and-money', scope: '' })
+    expect(settingsAt('task-bumps')).toEqual({ kind: 'group', id: 'agents', scope: '' })
+    // What a group was called before the regrouping still opens its rows.
+    expect(settingsAt('models-and-money')).toEqual({ kind: 'group', id: 'agents', scope: '' })
+    expect(settingsAt('reaching-you')).toEqual({
+      kind: 'group',
+      id: 'away-and-notifications',
+      scope: '',
+    })
     expect(settingsAt('projects/app')).toEqual({ kind: 'group', id: 'projects', scope: 'app' })
     expect(settingsAt('row/agents.push')).toEqual({ kind: 'row', path: 'agents.push' })
   })
@@ -58,8 +70,8 @@ describe('Settings’ home', () => {
 
 describe('a group’s page', () => {
   it('opens with its safety rows, then its rows, the rarely changed folded', () => {
-    const agents = page('how-agents-work')
-    expect(agents.said).toBe('what may they do without you?')
+    const agents = page('agents')
+    expect(agents.said).toMatch(/^what agents may do without you/)
     const [card, ...rest] = agents.parts
     expect(card?.marks).toEqual(['Safety'])
     expect(card?.rows.map((one) => one.key)).toEqual(
@@ -86,6 +98,44 @@ describe('a group’s page', () => {
   })
 })
 
+describe('changing a setting where it stands', () => {
+  const rows = rowsOf(page('agents'))
+  const row = (key: string) => {
+    const found = rows.find((one) => one.key === key && one.edit !== undefined)
+    if (!found) throw new Error(`no control for ${key}`)
+    return found
+  }
+
+  it('is a switch, a list or a field, set through the same press, with no Change beside it', () => {
+    const close = row('agents.close_when_done')
+    expect(close.edit).toMatchObject({ kind: 'switch', value: 'false', sure: '' })
+    expect(close.edit?.press).toMatchObject({
+      verb: 'set',
+      typed: { setting: 'agents.close_when_done' },
+    })
+    expect(close.presses).toEqual([])
+    expect(row('agents.workspace').edit?.kind).toBe('pick')
+    expect(row('agents.instructions').edit).toMatchObject({ kind: 'line', hint: 'Nothing set' })
+  })
+
+  it('asks before a safety row moves, and offers its reset beside a changed value', () => {
+    const push = row('agents.push')
+    expect(push.edit?.sure).toBe(SAFETY_ASKS)
+    expect(push.edit?.value).toBe('branch')
+    expect(push.edit?.reset).toMatch(/^↺ Default: /)
+    expect(row('agents.close_when_done').edit?.reset).toBe('')
+  })
+
+  it('leaves a key to its own presses, and never puts it in a field', () => {
+    const keyed = settingsOf(CONFIG, [
+      { path: 'extensions.jev.key', title: 'Jev key', means: 'a key', value: 'tsk_1', from: null },
+    ])
+    const all = rowsOf(settingsPage(keyed, { at: 'row/extensions.jev.key', find: '', from: 0 }))
+    expect(all[0]?.edit).toBeUndefined()
+    expect(JSON.stringify(all)).not.toContain('tsk_1')
+  })
+})
+
 describe('the filters and search', () => {
   it('lists only what is changed, each saying where it lives', () => {
     const changed = page('changed')
@@ -94,7 +144,7 @@ describe('the filters and search', () => {
     expect(keys).toContain('projects.app.push')
     expect(keys).not.toContain('projects.web.push')
     const push = rowsOf(changed).find((one) => one.key === 'agents.push')
-    expect(push?.over).toBe('How agents work › Agents · 1 project differs')
+    expect(push?.over).toBe('Agents · 1 project differs')
   })
 
   it('answers the window’s own list of what is changed where it is handed one', () => {
@@ -124,24 +174,37 @@ describe('one setting’s page', () => {
     { at: '2026-12-01T09:00:00.000Z', path: 'agents', by: 'cli', was: 'a', now: 'b' },
   ]
 
+  const blocks = (shown: PlainPage) =>
+    Object.fromEntries((shown.parts[2]?.blocks ?? []).map((b) => [b.name, b.words]))
+
+  it('offers no reset beside a value that is its default already', () => {
+    const at = settingsPage(settingsOf(ConfigSchema.parse({ approvals: { mode: 'bypass' } })), {
+      at: 'row/approvals.mode',
+      find: '',
+      from: 0,
+    })
+    expect(at.parts[0]?.rows[0]?.edit?.reset).toBe('')
+  })
+
   it('says what it means, who may change it, where it is in the file, and what was done to it', () => {
     const one = page('row/agents.push', '', { history })
-    expect(one.up).toEqual({ at: 'how-agents-work', words: 'How agents work › Agents' })
-    expect(one.tabs.find((tab) => tab.on)?.at).toBe('how-agents-work')
-    const [control, projects, about, past] = one.parts
+    expect(one.up).toEqual({ at: 'agents', words: 'Agents' })
+    expect(one.tabs.find((tab) => tab.on)?.at).toBe('agents')
+    const [control, projects, , past] = one.parts
     expect(control?.title).toBe('What agents push')
     expect(control?.marks).toEqual(['Safety', 'Your words'])
     expect(control?.rows[0]).toMatchObject({ name: 'This machine', changed: true })
-    expect(control?.rows[0]?.presses.length).toBeGreaterThan(0)
+    // Changed where it stands; its reset says what it goes back to, never "Put it back".
+    expect(control?.rows[0]?.edit?.reset).toMatch(/^↺ Default: /)
+    expect(blocks(one)['Default']).toBeDefined()
     expect(projects?.title).toBe('Projects · 1 differ')
     expect(projects?.rows.map((row) => [row.name, row.said])).toEqual([
       ['app', 'Nothing of app reaches its remote'],
       ['web', expect.stringMatching(/^as this machine/)],
     ])
-    const blocks = Object.fromEntries((about?.blocks ?? []).map((b) => [b.name, b.words]))
-    expect(blocks['In config.yaml']).toBe('agents.push: branch')
-    expect(blocks['Who may change it']).toMatch(/only when your own words name it/)
-    expect(blocks['Takes effect']).toBe('now')
+    expect(blocks(one)['In config.yaml']).toBe('agents.push: branch')
+    expect(blocks(one)['Who may change it']).toMatch(/only when your own words name it/)
+    expect(blocks(one)['Takes effect']).toBe('now')
     expect(past?.title).toBe('History · 2')
     expect(past?.rows[0]).toMatchObject({
       name: 'not set → never',
@@ -186,7 +249,9 @@ describe('project groups', () => {
   )
   const at = (where: string) => settingsPage(rows, { at: where, find: '', from: 0 })
   const row = (where: string, key: string) => {
-    const found = rowsOf(at(where)).find((one) => one.key === key && one.presses.length > 0)
+    const found = rowsOf(at(where)).find(
+      (one) => one.key === key && (one.presses.length > 0 || one.edit !== undefined),
+    )
     if (!found) throw new Error(`no ${key} on ${where}`)
     return found
   }
@@ -198,10 +263,10 @@ describe('project groups', () => {
     expect(from('projects.app.checks.before')).toBe('this machine')
     const web = row('projects/web', 'projects.web.push')
     expect(web.facts).toContainEqual({ name: 'From', words: 'the Client A group', tone: '' })
-    expect(web.presses.map((one) => one.words)).toEqual(['Change'])
-    const clear = row('projects/app', 'projects.app.push').presses[1]
-    expect(clear?.words).toBe('Clear it: the Client A group answers')
-    expect(clear?.typed).toEqual({ setting: 'projects.app.push', value: '' })
+    expect(web.edit?.reset).toBe('')
+    const app = row('projects/app', 'projects.app.push').edit
+    expect(app?.reset).toMatch(/^↺ As the Client A group says: /)
+    expect(app?.press.typed).toEqual({ setting: 'projects.app.push' })
   })
 
   it('offer to clear what the project and its group both say, naming it', () => {
@@ -283,7 +348,7 @@ describe('what a linked project’s agents reached for', () => {
     const shown = rowsOf(settingsPage(rows, { at: 'projects/ledger', find: '', from: 0 }))
     // Against the very row's revision, so a press after it moved is refused.
     expect(allow?.was).toBe(
-      shown.find((one) => one.key === 'projects.ledger.allow.folders')?.presses[0]?.was,
+      shown.find((one) => one.key === 'projects.ledger.allow.folders')?.edit?.press.was,
     )
     const block = first?.presses.find((one) => one.words === 'Block')
     expect(block?.typed).toEqual({ setting: 'projects.ledger.other_folders', value: 'block' })

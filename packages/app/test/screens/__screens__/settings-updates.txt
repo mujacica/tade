@@ -4,13 +4,13 @@
    ✓│  find a setting…            │ Updates                                                                        │────
   ▀▀│ □ Changed only           5  │                                                                                │    
   ▄▄│                             │     Check for updates                                                         █│    
-   #│  How agents work           ▕│   checked Thu 1 Jan 00:00                                                     █│    
+   #│  Agents                    ▕│   checked Thu 1 Jan 00:00                                                     █│    
   ▀▀│    push never · approvals… ▕│                                                                               █│    
 ────│                            ▕│ Tade                                                                          █│    
-▖ ▄▄│  Models & money            ▕│   0.1.0 · main · f8d73e1 · a git checkout at ~/src/tade                       █│    
+▖ ▄▄│  Talking to Tade           ▕│   0.1.0 · main · f8d73e1 · a git checkout at ~/src/tade                       █│    
 ▌  M│    Tade on its default · … ▕│   ● origin/main is at 1a2b3c4 and this checkout is on f8d73e1                 █│    
 ▘ ▀▀│                            ▕│   git -C ~/src/tade pull --ff-only && pnpm install                            █│    
-    │  Reaching you            ● ▕│     Update Tade…     Reload Tade…                                             █│    
+    │  Away & notifications    ● ▕│     Update Tade…     Reload Tade…                                             █│    
     │    away off · reach loopb… ▕│                                                                               █│    
     │                            ▕│ Programs it runs                                                              █│    
     │  Projects              ▲ 1 ▕│   git             2.39.5      · cannot tell                                   █│    

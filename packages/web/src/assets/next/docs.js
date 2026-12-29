@@ -9,6 +9,9 @@ import { momentSaid } from './work.js'
 
 const capital = (said) => (said === '' ? '' : said[0].toUpperCase() + said.slice(1))
 
+/** What closing a document does, not what it is called in the record: said under it and in the list. */
+export const CLOSE_WORD = 'Close, nothing to do'
+
 /** Where one is asked for: this machine's own route, the only one a page reads. */
 export function docPath(kind, asked) {
   const path = {

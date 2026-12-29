@@ -30,8 +30,8 @@ export function sheetRead(name, file) {
   })
 }
 
-export function paneFrame(ctx) {
-  const node = el('main', { class: 'pane', attrs: { id: 'pane', tabindex: '-1' } })
+export function paneFrame(ctx, named = { class: 'pane', attrs: { id: 'pane', tabindex: '-1' } }) {
+  const node = el('main', named)
   const empty = el('p', { class: 'empty pane-empty' })
   // On a phone, nothing else on this screen leads back to the list.
   const back = button('Back to the list', { kind: 'pane-back', icon: 'back', does: ctx.back })
@@ -47,6 +47,62 @@ export function paneFrame(ctx) {
       if (heading) empty.setAttribute('role', 'heading')
       else empty.removeAttribute('role')
       topHeading(empty, heading)
+    },
+  }
+}
+
+/** A document's pane (`docs-pane.js`), read when the first document is opened, in the same node. */
+export function docsLater(ctx) {
+  const frame = paneFrame(ctx, { class: 'pane doc-pane', attrs: { tabindex: '-1' } })
+  const { node, none } = frame
+  node.hidden = true
+  const retry = button('Try again', { does: () => void load() })
+  none.append(retry)
+  let pane = null
+  let reading = null
+  let failed = false
+  let view = null
+
+  function waiting() {
+    const said = failed ? 'The document could not open.' : 'Opening…'
+    frame.show({ ...view, row: null, none: said })
+    retry.hidden = !failed
+  }
+
+  function load() {
+    failed = false
+    waiting()
+    reading ??= Promise.all([import('./docs-pane.js'), import('./hand-line.js')])
+      .then(([{ docsPaneOf }]) => {
+        const made = docsPaneOf(ctx, node)
+        none.remove()
+        pane = made
+        pane.update(view)
+      })
+      .catch((err) => {
+        failed = true
+        ctx.announce(`The document could not open (${err?.message ?? err}).`)
+        waiting()
+      })
+      .finally(() => {
+        reading = null
+      })
+    return reading
+  }
+
+  return {
+    node,
+    update(next) {
+      if (view?.row?.key !== next.row?.key) failed = false
+      view = next
+      if (pane !== null) return pane.update(next)
+      node.hidden = next.row === null
+      if (next.row !== null && !failed) void load()
+    },
+    type() {
+      if (pane !== null) return pane.type()
+      const key = view?.row?.key
+      void reading?.then(() => view?.row?.key === key && !node.hidden && pane?.type())
     },
   }
 }
@@ -68,7 +124,11 @@ export function paneLater(ctx) {
     if (reading !== null) return reading
     failed = false
     if (view?.row) waiting()
-    reading = Promise.all([import('./pane.js'), sheetRead('agent-pane-sheet', 'agent.css')])
+    reading = Promise.all([
+      import('./pane.js'),
+      sheetRead('agent-pane-sheet', 'agent.css'),
+      import('./hand-line.js'),
+    ])
       .then(([{ paneOf }]) => paneOf(ctx, frame))
       .then(
         (made) => {

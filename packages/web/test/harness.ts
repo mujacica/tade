@@ -248,6 +248,7 @@ export async function start(
       | 'restarting'
       | 'orchestratorSignIn'
       | 'accounts'
+      | 'projects'
       | 'awayThere'
       | 'answers'
       | 'earlier'

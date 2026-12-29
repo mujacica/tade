@@ -28,6 +28,7 @@ import {
 } from '../src/assets/next/docs.js'
 import { docsPaneOf } from '../src/assets/next/docs-pane.js'
 import { docsIn, everyRow, sectionsOf } from '../src/assets/next/folds.js'
+import { docsLater } from '../src/assets/next/pane-later.js'
 import { docIdOf, docOf, HOME, pathOf, placeOf } from '../src/assets/next/place.js'
 import { screensOf } from '../src/assets/next/screens.js'
 import { WHYS, whySaid } from '../src/assets/next/words.js'
@@ -344,6 +345,36 @@ async function paneWith(
 }
 
 describe('a document that is open', () => {
+  it('is read when the first one is opened, in the page’s own pane, and says so until it is there', async () => {
+    const here = machine()
+    const rows = everyRow(here.store)
+    const pane = docsLater(here.ctx)
+    const node = pane.node as StillElement
+    doc.body.append(node)
+    const at = (row: unknown) => ({ row, rows, place: HOME, now: NOW, alone: true })
+    pane.update(at(null))
+    expect(node.hidden).toBe(true)
+    expect(node.textContent).not.toContain('Opening')
+    const row = {
+      key: PLAN,
+      doc: null,
+      ...rows.find((one) => one.id === PLAN),
+      of: docOf(PLAN),
+      live: true,
+    }
+    pane.update(at(row))
+    expect(node.hidden).toBe(false)
+    expect(node.textContent).toContain('Opening…')
+    await vi.waitFor(() => expect(node.textContent).toContain('How the site is searched'))
+    expect(node.textContent).not.toContain('Opening…')
+    expect(node.classList.contains('doc-pane')).toBe(true)
+    // Closed, and opened again in the same pane.
+    pane.update(at(null))
+    expect(node.hidden).toBe(true)
+    pane.update(at(row))
+    await vi.waitFor(() => expect(node.textContent).toContain('How the site is searched'))
+  })
+
   it('is drawn whole: its words, its table and its picture', async () => {
     const one = await paneWith(PLAN)
     for (const words of ['How the site is searched', '14. A part of it'])

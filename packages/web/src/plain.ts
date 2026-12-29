@@ -103,6 +103,30 @@ export interface PlainRow {
   over?: string
   /** Not what Tade does on its own: drawn with the changed mark. */
   changed?: boolean
+  /** Changed where it stands and saved as it changes, where the row is one value. */
+  edit?: PlainEdit
+}
+
+/**
+ * A row's value as a control of its own: a switch, a list or a field, sent
+ * through `press` with `value` filled in the moment it changes.
+ */
+export interface PlainEdit {
+  kind: 'switch' | 'pick' | 'line'
+  /** What it is now: the option or the words the control starts at. */
+  value: string
+  /** A pick's options, or a switch's two words. */
+  options: { value: string; words: string }[]
+  /** What an empty field means. */
+  hint: string
+  press: PlainPress
+  /**
+   * Asked once, in place, before it moves: why this row is worth a second
+   * look. Empty is saved at once. Not asked of its reset, which is one press.
+   */
+  sure: string
+  /** Beside the control while it is changed: what going back says (`↺ Default: Off`), or empty. */
+  reset: string
 }
 
 export interface PlainPart {
@@ -204,6 +228,8 @@ export interface PlainTab {
   n?: number
   /** Drawn as a link at the bottom rather than among the rest. */
   link?: boolean
+  /** Reached from its own place in the menu, so not listed among the rest. */
+  menu?: boolean
 }
 
 export const plainNone = (page: PlainName, why: string | null): PlainPage => ({
@@ -387,6 +413,23 @@ export function plainOut(page: PlainPage, known: readonly string[]): PlainPage {
           tone: one.tone,
         })),
         presses: row.presses.map(press),
+        // Cleaned as a press is: words read, and a value the cleaning would change never offered.
+        ...(row.edit === undefined
+          ? {}
+          : clean(row.edit.value) !== row.edit.value
+            ? { edit: undefined }
+            : {
+                edit: {
+                  ...row.edit,
+                  hint: clean(row.edit.hint),
+                  sure: clean(row.edit.sure),
+                  reset: clean(row.edit.reset),
+                  press: press(row.edit.press),
+                  options: row.edit.options
+                    .filter((each) => clean(each.value) === each.value)
+                    .map((each) => ({ value: each.value, words: clean(each.words) })),
+                },
+              }),
       })),
     })),
   }

@@ -42,6 +42,14 @@ export interface ModuleOptions {
   warn: (message: string) => void
 }
 
+/** A part of a tool's answer, as pi's tools give one: words, or a picture. */
+interface PiPart {
+  type: string
+  text?: string
+  data?: string
+  mimeType?: string
+}
+
 interface PiTool {
   name: string
   label?: string
@@ -53,7 +61,7 @@ interface PiTool {
     signal: AbortSignal | undefined,
     onUpdate: unknown,
     ctx: unknown,
-  ): Promise<{ content?: Array<{ type: string; text?: string }> } | undefined>
+  ): Promise<{ content?: PiPart[] } | undefined>
 }
 
 type ToolCallHook = (event: {
@@ -149,11 +157,16 @@ export function durableTool(tool: PiTool, opts: ModuleOptions): ToolRegistration
         // `tade_orchestrator_model` finds a model this way before it moves to it.
         modelRegistry: { find: (provider: string, id: string) => ({ provider, id }) },
       })
-      const said = (result?.content ?? [])
+      const parts = result?.content ?? []
+      const said = parts
         .filter((part) => part.type === 'text' && typeof part.text === 'string')
         .map((part) => part.text)
         .join('\n')
-      return text(said)
+      const pictures = parts.flatMap(({ type, data, mimeType }) =>
+        type === 'image' && data && mimeType ? [{ type: 'image' as const, data, mimeType }] : [],
+      )
+      if (pictures.length === 0) return text(said)
+      return { output: [...(said ? text(said).output : []), ...pictures] }
     },
   } as never) as ToolRegistration
 }

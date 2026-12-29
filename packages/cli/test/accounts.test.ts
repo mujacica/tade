@@ -86,6 +86,41 @@ describe('tade accounts', () => {
     expect(config().workers?.accounts?.['durable']).toBeUndefined()
   })
 
+  it('renames one everywhere the config names it, and refuses a name that is taken', async () => {
+    writeFileSync(
+      join(home, 'config.yaml'),
+      'accounts:\n  claude-work:\n    harness: durable\n  side:\n    harness: durable\nworkers:\n  accounts:\n    durable: claude-work\n',
+    )
+    const config = () => parseYaml(readFileSync(join(home, 'config.yaml'), 'utf8'))
+    const renamed = await tade('accounts', 'rename', 'claude-work', 'work')
+    expect(renamed.code).toBe(0)
+    expect(renamed.stdout).toContain('is called work now')
+    expect(config().accounts.work).toMatchObject({ harness: 'durable' })
+    expect(config().accounts['claude-work']).toBeUndefined()
+    expect(config().workers.accounts.durable).toBe('work')
+    const taken = await tade('accounts', 'rename', 'work', 'side')
+    expect(taken.code).not.toBe(0)
+    expect(taken.stderr).toContain('already an account called side')
+  })
+
+  it('adds an account of another provider as its key, and refuses one that has no plan', async () => {
+    writeFileSync(join(home, 'config.yaml'), 'projects: {}\n')
+    const config = () => parseYaml(readFileSync(join(home, 'config.yaml'), 'utf8'))
+    const added = await tade('accounts', 'add', 'ds', '--provider', 'deepseek')
+    expect(added.code).toBe(0)
+    expect(added.stdout).toContain('set its key')
+    expect(config().accounts.ds).toMatchObject({ kind: 'api-key', provider: 'deepseek' })
+    // Claude's is the one an account is where it says none, so it is not written.
+    await tade('accounts', 'add', 'plain', '--provider', 'anthropic', '--api-key')
+    expect(config().accounts.plain.provider).toBeUndefined()
+    const unknown = await tade('accounts', 'add', 'x', '--provider', 'nowhere')
+    expect(unknown.code).not.toBe(0)
+    expect(unknown.stderr).toContain('not a provider an account can be of')
+    const folder = await tade('accounts', 'add', 'y', '--provider', 'openai', '--folder', '~/.y')
+    expect(folder.code).not.toBe(0)
+    expect(folder.stderr).toContain('only a Claude plan has a folder')
+  })
+
   it('names a harness’s own sign-in, lists it by that name, and takes it as that sign-in', async () => {
     const repo = mkrepo()
     writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)

@@ -202,6 +202,18 @@ describe('the Inbox, grouped by the machine’s fold', () => {
     ],
   }
 
+  it('says which orchestrator asked, where there are several', () => {
+    const [asked] = foldedRows(
+      [],
+      {
+        ...inbox,
+        waiting: inbox.waiting.map((one) => ({ ...one, project: '', task: null, from: 'Gale' })),
+      },
+      keyOf,
+    )
+    expect(asked).toMatchObject({ from: 'Gale', what: 'Gale asks' })
+  })
+
   it('takes each row’s group from the fold, and nothing the fold left out', () => {
     const rows = foldedRows(
       [
@@ -452,7 +464,7 @@ describe('the Inbox, grouped by the machine’s fold', () => {
 
 describe('Settings, in the five groups', () => {
   it('draws a group the machine names that it has no icon for, rather than losing it', () => {
-    expect(iconOf('how-agents-work')).toBe('queue')
+    expect(iconOf('agents')).toBe('queue')
     expect(iconOf('brand-new')).toBe('more')
     expect(changedSaid({ n: 3 })).toBe('3')
     expect(changedSaid({ n: 0 })).toBe('')
@@ -466,7 +478,20 @@ describe('Settings, in the five groups', () => {
     // What is not a setting is a screen of its own, in the drawer, never under Settings.
     expect(MORE).toEqual(expect.arrayContaining(['usage', 'schedules']))
     expect(MORE).toEqual(expect.arrayContaining(['proposals', 'branches']))
-    const elsewhere = ['settings', 'start', 'queued', 'notes', 'chats', 'search', 'folders']
+    // Set up is the banner over Settings' groups; Groups, Projects (`links`) and Accounts are in the menu.
+    const elsewhere = [
+      'settings',
+      'setup',
+      'groups',
+      'links',
+      'accounts',
+      'start',
+      'queued',
+      'notes',
+      'chats',
+      'search',
+      'folders',
+    ]
     const reached = [...MORE, ...MACHINE_SCREENS, ...elsewhere, 'intake', 'finished']
     for (const view of Object.keys(PLAIN_WORDS)) expect(reached, view).toContain(view)
     for (const view of MORE) expect(MACHINE_SCREENS).not.toContain(view)

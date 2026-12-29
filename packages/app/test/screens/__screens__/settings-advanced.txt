@@ -1,30 +1,30 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
-   ✓│  find a setting…            │ How agents work                                 what may they do without you?  │────
+   ✓│  find a setting…            │ Agents                                                                         │────
   ▀▀│ □ Changed only           5  │                                                                                │    
-  ▄▄│                             │  push never · approvals bypass · checks before push · red hold · wakes 8       │    
-   #│▌ How agents work           ▕│                                                                                │    
-  ▀▀│▌   push never · approvals… ▕│                                                                               ▕│    
-────│▌                           ▕│▌▾ Advanced · 4                                                                ▕│    
-▖ ▄▄│  Models & money            ▕│▌                                                                              ▕│    
-▌  M│    Tade on its default · … ▕│                                                                               ▕│    
-▘ ▀▀│                            ▕│ HOW AGENTS WORK                                                               ▕│    
-    │  Reaching you            ● ▕│ Wakes in a row with nobody th…    ‹   8   ›                                   ▕│    
+  ▄▄│                             │  push never · approvals bypass · checks before push · red hold · wakes 8 · …   │    
+   #│▌ Agents                    ▕│                                                                                │    
+  ▀▀│▌   push never · approvals… ▕│▌Agent thinking                   high                                 ▾       ▕│    
+────│▌                           ▕│▌                                how hard new agents think; high when unset,   ▕│    
+▖ ▄▄│  Talking to Tade           ▕│▌                                or the nearest a model can do; each agent ca… ▕│    
+▌  M│    Tade on its default · … ▕│▌                                                                              █│    
+▘ ▀▀│                            ▕│ SMALL TASKS                                                                   █│    
+    │  Away & notifications    ● ▕│ Model for small tasks            default — harness default for chang… ▾       ▕│    
     │    away off · reach loopb… ▕│                                                                               ▕│    
-    │                            ▕│                                                                               ▕│    
-    │  Projects              ▲ 1 ▕│ CHECKS                                                                        ▕│    
-    │    2 differ from machine   ▕│ Full run                                                                      ▕│    
-    │                            ▕│     ◉ as it comes (batched where the project has test:related)                ▕│    
-    │  Project groups            ▕│     ○ per-task                                                                ▕│╮   
-────│    none yet                ▕│     ○ batched                                                                 █││   
-   ⊞│                            ▕│                                                                               █││   
-   ⌥│  This machine            ● ▕│ Show what CI says               ────████ on                                   █│╯   
-   ○│    laptop · awake          ▕│                                                                               █│    
-━   │                            ▕│                                                                               █│   ━
-    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ QUEUE                                                                         █│    
-    │  Tade itself               ▕│ Automated work on a full plan   ────████ on                                   █│   ▕
-    │    telemetry · extensions… ▕│                                                                               █│   ▕
+    │                            ▕│ Thinking for small tasks         high                                 ▾       ▕│    
+    │  Projects              ▲ 1 ▕│                                                                               ▕│    
+    │    2 differ from machine   ▕│ MEDIUM TASKS                                                                  ▕│    
+    │                            ▕│ Model for medium tasks           default — harness default for chang… ▾       ▕│    
+    │  Project groups            ▕│                                                                               ▕│╮   
+────│    none yet                ▕│ Thinking for medium tasks        high                                 ▾       ▕││   
+   ⊞│                            ▕│                                                                               ▕││   
+   ⌥│  This machine            ● ▕│ LARGE TASKS                                                                   ▕│╯   
+   ○│    laptop · awake          ▕│ Model for large tasks            default — harness default for chang… ▾       ▕│    
+━   │                            ▕│                                                                               ▕│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Thinking for large tasks         high                                 ▾       ▕│    
+    │  Tade itself               ▕│                                                                               ▕│   ▕
+    │    telemetry · extensions… ▕│ Use your own sign-in            ────████ on                                   ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

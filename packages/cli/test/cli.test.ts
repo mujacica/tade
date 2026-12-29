@@ -44,7 +44,7 @@ describe('tade CLI', () => {
   commit: when-done
   keep_awake: true
 orchestrator:
-  thinking: high
+  thinking: medium
 surfaces:
   web:
     enabled: true
@@ -58,19 +58,19 @@ projects:
     expect(r.code).toBe(0)
     const lines = r.stdout.split('\n')
     expect(lines.filter((line) => line && !line.startsWith(' '))).toEqual([
-      'How agents work',
-      'Models & money',
-      'Reaching you',
+      'Agents',
+      'Talking to Tade',
+      'Away & notifications',
       'Projects',
       'Project groups',
       'This machine',
       'Tade itself',
     ])
-    expect(r.stdout).toMatch(/^ {2}● When agents commit\s+when-done$/m)
-    expect(r.stdout).toMatch(/^ {2}● Thinking\s+high$/m)
-    expect(r.stdout).toMatch(/^ {2}● Serve the away view\s+true$/m)
-    expect(r.stdout).toMatch(/^ {2}● app — Where the repository is\s+\/src\/app$/m)
-    expect(r.stdout).toMatch(/^ {2}● Keep the machine awake\s+true$/m)
+    expect(r.stdout).toMatch(/^ {2}● When agents commit\s+when-done {2}\(default: [^)]+\)$/m)
+    expect(r.stdout).toMatch(/^ {2}● Thinking\s+medium {2}\(default: [^)]+\)$/m)
+    expect(r.stdout).toMatch(/^ {2}● Serve the away view\s+true {2}\(default: false\)$/m)
+    expect(r.stdout).toMatch(/^ {2}● app — Where the repository is\s+\/src\/app\b/m)
+    expect(r.stdout).toMatch(/^ {2}● Keep the machine awake\s+true {2}\(default: false\)$/m)
     expect(r.stdout).toMatch(/^ {4}Where agents work\s+checkout$/m)
     expect(r.stdout.match(/●/g)).toHaveLength(5)
   })

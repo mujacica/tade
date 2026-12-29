@@ -647,7 +647,7 @@ function onPage(panel: SettingsPanel, category: string): SettingsPanel {
 /** The side's row the panel is on: its page's own, or the group it is reached from. */
 function sideOfPanel(panel: SettingsPanel): string {
   return panel.category === ACCOUNTS
-    ? 'models-and-money'
+    ? 'agents'
     : panel.category === UPDATES
       ? 'tade-itself'
       : panel.category

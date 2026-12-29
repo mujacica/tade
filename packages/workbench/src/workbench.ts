@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { chmod, lstat, mkdir, readFile, rm } from 'node:fs/promises'
+import { chmod, lstat, mkdir, readFile, rename, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readRunsWithoutTails, type Shell } from '@tade/checks-core'
@@ -10,6 +10,7 @@ import {
   type AccountSwap,
   type AgentSignal,
   type Asker,
+  accountDir,
   accountFor,
   accountModelsDir,
   accountModelsFile,
@@ -58,6 +59,7 @@ import {
   type LaneId,
   type LookTrouble,
   leftOnOwn,
+  linkedTo,
   linkRows,
   linksInUse,
   loadConfig,
@@ -85,6 +87,7 @@ import {
   otherFolders,
   ownAnswers,
   ownOffSays,
+  ownSignInLabel,
   ownSignInName,
   ownSignInOn,
   PAUSED_BY_CAP,
@@ -96,6 +99,7 @@ import {
   type PlanChoice,
   type PlanSaid,
   type PlanSource,
+  PROVIDERS,
   placesFrom,
   planKey,
   planLabel,
@@ -116,6 +120,9 @@ import {
   refusalOf,
   refusedFrom,
   refusedReason,
+  renamedConfig,
+  renamesFrom,
+  renamesIn,
   resolveRoute,
   roleOfTask,
   routeIn,
@@ -714,6 +721,10 @@ export class Workbench {
    * that ran low run as instead, and where each agent a swap moved came from.
    */
   private readonly swapLines: TadeEvent[] = []
+  /** Every account rename the journal holds, oldest first (`account_renamed`). */
+  private readonly renames: { from: string; to: string }[] = []
+  /** What an account a line names is called now (`renamesFrom`). */
+  private renamed: (name: string | null) => string | null = (name) => name
   private swaps = new Map<string, AccountSwap>()
   private swapHomes = new Map<string, { home: string | null; on: string | null }>()
   /** The `workers.swap` pass under way, so two never overlap. */
@@ -1955,6 +1966,7 @@ export class Workbench {
     this.stopRemembering ??= this.log.subscribe((event) => this.keepPlans([event]), {
       types: ['plan_said'],
     })
+    await this.rememberRenames()
     this.keepFolders(await this.log.read({ types: ['state_change'] }))
     this.keepPlans(await this.log.read({ types: ['plan_said'] }))
   }
@@ -2003,7 +2015,7 @@ export class Workbench {
 
   /** Keep each sign-in's newest reading out of `said`, never an older one over a newer. */
   private keepPlans(said: readonly TadeEvent[]): void {
-    for (const [key, reading] of plansSaidFrom(said)) {
+    for (const [key, reading] of plansSaidFrom(said, this.renamed)) {
       const was = this.plansSaid.get(key)
       if (reading.at < (this.foldersSince.get(key) ?? 0)) continue
       if (!was || reading.at >= was.at) this.plansSaid.set(key, reading)
@@ -2012,13 +2024,21 @@ export class Workbench {
 
   /** Read back every account swap the journal holds (`swapsFrom`), so a reopened Tade redirects as the last did. */
   async rememberSwaps(): Promise<void> {
+    await this.rememberRenames()
     this.swapLines.push(...(await this.log.read({ types: ['account_swapped'] })))
     this.foldSwaps()
   }
 
+  /** Read back every account rename, so a line under an old name is the account's now. */
+  async rememberRenames(): Promise<void> {
+    if (this.renames.length > 0) return
+    this.renames.push(...renamesIn(await this.log.read({ types: ['account_renamed'] })))
+    this.renamed = renamesFrom(this.renameLines())
+  }
+
   private foldSwaps(): void {
-    this.swaps = swapsFrom(this.swapLines)
-    this.swapHomes = swapHomesFrom(this.swapLines)
+    this.swaps = swapsFrom(this.swapLines, this.renamed)
+    this.swapHomes = swapHomesFrom(this.swapLines, this.renamed)
   }
 
   /** Write an `account_swapped` line and fold it in. */
@@ -2077,7 +2097,7 @@ export class Workbench {
       planLabel({
         harness: signIn,
         account: one ?? null,
-        ownName: ownSignInName(this.config, harness),
+        ownName: ownSignInLabel(this.config, harness),
       })
     await this.writeSwap({
       type: 'account_swapped',
@@ -2190,7 +2210,7 @@ export class Workbench {
         ]).finally(() => clearTimeout(late))
         return status?.signedIn === true
       },
-      ownName: (harness, name) => (name === null ? ownSignInName(this.config, harness) : null),
+      ownName: (harness, name) => (name === null ? ownSignInLabel(this.config, harness) : null),
       write: (line) => this.writeSwap(line),
       move: async (agent, to) => {
         try {
@@ -4905,6 +4925,16 @@ export class Workbench {
     return views
   }
 
+  /**
+   * The models an added account last said it has, by name, as its list file
+   * holds them; never a built-in list, and empty where it was never read.
+   */
+  modelsOf(name: string): AccountModels | null {
+    const account = this.config.accounts[name]
+    if (!account) return null
+    return this.lister(account.harness, name).modelList?.() ?? null
+  }
+
   /** What a sign-in said it is, kept for `paysFor`: what it no longer says is forgotten. */
   private keepKind(key: string, status: AccountStatus): void {
     const kind = signInKindOf(status)
@@ -5024,6 +5054,8 @@ export class Workbench {
     share?: boolean
     /** A folder of the person's it is, rather than one Tade makes: left as it is. */
     folder?: string
+    /** Whose it is (`account-cards.ts`'s `PROVIDERS`); Claude's where left out. */
+    provider?: string
     /** Who asked, and their words, as the `config_changed` line says it: the orchestrator, on a line of theirs. */
     by?: { by: string; said: string }
   }): Promise<void> {
@@ -5043,7 +5075,21 @@ export class Workbench {
       )
     }
     const kind = req.kind ?? 'subscription'
+    const provider = req.provider?.trim().toLowerCase() || undefined
+    const offered = provider === undefined ? null : PROVIDERS.find((one) => one.id === provider)
+    if (provider !== undefined && !offered)
+      throw new Error(
+        `${provider} is not a provider an account can be of: ${PROVIDERS.map((one) => one.id).join(', ')}`,
+      )
+    if (offered && !offered.pays.includes(kind))
+      throw new Error(
+        `a ${offered.title} account is paid for with ${offered.pays.map((one) => (one === 'api-key' ? 'an API key' : 'a plan')).join(' or ')}`,
+      )
+    // Claude's is what an account is where it says none, so it is not written.
+    const whose = provider === undefined || provider === 'anthropic' ? undefined : provider
     const folder = req.folder?.trim() || undefined
+    if (folder && whose)
+      throw new Error('only a Claude plan has a folder: a key account keeps nothing on disk')
     // Its settings are its folder's own: nothing is shared into one of the person's.
     const share = folder ? false : (req.share ?? true)
     if (folder) {
@@ -5052,7 +5098,13 @@ export class Workbench {
     }
     await this.writeConfig(
       `accounts.${name}`,
-      { harness: req.harness, kind, share, ...(folder ? { folder } : {}) },
+      {
+        harness: req.harness,
+        kind,
+        share,
+        ...(whose ? { provider: whose } : {}),
+        ...(folder ? { folder } : {}),
+      },
       false,
       req.by,
     )
@@ -5150,6 +5202,67 @@ export class Workbench {
     await rm(accountModelsFile(this.home, name), { force: true })
     this.askLater(this.config.accounts[name]?.harness ?? 'durable', name)
     return said
+  }
+
+  /**
+   * Give an added account another name, everywhere the config names it, in one
+   * validated write (`renamedConfig`), or not at all. A folder Tade made under
+   * its home keeps its path, pinned as the account's `folder`, so whatever runs
+   * there goes on where it is: running agents are left as they are, and a
+   * saved agent's record names the new account. The journal is never
+   * rewritten: an `account_renamed` line says what the old name now means.
+   */
+  async renameAccount(from: string, to: string, asked?: Asked): Promise<string> {
+    const account = this.config.accounts[from]
+    if (!account) throw new Error(`there is no account called ${from}`)
+    const name = to.trim().toLowerCase()
+    const writes = renamedConfig(this.config, from, name)
+    // A folder Tade made is where it is, under the old name: kept, and pinned.
+    const made = account.folder === undefined && account.kind === 'subscription'
+    const dir = accountDir(this.home, from, account)
+    const pinned = made && existsSync(dir)
+    const moved = writes.map((one) =>
+      one.key === `accounts.${name}` && pinned
+        ? { ...one, value: { ...(one.value as object), folder: dir } }
+        : one,
+    )
+    await this.writeConfigs(
+      moved.map((one) => ({ key: one.key, value: one.value as KeptWrite['value'] })),
+      asked,
+    )
+    await this.log.append({
+      type: 'account_renamed',
+      detail: { from, to: name, by: asked?.by ?? 'you' },
+    })
+    this.renames.push({ from, to: name })
+    this.renamed = renamesFrom(this.renameLines())
+    // Saved agents go back to it under its new name.
+    for (const lane of this.registry.list())
+      if (lane.account === from) await this.registry.setAccount(lane.id as LaneId, name)
+    // Its list of models is its own, under its new name.
+    await rename(accountModelsFile(this.home, from), accountModelsFile(this.home, name)).catch(
+      (err: NodeJS.ErrnoException) => {
+        if (err.code !== 'ENOENT') throw err
+      },
+    )
+    this.listers.clear()
+    this.foldSwaps()
+    return pinned
+      ? `${from} is called ${name} now; it stays in ${dir}, where it was.`
+      : `${from} is called ${name} now.`
+  }
+
+  /** The renames written so far, as lines a fold reads (`renamesFrom`). */
+  private renameLines(): TadeEvent[] {
+    return this.renames.map(
+      (one, at) =>
+        ({ seq: at, ts: '', type: 'account_renamed', detail: one }) as unknown as TadeEvent,
+    )
+  }
+
+  /** What an account a journal line names is called now. */
+  accountNow(name: string | null): string | null {
+    return this.renamed(name)
   }
 
   /** The own sign-in's label moved to an account in a folder the person has (`moveOwn`). */
@@ -5323,9 +5436,10 @@ export class Workbench {
       throw new Error(`${name} is not a ${harness} account`)
     }
     const owner = name === undefined ? null : companyOfAccount(this.config, name)
-    if (owner !== null && owner !== companyOf(this.config, project ?? null))
+    const linked = project !== undefined && linkedTo(this.config, project).includes(name ?? null)
+    if (owner !== null && !linked && owner !== companyOf(this.config, project ?? null))
       throw new Error(
-        `${name ?? 'your own sign-in'} is ${groupTitle(this.config, owner)}'s, and only ${groupTitle(this.config, owner)}'s projects run on it`,
+        `${name ?? 'your own sign-in'} is ${groupTitle(this.config, owner)}'s, and only ${groupTitle(this.config, owner)}'s projects and those linked to it run on it`,
       )
     if (project === undefined) {
       await this.writeConfig(`workers.accounts.${harness}`, name ?? undefined)
@@ -5458,7 +5572,7 @@ export class Workbench {
       account: req.account,
       restarted: running,
       carried,
-      ownName: req.account === null ? ownSignInName(this.config, harness) : null,
+      ownName: req.account === null ? ownSignInLabel(this.config, harness) : null,
     }
   }
 

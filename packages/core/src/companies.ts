@@ -5,8 +5,8 @@ import { groupTitle } from './groups.ts'
 //
 // An account belongs to one company or none, and says which itself
 // (`accounts.<name>.company`), so it can never be in two. **What is one company's never
-// goes to another's**: its accounts carry its projects alone, and its projects run only on
-// accounts they link. Any of a company's accounts may be sent any of its projects'
+// goes to another's**: its projects run only on accounts of its own, and its accounts carry
+// its projects and those of no company that the person linked to them (`mayLink`, `links.ts`). Any of a company's accounts may be sent any of its projects'
 // content, linked or not, because both are the company's (`links.ts`).
 //
 // An account naming a group that is not there, or is no company, belongs to something

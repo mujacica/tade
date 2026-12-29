@@ -1,3 +1,4 @@
+import { tadeOffers } from './account-cards.ts'
 import { accountsOfCompany, companiesOf } from './companies.ts'
 import { type Config, THINKING_LEVELS, type ThinkingLevel } from './config.ts'
 import { groupTitle } from './groups.ts'
@@ -10,6 +11,7 @@ import { orchestratorAccount, ownSignInName } from './project.ts'
 import { catalogModelLevels } from './routes.ts'
 import type { Setting, SettingGroup } from './settings.ts'
 import { accountsAbout, modelType, NO_ACCOUNT, ownSignInSaid } from './settings-models.ts'
+import { DEFAULT_THINKING } from './thinking.ts'
 
 // The one you talk to: what it runs in, on and at, and when Tade makes its
 // conversation shorter. Its own file because `settings.ts` is at its budget,
@@ -54,9 +56,9 @@ export function orchestratorGroup(
       {
         path: 'orchestrator.thinking',
         title: 'Thinking',
-        means: 'how hard it thinks before it answers; it moves from its next reply',
+        means: `how hard it thinks before it answers; ${DEFAULT_THINKING} when unset, or the nearest its model can do; it moves from its next reply`,
         value: config.orchestrator.thinking ?? '',
-        fallback: 'the harness decides',
+        fallback: DEFAULT_THINKING,
         type: {
           kind: 'choice',
           options: [...supported],
@@ -240,9 +242,9 @@ export function companyOrchestratorRows(config: Config, company: string): Settin
     {
       path: orchestratorAt(company, 'thinking'),
       title: 'Its orchestrator’s thinking',
-      means: 'how hard it thinks before it answers; it moves from its next reply',
+      means: `how hard it thinks before it answers; ${DEFAULT_THINKING} when unset, or the nearest its model can do; it moves from its next reply`,
       value: thinking ?? '',
-      fallback: 'the harness decides',
+      fallback: DEFAULT_THINKING,
       type: { kind: 'choice', options: [...THINKING_LEVELS] },
       live: true,
       section,
@@ -274,7 +276,14 @@ export function companyOrchestratorRows(config: Config, company: string): Settin
  */
 function accountRow(config: Config): Setting[] {
   const harness = HARNESS_CHOICES.find((one) => one.id === config.orchestrator.harness)
-  const names = accountsOffered(config, config.orchestrator.harness)
+  const offered = accountsOffered(config, config.orchestrator.harness)
+  // A company's too, where every project Tade hears of links it (`tadeOffers`).
+  const shared = perCompany(config)
+    ? tadeOffers(config, null).flatMap(({ account, off }) =>
+        account !== null && off === '' && !offered.includes(account) ? [account] : [],
+      )
+    : []
+  const names = [...offered, ...shared]
   const on = ownSignInOn(config)
   if (!harness || names.length === 0) return []
   const own = on ? ownSignInSaid(ownSignInName(config, harness.id)) : NO_ACCOUNT

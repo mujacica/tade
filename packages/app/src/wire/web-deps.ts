@@ -7,6 +7,7 @@ import type {
   PlaceSource,
   TalkListed,
   WebAccounts,
+  WebProjects,
   WebSharing,
 } from '@tade/web'
 import type { RepliedNow } from '@tade/web/noticed'
@@ -157,6 +158,8 @@ export interface AwayDeps {
    * the `404` of a path nobody wired.
    */
   accounts?: WebAccounts
+  /** Settings › Projects for this machine, and linking accounts to them (`projects-here.ts`). */
+  projects?: WebProjects
   /**
    * The schedules subject, for a webhook delivery to make a watch look now
    * (`wire/doorbell.ts`): its one method that does, never the subject, for

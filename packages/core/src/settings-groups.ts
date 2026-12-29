@@ -15,9 +15,9 @@ import type { Setting, SettingGroup } from './settings.ts'
 
 /** Where a setting is found: one of the five, the link row at the bottom, or a server's own. */
 export type SettingsGroupId =
-  | 'how-agents-work'
-  | 'models-and-money'
-  | 'reaching-you'
+  | 'agents'
+  | 'talking-to-tade'
+  | 'away-and-notifications'
   | 'projects'
   | 'project-groups'
   | 'this-machine'
@@ -35,26 +35,37 @@ export interface SettingsGroupShown {
   link?: true
   /** Drawn only on a Tade Server or its held Tade (`settingsOf`'s `boxed`). */
   serverOnly?: true
+  /**
+   * Reached from its own place in the menu rather than listed on Settings'
+   * home: Projects and the groups several share (`project-cards.js`).
+   */
+  menu?: true
 }
 
-/** The groups, in the order every surface draws them. */
+/**
+ * The groups, in the order every surface draws them: Agents · Talking to Tade
+ * · Away & notifications · This machine · Tade itself, as the person settled
+ * (28 Dec), with Projects and Accounts in the menu. What each used to be
+ * called is in `WAS`, so an older link still opens its rows.
+ */
 export const GROUPS: readonly SettingsGroupShown[] = [
   {
-    id: 'how-agents-work',
-    title: 'How agents work',
-    question: 'what may they do without you?',
-    holds: ['agents', 'checks', 'queue'],
+    id: 'agents',
+    title: 'Agents',
+    question:
+      'what agents may do without you, what they run on and what they may spend; every project follows these unless its own page says otherwise',
+    holds: ['agents', 'checks', 'queue', 'models', 'threads', 'task-bumps'],
   },
   {
-    id: 'models-and-money',
-    title: 'Models & money',
-    question: 'what do they run on, as whom, for how much?',
-    holds: ['models', 'threads', 'task-bumps', 'orchestrator'],
+    id: 'talking-to-tade',
+    title: 'Talking to Tade',
+    question: 'the one you talk to: what it runs on, how you talk to it, and what it learns',
+    holds: ['orchestrator'],
   },
   {
-    id: 'reaching-you',
-    title: 'Reaching you',
-    question: 'how does Tade get your attention, here and away?',
+    id: 'away-and-notifications',
+    title: 'Away & notifications',
+    question: 'how Tade reaches you when you are not at this window',
     holds: ['away', 'shares'],
   },
   {
@@ -62,12 +73,14 @@ export const GROUPS: readonly SettingsGroupShown[] = [
     title: 'Projects',
     question: 'what is different about this project?',
     holds: ['projects'],
+    menu: true,
   },
   {
     id: 'project-groups',
     title: 'Project groups',
     question: 'what do several projects share?',
     holds: ['project-groups'],
+    menu: true,
   },
   {
     id: 'this-machine',
@@ -91,6 +104,19 @@ export const GROUPS: readonly SettingsGroupShown[] = [
   },
 ]
 
+/** What a group was called before the regrouping (28 Dec), and the group that holds its rows now. */
+export const WAS: Readonly<Record<string, SettingsGroupId>> = {
+  'how-agents-work': 'agents',
+  'models-and-money': 'agents',
+  'reaching-you': 'away-and-notifications',
+}
+
+/** A group by its id now or the one it had before (`WAS`); undefined for neither. */
+export function groupShown(id: string): SettingsGroupShown | undefined {
+  const now = WAS[id] ?? id
+  return GROUPS.find((one) => one.id === now)
+}
+
 /**
  * The rows that live somewhere other than the group their file builds: the
  * machine's own facts out of Agents and Checks, the budgets beside the models
@@ -101,11 +127,11 @@ export const ROW_HOMES: Readonly<Record<string, SettingsGroupId>> = {
   'agents.keep_awake': 'this-machine',
   'agents.give_way': 'this-machine',
   'machine.name': 'this-machine',
-  budget: 'models-and-money',
+  budget: 'agents',
   'checks.parallel': 'this-machine',
   'checks.suites': 'this-machine',
-  'surfaces.window.notify': 'reaching-you',
-  'surfaces.window.inbox_attention': 'reaching-you',
+  'surfaces.window.notify': 'away-and-notifications',
+  'surfaces.window.inbox_attention': 'away-and-notifications',
   'transcripts.keep_days': 'server',
   boxes: 'server',
 }

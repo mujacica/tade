@@ -990,6 +990,8 @@ export interface Answered {
   said: string | null
   /** What followed it, where a surface folded that in (`followedOf`). */
   followed?: Followed
+  /** Which orchestrator asked, where there are several (`writtenFor`). */
+  with?: string
 }
 
 /** Which day an answer falls in, as Answered is grouped: by the local calendar, against `now`. */
@@ -1058,7 +1060,10 @@ export function answeredFrom(events: readonly TadeEvent[], since = 0): Answered[
   // one it answers by the one rule (`laneAnswered`), and whom each was put to.
   const open = new Map<
     string,
-    Pick<Asked, 'id' | 'question' | 'task' | 'by' | 'answered' | 'withdrawn' | 'to' | 'about'>
+    Pick<
+      Asked,
+      'id' | 'question' | 'task' | 'by' | 'answered' | 'withdrawn' | 'to' | 'about' | 'with'
+    >
   >()
   /** The person's words on each key they handed Tade, while Tade has not settled it. */
   const handed = new Map<string, string>()
@@ -1088,6 +1093,7 @@ export function answeredFrom(events: readonly TadeEvent[], since = 0): Answered[
           to: event.detail.to === 'orchestrator' ? 'orchestrator' : 'person',
           about: text(event.detail.about) || null,
           answered: null,
+          ...(typeof event.detail.with === 'string' ? { with: event.detail.with } : {}),
         })
       } else if (askedOpen(was)) {
         // Passed on: the same question, now the person's.
@@ -1162,6 +1168,7 @@ export function answeredFrom(events: readonly TadeEvent[], since = 0): Answered[
         answer: text(event.detail.answer),
         ...who,
         at,
+        ...(question?.with === undefined ? {} : { with: question.with }),
       }
     } else if (event.type === 'permission_granted' || event.type === 'permission_denied') {
       const lane = event.detail.prompt === 'harness'

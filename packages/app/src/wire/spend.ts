@@ -142,6 +142,7 @@ export class Spend implements Subject {
       // a price held in a field is one that goes stale the moment it changes.
       prices: pricesFrom(this.wire.opts.config.prices),
       accounts: this.wire.opts.config.accounts,
+      renamed: (name) => this.wire.opts.client.accountNow(name),
       apiKeys: live.apiKeySpend() ?? [],
       budgets: Object.fromEntries(
         Object.keys(this.wire.opts.config.projects).map((name) => [

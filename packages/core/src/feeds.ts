@@ -185,6 +185,10 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   // another machine's would redirect sign-ins that are not its own.
   account_swapped:
     'which of this machine’s own sign-ins its work runs as; the reading that moved it travels as `plan_said`',
+  // Folded into what this machine's own accounts are called now (`renamesFrom`):
+  // another machine's accounts are its own, and a name here is only this config's.
+  account_renamed:
+    'what one of this machine’s own accounts is called now, which only its own config names',
   hook_rung: 'a webhook arriving at this machine’s door, bounded per minute and nobody else’s',
   orchestrator_told: 'what this machine’s orchestrator was told, which its own conversation holds',
   orchestrator_compacted: 'this machine’s orchestrator’s conversation, compacted',

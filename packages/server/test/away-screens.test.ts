@@ -531,7 +531,7 @@ describe('the eight server screens inside Away', () => {
     const view = await openScreen('settings')
     expect(words(view.into)).toContain('Settings')
     expect(words(view.into)).toContain('What a server’s boxes may reach')
-    click(view.into, '[data-page="how-agents-work"]')
+    click(view.into, '[data-page="agents"]')
     expect(words(view.into)).toContain('Where agents work')
     click(view.into, '[data-path="agents.workspace"]')
     const field = view.into.querySelector('select[aria-label="Where agents work"]')

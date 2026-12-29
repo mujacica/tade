@@ -206,6 +206,25 @@ export class Machine implements Subject {
         })
         await this.loadAccountViews()
       },
+      // Everywhere the config names it, in one write (`renameAccount`).
+      'account-rename': async (panel, text) => {
+        if (!panel.target || text.trim() === '') return
+        try {
+          const told = await this.wire.opts.client.renameAccount(panel.target, text.trim())
+          const config = this.wire.opts.client.config
+          if (config) this.deps.useConfig(config)
+          // The orchestrator runs in an account's folder by its name: started again under the new one.
+          if (orchestratorAccount(config ?? this.wire.opts.config) === text.trim().toLowerCase())
+            this.deps.restartOrchestrator()
+          this.wire.put({ ...this.wire.state, panel: { ...settingsPanel(ACCOUNTS), saved: told } })
+        } catch (err) {
+          this.wire.put({
+            ...this.wire.state,
+            panel: { ...settingsPanel(ACCOUNTS), error: why(err) },
+          })
+        }
+        await this.loadAccountViews()
+      },
       // Through the row's own door, which does it as an act (`Settings.acted`).
       'account-folder': async (panel, text) => {
         if (!panel.target) return
@@ -535,6 +554,17 @@ export class Machine implements Subject {
             panel: {
               ...promptPanel('account-own-name', 'Name your own sign-in', 'NAME', own ?? ''),
               target: harness,
+            },
+          })
+          this.wire.draw()
+          return
+        case 'rename':
+          if (!name) return
+          this.wire.put({
+            ...this.wire.state,
+            panel: {
+              ...promptPanel('account-rename', `Rename ${name}`, 'NAME', name),
+              target: name,
             },
           })
           this.wire.draw()

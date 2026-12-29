@@ -1,30 +1,30 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
-   ✓│  find a setting…            │ Models & money                    what do they run on, as whom, for how much?  │────
+   ✓│  find a setting…            │ Talking to Tade                                                                │────
   ▀▀│ □ Changed only           5  │                                                                                │    
-  ▄▄│                             │  Tade on its default · agents on their default · budget none · tokens none …   │    
-   #│  How agents work           ▕│                                                                                │    
-  ▀▀│    push never · approvals… ▕│ Accounts ›                                                                    █│    
-────│                            ▕│                                                                               █│    
-▖ ▄▄│▌ Models & money            ▕│ Agent model                      the harness decides                  ▾       █│    
-▌  M│▌   Tade on its default · … ▕│                                                                               █│    
-▘ ▀▀│▌                           ▕│ Agent thinking                   the harness decides                  ▾       █│    
-    │  Reaching you            ● ▕│                                                                               ▕│    
-    │    away off · reach loopb… ▕│ SMALL TASKS                                                                   ▕│    
-    │                            ▕│▌Model for small tasks            default — harness default for chang… ▾       ▕│    
-    │  Projects              ▲ 1 ▕│▌                                the model small tasks start on where their    ▕│    
-    │    2 differ from machine   ▕│▌                                project names no route, ahead of the role's … ▕│    
-    │                            ▕│▌                                                                              ▕│    
-    │  Project groups            ▕│ Thinking for small tasks         the harness decides                  ▾       ▕│╮   
-────│    none yet                ▕│                                                                               ▕││   
-   ⊞│                            ▕│ MEDIUM TASKS                                                                  ▕││   
-   ⌥│  This machine            ● ▕│ Model for medium tasks           default — harness default for chang… ▾       ▕│╯   
+  ▄▄│                             │  Tade on its default · does not learn you                                      │    
+   #│  Agents                    ▕│                                                                                │    
+  ▀▀│    push never · approvals… ▕│ Model                the harness decides                  ▾      ↻ on restart ▕│    
+────│                            ▕│                                                                               ▕│    
+▖ ▄▄│▌ Talking to Tade           ▕│ Thinking             high                                 ▾                   ▕│    
+▌  M│▌   Tade on its default · … ▕│                                                                               ▕│    
+▘ ▀▀│▌                           ▕│ Provider             the model names it                          ↻ on restart ▕│    
+    │  Away & notifications    ● ▕│                                                                               ▕│    
+    │    away off · reach loopb… ▕│▌Personality          Vanilla                              ▾                   ▕│    
+    │                            ▕│▌                    ╭─  ───────────────────────────────────── ▴ ─╮            ▕│    
+    │  Projects              ▲ 1 ▕│ Learn how you talk  │  ▏                                         │            ▕│    
+    │    2 differ from machine   ▕│                     │ PERSONALITY                                │            ▕│    
+    │                            ▕│                     │▌ Vanilla                                 ✓ │            ▕│    
+    │  Project groups            ▕│ ▸ Advanced · 3   com│  Mission Control                           │ob time l…  ▕│╮   
+────│    none yet                ▕│                     │  Grumpy Senior                             │            ▕││   
+   ⊞│                            ▕│                     │  You                                       │            ▕││   
+   ⌥│  This machine            ● ▕│                     ╰────────────────────────────────────────────╯            ▕│╯   
    ○│    laptop · awake          ▕│                                                                               ▕│    
-━   │                            ▕│ Thinking for medium tasks        the harness decides                  ▾       ▕│   ━
+━   │                            ▕│                                                                               ▕│   ━
     │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
-    │  Tade itself               ▕│ LARGE TASKS                                                                   ▕│   ▕
-    │    telemetry · extensions… ▕│ Model for large tasks            default — harness default for chang… ▾       ▕│   ▕
+    │  Tade itself               ▕│                                                                               ▕│   ▕
+    │    telemetry · extensions… ▕│                                                                               ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

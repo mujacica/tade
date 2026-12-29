@@ -155,11 +155,13 @@ export function foldedRows(rows, inbox, keyOf) {
       id,
       project: one.project,
       name: titleOf(one.says?.words ?? '') || agent || 'Tade asks',
+      // Which orchestrator asked, where there are several: the answer goes to it.
+      from: one.from,
       group: 'need',
       task: null,
       queued: null,
       at: one.since,
-      what: agent,
+      what: agent || (one.from ? `${one.from} asks` : ''),
       folded: one.group,
       waiting: one,
     })
@@ -254,7 +256,7 @@ export function answeredRows(inbox, keyOf, now = Date.now()) {
       key: keyOf(`${one.key}\u001f${one.at}`),
       id: one.task,
       project: one.task === null ? '' : one.task.slice(0, one.task.indexOf('/')),
-      name: one.task === null ? 'Tade' : one.task.slice(one.task.indexOf('/') + 1),
+      name: one.task === null ? (one.from ?? 'Tade') : one.task.slice(one.task.indexOf('/') + 1),
       group: 'done',
       task: null,
       queued: null,
@@ -606,7 +608,7 @@ export function kindOf(row) {
     return { glyph: '!', tone: 'need', said: 'wants to run' }
   if (laneAsked(row.task)?.form === false)
     return { glyph: '!', tone: 'need', said: 'wants permission' }
-  return { glyph: '?', tone: 'need', said: 'asks you' }
+  return { glyph: '?', tone: 'need', said: `${row.from ? `${row.from} ` : ''}asks you` }
 }
 
 /** The agent an item came from, by name: a document's is the task that wrote it. */
