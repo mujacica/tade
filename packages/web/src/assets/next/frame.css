@@ -325,12 +325,15 @@ body.on-inbox .grip-side {
   margin-bottom: var(--s2);
 }
 /* Leave air after the status and before the next tile's selection ring,
-   without making the letter boxes any bigger. */
+   without making the letter boxes any bigger. The top padding matches the air
+   above the rule: the rail's gap and the ring cancel out, leaving the tile's
+   bottom room less the Threads label's line. */
 .rail-tiles {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--s3);
+  padding-top: calc(var(--s4) + var(--s4) + var(--s1) - 2px - var(--fs1) * 1.2);
   width: 100%;
 }
 .rail-rule {

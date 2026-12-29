@@ -1098,6 +1098,27 @@ async function footCard(page: Page): Promise<void> {
   }
 }
 
+/** The visible air on either side of the rail's rule. A selection ring is a
+ * shadow, so the tile's own rectangle does not include its outside edge. */
+async function ruleRoom(page: Page, where: string): Promise<void> {
+  const room = (await page.evaluate(`(() => {
+    const rule = document.querySelector('.rail-rule').getBoundingClientRect()
+    const threads = document.querySelector('.rail-threads .rail-tip').getBoundingClientRect()
+    const tile = document.querySelector('.rail-tiles .rail-tile')
+    const box = tile.getBoundingClientRect()
+    const lengths = [...getComputedStyle(tile).boxShadow.matchAll(/(-?[\\d.]+)px/g)]
+      .map((one) => Number(one[1]))
+    const ring = Math.max(0, ...lengths)
+    return { above: rule.top - threads.bottom, below: box.top - ring - rule.bottom }
+  })()`)) as { above: number; below: number }
+  note(
+    'rule room',
+    where,
+    Math.abs(room.above - room.below) < 0.1,
+    `${room.above.toFixed(1)} px from Threads to the rule, ${room.below.toFixed(1)} px from the rule to the ring`,
+  )
+}
+
 async function railed(made: Engine, origin: string, state: object): Promise<void> {
   const context = await contextOf(made, SIZES[6], true, state)
   const page = await context.newPage()
@@ -1189,6 +1210,7 @@ async function railed(made: Engine, origin: string, state: object): Promise<void
     there.url.includes('v=agents') && there.side && there.tabs,
     `${there.url}: agents ${there.side}, tabs ${there.tabs}`,
   )
+  await ruleRoom(page, 'desk selected')
   // A machine with no agent open is the window's empty pane: the mark, and what starts work there.
   const empty = (await page.evaluate(`(() => {
     const pane = document.querySelector('.empty-pane')
