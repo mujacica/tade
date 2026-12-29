@@ -126,6 +126,9 @@ describe('a read of a place, by name', () => {
       'thread',
       // A picture said with a message, by its id, never a path (`attachments.ts`).
       'attachment',
+      // What was said in the threads, and the ones last active in (`threadModels`).
+      'thread search',
+      'recent threads',
     ])
     const body = 'x'.repeat(READ_MOST)
     const answer = { t: 'readed', id: 'd1', body, refused: null }
