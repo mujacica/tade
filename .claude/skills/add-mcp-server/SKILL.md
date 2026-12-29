@@ -64,7 +64,7 @@ below.
 4. The declaration keys your transport reads are already in the schema. If it needs one nobody has,
    add it there with its `means` — and only if you read it, because a setting nothing reads is a
    promise Tade does not keep.
-5. `pnpm check`, on its own.
+5. `pnpm check`.
 
 ## Adding a catalogue entry
 

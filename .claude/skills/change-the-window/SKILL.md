@@ -1585,5 +1585,5 @@ accepted on a story is a perf change nobody can undo later.
   shifts both as it appends (`shiftRegions` beside the hits) — never afterwards from a remembered
   offset, and never twice.
 - Constructor parameter properties are not erasable syntax: declare the field, then assign it.
-- Run the suite on its own. A monorepo `tsc` alongside it starves the tests that spawn real git and
-  PTY processes, and they time out looking exactly like a regression.
+- Run the closest tests by name and leave the suite to CI. A `tsc` alongside the ones that spawn real
+  git and PTY processes starves them, and they time out looking exactly like a regression.

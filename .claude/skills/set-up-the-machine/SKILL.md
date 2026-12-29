@@ -751,7 +751,5 @@ better-sqlite3's `false`). Whether `tade-sh`'s install needs a script of its own
 **Anything drawn.** The Updates page and the reload panel are the window's: `change-the-window`, and
 `redraw-the-pictures` if it changes what a picture shows.
 
-Then: `pnpm check` **on its own** — the suite spawns real git, real PTYs and real processes with
-short timeouts, and anything CPU-heavy beside it starves them into what looks exactly like a
-regression. `tade setup --check` on this machine is the other half, because it is the only one that
+Then: `pnpm check`; the whole suite is CI's. `tade setup --check` on this machine is the other half, because it is the only one that
 opens a lane.

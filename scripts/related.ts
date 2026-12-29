@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import config from '../vitest.config.ts'
 import { FLOOR, packageOf } from './coverage-floors.ts'
 import { gate, packageSources, REPORT_NAME } from './coverage-report.ts'
+import { gently } from './gently.ts'
 import { EVERYTHING, STANDS_ASIDE, standsAside, TOOK_RECORD, tookOf } from './related-aside.ts'
 import { Graph, workspaceAt } from './related-graph.ts'
 import { testsReading } from './related-reads.ts'
@@ -15,6 +16,10 @@ import { testsReading } from './related-reads.ts'
 //   pnpm test:related                  what is not committed here: changed, added, untracked
 //   pnpm test:related <path>…          the tests those paths touch
 //   pnpm test:related --since <ref>    what changed since <ref>, committed or not
+//   node scripts/related.ts --before-push
+//                                      what this branch changed, which is what `pnpm check` ends
+//                                      with: standing aside is no failure there, because CI runs
+//                                      the whole suite on what is pushed, and it is said
 //
 // Which tests is the import graph's answer (`related-graph.ts`): a test file
 // runs when it imports a changed file, however far down. And a test that reads
@@ -111,9 +116,22 @@ function since(ref: string): string[] {
   return [...new Set([...committed, ...uncommitted()])]
 }
 
+/** Where this branch left `main`, or HEAD where there is no `origin/main` to have left. */
+function branched(): string {
+  try {
+    return git(['merge-base', 'HEAD', 'origin/main']).trim()
+  } catch {
+    process.stdout.write('There is no origin/main here, so only what is not committed is read.\n')
+    return 'HEAD'
+  }
+}
+
 const args = process.argv.slice(2)
+const beforePush = args.includes('--before-push')
+/** End as a run that stood aside, its reason already the last thing said. */
+const asideCode = beforePush ? 0 : STANDS_ASIDE
 const at = args.indexOf('--since')
-const ref = at >= 0 ? args[at + 1] : undefined
+const ref = beforePush ? branched() : at >= 0 ? args[at + 1] : undefined
 if (at >= 0 && !ref) {
   process.stderr.write('--since needs a ref: pnpm test:related --since HEAD~3\n')
   process.exit(2)
@@ -197,7 +215,11 @@ if (found) process.stdout.write(`${found}\n\n`)
 if (aside) {
   // Said last, as one line: it is what Tade records as why (`asideSaid`).
   process.stdout.write(`${aside}\n`)
-  process.exit(STANDS_ASIDE)
+  if (beforePush)
+    process.stdout.write(
+      'No test ran here. Run the few closest by name (pnpm exec vitest run <file>).\n',
+    )
+  process.exit(asideCode)
 }
 const expanded = [...new Set([...related, ...covering])]
 const coverageAside = standsAside({ ...selection, related: expanded }, true)
@@ -226,7 +248,8 @@ try {
   }
   if (selected.length > 0 || reportDir) {
     const code = await new Promise<number>((done, fail) => {
-      const suite = spawn(process.execPath, [vitest, ...run], { cwd: ROOT, stdio: 'inherit' })
+      const launch = gently({ command: process.execPath, args: [vitest, ...run] })
+      const suite = spawn(launch.command, launch.args, { cwd: ROOT, stdio: 'inherit' })
       suite.on('error', fail)
       suite.on('close', (code) => done(code ?? 1))
     })
@@ -235,7 +258,7 @@ try {
   }
   if (coverageAside && !process.exitCode) {
     process.stdout.write(`${coverageAside}\n`)
-    process.exitCode = STANDS_ASIDE
+    process.exitCode = asideCode
   }
 } finally {
   if (reportDir) rmSync(reportDir, { recursive: true, force: true })

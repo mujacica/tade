@@ -192,8 +192,8 @@ and that record.
   It passing leaves the rollup `unknown`; what is said beside it is `pendingWords` — "related tests
   passed, full run pending" — on the ACTIONS heading, in `checks_list` and in `tade checks`, never a
   green. **A selection that is most of the suite stands aside** rather than run under the
-  related name: the script exits 77 with its reason last (`related-aside.ts`; a lockfile ran 40
-  minutes in the batch tree and timed out). Most is by files or by time, and the time is vitest's
+  related name (half its files, a fifth of its time, or `MOST_FILES`): the script exits 77 with its reason last (`related-aside.ts`; a lockfile ran 40
+  minutes in the batch tree and timed out). The time is vitest's
   results cache here or, in a checkout with none (every agent's box), the committed
   `scripts/related-took.json` that `pnpm coverage --took` writes from a passing full run
   (`tookOf`) — refresh it when the suite's heavy files move. The local runner records a `related` check's 77 as
@@ -211,6 +211,12 @@ and that record.
   source, using CI's floor logic. If these extra tests would take most of the suite, it runs the usual
   related tests but exits 77 on a pass, saying coverage stood aside. CI still judges whole-suite
   coverage, the ratchet and the exclusion table.
+- **Tade's own full suite is CI's, and is refused on somebody's machine** (`test/one-suite.ts`): agents
+  ran it before every push as `CLAUDE.md` told them to, three sessions queued behind each other, and
+  the person could not work. `pnpm check` ends with the tests the branch touches
+  (`related.ts --before-push`, where standing aside is said and is no failure). Let through: CI, a run
+  Tade started, which holds a slot, and a person's `TADE_FULL_SUITE=1`. What runs here has four
+  workers at most and gives way (`scripts/gently.ts`).
 - **A red hook in the shared checkout that is not the agent's is named, and its commit made by
   Tade** (`own-diff.ts`, `checks_run` with `commit`). After a related run of named `paths` in the
   batch tree, the hook runs again in the checkout as a commit of them (`asCommitOf`). Green alone and
@@ -394,5 +400,4 @@ changing task state: follow `change-task-state`.
 
 Then: the invariant in `AGENTS.md` if a rule changed (one line, pointing here), the agent-facing
 words in `packages/extensions/checks/skills/run-the-checks/SKILL.md` if what an agent should do
-changed, and `pnpm check` **on its own** — the suite spawns real git and real processes with short
-timeouts, and anything CPU-heavy beside it starves them into what looks exactly like a regression.
+changed, and `pnpm check`.

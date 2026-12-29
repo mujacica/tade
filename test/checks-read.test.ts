@@ -6,8 +6,8 @@ import { describe, expect, it } from 'vitest'
 
 // Tade's own checks, and the two things that would make them a lie.
 //
-// One: what CI runs and what `pnpm check` runs are the same commands. They used
-// to be kept in step by generating `ci.yml` from `.tade/checks.yaml`; now the
+// One: what `pnpm check` runs is what CI runs, but for the suite, where it runs
+// the tests the branch touches: all of it is CI's (`test/one-suite.ts`). The
 // workflow is the only list and Tade reads it, so the thing left to hold is the
 // shell line — `pnpm check` stays a plain one, because a Tade that is broken
 // must still be able to tell you it is broken and a gate that imports the thing
@@ -84,7 +84,7 @@ describe("Tade's own checks", () => {
     ])
   })
 
-  it('are exactly what `pnpm check` runs, in that order', async () => {
+  it('are what `pnpm check` runs, in that order, with the suite’s place taken by what the branch touches', async () => {
     const read = await readChecks({ name: 'tade', root })
     const scripts = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')) as {
       scripts: Record<string, string>
@@ -100,7 +100,11 @@ describe("Tade's own checks", () => {
     const fromCi = read.checks.filter(
       (check) => check.from?.startsWith('.github') && check.skip === undefined,
     )
-    expect(fromCi.map((check) => check.run)).toEqual(gate)
+    expect(fromCi.map((check) => check.run)).toEqual([
+      ...gate.slice(0, -1),
+      'pnpm exec node scripts/coverage.ts',
+    ])
+    expect(gate.at(-1)).toBe('pnpm exec node scripts/related.ts --before-push')
   })
 
   it('give the suite the machine to itself', async () => {

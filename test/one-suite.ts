@@ -1,8 +1,22 @@
+import { getPriority, setPriority } from 'node:os'
 import { type Holders, holdersSaid, insideHeldSlot, waitForMachineSlot } from '@tade/checks-core'
 import type { TestProject } from 'vitest/node'
+import { GIVE_WAY_DEFAULT } from '../packages/core/src/give-way.ts'
+import { MOST_FILES } from '../scripts/related-aside.ts'
 import { endWhatItStarted, onEnding, ownTmp } from './own-tmp.ts'
 
-// One suite at a time on this machine, however it was started.
+// No full suite on somebody's machine unless they ask, and one at a time when
+// they do, however it was started.
+//
+// CI runs the whole suite on every change offered. Agents ran it here as well,
+// before every push, and with three sessions open the runs queued behind each
+// other all evening and the person could not use their machine (29 December):
+// 1,513 files, each full run minutes of every core. So a full suite typed into a
+// shell is refused, saying what to run instead; `FULL_ENV` is the person's way
+// to ask. CI is let through, and so is a run Tade started (below): a batch is the
+// person's own setting (`checks.full`), and a push is held to its answer.
+//
+// The rest is why they take turns.
 //
 // Tade's own runs take a machine slot (`checks.suites`, `machine.ts`). That
 // bounds what goes through Tade and nothing else, and what agents actually do
@@ -39,7 +53,13 @@ import { endWhatItStarted, onEnding, ownTmp } from './own-tmp.ts'
  * package, 366, and anything the size of the suite, 1,000-odd, take their
  * turn.
  */
-export const NARROW = 200
+export const NARROW = MOST_FILES
+
+/** Set to 1 by a person who wants the whole suite on their machine. Never by an agent. */
+export const FULL_ENV = 'TADE_FULL_SUITE'
+
+/** What a full suite nobody asked for is refused with. */
+export const NOT_HERE = `The full suite does not run on this machine unless the person asks for it: CI runs it on every pull request. Run the few closest test files by name (pnpm exec vitest run <file>), or pnpm check for what the change touches, then push.`
 
 /** How long a suite waits for its turn before giving up and saying who has the machine. */
 export const MOST_WAIT_MS = 60 * 60_000
@@ -58,12 +78,15 @@ export async function takeTurn(opts: {
 }): Promise<() => Promise<void>> {
   const free = async () => {}
   if (opts.watch || opts.files <= NARROW) return free
+  // On CI the machine is the step's own.
+  if (opts.env.CI) return free
   // Only once it is decided to matter: a one-file run should not pay for
   // reading the config.
   const { defaultConfigPath, tadeHome } = await import('../packages/core/src/home.ts')
   const { loadConfig } = await import('../packages/core/src/config-file.ts')
   const home = tadeHome(opts.env)
   if (await insideHeldSlot(home, opts.env)) return free
+  if (opts.env[FULL_ENV] !== '1') throw new Error(NOT_HERE)
   const loaded = await loadConfig(defaultConfigPath(opts.env))
   const most = loaded.ok ? loaded.config.checks.suites : 1
   const what = `vitest, ${opts.files} files`
@@ -100,6 +123,21 @@ export async function takeTurn(opts: {
 }
 
 /**
+ * Put this run, and every worker and program it starts from here on, below
+ * whoever is at the machine: what `scripts/gently.ts` does to the runs that go
+ * through a script, for `vitest run` typed bare. Never raised, and a machine
+ * that refuses is told rather than failed.
+ */
+function giveWay(env: NodeJS.ProcessEnv, say: (line: string) => void): void {
+  if (env.CI) return
+  try {
+    if (getPriority() < GIVE_WAY_DEFAULT) setPriority(GIVE_WAY_DEFAULT)
+  } catch (err) {
+    say(`\nThis run could not be put below the rest of the machine: ${String(err)}\n`)
+  }
+}
+
+/**
  * The suite's `globalSetup`: wait for the machine, give the run a temp root of
  * its own (`own-tmp.ts`), and at teardown hand both back — and fail a full run
  * that left anything in the machine's temp folder. A run ended by a signal
@@ -110,6 +148,7 @@ export default async function oneSuite(project: TestProject): Promise<() => Prom
   const files = vitest.state.getPaths().length
   const watch = vitest.config.watch
   const say = (line: string) => process.stderr.write(line)
+  if (!watch) giveWay(process.env, say)
   const release = await takeTurn({ files, watch, root: vitest.config.root, env: process.env, say })
   // After the turn, so what the guard remembers of the temp folder is from
   // when this run starts and not from before the one it waited behind.

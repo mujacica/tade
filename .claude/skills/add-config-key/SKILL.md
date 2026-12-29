@@ -563,4 +563,4 @@ It once kept the choice on the route for new agents, which was a config write no
 decided a switch is one agent and a default is changed where defaults are. A new act that seems to
 want a default changed beside it is two acts: do the one asked for, and say which row the other is.
 
-Then: `pnpm check` on its own.
+Then: `pnpm check`.

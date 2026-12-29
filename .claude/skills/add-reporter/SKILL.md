@@ -150,5 +150,5 @@ decide the two handovers separately — an uncaught exception ends Tade after th
 an unhandled rejection is reported and nothing more. A new handler must never be able to end the
 process where Node's own default would not have.
 
-Then: `pnpm check` on its own, and never a test that reaches a network — give the reporter a `sink`
+Then: `pnpm check`, and never a test that reaches a network — give the reporter a `sink`
 and read the envelopes it would have sent.

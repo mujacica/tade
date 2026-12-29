@@ -18,7 +18,11 @@ function fixture() {
     new URL('../scripts/related-reads.ts', import.meta.url),
     new URL('../scripts/coverage-floors.ts', import.meta.url),
     new URL('../scripts/coverage-report.ts', import.meta.url),
+    new URL('../scripts/gently.ts', import.meta.url),
     new URL('../packages/checks/core/src/related.ts', import.meta.url),
+    new URL('../packages/core/src/priority.ts', import.meta.url),
+    new URL('../packages/core/src/give-way.ts', import.meta.url),
+    new URL('../packages/core/src/which.ts', import.meta.url),
     new URL('../packages/checks/core/src/outcome.ts', import.meta.url),
   ]
   repo.commit('a checkout with a related check', {

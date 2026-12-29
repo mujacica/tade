@@ -12,8 +12,7 @@ in its `.claude/skills/` recipe, or in a test. **Finishing work does not mean ap
 
 ## Commands
 
-- `pnpm check` — the full gate: biome ci, tsc, then `pnpm coverage` (the suite and its floors,
-  `scripts/coverage.ts`, `--table` for each package), which is the `tests` check. No network.
+- `pnpm check` — before a push: biome ci, tsc, then the tests the branch touches. No network.
 - `pnpm test:related [paths]` — the tests a change touches, by the import graph; where the full
   checks are batched, what a commit needs (`checks_run related`).
 - `pnpm exec biome check --write .` formats; `pnpm tade <args>` runs the CLI from source.
@@ -23,11 +22,11 @@ in its `.claude/skills/` recipe, or in a test. **Finishing work does not mean ap
   default; `pnpm release` refuses without a green receipt for HEAD.
 
 **The commit hook is the fast gate, and CI is the real one.** `.githooks/pre-commit` runs biome on
-the staged files and nothing else, in seconds; types and tests are `pnpm check`, before a push.
+the staged files and nothing else, in seconds.
 
-**Run the suite on its own.** Its real git and PTY processes have short timeouts, so anything
-CPU-heavy beside it times them out. Never conclude the
-suite is broken from a run sharing the machine.
+**Never run the full suite on somebody's machine**: CI runs it, and the coverage floors, on every
+pull request. Run the closest tests by name, push, and fix what CI finds. It is refused here
+(`test/one-suite.ts`); `TADE_FULL_SUITE=1` is the person's to set, never yours.
 
 **A test never counts what the machine did in a fixed sleep**: pace by the thing being counted. The
 safe shapes are a rate with a ceiling and a "said once" over a wait (`wire/frame.probe.test.ts`).
