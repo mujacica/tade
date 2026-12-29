@@ -2,6 +2,40 @@
 // `tade/1`'s answers as `GET /api/threads` hands them over. Read with its
 // screen (`threads-screen.js`), never with the first visit.
 
+import { badgesOf } from './rail.js'
+
+/** Tade's own orchestrator (`@tade/core`'s `TADE`), which no group can be called. */
+const TADE = '@tade'
+
+/**
+ * Whom a channel may belong to, by id, each with its letter and tone as the orchestrators' own
+ * list gives them (`talks.js`); null where the machine has the one, and nothing here says whose.
+ */
+export function ownersOf(places) {
+  const all = places?.owners
+  if (!all?.length) return null
+  const badges = badgesOf(all.map((one) => ({ id: `talk:${one.id}`, name: one.name })))
+  return new Map(
+    all.map((one, n) => [one.id, { ...one, ...badges[n], ...(one.gone ? { letter: '?' } : {}) }]),
+  )
+}
+
+/** The owner a channel's name says (`@tade/core`'s `ownerNamed`): `northwind-refunds` is Northwind's; none is Tade's. */
+export function ownerNamed(owners, name) {
+  const slug = (text) =>
+    text
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+  const said = `${slug(name)}-`
+  let best = { id: TADE, size: 0 }
+  for (const { id, name: called, gone } of owners.values())
+    if (id !== TADE && !gone)
+      for (const word of [slug(id), slug(called)])
+        if (word.length > best.size && said.startsWith(`${word}-`)) best = { id, size: word.length }
+  return best.id
+}
+
 /** Where the three reads are asked for: `of` names which, the rest is its own query. */
 export function threadsPath(of, query = {}) {
   const asked = new URLSearchParams({ of })
@@ -49,6 +83,7 @@ export function railOf(places) {
     name: one.name,
     n: one.muted ? 0 : one.unread,
     muted: one.muted,
+    ...(one.owner ? { owner: one.owner } : {}),
   }))
   const byKey = new Map(channels.map((one) => [one.key, one]))
   const first = places?.default
@@ -95,7 +130,8 @@ const BY = { you: 'You', device: 'You', orchestrator: 'Tade', tade: 'Tade' }
 const agentName = (task) => task.slice(task.indexOf('/') + 1)
 
 /** Who said a line, as the conversation names them: an agent by its task where one is known. */
-export function authorOf(line, thread) {
+export function authorOf(line, thread, owners = null) {
+  if (line.owner) return owners?.get(line.owner)?.name ?? BY.orchestrator
   if (line.by !== 'agent') return BY[line.by] ?? line.by
   const task = line.task ?? thread?.task ?? thread?.agent?.id
   return task ? agentName(task) : 'agent'
@@ -217,9 +253,10 @@ const RECENT_MOST = 5
 /**
  * The sidebar's sections, in order: Recent, Pinned, then each channel. On two columns a channel
  * is a group of its newest threads; on one screen (`one`), as Slack's, the channels are rows under
- * their own heading, each saying its newest thread and when, and opening its page.
+ * their own heading, each saying its newest thread and when, and opening its page. Where there are
+ * several orchestrators (`owners`), each heads the channels that are its, one with none too.
  */
-export function sectionsOf(rail, recentBody, listed, { one, now, most = 5 }) {
+export function sectionsOf(rail, recentBody, listed, { one, now, most = 5, owners = null }) {
   const sections = []
   const recent = (recentBody?.threads ?? []).slice(0, RECENT_MOST).map((each) => each.thread)
   if (recent.length > 0)
@@ -234,7 +271,20 @@ export function sectionsOf(rail, recentBody, listed, { one, now, most = 5 }) {
     })
   if (one && rail.channels.length > 0)
     sections.push({ key: 'channels', name: 'Channels', threads: [], fold: false })
-  for (const channel of rail.channels) {
+  const theirs = (id) => rail.channels.filter((each) => (each.owner ?? TADE) === id)
+  const ordered = owners
+    ? [...owners.values()].flatMap((owner) => {
+        const its = theirs(owner.id)
+        // One that is gone is there only for the channels still naming it.
+        return owner.gone && !its.length ? [] : [{ owner }, ...its]
+      })
+    : rail.channels
+  for (const channel of ordered) {
+    if (channel.glyph === undefined) {
+      const { owner } = channel
+      sections.push({ key: `owner:${owner.id}`, name: owner.name, owner, threads: [], fold: false })
+      continue
+    }
     const body = listed(channel.key) ?? null
     const group = groupOf(body?.threads ?? [], most)
     const newest = group.shown[0]
@@ -302,7 +352,7 @@ export const isReply = (line, thread) =>
  * A thread's lines as messages: one author's within five minutes are one. A
  * question is a card drawn **once**: a second naming the same item is left out.
  */
-export function messagesOf(view) {
+export function messagesOf(view, owners = null) {
   const thread = view?.thread ?? null
   const out = []
   const carded = new Set()
@@ -311,7 +361,7 @@ export function messagesOf(view) {
       if (carded.has(line.card.waiting)) continue
       carded.add(line.card.waiting)
     }
-    const author = authorOf(line, thread)
+    const author = authorOf(line, thread, owners)
     const reply = isReply(line, thread)
     const before = out.at(-1)
     // What went with it, where a line carries any: drawn as small pictures under its words.
@@ -329,6 +379,7 @@ export function messagesOf(view) {
         key: `${line.seq}:${line.at}:${out.length}`,
         author,
         by: line.by === 'device' ? 'you' : line.by,
+        ...(line.owner && owners?.has(line.owner) ? { owner: owners.get(line.owner) } : {}),
         agent: line.by === 'agent',
         at: line.at,
         clock: clockOf(line.at),
@@ -341,7 +392,7 @@ export function messagesOf(view) {
 }
 
 /** A thread's head: how its agent stands, then what it runs on, how many messages and where it lives. */
-export function headOf(thread, channels) {
+export function headOf(thread, channels, owners = null) {
   if (thread === null) return { chips: [], where: '' }
   const name = (key) => `#${channels?.find((one) => one.key === key)?.name ?? key}`
   const agent = agentSaid(thread)
@@ -352,7 +403,8 @@ export function headOf(thread, channels) {
     where.push(thread.model.label + (thread.model.pending ? ' after this turn' : ''))
   if (thread.messages > 0) where.push(`${thread.messages} msgs`)
   if (thread.project !== null) where.push(thread.project)
-  if (thread.home !== null) where.push(`in ${name(thread.home)}`)
+  // Where there are several orchestrators its channel is said beside whose it is (`answersIn`).
+  if (thread.home !== null && !owners) where.push(`in ${name(thread.home)}`)
   for (const one of thread.linkedInto) where.push(`↗ ${name(one)}`)
   return { chips, where: where.join(' · ') }
 }
@@ -365,6 +417,23 @@ export function pressesOf(thread, channels) {
     open: thread?.task ?? null,
     stop: thread?.agent?.state === 'running',
   }
+}
+
+/**
+ * Who answers in a thread (null: a channel, or a draft in it) where there are several
+ * orchestrators: whose it is, the words beside its mark, and what its box says.
+ */
+export function answersIn(thread, channel, owners) {
+  const owner = owners?.get(thread?.owner ?? channel?.owner)
+  if (!owner) return null
+  const where = thread?.home === null ? '' : ` › # ${channel?.name ?? ''}`
+  const agent = thread?.task ? agentName(thread.task) : thread?.agent ? 'its agent' : null
+  const box = owner.gone
+    ? 'Nobody answers here: say whose the channel is'
+    : agent
+      ? `Message ${agent}… @tade asks ${owner.name} · / commands`
+      : `Message ${owner.name}… / commands`
+  return { owner, said: `${owner.name}${where}`, box }
 }
 
 /** A channel's Automations: each by name, with its project. */

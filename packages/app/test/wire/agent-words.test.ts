@@ -343,7 +343,7 @@ describe('the Threads place hands the open thread its words', () => {
     const wire = {
       opts: {
         home: '/nowhere',
-        config: { projects: {} },
+        config: { orchestrator: { per_company: false }, projects: {} },
         client: {
           async *eventPages(filter: { types?: readonly string[] }) {
             const want = new Set(filter.types ?? [])

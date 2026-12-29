@@ -8,13 +8,17 @@ import {
   placeKey,
   saysYes,
   sectionOf,
+  TADE,
   TADE_HERE_PLACE,
+  type TadeEvent,
   type ThreadKey,
   threadAgentOf,
   threadKind,
+  writtenFor,
 } from '@tade/core'
 import type { SkillSaid } from '@tade/harnesses-core'
-import { theirLine } from '@tade/workbench'
+import { ThreadAgentNotStarted, theirLine } from '@tade/workbench'
+import { actingAs } from '@tade/workbench/acting-as'
 import type { ThreadWords } from '@tade/workbench/thread-words'
 import { threadTypedInto } from '../model.ts'
 import { addressed } from '../router.ts'
@@ -89,11 +93,7 @@ export interface ThreadListedHere {
 /** What the orchestrator's `tade_thread` and `tade_threads` reach, answered here. */
 export interface ThreadTools {
   act(req: ThreadAct): Promise<string>
-  /** `hears` says which threads whoever asks may be told of; every one unless given. */
-  list(
-    req: ThreadList,
-    hears?: (thread: string) => boolean,
-  ): Promise<{ threads: ThreadListedHere[]; more: number }>
+  list(req: ThreadList): Promise<{ threads: ThreadListedHere[]; more: number }>
 }
 
 /** How many threads `tade_threads` hands back at most, newest first; the rest are counted. */
@@ -120,16 +120,18 @@ export interface ThreadTalkDeps {
     thread: string,
     skill?: SkillSaid,
     files?: readonly string[],
+    /** Told why, where nothing answered. */
+    failed?: (why: string) => void,
   ): Promise<string>
-  /** Say something in the main conversation, as Tade did it (`tadeDid`). */
-  said(text: string, thread: string): void
+  /** Say something in the main conversation, as Tade did it (`tadeDid`): the thread's owner's, or `as`'s. */
+  said(text: string, thread: string, as?: string): void
   /**
    * Start a topic's own agent (`threadAgentIn`): the workbench's, by the
    * topic's key. Throws, in words, what it refuses.
    */
   startAgent(
     thread: string,
-    req: { prompt?: string; harness?: string; cwd?: string },
+    req: { prompt?: string; harness?: string; cwd?: string; instead?: string },
   ): Promise<{ agent: string; harness: string; cwd: string }>
   /**
    * How a topic's own agent stands (`threadAgentsKnown`): running, stopped
@@ -144,7 +146,22 @@ export interface ThreadTalkDeps {
    * steered as any task's.
    */
   bringBackChat?(task: string): Promise<{ said: string; resumed: boolean } | null>
+  /** Whose the threads are, where there are several orchestrators; absent or null, there is one. */
+  whose?(): ThreadsWhose | null
 }
+
+/** Whose each thread and channel is, for what one orchestrator is asked, told and may do. */
+export interface ThreadsWhose {
+  /** Whose a thread is, by id, and what that one is called. */
+  of(thread: string): { id: string; name: string }
+  /** Why nobody can answer in a thread, or null: its channel's owner is no company here any more. */
+  nobody(thread: string): string | null
+  hears(id: string, thread: string): boolean
+  hearsPlace(id: string, place: string): boolean
+}
+
+/** Said of a thread or a channel that is not the asking orchestrator's, whether or not there is one. */
+const NOT_HERS = 'there is no such thing here'
 
 /**
  * What a thread the person started from the lower pane is called until its
@@ -222,12 +239,75 @@ export class ThreadTalk {
     const own = mentionsTade(line) ? null : threadAgentOf(thread)
     const standing = own && this.deps.agentIn ? await this.deps.agentIn(thread) : null
     if (own !== null && standing !== null) {
-      if (standing === 'stopped') {
-        await this.deps.startAgent(thread, {})
-        this.deps.said(`brought ${own} back on its conversation, to tell it what you said`, thread)
+      // One that cannot come back says why in the thread, and its orchestrator answers instead.
+      const back =
+        standing !== 'stopped' ||
+        (await this.deps.startAgent(thread, this.instead(thread)).then(
+          () => true,
+          (err: unknown) => {
+            if (err instanceof ThreadAgentNotStarted) return false
+            throw err
+          },
+        ))
+      if (back) {
+        if (standing === 'stopped')
+          this.deps.said(
+            `brought ${own} back on its conversation, to tell it what you said`,
+            thread,
+          )
+        await this.deps.steer(own, text, skill)
+        return { to: own }
       }
-      await this.deps.steer(own, text, skill)
-      return { to: own }
+    }
+    const answer = await this.answered(
+      thread,
+      addressedTo.text,
+      from,
+      skill,
+      files.map((one) => one.path),
+    )
+    return { to: 'tade', answer }
+  }
+
+  /** Who answers in a thread where its own agent cannot, as that is said in it. Nothing where nobody can. */
+  instead(thread: string): { instead?: string } {
+    const whose = this.deps.whose?.() ?? null
+    return whose === null || whose.nobody(thread) !== null ? {} : { instead: whose.of(thread).name }
+  }
+
+  /**
+   * The words a thread began with, answered by its orchestrator because its own agent did not
+   * start (`ThreadAgentNotStarted`): said there already, and why the agent is not there too, so
+   * they are asked once and answered once.
+   */
+  async answerInstead(
+    thread: string,
+    words: string,
+    files: readonly string[] = [],
+  ): Promise<string> {
+    return this.answered(thread, words, undefined, undefined, files)
+  }
+
+  /**
+   * Ask whoever's the thread is, told where the words were said, and file the answer there.
+   * Where nobody answered and there are several orchestrators, the thread says why.
+   */
+  private async answered(
+    thread: string,
+    words: string,
+    from?: { device: string },
+    skill?: SkillSaid,
+    files: readonly string[] = [],
+  ): Promise<string> {
+    const whose = this.deps.whose?.() ?? null
+    const trouble = async (why: string, says: string) => {
+      const { id } = whose?.of(thread) ?? { id: TADE }
+      await this.deps.threads.told('thread_trouble', { thread, why, says, with: id }, 'tade')
+    }
+    const nobody = whose?.nobody(thread) ?? null
+    if (nobody !== null) {
+      await trouble(nobody, nobody)
+      return ''
     }
     // Where it was said goes above their words either way; threads that could not be read are said so.
     const shown = await this.deps.threads.ready().then(
@@ -235,20 +315,27 @@ export class ThreadTalk {
       (err: unknown) => (err instanceof Error ? err.message : String(err)),
     )
     // From a phone of theirs: their own words, said so above them as Tade's line (`cameFromAway`).
-    const where = whereSaid(thread, shown)
+    const where = this.whereSaid(thread, shown)
     const above =
       from === undefined
         ? where
         : `${cameFromAway({ how: 'owner', device: from.device, theirs: true })}\n\n${where}`
-    const answer = await this.deps.ask(
-      addressedTo.text,
-      above,
-      thread,
-      skill,
-      files.map((one) => one.path),
-    )
+    let failed: string | null = null
+    const answer = await this.deps.ask(words, above, thread, skill, files, (why) => {
+      failed = why
+    })
     if (answer.trim() !== '') await this.deps.words.reply(thread, answer, BY_TADE)
-    return { to: 'tade', answer }
+    else if (failed !== null && whose !== null)
+      await trouble(failed, `${whose.of(thread).name} could not answer: ${failed}`)
+    return answer
+  }
+
+  /** Where a line was said, naming only the channels its orchestrator may hear of. */
+  private whereSaid(thread: string, shown: ThreadsShown | string): string {
+    const whose = this.deps.whose?.() ?? null
+    if (whose === null) return whereSaid(thread, shown)
+    const { id } = whose.of(thread)
+    return whereSaid(thread, shown, (place) => whose.hearsPlace(id, place))
   }
 
   /**
@@ -262,7 +349,7 @@ export class ThreadTalk {
     this.deps.said(`asked for a summary of ${titleOf(key, shown)}`, key)
     return this.deps.ask(
       '/summary',
-      `${whereSaid(key, shown).replace(/; your answer is filed there\.$/, '.')} They asked for a summary of it: read it and file one with tade_thread summary, thread ${key} — a few lines, beside its words, never in place of one.`,
+      `${this.whereSaid(key, shown).replace(/; your answer is filed there\.$/, '.')} They asked for a summary of it: read it and file one with tade_thread summary, thread ${key} — a few lines, beside its words, never in place of one.`,
       key,
     )
   }
@@ -298,19 +385,24 @@ export class ThreadTalk {
 
   /** What `tade_thread` does, answered here. */
   tools(): ThreadTools {
-    return { act: (req) => this.act(req), list: (req, hears) => this.list(req, hears) }
+    return { act: (req) => this.act(req), list: (req) => this.list(req) }
+  }
+
+  /** The orchestrator asking now and whose everything is, where there are several; null where nothing is kept apart. */
+  private asking(): { id: string; whose: ThreadsWhose } | null {
+    const whose = this.deps.whose?.() ?? null
+    return whose === null ? null : { id: actingAs() ?? TADE, whose }
   }
 
   /** The threads, newest first, as `tade_threads` asks for them. */
-  private async list(
-    req: ThreadList,
-    hears?: (thread: string) => boolean,
-  ): Promise<{ threads: ThreadListedHere[]; more: number }> {
+  private async list(req: ThreadList): Promise<{ threads: ThreadListedHere[]; more: number }> {
+    const asking = this.asking()
+    const hears = (thread: string) => asking === null || asking.whose.hears(asking.id, thread)
     const shown = await this.deps.threads.ready()
     const place = req.in ? this.placeOf(req.in, shown) : null
     const words = (req.q ?? '').toLowerCase().split(/\s+/).filter(Boolean)
     const found = shown.fold.threads
-      .filter((one) => !one.archived && hears?.(one.key) !== false)
+      .filter((one) => !one.archived && hears(one.key))
       .filter((one) => place === null || one.home === place || one.linkedInto.includes(place))
       .filter((one) => req.kind !== 'waiting' || one.waiting > 0)
       .filter((one) => req.kind !== 'unread' || one.unread > 0)
@@ -320,8 +412,12 @@ export class ThreadTalk {
       threads: found.slice(0, THREADS_LISTED).map((one) => ({
         thread: one.key,
         title: one.title,
-        home: labelOf(one.home, shown),
-        task: one.task,
+        home:
+          asking === null || asking.whose.hearsPlace(asking.id, one.home)
+            ? labelOf(one.home, shown)
+            : '',
+        // A task another's topic was given is not named to whoever answers there.
+        task: one.task !== null && hears(`task:${one.task}`) ? one.task : null,
         unread: one.unread,
         waiting: one.waiting,
         last: new Date(one.last).toISOString(),
@@ -334,15 +430,25 @@ export class ThreadTalk {
     const shown = await this.deps.threads.ready()
     const told = (type: string, detail: Record<string, unknown>, task: string | null = null) =>
       this.deps.threads.told(type, detail, 'orchestrator', task)
+    const asking = this.asking()
     const say = (text: string) => {
-      this.deps.said(text, req.thread ?? (req.task ? `task:${req.task}` : 'topic:'))
+      this.deps.said(
+        text,
+        req.thread ?? (req.task ? `task:${req.task}` : 'topic:'),
+        asking === null ? undefined : asking.id,
+      )
       return text
     }
+    const mine = (thread: string) => {
+      if (asking !== null && !asking.whose.hears(asking.id, thread)) throw new Error(NOT_HERS)
+    }
+    if (req.thread) mine(req.thread)
+    if (req.task) mine(`task:${req.task}`)
     switch (req.act) {
       case 'start': {
         const title = (req.title ?? '').trim()
         if (title === '') throw new Error('start needs a title for the thread')
-        const home = req.place ? this.placeOf(req.place, shown) : TADE_HERE_PLACE
+        const home = req.place ? this.placeOf(req.place, shown) : this.ownPlace(shown)
         const thread = `topic:${randomUUID().slice(0, 8)}` as ThreadKey
         await told('thread_started', { thread, home, title, said: title })
         const text = (req.text ?? '').trim()
@@ -391,7 +497,13 @@ export class ThreadTalk {
         )
         if (id === null) throw new Error('A channel needs a name with a letter or a digit in it.')
         const asked = await this.channelAsked(req.said, name, id)
-        await told('place_made', { place: `channel:${id}`, name, said: asked })
+        await told('place_made', {
+          place: `channel:${id}`,
+          name,
+          said: asked,
+          // One a company's orchestrator makes is that company's.
+          ...(asking === null || asking.id === TADE ? {} : { owner: asking.id }),
+        })
         return say(`made the channel #${name} (channel:${id})`)
       }
       case 'rename': {
@@ -436,6 +548,7 @@ export class ThreadTalk {
           )
         const into = (req.into ?? '').trim()
         if (into.startsWith('topic:')) {
+          mine(into)
           if (!shown.fold.byKey.has(into)) throw new Error(`${into} is not a thread here`)
           const place = shown.fold.byKey.get(into)?.home ?? null
           await told('conversation_attached', { integration: 'tade', thread: into, place }, task)
@@ -454,7 +567,17 @@ export class ThreadTalk {
 
   /** A place as somebody named it — `#releases`, `channel:…`, an open project — as its key, or why not. */
   async place(named: string): Promise<PlaceKey> {
-    return this.placeOf(named, await this.deps.threads.ready())
+    // A person names any there is; only an orchestrator is kept to its own.
+    const asking = actingAs() === null ? null : this.asking()
+    return this.placeOf(named, await this.deps.threads.ready(), asking)
+  }
+
+  /** A thread a schedule is told to post in, where whoever asks may hear of it. */
+  async topic(named: string): Promise<string> {
+    const asking = actingAs() === null ? null : this.asking()
+    await this.deps.threads.ready()
+    if (asking !== null && !asking.whose.hears(asking.id, named)) throw new Error(NOT_HERS)
+    return named
   }
 
   /** A thread's key as given, or why it is none. */
@@ -467,11 +590,31 @@ export class ThreadTalk {
     return thread as ThreadKey
   }
 
+  /** Where a thread goes that names no channel: #general, which is Tade's, or a company's own first one. */
+  private ownPlace(shown: ThreadsShown): PlaceKey {
+    const asking = this.asking()
+    if (asking === null || asking.id === TADE) return TADE_HERE_PLACE
+    const own = this.channelsOf(shown, false)[0]
+    if (own === undefined)
+      throw new Error(
+        'You have no channel yet: make one with tade_thread channel, on their words, and start it there',
+      )
+    return own.key
+  }
+
+  /** The channels there are to whoever asks: its own, where there are several orchestrators. */
+  private channelsOf(shown: ThreadsShown, archived = true, asking = this.asking()) {
+    const all = archived ? [...shown.area.channels, ...shown.area.archived] : shown.area.channels
+    return asking === null
+      ? [...all]
+      : all.filter((one) => asking.whose.hearsPlace(asking.id, one.key))
+  }
+
   /** A channel as named, by id or name — channels only: a project is no place now. */
-  private placeOf(named: string, shown: ThreadsShown): PlaceKey {
+  private placeOf(named: string, shown: ThreadsShown, asking = this.asking()): PlaceKey {
     const said = named.trim().replace(/^#/, '')
     if (said === '') throw new Error('Name a channel: #general, #releases.')
-    const channels = [...shown.area.channels, ...shown.area.archived]
+    const channels = this.channelsOf(shown, true, asking)
     const channel = channels.find(
       (one) => one.key === said || one.key === `channel:${said}` || one.name === said,
     )
@@ -479,7 +622,16 @@ export class ThreadTalk {
     // An open project's name, as an older prompt says it: #general, the project kept as its filter.
     const key = placeKey(said)
     const project = key === null ? said : key.startsWith('project:') ? key.slice(8) : null
-    if (project !== null && this.deps.projects().includes(project)) return sectionOf(project)
+    if (
+      project !== null &&
+      this.deps.projects().includes(project) &&
+      asking?.whose.hearsPlace(asking.id, sectionOf(project)) !== false
+    )
+      return sectionOf(project)
+    if (asking !== null)
+      throw new Error(
+        `${NOT_HERS}: your channels are ${channels.map((one) => `#${one.name}`).join(', ') || 'none yet'}`,
+      )
     throw new Error(
       `${named.trim()} is no channel here: channels ${channels.map((one) => `#${one.name}`).join(', ') || 'none'}. A project is a filter on a channel, never a place.`,
     )
@@ -498,7 +650,7 @@ export class ThreadTalk {
       types: [...CHANNEL_ANSWER_TYPES],
       limit: CHANNEL_LINES_LOOKED_BACK,
     })
-    const answer = channelAnswer(name, id, lines)
+    const answer = channelAnswer(name, id, this.saidToIt(lines))
     if (answer?.yes === true) return answer.answer
     if (answer?.yes === false)
       throw new Error(
@@ -513,10 +665,26 @@ export class ThreadTalk {
     return line
   }
 
+  /** What of these lines was said with the orchestrator asking: another's words ask nothing of it. */
+  private saidToIt(lines: readonly TadeEvent[]): TadeEvent[] {
+    const asking = this.asking()
+    if (asking === null) return [...lines]
+    const its = (one: TadeEvent) => (writtenFor(one) ?? TADE) === asking.id
+    const asked = new Set(
+      lines.flatMap((one) =>
+        one.type === 'question_asked' && its(one) ? [String(one.detail.id)] : [],
+      ),
+    )
+    return lines.filter((one) =>
+      one.type === 'question_answered' ? asked.has(String(one.detail.id)) : its(one),
+    )
+  }
+
   /** The person's own line asking for something only they ask for, or why not. */
   private asked(said: string | undefined, what: string): Promise<string> {
+    const { log } = this.deps
     return theirLine(
-      { log: this.deps.log },
+      { log: { ...log, read: async (filter) => this.saidToIt(await log.read(filter)) } },
       said ?? '',
       `asking for ${what}`,
       `${CHANNEL_REACH.because}: pass the line of theirs that asks for it, word for word, as said — and where they have not said one, ask them`,
@@ -547,12 +715,17 @@ function mentionsTade(line: string): boolean {
  * words (THREADS.md §3.4): the thread, its home and where it is linked, and
  * that the answer is filed there. Tade's sentence, never theirs.
  */
-export function whereSaid(thread: string, shown: ThreadsShown | string): string {
+export function whereSaid(
+  thread: string,
+  shown: ThreadsShown | string,
+  /** Which channels it may be told of; every one unless given. */
+  hears: (place: string) => boolean = () => true,
+): string {
   if (typeof shown === 'string')
     return `Said in the thread ${thread} (where it is homed cannot be said: ${shown}); your answer is filed there.`
   const one = shown.fold.byKey.get(thread)
   if (!one) return `Said in the thread ${thread}; your answer is filed there.`
-  const [home, ...linked] = one.channels.map((key) => labelOf(key, shown))
+  const [home, ...linked] = one.channels.filter(hears).map((key) => labelOf(key, shown))
   return `Said in the thread "${one.title}" (${thread}), in ${home ?? '#general'}${
     linked.length > 0 ? `, also in ${linked.join(', ')}` : ''
   }; your answer is filed there.`

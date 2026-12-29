@@ -1,4 +1,10 @@
-import { OWN_SIGN_IN_SHORT, signsInAs, THINKING_LEVELS, windowUsed } from '@tade/core/pure'
+import {
+  type ChannelOwner,
+  OWN_SIGN_IN_SHORT,
+  signsInAs,
+  THINKING_LEVELS,
+  windowUsed,
+} from '@tade/core/pure'
 import type { WorkerCapabilities } from '@tade/harnesses-core'
 import { type Offer, offer } from '@tade/harnesses-core/offer'
 import type { Panel } from '../../panels.ts'
@@ -30,6 +36,8 @@ export type MenuSubject =
   | { kind: 'thread-tab'; thread: string }
   /** What a thread's own agent runs on, or a draft's (`draft`): the model chip's menu (design §5.3). */
   | { kind: 'thread-model'; thread: string }
+  /** Whose a channel is, given to another orchestrator. */
+  | { kind: 'channel-owner'; channel: string }
   /** Pictures dropped or pasted on the window, waiting to be given to someone. */
   | { kind: 'images'; paths: string[] }
   /** Which account an agent runs as: `current` empty for its harness's own sign-in. */
@@ -189,6 +197,13 @@ export function threadModelItems(
       ...(i === 0 ? { divider: true } : {}),
     })),
   ]
+}
+
+/** Whom a channel may be given to: each orchestrator there is, the one it is now marked ✓. */
+export function channelOwnerItems(owners: readonly ChannelOwner[], now: string): MenuItem[] {
+  return owners.flatMap((one) =>
+    one.gone ? [] : [{ id: one.id, label: one.name, ...(one.id === now ? { note: '✓' } : {}) }],
+  )
 }
 
 /**

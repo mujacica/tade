@@ -1,13 +1,17 @@
 import {
+  type Config,
   type EventFilter,
   isThreadAgent,
+  ownerId,
+  ownersFrom,
   PLACE_LINES,
+  perCompany,
   placesFrom,
   type TadeEvent,
   topicOfAgent,
 } from '@tade/core'
 import { saidWords } from './said.ts'
-import { readThreadWords } from './thread-words.ts'
+import { readThreadWords, toldTo } from './thread-words.ts'
 
 // A thread agent searching the person's other threads (design §9.1): words in this machine's
 // topic threads' own files (`<home>/threads/<key>/thread.jsonl`), newest first, each hit with its
@@ -16,6 +20,8 @@ import { readThreadWords } from './thread-words.ts'
 // **Topics only.** A topic is the thread a person starts, and nobody's project; a task's thread is
 // its project's work, which a thread agent is not told of (D10's rule for notes, kept here too), so
 // it is not searched. **Never the asker's own thread**: that is its own conversation already.
+// **Never another orchestrator's**, where there are several: a thread of a company's channel finds
+// that company's threads alone, and only what was said with it (`toldTo`).
 //
 // Read on the window's thread, but bounded: at most `FILES_MOST` threads' files, newest written
 // first, each read whole (a thread's file is a few kilobytes; one never written in reads as none),
@@ -49,6 +55,7 @@ export interface ThreadHit {
 /** What the search needs: Tade's home, and the journal's lines about places and threads. */
 export interface ThreadSearchHost {
   home: string
+  readonly config: Config
   events(filter: EventFilter): Promise<TadeEvent[]>
 }
 
@@ -76,10 +83,16 @@ export async function searchThreads(
   on: ThreadSearchHost,
   ask: { words: readonly string[]; asker: string | null; limit: number },
 ): Promise<{ hits: ThreadHit[]; unread: { thread: string; why: string }[]; searched: number }> {
-  const places = placesFrom(await on.events({ types: PLACE_LINES }))
+  const told = await on.events({ types: PLACE_LINES })
+  const places = placesFrom(told)
+  const owners = ownersFrom(told)
+  const ownerOf = (topic: string) =>
+    perCompany(on.config) ? ownerId(on.config, owners.topic(topic) ?? null) : undefined
+  const owner = ask.asker === null ? undefined : ownerOf(ask.asker)
   const channelName = new Map(places.channels.map((one) => [one.key, one.name]))
   const topics = [...places.threads]
     .filter(([key, told]) => key.startsWith('topic:') && key !== ask.asker && told.started)
+    .filter(([key]) => ownerOf(key) === owner)
     .sort(([, a], [, b]) => (b.started?.at ?? 0) - (a.started?.at ?? 0))
   const hits: ThreadHit[] = []
   const unread: { thread: string; why: string }[] = []
@@ -89,7 +102,7 @@ export async function searchThreads(
     searched++
     let lines: Awaited<ReturnType<typeof readThreadWords>>
     try {
-      lines = await readThreadWords(on.home, key)
+      lines = toldTo(owner, await readThreadWords(on.home, key))
     } catch (err) {
       unread.push({ thread: key, why: err instanceof Error ? err.message : String(err) })
       continue

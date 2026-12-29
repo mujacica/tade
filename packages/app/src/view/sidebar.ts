@@ -18,6 +18,7 @@ import { blank, type Drawn, NO_POINTER, type Pointer, Row, stack } from '../ui.t
 import { widthOf } from '../width.ts'
 import { decisionSections, inboxHead } from './decisions.ts'
 import { listItem, rowsHere } from './list.ts'
+import { markOwner } from './owner-marks.ts'
 import { type QueueTree, queueSection, queueSpread, queueStems } from './queue.ts'
 import {
   barBeside,
@@ -269,6 +270,21 @@ export function renderSidebar(
   sections.forEach((section, i) => {
     // A section of tabs already ends on the room below its last one.
     if (i > 0 && previousOpen && !previousBanded) out.push(blank(width))
+    if (section.owner !== undefined) {
+      if (i > 0 && !previousOpen) out.push(blank(width))
+      const head = make().space()
+      markOwner(head, section.owner).space().text(section.label, skin.you)
+      const actions = section.actions ?? []
+      if (actions.length > 0)
+        head.right((r) => {
+          headingControls(r, actions, pointer)
+          r.space()
+        })
+      out.push(head.build())
+      previousOpen = false
+      previousBanded = false
+      return
+    }
     const open = sectionOpen(state, section.id, section.quiet === true)
     previousOpen = open
     previousBanded = section.banded === true

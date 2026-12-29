@@ -47,7 +47,14 @@ const readProject = async () =>
 const readMachine = async () => (await import('./machine-screen.js')).machineScreen
 const readTimeline = async () => (await import('./timeline-screen.js')).timelineScreen
 const readThreads = async () =>
-  (await Promise.all([import('./threads-screen.js'), import('./threads.js')]))[0].threadsScreen
+  (
+    await Promise.all([
+      import('./threads-screen.js'),
+      import('./threads.js'),
+      import('./threads-owners.js'),
+      import('./threads-rows.js'),
+    ])
+  )[0].threadsScreen
 const readDocs = async () => {
   const { docsScreen } = await import('./docs-screen.js')
   return (ctx, shell) => docsScreen(ctx, shell, filterBar(ctx))

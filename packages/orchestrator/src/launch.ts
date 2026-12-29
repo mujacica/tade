@@ -94,6 +94,7 @@ export function toolEnv(opts: OrchestratorOptions): Record<string, string> {
     WORKER_ENV.run,
     WORKER_ENV.task,
     WORKER_ENV.approvals,
+    WORKER_ENV.company,
   ]) {
     delete env[inherited]
   }

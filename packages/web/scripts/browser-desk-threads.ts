@@ -47,7 +47,8 @@ import {
 // and presses: New thread opens an empty conversation with no form, the first
 // send starts it with its agent in one act, ⌘J folds the orchestrator to a bar
 // and ⌘. the thread sidebar, a channel's sort is kept, search highlights what
-// it found, and ⌘K goes to a thread by its name.
+// it found, and ⌘K goes to a thread by its name. Then the same place where there are
+// several orchestrators, each channel somebody's (`--owned` for that alone).
 //
 // Run by hand, as `browser-desk.ts` is: `node scripts/browser-desk-threads.ts --shots DIR`.
 
@@ -210,6 +211,55 @@ const LINES: ThreadLineOut[] = [
   },
 ]
 
+/** Whether the machine has several orchestrators, so each channel is somebody's. */
+let companies = false
+const mine = (one: ThreadOut): ThreadOut => ({ ...one, owner: '@tade' })
+const northwinds = (key: string, title: string, minutes: number, over: Partial<ThreadOut> = {}) => {
+  const { agent: _none, ...one } = thread(key, title, minutes, { home: 'channel:northwind' })
+  return { ...one, owner: 'northwind', ...over } as ThreadOut
+}
+const NORTHWIND: ThreadOut[] = [
+  northwinds('topic:live', 'Where do you live', 3, {
+    messages: 3,
+    last: { at: ago(3), by: 'orchestrator', who: 'Northwind', says: 'I look after ledger.' },
+  }),
+  northwinds('topic:refund', 'Refund rounding in ledger', 95, { messages: 8 }),
+]
+const COMPANIES: PlacesOut = {
+  ...PLACES,
+  channels: [
+    place('general', { owner: '@tade', unread: 2, waiting: 1, threads: GENERAL.length }),
+    place('releases', { owner: '@tade', threads: 2 }),
+    place('northwind', { owner: 'northwind', threads: 2 }),
+    place('invoices', { owner: 'northwind' }),
+    place('harbor', { owner: 'harbor' }),
+  ],
+  owners: [
+    { id: '@tade', name: 'Tade', accounts: ['personal'] },
+    { id: 'northwind', name: 'Northwind', accounts: ['nw-team'] },
+    { id: 'bluefin', name: 'Bluefin', accounts: ['bluefin-pro'] },
+    { id: 'harbor', name: 'Harbor', gone: true, accounts: [] },
+  ],
+}
+const LIVE: ThreadLineOut[] = [
+  { seq: 1, at: ago(4), by: 'you', kind: 'said', says: 'where do you live' },
+  {
+    seq: 2,
+    at: ago(4),
+    by: 'tade',
+    kind: 'notice',
+    says: 'This thread’s own agent could not start: nw-team is signed out. Northwind is answering instead.',
+  },
+  {
+    seq: 3,
+    at: ago(3),
+    by: 'orchestrator',
+    owner: 'northwind',
+    kind: 'said',
+    says: 'With Northwind: I look after ledger and harbor-web, and hear of nothing else.',
+  },
+]
+
 /** What the page asked of the machine, as it asked it. */
 const asked: { verb: string; [field: string]: unknown }[] = []
 const acting = Object.fromEntries([
@@ -234,12 +284,13 @@ const ALONE: PlacesOut = {
 
 async function read(name: string, query: string): Promise<string> {
   const wanted = new URLSearchParams(query)
-  if (name === 'places') return JSON.stringify(alone ? ALONE : PLACES)
+  if (name === 'places') return JSON.stringify(alone ? ALONE : companies ? COMPANIES : PLACES)
+  const all = companies ? [...NORTHWIND, ...GENERAL.map(mine)] : GENERAL
   if (name === 'threads') {
     const channel = wanted.get('channel') ?? ''
     const out: ThreadsOut & { archived?: ThreadOut[] } = {
       channel,
-      threads: channel === 'channel:general' ? GENERAL : [],
+      threads: all.filter((one) => one.home === channel),
       left: 0,
       automations:
         channel === 'channel:general'
@@ -283,15 +334,15 @@ async function read(name: string, query: string): Promise<string> {
   }
   if (name === 'recent threads')
     return JSON.stringify({
-      threads: (alone ? [] : GENERAL)
+      threads: (alone ? [] : all)
         .slice(0, 5)
         .map((one) => ({ thread: one, at: one.last?.at, how: 'wrote' })),
       why: null,
     })
-  const one = [...GENERAL, ...ARCHIVED].find((each) => each.key === wanted.get('thread')) ?? null
+  const one = [...all, ...ARCHIVED].find((each) => each.key === wanted.get('thread')) ?? null
   const out: ThreadViewOut = {
     thread: one,
-    lines: one?.key === 'topic:fan' ? LINES : [],
+    lines: one?.key === 'topic:fan' ? LINES : one?.key === 'topic:live' ? LIVE : [],
     left: 0,
     agentWords: 'read',
     why: null,
@@ -531,6 +582,93 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
   }
 }
 
+const OWNED = [
+  { name: 'owned-list', path: '/?v=threads', waits: '.is-owner' },
+  { name: 'owned-page', path: '/?v=threads&w=channel:northwind', waits: '.th-page .th-rows li' },
+  { name: 'owned-gone', path: '/?v=threads&w=channel:harbor', waits: '.th-owner' },
+  {
+    name: 'owned-thread',
+    path: '/?v=threads&w=channel:northwind&at=topic:live',
+    waits: '.th-lines li',
+  },
+] as const
+
+/**
+ * Several orchestrators: each heads its own channels, a new one belongs to the company its name
+ * says or whose `+` was pressed, a channel is given to another, and a thread says who answers.
+ */
+async function owned(made: Engine, origin: string, state: object): Promise<void> {
+  companies = true
+  for (const shape of [SIZES[0], SIZES[6]]) {
+    const size = shape as Size
+    for (const dark of [false, true]) {
+      const { context, page, noise } = await opened(made, state, size, dark)
+      const at = `@ ${size.name} ${dark ? 'dark' : 'light'}`
+      const shot = async (name: string) => {
+        if (shots === null) return
+        await mkdir(shots, { recursive: true })
+        await page.screenshot({
+          path: join(shots, `${name}-${size.name}-${dark ? 'dark' : 'light'}.png`),
+        })
+      }
+      const ask = (script: string) => page.evaluate(script)
+      try {
+        for (const look of OWNED) {
+          await page.goto(origin + look.path)
+          await page.waitForSelector(look.waits, { state: 'attached', timeout: 8_000 })
+          await page.waitForTimeout(450)
+          await uncut(page, `${look.name} ${at}`)
+          if (dark) await measured(page, size, `${look.name} ${at}`)
+          await shot(look.name)
+        }
+        const box = await ask(`document.querySelector('.th-box textarea').placeholder`)
+        note('who answers', at, String(box).startsWith('Message Northwind'), String(box))
+        await page.goto(`${origin}/?v=threads`)
+        await page.waitForSelector('.is-owner')
+        await page.waitForTimeout(300)
+        const heads = await ask(
+          `[...document.querySelectorAll('.is-owner .th-group-hd')].map((one) => one.textContent).join()`,
+        )
+        note('owners', at, heads === 'Tade,Northwind,Bluefin,Harbor · nobody answers', `${heads}`)
+        const chosen = `document.querySelector('.th-owners [aria-checked=true] .btn-words')?.textContent`
+        await page.click('[aria-label="New channel for Bluefin"]')
+        note('its +', at, (await ask(chosen)) === 'Bluefin', `${await ask(chosen)} is picked`)
+        await page.click('.th-make .btn.quiet')
+        if (size.touch !== true) {
+          await page.click('.th-makes [aria-label="New channel"]')
+          note('its name', at, (await ask(chosen)) === 'Tade', `${await ask(chosen)} is picked`)
+        } else await page.click('[aria-label="New channel for Northwind"]')
+        await page.keyboard.type('northwind-refunds')
+        await page.waitForTimeout(100)
+        note('its name', at, (await ask(chosen)) === 'Northwind', `${await ask(chosen)} is picked`)
+        await shot('owned-making')
+        asked.length = 0
+        await page.click('.th-make .btn.main')
+        await page.waitForTimeout(200)
+        const sent = asked.find((one) => one.verb === 'channel')
+        note('made', at, sent?.owner === 'northwind', JSON.stringify(sent))
+        await page.goto(`${origin}/?v=threads&w=channel:releases`)
+        await page.waitForSelector('.th-owner')
+        await page.waitForTimeout(300)
+        await page.click('.th-owner')
+        await page.waitForSelector('.agent-actions[open] .action-row')
+        await page.waitForTimeout(200)
+        await shot('owned-menu')
+        await page.click('.agent-actions .action-row:has-text("Bluefin")')
+        await page.waitForTimeout(200)
+        const given = asked.find((one) => one.change === 'owner')
+        note('given', at, given?.owner === 'bluefin', JSON.stringify(given))
+      } catch (problem) {
+        await shot('owned-failed').catch(() => {})
+        note('owned', at, false, said(problem))
+      }
+      note('quiet', `owned ${at}`, noise.length === 0, noise.join('; ') || 'nothing thrown')
+      await context.close()
+    }
+  }
+  companies = false
+}
+
 /** New thread, the first send, the two folds, sort kept, search and ⌘K: on a desk. */
 async function pressed(made: Engine, origin: string, state: object): Promise<void> {
   const desk = SIZES[6] as Size
@@ -647,8 +785,11 @@ async function run(): Promise<void> {
   const { server, origin, tickets } = await serve(home)
   try {
     const state = await paired(made, origin, tickets)
-    if (!process.argv.includes('--presses')) await looked(made, origin, state)
-    if (!process.argv.includes('--looks')) await pressed(made, origin, state)
+    if (!process.argv.includes('--presses') && !process.argv.includes('--owned'))
+      await looked(made, origin, state)
+    if (!process.argv.includes('--looks')) await owned(made, origin, state)
+    if (!process.argv.includes('--looks') && !process.argv.includes('--owned'))
+      await pressed(made, origin, state)
   } finally {
     await made.close()
     await server.close()

@@ -119,6 +119,59 @@
   color: var(--ink);
   font: var(--fs2) / 1.4 var(--ui);
 }
+/* Whose it is: a letter on its orchestrator's colour, its name always beside it. */
+.th-own {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--tile, var(--m-off));
+  color: var(--main-ink);
+  font: 600 var(--fs1) / 1 var(--mono);
+}
+.th-own.is-gone {
+  background: var(--need-fill);
+}
+.th-owners {
+  display: grid;
+  gap: 2px;
+}
+.th-owners .btn {
+  justify-content: flex-start;
+  gap: var(--s2);
+  padding: 0 var(--s2);
+  border: 1px solid transparent;
+  font-weight: 400;
+}
+.th-owners .btn[aria-checked="true"] {
+  border-color: var(--amber);
+  background: var(--sel);
+}
+.th-owners .btn[aria-checked="true"]::after {
+  content: "✓";
+  margin-left: auto;
+  color: var(--amber);
+}
+.th-make > .quiet {
+  font-size: var(--fs1);
+}
+.is-owner > .th-group-top {
+  gap: var(--s2);
+  padding: var(--s2) 0 0 var(--s2);
+  border-top: 1px solid var(--line);
+}
+.is-owner .th-group-hd {
+  padding: 0;
+  color: var(--ink);
+  font-size: var(--fs2);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.is-owner + .th-group:not(.is-owner) {
+  margin-top: 0;
+}
 .th-make-go {
   display: flex;
   justify-content: flex-end;
@@ -355,6 +408,24 @@ a.th-group-hd.on {
   margin: 2px 0 0;
   font-size: var(--fs1);
 }
+.th-hd > .th-under {
+  flex-wrap: nowrap;
+  gap: 0;
+}
+.is-owned p:not(:empty)::before {
+  content: "· ";
+}
+.btn.th-owner {
+  min-height: 24px;
+  gap: var(--s1);
+  padding: 0 var(--s1) 0 0;
+  color: var(--dim);
+  font-size: var(--fs1);
+  font-weight: 400;
+}
+.btn.th-owner:disabled {
+  color: var(--dim);
+}
 .th-chip {
   color: var(--dim);
   font: var(--fs1) / 1.5 var(--mono);
@@ -507,6 +578,10 @@ a.th-group-hd.on {
     linear-gradient(var(--amber) 0 0) 25% 75% / 40% 40% no-repeat,
     var(--raised);
 }
+.th-av.is-owner {
+  background: var(--tile);
+  color: var(--main-ink);
+}
 .th-av.is-you {
   background: var(--st-here);
   color: var(--main-ink);
@@ -637,6 +712,7 @@ a.th-group-hd.on {
   .th-row,
   a.th-group-hd,
   .th-more,
+  .btn.th-owner,
   .th-card a {
     min-height: 44px;
   }

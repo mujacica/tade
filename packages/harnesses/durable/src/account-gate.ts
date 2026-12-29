@@ -126,7 +126,7 @@ export class AccountGate {
 
   /** Whether links decide anything here now. What cannot be told is yes. */
   inUse(): boolean {
-    return this.check.inUse()
+    return this.sender.of !== undefined || this.check.inUse()
   }
 
   /**
@@ -162,7 +162,8 @@ export class AccountGate {
   async refused(provider: string, model?: string): Promise<string | null> {
     const config = this.check.config()
     if (typeof config === 'string') return config
-    if (!linksInUse(config)) return null
+    // One of a company's is asked even where nothing else is: the company may be gone.
+    if (!linksInUse(config) && this.sender.of === undefined) return null
     let holds: Holds | null
     try {
       holds = await this.holds()
@@ -191,8 +192,12 @@ export class AccountGate {
       const too = heardTooMuch(config, orchestrator, holds)
       if (too) return `${too} Start a new conversation.`
     }
-    const { agentOf } = this.sender
-    const why = sendRefused(config, { ...holds, ...(agentOf ? { agentOf } : {}) }, carrier)
+    const { agentOf, of } = this.sender
+    const why = sendRefused(
+      config,
+      { ...holds, ...(agentOf ? { agentOf } : {}), ...(of ? { of } : {}) },
+      carrier,
+    )
     if (why) return why
     // An agent runs only on the models its project links, as well as the accounts.
     if (agentOf && model && (carrier === null || typeof carrier === 'string')) {

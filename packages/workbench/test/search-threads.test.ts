@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import type { EventInput, TaskId } from '@tade/core'
+import { ConfigSchema, type EventInput, type TaskId } from '@tade/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { answerAgentTool } from '../src/agent-tools.ts'
@@ -22,7 +22,11 @@ async function threads() {
   logs.push(log)
   const append = (input: EventInput) => log.append(input)
   const words = new ThreadWords(home, append)
-  const host = { home, events: (filter: Parameters<EventLog['read']>[0]) => log.read(filter) }
+  const host = {
+    home,
+    config: ConfigSchema.parse({}),
+    events: (filter: Parameters<EventLog['read']>[0]) => log.read(filter),
+  }
   await append({ type: 'place_made', detail: { place: 'channel:ops', name: 'ops', by: 'you' } })
   for (const [thread, home_, title] of [
     ['topic:fan', 'channel:general', 'Fan noise'],

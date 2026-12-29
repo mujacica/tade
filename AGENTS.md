@@ -289,7 +289,8 @@ attached to the decision it governs. Load the matching one rather than working f
   thing you say, under "What they said:"; what needs it now goes after its current turn.
 - **The orchestrator is a harness choice like any other** (`orchestrator.harness`), never branched on
   its name: headless, with its own tools (`orchestratorTools`), ungated.
-- **One, or one a company**: what each hears is `core/src/orchestrators.ts`'s alone (`host-scope.ts`).
+- **One, or one a company**: what each hears is `core/src/orchestrators.ts`'s alone (`host-scope.ts`),
+  and a channel is one's own, its threads and account with it (`core/src/thread-owners.ts`).
 - **It picks its conversation back up; it is never introduced again.** A session named, never "the
   newest": past `FRESH_FROM_BYTES`, at most weekly and between turns, it goes on in the next (`fresh.ts`,
   `Keeping`), told a summary as a message — never dropping `MUST_CARRY` — every note and the briefing;

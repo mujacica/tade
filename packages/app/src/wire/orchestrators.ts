@@ -1,6 +1,6 @@
 import {
   forOrchestrator,
-  orchestratorFor,
+  orchestratorAbout,
   orchestratorName,
   orchestratorsOf,
   perCompany,
@@ -38,8 +38,8 @@ export class Orchestrators implements Subject {
   private there: string
   /** When what each said last was in front of somebody. */
   private readonly seen = new Map<string, number>()
-  /** Whose task or project the thread open is, for whom a line typed in it goes to. */
-  threadAbout: () => string | null | undefined = () => undefined
+  /** Whose the thread open is, by id: whom a line typed in it goes to. */
+  threadWhose: () => string | undefined = () => undefined
 
   constructor(
     wire: Wiring,
@@ -86,9 +86,9 @@ export class Orchestrators implements Subject {
     return orchestratorsOf(this.wire.opts.config).map((id) => this.of(id))
   }
 
-  /** Whose a project or a task is: its company's, or Tade's. */
+  /** Whose a project or a task is: its company's, or Tade's; a thread's agent its channel's owner's. */
   idFor(about: string | null): string {
-    return orchestratorFor(this.wire.opts.config, about?.split('/')[0] ?? null)
+    return orchestratorAbout(this.wire.opts.config, about, this.wire.opts.client.owners)
   }
 
   /** The one a project or a task is about, as everything tells it. Null, or nothing said, is Tade's. */
@@ -188,12 +188,12 @@ export class Orchestrators implements Subject {
 
   facts(): Partial<Frame> {
     const shown = this.shown()
-    const thread = this.threadAbout()
+    const thread = this.threadWhose()
     return {
       ...this.front().facts(),
       ...(shown.length > 0 ? { orchestrators: shown } : {}),
       ...(shown.length > 0 && thread !== undefined
-        ? { threadAsks: orchestratorName(this.wire.opts.config, this.idFor(thread)) }
+        ? { threadAsks: orchestratorName(this.wire.opts.config, thread) }
         : {}),
     }
   }

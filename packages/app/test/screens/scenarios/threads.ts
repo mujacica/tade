@@ -1,8 +1,17 @@
 import type { TadeEvent } from '@tade/core'
-import { placesFrom, ThreadFolder, threadArea, type Waiting, waitingThreads } from '@tade/core/pure'
+import {
+  type ChannelOwner,
+  placesFrom,
+  TADE,
+  ThreadFolder,
+  threadArea,
+  type Waiting,
+  waitingThreads,
+} from '@tade/core/pure'
 import type { Frame, ThreadModelShown, ThreadsFacts } from '../../../src/frame.ts'
 import { type AppState, type ScheduleView, showThreadTab } from '../../../src/model.ts'
 import { bottomNewItems, menuPanel } from '../../../src/panels/menu/state.ts'
+import { promptPanel } from '../../../src/panels/small/state.ts'
 import { frame, NOW, type Scenario } from './fixtures.ts'
 import { INBOX, onThisMac } from './machines.ts'
 
@@ -180,6 +189,61 @@ export const FAN_LINES: TadeEvent[] = [
     tool: 'Bash',
   }),
 ]
+
+/**
+ * Several orchestrators: #northwind is that company's, its thread's agent could not start and
+ * its orchestrator answered; #harbor's group is gone; the rest are Tade's.
+ */
+export const OWNED_LINES: TadeEvent[] = [
+  line(60, 'place_made', null, {
+    place: 'channel:northwind',
+    name: 'northwind',
+    owner: 'northwind',
+  }),
+  line(61, 'place_made', null, { place: 'channel:harbor', name: 'harbor', owner: 'harbor' }),
+  line(113, 'thread_started', null, {
+    thread: 'topic:1ive',
+    home: 'channel:northwind',
+    title: 'Where do you live',
+    said: 'where do you live',
+    by: 'you',
+    with: 'northwind',
+  }),
+  line(114, 'thread_trouble', null, {
+    thread: 'topic:1ive',
+    why: 'nw-team is signed out',
+    says: 'This thread’s own agent could not start: nw-team is signed out. Northwind is answering instead.',
+    with: 'northwind',
+  }),
+  line(115, 'said_back', null, {
+    text: 'With Northwind: I look after ledger, and hear of nothing else.',
+    thread: 'topic:1ive',
+    with: 'northwind',
+  }),
+]
+/** Whom a channel may belong to there, as the window hands them beside the fold. */
+export const OWNERS: ChannelOwner[] = [
+  { id: TADE, name: 'Tade' },
+  { id: 'northwind', name: 'Northwind' },
+  { id: 'bluefin', name: 'Bluefin' },
+  { id: 'harbor', name: 'Harbor', gone: true },
+]
+export function ownedFacts(): ThreadsFacts {
+  const facts = threadsFacts(
+    [...THREAD_LINES, ...FAN_LINES, ...OWNED_LINES],
+    PROJECTS,
+    RELEASE_WAITS,
+  )
+  const whose = new Map(facts.area.channels.map((one) => [one.key as string, one.owner ?? TADE]))
+  return {
+    ...facts,
+    ...figures(),
+    owners: {
+      all: OWNERS,
+      of: new Map(facts.fold.threads.map((one) => [one.key, whose.get(one.home) ?? TADE])),
+    },
+  }
+}
 
 /** What the window's Threads subject would hand the frame for these lines. */
 export function threadsFacts(
@@ -457,6 +521,30 @@ export const THREAD_SCREENS: Scenario[] = [
       threads: { place: 'channel:releases', thread: null, automations: true },
     },
     frame: wide({ threads: facts(), waiting: RELEASE_WAITS, schedules: AUTOMATIONS }),
+  },
+  {
+    name: 'channels-by-company',
+    about:
+      'Several orchestrators: each heads the channels that are its, by its letter on its colour, ' +
+      'with a + that makes one there — Bluefin has none yet, and Harbor’s group is gone, so nobody ' +
+      'answers there. RECENT says whose each thread is. The open thread says who answers in it, ' +
+      'why its own agent could not start, and the answer is under the company’s name.',
+    state: inThreads('channel:northwind', 'topic:1ive'),
+    frame: tall({ threads: ownedFacts(), waiting: RELEASE_WAITS, threadAsks: 'Northwind' }),
+  },
+  {
+    name: 'a-channel-made-for-a-company',
+    about:
+      'Making a channel where there are several orchestrators asks whose it is: its name says ' +
+      'Northwind, so Northwind is picked, and tab or a click picks another.',
+    state: {
+      ...inThreads('channel:northwind', null),
+      panel: {
+        ...promptPanel('channel-new', 'New channel', 'NAME', 'northwind-refunds'),
+        owners: OWNERS.filter((one) => !one.gone),
+      },
+    },
+    frame: tall({ threads: ownedFacts(), waiting: RELEASE_WAITS }),
   },
   {
     name: 'the-inbox-linking-to-threads',

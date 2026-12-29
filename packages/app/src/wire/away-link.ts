@@ -183,6 +183,9 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     // And threads' second shape — models, sort keys, search, recent — where the window resolves it.
     threadModels:
       deps.read !== undefined && deps.threadSay !== undefined && deps.threadModels === true,
+    // And whose each channel is, where the machine has several orchestrators.
+    threadOwners:
+      deps.read !== undefined && deps.threadSay !== undefined && deps.threadModels === true,
     why: {
       ...LAPTOP_CAPABILITIES.why,
       ...(deps.talks === undefined ? { talks: NOT_TALKS } : {}),
@@ -194,7 +197,7 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
       ...(deps.read === undefined || deps.threadSay === undefined ? { threads: NOT_THREADS } : {}),
       ...(deps.read !== undefined && deps.threadSay !== undefined && deps.threadModels === true
         ? {}
-        : { threadModels: NOT_THREAD_MODELS }),
+        : { threadModels: NOT_THREAD_MODELS, threadOwners: NOT_THREAD_OWNERS }),
       ...(deps.peek === undefined ? { peeks: NOT_PEEKED } : {}),
       ...(deps.read === undefined
         ? {
@@ -220,6 +223,7 @@ const NOT_SETTINGS = 'this machine shows its settings on its Away page'
 const NOT_THREADS = 'this machine shows no threads to a device'
 const NOT_THREAD_MODELS =
   'this machine says no thread’s model, search or recent threads to a device'
+const NOT_THREAD_OWNERS = 'this machine does not say whose a channel is to a device'
 const NOT_TALKS = 'this machine lets a device talk only to Tade’s own orchestrator'
 const NOT_ATTACHMENTS = 'this machine shows the pictures said with a message on its Away page'
 const NOT_HANDS = 'this machine takes a device’s files on its Away page'

@@ -1141,6 +1141,10 @@ server's `ServerBackend` (`packages/server/src/link.ts`) both pass `serverConfor
 client, `LinkClient`, passes `clientConformance`. **A change to a frame is a change to both suites
 first.** What breaks quietly:
 
+- **A field added to an answer goes only to a device whose hello reads it.** The answers are strict, so an
+  older device refuses the whole of one with a field it does not know. Name a capability (`threadOwners`,
+  `frames.ts`), say it in the client's hello, and take the field off for everybody else in one place
+  (`threadsToldTo`) — a read somewhere that forgets is an empty screen on somebody's phone.
 - **A stream's epoch changes only when its history is lost** (`bumpEpoch`), never at a start: it is
   kept in `server.json`, so a restarted server's clients resume by cursor. Minting one per start
   makes every client read everything again, which looks like nothing is wrong.

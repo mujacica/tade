@@ -7,6 +7,7 @@ import {
   groupWrites,
   orchestratorsOf,
   parseSetting,
+  senderOfTask,
   settingsOf,
   TADE,
 } from '@tade/core'
@@ -98,6 +99,7 @@ const write = (path: string, value: unknown) => {
 const host = (): LinkHost => ({
   config,
   working: async () => [],
+  sender: (task) => senderOfTask(task),
   carrier: async () => null,
   model: async () => undefined,
   lacks: async () => null,

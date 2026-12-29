@@ -7,7 +7,6 @@ import {
   type Sender,
   type SwapCandidate,
   type SwapRule,
-  senderOfTask,
   swapEndSays,
   swappedTo,
   swapSays,
@@ -34,6 +33,8 @@ export interface RunningAgent {
   account: string | null
   /** Between turns, with nothing left running past its last: the only moment it may be moved. */
   idle: boolean
+  /** What it sends, by whose it is (`Workbench.senderOf`). */
+  sender: Sender
 }
 
 /** Everything a pass reads and the three things it may do. */
@@ -83,10 +84,7 @@ export function swappedHere(
 export async function balanceAccounts(b: Balancing): Promise<void> {
   const here = (harness: string, account: string | null) =>
     swappedHere(b.current().swaps, b.exists, harness, account)
-  const senders = [
-    ...b.newAgents,
-    ...b.running.map((one) => ({ ...one, sender: senderOfTask(one.task) })),
-  ]
+  const senders = [...b.newAgents, ...b.running]
   const inUse = senders.map((one) => {
     const to = here(one.harness, one.account)
     const stays = to !== one.account && one.sender && b.refused(one.sender, to)
@@ -134,7 +132,7 @@ export async function balanceAccounts(b: Balancing): Promise<void> {
     const kept = b.current().homes.get(agent.task)
     const home = kept && kept.on === agent.account ? kept.home : agent.account
     const swapped = here(agent.harness, home)
-    const sender = senderOfTask(agent.task)
+    const { sender } = agent
     const want = b.refused(sender, swapped, agent.account) ? home : swapped
     // Its home may be a sign-in turned off since: it stays where it runs.
     if (

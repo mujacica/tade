@@ -106,6 +106,7 @@ export interface ThreadOut {
   linkedInto: string[]
   project: string | null
   title: string
+  owner?: string
   task: string | null
   subjects: string[]
   last: LineOut | null
@@ -150,7 +151,16 @@ export interface PlaceOut {
   follows: FollowOut[]
   model?: ThreadModelOut
   notify?: 'all' | 'asks' | 'none'
+  owner?: string
   rev: string
+}
+
+/** One orchestrator a channel may belong to: the protocol's `OwnerSaid`. */
+export interface OwnerOut {
+  id: string
+  name: string
+  gone?: true
+  accounts: string[]
 }
 
 export interface PlacesOut {
@@ -163,6 +173,7 @@ export interface PlacesOut {
   models?: ModelChoiceOut[]
   accounts?: string[]
   model?: ThreadModelOut
+  owners?: OwnerOut[]
 }
 
 /** One thing a model chip may offer: the protocol's `ModelChoiceSaid`. */
@@ -202,6 +213,7 @@ export interface ThreadLineOut {
   card?: { waiting: string; rev: string }
   asked?: string
   task?: string
+  owner?: string
   files?: FileOut[]
 }
 
@@ -311,6 +323,14 @@ export interface ThreadsMore {
   /** When a thread tells the person it replied, resolved (`threadNotifyOf`). */
   notifyOf(thread: Thread): 'all' | 'asks' | 'none'
   channelNotify(channel: string): 'all' | 'asks' | 'none'
+  /** Whose each channel and thread is, where there are several orchestrators (`channelOwners`). */
+  owners?: {
+    /** The orchestrator that answers in a thread, by its id. */
+    ofThread(thread: string): string
+    /** Whose a channel is, by its id: Tade's own where nothing was told. */
+    ofPlace(place: PlaceView): string
+    name(id: string): string
+  }
   /** Its own agent's state word, where one runs (`threadDoingOf`); null where none does. */
   doingOf?(thread: Thread): string | null
   /**
@@ -394,6 +414,7 @@ export function placeRev(place: PlaceView): string {
     `p${place.pinned ? 1 : 0}`,
     `m${place.muted ? 1 : 0}`,
     `a${place.archived ? 1 : 0}`,
+    ...(place.owner === undefined ? [] : [`o${place.owner}`]),
     place.follows
       .map((one) => `${one.kind}:${one.projects.join('+')}:${one.match ?? ''}`)
       .join(','),
@@ -413,14 +434,16 @@ function agentOut(agent: ThreadAgentIn): ThreadAgentOut {
 
 /** Who said a line, as a row names them: never left to a device to guess from `by`. */
 export function whoSaid(
-  line: Pick<ThreadLine, 'by' | 'task'>,
+  line: Pick<ThreadLine, 'by' | 'task' | 'owner'>,
   thread: Pick<Thread, 'task'>,
+  owners?: ThreadsMore['owners'],
 ): string {
   switch (line.by) {
     case 'you':
     case 'device':
       return 'You'
     case 'orchestrator':
+      return line.owner === undefined ? 'Tade' : (owners?.name(line.owner) ?? 'Tade').slice(0, 120)
     case 'tade':
       return 'Tade'
     case 'watch':
@@ -460,7 +483,9 @@ function lineOut(
   return {
     at: iso(line.at),
     by: line.by,
-    ...(input.more ? { who: input.clean(whoSaid(line, thread)).slice(0, 120) } : {}),
+    ...(input.more
+      ? { who: input.clean(whoSaid(line, thread, input.more.owners)).slice(0, 120) }
+      : {}),
     says: cut(input.clean(wordsOfLine(line, thread.key, input.more)), THREADS_OUT_MOST.last),
   }
 }
@@ -505,6 +530,7 @@ export function threadOut(
     linkedInto: filed.filter((one) => one !== home).slice(0, THREADS_OUT_MOST.linked),
     project: thread.project,
     title: cut(input.clean(thread.title), THREADS_OUT_MOST.title),
+    ...(more?.owners ? { owner: more.owners.ofThread(thread.key) } : {}),
     task: thread.task,
     subjects: thread.subjects
       .slice(0, THREADS_OUT_MOST.subjects)
@@ -564,7 +590,11 @@ function placeOut(place: PlaceView, clean: (text: string) => string, more?: Thre
     })),
     ...(more === undefined
       ? {}
-      : { model: more.channelModel(place.key), notify: more.channelNotify(place.key) }),
+      : {
+          model: more.channelModel(place.key),
+          notify: more.channelNotify(place.key),
+          ...(more.owners ? { owner: more.owners.ofPlace(place) } : {}),
+        }),
     rev: placeRev(place),
   }
 }
@@ -733,6 +763,7 @@ export function threadViewOut(
         ...(card === null ? {} : { card }),
         ...(line.asked ? { asked: line.asked.slice(0, 80) } : {}),
         ...(line.task ? { task: line.task } : {}),
+        ...(line.owner && input.more?.owners ? { owner: line.owner } : {}),
         ...(line.files && line.files.length > 0
           ? {
               files: line.files.slice(0, 10).map((one) => ({
@@ -861,6 +892,11 @@ const byOfAuthor = (author: string): ThreadBy =>
           ? 'orchestrator'
           : 'tade'
 
+const ownerOfLine = (thread: Thread, n: number): { owner?: string } => {
+  const owner = thread.lines.find((one) => one.n === n)?.owner
+  return owner === undefined ? {} : { owner }
+}
+
 /**
  * What was said in the threads (design addendum): every thread whose title or
  * whose words have every one of `q`'s words, archived ones too, in one channel
@@ -869,7 +905,7 @@ const byOfAuthor = (author: string): ThreadBy =>
  * from its fold's lines otherwise. Newest first; what does not fit is counted.
  */
 export function threadSearchOut(
-  input: Pick<ThreadsIn, 'fold' | 'clean'>,
+  input: Pick<ThreadsIn, 'fold' | 'clean' | 'more'>,
   q: string,
   channel: string | null,
   wordsOf: (thread: string) => readonly ThreadWordIn[] | null | undefined,
@@ -901,7 +937,12 @@ export function threadSearchOut(
           n: one.n,
           at: one.at,
           by: byOfAuthor(one.author),
-          who: whoSaid({ by: byOfAuthor(one.author) }, thread),
+          who: whoSaid(
+            // Its file says an orchestrator answered, and its line in the journal which.
+            { by: byOfAuthor(one.author), ...ownerOfLine(thread, one.n) },
+            thread,
+            input.more?.owners,
+          ),
           text: one.text,
         }))
       : thread.lines
@@ -910,7 +951,7 @@ export function threadSearchOut(
             n: one.n ?? null,
             at: iso(one.at),
             by: one.by,
-            who: whoSaid(one, thread),
+            who: whoSaid(one, thread, input.more?.owners),
             text: one.says,
           }))
     for (const line of lines) {

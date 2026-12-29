@@ -4,6 +4,7 @@ import {
   type AccountSwap,
   type EventInput,
   type PlanStanding,
+  senderOfTask,
   swapHomesFrom,
   swapsFrom,
   type TadeEvent,
@@ -78,6 +79,7 @@ const agent = (task: string, account: string | null, idle: boolean): RunningAgen
   harness: 'claude-code',
   account,
   idle,
+  sender: senderOfTask(task),
 })
 
 describe('balanceAccounts', () => {

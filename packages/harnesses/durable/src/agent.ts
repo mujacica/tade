@@ -198,7 +198,7 @@ export class Agent {
       ? null
       : new AccountGate({
           launch: this.launch,
-          sender: senderOfTask(this.env[WORKER_ENV.task] ?? ''),
+          sender: senderOfTask(this.env[WORKER_ENV.task] ?? '', this.env[WORKER_ENV.company]),
           env: { ...process.env, ...this.claude },
         })
     this.folders = this.gate
