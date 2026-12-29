@@ -1,7 +1,7 @@
 import type { Thread, ThreadFold, ThreadLine } from '@tade/core/pure'
 import { describe, expect, it } from 'vitest'
 import { type RepliedNow, repliedBetween, repliedWas } from '../src/noticed.ts'
-import { threadsWanted } from '../src/reads.ts'
+import { readHere, threadsWanted } from '../src/reads.ts'
 import {
   recentThreadsOut,
   snippetOf,
@@ -264,5 +264,46 @@ describe('a channel’s archived threads', () => {
     expect(v2?.archivedLeft).toBe(0)
     const today = threadsOut({ ...input(one), area }, 'channel:general', '', [])
     expect(today).not.toHaveProperty('archived')
+  })
+})
+
+describe('a thread line’s picture, read by its handed id', () => {
+  const ask = (query: string) => ({ name: 'attachment' as const, task: 'here', n: null, query })
+  const asked: string[] = []
+  const half = {
+    said: async (id: string) => {
+      asked.push(id)
+      return { type: 'image/png', bytes: Buffer.from([1, 2, 3]) }
+    },
+    sent: async () => null,
+    small: async (picture: { type: string; bytes: Buffer }) => picture,
+    base64: (bytes: Uint8Array) => Buffer.from(bytes).toString('base64'),
+  }
+  const read = (query: string) =>
+    readHere(
+      ask(query),
+      undefined,
+      new AbortController().signal,
+      56 * 1024,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      half,
+    )
+
+  it('takes 24 hex as a conversation’s id is taken, and nothing else of that length', async () => {
+    const got = await read('id=abcdef0123456789abcdef01&size=thumb')
+    expect(JSON.parse(got.body ?? '{}')).toMatchObject({ why: null, bytes: 3 })
+    expect(asked).toEqual(['abcdef0123456789abcdef01'])
+    for (const bad of [
+      'id=ABCDEF0123456789ABCDEF01&size=thumb',
+      'id=abcdef0123456789abcdef0&size=thumb',
+      'id=..%2F..%2Fetc%2Fpasswd&size=thumb',
+    ])
+      expect((await read(bad)).body).toBeNull()
+    expect(asked).toHaveLength(1)
   })
 })
