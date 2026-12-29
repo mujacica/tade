@@ -122,6 +122,12 @@ describe('a thread in the second shape', () => {
     expect(out.last?.says).toBe('')
   })
 
+  it('omits an unknown message count rather than sending nought', () => {
+    const unknown = thread({ messages: null })
+    const out = threadOut(unknown, input(unknown, more()))
+    expect(out).not.toHaveProperty('messages')
+  })
+
   it('is today’s shape where the window gives no second shape', () => {
     const out = threadOut(thread(), input(thread()))
     for (const field of ['model', 'messages', 'sort', 'titled', 'notify'])

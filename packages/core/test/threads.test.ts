@@ -284,6 +284,26 @@ describe('chats from before threads (THREADS-FLOW.md §4.8)', () => {
     expect(threads.byKey.get('task:chats/9')?.older).toBe(false)
   })
 
+  it('carries a surviving record’s message count once, and leaves an unknown one unknown', () => {
+    const folder = new ThreadFolder(placesFrom([]))
+    const input = {
+      places: placesFrom([]),
+      projects: [],
+      chats: [{ ...chat('chats/3', 'what is eating my disk?', NOW), messages: 4 }],
+      now: NOW,
+    }
+    folder.finish(input)
+    const known = folder.finish(input)
+    expect(known.byKey.get('task:chats/3')?.messages).toBe(4)
+    const unknown = threadsFrom([], {
+      places: placesFrom([]),
+      projects: [],
+      chats: [chat('chats/3', 'what is eating my disk?', NOW)],
+      now: NOW,
+    })
+    expect(unknown.byKey.get('task:chats/3')?.messages).toBeNull()
+  })
+
   it('never folds a pinned one, and folds any other quiet thread of #general', () => {
     const pinned = placesFrom([
       {

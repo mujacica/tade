@@ -148,7 +148,8 @@ export function factsOf(
 ): { glyph: string; agent: string; rest: string } {
   const rest: string[] = []
   if (model) rest.push(model.label)
-  if (thread.messages > 0) rest.push(`${thread.messages} msg${thread.messages === 1 ? '' : 's'}`)
+  if (thread.messages !== null && thread.messages > 0)
+    rest.push(`${thread.messages} msg${thread.messages === 1 ? '' : 's'}`)
   if (thread.automations > 0) rest.push(`⏱ ${thread.automations}`)
   if (thread.waiting > 0 && agent !== 'asks you') rest.push(`? ${thread.waiting}`)
   if (thread.muted) rest.push('muted')

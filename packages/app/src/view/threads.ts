@@ -932,7 +932,8 @@ export function renderThread(
   }
   head.right(chip)
   const about: string[] = []
-  if (thread.messages > 0) about.push(`${thread.messages} msg${thread.messages === 1 ? '' : 's'}`)
+  if (thread.messages !== null && thread.messages > 0)
+    about.push(`${thread.messages} msg${thread.messages === 1 ? '' : 's'}`)
   if (thread.first > 0) about.push(`started ${(frame.date ?? clock)(thread.first)}`)
   if (model?.account) about.push(model.account)
   if (model?.pending) about.push('switches after this turn')

@@ -525,7 +525,7 @@ export function threadOut(
       ? {}
       : {
           ...(model === null ? {} : { model }),
-          messages: thread.messages,
+          ...(thread.messages === null ? {} : { messages: thread.messages }),
           automations: thread.automations,
           titled: thread.titled,
           notify: more.notifyOf(thread),

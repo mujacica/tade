@@ -733,8 +733,9 @@ export interface Thread {
   /**
    * Messages in it, every one and not only the lines kept: the person's, Tade's
    * and its agent's words (`countsMessage`) — never a tool's output, a notice or a card.
+   * Null where an old chat's record did not survive, so its count is unknown.
    */
-  messages: number
+  messages: number | null
   /** Schedules posting into it, or the one it is a run or finding of (`automationsIn`). */
   automations: number
   /**
@@ -782,6 +783,8 @@ export interface OldChatThread {
   /** When it was first opened, and when anything last happened in it (ms). */
   first: number
   last: number
+  /** Messages its surviving harness record kept; absent where none survived, so unknown. */
+  messages?: number
 }
 
 /** How long a thread in a section may be quiet before it folds under Older (THREADS.md §9 Q6). */
@@ -1048,7 +1051,8 @@ export class ThreadFolder {
     if (own && own !== thread && event.task && memory.taskHome.get(event.task) === thread.key) {
       thread.lines = [...own.lines, ...thread.lines].sort((a, b) => a.seq - b.seq)
       thread.left += own.left
-      thread.messages += own.messages
+      thread.messages =
+        thread.messages === null || own.messages === null ? null : thread.messages + own.messages
       thread.first = Math.min(own.first || at, thread.first || at)
       all.delete(own.key)
     }
@@ -1072,7 +1076,7 @@ export class ThreadFolder {
       thread.task = event.task
     thread.first = thread.first === 0 ? at : Math.min(thread.first, at)
     thread.last = Math.max(thread.last, at)
-    if (countsMessage(event)) thread.messages++
+    if (countsMessage(event) && thread.messages !== null) thread.messages++
     thread.lines.push({ seq: event.seq, at, type: event.type, ...lineOf(event) })
     if (thread.lines.length > THREAD_LINES_KEPT) {
       thread.lines.shift()
@@ -1097,12 +1101,19 @@ export class ThreadFolder {
     // A chat from before threads is a thread whether or not a line of it is a
     // thread line: none of a chat's own lines was, so its title and its times
     // are what the journal kept of it (`oldChats`), never a copy of its words.
+    // Its message count comes from its surviving harness record, not nought.
     for (const chat of input.chats ?? []) {
       if (chatNumberOf(chat.task) === null) continue
       const key = taskThread(chat.task)
       const thread =
         all.get(key) ?? this.make(key, homeOfKey(key, places, this.schedules, memory), chat.first)
+      const fresh = thread.chat !== true
       thread.chat = true
+      // `finish` runs again as lines arrive: add the old record once, not per finish.
+      if (fresh) {
+        if (chat.messages === undefined) thread.messages = null
+        else if (thread.messages !== null) thread.messages += chat.messages
+      }
       if (!thread.title && chat.title) thread.title = chat.title
       thread.first = thread.first === 0 ? chat.first : Math.min(thread.first, chat.first)
       thread.last = Math.max(thread.last, chat.last)

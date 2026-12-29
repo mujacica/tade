@@ -283,13 +283,16 @@ describe('chats from before threads, on a real workbench', () => {
     expect(await firstPromptsIn(join(look, 'nowhere'))).toEqual(new Map())
   }, 60_000)
 
-  it('reads every chat titled, from its launch line or its transcript’s first line', async () => {
+  it('reads every chat titled and counts the messages its surviving transcript kept', async () => {
     await ranBefore(`${CHATS}/3`, somewhere, claudeArgs(look, 'what is eating my disk?'))
     // Opened to type into: no opening in its launch line, so its transcript titles it.
     await ranBefore(`${CHATS}/4`, somewhere, claudeArgs(look))
     transcript(somewhere, [
       ['user', 'help me plan the move to Sarajevo'],
       ['assistant', 'Sure.'],
+      ['user', [{ type: 'tool_result', content: 'not a message' }]],
+      ['assistant', [{ type: 'thinking', text: 'not a message either' }]],
+      ['user', '[Tade] steer'],
     ])
     await ranBefore(`${CHATS}/5`, somewhere, ['nothing', 'to', 'read'])
     const chats = await oldChats(client)
@@ -299,7 +302,10 @@ describe('chats from before threads, on a real workbench', () => {
       [`${CHATS}/5`, ''],
     ])
     expect(chats[0]?.transcript).toContain(`${SESSION}.jsonl`)
+    expect(chats[0]?.messages).toBe(2)
+    // No record survives: its count is unknown, never nought.
     expect(chats[2]?.transcript).toBeNull()
+    expect(chats[2]?.messages).toBeUndefined()
   }, 60_000)
 
   it('brings one back under its old id as a new conversation, told the newest of its transcript', async () => {

@@ -164,7 +164,8 @@ export function threadBelow(
   const what = [placeLabel(thread.home, facts.area)]
   const model = facts.models?.get(key)
   if (model) what.push(`${model.label}${model.account ? ` · ${model.account}` : ''}`)
-  if (thread.messages > 0) what.push(`${thread.messages} msg${thread.messages === 1 ? '' : 's'}`)
+  if (thread.messages !== null && thread.messages > 0)
+    what.push(`${thread.messages} msg${thread.messages === 1 ? '' : 's'}`)
   if (thread.task) what.push(thread.task)
   const about = what.join(' · ')
   const running = agent?.state === 'running'

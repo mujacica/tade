@@ -1,6 +1,8 @@
+import { createReadStream } from 'node:fs'
 import { open, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { createInterface } from 'node:readline'
 import {
   chatNumberOf,
   type EventFilter,
@@ -229,6 +231,21 @@ export function transcriptTurn(line: string): { who: 'person' | 'agent'; words: 
   return { who: type === 'user' ? 'person' : 'agent', words: words.trim() }
 }
 
+/** How many person/agent turns a whole transcript kept, streamed a line at a time. */
+async function messagesIn(file: string): Promise<number> {
+  const lines = createInterface({
+    input: createReadStream(file, 'utf8'),
+    crlfDelay: Number.POSITIVE_INFINITY,
+  })
+  let messages = 0
+  try {
+    for await (const line of lines) if (transcriptTurn(line) !== null) messages++
+  } finally {
+    lines.close()
+  }
+  return messages
+}
+
 /** The first thing the person said in a transcript, from its first `TRANSCRIPT_READ_MOST` bytes. */
 async function firstSaidIn(file: string): Promise<string> {
   const head = await readSome(file, TRANSCRIPT_READ_MOST, 'start')
@@ -276,10 +293,11 @@ export interface OldChatsHost {
  * own lines by its task, which the index answers without reading anybody
  * else's: the launch lines carry the opening, and they are most of the
  * journal's bytes of these types (26 MB of 34 on 27 Dec). Each named transcript
- * is looked for on disk, and a chat with no opening in its launch line is
- * titled from the first thing typed in it (`firstPromptsIn`), else its
- * transcript's first line. `between` runs after each page and
- * each chat, for a caller on a thread that must stay free.
+ * is looked for on disk and its person/agent turns counted, and a chat with no
+ * opening in its launch line is titled from the first thing typed in it
+ * (`firstPromptsIn`), else its transcript's first line. Where no transcript
+ * survives its message count is absent, never nought. `between` runs after each
+ * page and each chat, for a caller on a thread that must stay free.
  */
 export async function oldChats(
   on: OldChatsHost,
@@ -315,7 +333,8 @@ export async function oldChats(
         one.title ||
         (session ? ((await historyOf(session.look)).get(session.id) ?? '') : '') ||
         (transcript ? await firstSaidIn(transcript) : '')
-      return { ...one, title, transcript }
+      const messages = transcript === null ? null : await messagesIn(transcript)
+      return { ...one, title, transcript, ...(messages === null ? {} : { messages }) }
     }),
   )
 }
