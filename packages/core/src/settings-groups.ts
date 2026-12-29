@@ -36,8 +36,9 @@ export interface SettingsGroupShown {
   /** Drawn only on a Tade Server or its held Tade (`settingsOf`'s `boxed`). */
   serverOnly?: true
   /**
-   * Reached from its own place in the menu rather than listed on Settings'
-   * home: Projects and the groups several share (`project-cards.js`).
+   * Reached from its own card page rather than listed among Settings' groups:
+   * Projects and the groups several share, rows of Settings' home of their own
+   * (`settings-home.js`'s `PLACES`, `project-cards.js`).
    */
   menu?: true
 }
@@ -45,7 +46,7 @@ export interface SettingsGroupShown {
 /**
  * The groups, in the order every surface draws them: Agents · Talking to Tade
  * · Away & notifications · This machine · Tade itself, as the person settled
- * (28 Dec), with Projects and Accounts in the menu. What each used to be
+ * (28 Dec), with Groups, Projects and Accounts as Settings' own card pages. What each used to be
  * called is in `WAS`, so an older link still opens its rows.
  */
 export const GROUPS: readonly SettingsGroupShown[] = [

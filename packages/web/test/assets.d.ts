@@ -1484,7 +1484,7 @@ declare module '*/assets/next/find.js' {
 declare module '*/assets/next/frame.js' {
   export function frameOf(ctx: unknown): {
     top: { node: any; slot: any; here: any; logo: any }
-    foot: { node: any }
+    foot: { node: any; gear: any }
     bars: any
     tabs: { node: any }
     drawerTabs: { node: any }
@@ -1547,7 +1547,23 @@ declare module '*/assets/next/picture-open.js' {
   ): void
 }
 
+declare module '*/assets/next/settings-home.js' {
+  export const PLACES: readonly { view: string; icon: string }[]
+  export function settingsHome(): {
+    node: any
+    update(view: {
+      tabs: readonly any[]
+      chips?: readonly any[]
+      typed: string
+      on: boolean
+      home: boolean
+      isServer?: boolean
+    }): void
+  }
+}
+
 declare module '*/assets/next/phone-drawer.js' {
+  export function footOn(view: string, now: string): boolean
   export const MORE: readonly string[]
   export const FOOT: readonly { view: string; word: string; icon: string }[]
   export const DRAWER_EDGE: number

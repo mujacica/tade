@@ -1,4 +1,4 @@
-// Groups, its own place in the menu beside Projects and Accounts: a card per group of
+// Groups, in Settings beside Projects and Accounts (`settings-home.js`): a card per group of
 // projects, Tade's own first, and one group's page — its projects, its accounts, its own
 // Tade and what its projects share. Which accounts may be whose and what a change would stop
 // are the machine's words (`group-cards.ts`, `linking.ts`), read before anything is done.

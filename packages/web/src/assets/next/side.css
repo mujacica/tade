@@ -740,6 +740,10 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
   .rail-rule {
     display: block;
   }
+  /* Settings is the rail's foot tile here: the foot bar's gear would be a second one. */
+  .fb-set {
+    display: none;
+  }
 }
 
 /* A phone: the same parts, stacked. Tade's mark, the machine and the project
@@ -884,6 +888,9 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
   /* The arrows are 44px wide and the foot's own height, so nothing grows taller. */
   .fb-step {
     width: 44px;
+  }
+  .fb-set {
+    min-width: 44px;
   }
   .clear {
     min-width: 44px;

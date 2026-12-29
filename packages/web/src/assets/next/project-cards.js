@@ -1,4 +1,4 @@
-// Projects, its own place in the menu: a card per project with the accounts it runs on, a
+// Projects, in Settings (`settings-home.js`): a card per project with the accounts it runs on, a
 // mark each, and one project's page, where each account it uses has Remove beside it and
 // each it could use has Add. Every sentence about what runs where is the machine's
 // (`project-cards.ts`), never this page's. Its answers come from `/api/projects`, put into the

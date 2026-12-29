@@ -20,6 +20,7 @@ import {
 } from './foot.js'
 import { button } from './make.js'
 import { sheetRead } from './pane-later.js'
+import { footOn } from './phone-drawer.js'
 import { filtered, filterSaid, HOME, pathOf } from './place.js'
 import { PLAIN_WORDS } from './plain.js'
 
@@ -32,8 +33,10 @@ export const FIND_KEY = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ??
  * The screens: the Inbox, the threads, the agents and the conversation with Tade
  * (`also` are the views each is lit on). Down the right on a wide screen, and
  * standing in a Duo's right strip where there is one (`asideOf`); a floating bar
- * along the bottom on a narrow one, without the `wide` ones (`phone.css`). The drawer has
- * them all, and Usage and Settings at its foot (`phone-drawer.js`).
+ * along the bottom on a narrow one (`phone.css`). The drawer has them too, and
+ * Usage and Settings at its foot (`phone-drawer.js`). Nothing else is a place
+ * here: Groups, Projects and Accounts are Settings' (`settings-home.js`), reached
+ * by the foot bar's gear as the native app's strip reaches its own (`footOf`).
  */
 const TABS = [
   { key: 'you', word: 'Inbox', icon: 'inbox', count: true },
@@ -45,13 +48,6 @@ const TABS = [
     also: ['project', 'terminals', 'timeline', 'changes', 'commits', 'checks', 'reviews', 'files'],
   },
   { key: 'tade', word: 'Tade', icon: 'talk' },
-  // Projects that belong together, and what each runs on (`groups-page.js`, `project-cards.js`).
-  // These and Accounts are the drawer's on a narrow page, whose bar along the bottom keeps its
-  // four (`phone.css`).
-  { key: 'groups', word: 'Groups', icon: 'copy', wide: true },
-  { key: 'links', word: 'Projects', icon: 'folder', wide: true },
-  // Who agents and Tade run as: its own place, never a link at the foot of Settings.
-  { key: 'accounts', word: 'Accounts', icon: 'person', wide: true },
 ]
 
 /** What the Tade screen's link is called where there are several: a word the narrow rail has room for. */
@@ -209,7 +205,6 @@ function tabsOf(ctx, shown) {
   const links = shown.map((tab) => {
     const link = placeLink(ctx, 'tab', () => ctx.screen(tab.key))
     link.setAttribute('aria-label', tab.word)
-    classOn(link, 'wide-only', tab.wide === true)
     // The space is a text node, not layout: axe and a screen reader read the
     // same `Inbox 3` as the label, while flex ignores the whitespace itself.
     into(link, icon(tab.icon), el('span', { text: tab.word }), ' ', el('span', { class: 'n' }))
@@ -345,8 +340,10 @@ export function railRight(aside, segments = []) {
  * the one place for it: resting on it, focusing it or tapping it opens a card
  * over the foot with each limit's reset and the tokens by model
  * (`foot-card.js`, read the first time). No buttons but those and a Stop for
- * each job the orchestrator left running: the screens are the rail's,
- * Settings the drawer's. What does not fit is given up (`frame.css`), never
+ * each job the orchestrator left running, and at its end one gear for Settings —
+ * Groups, Projects and Accounts among it — as the native app's strip has it: the
+ * screens are the rail's, and a narrow page, which has no foot bar, has Settings
+ * at the drawer's foot. What does not fit is given up (`frame.css`), never
  * wrapped onto a second line.
  */
 function footOf(ctx) {
@@ -374,10 +371,25 @@ function footOf(ctx) {
   const billed = el('span', { class: 'fb-billed' })
   into(money, list, billed)
   const live = el('span', { class: 'fb-live' })
-  into(node, plan.node, grow, bg, extensions, machine, money, live)
+  const gear = el('a', {
+    class: 'fb-set',
+    attrs: {
+      href: pathOf({ ...HOME, view: 'settings' }),
+      'aria-label': 'Settings',
+      title: 'Settings: groups, projects, accounts and the rest',
+    },
+  })
+  gear.append(icon('settings'))
+  into(node, plan.node, grow, bg, extensions, machine, money, live, gear)
   return {
     node,
+    /** The gear: lit, and said as the page, on every screen that is Settings'. */
+    gear,
     update(view) {
+      const lit = footOn('settings', view.place?.view ?? '')
+      classOn(gear, 'on', lit)
+      if (lit) gear.setAttribute('aria-current', 'page')
+      else gear.removeAttribute('aria-current')
       keyed(
         extensions,
         extensionsSaid(view.foot),

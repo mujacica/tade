@@ -406,7 +406,7 @@
   :root:not(.rail-right) body > .tabs .tab.over-on .ic {
     color: var(--st-work);
   }
-  :root:not(.rail-right) body > .tabs :is(.talks, .wide-only) {
+  :root:not(.rail-right) body > .tabs .talks {
     display: none;
   }
   :root:not(.rail-right) body.pushed > .tabs,

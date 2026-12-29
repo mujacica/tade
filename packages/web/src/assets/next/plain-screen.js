@@ -808,11 +808,16 @@ export function plainScreen(ctx, shell) {
     navIn(tabs, settings || page.usage !== undefined ? [] : page.tabs)
     navIn(by, page.usage === undefined ? page.by : [])
     picker.update(page.up?.picker ?? null)
-    up.hidden = !settings || (page.up ?? null) === null
+    // Groups, Projects and Accounts lead back to Settings (`PLACES`).
+    const inSettings = CARDS.includes(place.view) && (page.up?.picker ?? null) === null
+    up.hidden = !inSettings && (!settings || (page.up ?? null) === null)
     const group = settings && up.hidden ? page.tabs.find((one) => one.on) : undefined
     named.hidden = group === undefined || onHome
     textIn(named, group?.words ?? '')
-    if (!up.hidden) {
+    if (inSettings) {
+      textIn(up, '‹ Settings')
+      up.setAttribute('href', pathOf({ ...HOME, view: 'settings' }))
+    } else if (!up.hidden) {
       textIn(up, `‹ ${page.up.words}`)
       up.setAttribute('href', pathOf({ ...HOME, view: 'settings', at: page.up.at }))
     }
