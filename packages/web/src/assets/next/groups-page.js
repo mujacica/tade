@@ -71,6 +71,7 @@ function tadeCard(answer, marks) {
     half: true,
     marks: ['Everything else'],
     to: { page: 'settings', at: 'talking-to-tade' },
+    said: tade.held ?? '',
     rows: [
       row('tade-own', '', {
         lists: [

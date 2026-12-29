@@ -74,7 +74,7 @@ const GALE = {
 const answer = (over: object = {}, several = true) => ({
   groups: [{ ...GALE, ...over }],
   accounts: ['gale-team', 'spare', 'mine'],
-  tade: { name: 'Tade', projects: ['docs'], account: 'mine' },
+  tade: { name: 'Tade', projects: ['docs'], account: 'mine', held: '' },
   several,
 })
 const partOf = (page: any, key: string) => page.parts.find((one: any) => one.key === key)
@@ -88,6 +88,14 @@ describe('the groups', () => {
     expect(all.parts.map((one: any) => one.key)).toEqual(['new', 'tade-own', 'group:gale'])
     expect(partOf(all, 'group:gale').to).toEqual({ page: 'groups', at: 'gale' })
     expect(partOf(all, 'tade-own').to).toEqual({ page: 'settings', at: 'talking-to-tade' })
+  })
+
+  it('say on Tade’s own why it cannot answer, and nothing where it can', () => {
+    expect(partOf(all, 'tade-own').said).toBe('')
+    const held = { ...answer(), tade: { ...answer().tade, held: 'Tade runs on mine, which…' } }
+    expect(partOf(groupsPage(held, SETTINGS, ''), 'tade-own').said).toBe(
+      'Tade runs on mine, which…',
+    )
   })
 
   it('begin with New group, whose name is asked for only once it is pressed', () => {

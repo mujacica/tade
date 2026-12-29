@@ -435,6 +435,28 @@ describe('the mark', () => {
   }, 60_000)
 })
 
+describe('Tade on an account that may not carry what it hears of', () => {
+  it('is said before a link is made, and no longer once every project links it', async () => {
+    const says = (project: string, account: string) =>
+      client.linkingSays({ do: 'link', project, account })
+    await change({ do: 'orchestrators', each: true })
+    await client.close()
+    const now = config()
+    now.orchestrator.account = 'northwind'
+    now.workers = { own_sign_in: false }
+    writeFileSync(join(home, 'config.yaml'), JSON.stringify(now))
+    client = await Workbench.open({ home, version: '9.9.9', harnessHome: tmp('tade-linking-own-') })
+    // The first link leaves the other project where Tade's account may not go.
+    const first = await says('ledger', 'northwind')
+    expect(first).toContain('Tade runs on northwind, which may not be sent tides')
+    expect(first).toContain('`tade links add tides northwind`')
+    await link('ledger', 'northwind')
+    // One that does not put it right says it still.
+    expect(await says('tides', 'bluefin-pro')).toContain('which may not be sent tides')
+    expect(await says('tides', 'northwind')).not.toContain('Tade cannot answer')
+  }, 60_000)
+})
+
 describe('a company’s own orchestrator', () => {
   const saved = (yaml: string) => {
     writeFileSync(join(home, 'config.yaml'), yaml)

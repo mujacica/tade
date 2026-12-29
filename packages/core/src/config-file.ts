@@ -28,6 +28,7 @@ import { defaultConfigPath } from './home.ts'
 import { linkRowWarnings } from './link-rows.ts'
 import { linkWarnings } from './links.ts'
 import { nameThisMachine } from './machine-name.ts'
+import { tadeHeld } from './orchestrators.ts'
 import { ownSignInWarnings } from './own-sign-in.ts'
 import { pushProblems } from './project.ts'
 
@@ -141,6 +142,9 @@ export function parseConfig(text: string, path = '<inline>', read: ReadFor = {})
   warnings.push(...linkWarnings(parsed.data), ...linkRowWarnings(parsed.data))
   warnings.push(...allowWarnings(parsed.data))
   warnings.push(...companyWarnings(parsed.data))
+  // Tade on an account that may not carry what it hears of, before the send that would be refused.
+  const held = tadeHeld(parsed.data)
+  if (held !== null) warnings.push(`orchestrator.account: ${held}`)
   return { ok: true, config: parsed.data, path, exists: true, warnings, unknown: unknownPaths }
 }
 

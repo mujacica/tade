@@ -48,8 +48,8 @@ export interface ProjectsAnswer {
   projects: ProjectCard[]
   /** Every group, as the Groups page draws it. */
   groups: GroupCard[]
-  /** Tade's own orchestrator, beside the groups': the projects it hears of and its account. */
-  tade: { name: string; projects: string[]; account: string }
+  /** Tade's own orchestrator, beside the groups': what it hears of, its account, and why it cannot answer there. */
+  tade: { name: string; projects: string[]; account: string; held: string }
   /** Whether each company has an orchestrator of its own. */
   several: boolean
   /** Every account by name, so each wears one mark on every page, and what the own sign-in is called. */

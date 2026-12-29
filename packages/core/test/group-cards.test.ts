@@ -62,6 +62,17 @@ describe('a group’s card', () => {
   })
 
   it('leaves Tade’s own with every project that is no company’s', () => {
-    expect(tadeCard(config())).toEqual({ name: 'Tade', projects: ['docs', 'own'], account: 'mine' })
+    expect(tadeCard(config())).toMatchObject({
+      name: 'Tade',
+      projects: ['docs', 'own'],
+      account: 'mine',
+    })
+  })
+
+  it('says why Tade cannot answer on its account, and nothing where it can', () => {
+    // `own` links nothing, so it may not go to an account another project links.
+    expect(tadeCard(config()).held).toContain('may not be sent own')
+    const projects = { docs: { root: '/d', links: [{ account: 'mine' }] } }
+    expect(tadeCard(config({ projects })).held).toBe('')
   })
 })

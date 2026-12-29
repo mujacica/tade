@@ -9,6 +9,7 @@ import {
   orchestratorUnset,
   perCompany,
   TADE,
+  tadeHeld,
 } from './orchestrators.ts'
 import { ownSignInOn } from './own-sign-in.ts'
 import { accountNamed, mayRunOnNames } from './project-cards.ts'
@@ -100,11 +101,17 @@ function tadeAccount(config: Config, id: string): string | null {
   return accountNamed(config, orchestratorSettings(config, id).account ?? null)
 }
 
-/** Tade's own orchestrator beside the groups' (`TADE`): the projects that are its, and its account. */
-export function tadeCard(config: Config): { name: string; projects: string[]; account: string } {
+/** Tade's own orchestrator beside the groups' (`TADE`), and why it cannot answer on its account, or empty. */
+export function tadeCard(config: Config): {
+  name: string
+  projects: string[]
+  account: string
+  held: string
+} {
   return {
     name: orchestratorName(config, TADE),
     projects: heardOf(config, TADE),
     account: accountNamed(config, config.orchestrator.account ?? null),
+    held: tadeHeld(config) ?? '',
   }
 }

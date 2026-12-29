@@ -48,6 +48,7 @@ import {
   TASK_SIZES,
   type TaskSize,
   type ThinkingLevel,
+  tadeHeld,
   workSaid,
   workWord,
 } from '@tade/core'
@@ -542,13 +543,16 @@ export async function linkingSays(on: LinkHost, change: LinkChange): Promise<str
       ? 'Nothing that runs now stops because of it.'
       : `This stops because of it:\n${stops.map((one) => `  - ${one}`).join('\n')}`,
   )
+  // Tade's own account, held by this or before it: the time to say so is before a conversation.
+  const held = tadeHeld(after)
+  if (held !== null) lines.push(held)
   // The first link, or being a company's, takes things away from a project's agents: said before.
   for (const project of Object.keys(after.projects)) {
     if (hasLinks(on.config, project) || !hasLinks(after, project)) continue
-    const held = on.held(after, project)
-    if (held.length > 0)
+    const without = on.held(after, project)
+    if (without.length > 0)
       lines.push(
-        `${project}'s agents are no longer given:\n${held.join('\n')}\nA command that needs one of these fails without it. ${howToAllow(project)}`,
+        `${project}'s agents are no longer given:\n${without.join('\n')}\nA command that needs one of these fails without it. ${howToAllow(project)}`,
       )
     lines.push(foldersSaid(after, project, on.platform ?? process.platform))
   }

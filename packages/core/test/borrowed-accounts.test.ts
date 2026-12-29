@@ -81,6 +81,7 @@ import {
   reachSays,
   switchSays,
   TADE,
+  tadeHeld,
   unheardNames,
   writesFreely,
 } from '../src/orchestrators.ts'
@@ -1364,6 +1365,66 @@ describe('companies, and the accounts that are their own', () => {
       ).toBe(
         'Everything of Northwind’s that Tade hears of is sent to mine, the account Tade runs on.',
       )
+    })
+
+    it('says Tade is on an account that may not carry what it hears of, and what would do', () => {
+      const two = (account: string, over: Record<string, unknown> = {}) =>
+        each({
+          orchestrator: { per_company: true, account },
+          workers: { own_sign_in: false },
+          projects: {
+            notebook: { root: '/n', links: [{ account: 'loose' }, { account: 'nw-agents' }] },
+            garden: { root: '/g', links: [{ account: 'nw-agents' }] },
+          },
+          accounts: {
+            loose: { harness: 'durable' },
+            'nw-agents': { harness: 'durable', company: 'northwind' },
+          },
+          groups: { northwind: { title: 'Northwind', company: true } },
+          ...over,
+        })
+      const held = tadeHeld(two('loose'))
+      expect(held).toBe(
+        'Tade runs on loose, which may not be sent garden, so Tade cannot answer once it is in the conversation. Have Tade run on nw-agents (Settings › Talking to Tade), or `tade links add garden loose`.',
+      )
+      // The very rule the send is held to, so it is said where a send would be refused and nowhere else.
+      expect(sendRefused(two('loose'), holdsOf(two('loose'), TADE), 'loose')).not.toBeNull()
+      expect(sendRefused(two('nw-agents'), holdsOf(two('nw-agents'), TADE), 'nw-agents')).toBeNull()
+      expect(tadeHeld(two('nw-agents'))).toBeNull()
+      // Moving Tade off an account it answers on is refused; from one it does not, it may go anywhere.
+      expect(orchestratorsRefused(two('nw-agents'), two('loose'))).toBe(
+        `${held} Nothing was saved.`,
+      )
+      expect(orchestratorsRefused(two('loose'), two('nw-agents'))).toBeNull()
+      // Every project's one names the mark, and offers no company's account it could never use.
+      const every = tadeHeld(two('loose', { orchestrator: { account: 'loose' } }))
+      expect(every).toContain('may not see every project')
+      expect(every).toContain('`tade accounts every-project loose on`')
+      expect(every).not.toContain('Have Tade run on')
+      // Nothing linked and no company: nothing is held, so nothing is said.
+      expect(tadeHeld(ConfigSchema.parse({ projects: { a: { root: '/a' } } }))).toBeNull()
+    })
+
+    it('is a warning of the config, so it is read before anything is said to Tade', () => {
+      const file = (account: string) => {
+        const got = parseConfig(
+          [
+            `orchestrator: { per_company: true, account: ${account} }`,
+            'accounts: { one: { harness: durable }, both: { harness: durable } }',
+            'projects:',
+            '  a: { root: /a, links: [{ account: one }, { account: both }] }',
+            '  b: { root: /b, links: [{ account: both }] }',
+            '',
+          ].join('\n'),
+        )
+        return got.ok
+          ? got.warnings.filter((said) => said.startsWith('orchestrator.account'))
+          : null
+      }
+      expect(file('one')).toEqual([
+        expect.stringContaining('may not be sent b, so Tade cannot answer'),
+      ])
+      expect(file('both')).toEqual([])
     })
 
     it('runs a company’s on one of its accounts, which no project has to link', () => {

@@ -1506,6 +1506,7 @@ export class Heart {
     // tab you can be standing in when you start work.
     const config = this.opts.config
     this.put(withProjects(this.current, Object.keys(config.projects), titlesOf(config)))
+    this.settings.sayHeld(config)
     // What the window before left running: carried on, or said lost.
     void this.background.jobs.open().catch((err: unknown) => this.wire.note(err))
     // What Tade's own checkout is as it starts, before an agent can commit to it.
