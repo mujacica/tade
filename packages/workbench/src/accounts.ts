@@ -177,6 +177,12 @@ export function planSources(
      * already made: making one here would start a harness on the window's beat.
      */
     borrowing?: (harness: string, name: string | null) => readonly WorkerAdapter[]
+    /**
+     * What kind of sign-in each one said it is when it was last asked
+     * (`signInKindOf`): read only for the own sign-in, which has no `kind` in
+     * the config to go by.
+     */
+    kind?: (harness: string, name: string | null) => SignInKind | null
   },
 ): PlanSource[] {
   const all = signIns(config)
@@ -202,7 +208,7 @@ export function planSources(
       ...(identity ? { identity } : {}),
       ...(ownName ? { ownName } : {}),
       can,
-      pays: paysFor(config, name, adapter),
+      pays: paysFor(config, name, adapter, said, opts.kind?.(harness, name) ?? null),
       why: adapter.capabilities.why.limits ?? null,
       said,
       uses: signInUse(config, harness, name),
@@ -296,15 +302,46 @@ export async function askPlans(
  * reaches plans and keys alike prices the turns a key pays for and
  * says turn by turn which a plan paid for, so its money is no answer here, and
  * what it can be asked is a plan's window or nothing.
+ *
+ * But a harness's declaration is about the harness, and the own sign-in is one
+ * sign-in of it. Pi Durable prices the turns a key pays for, and its own
+ * sign-in is still a Claude Code sign-in that is, as often as not, a
+ * subscription — read as `per-token`, it was never somewhere a swap could go
+ * (2026-12-29: `@personal` at 91% of its week moved nothing, because the own
+ * sign-in, a fresh Max plan, was filtered out of `swapsDue`'s candidates). So
+ * the own sign-in is judged as an added account is, by what it is: what it
+ * said it is when it was last asked (`signInKindOf`), and failing that a plan
+ * window it reported — only a subscription has one to report. The harness's
+ * declaration is the answer only where the sign-in itself has said nothing.
  */
 function paysFor(
   config: Config,
   name: string | null,
   adapter: WorkerAdapter,
+  said: PlanSaid | null,
+  kind: SignInKind | null,
 ): 'plan' | 'per-token' {
   if (name) return config.accounts[name]?.kind === 'api-key' ? 'per-token' : 'plan'
+  if (kind === 'api-key') return 'per-token'
+  if (kind === 'subscription') return 'plan'
+  if (said && said.windows.length > 0) return 'plan'
   const { usd, limits } = adapter.capabilities.spend
   return usd === 'none' || limits === 'anytime' ? 'plan' : 'per-token'
+}
+
+/** What a sign-in said it is: a subscription, or one paid for with an API key. */
+export type SignInKind = 'subscription' | 'api-key'
+
+/**
+ * What kind of sign-in a harness's answer about it says it is, or null where
+ * it does not say: signed in with a plan named is a subscription, signed in by
+ * an API key is money per token. Signed out says nothing about either.
+ */
+export function signInKindOf(status: AccountStatus): SignInKind | null {
+  if (!status.signedIn) return null
+  if (status.method === 'api-key' || status.method === 'api_key') return 'api-key'
+  if (status.plan !== null && status.plan.trim() !== '') return 'subscription'
+  return null
 }
 
 /**

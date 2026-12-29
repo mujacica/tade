@@ -10,7 +10,8 @@ import { duration } from './runtime.ts'
 // whose money and whose permissions. That stays true of everything but this:
 // `workers.swap` is the person saying, once, "when one of my plans runs low,
 // use another of mine" — decided 2026-12-16 ("I don't want to care about
-// swapping accounts myself"), on by default. It moves work only among sign-ins
+// swapping accounts myself"), and off by default since 2026-12-29 ("make sure
+// auto swap is off per default"), so it is a setting turned on. It moves work only among sign-ins
 // they added and signed in themselves, never signs one in or adds one, and
 // never onto one paid per token: a plan running out is not permission to
 // start a bill.

@@ -8,6 +8,7 @@ import {
   swapsFrom,
   type TadeEvent,
 } from '@tade/core'
+import type { AccountStatus } from '@tade/harnesses-core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { HARNESS_ADAPTERS } from '../src/harnesses.ts'
@@ -178,17 +179,30 @@ describe('balanceAccounts', () => {
   })
 })
 
+/** What the own sign-in says it is in these tests: signed out, so nothing about its kind. */
+let ownSaid: AccountStatus = {
+  signedIn: false,
+  who: null,
+  plan: null,
+  method: null,
+  problem: 'not signed in yet',
+}
+
 describe('workers.swap over a real workbench', () => {
   let client: Workbench | null = null
   afterEach(async () => {
     await client?.close().catch(() => {})
     client = null
+    ownSaid = { signedIn: false, who: null, plan: null, method: null, problem: 'not signed in yet' }
   })
 
   it('starts new agents on the account with room, remembers it across a reopen, and comes back after the reset', async () => {
     const repo = mkrepo()
     const home = tmp('tade-swap-')
-    writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)
+    writeFileSync(
+      join(home, 'config.yaml'),
+      `projects:\n  app:\n    root: ${repo.root}\nworkers:\n  swap:\n    enabled: true\n`,
+    )
     const make = HARNESS_ADAPTERS.durable
     if (!make) throw new Error('no durable in the registry')
     const now = Date.now()
@@ -206,6 +220,7 @@ describe('workers.swap over a real workbench', () => {
             const adapter = make(opts)
             const reading = heard[opts.account?.name ?? '']
             adapter.limits = () => (reading ? { at: now - 1_000, windows: [reading] } : null)
+            adapter.account = async () => ownSaid
             return adapter
           },
         },
@@ -247,7 +262,10 @@ describe('workers.swap over a real workbench', () => {
   it('moves the orchestrator off a plan only it runs low on, and back after the reset', async () => {
     const repo = mkrepo()
     const home = tmp('tade-swap-thinker-')
-    writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)
+    writeFileSync(
+      join(home, 'config.yaml'),
+      `projects:\n  app:\n    root: ${repo.root}\nworkers:\n  swap:\n    enabled: true\n`,
+    )
     const make = HARNESS_ADAPTERS.durable
     if (!make) throw new Error('no durable in the registry')
     const now = Date.now()
@@ -263,6 +281,7 @@ describe('workers.swap over a real workbench', () => {
           const adapter = make(opts)
           const reading = heard[opts.account?.name ?? '']
           adapter.limits = () => (reading ? { at: now - 1_000, windows: [reading] } : null)
+          adapter.account = async () => ownSaid
           return adapter
         },
       },
@@ -289,6 +308,94 @@ describe('workers.swap over a real workbench', () => {
 
     await client.balanceAccounts(now + HOUR + 1_000)
     expect(client.orchestratorSignIn()).toBe('work')
+  })
+
+  // 2026-12-29: `@personal` at 91% of its week, `workers.swap` on, and the own
+  // sign-in a fresh Claude subscription whose last week had reset with nothing
+  // said since. It moved nothing: the own sign-in was read as paid per token off
+  // Pi Durable's money declaration, and `swapsDue` never sends work to one.
+  it('moves work off a named account onto the own sign-in on a subscription whose window reset', async () => {
+    const repo = mkrepo()
+    const home = tmp('tade-swap-own-')
+    writeFileSync(
+      join(home, 'config.yaml'),
+      `projects:\n  app:\n    root: ${repo.root}\nworkers:\n  swap:\n    enabled: true\n`,
+    )
+    const make = HARNESS_ADAPTERS.durable
+    if (!make) throw new Error('no durable in the registry')
+    const now = Date.now()
+    ownSaid = {
+      signedIn: true,
+      who: 'amir@example.com',
+      plan: 'max',
+      method: 'claude.ai',
+      problem: null,
+    }
+    client = await Workbench.open({
+      home,
+      harnessHome: tmp('tade-own-home-'),
+      harnesses: {
+        durable: (opts) => {
+          const adapter = make(opts)
+          adapter.limits = () =>
+            opts.account?.name === 'personal'
+              ? { at: now - 1_000, windows: [{ minutes: 10_080, used: 91, resetsAt: now + HOUR }] }
+              : // The own sign-in's week started over yesterday, and nothing has said since.
+                {
+                  at: now - 6 * 24 * HOUR,
+                  windows: [{ minutes: 10_080, used: 40, resetsAt: now - 24 * HOUR }],
+                }
+          adapter.account = async () => ownSaid
+          return adapter
+        },
+      },
+    })
+    await client.addAccount({ name: 'personal', harness: 'durable' })
+    await client.useAccount('durable', 'personal')
+    const task = await client.createTask({ project: 'app', slug: 'refunds', intent: 'fix it' })
+    expect((await client.agentHarness(task.id)).account).toBe('personal')
+
+    await client.balanceAccounts(now)
+    // A plan, with room unknown: never per token, never full.
+    const own = client.planUsage().find((one) => one.account === null)
+    expect(own?.pays).toBe('plan')
+    const swapped = (await client.log.read({ types: ['account_swapped'] })) as AccountLine[]
+    expect(swapped.map((one) => [one.detail.from, one.detail.to])).toEqual([['personal', null]])
+    expect(String(swapped[0]?.detail.says)).toContain('has not said how full its plan is')
+    expect((await client.agentHarness(task.id)).account ?? null).toBeNull()
+  })
+
+  it('never moves work onto an own sign-in that says it is paid by API key', async () => {
+    const repo = mkrepo()
+    const home = tmp('tade-swap-own-key-')
+    writeFileSync(
+      join(home, 'config.yaml'),
+      `projects:\n  app:\n    root: ${repo.root}\nworkers:\n  swap:\n    enabled: true\n`,
+    )
+    const make = HARNESS_ADAPTERS.durable
+    if (!make) throw new Error('no durable in the registry')
+    const now = Date.now()
+    ownSaid = { signedIn: true, who: null, plan: null, method: 'api-key', problem: null }
+    client = await Workbench.open({
+      home,
+      harnessHome: tmp('tade-own-home-'),
+      harnesses: {
+        durable: (opts) => {
+          const adapter = make(opts)
+          adapter.limits = () =>
+            opts.account?.name === 'personal'
+              ? { at: now - 1_000, windows: [{ minutes: 10_080, used: 91, resetsAt: now + HOUR }] }
+              : null
+          adapter.account = async () => ownSaid
+          return adapter
+        },
+      },
+    })
+    await client.addAccount({ name: 'personal', harness: 'durable' })
+    await client.useAccount('durable', 'personal')
+    await client.balanceAccounts(now)
+    expect(client.planUsage().find((one) => one.account === null)?.pays).toBe('per-token')
+    expect(await client.log.read({ types: ['account_swapped'] })).toEqual([])
   })
 
   it('does nothing while the setting is off', async () => {

@@ -1,3 +1,4 @@
+import { ConfigSchema } from '@tade/core'
 import type { Workbench } from '@tade/workbench'
 import { describe, expect, it } from 'vitest'
 import type { Thinker } from '../../src/wire/context.ts'
@@ -38,7 +39,9 @@ const shown = (terminal: FakeTerminal) =>
 describe('the orchestrator under workers.swap', () => {
   let terminal: FakeTerminal
   let client: Workbench
+  let repo: { root: string }
   const { start, beats } = windowUnderTest((wired) => {
+    repo = wired.repo
     terminal = wired.terminal
     client = wired.client
   })
@@ -58,6 +61,11 @@ describe('the orchestrator under workers.swap', () => {
     let restarts = 0
     terminal.resize(120, 40)
     const app = await start({
+      // Off unless somebody turns it on: this window's person did.
+      config: ConfigSchema.parse({
+        projects: { app: { root: repo.root } },
+        workers: { swap: { enabled: true } },
+      }),
       thinker: old.one,
       restartThinker: async () => {
         restarts += 1

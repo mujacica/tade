@@ -1,10 +1,16 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ConfigSchema, type InstallersHere, type LaneId } from '@tade/core'
+import { ConfigSchema, type InstallersHere, type LaneId, planStandings } from '@tade/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { parse as parseYaml } from 'yaml'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
-import { harnessAccount, identityOf, listAccounts } from '../src/accounts.ts'
+import {
+  harnessAccount,
+  identityOf,
+  listAccounts,
+  planSources,
+  signInKindOf,
+} from '../src/accounts.ts'
 import { HARNESS_ADAPTERS } from '../src/harnesses.ts'
 import { Workbench } from '../src/workbench.ts'
 import { FakeAdapter } from './workers-harness.ts'
@@ -303,6 +309,40 @@ describe('accounts', () => {
     // The own sign-in has only the harness's declaration, and Pi Durable prices
     // the turns a key pays for, so it is not read as a plan.
     expect(usage.map((one) => one.pays)).toEqual(['per-token', 'plan', 'per-token'])
+  })
+
+  it('reads the own sign-in as a plan by what it says it is, not by its harness’s money', async () => {
+    const make = HARNESS_ADAPTERS.durable
+    if (!make) throw new Error('no durable in the registry')
+    const now = Date.now()
+    const own = tmp('tade-own-home-')
+    const adapter = make({ runDir: own, socketDir: own, approvals: 'bypass', home: own })
+    const ownOf = (opts: Parameters<typeof planSources>[1]) =>
+      planSources(client.config, opts).find((one) => one.account === null)
+    // Asked who it is, it said a plan: a subscription, whatever Pi Durable prices.
+    const status = { signedIn: true, who: 'a@b.c', plan: 'max', method: 'claude.ai', problem: null }
+    expect(signInKindOf(status)).toBe('subscription')
+    expect(ownOf({ adapterFor: () => adapter, kind: () => signInKindOf(status) })?.pays).toBe(
+      'plan',
+    )
+    // Signed in by key: money per token.
+    const keyed = { ...status, plan: null, method: 'api-key' }
+    expect(ownOf({ adapterFor: () => adapter, kind: () => signInKindOf(keyed) })?.pays).toBe(
+      'per-token',
+    )
+    // Signed out says nothing of its kind.
+    expect(signInKindOf({ ...status, signedIn: false })).toBeNull()
+    // Never asked, but it reported a plan window once — even one that has reset
+    // since: only a subscription has a window to report, and a reset window is
+    // room nobody has measured yet, never per token.
+    const reset = {
+      at: now - 6 * 86_400_000,
+      windows: [{ label: '7d', used: 40, resetsAt: now - 86_400_000 }],
+    }
+    const source = ownOf({ adapterFor: () => adapter, remembered: () => reset })
+    expect(source?.pays).toBe('plan')
+    const [standing] = planStandings(source ? [source] : [], now)
+    expect(standing).toMatchObject({ pays: 'plan', windows: [], reset: [{ label: '7d' }] })
   })
 
   it('writes an API-key account’s key beside the account, and hands out a command', async () => {

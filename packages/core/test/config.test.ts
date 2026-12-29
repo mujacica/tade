@@ -392,9 +392,13 @@ projects:
     expect('batches' in (r.config.projects.demo ?? {})).toBe(false)
   })
 
-  it('swaps accounts as a plan runs low unless told otherwise, at a share it can be told', () => {
+  it('swaps accounts as a plan runs low only when told to, at a share it can be told', () => {
+    // Off unless somebody turns it on: which sign-in agents run as is whose
+    // money and whose permissions (2026-12-29).
     const none = parseConfig('')
-    expect(none.ok && none.config.workers.swap).toEqual({ enabled: true, at: 90, back: true })
+    expect(none.ok && none.config.workers.swap).toEqual({ enabled: false, at: 90, back: true })
+    const on = parseConfig('workers:\n  swap:\n    enabled: true\n')
+    expect(on.ok && on.config.workers.swap.enabled).toBe(true)
     const told = parseConfig('workers:\n  swap:\n    enabled: false\n    at: 80\n    back: false\n')
     expect(told.ok && told.config.workers.swap).toEqual({ enabled: false, at: 80, back: false })
     const over = parseConfig('workers:\n  swap:\n    at: 120\n')

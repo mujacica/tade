@@ -781,12 +781,14 @@ export const ConfigSchema = z
          * Moving work off a plan about to run out, to another signed-in
          * account of the same harness with room (`swap.ts`): new agents at
          * once, running ones and the orchestrator as each finishes its turn,
-         * conversations carried. On by default — the person asked not to have to think
-         * about it — and only ever among accounts they added and signed in.
+         * conversations carried. Off by default (2026-12-29: "make sure auto
+         * swap is off per default"): which sign-in agents run as is whose money
+         * and whose permissions, so the person turns it on; an explicit `true`
+         * still works. Only ever among accounts they added and signed in.
          */
         swap: z
           .strictObject({
-            enabled: z.boolean().default(true),
+            enabled: z.boolean().default(false),
             /** How full a window may get, in percent, before its work moves. */
             at: z.number().int().min(50).max(100).default(90),
             /** Whether work comes back once the window that moved it resets. */

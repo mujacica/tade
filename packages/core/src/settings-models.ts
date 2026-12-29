@@ -187,7 +187,7 @@ function swapRows(config: Config): Setting[] {
       means: `on: once a plan window of the account agents run as is ${swap.at}% used, new agents run as another signed-in account of the same harness that has room, and running ones move there as each finishes its turn, their conversations carried; off: work stays on the account you chose`,
       short: 'move work to another of your accounts as a plan runs out',
       value: String(swap.enabled),
-      fallback: 'true',
+      fallback: 'false',
       type: { kind: 'flag' },
       live: true,
       keywords,

@@ -177,6 +177,7 @@ import {
   type WorkspaceDriver,
 } from '@tade/drivers-core'
 import {
+  type AccountStatus,
   type HarnessAccount,
   type HarnessModels,
   type HarnessSession,
@@ -222,6 +223,8 @@ import {
   listAccounts,
   noConversationSays,
   planSources,
+  type SignInKind,
+  signInKindOf,
   signInMoved,
   signIns,
   toldAnything,
@@ -673,6 +676,14 @@ export class Workbench {
   private readonly kept: Schedules
   /** Whose subscription each sign-in said it is when last asked (`accounts`), by harness and name. */
   private readonly identities = new Map<string, string>()
+  /**
+   * What kind of sign-in each said it is when last asked (`signInKindOf`), by
+   * the same key: what makes the own sign-in on a subscription a plan
+   * (`paysFor`), since nothing in the config says so.
+   */
+  private readonly kinds = new Map<string, SignInKind>()
+  /** The own sign-ins a swap pass asked what kind they are, so a pass asks each once. */
+  private readonly kindAsked = new Set<string>()
   /**
    * The last reading of each sign-in's plan the journal held when this opened
    * (`plansSaidFrom`, by `planKey`): what a harness that hears its plan only
@@ -1864,6 +1875,7 @@ export class Workbench {
       identity: (harness, name) => this.identities.get(`${harness}\u0000${name ?? ''}`) ?? null,
       remembered: (harness, name) => this.plansSaid.get(planKey(harness, name)) ?? null,
       borrowing: this.borrowing.bind(this),
+      kind: (harness, name) => this.kinds.get(`${harness}\u0000${name ?? ''}`) ?? null,
     })
   }
 
@@ -1874,6 +1886,7 @@ export class Workbench {
         adapterFor: this.adapterFor.bind(this),
         remembered: (harness, name) => this.plansSaid.get(planKey(harness, name)) ?? null,
         borrowing: this.borrowing.bind(this),
+        kind: (harness, name) => this.kinds.get(`${harness}\u0000${name ?? ''}`) ?? null,
       },
       timeoutMs,
       only,
@@ -2075,6 +2088,7 @@ export class Workbench {
 
   private async balanceOnce(now: number): Promise<void> {
     const swap = this.config.workers.swap
+    await this.askOwnKinds()
     const harnesses = [...new Set(signIns(this.config).map((one) => one.harness))].filter(
       (harness) => this.adapterFor(harness).capabilities.accounts,
     )
@@ -4839,8 +4853,46 @@ export class Workbench {
       const mark = identityOf(view.harness, view.status)
       if (mark === null) this.identities.delete(key)
       else this.identities.set(key, mark)
+      this.keepKind(key, view.status)
     }
     return views
+  }
+
+  /** What a sign-in said it is, kept for `paysFor`: what it no longer says is forgotten. */
+  private keepKind(key: string, status: AccountStatus): void {
+    const kind = signInKindOf(status)
+    if (kind === null) this.kinds.delete(key)
+    else this.kinds.set(key, kind)
+  }
+
+  /**
+   * Each own sign-in no answer has said the kind of yet, asked once with a
+   * deadline: the config says what an added account is, and nothing says what
+   * the own sign-in is until it is asked (`paysFor`). Without this a swap pass
+   * on a window nobody looked at the accounts in read a subscription as paid
+   * per token and never moved anything onto it.
+   */
+  private async askOwnKinds(): Promise<void> {
+    await Promise.all(
+      signIns(this.config)
+        .filter((one) => one.name === null)
+        .map(async ({ harness }) => {
+          const key = `${harness}\u0000`
+          if (this.kinds.has(key) || this.kindAsked.has(key)) return
+          this.kindAsked.add(key)
+          let late: ReturnType<typeof setTimeout> | undefined
+          const status = await Promise.race([
+            this.adapterFor(harness).account(),
+            new Promise<null>((done) => {
+              late = setTimeout(() => done(null), SIGNED_IN_MS)
+              late.unref?.()
+            }),
+          ])
+            .catch(() => null)
+            .finally(() => clearTimeout(late))
+          if (status) this.keepKind(key, status)
+        }),
+    )
   }
 
   /** What answers for one sign-in's list of models: its adapter, or where agents are boxed one made to ask. */
