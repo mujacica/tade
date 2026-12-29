@@ -6,6 +6,7 @@ import { type WebSocket, WebSocketServer } from 'ws'
 import {
   NO_ALWAYS,
   NO_ASKS_SETS,
+  NO_ATTACHMENTS_HERE,
   NO_CHECK_ROWS,
   NO_COMMITS_HERE,
   NO_DOCUMENTS_HERE,
@@ -95,6 +96,7 @@ import type { PostedNotice } from './notices.ts'
 import { fitCalled } from './packed.ts'
 import type { PeekAsk, PeekNow } from './peek.ts'
 import {
+  ATTACHMENT_READS,
   COMMIT_READS,
   DOCUMENT_READS,
   HUNK_READS,
@@ -371,6 +373,11 @@ export interface BackendCapabilities {
   models?: boolean
   /** Whether it puts agent figures and the queue's tree on a glance (`figures`, `tree`). */
   figures?: boolean
+  /**
+   * Whether it names what went with a person's words on their `said` line (`Message.files`)
+   * and answers the `attachment` read of its own place (`attachments.ts`).
+   */
+  attachments?: boolean
   /**
    * Whether an approval may be answered for the rest of its task (`answer`'s
    * `always: 'task'`). No backend keeps such a rule yet, so none says it.
@@ -1431,6 +1438,7 @@ export class LinkServer {
           talks: frame.caps.talks === true,
           models: frame.caps.models === true,
           figures: frame.caps.figures === true,
+          attachments: frame.caps.attachments === true,
           notices: frame.caps.notices === true,
         })
       }
@@ -1524,6 +1532,8 @@ class Peer {
   private readsTalks = false
   private readsModels = false
   private readsFigures = false
+  /** Whether its device reads what went with a message (`Message.files`), which no other is sent. */
+  private readsAttachments = false
   /** Older clients read a `code` on a strict `refused` or `closed` frame as malformed (`reasons`). */
   private readsReasons = false
   /** Verbs relayed down to this socket's local Tade and not yet answered, by the frame's id. */
@@ -1657,6 +1667,7 @@ class Peer {
       talks?: boolean
       models?: boolean
       figures?: boolean
+      attachments?: boolean
       notices?: boolean
     } = {
       place: false,
@@ -1686,6 +1697,7 @@ class Peer {
     this.readsTalks = offers.talks === true
     this.readsModels = offers.models === true
     this.readsFigures = offers.figures === true
+    this.readsAttachments = offers.attachments === true
     this.readsReasons = offers.reasons === true
     this.offersNotices = offers.notices === true
     const caps = this.backend.capabilities
@@ -1738,6 +1750,7 @@ class Peer {
         hunks: this.readsOwnHunks,
         settings: this.readsOwnSettings,
         threads: this.readsOwnThreads,
+        attachments: this.readsOwnAttachments,
         always: caps.always === true && caps.acts,
         holds: true,
       },
@@ -1769,6 +1782,9 @@ class Peer {
         ...(this.readsOwnHunks ? {} : { hunks: caps.why.hunks ?? NO_HUNKS_HERE }),
         ...(this.readsOwnSettings ? {} : { settings: caps.why.settings ?? NO_SETTINGS_HERE }),
         ...(this.readsOwnThreads ? {} : { threads: caps.why.threads ?? NO_THREADS_HERE }),
+        ...(this.readsOwnAttachments
+          ? {}
+          : { attachments: caps.why.attachments ?? NO_ATTACHMENTS_HERE }),
         ...(caps.always === true && caps.acts ? {} : { always: caps.why.always ?? NO_ALWAYS }),
         ...(this.saysOnGlance('places') ? {} : { places: caps.why.places ?? NO_PLACES }),
         ...(this.saysOnGlance('limits') ? {} : { limits: caps.why.limits ?? NO_LIMITS }),
@@ -2028,6 +2044,27 @@ class Peer {
   private get readsOwnSettings(): boolean {
     return (
       this.backend.capabilities.settings === true && this.backend.read !== undefined && !this.isNode
+    )
+  }
+
+  /** Whether it names what went with a message and answers the `attachment` read (`attachments`). */
+  /**
+   * A line as this device is told it: what went with a message (`Message.files`) only where
+   * this server answers for it and the device's hello reads it, since an older one reads the
+   * field as malformed.
+   */
+  private toldOf(item: Item): Item {
+    if (item.message?.files === undefined) return item
+    if (this.readsAttachments && this.readsOwnAttachments) return item
+    const { files: _files, ...message } = item.message
+    return { ...item, message }
+  }
+
+  private get readsOwnAttachments(): boolean {
+    return (
+      this.backend.capabilities.attachments === true &&
+      this.backend.read !== undefined &&
+      !this.isNode
     )
   }
 
@@ -2562,6 +2599,23 @@ class Peer {
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }
+        // A picture said with a message, small or whole, which its own Tade answers: from any device but a node.
+        if (frame.place === HERE_PLACE && ATTACHMENT_READS.includes(frame.ask.name)) {
+          if (!this.readsOwnAttachments || !this.backend.read)
+            return this.out({
+              t: 'readed',
+              id: frame.id,
+              body: null,
+              refused: caps(this.backend).attachments ?? NO_ATTACHMENTS_HERE,
+            })
+          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          return this.out({
+            t: 'readed',
+            id: frame.id,
+            body: readed.body,
+            refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
+          })
+        }
         // The places, a place's threads and a thread's lines, which its own Tade answers: from any device but a node.
         if (frame.place === HERE_PLACE && THREAD_READS.includes(frame.ask.name)) {
           if (!this.readsOwnThreads || !this.backend.read)
@@ -2851,7 +2905,7 @@ class Peer {
           this.dropped++
           return
         }
-        this.out({ t: 'ev', sub: id, at: { epoch, seq: item.seq }, item })
+        this.out({ t: 'ev', sub: id, at: { epoch, seq: item.seq }, item: this.toldOf(item) })
       },
       (seq) => this.out({ t: 'caught', sub: id, at: { epoch, seq } }),
       // Its cursor was further back than the backlog a stream hands over: what

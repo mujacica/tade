@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { type AttachmentFile, attachmentOf, attachmentWanted, noAttachment } from './attachments.ts'
 import { startOf, travelling } from './backlog.ts'
 import { COMMITS_READ_MOST, type CommitsSaid } from './commits.ts'
 import {
@@ -104,6 +105,7 @@ export class ScriptedBackend implements LinkBackend {
     talks: true,
     models: true,
     figures: true,
+    attachments: true,
     hunks: true,
     settings: true,
     threads: true,
@@ -678,9 +680,63 @@ export class ScriptedBackend implements LinkBackend {
   /** Its threads and channels, as a test files them (`scripted-threads.ts`). */
   readonly threads = new ScriptedThreads()
 
+  /**
+   * The pictures said with a message, by id, as a test sets them (`attached`): the whole one and
+   * the small one a machine would make of it, since this one decodes no picture.
+   */
+  readonly pictures = new Map<
+    string,
+    {
+      type: string
+      bytes: Uint8Array
+      thumb: { type: string; bytes: Uint8Array; width: number; height: number }
+    }
+  >()
+
+  /** A person's words to their own orchestrator, said with pictures: its line names them (`Message.files`). */
+  attached(
+    user: string,
+    text: string,
+    pictures: readonly {
+      name: string
+      type: string
+      bytes: Uint8Array
+      thumb: { type: string; bytes: Uint8Array; width: number; height: number }
+    }[],
+  ): Item {
+    const at = Date.now()
+    const files: AttachmentFile[] = pictures.map((one, which) => {
+      const id = `${at}-0-${which}`
+      this.pictures.set(id, { type: one.type, bytes: one.bytes, thumb: one.thumb })
+      return { id, name: one.name, picture: true }
+    })
+    const conversation = `orchestrator:${user}` as const
+    return this.write({
+      type: 'said',
+      actor: user,
+      for: user,
+      detail: { conversation, surface: 'scripted' },
+      message: { conversation, role: 'person', author: user, surface: 'scripted', text, files },
+    })
+  }
+
+  /** An `attachment` read of its own: the small one in one piece, the whole one from `from`. */
+  private readAttachment(ask: ReadAsk): Readed {
+    const wanted = attachmentWanted(ask.task, ask.query)
+    if (wanted === null || ask.n !== null)
+      return { body: null, refused: 'that read was not one this machine answers' }
+    const held = wanted.record === null ? this.pictures.get(wanted.id) : undefined
+    const said =
+      held === undefined
+        ? noAttachment(wanted, 'gone')
+        : attachmentOf(wanted, wanted.size === 'thumb' ? held.thumb : held)
+    return { body: JSON.stringify(said), refused: null }
+  }
+
   /** Its own place's reads: the documents a test set, listed by project and read in pieces at line ends. */
   private readHere(ask: ReadAsk, by: string): Readed {
     if (ask.name === 'hunks') return readHunksOf(this.diffs, ask)
+    if (ask.name === 'attachment') return this.readAttachment(ask)
     if (THREAD_READS.includes(ask.name)) return this.threads.read(ask)
     if (ask.name === 'settings')
       return readSettingsOf(this.settings, ask, this.happenings.get(by) ?? NOTICE_HAPPENINGS)

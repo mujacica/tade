@@ -878,6 +878,28 @@ function fileIn(path: string, id: string): SaidFileIn {
 /** What a page may draw: the kinds of picture a model takes (`images.ts`). */
 const PICTURE = /\.(png|jpe?g|gif|webp)$/i
 
+/** How far apart a `said` line and the line it was shown as may be, to be the same words. */
+const SAID_NEAR_MS = 120_000
+
+/**
+ * What went with words said at `at`, as a device is told of them (`tade/1`'s `Message.files`):
+ * the newest line of the conversation that said those very words within `SAID_NEAR_MS`, with
+ * the ids `saidFile` looks up — so no path, and nothing the journal does not already say,
+ * crosses. Empty where none went, or where the window holds that line no longer.
+ */
+export function saidFilesAt(transcript: Transcript, text: string, at: number): SaidFileIn[] {
+  const seen = new Map<number, number>()
+  let found: SaidFileIn[] = []
+  for (const entry of transcript.entries) {
+    const n = seen.get(entry.at) ?? 0
+    seen.set(entry.at, n + 1)
+    if (entry.kind !== 'you' || entry.text !== text || entry.images.length === 0) continue
+    if (Math.abs(entry.at - at) > SAID_NEAR_MS) continue
+    found = entry.images.map((path, which) => fileIn(path, `${entry.at}-${n}-${which}`))
+  }
+  return found
+}
+
 /** The file an id names, out of the conversation itself, or null for no such line or file. */
 export function saidFile(transcript: Transcript, id: string): string | null {
   const asked = /^(\d{1,15})-(\d{1,6})-(\d{1,4})$/.exec(id)

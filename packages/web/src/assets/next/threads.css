@@ -453,6 +453,16 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* What went with a line: the conversation's small pictures, from its start, under its words. */
+.th-says {
+  display: block;
+}
+.th-files {
+  justify-content: flex-start;
+  max-width: 100%;
+  margin-top: var(--s2);
+  white-space: normal;
+}
 /* A question, once, as a compact attachment under its words, as Slack's: the Inbox card's answers and the way to it. */
 .th-card {
   display: flex;

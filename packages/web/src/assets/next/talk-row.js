@@ -84,9 +84,7 @@ export function guess(item) {
   switch (item.kind) {
     case 'you':
       return (
-        20 +
-        22 * Math.min(60, lines(item.line.text?.words ?? '')) +
-        220 * (item.line.files ?? []).filter((one) => one.picture).length
+        20 + 22 * Math.min(60, lines(item.line.text?.words ?? '')) + (item.line.files ? 116 : 0)
       )
     case 'answer':
       return 12 + 23 * lines(item.line.text?.words ?? '')
@@ -151,27 +149,29 @@ function youIn(node, item, view) {
   node.lastChild.tadeBubble.say(line.text?.words ?? '')
 }
 
-/** Pictures drawn and files named. A picture opens whole over the page (`picture-view.js`); `gone` is said where it cannot be. */
+/** Pictures drawn small and files named. A picture opens whole over the page (`picture-view.js`); `gone` is said where it cannot be. */
 export function filesIn(node, files) {
   node.hidden = files.length === 0
+  node.tadePics = files.filter((one) => one.picture && one.link)
   keyed(
     node,
     files,
     (one) => one.id,
-    (one) => (one.picture ? pictureOf(one) : nameOf()),
+    (one) => (one.picture ? pictureOf(one, () => node.tadePics) : nameOf()),
     (item, one) => {
       if (!one.picture) textIn(item.lastChild, one.name)
     },
   )
 }
 
-function pictureOf(one) {
+function pictureOf(one, all) {
   const holder = el(one.link ? 'a' : 'span', {
     class: 'pic',
     attrs: one.link ? { href: one.src, rel: 'noreferrer' } : {},
   })
-  if (one.link) opensPicture(holder, () => one.name)
-  const picture = el('img', { attrs: { alt: one.name, src: one.src } })
+  if (one.link) opensPicture(holder, () => one.name, all)
+  const src = one.link ? one.src + (one.src.includes('?') ? '&thumb=1' : '?thumb=1') : one.src
+  const picture = el('img', { attrs: { alt: one.name, src, loading: 'lazy' } })
   picture.addEventListener('error', () => {
     const said = one.gone ?? `${one.name}: no longer kept`
     const gone = el('span', { class: 'quiet', text: said })

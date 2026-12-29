@@ -220,8 +220,8 @@ describe('an item of an agent’s work', () => {
     expect(shown.map((one) => one.getAttribute('rel'))).toEqual(['noreferrer', 'noreferrer'])
     const images = node.querySelectorAll('img')
     expect(images.map((one) => [one.getAttribute('src'), one.getAttribute('alt')])).toEqual([
-      ['/api/pic/0-1', '…/a.png'],
-      ['/api/pic/0-3', '…/c.jpg'],
+      ['/api/pic/0-1?thumb=1', '…/a.png'],
+      ['/api/pic/0-3?thumb=1', '…/c.jpg'],
     ])
     const names = () => node.querySelectorAll('.file').map((one) => one.textContent)
     expect(names()).toEqual(['A picture', '…/b.txt'])

@@ -448,6 +448,7 @@ export const READS = [
   'places',
   'threads',
   'thread',
+  'attachment',
 ] as const
 export type ReadName = (typeof READS)[number]
 
@@ -478,6 +479,9 @@ export const SETTINGS_READS: readonly ReadName[] = ['settings']
  * `here`: what a welcome's `threads` says a server answers of its own.
  */
 export const THREAD_READS: readonly ReadName[] = ['places', 'threads', 'thread']
+
+/** A picture said with a message, made small or whole (`attachments.ts`): its own Tade answers it. */
+export const ATTACHMENT_READS: readonly ReadName[] = ['attachment']
 
 /** The most of a read's query: a route's, which is short. */
 export const READ_QUERY_MOST = 600

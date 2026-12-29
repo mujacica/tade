@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest'
 import { proofOf } from '../src/client.ts'
 import {
+  ATTACHED,
+  attachedPicture,
   CHECK_ROWS_SAID,
   CHECKED_AGO_MS,
   clientConformance,
@@ -125,6 +127,18 @@ serverConformance('scripted', async () => {
       }
     },
     // An agent at work with its figures, and a two-piece chain behind it, as the window's tree.
+    // A person's line to their own orchestrator said with a picture, and the small one a machine
+    // would have made of it, since a scripted server decodes no picture.
+    attaching: async () => {
+      server.backend.attached('u_1', ATTACHED.words, [
+        {
+          name: ATTACHED.name,
+          type: 'image/png',
+          bytes: attachedPicture(),
+          thumb: { type: 'image/png', bytes: attachedPicture(480, 120), width: 480, height: 120 },
+        },
+      ])
+    },
     figuring: async () => {
       const by = { kind: 'orchestrator' as const, name: 'orchestrator' }
       const waits = (on: string) => ({ kind: 'waiting' as const, on: [on] })

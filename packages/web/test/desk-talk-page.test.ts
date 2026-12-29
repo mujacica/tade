@@ -125,9 +125,12 @@ describe('a line of the conversation', () => {
     expect(node.querySelector('.tl-mark')?.textContent).toBe('❯')
     expect(node.querySelector('.by-line')?.hidden).toBe(true)
     expect(node.querySelector('.file')?.textContent).toBe('b.har')
+    // A small one under the words, the whole one only when it is opened.
     const picture = node.querySelector('.pic img')
-    expect(picture?.getAttribute('src')).toBe('/api/talk/file/1-1-0')
+    expect(picture?.getAttribute('src')).toBe('/api/talk/file/1-1-0?thumb=1')
     expect(picture?.getAttribute('alt')).toBe('a.png')
+    expect(picture?.getAttribute('loading')).toBe('lazy')
+    expect(node.querySelector('a.pic')?.getAttribute('href')).toBe('/api/talk/file/1-1-0')
     picture?.dispatchEvent(new StillEvent('error'))
     expect(node.querySelector('.pic')?.textContent).toBe('a.png: no longer kept')
   })
@@ -136,7 +139,10 @@ describe('a line of the conversation', () => {
     const { node } = one([
       said('asked', 1, 'Look', {
         from: 'you',
-        files: [{ id: '1-1-0', name: 'a.png', picture: true }],
+        files: [
+          { id: '1-1-0', name: 'a.png', picture: true },
+          { id: '1-1-1', name: 'b.png', picture: true },
+        ],
       }),
     ])
     const link = node.querySelector('a.pic') as StillElement
@@ -157,6 +163,12 @@ describe('a line of the conversation', () => {
     expect(shown.querySelector('.picture-close')?.getAttribute('aria-label')).toBe(
       'Close the picture',
     )
+    // Among the message's pictures: which it is, and the next one a press away.
+    expect(shown.querySelector('.picture-count')?.textContent).toBe('1 / 2 · a.png')
+    expect((shown.querySelector('.picture-step.is-back') as StillElement).disabled).toBe(true)
+    ;(shown.querySelector('.picture-step.is-on') as StillElement).click()
+    expect(shown.querySelector('.picture-whole')?.getAttribute('src')).toBe('/api/talk/file/1-1-1')
+    expect(shown.querySelector('.picture-count')?.textContent).toBe('2 / 2 · b.png')
     ;(shown.querySelector('.picture-close') as StillElement).click()
     expect(shown.open).toBe(false)
     // A new tab, asked for with a key held, still gets the picture itself.

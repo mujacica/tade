@@ -5,12 +5,12 @@
 // in a home-screen app is a white page with no way back.
 
 /** Make `link` open its picture over the page; `name` says what it is. */
-export function opensPicture(link, name = () => '') {
+export function opensPicture(link, name = () => '', all = () => []) {
   link.addEventListener('click', (event) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     const src = link.getAttribute('href')
     if (src === null || src === '') return
     event.preventDefault()
-    void import('./picture-view.js').then((made) => made.showPicture(src, name(), link))
+    void import('./picture-view.js').then((made) => made.showPicture(src, name(), link, all()))
   })
 }

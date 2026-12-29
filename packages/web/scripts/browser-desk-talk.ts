@@ -168,6 +168,12 @@ function crc(bytes: Buffer): number {
   return (sum ^ 0xffffffff) >>> 0
 }
 const PICTURE = png(240, 360)
+/** Three screenshots of one message (`thumbs`): wide, tall and as a laptop's screen is. */
+const SHOTS = new Map([
+  ['1760000000000-8-0', png(2_600, 900)],
+  ['1760000000000-8-1', png(800, 2_400)],
+  ['1760000000000-8-2', png(1_440, 900)],
+])
 
 /** What was said before the window holds anything: sixty lines to a page of it. */
 let record: ChatIn[] = []
@@ -240,7 +246,11 @@ async function serve(home: string) {
     asking,
     streams,
     saidPicture: (id) =>
-      Promise.resolve(id === '1760000000000-7-0' ? null : { type: 'image/png', bytes: PICTURE }),
+      Promise.resolve(
+        id === '1760000000000-7-0'
+          ? null
+          : { type: 'image/png', bytes: SHOTS.get(id.split('?')[0] ?? '') ?? PICTURE },
+      ),
     finding,
     skills: {
       agent: async () => ({ skills: SKILLS, commands: [], why: null }),
@@ -1556,6 +1566,10 @@ async function run(): Promise<void> {
       await turned(made, origin, state)
       return
     }
+    if (process.argv.includes('--thumbs')) {
+      await thumbs(made, origin, state)
+      return
+    }
     for (const size of SIZES) {
       for (const dark of [true, false]) await looked(made, origin, state, size, dark)
     }
@@ -1566,6 +1580,7 @@ async function run(): Promise<void> {
     await sent(made, origin, state)
     for (const at of [0, 3, 6]) await closed(made, origin, state, at)
     await pictured(made, origin, state)
+    await thumbs(made, origin, state)
     await keyboard(made, origin, state)
     await slashed(made, origin, state)
     await turned(made, origin, state)
@@ -2421,6 +2436,72 @@ async function pictured(made: Engine, origin: string, state: object): Promise<vo
   )
   note('drawn after', 'phone', Number(drawn) > 0, `${String(drawn)} px wide`)
   await context.close()
+}
+
+/**
+ * Three screenshots said with one message: small pictures in a row under it, each opening whole
+ * over the page, where it zooms, pans and steps to the message's next one.
+ */
+async function thumbs(made: Engine, origin: string, state: object): Promise<void> {
+  world([
+    ...deskLines(),
+    said('asked', 0.2, 'These three, the header is cut on all of them', {
+      files: ['wide', 'tall', 'plain'].map((name, at) => ({
+        id: `1760000000000-8-${at}`,
+        name: `${name}.png`,
+        picture: true,
+      })),
+    }),
+  ])
+  for (const at of [0, 6]) {
+    const size = SIZES[at] as (typeof SIZES)[number]
+    const where = `thumbs ${size.name}`
+    const { context, page, noise } = await open(made, origin, state, at)
+    await page.waitForTimeout(500)
+    const box = String(
+      await page.evaluate(
+        `(() => { const all = [...document.querySelectorAll('.tade .pic[href*="-8-"]')]; if (all.length === 0) return 'none'; const r = all.map((one) => one.getBoundingClientRect()); return Math.round(Math.max(...r.map((one) => one.height))) + ' high, ' + Math.round(Math.max(...r.map((one) => one.width))) + ' wide, rows ' + new Set(r.map((one) => Math.round(one.top))).size })()`,
+      ),
+    )
+    const high = Number(box.split(' ')[0])
+    note('small under its message', where, high > 0 && high <= 180, box)
+    if (shots !== null) await page.screenshot({ path: join(shots, `thumbs-${size.name}.png`) })
+    await page.click('.tade .pic[href$="-8-0"]')
+    await page.waitForSelector('dialog.picture-view[open] .picture-whole', { timeout: 5_000 })
+    await page.waitForTimeout(400)
+    const steps = String(
+      await page.evaluate(
+        `(() => { const v = document.querySelector('dialog.picture-view'); return [v.querySelector('.picture-whole').getAttribute('src'), v.querySelector('.picture-count')?.textContent ?? 'no count'].join(' · ') })()`,
+      ),
+    )
+    note(
+      'opens the whole one',
+      where,
+      steps.includes('1760000000000-8-0') && !steps.includes('thumb'),
+      steps,
+    )
+    if (shots !== null) await page.screenshot({ path: join(shots, `thumbs-open-${size.name}.png`) })
+    await page.keyboard.press('ArrowRight')
+    await page.waitForTimeout(300)
+    const next = String(
+      await page.evaluate(`document.querySelector('.picture-whole')?.getAttribute('src') ?? ''`),
+    )
+    note('steps to the next', where, next.includes('1760000000000-8-1'), next)
+    await page.keyboard.press('+')
+    await page.waitForTimeout(300)
+    const zoomed = String(
+      await page.evaluate(`getComputedStyle(document.querySelector('.picture-whole')).transform`),
+    )
+    note('zooms', where, zoomed !== 'none' && !zoomed.startsWith('matrix(1, 0, 0, 1,'), zoomed)
+    if (shots !== null)
+      await page.screenshot({ path: join(shots, `thumbs-zoomed-${size.name}.png`) })
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(300)
+    const shut = await page.evaluate(`document.querySelector('dialog.picture-view[open]') === null`)
+    note('closes on Escape', where, shut === true, String(shut))
+    note('quiet', where, noise.length === 0, noise.join('; ') || 'nothing thrown')
+    await context.close()
+  }
 }
 
 /** Along the foot of a wide screen, the same conversation and the same draft on its own screen. */

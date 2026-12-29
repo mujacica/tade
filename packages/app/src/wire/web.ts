@@ -15,10 +15,12 @@ import {
   queueStateOf,
   type Schedule,
   TADE,
+  type TadeEvent,
   THIS_MAC_IS_LOOPBACK,
 } from '@tade/core'
 import type { FrozenTade } from '@tade/extensions-core'
 import type { ToolAnswer } from '@tade/harnesses-core'
+import type { AttachmentFile } from '@tade/protocol/attachments'
 import type { Outcome as LinkOutcome } from '@tade/protocol/frames'
 import type { PostedNotice } from '@tade/protocol/notices'
 import type { PushAsk } from '@tade/protocol/push-tokens'
@@ -94,10 +96,10 @@ import {
   webServer,
   withCalls,
 } from '@tade/web'
-import { readHere } from '@tade/web/reads'
+import { readHere, type WebAttachmentReads } from '@tade/web/reads'
 import type { ChecksPage } from '@tade/web/trees'
 import { keptHere, lastUpdates } from '@tade/workbench/programs'
-import { awayCollections, chatLines } from '../away.ts'
+import { awayCollections, chatLines, saidFilesAt } from '../away.ts'
 import { ACTIVITY_TYPES, activityBefore, activityIn, type Moments } from '../away-activity.ts'
 import type { Frame } from '../frame.ts'
 import { approvalInFront, type ScheduleView } from '../model.ts'
@@ -172,6 +174,7 @@ import { letGoOfRevoked, revokeEvery, revokeOne, type Sessions } from './web-ses
 import { Shells } from './web-shells.ts'
 import { OrchestratorSignIn } from './web-sign-in.ts'
 import { webSkills } from './web-skills.ts'
+import { thumbOf } from './web-thumbs.ts'
 import { heard, toldTo } from './web-told.ts'
 import { type TreesWired, treesWired } from './web-trees-half.ts'
 import { workFor } from './web-work.ts'
@@ -699,11 +702,41 @@ export class Away implements Subject {
         ),
         by,
         this.deps.threads?.reads,
+        this.attachmentReads(),
       )
-      return read.body === null
-        ? read
-        : { body: JSON.stringify(hidePathsIn(JSON.parse(read.body))), refused: null }
+      // A picture's bytes are base64, which carries no path and must not be read for one.
+      if (read.body === null || ask.name === 'attachment') return read
+      return { body: JSON.stringify(hidePathsIn(JSON.parse(read.body))), refused: null }
     }
+  }
+
+  /**
+   * A picture said with a message for `tade/1`'s `attachment` read: out of the very halves the
+   * page's two picture routes answer with, made small off the window's thread (`web-thumbs.ts`).
+   */
+  private attachmentReads(): WebAttachmentReads {
+    const sent = this.workHalf().sentPicture
+    return {
+      said: (id) => (this.talking() ? this.pictureIn(id) : Promise.resolve(null)),
+      sent: (task, wanted, signal) =>
+        sent === undefined ? Promise.resolve(null) : sent(task, wanted, signal),
+      small: (picture) => thumbOf(picture),
+      base64: (bytes) => Buffer.from(bytes).toString('base64'),
+    }
+  }
+
+  /**
+   * What went with a person's words to an orchestrator, for its `said` line on `tade/1`
+   * (`Message.files`): looked up in the conversation it was said to, as the page's rows are.
+   */
+  private saidFiles(event: TadeEvent): readonly AttachmentFile[] {
+    if (event.type !== 'said' || typeof event.detail.text !== 'string') return []
+    const at =
+      typeof event.detail.typedAt === 'number' ? event.detail.typedAt : Date.parse(event.ts)
+    const whose = typeof event.detail.with === 'string' ? event.detail.with : null
+    const talk = whose === null || whose === TADE ? null : this.deps.talkWith?.(whose)
+    const transcript = talk ? talk.transcript() : this.wire.state.transcript
+    return saidFilesAt(transcript, event.detail.text, at)
   }
 
   /** Words a device said in a thread (`thread-reads.ts`): null once handed on, or why not. */
@@ -941,6 +974,8 @@ export class Away implements Subject {
       // The Threads place, read by the page as a device reads it over `tade/1` (`thread-reads.ts`).
       ...(this.deps.threads === undefined ? {} : { threads: this.deps.threads.reads }),
       saidPicture: (id) => (this.talking() ? this.pictureIn(id) : Promise.resolve(null)),
+      // A picture made small for the row under its message (`?thumb=1`), off the window's thread.
+      thumb: (picture) => thumbOf(picture),
       looking: (device, at) => this.push.looking(device, at),
       // Tade started again from the person's own phone, as the strip's reload.
       restarting: this.restarting,
@@ -1882,6 +1917,8 @@ export class Away implements Subject {
         push: (device, ask) => this.push.asked(device, ask),
         // The documents its agents wrote, as its Away's own route answers a paired phone.
         read: this.readsHere(),
+        // What went with a person's words, named on their `said` line, while talking from away is on.
+        files: (event) => (this.talking() ? this.saidFiles(event) : []),
         // Words a device said in a thread, taken as its Threads place takes the person's.
         ...(this.deps.threads === undefined
           ? {}

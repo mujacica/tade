@@ -14,7 +14,7 @@ import type { WebDocuments } from './documents.ts'
 import type { WebEarlier } from './earlier.ts'
 import type { MachineRoots } from './fields.ts'
 import type { WebFinding } from './finding.ts'
-import type { WebSaidPicture } from './handed.ts'
+import type { SaidPicture, WebSaidPicture } from './handed.ts'
 import type { LinkedDoor } from './linked-door.ts'
 import type { WebOpened } from './opened.ts'
 import type { Streams } from './peers.ts'
@@ -248,6 +248,12 @@ export interface ServerOptions {
   saidPicture?: WebSaidPicture
   /** A picture the person sent to an agent, by where it was said (`sent-picture.ts`). Absent, there is none. */
   sentPicture?: WebSentPicture
+  /**
+   * A picture made small for the row under its message, asked for with `?thumb=1` on either
+   * picture route (the window's `web-thumbs.ts`). Null where it could not be; absent, the
+   * picture is sent as it is.
+   */
+  thumb?: (picture: SaidPicture) => Promise<SaidPicture | null>
   /**
    * The conversation with Tade read further back than a page holds
    * (`earlier.ts`). Absent, it is paged through what the window holds.

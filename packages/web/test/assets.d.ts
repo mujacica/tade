@@ -1506,13 +1506,31 @@ declare module '*/assets/next/agents-at.js' {
 }
 
 declare module '*/assets/next/picture-view.js' {
+  type Drag = { down: number; across: number; fingers: number }
+  type View = { scale: number; x: number; y: number }
+  type Room = { width: number; height: number; screenWidth: number; screenHeight: number }
   export const SWIPE_CLOSES: number
-  export function swipeCloses(drag: { down: number; across: number; fingers: number }): boolean
-  export function showPicture(src: string, name?: string, from?: unknown): Promise<void>
+  export const SWIPE_STEPS: number
+  export const ZOOM_MOST: number
+  export function swipeCloses(drag: Drag): boolean
+  export function swipeSteps(drag: Drag): -1 | 0 | 1
+  export function zoomed(view: View, scale: number, at: { x: number; y: number }, room: Room): View
+  export function held(view: View, room: Room): View
+  export function stepTo(at: number, by: number, count: number): number
+  export function showPicture(
+    src: string,
+    name?: string,
+    from?: unknown,
+    all?: readonly { src: string; name?: string }[],
+  ): Promise<void>
 }
 
 declare module '*/assets/next/picture-open.js' {
-  export function opensPicture(link: unknown, name?: () => string): void
+  export function opensPicture(
+    link: unknown,
+    name?: () => string,
+    all?: () => readonly { src: string; name?: string }[],
+  ): void
 }
 
 declare module '*/assets/next/phone-drawer.js' {

@@ -187,6 +187,10 @@ export const NO_SETTINGS_HERE =
 export const NO_THREADS_HERE =
   'that Tade is older than this device and keeps no threads it can show: update it'
 
+/** Why no picture said with a message is named or read: the server's welcome does not say `attachments`. */
+export const NO_ATTACHMENTS_HERE =
+  'that Tade is older than this device and names no picture said with a message: update it'
+
 /** Why a glance carries no machine on a task: the server's welcome does not say `machine`. */
 export const NO_MACHINE =
   'that Tade is older than this device and says no task’s machine: update it'
@@ -1187,6 +1191,8 @@ export class LinkClient {
           models: true,
           // And each agent row's figures and each queued piece's place in the tree.
           figures: true,
+          // And what went with a message: its files on the line, and the `attachment` read.
+          attachments: true,
           // It reads a `code` on `refused` and `closed` (`REASONS`).
           reasons: true,
           ...(this.opts.caps ?? { streams: true, says: true, acts: true, terminal: true }),

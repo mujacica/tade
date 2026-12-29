@@ -5,6 +5,8 @@ import { join } from 'node:path'
 import { noSpend, ScheduleDoes, taskDocumentsDir } from '@tade/core'
 import { objectIn, textOf, workIn } from '@tade/harnesses-core'
 import {
+  ATTACHED,
+  attachedPicture,
   CHECK_ROWS_SAID,
   CHECKED_AGO_MS,
   COMMIT_SUBJECT_SAID,
@@ -410,6 +412,28 @@ serverConformance('a laptop’s Away', async () => {
         },
         { types: ['said'] },
       )
+    },
+    // The person's words to the orchestrator with a picture: on the window's conversation, as a
+    // pasted picture is, and the `said` line the keyboard writes for them.
+    attaching: async () => {
+      const at = Date.now()
+      const kept = join(one.home, 'orchestrator', 'attachments')
+      mkdirSync(kept, { recursive: true })
+      const path = join(kept, ATTACHED.name)
+      writeFileSync(path, attachedPicture())
+      const was = one.transcript()
+      one.moved({
+        ...was,
+        entries: [
+          ...was.entries,
+          { kind: 'you', text: ATTACHED.words, images: [path], at, from: 'you' },
+        ],
+      })
+      await one.client.log.append({
+        type: 'said',
+        task: null,
+        detail: { text: ATTACHED.words, typedAt: at },
+      })
     },
     // The orchestrator reached for a tool and it failed: in the window's transcript, as it settles.
     toolCalled: async () => {

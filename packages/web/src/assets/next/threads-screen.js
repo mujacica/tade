@@ -14,6 +14,7 @@ import { askInTime, readSaid } from './in-time.js'
 import { cardActsOf } from './inbox-press.js'
 import { button, sureButton } from './make.js'
 import { HOME, pathOf } from './place.js'
+import { filesIn } from './talk-row.js'
 import {
   automationRows,
   cardRow,
@@ -639,7 +640,10 @@ export function threadsScreen(ctx, shell) {
           (w) => w.n,
           () => el('p'),
           (p, w) => {
-            textIn(p, w.says)
+            // Its words, and what went with them under them where anything did.
+            const files = w.files ?? []
+            if (files.length === 0) textIn(p, w.says)
+            else filesUnder(p, w.says, files)
             classOn(p, 'quiet', w.kind === 'notice')
           },
         )
@@ -654,6 +658,20 @@ export function threadsScreen(ctx, shell) {
     textIn(talkSaid, held.thread.why || earlier)
     box.hidden = thread === null
     words.setAttribute('placeholder', thread === null ? '' : `Reply in ${thread.title}…`)
+  }
+
+  /**
+   * A line said with pictures or files: its words, then the conversation's own row of small
+   * pictures, each opening whole among the line's (`talk-row.js`'s `filesIn`), by the id it names.
+   */
+  function filesUnder(p, says, files) {
+    if (p.querySelector('.files') === null)
+      p.replaceChildren(el('span', { class: 'th-says' }), el('span', { class: 'files th-files' }))
+    textIn(p.firstChild, says)
+    filesIn(
+      p.lastChild,
+      files.map((one) => ({ ...one, src: `/api/talk/file/${one.id}`, link: true })),
+    )
   }
 
   /** A question, once: its answers as the Inbox card presses them, and the way to that card. */

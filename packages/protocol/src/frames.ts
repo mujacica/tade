@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { AttachmentFiles } from './attachments.ts'
 import { Glance } from './glance.ts'
 import { LentTools, LentUse, LentUsed } from './lent.ts'
 import { MachinesNow } from './machines.ts'
@@ -530,6 +531,14 @@ export const CAPABILITIES = [
    * welcome, read by a device whose hello says it; an older device gets neither field.
    */
   'figures',
+  /**
+   * What went with a message (`attachments.ts`): the files said with the person's words to an
+   * orchestrator on its `said` line (`Message.files`), and the `attachment` read — a picture
+   * made small in one frame, or the whole one in pieces — for those and the pictures sent to an
+   * agent. Said by a server's welcome, read by a device whose hello says it; an older device
+   * gets no `files` on any line.
+   */
+  'attachments',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 
@@ -878,6 +887,12 @@ export const Message = z.strictObject({
   surface: z.string().min(1).max(40),
   /** The words; null where they are no longer kept (past retention, or erased). */
   text: z.string().max(200_000).nullable(),
+  /**
+   * The pictures and files that went with them, each asked for by its id with the `attachment`
+   * read (`attachments.ts`): on a person's line to an orchestrator, only to a device whose hello
+   * says `attachments`, and absent where none went.
+   */
+  files: AttachmentFiles.optional(),
 })
 export type Message = z.infer<typeof Message>
 

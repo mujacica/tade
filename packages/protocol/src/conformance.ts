@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
 import { request } from 'node:http'
+import { deflateSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { WebSocket as Ws } from 'ws'
+import { ATTACHMENT_PIECE, AttachmentSaid, THUMB_BYTES, THUMB_EDGE } from './attachments.ts'
 import {
   LinkClient,
   type LinkState,
@@ -303,7 +305,63 @@ export interface ServerUnderTest {
    * must then say so in its welcome.
    */
   figuring?(): Promise<void>
+  /**
+   * Make the server's own Tade hold a person's line to their own orchestrator said with a
+   * picture (`ATTACHED`): `ATTACHED.words`, and the picture `attachedPicture()` as
+   * `ATTACHED.name`, which its conversation names and its `attachment` read answers. Absent on a
+   * server that names none, which must then say so in its welcome.
+   */
+  attaching?(): Promise<void>
   close(): Promise<void>
+}
+
+/** What a server under test holds said with a picture (`attaching`). */
+export const ATTACHED = {
+  words: 'The header is cut off here',
+  name: 'header.png',
+  width: 1_200,
+  height: 300,
+} as const
+
+/**
+ * The picture a server under test holds (`attaching`): a png of `ATTACHED.width` by
+ * `ATTACHED.height`, in bands, made here so every server holds the same bytes. Another size is
+ * for a server that cannot make one small itself (the scripted one).
+ */
+export function attachedPicture(
+  width: number = ATTACHED.width,
+  height: number = ATTACHED.height,
+): Uint8Array {
+  const crc = (bytes: Uint8Array) => {
+    let sum = 0xffffffff
+    for (const byte of bytes) {
+      sum ^= byte
+      for (let bit = 0; bit < 8; bit += 1) sum = sum & 1 ? (sum >>> 1) ^ 0xedb88320 : sum >>> 1
+    }
+    return (sum ^ 0xffffffff) >>> 0
+  }
+  const part = (kind: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(kind), data])
+    const out = Buffer.alloc(body.length + 8)
+    out.writeUInt32BE(data.length)
+    body.copy(out, 4)
+    out.writeUInt32BE(crc(body), body.length + 4)
+    return out
+  }
+  const head = Buffer.alloc(13)
+  head.writeUInt32BE(width, 0)
+  head.writeUInt32BE(height, 4)
+  head.set([8, 2], 8)
+  const rows = Buffer.alloc((width * 3 + 1) * height)
+  for (let y = 0; y < height; y += 1)
+    for (let x = 0; x < width; x += 1)
+      rows.set(y % 40 < 20 ? [230, 230, 224] : [40, 90, 160], y * (width * 3 + 1) + 1 + x * 3)
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    part('IHDR', head),
+    part('IDAT', deflateSync(rows)),
+    part('IEND', Buffer.alloc(0)),
+  ])
 }
 
 /** The company orchestrator a server under test holds (`talking`), and what its glance says. */
@@ -1806,6 +1864,86 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       }
       if (newer.welcome.caps.models === true)
         expect(glance.models?.rows.map((one) => one.model)).toContain(TALKED.model)
+    })
+
+    it('names what went with a message only to a device whose hello reads it, and reads it small or whole in pieces', async () => {
+      const token = await sessionOf(server, await linkDevice(server, 'phone'))
+      const read = async (raw: Raw, id: string, query: string) => {
+        raw.send({
+          t: 'read',
+          id,
+          place: 'here',
+          ask: { name: 'attachment', task: 'here', n: null, query },
+        })
+        return raw.next('readed', (frame) => frame.id === id)
+      }
+      const said = async (raw: Raw, sub: string, user: string) => {
+        raw.send({ t: 'sub', id: sub, stream: `conversation/orchestrator:${user}`, from: null })
+        const { items } = await backlog(raw, sub)
+        return items.find((one) => one.message?.text === ATTACHED.words) ?? null
+      }
+      const newer = await socket(token, { streams: true, says: true, attachments: true })
+      if (newer.welcome.caps.attachments !== true || !server.attaching) {
+        // A server that names none says why, and refuses the read in words — never ends the socket.
+        if (newer.welcome.caps.attachments !== true)
+          expect(newer.welcome.why.attachments).toBeTruthy()
+        const refused = await read(newer.raw, 'a0', 'id=1-0-0&size=thumb')
+        expect(
+          refused.body === null || AttachmentSaid.parse(JSON.parse(refused.body)).why,
+        ).toBeTruthy()
+        expect(newer.raw.closed).toBeNull()
+        return
+      }
+      await server.attaching()
+      // An older device reads the line as it always has: its words, and no `files`.
+      const older = await socket(token, { streams: true, says: true })
+      const old = await said(older.raw, 'o1', older.welcome.user)
+      expect(old?.message?.text).toBe(ATTACHED.words)
+      expect(old?.message).not.toHaveProperty('files')
+      expect(older.raw.closed).toBeNull()
+      const line = await said(newer.raw, 'n1', newer.welcome.user)
+      const files = line?.message?.files ?? []
+      expect(files).toHaveLength(1)
+      expect(files[0]).toMatchObject({ name: ATTACHED.name, picture: true })
+      const id = files[0]?.id ?? ''
+      // Small, in one frame: no more than THUMB_EDGE on its long side and THUMB_BYTES in all.
+      const small = await read(newer.raw, 'a1', `id=${id}&size=thumb`)
+      expect(small.refused).toBeNull()
+      const thumb = AttachmentSaid.parse(JSON.parse(small.body ?? '{}'))
+      expect(thumb).toMatchObject({ id, size: 'thumb', from: 0, why: null })
+      expect(thumb.type).toMatch(/^image\/(png|jpeg|gif|webp)$/)
+      expect(Math.max(thumb.width ?? 0, thumb.height ?? 0)).toBeLessThanOrEqual(THUMB_EDGE)
+      expect(Math.max(thumb.width ?? 0, thumb.height ?? 0)).toBeGreaterThan(0)
+      expect(thumb.bytes).toBeLessThanOrEqual(THUMB_BYTES)
+      expect(Buffer.from(thumb.data, 'base64').length).toBe(thumb.bytes)
+      // Whole, in pieces of at most ATTACHMENT_PIECE: put together, the picture's own bytes.
+      const whole: Buffer[] = []
+      let from = 0
+      let size = Number.POSITIVE_INFINITY
+      for (let piece = 0; from < size && piece < 64; piece += 1) {
+        const got = await read(newer.raw, `w${piece}`, `id=${id}&size=whole&from=${from}`)
+        const one = AttachmentSaid.parse(JSON.parse(got.body ?? '{}'))
+        expect(one).toMatchObject({ id, size: 'whole', from, why: null })
+        const bytes = Buffer.from(one.data, 'base64')
+        expect(bytes.length).toBeGreaterThan(0)
+        expect(bytes.length).toBeLessThanOrEqual(ATTACHMENT_PIECE)
+        whole.push(bytes)
+        from += bytes.length
+        size = one.bytes
+      }
+      expect(Buffer.concat(whole).equals(Buffer.from(attachedPicture()))).toBe(true)
+      // An id that is no file of its, a path, or a query it does not take: nothing, never a file.
+      for (const [at, query] of [
+        'id=1-0-9&size=thumb',
+        `id=${encodeURIComponent('../../etc/passwd')}&size=whole`,
+        `id=${id}&size=huge`,
+        `id=${id}&size=thumb&path=/etc/passwd`,
+      ].entries()) {
+        const got = await read(newer.raw, `x${at}`, query)
+        if (got.body === null) expect(got.refused).toBeTruthy()
+        else expect(AttachmentSaid.parse(JSON.parse(got.body)).why).toBe('gone')
+      }
+      expect(newer.raw.closed).toBeNull()
     })
 
     it('says each agent’s figures and the queue’s tree only to a device whose hello reads them, and why where it cannot', async () => {

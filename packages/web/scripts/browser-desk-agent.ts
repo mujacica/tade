@@ -891,8 +891,13 @@ async function found(made: Engine, origin: string, state: object): Promise<void>
 }
 
 /** Pictures sent to it: drawn where they can be, named where not, and never asked for by a path. */
-async function pictures(made: Engine, origin: string, state: object): Promise<void> {
-  for (const size of SIZES) {
+async function pictures(
+  made: Engine,
+  origin: string,
+  state: object,
+  sizes: readonly Size[] = SIZES,
+): Promise<void> {
+  for (const size of sizes) {
     world()
     picked.length = 0
     const images = ['one', 'wide', 'tall', 'gone'].map((name) => `/home/you/shots/${name}.png`)
@@ -1242,6 +1247,10 @@ async function run(): Promise<void> {
   const { server, origin, tickets } = await serve(home)
   try {
     const state = await paired(made, origin, tickets)
+    if (process.argv.includes('--pictures')) {
+      await pictures(made, origin, state, [SIZES[0], SIZES[6]])
+      return
+    }
     await headed(made, origin, state)
     if (process.argv.includes('--head-only')) return
     const only = process.argv.includes('--quick') ? [SIZES[0], SIZES[6]] : SIZES

@@ -726,7 +726,8 @@ export function webServer(opts: ServerOptions): WebServer {
       case 'agent work picture': {
         const wanted = sentPictureWanted(found.params.id ?? '', queryOf(req.url ?? '/'))
         const task = taskIn(found.params)
-        return pictured(res, await sentPictureHere(task, wanted, opts.sentPicture, goneSignal(res)))
+        const picture = await sentPictureHere(task, wanted, opts.sentPicture, goneSignal(res))
+        return pictured(res, await smallIf(req, picture))
       }
       case 'agent work stream':
         return workStream(req, res, device, taskIn(found.params))
@@ -822,7 +823,8 @@ export function webServer(opts: ServerOptions): WebServer {
       case 'talk answer':
         return json(res, await answerHere(found.params, opts))
       case 'talk file': {
-        return pictured(res, await pictureHere(found.params.id ?? '', opts.saidPicture))
+        const picture = await pictureHere(found.params.id ?? '', opts.saidPicture)
+        return pictured(res, await smallIf(req, picture))
       }
       case 'devices':
         return json(
@@ -1297,6 +1299,12 @@ export function webServer(opts: ServerOptions): WebServer {
     }
     const got = await read[kind]()
     return got === null ? answer(res, refuse('malformed')) : json(res, got)
+  }
+
+  /** The picture made small where `?thumb=1` asks (`Serving.thumb`), and as it is where nothing makes one. */
+  async function smallIf(req: IncomingMessage, picture: SaidPicture | null) {
+    if (picture === null || queryOf(req.url ?? '/').get('thumb') !== '1') return picture
+    return opts.thumb ? opts.thumb(picture) : picture
   }
 
   /** A picture as its own bytes, never kept by a browser, or that there is none. */

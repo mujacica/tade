@@ -489,6 +489,10 @@ describe('the real folder', () => {
     // plan and presses, and the turning mark (`agents.js`, `queue-tree.js`, `side.css`), about
     // 2.8 KiB, made room for by Find leaving for its first open (`find.js`): 138,086 bytes
     // measured on 2026-12-29.
+    // The same bound held with pictures drawn small under their message and stepped between
+    // once opened (asked for by the person): `?thumb=1`, a lazy load and the row's list
+    // (`talk-row.js`, `talk.css`), the viewer's zoom, pan and steps read on its first press
+    // (`picture-view.js`): 138,234 bytes measured on 2026-12-29.
     expect(wire).toBeLessThan(135 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a

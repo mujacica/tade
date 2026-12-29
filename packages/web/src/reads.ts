@@ -1,4 +1,6 @@
+import type { SaidPicture } from './handed.ts'
 import type { PlaceReadAsk } from './places.ts'
+import type { SentPictureWanted } from './sent-picture.ts'
 import {
   noPiece,
   noWork,
@@ -83,6 +85,30 @@ export interface WebThreadReads {
   read(name: 'places' | 'threads' | 'thread', query: string): Promise<string | null>
 }
 
+/**
+ * A picture said with a message, as a read asks it (`tade/1`'s `attachment`): the window's
+ * half, out of the very halves the page's two picture routes answer with — a file of the
+ * orchestrator's conversation by its id (`/api/talk/file/:id`), or a picture sent to an agent
+ * by where it was said (`…/work/picture/:id?record=`) — made small where `small` asks. Null
+ * where there is none to send. Its answer is the protocol's `AttachmentSaid` (`attachments.ts`),
+ * said again here because this package does not import the protocol.
+ */
+export interface WebAttachmentReads {
+  said(id: string, signal: AbortSignal): Promise<SaidPicture | null>
+  sent(task: string, wanted: SentPictureWanted, signal: AbortSignal): Promise<SaidPicture | null>
+  small(
+    picture: SaidPicture,
+  ): Promise<(SaidPicture & { width?: number | null; height?: number | null }) | null>
+  /** Bytes as standard base64: the window's, so this file needs nothing of Node's. */
+  base64(bytes: Uint8Array): string
+}
+
+/** What a picture may be sent as: `handed.ts`'s `PICTURE_TYPES`, said again so this stays pure. */
+const DRAWN = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
+
+/** The most of a whole picture one `attachment` read carries: `ATTACHMENT_PIECE`, said again. */
+export const ATTACHMENT_PIECE_HERE = 40 * 1024
+
 /** Why the threads are not read here, in a page's words: this Tade keeps none it shows. */
 export const NO_THREAD_READS = 'this Tade does not show its threads to a device'
 
@@ -148,6 +174,7 @@ export async function readHere(
   /** The device that asked, where one did: whose own choices a `settings` read says. */
   by?: string,
   threads?: WebThreadReads,
+  attachments?: WebAttachmentReads,
 ): Promise<ReadHere> {
   const query = new URLSearchParams(ask.query)
   if (ask.name === 'places' || ask.name === 'threads' || ask.name === 'thread') {
@@ -157,6 +184,7 @@ export async function readHere(
     const body = await threads.read(ask.name, ask.query)
     return body === null ? malformed : { body, refused: null }
   }
+  if (ask.name === 'attachment') return readAttachment(ask, attachments, signal)
   if (ask.name === 'settings') {
     // The machine, and nothing of the query: the list is the whole of what it answers.
     if (ask.task !== 'here' || ask.query !== '' || ask.n !== null) return malformed
@@ -211,6 +239,82 @@ export async function readHere(
       : { body: null, refused: 'what was found is too long to carry; search for more words' }
   }
   return malformed
+}
+
+/**
+ * A read of a picture said with a message: `id`, `size` (`thumb` or `whole`), `from` for a piece
+ * of a whole one, and `record` for an agent's — the protocol's `attachmentWanted`, said again —
+ * and nothing else of the query. A file of the conversation is `here`'s; a picture sent to an
+ * agent is its task's, by `<n>-<at>` in the record it names.
+ */
+async function readAttachment(
+  ask: PlaceReadAsk,
+  half: WebAttachmentReads | undefined,
+  signal: AbortSignal,
+): Promise<ReadHere> {
+  const query = new URLSearchParams(ask.query)
+  const known = new Set(['id', 'size', 'from', 'record'])
+  if ([...query.keys()].some((key) => !known.has(key) || query.getAll(key).length > 1))
+    return malformed
+  const id = query.get('id') ?? ''
+  const size = query.get('size') ?? 'thumb'
+  const from = query.get('from') ?? '0'
+  const record = query.get('record')
+  const agents = ask.task !== 'here'
+  const said = /^\d{1,15}-\d{1,6}-\d{1,4}$/.test(id)
+  const sent =
+    agents && /^\d{1,15}-\d{1,3}$/.test(id) && /^[\w-]{1,64}$/.test(record ?? '')
+      ? { record: record as string, n: Number(id.split('-')[0]), at: Number(id.split('-')[1]) }
+      : null
+  if (
+    ask.n !== null ||
+    (size !== 'thumb' && size !== 'whole') ||
+    !WHOLE.test(from) ||
+    (size === 'thumb' && from !== '0') ||
+    (agents
+      ? !TASK.test(ask.task) || ask.task.length > 200 || sent === null
+      : !said || record !== null)
+  )
+    return malformed
+  const at = Number(from)
+  const none = (why: 'gone' | 'off' | 'unread') =>
+    JSON.stringify({
+      id,
+      size,
+      type: null,
+      from: at,
+      bytes: 0,
+      data: '',
+      width: null,
+      height: null,
+      why,
+    })
+  if (!half) return { body: none('off'), refused: null }
+  try {
+    const whole = agents
+      ? await half.sent(ask.task, sent as SentPictureWanted, signal)
+      : await half.said(id, signal)
+    const picture = whole === null ? null : size === 'thumb' ? await half.small(whole) : whole
+    if (picture === null || !DRAWN.has(picture.type)) return { body: none('gone'), refused: null }
+    const piece = picture.bytes.subarray(at, at + ATTACHMENT_PIECE_HERE)
+    const sized = picture as { width?: number | null; height?: number | null }
+    return {
+      body: JSON.stringify({
+        id,
+        size,
+        type: picture.type,
+        from: Math.min(at, picture.bytes.length),
+        bytes: picture.bytes.length,
+        data: half.base64(piece),
+        width: sized.width ?? null,
+        height: sized.height ?? null,
+        why: null,
+      }),
+      refused: null,
+    }
+  } catch {
+    return { body: none('unread'), refused: null }
+  }
 }
 
 /** A read of the documents agents wrote: only what its route would take, and nothing else of the query. */

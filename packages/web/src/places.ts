@@ -268,6 +268,7 @@ export interface PlaceReadAsk {
     | 'places'
     | 'threads'
     | 'thread'
+    | 'attachment'
   task: string
   n: number | null
   query: string

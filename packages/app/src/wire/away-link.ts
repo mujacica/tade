@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { type EventFilter, LAPTOP_USER, TADE, type TadeEvent } from '@tade/core'
 import type { EventInput } from '@tade/core/event-input'
 import type { FrozenTade } from '@tade/extensions-core'
+import { type AttachmentFile, FILES_MOST } from '@tade/protocol/attachments'
 import { backlogFrom, followingFrom, travelling } from '@tade/protocol/backlog'
 import {
   backlogMost,
@@ -21,6 +22,7 @@ import { fitGlance, type Glance } from '@tade/protocol/glance'
 import { publicKeyOf } from '@tade/protocol/keys'
 import { fitPeek, type PeekAsk, PeekNow } from '@tade/protocol/peek'
 import {
+  ATTACHMENT_READS,
   COMMIT_READS,
   DOCUMENT_READS,
   HUNK_READS,
@@ -171,9 +173,14 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     threads: deps.read !== undefined && deps.threadSay !== undefined,
     // And the companies' orchestrators, where the window says which there are.
     talks: deps.talks !== undefined,
+    // And what went with a message, named on its line and read small or whole (`attachments.ts`).
+    attachments: deps.read !== undefined && deps.files !== undefined,
     why: {
       ...LAPTOP_CAPABILITIES.why,
       ...(deps.talks === undefined ? { talks: NOT_TALKS } : {}),
+      ...(deps.read === undefined || deps.files === undefined
+        ? { attachments: NOT_ATTACHMENTS }
+        : {}),
       ...(deps.look === undefined ? { looks: NOT_LOOKED } : {}),
       ...(deps.read === undefined || deps.threadSay === undefined ? { threads: NOT_THREADS } : {}),
       ...(deps.peek === undefined ? { peeks: NOT_PEEKED } : {}),
@@ -200,6 +207,7 @@ const NOT_HUNKS = 'this machine shows a file’s diff on its Away page'
 const NOT_SETTINGS = 'this machine shows its settings on its Away page'
 const NOT_THREADS = 'this machine shows no threads to a device'
 const NOT_TALKS = 'this machine lets a device talk only to Tade’s own orchestrator'
+const NOT_ATTACHMENTS = 'this machine shows the pictures said with a message on its Away page'
 
 const NOT_LOOKED = 'this machine says where its projects stand on its Away page'
 const NOT_PEEKED = 'this machine says what a checkout holds on its Away page'
@@ -255,6 +263,12 @@ export interface AwayLinkDeps {
    * reads, and its welcome says `threads` false.
    */
   threadSay?: (thread: string, text: string, key: string, device: string) => Promise<string | null>
+  /**
+   * What went with a person's words to an orchestrator (`web.ts`'s `saidFiles`, off the
+   * conversation the window holds): each file's id, name and whether it is a picture, for the
+   * `said` line's `Message.files`. Absent, or none found, and the line names none.
+   */
+  files?: (event: TadeEvent) => readonly AttachmentFile[]
   /**
    * The companies' orchestrators there are now (`Orchestrators.listed`, the
    * page's `you.talks`), by id: what a company's conversation
@@ -461,7 +475,7 @@ export class AwayBackend implements LinkBackend {
             event.type === 'said_back' && this.conversations !== null
               ? await this.conversations.messageOf(event)
               : undefined
-          deliver(laptopItem(event, message))
+          deliver(laptopItem(event, message, this.deps.files?.(event)))
         }),
       caught: (seq) => inOrder(() => caught(seq)),
       // The backlog itself: noted, and the device told, as the start's is.
@@ -614,7 +628,7 @@ export class AwayBackend implements LinkBackend {
           event.type === 'said_back' && this.conversations !== null
             ? await this.conversations.messageOf(event)
             : undefined
-        lines.push(laptopItem(event, message))
+        lines.push(laptopItem(event, message, this.deps.files?.(event)))
       }
     }
     const seen = new Set<number>()
@@ -646,15 +660,27 @@ export class AwayBackend implements LinkBackend {
     const settings = SETTINGS_READS.includes(ask.name)
     const work = WORK_READS.includes(ask.name)
     const threads = THREAD_READS.includes(ask.name)
+    const attachment = ATTACHMENT_READS.includes(ask.name)
     if (
       place !== 'here' ||
-      !(commits || hunks || settings || work || threads || DOCUMENT_READS.includes(ask.name))
+      !(
+        commits ||
+        hunks ||
+        settings ||
+        work ||
+        threads ||
+        attachment ||
+        DOCUMENT_READS.includes(ask.name)
+      )
     )
       return {
         body: null,
         refused:
           'a laptop answers only a read of its own agents’ work, documents, a task’s commits, a file’s diff, its settings or its threads here',
       }
+    // A picture said with a message, where the window names them for a device.
+    if (attachment && (this.deps.read === undefined || this.deps.files === undefined))
+      return { body: null, refused: NOT_ATTACHMENTS }
     // The threads, where the window holds them for a device (`thread-reads.ts`).
     if (threads && (this.deps.read === undefined || this.deps.threadSay === undefined))
       return { body: null, refused: NOT_THREADS }
@@ -891,8 +917,14 @@ export function laptopReading(
  * message, never its detail; a `said_back` line's are read from its file
  * (`message`, a server's `messageOf`).
  */
-export function laptopItem(event: TadeEvent, message?: Item['message']): Item {
+export function laptopItem(
+  event: TadeEvent,
+  message?: Item['message'],
+  /** What went with a person's words to an orchestrator: on its message, where any went. */
+  files: readonly AttachmentFile[] = [],
+): Item {
   const user = LAPTOP_USER
+  const sent = files.length === 0 ? {} : { files: files.slice(0, FILES_MOST) }
   // Said in a thread: its words are that thread's conversation's message.
   const thread = typeof event.detail.thread === 'string' ? `thread:${event.detail.thread}` : null
   if (event.type === 'said' && thread !== null && ConversationId.safeParse(thread).success) {
@@ -935,6 +967,7 @@ export function laptopItem(event: TadeEvent, message?: Item['message']): Item {
         author: user,
         surface: device === null ? 'local' : 'phone',
         text: typeof text === 'string' ? text : null,
+        ...sent,
       },
     }
   }

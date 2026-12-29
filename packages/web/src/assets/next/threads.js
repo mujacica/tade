@@ -179,7 +179,8 @@ export function messagesOf(view) {
     const author = authorOf(line, thread)
     const reply = isReply(line, thread)
     const before = out.at(-1)
-    const words = { kind: line.kind, says: line.says }
+    // What went with it, where a line carries any: drawn as small pictures under its words.
+    const words = { kind: line.kind, says: line.says, files: line.files ?? [] }
     if (
       before?.author === author &&
       before.reply === reply &&
