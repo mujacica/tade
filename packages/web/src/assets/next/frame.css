@@ -73,9 +73,9 @@ body:not(.on-inbox) .list {
   display: none;
 }
 
-/* The screens, Inbox, Agents and Tade, down the right at every size, at its
-   foot where a thumb is, in every view and either way up: never a bar along the
-   bottom. Where the device has a strip of its own down the right (`aside.js`, a
+/* The screens, Inbox, Threads, Agents and Tade, down the right on a wide screen,
+   at its foot where a thumb is; narrow, a floating bar along the bottom instead
+   (`phone.css`). Where the device has a strip of its own down the right (`aside.js`, a
    Duo's) they stand in it, clear of what the device keeps at its top, and take
    no width from the page. */
 body > .tabs {
@@ -118,6 +118,10 @@ body > .tabs {
 .tab .ic {
   width: 20px;
   height: 20px;
+}
+/* Tade's link where several orchestrators are named in its place (`talksList`). */
+.tabs .tab.by-names {
+  display: none;
 }
 .tab:hover {
   background: var(--hover);

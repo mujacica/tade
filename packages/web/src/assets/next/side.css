@@ -745,10 +745,10 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
 /* A phone: the same parts, stacked. Tade's mark, the machine and the project
    tabs one row along the top, the tabs scrolling sideways past it; one screen
    at a time — the agents (home), an agent, the Inbox, Tade, Settings — and the
-   three screens down the right, icons alone, as narrow as a thumb. */
+   screens a floating bar along the bottom (`phone.css`), nothing down the right. */
 @media (max-width: 720px) {
   body {
-    --w-nav: 52px;
+    --w-nav: 0px;
   }
   body,
   body.on-inbox,
@@ -809,34 +809,6 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
   body.on-talk .tade {
     grid-area: main;
   }
-  /* Narrow, the rail's words go: its icons and the Inbox's count say it. */
-  body > .tabs {
-    padding-left: 2px;
-    padding-right: 2px;
-  }
-  body > .tabs .tab {
-    min-height: 52px;
-  }
-  body > .tabs .tab .n {
-    left: auto;
-    right: 0;
-    white-space: nowrap;
-  }
-  body > .tabs .tab > span:not(.n):not(.talk-name) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  :root.has-aside body > .tabs .tab > span:not(.n) {
-    position: static;
-    width: auto;
-    height: auto;
-    overflow: visible;
-    clip-path: none;
-  }
   .row {
     padding: var(--s3) var(--s4) var(--s3) calc(var(--s4) - 3px);
   }
@@ -867,9 +839,6 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
   .top {
     padding-top: calc(var(--s1) + var(--sat));
     padding-bottom: var(--s1);
-  }
-  body > .tabs .tab {
-    min-height: 44px;
   }
 }
 /* A thumb's size on a touch screen, at every width (`browser-desk.ts` presses them all). */

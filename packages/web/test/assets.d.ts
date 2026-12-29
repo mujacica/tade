@@ -1545,6 +1545,7 @@ declare module '*/assets/next/picture-open.js' {
 
 declare module '*/assets/next/phone-drawer.js' {
   export const MORE: readonly string[]
+  export const FOOT: readonly { view: string; word: string; icon: string }[]
   export const DRAWER_EDGE: number
   export const DRAWER_SWIPE: number
   export function drawerGestures(

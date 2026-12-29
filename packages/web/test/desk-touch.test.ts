@@ -243,11 +243,12 @@ describe('a touch screen', () => {
   })
 })
 
-// The redesign: one model at every size. The three screens down the right and
-// never along the bottom; the orchestrator and the Inbox whole pages on a touch
-// screen; the agents split beside the one open. Each read the way the pictures
-// read them, so a size is drawn the same whether the page opened in it or turned
-// into it: there is nothing here but the size.
+// The redesign: one model at every size. The screens down the right on a wide
+// screen and a floating bar along the bottom on a narrow one (Amir, 29 Dec: "Bottom
+// tab bar on narrow screens, side rail on wide"); the orchestrator and the Inbox
+// whole pages on a touch screen; the agents split beside the one open. Each read
+// the way the pictures read them, so a size is drawn the same whether the page
+// opened in it or turned into it: there is nothing here but the size.
 describe('one navigation model', () => {
   const ALL = [
     ...TOUCH,
@@ -257,14 +258,33 @@ describe('one navigation model', () => {
 
   for (const size of ALL) {
     const sheet = sheetFor({ ...size, pointer: 'coarse', scope: 'f' }, HAS)
-    it(`stands the screens down the right, never along the bottom: ${size.name}`, () => {
-      expect(lastOf(sheet, '.still-body > .tabs', 'position')).toBe('absolute')
-      expect(lastOf(sheet, '.still-body > .tabs', 'flex-direction')).toBe('column')
-      expect(lastOf(sheet, '.still-body > .tabs', 'top')).toBe('0')
-      expect(lastOf(sheet, '.still-body > .tabs', 'bottom')).toBe('0')
-      expect(lastOf(sheet, '.still-body', 'padding-right')).toContain('var(--w-nav)')
-      expect(sheet).not.toContain('grid-area: tabs')
-    })
+    if (size.width > 720)
+      it(`stands the screens down the right on a wide screen: ${size.name}`, () => {
+        expect(lastOf(sheet, '.still-body > .tabs', 'position')).toBe('absolute')
+        expect(lastOf(sheet, '.still-body > .tabs', 'flex-direction')).toBe('column')
+        expect(lastOf(sheet, '.still-body > .tabs', 'top')).toBe('0')
+        expect(lastOf(sheet, '.still-body > .tabs', 'bottom')).toBe('0')
+        expect(lastOf(sheet, '.still-body', 'padding-right')).toContain('var(--w-nav)')
+        expect(sheet).not.toContain('grid-area: tabs')
+      })
+    else
+      it(`floats the screens in a bar along the bottom on a narrow one, nothing down the right: ${size.name}`, () => {
+        expect(lastOf(sheet, '.still-body', '--w-nav')).toBe('0px')
+        expect(lastOf(sheet, '.still-body > .tabs', 'position')).toBe('fixed')
+        expect(lastOf(sheet, '.still-body > .tabs', 'flex-direction')).toBe('row')
+        // On the home indicator's band, never in it, and each press a thumb's size.
+        expect(lastOf(sheet, '.still-body > .tabs', 'inset')).toBe(
+          'auto var(--sar) max(var(--s2), var(--sab)) var(--sal)',
+        )
+        expect(lastOf(sheet, '.still-body > .tabs .tab', 'min-height')).toBe('44px')
+        expect(lastOf(sheet, '.still-body > .tabs .tab', 'min-width')).toBe('44px')
+        // A Duo's strip down the right does not pull it back into a rail.
+        expect(sheet).toContain(
+          '.f .still-body > .tabs,.still-html.f.has-aside .still-body > .tabs{position: fixed;',
+        )
+        // Gone inside an agent and while the keys are up.
+        expect(lastOf(sheet, '.still-body.pushed > .tabs', 'display')).toBe('none')
+      })
 
     it(`gives Tade and the Inbox the whole page on a touch screen: ${size.name}`, () => {
       if (size.width > 720) {
@@ -304,9 +324,11 @@ describe('one navigation model', () => {
     }
   })
 
-  it('keeps the screens down the right where a thumb is: a phone, a Duo, a touch screen and a narrow window', () => {
+  it('keeps the screens where a thumb is: a phone, a Duo, a touch screen and a narrow window', () => {
     for (const size of [
       { width: 390, height: 844, pointer: 'coarse' },
+      { width: 466, height: 678, pointer: 'coarse' },
+      { width: 669, height: 951, pointer: 'coarse' },
       { width: 951, height: 669, pointer: 'coarse' },
       { width: 1440, height: 900, pointer: 'coarse' },
       { width: 1000, height: 800, pointer: 'fine' },
@@ -319,14 +341,13 @@ describe('one navigation model', () => {
   })
 
   // The done-gate's phone shot (2026-12-28): the Inbox's "10" stood half off the rail, a digit a line.
-  it('keeps the Inbox’s count on one line, inside the rail, on a phone', () => {
+  it('keeps the Inbox’s count on one line, over its icon, in the bar on a phone', () => {
     const sheet = sheetFor(
       { width: 390, height: 844, pointer: 'coarse', scope: 'f' },
       new Set([...HAS, '.n']),
     )
     expect(lastOf(sheet, '.still-body > .tabs .tab .n', 'white-space')).toBe('nowrap')
-    expect(lastOf(sheet, '.still-body > .tabs .tab .n', 'right')).toBe('0')
-    expect(lastOf(sheet, '.still-body > .tabs .tab .n', 'left')).toBe('auto')
+    expect(lastOf(sheet, '.still-body > .tabs .tab .n', 'left')).toBe('calc(50% + 4px)')
   })
 
   // The same shot: the way back stood centred in its 44px, a long way from Tade's mark.
@@ -343,7 +364,7 @@ describe('one navigation model', () => {
   })
 
   it('stands the screens in a Duo’s strip at its foot, taking no width from the page', () => {
-    const sheet = sheetFor({ width: 466, height: 678, pointer: 'coarse', scope: 'f' }, HAS)
+    const sheet = sheetFor({ width: 951, height: 669, pointer: 'coarse', scope: 'f' }, HAS)
     expect(sheet).toContain('.still-html.f.has-aside .still-body{--w-nav: 0px}')
     // At its foot, as the screens stand at every size, and nothing in the strip moves them.
     expect(lastOf(sheet, '.still-body > .tabs', 'justify-content')).toBe('flex-end')

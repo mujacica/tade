@@ -20,8 +20,7 @@ import {
 } from './foot.js'
 import { button } from './make.js'
 import { sheetRead } from './pane-later.js'
-import { MORE } from './phone-drawer.js'
-import { filtered, filterSaid, HOME, onPlain, pathOf } from './place.js'
+import { filtered, filterSaid, HOME, pathOf } from './place.js'
 import { PLAIN_WORDS } from './plain.js'
 
 /** The key that opens Find and every act: ⌘K where the keyboard has one, else Ctrl K. */
@@ -30,11 +29,11 @@ export const FIND_KEY = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ??
   : 'Ctrl K'
 
 /**
- * The screens: the Inbox, the threads, the agents, the conversation with Tade, and
- * Settings, lit on the machine's screens but not on the drawer's others
- * (`MORE`). `also` are the views each is lit on.
- * The rail down the right has the first four at every size, and stands in a
- * Duo's right strip where there is one (`asideOf`); the drawer has all four.
+ * The screens: the Inbox, the threads, the agents and the conversation with Tade
+ * (`also` are the views each is lit on). Down the right on a wide screen, and
+ * standing in a Duo's right strip where there is one (`asideOf`); a floating bar
+ * along the bottom on a narrow one (`phone.css`). The drawer has the same four,
+ * and Usage and Settings at its foot (`phone-drawer.js`).
  */
 const TABS = [
   { key: 'you', word: 'Inbox', icon: 'inbox', count: true },
@@ -46,15 +45,11 @@ const TABS = [
     also: ['project', 'terminals', 'timeline', 'changes', 'commits', 'checks', 'reviews', 'files'],
   },
   { key: 'tade', word: 'Tade', icon: 'talk' },
-  { key: 'settings', word: 'Settings', icon: 'more', plain: true },
 ]
 
 export function frameOf(ctx) {
   const top = topOf(ctx)
-  const tabs = tabsOf(
-    ctx,
-    TABS.filter((tab) => tab.key !== 'settings'),
-  )
+  const tabs = tabsOf(ctx, TABS)
   const drawerTabs = tabsOf(ctx, TABS)
   const foot = footOf(ctx)
   const bars = el('div', { class: 'bars', attrs: { role: 'status' } })
@@ -213,13 +208,11 @@ function tabsOf(ctx, shown) {
       talks.update(view)
       for (const [at, tab] of shown.entries()) {
         const link = links[at]
-        // Several orchestrators are listed by name in its place.
-        if (tab.key === 'tade') link.hidden = several
+        // Several orchestrators are listed by name in its place, except on the bottom
+        // bar, which keeps its four and leaves the names to the drawer (`phone.css`).
+        if (tab.key === 'tade') classOn(link, 'by-names', several)
         const now = view.place.view
-        const on =
-          now === tab.key ||
-          (tab.also ?? []).includes(now) ||
-          (tab.plain === true && onPlain(view.place) && !MORE.includes(now))
+        const on = now === tab.key || (tab.also ?? []).includes(now)
         classOn(link, 'on', on)
         if (on) link.setAttribute('aria-current', 'page')
         else link.removeAttribute('aria-current')

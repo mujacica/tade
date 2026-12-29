@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import { composerOf } from '../src/assets/next/composer.js'
 import { ASIDE_PX, asideOf, frameOf } from '../src/assets/next/frame.js'
-import { DRAWER_SWIPE, MORE, phoneDrawerOf } from '../src/assets/next/phone-drawer.js'
+import { DRAWER_SWIPE, FOOT, MORE, phoneDrawerOf } from '../src/assets/next/phone-drawer.js'
 import { HOME } from '../src/assets/next/place.js'
+import { PLAIN_WORDS } from '../src/assets/next/plain.js'
 import { HERE, tilesOf } from '../src/assets/next/rail.js'
 import { NOW } from './fixtures.ts'
 
@@ -134,7 +135,7 @@ describe('the phone drawer', () => {
     expect(at.drawer.node.open).toBe(true)
   })
 
-  it('puts machines above the Inbox, Threads, Agents, Tade and Settings nav, then the screens that are not settings, and no projects: they are along the top', () => {
+  it('puts machines above the Inbox, Threads, Agents and Tade nav, then the screens that are not settings, then Usage and Settings at its foot, and no projects: they are along the top', () => {
     const at = made()
     const node = at.drawer.node as StillElement
     expect(node.querySelectorAll('.drawer-machine')).toHaveLength(2)
@@ -144,17 +145,45 @@ describe('the phone drawer', () => {
       'm-rows drawer-machines',
       'drawer-nav',
       'drawer-more',
+      'drawer-foot',
     ])
-    expect(node.querySelectorAll('.drawer-more a')).toHaveLength(MORE.length)
+    // Usage is at the foot, so it is not listed twice.
+    expect(node.querySelectorAll('.drawer-more a').map((one) => one.textContent)).toEqual(
+      MORE.filter((view) => !FOOT.some((one) => one.view === view)).map(
+        (view) => PLAIN_WORDS[view as keyof typeof PLAIN_WORDS]?.name,
+      ),
+    )
+    const foot = node.querySelectorAll('.drawer-foot a')
+    expect(foot.map((one) => one.textContent)).toEqual(['Usage', 'Settings'])
+    expect(foot.map((one) => one.getAttribute('href'))).toEqual(['/?v=usage', '/?v=settings'])
     const links = (at.frame.drawerTabs.node as StillElement).querySelectorAll('a.tab')
-    expect(links.map((one) => one.textContent)).toEqual([
-      'Inbox 3',
-      'Threads ',
-      'Agents ',
-      'Tade ',
-      'Settings ',
-    ])
+    expect(links.map((one) => one.textContent)).toEqual(['Inbox 3', 'Threads ', 'Agents ', 'Tade '])
     expect(links[0]?.querySelector('.n')?.textContent).toBe('3')
+  })
+
+  it('lights Settings at the drawer’s foot on every screen that is a setting, and Usage on its own', () => {
+    const at = made()
+    const foot = () =>
+      (at.drawer.node as StillElement)
+        .querySelectorAll('.drawer-foot a')
+        .map((one) => one.getAttribute('aria-current'))
+    at.drawer.update([], 'settings')
+    expect(foot()).toEqual([null, 'page'])
+    at.drawer.update([], 'setup')
+    expect(foot()).toEqual([null, 'page'])
+    at.drawer.update([], 'usage')
+    expect(foot()).toEqual(['page', null])
+    at.drawer.update([], 'schedules')
+    expect(foot()).toEqual([null, null])
+  })
+
+  it('never draws a 0 on a screen: only a count that is not nought', () => {
+    const at = made()
+    at.frame.update(view(0))
+    for (const nav of [at.frame.tabs.node, at.frame.drawerTabs.node] as StillElement[]) {
+      expect(nav.querySelectorAll('.n').map((one) => one.textContent)).toEqual(['', '', '', ''])
+      expect(nav.querySelectorAll('a.tab')[0]?.getAttribute('aria-label')).toBe('Inbox')
+    }
   })
 
   it('keeps exactly Inbox, Threads, Agents and Tade on the rail down the right as well', () => {

@@ -403,15 +403,10 @@ async function keyboard(
     note(
       'keyboard nav',
       'phone',
-      (await page.evaluate(`(() => {
-        const one = document.querySelector('body > .tabs')
-        if (!one?.checkVisibility()) return false
-        const r = one.getBoundingClientRect()
-        return getComputedStyle(one).flexDirection === 'column' &&
-          r.right >= innerWidth - 1 && r.left > innerWidth / 2 &&
-          r.bottom <= visualViewport.height + 1
-      })()`)) as boolean,
-      'the right rail stays beside the keys',
+      (await page.evaluate(
+        `!(document.querySelector('body > .tabs')?.checkVisibility() ?? false)`,
+      )) as boolean,
+      'the bottom bar steps aside for the keys',
     )
     note(
       'keyboard dock',
@@ -520,14 +515,14 @@ async function phoneLayout(made: Engine, origin: string, state: object): Promise
       brand: boolean
     }
     note(
-      'phone screen rail',
+      'phone bottom bar',
       'phone',
       rail.shown &&
-        rail.words.join('|') === 'Inbox|Agents|Tade' &&
-        rail.direction === 'column' &&
-        rail.right >= size.width - 1 &&
-        rail.left > size.width / 2 &&
-        rail.bottom >= size.height - 1,
+        rail.words.join('|') === 'Inbox|Threads|Agents|Tade' &&
+        rail.direction === 'row' &&
+        rail.left > 0 &&
+        rail.right < size.width &&
+        rail.bottom <= size.height - size.insets[2] + 1,
       `${rail.words.join(', ')} at ${rail.left}–${rail.right}, ending at ${rail.bottom} of ${size.height}`,
     )
     note(
@@ -701,15 +696,20 @@ async function phoneLayout(made: Engine, origin: string, state: object): Promise
       }
       return out
     })()`)) as Record<string, { left: number; right: number; width: number }>
-    const edge = (await page.evaluate(
-      `document.querySelector('body > .tabs').getBoundingClientRect().left`,
+    const edge = (await page.evaluate('innerWidth')) as number
+    const bar = (await page.evaluate(
+      `document.querySelector('body > .tabs').getBoundingClientRect().top`,
+    )) as number
+    const dockEnd = (await page.evaluate(
+      `document.querySelector('.talk-dock').getBoundingClientRect().bottom`,
     )) as number
     note(
-      'phone composer and every button stay beside the rail',
+      'phone composer and every button stay above the bottom bar, the whole width',
       'phone',
       Object.values(bounds).every((one) => one.left >= -1 && one.right <= edge + 1) &&
-        bounds['.talk-field']!.width >= edge - 48,
-      `${edge}px beside the rail · ${JSON.stringify(bounds)}`,
+        bounds['.talk-field']!.width >= edge - 48 &&
+        dockEnd <= bar + 1,
+      `${edge}px wide, dock ending at ${dockEnd} over the bar at ${bar} · ${JSON.stringify(bounds)}`,
     )
     await shot('phone-newest.png')
 
@@ -1361,16 +1361,12 @@ async function agentLayout(
     }
 
     note(
-      'phone agent keeps the screen rail',
+      'phone agent gives the bottom bar’s room to its own composer',
       where,
-      (await page.evaluate(`(() => {
-        const one = document.querySelector('body > .tabs')
-        if (!one?.checkVisibility()) return false
-        const r = one.getBoundingClientRect()
-        return getComputedStyle(one).flexDirection === 'column' &&
-          r.right >= innerWidth - 1 && r.left > innerWidth / 2
-      })()`)) as boolean,
-      'Inbox, Agents and Tade down the right',
+      (await page.evaluate(
+        `!(document.querySelector('body > .tabs')?.checkVisibility() ?? false)`,
+      )) as boolean,
+      'no bar inside an agent: its own head says where',
     )
     note('phone agent keeps its own composer', where, await shown('.pane > .dock'), 'present')
     const stop = (await page.evaluate(`(() => {
@@ -1779,10 +1775,10 @@ async function signedOut(made: Engine, origin: string, state: object): Promise<v
 
 /**
  * One tablet both ways up, on Tade's page: the conversation takes the page and
- * the three screens stand down the right at every size. A tablet keeps the
- * status strip along the bottom, a phone does not; a home-screen app reaches
- * the very foot; and a Duo's right strip holds the screens at its foot, clear
- * of the device's top.
+ * the screens stand down the right on a tablet, and in a floating bar along the
+ * bottom on a phone and a Duo closed, whatever strip the Duo has down its right.
+ * A tablet keeps the status strip along the bottom, a phone does not; a
+ * home-screen app reaches the very foot.
  */
 type Rect = { top: number; bottom: number; left: number; right: number }
 
@@ -1845,31 +1841,24 @@ async function turned(made: Engine, origin: string, state: object): Promise<void
         !seen.side && seen.tade !== null,
         `sidebar ${seen.side}`,
       )
-      const right = way.name === 'duo-strip' ? way.width : way.width - way.insets[1]
+      const narrow = way.width <= 720
+      const right = way.width - way.insets[1]
       note(
-        `${way.name} screen rail`,
+        `${way.name} ${narrow ? 'bottom bar' : 'screen rail'}`,
         way.name,
         seen.rail !== null &&
-          seen.direction === 'column' &&
-          seen.words.join('|') === 'Inbox|Agents|Tade' &&
-          seen.rail.right >= right - 1 &&
-          seen.rail.left > way.width / 2 &&
-          seen.rail.bottom >= way.height - 1,
-        `${seen.words.join(', ')} at ${seen.rail?.left}–${seen.rail?.right}, ${seen.direction}`,
+          seen.words.join('|') === 'Inbox|Threads|Agents|Tade' &&
+          (narrow
+            ? seen.direction === 'row' &&
+              seen.rail.left > 0 &&
+              seen.rail.right < way.width &&
+              seen.rail.bottom <= way.height - way.insets[2] + 1
+            : seen.direction === 'column' &&
+              seen.rail.right >= right - 1 &&
+              seen.rail.left > way.width / 2 &&
+              seen.rail.bottom >= way.height - 1),
+        `${seen.words.join(', ')} at ${seen.rail?.left}–${seen.rail?.right}, ending ${seen.rail?.bottom}, ${seen.direction}`,
       )
-      if (way.name === 'duo-strip') {
-        note(
-          'duo strip holds the screens',
-          way.name,
-          seen.aside &&
-            seen.first !== null &&
-            seen.last !== null &&
-            seen.first.top > way.insets[0] + 80 &&
-            seen.last.bottom <= way.height - way.insets[2] + 1 &&
-            seen.last.bottom >= way.height - way.insets[2] - 100,
-          `from ${seen.first?.top} to ${seen.last?.bottom}, clear of ${way.insets[0]} top and ${way.insets[2]} bottom`,
-        )
-      }
       note(
         `${way.name} top lane`,
         way.name,

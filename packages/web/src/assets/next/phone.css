@@ -177,6 +177,9 @@
   border-top: 1px solid var(--line);
 }
 .drawer-more a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
   padding: var(--s2) var(--s3);
   border-radius: var(--r);
   color: var(--dim);
@@ -184,6 +187,14 @@
 .drawer-more a.on {
   background: var(--sel);
   color: var(--ink);
+}
+/* Usage and Settings at the drawer's foot, as the rail's foot has Settings. */
+.drawer-foot {
+  display: grid;
+  gap: var(--s1);
+  margin-top: auto;
+  padding-top: var(--s3);
+  border-top: 1px solid var(--line);
 }
 .lh-n {
   flex: none;
@@ -332,6 +343,78 @@
   .keyboard-up .tade:focus-within > .latest:not([hidden]) {
     visibility: visible;
     pointer-events: auto;
+  }
+}
+
+/* Narrow, the screens are a floating bar along the bottom where a thumb is, never
+   a rail down the right: Inbox, Threads, Agents and Tade, each a 44px press, the
+   Inbox's count only when something waits. It stands on the home indicator's
+   band, never in it, and the page ends above it rather than scrolling under it:
+   its regions keep no band of their own (`--sab` is the bar's), and the body
+   keeps the bar's room. Inside an agent, and while the keys are up, it goes: the
+   agent's own head says where, and the composer needs the room. A Duo's strip
+   down the right is not used for it here: narrow is one column and one bar. */
+@media (max-width: 720px) {
+  body {
+    --h-nav: 60px;
+  }
+  body > .tabs,
+  :root.has-aside body > .tabs {
+    position: fixed;
+    inset: auto var(--sar) max(var(--s2), var(--sab)) var(--sal);
+    width: min(440px, calc(100vw - var(--sal) - var(--sar) - 2 * var(--s3)));
+    height: var(--h-nav);
+    margin: 0 auto;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: stretch;
+    gap: var(--s1);
+    padding: var(--s1);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--card);
+    box-shadow: 0 6px 24px var(--shade);
+  }
+  body > .tabs .tab {
+    flex: 1 1 0;
+    min-width: 44px;
+    min-height: 44px;
+    border-radius: 999px;
+  }
+  body > .tabs .tab .n {
+    left: calc(50% + 4px);
+    white-space: nowrap;
+  }
+  /* The bar keeps its four: several orchestrators are named in the drawer. */
+  body > .tabs .tab.by-names {
+    display: flex;
+  }
+  body > .tabs .talks {
+    display: none;
+  }
+  body.pushed > .tabs,
+  .keyboard-up body > .tabs {
+    display: none;
+  }
+  :root:not(.keyboard-up) body:not(.pushed):has(> .top) {
+    padding-bottom: calc(var(--h-nav) + var(--s2) + max(var(--s2), var(--sab)));
+  }
+  :root:not(.keyboard-up) body:not(.pushed) > :is(.side, .list, .pane, .tade) {
+    --sab: 0px;
+  }
+}
+/* Short, the bar is a row of icons alone: their names are still what is read out. */
+@media (max-width: 720px) and (max-height: 520px) {
+  body {
+    --h-nav: 52px;
+  }
+  body > .tabs .tab > span:not(.n) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
