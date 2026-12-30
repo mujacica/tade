@@ -6,7 +6,12 @@ import {
   channelsNamed,
   keptFromCleanup,
   loadConfig,
+  mayHearPlace,
+  orchestratorAbout,
+  orchestratorName,
   orchestratorsOf,
+  ownerGone,
+  ownerGoneSays,
   perCompany,
   printable,
   TADE,
@@ -24,6 +29,7 @@ import {
   freshThreadAgent,
   oldChats,
   stopThreadAgent as stopThreadAgentOp,
+  ThreadAgentNotStarted,
   threadAgentIn,
   threadAgentsKnown,
   threadKnowsOf,
@@ -116,7 +122,12 @@ import { ThreadModelChange } from './wire/thread-model-change.ts'
 import { fileNamed, repliedNowOf, ThreadMore } from './wire/thread-more.ts'
 import { ThreadReads } from './wire/thread-reads.ts'
 import { type ThreadSkillsDeps, threadSkillFor, threadSkills } from './wire/thread-skills.ts'
-import { ThreadTalk, type ThreadTools, threadTyping } from './wire/thread-talk.ts'
+import {
+  type ThreadsWhose,
+  ThreadTalk,
+  type ThreadTools,
+  threadTyping,
+} from './wire/thread-talk.ts'
 import { Threads } from './wire/threads.ts'
 import { TurnsEnded } from './wire/turns-ended.ts'
 import { Undecided } from './wire/undecided.ts'
@@ -540,6 +551,11 @@ export class Heart {
       thinksAt: (harness) => client.capabilitiesOf(harness)?.thinkingLevels ?? [],
       told: (thread) => this.threads.placesTold()?.threads.get(thread),
       pending: (thread) => models.pending(thread),
+      ownerOf: (channel) => {
+        const { config } = this.wire.opts
+        return perCompany(config) ? orchestratorAbout(config, channel, client.owners) : undefined
+      },
+      whose: (thread) => this.threads.whose(thread),
       channelMuted: (channel) =>
         this.threads.shown()?.area.channels.find((one) => one.key === channel)?.muted ?? false,
       changeModel: (thread, told, by) => models.change(thread, told, by),
@@ -567,8 +583,7 @@ export class Heart {
           paths.length === 0
             ? prompt
             : `${prompt}\n\n(${paths.length === 1 ? 'A picture went' : `${paths.length} pictures went`} with this: ${paths.join(', ')})`
-        await threadAgentIn(client, thread, { prompt: told })
-        await this.wire.live?.refresh()
+        return this.startOrAnswer(thread, told, prompt, paths)
       },
       fileOf: async (id) => {
         const path = await files.path(id)
@@ -814,6 +829,7 @@ export class Heart {
       advanceQueue: () => void this.advanceQueue(),
       // Where a schedule posts, named as a person names a place (`#releases`, a project).
       placeOf: (named) => this.threadTalk.place(named),
+      topicOf: (named) => this.threadTalk.topic(named),
     })
     this.intake = new Intake(this.wire)
     this.batches = new Batches(this.wire, this.orchestrators.about)
@@ -1007,8 +1023,13 @@ export class Heart {
         }),
       // A draft's first words: its own agent started on them, on what its thread runs on.
       start: async (thread, words) => {
-        await threadAgentIn(this.wire.opts.client, thread, { prompt: words })
-        await this.wire.live?.refresh()
+        await this.startOrAnswer(thread, words, words)
+      },
+      letGo: async (threads) => {
+        const known = await threadAgentsKnown(this.wire.opts.client)
+        for (const thread of threads)
+          if (known.get(thread as `topic:${string}`)?.running)
+            await stopThreadAgentOp(this.wire.opts.client, thread)
       },
       // What each topic and channel runs on and how each agent stands, for the chips and rows.
       figures: (fold, channels, draft) =>
@@ -1030,20 +1051,16 @@ export class Heart {
         void this.wire.opts.client.log.append({ type: 'warning', detail: { message } })
       },
     })
-    this.orchestrators.threadAbout = () => {
+    this.orchestrators.threadWhose = () => {
       const thread = threadTypedInto(this.wire.state)
-      return thread === null ? undefined : this.threads.about(thread)
+      return thread === null ? undefined : this.threads.whose(thread)
     }
-    const threadIn = (thread: string): string =>
-      this.orchestrators.idFor(this.threads.about(thread))
-    const words = new ThreadWords(this.wire.opts.home, (input) => {
-      const thread = input.detail?.thread
-      const whose = typeof thread === 'string' ? this.orchestrators.whose(threadIn(thread)) : {}
-      return this.wire.opts.client.log.append({
-        ...input,
-        detail: { ...input.detail, ...whose },
-      } as typeof input)
-    })
+    const threadIn = (thread: string): string => this.threads.whose(thread)
+    const words = new ThreadWords(
+      this.wire.opts.home,
+      (input) => this.wire.opts.client.log.append(input),
+      (thread) => this.orchestrators.whose(threadIn(thread)),
+    )
     // The keys already said in threads, so a say sent twice is said once across a restart.
     void this.wire.opts.client
       .events({ types: ['said'] })
@@ -1062,9 +1079,10 @@ export class Heart {
           `${task} was not told: ${sent === 'untold' ? 'it was never started' : sent === 'nowhere' ? 'Tade does not know where it works' : 'it is being opened already'}`,
         )
       },
-      ask: (message, above, thread, skill, files) =>
-        this.orchestrators.of(threadIn(thread)).ask(message, above, files ?? [], skill),
-      said: (text, thread) => this.orchestrators.of(threadIn(thread)).didInThread(text),
+      ask: (message, above, thread, skill, files, failed) =>
+        this.orchestrators.of(threadIn(thread)).ask(message, above, files ?? [], skill, failed),
+      said: (text, thread, as) => this.orchestrators.of(as ?? threadIn(thread)).didInThread(text),
+      whose: () => this.threadsWhose(),
       // A topic's own agent is the workbench's, by the topic (`threadAgentIn`).
       startAgent: async (thread, req) => {
         const { agent } = await threadAgentIn(this.wire.opts.client, thread, req)
@@ -1849,10 +1867,60 @@ export class Heart {
     return true
   }
 
+  /** Whose each thread and channel is, for `ThreadTalk`; null where there is one orchestrator. */
+  private threadsWhose(): ThreadsWhose | null {
+    const { config, client } = this.wire.opts
+    if (!perCompany(config)) return null
+    return {
+      of: (thread) => {
+        const id = this.threads.whose(thread)
+        return { id, name: orchestratorName(config, id) }
+      },
+      nobody: (thread) => {
+        const id = this.threads.whose(thread)
+        return ownerGone(config, id === TADE ? null : id) ? ownerGoneSays(config, id) : null
+      },
+      hears: (id, thread) => this.threads.hears(id, thread),
+      hearsPlace: (id, place) => mayHearPlace(config, id, place, client.owners),
+    }
+  }
+
+  /**
+   * A thread's own agent, told the words the thread began with (`prompt`, with where its files
+   * are). One that could not start says why in the thread, and whoever's the thread is answers
+   * those words instead, once: what was done, in words, or null where its agent is on it.
+   */
+  private async startOrAnswer(
+    thread: string,
+    prompt: string,
+    words: string,
+    files: readonly string[] = [],
+  ): Promise<string | null> {
+    try {
+      const { instead } = this.threadTalk.instead(thread)
+      await threadAgentIn(this.wire.opts.client, thread, {
+        prompt,
+        ...(instead ? { instead } : {}),
+      })
+      await this.wire.live?.refresh()
+      return null
+    } catch (err) {
+      if (!(err instanceof ThreadAgentNotStarted)) throw err
+      // Never waited for: whoever started the thread is answered at once, and reads it there.
+      void this.threadTalk.answerInstead(thread, words, files).catch((why: unknown) => {
+        this.wire.note(why)
+      })
+      const { instead } = this.threadTalk.instead(thread)
+      return instead
+        ? `its own agent could not start, so ${instead} answers`
+        : 'its own agent could not start, and the thread says why'
+    }
+  }
+
   /** A line in `thread`, with the skill it calls where it calls one (`slash-skills.ts`). */
   sayInThreadWith(thread: string, said: string, skill?: SkillSaid): void {
     this.orchestrators
-      .of(this.orchestrators.idFor(this.threads.about(thread)))
+      .of(this.threads.whose(thread))
       .sayInThread(thread, said, (key, line) => this.threadTalk.typed(key, line, undefined, skill))
   }
 

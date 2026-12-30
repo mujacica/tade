@@ -1,9 +1,9 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  type AccountSwap,
   type EventInput,
   type PlanStanding,
+  senderOfTask,
   swapHomesFrom,
   swapsFrom,
   type TadeEvent,
@@ -78,6 +78,7 @@ const agent = (task: string, account: string | null, idle: boolean): RunningAgen
   harness: 'claude-code',
   account,
   idle,
+  sender: senderOfTask(task),
 })
 
 describe('balanceAccounts', () => {
@@ -460,5 +461,3 @@ describe('workers.swap over a real workbench', () => {
 })
 
 type AccountLine = TadeEvent & { detail: Record<string, unknown> }
-
-export type { AccountSwap }

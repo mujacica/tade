@@ -62,7 +62,7 @@ function windowWith(
   const wire = {
     opts: {
       home: '/nowhere',
-      config: { projects: {} },
+      config: { orchestrator: { per_company: false }, projects: {} },
       client: {
         scope: opts.scope ?? null,
         async *eventPages(filter: { types?: readonly string[] }) {

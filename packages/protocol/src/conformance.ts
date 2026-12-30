@@ -2757,6 +2757,28 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(raw.closed).toBeNull()
     })
 
+    it('says whose a channel is only to a device whose hello reads it, or says why it has none (threadOwners)', async () => {
+      if (!server.threading) return
+      await server.threading()
+      const token = await sessionOf(server, await linkDevice(server))
+      const places = async (caps: Record<string, boolean>) => {
+        const { raw, welcome } = await socket(token, { streams: true, acts: true, ...caps })
+        const ask = { name: 'places', task: 'here', n: null, query: '' }
+        raw.send({ t: 'read', id: 'w1', place: 'here', ask })
+        const { body } = await raw.next('readed', (frame) => frame.id === 'w1')
+        return { welcome, said: PlacesSaid.parse(JSON.parse(body ?? '{}')) }
+      }
+      const newer = await places({ threadModels: true, threadOwners: true })
+      if (newer.welcome.caps.threadOwners !== true)
+        expect(newer.welcome.why.threadOwners).toBeTruthy()
+      // Every channel says its owner, or none does: one with one orchestrator has nobody to name.
+      const named = newer.said.channels.filter((one) => one.owner !== undefined)
+      expect(named).toHaveLength(newer.said.owners === undefined ? 0 : newer.said.channels.length)
+      const older = await places({ threadModels: true })
+      expect(older.said).not.toHaveProperty('owners')
+      for (const one of older.said.channels) expect(one).not.toHaveProperty('owner')
+    })
+
     it('says threads’ second shape only to a device whose hello reads it: models, sort keys, search and recent (threadModels)', async () => {
       const token = await sessionOf(server, await linkDevice(server))
       const ask = (name: string, query: string) => ({ name, task: 'here', n: null, query })

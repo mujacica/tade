@@ -551,4 +551,4 @@ open rather than where it happened, and count nothing behind the first look.
 
 Then: a screen scenario for anything drawn (`packages/app/test/screens/scenarios/spend.ts`,
 `pnpm screens`, accept on purpose — and the `redraw-the-pictures` skill if the README's pictures
-change), `tade spend` saying the same sentence as the window, and `pnpm check` on its own.
+change), `tade spend` saying the same sentence as the window, and `pnpm check`.

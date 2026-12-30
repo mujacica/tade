@@ -246,11 +246,11 @@ export class Orchestrator implements Subject {
    * routed to it: one that names what it may not hear of is said on screen instead.
    */
   private mayBeTold(text: string): boolean {
-    const { config } = this.wire.opts
+    const { config, client } = this.wire.opts
     // A company's is told what is about its own projects alone, so only what points at another
     // beyond doubt is kept back; Tade is told what nobody could place, by any name in it.
-    const kept = this.id === TADE ? namesUnheard : pointsUnheard
-    if (!kept(config, this.id, text)) return true
+    const names = this.id === TADE && namesUnheard(config, this.id, text)
+    if (!names && !pointsUnheard(config, this.id, text, client.owners)) return true
     this.wire.put(
       withTranscript(
         this.wire.state,
@@ -360,8 +360,8 @@ export class Orchestrator implements Subject {
 
   /** What changed between two looks at the tasks is news, and the first look is not. */
   noteTasks(all: readonly TaskSnapshot[]): void {
-    const { config } = this.wire.opts
-    const tasks = all.filter((task) => mayHearTask(config, this.id, task.task))
+    const { config, client } = this.wire.opts
+    const tasks = all.filter((task) => mayHearTask(config, this.id, task.task, client.owners))
     if (this.seenTasks) {
       for (const text of taskNews(this.seenTasks, tasks)) this.note(text)
     }
@@ -374,7 +374,8 @@ export class Orchestrator implements Subject {
    * orchestrator steering something that is not there any more.
    */
   noteEnded(ended: Ended): void {
-    if (!mayHearTask(this.wire.opts.config, this.id, ended.task)) return
+    const { config, client } = this.wire.opts
+    if (!mayHearTask(config, this.id, ended.task, client.owners)) return
     this.newsWaiting = addEnded(this.newsWaiting, ended, this.wire.now())
   }
 
@@ -674,6 +675,8 @@ export class Orchestrator implements Subject {
     files: readonly string[] = [],
     /** The skill the words call (`slash-skills.ts`), which goes to the model under them. */
     skill?: SkillSaid,
+    /** Told why where nothing answered, beside this conversation saying so. */
+    failed?: (why: string) => void,
   ): Promise<string> {
     if (!this.thinker && !this.deps.need) return 'The orchestrator is still starting.'
     this.wire.put(
@@ -689,6 +692,7 @@ export class Orchestrator implements Subject {
         withTranscript(this.wire.state, problem(this.wire.state.transcript, said, this.wire.now())),
       )
       this.wire.draw()
+      failed?.(why(err))
       return ''
     }
     const images = files.flatMap((path) => readImage(path) ?? [])
@@ -720,6 +724,7 @@ export class Orchestrator implements Subject {
           problem(this.wire.state.transcript, why(err), this.wire.now()),
         ),
       )
+      failed?.(why(err))
       return ''
     }
   }
@@ -776,9 +781,9 @@ export class Orchestrator implements Subject {
 
   /** Where they are standing, for the turn they are standing there in. */
   private hereNow(): string | null {
-    const { config } = this.wire.opts
+    const { config, client } = this.wire.opts
     const { project, focused, elsewhere, known } = this.wire.state
-    const hears = (one: string) => mayHearTask(config, this.id, one)
+    const hears = (one: string) => mayHearTask(config, this.id, one, client.owners)
     const pane = this.wire.state.panes.find((one) => one.task === focused && hears(one.task))
     return whereYouAre({
       project: project !== null && hears(project) ? project : null,

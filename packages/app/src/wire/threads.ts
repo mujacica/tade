@@ -1,21 +1,32 @@
 import { randomUUID } from 'node:crypto'
 import {
+  type ChannelOwner,
   channelIdFor,
+  channelOwners,
   chatNumberOf,
   DEFAULT_PLACE,
   FOLLOW_KINDS,
   type FollowKind,
   HERE,
+  mayHearThread,
   type OldChatThread,
+  orchestratorAbout,
+  orchestratorOfThread,
+  ownerId,
+  ownerSaid,
   PLACE_LINES,
   type PlaceKey,
   type Places,
+  perCompany,
   placeKey,
   placesFrom,
+  postsElsewhere,
   type QuietThread,
   type ScheduleHome,
+  TADE,
   type TadeEvent,
   THREAD_READS,
+  type ThreadAsked,
   ThreadFolder,
   type ThreadKey,
   threadAgentOf,
@@ -36,13 +47,21 @@ import {
   THREAD_TAB,
   threadTypedInto,
 } from '../model.ts'
-import { menuPanel } from '../panels/menu/state.ts'
-import { type PromptPanel, promptPanel } from '../panels/small/state.ts'
+import { channelOwnerItems, menuPanel } from '../panels/menu/state.ts'
+import { ownerPicked, type PromptPanel, promptPanel } from '../panels/small/state.ts'
 import { AUTOMATIONS_ACTIONS } from '../view/automations.ts'
 import { firstUnreadAt } from '../view/thread-list.ts'
 import { DRAFT_MODEL, placeOpen, sortOf, THREADS_ACTIONS } from '../view/threads.ts'
 import { type AgentWords, agentWordsThrough } from './agent-words.ts'
-import { type Actions, notify, type Prompts, type Subject, type Wiring, why } from './context.ts'
+import {
+  type Actions,
+  type Menus,
+  notify,
+  type Prompts,
+  type Subject,
+  type Wiring,
+  why,
+} from './context.ts'
 
 /** What `/notify` was told: `all`, `asks`, `off` (or `none`, `mute`), or `channel` (`''`); null for anything else. */
 export function notifyNamed(text: string): '' | 'all' | 'asks' | 'none' | null {
@@ -148,6 +167,8 @@ export interface ThreadsDeps {
    * Answers its key. Absent, a draft cannot be sent.
    */
   start?(thread: string, words: string): Promise<void>
+  /** Stop the agents of topics about to be another orchestrator's, those that run. */
+  letGo?(threads: readonly string[]): Promise<void>
   /**
    * What each topic, each channel and the draft runs on, and how each topic's
    * agent stands (`thread-more.ts`, the lanes): what the chips and rows say.
@@ -370,12 +391,54 @@ export class Threads implements Subject {
    * line, Inbox change and minute (unread and Older move with the clock); null
    * while the journal is being read.
    */
-  /** The task or project a thread is about, or null: a topic is about the project it is homed in. */
-  about(thread: string): string | null {
-    const is = threadIs(thread)
-    if (is !== 'here') return is
-    const home = this.shown()?.fold.byKey.get(thread)?.home
-    return home?.startsWith('project:') ? home.slice('project:'.length) : null
+  /** Whose a thread is, by the orchestrator's id (`orchestratorOfThread`): who answers in it. */
+  whose(thread: string): string {
+    const { config, client } = this.wire.opts
+    if (!perCompany(config)) return TADE
+    return orchestratorOfThread(config, this.asked(thread), client.owners)
+  }
+
+  /** Whether an orchestrator may hear of a thread (`mayHearThread`). */
+  hears(id: string, thread: string): boolean {
+    const { config, client } = this.wire.opts
+    return mayHearThread(config, id, this.asked(thread), client.owners)
+  }
+
+  /** A thread as whose it is is asked: with its project and home, as the fold has them. */
+  private asked(key: string): ThreadAsked {
+    const one = this.shown()?.fold.byKey.get(key)
+    if (one) return { key, project: one.project, home: one.home }
+    const is = threadIs(key)
+    return { key, project: is.startsWith('here') ? null : (is.split('/')[0] ?? null) }
+  }
+
+  /** Whether a project's schedule may post in a place or a thread (`postsElsewhere`). */
+  private mayPost(where: string, project: string): boolean {
+    const { config, client } = this.wire.opts
+    return !postsElsewhere(config, { project, posts: postsHere(where) }, client.owners)
+  }
+
+  /** Whether a project's work may be made in a thread: where several orchestrators are, its own one's. */
+  private mayTake(thread: string, project: string): boolean {
+    const { config } = this.wire.opts
+    return !perCompany(config) || orchestratorAbout(config, project) === this.whose(thread)
+  }
+
+  /** The topics a line would take from one orchestrator and give another, by their keys. */
+  private changesHands(type: string, detail: Record<string, unknown>): string[] {
+    if (type !== 'place_owned' && type !== 'thread_moved') return []
+    const { config, client } = this.wire.opts
+    if (!perCompany(config)) return []
+    const { owners } = client
+    const idOf = (owner: string | null | undefined) => ownerId(config, owner ?? null)
+    if (type === 'place_owned') {
+      const place = placeKey(detail.place)
+      if (place === null || idOf(owners.place(place)) === idOf(ownerSaid(detail.owner))) return []
+      return owners.homedIn(place)
+    }
+    if (type !== 'thread_moved' || typeof detail.thread !== 'string') return []
+    const into = typeof detail.into === 'string' ? owners.place(detail.into) : null
+    return idOf(owners.topic(detail.thread)) === idOf(into) ? [] : [detail.thread]
   }
 
   shown(): ThreadsShown | null {
@@ -497,7 +560,12 @@ export class Threads implements Subject {
         channels,
         draft ? `${draft.model ?? ''}\0${draft.place}` : null,
       )
-      this.figures = { shown, draft: draftKey, at, got: got ?? null }
+      const all = this.ownersNow()
+      const owners = all && {
+        all,
+        of: new Map(shown.fold.threads.map((one) => [one.key, this.whose(one.key)])),
+      }
+      this.figures = { shown, draft: draftKey, at, got: got ?? null, owners }
     }
     const got = this.figures.got
     return {
@@ -506,6 +574,7 @@ export class Threads implements Subject {
       ...(got?.models ? { models: got.models } : {}),
       ...(got?.agents ? { agents: got.agents } : {}),
       ...(got?.doing ? { doing: got.doing } : {}),
+      ...(this.figures.owners ? { owners: this.figures.owners } : {}),
     }
   }
 
@@ -518,6 +587,7 @@ export class Threads implements Subject {
       agents: ThreadsShown['agents']
       doing?: ThreadsShown['doing']
     } | null
+    owners: NonNullable<ThreadsShown['owners']> | null
   } | null = null
 
   /**
@@ -548,6 +618,10 @@ export class Threads implements Subject {
     by: string,
     task: string | null = null,
   ): Promise<void> {
+    // An agent that heard one orchestrator's words never carries on for another: stopped before
+    // the line that gives its thread on, so its next start is a new conversation (`threadAgentIn`).
+    const moved = this.changesHands(type, detail)
+    if (moved.length > 0) await this.deps.letGo?.(moved)
     const event = await this.wire.opts.client.log.append({
       type: type as never,
       task,
@@ -582,7 +656,13 @@ export class Threads implements Subject {
     // Choosing a place or a thread shows its threads or lines; only `a` shows its Automations.
     // Leaving a draft drops it, unwritten (design §3.1): only `newDraft` makes one.
     const moved = next.place !== undefined || next.thread !== undefined
-    const { automations: _shown, draft: _draft, since: _since, ...kept } = state.threads
+    const {
+      automations: _shown,
+      draft: _draft,
+      since: _since,
+      owned: _owned,
+      ...kept
+    } = state.threads
     const merged = { ...(moved ? kept : state.threads), ...next }
     const { automations, ...rest } = merged
     // The `─ New ─` rule: above the first line not yet seen in the thread being opened,
@@ -594,6 +674,7 @@ export class Threads implements Subject {
       ...rest,
       ...(automations === true ? { automations } : {}),
       ...(since !== undefined ? { since } : {}),
+      ...(perCompany(this.wire.opts.config) ? { owned: true as const } : {}),
     }
     if (!opening && since === undefined && state.threads.since !== undefined && !moved)
       threads.since = state.threads.since
@@ -783,7 +864,21 @@ export class Threads implements Subject {
           await this.tell('thread_archived', { thread: target })
           this.open({ thread: null })
         }),
-      [THREADS_ACTIONS.newChannel]: () => this.ask('channel-new', 'New channel', 'NAME'),
+      [THREADS_ACTIONS.newChannel]: () => this.askChannel(),
+      [THREADS_ACTIONS.newChannelFor]: (owner) => this.askChannel('', owner),
+      [THREADS_ACTIONS.owner]: (key, from) => {
+        const channel = key || this.channelNow()
+        if (channel === null || this.ownersNow() === null) return
+        this.wire.put({
+          ...this.wire.state,
+          panel: menuPanel(
+            { kind: 'channel-owner', channel },
+            'Belongs to',
+            from ? { row: from.row, col: from.col, control: true } : null,
+          ),
+        })
+        this.wire.draw()
+      },
       // A draft, never a form (design §3.1): the first thing sent in it makes the thread.
       [THREADS_ACTIONS.newThread]: () => this.newDraft(),
       [THREADS_ACTIONS.newIn]: (place) => this.newDraft(place),
@@ -900,7 +995,26 @@ export class Threads implements Subject {
         return target === null ? undefined : answer('thread-rename', rest, target)
       },
       '/channel': (rest) =>
-        rest.trim() === '' ? press(THREADS_ACTIONS.newChannel) : answer('channel-new', rest),
+        rest.trim() === ''
+          ? press(THREADS_ACTIONS.newChannel)
+          : // Whose it is is asked where it could be more than one's: the name said, and theirs picked.
+            this.ownersNow() !== null
+            ? this.askChannel(rest)
+            : answer('channel-new', rest),
+      '/owner': (rest) => {
+        const channel = this.channelNow()
+        if (rest.trim() === '') return press(THREADS_ACTIONS.owner)
+        return act(async () => {
+          const there = (this.ownersNow() ?? []).filter((one) => !one.gone)
+          const said = rest.trim().toLowerCase()
+          const owner =
+            there.find((one) => one.id.toLowerCase() === said || one.name.toLowerCase() === said) ??
+            null
+          if (channel === null || owner === null)
+            throw new Error(`Whose is it? ${there.map((one) => one.name).join(', ')}.`)
+          await this.giveChannel(channel, owner.id)
+        })
+      },
       // The Automations tab's buttons, with the words already said: the one schedule either way.
       '/every': (rest) => {
         const where = this.automationsWhere()
@@ -989,8 +1103,12 @@ export class Threads implements Subject {
           if (words === '') throw new Error('Say what it should do: /task what it should do')
           if (this.deps.startTask === undefined) throw new Error('This window starts no agents.')
           const thread = this.kept?.shown.fold.byKey.get(target)
+          // In somebody's channel, one of theirs: its lines are drawn there, and they answer in it.
+          const theirs = projects(this.wire.state).filter((one) => this.mayTake(target, one))
           const project =
-            thread?.project ?? this.wire.state.project ?? projects(this.wire.state)[0] ?? null
+            thread?.project ??
+            [this.wire.state.project, ...theirs].find((one) => one && theirs.includes(one)) ??
+            null
           if (project === null) throw new Error('No project to start it in: open one first.')
           const { id } = await this.deps.startTask({
             project,
@@ -1026,7 +1144,9 @@ export class Threads implements Subject {
   private automationProject(where: string, asks = false): string {
     const own = this.kept?.shown.fold.byKey.get(where)?.project ?? null
     if (own === null && asks) return HERE
-    const project = own ?? this.wire.state.project ?? projects(this.wire.state)[0] ?? null
+    const theirs = projects(this.wire.state).filter((one) => this.mayPost(where, one))
+    const project =
+      own ?? [this.wire.state.project, ...theirs].find((one) => one && theirs.includes(one)) ?? null
     if (project === null) throw new Error('No project for it to work in: open one first.')
     return project
   }
@@ -1050,6 +1170,69 @@ export class Threads implements Subject {
     )
   }
 
+  /** Whom a channel may belong to, any gone one a channel still names included; null with one orchestrator. */
+  private ownersNow(): ChannelOwner[] | null {
+    return channelOwners(
+      this.wire.opts.config,
+      (this.places?.channels ?? []).map((one) => one.owner),
+    )
+  }
+
+  /** The channel open, or the one the open thread is homed in; null where it is in none. */
+  private channelNow(): string | null {
+    const thread = this.wire.state.threads.thread
+    return thread === null
+      ? placeOpen(this.wire.state)
+      : (this.shown()?.fold.byKey.get(thread)?.home ?? null)
+  }
+
+  /** A new channel's name, and whose it is where there are several orchestrators. */
+  private askChannel(text = '', owner?: string): void {
+    const owners = this.ownersNow()?.filter((one) => !one.gone)
+    this.wire.put({
+      ...this.wire.state,
+      panel: {
+        ...promptPanel('channel-new', 'New channel', 'NAME', text.trim()),
+        ...(owners ? { owners } : {}),
+        ...(owners && owner ? { owner } : {}),
+      },
+    })
+    this.wire.draw()
+  }
+
+  /** Whose a channel is, from now on (`place_owned`): what was said in it before stays where it was. */
+  private async giveChannel(channel: string, owner: string): Promise<void> {
+    // Folded up to the last line first: a channel made a moment ago is one too.
+    this.shown()
+    const one = this.places?.channels.find((each) => each.key === channel)
+    const to = this.ownersNow()?.find((each) => each.id === owner && !each.gone)
+    if (one === undefined || to === undefined) throw new Error('That channel is not here any more.')
+    if (channel === DEFAULT_PLACE)
+      throw new Error('#general is always Tade’s: make a channel for a company.')
+    if ((one.owner ?? TADE) === owner) {
+      notify(this.wire, `It is ${to.name}’s already.`)
+      this.wire.draw()
+      return
+    }
+    await this.tell('place_owned', { place: channel, owner: owner === TADE ? null : owner })
+    notify(this.wire, `${to.name} answers in #${one.name} from now on.`)
+    this.wire.draw()
+  }
+
+  menus(): Menus {
+    return {
+      'channel-owner': {
+        title: () => 'Belongs to',
+        items: ({ channel }) => {
+          this.shown()
+          const one = this.places?.channels.find((each) => each.key === channel)
+          return channelOwnerItems(this.ownersNow() ?? [], one?.owner ?? TADE)
+        },
+        choose: async ({ channel }, owner) => this.giveChannel(channel, owner),
+      },
+    }
+  }
+
   private ask(
     purpose: Parameters<typeof promptPanel>[0],
     title: string,
@@ -1070,12 +1253,18 @@ export class Threads implements Subject {
       this.wire.draw()
     }
     return {
-      'channel-new': async (_panel, text) => {
+      'channel-new': async (panel, text) => {
         const taken = (this.places?.channels ?? []).map((one) => one.id)
         const id = channelIdFor(text, taken)
         if (id === null) throw new Error('A channel needs a name with a letter or a digit in it.')
         const name = text.trim().replace(/^#+/, '')
-        await this.tell('place_made', { place: `channel:${id}`, name, said: text })
+        const owner = panel.owners ? ownerPicked(panel) : TADE
+        await this.tell('place_made', {
+          place: `channel:${id}`,
+          name,
+          said: text,
+          ...(owner === TADE ? {} : { owner }),
+        })
         done()
         this.open({ place: `channel:${id}`, thread: null })
       },

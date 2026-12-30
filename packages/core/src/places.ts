@@ -1,4 +1,5 @@
 import type { TadeEvent } from './events.ts'
+import { TADE } from './tade-id.ts'
 
 // Where threads live, folded out of what the person told Tade (THREADS.md §3.9).
 //
@@ -76,6 +77,8 @@ export interface PlaceChannel {
   at: number
   /** Who made it: the person, or the orchestrator on their words. */
   by: string
+  /** Whose it is: a company's group id, or null for Tade's own (`thread-owners.ts`). */
+  owner: string | null
   /** Archived: out of the list, still found and still where its threads are. */
   archived: boolean
   muted: boolean
@@ -162,6 +165,7 @@ export interface Places {
 /** The kinds of line this fold reads: what a surface must read from the whole journal. */
 export const PLACE_LINES = [
   'place_made',
+  'place_owned',
   'place_renamed',
   'place_archived',
   'place_restored',
@@ -190,6 +194,12 @@ export const PLACE_LINES = [
   'thread_notify',
   'conversation_attached',
 ] as const
+
+/** An owner as a line wrote it: a group's id, or null for Tade's, absent included. */
+export function ownerSaid(value: unknown): string | null {
+  const id = typeof value === 'string' ? value.trim() : ''
+  return id === '' || id === TADE ? null : id
+}
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
 const timeOf = (ts: string): number => {
@@ -286,6 +296,7 @@ export function placesFrom(events: readonly TadeEvent[]): Places {
         name: DEFAULT_CHANNEL,
         at: 0,
         by: 'tade',
+        owner: null,
         archived: false,
         muted: false,
         follows: [],
@@ -331,11 +342,18 @@ export function placesFrom(events: readonly TadeEvent[]): Places {
           name,
           at,
           by,
+          owner: ownerSaid(detail.owner),
           archived: false,
           muted: false,
           follows: [],
           bound: [],
         })
+        break
+      }
+      case 'place_owned': {
+        const one = channelAt(placeKey(detail.place))
+        // `#general` is always Tade's: it is where what is nobody's lands.
+        if (one && one.id !== DEFAULT_CHANNEL) setChannel(one, { owner: ownerSaid(detail.owner) })
         break
       }
       case 'place_renamed': {

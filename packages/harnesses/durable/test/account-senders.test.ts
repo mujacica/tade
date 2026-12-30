@@ -92,7 +92,7 @@ async function agentOf(
   w: World,
   how: 'host' | 'lane',
   account: string,
-  over: { model?: typeof MODEL; auth?: string } = {},
+  over: { model?: typeof MODEL; auth?: string; task?: string; company?: string } = {},
 ): Promise<{ heard: WorkerSignal[]; channel: SignalChannel }> {
   const durable = join(w.home, 'runs', 'durable')
   mkdirSync(durable, { recursive: true })
@@ -109,7 +109,8 @@ async function agentOf(
     }),
   )
   const heard: WorkerSignal[] = []
-  const run = 'ledger/fix/agent'
+  const task = over.task ?? 'ledger/fix'
+  const run = `${task}/agent`
   const path = join(tmp('tade-send-s-'), 's')
   const channel = await SignalChannel.listen({ path, run, onSignal: (one) => heard.push(one) })
   channels.push(channel)
@@ -121,7 +122,8 @@ async function agentOf(
     TIDES_KEY: 'k',
     [WORKER_ENV.socket]: path,
     [WORKER_ENV.run]: run,
-    [WORKER_ENV.task]: 'ledger/fix',
+    [WORKER_ENV.task]: task,
+    ...(over.company ? { [WORKER_ENV.company]: over.company } : {}),
   }
   const cwd = tmp('tade-send-cwd-')
   const opening = 'fix the total'
@@ -169,6 +171,27 @@ describe.each(['host', 'lane'] as const)('an agent in the %s', (how) => {
     await agentOf(w, how, 'bluefin-team')
     await until(() => w.sent().length > 0)
   }, 120_000)
+})
+
+describe.each(['host', 'lane'] as const)('a thread’s agent in the %s', (how) => {
+  const COMPANIES = [
+    'accounts:',
+    '  northwind: { harness: durable, company: nw }',
+    '  bluefin-team: { harness: durable, company: bf }',
+    'groups: { nw: { company: true }, bf: { company: true } }',
+    '',
+  ].join('\n')
+
+  it('sends on its channel’s company’s account, and nothing on another’s', async () => {
+    const own = world(COMPANIES)
+    await agentOf(own, how, 'northwind', { task: 'here/n1', company: 'nw' })
+    await until(() => own.sent().length > 0)
+    const other = world(COMPANIES)
+    const { heard } = await agentOf(other, how, 'bluefin-team', { task: 'here/n1', company: 'nw' })
+    await until(() => ended(heard) !== undefined)
+    expect(other.sent()).toEqual([])
+    expect(problems(heard).join('\n')).toContain('Not sent')
+  }, 200_000)
 })
 
 describe('an older lane, whose commands inherit from it', () => {

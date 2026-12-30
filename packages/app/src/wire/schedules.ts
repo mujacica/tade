@@ -15,17 +15,24 @@ import {
   madeByWords,
   newFindings,
   nothingStarted,
+  orchestratorAbout,
+  orchestratorName,
+  ownerGone,
+  ownerGoneSays,
   PAUSED_BY_CAP,
   PAUSED_BY_CLOSING,
+  postsElsewhere,
   quietLook,
   quietSaid,
   runLanding,
   type Schedule,
   type ScheduleDoes,
   SchedulePosts,
+  scheduleAbout,
   scheduleIdOf,
   sinceSaid,
   standingSchedules,
+  TADE,
   TaskSize,
   type When,
   watchCapOf,
@@ -140,10 +147,12 @@ export interface ScheduleRequest {
 async function postsOf(
   posts: SchedulePosts | undefined,
   placeOf: ((named: string) => Promise<string>) | undefined,
+  topicOf?: (named: string) => Promise<string>,
 ): Promise<{ posts: SchedulePosts } | null> {
   if (posts === undefined || (posts.place === undefined && posts.thread === undefined)) return null
   const place =
     posts.place === undefined ? undefined : placeOf ? await placeOf(posts.place) : posts.place
+  if (posts.thread?.startsWith('topic:')) await topicOf?.(posts.thread)
   const checked = SchedulePosts.safeParse({ ...posts, ...(place ? { place } : {}) })
   if (!checked.success)
     throw new Error(`posts: ${checked.error.issues.map((issue) => issue.message).join('; ')}`)
@@ -181,6 +190,8 @@ export interface SchedulesDeps {
    * Absent, a place is taken as written and checked only for its shape.
    */
   placeOf?(named: string): Promise<string>
+  /** A topic a schedule is to post in, or thrown in words where whoever asks may not hear of it. */
+  topicOf?(named: string): Promise<string>
   /** Where a schedule on another machine goes (`there.ts`); null where the window links nothing. */
   there?(): ThereDoor | null
   /** Something happened the orchestrator has not heard yet: it goes with the next thing said. */
@@ -224,6 +235,8 @@ export class Schedules implements Subject {
   private readonly shown = new Kept<readonly ScheduleView[]>()
   /** The gone watches (`goneWatch`) this window has said its schedules no longer look for. */
   private readonly goneSaid = new Set<string>()
+  /** The schedules this window has said post in a channel that is not theirs any more. */
+  private readonly elsewhereSaid = new Set<string>()
   /** The last origin answer per checkout; null is a look that failed, not one that found none. */
   private readonly remoteLooks = new Map<string, { at: number; present: boolean | null }>()
   /** What on this machine wakes a watch now (`wakes.ts`), heard from the first pass on. */
@@ -683,7 +696,7 @@ export class Schedules implements Subject {
       // the project brings it back and nothing says it again meanwhile.
       const closed = this.closedFor(one) !== null
       await this.fire(one, due).catch((err) => {
-        this.drawn(`${one.name} could not run: ${why(err)}`, one.project, true)
+        this.drawn(`${one.name} could not run: ${why(err)}`, this.aboutOf(one), true)
       })
       if (closed) {
         await this.wire.opts.client
@@ -691,6 +704,28 @@ export class Schedules implements Subject {
           .catch((err) => this.wire.note(err))
       }
     }
+  }
+
+  /** What a schedule is about, as whose it is is asked: nobody's is whoever's the channel it posts in is. */
+  private aboutOf(one: Pick<Schedule, 'project' | 'posts'>): string {
+    return scheduleAbout(this.wire.opts.config, one)
+  }
+
+  /**
+   * Once a window: a schedule told to post in a channel that is another orchestrator's now, or
+   * nobody's, posts nothing there. On screen alone, since either name may be news to the other.
+   */
+  private sayElsewhere(one: Schedule): void {
+    const { config, client } = this.wire.opts
+    const away = postsElsewhere(config, one, client.owners)
+    const into = orchestratorAbout(config, this.aboutOf(one), client.owners)
+    const gone = !away && ownerGone(config, into === TADE ? null : into)
+    if ((!away && !gone) || this.elsewhereSaid.has(one.id)) return
+    this.elsewhereSaid.add(one.id)
+    const why = away
+      ? 'the channel it posts in belongs to somebody else now, so its runs are in no channel. Say where it posts'
+      : ownerGoneSays(config, into)
+    this.drawn(`${one.name}: ${why}`, undefined, true)
   }
 
   /** A line about a project, in the conversation of whoever's it is. */
@@ -752,6 +787,8 @@ export class Schedules implements Subject {
       this.wire.draw()
       return said
     }
+    this.sayElsewhere(one)
+    const about = this.aboutOf(one)
     this.fired.set(one.id, due.due)
     const proposing = decidesOf(one.does) === 'orchestrator'
     const { task, agent, thread } = await client.fireSchedule(
@@ -779,7 +816,7 @@ export class Schedules implements Subject {
       if (!task)
         tellOrKeep(
           this.wire,
-          this.deps.orchestrator(one.project),
+          this.deps.orchestrator(about),
           `It is time for "${one.name}", a schedule ${madeByWords(one.by)} made to run ${describeWhen(one.when)} with no project. Its run is the thread ${thread}: start its agent there with tade_thread agent, thread ${thread}, prompt as follows — or post in the thread why not. ${one.does.prompt}`,
           `"${one.name}" came due`,
         )
@@ -792,13 +829,13 @@ export class Schedules implements Subject {
       said = `${one.name} ran: the orchestrator is asked${missed}`
       tellOrKeep(
         this.wire,
-        this.deps.orchestrator(one.project),
-        `It is time for "${one.name}", a schedule ${madeByWords(one.by)} made to run ${describeWhen(one.when)}. ${one.does.kind === 'ask' ? one.does.prompt : ''}${postInto(runLanding(one, due.due))}`,
+        this.deps.orchestrator(about),
+        `It is time for "${one.name}", a schedule ${madeByWords(one.by)} made to run ${describeWhen(one.when)}. ${one.does.kind === 'ask' ? one.does.prompt : ''}${postInto(runLanding(client.postsWhereItMay(one), due.due))}`,
         `"${one.name}" came due`,
       )
     }
-    this.deps.news(said, one.project)
-    this.drawn(said, one.project)
+    this.deps.news(said, about)
+    this.drawn(said, about)
     this.wire.draw()
     return said
   }
@@ -879,6 +916,7 @@ export class Schedules implements Subject {
     // somebody who asked for this one (`watch-where.ts`).
     const quiet = notLooking(this.wire, one)
     if (quiet) return asked ? say(quiet) : quiet
+    this.sayElsewhere(one)
     let looked: Awaited<ReturnType<ExtensionHost['look']>>
     // What deliveries named that no look has read: the fold's, out of the
     // journal, and what came with a wake whose line it may not have read yet.
@@ -1198,6 +1236,14 @@ export class Schedules implements Subject {
       throw new Error('say what it does each time: agent (what to tell it) or ask')
     }
     if (!when) throw new Error('say when it runs: at, every or cron')
+    const posts = await postsOf(req.posts, this.deps.placeOf, this.deps.topicOf)
+    const { config, client } = this.wire.opts
+    if (postsElsewhere(config, { project: req.project, ...posts }, client.owners)) {
+      const of = orchestratorName(config, orchestratorAbout(config, req.project, client.owners))
+      throw new Error(
+        `it would post what is ${of}'s in a channel that is not: post it in one of ${of}'s channels, or in no channel`,
+      )
+    }
     const kept = await this.wire.opts.client.setSchedule(
       {
         id,
@@ -1206,7 +1252,7 @@ export class Schedules implements Subject {
         said: req.said,
         when,
         does,
-        ...((await postsOf(req.posts, this.deps.placeOf)) ?? {}),
+        ...(posts ?? {}),
         missed: req.missed ?? 'once',
         by: req.by ?? 'orchestrator',
         // Kept when it is changed: intervals count from when it was made.

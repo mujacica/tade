@@ -23,7 +23,7 @@
     "test:related": "node scripts/related.ts",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "biome check .",
-    "check": "biome ci . && tsc -p tsconfig.json && node scripts/coverage.ts",
+    "check": "biome ci . && tsc -p tsconfig.json && node scripts/related.ts --before-push",
     "tade": "node packages/cli/src/bin.ts",
     "link:global": "cd packages/cli && pnpm link --global",
     "unlink:global": "pnpm uninstall -g @tade/cli",

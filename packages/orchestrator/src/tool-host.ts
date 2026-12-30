@@ -292,7 +292,7 @@ export class ToolHost {
     const methods: Record<string, Handler> = {
       // Made in a topic (`thread`), it is attached there: `host-threads.ts`.
       'task/create': (p) =>
-        createdIn(tade, p.thread, () =>
+        createdIn(whole.tade, p.thread, () =>
           tade.createTask({
             project: String(p.project),
             slug: String(p.slug),
@@ -327,7 +327,9 @@ export class ToolHost {
       ...machineMethods(() => opts.updates),
       ...inventoryMethods(() => opts.inventory),
       ...serverMethods(() => opts.servers),
-      ...threadMethods(tade, () => opts.threads),
+      // The whole workbench's: whose a thread is was asked of the call, and an owner that was
+      // given a channel cannot read the lines it was made by (`callAllowed`).
+      ...threadMethods(whole.tade, () => opts.threads),
       ...jobMethods(() => opts.jobs),
       'queue/plan': async (p) => queueOf(opts).plan(planOf(p)),
       'queue/list': async () => queueOf(opts).describe(),

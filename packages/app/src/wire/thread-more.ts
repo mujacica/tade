@@ -5,9 +5,12 @@ import {
   type Config,
   catalogModelLevels,
   channelConfigId,
+  channelOwners,
   modelLabel,
+  type OwnerTold,
   replyTells,
   routeOfValue,
+  TADE,
   TASK_SIZES,
   type ThinkingLevel,
   type ThreadModel,
@@ -16,7 +19,7 @@ import {
   threadModelOf,
   threadNotifyOf,
 } from '@tade/core'
-import type { ModelChoiceOut, ThreadModelOut, ThreadWordIn } from '@tade/web/threads-out'
+import type { ModelChoiceOut, OwnerOut, ThreadModelOut, ThreadWordIn } from '@tade/web/threads-out'
 import { threadFile } from '@tade/workbench/thread-words'
 import type { ThreadReadsMore } from './thread-reads.ts'
 
@@ -47,6 +50,10 @@ export interface ThreadMoreDeps {
   modelLevels?(): Readonly<Record<string, readonly ThinkingLevel[]>> | undefined
   /** What was told for a thread (`Places.threads`): its model and notice rule. */
   told(thread: string): { model?: ThreadModelTold; notify?: ThreadNotify } | undefined
+  /** Whose the threads in a channel are, where there are several orchestrators (`threadModelOf`). */
+  ownerOf?(channel: string): string | undefined
+  /** The orchestrator that answers in a thread (`Threads.whose`). */
+  whose?(thread: string): string
   /** Whether a model change to this thread waits for its turn's end (`ThreadModelChange`). */
   pending(thread: string): boolean
   /** A channel's mute: a muted channel tells nothing but in threads followed. */
@@ -164,13 +171,16 @@ export class ThreadMore implements ThreadReadsMore {
   modelOf(thread: { key: string; home: string; model?: unknown }): ThreadModelOut | null {
     const told = this.deps.told(thread.key)?.model
     return modelOut(
-      threadModelOf(this.deps.config(), thread.home, told),
+      threadModelOf(this.deps.config(), thread.home, told, this.deps.ownerOf?.(thread.home)),
       this.deps.pending(thread.key),
     )
   }
 
   channelModel(channel: string): ThreadModelOut {
-    return modelOut(threadModelOf(this.deps.config(), channel), false)
+    return modelOut(
+      threadModelOf(this.deps.config(), channel, undefined, this.deps.ownerOf?.(channel)),
+      false,
+    )
   }
 
   everyModel(): ThreadModelOut {
@@ -186,6 +196,27 @@ export class ThreadMore implements ThreadReadsMore {
         .map((one) => one.slice(0, 80))
         .slice(0, 16),
     }
+  }
+
+  owners(told: Iterable<OwnerTold>): OwnerOut[] | null {
+    const config = this.deps.config()
+    const owners = channelOwners(config, told)
+    if (owners === null) return null
+    const harness = threadModelOf(config, null).route.harness
+    return owners.slice(0, 64).map((one) => ({
+      ...one,
+      name: one.name.slice(0, 120),
+      // Its company's own, and for Tade's those of nobody's company: no other may carry its threads.
+      accounts: one.gone
+        ? []
+        : accountsOffered(config, harness, one.id === TADE ? null : one.id)
+            .map((name) => name.slice(0, 80))
+            .slice(0, 16),
+    }))
+  }
+
+  whose(thread: string): string {
+    return this.deps.whose?.(thread) ?? TADE
   }
 
   notifyOf(thread: { key: string; home: string; muted: boolean; followed: boolean }): ThreadNotify {

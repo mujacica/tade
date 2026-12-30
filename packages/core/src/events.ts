@@ -1235,8 +1235,15 @@ export const EventType = z.enum([
    * (`place`: `channel:<id>`, the id minted once so a rename never breaks a
    * link), its `name` and `by` — the person, or the orchestrator on their
    * words (`said`). A section is a project's and is never made by hand.
+   * `owner` is the company's orchestrator it belongs to; absent, Tade's own.
    */
   'place_made',
+  /**
+   * Whose a channel is, said again (`place`, `owner`: a company's group id, or
+   * `@tade`): who answers in it from this line on. What was said before stays
+   * with whom it was said to (`thread-owners.ts`).
+   */
+  'place_owned',
   /** A channel renamed (`place`, `name`): its id stays. */
   'place_renamed',
   /** A channel, or a project's section, archived (`place`): out of the list, never deleted. */
@@ -1295,6 +1302,12 @@ export const EventType = z.enum([
    * compacted: dropped, old lines would be unread again.
    */
   'thread_seen',
+  /**
+   * Nobody is answering in a thread as they should (`thread`, `why`): its own
+   * agent did not start, or its orchestrator could not answer. `says` is drawn
+   * in the thread, so nobody waits on what is not there; `with` is whose it is.
+   */
+  'thread_trouble',
   /** A summary beside a thread (`thread`, `upTo`, `n`, `text`), never in place of a word. */
   'thread_summary',
   /**
@@ -1765,6 +1778,7 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   orchestrator_tool: 'routine',
   // Routine, every one: told by the person about where threads live, read back by the fold.
   place_made: 'routine',
+  place_owned: 'routine',
   place_renamed: 'routine',
   place_archived: 'routine',
   place_restored: 'routine',
@@ -1788,6 +1802,8 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   thread_archived: 'routine',
   thread_restored: 'routine',
   thread_seen: 'routine',
+  // Routine: its thread says it, where the person is reading, and its answer follows.
+  thread_trouble: 'routine',
   thread_summary: 'routine',
   thread_model: 'routine',
   thread_notify: 'routine',

@@ -650,4 +650,4 @@ same reason they are two sections.
 
 Then: a screen scenario for anything drawn (`test/screens/scenarios/queue.ts`, `pnpm screens`, accept on
 purpose), one line of invariant in `AGENTS.md` if a rule changed — with its argument here rather than
-there — and `pnpm check` on its own.
+there — and `pnpm check`.

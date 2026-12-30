@@ -1,4 +1,12 @@
-import { type Config, type ThreadFold, threadAgentOf, threadModelOf } from '@tade/core'
+import {
+  type Config,
+  orchestratorAbout,
+  perCompany,
+  type ThreadFold,
+  threadAgentOf,
+  threadModelOf,
+  type Whose,
+} from '@tade/core'
 import { doingWords } from '@tade/web/queue-figures'
 import type { ThreadModelOut } from '@tade/web/threads-out'
 import { threadAgentsFrom } from '@tade/workbench'
@@ -28,6 +36,8 @@ export interface LanesFor {
   turnOf(run: string): 'running' | 'idle' | 'unknown'
   /** The supervisor's calls by agent (`WorkerSupervisor.doingByTask`); absent where none is kept. */
   workers?: { doingByTask?(): readonly AgentCalls[] }
+  /** Whose each channel is (`Workbench.owners`). */
+  owners?: Whose
 }
 
 /** One agent's calls and turn endings, as `doingByTask` keeps them (in memory). */
@@ -97,7 +107,12 @@ export function threadFigures(
   for (const channel of channels) out.set(channel, shown(models.channelModel(channel)))
   if (draft !== null) {
     const [model = '', place = ''] = draft.split('\0')
-    const resolved = threadModelOf(config, place, model === '' ? undefined : { model })
+    const resolved = threadModelOf(
+      config,
+      place,
+      model === '' ? undefined : { model },
+      perCompany(config) ? orchestratorAbout(config, place, client.owners) : undefined,
+    )
     out.set(DRAFT_MODEL, {
       label: resolved.label,
       from: resolved.from,

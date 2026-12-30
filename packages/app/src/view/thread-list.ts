@@ -1,4 +1,10 @@
-import { countsUnread, printable, type Thread, type ThreadLine } from '@tade/core/pure'
+import {
+  type ChannelOwner,
+  countsUnread,
+  printable,
+  type Thread,
+  type ThreadLine,
+} from '@tade/core/pure'
 import type { ThreadModelShown, ThreadsFacts } from '../frame.ts'
 import type { ThreadSort } from '../model.ts'
 
@@ -95,11 +101,14 @@ export function ageOf(at: number, now: number, date: (at: number) => string): st
   return `${dayOfMonth} ${month}`
 }
 
-/** Who a line is by, as a row says who spoke last: `You`, `Tade`, the agent. */
+/** Who a line is by, as a row says who spoke last: `You`, `Tade` or the company whose orchestrator it was, the agent. */
 export function whoSaid(
-  line: Pick<ThreadLine, 'by' | 'task'>,
+  line: Pick<ThreadLine, 'by' | 'task' | 'owner'>,
   thread: Pick<Thread, 'task'>,
+  owners: readonly ChannelOwner[] = [],
 ): string {
+  const theirs = line.owner ? owners.find((one) => one.id === line.owner) : undefined
+  if (theirs) return printable(theirs.name)
   if (line.by === 'you' || line.by === 'device') return 'You'
   if (line.by === 'orchestrator' || line.by === 'tade') return 'Tade'
   if (line.by === 'watch') return 'watch'
@@ -112,12 +121,12 @@ export function whoSaid(
  * the newest message — never a notice, a tool's output or a card. A reply whose
  * words are only in its thread's file says `…` rather than nothing.
  */
-export function lastWords(thread: Thread): string {
+export function lastWords(thread: Thread, owners: readonly ChannelOwner[] = []): string {
   for (let i = thread.lines.length - 1; i >= 0; i--) {
     const line = thread.lines[i] as ThreadLine
     if (line.kind !== 'said') continue
     const says = printable(line.says.split('\n')[0] ?? '').trim() || '…'
-    return `${whoSaid(line, thread)}: ${says}`
+    return `${whoSaid(line, thread, owners)}: ${says}`
   }
   return ''
 }

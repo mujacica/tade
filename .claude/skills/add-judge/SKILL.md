@@ -50,7 +50,7 @@ Everything below is one rule read at different distances: **a judge answers, it 
    testJudge('my-judge', () => new MyJudge({ key: 'k', fetch: recorded }), { unset: () => new MyJudge({}) })
    ```
    Answer it with a recorded transcript. A test that reaches a model is a test of the model.
-4. `pnpm check`, on its own.
+4. `pnpm check`.
 
 ## Asking one something new
 
@@ -379,8 +379,8 @@ bounded by what they may do rather than by being careful.
 
 ## What to run
 
-`pnpm check`, on its own — the suite spawns real git and PTYs and starves under anything CPU-heavy
-beside it. Then, in order of how likely each is to have moved:
+`pnpm check`: format, types and the tests the branch touches. The whole suite is CI's, never this
+machine's. By name, in order of how likely each is to have moved:
 
 - `pnpm vitest run packages/extensions/jev` — the pack, the change reading, the loop, the sweep,
   `stuck` and `precision` all have their own tests; `measure.test.ts` is where the three tables meet.

@@ -12,6 +12,11 @@ export function asOrchestrator<T>(id: string | null, act: () => T): T {
   return id === null ? act() : acting.run(id, act)
 }
 
+/** Which orchestrator is acting now, or null: a person, or the one there is. */
+export function actingAs(): string | null {
+  return acting.getStore() ?? null
+}
+
 /** The detail of a line with whose it is, where an orchestrator wrote it in an act of its own. */
 export function whoseLine(detail: Record<string, unknown>): Record<string, unknown> {
   const id = acting.getStore()

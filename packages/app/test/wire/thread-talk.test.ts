@@ -74,7 +74,7 @@ function talking(
   const wire = {
     opts: {
       home,
-      config: { projects: {} },
+      config: { orchestrator: { per_company: false }, projects: {} },
       client: {
         async *eventPages(filter: { types?: readonly string[] }) {
           const want = new Set(filter.types ?? [])

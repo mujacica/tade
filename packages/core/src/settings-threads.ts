@@ -6,12 +6,14 @@ import {
   THREAD_NOTIFY_CHOICES,
   type ThinkingLevel,
 } from './config.ts'
+import { ownerId, perCompany } from './orchestrators.ts'
 import { accountsOffered, ownSignInOn } from './own-sign-in.ts'
 import { DEFAULT_CHANNEL } from './places.ts'
 import { accountFor, ownSignInName, signsInAs } from './project.ts'
 import { catalogModelLevels, resolveRoute } from './routes.ts'
 import type { Setting, SettingGroup } from './settings.ts'
 import { accountsAbout, modelType, NO_ACCOUNT, ownSignInSaid } from './settings-models.ts'
+import { TADE } from './tade-id.ts'
 import { TASK_SIZES } from './task-size.ts'
 import {
   modelLabel,
@@ -37,6 +39,8 @@ import {
 export interface ChannelNamed {
   id: string
   name: string
+  /** Whose it is (`PlaceChannel.owner`), so its rows say whose account its threads run on. */
+  owner?: string | null
 }
 
 /**
@@ -47,8 +51,8 @@ export interface ChannelNamed {
 export function channelsNamed(
   area:
     | {
-        channels: readonly { key: string; name: string }[]
-        archived: readonly { key: string; name: string }[]
+        channels: readonly { key: string; name: string; owner?: string | null }[]
+        archived: readonly { key: string; name: string; owner?: string | null }[]
       }
     | null
     | undefined,
@@ -56,7 +60,11 @@ export function channelsNamed(
   if (!area) return null
   return [...area.channels, ...area.archived]
     .filter((one) => one.key.startsWith('channel:'))
-    .map((one) => ({ id: one.key.slice('channel:'.length), name: one.name }))
+    .map((one) => ({
+      id: one.key.slice('channel:'.length),
+      name: one.name,
+      ...(one.owner ? { owner: one.owner } : {}),
+    }))
 }
 
 /** The channels drawn where nobody said which there are: `#general`, then every one the config answers for. */
@@ -239,6 +247,9 @@ function channelRows(
   const section = `In ${named}`
   const resolved = threadModelOf(config, `channel:${channel.id}`)
   const every = threadModelOf(config, null)
+  // A company's channel falls back to an account that may carry its threads, never to every thread's.
+  const owner = perCompany(config) ? ownerId(config, channel.owner ?? null) : TADE
+  const theirs = owner === TADE ? null : threadModelOf(config, null, undefined, owner).account
   const harness = resolved.route.harness
   const asEvery = (said: string) => `as every thread (${said})`
   // Named by the channel's name and by its id, which a rename never moves.
@@ -286,7 +297,7 @@ function channelRows(
       scope: channel.id,
       value: own.account ?? '',
       harness,
-      empty: (who) => asEvery(every.account ?? who),
+      empty: (who) => theirs ?? asEvery(every.account ?? who),
       saidAs: said('account'),
     }),
     {

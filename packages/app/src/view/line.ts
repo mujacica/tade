@@ -5,6 +5,7 @@ import { type AppState, somethingTyped, THREAD_TAB, threadTypedInto } from '../m
 import type { Skin } from '../skin.ts'
 import { talkingTo } from '../talk-tab.ts'
 import { type Drawn, fit, type Pointer, Row } from '../ui.ts'
+import { ownerShown } from './owner-marks.ts'
 import { shortened } from './text.ts'
 import { placeLabel } from './threads.ts'
 
@@ -67,6 +68,8 @@ function invite(state: AppState, frame: Frame, thread: string | null): string {
   if (state.bottom !== THREAD_TAB) {
     const key = threadTypedInto(state)
     const own = key !== null && (key.startsWith('topic:') || key.startsWith('task:'))
+    const whose = ownerShown(folded ?? {}, folded?.owners?.of.get(key ?? ''))
+    if (whose?.gone) return 'Nobody answers here: /owner says whose the channel is'
     return own
       ? `Reply to the agent · @tade asks ${frame.threadAsks ?? 'Tade'} · / commands`
       : `Ask Tade anything · in ${threadPlace(state, frame) ?? thread}`

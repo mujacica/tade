@@ -371,6 +371,8 @@ export interface AppState {
     since?: number
     /** How each channel's threads are ordered, by its key, where it is not by activity. */
     sorts?: Readonly<Record<string, ThreadSort>>
+    /** Several orchestrators, so a channel is somebody's and `/owner` is offered. */
+    owned?: true
   }
   /**
    * The thread the lower pane's Threads tab shows (`THREAD_TAB`), by its key:

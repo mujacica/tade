@@ -11,12 +11,7 @@ import {
   threadAgentOf,
   topicOfAgent,
 } from '@tade/core'
-import {
-  openThreadAgent,
-  stopThreadAgent,
-  type ThreadAgentHost,
-  threadAgentsFrom,
-} from './chats.ts'
+import { stopThreadAgent, type ThreadAgentHost, threadAgentIn, threadAgentsFrom } from './chats.ts'
 import { branchSlug, type TaskWorktree } from './tasks.ts'
 import type { Workbench } from './workbench.ts'
 
@@ -252,7 +247,7 @@ export async function fireHereAgent(
       home,
     },
   })
-  if (!proposed) await openThreadAgent(tade, thread, { prompt: schedule.does.prompt })
+  if (!proposed) await threadAgentIn(tade, thread, { prompt: schedule.does.prompt })
   return { task: proposed ? null : agent, agent, thread }
 }
 

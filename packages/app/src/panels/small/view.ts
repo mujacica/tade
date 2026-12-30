@@ -9,6 +9,7 @@ import {
 import { type Hit, sameTarget } from '../../hits.ts'
 import { keyCaps } from '../../keys.ts'
 import { blank, box, type Drawn, Row } from '../../ui.ts'
+import { markOwner, ownersMarked } from '../../view/owner-marks.ts'
 import { cap, fitTo, pad, wrapTo } from '../cells.ts'
 import type { PanelContext, PanelDrawing } from '../context.ts'
 import { BAR, column, type Line, panelSize, rowLook } from '../frame.ts'
@@ -22,6 +23,7 @@ import {
   type ForgetServerPanel,
   type KeysPanel,
   noteFacts,
+  ownerPicked,
   type PromptPanel,
   type QuitPanel,
   REMOVE_CLEAN,
@@ -346,6 +348,19 @@ export function prompt(panel: PromptPanel, ctx: PanelContext): Drawn {
   if (aNote && visibleWidth(panel.text) > inner - 5) {
     for (const line of wrapTextWithAnsi(printable(panel.text), inner - 3).slice(0, 8)) {
       rows.push(row().space(2).text(line, skin.hint).build())
+    }
+  }
+  if (panel.owners) {
+    rows.push(blank(inner))
+    rows.push(row().space().text('BELONGS TO', skin.label).build())
+    const picked = ownerPicked(panel)
+    for (const one of ownersMarked(panel.owners)) {
+      const said = markOwner(row().space(), one).space()
+      said.option(one.id === picked, printable(one.name), {
+        kind: 'control',
+        id: `owner:${one.id}`,
+      })
+      rows.push(said.build())
     }
   }
   if (panel.purpose === 'note') {

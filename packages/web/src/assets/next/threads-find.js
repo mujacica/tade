@@ -174,15 +174,32 @@ export function threadsFind(ctx, parts) {
           on: mine?.thinking === level,
           pick: () => pick(choice({ thinking: level })),
         })),
-        (places?.accounts ?? []).map((account) => ({
-          label: `Account: ${account}`,
-          glyph: 'person',
-          on: mine?.account === account,
-          pick: () => pick(choice({ account })),
-        })),
+        // Where there are several orchestrators, those that may carry its owner's threads.
+        (parts.ownerOf(thread?.owner ?? channel?.owner)?.accounts ?? places?.accounts ?? []).map(
+          (account) => ({
+            label: `Account: ${account}`,
+            glyph: 'person',
+            on: mine?.account === account,
+            pick: () => pick(choice({ account })),
+          }),
+        ),
       ].filter((group) => group.length > 0),
       mine?.pending ? 'Switches after this turn' : '',
     )
+  }
+
+  /** Whose a channel is, changed: each orchestrator there is, by its mark. */
+  async function ownerMenu(anchor, now, owners, pick) {
+    if (!(await sheet()) || !menu.open(anchor, 'Belongs to')) return
+    menu.draw([
+      owners.map((one) => ({
+        label: one.name,
+        face: el('span', { class: `th-own tone-${one.tone}`, text: one.letter }),
+        value: one.id === now ? '✓' : '',
+        on: one.id === now,
+        pick: () => pick(one.id),
+      })),
+    ])
   }
 
   /** The bell (§7.3), Start fresh and what its agent knows (§9.2), on one menu. */
@@ -262,5 +279,5 @@ export function threadsFind(ctx, parts) {
     )
   }
 
-  return { search, sortMenu, modelMenu, bellMenu, archived }
+  return { search, sortMenu, modelMenu, bellMenu, ownerMenu, archived }
 }

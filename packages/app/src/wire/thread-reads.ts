@@ -1,4 +1,13 @@
-import { byOf, channelIdFor, type ScheduleHome, threadAgentOf, type Waiting } from '@tade/core'
+import {
+  byOf,
+  channelIdFor,
+  DEFAULT_PLACE,
+  type OwnerTold,
+  type ScheduleHome,
+  TADE,
+  threadAgentOf,
+  type Waiting,
+} from '@tade/core'
 import { READ_MOST } from '@tade/protocol/place'
 import {
   PlaceSaid,
@@ -17,6 +26,7 @@ import {
   DEFAULT_CHANNEL,
   knowsOut,
   type ModelChoiceOut,
+  type OwnerOut,
   placeIn,
   placesOut,
   recentThreadsOut,
@@ -87,6 +97,10 @@ export interface ThreadReadsMore {
   modelOf(thread: { key: string; home: string; model?: unknown }): ThreadModelOut | null
   channelModel(channel: string): ThreadModelOut
   everyModel(): ThreadModelOut
+  /** Whom a channel may belong to, those `told` names that are gone too; null where there is one orchestrator. */
+  owners(told: Iterable<OwnerTold>): OwnerOut[] | null
+  /** The orchestrator that answers in a thread, by its id. */
+  whose(thread: string): string
   /** What a model chip may offer, and the accounts. */
   choices(): { models: ModelChoiceOut[]; accounts: string[] }
   notifyOf(thread: {
@@ -118,8 +132,8 @@ export interface ThreadReadsMore {
     told: { model: string; account: string; thinking: string },
     by: string,
   ): Promise<string>
-  /** Start a topic's own agent on a start, told its words, with what went with them. */
-  startWith(thread: string, prompt: string, files: readonly string[]): Promise<void>
+  /** Start a topic's own agent on a start, told its words, with what went with them: null, or who answers instead. */
+  startWith(thread: string, prompt: string, files: readonly string[]): Promise<string | null>
   /** What a device handed over, by its id (24 hex): its name and whether a device may draw it; null gone. */
   fileOf(id: string): Promise<{ name: string; picture: boolean } | null>
 }
@@ -169,6 +183,14 @@ export class ThreadReads implements WebThreadReads {
     this.deps = deps
   }
 
+  /** Whom the channels here may belong to; null where there is one orchestrator. */
+  private ownersIn(shown: ThreadsShown): OwnerOut[] | null {
+    const { channels, archived } = shown.area
+    return (
+      this.deps.more?.owners([...channels, ...archived].map((one) => one.owner ?? null)) ?? null
+    )
+  }
+
   /** The fold as it stands, with what the projection needs beside it. */
   private async input(): Promise<{ shown: ThreadsShown; input: ThreadsIn }> {
     const shown = await this.deps.threads.ready()
@@ -176,6 +198,7 @@ export class ThreadReads implements WebThreadReads {
     if (places === null) throw new Error('the threads are being read')
     const known = this.deps.known()
     const m = this.deps.more
+    const owners = this.ownersIn(shown)
     const more: ThreadsMore | undefined =
       m === undefined
         ? undefined
@@ -197,6 +220,15 @@ export class ThreadReads implements WebThreadReads {
                 followed: thread.followed,
               }),
             channelNotify: (channel) => m.channelNotify(channel),
+            ...(owners === null
+              ? {}
+              : {
+                  owners: {
+                    ofThread: (thread: string) => m.whose(thread),
+                    ofPlace: (place: { owner?: string }) => place.owner ?? TADE,
+                    name: (id: string) => owners.find((one) => one.id === id)?.name ?? id,
+                  },
+                }),
             ...(m.doingOf
               ? {
                   doingOf: (thread: { key: string; waiting: number }) =>
@@ -286,7 +318,16 @@ export class ThreadReads implements WebThreadReads {
     if (asked.name === 'places') {
       const said = placesOut(input)
       const m = this.deps.more
-      const out = m === undefined ? said : { ...said, ...m.choices(), model: m.everyModel() }
+      const owners = this.ownersIn(first.shown)
+      const out =
+        m === undefined
+          ? said
+          : {
+              ...said,
+              ...m.choices(),
+              model: m.everyModel(),
+              ...(owners === null ? {} : { owners }),
+            }
       const ok = sayable(out.channels, PlaceSaid, 'channel')
       return fitted((most) => {
         const channels = ok.kept.slice(0, most)
@@ -551,10 +592,11 @@ export class ThreadReads implements WebThreadReads {
         from,
       )
     const agent = m !== undefined && call.agent && text !== ''
+    let instead: string | null = null
     if (agent) {
       // The thread stays though its agent was refused: the refusal is said, never the thread undone.
       try {
-        await m.startWith(
+        instead = await m.startWith(
           thread,
           text,
           files.map((one) => one.id),
@@ -573,7 +615,10 @@ export class ThreadReads implements WebThreadReads {
     return {
       did: true,
       rev: thread,
-      said: `started “${title}” in #${channel.name}${agent ? ', with its agent on it' : ''}`,
+      said: `started “${title}” in #${channel.name}${instead !== null ? `: ${instead}` : agent ? ', with its agent on it' : ''}`.slice(
+        0,
+        300,
+      ),
     }
   }
 
@@ -586,9 +631,23 @@ export class ThreadReads implements WebThreadReads {
       const id = channelIdFor(call.name, taken)
       if (id === null) throw new NotThere('a channel needs a name with a letter or a digit in it')
       const name = call.name.trim().replace(/^#+/, '')
+      const owner = this.ownerAsked(shown, call.owner ?? TADE)
       // The person's own act, pressed on their own device: theirs, as `Threads`' New channel is.
-      await this.tell('place_made', { place: `channel:${id}`, name, said: call.name }, from)
-      return { did: true, rev: `channel:${id}`, said: `made #${name}` }
+      await this.tell(
+        'place_made',
+        {
+          place: `channel:${id}`,
+          name,
+          said: call.name,
+          ...(owner.id === TADE ? {} : { owner: owner.id }),
+        },
+        from,
+      )
+      return {
+        did: true,
+        rev: `channel:${id}`,
+        said: owner.id === TADE ? `made #${name}` : `made #${name}, ${owner.name}’s`,
+      }
     }
     const channel = placeIn(input.area, call.channel)
     if (channel === null) throw new NotThere(`there is no channel ${call.channel} here`)
@@ -605,6 +664,16 @@ export class ThreadReads implements WebThreadReads {
         return done('place_renamed', `renamed to #${call.name.trim()}`, {
           name: call.name.trim().replace(/^#+/, ''),
         })
+      case 'owner': {
+        const owner = this.ownerAsked(shown, call.owner ?? TADE)
+        if (owner.id === (channel.owner ?? TADE))
+          return { did: false, rev, said: `it is ${owner.name}’s already` }
+        if (channel.key === DEFAULT_PLACE)
+          throw new NotThere('#general is always Tade’s: make a channel for a company')
+        return done('place_owned', `${owner.name} answers in #${channel.name} from now on`, {
+          owner: owner.id === TADE ? null : owner.id,
+        })
+      }
       case 'archive':
         if (channel.key === `channel:${DEFAULT_CHANNEL_ID}`)
           throw new NotThere('#general is renamed, never archived: what is nobody’s lands there')
@@ -627,6 +696,14 @@ export class ThreadReads implements WebThreadReads {
           { rule: call.rule },
         )
     }
+  }
+
+  /** The orchestrator a device named for a channel, of those there are; refused in words where there is none such. */
+  private ownerAsked(shown: ThreadsShown, id: string): { id: string; name: string } {
+    const there = this.ownersIn(shown)?.filter((one) => !one.gone) ?? [{ id: TADE, name: 'Tade' }]
+    const found = there.find((one) => one.id === id)
+    if (found === undefined) throw new NotThere(`there is no orchestrator ${id} here`)
+    return found
   }
 
   private async channelRev(key: string): Promise<string> {

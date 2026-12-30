@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import type { EventInput } from '@tade/core/event-input'
 import type { TadeEvent } from '@tade/core/events'
 import { threadDir } from '@tade/core/home'
+import { TADE } from '@tade/core/tade-id'
 import { type ThreadKey, threadKind } from '@tade/core/threads'
 
 // Where a thread's words are kept on a laptop (THREADS.md §6, Phase 1 row 1.3):
@@ -32,6 +33,17 @@ export interface ThreadWord {
   text: string
   /** The surface's own id for it: a Slack `ts`, a comment id. */
   external?: string
+  /** The orchestrator it was said with, by id, where there are several. Absent, Tade's (`toldTo`). */
+  with?: string
+}
+
+/**
+ * The lines of a thread its owner may be told: those said with it, and Tade those that say
+ * nobody. A channel given to a company, or a thread moved into one of its, brings none of what
+ * was said there before. Every line where there is one orchestrator (`owner` left out).
+ */
+export function toldTo(owner: string | undefined, lines: readonly ThreadWord[]): ThreadWord[] {
+  return lines.filter((one) => owner === undefined || (one.with ?? TADE) === owner)
 }
 
 /** Where one thread's words are. */
@@ -91,12 +103,19 @@ export interface ThreadSay {
 export class ThreadWords {
   private readonly home: string
   private readonly append: (input: EventInput) => Promise<TadeEvent>
+  /** Whose a thread is now, where there are several orchestrators: written on every line. */
+  private readonly whose: (thread: string) => { with?: string }
   /** Keys already said: the first answer, and a digest of the words it was. */
   private readonly keys = new Map<string, { seq: number; digest: string }>()
 
-  constructor(home: string, append: (input: EventInput) => Promise<TadeEvent>) {
+  constructor(
+    home: string,
+    append: (input: EventInput) => Promise<TadeEvent>,
+    whose: (thread: string) => { with?: string } = () => ({}),
+  ) {
     this.home = home
     this.append = append
+    this.whose = whose
   }
 
   /** Learn the keys already said in threads, from the journal's own lines. */
@@ -139,11 +158,13 @@ export class ThreadWords {
     this.keys.set(from.key, claim)
     try {
       const author = from.author ?? 'you'
+      const whose = this.whose(key)
       const line = await this.write(threadFile(this.home, key), {
         at: new Date().toISOString(),
         author,
         surface: from.surface,
         text,
+        ...whose,
       })
       const event = await this.append({
         type: 'said',
@@ -156,6 +177,7 @@ export class ThreadWords {
           surface: from.surface,
           ...(from.typedAt === undefined ? {} : { typedAt: from.typedAt }),
           ...(from.files && from.files.length > 0 ? { files: from.files } : {}),
+          ...whose,
         },
       })
       claim.seq = event.seq
@@ -175,7 +197,7 @@ export class ThreadWords {
     text: string,
     by: { author: string; surface: string },
   ): Promise<TadeEvent> {
-    return replyInThread(this.home, this.append, thread, text, by)
+    return replyInThread(this.home, this.append, thread, text, { ...by, ...this.whose(thread) })
   }
 
   /**
@@ -189,7 +211,10 @@ export class ThreadWords {
     upTo: number,
     by: { author: string; surface: string },
   ): Promise<TadeEvent> {
-    return summaryInThread(this.home, this.append, thread, text, upTo, by)
+    return summaryInThread(this.home, this.append, thread, text, upTo, {
+      ...by,
+      ...this.whose(thread),
+    })
   }
 
   private write(path: string, line: Omit<ThreadWord, 'n'>): Promise<ThreadWord> {
@@ -201,6 +226,8 @@ export class ThreadWords {
 export interface ThreadBy {
   author: string
   surface: string
+  /** The orchestrator it was said with, where there are several. */
+  with?: string
 }
 
 /**
@@ -221,11 +248,12 @@ export async function replyInThread(
     author: by.author,
     surface: by.surface,
     text,
+    ...(by.with === undefined ? {} : { with: by.with }),
   })
   return append({
     type: 'said_back',
     task: key.startsWith('task:') ? key.slice('task:'.length) : null,
-    detail: { thread: key, n: line.n, author: by.author, surface: by.surface },
+    detail: { thread: key, n: line.n, ...by },
   })
 }
 
@@ -247,11 +275,12 @@ export async function summaryInThread(
     author: by.author,
     surface: by.surface,
     text,
+    ...(by.with === undefined ? {} : { with: by.with }),
   })
   return append({
     type: 'thread_summary',
     task: key.startsWith('task:') ? key.slice('task:'.length) : null,
-    detail: { thread: key, upTo, n: line.n, author: by.author, surface: by.surface },
+    detail: { thread: key, upTo, n: line.n, ...by },
   })
 }
 

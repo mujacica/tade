@@ -326,6 +326,8 @@ describe('the real folder', () => {
       // The Threads place, read when it is first opened (`screens.js`), and its search, sort
       // menu and Archived the first time they are wanted (`threads-find.js`).
       'next/threads-find.js',
+      'next/threads-owners.js',
+      'next/threads-rows.js',
       'next/threads-screen.js',
       'next/threads.js',
       'next/timeline-screen.js',
@@ -713,11 +715,17 @@ describe('the real folder', () => {
     // project groups", "link unlink confusing"): `groups-page.js`, `account-marks.js`,
     // `plain-parts.js`, `plain-picker.js` and their rules in `plain.css`, about 4.5 KiB, read
     // with the plain screens: 182,578 bytes measured.
+    // 182 KiB with a channel belonging to one orchestrator (2026-12-29, asked for by the person:
+    // "Threads were not built for several orchestrators"): each one's channels under its mark, whose a
+    // new one is and the menu that changes it (`threads-owners.js`, `threads-rows.js`, and in
+    // `threads.js`, `threads.css`), about 3 KiB, read when Threads opens: 185,630 bytes measured.
     // 183 KiB with the Agents side's sections opening in place as the window's do, and an
     // automation's acts on its row (2026-12-30, asked for by the person: "all other views like
     // files git changes etc should be in this same window"): `side-sections.js` and its sheet,
     // about 3 KiB, read when a section first opens: 186,382 bytes measured.
-    expect(after).toBeLessThan(183 * 1024)
+    // 186 KiB with both of those together, as main has them after #93 (2026-12-30): 190,387 bytes
+    // measured.
+    expect(after).toBeLessThan(186 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     // IBM Plex Mono went without its hinting tables (`cvt`, `fpgm`, `prep`) the same
     // day, for the Threads place's room under the install's bound: the same glyph

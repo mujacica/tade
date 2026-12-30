@@ -129,6 +129,23 @@ const LineSaid = z.strictObject({
 /** How a thread stands, derived there: something in it waits on you, its agent works, or neither. */
 export const THREAD_STATES = ['waiting', 'working', 'open', 'older', 'archived'] as const
 
+/** An orchestrator's id: `tade`, or a company's group. */
+const Owner = z.string().min(1).max(64)
+
+/** The most orchestrators one `places` answer names. */
+export const OWNERS_MOST = 64
+
+/** One orchestrator a channel may belong to, as a device lists them (`PlacesSaid.owners`). */
+export const OwnerSaid = z.strictObject({
+  id: Owner,
+  name: z.string().max(120),
+  /** There is none any more: a channel is still its, and nobody answers there until the person says whose it is. */
+  gone: z.literal(true).optional(),
+  /** The accounts a thread of its may run as, by name. */
+  accounts: z.array(z.string().max(80)).max(16),
+})
+export type OwnerSaid = z.infer<typeof OwnerSaid>
+
 /** One thread, as a list draws it. */
 export const ThreadSaid = z.strictObject({
   key: ThreadKey,
@@ -139,6 +156,8 @@ export const ThreadSaid = z.strictObject({
   linkedInto: z.array(PlaceKey).max(32),
   project: z.string().max(100).nullable(),
   title: z.string().max(300),
+  /** The orchestrator that answers in it (`PlacesSaid.owners`): only to a device whose hello says `threadOwners`. */
+  owner: Owner.optional(),
   task: z.string().max(300).nullable(),
   /** What it is linked to by hand: `pr:…`, `sentry:…`, `linear:…`, `doc:…`. */
   subjects: z.array(z.string().max(300)).max(16),
@@ -239,6 +258,8 @@ export const PlaceSaid = z.strictObject({
   model: ThreadModelSaid.optional(),
   /** When its threads tell the person a reply came, as its row says or every thread's: likewise. */
   notify: z.enum(THREAD_NOTIFY).optional(),
+  /** Whose it is (`PlacesSaid.owners`), where there are several orchestrators: only to a device whose hello says `threadOwners`. */
+  owner: Owner.optional(),
   /** What a `channel` verb about it echoes as `was`: moves with its name, pin, mute, archive and rules. */
   rev: z.string().min(1).max(64),
 })
@@ -297,6 +318,12 @@ export const PlacesSaid = z.strictObject({
   accounts: z.array(z.string().max(80)).max(ACCOUNT_CHOICES_MOST).optional(),
   /** What a thread runs on where neither it nor its channel says (`threads.*`, else medium). */
   model: ThreadModelSaid.optional(),
+  /**
+   * The orchestrators a channel may belong to, Tade's own first, then each company's, then any
+   * a channel still names that is gone. Absent where there is only one, and to a device whose
+   * hello does not say `threadOwners`.
+   */
+  owners: z.array(OwnerSaid).max(OWNERS_MOST).optional(),
 })
 export type PlacesSaid = z.infer<typeof PlacesSaid>
 
@@ -404,6 +431,8 @@ export const ThreadLineSaid = z.strictObject({
   asked: z.string().max(80).optional(),
   /** The task it is about, where that is not the thread's own. */
   task: z.string().max(300).optional(),
+  /** Which orchestrator said it, where it is not Tade's own: only to a device whose hello says `threadOwners`. */
+  owner: Owner.optional(),
   /**
    * The pictures and files said with it, each asked for by its id with the
    * `attachment` read (`attachments.ts`, task `here`): the shape a
@@ -581,6 +610,7 @@ export const THREAD_CHANGES = [
 export const CHANNEL_CHANGES = [
   'make',
   'rename',
+  'owner',
   'archive',
   'restore',
   'pin',
@@ -665,10 +695,17 @@ export const ChannelActBody = z
     name: z.string().max(120).default(''),
     /** `follow`, `unfollow`: the rule. */
     rule: FollowSaid.optional(),
+    /** `make`, `owner`: whose it is, as `PlacesSaid.owners` names one. Left out of a `make`, Tade's. */
+    owner: Owner.optional(),
   })
   .refine((body) => (body.change === 'make') === (body.channel === ''))
   .refine((body) => !['make', 'rename'].includes(body.change) || body.name.trim() !== '')
   .refine((body) => ['follow', 'unfollow'].includes(body.change) === (body.rule !== undefined))
+  .refine((body) =>
+    body.change === 'owner'
+      ? body.owner !== undefined
+      : body.change === 'make' || body.owner === undefined,
+  )
 export type ChannelActBody = z.infer<typeof ChannelActBody>
 
 /** The `threadagent` verb's body: a topic's key, and for `start` what it is told first (`said`, as `steer`'s). */
@@ -710,17 +747,17 @@ const THREAD_V2 = [
 
 /**
  * A threads read's answer as one device is told it: the second shape's fields
- * (`threadModels`) and a line's `files` (`attachments`) only where its hello
- * reads them, since an older one reads a field it does not know as malformed.
+ * (`threadModels`), whose a channel is (`threadOwners`) and a line's `files`
+ * (`attachments`) only where its hello reads them, since an older one reads a field it does not know as malformed.
  * An answer that does not parse as JSON is handed on as it is: the schema
  * already held it there.
  */
 export function threadsToldTo(
   name: string,
   body: string,
-  reads: { threadModels: boolean; attachments: boolean },
+  reads: { threadModels: boolean; threadOwners: boolean; attachments: boolean },
 ): string {
-  if (reads.threadModels && reads.attachments) return body
+  if (reads.threadModels && reads.threadOwners && reads.attachments) return body
   let said: Record<string, unknown>
   try {
     said = JSON.parse(body) as Record<string, unknown>
@@ -730,8 +767,10 @@ export function threadsToldTo(
     throw cause
   }
   const thread = (one: unknown): unknown => {
-    if (reads.threadModels || one === null || typeof one !== 'object') return one
+    if (one === null || typeof one !== 'object') return one
     const out = { ...(one as Record<string, unknown>) }
+    if (!reads.threadOwners) delete out.owner
+    if (reads.threadModels) return out
     for (const field of THREAD_V2) delete out[field]
     for (const end of ['last', 'opening'] as const) {
       const line = out[end]
@@ -743,34 +782,40 @@ export function threadsToldTo(
     return out
   }
   const place = (one: unknown): unknown => {
-    if (reads.threadModels || one === null || typeof one !== 'object') return one
-    const { model: _model, notify: _notify, ...rest } = one as Record<string, unknown>
-    return rest
+    if (one === null || typeof one !== 'object') return one
+    const out = { ...(one as Record<string, unknown>) }
+    if (!reads.threadOwners) delete out.owner
+    if (!reads.threadModels) for (const field of ['model', 'notify']) delete out[field]
+    return out
   }
   const list = (value: unknown, each: (one: unknown) => unknown) =>
     Array.isArray(value) ? value.map(each) : value
   if (name === 'places') {
-    if (reads.threadModels) return body
-    const { models: _m, accounts: _a, model: _d, ...rest } = said
+    const { models: _m, accounts: _a, model: _d, ...first } = said
+    const { owners: _o, ...rest } = reads.threadModels ? said : first
     return JSON.stringify({
       ...rest,
-      channels: list(rest.channels, place),
-      archived: list(rest.archived, place),
+      ...(reads.threadOwners && said.owners !== undefined ? { owners: said.owners } : {}),
+      channels: list(said.channels, place),
+      archived: list(said.archived, place),
     })
   }
   if (name === 'threads') {
-    if (reads.threadModels) return body
-    const { archived: _archived, archivedLeft: _left, ...rest } = said
-    return JSON.stringify({ ...rest, threads: list(rest.threads, thread) })
+    const { archived, archivedLeft: _left, ...rest } = said
+    return JSON.stringify({
+      ...(reads.threadModels ? said : rest),
+      threads: list(said.threads, thread),
+      ...(reads.threadModels && archived !== undefined ? { archived: list(archived, thread) } : {}),
+    })
   }
   if (name === 'thread') {
-    const lines = reads.attachments
-      ? said.lines
-      : list(said.lines, (one) => {
-          if (one === null || typeof one !== 'object') return one
-          const { files: _files, ...rest } = one as Record<string, unknown>
-          return rest
-        })
+    const lines = list(said.lines, (one) => {
+      if (one === null || typeof one !== 'object') return one
+      const out = { ...(one as Record<string, unknown>) }
+      if (!reads.attachments) delete out.files
+      if (!reads.threadOwners) delete out.owner
+      return out
+    })
     const { knows: _knows, ...view } = said
     return JSON.stringify({
       ...(reads.threadModels ? said : view),
@@ -778,5 +823,14 @@ export function threadsToldTo(
       lines,
     })
   }
+  if (name === 'recent threads' && !reads.threadOwners)
+    return JSON.stringify({
+      ...said,
+      threads: list(said.threads, (one) =>
+        one !== null && typeof one === 'object' && 'thread' in one
+          ? { ...one, thread: thread(one.thread) }
+          : one,
+      ),
+    })
   return body
 }

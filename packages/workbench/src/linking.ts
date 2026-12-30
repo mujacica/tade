@@ -41,7 +41,6 @@ import {
   rowSaid,
   type Sender,
   seesEveryProject,
-  senderOfTask,
   sendRefused,
   signInChosen,
   switchSays,
@@ -113,6 +112,8 @@ export interface LinkHost {
   readonly config: Config
   /** The agents working now. */
   working(): Promise<LaneRecord[]>
+  /** What a task's agent sends, by whose it is (`Workbench.senderOf`). */
+  sender(task: string): Sender
   /** Who receives what a running agent sends: its account, or a provider's own sign-in. */
   carrier(lane: LaneRecord): Promise<Carrier>
   /** The model a running agent is on; undefined where nothing said. */
@@ -427,7 +428,7 @@ function given(
 
 /** What runs now and would be refused after: the orchestrator, new agents by project, and working ones. */
 export async function wouldStop(
-  on: Pick<LinkHost, 'config' | 'working' | 'carrier' | 'model' | 'carriers' | 'thinks'>,
+  on: Pick<LinkHost, 'config' | 'working' | 'carrier' | 'model' | 'carriers' | 'thinks' | 'sender'>,
   after: Config,
 ): Promise<string[]> {
   const stops = (sender: Sender, account: Carrier, then = account) =>
@@ -474,7 +475,7 @@ export async function wouldStop(
     said.push(`new chats, which run as ${accountSaid(after, chats)}`)
   for (const lane of await on.working()) {
     const carrier = await on.carrier(lane)
-    const sender = senderOfTask(lane.task)
+    const sender = on.sender(lane.task)
     // What it could be told there it may have in it by now.
     const heard = mayHaveHeard(on.config, sender, carrier)
     const holds = {

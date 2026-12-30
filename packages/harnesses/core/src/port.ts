@@ -581,6 +581,11 @@ export const WORKER_ENV = {
    * gate that cannot be asked has to refuse.
    */
   approvals: 'TADE_APPROVALS',
+  /**
+   * The company a thread's agent is one of (`@tade/core`'s `Sender.of`): its requests go to
+   * that company's accounts alone. Absent for a task's agent, whose project says it.
+   */
+  company: 'TADE_THREAD_OF',
   /** Where the list of Tade's extension tools for this agent is. */
   tools: 'TADE_EXTENSION_TOOLS',
   /** The name a person gave the work, which the agent's session takes when it has none. */

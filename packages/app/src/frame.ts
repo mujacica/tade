@@ -1,6 +1,7 @@
 import type { ListPrice, PlanStanding, Priced, Runtime, TaskRunTime, TaskWorked } from '@tade/core'
 import type {
   Answered,
+  ChannelOwner,
   InboxPulse,
   ThreadArea,
   ThreadFold,
@@ -814,6 +815,11 @@ export interface ThreadsFacts {
    * key — `draft` for the draft — as its chip says it. Absent where nothing resolved one.
    */
   models?: ReadonlyMap<string, ThreadModelShown>
+  /**
+   * Where there are several orchestrators: each a channel may belong to, and whose each
+   * thread is, by its key. Absent with one, and then nothing here says whose anything is.
+   */
+  owners?: { all: readonly ChannelOwner[]; of: ReadonlyMap<string, string> }
 }
 
 /** What a thread's own agent runs on, as its chip says it. */

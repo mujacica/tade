@@ -23,6 +23,7 @@ import { BAR, barRows, gutterRows, type Scrolled } from '../scrollbar.ts'
 import type { Band, Look, Skin } from '../skin.ts'
 import { blank, fit, type Pointer, Row } from '../ui.ts'
 import { widthOf } from '../width.ts'
+import type { OwnerShown } from './owner-marks.ts'
 import { dollars, shortened, tokens } from './text.ts'
 
 // The shapes every region of the window is built out of: a tab, the quiet row
@@ -102,6 +103,8 @@ export interface Section {
   quiet?: boolean
   /** Its items are tabs, and its rows carry their own room above and below them. */
   banded?: boolean
+  /** Whose the sections under it are: a name and a mark over them, never folded and with no rows. */
+  owner?: OwnerShown
 }
 
 /** An item down the side: its rows, drawn as a tab, and how it is lit. */

@@ -45,7 +45,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # `pnpm check` on both systems, with the suite alone on the machine, exactly
+  # The whole gate on both systems, with the suite alone on the machine, exactly
   # as every pull request gets it. Nothing below starts until this is green.
   gate:
     uses: ./.github/workflows/ci.yml

@@ -284,6 +284,7 @@ export const FROM_AWAY: Readonly<Record<string, string>> = {
   '/rename': THREADS_ARE_HERE,
   '/archive': THREADS_ARE_HERE,
   '/channel': THREADS_ARE_HERE,
+  '/owner': THREADS_ARE_HERE,
   '/every': THREADS_ARE_HERE,
   '/watch': THREADS_ARE_HERE,
   '/help': 'Everything this page can do is in Find. Its keys are the machine’s own window’s only.',

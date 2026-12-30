@@ -53,8 +53,22 @@ export const EVERYTHING: readonly RegExp[] = [
   /^tsconfig(\.[^/]*)?\.json$/,
 ]
 
-/** Past this share of the suite, the tests a change reaches are the full checks' question. */
+/** Past this share of the suite's files, the tests a change reaches are the full checks' question. */
 export const MOST = 0.5
+
+/**
+ * And past this share of the time the suite takes. It was half, which let a
+ * change through to 25 minutes of tests on the machine somebody was working on;
+ * a fifth is ten, two or three with four workers.
+ */
+export const MOST_TIME = 0.2
+
+/**
+ * The most test files anything runs here without a person asking for the full
+ * suite: what a related run may reach, and what `test/one-suite.ts` lets
+ * through (`NARROW`), so the one never picks a run the other refuses.
+ */
+export const MOST_FILES = 200
 
 /** What the related tests' deciding is about: the paths, and what the graph picked from them. */
 export interface Selection {
@@ -76,7 +90,7 @@ export interface Selection {
  */
 export function standsAside(selection: Selection, coverage = false): string | null {
   const aside = coverage ? 'package coverage stands aside' : 'the related tests stand aside'
-  const judge = `${aside}, and the full checks judge this change (pnpm check).`
+  const judge = `${aside}, and the full checks judge this change (CI runs them).`
   if (selection.all !== undefined) {
     return `${selection.all} is something every test runs under, so every test is related: ${judge}`
   }
@@ -86,9 +100,10 @@ export function standsAside(selection: Selection, coverage = false): string | nu
   if (suite === 0) return null
   const files = `${reached.length} of ${suite} test files are reached through what changed`
   if (reached.length > suite * MOST) return `${files}, more than half the suite: ${judge}`
+  if (reached.length > MOST_FILES) return `${files}, more than the ${MOST_FILES} run here: ${judge}`
   const share = timeShare(reached, selection.tests, selection.took)
-  if (share === null || share <= MOST) return null
-  return `${files}, and they took ${Math.floor(share * 100)}% of the suite's time when they last ran, more than half of it: ${judge}`
+  if (share === null || share <= MOST_TIME) return null
+  return `${files}, and they took ${Math.floor(share * 100)}% of the suite's time when they last ran, more than a fifth of it: ${judge}`
 }
 
 /**
