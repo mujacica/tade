@@ -10,6 +10,8 @@ import {
   gatesFrom,
   heldFinished,
   loadConfig,
+  STOPPED_READS,
+  stoppedFrom,
   TURN_READS,
   tadeHome,
   turnsFrom,
@@ -65,6 +67,7 @@ export function registerStatus(program: Command, io: Io, setExit: (code: number)
           ...BACKGROUND_READS,
           ...WAIT_READS,
           ...GATE_READS,
+          ...STOPPED_READS,
           'task_done' as const,
         ]),
       ]
@@ -74,6 +77,7 @@ export function registerStatus(program: Command, io: Io, setExit: (code: number)
         turnsFrom(journal),
         backgroundFrom(journal),
         waitingFrom(journal, Date.now()),
+        stoppedFrom(journal),
       )
       const ws = await collectStatus({
         config: cfg.config,

@@ -1,5 +1,5 @@
 import type { TaskState } from './model.ts'
-import { IDLE_REASON } from './state.ts'
+import { IDLE_REASON, STOPPED_REASON } from './state.ts'
 
 /**
  * What an agent is doing, as its mark says at a glance: working right now,
@@ -49,8 +49,9 @@ export function markOf(pane: Marked): AgentMark {
   switch (pane.state) {
     case 'working':
       return 'working'
+    // Stopped on purpose with nothing done is stopped, which is nobody's to look at.
     case 'failed':
-      return 'failed'
+      return pane.reason === STOPPED_REASON ? 'stopped' : 'failed'
     case 'parked':
       return 'parked'
     // Landed: nothing anybody does now unmerges it.

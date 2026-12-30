@@ -71,13 +71,17 @@ const FinishedBody = z.strictObject({ ...OnMachine, confirm: z.literal(true) })
 const QuitBody = z.strictObject({ ...OnMachine, job: z.string().regex(/^j-[0-9a-f]{6}$/) })
 
 /** An Inbox item, by its key as the fold wrote it: compared with what waits, never parsed. */
+const ItemKey = z
+  .string()
+  .min(1)
+  .max(400)
+  .refine((key) => !/\p{Cc}/u.test(key))
+
+const DismissBody = z.strictObject({ ...OnMachine, item: ItemKey })
+
 const LaterBody = z.strictObject({
   ...OnMachine,
-  item: z
-    .string()
-    .min(1)
-    .max(400)
-    .refine((key) => !/\p{Cc}/u.test(key)),
+  item: ItemKey,
   when: z.enum(LATER_ASKS),
 })
 
@@ -323,6 +327,25 @@ export const SEEN: Verb = verbOf({
 })
 
 /**
+ * Put a failed or stuck Inbox item away, as DECISIONS' Dismiss does: `steer`, as `later` is — it
+ * changes nothing but whether the item is in the Inbox, and nothing of the task's.
+ */
+export const DISMISS: Verb = verbOf({
+  name: 'dismiss',
+  needs: 'steer',
+  about: 'dismiss a failed or stuck Inbox item, leaving its agent and its files as they are',
+  on: 'machine',
+  body: DismissBody,
+  target: onMachine,
+  fields: ({ item }) => ({ item }),
+  said: () => 'dismissed an Inbox item',
+  run:
+    ({ was, item }): Asked['run'] =>
+    (acting, from) =>
+      acting.dismiss({ was, item }, from),
+})
+
+/**
  * One agent's leftovers decided from the Inbox, as DECISIONS' Start each and Leave all are:
  * `steer`, as `proposal` is — it answers what already waits on the person. Starting each makes
  * new agents, queued by the queue's own rule, from what that agent left.
@@ -534,6 +557,7 @@ export const PRESS_VERBS: readonly Verb[] = [
   PROPOSAL,
   LATER,
   SEEN,
+  DISMISS,
   LEFTOVERS,
   FINISHED,
   QUIT,

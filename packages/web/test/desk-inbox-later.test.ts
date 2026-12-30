@@ -135,6 +135,63 @@ describe('looked at on the page', () => {
   })
 })
 
+describe('something failed or stuck, dismissed', () => {
+  const failed = (waiting: Record<string, unknown> = {}): Row =>
+    asked({
+      kind: 'task',
+      key: keyOf('stuck:app/fix'),
+      id: 'app/fix',
+      project: 'app',
+      folded: 'stuck',
+      group: 'fail',
+      waiting: {
+        key: 'stuck:app/fix',
+        rev: 'agent exited without committing',
+        kind: 'stuck',
+        owner: 'person',
+        asked: null,
+        options: [],
+        recommended: null,
+        since: NOW,
+        says: { words: 'agent exited without committing' },
+        later: null,
+        returned: false,
+        ...waiting,
+      },
+    })
+  const posted: [string, Record<string, unknown>][] = []
+  const ctx = {
+    ask: async (_m: string, path: string, body: Record<string, unknown>) => {
+      posted.push([path, body])
+      return { status: 200, body: { said: 'Dismissed.' } }
+    },
+    sentence: () => '',
+    session: () => ({ device: 'one' }),
+    revOf: () => 3,
+  }
+
+  it('offers Dismiss on its card, and sends it at when the agent stopped', async () => {
+    const { cardActsOf } = await import('../src/assets/next/inbox-press.js')
+    const { dismissRev } = await import('../src/presses.ts')
+    const card = cardActsOf(ctx, failed())
+    expect(card.answers.map((one: { word: string }) => one.word)).toEqual(['Dismiss'])
+    expect(card.openWord).toBe('Open agent')
+    expect((await card.answers[0]?.go())?.ok).toBe(true)
+    const was = dismissRev({ since: NOW, rev: 'agent exited without committing' })
+    expect(posted).toEqual([
+      ['/api/act/dismiss', expect.objectContaining({ item: 'stuck:app/fix', was, rev: 3 })],
+    ])
+  })
+
+  it('offers it on nothing that is answered another way', async () => {
+    const { cardActsOf } = await import('../src/assets/next/inbox-press.js')
+    const words = (row: Row) =>
+      cardActsOf(ctx, row).answers.map((one: { word: string }) => one.word)
+    expect(words(failed({ kind: 'blocked', key: 'blocked:app/fix' }))).toEqual([])
+    expect(words(failed({ owner: 'orchestrator' }))).toEqual([])
+  })
+})
+
 describe('an agent’s leftovers, as the Inbox answers them', () => {
   const left = (): Row =>
     asked({

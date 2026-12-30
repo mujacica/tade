@@ -201,6 +201,7 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   question: { ...MACHINE, id: 'ask-1', picked: null, words: 'the answer typed' },
   later: { ...MACHINE, item: 'asked:q1', when: 'morning' },
   seen: { ...MACHINE, items: [{ item: 'asked:q1', was: 'i1a2b3' }] },
+  dismiss: { ...MACHINE, item: 'stuck:tade/plan' },
   leftovers: { ...MACHINE, task: 'tade/plan', decision: 'start' },
   // The threads (`verbs-threads.ts`): a thread pinned, a channel muted, a topic's agent started.
   thread: { ...MACHINE, change: 'pin', thread: 'topic:k7f2' },
@@ -377,6 +378,7 @@ describe('the verb table', () => {
         ['later', 'steer'],
         // Inbox items looked at on a phone: whether they read as new, as `later` is about when.
         ['seen', 'steer'],
+        ['dismiss', 'steer'],
         // An agent's leftovers started each or all left: what already waits, as `proposal` is.
         ['leftovers', 'steer'],
         ['finished', 'agents'],
@@ -719,6 +721,7 @@ describe('the lifecycle verbs', () => {
       'connect',
       'later',
       'seen',
+      'dismiss',
       'leftovers',
       'finished',
       'quit',
@@ -1215,6 +1218,7 @@ describe('the route table', () => {
       '/api/act/proposal',
       '/api/act/later',
       '/api/act/seen',
+      '/api/act/dismiss',
       '/api/act/leftovers',
       '/api/act/finished',
       '/api/act/quit',

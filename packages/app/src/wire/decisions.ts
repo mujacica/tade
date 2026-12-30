@@ -11,6 +11,7 @@ import {
   type CappedWatch,
   cappedWatches,
   type Document,
+  dismissable,
   documentOf,
   followedOf,
   GUEST_KEY,
@@ -18,6 +19,7 @@ import {
   type InboxAttentionLevel,
   type InboxPulse,
   inboxAttention,
+  inboxDismissedIn,
   inboxHandedIn,
   inboxLaterIn,
   inboxPulseAt,
@@ -54,6 +56,8 @@ import { modelQuestion } from '@tade/core/model-suggestions'
 import { surfaceQuestion } from '@tade/core/surface-questions'
 import {
   cleanText,
+  type DismissCall,
+  dismissRev,
   documentRev,
   type InboxIn,
   itemRev,
@@ -377,6 +381,7 @@ export class Decisions implements Subject {
         seen: inboxSeenIn(events),
         handed: inboxHandedIn(events),
         later: inboxLaterIn(events),
+        dismissed: inboxDismissedIn(events),
         guests: this.deps.sharing?.store.live() ?? [],
         capped: this.capped(),
         gated: this.wire.live?.queueFacts().gated ?? new Set(),
@@ -1189,7 +1194,8 @@ export class Decisions implements Subject {
     const keys = key === '*' ? this.wire.state.ticked : [key]
     const items = keys.flatMap((one) => {
       const found = this.item(one)
-      return found ? [found] : []
+      // Dismissed one at a time: a press shared by the ticked ones is never this.
+      return found && !(key === '*' && dismissable(found)) ? [found] : []
     })
     // One item in front: held for `UNDO_HOLD_MS` before it is written, the next in front.
     const one = key === '*' ? undefined : items[0]
@@ -1370,6 +1376,34 @@ export class Decisions implements Subject {
   }
 
   /**
+   * One `inbox_dismissed` line, for the card and for a device alike: the item
+   * out of the Inbox until its agent has moved again. Nothing else is touched.
+   */
+  private async dismissWrite(item: Waiting, surface: 'window' | 'away', by: string): Promise<void> {
+    await this.wire.opts.client.log.append({
+      type: 'inbox_dismissed',
+      task: item.task,
+      detail: { key: item.key, rev: item.rev, surface, by },
+    })
+    await this.refreshed()
+  }
+
+  /**
+   * A failed or stuck item dismissed from a paired device (the `dismiss`
+   * verb): read again here by its key, and refused where it is gone, cannot be
+   * dismissed, or its agent has moved since the page drew it.
+   */
+  async dismissAs(call: DismissCall, by: string): Promise<Outcome> {
+    const item = this.waiting().find((one) => one.key === call.item)
+    if (item === undefined) throw new NotThere('that one is not waiting any more')
+    if (!dismissable(item)) throw new NotOffered('only what failed or got stuck can be dismissed')
+    const now = dismissRev(item)
+    if (now !== call.was) throw new Moved('that one has changed since it was drawn', now)
+    await this.dismissWrite(item, 'away', by)
+    return { did: true, rev: now, said: 'Dismissed.' }
+  }
+
+  /**
    * One agent's leftovers decided from a paired device (the `leftovers` verb), as the window's own
    * **Start each** and **Leave all** decide them (`answer`): the item read again here by its key,
    * refused where it no longer waits or its list changed since the page drew it, and carried out
@@ -1512,6 +1546,15 @@ export class Decisions implements Subject {
       const kept = await this.wire.opts.client.changeSchedule({ id, change: 'resume', by: 'you' })
       this.forget()
       return `${kept?.name ?? id} is back on`
+    }
+    if (dismissable(item)) {
+      // Read again: an agent that moved while the press was held has something new to say.
+      const still = this.waiting().find((one) => one.key === item.key)
+      if (still === undefined) return `${task} is not waiting any more`
+      if (dismissRev(still) !== dismissRev(item))
+        throw new Error('it has changed since you pressed Dismiss: look again')
+      await this.dismissWrite(still, 'window', 'you')
+      return `${task}: dismissed`
     }
     throw new Error('this one is answered by opening it, or by handing it to Tade')
   }
@@ -1841,6 +1884,7 @@ export class Decisions implements Subject {
       if (doors === undefined) throw new NotOffered('nothing here changes settings from the Inbox')
       applied = await applyPressed(doors, { id, option: answer }, changes, by)
     }
+    const asker = askedIn(this.events()).find((one) => one.id === id)
     await this.wire.opts.client.log.append({
       type: 'question_answered',
       task: item.task,
@@ -1850,13 +1894,14 @@ export class Decisions implements Subject {
         picked: n,
         by,
         ...(changes.length > 0 ? { applied: changes.length } : {}),
+        // Whose the question was, or the orchestrator that asked never reads that it is answered.
+        ...(asker?.with ? { with: asker.with } : {}),
       },
     })
     // Their Tade Server's own question: the server links the account or takes the request on
     // as it hears this line, so the orchestrator is not handed it to act on a second time.
     if (surfaceQuestion(id)) return `Tade Server: ${answer}`
     const said = `The person answered "${item.says}" from the Inbox: ${answer}.${applied ? ` Their press applied it, as theirs — do not change it again: ${applied}` : ''}`
-    const asker = askedIn(this.events()).find((one) => one.id === id)
     const to = this.whose({
       project: '',
       task: item.task,

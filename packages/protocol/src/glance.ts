@@ -600,7 +600,7 @@ export const GLANCE_WAITING_SORTS = [
  * whose it is, what it asks, Tade's brief of it, and the answers the window's card offers by name
  * (`answers`, `waitingAnswers`) — so a device draws every heading and every press the TUI does,
  * and derives none of it. Pressed through the verbs a page sends: `question`, `answer`, `decide`,
- * `proposal`, `leftovers`, `clock`, `later`, `seen` — each with `rev` (or `was`) as the window
+ * `proposal`, `leftovers`, `clock`, `later`, `dismiss`, `seen` — each with `rev` (or `was`) as the window
  * compares it, so a press on an item that moved is refused there.
  */
 export const GlanceWaiting = z.strictObject({
@@ -631,7 +631,7 @@ export const GlanceWaiting = z.strictObject({
   /**
    * The presses the window's card offers for it, in its order (`waitingAnswers`): its options, or
    * `Allow`/`Deny`, `Accept`/`Reject`, `Start`/`Leave`, `Start each`/`Leave all`, `Resume`,
-   * `Send to agent`/`Dismiss` — the TUI's own words. Empty where it is answered by opening it.
+   * `Send to agent`/`Dismiss`, `Dismiss` alone for what failed or got stuck — the TUI's own words. Empty where it is answered by opening it.
    */
   answers: z.array(z.string().max(300)).max(20),
   /** Tade's short read of a document, or a reader's comments on a share; null for the rest. */

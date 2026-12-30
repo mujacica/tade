@@ -97,6 +97,7 @@ export const NEEDS = {
   question: 'steer',
   later: 'steer',
   seen: 'steer',
+  dismiss: 'steer',
   leftovers: 'steer',
   // The Threads place's (`verbs-threads.ts`).
   thread: 'steer',

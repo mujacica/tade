@@ -16,11 +16,13 @@ import {
   watchPath,
 } from '@tade/core'
 import {
+  dismissRev,
   itemRev,
   Moved,
   NotOffered,
   noFacts,
   type PlaceActed,
+  type TaskIn,
   taskRev,
   type WebActing,
 } from '@tade/web'
@@ -613,6 +615,56 @@ describe('answering', () => {
     expect(w.state.inboxMode).toBe('keys')
   })
 
+  it('dismisses a failed one, from the card or a device, and only as it was drawn', async () => {
+    const failed = (over: Partial<TaskIn> = {}) =>
+      task({
+        id: 'sentry/gone',
+        state: 'failed',
+        mark: 'failed',
+        reason: { kind: 'clause', said: 'agent exited without committing' },
+        since: NOW - 60_000,
+        ...over,
+      })
+    const w = windowWith([failed()])
+    const [item] = w.decisions.waiting()
+    expect(waitingAnswers(item!)).toEqual(['Dismiss'])
+    await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.(`0 ${item?.key}`)
+    expect(w.appended).toEqual([
+      {
+        type: 'inbox_dismissed',
+        task: 'sentry/gone',
+        detail: { key: 'stuck:sentry/gone', rev: item?.rev, surface: 'window', by: 'you' },
+      },
+    ])
+
+    const phone = windowWith([failed()])
+    const call = { item: 'stuck:sentry/gone', was: dismissRev(item!) }
+    await expect(phone.decisions.dismissAs({ ...call, was: 'i0' }, 'device p')).rejects.toThrow(
+      'changed since',
+    )
+    expect((await phone.decisions.dismissAs(call, 'device p')).did).toBe(true)
+    expect(phone.appended).toHaveLength(1)
+
+    // Its line read back: the item is gone, and there is nothing left to dismiss.
+    const line = {
+      ...(w.appended[0] as object),
+      seq: 1,
+      ts: new Date(NOW).toISOString(),
+    } as unknown as TadeEvent
+    const after = windowWith([failed()], [line])
+    expect(after.decisions.waiting()).toEqual([])
+    await expect(after.decisions.dismissAs(call, 'device p')).rejects.toThrow('not waiting')
+  })
+
+  it('refuses to dismiss what waits for an answer', async () => {
+    const w = windowWith([blocked()])
+    const [item] = w.decisions.waiting()
+    await expect(
+      w.decisions.dismissAs({ item: item!.key, was: dismissRev(item!) }, 'device p'),
+    ).rejects.toThrow('only what failed')
+    expect(w.appended).toEqual([])
+  })
+
   it('leaves one for later: its choices up, then written down, the next in front, nothing answered', async () => {
     const red = task({
       id: 'sentry/red',
@@ -699,6 +751,9 @@ describe('answering', () => {
         ['asked:q2', undefined],
       ]),
     )
+    // The answer says whose it was, or the orchestrator that asked never reads it.
+    await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.('1 asked:q1')
+    expect(w.appended[0]?.detail).toMatchObject({ id: 'q1', answer: 'B', with: 'gale' })
     const answered = line(3, 'question_answered', { id: 'q1', answer: 'B', picked: 1, by: 'you' })
     const after = windowWith([], [asked, answered], '/nowhere', { config })
     expect(after.decisions.forAway([]).answered[0]).toMatchObject({ answer: 'B', from: 'Gale' })

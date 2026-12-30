@@ -1720,6 +1720,10 @@ declare module '*/assets/next/inbox-press.js' {
     does: () => void
     choices?: { word: string; main: boolean; does: () => void }[]
   } | null
+  export function dismissOn(
+    ctx: unknown,
+    row: Record<string, any>,
+  ): Promise<{ ok: boolean; said: string }>
   export function leftoversOn(
     ctx: unknown,
     row: Record<string, any>,

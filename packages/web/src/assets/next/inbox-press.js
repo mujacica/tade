@@ -13,6 +13,7 @@ import {
   agentOf,
   askedOf,
   inboxGroupOf,
+  isDismissable,
   isLeftovers,
   itemRev,
   kindOf,
@@ -196,6 +197,8 @@ export function cardActsOf(ctx, row) {
       }
     }
   }
+  // Failed or stuck, with nothing on it to answer: put away, as the window's Dismiss does.
+  if (steers && isDismissable(row)) add('Dismiss', () => dismissOn(ctx, row))
   // An agent that asked, failed or went quiet is told in words, as its own box would.
   const told = row.kind === 'task' && !row.task?.approval
   if (words === null && told && ['asks', 'stuck'].includes(group)) {
@@ -409,6 +412,21 @@ export function laterOf(ctx, row) {
       key: keyOf(),
       rev: ctx.revOf(),
     })
+}
+
+/**
+ * Put a failed or stuck item away: the `dismiss` verb, at when its agent began the state it is in
+ * (`@tade/web`'s `dismissRev`), so one that moved since is refused at the machine.
+ */
+export function dismissOn(ctx, row) {
+  const one = row.waiting
+  return deliver(ctx, 'dismiss', {
+    machine: 'here',
+    item: one.key,
+    was: itemRev(typeof one.since === 'number' ? `since:${one.since}` : one.rev),
+    key: keyOf(),
+    rev: ctx.revOf(),
+  })
 }
 
 /**

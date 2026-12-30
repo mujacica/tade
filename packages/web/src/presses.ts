@@ -55,6 +55,21 @@ export interface SeenCall {
 }
 
 /**
+ * What a dismissal is compared by: when its agent began the state it is in, or its `rev` where
+ * nothing said. Never the reason alone — a stalled agent's counts the minutes.
+ */
+export const dismissRev = (item: { since: number | null; rev: string }): string =>
+  itemRev(item.since === null ? item.rev : `since:${item.since}`)
+
+/** Put a failed or stuck Inbox item away, as DECISIONS' **Dismiss** does. */
+export interface DismissCall {
+  /** The item as the page drew it (`dismissRev`): one whose agent moved since is another. */
+  was: string
+  /** The item's `Waiting.key`. */
+  item: string
+}
+
+/**
  * One agent's leftovers decided from the Inbox, as DECISIONS' **Start each** and **Leave all** do
  * (`waitingAnswers`): every item still open a new agent each, or all of them left — one call, as
  * `tade_leftovers_decide` takes it. `was` is the item's `rev` as drawn (`itemRev`): a list that
@@ -223,5 +238,6 @@ export interface PressActing {
   question(call: QuestionCall, from: From): Promise<Outcome>
   later(call: LaterCall, from: From): Promise<Outcome>
   seen(call: SeenCall, from: From): Promise<Outcome>
+  dismiss(call: DismissCall, from: From): Promise<Outcome>
   leftovers(call: LeftoversCall, from: From): Promise<Outcome>
 }

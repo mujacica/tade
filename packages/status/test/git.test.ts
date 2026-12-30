@@ -223,6 +223,12 @@ describe('probeGit on real repos', () => {
     expect(res.snapshot?.ahead).toBe(2)
     expect(res.snapshot?.behind).toBe(1)
 
+    // A file left beside it is said apart: it may be the next piece of work.
+    writeFileSync(join(wt, 'left.ts'), 'left\n')
+    res = await probeGit(wt, { baseRef: 'main', taskBase, ...noPr })
+    expect(res.snapshot).toMatchObject({ mergedIntoBase: false, landed: true })
+    rmSync(join(wt, 'left.ts'))
+
     // More work after the merge is work the base does not have.
     r.commit('one more thing', { 'feature.ts': 'more\n' }, wt)
     res = await probeGit(wt, { baseRef: 'main', taskBase, ...noPr })

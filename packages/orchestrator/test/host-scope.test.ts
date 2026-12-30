@@ -1,6 +1,7 @@
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  askedIn,
   type Config,
   ConfigSchema,
   documentsDir,
@@ -322,6 +323,19 @@ describe('the workbench as one of them sees it', () => {
     expect((await own.log.read({})).map((one) => one.task)).toEqual(Array(3).fill('ledger/fix'))
     await own.log.append({ type: 'warning', detail: { message: 'late' } })
     expect(written).toEqual([{ type: 'warning', detail: { message: 'late', with: 'northwind' } }])
+  })
+
+  it('reads that its question was answered, though the answer never said whose it was', async () => {
+    const line = (seq: number, type: string, detail: Record<string, unknown>) =>
+      ({ seq, ts: new Date(seq).toISOString(), type, task: null, detail }) as unknown as TadeEvent
+    const lines = [
+      line(1, 'question_asked', { id: 'q1', question: 'Now?', to: 'person', with: 'northwind' }),
+      line(2, 'question_answered', { id: 'q1', answer: 'Yes', picked: 0, by: 'device p' }),
+    ]
+    const tade = tadeOf({ log: { read: async () => lines } })
+    const [mine] = askedIn(await scopedTade(tade, 'northwind').events({}))
+    expect(mine?.answered?.answer).toBe('Yes')
+    expect(await scopedTade(tade, 'bluefin').events({})).toEqual([])
   })
 
   it('knows the plans of its own accounts, and searches its own projects alone', async () => {

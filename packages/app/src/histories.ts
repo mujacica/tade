@@ -95,6 +95,7 @@ export const QUEUE_READS = [
   'inbox_handed',
   'inbox_back',
   'inbox_later',
+  'inbox_dismissed',
   // What followed an answer (`consequencesOf`): words handed to an agent.
   'message_sent',
   // A persona proposed and what was decided about it: none since 28 Dec 2026,
