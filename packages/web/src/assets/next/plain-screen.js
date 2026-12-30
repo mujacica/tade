@@ -71,7 +71,8 @@ export function plainScreen(ctx, shell) {
   const said = el('p', { class: 'quiet', attrs: { role: 'status' } })
   const why = el('div', { class: 'piece-foot' })
   const whySaid = el('p', { class: 'quiet' })
-  into(why, whySaid, button('Try again', { does: () => void read() }))
+  const again = button('Try again', { does: () => void read() })
+  into(why, whySaid, again)
   const parts = el('div', { class: 'parts' })
   // Usage and money's figures, over its parts; its range is a switch in the head.
   const board = usageBoard()
@@ -838,7 +839,9 @@ export function plainScreen(ctx, shell) {
     }
     said.hidden = page.said === ''
     why.hidden = page.why === null
-    textIn(whySaid, page.why === null ? '' : plainWhy(page.why))
+    textIn(whySaid, page.why === null ? '' : plainWhy(page.why, place.view))
+    // A door this machine has not got stays shut however often it is asked.
+    again.hidden = page.why === 'off'
     // Moments in the machine's words are said for this device, and again as minutes pass.
     const now = ctx.now()
     drawnAt = Math.floor(now / 60_000)

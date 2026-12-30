@@ -101,7 +101,11 @@ describe('the plain screens', () => {
   })
 
   it('say why there is nothing, in words', () => {
-    expect(plainWhy('off')).toBe('This machine does not say.')
+    // Which page, and why: a bare "does not say" beside Settings' list read as broken.
+    expect(plainWhy('off', 'settings')).toBe(
+      'This machine’s Tade does not offer settings to this page.',
+    )
+    expect(plainWhy('off', 'notes')).toBe('This machine’s Tade does not offer notes to this page.')
     expect(plainWhy('trouble')).toBe('It could not be read.')
     expect(plainWhy('early')).toContain('Try again')
     expect(plainWhy('its own words')).toBe('its own words')

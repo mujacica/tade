@@ -68,9 +68,13 @@ export function filledIn(asks, values) {
   return { filled, missing }
 }
 
-/** Why there is nothing, in words. */
-export function plainWhy(why) {
-  if (why === 'off') return 'This machine does not say.'
+/**
+ * Why there is nothing, in words: which page, where its machine has no door for it,
+ * so the line says what could not be read rather than standing alone.
+ */
+export function plainWhy(why, page = '') {
+  const name = PLAIN_WORDS[page]?.name.toLowerCase() ?? 'this'
+  if (why === 'off') return `This machine’s Tade does not offer ${name} to this page.`
   if (why === 'early') return 'It is still being read. Try again in a moment.'
   if (why === 'trouble') return 'It could not be read.'
   return why

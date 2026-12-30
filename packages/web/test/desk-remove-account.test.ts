@@ -77,6 +77,56 @@ async function accounts() {
   return { removals, remove, press, answer: () => answer() }
 }
 
+describe('a plain screen this machine does not offer', () => {
+  it('says which, and offers no Try again that could not change it', async () => {
+    put('fetch', async () => ({
+      status: 200,
+      json: async () => ({
+        page: 'notes',
+        tabs: [],
+        by: [],
+        said: '',
+        parts: [],
+        next: null,
+        why: 'off',
+      }),
+    }))
+    const made = (): StillElement => doc.createElement('div')
+    const shell = {
+      node: made(),
+      head: made(),
+      title: made(),
+      where: made(),
+      acts: made(),
+      scroll: made(),
+      col: made(),
+    }
+    shell.node.append(shell.head, shell.acts, shell.scroll, shell.col)
+    const session = { csrf: 'word', device: 'phone1' }
+    const screen = plainScreen(
+      {
+        ask: asker({ session }),
+        sentence: () => '',
+        session: () => session,
+        shell: () => null,
+        now: () => NOW,
+        revOf: () => 1,
+        signedOut: () => {},
+      },
+      shell,
+    )
+    screen.update({ place: { ...HOME, view: 'notes' } })
+    await settled()
+    expect(shell.col.textContent).toContain(
+      'This machine’s Tade does not offer notes to this page.',
+    )
+    const again = shell.col
+      .querySelectorAll('button')
+      .find((one) => one.textContent === 'Try again')
+    expect(again?.hidden).toBe(true)
+  })
+})
+
 describe('removing an account from the Desk', () => {
   it('sends one removal, however often Remove is pressed while it is sent', async () => {
     const one = await accounts()
