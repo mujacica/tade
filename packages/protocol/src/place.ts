@@ -460,6 +460,8 @@ export const READS = [
   'menu',
   'tree',
   'usage',
+  'shells',
+  'shell lines',
 ] as const
 export type ReadName = (typeof READS)[number]
 
@@ -539,6 +541,13 @@ export const TREE_READS: readonly ReadName[] = ['tree']
  * query `window=…&by=…`: what a welcome's `usage` says a server answers of its own.
  */
 export const USAGE_READS: readonly ReadName[] = ['usage']
+
+/**
+ * The machine's terminals (`shells.ts`): which there are, `task` `here` and an empty query
+ * (`shells`), and lines further back in one, `task` `here` and the query `id=…&since=…&before=…`
+ * (`shell lines`): what a welcome's `shells` says a server answers of its own.
+ */
+export const SHELL_READS: readonly ReadName[] = ['shells', 'shell lines']
 
 /** A picture said with a message, made small or whole (`attachments.ts`): its own Tade answers it. */
 export const ATTACHMENT_READS: readonly ReadName[] = ['attachment']

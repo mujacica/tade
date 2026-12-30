@@ -278,6 +278,8 @@ export interface PlaceReadAsk {
     | 'menu'
     | 'tree'
     | 'usage'
+    | 'shells'
+    | 'shell lines'
   task: string
   n: number | null
   query: string

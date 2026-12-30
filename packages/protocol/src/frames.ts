@@ -29,6 +29,7 @@ import {
   TELL_MOST,
 } from './place.ts'
 import { PushAsk } from './push-tokens.ts'
+import { SHELL_WHY, ShellId, ShellLook, ShellSince } from './shells.ts'
 import { ProjectName, ProjectStanding } from './standing.ts'
 import { THREAD_KEY_PATTERN } from './threads.ts'
 
@@ -699,6 +700,15 @@ export const CAPABILITIES = [
    * never money. Said by a server's welcome where it folds one for a device.
    */
   'usage',
+  /**
+   * The machine's terminals as cleaned rows, from anywhere (`shells.ts`): the `shells` and `shell
+   * lines` reads, a terminal followed a look at a time (`follow` → `shell`, `over`, ended by
+   * `unsub`), and the `shell` verb on `act` — open in a project or beside a task, type, resize,
+   * rename, close, and take or let go of an agent's keyboard — each written down as a count of
+   * keys. Said by a server's welcome where it shows its terminals to that device; a device draws
+   * no terminals where neither this nor `terminal` is said.
+   */
+  'shells',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 
@@ -902,6 +912,22 @@ export const ClientFrame = z.discriminatedUnion('t', [
     channel: z.int().min(1).max(255),
     cols: z.int().min(1).max(1000),
     rows: z.int().min(1).max(1000),
+  }),
+  /**
+   * Follow one of the machine's terminals (`shells`): `shell` frames of the same id, each what
+   * changed since the look before, from `from` (`record:rev`, a look's) or the whole of it for
+   * null; `over` of the same id once there is no more; `unsub` of the id to stop. Only to a
+   * server whose welcome says `shells`.
+   */
+  z.strictObject({
+    t: z.literal('follow'),
+    id: Id,
+    shell: ShellId,
+    since: ShellSince,
+    from: z
+      .string()
+      .regex(/^[\w-]{1,64}:\d{1,16}$/)
+      .nullable(),
   }),
   // --- a node's side (`node.ts`): only a device that said `node` sends these ---
   /** What a node did about the server's `ask` of the same id: its verb's answer, or why not. */
@@ -1219,6 +1245,19 @@ export const ServerFrame = z.discriminatedUnion('t', [
     id: Id,
     body: z.string().max(READ_MOST).nullable(),
     refused: z.string().max(300).nullable(),
+  }),
+  /**
+   * One look at a terminal a `follow` of the same id asked for (`shells.ts`'s `ShellLook`): its
+   * rows cleaned at the machine. A look too long for a frame comes as several of one `rev`, all
+   * but the last with `more`.
+   */
+  z.strictObject({ t: z.literal('shell'), id: Id, look: ShellLook, more: z.boolean() }),
+  /** A `follow` of the same id has no more: closed, unreadable, or its take let go. */
+  z.strictObject({
+    t: z.literal('over'),
+    id: Id,
+    why: z.enum(SHELL_WHY),
+    said: z.string().max(300),
   }),
   /** A terminal is open on `channel`; its bytes follow as binary frames. */
   z.strictObject({
