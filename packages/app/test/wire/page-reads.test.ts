@@ -186,6 +186,17 @@ describe('page reads', () => {
     expect(said.waiting.map((one) => one.words)).toEqual(['why?'])
   })
 
+  it('says in words that the sections could not be read, never a side with none', async () => {
+    const reads = pageReads({
+      lists: async () => {
+        throw new Error('the host stopped answering')
+      },
+    })
+    expect(await reads.read(ask('lists', 'here'), '', 56 * 1024, signal)).toEqual({
+      refused: 'its extensions’ sections could not be read now: the host stopped answering',
+    })
+  })
+
   it('refuses in words a read whose half this machine does not hold', async () => {
     const reads = pageReads({})
     expect(await reads.read(ask('notes', 'here'), '', 56 * 1024, signal)).toEqual({

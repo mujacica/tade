@@ -1271,10 +1271,11 @@ export class Heart {
       },
       // The extensions' sections down the side, for a device and away's side: asked of the host,
       // which answers each from its own cache and clock; a window with a screen hands its own.
+      // A host that throws is said where it is read (`page-reads.ts`), never drawn as none.
       lists: async () => {
         const host = this.wire.opts.extensions
         const tade = this.opts.extensionWorkbench
-        return host && tade ? host.lists(tade).catch(() => []) : []
+        return host && tade ? host.lists(tade) : []
       },
       ...face.away,
       plain: {

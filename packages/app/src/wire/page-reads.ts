@@ -495,7 +495,15 @@ async function listsRead(doors: PageDoors, ask: PlaceReadAsk, most: number): Ans
   if (doors.lists === undefined) return off('its extensions’ sections')
   const here = (row: { project?: string }) =>
     asked.project === null || row.project === undefined || row.project === asked.project
-  const sections = (await doors.lists())
+  // Sections that could not be asked for are said in words, never a side with none on it.
+  let held: readonly ListSectionView[]
+  try {
+    held = await doors.lists()
+  } catch (error) {
+    const why = error instanceof Error ? error.message : String(error)
+    return { refused: `its extensions’ sections could not be read now: ${why}`.slice(0, 300) }
+  }
+  const sections = held
     .slice(0, LISTS_READ_MOST)
     .map((section) => {
       const rows = section.rows.filter(here)
