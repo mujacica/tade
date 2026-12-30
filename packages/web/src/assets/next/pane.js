@@ -17,7 +17,7 @@ import { dockRoomOn, phoneNow, seatStop } from './agent-phone.js'
 import { menuTrigger } from './agent-row-actions.js'
 import { agentWork } from './agent-work.js'
 import { askFormOf, commandIn, isOne, pressable } from './asking.js'
-import { NOT_KEPT } from './composer.js'
+import { micOf, NOT_KEPT } from './composer.js'
 import { GROUPS, MARK_WORDS, rowMark } from './folds.js'
 import { handedFrom, handing, handSaid, handTo, wantSaid } from './hand.js'
 import { handButtonOf, handLineOf } from './hand-line.js'
@@ -415,8 +415,6 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     long.hidden = true
     stopSeat = el('span', { class: 'agent-dock-stop' })
     stopSeat.hidden = true
-    into(field, input, stopSeat, sendNow, send)
-    // What this agent was sent, back on ↑, ↓ and ctrl+r, as on Tade's box and the window's line.
     const put = (words) => {
       input.value = words
       if (row !== null) boxes.keep(boxName(row.key), input.value)
@@ -424,6 +422,9 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       tell()
       fit()
     }
+    const mic = micOf({ input, put, say: (w, bad) => saidIn(came, w, !bad) }).node
+    into(field, input, mic, stopSeat, sendNow, send)
+    // What this agent was sent, back on ↑, ↓ and ctrl+r, as on Tade's box and the window's line.
     const said = saidKeysOf(input, {
       history: () => historyOf(work.said()),
       put,

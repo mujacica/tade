@@ -2717,6 +2717,16 @@ declare module '*/assets/next/composer.js' {
   }
 }
 
+declare module '*/assets/next/mic.js' {
+  export const LISTENING: string
+  export function heardSaid(error: string): string
+  export function joined(before: string, heard: string): string
+  export function micOf(
+    on: { input: any; put(words: string): void; say(words: string, bad?: boolean): void },
+    world?: object,
+  ): { node: any; stop(): void }
+}
+
 declare module '*/assets/next/inbox-card.js' {
   export const UNDO_MS: number
   export function inboxCardOf(

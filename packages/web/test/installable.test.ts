@@ -730,6 +730,8 @@ describe('the real folder', () => {
     // 183,372 bytes measured.
     // 187 KiB with all of them together, as main has them after #95 (2026-12-30): 191,261 bytes
     // measured.
+    // The same bound held with the microphone beside an agent's box (2026-12-30, asked for by the
+    // person): its place in `pane.js` and its rules in `pane.css`, about 0.1 KiB.
     expect(after).toBeLessThan(187 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     // IBM Plex Mono went without its hinting tables (`cvt`, `fpgm`, `prep`) the same

@@ -59,7 +59,11 @@ export const CSP = [
   'trusted-types tade-worker',
 ].join('; ')
 
-/** What a page may ask the browser for: nothing, and on the Desk this machine's own page may listen. */
+/** What a page may ask the browser for: nothing, and on the Desk the microphone for dictation. */
+function permissions(microphone: '' | 'self'): string {
+  return `camera=(), microphone=(${microphone}), geolocation=()`
+}
+
 /**
  * The companions, on every answer.
  *
@@ -67,8 +71,9 @@ export const CSP = [
  * referrer is the one way a fragment has ever leaked; the two cross-origin
  * policies because a control room in somebody else's `window.opener` or
  * `<img>` is a control room they can probe; the permissions policy because
- * nothing here wants a camera, a microphone or a location and saying so costs
- * one header. A phone's own dictation types into the box without any of them.
+ * nothing here wants a camera or a location and saying so costs one header. The
+ * microphone is the Desk's own document's alone (`hears`), where the browser's
+ * speech recognition may dictate into a box (`next/mic.js`).
  */
 export const COMPANIONS: Readonly<Record<string, string>> = {
   'content-security-policy': CSP,
@@ -76,7 +81,7 @@ export const COMPANIONS: Readonly<Record<string, string>> = {
   'referrer-policy': 'no-referrer',
   'cross-origin-opener-policy': 'same-origin',
   'cross-origin-resource-policy': 'same-origin',
-  'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+  'permissions-policy': permissions(''),
   /**
    * There is no HTML frame in the design and `frame-ancestors` above already
    * says so. This is here for the browser that does not read the policy, which
@@ -105,8 +110,14 @@ export type Kind =
  * than being immutable, because in Phases 1–3 there is no version in their
  * URLs and a stale script is a page that is subtly wrong with no way to say so.
  */
-export function headersFor(kind: Kind, type: string, etag?: string): Record<string, string> {
+export function headersFor(
+  kind: Kind,
+  type: string,
+  etag?: string,
+  hears = false,
+): Record<string, string> {
   const out: Record<string, string> = { ...COMPANIONS, 'content-type': type }
+  if (hears) out['permissions-policy'] = permissions('self')
   if (kind === 'asset') {
     out['cache-control'] = 'no-cache'
     if (etag !== undefined) out.etag = etag

@@ -145,6 +145,8 @@ export interface Route {
   press?: ConnectPress
   /** Which callback it is, where the source sends the browser back. */
   back?: ConnectBack
+  /** Whether its document may ask for the microphone: the Desk's alone, for dictation. */
+  hears?: true
   /**
    * Whether it is an address (`@tade/core`'s `addresses.ts`): a task, a
    * document, an Inbox item or a finding, answered by leading the browser to
@@ -179,8 +181,11 @@ function pageAt(path: string, name: string, page: string): Route {
   return { method: 'GET', path, name, needs: 'read', mutates: false, public: true, page }
 }
 
-/** A path answered with the Desk. */
-const deskAt = (path: string, name: string): Route => pageAt(path, name, 'next/index.html')
+/** A path answered with the Desk, whose document alone may ask for the microphone. */
+const deskAt = (path: string, name: string): Route => ({
+  ...pageAt(path, name, 'next/index.html'),
+  hears: true,
+})
 
 /** An address, led to the Desk: one `GET`, public, owning what is under it, carrying no data. */
 const addressAt = (path: string, name: string): Route => ({
