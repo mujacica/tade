@@ -33,7 +33,7 @@ describe('the to-do list for a page', () => {
     expect(item?.asked).toMatch(/^Fix the login with/)
     expect(item?.asked).not.toContain('sekret')
     const by = byOf({ how: 'remote', device: 'd1' })
-    const call = { task: 'app/login', was: item?.rev ?? '', confirmed: true }
+    const call = { item: 'app/login', was: item?.rev ?? '', confirmed: true }
     expect((await tickTodo(wire, call, by)).did).toBe(true)
     // The same press on the screen it was drawn from: it has moved, and nothing is written twice.
     await expect(tickTodo(wire, call, by)).rejects.toBeInstanceOf(Moved)
@@ -44,7 +44,7 @@ describe('the to-do list for a page', () => {
 
   it('refuses work nobody asked for', async () => {
     const wire = await opened()
-    const call = { task: 'app/none', was: 'x', confirmed: true }
+    const call = { item: 'app/none', was: 'x', confirmed: true }
     await expect(tickTodo(wire, call, 'you')).rejects.toBeInstanceOf(NotThere)
   })
 })

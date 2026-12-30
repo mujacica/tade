@@ -23,7 +23,7 @@
   min-height: 60dvh;
   border: 1px solid var(--line);
   border-radius: var(--r);
-  background: #fff;
+  background: var(--page-paper);
 }
 .doc-pane.is-page .doc {
   grid-template-rows: auto minmax(0, 1fr);

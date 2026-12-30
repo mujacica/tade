@@ -223,6 +223,7 @@ describe('the presses’ verbs', () => {
       later: { call: { ...machine, item: 'asked:1', when: 'morning' } },
       seen: { call: { ...machine, items: [{ item: 'asked:1', was: 'i1' }] } },
       dismiss: { call: { ...machine, item: 'stuck:1' } },
+      todo: { call: { ...machine, item: task, confirmed: true } },
       hand: { call: { ...machine, item: 'asked:1' } },
       leftovers: { call: { ...machine, task, decision: 'start' } },
       finished: { call: machine, confirm: true },

@@ -113,7 +113,8 @@
   align-items: center;
   gap: var(--s3);
   min-height: 44px;
-  margin-left: 44px;
+  /* In from its machine's row: past the letter's edge. */
+  margin-left: calc(var(--s6) + var(--s4));
   padding: var(--s1) var(--s2);
   border-radius: var(--r2);
   color: var(--ink);

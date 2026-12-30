@@ -47,12 +47,12 @@ const cut = (text: string): string =>
 
 /** Tick one from a device: the item read again, and refused where it moved since it was drawn. */
 export async function tickTodo(wire: Wiring, call: TodoCall, by: string): Promise<Outcome> {
-  const item = (await read(wire)).find((one) => one.task === call.task)
+  const item = (await read(wire)).find((one) => one.task === call.item)
   if (item === undefined) throw new NotThere('that one is not on the to-do list')
   const now = todoRev(item)
   if (now !== call.was) throw new Moved('that one has moved on since it was drawn', now)
   const after = await confirmTodo(wire.opts.client.log, {
-    task: call.task,
+    task: call.item,
     confirmed: call.confirmed,
     by,
   })

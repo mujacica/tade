@@ -22,7 +22,7 @@ const item = (task: string, over: Partial<Todo> = {}): Todo => ({
   confirmed: null,
   ...over,
 })
-const side = (todos: Todo[], opened: string[]) =>
+const side = (todos: Todo[] | null, opened: string[]) =>
   renderSidebar({ ...base(), opened }, frame({ todos }), 44, 60, PLAIN, NO_POINTER)
 
 describe('the side’s to-do list', () => {
@@ -46,5 +46,12 @@ describe('the side’s to-do list', () => {
     const gone = item('checkout/gone', { stage: 'removed', built: false })
     expect(side([gone], ['todos']).rows.join('\n')).toContain('not built')
     expect(side([], ['todos']).rows.join('\n')).toContain('nothing open')
+  })
+
+  it('has its heading before it is read, so nothing under it moves as it arrives', () => {
+    const row = (todos: Todo[] | null) =>
+      side(todos, []).rows.findIndex((one) => one.includes('SMART QUEUE'))
+    expect(side(null, []).rows.join('\n')).toContain('▸ TO-DO ')
+    expect(row(null)).toBe(row([item('checkout/a')]))
   })
 })

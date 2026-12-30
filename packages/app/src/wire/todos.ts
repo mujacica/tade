@@ -51,12 +51,15 @@ export class Todos implements Subject {
     }
   }
 
-  /** What is open of what was asked for in the project in front; nothing before a first read. */
+  /**
+   * What is open of what was asked for in the project in front; null before a first read, so its
+   * heading is there from the first frame and never moves the queue under it as it arrives.
+   */
   facts(): Partial<Frame> {
     const { project, side } = this.wire.state
     if (project === null || side !== 'agents' || !this.wire.live) return {}
     this.freshen(SIDE_MS)
-    if (this.readAt === null) return {}
+    if (this.readAt === null) return { todos: null }
     return { todos: todosIn(this.items, new Set([project])).filter(todoOpen) }
   }
 

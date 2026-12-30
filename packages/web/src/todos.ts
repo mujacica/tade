@@ -37,6 +37,6 @@ export function todoRev(item: Pick<Todo, 'stage' | 'finished' | 'confirmed'>): s
 /** The person's tick on one item, or taking it back. */
 export interface TodoCall {
   was: string
-  task: string
+  item: string
   confirmed: boolean
 }

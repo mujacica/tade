@@ -374,7 +374,7 @@ export const TODO: Verb = verbOf({
   run:
     ({ was, item, confirmed }): Asked['run'] =>
     (acting, from) =>
-      acting.todo({ was, task: item, confirmed }, from),
+      acting.todo({ was, item, confirmed }, from),
 })
 
 /**

@@ -309,7 +309,7 @@ export function pressActing(deps: ActingDeps & { presses: PressDoors }): PressAc
     todo: (call, from) => {
       // A Tade Server's users share a journal, and this list is over the whole of one.
       if (wire.opts.client.scope !== null) throw new NotOffered('nothing here keeps a to-do list')
-      return alone(`todo ${call.task}`, call.was, () => tickTodo(wire, call, byOf(from)))
+      return alone(`todo ${call.item}`, call.was, () => tickTodo(wire, call, byOf(from)))
     },
     leftovers: (call, from) => {
       const door = doors.leftovers

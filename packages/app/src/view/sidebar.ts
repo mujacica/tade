@@ -177,7 +177,7 @@ export function renderSidebar(
                       ),
                     ]),
             },
-            ...(frame.todos ? [todoSection(frame.todos, width, skin)] : []),
+            ...(frame.todos === undefined ? [] : [todoSection(frame.todos, width, skin)]),
             // Always, so the queue is somewhere you can look rather than something
             // that appears: with nothing in it, its heading is all it costs the side.
             queueSection(state, frame, width, skin, pointer, tree, waiting, queueOpen),
@@ -660,15 +660,16 @@ const TODOS_SHOWN = 5
  * TO-DO: what is still open of what was asked for in this project, newest first — the person's
  * own box, the words asked and how far it got — folded until opened, the whole list a press away.
  */
-function todoSection(todos: readonly Todo[], width: number, skin: Skin): Section {
+function todoSection(todos: readonly Todo[] | null, width: number, skin: Skin): Section {
   const all: Target = { kind: 'action', name: 'todos' }
   return {
     id: 'todos',
     label: 'TO-DO',
-    count: todos.length,
+    count: todos?.length ?? null,
     quiet: true,
     actions: [{ label: 'all', target: all, small: true }],
     rows: (row) => {
+      if (todos === null) return [row().space(3).text('reading…', skin.hint).build()]
       if (todos.length === 0) return [row().space(3).text('nothing open', skin.hint).build()]
       const shown = todos.slice(0, TODOS_SHOWN).map((one) => {
         const stage = todoMarks(one).at(-1) ?? ''

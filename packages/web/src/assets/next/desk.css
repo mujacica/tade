@@ -45,6 +45,8 @@
   /* A pairing QR is read by a camera, so its modules stay black on white in either theme. */
   --qr-ink: #000;
   --qr-paper: #fff;
+  /* An `.html` document is on the white a page is written for, in either theme. */
+  --page-paper: #fff;
   /* A picture opened whole is on a dark ground in either theme, as photographs are. */
   --view-ground: #000000f0;
   --view-ink: #fff;
