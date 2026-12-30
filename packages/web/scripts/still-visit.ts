@@ -299,6 +299,12 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
     document: doc,
     window: globalThis,
     self: globalThis,
+    // The visit's viewport, as a browser's window says it: what a grip may be dragged to reads it (`sizes.js`).
+    innerWidth: visit.width,
+    innerHeight: visit.height,
+    // A still has no stylesheet to compute, so a node's style is what is written on it; without one
+    // the page leaves out what only a browser that styles adds, as `aside.js`'s probe.
+    getComputedStyle: (node: StillElement) => node.style,
     location: {
       get pathname() {
         return at.pathname

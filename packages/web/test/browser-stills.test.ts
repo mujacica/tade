@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { classesSorted, judged, PLATFORM } from '../scripts/browser-stills.ts'
+import {
+  classesSorted,
+  judged,
+  NO_SPEECH,
+  PLATFORM,
+  threadsReadOf,
+} from '../scripts/browser-stills.ts'
 
 // `pnpm screens --page` asks Chromium whether the away view's picture is the
 // page. The still is drawn with no platform and its classes in the order they
@@ -30,11 +36,37 @@ describe('asking a browser on any machine whether the picture is the page', () =
     expect(judged('x /', picture, measured.replace('--dock-h', '--keys')).verdict).toBe('differs')
   })
 
+  it('reads an inline length to the three places Chromium writes it, and no closer', () => {
+    const picture = '<dialog style="left: 15px;top: 444.6875px;max-height: 347.3125px"></dialog>'
+    const page = '<dialog style="left: 15px;top: 444.688px;max-height: 347.312px"></dialog>'
+    expect(judged('x /', picture, page).verdict).toBe('same')
+    expect(judged('x /', picture, page.replace('444.688', '444.7')).verdict).toBe('differs')
+  })
+
   it('gives the browser the still’s platform, so Find is the same key in both', () => {
     const navigator = { platform: 'MacIntel' }
     const Navigator = { prototype: navigator }
     new Function('Navigator', PLATFORM)(Navigator)
     expect(navigator.platform).toBe('')
     expect(/Mac|iPhone|iPad/.test(navigator.platform)).toBe(false)
+  })
+
+  it('gives the browser the still’s want of speech recognition, so no box has a microphone in either', () => {
+    const window = { webkitSpeechRecognition() {}, SpeechRecognition() {} }
+    new Function('window', NO_SPEECH)(window)
+    expect('webkitSpeechRecognition' in window).toBe(false)
+    expect('SpeechRecognition' in window).toBe(false)
+  })
+
+  it('answers every threads read the still answers, Recent and search too', async () => {
+    const asked: string[] = []
+    const read = threadsReadOf((name) => {
+      asked.push(name)
+      return { name }
+    })
+    expect(await read('recent threads', '')).toBe('{"name":"recent threads"}')
+    expect(await read('thread search', 'q=x')).toBe('{"name":"thread search"}')
+    expect(asked).toEqual(['recent threads', 'thread search'])
+    expect(await threadsReadOf(() => undefined)('places', '')).toBeNull()
   })
 })

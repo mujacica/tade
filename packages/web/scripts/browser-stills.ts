@@ -94,6 +94,23 @@ const PLAYWRIGHT = 'playwright'
  */
 export const PLATFORM = "Object.defineProperty(Navigator.prototype, 'platform', { get: () => '' })"
 
+/**
+ * The still has no speech recognition, so it draws no microphone beside a box
+ * (`mic.js`); Chromium has, and would differ on every screen with one.
+ */
+export const NO_SPEECH = 'delete window.SpeechRecognition; delete window.webkitSpeechRecognition'
+
+/**
+ * The Threads place's reads, answered as the picture's `/api/threads` answers
+ * them (`still-visit.ts`): every one the world says, Recent and search too.
+ */
+export function threadsReadOf(said: (name: string, query: URLSearchParams) => unknown) {
+  return async (name: string, query: string): Promise<string | null> => {
+    const out = said(name, new URLSearchParams(query))
+    return out === undefined ? null : JSON.stringify(out)
+  }
+}
+
 /** The attributes that are where a thing is drawn, which a document with no layout cannot know. */
 const GEOMETRY = /\s(?:d|cx|cy|r|x|y|x1|x2|y1|y2|width|height|viewBox|points|transform)="[^"]*"/g
 
@@ -123,6 +140,14 @@ export function classesSorted(document: string): string {
 // these declarations are ignored — every other inline style still counts.
 const MEASURED_PROPERTIES = ['--dock-h', '--room', '--room-top']
 
+/** A length to three places as Chromium writes one: a half goes to the even thousandth. */
+function thousandths(n: string): number {
+  const scaled = Number(n) * 1000
+  const down = Math.floor(scaled)
+  const near = scaled - down === 0.5 ? (down % 2 === 0 ? down : down + 1) : Math.round(scaled)
+  return near / 1000
+}
+
 /** Inline styles without the runtime measurements a document with no layout cannot have. */
 function measuredStylesRemoved(document: string): string {
   return document.replace(/ style="([^"]*)"/g, (_, style: string) => {
@@ -135,6 +160,10 @@ function measuredStylesRemoved(document: string): string {
         const name = (colon === -1 ? declaration : declaration.slice(0, colon)).trim()
         return !MEASURED_PROPERTIES.includes(name)
       })
+      // Chromium writes an inline length to three places, a half to even (444.688px, 347.312px).
+      .map((declaration) =>
+        declaration.replace(/(\d+\.\d{4,})px/g, (_, n: string) => `${thousandths(n)}px`),
+      )
     return kept.length === 0 ? '' : ` style="${kept.join(';')}"`
   })
 }
@@ -218,17 +247,7 @@ export async function stillsInBrowser(
         }),
     ...(world.menus === undefined ? {} : { menus: world.menus }),
     // The Threads place, as the picture's `/api/threads` answers it (`still-visit.ts`).
-    ...(world.threads === undefined
-      ? {}
-      : {
-          threads: {
-            read: async (name, query) => {
-              if (name === 'thread search' || name === 'recent threads') return null
-              const said = world.threads?.(name, new URLSearchParams(query))
-              return said === undefined ? null : JSON.stringify(said)
-            },
-          },
-        }),
+    ...(world.threads === undefined ? {} : { threads: { read: threadsReadOf(world.threads) } }),
     tickets,
     // The keypress at the machine, answered yes: every paired device is the
     // person's own, so there is nothing else to answer.
@@ -258,6 +277,7 @@ export async function stillsInBrowser(
       try {
         await context.clock.setFixedTime(world.now)
         await context.addInitScript(PLATFORM)
+        await context.addInitScript(NO_SPEECH)
         const page = await context.newPage()
         if (!paired.has(visit.device)) {
           await page.goto(`${origin}/pair#t=${tickets.mint(`${origin}/pair`, Date.now()).value}`)
@@ -331,8 +351,34 @@ export async function stillsInBrowser(
 }
 
 /** The page's document once two reads a beat apart agree, which is a page that has stopped moving. */
+/**
+ * The body's nodes as the still writes them: a dialog in the browser's top
+ * layer (`:modal`) marked `data-still-modal` and last, as `still-press.ts`'s
+ * `onTop` puts it. Read off a copy, so the page itself is not moved.
+ */
+export function modalsOnTop(body: {
+  querySelectorAll: (selector: string) => ArrayLike<{ matches: (selector: string) => boolean }>
+  cloneNode: (deep: boolean) => unknown
+}): unknown[] {
+  type Copy = {
+    childNodes: ArrayLike<unknown>
+    querySelectorAll: (selector: string) => ArrayLike<Copy>
+    setAttribute: (name: string, value: string) => void
+    append: (node: unknown) => void
+  }
+  const copy = body.cloneNode(true) as Copy
+  const dialogs = Array.from(body.querySelectorAll('dialog'))
+  const copies = Array.from(copy.querySelectorAll('dialog'))
+  const modal = copies.filter((_, at) => dialogs[at]?.matches(':modal') === true)
+  for (const one of modal) {
+    one.setAttribute('data-still-modal', '')
+    copy.append(one)
+  }
+  return Array.from(copy.childNodes)
+}
+
 async function settled(page: Page): Promise<string> {
-  const read = `[...document.body.childNodes].map((node) => (${xhtmlOf.toString()})(node, 'http://www.w3.org/1999/xhtml')).join('')`
+  const read = `(${modalsOnTop.toString()})(document.body).map((node) => (${xhtmlOf.toString()})(node, 'http://www.w3.org/1999/xhtml')).join('')`
   let last = String(await page.evaluate(read))
   for (let tries = 0; tries < 20; tries++) {
     await page.waitForTimeout(250)
