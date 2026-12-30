@@ -51,7 +51,8 @@ export function orchestratorGroup(
           : '',
         fallback: 'the harness decides',
         type: modelType(config, config.orchestrator.harness, 'orchestrator.model'),
-        live: false,
+        // Started again on it as it is saved, its conversation with it (`Settings.followed`).
+        live: true,
       },
       {
         path: 'orchestrator.thinking',

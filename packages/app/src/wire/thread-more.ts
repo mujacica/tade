@@ -48,6 +48,11 @@ export interface ThreadMoreDeps {
   /** What a harness thinks at, where no catalog says (`thinksAt`). */
   thinksAt(harness: string): readonly ThinkingLevel[]
   modelLevels?(): Readonly<Record<string, readonly ThinkingLevel[]>> | undefined
+  /**
+   * The models an account last said it has (`Workbench.modelsOf`), null for
+   * the harness's own sign-in; none where its list was never read.
+   */
+  accountModels?(account: string | null): readonly AccountOffered[]
   /** What was told for a thread (`Places.threads`): its model and notice rule. */
   told(thread: string): { model?: ThreadModelTold; notify?: ThreadNotify } | undefined
   /** Whose the threads in a channel are, where there are several orchestrators (`threadModelOf`). */
@@ -83,6 +88,13 @@ export function fileNamed(path: string): { name: string; picture: boolean } {
   return { name: name.slice(0, 200), picture: PICTURE.test(name) }
 }
 
+/** One model of an account's list, as a chip offers it. */
+export interface AccountOffered {
+  id: string
+  name: string
+  thinkingLevels?: readonly ThinkingLevel[]
+}
+
 /** A resolved model as the wire says it. */
 export function modelOut(resolved: ThreadModel, pending: boolean): ThreadModelOut {
   return {
@@ -98,18 +110,25 @@ export function modelOut(resolved: ThreadModel, pending: boolean): ThreadModelOu
 
 /**
  * What a model chip offers: the three sizes, each with what it runs on, then
- * the routes named in the config — at most 40 — with the thinking levels each
- * takes where its catalog or harness says.
+ * the routes named in the config, then every model the account last said it
+ * has (`offered`) — at most 40 — with the thinking levels each takes where
+ * its catalog, its account or its harness says.
  */
 export function modelChoices(
   config: Config,
   thinksAt: (harness: string) => readonly ThinkingLevel[],
   modelLevels?: Readonly<Record<string, readonly ThinkingLevel[]>>,
+  offered: readonly AccountOffered[] = [],
 ): ModelChoiceOut[] {
   const levels = (value: string) => {
     const route = routeOfValue(config, value)
     const catalog = catalogModelLevels(route.model, route.provider, modelLevels)
-    return [...(catalog?.levels ?? thinksAt(route.harness))].slice(0, 8)
+    // What the account says that model takes, where no catalog does.
+    const said = route.model
+      ? offered.find((one) => one.id === route.model || one.id.endsWith(`/${route.model}`))
+          ?.thinkingLevels
+      : undefined
+    return [...(catalog?.levels ?? (said?.length ? said : thinksAt(route.harness)))].slice(0, 8)
   }
   const sizes = TASK_SIZES.map((size) => {
     const route = routeOfValue(config, size)
@@ -128,7 +147,17 @@ export function modelChoices(
         thinking: levels(name),
       }
     })
-  return [...sizes, ...routes].slice(0, 40)
+  const named = new Set([...sizes, ...routes].map((one) => one.value))
+  const models = offered
+    .filter((one) => one.id.length <= 120 && !named.has(one.id))
+    .filter((one, at, all) => all.findIndex((other) => other.id === one.id) === at)
+    .map((one) => ({
+      value: one.id,
+      label: one.name.slice(0, 60),
+      size: null,
+      thinking: levels(one.id),
+    }))
+  return [...sizes, ...routes, ...models].slice(0, 40)
 }
 
 /** A thread file's lines, a torn one skipped: the reader `thread-words.ts` keeps, said again for a read with a deadline. */
@@ -189,9 +218,16 @@ export class ThreadMore implements ThreadReadsMore {
 
   choices(): { models: ModelChoiceOut[]; accounts: string[] } {
     const config = this.deps.config()
-    const harness = threadModelOf(config, null).route.harness
+    const every = threadModelOf(config, null)
+    const harness = every.route.harness
     return {
-      models: modelChoices(config, (one) => this.deps.thinksAt(one), this.deps.modelLevels?.()),
+      // The account every thread runs as where nothing says otherwise: its own list.
+      models: modelChoices(
+        config,
+        (one) => this.deps.thinksAt(one),
+        this.deps.modelLevels?.(),
+        this.deps.accountModels?.(every.account) ?? [],
+      ),
       accounts: accountsOffered(config, harness)
         .map((one) => one.slice(0, 80))
         .slice(0, 16),

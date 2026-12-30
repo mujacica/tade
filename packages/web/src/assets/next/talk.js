@@ -154,6 +154,8 @@ export function talkScreen(ctx, of = { id: null }) {
   let handedKeys = []
   const composer = composerOf(ctx, {
     keep: unsent.setDraft,
+    // Whose box it is, for its model chip: Tade's own, or a company's (`talk-model.js`).
+    whose: () => ({ id: of.id ?? null }),
     // What was said to Tade, as far back as is read, then what is on its way.
     history: () =>
       historyOf([

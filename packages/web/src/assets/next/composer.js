@@ -24,6 +24,24 @@ import { triggerOn } from './trigger.js'
 /** How long a message may be (`ASK_BOUND`). Longer is said, and never cut. */
 export const WORDS_MOST = 4_000
 
+/** A model as a chip says it: `anthropic/claude-opus-5-5` is `Opus 5.5` (`modelLabel`). */
+export function modelShort(model) {
+  const id = (model.split('/').at(-1) ?? model).replace(/^claude-/, '').replace(/-\d{8}$/, '')
+  const words = []
+  for (const part of id.split('-').filter((one) => one !== '')) {
+    const last = words.at(-1)
+    if (/^\d+$/.test(part) && last !== undefined && /\d$/.test(last))
+      words[words.length - 1] = `${last}.${part}`
+    else words.push(part)
+  }
+  const [first = id, ...rest] = words
+  const head = /^gpt$/i.test(first)
+    ? first.toUpperCase()
+    : `${first[0]?.toUpperCase() ?? ''}${first.slice(1)}`
+  const said = [head, ...rest].join(' ')
+  return said.length <= 40 ? said : `${said.slice(0, 39)}…`
+}
+
 /** The longest the box grows before it scrolls, in pixels. */
 const TALLEST = 200
 /** How long a width change is allowed to settle before the box is measured. */
@@ -47,7 +65,8 @@ export function sendSaid(words, files) {
 /**
  * `on`: `send(words, files)`, `stop()` which answers what came of it,
  * `keep(words, files)`, which keeps the draft and answers whether it is kept, and
- * `history()`, what was said to Tade, oldest first, for ↑, ↓ and ctrl+r (`said-keys.js`).
+ * `history()`, what was said to Tade, oldest first, for ↑, ↓ and ctrl+r (`said-keys.js`),
+ * and `whose()`, which orchestrator's box it is (`{ id }`, null for Tade's), for its model chip.
  * The box is made once: the wide column and the screen are the same one.
  */
 export function composerOf(ctx, on) {
@@ -122,7 +141,23 @@ export function composerOf(ctx, on) {
   })
   // What is said goes after what is typed, to be read before it is sent.
   const mic = micOf({ input, put: (words) => put(words), say })
-  into(row, attach, input, mic.node, stop, send)
+  // What it runs on and how hard it thinks, changed where you type to it (`talk-model.js`).
+  let models = null
+  const model = button('', { kind: 'bare talk-model', label: 'What it runs on' })
+  model.hidden = true
+  model.addEventListener('click', async () => {
+    try {
+      models ??= (await import('./talk-model.js')).talkModelMenu(
+        ctx,
+        () => on.whose?.() ?? { id: null },
+      )
+    } catch (err) {
+      say(`The model menu could not be read (${err?.message ?? err}).`, true)
+      return
+    }
+    await models.open(model)
+  })
+  into(row, attach, input, model, mic.node, stop, send)
   into(field, chips, row)
   into(node, field, said.node, came, why, loose, picker)
 
@@ -345,6 +380,11 @@ export function composerOf(ctx, on) {
       // Beside Stop a phone has no room for all of it.
       input.setAttribute('placeholder', stop.hidden ? `Ask or tell ${name}` : `Ask ${name}`)
       input.setAttribute('aria-label', `Ask or tell ${name}`)
+      // `Opus 5.5 ▾`, or where nothing was chosen, a way to choose.
+      const runs = talk?.model ? modelShort(talk.model) : 'Model'
+      model.hidden = !mine
+      textIn(model.querySelector('.btn-words'), `${runs} ▾`)
+      model.title = `${name} runs on ${talk?.model ? runs : 'its default model'}`
       why.hidden = reason === ''
       textIn(why, reason)
       dockRoom()
