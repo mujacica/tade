@@ -149,7 +149,8 @@ it('links a local Tade to it with a code the owner approves, and carries a conve
   const home = tmp('tade-server-')
   const local = tmp('tade-local-')
   const run = tade(['server', 'run', '--listen', '127.0.0.1:0', '--no-orchestrator'], home)
-  await until('the server to listen', () => /listening on port \d+/.test(run.err()), run)
+  // The passkey's line is written after the port's: wait for it rather than read between them.
+  await until('the server to listen', () => /owner has no passkey yet/.test(run.err()), run)
   const port = Number(/listening on port (\d+)/.exec(run.err())![1])
   const url = `http://127.0.0.1:${port}`
   expect(run.err()).toMatch(
