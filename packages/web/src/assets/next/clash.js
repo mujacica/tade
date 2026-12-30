@@ -41,8 +41,8 @@ function partsOf(item, top) {
   mark.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' || event.key === ' ') flip(event)
   })
-  // After the name, as the TUI draws it.
-  top.querySelector(':scope > b').after(mark)
+  // After the name, as the TUI draws it: the row's first <b> (`agents.js`'s `.ag-1`, `.qi-1`).
+  top.querySelector('b').after(mark)
   item.append(said)
   item.tadeClash = { mark, said }
   return item.tadeClash

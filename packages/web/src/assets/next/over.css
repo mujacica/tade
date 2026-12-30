@@ -426,7 +426,7 @@
   .fb-stop {
     height: 44px;
     min-width: 44px;
-    padding: 12px 10px;
+    padding: var(--s3) calc(var(--s2) + 2px);
     margin-inline: -10px;
   }
 }

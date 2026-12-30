@@ -161,7 +161,8 @@ describe('past conversations on a server', () => {
     await said(one, 'agent:pay/refunds', 'the plan for refunds')
     expect(await found(one, 'u_1', ['plan'], 3)).toHaveLength(3)
     await one.said?.forgetTask('pay/refunds')
-    expect((await found(one, 'u_1', ['plan'], 2)).map((hit) => hit.conversation)).toEqual([
+    // Which is left, not in what order: two hits for one word tie, and a tie has no order.
+    expect((await found(one, 'u_1', ['plan'], 2)).map((hit) => hit.conversation).sort()).toEqual([
       'agent:web/login',
       'orchestrator:u_1',
     ])

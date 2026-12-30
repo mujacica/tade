@@ -672,37 +672,37 @@ export function renderFoot(
     updates: true,
   }
   // `remote off` is the first thing given up: it is the default, and a figure
-  // is worth more than a column saying nothing listens. The right group's own
-  // trimmings go cheapest first — the account's provider, the figures the Spend
-  // page says again, the second window, then the controls — and its account,
-  // plan and bill never: where a subscription pays, what it has left is what
-  // stops somebody working.
+  // is worth more than a column saying nothing listens. Trimmings go cheapest
+  // first — the account's provider, the figures the Spend page says again, the
+  // second window — then the controls, and what extensions keep (Jev, the
+  // machine) outlasts every plain figure and every trimming of the plan, as they
+  // were asked for at every normal width (`strip-statuses.test.ts`); the plan
+  // goes last, since where a subscription pays, what it has left is what stops
+  // somebody working.
   const away = awaySaid(frame)
   const on = away?.on === true
   // Two groups since Amir asked for them ("split in two groups something left and something
   // right aligned"): on the left what is going on — the background jobs, the reload owed, the away
   // view, and what extensions keep (Jev, the reviews, the machine) — and on the right what you run
   // as and what it costs — the model, how hard it thinks, the account and its plan window, the
-  // bill. The free columns go between them. Short of room the left group gives way first, in the
-  // order it always did, and only then the right's trimmings; the account and its plan (`name`,
-  // `plan`, `reset`) and the bill are never given up, and nor are the background jobs.
+  // bill. The free columns go between them. Grouping moved nothing in the order they give way.
   const shed: Array<keyof typeof full> = [
-    // The left group, in the order the strip always shed it in.
     ...(on ? [] : (['remote'] as const)),
-    'rest',
-    ...(on ? (['remote'] as const) : []),
-    'updates',
-    'statuses',
-    // Then the right group's trimmings, in that same order. Never its account,
-    // its plan window and when that comes back (`name`, `plan`, `reset`), nor the bill.
     'account',
     'tokens',
+    'reset',
     'both',
     'listed',
     'thinking',
+    ...(on ? (['remote'] as const) : []),
     'runtime',
     'bars',
+    'name',
+    'rest',
+    'updates',
     'model',
+    'statuses',
+    'plan',
   ]
   // Each try is the one before it with one more thing given up, so the order
   // above is the whole of what gets shed and in what order.
@@ -888,11 +888,12 @@ export function renderFoot(
     const right = widthOfGroup(runAs(show))
     return row.used + left + (left > 0 ? GROUPS_APART : 1) + right <= width
   }
-  // The first try that fits, then the right group's figures given up only to
-  // make room for the left put back wherever they still fit. Only those; every
-  // other part keeps the order above.
+  // The first try that fits, then the runtime, the plan's bars and its name put
+  // back wherever they still fit: once the statuses have gone too — or there were
+  // none — they were given up for nothing. Only those; every other part keeps the
+  // order above.
   let fits = tries.find(fitting) ?? tries[tries.length - 1] ?? full
-  for (const what of ['model', 'bars', 'runtime', 'thinking', 'listed', 'both'] as const) {
+  for (const what of ['name', 'bars', 'runtime'] as const) {
     if (fits[what]) continue
     const back = { ...fits, [what]: true }
     if (fitting(back)) fits = back

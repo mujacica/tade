@@ -265,10 +265,10 @@ describe('the window, under the pointer', () => {
         terminal.written.slice(said).includes(shape),
       )
     }
-    // The rail's foot is folded to its boxes at this width: Settings is `[⌥]`.
-    await over('[⌥]', hand)
+    // The rail's foot is folded to its boxes at this width: Settings is `[⊛]`.
+    await over('[⊛]', hand)
     await over('Ask Tade anything', caret)
-    await over('[⊞]', hand)
+    await over('[⊕]', hand)
     // A box you type a search into is a control and a field at once: a caret.
     terminal.press('\x1b[44;5u')
     await until('the settings panel', () => terminal.written.includes('find a setting'))
