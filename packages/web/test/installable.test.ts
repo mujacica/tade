@@ -332,6 +332,8 @@ describe('the real folder', () => {
       // Only loaded when Start needs the person's size choice.
       'next/start-size.js',
       'next/talk-find.js',
+      // The model chip in an orchestrator's box, read on its first press.
+      'next/talk-model.js',
       // The agents beside a conversation, read when the Tade screen is first opened (`talks.js`).
       'next/team-kept.js',
       'next/team-screen.js',

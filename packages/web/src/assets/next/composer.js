@@ -38,8 +38,7 @@ export function modelShort(model) {
   const head = /^gpt$/i.test(first)
     ? first.toUpperCase()
     : `${first[0]?.toUpperCase() ?? ''}${first.slice(1)}`
-  const said = [head, ...rest].join(' ')
-  return said.length <= 40 ? said : `${said.slice(0, 39)}…`
+  return [head, ...rest].join(' ')
 }
 
 /** The longest the box grows before it scrolls, in pixels. */
