@@ -684,7 +684,7 @@ export class Away implements Subject {
           ...config.surfaces.web,
           enabled: true,
           acting: true,
-          ...(talking ? { talking: true } : {}),
+          ...(talking ? { orchestrator: true } : {}),
         },
       },
     })

@@ -203,6 +203,17 @@ describe('a message that is refused', () => {
     expect(one.said).toEqual([])
   })
 
+  it('is not what an Inbox `hand` meets: its own door is there with the setting off', async () => {
+    // `serverAsking` turns talking on over this window's own `surfaces.web`,
+    // because a server listens through `tade/1` and not here.
+    const one = await ready({ talking: false })
+    const outcome = await one.away
+      .serverAsking()
+      .ask({ was: revOf(), said: 'settle this' }, { how: 'remote', device: DEVICE })
+    expect(outcome.did).toBe(true)
+    expect(one.said).toEqual([{ text: 'settle this', device: DEVICE }])
+  })
+
   it('refuses a device that was disconnected while it was typing', async () => {
     // **The arm is built from the device record at the act**, not from the
     // session the request arrived on: a person who disconnected a phone
