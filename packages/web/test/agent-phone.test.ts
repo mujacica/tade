@@ -148,15 +148,17 @@ describe('the agent phone stylesheet', () => {
       .map((one) => one[2] ?? '')
       .join('\n')
 
-  it('keeps the vitals hidden on a laptop and scrolling on a phone', () => {
+  // Scrolled sideways under the presses, its tokens and time were cut off (done-gate, 2026-12-30).
+  it('keeps the vitals hidden on a laptop and whole on their own line on a phone', () => {
     expect(rule('.agent-vitals')).toContain('display: none')
-    expect(rule('.agent-bar .agent-vitals')).toContain('overflow-x: auto')
-    expect(rule('.agent-bar .agent-vitals')).toContain('white-space: nowrap')
+    expect(rule('.agent-bar .agent-vitals')).toContain('grid-row: 2')
+    expect(rule('.agent-bar .agent-vitals')).toContain('white-space: normal')
+    expect(rule('.agent-bar .agent-vitals')).not.toContain('overflow-x: auto')
   })
 
   it('aligns the header controls on one row, with no second row of tabs', () => {
     expect(rule('.agent-bar.is-compact > .mh')).toContain('align-items: center')
-    expect(rule('.agent-bar.is-compact > .mh')).toContain('flex-wrap: nowrap')
+    expect(rule('.agent-bar.is-compact > .mh')).toContain('grid-template-rows: auto auto')
     expect(rule('.agent-bar.is-compact > .mtabs')).toBe('')
     expect(css).toMatch(/\.agent-bar\.is-compact \.mtabs,[^{]*\{\s*display: none/)
   })

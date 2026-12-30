@@ -406,11 +406,16 @@
     overflow: visible;
     padding: var(--sat) var(--s2) 0;
   }
+  /* Two lines, as columns: the presses and the name on the first, and under the
+     name, out to the page's edge, its context bar, tokens and time — whole, wrapping
+     rather than scrolling off under the presses (the done-gate's 2026-12-30 shot). */
   .agent-bar.is-compact > .mh {
-    display: flex;
-    flex-wrap: nowrap;
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+    grid-template-rows: auto auto;
     align-items: center;
-    gap: var(--s1);
+    column-gap: var(--s1);
+    row-gap: 0;
     width: 100%;
     min-width: 0;
     padding: 0 0 var(--s1);
@@ -420,42 +425,40 @@
   .agent-bar.is-compact > .mh > .mtools {
     display: flex;
     flex: none;
+    grid-row: 1;
   }
   .agent-bar.is-compact .agent-machine {
-    order: -3;
+    grid-column: 1;
+    grid-row: 1;
   }
   .agent-bar.is-compact .back {
-    order: -2;
+    grid-column: 2;
+    grid-row: 1;
   }
   .agent-bar .agent-name {
-    order: 0;
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    align-items: stretch;
-    min-width: 0;
-    overflow: hidden;
+    display: contents;
   }
   .agent-bar .agent-vitals {
-    order: 1;
+    grid-column: 3 / -1;
+    grid-row: 2;
     display: block;
-    max-width: 100%;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
+    min-width: 0;
+    /* Tucked up under the name, which is centred in the presses' 44px. */
+    margin-top: calc(var(--s2) * -1);
+    padding-right: var(--s2);
     color: var(--dim);
     font-size: var(--fs1);
     line-height: 16px;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
-  .agent-bar .agent-vitals::-webkit-scrollbar {
-    display: none;
-  }
-  .agent-bar .agent-vitals:empty {
+  .agent-bar .agent-vitals:empty,
+  .agent-bar .agent-vitals[hidden] {
     display: none;
   }
   .agent-bar.is-compact .mh h2 {
-    flex: 0 1 auto;
+    grid-column: 3;
+    grid-row: 1;
     min-width: 0;
     max-width: 100%;
     font-size: var(--fs3);
@@ -470,10 +473,22 @@
   .agent-bar.is-compact .ctx-said {
     display: none;
   }
+  /* The context bar leads the second line, the words after it. */
   .agent-bar.is-compact .mruns:not([hidden]) {
-    order: 1;
-    flex: none;
-    margin: 0 0 0 var(--s2);
+    grid-column: 3;
+    grid-row: 2;
+    justify-self: start;
+    align-self: start;
+    display: flex;
+    align-items: center;
+    height: 16px;
+    margin: calc(var(--s2) * -1) 0 0;
+  }
+  .agent-bar.is-compact
+    > .mh:has(> .mruns:not([hidden]) > .ctx:not([hidden]))
+    > .agent-name
+    > .agent-vitals {
+    padding-left: calc(20px + var(--s2));
   }
   .agent-bar.is-compact .ctx {
     padding: 0;
@@ -482,11 +497,11 @@
     width: 20px;
   }
   .agent-bar.is-compact > .mh > .mtools {
-    order: 1;
+    grid-column: 4;
     margin-left: 0;
   }
   .agent-bar.is-compact > .mh > .acts {
-    order: 2;
+    grid-column: 5;
   }
   .agent-bar.is-compact .acts:empty {
     display: none;
@@ -520,7 +535,7 @@
     flex-direction: column;
     max-height: min(42dvh, calc(var(--room, 100dvh) - 120px));
     overflow: hidden;
-    padding: var(--s1) var(--s3);
+    padding: var(--s1) var(--s4);
   }
   .pane .composer {
     flex: none;
@@ -560,6 +575,10 @@
   }
   .agent-dock-stop + .send {
     margin-left: var(--s1);
+  }
+  /* A press drawn as a box (Start now) ends on the page's 16px edge, as Tade's mark starts on it. */
+  .agent-bar.is-compact > .mh > .acts > .head-primary:not(.is-stop) {
+    margin-right: var(--s2);
   }
   .wtop .about > summary {
     padding: var(--s1) var(--s3);
@@ -693,6 +712,27 @@
   display: grid;
   gap: var(--s2);
   justify-items: start;
+}
+/* One gutter on a phone: an agent's words start on the page's 16px edge, as its
+   cards and its composer do, the ● in the first line rather than hanging in a
+   column of its own; a code block wraps inside its box rather than running out
+   of it (the done-gate's 2026-12-30 shot: words at 34px, cards at 16px). */
+@media (max-width: 720px) {
+  .ti-reply .say-it,
+  .fold-run,
+  .ti-doing .doing {
+    padding-left: 0;
+  }
+  .ti-reply .said::before {
+    margin-left: 0;
+    margin-right: 1ch;
+  }
+  .ui-md pre {
+    width: auto;
+    min-width: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
 }
 @media (max-width: 720px) {
   .wfind-line {

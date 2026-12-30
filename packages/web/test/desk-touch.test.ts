@@ -364,6 +364,44 @@ describe('one navigation model', () => {
     )
   })
 
+  // The done-gate's phone shot (2026-12-30): the head's tokens and time were cut off under
+  // its presses, the context bar squeezed beside the name; the words sat 18px in from the
+  // cards and the composer, and a code block ran off the right edge.
+  it('lays an agent head out in two lines and keeps one gutter on a phone', () => {
+    const sheet = sheetFor(
+      { width: 390, height: 844, pointer: 'coarse', scope: 'f' },
+      new Set([
+        ...HAS,
+        '.agent-bar',
+        '.is-compact',
+        '.mh',
+        '.agent-name',
+        '.agent-vitals',
+        '.mruns',
+        '.ti-reply',
+        '.say-it',
+        '.said',
+        '.ui-md',
+        '.dock',
+        '.acts',
+        '.head-primary',
+      ]),
+    )
+    const head = '.agent-bar.is-compact > .mh'
+    expect(lastOf(sheet, head, 'display')).toBe('grid')
+    expect(lastOf(sheet, '.agent-bar .agent-vitals', 'grid-row')).toBe('2')
+    expect(lastOf(sheet, '.agent-bar .agent-vitals', 'white-space')).toBe('normal')
+    expect(lastOf(sheet, '.agent-bar.is-compact .mruns:not([hidden])', 'grid-row')).toBe('2')
+    expect(lastOf(sheet, '.agent-bar.is-compact .mh h2', 'grid-row')).toBe('1')
+    expect(lastOf(sheet, '.ti-reply .say-it', 'padding-left')).toBe('0')
+    expect(lastOf(sheet, '.pane > .dock', 'padding')).toBe('var(--s1) var(--s4)')
+    expect(lastOf(sheet, '.ui-md pre', 'white-space')).toBe('pre-wrap')
+    // Start now's box ends on the 16px edge: the bar's 8px and 8px more.
+    expect(lastOf(sheet, `${head} > .acts > .head-primary:not(.is-stop)`, 'margin-right')).toBe(
+      'var(--s2)',
+    )
+  })
+
   // Amir (29 Dec): "move the menu on duo to the right and keep it down on normal
   // phones". 20c0d4523 floated the bar at every width under 720px, the Duo's too.
   // The Duo is told by `rail-right` (`railRight`: its strip or its upright fold),
