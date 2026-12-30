@@ -558,7 +558,16 @@ export class AwayBackend implements LinkBackend {
           if (refused !== null) return refused
         }
         // The same key again writes no new line (`ThreadWords.say`): the one it wrote first is the answer.
-        const seq = await Promise.race([heard.line, this.threadSaidBefore(thread, key)])
+        let seq: number | { seq: number } | null
+        try {
+          seq = await Promise.race([heard.line, this.threadSaidBefore(thread, key)])
+        } catch (err) {
+          // The words were taken; only whether they were said before could not be read: said so.
+          return `said, though the journal could not be read to say where: ${err instanceof Error ? err.message : String(err)}`.slice(
+            0,
+            300,
+          )
+        }
         if (seq !== null && typeof seq === 'object') return { seq: seq.seq, again: true }
         const line = seq ?? (await heard.line)
         return line === null
@@ -810,23 +819,22 @@ export class AwayBackend implements LinkBackend {
     return LAPTOP_CAPABILITIES.why.terminal ?? 'no terminals here'
   }
 
-  /** The `said` line a thread's words are written down as, by their key: null where none came in `SAID_MS`. */
   /**
    * The `said` line a thread's words with this key wrote before, where they did: a device that
    * sends the same act again is answered with it at once, never kept waiting for a line that is
-   * not written twice. Never resolves where there is none, so the new line is what answers.
+   * not written twice. Never resolves where there is none, so the new line is what answers; a
+   * journal that could not be read rejects, and the device is told why.
    */
   private threadSaidBefore(thread: string, key: string): Promise<{ seq: number } | null> {
-    return this.deps.journal.read({ types: ['said'] }).then(
-      (lines) => {
-        const found = lines.find(
-          (event) => event.detail.thread === thread && event.detail.key === key,
-        )
-        return found === undefined ? new Promise<never>(() => {}) : { seq: found.seq }
-      },
-      () => new Promise<never>(() => {}),
-    )
+    return this.deps.journal.read({ types: ['said'] }).then((lines) => {
+      const found = lines.find(
+        (event) => event.detail.thread === thread && event.detail.key === key,
+      )
+      return found === undefined ? new Promise<never>(() => {}) : { seq: found.seq }
+    })
   }
+
+  /** The `said` line a thread's words are written down as, by their key: null where none came in `SAID_MS`. */
 
   private hearThreadSaid(
     thread: string,
