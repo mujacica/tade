@@ -18,6 +18,7 @@ import { SPLIT } from './aside.js'
 import { askInTime, readSaid } from './in-time.js'
 import { cardActsOf } from './inbox-press.js'
 import { button, topHeading } from './make.js'
+import { micOf } from './mic.js'
 import { HOME, pathOf } from './place.js'
 import { filesIn } from './talk-row.js'
 import {
@@ -181,10 +182,12 @@ export function threadsScreen(ctx, shell) {
   const chip = button('', { kind: 'bare th-chip-model' })
   chip.addEventListener('click', () => void modelMenu())
   const boxSaid = el('p', { class: 'quiet', attrs: { role: 'status' } })
+  // Dictation, as on Tade's box and an agent's: the words after what is typed, never sent by it.
+  const mic = micOf({ input: words, put: (w) => (words.value = w), say: (w) => textIn(boxSaid, w) })
   const field = into(
     el('div', { class: 'th-field' }),
     words,
-    into(el('div', { class: 'th-field-go' }), chip, send),
+    into(el('div', { class: 'th-field-go' }), chip, mic.node, send),
   )
   // A draft's line over its box: where it goes, and how it is named.
   const draftSaid = el('p', { class: 'quiet th-draft-said' })
