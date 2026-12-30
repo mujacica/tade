@@ -42,6 +42,7 @@ const PROJECT = 'fieldnotes-ios'
 const TASK = 'fieldnotes-ios/camera-crash'
 const acted: ShellCall[] = []
 let unlocked = true
+let opening = true
 
 /** One terminal that answers every line it is typed. */
 class Terminal {
@@ -154,6 +155,7 @@ function fresh() {
   taken.clear()
   acted.length = 0
   unlocked = true
+  opening = true
   opened(PROJECT, '', 'terminal 1')
   opened(PROJECT, '', 'watch the simulator')
   opened(PROJECT, TASK, 'camera-crash shell')
@@ -230,9 +232,11 @@ const shells: WebShells = {
 }
 const shellActs: WebShellActing = {
   unlocked: () => unlocked,
-  opens: () => true,
+  opens: () => opening,
   act: async (call) => {
     acted.push(call)
+    if (call.do === 'open' && !opening)
+      return { did: false, rev: '', said: 'a Tade Server opens no terminal from a device' }
     if (call.do === 'open') {
       const made = opened(call.project, call.task, `terminal ${terminals.size + 1}`)
       return { did: true, rev: `${made.row.id}@${made.row.since}`, said: 'opened' }
@@ -297,8 +301,38 @@ const LOOKS: {
   path: string
   before?(): void
   does?(page: Page): Promise<void>
+  check?(page: Page, where: string): Promise<void>
 }[] = [
   { name: 'shell-list', path: '?v=terminals&list=1' },
+  ...(CLEANED
+    ? [
+        {
+          name: 'shell-server',
+          path: '?v=terminals&list=1',
+          before: () => {
+            opening = false
+            terminals.clear()
+            opened(PROJECT, TASK, 'camera crash', true)
+          },
+          check: async (page: Page, where: string) => {
+            const seen = (await page.evaluate(`({
+              groups: document.querySelectorAll('.terminals-screen .term-group').length,
+              rows: [...document.querySelectorAll('.terminals-screen .plain-name')].map((one) => one.textContent),
+              newTerminal: [...document.querySelectorAll('button')].some((one) => one.checkVisibility() && one.textContent.trim() === 'New terminal')
+            })`)) as { groups: number; rows: string[]; newTerminal: boolean }
+            note(
+              'server list',
+              where,
+              seen.groups === 1 &&
+                seen.rows.length === 1 &&
+                seen.rows[0]?.startsWith('Screen ·') === true &&
+                !seen.newTerminal,
+              JSON.stringify(seen),
+            )
+          },
+        },
+      ]
+    : []),
   {
     name: 'shell-nav',
     path: '',
@@ -399,6 +433,7 @@ async function looked(made: Engine, origin: string, state: object, size: Size, d
       look.before?.()
       await go(page, origin, look.path)
       await look.does?.(page)
+      await look.check?.(page, where)
       if (shots !== null) {
         await mkdir(shots, { recursive: true })
         await page.screenshot({
