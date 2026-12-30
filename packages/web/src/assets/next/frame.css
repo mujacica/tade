@@ -32,7 +32,7 @@ body {
     "rail side main"
     "rail orch orch"
     "foot foot foot";
-  height: 100dvh;
+  height: var(--tall);
   overflow: hidden;
   overscroll-behavior: none;
   /* iOS cannot scroll the document to a focused composer; regions inside scroll. */
@@ -173,7 +173,7 @@ body.dragging-y {
 
 /* The grips: an edge a few pixels wide over the line between two regions. */
 .grip {
-  position: fixed;
+  position: absolute;
   z-index: 6;
   touch-action: none;
 }

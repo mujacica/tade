@@ -140,6 +140,10 @@
   --home-indicator: 13px;
   --sal: env(safe-area-inset-left, 0px);
   --sar: env(safe-area-inset-right, 0px);
+  /* How much of the glass iOS leaves under a home-screen app's page (`room.js`), and the
+     whole height with it: what is as tall as the screen, or held to its foot, asks these. */
+  --short: 0px;
+  --tall: calc(100dvh + var(--short));
 }
 /* What this device chose in Settings (`theme.js`); `system` is the default above. */
 :root[data-theme="light"] {
@@ -155,7 +159,7 @@
 }
 /* A home-screen app's ground reaches every edge, never the launch screen's black. */
 html {
-  height: 100%;
+  height: calc(100% + var(--short));
   min-height: -webkit-fill-available;
   background: var(--bg);
   -webkit-text-size-adjust: 100%;
@@ -265,7 +269,7 @@ body:has(> .outside) {
   padding: var(--sat) var(--sar) var(--sab) var(--sal);
 }
 .outside {
-  height: calc(100dvh - var(--sat) - var(--sab));
+  height: calc(var(--tall) - var(--sat) - var(--sab));
   overflow: auto;
   padding: var(--s5) max(var(--s5), 100% - 544px) var(--s5) var(--s5);
   color: var(--dim);

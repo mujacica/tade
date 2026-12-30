@@ -110,7 +110,7 @@
     height: max(0px, calc(var(--split-top) - var(--sat)));
   }
   :root:not(.keyboard-up) body:has(> .top) {
-    --detail-height: max(0px, calc(100dvh - var(--split-bottom) - var(--sab)));
+    --detail-height: max(0px, calc(var(--tall) - var(--split-bottom) - var(--sab)));
     --split-orch: 0px;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows:

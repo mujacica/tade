@@ -19,6 +19,10 @@
 .over::backdrop {
   background: var(--veil);
 }
+/* Every veil reaches the glass's foot, as the sheet over it does. */
+::backdrop {
+  bottom: calc(0px - var(--short, 0px));
+}
 .over-head {
   display: flex;
   align-items: center;
@@ -158,6 +162,7 @@
   .over {
     width: 100vw;
     margin: auto 0 0;
+    bottom: calc(0px - var(--short));
     border-radius: 14px 14px 0 0;
     border-width: 1px 0 0;
     max-height: calc(100dvh - 24px - var(--sat));
@@ -166,7 +171,7 @@
     margin: 0;
     border-radius: 0;
     border: 0;
-    height: 100dvh;
+    height: var(--tall);
     max-height: none;
     padding-top: var(--sat);
   }
@@ -306,7 +311,7 @@
   .over.confirm {
     width: 100vw;
     max-height: 80dvh;
-    inset: auto 0 0;
+    inset: auto 0 calc(0px - var(--short));
     margin: 0;
     border-width: 1px 0 0;
     border-radius: 18px 18px 0 0;
