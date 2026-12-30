@@ -477,6 +477,73 @@ export function pointsUnheard(config: Orchestrated, id: string, text: string): b
   })
 }
 
+/**
+ * What an agent of `project` may not be told of, or of any agent where it is null: every
+ * other project whose content the accounts it runs on may not be sent (`mayBeSent`), by
+ * name, title and folder; every other company; and those companies' accounts, by name and
+ * folder. One of its own company never is. Asked of the whole config, never the one an
+ * orchestrator is told: the person may paste anything into any conversation.
+ */
+export function keptFrom(
+  config: Orchestrated,
+  project: string | null,
+): { names: string[]; paths: string[] } {
+  const own = companyOf(config, project)
+  const others = new Set(companiesOf(config).filter((company) => company !== own))
+  const carriers = project === null ? [] : linkedTo(config, project)
+  const kept = (name: string): boolean => {
+    if (name === project) return false
+    if (project === null) return true
+    const theirs = companyOf(config, name)
+    if (own !== null && theirs === own) return false
+    if (carriers.length > 0) return carriers.some((one) => !mayBeSent(config, name, one))
+    // Where it links nothing, what it runs on is not known: a company's or a linked project is kept.
+    return own !== null || theirs !== null || hasLinks(config, name)
+  }
+  const projects = Object.entries(config.projects).filter(([name]) => kept(name))
+  const accounts = Object.entries(config.accounts).filter(([name]) =>
+    others.has(companyOfAccount(config, name) ?? ''),
+  )
+  // A folder written from ~ is said from a home too: `/Users/x/.claude-y` names `~/.claude-y`.
+  const said = (path: string) => (path.startsWith('~/') ? path.slice(1) : path)
+  return {
+    names: [
+      ...projects.flatMap(([name, { title }]) => [name, ...(title ? [title] : [])]),
+      ...[...others].flatMap((one) => [one, groupTitle(config, one)]),
+      ...accounts.map(([name]) => name),
+    ],
+    paths: [
+      ...projects.map(([, { root }]) => said(root)),
+      ...accounts.flatMap(([, { folder }]) => (folder ? [said(folder)] : [])),
+    ],
+  }
+}
+
+/**
+ * The things in a text an agent of `project` may not be told of (`keptFrom`), each once.
+ * A name may be an ordinary word, so this finds more than it must and never less: what it
+ * finds is put to the person, never dropped.
+ */
+export function namesKept(config: Orchestrated, project: string | null, text: string): string[] {
+  if (text === '') return []
+  const { names, paths } = keptFrom(config, project)
+  const words = text.toLowerCase()
+  // A slug's parts are words: `copy-of-harbour` names harbour.
+  const inWord = (one: string | undefined) => one !== undefined && /[\p{L}\p{N}_]/u.test(one)
+  const has = (name: string): boolean => {
+    const want = name.toLowerCase()
+    for (let at = words.indexOf(want); want && at >= 0; at = words.indexOf(want, at + 1))
+      if (!inWord(words[at - 1]) && !inWord(words[at + want.length])) return true
+    return false
+  }
+  return [
+    ...new Set([
+      ...names.filter((name) => name.toLowerCase() !== OWN_NAME && has(name)),
+      ...paths.filter((path) => path.length > 1 && text.includes(path)),
+    ]),
+  ]
+}
+
 /** Whose a thread is, by its key: its task's or its project's, and a topic's Tade's. */
 export function threadIs(key: string): string {
   const at = key.indexOf(':')
