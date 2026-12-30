@@ -1,0 +1,34 @@
+ ▄▀   T A D E    Threads  # releases                                                       ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+▖ ▄▄▄ │  4  THREADS                   ✎ new   /  █│ Release 0.6.0   T  Tade › # releases  ? asks you                                            Opus 5.5 ▾   ★  
+▌  1  │                                          █│ 6 msgs · started Sun 13 Sep 12:10 · task tade/release-0-6-0                                                 
+▘ ▀▀▀ │ ▾ RECENT                                 █│ answers here Tade                                                                                           
+  ▄▄▄ │ ●  N  Where do you live               5m █│   tade/release-0-6-0  task                                                                       ? asks you 
+   #  │ ●  T  Fan noise on the laptop        10m █│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ▀▀▀ │ ●  T  Disk space in Downloads        49m █│                                                                                                             
+──────│ ?  T  Release 0.6.0                  20m █│                                                                                                             
+▖ ▄▄▄ │    T  Regal plan scrutiny          12:22 █│ you    12:10  Cut 0.6.0 once the two agents land. Track it here.                                            
+▌  M  │                                          █│ Tade   12:12  tade/release-0-6-0 was made here                                                              
+▘ ▀▀▀ │ ▾ PINNED                                 █│ Tade   12:12  Tag tade 0.6.0 and push it                                                                    
+      ┃  # releases                            1 █│ Tade   12:13  release-0-6-0 in tade; linked it here.                                                        
+      │ ★  T  Release 0.6.0                  20m █│ you    12:40  @mobile-0-1-0-testflight is the build up?                                                     
+      │                                          ▕│ Tade   12:41  Yes: build 14 is in TestFlight.                                                               
+      │  T  Tade                             +   ▕│ you    12:44  /every fri 16:00 post merged PRs here                                                         
+      │ ▾ # general  2             recent    +   ▕│ Tade   12:45  Made Weekly release notes: posts a thread here each Friday.                                   
+──────│ ● Fan noise on the laptop            10m ▕│                                                                                                             
+      │ ● Disk space in Downloads            49m ▕│       ╭─ asks you ──────────────────────────────────────────────────────────────────────────────────────    
+   ▦  │   Regal plan scrutiny              12:22 ▕│       │ ? Wants to push to origin/main: git push --follow-tags origin main                                  
+   ≡  │   ▸ Archived 1                           ▕│       │ 1   Allow   ★  2   Deny…    3   Always                                                              
+   ○  │                                          ▕│       ╰ also in Inbox ›                                                                                     
+      │ ▾ # releases  1            recent    +   ▕│ i who · M model · p pin · m mute · f follow · r rename · ⌫ archive · @tade asks Tade                        
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                                                                                                
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
+─ ↳ Release 0.6.0 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Reply to the agent · @tade asks Tade · / commands                                                                                                  Opus 5.5 ▾  
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

@@ -31,6 +31,7 @@ import {
   placesOut,
   recentThreadsOut,
   type ThreadAgentIn,
+  type ThreadCalledState,
   type ThreadKnowsIn,
   type ThreadModelOut,
   type ThreadsIn,
@@ -112,6 +113,8 @@ export interface ThreadReadsMore {
   channelNotify(channel: string): 'all' | 'asks' | 'none'
   /** A topic's own agent's state word, where one runs (`threadDoingOf`); null where none does. */
   doingOf?(thread: { key: string; waiting: number }): string | null
+  /** How an agent a thread called stands now (`calledStateOf`); absent, a thread names none. */
+  calledState?(task: string): ThreadCalledState
   /** What a topic's own agent knows (design §9.2): read from the journal, the notes and its channel's files. */
   knows?(thread: string): Promise<ThreadKnowsIn>
   /** Start a topic's own agent fresh, told only the thread (`freshThreadAgent`): what it did, in words. */
@@ -234,6 +237,9 @@ export class ThreadReads implements WebThreadReads {
                   doingOf: (thread: { key: string; waiting: number }) =>
                     m.doingOf?.({ key: thread.key, waiting: thread.waiting }) ?? null,
                 }
+              : {}),
+            ...(m.calledState
+              ? { calledState: (task: string) => m.calledState?.(task) ?? 'unknown' }
               : {}),
             wordsAt: (thread, n) => {
               const file = m.words(thread)

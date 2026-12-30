@@ -1,7 +1,7 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ▖ ▄▄▄ │  3  THREADS                   ✎ new   /  ▕│ Fan noise on the laptop  # general  ⠋ working                                               Opus 5.5 ▾   ☆  
-▌  1  │                                          ▕│ 2 msgs · started Sun 13 Sep 13:48                                                                           
+▌  1  │                                          ▕│ 2 msgs · started Sun 13 Sep 13:48 · 1 agent · i who                                                         
 ▘ ▀▀▀ │ ▾ RECENT                                 ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
   ▄▄▄ │ ● Fan noise on the laptop            10m ▕│                                                                                                             
    #  │ ● Disk space in Downloads            49m ▕│                                                                                                             
@@ -28,11 +28,11 @@
       │                                          ▕│ Tade   13:48  Window at 0.2 cores, agents idle. Something outside Tade. Started an agent here to look; it   
       │ ▸ ARCHIVED CHANNELS                  +   ▕│               has no task and no project, and costs like any agent. Stop: tade_run_stop here/k7f2           
 ──────│                                          ▕│─ New ───────────────────────────────────────────────────────────────────────────────────────────────────────
-      │                                          ▕│     agent  13:49  mds_stores at 180% for 20 min: Spotlight is reindexing ~/Library/Developer. Exclude it?   
+      │                                          ▕│     k7f2   13:49  mds_stores at 180% for 20 min: Spotlight is reindexing ~/Library/Developer. Exclude it?   
    ▦  │                                          ▕│                                                                                                             
-   ≡  │                                          ▕│     agent  13:50  asked you in the Inbox: Wants to run sudo mdutil -i off ~/Library/Developer               
+   ≡  │                                          ▕│     k7f2   13:50  asked you in the Inbox: Wants to run sudo mdutil -i off ~/Library/Developer               
    ○  │                                          ▕│ ⠋ reading mds_stores.log…                                                                                   
-      │                                          ▕│ M model · p pin · m mute · f follow · r rename · ⌫ archive · @tade asks Tade                                
+      │                                          ▕│ i who · M model · p pin · m mute · f follow · r rename · ⌫ archive · @tade asks Tade                        
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

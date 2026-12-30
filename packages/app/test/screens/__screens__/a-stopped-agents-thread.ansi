@@ -26,8 +26,8 @@
  [38;5;255m[1myou   [0m [38;5;246m13:48[0m  why is my laptop’s fan going?                                                                                                                   [48;5;236m[38;5;236m▕[0m
  [38;5;214mTade  [0m [38;5;246m13:48[0m  Window at 0.2 cores, agents idle. Something outside Tade. Started an agent here to look; it has no task and no project, and costs like any      [48;5;236m[38;5;236m▕[0m
                agent. Stop: tade_run_stop here/k7f2                                                                                                            [48;5;236m[38;5;236m▕[0m
- [38;5;246magent [0m [38;5;246m13:49[0m  mds_stores at 180% for 20 min: Spotlight is reindexing ~/Library/Developer. Exclude it?                                                         [48;5;236m[38;5;236m▕[0m
- [38;5;246magent [0m [38;5;246m13:50[0m  [38;5;246masked you in the Inbox: Wants to run sudo mdutil -i off ~/Library/Developer[0m                                                                     [48;5;236m[38;5;236m▕[0m
+ [38;5;246mk7f2  [0m [38;5;246m13:49[0m  mds_stores at 180% for 20 min: Spotlight is reindexing ~/Library/Developer. Exclude it?                                                         [48;5;236m[38;5;236m▕[0m
+ [38;5;246mk7f2  [0m [38;5;246m13:50[0m  [38;5;246masked you in the Inbox: Wants to run sudo mdutil -i off ~/Library/Developer[0m                                                                     [48;5;236m[38;5;236m▕[0m
 [38;5;240m─ [0m[38;5;80m↳ Fan noise on the laptop[0m[38;5;240m [0m[38;5;240m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
  [38;5;246mSteer the agent · @tade asks Tade · / commands[0m                                                                                                                 
 [38;5;240m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m

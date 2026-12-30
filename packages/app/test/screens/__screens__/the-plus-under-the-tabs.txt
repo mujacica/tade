@@ -26,8 +26,8 @@
  Fan noise on the laptop  # general · 2 msgs   ◆ age│────────────────────────────▕│~                                                        Stop   Move…   Pin  
                                                     │  New thread   ctrl+shift+t ▕│                                                                             
                agent. Stop: tade_run_stop here/k7f2 │  New thread with an agent  ▕│                                                                            ▕
- agent  13:49  mds_stores at 180% for 20 min: Spotli╰─────────────────────────────╯eloper. Exclude it?                                                         █
- agent  13:50  asked you in the Inbox: Wants to run sudo mdutil -i off ~/Library/Developer                                                                     █
+ k7f2   13:49  mds_stores at 180% for 20 min: Spotli╰─────────────────────────────╯eloper. Exclude it?                                                         █
+ k7f2   13:50  asked you in the Inbox: Wants to run sudo mdutil -i off ~/Library/Developer                                                                     █
 ─ ↳ Fan noise on the laptop ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Steer the agent · @tade asks Tade · / commands                                                                                                                 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
