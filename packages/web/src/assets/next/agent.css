@@ -543,6 +543,22 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   font-size: var(--field);
   resize: vertical;
 }
+/* New automation's form (`side-sections.js`'s newClock): one field over the next. */
+.c-form {
+  flex-direction: column;
+  align-items: stretch;
+  min-width: min(420px, 86vw);
+}
+.c-ask {
+  display: grid;
+  gap: var(--s1);
+}
+.c-ask select,
+.c-ask .find-in {
+  min-height: 44px;
+  font: inherit;
+  font-size: var(--field);
+}
 .wmenu-came {
   flex: none;
   padding: var(--s2) var(--s4) var(--s3);

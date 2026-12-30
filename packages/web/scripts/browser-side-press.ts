@@ -9,6 +9,7 @@ import { OFF } from '../src/surface.ts'
 import { Tickets } from '../src/tickets.ts'
 import { VERBS } from '../src/verbs.ts'
 import { exitFor, sayReport, worstOf } from '../test/browser-plan.ts'
+import { PLAIN } from '../test/desk-plain-world.ts'
 import { deskAgent, deskInput } from '../test/desk-world.ts'
 import { NOW } from '../test/fixtures.ts'
 import {
@@ -23,8 +24,8 @@ import {
 } from './desk-harness.ts'
 
 // The Agents side's sections pressed in a real browser, and what reaches the machine: an
-// automation's ‖, its menu's Run now, Rename… and Remove, and an old Automations, Branches or
-// Proposed work address landing in its new home. By hand, never in CI:
+// automation's ‖, its menu's Run now, Rename… and Remove, New automation from Every… and Watch…, and an
+// old Automations, Branches or Proposed work address landing in its new home. By hand, never in CI:
 //   node scripts/browser-side-press.ts
 
 const asked: Record<string, unknown>[] = []
@@ -51,6 +52,8 @@ async function run(): Promise<void> {
     roots: FALLBACK_ROOTS,
     surface: { ...OFF, enabled: true, port: 0, acting: true, talking: true, installing: false },
     acting,
+    // The schedules page's New automation, which Every… and Watch… read for its asks and revision.
+    plain: { read: async (page, wanted) => PLAIN[page](wanted) },
     readingFor: (reach: Reach) => {
       const one =
         held.get(reach.device) ?? projector(deskInput({ reach }), NOW, { agent: () => deskAgent() })
@@ -120,6 +123,26 @@ async function run(): Promise<void> {
         where,
         renamed.verb === 'timer' && renamed.change === 'rename' && renamed.name === 'Nightly look',
         JSON.stringify(renamed),
+      )
+      // Watch…: New automation over the side, `watch` already chosen, sent as `schedule` with what was filled in.
+      await page.click('[data-section=automations] .c-new button:has-text("Watch")')
+      await page.waitForSelector('dialog.wmenu[open] .c-form', { timeout: 5_000 })
+      const chose = await page.inputValue('dialog.wmenu[open] [name=does]')
+      await page.fill('dialog.wmenu[open] [name=name]', 'New errors')
+      await page.fill('dialog.wmenu[open] [name=words]', 'sentry.new-errors')
+      await page.click('dialog.wmenu[open] button[type=submit]')
+      await page.waitForTimeout(500)
+      const scheduled = asked.at(-1) ?? {}
+      note(
+        'new automation',
+        where,
+        chose === 'watch' &&
+          scheduled.verb === 'schedule' &&
+          scheduled.project === 'parcel-api' &&
+          scheduled.does === 'watch' &&
+          scheduled.name === 'New errors' &&
+          scheduled.when === 'day 09:00',
+        JSON.stringify(scheduled),
       )
       const zero = await page.evaluate(
         `[...document.querySelectorAll('.side .sb-n')].map((one) => one.textContent).filter((one) => one === '0').length`,

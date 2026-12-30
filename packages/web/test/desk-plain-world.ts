@@ -507,9 +507,38 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
       }),
     ],
   }),
-  schedules: () => ({
+  schedules: (wanted: PlainWanted) => ({
     ...plainNone('schedules', null),
     parts: [
+      // A new one in the project shown, as the window's `newSchedulePart` asks for it: what AUTOMATIONS'
+      // Every… and Watch… open (`side-sections.js`'s newClock).
+      partOf('new', '', {
+        presses: [
+          pressOf('schedule', 'New automation', 'c0123456789ab', {
+            about: wanted.at || 'harbor-web',
+            asks: [
+              askOf('name', 'What it is called'),
+              askOf('does', 'Each time it', {
+                kind: 'pick',
+                value: 'agent',
+                options: [
+                  { value: 'agent', words: 'starts an agent', note: 'told what you write below' },
+                  { value: 'ask', words: 'asks Tade', note: 'what you write below' },
+                  {
+                    value: 'watch',
+                    words: 'looks with a watch',
+                    note: 'its name below, like sentry.new-errors',
+                  },
+                ],
+              }),
+              askOf('words', 'What it is told, asked, or which watch', { kind: 'text' }),
+              askOf('when', 'When: 30m, day 09:00, week 09:00 mon, or cron …', {
+                value: 'day 09:00',
+              }),
+            ],
+          }),
+        ],
+      }),
       partOf('schedules', '', {
         rows: [
           rowOf('s1', 'Every morning, read what came in', {

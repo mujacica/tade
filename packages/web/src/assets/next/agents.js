@@ -398,7 +398,14 @@ export function agentsSideOf(ctx, pane) {
   const queueNone = el('p', { class: 'sb-none' })
   queue.body.append(queueNone)
   const clocksNone = el('p', { class: 'sb-none', text: 'Nothing runs on a clock here.' })
-  clocks.body.append(clocksNone)
+  // The TUI's `Every…` and `Watch…` under AUTOMATIONS: the window's New automation, read on the press.
+  const makes = ['agent', 'watch'].map((does) =>
+    button(does === 'watch' ? 'Watch…' : 'Every…', {
+      kind: 'chip',
+      does: () => sectionsRead().then((m) => m.newClock(ctx, last?.project ?? '', does)),
+    }),
+  )
+  clocks.body.append(clocksNone, into(el('p', { class: 'c-new' }), ...makes))
   // CHANGES, FILES, NOTES and GIT, folded as the window's; what is under each is read once it opens.
   const work = el('div', { class: 'w-links' })
   const parts = new Map()

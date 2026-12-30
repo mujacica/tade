@@ -21,6 +21,81 @@ import { standingOn } from './work-acts.js'
 
 // ── AUTOMATIONS ─────────────────────────────────────────────────────────────
 
+/**
+ * New automation, as the window's form asks for one (`newSchedulePart`, the machine's own page): its asks and the
+ * revision `schedule` is made at come from `/api/plain/schedules`, so a form drawn before another was made is refused.
+ * `does` is what the TUI's press chose (`Every…` an agent, `Watch…` a watch), and can be changed in the form.
+ */
+export async function newClock(ctx, project, does) {
+  const answer = await ctx.ask('GET', plainPath('schedules', { at: project }))
+  const parts = answer.status === 200 ? (answer.body?.parts ?? []) : []
+  const press = parts.flatMap((part) => part.presses ?? []).find((one) => one.verb === 'schedule')
+  if (press === undefined)
+    return ctx.announce('This machine does not make an automation from here: ask Tade.')
+  if (press.off !== '') return ctx.announce(press.off)
+  const sheet = dialogOf('wmenu', press.words)
+  const fields = press.asks.map((ask) => {
+    const input =
+      ask.kind === 'pick'
+        ? into(
+            el('select', { attrs: { name: ask.name, 'aria-label': ask.label } }),
+            ...ask.options.map((one) =>
+              el('option', { text: one.words, attrs: { value: one.value } }),
+            ),
+          )
+        : el(ask.kind === 'text' ? 'textarea' : 'input', {
+            class: 'find-in',
+            attrs: {
+              name: ask.name,
+              'aria-label': ask.label,
+              autocomplete: 'off',
+              placeholder: ask.label,
+            },
+          })
+    input.value = ask.name === 'does' ? does : ask.value
+    return into(
+      el('label', { class: 'c-ask' }),
+      el('span', { class: 'quiet', text: ask.label }),
+      input,
+    )
+  })
+  const save = button('Make it', { kind: 'main' })
+  save.setAttribute('type', 'submit')
+  const problem = el('p', { class: 'is-bad', attrs: { role: 'alert' } })
+  const form = into(el('form', { class: 'wmenu-type c-form' }), ...fields, problem, save)
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    const values = Object.fromEntries(new FormData(form).entries())
+    const missing = press.asks.filter(
+      (ask) => !ask.empty && String(values[ask.name] ?? '').trim() === '',
+    )
+    textIn(
+      problem,
+      missing.length === 0 ? '' : `Fill in ${missing.map((ask) => ask.label).join(', ')}.`,
+    )
+    if (missing.length > 0) return
+    save.disabled = true
+    const got = await deliver(ctx, press.verb, bodyOf(press, values, keyOf(), ctx.revOf()))
+    save.disabled = false
+    said(ctx, got)
+    if (got.ok) {
+      sheet.close()
+      ctx.paint()
+    } else textIn(problem, got.said)
+  })
+  const top = into(
+    el('div', { class: 'over-head' }),
+    el('h2', { text: `${press.words} in ${project}` }),
+    button('Close', { does: () => sheet.close() }),
+  )
+  into(sheet, top, form)
+  sheet.addEventListener('close', () => sheet.remove())
+  void sheetRead('agent-pane-sheet', 'agent.css')
+  document.body.append(sheet)
+  sheet.showModal()
+  form.querySelector('input')?.focus()
+}
+
 /** Say what came of a press, as every press on the page does. */
 const said = (ctx, came) => came.said && ctx.announce(came.said)
 
