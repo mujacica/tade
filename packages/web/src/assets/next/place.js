@@ -247,20 +247,22 @@ export const treePlace = (place, tree, view, at = '') => ({
 })
 
 /** The terminals of a project, or beside a task of it, with one of them open. */
-export const shellPlace = (project, of = '', at = '') => ({
+export const shellPlace = (project, of = '', at = '', machine = 'here') => ({
   ...HOME,
   view: 'terminals',
   project,
   of,
   at,
+  machine,
 })
 
 /** Every terminal on the place's machine; its project is only New terminal's default. */
-export const shellList = (place) => ({
-  ...shellPlace(place.project),
-  machine: place.machine,
-  list: true,
-})
+export const shellList = (place) => {
+  // An agent's address names its task, not a project; that task still says which project is in view.
+  const task = place.task || place.of
+  const project = place.project || (task ? task.split('/')[0] : null)
+  return { ...shellPlace(project), machine: place.machine, list: true }
+}
 
 /** An agent's Timeline: what happened to its task, oldest first. */
 export const timelinePlace = (project, of) => ({ ...HOME, view: 'timeline', project, of })

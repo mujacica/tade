@@ -430,14 +430,14 @@ export function tileIn(node, tile) {
 
 /**
  * The rail, top to bottom: Tade's mark, the Inbox's tile — what waits on you on
- * every machine — Threads, then under a rule each machine, this one first. Extensions
- * and Settings are the foot bar's pair on a desk and the drawer's on a phone. The
+ * every machine — Threads and Terminals, then under a rule each machine, this one first.
+ * Extensions and Settings are the foot bar's pair on a desk and the drawer's on a phone. The
  * orchestrators are the conversation's own tabs (`talks.js`), never a list here. It runs
  * the window's whole height (`frame.css`), as the window's rail does while anything
  * waits or a server is linked.
  */
 export function railOf(ctx) {
-  const node = el('nav', { class: 'rail', attrs: { 'aria-label': 'Inbox and machines' } })
+  const node = el('nav', { class: 'rail', attrs: { 'aria-label': 'Screens and machines' } })
   const brand = el('span', { class: 'rail-brand', attrs: { 'aria-hidden': 'true' } })
   const inbox = el('a', { class: 'rail-tile rail-inbox', attrs: { href: '/' } })
   // The word before the count, with a space between, so the text a name is
@@ -469,17 +469,57 @@ export function railOf(ctx) {
     event.preventDefault()
     ctx.screen('threads')
   })
+  // Terminals beside Threads: one list of the chosen machine's project shells and agents' screens.
+  const terminalCount = el('span', {
+    class: 'rail-badge terminal-count',
+    attrs: { 'aria-hidden': 'true' },
+  })
+  const terminals = el('a', {
+    class: 'rail-tile rail-terminals',
+    attrs: { href: '/?v=terminals&list=1', 'aria-label': 'Terminals', title: 'Terminals' },
+  })
+  into(
+    terminals,
+    icon('terminal'),
+    el('span', { class: 'rail-tip', text: 'Terminals' }),
+    ' ',
+    terminalCount,
+  )
+  terminals.addEventListener('click', (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    ctx.screen('terminals')
+  })
   const rule = el('span', { class: 'rail-rule', attrs: { 'aria-hidden': 'true' } })
   const tiles = el('div', { class: 'rail-tiles' })
-  into(node, brand, inbox, threads, rule, tiles)
+  into(node, brand, inbox, threads, terminals, rule, tiles)
   return {
     node,
-    /** The machines' tiles, the Inbox's face (`inboxFace`), and whether each is shown. */
-    update(tilesNow, face = null, on = false, onThreads = false) {
+    /** The machines' tiles, the Inbox's face, and whether Threads and Terminals are shown. */
+    update(
+      tilesNow,
+      face = null,
+      on = false,
+      onThreads = false,
+      onTerminals = false,
+      openTerminals = 0,
+      terminalsHref = '/?v=terminals&list=1',
+    ) {
       rule.hidden = tilesNow.length === 0
       classOn(threads, 'on', onThreads)
       if (onThreads) threads.setAttribute('aria-current', 'page')
       else threads.removeAttribute('aria-current')
+      classOn(terminals, 'on', onTerminals)
+      if (onTerminals) terminals.setAttribute('aria-current', 'page')
+      else terminals.removeAttribute('aria-current')
+      textIn(terminalCount, openTerminals > 0 ? String(openTerminals) : '')
+      terminalCount.hidden = openTerminals <= 0
+      if (terminals.getAttribute('href') !== terminalsHref)
+        terminals.setAttribute('href', terminalsHref)
+      const terminalSaid = `Terminals${openTerminals > 0 ? ` ${openTerminals}` : ''}`
+      if (terminals.getAttribute('aria-label') !== terminalSaid)
+        terminals.setAttribute('aria-label', terminalSaid)
+      if (terminals.title !== terminalSaid) terminals.title = terminalSaid
       keyed(
         tiles,
         tilesNow,

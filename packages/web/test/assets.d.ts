@@ -699,7 +699,12 @@ declare module '*/assets/next/place.js' {
   export function onTree(place: Place): boolean
   export function treePlace(place: Place, tree: Tree, view: string, at?: string): Place
   export function onShells(place: Place): boolean
-  export function shellPlace(project: string | null, of?: string, at?: string): Place
+  export function shellPlace(
+    project: string | null,
+    of?: string,
+    at?: string,
+    machine?: string,
+  ): Place
   export function shellList(place: Place): Place
   export function onTimeline(place: Place): boolean
   export function timelinePlace(project: string, of: string): Place
@@ -2807,6 +2812,19 @@ declare module '*/assets/next/shells.js' {
   export function bytesFor(one: { key?: string; ctrl?: boolean; shift?: boolean }): string | null
   export function pressed(event: unknown): { leave?: true; bytes?: string } | null
   export function heldBytes(letter: string): string
+}
+
+declare module '*/assets/next/terminal-count.js' {
+  export const TERMINAL_LIST_MS: number
+  export function terminalCounter(opts: {
+    ask(
+      method: string,
+      path: string,
+    ): Promise<{ status: number; body: { shells: unknown[] } | null }>
+    place(): string
+    paint(): void
+    every?: number
+  }): (now: number) => number
 }
 
 declare module '*/assets/next/shell-screen.js' {

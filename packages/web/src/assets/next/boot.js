@@ -55,6 +55,7 @@ import {
   pathOf,
   placeAt,
   placeOf,
+  shellList,
 } from './place.js'
 import {
   alone,
@@ -75,6 +76,7 @@ import { keepRestartHidden, restartHiddenKept, restartPutAway } from './restart-
 import { PANE_VIEWS, screensOf } from './screens.js'
 import { sizesOn } from './sizes.js'
 import { tadesOf, talksIn, teamBeside } from './talks.js'
+import { terminalCounter } from './terminal-count.js'
 import { themeKept, themeOn } from './theme.js'
 
 /** Everything this page holds: the chosen machine's store, and each kept (`machine-at.js`). */
@@ -139,7 +141,9 @@ const ctx = {
   filter: (part) => go({ ...place, ...part, task: null }, 'replace'),
   byProject: () => go({ ...place, byProject: !place.byProject }, 'replace'),
   screen: (view) => {
-    const next = { ...place, view, task: null, item: null }
+    // Terminals always opens the machine's one list; the project stays only as New terminal's default.
+    const next =
+      view === 'terminals' ? shellList(place) : { ...place, view, task: null, item: null }
     go(view === 'agents' ? agentsAt.back(next, place) : next, 'push')
   },
   talkWith: (id) => {
@@ -491,6 +495,8 @@ function paint() {
   })
 }
 
+const terminalsNow = terminalCounter({ ask, place: () => held.place(), paint: () => paint() })
+
 /** The open projects the tabs are of: the machine's list, else whatever its rows are in. */
 function projectNames(projects) {
   const open = projectsOf(held.store).map((one) => one.name)
@@ -499,6 +505,7 @@ function projectNames(projects) {
 
 function draw() {
   const now = Date.now()
+  const terminalCount = terminalsNow(now)
   // Grouped by the machine's own fold where it sends one (`foldedRows`).
   offered.due(now)
   const own = everyRow(held.store)
@@ -536,7 +543,7 @@ function draw() {
   }))
   // This machine's tile counts its own: every other place's tile counts its.
   const alone = narrow()
-  railIn(needCount(rows), now, all.need)
+  railIn(needCount(rows), now, all.need, terminalCount)
   const sections = inbox.sections(held.store, now)
   const front = inbox.front(sections, now, alone)
   const carded = front.row !== null && !onScreen() && !onTalk()
@@ -582,6 +589,7 @@ function draw() {
     host: held.store.host,
     openedAt: held.store.fresh?.openedAt ?? null,
     all,
+    terminals: terminalCount,
     outside: all.need - counts.need,
     agentsAt: agentsAt.at(chosen === HERE),
     talks: chosen === HERE && talk.shown().length > 0 ? tades : [],
@@ -644,7 +652,7 @@ function draw() {
  * The machine rail, the phone's pill and sheet, and another place's screen
  * where one is chosen: this machine's badge is its own Inbox count (`need`).
  */
-function railIn(need, now, total) {
+function railIn(need, now, total, terminals) {
   const places = placesIn(held.own.places)
   chosen = chosenOf(location.search, places)
   const shown = railShown(places)
@@ -672,7 +680,15 @@ function railIn(need, now, total) {
   // What is in it, by kind, as the window's tile says it: every machine's rows (`inboxGroupOf`).
   const groups = inbox.groups()
   const face = inboxFace({ total, unseen: Math.min(total, unseen), tade }, groups)
-  rail.update(tiles, face, onInbox, view === 'threads')
+  rail.update(
+    tiles,
+    face,
+    onInbox,
+    view === 'threads',
+    view === 'terminals',
+    terminals,
+    pathOf(shellList(place)),
+  )
   // On this machine's Inbox the pill says every machine, as the Inbox is.
   pill.update(tiles, place.view === 'you' && place.task === null)
   sheet.update(tiles, face, onInbox)

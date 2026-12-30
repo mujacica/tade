@@ -516,6 +516,7 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
 .rail-brand,
 .rail-inbox,
 .rail-threads,
+.rail-terminals,
 .rail-rule {
   display: none;
 }
@@ -546,7 +547,8 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
     display: block;
   }
   .rail-inbox,
-  .rail-threads {
+  .rail-threads,
+  .rail-terminals {
     display: grid;
   }
   .rail-rule {

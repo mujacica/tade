@@ -111,7 +111,7 @@ describe('the top heading, on a phone and beside the list', () => {
       ['docs', 'Documents'],
       ['machine', 'This machine'],
       ['projects', 'Projects'],
-      ['terminals', 'Shells'],
+      ['terminals', 'Terminals'],
       ['settings', 'Settings'],
       ['usage', 'Usage and money'],
       ['notes', 'Notes'],

@@ -134,7 +134,7 @@ describe('the phone drawer', () => {
     expect(at.drawer.node.open).toBe(true)
   })
 
-  it('puts machines above the Inbox, Threads, Agents and Tade nav, then the screens that are not settings, then Usage and Settings at its foot, and no projects: they are along the top', () => {
+  it('puts machines above the Inbox, Threads, Agents, Terminals and Tade nav, then Usage and Settings at its foot, and no projects: they are along the top', () => {
     const at = made()
     const node = at.drawer.node as StillElement
     expect(node.querySelectorAll('.drawer-machine')).toHaveLength(2)
@@ -145,7 +145,7 @@ describe('the phone drawer', () => {
       'drawer-nav',
       'drawer-foot',
     ])
-    // Nothing under the four places but Usage, Extensions and Settings: Automations and Branches
+    // Nothing under the five places but Usage, Extensions and Settings: Automations and Branches
     // are the Agents side's, Proposed work the Inbox's (asked for by the person, 30 Dec).
     expect(MORE.every((view) => FOOT.some((one) => one.view === view))).toBe(true)
     expect(node.querySelector('.drawer-more')).toBeNull()
@@ -157,7 +157,13 @@ describe('the phone drawer', () => {
       '/?v=settings',
     ])
     const links = (at.frame.drawerTabs.node as StillElement).querySelectorAll('a.tab')
-    expect(links.map((one) => one.textContent)).toEqual(['Inbox 3', 'Threads ', 'Agents ', 'Tade '])
+    expect(links.map((one) => one.textContent)).toEqual([
+      'Inbox 3',
+      'Threads ',
+      'Agents ',
+      'Terminals ',
+      'Tade ',
+    ])
     expect(links[0]?.querySelector('.n')?.textContent).toBe('3')
   })
 
@@ -188,15 +194,43 @@ describe('the phone drawer', () => {
     const at = made()
     at.frame.update(view(0))
     for (const nav of [at.frame.tabs.node, at.frame.drawerTabs.node] as StillElement[]) {
-      expect(nav.querySelectorAll('.n').map((one) => one.textContent)).toEqual(Array(4).fill(''))
+      expect(nav.querySelectorAll('.n').map((one) => one.textContent)).toEqual(Array(5).fill(''))
       expect(nav.querySelectorAll('a.tab')[0]?.getAttribute('aria-label')).toBe('Inbox')
     }
   })
 
-  it('keeps the same four down the right, and Groups, Projects and Accounts off it: they are Settings’', () => {
+  it('counts only open terminals, never a nought, on the drawer and the Duo nav', () => {
+    const at = made()
+    at.frame.update({ ...view(0), terminals: 2 })
+    for (const nav of [at.frame.tabs.node, at.frame.drawerTabs.node] as StillElement[]) {
+      const link = nav
+        .querySelectorAll('a.tab')
+        .find((one) => one.textContent.startsWith('Terminals'))
+      expect(link?.textContent).toBe('Terminals 2')
+      expect(link?.getAttribute('aria-label')).toBe('Terminals 2')
+      expect(link?.querySelector('.n')?.classList.contains('terminal-count')).toBe(true)
+    }
+    at.frame.update({ ...view(0), terminals: 0 })
+    for (const nav of [at.frame.tabs.node, at.frame.drawerTabs.node] as StillElement[]) {
+      const link = nav
+        .querySelectorAll('a.tab')
+        .find((one) => one.textContent.startsWith('Terminals'))
+      expect(link?.textContent).toBe('Terminals ')
+      expect(link?.getAttribute('aria-label')).toBe('Terminals')
+      expect(link?.querySelector('.n')?.textContent).toBe('')
+    }
+  })
+
+  it('keeps the same five down the right, and Groups, Projects and Accounts off it: they are Settings’', () => {
     const at = made()
     const links = (at.frame.tabs.node as StillElement).querySelectorAll('a.tab')
-    expect(links.map((one) => one.textContent)).toEqual(['Inbox 3', 'Threads ', 'Agents ', 'Tade '])
+    expect(links.map((one) => one.textContent)).toEqual([
+      'Inbox 3',
+      'Threads ',
+      'Agents ',
+      'Terminals ',
+      'Tade ',
+    ])
     expect(at.frame.tabs.node).not.toBe(at.frame.drawerTabs.node)
   })
 
@@ -247,6 +281,7 @@ describe('the phone drawer', () => {
       '/',
       '/?v=threads',
       left,
+      '/?v=terminals&list=1',
       '/?v=tade',
     ])
     at.frame.update({ ...view(), agentsAt: null })

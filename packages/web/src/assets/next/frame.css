@@ -2,7 +2,7 @@
    down the left, the project tabs along the top, the agents sidebar (or, on
    the Inbox, its list), the pane, the orchestrator's strip and the foot bar —
    each edge a grip (`sizes.js`) whose size is a variable on `<body>` — and the
-   three screens down the right (`.tabs`), in the body's own right padding so no
+   five screens down the right (`.tabs`), in the body's own right padding so no
    grid has to make room for them. One set of rules from a phone's 360px to 1920. */
 /* Only a region inside the frame scrolls. In particular, iOS cannot scroll the
    document to reveal a focused composer and leave the top bar pushed down. */
@@ -150,6 +150,12 @@ body > .tabs {
 }
 .tab .n:empty {
   display: none;
+}
+/* Open terminals are a quiet count, not something that needs you. */
+.tab .n.terminal-count,
+.rail-badge.terminal-count {
+  background: var(--sel);
+  color: var(--dim);
 }
 /* Something new waits on you: the Inbox's count lifts as it arrives, then settles. */
 .inbox-arrived .tab.hot .n {
@@ -427,12 +433,15 @@ body.on-inbox .grip-side {
 .mood-seen {
   --tile: var(--inbox-seen);
 }
-/* Threads under the Inbox: a quiet tile with its icon, lit as a machine is. */
-.rail-threads {
+/* Threads and Terminals under the Inbox: quiet tiles, lit as a machine is. */
+.rail-threads,
+.rail-terminals {
   color: var(--dim);
 }
 .rail-threads.on,
-.rail-threads:hover {
+.rail-threads:hover,
+.rail-terminals.on,
+.rail-terminals:hover {
   color: var(--ink);
 }
 .rail-tile.stale {

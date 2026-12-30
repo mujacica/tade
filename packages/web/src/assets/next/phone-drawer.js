@@ -1,5 +1,5 @@
 // The drawer Tade's mark opens, at every size: machines, then the screens —
-// the rail's four (`frame.js`), and nothing more: Groups, Projects and Accounts
+// the rail's five (`frame.js`), and nothing more: Groups, Projects and Accounts
 // are Settings', Automations and Branches the Agents side's sections, Proposed
 // work the Inbox's (`moved`) — and at its foot Usage, Extensions and Settings (`FOOT`),
 // which a narrow page has nowhere else. The projects are along the top at every size, always in
