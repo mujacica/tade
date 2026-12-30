@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import {
   type Arming,
   agentBack,
+  askedInInbox,
   channelConfigId,
   channelsNamed,
   keptFromCleanup,
@@ -943,6 +944,7 @@ export class Heart {
       close: (task) => this.agents.closeFinished(task),
       // Nobody is looking at anything where nothing draws, whatever is focused.
       looking: (task) => said === null && this.current.focused === task,
+      held: (task) => this.heldOpen(task),
     })
     this.hereFigures = hereFiguresFor(this.wire, (said) => {
       notify(this.wire, said)
@@ -1867,6 +1869,21 @@ export class Heart {
       gated: this.wire.live?.queueFacts().gated ?? new Set(),
       findings: heldFindings(this.wire) ?? [],
     })
+  }
+
+  /**
+   * What an agent that has gone quiet is still waiting on or running, or null:
+   * what keeps `close_idle_hours` from closing it. The Inbox's own folds, never
+   * the away view's rows, which a beat must not build.
+   */
+  private heldOpen(task: string): string | null {
+    const { client } = this.wire.opts
+    const run = `${task}/agent`
+    if (client.pendingApprovals(task).length > 0) return 'an approval'
+    if (client.upInLaneOf(run) !== null) return 'a question in its lane'
+    if ((client.backgroundOf(run)?.length ?? 0) > 0) return 'something it left running'
+    const items = [...this.decisions.forThreads(), ...this.decisions.forOrchestrator()]
+    return askedInInbox(task, items) ? 'an answer' : null
   }
 
   /** What the orchestrator's settings and project tools do, answered here. */

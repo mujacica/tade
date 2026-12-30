@@ -64,7 +64,16 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   order: told first (`tell`, not news, which can wait until tomorrow), its turn ended, nobody looking.
   A report that could not be told keeps the lane open, is said once and is tried again. A finished
   task with nothing committed reads `failed` once its lane has gone, so anything reading `failed`
-  asks `finished` too (`taskNews`, `reopenStopped`).
+  asks `finished` too (`taskNews`, `reopenStopped`). **Tade bringing an agent back is not somebody
+  opening it**: a start nobody asked for says `back` on its `run_started` (`reopenLost`, an account
+  moved) and leaves the close it is owed; a new way of bringing one back by itself says it too, or
+  every restart keeps finished agents open.
+- **An agent that never says it is done closes for being idle** (`agents.close_idle_hours`, 2 unless
+  said, 0 for never; `idleWaitsOn`). Only the lane goes and nothing calls the task finished:
+  `agent_closed` has `idle_ms` and no `done_by`. **What holds it open is what it waits on** — an
+  answer, a wake, a rate limit (the fold), an approval, work it left running, an Inbox item asking
+  for it (`Heart.heldOpen`) — so something new an agent can wait for is added there. Chats, threads'
+  agents and a server's boxes are not closed by it.
 - **A gate on finished work holds the task it judges, and only holds** (`core/src/gate.ts`): a
   watch that declares `gates` (the done-gate) writes `gate_checking`, `gate_judged` and
   `gate_settled` on the task through `ExtensionWorkbench.gate`. While it checks, and while its

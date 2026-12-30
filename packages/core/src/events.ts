@@ -189,7 +189,9 @@ export const EventType = z.enum([
    * A finished agent's lane was closed by `close_when_done`: `done_by`, who
    * finished it; `setting`, the key that said to, or `boxed` for a server's
    * box, which goes with its task whatever the key says; `lost`, that its process had
-   * already gone with the window. What is closed is the lane and nothing else.
+   * already gone with the window. One closed for doing nothing (`close_idle_hours`)
+   * has `idle_ms`, how long, and no `done_by`: it is not a claim that the task is
+   * finished. What is closed is the lane and nothing else.
    */
   'agent_closed',
   /**
@@ -556,6 +558,11 @@ export const EventType = z.enum([
    */
   'intake_replied',
   // agents
+  /**
+   * An agent started, or was opened again. `back` where Tade brought it back by
+   * itself as a window opened or an account moved: nobody asked it for anything,
+   * so a task that had finished still has (`close-when-done.ts`).
+   */
   'run_started',
   /**
    * What a run turned out to be on, the moment its harness said so.
