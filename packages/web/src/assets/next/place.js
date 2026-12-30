@@ -86,7 +86,7 @@ export function crossPlace(place) {
     place.task === null &&
     (CROSS_VIEWS.includes(place.view) ||
       onPlain(place) ||
-      (onShells(place) && place.project === null))
+      (onShells(place) && (place.project === null || place.list === true)))
   )
 }
 
@@ -156,6 +156,8 @@ export function placeOf(search) {
     projects: uniq(query.getAll('p').filter((one) => one !== '')),
     byProject: query.get('by') === 'project',
     machine: machineIn(query.getAll('m')),
+    // The whole machine's list, with the project it was opened from kept only as New terminal's default.
+    ...(shells && query.get('list') === '1' ? { list: true } : {}),
   })
 }
 
@@ -202,6 +204,7 @@ export function pathOf(place) {
   const tree = onTree(place)
   const shells = onShells(place)
   const timeline = onTimeline(place)
+  if (shells && place.list === true) query.set('list', '1')
   if (
     (tree || shells || timeline || place.view === 'project' || place.view === 'agents') &&
     place.project !== null
@@ -250,6 +253,13 @@ export const shellPlace = (project, of = '', at = '') => ({
   project,
   of,
   at,
+})
+
+/** Every terminal on the place's machine; its project is only New terminal's default. */
+export const shellList = (place) => ({
+  ...shellPlace(place.project),
+  machine: place.machine,
+  list: true,
 })
 
 /** An agent's Timeline: what happened to its task, oldest first. */
