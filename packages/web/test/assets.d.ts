@@ -1600,11 +1600,19 @@ declare module '*/assets/next/picture-open.js' {
 
 declare module '*/assets/next/settings-home.js' {
   export const PLACES: readonly { view: string; icon: string }[]
+  export function homeRows(view: {
+    tabs?: readonly any[]
+    screens?: readonly any[]
+    facts?: Record<string, any>
+    isServer?: boolean
+  }): { key: string; title: string; rows: { key: string; title?: string; said?: string }[] }[]
   export function settingsHome(): {
     node: any
     update(view: {
       tabs: readonly any[]
       chips?: readonly any[]
+      screens?: readonly any[]
+      facts?: Record<string, any>
       typed: string
       on: boolean
       home: boolean
@@ -1989,6 +1997,12 @@ declare module '*/assets/next/settings-groups.js' {
   export function changedSaid(tab: { n?: number }): string
   export function chipAt(chip: { at: string; on: boolean }): string
   export function chipSaid(chip: { words: string; n?: number }): string
+  export const SECTIONS: readonly { key: string; title: string; holds: readonly string[] }[]
+  export function sectionOf(key: string): string
+  export function devicesSaid(away: any): string
+  export function sharesSaid(shares: any): string
+  export function accountsSaid(answer: any): string
+  export function setupNeeds(away: any, accounts: any, places: any): string[]
 }
 
 declare module '*/assets/next/foot-card.js' {

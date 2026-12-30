@@ -470,6 +470,8 @@ describe('Settings, in the five groups', () => {
     expect(changedSaid({ n: 3 })).toBe('3')
     expect(changedSaid({ n: 0 })).toBe('')
     expect(chipSaid({ words: 'Changed', n: 24 })).toBe('Changed · 24')
+    // Never a nought: a chip that holds none is its word alone.
+    expect(chipSaid({ words: 'Changed', n: 0 })).toBe('Changed')
     // A chip that is on lets go of its filter when pressed again.
     expect(chipAt({ at: 'changed', on: false })).toBe('changed')
     expect(chipAt({ at: 'changed', on: true })).toBe('')
@@ -481,7 +483,8 @@ describe('Settings, in the five groups', () => {
     expect(MORE).toEqual(['usage'])
     for (const gone of ['schedules', 'branches', 'proposals'])
       expect(PLAIN_WORDS).not.toHaveProperty(gone)
-    // Set up is the banner over Settings' groups; Groups, Projects (`links`) and Accounts are in the menu.
+    // Set up is a row under This machine (a card over it only while it needs you); Groups,
+    // Projects (`links`) and Accounts are rows of their own.
     const elsewhere = [
       'settings',
       'setup',

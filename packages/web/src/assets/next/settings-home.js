@@ -1,13 +1,28 @@
-// Settings' home: the Changed and Safety chips, the machine's groups (`@tade/core`'s
-// `GROUPS`, its page's `tabs`) with Tade itself under them, the machine's own screens,
-// and how this page looks on this device. On a wide screen it stays beside what is
-// open; on a phone it is the first page.
+// Settings' home: one list, the same on a desk, a phone and a Duo. A setup card
+// only while something is not set up (`setupNeeds`), naming what; the Changed and
+// Safety chips; then every row in one shape — an icon, a title, one line of where
+// it stands, and how many are changed — under the titled sections of
+// `settings-groups.js`. The machine's groups are its page's `tabs`, its screens
+// `screens`; Devices, Shares and Accounts say theirs from the doors the page has
+// (`facts`). How this page looks on this device is a row too, its control in it.
+// On a wide screen it stays beside what is open; on a phone it is the first page.
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
 import { HOME, pathOf } from './place.js'
 import { PLAIN_WORDS } from './plain.js'
-import { changedSaid, chipAt, chipSaid, iconOf, MACHINE_SCREENS } from './settings-groups.js'
+import {
+  accountsSaid,
+  changedSaid,
+  chipAt,
+  chipSaid,
+  devicesSaid,
+  iconOf,
+  SECTIONS,
+  sectionOf,
+  setupNeeds,
+  sharesSaid,
+} from './settings-groups.js'
 import { keepTheme, THEMES, themeKept } from './theme.js'
 
 const settingsAt = (at) => pathOf({ ...HOME, view: 'settings', at })
@@ -24,20 +39,71 @@ const SERVER_LINKS = [
   ['records', 'Records'],
 ]
 
+/** Settings' card pages (`plain-screen.js`'s `CARDS`): never on the rail, as in the native app. */
+export const PLACES = [
+  { view: 'groups', icon: 'copy' },
+  { view: 'links', icon: 'folder' },
+  { view: 'accounts', icon: 'person' },
+]
+
+/** What a row's title is where the machine does not name it: a screen's own name, shorter. */
+const TITLES = { extensions: 'Extensions', links: 'Projects', setup: 'Set up' }
+
+/** A screen's line before anything about it was read: a few words, never a sentence. */
+const SHORT = {
+  devices: 'Pairing and notifications',
+  shares: 'Links you handed out',
+  extensions: 'What is on',
+  updates: 'What Tade runs',
+}
+
+/** One row: its icon, its title and line, how many are changed, and room for a control. */
+function rowNode() {
+  const link = el('a', { class: 'set-group' })
+  const words = el('span', { class: 'set-words' })
+  into(words, el('b'), el('span', { class: 'quiet' }))
+  into(link, el('span', { class: 'set-icon' }), words, el('span', { class: 'set-n' }))
+  return link
+}
+
+/** A row drawn from one entry: `{ key, icon, title, said, n, href, on }`. */
+function rowIn(link, one) {
+  const [mark, words, n] = link.children
+  if (mark.dataset.icon !== one.icon) {
+    mark.dataset.icon = one.icon
+    mark.replaceChildren(icon(one.icon))
+  }
+  textIn(words.firstChild, one.title)
+  textIn(words.lastChild, one.said)
+  words.lastChild.hidden = one.said === ''
+  textIn(n, one.n)
+  if (one.n === '') n.removeAttribute('aria-label')
+  else n.setAttribute('aria-label', `${one.n} changed`)
+  classOn(link, 'is-warn', one.warn === true)
+  if (one.on) link.setAttribute('aria-current', 'page')
+  else link.removeAttribute('aria-current')
+  link.setAttribute('href', one.href)
+}
+
 /**
- * How this page looks on this device: light, dark or the system's. Not one of
- * the machine's settings, so it is not found by its search: each device keeps
- * its own (`theme.js`).
+ * How this page looks on this device: light, dark or the system's, as a row
+ * whose control is a segmented switch in it. Not one of the machine's settings,
+ * so its search does not find it: each device keeps its own (`theme.js`).
  */
-function themeChoice() {
-  const node = el('p', {
-    class: 'theme-choice quiet',
+function themeRow() {
+  const node = el('div', { class: 'set-group set-theme' })
+  const words = into(
+    el('span', { class: 'set-words' }),
+    el('b', { text: 'Appearance' }),
+    el('span', { class: 'quiet', text: 'On this device' }),
+  )
+  const presses = el('span', {
+    class: 'set-seg',
     attrs: { role: 'radiogroup', 'aria-label': 'Appearance on this device' },
   })
-  const presses = el('span', { class: 'theme-presses' })
   const made = THEMES.map((one) => {
     const press = el('button', {
-      class: 'btn bare pick-press',
+      class: 'set-seg-press',
       text: one.word,
       attrs: { type: 'button', role: 'radio' },
     })
@@ -45,7 +111,7 @@ function themeChoice() {
     return press
   })
   presses.append(...made)
-  into(node, el('span', { text: 'Appearance on this device:' }), presses)
+  into(node, into(el('span', { class: 'set-icon' }), icon(iconOf('appearance'))), words, presses)
   const drawn = (chosen) => {
     for (const [at, one] of THEMES.entries()) {
       const on = one.value === chosen
@@ -57,110 +123,160 @@ function themeChoice() {
   return node
 }
 
-/** One group's row: its icon, its name and state, and how many are changed. */
-function groupRow() {
-  const link = el('a', { class: 'set-group' })
-  const words = el('span', { class: 'set-words' })
-  into(words, el('b'), el('span', { class: 'quiet' }))
-  into(link, el('span', { class: 'set-icon' }), words, el('span', { class: 'set-n' }))
-  return link
+/** The card over the list while something is not set up: what, and the way to it. */
+function setupCard() {
+  const link = el('a', { class: 'set-banner' })
+  link.setAttribute('href', pathOf({ ...HOME, view: 'setup' }))
+  const list = el('span', { class: 'quiet' })
+  into(
+    link,
+    into(el('span', { class: 'set-icon' }), icon('settings')),
+    into(el('span', { class: 'set-words' }), el('b', { text: 'Finish setting up' }), list),
+    el('span', { class: 'set-go', text: '›', attrs: { 'aria-hidden': 'true' } }),
+  )
+  return { node: link, said: list }
 }
 
-/** A link to a place in Settings, said as a link says it where that is where you are. */
-function linkIn(link, at, on) {
-  if (on) link.setAttribute('aria-current', 'page')
-  else link.removeAttribute('aria-current')
-  link.setAttribute('href', settingsAt(at))
-}
-
-function groupIn(link, tab) {
-  const [mark, words, n] = link.children
-  if (mark.dataset.icon !== iconOf(tab.at)) {
-    mark.dataset.icon = iconOf(tab.at)
-    mark.replaceChildren(icon(iconOf(tab.at)))
+/** The rows of the list, in their sections, out of what the machine and the doors said. */
+export function homeRows({ tabs = [], screens = [], facts = {}, isServer = false }) {
+  const rows = []
+  for (const tab of tabs) {
+    // A group with a card page (`menu`) is its place's row (`PLACES`), listed by its tab only while open.
+    if (tab.menu === true && tab.on !== true) continue
+    rows.push({
+      key: tab.at,
+      icon: iconOf(tab.at),
+      title: tab.words,
+      said: tab.said ?? tab.question ?? '',
+      n: changedSaid(tab),
+      href: settingsAt(tab.at),
+      on: tab.on === true,
+    })
   }
-  textIn(words.firstChild, tab.words)
-  textIn(words.lastChild, tab.said ?? tab.question ?? '')
-  textIn(n, changedSaid(tab))
-  n.setAttribute('aria-label', n.textContent === '' ? '' : `${n.textContent} changed`)
-  linkIn(link, tab.at, tab.on)
+  const projects = tabs.find((one) => one.at === 'projects')
+  const groups = tabs.find((one) => one.at === 'project-groups')
+  const placeSaid = {
+    links: projects?.said ?? 'Which accounts each runs on',
+    groups: groups?.said ?? 'Projects that belong together',
+    accounts: accountsSaid(facts.accounts) || 'Who agents and Tade run as',
+  }
+  for (const one of PLACES)
+    rows.push({
+      key: one.view,
+      icon: one.icon,
+      title: TITLES[one.view] ?? PLAIN_WORDS[one.view].name,
+      said: placeSaid[one.view],
+      n: '',
+      href: pathOf({ ...HOME, view: one.view }),
+      on: false,
+    })
+  const shared = Object.fromEntries(screens.map((one) => [one.at, one.said ?? '']))
+  const screenSaid = {
+    devices: devicesSaid(facts.away),
+    shares: sharesSaid(facts.shares),
+    extensions: shared.extensions,
+    updates: shared.updates,
+  }
+  for (const view of ['devices', 'shares', 'extensions', 'updates'])
+    rows.push({
+      key: view,
+      icon: iconOf(view),
+      title: TITLES[view] ?? PLAIN_WORDS[view].name,
+      said: screenSaid[view] || SHORT[view],
+      n: '',
+      href: pathOf({ ...HOME, view }),
+      on: false,
+      warn: view === 'updates' && /^\d/.test(screenSaid.updates ?? ''),
+    })
+  // A server sets itself up from its own screens (`SERVER_LINKS`); a machine from Set up.
+  if (!isServer) {
+    const needs = setupNeeds(facts.away, facts.accounts, facts.places)
+    const read = facts.away !== undefined && facts.accounts !== undefined
+    rows.push({
+      key: 'setup',
+      icon: iconOf('setup'),
+      title: 'Set up',
+      said: !read
+        ? 'Servers, models and apps'
+        : needs.length === 0
+          ? 'Everything works'
+          : `${needs.length} ${needs.length === 1 ? 'thing needs' : 'things need'} you`,
+      n: '',
+      href: pathOf({ ...HOME, view: 'setup' }),
+      on: false,
+      warn: needs.length > 0,
+    })
+  }
+  rows.push({ key: 'appearance' })
+  return SECTIONS.map((section) => ({
+    ...section,
+    rows: rows
+      .filter((one) => sectionOf(one.key) === section.key)
+      .sort((a, b) => order(section, a.key) - order(section, b.key)),
+  })).filter((section) => section.rows.length > 0)
 }
 
-/** Settings' card pages (`plain-screen.js`'s `CARDS`): never on the rail, as in the native app. */
-export const PLACES = [
-  { view: 'groups', icon: 'copy' },
-  { view: 'links', icon: 'folder' },
-  { view: 'accounts', icon: 'person' },
-]
+const order = (section, key) => {
+  const at = section.holds.indexOf(key)
+  return at === -1 ? section.holds.length : at
+}
 
-/** One of `PLACES`, drawn as a group's row. */
-function placeRow(one) {
-  const link = groupRow()
-  const [mark, words] = link.children
-  mark.replaceChildren(icon(one.icon))
-  textIn(words.firstChild, PLAIN_WORDS[one.view].name)
-  textIn(words.lastChild, PLAIN_WORDS[one.view].said)
-  link.setAttribute('href', pathOf({ ...HOME, view: one.view }))
-  return link
+/** One section: its title, and its rows as one card. */
+function sectionNode() {
+  const node = el('section', { class: 'set-sec' })
+  const title = el('h3', { class: 'set-sec-title' })
+  const rows = el('div', { class: 'set-groups' })
+  into(node, title, rows)
+  return node
 }
 
 export function settingsHome() {
   const node = el('nav', { class: 'settings-home', attrs: { 'aria-label': 'Settings' } })
   const chips = el('div', { class: 'set-chips' })
-  const groups = el('div', { class: 'set-groups' })
-  const links = el('div', { class: 'set-groups is-links' })
-  const screens = el('ul', { class: 'set-screens' })
-  for (const view of MACHINE_SCREENS) {
-    const link = el('a', { text: PLAIN_WORDS[view].name })
-    link.setAttribute('href', pathOf({ ...HOME, view }))
-    screens.append(into(el('li'), link))
-  }
-  // A Tade Server's own screens, where this page is a server's (`you.server`).
-  const server = el('ul', {
-    class: 'set-screens set-server',
+  const sections = el('div', { class: 'set-secs' })
+  const theme = themeRow()
+  const setup = setupCard()
+  setup.node.hidden = true
+  // A Tade Server's own screens, where this page is a server's (`you.server`), as rows.
+  const server = el('section', {
+    class: 'set-sec set-server',
     attrs: { 'aria-label': 'This server' },
   })
   server.hidden = true
+  const serverRows = el('div', { class: 'set-groups' })
+  into(server, el('h3', { class: 'set-sec-title', text: 'This server' }), serverRows)
   for (const [at, name] of SERVER_LINKS) {
-    const link = el('a', { text: name })
-    link.setAttribute('href', pathOf({ ...HOME, view: 'server', at }))
-    server.append(into(el('li'), link))
+    const link = rowNode()
+    rowIn(link, {
+      key: at,
+      icon: 'lock',
+      title: name,
+      said: '',
+      n: '',
+      href: pathOf({ ...HOME, view: 'server', at }),
+      on: false,
+    })
+    serverRows.append(link)
   }
-  const theme = themeChoice()
-  // Setup is a banner over the groups, not a link under them: what is set up here, and what is next.
-  const setup = el('a', { class: 'set-banner' })
-  setup.setAttribute('href', pathOf({ ...HOME, view: 'setup' }))
-  into(
-    setup,
-    // An icon, not a mark: the banner does not know how setup stands, the board does.
-    into(el('span', { class: 'set-icon' }), icon('settings')),
-    into(
-      el('span', { class: 'set-words' }),
-      el('b', { text: 'Set up this machine' }),
-      el('span', { class: 'quiet', text: PLAIN_WORDS.setup.said }),
-    ),
-    el('span', { class: 'set-go', text: '›', attrs: { 'aria-hidden': 'true' } }),
-  )
-  const places = el('div', {
-    class: 'set-groups is-places',
-    attrs: { role: 'group', 'aria-label': 'Projects and accounts' },
-  })
-  for (const one of PLACES) places.append(placeRow(one))
-  into(node, setup, chips, groups, places, links, server, screens, theme)
+  into(node, setup.node, chips, server, sections)
   return {
     node,
     /**
-     * `tabs` the machine's groups and `chips` its filters; `typed` what is in
-     * the search; `on` whether it is drawn at all, and `home` whether it is
-     * the page rather than beside one.
+     * `tabs` the machine's groups, `chips` its filters and `screens` its own
+     * screens' lines; `facts` the answers of `/api/away`, `/api/accounts` and
+     * `/api/shares` and the rail's `places`, each absent until read; `typed`
+     * what is in the search; `on` whether it is drawn at all, and `home`
+     * whether it is the page rather than beside one.
      */
-    update({ tabs, chips: filters, typed, on, home, isServer = false }) {
+    update({ tabs, chips: filters, screens = [], facts = {}, typed, on, home, isServer = false }) {
       node.hidden = !on
       if (!on) return
       server.hidden = !isServer
-      // A server sets itself up from its own screens (`SERVER_LINKS`); the banner is a machine's.
-      setup.hidden = isServer || !home
       classOn(node, 'is-page', home)
+      // Only while something is not set up, and only where the list is the page.
+      const needs = isServer ? [] : setupNeeds(facts.away, facts.accounts, facts.places)
+      setup.node.hidden = needs.length === 0 || !home
+      textIn(setup.said, needs.join(' · '))
       keyed(
         chips,
         filters ?? [],
@@ -168,23 +284,31 @@ export function settingsHome() {
         () => el('a', { class: 'set-chip' }),
         (link, one) => {
           textIn(link, chipSaid(one))
-          linkIn(link, chipAt(one), one.on && typed === '')
+          classOn(link, 'is-none', (one.n ?? 0) === 0)
+          if (one.on && typed === '') link.setAttribute('aria-current', 'page')
+          else link.removeAttribute('aria-current')
+          link.setAttribute('href', settingsAt(chipAt(one)))
         },
       )
       keyed(
-        groups,
-        // A group with a card page (`menu`) is listed only while open (an older link).
-        tabs.filter((one) => one.link !== true && (one.menu !== true || one.on)),
-        (one) => one.at,
-        groupRow,
-        groupIn,
-      )
-      keyed(
-        links,
-        tabs.filter((one) => one.link === true),
-        (one) => one.at,
-        groupRow,
-        groupIn,
+        sections,
+        homeRows({ tabs, screens, facts, isServer }),
+        (one) => one.key,
+        sectionNode,
+        (section, one) => {
+          const [title, rows] = section.children
+          textIn(title, one.title)
+          // How this page looks is Tade itself's own row, after its screens (`SECTIONS`).
+          keyed(
+            rows,
+            one.rows,
+            (row) => row.key,
+            (row) => (row.key === 'appearance' ? theme : rowNode()),
+            (link, row) => {
+              if (row.key !== 'appearance') rowIn(link, row)
+            },
+          )
+        },
       )
     },
   }

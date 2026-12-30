@@ -104,11 +104,12 @@ const readShells = async () =>
 
 export function screensOf(ctx) {
   const node = el('main', { class: 'pane screen-pane', attrs: { tabindex: '-1' } })
-  const later = (klass, words, read, named) =>
-    laterScreen(ctx, shellOf(klass, words, backPress(ctx)), read, named)
+  const later = (klass, words, read, named, top = true) =>
+    laterScreen(ctx, shellOf(klass, words, backPress(ctx), top), read, named)
   const screens = {
     projects: projectsScreen(ctx),
-    project: later('project-screen', '', readProject, (place) => place.project),
+    // A project's own screens keep the project tabs over them: their heads are not the top bar.
+    project: later('project-screen', '', readProject, (place) => place.project, false),
     docs: laterScreen(ctx, shellOf('docs-screen', 'Documents'), readDocs, () => 'Documents'),
     terminals: later('terminals-screen', 'Terminals', readShells, () => 'Terminals'),
     machine: later('machine-screen', '', readMachine, () => 'This machine'),
@@ -120,7 +121,7 @@ export function screensOf(ctx) {
       async () => (await import('./server-screen.js')).serverScreen,
       () => '',
     ),
-    tree: later('tree-screen', '', readTree, (place) => place.project),
+    tree: later('tree-screen', '', readTree, (place) => place.project, false),
     plain: later('plain-screen', '', readPlain, (place) => PLAIN_WORDS[place.view].name),
   }
   into(node, ...DRAWN.map((key) => screens[key].node))
@@ -167,10 +168,15 @@ export function screensOf(ctx) {
 const backPress = (ctx) =>
   button('', { kind: 'bare back', icon: 'back', label: 'Back', does: () => ctx.back() })
 
-/** A screen: a head with its name and counts, a column that scrolls, and a dock. */
-function shellOf(klass, words, back) {
+/**
+ * A screen: a head with its name and counts, a column that scrolls, and a dock.
+ * A head with a way back is `is-top` (`pane.css`): on a phone and a Duo it is
+ * the top bar, ‹ before the name, and never a row of its own under it; on a desk
+ * it is not drawn where it would only repeat the top bar's name.
+ */
+function shellOf(klass, words, back, top = back !== undefined) {
   const node = el('div', { class: `screen ${klass}` })
-  const head = el('header', { class: 'mh' })
+  const head = el('header', { class: top ? 'mh is-top' : 'mh' })
   const title = el('h2', { text: words })
   const sub = el('span', { class: 'sub' })
   const acts = el('div', { class: 'acts' })

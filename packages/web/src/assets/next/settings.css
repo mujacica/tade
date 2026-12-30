@@ -36,21 +36,6 @@
     top: 0;
   }
 }
-/* The list outgrows a desk's pane once the orchestrator is docked under it:
-   its last row stays at the pane's foot rather than under the panel. Only for
-   a mouse: on a touch screen it slid over Accounts as the list scrolled
-   (`browser-desk.ts`'s covered, duo-large), and there it scrolls into view. */
-@container plain (min-width: 820px) {
-  @media (pointer: fine) {
-    .is-settings .theme-choice {
-      position: sticky;
-      bottom: 0;
-      padding-block: var(--s1);
-      border-top: 1px solid var(--line);
-      background: var(--bg);
-    }
-  }
-}
 @container plain (width < 820px) {
   /* One at a time: the home is the page, and a group or a setting opens in its
      place, under the head's Back to the list. */
@@ -60,8 +45,19 @@
   .plain-screen:has(.is-settings:not(.is-home)) .back {
     display: inline-flex;
   }
+  /* Back is in the head here, so its name is beside it: never a row with ‹ alone. */
+  .plain-screen:has(.is-settings:not(.is-home)) > .mh.is-top > h2 {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
 }
 @media (max-width: 720px) {
+  .set-up.is-head {
+    display: none;
+  }
   .col.is-settings:not(.is-home) .plain-find {
     display: none;
   }
@@ -94,16 +90,21 @@
 .set-chip {
   display: inline-flex;
   align-items: center;
-  gap: var(--s1);
+  gap: var(--s2);
   min-height: 32px;
   padding: 0 var(--s3);
   border: 1px solid var(--line);
-  border-radius: var(--r);
-  background: var(--raised);
+  border-radius: 999px;
+  background: var(--card);
   color: var(--dim);
   font-size: var(--fs2);
+  font-weight: 600;
 }
-.set-chip:first-child::before,
+.set-chip:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.set-chip:first-child:not(.is-none)::before,
 .set-dot {
   content: "";
   flex: none;
@@ -114,31 +115,53 @@
 }
 .set-chip[aria-current] {
   border-color: var(--main);
+  background: var(--sel);
   color: var(--ink);
 }
 
-/* The groups: an icon, its name and state, and how many are changed. */
+/* Settings' one list (`settings-home.js`): titled sections, each a card of rows
+   in one shape — an icon, a title and one line, and how many are changed. */
+.set-secs {
+  display: grid;
+  gap: var(--s4);
+  margin-top: var(--s2);
+}
+.set-sec {
+  display: grid;
+  gap: var(--s2);
+}
+.set-sec-title {
+  padding: 0 var(--s1);
+  color: var(--dim);
+  font: 600 var(--fs1) / 1.4 var(--ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
 .set-groups {
   display: grid;
-  gap: 2px;
-  margin-top: var(--s2);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  background: var(--card);
 }
 .set-group {
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr) auto;
   gap: var(--s3);
-  align-items: start;
-  min-height: var(--tap);
-  padding: var(--s3);
-  border-left: 3px solid transparent;
-  border-radius: var(--r);
+  align-items: center;
+  min-height: 56px;
+  padding: var(--s2) var(--s3);
+  color: var(--ink);
 }
-.set-group:hover {
+.set-group + .set-group {
+  border-top: 1px solid var(--line);
+}
+a.set-group:hover {
   background: var(--hover);
 }
 .set-group[aria-current] {
   background: var(--sel);
-  border-left-color: var(--main);
+  box-shadow: inset 3px 0 0 var(--main);
 }
 .set-icon {
   display: grid;
@@ -151,7 +174,8 @@
 }
 .set-words {
   display: grid;
-  gap: 2px;
+  gap: 1px;
+  min-width: 0;
 }
 .set-words b {
   font-weight: 600;
@@ -159,12 +183,15 @@
 .set-words .quiet {
   font-size: var(--fs2);
 }
+.set-group.is-warn .set-words .quiet {
+  color: var(--st-work);
+}
 .set-n {
   display: inline-flex;
   align-items: center;
   gap: var(--s1);
   color: var(--st-done);
-  font-size: var(--fs2);
+  font: 600 var(--fs2) / 1 var(--mono);
 }
 .set-n:not(:empty)::before {
   content: "";
@@ -173,46 +200,56 @@
   border-radius: 50%;
   background: currentColor;
 }
-.set-screens {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s1) var(--s3);
-  margin: var(--s2) 0 0;
+a.set-group::after {
+  content: "›";
+  grid-column: 4;
+  color: var(--dim);
+  font-size: var(--fs4);
+  line-height: 1;
+}
+.set-group:has(> .set-seg) {
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+}
+/* Appearance: its control in its row, as the Usage range is drawn (`.ub-seg`). */
+.set-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r2);
+  background: var(--raised);
+}
+.set-seg-press {
+  min-height: 28px;
   padding: 0 var(--s3);
-  list-style: none;
+  border-radius: 7px;
+  color: var(--dim);
   font-size: var(--fs2);
 }
-.set-screens a {
-  color: var(--dim);
-}
-.theme-choice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s1);
-  margin: var(--s2) 0 0;
-  padding: 0 var(--s3);
-  font-size: var(--fs1);
-}
-.theme-presses .pick-press {
-  min-height: 28px;
-  padding: 0 var(--s1);
-  color: var(--dim);
-}
-.theme-presses .pick-press.is-on {
+.set-seg-press.is-on {
+  background: var(--card);
   color: var(--ink);
-  font-weight: 700;
+  font-weight: 600;
+  box-shadow: 0 1px 2px var(--shade);
+}
+/* Too narrow for the three beside its words: under them, the width of the row. */
+@container plain (width < 380px) {
+  .set-group:has(> .set-seg) {
+    grid-template-columns: 32px minmax(0, 1fr);
+  }
+  .set-seg {
+    grid-column: 1 / -1;
+  }
+  .set-seg-press {
+    flex: 1;
+  }
 }
 /* A thumb's size on a touch screen (`browser-desk.ts`'s targets). */
 @media (pointer: coarse) {
-  .set-chip,
-  .set-screens a {
-    display: inline-flex;
-    align-items: center;
+  .set-chip {
     min-height: var(--tap);
     min-width: var(--tap);
   }
-  .theme-presses .pick-press {
+  .set-seg-press {
     min-height: var(--tap);
     min-width: var(--tap);
   }
@@ -420,25 +457,25 @@
     justify-content: flex-end;
   }
 }
-/* Groups, Projects and Accounts, under a rule. */
-.set-groups.is-places {
-  padding-top: var(--s2);
-  border-top: 1px solid var(--line);
-}
-/* Set up, as a banner over the groups: where a new machine starts. */
+/* The setup card over the list, only while something is not set up (`setupNeeds`),
+   saying what: Tade's amber, the one thing on the page asking for you. */
 .set-banner {
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr) auto;
   gap: var(--s3);
   align-items: center;
-  min-height: var(--tap);
+  min-height: 56px;
   padding: var(--s3);
-  border: 1px solid var(--line);
+  border: 1px solid var(--main);
   border-radius: var(--r2);
   background: var(--card);
+  color: var(--ink);
 }
 .set-banner:hover {
   background: var(--hover);
+}
+.set-banner .set-icon {
+  color: var(--main);
 }
 .set-banner .set-go {
   color: var(--dim);

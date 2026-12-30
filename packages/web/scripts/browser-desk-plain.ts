@@ -372,6 +372,39 @@ async function plainFit(page: Page, where: string, usage: boolean): Promise<void
   note('usage bars', where, ok, said)
 }
 
+/**
+ * No head row holds only a way back (`pane.css`'s `is-top`): ‹ alone on a band
+ * between the top bar and the page took half a Duo on Usage and money, and
+ * Settings said its name twice. And the page's name is said once on screen.
+ */
+const HEADS = `(() => {
+  const shown = (one) => one instanceof HTMLElement && one.checkVisibility({ checkVisibilityCSS: true }) && one.getBoundingClientRect().height > 1 && one.getBoundingClientRect().width > 1
+  const lone = [...document.querySelectorAll('.mh')].filter(shown).filter((head) => {
+    const back = [...head.querySelectorAll(':scope > .back')].some(shown)
+    if (!back) return false
+    const rest = [...head.children].filter((one) => !one.classList.contains('back')).filter(shown)
+    return rest.every((one) => (one.innerText ?? '').trim() === '' && one.querySelector('a, button, input, select') === null)
+  })
+  const name = document.querySelector('.plain-screen .mh h2')?.textContent?.trim() ?? ''
+  const said = name === '' ? 0 : [...document.querySelectorAll('.top-inbox > span, .plain-screen .mh h2')]
+    .filter(shown).filter((one) => one.textContent.trim() === name).length
+  return { lone: lone.map((one) => Math.round(one.getBoundingClientRect().height)), name, said }
+})()`
+
+async function heads(page: Page, where: string): Promise<void> {
+  const got = (await page.evaluate(HEADS)) as { lone: number[]; name: string; said: number }
+  note(
+    'heads',
+    where,
+    got.lone.length === 0 && got.said <= 1,
+    got.lone.length > 0
+      ? `a head ${got.lone.join(', ')}px high holds only Back`
+      : got.said > 1
+        ? `${got.name} is said ${got.said} times`
+        : 'no head holds only Back; the name is said once',
+  )
+}
+
 async function looked(made: Engine, origin: string, state: object, size: Size, dark: boolean) {
   const looks = LOOKS.filter((one) => LOOK.some((part) => one.name.includes(part)))
   await lookedAs(
@@ -427,6 +460,7 @@ async function lookedAs(
       await spoken(page, where)
       await measured(page, size, where)
       await plainFit(page, where, look.name.startsWith('plain-usage'))
+      await heads(page, where)
     } catch (problem) {
       note('drawn', where, false, said(problem))
     }
