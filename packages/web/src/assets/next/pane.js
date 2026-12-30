@@ -12,7 +12,7 @@ import { primaryOf } from '../pane-primary.js'
 import { maybes, press, standing, sureOf } from './acts.js'
 import { agentHead } from './agent-head-later.js'
 import { cleanupAgents, historyOnly, paneActs } from './agent-lifecycle.js'
-import { agentMenuOf } from './agent-menu.js'
+import { agentMenuOf, composerActs, openSkills, toWhom } from './agent-menu.js'
 import { dockRoomOn, phoneNow, seatStop } from './agent-phone.js'
 import { menuTrigger } from './agent-row-actions.js'
 import { agentWork } from './agent-work.js'
@@ -25,7 +25,7 @@ import { handButtonOf, handLineOf } from './hand-line.js'
 import { button, foldable, markIn, markOf, sureButton, topHeading } from './make.js'
 import { paneFrame } from './pane-later.js'
 import { HOME, pathOf, shellPlace, timelinePlace, treePlace } from './place.js'
-import { dockSendOn, historyOf, SEND_NOW, saidKeysOf, sendsNow } from './said-keys.js'
+import { dockSendOn, historyOf, saidKeysOf, sendsNow } from './said-keys.js'
 import { triggerOn } from './trigger.js'
 import { boxesOf, boxName } from './unsent.js'
 import { agoSaid, STEER_MOST } from './words.js'
@@ -405,8 +405,8 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     const box = el('form', { class: 'dock' })
     const why = el('p', { class: 'quiet dock-why' })
     const field = el('div', { class: 'composer talk-field' })
-    const filesSeat = el('div', { class: 'agent-composer-files' })
-    const writingRow = el('div', { class: 'talk-row' })
+    const chips = el('div', { class: 'agent-composer-files' })
+    const line = el('div', { class: 'talk-row' })
     const input = el('textarea', {
       attrs: { rows: '1', 'aria-label': 'Say something to this agent', enterkeyhint: 'send' },
     })
@@ -447,25 +447,8 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       put,
       failed: (why) => saidIn(came, why, false),
     })
-    // The agent-only actions are in its existing More menu, not in this writing row.
-    const skills = () => {
-      if (!/^\s*\//.test(input.value)) put(`/${input.value}`)
-      slash.close()
-      input.focus()
-      const at = input.value.indexOf('/') + 1
-      input.setSelectionRange?.(at, at)
-      slash.typed()
-    }
-    const files = boxClipOf(ctx, came).intoRow(
-      field,
-      writingRow,
-      filesSeat,
-      input,
-      mic,
-      stopSeat,
-      send,
-    )
-    into(field, filesSeat, writingRow)
+    const files = boxClipOf(ctx, came).intoRow(field, line, chips, input, mic, stopSeat, send)
+    into(field, chips, line)
     const loosely = el('p', { class: 'quiet', text: NOT_KEPT, attrs: { role: 'status' } })
     const loose = () => {
       loosely.hidden = !boxes.isLoose(boxName(row?.key))
@@ -541,7 +524,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     return {
       node: box,
       focus: () => input.focus(),
-      skills,
+      skills: () => openSkills(input, put, slash),
       composing: () => !field.hidden,
       sendNow: () => void go(true),
       sendNowShown: () => sendNowShown,
@@ -643,21 +626,8 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       .filter((one) => !one.hidden && row?.kind === 'task')
       .map((one) => ({ word: one.textContent, href: one.getAttribute('href') }))
     const find = { word: 'Search this conversation', does: () => work.search() }
-    const mark = (word) => el('span', { class: 'ic', text: word, attrs: { 'aria-hidden': 'true' } })
     const composing = row?.kind === 'task' && !row.queued && !dock.node.hidden && dock.composing()
-    const extras = composing
-      ? [
-          {
-            word: 'Skills and commands',
-            face: mark('❯'),
-            title: 'List what this agent can invoke with /',
-            does: () => dock.skills(),
-          },
-          ...(dock.sendNowShown()
-            ? [{ word: 'Send now', face: mark('→'), title: SEND_NOW, does: () => dock.sendNow() }]
-            : []),
-        ]
-      : []
+    const extras = composing ? composerActs(dock) : []
     return [
       ...links,
       ...extras,
@@ -863,19 +833,6 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
   }
   return pane
 }
-
-/**
- * Who the box is to, in its placeholder: by name where the name fits a
- * phone's box whole, and `this agent` where it would be cut mid-word — its
- * name is over the box already.
- */
-const toWhom = (row, then) => {
-  const name = row?.name ?? ''
-  const whom = name !== '' && name.length + then.length <= PLACEHOLDER_ROOM ? name : 'this agent'
-  return `${whom}${then}`
-}
-/** What fits after `Message ` in a phone's box at its width. */
-const PLACEHOLDER_ROOM = 22
 
 /** What its work has changed, on the screen for that. */
 const changesOf = (row) => pathOf(treePlace(HOME, { project: row.project, of: row.id }, 'changes'))
