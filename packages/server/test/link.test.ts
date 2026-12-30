@@ -1264,18 +1264,106 @@ describe('Tade Server’s link', () => {
     client.connect()
     await client.ready()
     expect(client.welcome?.caps.terminal).toBe(true)
+    const lane = 'pay/fix-refund/agent'
+    const watcher = await client.open(lane, 'watch', { bytes: () => {} })
+    watcher.close()
     let shown = ''
-    const terminal = await client.open('pay/fix-refund/agent', 'take', {
+    const terminal = await client.open(lane, 'take', {
       bytes: (data) => (shown += new TextDecoder().decode(data)),
     })
-    terminal.write(new TextEncoder().encode('ls\r'))
+    // Characters, an arrow, a function key, an Alt-letter and an emoji: twelve keys.
+    const typedText = 'hunter2\r\x1b[A\x1bOP\x1bb👋'
+    terminal.write(new TextEncoder().encode(typedText))
     const end = Date.now() + 5_000
-    while (!shown.includes('ls')) {
+    let lines = (await server.journal.read({ types: ['web_did'] })).filter(
+      (one) => one.detail.about === lane,
+    )
+    while (!shown.includes('hunter2') || lines.length < 3) {
       if (Date.now() > end) throw new Error('timed out')
       await new Promise((resolve) => setTimeout(resolve, 10))
+      lines = (await server.journal.read({ types: ['web_did'] })).filter(
+        (one) => one.detail.about === lane,
+      )
     }
-    expect(typed).toEqual(['ls\r'])
+    expect(typed).toEqual([typedText])
+    expect(lines.map((one) => one.detail)).toEqual([
+      expect.objectContaining({
+        device: polled.linked.device,
+        tool: 'shell open',
+        about: lane,
+        state: 'opened',
+        why: 'done',
+      }),
+      expect.objectContaining({
+        device: polled.linked.device,
+        tool: 'shell take',
+        about: lane,
+        state: 'taken',
+        why: 'done',
+      }),
+      expect.objectContaining({
+        device: polled.linked.device,
+        tool: 'shell type',
+        about: lane,
+        keys: 12,
+        state: 'typed',
+        why: 'done',
+      }),
+    ])
+    expect(lines[0]?.detail).not.toHaveProperty('keys')
+    expect(lines[1]?.detail).not.toHaveProperty('keys')
+    for (const line of lines)
+      expect(line).toMatchObject({ actor: 'u_1', for: 'u_1', task: 'pay/fix-refund', lane })
+    expect(JSON.stringify(await server.journal.read({}))).not.toContain('hunter2')
     await client.close()
+  })
+
+  it('asks people.yaml at every terminal open, and refuses a project in words', async () => {
+    const lane = 'pay/fix-refund/agent'
+    const opened: string[] = []
+    const lanes: Lanes = {
+      open: async (name) => {
+        opened.push(name)
+        return { write: () => {}, resize: () => {}, close: () => {} }
+      },
+    }
+    const server = await openServer(tmp('tade-server-link-'), 0, lanes)
+    await server.team.setMode(server.owner, 'team')
+    const guest = await server.team.accept(
+      (await server.team.invite(server.owner, { role: 'member' })).secret,
+    )
+    // An empty entry restricts pay to its owner and admins, without naming the guest.
+    await server.team.grant(server.owner, 'pay', guest.id, null)
+    const key = makeDeviceKey()
+    const device = await server.linked!.enrol(guest.id, {
+      key: key.publicKey,
+      label: 'guest',
+      kind: 'local',
+    })
+    const client = new LinkClient({
+      url: `http://127.0.0.1:${server.port}`,
+      device: device.id,
+      sign: (text) => signWith(key.privateKey, text),
+    })
+    client.connect()
+    try {
+      await client.ready()
+      const refused = await client.open(lane, 'watch', { bytes: () => {} }).then(
+        () => null,
+        (error: unknown) => error,
+      )
+      expect(refused).toBeInstanceOf(TerminalRefused)
+      expect(String(refused)).toContain(`${lane} is in a project you are not granted`)
+      expect(opened).toEqual([])
+
+      // The same socket asks again: a read grant is enough to see the lane.
+      await server.team.grant(server.owner, 'pay', guest.id, 'read')
+      const terminal = await client.open(lane, 'watch', { bytes: () => {} })
+      terminal.close()
+      expect(opened).toEqual([lane])
+    } finally {
+      await client.close()
+    }
   })
 })
 

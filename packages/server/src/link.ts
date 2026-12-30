@@ -590,12 +590,16 @@ export class ServerBackend implements LinkBackend {
   }
 
   async terminal(
-    _asker: Asker,
+    asker: Asker,
     lane: string,
     mode: 'watch' | 'take',
     bytes: (data: Uint8Array) => void,
     ended: Ended,
   ): Promise<TerminalSide | string | Refusal> {
+    // The project's grant is asked at the open, as it is for every stream line:
+    // a lane's name must never reach a node for somebody who may not see it.
+    if (this.opts.sees && !this.opts.sees(asker.user, projectOf(lane)))
+      return `${lane} is in a project you are not granted`
     if (!this.opts.lanes && this.opts.nodes?.linked.length === 0)
       return { why: NO_NODE, code: 'no_node' }
     const lanes = this.opts.lanes ?? this.opts.nodes

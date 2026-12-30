@@ -741,12 +741,26 @@ export interface LinkBackend {
    * where `capabilities.hub` and `capabilities.reads`.
    */
   read?(asker: Asker, place: string, ask: ReadAsk): Promise<Readed>
-  /** Something about a device the journal should say: linked, revoked, refused. */
-  noted?(what: {
-    type: 'linked' | 'revoked' | 'refused'
-    device: string | null
-    why?: string
-  }): void
+  /**
+   * Something about a device the journal should say: linked, revoked, refused,
+   * or a terminal act. Typing carries a count of keys, never their bytes.
+   */
+  noted?(
+    what:
+      | {
+          type: 'linked' | 'revoked' | 'refused'
+          device: string | null
+          why?: string
+        }
+      | {
+          type: 'terminal'
+          user: string
+          device: string
+          lane: string
+          act: 'open' | 'take' | 'type'
+          keys?: number
+        },
+  ): void
 }
 
 /** Which of the link routes a request is at, for `admit`. */
@@ -1596,7 +1610,10 @@ class Peer {
   private readonly backend: LinkBackend
   private readonly clock: () => number
   private readonly following = new Map<string, Following>()
-  private readonly lanes = new Map<number, { side: TerminalSide; mode: 'watch' | 'take' }>()
+  private readonly lanes = new Map<
+    number,
+    { side: TerminalSide; mode: 'watch' | 'take'; lane: string }
+  >()
   /** Lanes this socket's node carries for the server, by the channel the server gave each. */
   private readonly nodeLanes = new Map<number, NodeLane>()
   private readonly attaching = new Map<number, (refused: string | null) => void>()
@@ -3480,8 +3497,15 @@ class Peer {
     if (typeof side === 'string') return this.out({ t: 'refused', id, why: side })
     if ('code' in side)
       return this.out({ t: 'refused', id, why: side.why, ...this.coded(side.code) })
-    this.lanes.set(channel, { side, mode })
+    this.lanes.set(channel, { side, mode, lane })
     this.out({ t: 'opened', id, channel, lane, mode })
+    this.backend.noted?.({
+      type: 'terminal',
+      user: this.asker.user,
+      device: this.asker.device,
+      lane,
+      act: mode === 'take' ? 'take' : 'open',
+    })
     const held = early
     early = null
     for (const data of held) send(data)
@@ -3500,8 +3524,27 @@ class Peer {
     }
     const lane = this.lanes.get(data[0] ?? 0)
     if (lane?.mode !== 'take') return
-    lane.side.write(data.subarray(1))
+    const bytes = data.subarray(1)
+    lane.side.write(bytes)
+    this.backend.noted?.({
+      type: 'terminal',
+      user: this.asker.user,
+      device: this.asker.device,
+      lane: lane.lane,
+      act: 'type',
+      keys: keysTyped(bytes),
+    })
   }
+}
+
+// The same count Away keeps for a shell act: a character each, and an escape
+// sequence for an arrow, a function key or an Alt-letter one. Only the number
+// crosses the backend port, never the bytes that were typed.
+// biome-ignore lint/suspicious/noControlCharactersInRegex: the escape a key begins with
+const ONE_KEY = /\x1b\[[0-?]*[ -/]*[@-~]|\x1bO.|\x1b[^[O]|[\s\S]/gu
+
+function keysTyped(data: Uint8Array): number {
+  return new TextDecoder().decode(data).match(ONE_KEY)?.length ?? 0
 }
 
 /**

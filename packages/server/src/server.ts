@@ -1621,15 +1621,16 @@ export class Server {
       signIn: signInDoor(this.home, () => this.link?.originNow ?? null),
     })
     this.acts = acts
+    const writeNote = (input: EventInput) =>
+      void this.journal
+        .append(input)
+        .catch((cause: unknown) =>
+          this.trouble(`the journal would not take a ${input.type} line: ${words(cause)}`),
+        )
     const note = (
       type: 'web_paired' | 'web_revoked' | 'web_denied' | 'web_proved',
       detail: Record<string, unknown>,
-    ) =>
-      void this.journal
-        .append({ type, actor: 'system', for: this.owner, detail })
-        .catch((cause: unknown) =>
-          this.trouble(`the journal would not take a ${type} line: ${words(cause)}`),
-        )
+    ) => writeNote({ type, actor: 'system', for: this.owner, detail })
     const backend = new ServerBackend({
       home: this.home,
       epoch: () => this.identity.epoch.id,
@@ -1662,6 +1663,25 @@ export class Server {
       // A node's journal, given over tade/1: held as its feed, as the local socket hands one in.
       take: (given) => this.take(given),
       noted: (what) => {
+        if (what.type === 'terminal') {
+          const task = what.lane.endsWith('/agent') ? what.lane.slice(0, -'/agent'.length) : null
+          writeNote({
+            type: 'web_did',
+            actor: what.user,
+            for: what.user,
+            task,
+            lane: what.lane,
+            detail: {
+              device: what.device,
+              tool: `shell ${what.act}`,
+              about: what.lane,
+              ...(what.keys === undefined ? {} : { keys: what.keys }),
+              state: what.act === 'open' ? 'opened' : what.act === 'take' ? 'taken' : 'typed',
+              why: 'done',
+            },
+          })
+          return
+        }
         // A device revoked is no place on anybody's rail, here or on disk.
         if (what.type === 'revoked' && what.device !== null) hub.forget(what.device)
         note(
