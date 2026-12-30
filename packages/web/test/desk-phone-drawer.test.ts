@@ -205,7 +205,7 @@ describe('the phone drawer', () => {
     const foot = at.frame.foot.node as StillElement
     const gear = at.frame.foot.gear as StillElement
     const plug = at.frame.foot.plug as StillElement
-    // Together at its end, Extensions then Settings, as on the desk's rail.
+    // Together at its end, Extensions then Settings: the desk's foot bar keeps this same pair.
     expect(foot.querySelectorAll('.fb-set')).toEqual([plug, gear])
     expect(foot.children.at(-1)?.children).toEqual([plug, gear])
     expect(plug.getAttribute('href')).toBe('/?v=extensions')

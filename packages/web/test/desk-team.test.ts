@@ -284,7 +284,8 @@ describe('on the page', () => {
     const face = inboxFace({ total: 0, unseen: 0, tade: 0 })
     rail.update([], face, false, false)
     expect((rail.node as StillElement).querySelector('.rail-tade, .rail-tades')).toBeNull()
-    expect((rail.node as StillElement).children.at(-1)?.getAttribute('class')).toBe('rail-pages')
+    expect((rail.node as StillElement).querySelector('.rail-pages')).toBeNull()
+    expect((rail.node as StillElement).children.at(-1)?.getAttribute('class')).toBe('rail-tiles')
     // Each still counts its own, which its tab says (`talks.js`'s `tabsOf`).
     const rows = [row('ledger/a', 'need')]
     expect(tadesOf(TALKS, rows).map((one) => one.waiting)).toEqual([0, 1])

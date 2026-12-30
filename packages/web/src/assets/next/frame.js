@@ -343,7 +343,7 @@ function footOf(ctx) {
   const billed = el('span', { class: 'fb-billed' })
   into(money, list, billed)
   const live = el('span', { class: 'fb-live' })
-  // Extensions, then Settings, together at the end, as on the desk's rail.
+  // Extensions, then Settings, together at the end: this foot bar is their one desk home.
   // Named by `aria-label` alone, with no `title`: nothing pops up over the foot.
   const [plug, gear] = [
     ['extensions', 'extensions', 'Extensions'],

@@ -593,6 +593,8 @@ describe('the real folder', () => {
     // `talk.css`), the rail's and the drawer's lists of them going: 136,864 bytes on 2026-12-30.
     // The same bound with Away's sliders Settings and puzzle Extensions on the rail as well as
     // the foot and drawer: 136,808 bytes measured on 2026-12-30, 1,432 under it.
+    // The same bound held with that duplicate pair taken off the desk rail: the foot bar keeps
+    // its pair, and the phone drawer keeps Usage, Extensions and Settings.
     expect(wire).toBeLessThan(135 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
