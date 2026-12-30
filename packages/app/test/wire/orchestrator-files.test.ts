@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Arm } from '@tade/core'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { initialState } from '../../src/model.ts'
 import type { ThinkerEvent } from '../../src/transcript.ts'
@@ -15,11 +15,15 @@ const ARM: Arm = { how: 'owner', device: 'phone', theirs: true }
 
 function talking(busy = false) {
   const asked: { text: string; images: readonly WorkerImageFile[]; message?: string }[] = []
+  const local: string[] = []
   let heard: (event: ThinkerEvent) => void = () => {}
   const moved: number[] = []
   const waiting: (() => void)[] = []
   const thinker: Thinker = {
-    ask: async () => '',
+    ask: async (text) => {
+      local.push(text)
+      return ''
+    },
     askFrom: async (text, _arm, images = [], began = () => {}, as = {}) => {
       const message = as.message?.()
       asked.push({ text, images, ...(message === undefined ? {} : { message }) })
@@ -49,6 +53,7 @@ function talking(busy = false) {
   } as unknown as Wiring
   const deps = {
     anchored: (next: typeof state) => next,
+    remember: () => {},
     moved: () => moved.push(1),
     voice: { speakChunk: () => {}, speakMessage: () => {}, flushSpeech: () => {} },
   } as unknown as OrchestratorDeps
@@ -57,7 +62,12 @@ function talking(busy = false) {
   return {
     one,
     asked,
+    local,
     moved,
+    set: (next: typeof state) => {
+      state = next
+    },
+    state: () => state,
     say: (event: ThinkerEvent) => heard(event),
     /** The turn before the one that waited is over, and the waiting one begins. */
     begin: () => {
@@ -131,6 +141,28 @@ describe('a message from a device', () => {
     expect(entries().filter((entry) => entry.kind === 'you')).toHaveLength(1)
     expect(entries().at(-1)).toMatchObject({ kind: 'you', key, images: [picture] })
     expect(entries().at(-1)).not.toHaveProperty('waits')
+  })
+
+  it('sends a hand-over as the person’s line without clearing the composer', async () => {
+    const { one, local, entries, set, state } = talking()
+    set({
+      ...initialState(),
+      dictation: 'half a thought',
+      orchestratorDraft: 'half a thought',
+      attached: ['/tmp/unsent.png'],
+    })
+    one.hand('Please settle this Inbox item now.')
+    await vi.waitFor(() => expect(local).toHaveLength(1))
+    expect(local[0]).toContain('Please settle this Inbox item now.')
+    expect(
+      entries().some(
+        (one) => one.kind === 'you' && one.text === 'Please settle this Inbox item now.',
+      ),
+    ).toBe(true)
+    expect(one.attached()).toEqual([])
+    expect(state().dictation).toBe('half a thought')
+    expect(state().orchestratorDraft).toBe('half a thought')
+    expect(state().attached).toEqual(['/tmp/unsent.png'])
   })
 
   it('keeps hand-over material under Tade’s heading, not the person’s', async () => {

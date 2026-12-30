@@ -865,7 +865,7 @@ export class Decisions implements Subject {
   private claim(items: readonly Waiting[], id: string): Waiting[] {
     const waiting = new Map(
       this.waiting()
-        .filter((one) => this.whose(one) === id && itemThere(one) === null)
+        .filter((one) => one.owner !== 'later' && this.whose(one) === id && itemThere(one) === null)
         .map((one) => [one.key, one]),
     )
     const fresh: Waiting[] = []
@@ -1453,6 +1453,8 @@ export class Decisions implements Subject {
     if (item === undefined) throw new NotThere('that one is not waiting any more')
     const now = itemRev(item.rev)
     if (now !== call.was) throw new Moved('that one has changed since it was drawn', now)
+    if (item.owner === 'later')
+      throw new NotOffered('that one is left for later: bring it back first')
     if (itemThere(item) !== null)
       throw new NotOffered('that one belongs to another machine: hand it to Tade there')
     const id = this.whose(item)
