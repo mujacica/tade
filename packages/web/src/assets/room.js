@@ -16,6 +16,12 @@
 // changes then.
 //
 // A browser whose visual viewport never shrinks never sets the class.
+//
+// **An iPhone's home-screen app can be laid out short of the glass**: under a
+// translucent status bar iOS starts the page at the very top and still takes the
+// bar's height off it, so `100dvh` and `bottom: 0` both end that much above the
+// foot (440 × 956 laid out 894 tall, 62 of status bar) with nothing under the tab
+// bar. `--short` is what was taken, and `--tall` (`desk.css`) the glass with it.
 
 /** How much of the window the visual viewport must have lost to be a keyboard rather than a toolbar. */
 const KEYBOARD_PX = 120
@@ -37,6 +43,18 @@ function glassHeight() {
   return landscape ? Math.min(width, height) : Math.max(width, height)
 }
 
+/** What iOS took off a home-screen app's page: the status bar's height exactly, or
+ * nothing. Any other difference is a window that is not the whole screen (an iPad's),
+ * and Safari's own tab ends at its toolbar. */
+function shortBy(root, given) {
+  if (globalThis.navigator?.standalone !== true) return 0
+  if (typeof getComputedStyle !== 'function') return 0
+  const bar = Number.parseFloat(getComputedStyle(root).getPropertyValue('--sat')) || 0
+  // The body as drawn, less what it was already given back.
+  const gap = glassHeight() - (document.body.offsetHeight - given)
+  return bar > 0 && Math.abs(gap - bar) <= 1 ? gap : 0
+}
+
 /** The shell fitted to the room above the keyboard, now and whenever that changes. */
 export function roomOn(root = document.documentElement) {
   const view = globalThis.visualViewport
@@ -46,6 +64,7 @@ export function roomOn(root = document.documentElement) {
   let due = null
   let room = ''
   let keys = ''
+  let short = 0
   const home = () => {
     if (globalThis.scrollY !== 0 || view.offsetTop !== 0) globalThis.scrollTo(0, 0)
   }
@@ -63,6 +82,13 @@ export function roomOn(root = document.documentElement) {
       if (was !== null) globalThis.dispatchEvent?.(new Event('tade:room'))
     }
     was = up
+    // With the keys up the room above them is the height, and nothing is held to the glass's foot.
+    const nextShort = up ? 0 : shortBy(root, short)
+    if (nextShort !== short) {
+      if (nextShort === 0) root.style.removeProperty('--short')
+      else root.style.setProperty('--short', `${nextShort}px`)
+      short = nextShort
+    }
     if (!up) {
       if (room !== '') root.style.removeProperty('--room')
       if (keys !== '') root.style.removeProperty('--keys')
@@ -87,5 +113,7 @@ export function roomOn(root = document.documentElement) {
   }
   view.addEventListener('resize', later, { passive: true })
   view.addEventListener('scroll', later, { passive: true })
+  // iOS can give the page its whole height back with a turn, and the glass's not move.
+  globalThis.addEventListener?.('resize', later, { passive: true })
   fit()
 }

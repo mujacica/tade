@@ -275,7 +275,8 @@ describe('one navigation model', () => {
       it(`floats the screens in a bar along the bottom on a narrow phone, nothing down the right: ${size.name}`, () => {
         const phone = ':not(.rail-right)'
         expect(lastOf(sheet, '.still-body', '--w-nav')).toBe('0px')
-        expect(lastOf(sheet, '.still-body > .tabs', 'position', phone)).toBe('fixed')
+        // The body's foot, not the viewport's: a home-screen app's may end above the glass (`room.js`).
+        expect(lastOf(sheet, '.still-body > .tabs', 'position')).toBe('absolute')
         expect(lastOf(sheet, '.still-body > .tabs', 'flex-direction', phone)).toBe('row')
         // On the home indicator's band, never in it, and each press a thumb's size.
         expect(lastOf(sheet, '.still-body > .tabs', 'inset', phone)).toBe(

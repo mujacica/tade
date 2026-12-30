@@ -9,7 +9,7 @@
   inset: 0;
   width: 100vw;
   max-width: none;
-  height: 100dvh;
+  height: var(--tall);
   max-height: none;
   margin: 0;
   padding: calc(var(--sat) + var(--s6) + var(--s5)) calc(var(--sar) + var(--s3))

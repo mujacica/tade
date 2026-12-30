@@ -1611,6 +1611,7 @@ async function run(): Promise<void> {
     }
     if (process.argv.includes('--turned')) {
       await turned(made, origin, state)
+      await shortApp(made, origin, state)
       return
     }
     if (process.argv.includes('--thumbs')) {
@@ -1636,6 +1637,7 @@ async function run(): Promise<void> {
     await slashed(made, origin, state)
     await sentNow(made, origin, state)
     await turned(made, origin, state)
+    await shortApp(made, origin, state)
     await wide(made, origin, state)
     await timed(made, origin, state)
     // The last: it signs the device out.
@@ -1892,6 +1894,75 @@ async function turned(made: Engine, origin: string, state: object): Promise<void
       if (shots !== null) await page.screenshot({ path: join(shots, `${way.name}.png`) })
     } finally {
       await context.close()
+    }
+  }
+}
+
+/**
+ * An iPhone's home-screen app as iOS lays it out: the page starts at the very top
+ * of the glass and is a status bar short of its foot (`room.js`). The bar of
+ * screens stands on the home indicator all the same, what covers the page reaches
+ * the glass's foot, and Safari's own tab at that size is left as it is.
+ */
+async function shortApp(made: Engine, origin: string, state: object): Promise<void> {
+  for (const [width, glass, bar] of [
+    [390, 844, 47],
+    [402, 874, 62],
+    [440, 956, 62],
+  ] as const) {
+    for (const app of [true, false]) {
+      const laid = glass - bar
+      const size = { ...SIZES[0], width, height: laid, insets: [app ? bar : 0, 0, 34, 0] }
+      const context = await contextOf(
+        made,
+        size as unknown as (typeof SIZES)[number],
+        true,
+        state,
+        {
+          screen: { width, height: glass },
+        },
+      )
+      await context.addInitScript({
+        content: `Object.defineProperty(navigator, 'standalone', { value: ${app} })`,
+      })
+      const page = await context.newPage()
+      const where = `${app ? 'home-screen app' : 'Safari tab'} @ ${width}x${glass}`
+      const foot = app ? glass : laid
+      try {
+        await page.goto(origin + OPEN)
+        await ready(page)
+        await page.waitForTimeout(300)
+        const at = (await page.evaluate(`(() => {
+          const foot = (q) => document.querySelector(q).getBoundingClientRect().bottom
+          return { body: foot('body'), tabs: foot('body > .tabs'), dock: foot('.talk-dock'),
+            nav: document.querySelector('body > .tabs').getBoundingClientRect().top }
+        })()`)) as { body: number; tabs: number; dock: number; nav: number }
+        note('page at the foot', where, Math.abs(at.body - foot) <= 1, `${at.body} of ${foot}`)
+        note(
+          'bar on the home indicator',
+          where,
+          Math.abs(at.tabs - (foot - 34)) <= 1,
+          `ends at ${at.tabs}, the indicator's band at ${foot - 34}`,
+        )
+        note(
+          'conversation down to the bar',
+          where,
+          at.dock <= at.nav && at.nav - at.dock <= 12,
+          `the box ends at ${at.dock}, the bar starts at ${at.nav}`,
+        )
+        await page.click('.phone-brand')
+        await page.waitForSelector('.phone-drawer[open]')
+        const drawer = Number(
+          await page.evaluate(
+            `document.querySelector('.phone-drawer').getBoundingClientRect().bottom`,
+          ),
+        )
+        note('drawer to the foot', where, Math.abs(drawer - foot) <= 1, `${drawer} of ${foot}`)
+      } catch (problem) {
+        note('home-screen app', where, false, problemSaid(problem))
+      } finally {
+        await context.close()
+      }
     }
   }
 }

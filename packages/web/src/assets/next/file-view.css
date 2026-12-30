@@ -5,7 +5,7 @@
   inset: 0;
   width: min(100vw, 960px);
   max-width: none;
-  height: 100dvh;
+  height: var(--tall);
   max-height: none;
   margin: 0 auto;
   padding: calc(var(--sat) + var(--s3)) calc(var(--sar) + var(--s3)) calc(var(--sab) + var(--s3))
