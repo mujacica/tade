@@ -145,6 +145,14 @@ const GENERAL: ThreadOut[] = [
     unread: 1,
     last: { at: ago(14), by: 'agent', who: 'Agent', says: '41 GB in 212 files older than a year.' },
   }),
+  // Amir's own (30 Dec, the Duo closed): a long name, its agent at work on a command.
+  thread('topic:opus', 'Is there a newer Claude Code with Opus 5.6? Background check', 5, {
+    state: 'working',
+    doing: 'Running a command',
+    agent: { id: 'here/opus', state: 'running', harness: 'durable', cwd: '~', since: ago(6) },
+    last: { at: ago(5), by: 'you', who: 'You', says: 'is there a newer Claude Code with 5.6?' },
+    messages: 2,
+  }),
   thread('topic:regal', 'Regal plan scrutiny', 190, {
     last: { at: ago(190), by: 'you', who: 'You', says: 'ok, write it up as a one-pager' },
     messages: 22,
@@ -214,6 +222,23 @@ const LINES: ThreadLineOut[] = [
     by: 'agent',
     kind: 'said',
     says: 'Done: excluded ~/Library/Developer, mds_stores is at 2% and the fan is quiet.',
+  },
+]
+
+const OPUS: ThreadLineOut[] = [
+  {
+    seq: 1,
+    at: ago(6),
+    by: 'you',
+    kind: 'said',
+    says: 'Background: is there a newer Claude Code with Opus 5.6?',
+  },
+  {
+    seq: 2,
+    at: ago(5),
+    by: 'agent',
+    kind: 'said',
+    says: 'Looking at npm, the Homebrew cask and Anthropic’s installer for the newest version.',
   },
 ]
 
@@ -353,7 +378,14 @@ async function read(name: string, query: string): Promise<string> {
   const one = [...all, ...ARCHIVED].find((each) => each.key === wanted.get('thread')) ?? null
   const out: ThreadViewOut = {
     thread: one,
-    lines: one?.key === 'topic:fan' ? LINES : one?.key === 'topic:live' ? LIVE : [],
+    lines:
+      one?.key === 'topic:fan'
+        ? LINES
+        : one?.key === 'topic:live'
+          ? LIVE
+          : one?.key === 'topic:opus'
+            ? OPUS
+            : [],
     left: 0,
     agentWords: 'read',
     why: null,
@@ -415,6 +447,11 @@ const LOOKS = [
     path: '/?v=threads&w=channel:general&at=topic:fan',
     waits: '.th-lines li',
   },
+  {
+    name: 'thread-working',
+    path: '/?v=threads&w=channel:general&at=topic:opus',
+    waits: '.th-lines li',
+  },
 ] as const
 
 async function opened(made: Engine, state: object, size: Size, dark: boolean) {
@@ -463,16 +500,15 @@ async function oneHead(page: Page, look: string, where: string): Promise<void> {
     sections: string[]
     projects: boolean
   }
-  // A thread's row of presses under its title is its toolbar, not a second head: the home and a channel are checked.
-  if (look !== 'thread')
-    note('one head', where, seen.heads.length === 1, `heads drawn: ${seen.heads.join(', ')}`)
+  // One head everywhere, a thread's too: its name, quiet line, ■ Stop and ⋯ are the screen's head.
+  note('one head', where, seen.heads.length === 1, `heads drawn: ${seen.heads.join(', ')}`)
   note(
     'no project',
     `${where} words`,
     !seen.projects,
     seen.projects ? 'says project' : 'never says project',
   )
-  if (look === 'thread') return
+  if (look.startsWith('thread')) return
   note(
     'compose',
     where,
@@ -484,6 +520,68 @@ async function oneHead(page: Page, look: string, where: string): Promise<void> {
   const order = [...new Set(seen.sections)].join(' ')
   const wanted = alone ? 'Channels #' : 'Recent Pinned Channels #'
   note('home order', where, order === wanted, order)
+}
+
+/**
+ * Every head over a thread or a channel is one compact row (Amir, 30 Dec, the Duo closed: the meta
+ * line drawn a letter a line down the edge, the title and a second row of emoji half the screen):
+ * each of its words is wider than a letter, its quiet line one line, no head taller than about
+ * 64px on a phone or the Duo, nothing in it an emoji, and Stop the agent's own ■ Stop.
+ */
+async function headFits(page: Page, size: Size, look: string, where: string): Promise<void> {
+  const seen = (await page.evaluate(`(() => {
+    const shown = (one) => one !== null && one.checkVisibility()
+    const heads = [...document.querySelectorAll('.threads-screen > .mh, .th-head')].filter(shown)
+    const out = []
+    for (const head of heads) {
+      const box = head.getBoundingClientRect()
+      const letter = parseFloat(getComputedStyle(head).fontSize) * 1.2
+      const words = [...head.querySelectorAll('h2, h3, .sub, .th-meta, .btn-words, .th-owner')]
+        .filter((one) => shown(one) && one.textContent.trim().length > 1)
+        .map((one) => {
+          const r = one.getBoundingClientRect()
+          const line = parseFloat(getComputedStyle(one).lineHeight) || parseFloat(getComputedStyle(one).fontSize) * 1.4
+          return { words: one.textContent.trim().slice(0, 30), width: Math.round(r.width), lines: Math.round(r.height / line) }
+        })
+      out.push({
+        head: head.className,
+        height: Math.round(box.height),
+        top: Math.round(box.top),
+        narrow: words.filter((one) => one.width <= letter).map((one) => one.words + ' ' + one.width + 'px'),
+        wrapped: words.filter((one) => one.lines > 2).map((one) => one.words + ' ' + one.lines + ' lines'),
+        emoji: new RegExp(String.fromCharCode(92) + 'p{Extended_Pictographic}', 'u').test(head.textContent),
+        stop: [...head.querySelectorAll('.th-stop')].filter(shown)
+          .map((one) => one.querySelector('.ic-stop') !== null && one.textContent.trim() === 'Stop'),
+      })
+    }
+    return out
+  })()`)) as {
+    head: string
+    height: number
+    top: number
+    narrow: string[]
+    wrapped: string[]
+    emoji: boolean
+    stop: boolean[]
+  }[]
+  note('head drawn', where, seen.length > 0, `${seen.length} heads over the ${look}`)
+  for (const one of seen) {
+    const at = `${where} ${one.head}`
+    note(
+      'head words',
+      at,
+      one.narrow.length === 0 && one.wrapped.length === 0,
+      [...one.narrow, ...one.wrapped].join('; ') ||
+        'every word wider than a letter, none past two lines',
+    )
+    // Below the phone's own top band, which the head pads over where the top bar steps aside.
+    const band = Math.max(0, size.insets[0] - one.top)
+    if (size.touch && size.name !== 'duo-open')
+      note('head height', at, one.height - band <= 64, `${one.height - band}px tall under the band`)
+    note('head emoji', at, !one.emoji, one.emoji ? 'an emoji in the head' : 'line icons and words')
+    if (one.stop.length > 0)
+      note('head stop', at, one.stop.every(Boolean), 'Stop is ■ Stop, as an agent’s')
+  }
 }
 
 async function placeholderFits(page: Page, where: string): Promise<void> {
@@ -560,7 +658,8 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
             await writeFile(join(shots, name), Buffer.from(data, 'base64'))
           }
           await uncut(page, where)
-          if (look.name === 'thread') await placeholderFits(page, where)
+          if (look.name.startsWith('thread')) await placeholderFits(page, where)
+          if (look.name !== 'channels') await headFits(page, size, look.name, where)
           // The foot is every screen's, measured by `browser-desk.ts`: here, the Threads place's own.
           if (dark) await measured(page, size, where)
           const heights = [...new Set((await page.evaluate(HEIGHTS)) as number[])].sort()

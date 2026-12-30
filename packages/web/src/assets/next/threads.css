@@ -372,66 +372,44 @@ a.th-group-hd.on {
   overflow: hidden;
   position: relative;
 }
+/* A thread's head, as an agent's: its name on one line, one quiet line under it — its agent's
+   state with the agent rows' own turning mark, then what it runs on and where — and ■ Stop and ⋯
+   at the line's end. Never wrapped, never a letter to a line (`browser-desk-threads.ts`'s `head`). */
 .th-head {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--s1) var(--s2);
-  min-height: 56px;
-  padding: var(--s2) var(--s3) var(--s2) var(--s4);
+  gap: var(--s2);
+  min-height: 52px;
+  padding: var(--s1) var(--s3) var(--s1) var(--s4);
   border-bottom: 1px solid var(--line);
-}
-/* On a desk a thread's head is one slim line, as the orchestrator's and an agent's: its name, then
-   its model, account, count and channel beside it, quiet, and its presses at the line's height. */
-@media (min-width: 1101px) and (pointer: fine) {
-  .th-main[data-showing="thread"] > .th-head {
-    flex-wrap: nowrap;
-    min-height: 36px;
-    padding-block: 0;
-  }
-  .th-main[data-showing="thread"] > .th-head .th-hd {
-    display: flex;
-    align-items: baseline;
-    gap: var(--s2);
-    min-width: 0;
-  }
-  .th-main[data-showing="thread"] > .th-head .th-hd > div {
-    flex: none;
-    flex-wrap: nowrap;
-  }
-  .th-main[data-showing="thread"] > .th-head .th-hd > div h3 {
-    font-size: var(--fs2);
-    white-space: nowrap;
-  }
-  .th-main[data-showing="thread"] > .th-head .th-hd p {
-    margin: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .th-main[data-showing="thread"] > .th-head .th-hd > :last-child {
-    min-width: 0;
-  }
-  .th-main[data-showing="thread"] > .th-head .th-acts .btn {
-    min-height: 28px;
-  }
 }
 .th-main[data-showing="none"] > .th-head {
   display: none;
 }
 .th-hd {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.th-grid .th-hd h3 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  font-size: var(--fs3);
+}
+.th-hd > .th-under {
+  display: flex;
+  align-items: baseline;
   min-width: 0;
 }
-.th-hd > div,
-.th-chips,
 .th-acts {
+  flex: none;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--s2);
-}
-.th-acts {
   gap: var(--s1);
 }
 .th-grid h3 {
@@ -439,18 +417,45 @@ a.th-group-hd.on {
   font: 650 var(--fs3) / 1.3 var(--ui);
   overflow-wrap: anywhere;
 }
-.th-hd p {
-  margin: 2px 0 0;
+/* The quiet line: one line, whatever is past the room ellipsised; its title and the ⋯ menu say it
+   whole (`CUT_ALLOWED`). */
+.th-meta {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: var(--fs1);
 }
-.th-hd > .th-under {
-  flex-wrap: nowrap;
-  gap: 0;
+.threads-screen > .mh > .sub {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs1);
+}
+.th-under .th-meta {
+  flex: 1 1 0;
+}
+.th-meta .mk,
+.threads-screen > .mh > .sub .mk,
+.th-st .mk {
+  width: auto;
+  margin-right: var(--s1);
+  font-size: var(--fs1);
+  vertical-align: baseline;
+}
+.th-st {
+  font-weight: 400;
 }
 .is-owned p:not(:empty)::before {
   content: "· ";
 }
 .btn.th-owner {
+  flex: none;
   min-height: 24px;
   gap: var(--s1);
   padding: 0 var(--s1) 0 0;
@@ -458,18 +463,61 @@ a.th-group-hd.on {
   font-size: var(--fs1);
   font-weight: 400;
 }
-.th-chip {
-  color: var(--dim);
-  font: var(--fs1) / 1.5 var(--mono);
+/* ■ Stop as an agent's head draws it (`agent-head.css`'s `.is-stop`): a thumb's press, the box
+   inside it only as tall as the head's other controls. */
+.btn.th-stop {
+  padding: 0 var(--s1);
+  border-color: transparent;
+  background: none;
 }
-.th-acts .on {
-  color: var(--amber);
-}
-.th-where {
-  display: flex;
-  flex-wrap: wrap;
+.th-stop-face {
+  display: inline-flex;
+  align-items: center;
   gap: var(--s1);
-  flex-basis: 100%;
+  min-height: 32px;
+  padding: 0 var(--s2);
+  border: 1px solid var(--line2);
+  border-radius: var(--r);
+  background: var(--bg);
+  color: var(--ink);
+}
+.th-stop-face .ic {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+.btn.th-stop:hover .th-stop-face {
+  background: var(--hover);
+}
+.btn.th-stop:active .th-stop-face {
+  background: var(--sel);
+}
+/* On a desk a thread's head is one slim line, as the orchestrator's and an agent's: its name, then
+   the quiet line beside it, and its presses at the line's height. */
+@media (min-width: 1101px) and (pointer: fine) {
+  .th-head {
+    min-height: 40px;
+    padding-block: 2px;
+  }
+  .th-hd {
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--s2);
+  }
+  .th-grid .th-hd h3 {
+    flex: 0 1 auto;
+    max-width: 60%;
+    font-size: var(--fs2);
+  }
+  .th-hd > .th-under {
+    flex: 1 1 0;
+  }
+  .th-acts .btn {
+    min-height: 28px;
+  }
+  .th-stop-face {
+    min-height: 26px;
+  }
 }
 
 /* A channel's page: its threads as three-line rows, Archived folded at its foot, its Automations. */
@@ -968,6 +1016,56 @@ a.th-group-hd.on {
   }
   .th-one .th-add-channel:not([hidden]) {
     display: inline-flex;
+  }
+}
+/* A thread on one screen: the screen's head is its head, as an agent's is — back, its name over
+   the quiet line, ■ Stop and ⋯ — one compact row, and the conversation has the rest. The column's
+   own head is not drawn: two heads were half the Duo's screen (Amir, 30 Dec). */
+@media (max-width: 1100px) {
+  .screen.th-in-head > .mh {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "back title acts" "back sub acts";
+    align-items: center;
+    column-gap: var(--s1);
+    row-gap: 0;
+    min-height: 0;
+    padding-top: var(--s1);
+    padding-bottom: var(--s1);
+  }
+  .th-in-head > .mh > .back {
+    grid-area: back;
+  }
+  .th-in-head > .mh > h2 {
+    grid-area: title;
+    align-self: end;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--fs3);
+    line-height: 1.3;
+  }
+  .th-in-head > .mh > .sub {
+    grid-area: sub;
+    align-self: start;
+    flex: none;
+    margin: 0;
+  }
+  .th-in-head > .mh > .sub:empty {
+    display: none;
+  }
+  .th-in-head > .mh > .acts {
+    grid-area: acts;
+    padding-left: 0;
+  }
+  .th-in-head > .mh > .sub:empty ~ h2,
+  .th-in-head > .mh > h2:has(+ .sub:empty) {
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+  .th-in-head .th-main[data-showing="thread"] > .th-head {
+    display: none;
   }
 }
 @media (max-width: 720px) {

@@ -2,6 +2,7 @@
 // place (`threads-screen.js`).
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
+import { markIn as stateIn, markOf as stateOf } from './make.js'
 
 /** An orchestrator's letter on its colour, first in `parent`; none where nothing says whose. */
 export function markIn(parent, owner) {
@@ -13,6 +14,33 @@ export function markIn(parent, owner) {
   const klass = `th-own tone-${owner.tone}${owner.gone ? ' is-gone' : ''}`
   if (mark.className !== klass) mark.className = klass
   textIn(mark, owner.letter)
+}
+
+/**
+ * A head's one quiet line: its agent's state as the agent rows draw it — their mark, turning while
+ * it works — and its word, then `words`; `words` alone where there is no `state`. One line, never
+ * wrapped: `threads.css` ellipsises it.
+ */
+export function metaIn(node, state, words) {
+  let [mark, word, rest] = node.children
+  if (node.children.length !== 3 || !mark.classList.contains('mk')) {
+    mark = stateOf('off')
+    mark.setAttribute('aria-hidden', 'true')
+    word = el('b', { class: 'th-st' })
+    rest = el('span')
+    node.replaceChildren(mark, word, rest)
+  }
+  mark.hidden = word.hidden = !state
+  if (state) {
+    stateIn(mark, state.group)
+    mark.setAttribute('aria-hidden', 'true')
+    word.dataset.tone = state.tone
+  } else for (const one of mark.children) textIn(one, '')
+  textIn(word, state?.said ?? '')
+  textIn(rest, state && words ? ` · ${words}` : (words ?? ''))
+  // Said whole on a hover or a long press: the line is ellipsised where it has no room.
+  const whole = [state?.said, words].filter(Boolean).join(' · ')
+  if (node.title !== whole) node.title = whole
 }
 
 /** A link whose address is written only when it changed. */
@@ -74,11 +102,19 @@ export function rowFill(item, facts, href, on, owner = null) {
     third,
     facts.meta,
     (one) => one.said,
-    () => el('span'),
+    // Its agent's state with the agent rows' own mark, turning while it works; the rest in words.
+    (one) =>
+      one.group ? into(el('span', { class: 'th-st' }), stateOf(one.group), el('b')) : el('span'),
     (span, one) => {
-      textIn(span, one.said)
       span.dataset.tone = one.tone
-      classOn(span, 'is-live', one.live === true)
+      if (!one.group) {
+        textIn(span, one.said)
+        classOn(span, 'is-live', one.live === true)
+        return
+      }
+      stateIn(span.firstChild, one.group)
+      span.firstChild.setAttribute('aria-hidden', 'true')
+      textIn(span.lastChild, one.said)
     },
   )
 }

@@ -1789,7 +1789,7 @@ declare module '*/assets/next/threads.js' {
     pinned: boolean
     who: string
     says: string
-    meta: { said: string; tone: string; live?: boolean }[]
+    meta: { said: string; tone: string; group?: string; live?: boolean }[]
     tip: string
   }
   type Message = {
@@ -1814,11 +1814,11 @@ declare module '*/assets/next/threads.js' {
     thread: Said | null,
     channel: Said | null | undefined,
     owners: Owners | null,
-  ): { owner: OwnerMarked; said: string; box: string } | null
+  ): { owner: OwnerMarked; said: string; box: string; hint: string } | null
   export function threadsPath(of: string, query?: Record<string, string | null | undefined>): string
   export function smallCount(n: number): string
   export function enterSends(box: unknown, send: () => unknown, list?: unknown): void
-  export function bellOf(thread: Said | null | undefined): string
+  export function notifySaid(thread: Said | null | undefined): string
   export function typingOf(thread: Said | null | undefined): string
   export function knowsOf(knows: Said | null | undefined): ({ head: string } | { row: string })[]
   export function threadsKept(): { sort: Record<string, string>; folded: string[]; side: boolean }
@@ -1853,7 +1853,9 @@ declare module '*/assets/next/threads.js' {
   } | null
   export const SORTS: readonly { key: string; said: string }[]
   export function sortedBy<T extends Said>(threads: readonly T[], by?: string): T[]
-  export function agentSaid(thread: Said): { mark: string; said: string; tone: string } | null
+  export function agentSaid(
+    thread: Said,
+  ): { mark: string; said: string; tone: string; group: string } | null
   export function factsOf(thread: Said, now: number): Facts
   export function groupOf<T extends Said>(
     threads: readonly T[],
@@ -1894,7 +1896,7 @@ declare module '*/assets/next/threads.js' {
     thread: Said | null,
     channels: readonly Said[] | undefined,
     owners?: Owners | null,
-  ): { chips: { said: string; tone: string }[]; where: string }
+  ): { state: { said: string; tone: string; group: string } | null; where: string }
   export function dayOf(at: string, now: number): string
   export function cardRow<T extends Said>(card: { waiting: string }, rows: readonly T[]): T | null
   export function pressesOf(

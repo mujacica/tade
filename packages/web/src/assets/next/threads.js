@@ -245,12 +245,16 @@ export function sortedBy(threads, by = 'recent') {
   return keyed.sort(order).map(([one]) => one)
 }
 
-/** How its agent stands, as a row says it: a mark, a word and its tone; null where it has none. */
+/**
+ * How its agent stands, as a row says it: a mark, a word and its tone, and the agent rows' own
+ * state mark (`group`, `MARK_GLYPHS`) — working is their turning spinner; null where it has none.
+ */
 export function agentSaid(thread) {
-  if (thread.waiting > 0) return { mark: '◆', said: 'asks you', tone: 'need' }
-  if (thread.state === 'working') return { mark: '◆', said: 'working', tone: 'work' }
-  if (thread.agent?.state === 'running') return { mark: '◆', said: 'idle', tone: 'idle' }
-  if (thread.agent) return { mark: '◇', said: 'stopped', tone: 'idle' }
+  if (thread.waiting > 0) return { mark: '◆', said: 'asks you', tone: 'need', group: 'need' }
+  if (thread.state === 'working') return { mark: '◆', said: 'working', tone: 'work', group: 'work' }
+  if (thread.agent?.state === 'running')
+    return { mark: '◆', said: 'idle', tone: 'idle', group: 'idle' }
+  if (thread.agent) return { mark: '◇', said: 'stopped', tone: 'idle', group: 'off' }
   return null
 }
 
@@ -266,8 +270,9 @@ export function factsOf(thread, now) {
   const meta = []
   if (agent)
     meta.push({
-      said: `${agent.mark} ${agent.said}`,
+      said: agent.said,
       tone: agent.tone,
+      group: agent.group,
       live: agent.said === 'working',
     })
   else if (thread.task)
@@ -275,7 +280,12 @@ export function factsOf(thread, now) {
   if (thread.model?.label) meta.push({ said: thread.model.label, tone: '' })
   if (thread.messages > 0)
     meta.push({ said: `${thread.messages} msg${thread.messages === 1 ? '' : 's'}`, tone: '' })
-  if (thread.automations > 0) meta.push({ said: `⏱ ${thread.automations}`, tone: '' })
+  // In words: `⏱` is an emoji on a phone, and no glyph here is ever one.
+  if (thread.automations > 0)
+    meta.push({
+      said: `${thread.automations} automation${thread.automations === 1 ? '' : 's'}`,
+      tone: '',
+    })
   if (thread.waiting > 0 && agent?.said !== 'asks you')
     meta.push({ said: `? ${thread.waiting}`, tone: 'need' })
   return {
@@ -469,13 +479,20 @@ export function messagesOf(view, owners = null, now = Date.now()) {
   return out
 }
 
-/** A thread's head: how its agent stands, then what it runs on, how many messages and where it lives. */
+/**
+ * A thread's head, one quiet line under its title: how its agent stands (`state`, drawn with the
+ * agent rows' own mark), then what it runs on, how many messages, where it lives, and its bell
+ * where it is not the usual one.
+ */
 export function headOf(thread, channels, owners = null) {
-  if (thread === null) return { chips: [], where: '' }
+  if (thread === null) return { state: null, where: '' }
   const name = (key) => `#${channels?.find((one) => one.key === key)?.name ?? key}`
   const agent = agentSaid(thread)
-  const chips = agent ? [{ said: `${agent.mark} ${agent.said}`, tone: agent.tone }] : []
-  if (!agent && thread.task) chips.push({ said: thread.state, tone: 'idle' })
+  const state = agent
+    ? { said: agent.said, tone: agent.tone, group: agent.group }
+    : thread.task
+      ? { said: thread.state, tone: 'idle', group: thread.state === 'working' ? 'work' : 'idle' }
+      : null
   const where = []
   if (thread.model?.label)
     where.push(thread.model.label + (thread.model.pending ? ' after this turn' : ''))
@@ -486,7 +503,9 @@ export function headOf(thread, channels, owners = null) {
   // Where there are several orchestrators its channel is said beside whose it is (`answersIn`).
   if (thread.home !== null && !owners) where.push(`in ${name(thread.home)}`)
   for (const one of thread.linkedInto) where.push(`↗ ${name(one)}`)
-  return { chips, where: where.join(' · ') }
+  const bell = notifySaid(thread)
+  if (bell !== '') where.push(bell)
+  return { state, where: where.join(' · ') }
 }
 
 /** A thread's presses past Pin and Mute: channels Link… may add, its task to open, and Stop. */
@@ -510,10 +529,10 @@ export function answersIn(thread, channel, owners) {
   const agent = thread?.task ? agentName(thread.task) : thread?.agent ? 'its agent' : null
   const box = owner.gone
     ? 'Nobody answers here: say whose the channel is'
-    : agent
-      ? `Message ${agent}… @tade asks ${owner.name} · / commands`
-      : `Message ${owner.name}… / commands`
-  return { owner, said: `${owner.name}${where}`, box }
+    : `Message ${agent ?? owner.name}`
+  // What can be asked for in it, said while the box is focused (`hintOf`), never in the box.
+  const hint = owner.gone ? '' : agent ? `@tade asks ${owner.name} · / commands` : '/ commands'
+  return { owner, said: `${owner.name}${where}`, box, hint }
 }
 
 /** A channel's Automations: each by name, with its project. */
@@ -543,9 +562,16 @@ export function enterSends(box, send, list = null) {
   })
 }
 
-/** The bell's face: off, only when it asks, or every reply (`ThreadSaid.notify`). */
-export const bellOf = (thread) =>
-  thread?.muted || thread?.notify === 'none' ? '🔕' : thread?.notify === 'asks' ? '🔔?' : '🔔'
+/**
+ * The bell, in words for the head's line where it is not every reply (`ThreadSaid.notify`): never an
+ * emoji, which a phone draws in colour beside the page's line icons.
+ */
+export const notifySaid = (thread) =>
+  thread?.muted || thread?.notify === 'none'
+    ? 'muted'
+    : thread?.notify === 'asks'
+      ? 'notifies when it asks'
+      : ''
 
 /** The typing row's words (§4.4): its agent's state word, as the agent rows say it, else thinking. */
 export function typingOf(thread) {

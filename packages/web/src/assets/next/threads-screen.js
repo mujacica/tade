@@ -26,7 +26,6 @@ import { filesIn } from './talk-row.js'
 import {
   answersIn,
   automationRows,
-  bellOf,
   cardRow,
   channelModelOf,
   chipOf,
@@ -48,7 +47,7 @@ import {
   typingOf,
 } from './threads.js'
 import { giveChannel, makingForm, ownerLine } from './threads-owners.js'
-import { emptyOf, hrefIn, markIn, rowFill, rowNode } from './threads-rows.js'
+import { emptyOf, hrefIn, markIn, metaIn, rowFill, rowNode } from './threads-rows.js'
 import { timeShown } from './times.js'
 import { triggerOn } from './trigger.js'
 
@@ -167,36 +166,34 @@ export function threadsScreen(ctx, shell) {
     does: () => fold(),
   })
   const title = el('h3')
-  const chips = el('span', { class: 'th-chips' })
-  const sub = el('p', { class: 'quiet' })
-  const pin = button('', { kind: 'bare th-i', label: 'Pin', does: () => pinIt() })
-  const mute = button('', { kind: 'bare th-i', label: 'Notify', does: () => void bellMenu() })
-  // Who answers here and which agents were called from it, each with how it stands (`whoOf`).
-  const who = button('Who', { kind: 'bare', does: () => void whoMenu() })
-  who.setAttribute('aria-haspopup', 'menu')
-  const linking = el('div', { class: 'th-where' })
-  const link = button('Link…', { kind: 'bare', does: () => (linking.hidden = !linking.hidden) })
-  const openAgent = el('a', { class: 'btn bare', text: 'Open agent' })
-  const stop = button('Stop', { kind: 'bare', does: () => void stopIt() })
+  // One quiet line under the title: its agent's state with the agent rows' mark, then where it is.
+  const sub = el('p', { class: 'quiet th-meta' })
+  // Its presses as an agent's head has them (`pane.js`): ■ Stop, then ⋯ for the rest — pin, who
+  // answers, its bell, another channel, its agent — in away's line icons, never an emoji.
+  const stop = button('Stop', {
+    kind: 'bare th-stop',
+    icon: 'stop',
+    label: 'Stop its agent',
+    does: () => void stopIt(),
+  })
+  stop.replaceChildren(into(el('span', { class: 'th-stop-face' }), ...stop.childNodes))
+  const more = button('', {
+    kind: 'bare th-i th-more-acts',
+    icon: 'more',
+    label: 'More for this thread',
+    does: () => void threadMenu(),
+  })
+  more.setAttribute('aria-haspopup', 'menu')
   const sortPress = button('Recent activity', {
     kind: 'bare th-sort',
     icon: 'filter',
     does: () => void sortMenu(),
   })
   sortPress.setAttribute('aria-haspopup', 'menu')
-  const acts = into(
-    el('div', { class: 'th-acts' }),
-    sortPress,
-    pin,
-    mute,
-    who,
-    link,
-    openAgent,
-    stop,
-  )
+  const acts = into(el('div', { class: 'th-acts' }), sortPress, stop, more)
   const whose = ownerLine({ sub, change: () => void ownerIt() })
-  const headWords = into(el('div', { class: 'th-hd' }), into(el('div'), title, chips), whose.node)
-  into(head, unfold, headWords, acts, linking)
+  const headWords = into(el('div', { class: 'th-hd' }), title, whose.node)
+  into(head, unfold, headWords, acts)
   const lines = el('ol', { class: 'th-lines', attrs: { 'aria-live': 'polite', tabindex: '0' } })
   const newer = button('', { kind: 'th-newer', does: () => toEnd() })
   newer.hidden = true
@@ -244,6 +241,9 @@ export function threadsScreen(ctx, shell) {
     failed: (why) => textIn(boxSaid, why),
   })
   words.addEventListener('input', (event) => slash.typed(event))
+  // The box's hint — @tade, / — is said while it is focused, never as its standing words.
+  words.addEventListener('focus', () => ctx.paint())
+  words.addEventListener('blur', () => ctx.paint())
 
   /** What was read, the path it was read by, when, and why there is nothing. */
   const held = {}
@@ -291,7 +291,7 @@ export function threadsScreen(ctx, shell) {
     search() {},
     sortMenu() {},
     modelMenu() {},
-    bellMenu() {},
+    threadMenu() {},
     ownerMenu() {},
     whoMenu() {},
     archived() {},
@@ -320,13 +320,20 @@ export function threadsScreen(ctx, shell) {
   async function sortMenu() {
     ;(await laterOf()).sortMenu()
   }
-  /** The bell (§7.3), Start fresh and what its agent knows (§9.2), on one menu. */
-  const bellMenu = async () => (await laterOf()).bellMenu(mute, held.thread.body, act, agentAct)
-  /** Who is in the open thread; an agent pressed in it opens that agent. */
-  const whoMenu = async () =>
-    (await laterOf()).whoMenu(who, held.thread.body, owners, (task) =>
-      ctx.go({ ...HOME, task, machine: ctx.place().machine }, 'push'),
-    )
+  /** ⋯: pin, who answers, the bell, another channel, its agent, and what it knows. */
+  const threadMenu = async () => {
+    const view_ = held.thread.body
+    const row = taskRow(view_?.thread)
+    ;(await laterOf()).threadMenu(more, view_, {
+      act,
+      agentAct,
+      pin: () => pinIt(),
+      link: pressesOf(view_?.thread, held.places.body?.channels).link,
+      agent: row === null ? null : pathOf({ ...HOME, task: row.id }),
+      owners,
+      open: (task) => ctx.go({ ...HOME, task, machine: ctx.place().machine }, 'push'),
+    })
+  }
   async function modelMenu() {
     ;(await laterOf()).modelMenu(chip, {
       thread: held.thread.body?.thread ?? null,
@@ -426,9 +433,7 @@ export function threadsScreen(ctx, shell) {
   async function pinIt() {
     const thread = held.thread.body?.thread
     if (!thread) return
-    pin.disabled = true
     const came = await act(thread, thread.pinned ? 'unpin' : 'pin')
-    pin.disabled = false
     ctx.announce(came.said)
   }
 
@@ -666,7 +671,7 @@ export function threadsScreen(ctx, shell) {
           into(el('a', { class: 'th-row' }), el('b'), el('span', { class: 'th-age' })),
         ),
       (item, one) => {
-        textIn(item.firstChild.firstChild, `⏱ ${one.name}`)
+        textIn(item.firstChild.firstChild, one.name)
         textIn(item.firstChild.lastChild, one.project)
         hrefIn(
           item.firstChild,
@@ -712,46 +717,9 @@ export function threadsScreen(ctx, shell) {
     const thread = answer?.thread ?? null
     const channels = held.places.body?.channels
     const head = headOf(thread, channels, owners)
-    keyed(
-      chips,
-      head.chips,
-      (one) => one.said,
-      () => el('span', { class: 'th-chip' }),
-      (one_, one) => {
-        textIn(one_, one.said)
-        one_.dataset.tone = one.tone
-        classOn(one_, 'is-live', one.tone === 'work')
-      },
-    )
-    textIn(pin.querySelector('.btn-words'), thread?.pinned ? '★' : '☆')
-    pin.setAttribute('aria-label', thread?.pinned ? 'Unpin' : 'Pin')
-    textIn(mute.querySelector('.btn-words'), bellOf(thread))
-    mute.setAttribute('aria-label', 'Notifications and what it knows')
-    who.hidden = thread === null
-    const called = answer?.agents?.length ?? 0
-    textIn(who.querySelector('.btn-words'), called > 0 ? `Who · ${called}` : 'Who')
-    who.setAttribute('aria-label', `Who is in this thread${called > 0 ? `: ${called} agents` : ''}`)
-    classOn(pin, 'on', thread?.pinned === true)
-    classOn(mute, 'on', thread?.muted === true)
+    more.hidden = thread === null
     const can = pressesOf(thread, channels)
     const row = taskRow(thread)
-    link.hidden = can.link.length === 0
-    if (thread?.key !== linking.dataset.of) linking.hidden = true
-    linking.dataset.of = thread?.key ?? ''
-    keyed(
-      linking,
-      can.link,
-      (one) => one.key,
-      (one) =>
-        button(`#${one.name}`, {
-          kind: 'chip',
-          does: async () =>
-            ctx.announce((await act(held.thread.body.thread, 'link', one.key)).said),
-        }),
-      () => {},
-    )
-    openAgent.hidden = row === null
-    if (row) hrefIn(openAgent, pathOf({ ...HOME, task: row.id }))
     stop.hidden = !can.stop && standing(row, 'stop', ctx.session()).kind !== 'yes'
     // Looked at, once its newest line is on the screen: the counts go with it.
     const mark = thread && `${thread.key}@${thread.last?.at}`
@@ -838,9 +806,13 @@ export function threadsScreen(ctx, shell) {
     none.say(answer !== null && thread === null && !held.thread.why, 'This thread is not here')
     textIn(said, held.thread.why || (left > 0 ? `${left} earlier lines are not shown.` : ''))
     const home = channels?.find((one) => one.key === thread?.home)
-    const box = answersIn(thread, home, owners)?.box ?? 'Reply… @tade asks Tade · / commands'
-    placeholder(thread === null ? '' : box, 'Reply')
-    return { title: thread?.title ?? '', sub: head.where, thread }
+    // Plain words in the box; what it can be asked for is said while it is focused (`hintOf`).
+    const owned = answersIn(thread, home, owners)
+    const plain = owned?.box ?? 'Reply'
+    const hint = owned ? owned.hint : '@tade asks Tade · / commands'
+    const focused = globalThis.document?.activeElement === words && hint !== ''
+    placeholder(thread === null ? '' : focused ? `${plain} · ${hint}` : plain, plain)
+    return { title: thread?.title ?? '', sub: head.where, state: head.state, thread }
   }
 
   /** A message's words' own node, first in its box; the box holds its pictures after it. */
@@ -957,8 +929,7 @@ export function threadsScreen(ctx, shell) {
     box.hidden = showing !== 'thread' && showing !== 'draft'
     if (showing !== 'thread') newer.hidden = true
     acts.hidden = showing === 'none' || showing === 'draft'
-    if (showing !== 'thread') for (const press_ of [link, openAgent, stop]) press_.hidden = true
-    pin.hidden = mute.hidden = showing !== 'thread'
+    if (showing !== 'thread') stop.hidden = more.hidden = true
     sortPress.hidden = showing !== 'page'
     // On one screen a channel's title and sort are the screen's head.
     head.hidden = one && showing === 'page' && owners === null
@@ -1002,6 +973,7 @@ export function threadsScreen(ctx, shell) {
     chip.title = model?.pending ? 'Switches after this turn' : 'What it runs on'
     textIn(draftSaid, draft ? 'Not kept until you send: the first words name it.' : '')
     textIn(title, shown.title)
+    if (title.title !== shown.title) title.title = shown.title
     // Whose it is and so who answers, beside its mark; a channel's is pressed to give it to another.
     const thread = showing === 'thread' ? (held.thread.body?.thread ?? null) : null
     const home = held.places.body?.channels?.find(
@@ -1010,7 +982,11 @@ export function threadsScreen(ctx, shell) {
     const none_ = showing === 'none' || (showing === 'thread' && !thread)
     const owned = none_ ? null : answersIn(thread, home, owners)
     whose.draw(owned, showing, shownOpen === first)
-    textIn(sub, showing === 'draft' && owned !== null ? '' : shown.sub)
+    metaIn(
+      sub,
+      showing === 'thread' ? (shown.state ?? null) : null,
+      showing === 'draft' && owned !== null ? '' : shown.sub,
+    )
     // Two columns hide the screen's own head: the main column's title is the page's heading then.
     topHeading(title, !one)
     // One head, as Slack's: on a phone it names where you are, and its back arrow goes up a level.
@@ -1018,7 +994,14 @@ export function threadsScreen(ctx, shell) {
     const [shellTitle, shellSub] =
       !one || depth === 'rail' ? ['Threads', held.places.why || ''] : [shown.title, shown.sub]
     textIn(shell.title, shellTitle)
-    textIn(shell.sub, shellSub)
+    if (shell.title.title !== shellTitle) shell.title.title = shellTitle
+    // A thread on one screen: its head is the screen's — back, its name over the quiet line, ■ Stop
+    // and ⋯ — one compact row, the column's own head not drawn (`threads.css`'s `.th-in-head`).
+    const inHead = one && depth === 'thread' && shell.acts != null
+    metaIn(shell.sub, inHead ? (shown.state ?? null) : null, shellSub)
+    classOn(shell.node, 'th-in-head', inHead)
+    const actsAt = inHead ? shell.acts : acts
+    for (const press_ of [stop, more]) if (press_.parentNode !== actsAt) actsAt.append(press_)
     // One screen: compose and sort in its head, Add channel the list's last row.
     const composeAt = one ? shell.acts : makes
     if (shell.acts && newThread.parentNode !== composeAt) composeAt.append(newThread)

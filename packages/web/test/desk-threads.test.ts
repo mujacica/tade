@@ -9,7 +9,6 @@ import {
   answersIn,
   authorOf,
   automationRows,
-  bellOf,
   cardRow,
   channelModelOf,
   chipOf,
@@ -21,6 +20,7 @@ import {
   knowsOf,
   markOf,
   messagesOf,
+  notifySaid,
   ownerNamed,
   ownersOf,
   pressesOf,
@@ -175,8 +175,15 @@ describe('a row', () => {
       says: 'Done: excluded mds_stores',
       tip: 'Fan noise on the laptop\n\nwhy is my fan going?',
     })
-    expect(facts.meta.map((one) => one.said)).toEqual(['◆ working', 'Opus 5.5', '14 msgs', '⏱ 1'])
-    expect(facts.meta[0]).toMatchObject({ tone: 'work', live: true })
+    // Its state as the agent rows draw it (their turning mark, `group`), and no emoji: `⏱` is one.
+    expect(facts.meta.map((one) => one.said)).toEqual([
+      'working',
+      'Opus 5.5',
+      '14 msgs',
+      '1 automation',
+    ])
+    expect(facts.meta[0]).toMatchObject({ tone: 'work', group: 'work', live: true })
+    expect(JSON.stringify(facts.meta)).not.toMatch(/\p{Extended_Pictographic}/u)
     // No kind word anywhere: never `chat`, `topic`, `conversation` or `thread agent`.
     const old = factsOf({ ...APNS, chat: true }, NOW)
     expect(JSON.stringify(old)).not.toMatch(/"chat"|conversation|thread agent|"topic"/)
@@ -452,10 +459,14 @@ describe('a thread’s conversation', () => {
       model: { label: 'Opus 5.5', pending: true },
     }
     expect(headOf(linked, PLACES.channels)).toEqual({
-      chips: [{ said: '◆ asks you', tone: 'need' }],
+      state: { said: 'asks you', tone: 'need', group: 'need' },
       where: 'Opus 5.5 after this turn · 14 msgs · tade · in #releases · ↗ #general',
     })
-    expect(headOf(null, [])).toEqual({ chips: [], where: '' })
+    expect(headOf(null, [])).toEqual({ state: null, where: '' })
+    // Its bell is said on the line only where it is not every reply: in words, never 🔔.
+    expect(headOf({ ...linked, notify: 'asks' }, PLACES.channels).where).toMatch(
+      / · notifies when it asks$/,
+    )
   })
 
   it('heads a thread with the account it runs as, the one Tade’s work runs as where nothing else says', () => {
@@ -674,13 +685,13 @@ function machine() {
 const texts = (nodes: StillElement[]) => nodes.map((one) => one.textContent)
 
 describe('a thread’s bell, its typing row and what its agent knows (design §4.4, §7.3, §9.2)', () => {
-  it('draws the bell as its answer says, muted first', () => {
-    expect(bellOf({ notify: 'all', muted: false })).toBe('🔔')
-    expect(bellOf({ notify: 'asks', muted: false })).toBe('🔔?')
-    expect(bellOf({ notify: 'asks', muted: true })).toBe('🔕')
-    expect(bellOf({ notify: 'none' })).toBe('🔕')
+  it('says the bell in words where it is not every reply, muted first, never an emoji', () => {
+    expect(notifySaid({ notify: 'all', muted: false })).toBe('')
+    expect(notifySaid({ notify: 'asks', muted: false })).toBe('notifies when it asks')
+    expect(notifySaid({ notify: 'asks', muted: true })).toBe('muted')
+    expect(notifySaid({ notify: 'none' })).toBe('muted')
     // An older Tade says no answer: every reply, as before.
-    expect(bellOf({ muted: false })).toBe('🔔')
+    expect(notifySaid({ muted: false })).toBe('')
   })
 
   it('says the agent rows’ state word on the typing row, and thinking where none is said', () => {
@@ -918,7 +929,7 @@ describe('the screen', () => {
     expect(posted[0]).toMatchObject({ path: '/api/act/question', body: { id: 'q1', picked: 0 } })
   })
 
-  it('says a thread seen once its newest line is shown, and pins it from its head, its bell a menu', async () => {
+  it('says a thread seen once its newest line is shown, its head one quiet line, and pins it from ⋯', async () => {
     const m = machine()
     await settle(m, { of: 'channel:general', at: APNS.key })
     const acts = () => m.asked.filter((one) => one.path === '/api/act/thread')
@@ -926,16 +937,53 @@ describe('the screen', () => {
       ['seen', APNS.key, APNS.rev],
     ])
     const node = m.shell.node
-    expect(texts(node.querySelectorAll('.th-chip'))).toEqual(['◆ asks you'])
-    // Two unread of two messages: the New rule above the first, once there is one before it.
-    const pin = node.querySelector('.th-acts button[aria-label="Pin"]')
-    pin?.dispatchEvent(new StillEvent('click'))
+    // One quiet line under its name: the agent rows' own mark, its word, then where it is — one
+    // node in a row, never a column of chips beside it (Amir, 30 Dec: drawn a letter a line).
+    const meta = node.querySelector('.th-head .th-meta') as StillElement
+    expect(meta.querySelector('.mk')?.className).toBe('mk mk-need')
+    expect(meta.querySelector('.th-st')?.textContent).toBe('asks you')
+    expect(meta.querySelector('.mk')?.getAttribute('aria-hidden')).toBe('true')
+    expect(meta.getAttribute('title')).toBe('asks you · tade · in #releases')
+    expect(node.querySelector('.th-chips, .th-chip')).toBeNull()
+    // No emoji anywhere in the head: its presses are ■ Stop and ⋯, away's own line icons.
+    const head = node.querySelector('.th-head') as StillElement
+    expect(head.textContent).not.toMatch(/\p{Extended_Pictographic}|☆|★/u)
+    const more = head.querySelector('.th-acts button[aria-label="More for this thread"]')
+    expect(more?.querySelector('.ic-more')).not.toBeNull()
+    // ⋯ holds pin, the bell and another channel, as an agent's head holds the rest of its acts.
+    doc.head.append(doc.createElement('link'))
+    ;(doc.head.lastChild as StillElement).className = 'agent-pane-sheet'
+    // A menu opens only from a press on the page.
+    doc.body.append(node)
+    more?.dispatchEvent(new StillEvent('click'))
+    await vi.waitUntil(() => doc.querySelector('.agent-actions[open] .action-row') !== null)
+    const rows = [...doc.querySelectorAll('.agent-actions[open] .action-label')].map(
+      (one) => one.textContent,
+    )
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        'Pin',
+        'Answers here: Tade',
+        'Notify: All replies',
+        'Notify: Off',
+        'Also in #general',
+      ]),
+    )
+    ;[...doc.querySelectorAll('.agent-actions[open] .action-row')]
+      .find((one) => one.textContent.includes('Pin'))
+      ?.dispatchEvent(new StillEvent('click'))
     await settled()
     expect(acts().map((one) => one.body.change)).toEqual(['seen', 'pin'])
-    // The bell opens its menu — All replies · Only when it asks · Off, and what it knows —
-    // rather than muting on a press (§7.3).
-    const bell = node.querySelector('.th-acts button[aria-label="Notifications and what it knows"]')
-    expect(bell?.textContent).toContain('🔔')
+  })
+
+  it('says Reply in the box, and what it can be asked for only while it is focused', async () => {
+    const m = machine()
+    await settle(m, { of: 'channel:general', at: APNS.key })
+    const box = m.shell.node.querySelector('.th-box textarea') as StillElement
+    expect(box.getAttribute('placeholder')).toBe('Reply')
+    box.focus()
+    await settle(m, { of: 'channel:general', at: APNS.key }, 1)
+    expect(box.getAttribute('placeholder')).toBe('Reply · @tade asks Tade · / commands')
   })
 
   it('says why a channel is empty, and how a thread starts there', async () => {
@@ -969,21 +1017,6 @@ describe('the screen', () => {
     expect(made?.body).toMatchObject({ change: 'make', channel: '', name: 'ops', was: 'new' })
   })
 
-  it('links a thread into another channel, opens its task’s agent, and stops it after asking', async () => {
-    const m = machine()
-    await settle(m, { of: 'channel:general', at: APNS.key })
-    const acts = m.shell.node.querySelector('.th-acts') as StillElement
-    const button = (words: string) =>
-      [...acts.querySelectorAll('button')].find((one) => one.textContent.startsWith(words))
-    button('Link')?.dispatchEvent(new StillEvent('click'))
-    const chip = m.shell.node.querySelector('.th-where button')
-    expect(chip?.textContent).toBe('#general')
-    chip?.dispatchEvent(new StillEvent('click'))
-    await settled()
-    const linked = m.asked.filter((one) => one.path === '/api/act/thread').at(-1)
-    expect(linked?.body).toMatchObject({ change: 'link', channel: 'channel:general' })
-  })
-
   it('stops a topic’s own agent, and offers no Open agent or Stop where there is nothing to stop', async () => {
     const m = machine()
     const topic = thread('topic:fan01', {
@@ -992,10 +1025,11 @@ describe('the screen', () => {
     m.answers.thread = { thread: topic, lines: [], left: 0, agentWords: 'read', why: null }
     await settle(m, { of: 'channel:general', at: topic.key })
     const acts = m.shell.node.querySelector('.th-acts')
-    expect(acts?.querySelector('a')?.hidden).toBe(true)
-    const stop = [...(acts?.querySelectorAll('button') ?? [])].find((one) =>
-      one.textContent.startsWith('Stop'),
-    )
+    // ■ Stop, as an agent's head draws it: its icon and its word in one face.
+    const stop = acts?.querySelector('button.th-stop') as StillElement
+    expect(stop.hidden).toBe(false)
+    expect(stop.querySelector('.th-stop-face .ic-stop')).not.toBeNull()
+    expect(stop.textContent).toBe('Stop')
     stop?.dispatchEvent(new StillEvent('click'))
     stop?.dispatchEvent(new StillEvent('click'))
     await settled()
@@ -1014,7 +1048,7 @@ describe('the screen', () => {
     }
     await settle(m, { of: 'channel:general' })
     const auto = m.shell.node.querySelector('.th-autos a')
-    expect(auto?.textContent).toBe('⏱ Weekday digestvrolta')
+    expect(auto?.textContent).toBe('Weekday digestvrolta')
     expect(auto?.getAttribute('href')).toBe('/?v=agents&j=vrolta&s=automations')
   })
 
@@ -1221,11 +1255,13 @@ describe('whose a channel is', () => {
     expect(answersIn(LIVE, OWNED.channels[1], owners)).toMatchObject({
       owner: { id: 'northwind', letter: 'N' },
       said: 'Northwind › # northwind',
-      box: 'Message Northwind… / commands',
+      box: 'Message Northwind',
+      hint: '/ commands',
     })
-    expect(answersIn({ ...LIVE, agent: { id: 'here/live' } }, null, owners)?.box).toBe(
-      'Message its agent… @tade asks Northwind · / commands',
-    )
+    expect(answersIn({ ...LIVE, agent: { id: 'here/live' } }, null, owners)).toMatchObject({
+      box: 'Message its agent',
+      hint: '@tade asks Northwind · / commands',
+    })
     expect(answersIn(null, OWNED.channels[2], owners)?.box).toContain('Nobody answers here')
   })
 
@@ -1237,7 +1273,7 @@ describe('whose a channel is', () => {
     expect(said).toMatchObject({ author: 'Northwind', owner: { id: 'northwind' } })
     expect(node.querySelector('.th-owner .btn-words')?.textContent).toBe('Northwind › # northwind')
     expect(node.querySelector('.th-box textarea')?.getAttribute('placeholder')).toBe(
-      'Message Northwind… / commands',
+      'Message Northwind',
     )
   })
 

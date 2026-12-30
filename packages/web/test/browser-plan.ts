@@ -120,9 +120,14 @@ export const CUT_ALLOWED: readonly Cut[] = [
   // The newest thing the orchestrator said, on the one line it folds to (asked for by the person,
   // 30 Dec, "collapse to one line on the bottom with latest update"): the line opens it whole.
   { selector: '.talk-newest', how: 'ellipsis', mark: null },
-  // A thread's model, account, count and channel beside its name on a desk's one-line head: the
-  // thread's own page under it says each of them, and its menu changes them.
-  { selector: '.th-main[data-showing="thread"] > .th-head .th-hd p', how: 'ellipsis', mark: null },
+  // A thread's or a channel's head, one compact row as an agent's (Amir, 30 Dec: the meta line
+  // drawn a letter a line, the title half the Duo): its name on one line, and one quiet line
+  // under it — its agent's state, model, account, count and channel. Each says itself whole as
+  // its title, and the thread's ⋯ menu and its channel's page say and change every part.
+  { selector: '.th-grid .th-hd h3', how: 'ellipsis', mark: null },
+  { selector: '.th-meta', how: 'ellipsis', mark: null },
+  { selector: '.threads-screen > .mh > .sub', how: 'ellipsis', mark: null },
+  { selector: '.th-in-head > .mh > h2', how: 'ellipsis', mark: null },
   // An agent's name on its one line over the work: the same title, shortened first.
   { selector: '.wtop .mh h2', how: 'ellipsis', mark: null },
   // The same name on the line over the work of a low screen (`is-line`), which

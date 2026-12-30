@@ -207,22 +207,54 @@ export function threadsFind(ctx, parts) {
     ])
   }
 
-  /** The bell (§7.3), Start fresh and what its agent knows (§9.2), on one menu. */
-  async function bellMenu(bell, view, act, agentAct) {
+  /** Who answers and which agents were called, as rows in a thread's menu (`whoOf`). */
+  function whoGroups(view, owners, open) {
+    const who = whoOf(view, owners)
+    if (who === null) return { groups: [], note: '' }
+    return {
+      groups: [
+        [{ label: `Answers here: ${who.answers}`, glyph: 'talk', off: ' ' }],
+        who.agents.map((one) => ({
+          label: one.name,
+          glyph: 'person',
+          value: `${one.kind} · ${one.said}`,
+          pick: () => open(one.task),
+        })),
+      ].filter((group) => group.length > 0),
+      note: who.none,
+    }
+  }
+
+  /**
+   * A thread's ⋯, as an agent's head has one: pin, who answers, the bell (§7.3), another channel,
+   * its task's agent, then Start fresh and what its agent knows (§9.2) — in away's line icons.
+   */
+  async function threadMenu(from, view, { act, agentAct, pin, link, agent, owners, open }) {
     const thread = view?.thread
     const notify = async (notify) =>
       ctx.announce((await act(thread, 'notify', '', { notify })).said)
     const fresh = () => agentAct(thread, 'fresh')
-    if (!thread || !(await sheet()) || !menu.open(bell, 'Notifications')) return
+    if (!thread || !(await sheet()) || !menu.open(from, thread.title || 'This thread')) return
     const now = thread.muted ? 'none' : (thread.notify ?? 'all')
     const knows = view.knows
+    const who = whoGroups(view, owners, open)
     menu.draw(
       [
+        [
+          { label: thread.pinned ? 'Unpin' : 'Pin', glyph: 'check', on: thread.pinned, pick: pin },
+          ...(agent ? [{ label: 'Open agent', glyph: 'forward', href: agent }] : []),
+        ],
+        ...who.groups,
         Object.entries(BELL).map(([value, label]) => ({
-          label,
-          glyph: 'talk',
+          label: `Notify: ${label}`,
+          glyph: 'inbox',
           on: now === value,
           pick: () => notify(value),
+        })),
+        link.map((one) => ({
+          label: `Also in #${one.name}`,
+          glyph: 'hash',
+          pick: async () => ctx.announce((await act(thread, 'link', one.key)).said),
         })),
         knows && thread.agent
           ? [{ label: 'Start fresh', glyph: 'forward', off: knows.fresh ?? '', pick: fresh }]
@@ -233,25 +265,16 @@ export function threadsFind(ctx, parts) {
           off: ' ',
         })),
       ].filter((group) => group.length > 0),
+      who.note,
     )
   }
 
   /** Who is in a thread (`whoOf`): who answers in it, then every agent called from it and how it stands. */
   async function whoMenu(press, view, owners, open) {
-    const who = whoOf(view, owners)
-    if (who === null || !(await sheet()) || !menu.open(press, 'Who is in this thread')) return
-    menu.draw(
-      [
-        [{ label: `Answers here: ${who.answers}`, glyph: 'talk', off: ' ' }],
-        who.agents.map((one) => ({
-          label: one.name,
-          glyph: 'person',
-          value: `${one.kind} · ${one.said}`,
-          pick: () => open(one.task),
-        })),
-      ].filter((group) => group.length > 0),
-      who.none,
-    )
+    const who = whoGroups(view, owners, open)
+    if (who.groups.length === 0 || !(await sheet()) || !menu.open(press, 'Who is in this thread'))
+      return
+    menu.draw(who.groups, who.note)
   }
 
   /** A channel's Archived: folded at its foot, each a row; a new message brings one back. */
@@ -302,5 +325,5 @@ export function threadsFind(ctx, parts) {
     )
   }
 
-  return { search, sortMenu, modelMenu, bellMenu, ownerMenu, whoMenu, archived }
+  return { search, sortMenu, modelMenu, threadMenu, ownerMenu, whoMenu, archived }
 }
