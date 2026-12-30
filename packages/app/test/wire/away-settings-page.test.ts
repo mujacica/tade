@@ -1,8 +1,9 @@
-import { ConfigSchema, settingsOf } from '@tade/core'
+import { ConfigSchema, inGroups, settingsOf } from '@tade/core'
 import type { PlainPage } from '@tade/web'
 import { describe, expect, it } from 'vitest'
 import {
   HISTORY_MOST,
+  plainGlance,
   SAFETY_ASKS,
   settingsAt,
   settingsPage,
@@ -412,5 +413,34 @@ describe('a model row, from away', () => {
     const row = rowAt('orchestrator.model', { models: () => [] })
     expect(row?.edit).toBeUndefined()
     expect(row?.presses.map((one) => one.words)).toContain('Change')
+  })
+})
+
+describe('a group’s line on the home', () => {
+  const lineOf = (config: object, id: string) =>
+    plainGlance(
+      inGroups(settingsOf(ConfigSchema.parse(config))).find((one) => one.id === id) ?? fail(id),
+    )
+  const fail = (id: string): never => {
+    throw new Error(`no group ${id}`)
+  }
+
+  it('says where away is reached, in words, and that it is off', () => {
+    expect(lineOf({ surfaces: { web: { enabled: false } } }, 'away-and-notifications')).toBe(
+      'Off: no phone can reach this machine',
+    )
+    expect(
+      lineOf(
+        { surfaces: { web: { enabled: true, public: 'tade.example.com' } } },
+        'away-and-notifications',
+      ),
+    ).toBe('On at tade.example.com')
+  })
+
+  it('says what agents may do, a budget as money a day', () => {
+    expect(lineOf({ agents: { push: 'never' }, budget: { usd_per_day: 40 } }, 'agents')).toContain(
+      'Never push',
+    )
+    expect(lineOf({ budget: { usd_per_day: 40 } }, 'agents')).toContain('$40 a day')
   })
 })
