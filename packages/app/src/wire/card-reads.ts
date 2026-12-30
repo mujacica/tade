@@ -74,8 +74,10 @@ function saysOf(query: string): ProjectsCall | null | typeof malformedSays {
     if (!got.success || (got.data.do !== 'says' && got.data.do !== 'says-group'))
       return malformedSays
     return got.data
-  } catch {
-    return malformedSays // quiet: a query that is no JSON is a malformed read, said so to the device
+  } catch (err) {
+    // A query that is no JSON is a malformed read, said so to the device; anything else is not this.
+    if (err instanceof SyntaxError) return malformedSays
+    throw err
   }
 }
 
