@@ -319,6 +319,13 @@ export const EventType = z.enum([
    * `memory.jsonl`, where it is still read on asking.
    */
   'note_retired',
+  /**
+   * The person ticked a to-do item (`todos.ts`): they looked at the work and
+   * it is what they wanted — or took the tick back (`confirmed: false`). `by`
+   * is who pressed. The one stage of an item nothing Tade sees can say, so it
+   * is written rather than derived; the work starting again takes it back.
+   */
+  'todo_confirmed',
   // the queue
   /** Queued work started: what it waited on finished, its time came, or someone started it. */
   'queue_started',
@@ -1527,6 +1534,8 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   context_added: 'notable',
   // Notable for the same reason, the other way: what agents are told shrank.
   note_retired: 'notable',
+  // Routine: the person's own press, read back by the to-do list; nobody is told.
+  todo_confirmed: 'routine',
   queue_started: 'notable',
   // Not blocking: nothing is running into a wall, and the orchestrator is told
   // in words. Blocking would raise a pane for work that has none.

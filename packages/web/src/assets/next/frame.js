@@ -35,9 +35,9 @@ export const FIND_KEY = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ??
  * (`also` are the views each is lit on). Down the right on a wide screen, and
  * standing in a Duo's right strip where there is one (`asideOf`); a floating bar
  * along the bottom on a narrow one (`phone.css`). The drawer has them too, and
- * Usage and Settings at its foot (`phone-drawer.js`). Nothing else is a place
- * here: Groups, Projects and Accounts are Settings' (`settings-home.js`), reached
- * by the foot bar's gear as the native app's strip reaches its own (`footOf`).
+ * Usage, Extensions and Settings at its foot (`phone-drawer.js`). Nothing else
+ * is a place here: Groups, Projects and Accounts are Settings' (`settings-home.js`),
+ * reached by the foot bar's Settings icon as the native app's strip reaches its own (`footOf`).
  */
 const TABS = [
   { key: 'you', word: 'Inbox', icon: 'inbox', count: true },
@@ -52,8 +52,6 @@ const TABS = [
 ]
 
 /** What the Tade screen's link is called where there are several: a word the narrow rail has room for. */
-const TADES = 'Tades'
-
 export function frameOf(ctx) {
   const top = topOf(ctx)
   const tabs = tabsOf(ctx, TABS)
@@ -214,34 +212,22 @@ function tabsOf(ctx, shown) {
     into(link, icon(tab.icon), el('span', { text: tab.word }), ' ', el('span', { class: 'n' }))
     return link
   })
-  const talks = talksList(ctx)
-  talks.node.classList.add('nested')
-  into(
-    node,
-    ...links.flatMap((link, at) => (shown[at].key === 'tade' ? [link, talks.node] : [link])),
-  )
+  // The orchestrators are never listed under Tade here: they are the conversation's tabs (`talks.js`).
+  into(node, ...links)
   return {
     node,
     update(view) {
-      const several = (view.talks?.length ?? 0) > 0
-      talks.update(view)
       for (const [at, tab] of shown.entries()) {
         const link = links[at]
-        // Several orchestrators are nested under it by name, and the one in front is the one lit:
-        // the link itself only on the bottom bar, which leaves the names to the drawer (`phone.css`).
-        const over = tab.key === 'tade' && several
-        if (tab.key === 'tade') textIn(link.children[1], over ? TADES : tab.word)
         const now = view.place.view
         const on = now === tab.key || (tab.also ?? []).includes(now)
-        classOn(link, 'on', on && !over)
-        classOn(link, 'over-on', on && over)
-        // The page is the name's; what is over it is only where the page is.
-        if (on) link.setAttribute('aria-current', over ? 'true' : 'page')
+        classOn(link, 'on', on)
+        if (on) link.setAttribute('aria-current', 'page')
         else link.removeAttribute('aria-current')
         const n = tab.count === true ? view.all.need : 0
         classOn(link, 'hot', tab.count === true && n > 0)
         textIn(link.lastChild, n > 0 ? String(n) : '')
-        const said = `${over ? TADES : tab.word}${n > 0 ? ` ${n}` : ''}`
+        const said = `${tab.word}${n > 0 ? ` ${n}` : ''}`
         if (link.getAttribute('aria-label') !== said) link.setAttribute('aria-label', said)
         const href =
           tab.key === 'agents' && view.agentsAt
@@ -249,57 +235,6 @@ function tabsOf(ctx, shown) {
             : pathOf({ ...HOME, view: tab.key, project: view.place.project })
         if (link.getAttribute('href') !== href) link.setAttribute('href', href)
       }
-    },
-  }
-}
-
-/**
- * The orchestrators by name, Tade's first, where there are several (`talks.js`): each opens its
- * conversation and moves no project. One that said something nobody has looked at has a dot.
- */
-export function talksList(ctx) {
-  const node = el('div', {
-    class: 'talks',
-    attrs: { role: 'group', 'aria-label': 'Orchestrators' },
-  })
-  node.hidden = true
-  return {
-    node,
-    update(view) {
-      const all = view.talks ?? []
-      node.hidden = all.length === 0
-      const looking = view.place.view === 'tade' && view.place.task === null
-      const href = pathOf({ ...HOME, view: 'tade', project: view.place.project })
-      keyed(
-        node,
-        all,
-        (one) => one.id ?? 'own',
-        (one) => {
-          const link = placeLink(ctx, 'tab talk-tab', () => ctx.talkWith(one.id))
-          return into(
-            link,
-            el('span', { class: 'talk-name' }),
-            el('i'),
-            ' ',
-            el('span', { class: 'talk-tip' }),
-          )
-        },
-        (link, one) => {
-          textIn(link.firstChild, one.name)
-          textIn(link.lastChild, one.tip)
-          link.lastChild.dataset.tone = one.tipTone
-          if (link.getAttribute('href') !== href) link.setAttribute('href', href)
-          classOn(link, 'on', looking && one.on)
-          classOn(link, 'in-front', one.on)
-          classOn(link, 'fresh', one.fresh)
-          classOn(link, 'busy', one.busy)
-          if (looking && one.on) link.setAttribute('aria-current', 'page')
-          else link.removeAttribute('aria-current')
-          const said = one.said ?? one.name
-          if (link.getAttribute('aria-label') !== said) link.setAttribute('aria-label', said)
-          if (link.title !== said) link.title = said
-        },
-      )
     },
   }
 }
@@ -365,8 +300,8 @@ export function railRight(aside, segments = []) {
  * the one place for it: resting on it, focusing it or tapping it opens a card
  * over the foot with each limit's reset and the tokens by model
  * (`foot-card.js`, read the first time). No buttons but those and a Stop for
- * each job the orchestrator left running, and at its end one gear for Settings —
- * Groups, Projects and Accounts among it — as the native app's strip has it: the
+ * each job the orchestrator left running, and at its end Extensions and Settings —
+ * Groups, Projects and Accounts among Settings — as the native app's strip has it: the
  * screens are the rail's, and a narrow page, which has no foot bar, has Settings
  * at the drawer's foot. What does not fit is given up (`frame.css`), never
  * wrapped onto a second line.
@@ -405,7 +340,7 @@ function footOf(ctx) {
   const billed = el('span', { class: 'fb-billed' })
   into(money, list, billed)
   const live = el('span', { class: 'fb-live' })
-  // Extensions, then Settings, together at the end: the desk's rail holds neither (30 Dec).
+  // Extensions, then Settings, together at the end, as on the desk's rail.
   // Named by `aria-label` alone, with no `title`: nothing pops up over the foot.
   const [plug, gear] = [
     ['extensions', 'extensions', 'Extensions'],
@@ -422,7 +357,7 @@ function footOf(ctx) {
   into(node, plan.node, grow, bg, extensions, machine, money, live, tools)
   return {
     node,
-    /** The gear: lit, and said as the page, on every screen that is Settings'. */
+    /** Settings: lit, and said as the page, on every screen that is Settings'. */
     gear,
     /** Extensions' press, beside it: lit on its own page. */
     plug,

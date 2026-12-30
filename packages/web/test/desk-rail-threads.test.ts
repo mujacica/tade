@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import { startedTip } from '../src/assets/next/frame.js'
-import { inboxFace, railOf, tadesFolded, tadesMark } from '../src/assets/next/rail.js'
+import { inboxFace, railOf } from '../src/assets/next/rail.js'
 import { NOW } from './fixtures.ts'
 
 // On a desk (wider than 1100px, with a mouse) the screens down the right are
@@ -34,18 +34,44 @@ describe('the desk’s rail', () => {
     rail.update([], face, true)
     const node = rail.node as StillElement
     const order = node.children.map((one) => String(one.getAttribute('class')).split(' ')[1] ?? '')
-    // The machines under a rule, then the orchestrators at the foot, hidden with nobody to name.
+    // The machines under a rule, then the two page marks at the foot. The orchestrators are the
+    // conversation's tabs (`talks.js`), never listed on the rail.
     expect(order).toEqual(['', 'rail-inbox', 'rail-threads', '', '', ''])
     expect(node.children[3]?.getAttribute('class')).toBe('rail-rule')
-    expect(node.children[5]?.getAttribute('class')).toBe('rail-tades')
-    expect((node.children[5] as unknown as { hidden: boolean }).hidden).toBe(true)
-    // Extensions and Settings are the foot bar's, never a second pair on the rail (30 Dec).
-    expect(node.querySelectorAll('[href="/?v=settings"], [href="/?v=extensions"]')).toEqual([])
+    expect(node.children[5]?.getAttribute('class')).toBe('rail-pages')
+    expect(node.querySelector('.rail-tades')).toBeNull()
+    const pages = node.querySelectorAll('.rail-page')
+    expect(pages.map((one) => one.getAttribute('href'))).toEqual(['/?v=extensions', '/?v=settings'])
+    expect(pages.map((one) => one.getAttribute('aria-label'))).toEqual(['Extensions', 'Settings'])
+    expect(pages.map((one) => one.getAttribute('title'))).toEqual([null, null])
+    expect(node.querySelector('.rail-extensions .ic-extensions')).not.toBeNull()
+    expect(node.querySelector('.rail-settings .ic-settings')).not.toBeNull()
     const threads = node.querySelector('.rail-threads') as StillElement
     expect(threads.getAttribute('href')).toBe('/?v=threads')
     expect(threads.getAttribute('aria-label')).toBe('Threads')
     threads.dispatchEvent(new StillEvent('click'))
-    expect(screens).toEqual(['threads'])
+    pages[0]?.dispatchEvent(new StillEvent('click'))
+    pages[1]?.dispatchEvent(new StillEvent('click'))
+    expect(screens).toEqual(['threads', 'extensions', 'settings'])
+  })
+
+  it('lights Extensions and Settings on their own pages, and Settings on its groups', () => {
+    const rail = railOf({ screen: () => {}, inbox: () => {} })
+    const node = rail.node as StillElement
+    const extensions = node.querySelector('.rail-extensions') as StillElement
+    const settings = node.querySelector('.rail-settings') as StillElement
+    const update = (view: string) => rail.update([], face, false, false, view)
+    update('extensions')
+    expect(extensions.classList.contains('on')).toBe(true)
+    expect(extensions.getAttribute('aria-current')).toBe('page')
+    expect(settings.classList.contains('on')).toBe(false)
+    update('accounts')
+    expect(extensions.classList.contains('on')).toBe(false)
+    expect(settings.classList.contains('on')).toBe(true)
+    expect(settings.getAttribute('aria-current')).toBe('page')
+    update('agents')
+    expect(settings.classList.contains('on')).toBe(false)
+    expect(settings.getAttribute('aria-current')).toBeNull()
   })
 
   it('lights Threads while it is the screen shown, and the Inbox does not stay lit', () => {
@@ -60,72 +86,6 @@ describe('the desk’s rail', () => {
     rail.update([], face, true, false)
     expect(threads.classList.contains('on')).toBe(false)
     expect(threads.getAttribute('aria-current')).toBeNull()
-  })
-})
-
-describe('the orchestrators on the desk’s rail', () => {
-  const tade = (over: object) => ({
-    id: null,
-    name: 'Tade',
-    on: true,
-    busy: false,
-    fresh: false,
-    projects: [],
-    letter: 'T',
-    tone: 0,
-    mono: 'T',
-    tip: 'idle',
-    tipTone: null,
-    said: 'Tade idle, orchestrator on laptop',
-    ...over,
-  })
-  const kept = new Map<string, string>()
-  const was = Reflect.get(globalThis, 'localStorage')
-  beforeEach(() => {
-    kept.clear()
-    Object.defineProperty(globalThis, 'localStorage', {
-      value: {
-        getItem: (k: string) => kept.get(k) ?? null,
-        setItem: (k: string, v: string) => kept.set(k, v),
-      },
-      configurable: true,
-      writable: true,
-    })
-  })
-  afterEach(() =>
-    Object.defineProperty(globalThis, 'localStorage', {
-      value: was,
-      configurable: true,
-      writable: true,
-    }),
-  )
-
-  it('fold to one mark in the tone of the most urgent, and stay folded on this device', () => {
-    expect(tadesMark([tade({}), tade({ tipTone: 'waiting' })])).toBe('need')
-    expect(tadesMark([tade({ busy: true }), tade({ fresh: true })])).toBe('work')
-    expect(tadesMark([tade({ fresh: true })])).toBe('new')
-    expect(tadesMark([tade({})])).toBeNull()
-    const rail = railOf({ screen: () => {}, inbox: () => {}, talkWith: () => {} })
-    const talks = {
-      tades: [tade({}), tade({ id: 'northwind', name: 'Northwind', tipTone: 'waiting' })],
-      on: false,
-    }
-    rail.update([], face, false, false, talks)
-    const node = rail.node as StillElement
-    const word = node.querySelector('.rail-word') as StillElement
-    const tiles = node.querySelector('.rail-tades .rail-tiles') as unknown as { hidden: boolean }
-    expect([word.getAttribute('aria-expanded'), tiles.hidden]).toEqual(['true', false])
-    word.dispatchEvent(new StillEvent('click'))
-    expect([word.getAttribute('aria-expanded'), tiles.hidden]).toEqual(['false', true])
-    expect(word.getAttribute('aria-label')).toBe('Tades, something waiting: show the orchestrators')
-    expect((node.querySelector('.rail-mark') as StillElement).dataset.tone).toBe('need')
-    expect(tadesFolded()).toBe(true)
-    // A page opened again starts folded.
-    const again = railOf({ screen: () => {}, inbox: () => {}, talkWith: () => {} })
-    again.update([], face, false, false, talks)
-    expect(
-      (again.node as StillElement).querySelector('.rail-word')?.getAttribute('aria-expanded'),
-    ).toBe('false')
   })
 })
 

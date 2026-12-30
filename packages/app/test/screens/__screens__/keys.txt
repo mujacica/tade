@@ -17,8 +17,8 @@
       │       │ Previous unread thread       alt   +   up    in the Threads tab, the one above with so… █│              
 ──────│ ▾ FILE│ Next unread thread           alt   +   down    in the Threads tab, the one below with … █│              
       │   ▾ sr│ Open project                 ctrl   +   o    add or go to a repository                  █│──────────╮   
-   ⊕  │       │ Extensions                   ctrl   +   shift   +   e    turn them on and off           █│          │   
-   ⊛  │       │ Settings                     ctrl   +   ,    this panel                                 ▕│          │   
+   ▦  │       │ Extensions                   ctrl   +   shift   +   e    turn them on and off           █│          │   
+   ≡  │       │ Settings                     ctrl   +   ,    this panel                                 ▕│          │   
    ○  │   ▸ te│ Bottom panel fills window    ctrl   +   shift   +   f    it takes the whole window      ▕│──────────╯   
       │     pa│ Shortcuts                    F1    the sheet of every shortcut                          ▕│              
 ━   orchestrat│ Plans                        ctrl   +   shift   +   p    every plan, and its graph      ▕│   ↑     ↓   ━

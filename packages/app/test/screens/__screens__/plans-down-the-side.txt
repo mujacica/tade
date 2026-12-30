@@ -13,8 +13,8 @@
       │                                          █│  ▸ Edit src/webhooks.ts  +12 −4                                     
 ──────│   ⠋ rank-hooks                           █│  ▸ bash npm i stripe@15                                             
       │     working                              █│  ╭─ wants approval ─────────────────────────────────────────────╮   
-   ⊕  │                                          █│  │ bash  npm i stripe@15                                        │   
-   ⊛  │ ▸ SMART QUEUE          nothing is queued ▕│  │   Allow once     Deny                                        │   
+   ▦  │                                          █│  │ bash  npm i stripe@15                                        │   
+   ≡  │ ▸ SMART QUEUE          nothing is queued ▕│  │   Allow once     Deny                                        │   
    ○  │ ▸ AUTOMATIONS         nothing on a clock ▕│  ╰──────────────────────────────────────────────────────────────╯   
       │ ▸ CHANGES  3                     vs main ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

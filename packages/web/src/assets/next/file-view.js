@@ -3,10 +3,13 @@
 // Desk's own document view, where it can be decided about; a picture in the
 // picture viewer (`picture-view.js`); anything else read-only over the page, a
 // markdown file drawn as markdown, in pieces as a document is. Closed by its
-// button, Escape or a tap on the ground. Nothing here writes anything.
+// button, Escape or a tap on the ground. Nothing here writes anything. Code is drawn as the TUI's
+// viewer draws it: numbered down the side, in the colours the machine sent with it (`spans`,
+// `code-colour.js`, read with this file).
 
 import { el, into, textIn } from '../dom.js'
 import { markdownIn } from '../markdown.js'
+import { paintCode } from './code-colour.js'
 import { button } from './make.js'
 import { docIdOf, HOME } from './place.js'
 
@@ -93,10 +96,29 @@ export async function openFile(ctx, path, from = null) {
   body.replaceChildren()
   let next = null
   let file = ''
+  let numbered = 0
   const draw = (one) => {
     const page = el('div', { class: one.kind === 'markdown' ? 'ui-md' : 'file-view-text' })
     if (one.kind === 'markdown') markdownIn(page, one.words)
-    else into(page, el('pre', { text: one.words }))
+    else {
+      // A piece ends where a line does; the numbers carry on from the piece before it.
+      const lines = one.words.split('\n')
+      if (lines.at(-1) === '') lines.pop()
+      into(
+        page,
+        ...lines.map((line, n) =>
+          into(
+            el('div', { class: 'fv-line' }),
+            el('span', {
+              class: 'fv-n',
+              text: String(++numbered),
+              attrs: { 'aria-hidden': 'true' },
+            }),
+            paintCode(el('code'), line, one.spans?.[n]),
+          ),
+        ),
+      )
+    }
     body.append(page)
     next = one.next
     file = one.file

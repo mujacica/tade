@@ -115,6 +115,12 @@ export const CUT_ALLOWED: readonly Cut[] = [
   // The phone's compact agent title: the whole name is its title and the
   // heading of its menu, while the strip keeps every action one finger away.
   { selector: '.agent-bar.is-compact .mh h2', how: 'ellipsis', mark: null },
+  // The newest thing the orchestrator said, on the one line it folds to (asked for by the person,
+  // 30 Dec, "collapse to one line on the bottom with latest update"): the line opens it whole.
+  { selector: '.talk-newest', how: 'ellipsis', mark: null },
+  // A thread's model, account, count and channel beside its name on a desk's one-line head: the
+  // thread's own page under it says each of them, and its menu changes them.
+  { selector: '.th-main[data-showing="thread"] > .th-head .th-hd p', how: 'ellipsis', mark: null },
   // An agent's name on its one line over the work: the same title, shortened first.
   { selector: '.wtop .mh h2', how: 'ellipsis', mark: null },
   // The same name on the line over the work of a low screen (`is-line`), which

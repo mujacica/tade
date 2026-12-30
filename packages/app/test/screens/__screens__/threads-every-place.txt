@@ -17,8 +17,8 @@
       │   mobile-0-1-0-testflight            40m ▕│                                                                                                             
 ──────│   Weekly release notes · 2026-09-… 13:00 ▕│                                                                                                             
       │                                          ▕│                                                                                                             
-   ⊕  │ ▾ # incidents              recent    +   ▕│                                                                                                             
-   ⊛  │   TypeError: rank is undefined in r… 30m ▕│                                                                                                             
+   ▦  │ ▾ # incidents              recent    +   ▕│                                                                                                             
+   ≡  │   TypeError: rank is undefined in r… 30m ▕│                                                                                                             
    ○  │                                          ▕│                                                                                                             
       │ ▸ ARCHIVED CHANNELS                  +   ▕│ j/k move · J/K unread · n new · s sort · / search · a autos                                                 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

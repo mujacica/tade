@@ -72,9 +72,9 @@ describe('the connect pages, from Settings › Intake', () => {
       config: ConfigSchema.parse({ projects: { app: { root: repo.root } }, surfaces: { web } }),
       extensions: await intakeWatching(home, repo.root),
     })
-    // At 160 columns the rail is always drawn, and Settings is its `⊛` at the foot.
-    await until('the first frame', () => screen().some((row) => row.includes('⊛')))
-    const button = find('⊛')
+    // At 160 columns the rail is always drawn, and Settings is its `[≡]` at the foot.
+    await until('the first frame', () => screen().some((row) => row.includes('[≡]')))
+    const button = find('[≡]')
     click(button.col + 1, button.row)
     await until('the settings', () => screen().some((row) => row.includes('Server')))
     const category = find('Server ')

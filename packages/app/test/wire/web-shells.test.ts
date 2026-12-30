@@ -153,6 +153,8 @@ describe('a terminal on a page', () => {
     expect(list).toEqual({
       why: null,
       acts: true,
+      // At this machine's own door: drawn from its own bytes by a VT on the page.
+      mode: 'full',
       shells: [{ ...shell, project: 'app', task: '', name: 'terminal 1', agent: false }],
     })
     const stream = await follow(one, shell.id, shell.since)
@@ -281,7 +283,7 @@ describe('a terminal on a page', () => {
     const agent = { id: `${one.task}/agent`, since }
     const list = await json<{ shells: ShellRow[] }>(one, '/api/shells')
     expect(list.shells).toEqual([
-      { ...agent, project: 'app', task: one.task, name: 'an agent', agent: true },
+      { ...agent, project: 'app', task: one.task, name: 'an agent', agent: true, taken: false },
     ])
     const stream = await follow(one, agent.id, since)
     await until(() => stream.frames.length > 0)

@@ -17,8 +17,8 @@
       │   repo     ~/src/checkout                █│  ▸ Edit src/webhooks.ts  +12 −4                                     
 ──────│   branch   tade/stripe-v15               █│  ▸ bash npm i stripe@15                                             
       │   from     main                          █│  ╭─ wants approval ─────────────────────────────────────────────╮   
-   ⊕  │   serving  localhost:5173 ↗              █│  │ bash  npm i stripe@15                                        │   
-   ⊛  │   serving  localhost:6006 ↗              █│  │   Allow once     Deny                                        │   
+   ▦  │   serving  localhost:5173 ↗              █│  │ bash  npm i stripe@15                                        │   
+   ≡  │   serving  localhost:6006 ↗              █│  │   Allow once     Deny                                        │   
    ○  │   worktree …/checkout-stripe-v15         ▕│  ╰──────────────────────────────────────────────────────────────╯   
       │   path     /Users/me/.tade/worktrees/    ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

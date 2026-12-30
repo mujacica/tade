@@ -17,8 +17,8 @@
       │     package.json                         █│                                                                     
 ──────│     README.md                            █│                             in checkout                             
     ╭─ main ──────────────────────╮              █│                                                                     
-   ⊕│▌ Copy branch name          ▕│         +    █│                                                                     
-   ⊛│  Copy path                 ▕│              █│                                                                     
+   ▦│▌ Copy branch name          ▕│         +    █│                                                                     
+   ≡│  Copy path                 ▕│              █│                                                                     
    ○╰─────────────────────────────╯              ▕│                                                                     
       │   branch   main                          ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

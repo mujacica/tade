@@ -25,6 +25,7 @@ import {
 } from './tools-queue.ts'
 import { serverTools } from './tools-servers.ts'
 import { threadTools } from './tools-threads.ts'
+import { todoTools } from './tools-todos.ts'
 
 /** Where extensions live. Set by the orchestrator that launched us. */
 function extensionsRoot(): string {
@@ -833,6 +834,7 @@ export function orchestratorTools(
   tools.push(
     ...machineTools(rpc, runTade),
     ...noteTools(rpc, runTade),
+    ...todoTools(rpc),
     ...serverTools(rpc),
     ...threadTools(rpc),
     ...jobTools(rpc),

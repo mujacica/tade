@@ -9,6 +9,17 @@
    bottom, as the window's — its height dragged by its top edge — and on its own
    screen the strip grown over the pane; on a touch screen or a narrow window,
    only its own page (`side.css`). One node either way. */
+/* The head's one line: 28px drawn with a mouse, a finger's 44px reach on touch, never two
+   lines. On `<body>`, as the rows the page gives it are (`side.css`, `segments.css`). */
+body {
+  --h-line: 28px;
+}
+@media (pointer: coarse) {
+  /* A finger's 44px, and the edge over it: the tabs and presses are never a pixel short. */
+  body {
+    --h-line: 45px;
+  }
+}
 .tade {
   display: flex;
   flex-direction: column;
@@ -19,14 +30,158 @@
   border-top: 1px solid var(--line);
   background: var(--side);
 }
+/* Its head is one line, as the window's `orchestrator  +` row: a tab per orchestrator, the newest
+   line said where it is folded, then ⧗ jobs, Stop while a turn runs, ▾ fold and ⤢ the whole page.
+   28px drawn; a press keeps a 44px reach on touch by its margin, never by being drawn bigger. */
 .tade .mh {
-  min-height: 40px;
-  padding-top: var(--s1);
-  padding-bottom: var(--s1);
+  flex-wrap: nowrap;
+  gap: var(--s2);
+  min-height: 0;
+  height: var(--h-line);
+  padding-top: 0;
+  padding-bottom: 0;
   border-bottom: 0;
+  overflow: hidden;
 }
+/* The name is the tab's: the heading stays for whoever reads the page by its headings. */
 .tade .mh h2 {
-  font-size: var(--fs2);
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.talk-tabs-at {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  align-self: stretch;
+}
+.talk-tabs {
+  display: flex;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.talk-tab-h {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  padding: 0 var(--s2);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--dim);
+  font: 500 var(--fs1) / 1 var(--mono);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.talk-tab-h > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+}
+.talk-tab-h .mk {
+  width: 12px;
+  font-size: var(--fs1);
+}
+.talk-tab-h:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.talk-tab-h.on {
+  border-bottom-color: var(--amber);
+  color: var(--ink);
+}
+/* Something said in it since it was looked at: the name in the need tone, as the rail's dot was. */
+.talk-tab-h.fresh:not(.on) > span > span:not(.mk) {
+  color: var(--st-need);
+}
+.talk-tab-h b {
+  color: var(--st-need);
+  font-weight: 600;
+}
+.talk-tab-h b:empty {
+  display: none;
+}
+.talk-newest {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dim);
+  font-size: var(--fs1);
+}
+.talk-newest.is-busy {
+  color: var(--st-work);
+}
+.tade .mh > .btn.bare {
+  flex: none;
+  width: 24px;
+  min-height: 24px;
+  height: 24px;
+  padding: 0;
+  justify-content: center;
+  color: var(--dim);
+}
+.tade .mh > .btn.bare:hover {
+  color: var(--ink);
+}
+.tade .mh > .btn.bare .ic {
+  width: 14px;
+  height: 14px;
+}
+.tade .mh > .btn-words:empty,
+.tade .mh > .btn .btn-words:empty {
+  display: none;
+}
+/* The newest line is the room between the tabs and the presses, and said only where it is one line:
+   the conversation is in view otherwise. */
+.tade:not(.is-line) .talk-newest {
+  visibility: hidden;
+}
+.tade .mh > .talk-hstop {
+  color: var(--st-fail);
+}
+.talk-fold .ic {
+  transition: transform 0.12s;
+}
+.talk-fold.is-folded .ic {
+  transform: rotate(180deg);
+}
+.talk-full.on {
+  color: var(--amber);
+}
+/* Stop is the box's while the box is there; the head's is for the line it folds to. Where the
+   window has no room beside the work there is nothing to fold: ⤢ opens its page. */
+.tade:not(.is-line) .mh > .talk-hstop,
+.tade.is-compact .mh > .talk-fold {
+  display: none;
+}
+.tade.is-line > .mh {
+  cursor: pointer;
+}
+/* The line is never a page: there is nothing to go back from. */
+.tade.is-line > .mh > .back {
+  display: none;
+}
+/* Where the work has the room to itself it is only its line: what it said is a press away. */
+.tade.is-compact.is-line > :not(.mh) {
+  display: none;
+}
+.tade.is-compact.is-line > .mh {
+  height: var(--h-line);
+  padding: 0 var(--s3);
+}
+@media (pointer: coarse) {
+  /* The reach of a finger, the drawing of a 14px mark. */
+  .tade .mh > .btn.bare {
+    min-height: 44px;
+    height: 44px;
+    width: 44px;
+  }
 }
 @media (min-width: 721px) {
   body.on-talk .tade {
@@ -44,41 +199,30 @@
   /* Tade's own page is the whole of the content, at every size and either way
      up: never a sidebar beside it (`side.css`'s compact rules). */
   body.on-talk .tade .mh {
-    min-height: 52px;
     border-bottom: 1px solid var(--line);
   }
-  /* The sidebar's project name's size (`.side-title`). */
-  body.on-talk .tade .mh h2 {
-    font-size: var(--fs3);
-    font-weight: 650;
-  }
 }
-/* Folded by ⌘J (`dock.js`): a 28px bar along its edge, its head alone, pressed to bring it back;
-   at a side a 28px strip. The amber dot is something said while folded; the mark turns while it thinks. */
+/* Folded by ⌘J or ▾ (`dock.js`): its head alone, one 28px line along the bottom — the tabs, the
+   newest line said and the presses — pressed anywhere but a press to bring it back. At a side the
+   same: a line along the bottom, never a 28px strip a word can not be read in (`dock.css`). */
 body.tade-folded:not(.on-talk) {
   /* biome-ignore lint/complexity/noImportantStyles: beats the dragged size on <body>. */
-  --h-orch: 28px !important;
-  --w-orch: 28px;
+  --h-orch: var(--h-line) !important;
 }
 .tade-folded:not(.on-talk) .tade > :not(.mh),
 .tade-folded:not(.on-talk) .grip-orch {
   display: none;
 }
 .tade-folded:not(.on-talk) .tade > .mh {
-  min-height: 0;
-  height: 27px;
-  padding: 0 var(--s3);
-  cursor: pointer;
+  height: calc(var(--h-line) - 1px);
 }
-.tade-folded:not(.on-talk) .tade > .mh::after {
-  content: "◆ idle · ⌘J";
-  margin-left: auto;
-  color: var(--faint);
-  font-size: var(--fs1);
+/* On its own page ▾ has nothing to fold, and the newest line is the page. */
+body.on-talk .tade .mh > .talk-fold,
+body.on-talk .talk-newest {
+  display: none;
 }
-.tade-folded .tade.is-busy > .mh::after {
-  content: "◆ thinking… · ⌘J";
-  color: var(--st-work);
+body.on-talk .talk-tabs-at {
+  flex: 1 1 0;
 }
 .tade:focus,
 .tade:focus-visible {
@@ -469,8 +613,9 @@ body.tade-folded:not(.on-talk) {
   }
 }
 @media (max-width: 720px) {
-  /* Off its own screen, a phone keeps the line alone, pinned over the tabs. */
-  body:not(.on-talk) .tade :is(.mh, .talk-scroll, .latest, .talk-opening) {
+  /* Off its own screen, a phone keeps its one line — the tabs and the newest line said — over
+     the bar of screens, pressed for its page (`is-line`): the box is on its page. */
+  body:not(.on-talk) .tade > :not(.mh) {
     display: none;
   }
   body:not(.on-talk) .tade {
@@ -554,9 +699,14 @@ body.tade-folded:not(.on-talk) {
   body:not(.on-talk) {
     grid-template-rows: var(--h-top) auto minmax(0, 1fr) auto var(--h-foot);
   }
-  body:not(.on-talk) .tade :is(.mh, .talk-scroll, .latest, .talk-opening),
+  body:not(.on-talk) .tade > :not(.mh),
   body.pushed:not(.on-talk) .tade,
   body:not(.on-talk) .grip-orch {
+    display: none;
+  }
+  /* A phone on its side has no row to give the line on a screen with a box of its own (a thread):
+     the screens' Tade is the way to it there. */
+  body:not(.on-talk):has(.th-box:not([hidden])) > .tade {
     display: none;
   }
 }
@@ -657,6 +807,8 @@ body:not(.on-talk) .tade .ti-line {
   color: var(--st-work);
 }
 .talk-bg-n {
+  flex: none;
+  white-space: nowrap;
   padding: var(--s1) var(--s2);
   border-radius: var(--r);
   font: 500 var(--fs1) / 1 var(--mono);

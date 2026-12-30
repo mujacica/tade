@@ -2203,6 +2203,51 @@
     }
   },
   {
+    "name": "tade_todo_confirm",
+    "description": "Tick an item on the to-do list, or take the tick back (confirmed: false). The tick is the person’s: it says they looked at the work and it is what they wanted, which no check, merge or agent can say. So pass said, the line of theirs that confirms it, word for word — Tade checks it against what they actually said and refuses it otherwise — and never tick something because an agent finished it or CI went green.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "task": {
+          "type": "string",
+          "description": "the task, as tade_todos lists it"
+        },
+        "confirmed": {
+          "type": "boolean",
+          "description": "false takes the tick back; true unless said"
+        },
+        "said": {
+          "type": "string",
+          "description": "the person’s own line confirming it, word for word"
+        }
+      },
+      "required": [
+        "task",
+        "said"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "tade_todos",
+    "description": "The to-do list: every piece of work that was asked for — each task, with the words it was asked in — newest first, and how far each got: asked, working, finished or removed, then whether its checks passed (tested), its review merged, and whether the person confirmed it. Use it whenever they ask what they asked for, what is still open, what got lost, or \"what was that important thing from earlier\"; and when they ask for your own list, which is the union of every project you hear of. Name a project, or a group to have every project in it. open leaves out what they already confirmed. Nothing on it is kept by anybody: it is read from what happened, so it is never stale.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "a project, or a group for all of its projects; leave it off for every one"
+        },
+        "open": {
+          "type": "boolean",
+          "description": "only what the person has not confirmed yet"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "tade_updates",
     "description": "What Tade runs and whether it is current: every program it shells out to — the harnesses, the driver, git, gh — with which version is installed, how it was installed, and what to run to move it forward, plus whether there is a newer Tade. From the window it also says the run going now, what the last run updated (`lastRun`), and whether Tade itself moved and the window is owed a reload (`reloadOwed`). On a Tade Server it also says the server’s own version, newest, update command, last run and what a restart would interrupt (`server`). Use it when asked whether anything is out of date, or what an update did. `check` asks the registries, which reaches the network and takes a few seconds; without it this is the last answer the window kept, or only what is installed here. It installs nothing: tade_updates_run does, when they ask.",
     "parameters": {

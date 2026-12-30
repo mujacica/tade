@@ -17,8 +17,8 @@
     │    2 differ from machine   ▕│ Mac app on this Mac     ████──── off                                          ▕│    
 ────│                            ▕│                                                                               ▕│    
     │  Project groups            ▕│ Who can reach it          ◉ loopback     ○ lan                                ▕│╮   
-   ⊕│    none yet                ▕│                                                                               ▕││   
-   ⊛│                            ▕│ On your home network    ────████ on                                           ▕││   
+   ▦│    none yet                ▕│                                                                               ▕││   
+   ≡│                            ▕│ On your home network    ────████ on                                           ▕││   
    ○│  This machine            ● ▕│                                                                               ▕│╯   
     │    laptop · awake          ▕│ Public name              none                                                 ▕│    
 ━   │                            ▕│                                                                               ▕│   ━

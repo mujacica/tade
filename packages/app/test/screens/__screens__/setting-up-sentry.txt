@@ -17,8 +17,8 @@
       │     │ Organization     acme                                                                       ▕│            
 ──────│ ▾ FI│                 its slug, as in the URL                                                     ▕│            
       │   ▾ │                   acme     acme-labs                                                        ▕│────────╮   
-   ⊕  │     │ Projects         checkout                checkout-web checkout-api                     ×    ▕│        │   
-   ⊛  │     │                  refunds                 refunds                                       ×    ▕│        │   
+   ▦  │     │ Projects         checkout                checkout-web checkout-api                     ×    ▕│        │   
+   ≡  │     │                  refunds                 refunds                                       ×    ▕│        │   
    ○  │   ▸ │                   + search     + Another                                                    ▕│────────╯   
       │     │                 only where a Sentry project is called something else                        ▕│            
 ━   orchestr│                                                                                             ▕│ ↑     ↓   ━

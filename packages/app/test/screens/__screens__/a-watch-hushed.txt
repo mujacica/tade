@@ -45,8 +45,8 @@
       │     “Say what the agents did overnigh…   ▕│                                                                     
 ──────│                                          ▕│                                                                     
       │   ↻ deps weekly                  09:00   ▕│                                                                     
-   ⊕  │     every Monday at 09:00       agents   ▕│                                                                     
-   ⊛  │     “Update dependencies within their…   ▕│                                                                     
+   ▦  │     every Monday at 09:00       agents   ▕│                                                                     
+   ≡  │     “Update dependencies within their…   ▕│                                                                     
    ○  │                                          ▕│                                                                     
       │   ‖ perf nightly                paused   ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

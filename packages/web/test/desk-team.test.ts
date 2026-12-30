@@ -278,24 +278,16 @@ describe('on the page', () => {
       else Object.defineProperty(globalThis, name, value)
   })
 
-  it('names every orchestrator on the rail, the one in front lit, and a press opens it', () => {
-    const chosen: unknown[] = []
-    const ctx = { screen: () => {}, inbox: () => {}, talkWith: (id: unknown) => chosen.push(id) }
+  it('lists no orchestrator on the rail: they are the conversation’s tabs', () => {
+    const ctx = { screen: () => {}, inbox: () => {}, talkWith: () => {} }
     const rail = railOf(ctx)
     const face = inboxFace({ total: 0, unseen: 0, tade: 0 })
+    rail.update([], face, false, false)
+    expect((rail.node as StillElement).querySelector('.rail-tade, .rail-tades')).toBeNull()
+    expect((rail.node as StillElement).children.at(-1)?.getAttribute('class')).toBe('rail-pages')
+    // Each still counts its own, which its tab says (`talks.js`'s `tabsOf`).
     const rows = [row('ledger/a', 'need')]
-    rail.update([], face, false, false, { tades: tadesOf(TALKS, rows), on: true })
-    const tiles = (rail.node as StillElement).querySelectorAll('.rail-tade')
-    expect(tiles.map((one) => one.getAttribute('aria-current'))).toEqual(['page', null])
-    // Under the machines, at the rail's foot.
-    const kids = (rail.node as StillElement).children
-    expect(kids.at(-1)?.getAttribute('class')).toBe('rail-tades')
-    tiles[1]?.dispatchEvent(new StillEvent('click'))
-    expect(chosen).toEqual(['northwind'])
-    // On another screen all of them are still there, and none is the page.
-    rail.update([], face, true, false, { tades: tadesOf(TALKS, rows), on: false })
-    const after = (rail.node as StillElement).querySelectorAll('.rail-tade')
-    expect(after.map((one) => one.getAttribute('aria-current'))).toEqual([null, null])
+    expect(tadesOf(TALKS, rows).map((one) => one.waiting)).toEqual([0, 1])
   })
 
   it('opens, stops, starts and removes an agent from its box, as its row in the sidebar does', () => {

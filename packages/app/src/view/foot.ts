@@ -101,8 +101,8 @@ export function labelled(
 
 /** The rail foot's glyphs, one cell each in every font above; away's foot draws the same. */
 export const GLYPHS = {
-  extensions: '⊕',
-  settings: '⊛',
+  extensions: '▦',
+  settings: '≡',
   held: '●',
   asleep: '○',
   cannot: '⊘',
@@ -114,14 +114,14 @@ export const GLYPHS = {
  * where the rail is open, and the key that does the same, said dim at the
  * row's right edge (`keyShown`). `says` is what it does, for the keys list.
  *
- * Glyphs Menlo (Terminal's fallback), JetBrains Mono (Ghostty's) and DejaVu
- * Sans Mono all have, each one cell wide (`width.test.ts` holds the width, and
- * each was checked for a glyph of its own in those three fonts): `⊕` an add-on
- * for Extensions, `⊛` a cog's spokes for Settings — `⚙` and `▦`, the clearer
- * drawings, are missing from JetBrains Mono and come out of a fallback font
- * wider than the cell — and for the hold the TUI's own pair of marks: `●`
- * filled while the machine is held awake, red as `labelled` gives the word,
- * `○` empty while it may sleep, and `⊘` where nothing here can hold it.
+ * `▦` for Extensions and `≡` for Settings were checked in Ghostty with
+ * JetBrains Mono and its fallback, in Terminal with Menlo, and in DejaVu Sans
+ * Mono: each keeps to one cell (`width.test.ts` holds that answer too). `▦` is
+ * missing from JetBrains Mono itself, but Ghostty's fallback does not widen it;
+ * Menlo and DejaVu Sans Mono both draw it at their ordinary mono advance. The
+ * hold keeps the TUI's own pair of marks: `●` filled while the machine is held
+ * awake, red as `labelled` gives the word, `○` empty while it may sleep, and
+ * `⊘` where nothing here can hold it.
  */
 export function glyphed(
   button: { label: string; action: string },

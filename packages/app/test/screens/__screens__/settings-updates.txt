@@ -17,8 +17,8 @@
     │    2 differ from machine   ▕│                   the system’s own · /usr/bin/git                             █│    
 ────│                            ▕│                   no command · the system updates it — macOS: `xcode-select   █│    
     │  Project groups            ▕│                   --install`                                                  █│╮   
-   ⊕│    none yet                ▕│                                                                               █││   
-   ⊛│                            ▕│   restic          —           ○ not installed · optional                      █││   
+   ▦│    none yet                ▕│                                                                               █││   
+   ≡│                            ▕│   restic          —           ○ not installed · optional                      █││   
    ○│  This machine            ● ▕│                   nothing here needs it                                       █│╯   
     │    laptop · awake          ▕│                   no command · nothing on your PATH answers to `restic`       ▕│    
 ━   │                            ▕│                                                                               ▕│   ━

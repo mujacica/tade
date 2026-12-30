@@ -9,6 +9,7 @@ import {
   NO_ASKS_SETS,
   NO_ATTACHMENTS_HERE,
   NO_CARDS_HERE,
+  NO_CHANGED,
   NO_CHECK_ROWS,
   NO_COMMITS_HERE,
   NO_CONFLICTS,
@@ -31,6 +32,7 @@ import {
   NO_MENUS_HERE,
   NO_MODELS,
   NO_NOTICES,
+  NO_PAGE_HERE,
   NO_PEEKS,
   NO_PICKS,
   NO_PLACES,
@@ -40,6 +42,7 @@ import {
   NO_SETTINGS_HERE,
   NO_SHARES,
   NO_SIDES_HERE,
+  NO_SPANS_HERE,
   NO_SPEND,
   NO_STEER_FILES_HERE,
   NO_TALKS,
@@ -122,8 +125,12 @@ import {
   FILE_READS,
   GROUP_READS,
   HUNK_READS,
+  isPageRead,
   MENU_READS,
   NotRelayed,
+  PAGE_CAPS,
+  PAGE_READS,
+  type PageCap,
   type PickAsk,
   PLACE_PEOPLE_MOST,
   PLACE_SHARES_MOST,
@@ -138,6 +145,7 @@ import {
   type Relayed,
   SETTINGS_READS,
   SHARE_MS,
+  SHELL_READS,
   type ShareAsk,
   THREAD_MODEL_READS,
   THREAD_READS,
@@ -147,6 +155,15 @@ import {
   type Viewed,
 } from './place.ts'
 import type { PushAsk } from './push-tokens.ts'
+import {
+  NO_SHELLS_HERE,
+  SHELL_FOLLOWS_MOST,
+  SHELL_WHY_SAID,
+  type ShellLook,
+  type ShellWhyName,
+  shellParts,
+} from './shells.ts'
+import { spansToldTo } from './spans.ts'
 import type { ProjectStanding } from './standing.ts'
 import { threadsToldTo } from './threads.ts'
 
@@ -433,6 +450,33 @@ export interface BackendCapabilities {
   trees?: boolean
   /** Whether it answers usage over a window, grouped, as its Spend panel folds it (`USAGE_READS`, `usage`). */
   usage?: boolean
+  /** Whether its `file`, `hunks` and `source` answers carry the TUI's colours (`spans.ts`, `spans`). */
+  spans?: boolean
+  /** Whether it answers its settings groups and plain pages (`plain`, `plainPages`). */
+  plainPages?: boolean
+  /** Whether it answers its notes (`notes`). */
+  notes?: boolean
+  /** Whether it answers the slash list (`skills`). */
+  skills?: boolean
+  /** Whether it answers one of its orchestrator's calls' whole answer (`answer`, `answers`). */
+  answers?: boolean
+  /** Whether it finds and pages its orchestrator's conversation (`chat find`, `chat page`, `chatFind`). */
+  chatFind?: boolean
+  /** Whether it finds what agents said across all of them (`said find`, `saidFind`). */
+  saidFind?: boolean
+  /** Whether it answers its extensions' sections (`lists`). */
+  lists?: boolean
+  /** Whether it answers its devices and its shares (`devices`, `shares`, `devices`). */
+  devices?: boolean
+  /** Whether it answers where a project may be opened from (`roots`). */
+  roots?: boolean
+  /** Whether it answers what was said about a document (`comments`, `docComments`). */
+  docComments?: boolean
+  /**
+   * Whether it nudges a device when what a glance says has moved (`changed`): it calls the
+   * function `LinkServer.changed` hands its embedder, and the server sends `changed` frames.
+   */
+  changed?: boolean
   /** Whether a look says a project's queue and the revision a new automation there is made at (`queuePresses`). */
   queuePresses?: boolean
   /**
@@ -514,6 +558,12 @@ export interface BackendCapabilities {
    * people and makes a pick asked for (`LinkBackend.placePicks`).
    */
   picks?: boolean
+  /**
+   * Whether it shows its terminals as cleaned rows (`shells.ts`): the `shells`
+   * and `shell lines` reads (`LinkBackend.read`), a terminal followed
+   * (`LinkBackend.followShell`), and the `shell` verb on `act`.
+   */
+  shells?: boolean
   /** A sentence for each it lacks (R3). */
   why: Partial<Record<Capability, string>>
   /** Why it lacks one, as a code a client decides by where there is one (`REASONS`). */
@@ -646,6 +696,27 @@ export interface LinkBackend {
     bytes: (data: Uint8Array) => void,
     ended: Ended,
   ): Promise<TerminalSide | string | Refusal>
+  /**
+   * Whether this socket is offered `terminal`, where that is the backend's to
+   * decide per socket rather than once: a laptop's Away offers a lane's raw
+   * bytes only at its own door, which its door decided (`Asker.door`), never a
+   * device's word. A sentence is why not. Absent, `capabilities.terminal` stands.
+   */
+  terminalFor?(asker: Asker): true | string
+  /**
+   * One terminal followed (`shells`): `look` each time it changes, from
+   * `from` (`record:rev`) or the whole of it for null, until `over` once —
+   * closed, unreadable, or the keyboard this device took let go of because
+   * acting was turned off. `look` returns a promise the next waits on, so a
+   * slow device is sent fewer looks and never a queue of old ones. A string is
+   * why it will not. Only where `capabilities.shells`.
+   */
+  followShell?(
+    asker: Asker,
+    shell: { id: string; since: number; from: string | null },
+    look: (look: ShellLook) => Promise<void>,
+    over: (why: ShellWhyName) => void,
+  ): Following | string
   /**
    * A node dialled in and was welcomed as one: what the backend asks of it
    * from now on, until the function it hands back is called — the socket
@@ -858,8 +929,13 @@ const NONCES_HELD = 16
 
 /** Bytes buffered on a socket past which trace lines are dropped. */
 const BEHIND = 1 << 20
+/** How far behind a socket may be before a terminal's next look waits: a few looks, never a queue. */
+const SHELL_BEHIND = 256 << 10
 /** Past which the socket is closed with `bye('behind')`, to resume by cursor. */
 export const FAR_BEHIND = 16 << 20
+
+/** The least time between two `changed` nudges to one socket: a device glances at most once a second for them. */
+export const CHANGED_MS = 1_000
 
 export class LinkServer {
   readonly http: HttpServer
@@ -1003,6 +1079,22 @@ export class LinkServer {
    * hello that said `notices`, at a backend that decides them. What the
    * backend's beat decides for, as it decides for a phone's push token.
    */
+  /**
+   * What a glance would say has moved, for `user`'s devices (every one where null): each socket
+   * whose hello said `changed` is nudged at once, or once `CHANGED_MS` has passed since its last.
+   * The backend's own decision, on its beat; never a frame's. How many sockets will hear it.
+   */
+  changed(user: string | null = null): number {
+    let told = 0
+    for (const peer of this.peers) {
+      if (peer.device === null || peer.over || !peer.nudged) continue
+      if (user !== null && peer.device.user !== user) continue
+      peer.nudge()
+      told++
+    }
+    return told
+  }
+
   noticed(): string[] {
     const out = new Set<string>()
     for (const peer of this.peers)
@@ -1571,7 +1663,10 @@ export class LinkServer {
           threadOwners: frame.caps.threadOwners === true,
           notices: frame.caps.notices === true,
           toolPreview: frame.caps.toolPreview === true,
+          answers: frame.caps.answers === true,
           sides: frame.caps.sides === true,
+          spans: frame.caps.spans === true,
+          changed: frame.caps.changed === true,
         })
       }
       if (frame.t === 'hello') return peer.bye('malformed')
@@ -1619,6 +1714,8 @@ class Peer {
   private readonly attaching = new Map<number, (refused: string | null) => void>()
   /** Channels handed out to a terminal still being opened. */
   private readonly reserved = new Set<number>()
+  /** Which of `following` are terminals (`follow`), counted against `SHELL_FOLLOWS_MOST`. */
+  private readonly shellIds = new Set<string>()
   private readonly asking = new Map<
     string,
     { verb: NodeVerb; resolve: (body: unknown) => void; reject: (error: Error) => void }
@@ -1637,6 +1734,12 @@ class Peer {
   private offersTells = false
   /** Whether this socket's hello said it posts its own notifications (`notices`). */
   private offersNotices = false
+  /** Older clients read a tool line's `call` as unknown detail; sent only to one that reads answers. */
+  private readsAnswers = false
+  /** Whether this socket's hello said it reads a `changed` nudge, and when it was last sent one. */
+  private offersChanged = false
+  private changedAt = 0
+  private changedDue: ReturnType<typeof setTimeout> | null = null
   /** Whether this socket's hello said it answers a look at one of its agents (`views`). */
   private offersViews = false
   /** Whether this socket's hello said it answers a read of its own halves (`reads`). */
@@ -1684,6 +1787,8 @@ class Peer {
   private readsToolPreview = false
   /** Older clients read a schedule's `thread` on a strict `looked` frame as malformed (`sides`). */
   private readsSides = false
+  /** Older clients read `spans` and `language` on a strict answer as malformed (`spans`). */
+  private readsSpans = false
   /** Verbs relayed down to this socket's local Tade and not yet answered, by the frame's id. */
   private readonly relaying = new Map<
     string,
@@ -1749,6 +1854,7 @@ class Peer {
     if (this.ended) return
     this.ended = true
     if (this.expiry) clearTimeout(this.expiry)
+    if (this.changedDue !== null) clearTimeout(this.changedDue)
     for (const one of this.following.values()) one.close()
     this.following.clear()
     for (const lane of this.lanes.values()) lane.side.close()
@@ -1825,6 +1931,9 @@ class Peer {
       notices?: boolean
       toolPreview?: boolean
       sides?: boolean
+      spans?: boolean
+      changed?: boolean
+      answers?: boolean
     } = {
       place: false,
       tells: false,
@@ -1837,6 +1946,7 @@ class Peer {
     this.offersViews = offers.views
     this.offersReads = offers.reads === true
     this.offersShares = offers.shares === true
+    this.offersChanged = offers.changed === true
     this.readsStartSizes = offers.startSizes === true
     this.readsAsks = offers.asks === true
     this.readsDocuments = offers.documents === true
@@ -1862,7 +1972,9 @@ class Peer {
     this.readsThreadOwners = offers.threadOwners === true
     this.readsReasons = offers.reasons === true
     this.readsToolPreview = offers.toolPreview === true
+    this.readsAnswers = offers.answers === true
     this.readsSides = offers.sides === true
+    this.readsSpans = offers.spans === true
     this.offersNotices = offers.notices === true
     const caps = this.backend.capabilities
     this.expireAt(until)
@@ -1877,7 +1989,8 @@ class Peer {
         streams: true,
         says: caps.says,
         acts: caps.acts,
-        terminal: caps.terminal,
+        terminal: this.offersTerminal === true,
+        shells: this.showsShells,
         node: this.isNode,
         turns: caps.turns === true && this.backend.interrupt !== undefined,
         looks: caps.looks === true && this.backend.look !== undefined,
@@ -1900,6 +2013,12 @@ class Peer {
         menus: this.readsOwnMenus,
         trees: this.readsOwn('trees'),
         usage: this.readsOwn('usage'),
+        spans: this.colours,
+        ...Object.fromEntries(PAGE_CAPS.map((cap) => [cap, this.readsPage(cap)])),
+        changed:
+          this.backend.capabilities.changed === true &&
+          this.backend.capabilities.glances === true &&
+          !this.isNode,
         queuePresses: this.saysQueuePresses,
         machines: caps.machines === true && this.backend.machines !== undefined,
         tools: this.lendsTools,
@@ -1969,6 +2088,10 @@ class Peer {
           : { threadCommands: caps.why.threadCommands ?? NO_THREAD_COMMANDS_HERE }),
         ...(this.readsOwnGroups ? {} : { groupPages: caps.why.groupPages ?? NO_GROUP_PAGES_HERE }),
         ...(this.readsOwnSides ? {} : { sides: caps.why.sides ?? NO_SIDES_HERE }),
+        ...(this.showsShells ? {} : { shells: caps.why.shells ?? NO_SHELLS_HERE }),
+        ...(this.offersTerminal === true
+          ? {}
+          : { terminal: this.offersTerminal || (caps.why.terminal ?? 'no terminals here') }),
         ...(this.readsOwnThreads ? {} : { threads: caps.why.threads ?? NO_THREADS_HERE }),
         ...(this.readsOwnAttachments
           ? {}
@@ -2013,6 +2136,16 @@ class Peer {
         ...(this.readsOwnMenus ? {} : { menus: caps.why.menus ?? NO_MENUS_HERE }),
         ...(this.readsOwn('trees') ? {} : { trees: caps.why.trees ?? NO_TREES_HERE }),
         ...(this.readsOwn('usage') ? {} : { usage: caps.why.usage ?? NO_USAGE_HERE }),
+        ...(this.colours ? {} : { spans: caps.why.spans ?? NO_SPANS_HERE }),
+        ...Object.fromEntries(
+          PAGE_CAPS.filter((cap) => !this.readsPage(cap)).map((cap) => [
+            cap,
+            caps.why[cap] ?? NO_PAGE_HERE[cap],
+          ]),
+        ),
+        ...(this.backend.capabilities.changed === true && !this.isNode
+          ? {}
+          : { changed: caps.why.changed ?? NO_CHANGED }),
         ...(this.saysQueuePresses
           ? {}
           : { queuePresses: caps.why.queuePresses ?? NO_QUEUE_PRESSES }),
@@ -2271,6 +2404,30 @@ class Peer {
     )
   }
 
+  /** Whether it shows its terminals as cleaned rows (`shells`): to any device but a node. */
+  private get showsShells(): boolean {
+    const caps = this.backend.capabilities
+    return (
+      caps.shells === true &&
+      this.backend.read !== undefined &&
+      this.backend.followShell !== undefined &&
+      caps.acts &&
+      !this.isNode
+    )
+  }
+
+  /**
+   * Whether this socket is offered a lane's raw bytes (`terminal`): the backend's
+   * word for this socket where it decides per socket, its capability otherwise.
+   * Decided once, at the welcome, and asked again at every `open`.
+   */
+  private get offersTerminal(): true | string {
+    const caps = this.backend.capabilities
+    if (!caps.terminal) return caps.why.terminal ?? 'no terminals here'
+    if (this.backend.terminalFor === undefined) return true
+    return this.backend.terminalFor(this.asker)
+  }
+
   /** Whether it answers a group's own Settings page, beside the cards it shows (`groupPages`). */
   private get readsOwnGroups(): boolean {
     return this.readsOwnCards && this.backend.capabilities.groupPages === true
@@ -2290,6 +2447,41 @@ class Peer {
   private get saysQueuePresses(): boolean {
     const caps = this.backend.capabilities
     return caps.looks === true && this.backend.look !== undefined && caps.queuePresses === true
+  }
+
+  /** Whether it answers one of `pages.ts`'s reads of its own, by the capability it is said under. */
+  private readsPage(cap: PageCap): boolean {
+    return (
+      this.backend.capabilities[cap] === true && this.backend.read !== undefined && !this.isNode
+    )
+  }
+
+  /** Whether this socket is nudged when a glance moves (`changed`): its hello said it, the backend says it. */
+  get nudged(): boolean {
+    return (
+      this.offersChanged &&
+      this.backend.capabilities.changed === true &&
+      this.backend.capabilities.glances === true &&
+      !this.isNode
+    )
+  }
+
+  /** Tell this socket a glance moved: at once, or once `CHANGED_MS` has passed since the last. */
+  nudge(): void {
+    if (!this.nudged || this.over || this.changedDue !== null) return
+    const wait = this.changedAt + CHANGED_MS - Date.now()
+    if (wait <= 0) {
+      this.changedAt = Date.now()
+      this.out({ t: 'changed' })
+      return
+    }
+    this.changedDue = setTimeout(() => {
+      this.changedDue = null
+      if (this.over) return
+      this.changedAt = Date.now()
+      this.out({ t: 'changed' })
+    }, wait)
+    this.changedDue.unref?.()
   }
 
   /** Whether it answers a read of its own trees (`trees`) or usage (`usage`): from any device but a node. */
@@ -2320,11 +2512,20 @@ class Peer {
    * field as malformed.
    */
   private toldOf(item: Item): Item {
-    if (item.type === TOOL_TYPE && Object.hasOwn(item.detail, 'preview')) {
-      // What a tool answered, in its one line: only to a device whose hello reads it.
-      if (this.readsToolPreview && this.saysToolPreview) return item
-      const { preview: _preview, ...detail } = item.detail
-      return { ...item, detail }
+    if (item.type === TOOL_TYPE) {
+      // What a tool answered, in its one line, and the key its whole answer is read by: each only
+      // to a device whose hello reads it, at a server that says it.
+      const preview = this.readsToolPreview && this.saysToolPreview
+      const call = this.readsAnswers && this.readsPage('answers')
+      const { preview: said, call: key, ...detail } = item.detail
+      return {
+        ...item,
+        detail: {
+          ...detail,
+          ...(preview && Object.hasOwn(item.detail, 'preview') ? { preview: said } : {}),
+          ...(call && typeof key === 'string' ? { call: key } : {}),
+        },
+      }
     }
     if (item.message?.files === undefined) return item
     if (this.readsAttachments && this.readsOwnAttachments) return item
@@ -2368,6 +2569,18 @@ class Peer {
   /** Whether its threads say whose each channel is (`threadOwners`). */
   private get saysThreadOwners(): boolean {
     return this.readsOwnThreads && this.backend.capabilities.threadOwners === true
+  }
+
+  /** Whether its reads carry the TUI's colours (`spans`): from any device but a node. */
+  private get colours(): boolean {
+    return (
+      this.backend.capabilities.spans === true && this.backend.read !== undefined && !this.isNode
+    )
+  }
+
+  /** A read's answer with its colours, or without them for a device whose hello did not say `spans`. */
+  private spansTold(name: string, body: string | null): string | null {
+    return spansToldTo(name, body, this.readsSpans)
   }
 
   /** What of a threads read this device's hello said it reads (`threadsToldTo`). */
@@ -2871,6 +3084,8 @@ class Peer {
         const acted = await this.backend.act(this.asker, frame.verb, frame.body)
         return this.out({ t: 'acted', id: frame.id, ...acted })
       }
+      case 'follow':
+        return this.followShell(frame)
       case 'open':
         return this.open(frame.id, frame.lane, frame.mode)
       case 'close': {
@@ -2966,7 +3181,7 @@ class Peer {
           return this.out({
             t: 'readed',
             id: frame.id,
-            body: readed.body,
+            body: this.spansTold(frame.ask.name, readed.body),
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }
@@ -2983,7 +3198,7 @@ class Peer {
           return this.out({
             t: 'readed',
             id: frame.id,
-            body: readed.body,
+            body: this.spansTold(frame.ask.name, readed.body),
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }
@@ -3000,7 +3215,7 @@ class Peer {
           return this.out({
             t: 'readed',
             id: frame.id,
-            body: readed.body,
+            body: this.spansTold(frame.ask.name, readed.body),
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }
@@ -3017,7 +3232,7 @@ class Peer {
           return this.out({
             t: 'readed',
             id: frame.id,
-            body: readed.body,
+            body: this.spansTold(frame.ask.name, readed.body),
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }
@@ -3036,7 +3251,7 @@ class Peer {
           return this.out({
             t: 'readed',
             id: frame.id,
-            body: this.threadsTold(frame.ask.name, readed.body),
+            body: this.spansTold(frame.ask.name, this.threadsTold(frame.ask.name, readed.body)),
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }
@@ -3053,7 +3268,7 @@ class Peer {
             t: 'readed',
             id: frame.id,
             // Each field an older device would read as malformed goes only to one whose hello reads it.
-            body: this.threadsTold(frame.ask.name, readed.body),
+            body: this.spansTold(frame.ask.name, this.threadsTold(frame.ask.name, readed.body)),
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }
@@ -3065,6 +3280,24 @@ class Peer {
               id: frame.id,
               body: null,
               refused: caps(this.backend).sides ?? NO_SIDES_HERE,
+            })
+          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          return this.out({
+            t: 'readed',
+            id: frame.id,
+            body: this.spansTold(frame.ask.name, readed.body),
+            refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
+          })
+        }
+        // The rest of what a device reads of its own place (`pages.ts`), each by its own capability.
+        if (frame.place === HERE_PLACE && isPageRead(frame.ask.name)) {
+          const cap = PAGE_READS[frame.ask.name]
+          if (!this.readsPage(cap) || !this.backend.read)
+            return this.out({
+              t: 'readed',
+              id: frame.id,
+              body: null,
+              refused: caps(this.backend)[cap] ?? NO_PAGE_HERE[cap],
             })
           const readed = await this.backend.read(this.asker, frame.place, frame.ask)
           return this.out({
@@ -3095,7 +3328,7 @@ class Peer {
           return this.out({
             t: 'readed',
             id: frame.id,
-            body: readed.body,
+            body: this.spansTold(frame.ask.name, readed.body),
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }
@@ -3113,7 +3346,7 @@ class Peer {
           return this.out({
             t: 'readed',
             id: frame.id,
-            body: readed.body,
+            body: this.spansTold(frame.ask.name, readed.body),
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }
@@ -3129,7 +3362,7 @@ class Peer {
           return this.out({
             t: 'readed',
             id: frame.id,
-            body: readed.body,
+            body: this.spansTold(frame.ask.name, readed.body),
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }
@@ -3146,7 +3379,7 @@ class Peer {
           return this.out({
             t: 'readed',
             id: frame.id,
-            body: readed.body,
+            body: this.spansTold(frame.ask.name, readed.body),
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }
@@ -3163,6 +3396,23 @@ class Peer {
           return this.out({
             t: 'readed',
             id: frame.id,
+            body: this.spansTold(frame.ask.name, readed.body),
+            refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
+          })
+        }
+        // Its own terminals, cleaned (`shells`): from any device but a node.
+        if (frame.place === HERE_PLACE && SHELL_READS.includes(frame.ask.name)) {
+          if (!this.showsShells || !this.backend.read)
+            return this.out({
+              t: 'readed',
+              id: frame.id,
+              body: null,
+              refused: caps(this.backend).shells ?? NO_SHELLS_HERE,
+            })
+          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          return this.out({
+            t: 'readed',
+            id: frame.id,
             body: readed.body,
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
@@ -3173,7 +3423,7 @@ class Peer {
           return this.out({
             t: 'readed',
             id: frame.id,
-            body: readed.body,
+            body: this.spansTold(frame.ask.name, readed.body),
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }
@@ -3188,7 +3438,7 @@ class Peer {
         return this.out({
           t: 'readed',
           id: frame.id,
-          body: readed.body,
+          body: this.spansTold(frame.ask.name, readed.body),
           refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
         })
       }
@@ -3447,6 +3697,83 @@ class Peer {
     this.following.set(id, followed)
   }
 
+  /**
+   * One terminal followed (`shells`): each look as a `shell` frame — cut into
+   * frames of one `rev` where it is longer than one — the next asked for only
+   * once the socket has sent the last, and `over` once. Held among the
+   * socket's follows, so `unsub` and the socket's end let go of it.
+   */
+  private followShell(frame: Extract<ClientFrame, { t: 'follow' }>): void {
+    const { id } = frame
+    const over = (why: ShellWhyName) => {
+      if (!this.following.delete(id)) return
+      this.out({ t: 'over', id, why, said: SHELL_WHY_SAID[why] })
+    }
+    if (!this.showsShells || !this.backend.followShell) {
+      this.out({ t: 'refused', id, why: caps(this.backend).shells ?? NO_SHELLS_HERE })
+      return
+    }
+    if (this.following.has(id)) {
+      this.out({ t: 'refused', id, why: 'that id is following something already' })
+      return
+    }
+    if (this.shellFollows() >= SHELL_FOLLOWS_MOST) {
+      this.out({ t: 'over', id, why: 'too_many', said: SHELL_WHY_SAID.too_many })
+      return
+    }
+    const placeholder: Following = { close: () => {} }
+    this.following.set(id, placeholder)
+    this.shellIds.add(id)
+    const look = async (one: ShellLook) => {
+      if (this.following.get(id) === undefined) return
+      const parts = shellParts(one, MAX_FRAME - 1024)
+      for (const [n, part] of parts.entries())
+        this.out({ t: 'shell', id, look: part, more: n < parts.length - 1 })
+      await this.sent()
+    }
+    const followed = this.backend.followShell(
+      this.asker,
+      { id: frame.shell, since: frame.since, from: frame.from },
+      look,
+      over,
+    )
+    if (typeof followed === 'string') {
+      this.following.delete(id)
+      this.shellIds.delete(id)
+      this.out({ t: 'refused', id, why: followed.slice(0, 300) || 'not said' })
+      return
+    }
+    if (this.following.get(id) !== placeholder || this.ended) {
+      followed.close()
+      return
+    }
+    this.following.set(id, {
+      close: () => {
+        this.shellIds.delete(id)
+        followed.close()
+      },
+    })
+  }
+
+  /** How many terminals this socket follows now. */
+  private shellFollows(): number {
+    let n = 0
+    for (const one of this.shellIds) if (this.following.has(one)) n += 1
+    return n
+  }
+
+  /** Once what was sent so far has left, as far as the socket can tell: never long. */
+  private sent(): Promise<void> {
+    if (this.ws.bufferedAmount < SHELL_BEHIND) return Promise.resolve()
+    return new Promise((resolve) => {
+      const check = () => {
+        if (this.ended || this.ws.bufferedAmount < SHELL_BEHIND) resolve()
+        else setTimeout(check, 50).unref?.()
+      }
+      check()
+    })
+  }
+
   /** A code, for a device whose hello said it reads one (`reasons`); nothing for any other. */
   private coded(code: Reason | undefined): { code?: Reason } {
     return code !== undefined && this.readsReasons ? { code } : {}
@@ -3454,11 +3781,12 @@ class Peer {
 
   private async open(id: string, lane: string, mode: 'watch' | 'take'): Promise<void> {
     const caps = this.backend.capabilities
-    if (!caps.terminal)
+    const offered = this.offersTerminal
+    if (offered !== true)
       return this.out({
         t: 'refused',
         id,
-        why: caps.why.terminal ?? 'no terminals here',
+        why: offered,
         ...this.coded(caps.codes?.terminal),
       })
     const channel = this.freeChannel()

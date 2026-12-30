@@ -55,6 +55,10 @@ export const COMMANDS: readonly { names: readonly string[]; load: () => Promise<
     load: async () => (await import('./commands/notes.ts')).registerNotes,
   },
   {
+    names: ['todos', 'todo'],
+    load: async () => (await import('./commands/todos.ts')).registerTodos,
+  },
+  {
     names: ['documents'],
     load: async () => (await import('./commands/documents.ts')).registerDocuments,
   },

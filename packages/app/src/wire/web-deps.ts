@@ -1,4 +1,5 @@
 import type { JobShown } from '@tade/core'
+import type { ListSection } from '@tade/extensions-core'
 import type { SkillsHere } from '@tade/harnesses-core'
 import type {
   FootIn,
@@ -54,6 +55,13 @@ export interface AwayDeps {
    * with the keys known here (`footOut`). Absent, a page's foot says none.
    */
   foot?: () => readonly FootIn[]
+  /**
+   * The sections the extensions keep down the window's side (`ListSection`): dependencies, Sentry
+   * issues, reviews — what `tade/1`'s `lists` read and away's side draw. The window's own cache
+   * where it polls them; asked of the host, which answers each from its own clock, where none does.
+   * Absent, a device is shown none.
+   */
+  lists?: () => Promise<readonly ListSection[]>
   /**
    * The orchestrator's background jobs (`wire/jobs.ts`) as a list shows them
    * (`@tade/core`'s `jobsShown`): what runs, counted in a page's foot with a

@@ -126,6 +126,10 @@ export interface TreePiece {
   /** More may still be written: a check that is running. */
   going: boolean
   why: Why
+  /** The language its lines were coloured as, where the machine coloured them (`Coloured`). */
+  language?: string | null
+  /** Each of its lines' colours, one for one: `[from, to, kind, …]` (`@tade/protocol`'s `spans.ts`). */
+  spans?: number[][]
 }
 
 export interface CheckRow {
@@ -328,6 +332,10 @@ export interface SourcePage {
   /** How long it is on the disk, or null where nobody counted. */
   bytes: number | null
   why: Why
+  /** The language it was coloured as, where the machine coloured it. */
+  language?: string | null
+  /** Each of its lines' colours, one for one with `text`'s lines (`spans.ts`). */
+  spans?: number[][]
 }
 
 export interface FolderPage {

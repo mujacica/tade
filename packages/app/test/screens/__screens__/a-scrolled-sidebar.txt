@@ -17,8 +17,8 @@
       │                                          ▕│  ▸ Edit src/webhooks.ts  +12 −4                                     
 ──────│ ▾ NOTES  4                          +    ▕│  ▸ bash npm i stripe@15                                             
       │                                          ▕│  ╭─ wants approval ─────────────────────────────────────────────╮   
-   ⊕  │   the staging key rotates on             ▕│  │ bash  npm i stripe@15                                        │   
-   ⊛  │   the 1st                                ▕│  │   Allow once     Deny                                        │   
+   ▦  │   the staging key rotates on             ▕│  │ bash  npm i stripe@15                                        │   
+   ≡  │   the 1st                                ▕│  │   Allow once     Deny                                        │   
    ○  │                                          ▕│  ╰──────────────────────────────────────────────────────────────╯   
       │   Pin dependencies                       ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

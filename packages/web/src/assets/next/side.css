@@ -458,17 +458,17 @@ body:not(.has-rail) :is(.rail, .grip-rail) {
 }
 
 /* Compact: a touch screen at any width, or a window no wider than 1100px. The
-   orchestrator is never a strip under the work: Tade is its own page, and the
+   orchestrator is never a strip under the work: Tade is its own page and one line under it, and the
    Inbox is the whole width too — what is opened from it is pushed over it, as
    on a phone. Agents stays the split: the project's agents beside the one open.
    The same rules whether the page opened this way or turned into it: nothing
    here is read once (`boot.js` repaints on the same query's change). */
 @media (min-width: 721px) and (max-width: 1100px), (min-width: 721px) and (pointer: coarse) {
+  /* The orchestrator is its one line along the bottom (`talk.css`'s `is-line`), pressed for its page. */
   body,
   body:not(.on-talk) {
-    grid-template-rows: var(--h-top) auto minmax(0, 1fr) 0 var(--h-foot);
+    grid-template-rows: var(--h-top) auto minmax(0, 1fr) var(--h-line) var(--h-foot);
   }
-  body:not(.on-talk) > .tade,
   .grip-orch {
     display: none;
   }
@@ -701,8 +701,9 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
   .sb-h {
     min-height: 44px;
   }
-  /* The arrows and the gear are 44px each way, the foot's own row (`--h-foot`): never
-     squeezed narrower by the figures beside them nor shorter by the foot's padding. */
+  /* The arrows and the two page marks are 44px each way, the foot's own row
+     (`--h-foot`): never squeezed narrower by the figures beside them nor shorter
+     by the foot's padding. */
   .fb-step,
   .fb-set {
     flex: none;

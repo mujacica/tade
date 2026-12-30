@@ -1,6 +1,9 @@
 import { FILE_READ_MOST, type FileSaid, fileFrom, noFile } from '@tade/protocol/checkout'
+import { READ_MOST } from '@tade/protocol/place'
 import { TREE_WHYS, TreePath, type WebTrees } from '@tade/web'
 import type { WebFileReads } from '@tade/web/reads'
+import { languageOf } from '../highlight.ts'
+import { framed, linesSpans, spansThatFit } from '../spans.ts'
 
 // One file in a checkout from its top, as `tade/1` reads it (`file`, `sides`,
 // `@tade/protocol`'s `checkout.ts`): **the very read this machine's own Desk
@@ -8,7 +11,9 @@ import type { WebFileReads } from '@tade/web/reads'
 // never followed, every piece cleaned of what looks like a key and of where
 // this machine keeps things — said in the protocol's words and cut to the top
 // `FILE_READ_MOST` bytes, so a device's FILES opens a file in place beside the
-// side, as the TUI's viewer does. Nothing here opens a file itself.
+// side, as the TUI's viewer does. Nothing here opens a file itself. Its lines carry the colours
+// the TUI's viewer paints them in (`spans.ts`), as many as fit a frame; `serve.ts` takes them off
+// for a device whose hello did not say `spans`.
 
 /** The protocol's `file` read over this machine's own trees half: `task` a task, or a project by its name. */
 export function fileReads(half: () => WebTrees | undefined): WebFileReads {
@@ -36,7 +41,16 @@ export function fileReads(half: () => WebTrees | undefined): WebFileReads {
         cut: piece.next !== null || piece.words.length > FILE_READ_MOST,
         bytes: piece.bytes,
       })
-      return JSON.stringify(out)
+      return JSON.stringify(coloured(out))
     },
   }
+}
+
+/** A file's top with its colours, as many lines' as fit a read. */
+export function coloured(out: FileSaid, most = READ_MOST): FileSaid {
+  const language = languageOf(out.path)
+  const spans = linesSpans(out.lines, language)
+  if (spans === null) return { ...out, language }
+  const kept = spansThatFit(spans, framed({ ...out, language }), most)
+  return kept === null ? { ...out, language } : { ...out, language, spans: kept }
 }

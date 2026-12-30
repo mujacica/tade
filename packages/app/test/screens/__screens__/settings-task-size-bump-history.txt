@@ -17,8 +17,8 @@
     │    2 differ from machine   ▕│                                                                               ▕│    
 ────│                            ▕│ Failures to match                 ‹   3   ›                                   ▕│    
     │  Project groups            ▕│                                                                               ▕│╮   
-   ⊕│    none yet                ▕│ Shared evidence window            ‹   15   ›                                  ▕││   
-   ⊛│                            ▕│                                                                               ▕││   
+   ▦│    none yet                ▕│ Shared evidence window            ‹   15   ›                                  ▕││   
+   ≡│                            ▕│                                                                               ▕││   
    ○│  This machine            ● ▕│ Failed correction               ────████ on                                   ▕│╯   
     │    laptop · awake          ▕│   0 · Detect the same failure on a new attempt after a delivered correction   █│    
 ━   │                            ▕│                                                                               █│   ━

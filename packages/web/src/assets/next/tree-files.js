@@ -4,6 +4,7 @@
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
+import { paintCode } from './code-colour.js'
 import { button } from './make.js'
 import {
   diffRows,
@@ -46,7 +47,8 @@ function lineIn(node, row, n, pressed) {
       attrs: { 'aria-hidden': 'true' },
     }),
     el('span', { class: 'dl-s', text: sign }),
-    el('code', { text: row.words }),
+    // In the TUI's colours where the machine coloured it; a line taken out in red, as its Changes view draws one.
+    paintCode(el('code'), row.words, row.kind === 'del' ? null : row.spans),
   )
   if (pressed && n !== null)
     node.tadeLine = { line: n, removed: row.kind === 'del', words: row.words }
@@ -93,7 +95,7 @@ function diffOf(rowsOf = diffRows, klass = 'diff', sides = false) {
       }
       const came = []
       for (const piece of pieces.slice(drawn.length)) {
-        came.push(...rowsOf(piece.words, at))
+        came.push(...rowsOf(piece.words, at, piece.spans))
         drawn.push(piece)
       }
       if (came.length === 0 && now === split && node.firstChild !== null) return
@@ -109,11 +111,17 @@ function diffOf(rowsOf = diffRows, klass = 'diff', sides = false) {
 }
 
 /** A file's own lines. Its first piece is its start, and each ends where a line does. */
-function fileRows(words, at) {
+function fileRows(words, at, spans = null) {
   const rows = words.split('\n')
   if (rows.at(-1) === '') rows.pop()
   at.now ??= 1
-  return rows.map((row) => ({ kind: 'same', old: null, now: at.now++, words: row }))
+  return rows.map((row, n) => ({
+    kind: 'same',
+    old: null,
+    now: at.now++,
+    words: row,
+    ...(spans?.[n]?.length > 0 ? { spans: spans[n] } : {}),
+  }))
 }
 
 /** Why there is nothing, what is being read, and the presses for the rest of it. */

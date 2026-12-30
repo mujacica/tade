@@ -17,8 +17,8 @@
       │   the staging ke│   Forget     Copy     Headline…             Cancel     Save note ⏎   │                        
 ──────│   the 1st       ╰──────────────────────────────────────────────────────────────────────╯                        
       │                                          ▕│  ╭─ wants approval ─────────────────────────────────────────────╮   
-   ⊕  │   Pin dependencies                       ▕│  │ bash  npm i stripe@15                                        │   
-   ⊛  │   we pin major versions                  ▕│  │   Allow once     Deny                                        │   
+   ▦  │   Pin dependencies                       ▕│  │ bash  npm i stripe@15                                        │   
+   ≡  │   we pin major versions                  ▕│  │   Allow once     Deny                                        │   
    ○  │                                          ▕│  ╰──────────────────────────────────────────────────────────────╯   
       │   Refunds via the ledger                 ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

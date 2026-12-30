@@ -88,6 +88,11 @@ export interface ToolLine {
   outcome: 'ok' | 'failed' | 'unknown'
   /** What it answered, in the one line the away page draws under it (`previewOf`); null for none. */
   preview: string | null
+  /**
+   * What its whole answer is read by (`callKey`, `tade/1`'s `answer` read): the call's own id in
+   * its record, or that id spelt. Absent where no record holds its answer by an id.
+   */
+  call?: string
 }
 
 /**
@@ -102,7 +107,15 @@ export interface ToolLine {
  * never cut in half before it is looked for. Null while it runs.
  */
 export function toolLineOf(
-  call: { tool: string; named?: string; input?: unknown; state: string; result?: string },
+  call: {
+    tool: string
+    named?: string
+    input?: unknown
+    state: string
+    result?: string
+    id?: string
+    yours?: boolean
+  },
   known: readonly string[],
   places: Places,
   most: number,
@@ -124,12 +137,15 @@ export function toolLineOf(
   const brief = points.length > most ? `${points.slice(0, most - 1).join('')}…` : whole
   const outcome = call.state === 'ok' ? 'ok' : call.state === 'failed' ? 'failed' : 'unknown'
   const said = previewOf(call.tool, outcome, call.result ?? null, known)
+  // One you ran yourself is in no record: its answer is the window's alone, never read by a key.
+  const key = call.yours === true ? null : callKey(call.id ?? null)
   return {
     tool,
     ...(named === '' ? {} : { named }),
     brief: brief === '' ? null : brief,
     outcome,
     preview: said === null ? null : clippedPreview(said),
+    ...(key === null ? {} : { call: key }),
   }
 }
 

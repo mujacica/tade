@@ -30,7 +30,7 @@ import type { WebRestarting } from './restarted.ts'
 import type { WebSaid } from './said-find.ts'
 import type { WebSentPicture } from './sent-picture.ts'
 import type { WebSharing } from './shared.ts'
-import type { WebShellActing, WebShells } from './shells.ts'
+import type { ShellMode, ShellRow, WebShellActing, WebShells } from './shells.ts'
 import type { WebSigningIn } from './signing-in.ts'
 import type { WebSkills } from './skills.ts'
 import type { Listener, Origin, Surface } from './surface.ts'
@@ -281,6 +281,12 @@ export interface ServerOptions {
    */
   said?: WebSaid
   /**
+   * The sections the extensions keep down the window's side — dependencies, Sentry issues,
+   * reviews — said as `tade/1`'s `lists` read says them (`GET /api/lists?project=`), out of the
+   * same half. Absent, the page's side draws none.
+   */
+  lists?: (query: string) => Promise<string | null>
+  /**
    * One agent's own words and work, read out of its record on a thread of its
    * own (`work.ts`). Absent, every answer says this Tade does not read them.
    */
@@ -515,4 +521,21 @@ export interface WebServer {
    * stands now — so a phone and the page are cut to the same items with the same reasons.
    */
   linkMenu(device: Device, task: string): Promise<AgentMenuOut>
+  /**
+   * A `tade/1` device's act on a terminal (`shell` verb): `carryShell`, as a
+   * page's `/api/shell/act` — the same setting, origin, receipts and `web_did`
+   * line with a count of keys, never what was typed. `here` is the door's own
+   * word that it is this machine's (`thisMachine`), never the device's.
+   */
+  linkShell(device: Device, body: unknown, door: LinkAt): Promise<LinkCarried>
+  /** The terminals as a `tade/1` device's `shells` read lists them: the page's `/api/shells`, and how it is shown them. */
+  linkShells(device: Device, door: LinkAt): ShellsOut
+}
+
+/** What the `shells` read and `/api/shells` answer. */
+export interface ShellsOut {
+  shells: readonly ShellRow[]
+  why: 'off' | null
+  acts: boolean
+  mode: ShellMode
 }

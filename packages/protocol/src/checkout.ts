@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { LineSpans, SpanLanguage } from './spans.ts'
 
 // One file in a checkout, as `tade/1` reads it (`place.ts`'s `file` read): what
 // a device's FILES opens a file to, in place beside the side it was chosen in —
@@ -30,6 +31,10 @@ export const FileSaid = z.strictObject({
   bytes: z.int().nonnegative().nullable(),
   /** Why nothing could be said, in words; null where the lines are the answer, empty or not. */
   why: z.string().max(300).nullable(),
+  /** The language its lines were coloured as, to a device whose hello says `spans`. */
+  language: SpanLanguage.optional(),
+  /** Each line's colours, one for one with `lines`, to a device whose hello says `spans`. */
+  spans: z.array(LineSpans).max(FILE_LINES_MOST).optional(),
 })
 export type FileSaid = z.infer<typeof FileSaid>
 

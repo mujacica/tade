@@ -47,8 +47,8 @@
     │                            ▕│                                                                               ▕│    
 ────│                            ▕│                                                                               ▕│    
     │                            ▕│                                                                               ▕│╮   
-   ⊕│                            ▕│ https://studio.yak-bebop.ts.net/pair#t=Qp3vNn1bXg7kQ2mPvR4tLz8   Open   Copy  ▕││   
-   ⊛│                            ▕│ Scan it with a phone’s camera, or open the link · 1:24 left                   ▕││   
+   ▦│                            ▕│ https://studio.yak-bebop.ts.net/pair#t=Qp3vNn1bXg7kQ2mPvR4tLz8   Open   Copy  ▕││   
+   ≡│                            ▕│ Scan it with a phone’s camera, or open the link · 1:24 left                   ▕││   
    ○│                            ▕│                                                                               ▕│╯   
     │                            ▕│ DEVICES  1 paired · 1 connected                                               ▕│    
 ━   │                            ▕│                                                                               ▕│   ━

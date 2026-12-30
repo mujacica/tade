@@ -381,6 +381,41 @@ a.th-group-hd.on {
   padding: var(--s2) var(--s3) var(--s2) var(--s4);
   border-bottom: 1px solid var(--line);
 }
+/* On a desk a thread's head is one slim line, as the orchestrator's and an agent's: its name, then
+   its model, account, count and channel beside it, quiet, and its presses at the line's height. */
+@media (min-width: 1101px) and (pointer: fine) {
+  .th-main[data-showing="thread"] > .th-head {
+    flex-wrap: nowrap;
+    min-height: 36px;
+    padding-block: 0;
+  }
+  .th-main[data-showing="thread"] > .th-head .th-hd {
+    display: flex;
+    align-items: baseline;
+    gap: var(--s2);
+    min-width: 0;
+  }
+  .th-main[data-showing="thread"] > .th-head .th-hd > div {
+    flex: none;
+    flex-wrap: nowrap;
+  }
+  .th-main[data-showing="thread"] > .th-head .th-hd > div h3 {
+    font-size: var(--fs2);
+    white-space: nowrap;
+  }
+  .th-main[data-showing="thread"] > .th-head .th-hd p {
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .th-main[data-showing="thread"] > .th-head .th-hd > :last-child {
+    min-width: 0;
+  }
+  .th-main[data-showing="thread"] > .th-head .th-acts .btn {
+    min-height: 28px;
+  }
+}
 .th-main[data-showing="none"] > .th-head {
   display: none;
 }

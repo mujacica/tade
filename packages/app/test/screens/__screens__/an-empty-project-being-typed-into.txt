@@ -17,8 +17,8 @@
       │                                          ▕│                                                                     
 ──────│ ▸ NOTES                             +    ▕│                             in checkout                             
       │ ▾ GIT                                    ▕│                                                                     
-   ⊕  │   repo     ~/src/checkout                ▕│                                                                     
-   ⊛  │   branch   main                          ▕│                                                                     
+   ▦  │   repo     ~/src/checkout                ▕│                                                                     
+   ≡  │   branch   main                          ▕│                                                                     
    ○  │   path     /Users/me/src/checkout        ▕│                                                                     
       │                                          ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

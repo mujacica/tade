@@ -27,8 +27,8 @@
       │                                                   █│                                                            
 ──────│   ‖ perf nightly                         paused   █│                                                            
       │     checkout · every day at 02:00        agents   █│                                                            
-   ⊕  │     “Run the benchmarks.”                         █│                                                            
-   ⊛  │                                                   ▕│                                                            
+   ▦  │     “Run the benchmarks.”                         █│                                                            
+   ≡  │                                                   ▕│                                                            
    ○  │ ▸ CHANGES  3                              vs main ▕│                                                            
       │ ▸ FILES                                           ▕│                                                            
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

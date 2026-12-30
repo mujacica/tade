@@ -1,4 +1,4 @@
-import type { SettingGroup } from '@tade/core'
+import type { SettingGroup, Todo } from '@tade/core'
 // Type-only, so the pure panel model never loads the driver stack behind it.
 import type { UpdateLook as UpdatesShown } from '@tade/workbench/programs'
 
@@ -71,6 +71,7 @@ import {
 } from './panels/small/state.ts'
 import { type SpendPanel, spendClick, spendKey } from './panels/spend/state.ts'
 import { type RowSummaryPanel, rowSummaryClick, rowSummaryKey } from './panels/summary/state.ts'
+import { type TodosPanel, todosClick, todosKey } from './panels/todos/state.ts'
 import { type WaitRow, type WaitsPanel, waitsClick, waitsKey } from './panels/waits/state.ts'
 import type { SearchEntry } from './search.ts'
 
@@ -111,6 +112,7 @@ export type Panel =
   | WaitsPanel
   | SaidPanel
   | BackgroundPanel
+  | TodosPanel
 
 /** What the panel needs to know that it does not hold: the settings themselves, and lists. */
 export interface PanelInputs {
@@ -170,6 +172,8 @@ export interface PanelInputs {
   models?: readonly ModelChoice[]
   /** What queued work could wait on, in the order the waits panel lists them. */
   waitRows?: readonly WaitRow[]
+  /** The to-do items in scope, newest first, as the to-do panel lists them before narrowing. */
+  todos?: readonly Todo[]
   /** The tools Tade wrote for itself, on or off. */
   written?: readonly WrittenToolView[]
   /** The fields of the extension being set up. */
@@ -219,6 +223,7 @@ export function panelKey(
   if (panel.kind === 'keys') return keysKey(panel, key, inputs.bindings)
   if (panel.kind === 'model') return modelKey(panel, key, data, inputs.models ?? [])
   if (panel.kind === 'waits') return waitsKey(panel, key, data, inputs.waitRows ?? [])
+  if (panel.kind === 'todos') return todosKey(panel, key, data, inputs.todos ?? [])
   if (panel.kind === 'extension-setup') return setupKey(panel, key, data, inputs.setupFields ?? [])
   if (panel.kind === 'extension-view') {
     return extensionViewKey(panel, key, {
@@ -272,6 +277,7 @@ export function panelClick(panel: Panel, control: string, inputs: PanelInputs = 
   if (panel.kind === 'keys') return keysClick(panel, control, inputs.bindings)
   if (panel.kind === 'model') return modelClick(panel, control, inputs.models ?? [])
   if (panel.kind === 'waits') return waitsClick(panel, control, inputs.waitRows ?? [])
+  if (panel.kind === 'todos') return todosClick(panel, control, inputs.todos ?? [])
   if (panel.kind === 'extension-view') {
     return extensionViewClick(panel, control, {
       tabs: inputs.viewTabs ?? [],

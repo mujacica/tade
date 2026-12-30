@@ -17,8 +17,8 @@
       │   ⠋ Receipts print the tax rate of to…   ▕│                                                                     
 ──────│     working                              ▕│✻ Worked for 16s · 2 tool calls · ↑ 22k ↓ 1.4k tokens · done 0:00    
       │                                          ▕│                                                                     
-   ⊕  │   ⠋ Retry failed webhooks with backoff   ▕│─────────────────────────────────────────────────────────────────────
-   ⊛  │     working                              ▕│❯                                                                    
+   ▦  │   ⠋ Retry failed webhooks with backoff   ▕│─────────────────────────────────────────────────────────────────────
+   ≡  │     working                              ▕│❯                                                                    
    ○  │                                          ▕│─────────────────────────────────────────────────────────────────────
       │   ✕ reload                               ▕│  worked 16s · ↑ 22k ↓ 1.4k tokens                                   
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

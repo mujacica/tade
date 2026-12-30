@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { visibleWidth } from '@earendil-works/pi-tui'
 import { describe, expect, it } from 'vitest'
+import { GLYPHS } from '../src/view/foot.ts'
 import { oneColumn, widthOf } from '../src/width.ts'
 
 // Tade's own width fast path, held against the only answer it is allowed to
@@ -11,7 +12,7 @@ import { oneColumn, widthOf } from '../src/width.ts'
 // byte above `~`, and Tade's chrome is box drawing and braille — so the rows
 // the window animates fall through to grapheme segmentation every frame. It
 // buys that back by knowing the glyphs Tade draws, and it is only worth having
-// while it cannot be wrong, which is what these four hold:
+// while it cannot be wrong, which is what these checks hold:
 //
 // - the rows: every line of every golden screen, measured both ways;
 // - the table: every codepoint it claims, measured alone, doubled and with
@@ -70,6 +71,12 @@ describe('measuring a row Tade drew', () => {
     // And the table is a table of Tade's glyphs, not of Unicode: if it ever
     // claims most of the plane, something has been widened by guessing.
     expect(codes.length).toBeLessThan(3_000)
+  })
+
+  it('keeps every rail foot mark to one cell, alone and beside other columns', () => {
+    for (const [name, glyph] of Object.entries(GLYPHS)) {
+      expect([visibleWidth(glyph), widthOf(glyph), widthOf(`x${glyph}x`)], name).toEqual([1, 1, 3])
+    }
   })
 
   it('knows every glyph the window draws', () => {

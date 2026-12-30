@@ -23,8 +23,8 @@
       │ ▾ RED CHECKS  1                          ▕│   1–2 pick · y recommended · j/k next          ▕
 ──────│                                          ▕│   l later · t hand to Tade · o open · c link   ▕
       │   ✗ refunds                        25m   ▕│   x tick · type to answer                      ▕
-   ⊕  │     checkout                             ▕│                                                ▕
-   ⊛  │                                          ▕│                                                ▕
+   ▦  │     checkout                             ▕│                                                ▕
+   ≡  │                                          ▕│                                                ▕
    ○  │                                          ▕│────────────────────────────────────────────────▕
       │                                          ▕│  UP NEXT  3                                    ▕
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

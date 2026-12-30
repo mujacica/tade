@@ -17,8 +17,8 @@
     │  Project groups            █│▌                                        become work in the projects below; o… ▕│    
 ────│    none yet                █│▌                                                                              ▕│    
     │                            █│ Projects it may make work in             checkout                           ● ▕│╮   
-   ⊕│  This machine            ● █│                                                                               ▕││   
-   ⊛│    laptop · awake          █│ Whose requests count                     kim                                ● ▕││   
+   ▦│  This machine            ● █│                                                                               ▕││   
+   ≡│    laptop · awake          █│ Whose requests count                     kim                                ● ▕││   
    ○│                            █│                                                                               ▕│╯   
     │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  █│ What an accepted request does             ◉ propose     ○ queue               ▕│    
 ━   │  Tade itself               █│                                                                               ▕│   ━

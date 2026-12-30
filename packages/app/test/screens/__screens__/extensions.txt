@@ -17,8 +17,8 @@
     │                            ▕│ · Sweeps what nobody answered to the orchestrator, which writes the verdict   ▕│    
 ────│ ● GitHub                   ▕│   (jev_verdict).                                                              ▕│    
     │                            ▕│ · Says which questions earn their place, and why each open finding is still   ▕│╮   
-   ⊕│ ○ release-notes            ▕│   open.                                                                       ▕││   
-   ⊛│                            ▕│ · Proposes a check, parked for you, once a question is confirmed real twice   ▕││   
+   ▦│ ○ release-notes            ▕│   open.                                                                       ▕││   
+   ≡│                            ▕│ · Proposes a check, parked for you, once a question is confirmed real twice   ▕││   
    ○│ · Written by Tade        1 ▕│   in a project.                                                               ▕│╯   
     │                            ▕│ · Judges anything in front of you (jev_ask): a diff, a log, something         ▕│    
 ━   │ · MCP servers            4 ▕│   pasted.                                                                     ▕│   ━

@@ -168,6 +168,8 @@ export const WORDS_CARRIED: Readonly<Record<string, Carries>> = {
 
   'file/read': NOTHING,
   'memory/read': NOTHING,
+  'todos/read': NOTHING,
+  'todos/confirm': NOTHING,
   'origin/allow': NOTHING,
   'status/read': NOTHING,
   'worker/pending': NOTHING,

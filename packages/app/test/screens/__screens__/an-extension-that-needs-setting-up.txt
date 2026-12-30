@@ -17,8 +17,8 @@
     │                            ▕│ HOW IT IS USED                                                                █│    
 ────│ ● GitHub                   ▕│ · Says what is breaking in production (sentry_issues, sentry_issue,           █│    
     │                            ▕│   sentry_trace).                                                              ▕│╮   
-   ⊕│ ○ release-notes            ▕│ · Turns an error into work (sentry_fix): an agent with the stack already in   ▕││   
-   ⊛│                            ▕│   hand.                                                                       ▕││   
+   ▦│ ○ release-notes            ▕│ · Turns an error into work (sentry_fix): an agent with the stack already in   ▕││   
+   ≡│                            ▕│   hand.                                                                       ▕││   
    ○│ · Written by Tade        1 ▕│ · Lets new errors find you: proposes a fix for each new or returning issue.   ▕│╯   
     │                            ▕│ · Says something back — resolve, ignore, assign — only when you asked for     ▕│    
 ━   │ · MCP servers            4 ▕│   it.                                                                         ▕│   ━

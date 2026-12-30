@@ -17,8 +17,8 @@
       │                │ No pairing or passkey needed on this Mac.                              │                       
 ──────│ ▾ FILES        │ Also http://127.0.0.1:7654                                             │                       
       │   ▾ src/       │                                                                        │───────────────────╮   
-   ⊕  │       webhooks.│ PHONE & OTHER DEVICES                                                  │                   │   
-   ⊛  │       webhooks.│ https://studio.yak-bebop.ts.net                                        │                   │   
+   ▦  │       webhooks.│ PHONE & OTHER DEVICES                                                  │                   │   
+   ≡  │       webhooks.│ https://studio.yak-bebop.ts.net                                        │                   │   
    ○  │   ▸ test/      │ Tailscale · pairing and a passkey are required                         │───────────────────╯   
       │     package.jso│ PAIR A DEVICE                                                New code  │                       
 ━   orchestrator     + │                                                                        │━━━━━━━━━   ↑     ↓   ━

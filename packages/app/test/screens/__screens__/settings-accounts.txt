@@ -17,8 +17,8 @@
     │    2 differ from machine   ▕│                                                                               ▕│    
 ────│                            ▕│     Add an API-key account…     Refresh models                                ▕│    
     │  Project groups            ▕│                                                                               ▕│╮   
-   ⊕│    none yet                ▕│ Kept in config.yaml as you typed it, so you can read it back — and any        ▕││   
-   ⊛│                            ▕│ agent you run can read it too: agents run as you, and nothing sandboxes       ▕││   
+   ▦│    none yet                ▕│ Kept in config.yaml as you typed it, so you can read it back — and any        ▕││   
+   ≡│                            ▕│ agent you run can read it too: agents run as you, and nothing sandboxes       ▕││   
    ○│  This machine            ● ▕│ them. To keep one out of the file, export its variable instead, which wins    ▕│╯   
     │    laptop · awake          ▕│ and is never written down, or leave this unset.                               ▕│    
 ━   │                            ▕│                                                                               ▕│   ━

@@ -17,8 +17,8 @@
     │▌   2 open                  ▕│   spare                                                                 Add   ▕│    
 ────│▌                           ▕│   acme              Acme’s: never carries another company’s                   ▕│    
     │  Project groups            ▕│                                                                               ▕│╮   
-   ⊕│    none yet                ▕│ Brief                          none                              ↻ on restart ▕││   
-   ⊛│                            ▕│                                                                               ▕││   
+   ▦│    none yet                ▕│ Brief                          none                              ↻ on restart ▕││   
+   ≡│                            ▕│                                                                               ▕││   
    ○│  This machine              ▕│ Where agents work                                                             ▕│╯   
     │    laptop · may sleep      ▕│     ◉ as all projects do (checkout)                                           ▕│    
 ━   │                            ▕│     ○ checkout                                                                ▕│   ━

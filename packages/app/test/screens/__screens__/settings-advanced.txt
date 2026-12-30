@@ -17,8 +17,8 @@
     │    2 differ from machine   ▕│ MEDIUM TASKS                                                                  ▕│    
 ────│                            ▕│ Model for medium tasks           default — harness default for chang… ▾       ▕│    
     │  Project groups            ▕│                                                                               ▕│╮   
-   ⊕│    none yet                ▕│ Thinking for medium tasks        high                                 ▾       ▕││   
-   ⊛│                            ▕│                                                                               ▕││   
+   ▦│    none yet                ▕│ Thinking for medium tasks        high                                 ▾       ▕││   
+   ≡│                            ▕│                                                                               ▕││   
    ○│  This machine            ● ▕│ LARGE TASKS                                                                   ▕│╯   
     │    laptop · awake          ▕│ Model for large tasks            default — harness default for chang… ▾       ▕│    
 ━   │                            ▕│                                                                               ▕│   ━

@@ -27,8 +27,8 @@
       │                                          █│                                                                     
 ──────│ ▌ ↻ deps weekly                  09:00   ▕│                                                                     
       │ ▌   every Monday at 09:00       agents   ▕│                                                                     
-   ⊕  │ ▌   “Update dependencies within their…   ▕│                                                                     
-   ⊛  │                                          ▕│                                                                     
+   ▦  │ ▌   “Update dependencies within their…   ▕│                                                                     
+   ≡  │                                          ▕│                                                                     
    ○  │   ‖ perf nightly                paused   ▕│                                                                     
       │     every day at 02:00          agents   ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

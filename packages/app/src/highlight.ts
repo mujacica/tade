@@ -193,6 +193,9 @@ const RESET = '\x1b[0m'
 /** What a skin has to say for code to be coloured in it. */
 export type Tints = Pick<Skin, 'colour' | 'tint'>
 
+/** Every kind of token a look is kept for, in order: what `tade/1`'s `SPAN_KINDS` says by index. */
+export const tokenKinds = (): string[] => Object.keys(TOKENS)
+
 /** Each kind of token's SGR parameters in a skin: what `ansiLines` opens a span with. */
 export function tokenCodes(skin: Tints): Record<string, string> {
   const codes: Record<string, string> = {}
@@ -291,6 +294,78 @@ export function ansiLines(html: string, codes = tokenCodes(COLOUR)): string[] {
     }
   }
   out.push(style() ? line + RESET : line)
+  return out
+}
+
+/** One run of a line coloured as one kind of token: where it starts and ends in the line, and its kind. */
+export type SpanRun = readonly [from: number, to: number, kind: string]
+
+/**
+ * A text's lines, each as the runs of it highlight.js coloured — the same tokens `highlight`
+ * paints, said as places in the line rather than as escapes, for what draws code somewhere other
+ * than a terminal (`tade/1`'s `spans`, the away view). Places count UTF-16 code units of the line
+ * as given, so they are only true of exactly this text: nothing is made printable first, which
+ * would move them. A run is the innermost kind that has a look of its own (`TOKENS`), as the
+ * terminal's colour is; runs are in order and never overlap. Null where the language is one
+ * nobody here colours, or highlight.js could not make sense of it.
+ */
+export function spanRuns(code: string, language: string | null): SpanRun[][] | null {
+  const colours = language ? hljs() : null
+  if (!colours || !language || !colours.getLanguage(language)) return null
+  let html: string
+  try {
+    html = colours.highlight(code, { language, ignoreIllegals: true }).value
+  } catch {
+    return null
+  }
+  const out: SpanRun[][] = []
+  let line: SpanRun[] = []
+  const open: string[] = []
+  let at = 0
+  let column = 0
+  /** The kind the words here are drawn as: the innermost open one with a look. */
+  const kind = () => {
+    for (let n = open.length - 1; n >= 0; n--) {
+      const one = open[n] ?? ''
+      if (TOKENS[one]) return one
+    }
+    return ''
+  }
+  const put = (length: number) => {
+    const now = kind()
+    if (length > 0 && now !== '') {
+      const last = line.at(-1)
+      if (last && last[1] === column && last[2] === now)
+        line[line.length - 1] = [last[0], column + length, now]
+      else line.push([column, column + length, now])
+    }
+    column += length
+  }
+  while (at < html.length) {
+    if (html.startsWith('<span', at)) {
+      const end = html.indexOf('>', at)
+      open.push(/class="hljs-([\w-]+)/.exec(html.slice(at, end))?.[1] ?? '')
+      at = end + 1
+    } else if (html.startsWith('</span>', at)) {
+      open.pop()
+      at += '</span>'.length
+    } else if (html[at] === '\n') {
+      out.push(line)
+      line = []
+      column = 0
+      at++
+    } else if (html[at] === '&') {
+      const end = html.indexOf(';', at)
+      const entity = html.slice(at, end + 1)
+      put((ENTITIES[entity] ?? entity).length)
+      at = end + 1
+    } else {
+      const next = nextSpecial(html, at)
+      put(next - at)
+      at = next
+    }
+  }
+  out.push(line)
   return out
 }
 

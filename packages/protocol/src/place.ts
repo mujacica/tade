@@ -460,8 +460,50 @@ export const READS = [
   'menu',
   'tree',
   'usage',
+  'shells',
+  'shell lines',
+  // The rest of what a device reads of the machine (`pages.ts`), each behind its own capability.
+  'plain',
+  'notes',
+  'skills',
+  'answer',
+  'chat find',
+  'chat page',
+  'said find',
+  'lists',
+  'devices',
+  'shares',
+  'roots',
+  'comments',
 ] as const
 export type ReadName = (typeof READS)[number]
+
+/**
+ * The reads of `pages.ts`, each by the capability a welcome says it under: a server answers each
+ * of its own place (`here`) to any device but a node, and refuses it in words where it says none.
+ */
+export const PAGE_READS = {
+  plain: 'plainPages',
+  notes: 'notes',
+  skills: 'skills',
+  answer: 'answers',
+  'chat find': 'chatFind',
+  'chat page': 'chatFind',
+  'said find': 'saidFind',
+  lists: 'lists',
+  devices: 'devices',
+  shares: 'devices',
+  roots: 'roots',
+  comments: 'docComments',
+} as const satisfies Partial<Record<ReadName, string>>
+export type PageRead = keyof typeof PAGE_READS
+export type PageCap = (typeof PAGE_READS)[PageRead]
+
+/** The capabilities `PAGE_READS` are said under, each once. */
+export const PAGE_CAPS: readonly PageCap[] = [...new Set(Object.values(PAGE_READS))]
+
+/** Whether a read is one of `pages.ts`'s, and so gated by its capability. */
+export const isPageRead = (name: string): name is PageRead => Object.hasOwn(PAGE_READS, name)
 
 /** The reads of the documents agents wrote, which a welcome's `documents` says a server answers of its own. */
 export const DOCUMENT_READS: readonly ReadName[] = ['documents', 'document piece']
@@ -539,6 +581,13 @@ export const TREE_READS: readonly ReadName[] = ['tree']
  * query `window=…&by=…`: what a welcome's `usage` says a server answers of its own.
  */
 export const USAGE_READS: readonly ReadName[] = ['usage']
+
+/**
+ * The machine's terminals (`shells.ts`): which there are, `task` `here` and an empty query
+ * (`shells`), and lines further back in one, `task` `here` and the query `id=…&since=…&before=…`
+ * (`shell lines`): what a welcome's `shells` says a server answers of its own.
+ */
+export const SHELL_READS: readonly ReadName[] = ['shells', 'shell lines']
 
 /** A picture said with a message, made small or whole (`attachments.ts`): its own Tade answers it. */
 export const ATTACHMENT_READS: readonly ReadName[] = ['attachment']

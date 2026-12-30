@@ -5,12 +5,20 @@
 //
 // What may be typed is decided by the machine at every act (`shells.ts`). What
 // is here only says why not before somebody tries.
+//
+// **Two ways of being shown one, and the machine says which** (`mode`): `full`
+// at its own door — the lane's own bytes, drawn by a VT read on the first one
+// opened (`shell-full.js`), and an agent's screen typed into as the window's —
+// and `cleaned` anywhere else, the drawn rows with keys taken out, an agent's
+// screen watched until its keyboard is taken. Its acts are the window's own and
+// under its words: New terminal, Rename…, Clear, Close.
 
 import { actsOf } from '../acts.js'
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { button } from './make.js'
 import { HOME, pathOf, shellPlace } from './place.js'
+import { fullOf } from './shell-full.js'
 import { gridOf } from './shell-grid.js'
 import {
   bytesFor,
@@ -39,7 +47,11 @@ const SETTLE_MS = 250
 export const NO_ACTS = {
   clear: 'This page was paired over a plain connection, so it can read but not type.',
   off: 'Acting from this page is off on this machine, so a terminal can be read but not typed into.',
+  watching: 'Watching. Take the keyboard to type into the agent’s screen.',
 }
+
+/** The quiet word for how a terminal is shown: never a banner. */
+export const MODE_WORDS = { full: 'full', cleaned: 'cleaned' }
 const ENDED = 'This terminal is closed.'
 
 export function shellScreen(ctx, shell) {
@@ -65,6 +77,10 @@ export function shellScreen(ctx, shell) {
   /** The place it was opened for: the address, but for which of them is open. */
   let oneIn = ''
   let follow = null
+  /** A full terminal's follow, where the machine said `full`: its VT, and the keys its program asked for. */
+  let full = null
+  /** What the grid draws now: the cleaned lines held, or a full terminal's VT. */
+  let shown = null
   let over = ''
   let ctrl = false
   let backing = false
@@ -125,7 +141,7 @@ export function shellScreen(ctx, shell) {
   const send = (data, pasted = false) => {
     if (one === null || over !== '' || whyNot() !== '') return
     grid.end()
-    typing.type(data, pasted)
+    typing.type(full === null || pasted ? data : full.keyed(data), pasted)
   }
   const hold = (is) => {
     ctrl = is
@@ -257,17 +273,20 @@ export function shellScreen(ctx, shell) {
   function fit() {
     clearTimeout(sizing)
     sizing = setTimeout(async () => {
-      const frame = held.frame()
+      const frame = shown?.frame() ?? null
       if (!on || one === null || over !== '' || frame === null || whyNot() !== '') return
       const box = grid.node
       // Cells are measured and never guessed: a face may still be on its way.
       const size = sizeIn(box.clientWidth - 16, box.clientHeight - 12, grid.measure())
       if (box.clientHeight === 0) return
-      grid.draw(held, { anew: false, touched: new Set() })
+      grid.draw(shown, { anew: false, touched: new Set() })
       const want = `${shellAt(one)}:${size.cols}x${size.rows}`
       if (size.cols === frame.cols && size.rows === frame.rows) return
       if (want === sized && frame.cols === size.cols) return
       sized = want
+      // A full terminal's VT is made the new size before the lane is: its program's repaint comes
+      // down the stream, and may come before this act is answered, drawn at the size it was drawn for.
+      full?.resized(size.cols, size.rows)
       await typing.send({ do: 'resize', id: one.id, since: one.since, ...size })
     }, SETTLE_MS)
   }
@@ -287,6 +306,25 @@ export function shellScreen(ctx, shell) {
     backing = false
   }
 
+  /** It ended, or could not be read: said over what it showed, and the list asked again. */
+  function ended(reason, words) {
+    over = reason === 'unread' ? '' : words || ENDED
+    textIn(lost, words)
+    lost.hidden = false
+    if (reason === 'gone' || reason === 'let go') listAt = 0
+    // Acting went off on the machine: the keyboard it took was given back, and it is watched again.
+    if (reason === 'let go') {
+      over = ''
+      setTimeout(() => one !== null && start(one), 0)
+    }
+    ctx.paint()
+  }
+  const connected = (is) => {
+    if (over !== '') return
+    if (is) textIn(lost, 'Not connected. What is here may be old.')
+    lost.hidden = !is
+  }
+
   function start(next) {
     stop()
     one = next
@@ -297,6 +335,24 @@ export function shellScreen(ctx, shell) {
     grid.label(
       next.agent === true ? 'What the agent shows' : `What ${next.name ?? 'the terminal'} shows`,
     )
+    if (list?.mode === 'full') {
+      let had = false
+      full = fullOf({
+        one: next,
+        drawn: (vt, changed) => {
+          shown = vt
+          if (!had) grid.measure()
+          grid.draw(vt, changed)
+          if (!had) fit()
+          had = true
+          lost.hidden = true
+        },
+        over: ended,
+        lost: connected,
+      })
+      return
+    }
+    shown = held
     follow = followOf({
       one: next,
       took: (frame) => {
@@ -309,18 +365,8 @@ export function shellScreen(ctx, shell) {
         if (!had) fit()
         lost.hidden = true
       },
-      over: (reason, words) => {
-        over = reason === 'unread' ? '' : words || ENDED
-        textIn(lost, words)
-        lost.hidden = false
-        if (reason === 'gone') listAt = 0
-        ctx.paint()
-      },
-      lost: (is) => {
-        if (over !== '') return
-        if (is) textIn(lost, 'Not connected. What is here may be old.')
-        lost.hidden = !is
-      },
+      over: ended,
+      lost: connected,
       ended: () => ctx.freshen(),
     })
   }
@@ -328,6 +374,9 @@ export function shellScreen(ctx, shell) {
   function stop() {
     follow?.close()
     follow = null
+    full?.close()
+    full = null
+    shown = null
     one = null
     sized = ''
     typing.clear()
@@ -349,7 +398,30 @@ export function shellScreen(ctx, shell) {
 
   function whyNot() {
     if (!actsOf(ctx.session()).steer) return NO_ACTS.clear
-    return list !== null && list.acts !== true ? NO_ACTS.off : ''
+    if (list !== null && list.acts !== true) return NO_ACTS.off
+    return untaken(one) ? NO_ACTS.watching : ''
+  }
+
+  /** An agent's screen, shown cleaned, whose keyboard this device has not taken. */
+  const untaken = (shell) =>
+    shell?.agent === true && list?.mode !== 'full' && listed(shell)?.taken !== true
+  const listed = (shell) => (list?.shells ?? []).find((each) => shellAt(each) === shellAt(shell))
+
+  /** Take an agent's keyboard, or give it back: an act of its own, written down. */
+  async function keyboard(take) {
+    const mine = one
+    if (mine === null) return
+    const answer = await typing.send({
+      do: take ? 'take' : 'let go',
+      id: mine.id,
+      since: mine.since,
+    })
+    if (answer.status !== 200) {
+      say(refusalSaid(answer, ctx.sentence), true)
+      return
+    }
+    await look()
+    if (take && one === mine) focus()
   }
 
   async function open(project, task) {
@@ -412,8 +484,9 @@ export function shellScreen(ctx, shell) {
     await look()
   }
 
-  const another = button('Open another', { does: () => void open(place.project, place.of) })
-  const renamed = button('Rename', {
+  // The window's own words for a terminal's acts (`terminalMenuItems`, the `+` menu's New terminal).
+  const another = button('New terminal', { does: () => void open(place.project, place.of) })
+  const renamed = button('Rename…', {
     does: () => {
       naming.hidden = !naming.hidden
       if (!naming.hidden) {
@@ -422,8 +495,12 @@ export function shellScreen(ctx, shell) {
       }
     },
   })
-  const shut = button('Close', { does: () => void close() })
-  into(acts, another, renamed, shut, naming)
+  // As the window's Clear: the shell's own `clear`, typed as the window types it.
+  const cleared = button('Clear', { does: () => send('clear\r') })
+  const take = button('Take the keyboard', { does: () => void keyboard(true) })
+  const giveBack = button('Give it back', { does: () => void keyboard(false) })
+  const shut = button('Close', { kind: 'danger', does: () => void close() })
+  into(acts, another, take, giveBack, renamed, cleared, shut, naming)
 
   const named = (task) => ctx.rows().find((row) => row.id === task)?.name
 
@@ -431,7 +508,11 @@ export function shellScreen(ctx, shell) {
     title.textContent !== 'Shells' && textIn(title, 'Shells')
     // An agent's own screen is reached from its task, never listed as a shell.
     const shells = (list?.shells ?? []).filter((one) => one.agent !== true)
-    textIn(sub, shells.length === 0 ? '' : shells.length === 1 ? '1 open' : `${shells.length} open`)
+    // No nought: an empty list says nothing here, and the quiet word for how they are shown.
+    const count =
+      shells.length === 0 ? '' : shells.length === 1 ? '1 open' : `${shells.length} open`
+    const how = list === null ? '' : (MODE_WORDS[list.mode] ?? MODE_WORDS.cleaned)
+    textIn(sub, [count, how].filter((one) => one !== '').join(' · '))
     const mine = hostsOf(view.store, HOME)
     none.hidden = list !== null && list.why === null && mine.length > 0
     textIn(none, list === null ? 'Asking the machine…' : noneSaid(list.why))
@@ -442,7 +523,7 @@ export function shellScreen(ctx, shell) {
       () => {
         const part = el('section', { class: 'sec term-group' })
         const head = el('header', { class: 'term-head' })
-        const press = button('Open a terminal')
+        const press = button('New terminal')
         press.addEventListener('click', () => void open(part.tadeProject, ''))
         into(head, el('h3'), press)
         return into(part, head, el('ul', { class: 'plain-rows' }))
@@ -452,7 +533,7 @@ export function shellScreen(ctx, shell) {
         const [head, rows] = part.children
         textIn(head.firstChild, host.project)
         head.lastChild.hidden = whyNot() !== ''
-        head.lastChild.setAttribute('aria-label', `Open a terminal in ${host.project}`)
+        head.lastChild.setAttribute('aria-label', `New terminal in ${host.project}`)
         keyed(
           rows,
           shells.filter((one) => one.project === host.project),
@@ -495,7 +576,12 @@ export function shellScreen(ctx, shell) {
         : (own.find((each) => shellAt(each) === place.at) ?? (list === null ? null : asked))
     textIn(title, place.of === '' ? place.project : (named(place.of) ?? place.of))
     const screen = want?.agent === true
-    textIn(sub, place.of === '' ? 'Shells' : `${screen ? 'Screen' : 'Shells'}, ${place.project}`)
+    // How it is shown, in a quiet word beside where it is: full or cleaned, never a banner.
+    const mode = list === null ? '' : ` · ${MODE_WORDS[list.mode] ?? MODE_WORDS.cleaned}`
+    textIn(
+      sub,
+      `${place.of === '' ? 'Shells' : `${screen ? 'Screen' : 'Shells'}, ${place.project}`}${mode}`,
+    )
     tabs.hidden = own.every((each) => want !== null && shellAt(each) === shellAt(want))
     keyed(
       tabs,
@@ -518,6 +604,7 @@ export function shellScreen(ctx, shell) {
       oneIn = here
     }
     const no = whyNot()
+    const watching = no === NO_ACTS.watching
     panel.hidden = want === null
     scroll.hidden = want !== null
     none.hidden = want !== null
@@ -526,11 +613,12 @@ export function shellScreen(ctx, shell) {
       list === null ? 'Asking the machine…' : noneSaid(list.why) || 'No terminal is open here.',
     )
     keyed(groups, [], () => '')
-    another.hidden = no !== '' || list === null
-    textIn(
-      another.querySelector('.btn-words'),
-      own.some((each) => each.agent !== true) ? 'Open another' : 'Open a terminal',
-    )
+    const mayAct = (no === '' || watching) && list !== null
+    another.hidden = !mayAct
+    renamed.hidden = !mayAct || want === null || screen
+    cleared.hidden = no !== '' || want === null || over !== '' || screen
+    take.hidden = !watching || over !== ''
+    giveBack.hidden = !(screen && list?.mode !== 'full' && listed(want)?.taken === true)
     shut.hidden = no !== '' || want === null || over !== '' || screen
     why.hidden = no === '' || list === null
     textIn(why, no)
@@ -560,8 +648,7 @@ export function shellScreen(ctx, shell) {
         if (one !== null) stop()
         panel.hidden = true
         scroll.hidden = false
-        another.hidden = true
-        shut.hidden = true
+        for (const press of [another, renamed, cleared, take, giveBack, shut]) press.hidden = true
         listIn(view)
       } else openIn()
     },

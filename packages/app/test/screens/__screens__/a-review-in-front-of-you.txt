@@ -17,8 +17,8 @@
       │           │ Repository   acme/checkout                                                      ▕│                  
 ──────│ ▾ FILES   │ Author       mujacica — yours                                                   ▕│                  
       │   ▾ src/  │ Unresolved   2 conversations                                                    ▕│──────────────╮   
-   ⊕  │       webh│ Files        7, +148 −162                                                       ▕│              │   
-   ⊛  │       webh│ Task         checkout/stripe-v15                                                ▕│              │   
+   ▦  │       webh│ Files        7, +148 −162                                                       ▕│              │   
+   ≡  │       webh│ Task         checkout/stripe-v15                                                ▕│              │   
    ○  │   ▸ test/ │                                                                                 ▕│──────────────╯   
       │     packag│ https://github.com/acme/checkout/pull/418                                       ▕│                  
 ━   orchestrator  │                                                                                 ▕│━━━━   ↑     ↓   ━
