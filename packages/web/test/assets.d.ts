@@ -1836,11 +1836,17 @@ declare module '*/assets/next/threads.js' {
   export function notifySaid(thread: Said | null | undefined): string
   export function typingOf(thread: Said | null | undefined): string
   export function knowsOf(knows: Said | null | undefined): ({ head: string } | { row: string })[]
-  export function threadsKept(): { sort: Record<string, string>; folded: string[]; side: boolean }
+  export function threadsKept(): {
+    sort: Record<string, string>
+    folded: string[]
+    side: boolean
+    wide: boolean
+  }
   export function keepThreads(kept: {
     sort: Record<string, string>
     folded: string[]
     side: boolean
+    wide: boolean
   }): void
   export function railOf(places: Said | null): {
     unread: number
@@ -1906,6 +1912,13 @@ declare module '*/assets/next/threads.js' {
   export const LONG_CHARS: number
   export const LONG_LINES: number
   export function isLong(says: unknown): boolean
+  export const FOLD_OVER: number
+  export const FOLD_KEEPS: number
+  export function foldBefore(
+    messages: readonly { at: string; card?: any }[],
+    firstNew: number,
+    asks: (card: any) => boolean,
+  ): string | null
   export function messagesOf(view: Said | null, owners?: Owners | null, now?: number): Message[]
   export function headOf(
     thread: Said | null,

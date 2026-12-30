@@ -1,7 +1,8 @@
 // The Threads place, read when first opened (design `threads-ux-pass` §2, D2):
 // Claude Desktop's two columns where there is room — a sidebar of Recent, Pinned
 // and each channel's newest threads, and the thread, a channel's page or a draft
-// beside it — and Slack's drill-down where there is not, one level under one
+// beside it, a thread read from a channel beside that channel's page, as Slack's, or across the
+// whole width — and Slack's drill-down where there is not, one level under one
 // head. A foldable open is the two columns, one each side of its hinge.
 //
 // **New thread is a draft** (§3): an empty conversation with its box focused,
@@ -32,6 +33,7 @@ import {
   dayOf,
   enterSends,
   factsOf,
+  foldBefore,
   headOf,
   isLong,
   keepThreads,
@@ -64,6 +66,9 @@ const oneNow = () =>
   globalThis.matchMedia?.('(max-width: 1100px)').matches === true &&
   globalThis.matchMedia?.(SPLIT).matches !== true
 
+/** A foldable open: the channels on one screen, the thread on the other, and no third column. */
+const hinged = () => globalThis.matchMedia?.(SPLIT).matches === true
+
 const at = (place, part) => pathOf({ ...HOME, view: 'threads', ...part, machine: place.machine })
 
 /** A node's own child with a class, never a grandchild's. */
@@ -95,7 +100,9 @@ export function threadsScreen(ctx, shell) {
   const grid = el('div', { class: 'th-grid' })
   const side = part('nav', 'th-side', 'Threads')
   const main = part('section', 'th-main', 'Thread')
-  into(grid, side, main)
+  // The channel's page beside the thread read from it, as Slack's: its own head, then `page`.
+  const beside_ = part('section', 'th-channel', 'Channel')
+  into(grid, side, beside_, main)
   shell.scroll.replaceWith(grid)
 
   // ── the sidebar: its head, search, Recent, Pinned, then each channel as a group ──
@@ -190,7 +197,23 @@ export function threadsScreen(ctx, shell) {
     does: () => void sortMenu(),
   })
   sortPress.setAttribute('aria-haspopup', 'menu')
-  const acts = into(el('div', { class: 'th-acts' }), sortPress, stop, more)
+  // The thread to the full width and back beside its channel, kept on this device; and closed.
+  const widen = button('', {
+    kind: 'bare th-i th-widen',
+    icon: 'full',
+    does: () => {
+      kept.wide = !kept.wide
+      keepThreads(kept)
+      ctx.paint()
+    },
+  })
+  const shut = button('', {
+    kind: 'bare th-i th-shut',
+    icon: 'close',
+    label: 'Close this thread',
+    does: () => ctx.go({ ...ctx.place(), of: shownOpen, at: '' }, 'push'),
+  })
+  const acts = into(el('div', { class: 'th-acts' }), sortPress, stop, more, widen, shut)
   const whose = ownerLine({ sub, change: () => void ownerIt() })
   const headWords = into(el('div', { class: 'th-hd' }), title, whose.node)
   into(head, unfold, headWords, acts)
@@ -204,6 +227,18 @@ export function threadsScreen(ctx, shell) {
   const autoHead = el('h4')
   const autoRows = el('ul', { class: 'th-autos' })
   into(page, rows, archived, autoHead, autoRows)
+  const channelName = el('h3')
+  const channelMeta = el('p', { class: 'quiet th-meta' })
+  const channelHead = into(
+    el('header', { class: 'th-head' }),
+    into(
+      el('div', { class: 'th-hd' }),
+      channelName,
+      into(el('div', { class: 'th-under' }), channelMeta),
+    ),
+  )
+  const channelSaid = el('p', { class: 'quiet th-said', attrs: { role: 'status' } })
+  into(beside_, channelHead, channelSaid)
   const said = el('p', { class: 'quiet th-said', attrs: { role: 'status' } })
   const none = emptyOf('#')
   // Whatever the main column waits on, Tade's mark in its middle: never a column that looks empty.
@@ -263,6 +298,8 @@ export function threadsScreen(ctx, shell) {
   let atEnd = true
   /** How many lines were on the screen when the reader scrolled up, for `↓ N new`. */
   let readTo = 0
+  /** Where the open thread is folded (`foldBefore`), settled as it opens, and whether it was opened out. */
+  let fold_ = { of: undefined, before: null, open: false }
   lines.addEventListener('scroll', () => {
     atEnd = lines.scrollHeight - lines.scrollTop - lines.clientHeight < 40
     if (atEnd) newer.hidden = true
@@ -641,7 +678,7 @@ export function threadsScreen(ctx, shell) {
   }
 
   /** A channel's page: its threads as three-line rows in the order chosen, then Archived and its Automations. */
-  function drawPage(place, open, now) {
+  function drawPage(place, open, now, beside = false) {
     const list = listOf(open)
     const answer = list.body
     const by = kept.sort[open] ?? 'recent'
@@ -651,7 +688,13 @@ export function threadsScreen(ctx, shell) {
       threads,
       (one) => one.key,
       () => rowNode(true),
-      (item, one) => rowFill(item, factsOf(one, now), at(place, { of: open, at: one.key }), false),
+      (item, one) =>
+        rowFill(
+          item,
+          factsOf(one, now),
+          at(place, { of: open, at: one.key }),
+          one.key === place.at,
+        ),
     )
     // Archived, folded at the foot: drawn by the read-later half once there is any.
     archived.hidden = !(answer?.archived?.length > 0)
@@ -680,18 +723,21 @@ export function threadsScreen(ctx, shell) {
       },
     )
     const reading = answer === null && !list.why
-    waitFor(reading, 'Loading threads…')
     const channel = held.places.body?.channels?.find((one) => one.key === open)
     const count = threads.length + (answer?.left ?? 0)
-    none.say(
-      !reading && threads.length === 0 && !list.why,
-      `No threads in #${channel?.name ?? ''} yet`,
-      'Start one with ✎: it is named from what you send.',
-    )
-    textIn(
-      said,
-      list.why || ((answer?.left ?? 0) > 0 ? `${answer.left} earlier threads are not shown.` : ''),
-    )
+    const left =
+      list.why || ((answer?.left ?? 0) > 0 ? `${answer.left} earlier threads are not shown.` : '')
+    // Beside a thread the main column's own words are the thread's.
+    if (beside) textIn(channelSaid, reading ? 'Loading threads…' : left)
+    else {
+      waitFor(reading, 'Loading threads…')
+      none.say(
+        !reading && threads.length === 0 && !list.why,
+        `No threads in #${channel?.name ?? ''} yet`,
+        'Start one with ✎: it is named from what you send.',
+      )
+      textIn(said, left)
+    }
     const sorted = {
       recent: 'Recent activity',
       unread: 'Unread first',
@@ -736,9 +782,19 @@ export function threadsScreen(ctx, shell) {
     // Its messages, a day's rule among them, and the amber New rule above the first unread.
     const said_ = messagesOf(answer, owners)
     const firstNew = thread?.unread > 0 ? Math.max(0, said_.length - thread.unread) : -1
+    if (fold_.of !== thread?.key)
+      fold_ = {
+        of: thread?.key,
+        before: foldBefore(said_, firstNew, (card) => cardRow(card, ctx.rows()) !== null),
+        open: false,
+      }
+    const middle = (one, n) => n > 0 && fold_.before !== null && one.at < fold_.before
+    const folds = said_.filter(middle).length
     const drawn = []
     let lastDay = dayOf(said_[0]?.at, now)
     for (const [n, one] of said_.entries()) {
+      if (n === 1 && folds > 0) drawn.push({ key: 'fold', folds })
+      if (!fold_.open && middle(one, n)) continue
       const day = dayOf(one.at, now)
       if (day !== lastDay) drawn.push({ key: `day:${day}`, day })
       lastDay = day
@@ -750,6 +806,7 @@ export function threadsScreen(ctx, shell) {
       drawn,
       (one) => one.key,
       (one) => {
+        if (one.folds !== undefined) return foldRow()
         if (one.day !== undefined)
           return el('li', { class: `th-day${one.fresh ? ' is-new' : ''}`, text: one.day })
         const klass = one.owner ? `tone-${one.owner.tone} is-owner` : `is-${one.by}`
@@ -766,6 +823,14 @@ export function threadsScreen(ctx, shell) {
         )
       },
       (item, one) => {
+        if (one.folds !== undefined) {
+          const press_ = item.firstChild
+          press_.setAttribute('aria-expanded', String(fold_.open))
+          return void textIn(
+            press_.querySelector('.btn-words'),
+            fold_.open ? `Fold ${one.folds} messages` : `Show ${one.folds} more messages`,
+          )
+        }
         if (one.day !== undefined) return
         // Each of its words a block of its own (Kenan, 30 Dec: "fali i separacija poruka"): an
         // agent's or Tade's as markdown, its paragraphs and lists with their gaps; the person's as
@@ -814,6 +879,21 @@ export function threadsScreen(ctx, shell) {
     const focused = globalThis.document?.activeElement === words && hint !== ''
     placeholder(thread === null ? '' : focused ? `${plain} · ${hint}` : plain, plain)
     return { title: thread?.title ?? '', sub: head.where, state: head.state, thread }
+  }
+
+  /** The row that stands for a long thread's middle: pressed, every message of it, and again, folded. */
+  function foldRow() {
+    const press_ = button('', {
+      kind: 'quiet th-fold',
+      does: () => {
+        fold_.open = !fold_.open
+        // Opened, it stays where the reader pressed rather than going to the newest line.
+        atEnd = false
+        readTo = Number.POSITIVE_INFINITY
+        ctx.paint()
+      },
+    })
+    return into(el('li', { class: 'th-day th-fold-row' }), press_)
   }
 
   /** A message's words' own node, first in its box; the box holds its pictures after it. */
@@ -909,7 +989,8 @@ export function threadsScreen(ctx, shell) {
     const first = held.places.body?.default ?? ''
     const draft = place.at === DRAFT
     // A desk opens on the default channel's page; a phone on the channel list.
-    const open = place.of || (place.at !== '' || !one ? first : '')
+    const home_ = place.at !== '' && !draft ? held.thread.body?.thread?.home : null
+    const open = place.of || home_ || (place.at !== '' || !one ? first : '')
     if (open !== '') shownOpen = open
     else if (shownOpen === '') shownOpen = first
     // Every channel's threads: its group on a desk, its row's newest thread on a phone.
@@ -925,19 +1006,42 @@ export function threadsScreen(ctx, shell) {
     // What the main column is: a thread, a draft, a channel's page, or nothing yet.
     const showing = draft ? 'draft' : place.at !== '' ? 'thread' : open !== '' ? 'page' : 'none'
     main.dataset.showing = showing
+    // A thread is read beside its channel where there is room, or across the whole width.
+    const roomy = showing === 'thread' && !one && !hinged()
+    const beside = roomy && !kept.wide
+    grid.dataset.beside = beside ? 'channel' : ''
+    beside_.hidden = !beside
+    // One page, moved with its own scrolling: the list is where it was when a thread opens from it.
+    const pageIn = beside ? beside_ : main
+    if (page.parentNode !== pageIn) {
+      const top = page.scrollTop
+      if (beside) beside_.append(page)
+      else none.node.before(page)
+      page.scrollTop = top
+    }
+    widen.hidden = shut.hidden = !roomy
+    const widenSaid = kept.wide ? 'Back beside the channel' : 'Open to the full width'
+    widen.setAttribute('aria-label', widenSaid)
+    widen.title = widenSaid
+    classOn(widen, 'on', kept.wide)
     lines.hidden = showing !== 'thread'
-    page.hidden = showing !== 'page'
+    page.hidden = showing !== 'page' && !beside
     box.hidden = showing !== 'thread' && showing !== 'draft'
     if (showing !== 'thread') newer.hidden = true
     acts.hidden = showing === 'none' || showing === 'draft'
     if (showing !== 'thread') stop.hidden = more.hidden = true
-    sortPress.hidden = showing !== 'page'
+    sortPress.hidden = showing !== 'page' && !beside
     // On one screen a channel's title and sort are the screen's head.
     head.hidden = one && showing === 'page' && owners === null
     let shown = { title: 'Threads', sub: '' }
     if (showing === 'thread') {
       const drawn = drawThread(now)
       shown = drawn
+      if (beside) {
+        const its = drawPage(place, open, now, true)
+        textIn(channelName, its.title)
+        metaIn(channelMeta, null, its.sub)
+      }
       none.node.hidden = drawn.thread !== null || held.thread.body === null
     } else if (showing === 'page') shown = drawPage(place, open, now)
     else if (showing === 'draft') {
@@ -961,10 +1065,10 @@ export function threadsScreen(ctx, shell) {
     }
     sideWait.hidden = held.places.body !== null || held.places.why !== ''
     // The draft's chip says what it will start on; a live thread's, what its next turn runs on.
-    const channel = held.places.body?.channels?.find((each) => each.key === shownOpen)
+    const chipFrom = held.places.body?.channels?.find((each) => each.key === shownOpen)
     const model = chipOf(
       showing === 'thread' ? held.thread.body?.thread : null,
-      channel,
+      chipFrom,
       held.places.body,
     )
     chip.hidden = model === null || !(held.places.body?.models?.length > 0 || model)
@@ -1006,8 +1110,10 @@ export function threadsScreen(ctx, shell) {
     // One screen: compose and sort in its head, Add channel the list's last row.
     const composeAt = one ? shell.acts : makes
     if (shell.acts && newThread.parentNode !== composeAt) composeAt.append(newThread)
-    const sortAt = one ? shell.acts : acts
-    if (shell.acts && sortPress.parentNode !== sortAt) sortAt.prepend(sortPress)
+    const sortAt = one ? shell.acts : beside ? channelHead : acts
+    if (shell.acts && sortPress.parentNode !== sortAt)
+      if (beside) sortAt.append(sortPress)
+      else sortAt.prepend(sortPress)
     newThread.hidden = one && depth === 'thread'
     newChannel.hidden = one
     // Where each orchestrator heads its own channels, its `+` makes one there.

@@ -15,11 +15,11 @@ import {
   type WaitingInThread,
 } from '@tade/core/pure'
 import type { AgentWord, Frame, ThreadsFacts } from '../frame.ts'
-import { type Hit, pointingIn, rowHit, type Target } from '../hits.ts'
+import { type Hit, pointingIn, rowHit, shift, type Target } from '../hits.ts'
 import { type AppState, offsetOf, sectionOpen, spinner, type ThreadSort } from '../model.ts'
 import type { Band, Skin } from '../skin.ts'
 import { WORTH_MS } from '../talk-times.ts'
-import { blank, type Drawn, type Pointer, Row, stack } from '../ui.ts'
+import { blank, type Drawn, fit, type Pointer, Row, stack } from '../ui.ts'
 import { markdownLines, markdownTints } from '../viewer.ts'
 import { widthOf } from '../width.ts'
 import { AUTOMATIONS_ACTIONS, automationsShown } from './automations.ts'
@@ -106,6 +106,10 @@ export const THREADS_ACTIONS = {
   model: 'threads-model:',
   /** The open thread's info, shown or put away (`i`): whose it is and the agents it called. */
   info: 'threads-info',
+  /** The open thread across the whole pane, or beside its channel again (`w`). */
+  wide: 'threads-wide',
+  /** The middle of a long thread, opened out or folded (`o`). */
+  unfold: 'threads-unfold',
 } as const
 
 /** A place's name as the list says it: `# releases`, as the mockup draws a channel. */
@@ -904,11 +908,48 @@ export function filedReply(line: Pick<ThreadLine, 'type' | 'by' | 'says'>): bool
 /** The keys under the channel page and a thread, as §10 says them. */
 const LIST_KEYS = 'j/k move · J/K unread · n new · s sort · / search · a autos'
 const THREAD_KEYS =
-  'i who · M model · p pin · m mute · f follow · r rename · ⌫ archive · @tade asks '
+  'w wide · i who · M model · p pin · m mute · f follow · r rename · ⌫ archive · @tade asks '
+
+/** The narrowest pane that has a thread beside its channel, and the columns the channel gets. */
+export const BESIDE = { from: 96, channel: 0.4 } as const
+
+/** Whether the open thread is drawn beside its channel rather than on the whole pane. */
+const besideChannel = (state: AppState, width: number): boolean =>
+  state.threads.thread !== null &&
+  state.threads.automations !== true &&
+  state.threads.wide !== true &&
+  width >= BESIDE.from
+
+/** A thread of more lines than this opens with its middle folded: its first, then its newest few. */
+export const FOLD_OVER = 12
+export const FOLD_KEEPS = 5
 
 /**
- * The Threads place's pane (design §10): the two columns are the side and
- * this. With a thread open, its conversation (`right`, the whole width); with
+ * How many of a thread's lines, after its first, are folded: none of a short one, and never a
+ * line not yet seen, a question still open, or anything said since it was opened.
+ */
+export function foldedLines(
+  lines: readonly ThreadLine[],
+  threads: Pick<AppState['threads'], 'since' | 'opened'>,
+  cards: ReadonlyMap<string, Waiting>,
+): number {
+  const { since, opened } = threads
+  const there = opened === undefined ? lines : lines.filter((line) => line.at <= opened)
+  if (there.length <= FOLD_OVER) return 0
+  const kept = lines.findIndex(
+    (line, n) =>
+      n > 0 &&
+      ((since !== undefined && line.at >= since) ||
+        (line.kind === 'card' && cards.has(`asked:${line.asked}`))),
+  )
+  const to = Math.min(there.length - FOLD_KEEPS, kept === -1 ? lines.length : kept)
+  return to > 2 ? to - 1 : 0
+}
+
+/**
+ * The Threads place's pane (design §10): the side, then this. With a thread
+ * open, its conversation (`right`) beside its channel's page as Slack has it,
+ * or on the whole width where it was widened or there is no room; with
  * a draft, the empty page a new thread starts on; with neither, the channel
  * open — its threads with their three lines of facts, its order, its Older
  * and Archived — or its Autos (`a`).
@@ -924,6 +965,32 @@ export function renderThreadsPane(
 ): Drawn {
   const facts = frame.threads
   if (facts === undefined || 'loading' in facts) return right(width, height)
+  if (besideChannel(state, width)) {
+    // The channel it was opened from where it is in that one, else its own home.
+    const home = facts.fold.byKey.get(state.threads.thread ?? '')?.channels ?? []
+    const place = home.includes(placeOpen(state) as PlaceView['key'])
+      ? placeOpen(state)
+      : (home[0] ?? placeOpen(state))
+    const of = Math.round(width * BESIDE.channel)
+    const list = renderChannel(
+      { ...state, threads: { ...state.threads, place } },
+      frame,
+      of,
+      height,
+      skin,
+      pointer,
+    )
+    const thread = right(width - of - 1, height)
+    const edge = skin.chrome('│')
+    return {
+      rows: Array.from(
+        { length: height },
+        (_, i) =>
+          `${fit(list.rows[i] ?? '', of)}${edge}${fit(thread.rows[i] ?? '', width - of - 1)}`,
+      ),
+      hits: [...list.hits, ...shift(thread.hits, 0, of + 1)],
+    }
+  }
   if (state.threads.thread !== null || state.threads.automations === true)
     return right(width, height)
   if (state.threads.draft !== undefined)
@@ -1076,7 +1143,12 @@ function renderChannel(
     archived.length > 0 ? `${archived.length} archived, under the channel down the side` : '',
   ].filter(Boolean)
   if (counted.length > 0)
-    body.push(new Row(width, skin, pointer).space(2).text(counted.join(' · '), skin.hint).build())
+    body.push(
+      new Row(width, skin, pointer)
+        .space(2)
+        .text(shortened(counted.join(' · '), width - 4), skin.hint)
+        .build(),
+    )
   const room = Math.max(0, height - top.length - foot.length)
   const offset = offsetOf(state, 'list', body.length, room)
   const seen = body.length > room ? body.slice(offset, offset + room) : body
@@ -1119,6 +1191,8 @@ export function renderThread(
   height: number,
   skin: Skin,
   pointer: Pointer,
+  /** Whether the pane has room for the thread's channel beside it. */
+  roomy = false,
 ): Drawn | null {
   const facts = frame.threads
   if (facts === undefined || 'loading' in facts) return null
@@ -1141,6 +1215,13 @@ export function renderThread(
       kind: 'action',
       name: `${THREADS_ACTIONS.pin}${thread.key}`,
     }).space()
+    // A word: no font Tade can count on has `⤢` (`foot.ts`).
+    if (roomy)
+      r.chip(state.threads.wide === true ? 'beside' : 'wide', {
+        kind: 'action',
+        name: THREADS_ACTIONS.wide,
+      }).space()
+    r.icon('×', { kind: 'action', name: THREADS_ACTIONS.back }).space()
   }
   const probe = new Row(width, skin)
   chip(probe)
@@ -1226,9 +1307,9 @@ export function renderThread(
     if (lines.length === 0)
       rows.push(new Row(w, skin, pointer).space().text('Nothing said here yet.', skin.hint).build())
     let ruled = false
-    rows.push(
-      ...messageRows(
-        lines,
+    const messages = (some: readonly ThreadLine[]) =>
+      messageRows(
+        some,
         thread,
         w,
         skin,
@@ -1248,8 +1329,28 @@ export function renderThread(
             hits: [],
           }
         },
-      ),
-    )
+      )
+    // A long one's middle is a row, pressed or `o`: every line of it, and folded again.
+    const folds = foldedLines(lines, state.threads, cards)
+    if (folds === 0) rows.push(...messages(lines))
+    else {
+      const open = state.threads.unfolded === true
+      const press: Target = { kind: 'action', name: THREADS_ACTIONS.unfold }
+      rows.push(...messages(lines.slice(0, 1)), blank(w))
+      rows.push(
+        new Row(w, skin, pointer)
+          .space()
+          .text(
+            `${open ? '▾ fold' : '▸'} ${folds} ${open ? '' : 'more '}messages`,
+            skin.link,
+            press,
+          )
+          .text('  o', skin.hint)
+          .build(),
+        blank(w),
+        ...messages(lines.slice(open ? 1 : folds + 1)),
+      )
+    }
     if (said !== null && said.words === null)
       rows.push(
         new Row(w, skin, pointer).space().text('reading what its agent said…', skin.hint).build(),

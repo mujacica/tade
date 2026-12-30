@@ -838,6 +838,28 @@ async function pressed(made: Engine, origin: string, state: object): Promise<voi
     await page.goto(`${origin}/?v=threads&w=channel:general&at=topic:fan`)
     await page.waitForSelector('.th-lines li')
     await page.waitForTimeout(300)
+    const list = await box(page, '.th-channel')
+    const read = await box(page, '.th-main')
+    note(
+      'beside',
+      'a thread',
+      list !== null && read !== null && list.right <= read.left + 1 && read.right - read.left > 400,
+      `its channel ${list?.left}–${list?.right}, the thread ${read?.left}–${read?.right}`,
+    )
+    await shot('pressed-beside')
+    await page.click('.th-widen')
+    await page.waitForTimeout(200)
+    const full = await box(page, '.th-main')
+    note(
+      'beside',
+      'full width',
+      (await box(page, '.th-channel')) === null &&
+        full !== null &&
+        read !== null &&
+        full.right - full.left > read.right - read.left,
+      `the thread is ${full ? full.right - full.left : 0}px wide`,
+    )
+    await shot('pressed-wide')
     const tall = (await box(page, '.tade'))?.top
     await page.keyboard.press('Meta+j')
     await page.waitForTimeout(200)

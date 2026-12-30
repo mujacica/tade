@@ -14,6 +14,7 @@ import {
   chipOf,
   dayOf,
   factsOf,
+  foldBefore,
   groupOf,
   headOf,
   isLong,
@@ -285,7 +286,7 @@ describe('a channel’s order and groups', () => {
       getItem: (key: string) => store.get(key) ?? null,
       setItem: (key: string, value: string) => store.set(key, value),
     })
-    expect(threadsKept()).toEqual({ sort: {}, folded: [], side: false })
+    expect(threadsKept()).toEqual({ sort: {}, folded: [], side: false, wide: false })
     store.set(
       'tade.next.threads',
       '{"sort":{"channel:general":"name"},"folded":["recent",3],"side":true}',
@@ -294,9 +295,10 @@ describe('a channel’s order and groups', () => {
       sort: { 'channel:general': 'name' },
       folded: ['recent'],
       side: true,
+      wide: false,
     })
     store.set('tade.next.threads', 'not json')
-    expect(threadsKept()).toEqual({ sort: {}, folded: [], side: false })
+    expect(threadsKept()).toEqual({ sort: {}, folded: [], side: false, wide: false })
     Reflect.deleteProperty(globalThis, 'localStorage')
   })
 
@@ -775,7 +777,9 @@ describe('the screen', () => {
     expect(node.querySelector('.th-page .th-r2')?.textContent).toBe(
       'apns-push-sender:Keep the payload generic?',
     )
-    expect(node.querySelector('.th-said')?.textContent).toBe('2 earlier threads are not shown.')
+    expect(node.querySelector('.th-main .th-said')?.textContent).toBe(
+      '2 earlier threads are not shown.',
+    )
     const gets = m.asked.filter((one) => one.method === 'GET').map((one) => one.path)
     expect(gets.slice(0, 2)).toEqual(['/api/threads?of=places', '/api/threads?of=recent+threads'])
     expect(new Set(gets).size).toBe(gets.length)
@@ -950,14 +954,14 @@ describe('the screen', () => {
     const node = m.shell.node
     // One quiet line under its name: the agent rows' own mark, its word, then where it is — one
     // node in a row, never a column of chips beside it (Amir, 30 Dec: drawn a letter a line).
-    const meta = node.querySelector('.th-head .th-meta') as StillElement
+    const meta = node.querySelector('.th-main .th-head .th-meta') as StillElement
     expect(meta.querySelector('.mk')?.className).toBe('mk mk-need')
     expect(meta.querySelector('.th-st')?.textContent).toBe('asks you')
     expect(meta.querySelector('.mk')?.getAttribute('aria-hidden')).toBe('true')
     expect(meta.getAttribute('title')).toBe('asks you · tade · in #releases')
     expect(node.querySelector('.th-chips, .th-chip')).toBeNull()
     // No emoji anywhere in the head: its presses are ■ Stop and ⋯, away's own line icons.
-    const head = node.querySelector('.th-head') as StillElement
+    const head = node.querySelector('.th-main .th-head') as StillElement
     expect(head.textContent).not.toMatch(/\p{Extended_Pictographic}|☆|★/u)
     const more = head.querySelector('.th-acts button[aria-label="More for this thread"]')
     expect(more?.querySelector('.ic-more')).not.toBeNull()
@@ -1094,6 +1098,95 @@ describe('the screen', () => {
     expect(m.shell.node.querySelector('.th-grid')?.dataset.side).toBe('folded')
     expect(JSON.parse(store.get('tade.next.threads') ?? '{}').side).toBe(true)
     Reflect.deleteProperty(globalThis, 'localStorage')
+  })
+
+  it('reads a thread beside its channel, opens it to the full width and back, and closes it', async () => {
+    const store = new Map<string, string>()
+    Reflect.set(globalThis, 'localStorage', {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => store.set(key, value),
+    })
+    const m = machine()
+    const at = { of: 'channel:general', at: APNS.key }
+    await settle(m, at)
+    const node = m.shell.node
+    const channel = node.querySelector('.th-channel')
+    expect(channel?.hidden).toBe(false)
+    // The channel's own threads, the open one lit, under its own head; the thread's words beside it.
+    expect(channel?.querySelector('h3')?.textContent).toBe('# general')
+    expect(channel?.querySelectorAll('.th-rows li').length).toBeGreaterThan(1)
+    expect(channel?.querySelector('.th-row.on b')?.textContent).toBe(APNS.title)
+    expect(node.querySelector('.th-main .th-lines')?.hidden).toBe(false)
+    expect(node.querySelector('.th-main .th-box')?.hidden).toBe(false)
+    const widen = node.querySelector('.th-widen')
+    expect(widen?.getAttribute('aria-label')).toBe('Open to the full width')
+    widen?.click()
+    m.at(at)
+    expect(channel?.hidden).toBe(true)
+    expect(widen?.getAttribute('aria-label')).toBe('Back beside the channel')
+    expect(JSON.parse(store.get('tade.next.threads') ?? '{}').wide).toBe(true)
+    widen?.click()
+    m.at(at)
+    expect(channel?.hidden).toBe(false)
+    node.querySelector('.th-shut')?.click()
+    expect(m.place()).toMatchObject({ of: 'channel:general', at: '' })
+    m.at(m.place())
+    // Closed, the page is the main column's again: one list, never two.
+    expect(channel?.hidden).toBe(true)
+    expect(node.querySelectorAll('.th-page')).toHaveLength(1)
+    expect(node.querySelector('.th-main .th-page')?.hidden).toBe(false)
+    Reflect.deleteProperty(globalThis, 'localStorage')
+  })
+
+  it('gives a thread the screen on a phone, with no channel beside it and nothing to widen', async () => {
+    wide = false
+    const m = machine()
+    await settle(m, { of: 'channel:general', at: APNS.key })
+    const node = m.shell.node
+    expect(node.querySelector('.th-channel')?.hidden).toBe(true)
+    expect(node.querySelector('.th-widen')?.hidden).toBe(true)
+    expect(node.querySelector('.th-shut')?.hidden).toBe(true)
+  })
+
+  it('folds the middle of a long thread behind one press, and folds it again', async () => {
+    const m = machine()
+    const said = (n: number) => ({
+      seq: n,
+      at: ago(400 - n * 10),
+      by: n % 2 ? 'agent' : 'you',
+      kind: 'said',
+      says: `message ${n}`,
+    })
+    const lines = Array.from({ length: 20 }, (_, n) => said(n))
+    const quiet = { ...APNS, unread: 0 }
+    m.answers.thread = { thread: quiet, lines, left: 0, agentWords: 'read', why: null }
+    const at = { of: 'channel:general', at: APNS.key }
+    await settle(m, at)
+    const shown = () => texts(m.shell.node.querySelectorAll('.th-lines .th-says'))
+    const fold = () => m.shell.node.querySelector('.th-fold')
+    expect(shown()).toEqual(['message 0', ...[15, 16, 17, 18, 19].map((n) => `message ${n}`)])
+    expect(fold()?.textContent).toBe('Show 14 more messages')
+    fold()?.click()
+    m.at(at)
+    expect(shown()).toHaveLength(20)
+    expect(fold()?.textContent).toBe('Fold 14 messages')
+    // What is said next is drawn under it, and the fold stays where it was.
+    m.answers.thread = { thread: quiet, lines: [...lines, said(20)], left: 0, why: null }
+    fold()?.click()
+    m.at(at)
+    expect(shown()).toHaveLength(6)
+  })
+
+  it('never folds away what is unread or a question still open', () => {
+    const all = Array.from({ length: 20 }, (_, n) => ({ at: ago(400 - n * 10), n }))
+    const open = (over: number) => all.map((one) => (one.n === over ? { ...one, card: {} } : one))
+    expect(foldBefore(all, -1, () => true)).toBe(all[15]?.at)
+    expect(foldBefore(all, 9, () => true)).toBe(all[9]?.at)
+    expect(foldBefore(open(6), 9, () => true)).toBe(all[6]?.at)
+    expect(foldBefore(open(6), 9, () => false)).toBe(all[9]?.at)
+    // Nothing worth folding: a short thread, or one with all of it unread.
+    expect(foldBefore(all.slice(0, 12), -1, () => true)).toBeNull()
+    expect(foldBefore(all, 1, () => true)).toBeNull()
   })
 
   it('says a reply where it is typed, once', async () => {

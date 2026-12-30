@@ -1,38 +1,38 @@
  ▄▀   T A D E    Threads  # northwind                                                      ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │  4  THREADS                   ✎ new   /  █│ Where do you live   N  Northwind › # northwind                                                           ☆  
-▌  1  │                                          █│ 2 msgs · started Sun 13 Sep 13:53                                                                           
-▘ ▀▀▀ │ ▾ RECENT                                 █│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ▄▄▄ │ ●  N  Where do you live               5m █│                                                                                                             
-   #  │ ●  T  Fan noise on the laptop        10m █│                                                                                                             
-  ▀▀▀ │ ●  T  Disk space in Downloads        49m █│                                                                                                             
-──────│ ?  T  Release 0.6.0                  20m █│                                                                                                             
-▖ ▄▄▄ │    T  Regal plan scrutiny          12:22 █│                                                                                                             
-▌  M  │                                          █│                                                                                                             
-▘ ▀▀▀ │ ▾ PINNED                                 █│                                                                                                             
-      │  # releases                            1 █│                                                                                                             
-      │ ★  T  Release 0.6.0                  20m █│                                                                                                             
-      │                                          █│                                                                                                             
-      │  T  Tade                             +   █│                                                                                                             
-      │ ▾ # general  2             recent    +   █│                                                                                                             
-      │ ● Fan noise on the laptop            10m █│                                                                                                             
-      ┃ ● Disk space in Downloads            49m █│                                                                                                             
-      │   Regal plan scrutiny              12:22 █│                                                                                                             
-      │   ▸ Archived 1                           █│                                                                                                             
-      │                                          █│                                                                                                             
-      │ ▾ # releases  1            recent    +   █│                                                                                                             
-      │ ? Release 0.6.0                      20m █│                                                                                                             
-      │   mobile-0-1-0-testflight            40m █│                                                                                                             
-      │   Weekly release notes · 2026-09-… 13:00 █│                                                                                                             
-      │                                          █│ ▌ you  13:53                                                                                                
-      │ ▾ # incidents              recent    +   █│   where do you live                                                                                         
-      │   TypeError: rank is undefined in r… 30m █│                                                                                                             
-──────│                                          █│ Tade 13:54  This thread’s own agent could not start: nw-team is signed out. Northwind is answering          
-      │  N  Northwind                        +   █│             instead.                                                                                        
-   ▦  │ ▾ # northwind  1           recent    +   ▕│                                                                                                             
-   ≡  │ ● Where do you live                   5m ▕│ ▌ Northwind  13:55                                                                                          
-   ○  │                                          ▕│   With Northwind: I look after ledger, and hear of nothing else.                                            
-      │  B  Bluefin                          +   ▕│ i who · M model · p pin · m mute · f follow · r rename · ⌫ archive · @tade asks Northwind                   
+▖ ▄▄▄ │  4  THREADS                   ✎ new   /  █│ # northwind    Threads     Autos           │ Where do you live   N  Northwind › # northwind   ☆   wide   ×  
+▌  1  │                                          █│  N  Northwind ▾                            │ 2 msgs · started Sun 13 Sep 13:53                              
+▘ ▀▀▀ │ ▾ RECENT                                 █│                                            │────────────────────────────────────────────────────────────────
+  ▄▄▄ │ ●  N  Where do you live               5m █│ ▌● Where do you live                  5m   │                                                                
+   #  │ ●  T  Fan noise on the laptop        10m █│ ▌  Northwind: With Northwind: I look af…   │                                                                
+  ▀▀▀ │ ●  T  Disk space in Downloads        49m █│ ▌  2 msgs                                  │                                                                
+──────│ ?  T  Release 0.6.0                  20m █│                                            │                                                                
+▖ ▄▄▄ │    T  Regal plan scrutiny          12:22 █│                                            │                                                                
+▌  M  │                                          █│                                            │                                                                
+▘ ▀▀▀ │ ▾ PINNED                                 █│                                            │                                                                
+      │  # releases                            1 █│                                            │                                                                
+      │ ★  T  Release 0.6.0                  20m █│                                            │                                                                
+      │                                          █│                                            │                                                                
+      │  T  Tade                             +   █│                                            │                                                                
+      │ ▾ # general  2             recent    +   █│                                            │                                                                
+      │ ● Fan noise on the laptop            10m █│                                            │                                                                
+      ┃ ● Disk space in Downloads            49m █│                                            │                                                                
+      │   Regal plan scrutiny              12:22 █│                                            │                                                                
+      │   ▸ Archived 1                           █│                                            │                                                                
+      │                                          █│                                            │                                                                
+      │ ▾ # releases  1            recent    +   █│                                            │                                                                
+      │ ? Release 0.6.0                      20m █│                                            │                                                                
+      │   mobile-0-1-0-testflight            40m █│                                            │                                                                
+      │   Weekly release notes · 2026-09-… 13:00 █│                                            │ ▌ you  13:53                                                   
+      │                                          █│                                            │   where do you live                                            
+      │ ▾ # incidents              recent    +   █│                                            │                                                                
+      │   TypeError: rank is undefined in r… 30m █│                                            │ Tade 13:54  This thread’s own agent could not start: nw-team   
+──────│                                          █│                                            │             is signed out. Northwind is answering instead.     
+      │  N  Northwind                        +   █│                                            │                                                                
+   ▦  │ ▾ # northwind  1           recent    +   ▕│                                            │ ▌ Northwind  13:55                                             
+   ≡  │ ● Where do you live                   5m ▕│                                            │   With Northwind: I look after ledger, and hear of nothing     
+   ○  │                                          ▕│                                            │   else.                                                        
+      │  B  Bluefin                          +   ▕│ j/k move · J/K unread · n new · s sort · … │ w wide · i who · M model · p pin · m mute · f follow · r rena… 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

@@ -1,10 +1,18 @@
 import { readFileSync } from 'node:fs'
-import { placesFrom, type TadeEvent, threadArea, threadsFrom, waitingThreads } from '@tade/core'
+import {
+  placesFrom,
+  type TadeEvent,
+  type ThreadLine,
+  threadArea,
+  threadsFrom,
+  type Waiting,
+  waitingThreads,
+} from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import type { ThreadsFacts } from '../src/frame.ts'
 import { THREADS_KEYS, threadsKeyOf } from '../src/keys.ts'
 import { type AppState, initialState, withProjects } from '../src/model.ts'
-import { sideOrder, THREADS_ACTIONS, threadsStep } from '../src/view/threads.ts'
+import { foldedLines, sideOrder, THREADS_ACTIONS, threadsStep } from '../src/view/threads.ts'
 
 // The Threads place's keys (THREADS.md §8 row 1.5): which key is which, and
 // what `j`, `k` and enter open, over the fixture journal's fold — the rows the
@@ -55,6 +63,9 @@ describe('the Threads place’s keys', () => {
     expect(threadsKeyOf('shift+m')).toBe('model')
     expect(threadsKeyOf('s')).toBe('sort')
     expect(threadsKeyOf('/')).toBe('search')
+    // A thread across the whole pane, and a long one opened out.
+    expect(threadsKeyOf('w')).toBe('wide')
+    expect(threadsKeyOf('o')).toBe('unfold')
     // `t` is a word starting, and up is what you said.
     for (const other of ['t', 'x', 'up', 'down']) expect(threadsKeyOf(other)).toBeNull()
     expect(new Set(Object.values(THREADS_KEYS)).size).toBe(Object.values(THREADS_KEYS).length)
@@ -122,5 +133,34 @@ describe('the Threads place’s keys', () => {
     const state = at({ place: null, thread: null })
     expect(threadsStep(state, undefined, 1)).toBeNull()
     expect(threadsStep(state, { loading: 'reading the threads…' }, 0)).toBeNull()
+  })
+})
+
+describe('a long thread', () => {
+  const said = (n: number, over: Partial<ThreadLine> = {}) =>
+    ({
+      seq: n,
+      at: n * 1_000,
+      by: 'you',
+      kind: 'said',
+      type: 'said',
+      says: `${n}`,
+      ...over,
+    }) as ThreadLine
+  const lines = Array.from({ length: 20 }, (_, n) => said(n))
+  const none = new Map<string, Waiting>()
+
+  it('folds what is between its first line and its newest five, and nothing of a short one', () => {
+    expect(foldedLines(lines, {}, none)).toBe(14)
+    expect(foldedLines(lines.slice(0, 12), {}, none)).toBe(0)
+  })
+
+  it('never folds what is not seen yet, a question still open, or what was said since it opened', () => {
+    expect(foldedLines(lines, { since: 9_000 }, none)).toBe(8)
+    const asks = lines.map((one, n) => (n === 6 ? said(6, { kind: 'card', asked: 'q1' }) : one))
+    expect(foldedLines(asks, {}, new Map([['asked:q1', {} as Waiting]]))).toBe(5)
+    expect(foldedLines(asks, {}, none)).toBe(14)
+    const later = [...lines, ...[20, 21, 22].map((n) => said(n))]
+    expect(foldedLines(later, { opened: 19_000 }, none)).toBe(14)
   })
 })

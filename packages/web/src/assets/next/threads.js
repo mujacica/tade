@@ -60,10 +60,11 @@ export function threadsKept() {
         ? read.folded.filter((one) => typeof one === 'string')
         : [],
       side: read?.side === true,
+      wide: read?.wide === true,
     }
   } catch {
     // Not JSON, or a private window: nothing kept.
-    return { sort: {}, folded: [], side: false }
+    return { sort: {}, folded: [], side: false, wide: false }
   }
 }
 
@@ -428,6 +429,22 @@ export const LONG_CHARS = 1_800
 export const LONG_LINES = 24
 export const isLong = (says) =>
   typeof says === 'string' && (says.length > LONG_CHARS || says.split('\n').length > LONG_LINES)
+
+/** A thread of more messages than this opens with its middle folded: its first, then its newest few. */
+export const FOLD_OVER = 12
+export const FOLD_KEEPS = 5
+
+/**
+ * When the first message after the fold was said, or null where the thread is not long enough.
+ * What is unread (`firstNew`, or -1) and a question still open (`asks`) are never folded away.
+ */
+export function foldBefore(messages, firstNew, asks) {
+  if (messages.length <= FOLD_OVER) return null
+  const open = messages.findIndex((one, n) => n > 0 && one.card !== undefined && asks(one.card))
+  const ends = [messages.length - FOLD_KEEPS, firstNew, open].filter((one) => one >= 0)
+  const to = Math.min(...ends)
+  return to > 2 ? messages[to].at : null
+}
 
 /** A reply, indented: an answer to a question, or an agent's words in a thread not its task's. */
 export const isReply = (line, thread) =>

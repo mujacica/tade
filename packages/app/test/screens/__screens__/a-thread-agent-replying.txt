@@ -1,38 +1,38 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │  3  THREADS                   ✎ new   /  ▕│ Fan noise on the laptop  # general  ⠋ working                                               Opus 5.5 ▾   ☆  
-▌  1  │                                          ▕│ 2 msgs · started Sun 13 Sep 13:48 · 1 agent · i who                                                         
-▘ ▀▀▀ │ ▾ RECENT                                 ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ▄▄▄ │ ● Fan noise on the laptop            10m ▕│                                                                                                             
-   #  │ ● Disk space in Downloads            49m ▕│                                                                                                             
-  ▀▀▀ │ ? Release 0.6.0                      20m ▕│                                                                                                             
-──────│   Regal plan scrutiny              12:22 ▕│                                                                                                             
-▖ ▄▄▄ │                                          ▕│                                                                                                             
-▌  M  │ ▾ PINNED                                 ▕│                                                                                                             
-▘ ▀▀▀ │  # releases                            1 ▕│                                                                                                             
-      │ ★ Release 0.6.0                      20m ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
-      │ ▾ # general  2             recent    +   ▕│                                                                                                             
-      │ ● Fan noise on the laptop            10m ▕│                                                                                                             
-      │ ● Disk space in Downloads            49m ▕│                                                                                                             
-      │   Regal plan scrutiny              12:22 ▕│                                                                                                             
-      ┃   ▸ Archived 1                           ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
-      │ ▾ # releases  1            recent    +   ▕│                                                                                                             
-      │ ? Release 0.6.0                      20m ▕│                                                                                                             
-      │   mobile-0-1-0-testflight            40m ▕│ ▌ you  13:48                                                                                                
-      │   Weekly release notes · 2026-09-… 13:00 ▕│   why is my laptop’s fan going?                                                                             
-      │                                          ▕│                                                                                                             
-      │ ▾ # incidents              recent    +   ▕│ ▌ Tade  13:48                                                                                               
-      │   TypeError: rank is undefined in r… 30m ▕│   Window at 0.2 cores, agents idle. Something outside Tade. Started an agent here to look; it has no task   
-      │                                          ▕│   and no project, and costs like any agent. Stop: tade_run_stop here/k7f2                                   
-      │ ▸ ARCHIVED CHANNELS                  +   ▕│─ New ───────────────────────────────────────────────────────────────────────────────────────────────────────
-──────│                                          ▕│     ▌ k7f2  13:49                                                                                           
-      │                                          ▕│       mds_stores at 180% for 20 min: Spotlight is reindexing ~/Library/Developer. Exclude it?               
-   ▦  │                                          ▕│                                                                                                             
-   ≡  │                                          ▕│     k7f2 13:50  asked you in the Inbox: Wants to run sudo mdutil -i off ~/Library/Developer                 
-   ○  │                                          ▕│ ⠋ reading mds_stores.log…                                                                                   
-      │                                          ▕│ i who · M model · p pin · m mute · f follow · r rename · ⌫ archive · @tade asks Tade                        
+▖ ▄▄▄ │  3  THREADS                   ✎ new   /  ▕│ # general    Threads     Autos             │ Fan noise on the laptop  # gener…   Opus 5.5 ▾   ☆   wide   ×  
+▌  1  │                                          ▕│ everything nobody’s project · default mod… │ 2 msgs · started Sun 13 Sep 13:48 · 1 agent · i who            
+▘ ▀▀▀ │ ▾ RECENT                                 ▕│                                            │────────────────────────────────────────────────────────────────
+  ▄▄▄ │ ● Fan noise on the laptop            10m ▕│ ▌● Fan noise on the laptop           10m   │                                                                
+   #  │ ● Disk space in Downloads            49m ▕│ ▌  Tade: Window at 0.2 cores, agents id…   │                                                                
+  ▀▀▀ │ ? Release 0.6.0                      20m ▕│ ▌  ◆ working · Opus 5.5 · 2 msgs           │                                                                
+──────│   Regal plan scrutiny              12:22 ▕│                                            │                                                                
+▖ ▄▄▄ │                                          ▕│  ● Disk space in Downloads           49m   │                                                                
+▌  M  │ ▾ PINNED                                 ▕│    agent: 41 GB in 212 files older than…   │                                                                
+▘ ▀▀▀ │  # releases                            1 ▕│    ◆ idle · Opus 5.5 · 2 msgs              │                                                                
+      │ ★ Release 0.6.0                      20m ▕│                                            │                                                                
+      │                                          ▕│    Regal plan scrutiny             12:22   │                                                                
+      │ ▾ # general  2             recent    +   ▕│    You: ok, write it up as a one-pager     │                                                                
+      │ ● Fan noise on the laptop            10m ▕│    Mistral 5 flash · 2 msgs                │                                                                
+      │ ● Disk space in Downloads            49m ▕│                                            │                                                                
+      │   Regal plan scrutiny              12:22 ▕│  1 archived, under the channel down the …  │                                                                
+      ┃   ▸ Archived 1                           ▕│                                            │ ▌ you  13:48                                                   
+      │                                          ▕│                                            │   why is my laptop’s fan going?                                
+      │ ▾ # releases  1            recent    +   ▕│                                            │                                                                
+      │ ? Release 0.6.0                      20m ▕│                                            │ ▌ Tade  13:48                                                  
+      │   mobile-0-1-0-testflight            40m ▕│                                            │   Window at 0.2 cores, agents idle. Something outside Tade.    
+      │   Weekly release notes · 2026-09-… 13:00 ▕│                                            │   Started an agent here to look; it has no task and no         
+      │                                          ▕│                                            │   project, and costs like any agent. Stop: tade_run_stop       
+      │ ▾ # incidents              recent    +   ▕│                                            │   here/k7f2                                                    
+      │   TypeError: rank is undefined in r… 30m ▕│                                            │─ New ──────────────────────────────────────────────────────────
+      │                                          ▕│                                            │     ▌ k7f2  13:49                                              
+      │ ▸ ARCHIVED CHANNELS                  +   ▕│                                            │       mds_stores at 180% for 20 min: Spotlight is reindexing   
+──────│                                          ▕│                                            │       ~/Library/Developer. Exclude it?                         
+      │                                          ▕│                                            │                                                                
+   ▦  │                                          ▕│                                            │     k7f2 13:50  asked you in the Inbox: Wants to run sudo      
+   ≡  │                                          ▕│                                            │                 mdutil -i off ~/Library/Developer              
+   ○  │                                          ▕│                                            │ ⠋ reading mds_stores.log…                                      
+      │                                          ▕│ j/k move · J/K unread · n new · s sort · … │ w wide · i who · M model · p pin · m mute · f follow · r rena… 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

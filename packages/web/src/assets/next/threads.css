@@ -21,6 +21,25 @@
 .th-grid:not([data-side="folded"]) .th-unfold {
   display: none;
 }
+/* A thread beside the channel it is read from: the list keeps the lesser half. */
+.th-grid[data-beside="channel"] {
+  grid-template-columns: var(--th-side) minmax(300px, 2fr) minmax(0, 3fr);
+}
+.th-grid[data-beside="channel"][data-side="folded"] {
+  grid-template-columns: minmax(300px, 2fr) minmax(0, 3fr);
+}
+.th-channel {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-right: 1px solid var(--line);
+}
+.th-channel > .th-said {
+  order: 1;
+}
+.th-widen.on {
+  color: var(--amber);
+}
 .th-grid > * {
   min-height: 0;
   min-width: 0;
@@ -639,6 +658,11 @@ a.th-group-hd.on {
 }
 .th-day.is-new::after {
   border-color: var(--amber);
+}
+/* A long thread's middle, folded to one press between its first message and its newest. */
+.th-lines > .th-fold-row .btn {
+  color: var(--dim);
+  font-size: var(--fs1);
 }
 /* Its agent at work: a row under the last message, in its state word (`data-doing`). */
 .th-lines.is-typing::after {

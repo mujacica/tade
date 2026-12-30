@@ -423,10 +423,26 @@ describe('the Threads subject', () => {
     window.threads.actions()[THREADS_ACTIONS.fromItem]?.('asked:q4')
     expect(window.state.side).toBe('threads')
     // Where it is filed: #releases, by hand. There are no sections.
-    expect(window.state.threads).toEqual({
+    expect(window.state.threads).toMatchObject({
       place: 'channel:releases',
       thread: 'task:tade/apns-push-sender',
     })
+  })
+
+  it('widens the open thread and back, and opens out a long one until another is opened', async () => {
+    const window = windowWith(lines(), [])
+    await read(window)
+    const press = (name: string, on = '') => window.threads.actions()[name]?.(on)
+    press(THREADS_ACTIONS.thread, 'topic:t1')
+    press(THREADS_ACTIONS.wide)
+    press(THREADS_ACTIONS.unfold)
+    expect(window.state.threads).toMatchObject({ wide: true, unfolded: true })
+    // Another thread opens folded, on the width chosen.
+    press(THREADS_ACTIONS.thread, 'task:tade/release-notes')
+    expect(window.state.threads.wide).toBe(true)
+    expect(window.state.threads.unfolded).toBeUndefined()
+    press(THREADS_ACTIONS.wide)
+    expect(window.state.threads.wide).toBeUndefined()
   })
 
   it('writes what was seen once a look, and only while something is unread', async () => {

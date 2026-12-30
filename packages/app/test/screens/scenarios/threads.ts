@@ -364,6 +364,25 @@ const fanFacts = (): ThreadsFacts => ({
     ],
   },
 })
+/** A thread long enough that its middle is folded: eighteen lines, turn about. */
+const LONG_LINES: TadeEvent[] = [
+  line(50, 'thread_started', null, {
+    thread: 'topic:l0ng',
+    home: 'channel:general',
+    title: 'Which backup to keep',
+    said: 'which of the two backups should I keep?',
+    by: 'you',
+  }),
+  ...Array.from({ length: 17 }, (_, n) =>
+    line(51 + n, n % 2 ? 'said' : 'said_back', null, {
+      text: n % 2 ? `And check ${n}?` : `Check ${n} passed on both.`,
+      thread: 'topic:l0ng',
+    }),
+  ),
+  line(110, 'thread_seen', null, { thread: 'topic:l0ng', upTo: NOW }),
+]
+const longFacts = () =>
+  threadsFacts([...THREAD_LINES, ...FAN_LINES, ...LONG_LINES], PROJECTS, RELEASE_WAITS)
 /** What the window hands beside the fold: each topic's model and how its agent stands. */
 const OPUS: ThreadModelShown = { label: 'Opus 5.5', from: 'default', account: null, pending: false }
 const figures = (): Pick<ThreadsFacts, 'models' | 'agents' | 'doing'> => ({
@@ -479,6 +498,28 @@ export const THREAD_SCREENS: Scenario[] = [
       threads: { place: 'channel:general', thread: 'topic:k7f2', since: NOW - 11 * MINUTE },
     },
     frame: tall({ threads: generalFacts(), waiting: RELEASE_WAITS }),
+  },
+  {
+    name: 'a-long-thread-folded',
+    about:
+      'A thread read beside its channel, as Slack has it: #general’s threads with the open one ' +
+      'lit, then the conversation. A long one opens with its middle folded to one row between ' +
+      'its first message and its newest five; pressed, or o, it is all there, and folds again. ' +
+      'wide, or w, gives it the whole pane.',
+    state: {
+      ...inThreads('channel:general', 'topic:l0ng'),
+      threads: { place: 'channel:general', thread: 'topic:l0ng', opened: NOW },
+    },
+    frame: tall({ threads: longFacts() }),
+  },
+  {
+    name: 'a-thread-on-the-whole-pane',
+    about: 'The same thread, widened: the channel beside it is gone, and beside brings it back.',
+    state: {
+      ...inThreads('channel:general', 'topic:l0ng'),
+      threads: { place: 'channel:general', thread: 'topic:l0ng', opened: NOW, wide: true },
+    },
+    frame: tall({ threads: longFacts() }),
   },
   {
     name: 'who-is-in-a-thread',

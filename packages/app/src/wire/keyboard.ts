@@ -547,6 +547,8 @@ export class Keyboard implements Subject {
       search: THREADS_ACTIONS.search,
       automations: AUTOMATIONS_ACTIONS.toggle,
       info: THREADS_ACTIONS.info,
+      wide: THREADS_ACTIONS.wide,
+      unfold: THREADS_ACTIONS.unfold,
     }
     const action = pressed[what]
     if (what === 'next') step(1)
