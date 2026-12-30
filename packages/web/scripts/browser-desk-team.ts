@@ -18,6 +18,7 @@ import { task as made, NOW } from '../test/fixtures.ts'
 import { until } from './browser-until.ts'
 import {
   contextOf,
+  DUO_OPEN,
   type Engine,
   engine,
   findings,
@@ -463,6 +464,105 @@ async function played(made: Engine, origin: string, state: object): Promise<void
   await context.close()
 }
 
+/**
+ * The panel alone, at every size and the Duo open, in both themes: where it stands against its press,
+ * the device's own edges, the screens' rail and the composer, and how many agents it shows at once.
+ */
+async function panel(made: Engine, origin: string, state: object): Promise<void> {
+  world()
+  talks = []
+  beat()
+  const left = [...SIZES, DUO_OPEN].flatMap((size) => [true, false].map((dark) => ({ size, dark })))
+  const some = async () => {
+    for (let next = left.shift(); next !== undefined; next = left.shift()) {
+      const { size, dark } = next
+      const where = `${size.name} ${dark ? 'dark' : 'light'}`
+      const context = await contextOf(made, size, dark, state)
+      const page = await context.newPage()
+      const noise: string[] = []
+      page.on('pageerror', (one) => noise.push(one.message ?? ''))
+      // The Duo open is two screens and its hinge, as its browser says them (`browser-desk-threads.ts`).
+      const cdp = size.name === 'duo-open' ? await context.newCDPSession(page) : null
+      const fold = () =>
+        cdp?.send('Emulation.setDeviceMetricsOverride', {
+          width: size.width,
+          height: size.height,
+          screenWidth: size.width,
+          screenHeight: size.height,
+          deviceScaleFactor: 2,
+          mobile: true,
+          displayFeature: { orientation: 'vertical', offset: 475, maskLength: 0 },
+          devicePosture: { type: 'continuous' },
+        })
+      await fold()
+      await page.goto(`${origin}/?v=tade`)
+      await until(page, `document.querySelector('.team-press')?.checkVisibility() === true`)
+      await page.waitForTimeout(300)
+      await page.click('.team-press')
+      await until(page, `document.querySelectorAll('.team-agent').length > 0`)
+      await page.waitForTimeout(300)
+      await fold()
+      const [top, right, bottom, leftInset] = size.insets
+      const got = (await page.evaluate(`(() => {
+        const box = (one) => one?.checkVisibility() ? one.getBoundingClientRect() : null
+        const panel = box(document.querySelector('.team'))
+        const press = box(document.querySelector('.team-press'))
+        const tabs = box(document.querySelector('body > .tabs'))
+        const field = box(document.querySelector('.tade .talk-field, .tade .composer'))
+        const rows = [...document.querySelectorAll('.team-agent')].map(box).filter(Boolean)
+        const seen = rows.filter((r) => r.top >= panel.top && r.bottom <= panel.bottom + 1).length
+        return { panel, press, tabs, field, seen, all: rows.length,
+          heights: [...new Set(rows.map((r) => Math.round(r.height)))] }
+      })()`)) as {
+        panel: DOMRect
+        press: DOMRect
+        tabs: DOMRect | null
+        field: DOMRect | null
+        seen: number
+        all: number
+        heights: number[]
+      }
+      const p = got.panel
+      const inside =
+        p.left >= leftInset &&
+        p.top >= top &&
+        p.right <= size.width - right + 0.5 &&
+        p.bottom <= size.height - bottom + 0.5
+      note(
+        'in the safe area',
+        where,
+        inside,
+        `${Math.round(p.left)},${Math.round(p.top)} → ${Math.round(p.right)},${Math.round(p.bottom)}`,
+      )
+      const tabs = got.tabs
+      const clear =
+        tabs === null ||
+        p.right <= tabs.left + 0.5 ||
+        p.bottom <= tabs.top + 0.5 ||
+        tabs.width === 0
+      note(
+        'clear of the rail',
+        where,
+        clear,
+        tabs === null ? 'no rail' : `rail at ${Math.round(tabs.left)},${Math.round(tabs.top)}`,
+      )
+      // At the press: a dropdown under it, or a sheet whose top is just under the bar.
+      note(
+        'at its press',
+        where,
+        p.top >= got.press.bottom && p.top - got.press.bottom < 24,
+        `${Math.round(p.top - got.press.bottom)}px under it`,
+      )
+      note('rows one height', where, got.heights.length <= 2, got.heights.join(', '))
+      note('rows in view', where, true, `${got.seen} of ${got.all}`)
+      await shot(page, `panel-${size.name}-${dark ? 'dark' : 'light'}`)
+      note('quiet', where, noise.length === 0, noise.join('; ') || 'nothing thrown')
+      await context.close()
+    }
+  }
+  await Promise.all([some(), some(), some()])
+}
+
 async function main(): Promise<void> {
   const made = await engine()
   if (made === null) return
@@ -472,6 +572,8 @@ async function main(): Promise<void> {
   const { server, origin, tickets } = await serve(home)
   try {
     const state = await paired(made, origin, tickets)
+    // The panel alone, for its pictures: `--panel`.
+    if (process.argv.includes('--panel')) return await panel(made, origin, state)
     // Either alone, so the two may run beside each other: `--flow`, `--sizes`.
     if (!process.argv.includes('--sizes')) await played(made, origin, state)
     if (!process.argv.includes('--flow')) await looked(made, origin, state)
