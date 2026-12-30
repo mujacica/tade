@@ -33,7 +33,12 @@ describe('an agent’s Timeline', () => {
   })
 
   it('says why there is nothing to draw: not asked yet, not here, nothing kept', () => {
-    expect(timelineOf(null, NOW)).toEqual({ rows: [], earlier: false, none: 'Asking the machine…' })
+    expect(timelineOf(null, NOW)).toEqual({
+      rows: [],
+      earlier: false,
+      none: 'Asking the machine…',
+      reading: true,
+    })
     const gone = timelineOf(agentOf(tasks, 'sentry/nothing-here', agentHeld()), NOW)
     expect(gone.none).toBe('This agent is not on this machine any more.')
     const quiet = timelineOf(agentOf(tasks, TASK, agentHeld({ activity: [], earlier: null })), NOW)

@@ -18,6 +18,7 @@ import { shellBars } from '../shell-bars.js'
 import { projectsOf, talkOf } from '../store.js'
 import { untouched } from '../switch.js'
 import { forgetUnsent } from '../unsent.js'
+import { reconcileRemovals } from './acts.js'
 import { agentsSideOf, agentsView, projectNow, projectTabsOf, tabsView } from './agents.js'
 import { agentsAtHeld, backToList, goneTo } from './agents-at.js'
 import { layoutOn, overInbox, SPLIT } from './aside.js'
@@ -507,6 +508,9 @@ function draw() {
   // The Inbox is every machine's, held by this page: what waits elsewhere wears its machine's tile.
   const here =
     held.store === held.own ? rows : foldedRows(everyRow(held.own), held.own.inbox, keyOf)
+  // A successful removal stays hidden until an update actually drops its row.
+  reconcileRemovals(rows)
+  if (here !== rows) reconcileRemovals(here)
   inbox.rows(here, held.own.places, now)
   const open = opened()
   const gone = goneTo(place, open, held.store.had)
@@ -565,11 +569,13 @@ function draw() {
   )
   frame.update({
     place,
+    lit: backToList(place) ? 'agents' : place.view,
     counts,
     limits,
     now,
     bars: barsNow(how, now),
     live: liveSaid(how, held.store.fresh, shortClockOf),
+    connected: how === 'live',
     machine: placesIn(held.store.places).find((one) => one.id === HERE)?.name ?? 'This machine',
     today: todayOf(held.store),
     foot: held.store.foot ?? [],
@@ -587,6 +593,7 @@ function draw() {
     open: read?.key ?? open?.key ?? (carded ? front.row.key : null),
     now,
     none: noneSaid(),
+    reading: !held.store.had,
   })
   filter.update({ place, projects })
   screens.node.hidden = !screen
@@ -642,7 +649,8 @@ function railIn(need, now, total) {
   const places = placesIn(held.own.places)
   chosen = chosenOf(location.search, places)
   const shown = railShown(places)
-  const onInbox = place.view === 'you' && chosen === HERE
+  const view = backToList(place) ? 'agents' : place.view
+  const onInbox = view === 'you' && chosen === HERE
   // This machine's tile counts its own agents, whichever machine is drawn.
   const ownRows = held.store === held.own ? rows : everyRow(held.own)
   const ownAgents = hereAgentsOf(ownRows)
@@ -665,12 +673,12 @@ function railIn(need, now, total) {
   // What is in it, by kind, as the window's tile says it: every machine's rows (`inboxGroupOf`).
   const groups = inbox.groups()
   const face = inboxFace({ total, unseen: Math.min(total, unseen), tade }, groups)
-  rail.update(tiles, face, onInbox, place.view === 'threads', place.view)
+  rail.update(tiles, face, onInbox, view === 'threads')
   // On this machine's Inbox the pill says every machine, as the Inbox is.
   pill.update(tiles, place.view === 'you' && place.task === null)
   sheet.update(tiles, face, onInbox)
   const disk = held.own.host?.disk
-  drawer.update(drawerTiles, place.view, disk && `${bytesSaid(disk.free)} free`)
+  drawer.update(drawerTiles, view, disk && `${bytesSaid(disk.free)} free`)
   if (!shown) sheet.close()
   const there = chosen === HERE ? undefined : places.find((one) => one.id === chosen)
   // An act you cannot undo says which machine it is on, where the rail names one.
@@ -691,13 +699,13 @@ function keep(now) {
 }
 
 function noneSaid() {
-  if (!held.store.had) return 'Asking the machine…'
+  if (!held.store.had) return 'Loading…'
   const at = held.store.fresh === null ? '' : shortClockOf(held.store.fresh.at)
   return emptySaid(filtered(place), at)
 }
 
 function noPaneSaid() {
-  return held.store.had ? 'Pick something to read it here.' : ''
+  return held.store.had ? 'Pick something to read it here.' : 'Loading…'
 }
 
 function barsNow(how, now) {

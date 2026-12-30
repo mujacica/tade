@@ -102,7 +102,8 @@ export async function deliver(ctx, verb, body) {
   if (maybes.has(body.key))
     return { ok: false, said: `${said} It may have been done before.`, lost: true }
   // Words the machine did not take were not sent, whatever it was answered with.
-  const ok = came.ok && !(verb === 'steer' && answer.body.did === false)
+  // A removal's `did: false` is its failure and its reason, not a successful no-op.
+  const ok = came.ok && !((verb === 'steer' || verb === 'remove') && answer.body.did === false)
   // What it came to, as the machine names it: a thread started is its key.
   return ok && typeof answer.body.rev === 'string'
     ? { ok, said, rev: answer.body.rev }
@@ -122,6 +123,29 @@ export async function act(ctx, row, verb, typed, key) {
   return came
 }
 
+/** Rows hidden for a removal, and successful ones waiting for a row list without them. */
+export const leaving = new Set()
+const gone = new Set()
+
+/** Settle a removal: success stays hidden until the machine's list catches up; failure returns. */
+export function removalSettled(key, ok) {
+  if (!ok) {
+    gone.delete(key)
+    leaving.delete(key)
+  } else if (leaving.has(key)) gone.add(key)
+}
+
+/** Let go of a successful removal once an update no longer lists its row. */
+export function reconcileRemovals(rows) {
+  if (gone.size === 0) return
+  const listed = new Set(rows.map((row) => row.key))
+  for (const key of gone) {
+    if (listed.has(key)) continue
+    gone.delete(key)
+    leaving.delete(key)
+  }
+}
+
 /**
  * Press one, and say what came of it (`deliver`). Every button and key that
  * allows a command comes through here, and one not shown whole is never allowed.
@@ -138,5 +162,21 @@ export async function press(ctx, row, verb, typed = {}, key = undefined) {
     if (picked.why) return { ok: false, said: picked.why }
     if (picked.size) typed = { ...typed, size: picked.size }
   }
-  return act(ctx, row.task, verb, typed, key)
+  if (verb !== 'remove') return act(ctx, row.task, verb, typed, key)
+  // The act can take seconds, and its answer can precede the next projection.
+  // Keep the row off through both, not only while the request is in flight.
+  reconcileRemovals(ctx.rows?.() ?? [])
+  leaving.add(row.key)
+  ctx.paint?.()
+  try {
+    const came = await act(ctx, row.task, verb, typed, key)
+    removalSettled(row.key, came.ok)
+    reconcileRemovals(ctx.rows?.() ?? [])
+    ctx.paint?.()
+    return came
+  } catch (err) {
+    removalSettled(row.key, false)
+    ctx.paint?.()
+    throw err
+  }
 }

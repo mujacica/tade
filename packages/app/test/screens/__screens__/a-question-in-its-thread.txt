@@ -17,9 +17,9 @@
       │   mobile-0-1-0-testflight            40m ▕│                                                                                                             
 ──────│   Weekly release notes · 2026-09-… 13:00 ▕│                                                                                                             
       │                                          ▕│                                                                                                             
-   ▦  │ ▾ # incidents              recent    +   ▕│                                                                                                             
-   ≡  │   TypeError: rank is undefined in r… 30m ▕│ Tade   12:20  Ship Tade Mobile 0.1.0 to TestFlight                                                          
-   ○  │                                          ▕│ agent  13:20  Build 14 is in TestFlight.                                                                    
+   ▦  │ ▾ # incidents              recent    +   ▕│ Tade 12:20  Ship Tade Mobile 0.1.0 to TestFlight                                                            
+   ≡  │   TypeError: rank is undefined in r… 30m ▕│                                                                                                             
+   ○  │                                          ▕│ agent 13:20  Build 14 is in TestFlight.                                                                     
       │ ▸ ARCHIVED CHANNELS                  +   ▕│ M model · p pin · m mute · f follow · r rename · ⌫ archive · @tade asks Tade                                
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 

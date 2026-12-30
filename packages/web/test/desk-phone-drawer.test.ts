@@ -205,7 +205,7 @@ describe('the phone drawer', () => {
     const foot = at.frame.foot.node as StillElement
     const gear = at.frame.foot.gear as StillElement
     const plug = at.frame.foot.plug as StillElement
-    // Together at its end, Extensions then Settings, as on the desk's rail.
+    // Together at its end, Extensions then Settings: the desk's foot bar keeps this same pair.
     expect(foot.querySelectorAll('.fb-set')).toEqual([plug, gear])
     expect(foot.children.at(-1)?.children).toEqual([plug, gear])
     expect(plug.getAttribute('href')).toBe('/?v=extensions')
@@ -356,17 +356,14 @@ describe('the phone composer rules', () => {
       .map((one) => one[2] ?? '')
       .join('\n')
 
-  it('draws the count as a pill beside the label, never over it', () => {
+  it('draws the count beside the label with the standard button radius', () => {
     expect(rule('.phone-drawer .tab .n')).toContain('position: static')
-    expect(rule('.phone-drawer .tab .n')).toContain('border-radius: 999px')
-    expect(rule('.lh-n')).toContain('border-radius: 999px')
+    expect(rule('.phone-drawer .tab .n')).toContain('border-radius: var(--r)')
+    expect(rule('.lh-n')).toContain('border-radius: var(--r)')
   })
 
-  it('has no global box on the phone Inbox, only Tade’s one line, and keeps the box on Tade', () => {
-    // Under the work it is its line (`talk.css`'s `is-line`), gone inside an agent and while typing.
-    expect(
-      rule('body.pushed:not(.on-talk) > .tade,\n  .keyboard-up body:not(.on-talk) > .tade'),
-    ).toContain('display: none')
+  it('has no global box on the phone Inbox and keeps the box on Tade', () => {
+    // The collapsed line beside the navigation is held by desk-orchestrator-nav.test.ts.
     expect(rule('body.on-talk > .tade')).toContain('display: flex')
   })
 
@@ -412,8 +409,9 @@ describe('the phone composer rules', () => {
     expect(rule('.tade > .latest[hidden]')).toContain('display: none !important')
   })
 
-  it('follows the visual viewport offset as well as its height', () => {
-    expect(rule('.keyboard-up body')).toContain('top: var(--room-top, 0px)')
+  it('keeps the frame at the top while the visual viewport changes', () => {
+    expect(rule('.keyboard-up body')).toContain('top: 0')
+    expect(rule('.keyboard-up body')).not.toContain('--room-top')
   })
 })
 

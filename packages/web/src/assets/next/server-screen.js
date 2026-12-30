@@ -6,7 +6,7 @@
 // page (`/desk/away-screens.js`), so a laptop's first visit never pays for them
 // and a laptop's Away, which has none, says so in a sentence.
 
-import { el, into, textIn } from '../dom.js'
+import { classOn, el, into, textIn } from '../dom.js'
 import { button } from './make.js'
 import { HOME } from './place.js'
 
@@ -49,17 +49,20 @@ export function serverScreen(ctx, shell) {
     if (loading !== null) return loading
     again.hidden = true
     textIn(said, 'Opening…')
+    classOn(said, 'ld', true)
     loading = import(SCREENS_AT)
       .then((module) => {
         // Only what its screens need of the page: where to go, and who this is.
         const asked = { go: ctx.go, session: ctx.session, home: () => HOME }
         mounted = module.mountServer({ ctx: asked, into: box })
+        classOn(said, 'ld', false)
         textIn(said, '')
         said.hidden = true
         again.hidden = true
         if (at !== null) mounted.open(at)
       })
       .catch((err) => {
+        classOn(said, 'ld', false)
         textIn(said, NO_SERVER_HERE)
         said.title = err instanceof Error ? err.message : String(err)
         again.hidden = false

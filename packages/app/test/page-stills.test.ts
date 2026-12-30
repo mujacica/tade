@@ -134,3 +134,18 @@ describe("the away page's named stills", async () => {
     expect(pageReel(frame(machines), room)).not.toContain('data-still-modal')
   })
 })
+
+describe('the disconnected foot', async () => {
+  const [still] = await stillsOf(PAGE_REEL.world, [{ ...PAGE_REEL.desk, offline: true }])
+
+  it('keeps the warning and page links, and puts every snapshot figure away', () => {
+    const foot = still?.body.match(/<footer class="footbar[\s\S]*?<\/footer>/)?.[0] ?? ''
+    expect(foot).toMatch(/^<footer class="footbar is-offline">/)
+    expect(foot).toContain('<span class="fb-live">Not connected since ')
+    expect(foot).toContain('<span class="fb-tools">')
+    for (const piece of ['fb-plan', 'fb-bg', 'fb-ext', 'fb-machine', 'fb-money'])
+      expect(foot, piece).toContain(`${piece} fb-cut`)
+    expect(foot).not.toContain('fb-live fb-cut')
+    expect(foot).not.toContain('fb-tools fb-cut')
+  })
+})

@@ -587,7 +587,8 @@ async function phoneLayout(made: Engine, origin: string, state: object): Promise
       note(
         'phone Inbox count is a pill beside the word',
         'phone',
-        pill.position === 'static' && !pill.overlap && Number.parseFloat(pill.radius) >= 20,
+        // The standard button radius, as every chrome pill (2067bdb20), not a full round.
+        pill.position === 'static' && !pill.overlap && pill.radius === '6px',
         JSON.stringify(pill),
       )
       note(
@@ -678,10 +679,12 @@ async function phoneLayout(made: Engine, origin: string, state: object): Promise
     }
     note('phone Newest shows only away from the newest', 'phone', pinned, String(pinned))
     note(
-      'phone Newest is a short centred overlay with no row',
+      'phone Newest is a thumb-high centred overlay with no row',
       'phone',
       newest.position === 'absolute' &&
-        newest.height <= 28 &&
+        // A thumb high, never a 24px press a finger misses (a756152b7, `phone.css`).
+        newest.height >= 44 &&
+        newest.height <= 48 &&
         newest.centre <= 2 &&
         newest.above &&
         newest.noRow,
@@ -736,7 +739,7 @@ async function phoneLayout(made: Engine, origin: string, state: object): Promise
       const input = document.querySelector('.talk-dock textarea')
       const box = input.getBoundingClientRect()
       const chips = document.querySelector('.chips')
-      return { bottom: dock.bottom, top: dock.top, expected: visualViewport.offsetTop + visualViewport.height,
+      return { bottom: dock.bottom, top: dock.top, expected: visualViewport.height,
         inputTop: box.top, inputBottom: box.bottom, inputHeight: box.height,
         inputScrolls: input.scrollHeight > input.clientHeight,
         chipsScroll: chips.scrollHeight > chips.clientHeight,
@@ -756,9 +759,9 @@ async function phoneLayout(made: Engine, origin: string, state: object): Promise
       scrollY: number
     }
     note(
-      'phone keyboard docks below the viewport offset',
+      'phone keyboard docks above the keys with the frame at the top',
       'phone',
-      Math.abs(keyboard.bottom - keyboard.expected) <= 2 && keyboard.bodyTop === '40px',
+      Math.abs(keyboard.bottom - keyboard.expected) <= 2 && keyboard.bodyTop === '0px',
       JSON.stringify(keyboard),
     )
     note(
@@ -791,13 +794,13 @@ async function phoneLayout(made: Engine, origin: string, state: object): Promise
     await page.waitForTimeout(150)
     const moved = (await page.evaluate(`(() => {
       const dock = document.querySelector('.talk-dock').getBoundingClientRect()
-      return { bottom: dock.bottom, expected: visualViewport.offsetTop + visualViewport.height,
-        top: document.documentElement.style.getPropertyValue('--room-top') }
+      return { bottom: dock.bottom, expected: visualViewport.height,
+        top: getComputedStyle(document.body).top }
     })()`)) as { bottom: number; expected: number; top: string }
     note(
-      'phone viewport scroll moves the dock with it',
+      'phone viewport scroll keeps the dock above the keys and the frame at the top',
       'phone',
-      Math.abs(moved.bottom - moved.expected) <= 2 && moved.top === '96px',
+      Math.abs(moved.bottom - moved.expected) <= 2 && moved.top === '0px',
       JSON.stringify(moved),
     )
     await shot('phone-keyboard-scrolled.png')
@@ -843,14 +846,13 @@ async function shortLayout(made: Engine, origin: string, state: object): Promise
       const bottom = (selector) => document.querySelector(selector)?.getBoundingClientRect().bottom ?? null
       const latest = document.querySelector('.work > .latest')
       return { cap: getComputedStyle(field).maxHeight, bottom: dock.bottom, top: dock.top,
-        expected: visualViewport.offsetTop + visualViewport.height,
+        expected: visualViewport.height,
         inputTop: box.top, inputBottom: box.bottom, inputHeight: box.height,
         bodyTop: getComputedStyle(document.body).top, bodyBottom: bottom('body'),
         paneBottom: bottom('.pane'), workBottom: bottom('.work'),
         latestDisplay: latest ? getComputedStyle(latest).display : 'missing',
         latestPosition: latest ? getComputedStyle(latest).position : 'missing',
-        room: document.documentElement.style.getPropertyValue('--room'),
-        roomTop: document.documentElement.style.getPropertyValue('--room-top') }
+        room: document.documentElement.style.getPropertyValue('--room') }
     })()`)) as {
       cap: string
       bottom: number
@@ -866,12 +868,12 @@ async function shortLayout(made: Engine, origin: string, state: object): Promise
       latestDisplay: string
       latestPosition: string
       room: string
-      roomTop: string
     }
   }
   const visible = (one: Awaited<ReturnType<typeof keyboard>>) =>
     one.cap === '64px' &&
     Math.abs(one.bottom - one.expected) <= 2 &&
+    one.bodyTop === '0px' &&
     one.inputHeight > 0 &&
     one.inputHeight <= 64 &&
     one.inputTop >= one.top &&
@@ -1426,12 +1428,12 @@ async function agentLayout(
       vitals?.text ?? 'missing',
     )
     note(
-      'phone agent vitals stay on one scrolling line under the name',
+      'phone agent vitals stay on one line under the name',
       where,
       vitals !== null &&
+        // One line that gives up whole pieces to fit (`agent-head.js`), or scrolls: never wraps.
         vitals.whiteSpace === 'nowrap' &&
-        vitals.overflow === 'auto' &&
-        vitals.scrolls &&
+        (vitals.overflow === 'auto' || vitals.overflow === 'hidden') &&
         vitals.below,
       JSON.stringify(vitals),
     )
@@ -1484,7 +1486,7 @@ async function agentLayout(
       const input = document.querySelector('.pane .composer textarea').getBoundingClientRect()
       const stop = document.querySelector('.agent-dock-stop .head-primary').getBoundingClientRect()
       const send = document.querySelector('.pane .composer .send').getBoundingClientRect()
-      return { bottom: dock.bottom, top: dock.top, expected: visualViewport.offsetTop + visualViewport.height,
+      return { bottom: dock.bottom, top: dock.top, expected: visualViewport.height,
         inputTop: input.top, inputBottom: input.bottom, inputHeight: input.height,
         stopHeight: stop.height, sendHeight: send.height }
     })()`)) as {

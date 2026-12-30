@@ -55,6 +55,8 @@ export interface Visit {
   /** Browser measurements for floating controls that must be placed at an anchor. */
   bounds?: Readonly<Record<string, Bounds>>
   paths: readonly string[]
+  /** The snapshot arrived, then the stream closed: a golden of the held page. */
+  offline?: boolean
   /**
    * What a person does on the screen before it is taken, in order: press the
    * button a name names — its `aria-label`, else its words — or type into

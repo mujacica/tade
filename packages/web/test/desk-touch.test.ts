@@ -162,7 +162,8 @@ describe('a touch screen', () => {
     expect(lastOf(sheet, '.still-body', 'position')).toBe('fixed')
     expect(lastOf(sheet, '.still-body', 'overscroll-behavior')).toBe('none')
     expect(lastOf(sheet, '.still-body', '--h-top')).toBe('calc(52px + var(--sat))')
-    expect(lastOf(sheet, '.keyboard-up .still-body', 'top')).toBe('var(--room-top, 0px)')
+    expect(sheet).toContain('.still-html.f{overflow: hidden}')
+    expect(lastOf(sheet, '.keyboard-up .still-body', 'top')).toBe('0')
     // At 951×669 WebKit scrolled the old document to 84px and kept that offset
     // after blur; the fixed body above makes the same programmatic scroll a no-op.
   })

@@ -64,7 +64,7 @@ export interface AgentMenuParts {
   /** The `Agents` subject's own removal, which marks the agent stopped on purpose first. */
   removeExactly(task: string, by: Asker): Promise<void>
   removeQueuedExactly?(task: string): Promise<string>
-  removePanel?(task: string): ConfirmRemovePanel
+  removePanel?(task: string): Promise<ConfirmRemovePanel>
 }
 
 /** The doors over one window. */
@@ -203,6 +203,9 @@ async function menuFor(
       }),
     }
   }
+  // The content check runs beside the harness and account reads, inside the
+  // same menu deadline rather than added to them.
+  const removing = parts.removePanel?.(task)
   const lane = client.lane(`${task}/agent` as never)
   const running = lane?.alive === true
   // A harness that could not be asked is said where somebody at the machine
@@ -325,7 +328,7 @@ async function menuFor(
     inTime(budget, LISTS_MS, null),
   ])
   const title = pane ? shownName(pane) : task.slice(task.indexOf('/') + 1)
-  const remove = parts.removePanel?.(task)
+  const remove = await removing
   const menu = awayMenuOf(items, {
     ...extrasOf(title, offers, running),
     models,
@@ -335,10 +338,7 @@ async function menuFor(
     budgetUsd,
   })
   const item = menu.find((each) => each.id === 'remove')
-  if (remove !== undefined && item) {
-    const changes = wire.live?.changes(task).length ?? 0
-    item.remove = removeQuestionOf(remove, facts?.workspace, changes, facts?.ahead ?? 0)
-  }
+  if (remove !== undefined && item) item.remove = removeQuestionOf(remove)
   return { items: menu }
 }
 

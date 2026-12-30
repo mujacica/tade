@@ -30,6 +30,7 @@ import { type ConversationId, TURN_TYPE } from '@tade/protocol/frames'
 import type { MachineSaid } from '@tade/protocol/machines'
 import type { ReadAsk, Readed } from '@tade/protocol/place'
 import { LinkServer } from '@tade/protocol/serve'
+import type { ShellsSaid } from '@tade/protocol/shells'
 import { carriedOf, heldIn, noReporter, type Reporter } from '@tade/telemetry'
 import {
   HookDoor,
@@ -100,6 +101,7 @@ import { type Interrupted, SelfUpdate, type SelfUpdateOptions } from './self-upd
 import type { HeldSettings } from './settings.ts'
 import type { SetupOptions } from './setup.ts'
 import { SharePicks } from './share-picks.ts'
+import { ServerShells } from './shells.ts'
 import { shownRoute } from './shown.ts'
 import { localNode, SignIns } from './sign-in.ts'
 import { listen, type Parked, type Queued } from './socket.ts'
@@ -542,6 +544,8 @@ export class Server {
   private desk: Desk | null = null
   /** The acts devices ask for, once it listens for them. */
   private acts: ServerActs | null = null
+  /** Its agents' lanes, drawn for devices as cleaned rows while it listens (`shells.ts`). */
+  private shells: ServerShells | null = null
   /** The local Tades linked here as places on their owners' rails (`hub.ts`), once devices are listened for. */
   private hub: Hub | null = null
   /** Shares: a laptop's links opened here, and one handed to a person here (`desk-shares.ts`). */
@@ -1631,6 +1635,22 @@ export class Server {
       type: 'web_paired' | 'web_revoked' | 'web_denied' | 'web_proved',
       detail: Record<string, unknown>,
     ) => writeNote({ type, actor: 'system', for: this.owner, detail })
+    // Its agents' lanes as cleaned rows to any device (`shells.ts`): drawn here off their nodes'
+    // bytes, each act kept in the one receipts every act is, and asked of `people.yaml` each time.
+    const lanes = opts.lanes
+    const shells = new ServerShells({
+      boxes: () =>
+        lanes === undefined ? this.nodes.boxLanes() : (lanes.boxes?.() ?? Promise.resolve([])),
+      open: (lane, mode, bytes, ended) => (lanes ?? this.nodes).open(lane, mode, bytes, ended),
+      sees: (user, project) => mayRead(this.people, this.identityNow.mode, user, project),
+      refuses: (user, task) => actRefusal(this.people, this.identityNow.mode, user, task),
+      known: () => this.knownKeys(),
+      append: (input) => this.append(input),
+      receipts: acts.kept,
+      now: clock,
+      trouble: tell,
+    })
+    this.shells = shells
     const backend = new ServerBackend({
       home: this.home,
       epoch: () => this.identity.epoch.id,
@@ -1655,6 +1675,7 @@ export class Server {
       acts,
       ...(opts.lanes ? { lanes: opts.lanes } : {}),
       nodes: this.nodes,
+      shells,
       hub,
       // The person's devices, as this server's own list has them, and which have a socket now.
       devicesOf: (user) => this.link?.devicesOf(user) ?? [],
@@ -2460,6 +2481,12 @@ export class Server {
     return this.acts?.holdReads(user, reads) ?? (() => {})
   }
 
+  /** The agents' lanes a user's devices are listed now (`shells` read), as a phone of theirs reads them. */
+  async shellsFor(user: string): Promise<ShellsSaid> {
+    if (this.shells === null) return { shells: [], why: 'off', acts: false, mode: 'cleaned' }
+    return this.shells.list({ user, device: '' })
+  }
+
   /**
    * A user's Tade keeps their threads here (`ServerActs.holdThreads`): the words
    * said in a thread that is no task's, and its thread verbs. The function
@@ -2809,6 +2836,7 @@ export class Server {
       if (this.lostLook) clearInterval(this.lostLook)
       this.previews.end()
       await this.link?.close()
+      this.shells?.stop()
       const listener = this.listener
       if (listener) await new Promise<void>((resolve) => listener.close(() => resolve()))
       await rm(socketPath(this.home), { force: true })

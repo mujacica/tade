@@ -25,6 +25,7 @@ import { deskAgent, deskInput } from '../test/desk-world.ts'
 import { NOW } from '../test/fixtures.ts'
 import {
   contextOf,
+  DUO_OPEN,
   type Engine,
   engine,
   findings,
@@ -1338,6 +1339,171 @@ async function signedOut(made: Engine, origin: string, state: object, home: stri
   await context.close()
 }
 
+const NARROW = {
+  name: 'phone-narrow',
+  width: 320,
+  height: 568,
+  touch: true,
+  insets: [20, 0, 0, 0],
+} as const
+const FIX_SIZES = [
+  NARROW,
+  SIZES[0],
+  SIZES[1],
+  SIZES[2],
+  SIZES[4],
+  SIZES[5],
+  SIZES[8],
+  DUO_OPEN,
+] as const
+
+/** The three phone/Duo regressions, with a real Inbox press and measured text. */
+async function phoneFixes(made: Engine, origin: string, state: object): Promise<void> {
+  const placeholder = (selector: string) => `(() => {
+    const input = document.querySelector(${JSON.stringify(selector)})
+    if (!input) return null
+    const style = getComputedStyle(input)
+    const pen = document.createElement('canvas').getContext('2d')
+    pen.font = style.fontStyle + ' ' + style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily
+    const room = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 2
+    return { words: input.placeholder, width: pen.measureText(input.placeholder).width, room,
+      whiteSpace: getComputedStyle(input, '::placeholder').whiteSpace }
+  })()`
+  for (const size of FIX_SIZES) {
+    for (const dark of [true, false]) {
+      world()
+      const context = await contextOf(made, size as Size, dark, state)
+      const page = await context.newPage()
+      const where = `phone fixes @ ${size.name} ${dark ? 'dark' : 'light'}`
+      const cdp = size.name === 'duo-open' ? await context.newCDPSession(page) : null
+      if (cdp !== null)
+        await cdp.send('Emulation.setDeviceMetricsOverride', {
+          width: size.width,
+          height: size.height,
+          screenWidth: size.width,
+          screenHeight: size.height,
+          deviceScaleFactor: 2,
+          mobile: true,
+          displayFeature: { orientation: 'vertical', offset: 475, maskLength: 0 },
+          devicePosture: { type: 'continuous' },
+        })
+      const shot = async (name: string) => {
+        if (shots === null) return
+        await mkdir(shots, { recursive: true })
+        await page.screenshot({
+          path: join(shots, `${name}-${size.name}-${dark ? 'dark' : 'light'}.png`),
+        })
+      }
+      try {
+        await page.goto(`${origin}/`)
+        await page.waitForSelector('.list a.row', { timeout: 8_000 })
+        await page.waitForTimeout(300)
+        const row = (await page.evaluate(`(() => {
+          const one = [...document.querySelectorAll('.list a.row')].find((link) =>
+            link.textContent.includes('webhook-retries') && link.checkVisibility())
+          if (!one) return false
+          one.click()
+          return true
+        })()`)) as boolean
+        await page.waitForTimeout(350)
+        const opened = (await page.evaluate(`(() => {
+          const one = document.querySelector('.icard-open')
+          if (one?.checkVisibility()) one.click()
+          return location.search
+        })()`)) as string
+        if (row && opened.includes('t='))
+          await page.waitForSelector('.pane .mh:not([hidden])', { timeout: 8_000 })
+        await page.waitForTimeout(350)
+        const nav = (await page.evaluate(`(() => {
+          const current = [...document.querySelectorAll('nav.tabs a.tab[aria-current]')]
+            .map((one) => one.getAttribute('aria-label') ?? '')
+          return { current, opened: location.search }
+        })()`)) as { current: string[]; opened: string }
+        note(
+          'agent opened from Inbox highlights Agents',
+          where,
+          row &&
+            opened.includes('t=') &&
+            nav.current.length > 0 &&
+            nav.current.every((one) => one.startsWith('Agents')),
+          JSON.stringify({ row, ...nav }),
+        )
+        await shot('agent-nav')
+
+        await page.goto(`${origin}/?t=${WORKING}`)
+        await page.waitForSelector('.pane .dock textarea', { timeout: 8_000 })
+        await page.waitForSelector('.agent-vitals', { state: 'attached', timeout: 8_000 })
+        await page.waitForTimeout(500)
+        const box = (await page.evaluate(placeholder('.pane .dock textarea'))) as {
+          words: string
+          width: number
+          room: number
+          whiteSpace: string
+        } | null
+        note(
+          'agent composer placeholder stays on one line',
+          where,
+          box !== null && box.words !== '' && box.width <= box.room && box.whiteSpace === 'nowrap',
+          JSON.stringify(box),
+        )
+        const vitals = (await page.evaluate(`(() => {
+          const one = document.querySelector('.agent-vitals')
+          if (!one) return null
+          const style = getComputedStyle(one)
+          const parts = [...one.querySelectorAll('[data-vital]')].filter((part) =>
+            !part.hidden && part.checkVisibility())
+            .map((part) => ({ text: part.textContent, width: part.getBoundingClientRect().width,
+              scroll: part.scrollWidth, top: part.getBoundingClientRect().top }))
+          return { shown: parts.map((part) => part.text).join(' · '),
+            whiteSpace: style.whiteSpace, height: one.getBoundingClientRect().height,
+            line: parseFloat(style.lineHeight), parts }
+        })()`)) as {
+          shown: string
+          whiteSpace: string
+          height: number
+          line: number
+          parts: { text: string; width: number; scroll: number; top: number }[]
+        } | null
+        note(
+          'agent vitals stay on one aligned line',
+          where,
+          vitals !== null &&
+            vitals.whiteSpace === 'nowrap' &&
+            vitals.height <= vitals.line + 4 &&
+            vitals.parts.length > 0 &&
+            vitals.parts.every((part) => part.width <= part.scroll + 1) &&
+            new Set(vitals.parts.map((part) => Math.round(part.top))).size === 1 &&
+            vitals.shown.includes('$0.62'),
+          JSON.stringify(vitals),
+        )
+        await shot('agent-fixed')
+
+        await page.goto(`${origin}/?v=tade`)
+        await page.waitForSelector('.talk-dock textarea', { timeout: 8_000 })
+        await page.waitForTimeout(400)
+        const talk = (await page.evaluate(placeholder('.talk-dock textarea'))) as {
+          words: string
+          width: number
+          room: number
+          whiteSpace: string
+        } | null
+        note(
+          'Tade composer placeholder stays on one line',
+          where,
+          talk !== null &&
+            talk.words !== '' &&
+            talk.width <= talk.room &&
+            talk.whiteSpace === 'nowrap',
+          JSON.stringify(talk),
+        )
+      } catch (problem) {
+        note('phone fixes drawn', where, false, said(problem))
+      }
+      await context.close()
+    }
+  }
+}
+
 async function run(): Promise<void> {
   const made = await engine()
   if (made === null) return
@@ -1346,6 +1512,10 @@ async function run(): Promise<void> {
   const { server, origin, tickets } = await serve(home)
   try {
     const state = await paired(made, origin, tickets)
+    if (process.argv.includes('--phone-fixes')) {
+      await phoneFixes(made, origin, state)
+      return
+    }
     if (process.argv.includes('--attach')) {
       await attached(made, origin, state)
       return

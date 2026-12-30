@@ -120,9 +120,9 @@ function moment(at) {
   return Number.isNaN(ms) ? null : ms
 }
 
-/** The phone header's one scrolling line: model, thinking, tokens, time and any cost. */
-export function phoneVitalsOf(task, now) {
-  if (task === null || task === undefined) return ''
+/** The phone header's whole pieces, in their order of importance (cost last). */
+export function phoneVitalPartsOf(task, now) {
+  if (task === null || task === undefined) return []
   const vitals = task.vitals ?? null
   const spend = vitals?.row?.spend ?? task.spend ?? null
   const worked = vitals?.worked ?? null
@@ -137,12 +137,18 @@ export function phoneVitalsOf(task, now) {
       ? `${tokensSaid(vitals.tokens.input + vitals.tokens.output)} tok`
       : agentTokens(spend)
   return [
-    headOf(task).model,
-    vitals?.thinking ?? '',
-    tokens,
-    agentCost(spend, elapsed, worked?.unknown === true),
-  ]
-    .filter((one) => one !== '')
+    { key: 'model', text: headOf(task).model },
+    { key: 'thinking', text: vitals?.thinking ?? '' },
+    { key: 'tokens', text: tokens },
+    { key: 'time', text: agentCost(null, elapsed, worked?.unknown === true) },
+    { key: 'cost', text: agentCost(spend) },
+  ].filter((one) => one.text !== '')
+}
+
+/** The same pieces as one line, for callers that do not draw the phone header. */
+export function phoneVitalsOf(task, now) {
+  return phoneVitalPartsOf(task, now)
+    .map((one) => one.text)
     .join(' · ')
 }
 
@@ -428,13 +434,77 @@ export function mobileHeaderOf({
   now = () => Date.now(),
 }) {
   const name = el('div', { class: 'agent-name' })
-  // It scrolls sideways on a phone, so a keyboard must be able to reach it.
   const vitals = el('div', {
     class: 'agent-vitals',
     attrs: { role: 'region', tabindex: '0', 'aria-label': 'How this agent is doing' },
   })
-  title.before(name)
+  // A low screen may already have seated the title in About before this lazy
+  // header arrives. Put the wrapper in the header anyway; `seat()` then moves
+  // only the title back, rather than leaving the vitals outside `.agent-bar`.
+  const back = [...head.children].find((one) => one.classList.contains('back'))
+  if (title.parentNode === head) title.before(name)
+  else if (back !== undefined) back.after(name)
+  else head.append(name)
   into(name, title, vitals)
+  let parts = []
+  let rows = []
+  let signature = ''
+  let measured = ''
+  const draw = (kept) => {
+    let before = false
+    for (const row of rows) {
+      const shown = kept.includes(row.key)
+      row.sep.hidden = !shown || !before
+      row.node.hidden = !shown
+      if (shown) before = true
+    }
+  }
+  const fit = () => {
+    const titleBox = title.getBoundingClientRect()
+    const vitalsBox = vitals.getBoundingClientRect()
+    const offset =
+      titleBox.width > 0 && vitalsBox.width > 0
+        ? Math.max(0, Math.round(titleBox.left - vitalsBox.left))
+        : 0
+    const aligned = offset > 0 ? `${offset}px` : ''
+    if (vitals.style.getPropertyValue('--vitals-title-offset') !== aligned) {
+      if (aligned === '') vitals.style.removeProperty('--vitals-title-offset')
+      else vitals.style.setProperty('--vitals-title-offset', aligned)
+    }
+    const style = globalThis.getComputedStyle?.(vitals)
+    const room =
+      vitals.clientWidth -
+      (Number.parseFloat(style?.paddingLeft) || 0) -
+      (Number.parseFloat(style?.paddingRight) || 0)
+    const mark = `${signature}|${room}|${offset}`
+    if (!Number.isFinite(room) || room <= 0 || mark === measured) return
+    measured = mark
+    const fits = () =>
+      rows.reduce((width, row) => {
+        if (row.node.hidden) return width
+        return (
+          width +
+          row.node.getBoundingClientRect().width +
+          (row.sep.hidden ? 0 : row.sep.getBoundingClientRect().width)
+        )
+      }, 0) <=
+      room + 1
+    let kept = parts.map((one) => one.key)
+    draw(kept)
+    // Give up whole pieces, never a word or a figure cut in two. Cost is the
+    // last piece given up. If even that cannot fit, scroll it whole rather than
+    // clip it; every ordinary phone and Duo width takes the hidden-overflow path.
+    for (const key of ['thinking', 'model', 'tokens', 'time', 'cost']) {
+      if (fits() || kept.length <= 1) break
+      const next = kept.filter((one) => one !== key)
+      if (next.length === kept.length) continue
+      kept = next
+      draw(kept)
+    }
+    vitals.style.overflowX = fits() ? 'hidden' : 'auto'
+  }
+  if (typeof globalThis.ResizeObserver === 'function')
+    new globalThis.ResizeObserver(fit).observe(vitals)
   const aboutToggle = button('', {
     kind: 'bare about-toggle',
     icon: 'chevron',
@@ -476,8 +546,26 @@ export function mobileHeaderOf({
       document.body.classList.toggle('on-agent', open)
       aboutToggle.hidden = !agent
       const task = row()?.task ?? null
-      textIn(vitals, agent ? phoneVitalsOf(task, now()) : '')
+      const next = agent ? phoneVitalPartsOf(task, now()) : []
+      const saidParts = JSON.stringify(next)
       vitals.hidden = !agent
+      if (saidParts !== signature) {
+        signature = saidParts
+        measured = ''
+        parts = next
+        rows = parts.map((one, at) => {
+          const sep = el('span', { class: 'agent-vital-sep', text: at === 0 ? '' : ' · ' })
+          const node = el('span', {
+            class: 'agent-vital',
+            text: one.text,
+            attrs: { 'data-vital': one.key },
+          })
+          return { key: one.key, sep, node }
+        })
+        vitals.replaceChildren(...rows.flatMap((one) => [one.sep, one.node]))
+        draw(parts.map((one) => one.key))
+      }
+      fit()
       const said = row()?.name ?? ''
       if (title.title !== said) title.title = said
     },

@@ -214,6 +214,7 @@
 .composer textarea::placeholder {
   color: var(--faint);
   opacity: 1;
+  white-space: nowrap;
 }
 .send {
   background: var(--main);

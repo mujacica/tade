@@ -8,13 +8,13 @@ import { blank, type Pointer, Row } from '../ui.ts'
 import { widthOf } from '../width.ts'
 import { barBeside } from './rows.ts'
 import { clockOf, shortened } from './text.ts'
-import { lineRows, placeLabel, THREADS_ACTIONS, withAgentWords } from './threads.ts'
+import { messageRows, placeLabel, THREADS_ACTIONS, withAgentWords } from './threads.ts'
 
 // The lower pane's Threads tab (THREADS-FLOW.md §6): one tab, a view of the
 // thread you opened last, in place of a tab per chat. Its head says what the
 // thread is and how its agent stands, with the doors that change it; under
 // that its lines, newest at the foot, as the Threads place draws them
-// (`lineRows`, `withAgentWords`) — one drawing of a line, not two. The line
+// (`messageRows`, `withAgentWords`) — one drawing of a line, not two. The line
 // you type on is the orchestrator's box beneath it, sending into this thread
 // (`threadTypedInto`).
 //
@@ -205,10 +205,21 @@ export function threadBelow(
         .text(`${thread.left} earlier lines`, skin.hint)
         .build(),
     )
-  for (const line of lines)
-    body.push(
-      ...lineRows(line, thread, inner, skin, pointer, clock, cards, false, facts.owners?.all),
-    )
+  const replies = facts.replies?.thread === key ? facts.replies.words : undefined
+  body.push(
+    ...messageRows(
+      lines,
+      thread,
+      inner,
+      skin,
+      pointer,
+      clock,
+      cards,
+      facts.owners?.all,
+      replies,
+      () => false,
+    ),
+  )
   if (lines.length === 0)
     body.push(
       new Row(inner, skin, pointer).space(1).text('Nothing said here yet.', skin.hint).build(),
