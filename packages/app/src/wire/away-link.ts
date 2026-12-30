@@ -557,8 +557,13 @@ export class AwayBackend implements LinkBackend {
           const refused = await this.deps.threadSay(thread, text, key, linkedId(asker.device))
           if (refused !== null) return refused
         }
-        const seq = await heard.line
-        return seq === null ? 'said, though nothing here wrote it down' : { seq, again: false }
+        // The same key again writes no new line (`ThreadWords.say`): the one it wrote first is the answer.
+        const seq = await Promise.race([heard.line, this.threadSaidBefore(thread, key)])
+        if (seq !== null && typeof seq === 'object') return { seq: seq.seq, again: true }
+        const line = seq ?? (await heard.line)
+        return line === null
+          ? 'said, though nothing here wrote it down'
+          : { seq: line, again: false }
       } finally {
         heard.stop()
       }
@@ -806,6 +811,23 @@ export class AwayBackend implements LinkBackend {
   }
 
   /** The `said` line a thread's words are written down as, by their key: null where none came in `SAID_MS`. */
+  /**
+   * The `said` line a thread's words with this key wrote before, where they did: a device that
+   * sends the same act again is answered with it at once, never kept waiting for a line that is
+   * not written twice. Never resolves where there is none, so the new line is what answers.
+   */
+  private threadSaidBefore(thread: string, key: string): Promise<{ seq: number } | null> {
+    return this.deps.journal.read({ types: ['said'] }).then(
+      (lines) => {
+        const found = lines.find(
+          (event) => event.detail.thread === thread && event.detail.key === key,
+        )
+        return found === undefined ? new Promise<never>(() => {}) : { seq: found.seq }
+      },
+      () => new Promise<never>(() => {}),
+    )
+  }
+
   private hearThreadSaid(
     thread: string,
     key: string,
