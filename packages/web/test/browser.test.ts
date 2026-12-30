@@ -108,7 +108,7 @@ describe('the Desk walk', () => {
       expect(desk, path).toContain(`path: '${path}'`)
     for (const waits of ['.th-group a', '.th-page .th-rows li a', '.th-lines li'])
       expect(desk, waits).toContain(`waits: '${waits}'`)
-    expect(desk.match(/phone: true/g)).toHaveLength(3)
+    expect(desk.match(/phone: true/g)).toHaveLength(4)
     expect(desk).toContain(
       "if ('phone' in look && !phoneGeometry && size.name !== 'desk') continue",
     )

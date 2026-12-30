@@ -88,6 +88,9 @@ export const CUT_ALLOWED: readonly Cut[] = [
   { selector: '.rail-tip', how: 'ellipsis', mark: null },
   // Find's own words on its press, which opens Find.
   { selector: '.find-press .btn-words', how: 'ellipsis', mark: null },
+  // A filter's words on its chip, on one line so a project's name never breaks at its
+  // hyphen (d3efdd835, 30 Dec): its title says it whole, and the press opens the picker.
+  { selector: '.pick-press .btn-words', how: 'ellipsis', mark: null },
   // Whose plan a meter on the foot bar is; its title says the window whole, and Usage all of it.
   { selector: '.m-name', how: 'ellipsis', mark: null },
   // The project the sidebar is of, said whole on its tab along the top.

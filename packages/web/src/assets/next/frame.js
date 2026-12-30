@@ -304,10 +304,13 @@ export function talksList(ctx) {
   }
 }
 
-/** The background jobs' sheet, read the first time a count of them is pressed (`jobs-sheet.js`). */
+/** The background jobs' sheet and its rules, read the first time a count of them is pressed (`jobs-sheet.js`, `jobs.css`). */
 let jobsSheet = null
 export function openJobs(ctx) {
-  jobsSheet ??= import('./jobs-sheet.js').then(({ jobsSheetOf }) => jobsSheetOf(ctx))
+  jobsSheet ??= Promise.all([
+    import('./jobs-sheet.js'),
+    sheetRead('jobs-sheet-rules', 'jobs.css'),
+  ]).then(([{ jobsSheetOf }]) => jobsSheetOf(ctx))
   jobsSheet.then(
     (sheet) => sheet.open(ctx.store(), Date.now()),
     (err) => {

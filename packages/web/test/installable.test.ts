@@ -314,6 +314,8 @@ describe('the real folder', () => {
       'next/rail-sheet.js',
       // ⌘K's acts on an agent at another machine, read with Find (`findable.js`).
       'next/rail-there.js',
+      // Reviews that wait on you and are no task's, read just after the page opens (`boot.js`).
+      'next/review-rows.js',
       'next/server-screen.js',
       // Changing a setting where it stands, with what opens it (`plain-screen.js`).
       'next/settings-edit.js',
@@ -350,11 +352,15 @@ describe('the real folder', () => {
       'next/tree-reviews.js',
       'next/tree-say.js',
       'next/tree-screen.js',
+      // A review's and a tree's words, read with `review-rows.js` and the trees.
+      'next/tree-words.js',
       'next/trees.js',
       // Only loaded when a slash is first typed in a box (`trigger.js`).
       'next/trigger-list.js',
       // Removed behind an Undo, read with the agent menu and the queue (`agent-menu.js`).
       'next/undo.js',
+      // What the Desk shows where the machine does not answer as it opens (`boot.js`'s `start`).
+      'next/unreached.js',
       // Usage and money's board, read with the plain screens (`plain-screen.js`).
       'next/usage-board.js',
     ])
@@ -392,6 +398,8 @@ describe('the real folder', () => {
         'next/file-view.css',
         // The foot's usage card, linked as it first opens (`frame.js`).
         'next/foot-card.css',
+        // The background jobs' sheet, linked by `frame.js`'s `openJobs` with the sheet.
+        'next/jobs.css',
         'next/picture-view.css',
         // The plain screens and the list of terminals, linked as they open (`screens.js`).
         'next/plain.css',
@@ -562,6 +570,10 @@ describe('the real folder', () => {
     // collide (asked for by the person): the first visit carries one call, and the mark, its line
     // and its sheet are read with the first row that wears one (`clash.js`, `clash.css`); the
     // Settings and Extensions icons the TUI's ⊛ and ⊕: 138,229 bytes measured on 2026-12-30.
+    // 11 bytes under it, with ~900 more waiting in other agents' trees: the background jobs'
+    // rules left `over.css` for the sheet (`jobs.css`), and the page reached for what it draws
+    // only where the machine does not answer (`unreached.js`) and the reviews nobody's task
+    // holds (`review-rows.js`, `tree-words.js`) once it opens: 135,624 bytes, 2,616 under it.
     expect(wire).toBeLessThan(135 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a

@@ -72,12 +72,10 @@ import {
 } from './rail.js'
 import { offerReload } from './reload-offer.js'
 import { keepRestartHidden, restartHiddenKept, restartPutAway } from './restart-hidden.js'
-import { reviewRows } from './review-rows.js'
 import { PANE_VIEWS, screensOf } from './screens.js'
 import { sizesOn } from './sizes.js'
 import { tadesOf, talksIn, teamBeside } from './talks.js'
 import { themeKept, themeOn } from './theme.js'
-import { unreached } from './unreached.js'
 
 /** Everything this page holds: the chosen machine's store, and each kept (`machine-at.js`). */
 const held = {
@@ -224,8 +222,18 @@ const ctx = {
   closeSheet: () => sheets.close(),
 }
 
-/** Reviews that wait for the person and are nobody's task here. */
-const offered = reviewRows(ctx)
+/**
+ * Reviews that wait for the person and are nobody's task here: none until `review-rows.js`
+ * is read, just after the page opens, as nothing about them is needed to draw it.
+ */
+let offered = { due() {}, rows: () => [] }
+import('./review-rows.js').then(
+  ({ reviewRows }) => {
+    offered = reviewRows(ctx)
+    if (held.session !== null) paint()
+  },
+  (err) => ctx.announce(`Reviews that wait on you could not be read: ${err}`),
+)
 
 const proving = passkeys({
   ask,
@@ -847,6 +855,8 @@ async function installed() {
 
 async function start() {
   if (answered(await ask('GET', '/api/devices'))) return
+  // Drawn only where the machine did not answer, so it is read then (`unreached.js`).
+  const { unreached } = await import('./unreached.js')
   const sprite = document.querySelector('svg.sprite')
   const page = unreached({
     ask: (signal) => ask('GET', '/api/devices', undefined, signal),
