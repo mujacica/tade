@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { ConfigSchema, LOCAL } from '@tade/core'
 import type { Workbench } from '@tade/workbench'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
