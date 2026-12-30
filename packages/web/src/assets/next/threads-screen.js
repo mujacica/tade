@@ -12,6 +12,7 @@
 // the sort, model and bell menus and Archived are read when first wanted (`threads-find.js`).
 
 import { keyOf } from '../controls.js'
+import { wordsIn } from '../conversation.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { deliver, press, standing } from './acts.js'
 import { SPLIT } from './aside.js'
@@ -33,6 +34,7 @@ import {
   enterSends,
   factsOf,
   headOf,
+  isLong,
   keepThreads,
   messagesOf,
   ownersOf,
@@ -63,6 +65,10 @@ const oneNow = () =>
   globalThis.matchMedia?.(SPLIT).matches !== true
 
 const at = (place, part) => pathOf({ ...HOME, view: 'threads', ...part, machine: place.machine })
+
+/** A node's own child with a class, never a grandchild's. */
+const childOf = (node, klass) =>
+  [...node.children].find((one) => one.classList.contains(klass)) ?? null
 
 export function threadsScreen(ctx, shell) {
   if (document.querySelector('.threads-sheet') === null) {
@@ -748,16 +754,22 @@ export function threadsScreen(ctx, shell) {
       },
       (item, one) => {
         if (one.day !== undefined) return
+        // Each of its words a block of its own (Kenan, 30 Dec: "fali i separacija poruka"): an
+        // agent's or Tade's as markdown, its paragraphs and lists with their gaps; the person's as
+        // typed, line breaks kept; long ones folded with Show more, and all of it a press away.
         keyed(
           item.children[1].children[1],
           one.words.map((w, n) => ({ ...w, n })),
           (w) => w.n,
-          () => el('p'),
-          (p, w) => {
+          () => el('div', { class: 'th-w' }),
+          (box, w) => {
             const files = w.files ?? []
-            if (files.length === 0) textIn(p, w.says)
-            else filesUnder(p, w.says, files)
-            classOn(p, 'quiet', w.kind === 'notice')
+            const markdown = w.kind === 'said' && one.by !== 'you'
+            const body = wordsBox(box, files.length > 0)
+            wordsIn(body, { words: w.says }, markdown)
+            if (files.length > 0) filesUnder(box, files)
+            classOn(box, 'quiet', w.kind === 'notice')
+            foldLong(box, body, w.says)
           },
         )
         if (one.card !== undefined) drawCard(item, one.card)
@@ -785,15 +797,55 @@ export function threadsScreen(ctx, shell) {
     return { title: thread?.title ?? '', sub: head.where, thread }
   }
 
-  /** A line said with pictures or files: its words, then the conversation's own small pictures. */
-  function filesUnder(p, says, files) {
-    if (p.querySelector('.files') === null)
-      p.replaceChildren(el('span', { class: 'th-says' }), el('span', { class: 'files th-files' }))
-    textIn(p.firstChild, says)
+  /** A message's words' own node, first in its box; the box holds its pictures after it. */
+  function wordsBox(box, withFiles) {
+    let body = childOf(box, 'th-says')
+    if (body === null) {
+      body = el('div', { class: 'th-says' })
+      box.prepend(body)
+    }
+    if (!withFiles) childOf(box, 'th-files')?.remove()
+    return body
+  }
+
+  /** The pictures and files said with it, under its words: the conversation's own small pictures. */
+  function filesUnder(box, files) {
+    let shelf = childOf(box, 'th-files')
+    if (shelf === null) {
+      shelf = el('span', { class: 'files th-files' })
+      childOf(box, 'th-says')?.after(shelf)
+    }
     filesIn(
-      p.lastChild,
+      shelf,
       files.map((one) => ({ ...one, src: `/api/talk/file/${one.id}`, link: true })),
     )
+  }
+
+  /**
+   * A very long message folded to its first screenful with Show more, which opens all of it —
+   * never cut: every word is in the page (`THREAD_LINE_WORDS`), and opened stays open while it is.
+   */
+  function foldLong(box, body, says) {
+    const long = isLong(says)
+    let more = childOf(box, 'th-more')
+    if (!long) {
+      more?.remove()
+      classOn(body, 'is-folded', false)
+      return
+    }
+    if (more === null) {
+      more = button('Show more', {
+        kind: 'quiet th-more',
+        does: () => {
+          const open = !box.classList.contains('is-open')
+          classOn(box, 'is-open', open)
+          textIn(more.querySelector('.btn-words'), open ? 'Show less' : 'Show more')
+          classOn(body, 'is-folded', !open)
+        },
+      })
+      box.append(more)
+    }
+    classOn(body, 'is-folded', !box.classList.contains('is-open'))
   }
 
   /** A question, once: its answers as the Inbox card presses them, and the way to that card. */
