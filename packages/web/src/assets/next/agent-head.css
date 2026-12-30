@@ -160,12 +160,23 @@
   background: var(--amber);
   color: var(--main-ink);
 }
-.pane .composer::before {
-  content: "❯";
-  padding-left: var(--s3);
-  line-height: var(--box-row);
+/* Attachment chips share Tade's field above its writing row. The agent-only
+   actions are in the existing More menu, so they take no row or text width. */
+.agent-composer-files {
+  min-width: 0;
 }
-
+.agent-composer-files .box-files {
+  padding: var(--s1) 0;
+}
+.agent-dock-stop:not([hidden]) {
+  display: inline-flex;
+  flex: none;
+}
+/* The old head hid its icon; in the composer it is Tade's Stop, icon and all. */
+/* biome-ignore lint/style/noDescendingSpecificity: the composer is outside the header subtree. */
+.agent-dock-stop .head-primary .ic {
+  display: inline-flex;
+}
 .steps.fold {
   border-left: 0;
   padding-left: 0;
@@ -398,9 +409,6 @@
 .agent-vitals {
   display: none;
 }
-.agent-dock-stop {
-  display: none;
-}
 /* biome-ignore lint/correctness/noUnknownMediaFeatureName: CSS Viewport Segments and legacy Duo. */
 @media (max-width: 720px), (pointer: coarse) and (max-width: 1100px) and (orientation: landscape),
   (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2),
@@ -573,47 +581,9 @@
     flex-direction: column;
     max-height: min(42dvh, calc(var(--room, 100dvh) - 120px));
     overflow: hidden;
-    padding: var(--s1) var(--s4);
-  }
-  .pane .composer {
-    flex: none;
-    align-items: flex-end;
-    gap: 0;
-    padding: 2px;
-  }
-  /* Centred by `.composer`'s one rule (`pane.css`); here only its sides and its cap. */
-  .pane .composer textarea {
-    max-height: 160px;
-    overflow-y: auto;
-    padding-left: var(--s2);
-    padding-right: var(--s2);
-  }
-  .agent-dock-stop:not([hidden]) {
-    display: inline-flex;
-    flex: none;
-  }
-  .agent-dock-stop .head-primary {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 44px;
-    min-width: 44px;
-    height: 44px;
-    min-height: 44px;
-    padding: 0;
-    border-color: transparent;
-    background: none;
-  }
-  .agent-dock-stop .head-primary .ic {
-    display: inline-flex;
-  }
-  /* biome-ignore lint/style/noDescendingSpecificity: the composer is outside the header subtree. */
-  .agent-dock-stop .btn-words {
-    display: none;
-  }
-  /* Send now may stand between them, so not `+`: Stop never touches Send. */
-  .agent-dock-stop:not([hidden]) ~ .send {
-    margin-left: var(--s1);
+    /* On a low foldable the dock's outer top space goes to the conversation;
+       the popup and the field keep the gap between them. */
+    padding: 0 var(--s4) var(--s1);
   }
   /* A press drawn as a box (Start now) ends on the page's 16px edge, as Tade's mark starts on it. */
   .agent-bar.is-compact > .mh > .acts > .head-primary:not(.is-stop) {
@@ -635,15 +605,13 @@
   }
 }
 
-/* At 320px the thumb presses stay 44px; the arrow and the field's own padding
-   give the short placeholder the few pixels they would otherwise take. */
-@media (max-width: 360px) {
-  .pane .composer::before {
-    padding-left: var(--s1);
+@media (max-width: 720px) {
+  /* The same tight dock and Stop gap as Tade's phone composer (`phone.css`). */
+  .pane > .dock {
+    padding: var(--s1) var(--s3);
   }
-  .pane .composer textarea {
-    padding-left: var(--s1);
-    padding-right: var(--s1);
+  .agent-dock-stop:not([hidden]) ~ .send {
+    margin-left: var(--s1);
   }
 }
 
@@ -686,7 +654,7 @@
   }
 }
 
-@media (max-width: 720px) and (max-height: 520px) {
+@media (max-height: 520px) {
   .pane .composer textarea {
     max-height: 64px;
   }

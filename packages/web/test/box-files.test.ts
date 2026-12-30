@@ -89,14 +89,14 @@ describe('what goes with words in a box', () => {
     expect(picker?.getAttribute('type')).toBe('file')
   })
 
-  it('puts the strip before an agent composer rather than inside it', () => {
+  it('puts the strip inside an agent composer, above its writing row', () => {
     const { files, box, field, input } = boxOf(undefined, { composer: true })
-    expect(box.children).toHaveLength(2)
-    expect(box.children[0]).toBe(files.strip)
-    expect(box.children[1]).toBe(field)
-    expect(field.children).toHaveLength(2)
-    expect(field.children[0]).toBe(input)
-    expect(field.children[1]).toBe(files.picker)
+    expect(box.children).toHaveLength(1)
+    expect(box.children[0]).toBe(field)
+    expect(field.children).toHaveLength(3)
+    expect(field.children[0]).toBe(files.strip)
+    expect(field.children[1]).toBe(input)
+    expect(field.children[2]).toBe(files.picker)
   })
 
   it('puts the strip first inside a thread field', () => {

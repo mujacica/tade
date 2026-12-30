@@ -212,6 +212,7 @@ export interface ThreadsDeps {
     models: ThreadsShown['models']
     agents: ThreadsShown['agents']
     doing?: ThreadsShown['doing']
+    called?: ThreadsShown['called']
   }
 }
 
@@ -611,6 +612,7 @@ export class Threads implements Subject {
       ...(got?.models ? { models: got.models } : {}),
       ...(got?.agents ? { agents: got.agents } : {}),
       ...(got?.doing ? { doing: got.doing } : {}),
+      ...(got?.called ? { called: got.called } : {}),
       ...(this.figures.owners ? { owners: this.figures.owners } : {}),
     }
   }
@@ -623,6 +625,7 @@ export class Threads implements Subject {
       models: ThreadsShown['models']
       agents: ThreadsShown['agents']
       doing?: ThreadsShown['doing']
+      called?: ThreadsShown['called']
     } | null
     owners: NonNullable<ThreadsShown['owners']> | null
   } | null = null
@@ -857,6 +860,12 @@ export class Threads implements Subject {
         // Where it is filed: the first channel that holds it.
         const thread = this.shown()?.fold.byKey.get(link.thread)
         this.open({ place: thread?.channels[0] ?? null, thread: link.thread })
+      },
+      [THREADS_ACTIONS.info]: () => {
+        const { info: _was, ...rest } = this.wire.state.threads
+        const shown = this.wire.state.threads.info === true
+        this.wire.put({ ...this.wire.state, threads: shown ? rest : { ...rest, info: true } })
+        this.wire.draw()
       },
       [THREADS_ACTIONS.pin]: (key) =>
         act(async () => {

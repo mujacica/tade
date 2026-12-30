@@ -145,7 +145,6 @@ declare module '*/assets/next/said-keys.js' {
   export function keyName(event: unknown): string | undefined
   export const DOCK_KEYS: string
   export const SEND_NOW: string
-  export function sendNowOf(does: () => void): any
   export function dockSendOn(input: unknown, send: unknown): void
   export function sendsNow(event: unknown): boolean
   export function historyOf(lines: readonly unknown[]): string[]
@@ -1830,6 +1829,14 @@ declare module '*/assets/next/threads.js' {
   export function agoOf(at: string | null | undefined, now: number): string
   export function ageSaid(at: string | null | undefined, now: number): string
   export function authorOf(line: Said, thread: Said | null, owners?: Owners | null): string
+  export function whoOf(
+    view: Said | null,
+    owners?: Owners | null,
+  ): {
+    answers: string
+    agents: { task: string; name: string; kind: string; said: string; tone: string }[]
+    none: string
+  } | null
   export const SORTS: readonly { key: string; said: string }[]
   export function sortedBy<T extends Said>(threads: readonly T[], by?: string): T[]
   export function agentSaid(thread: Said): { mark: string; said: string; tone: string } | null
@@ -2459,7 +2466,6 @@ declare module '*/assets/next/agent-phone.js' {
     seat: unknown,
     list: readonly { verb: string }[],
     presses: readonly unknown[],
-    phone: boolean,
   ): void
 }
 

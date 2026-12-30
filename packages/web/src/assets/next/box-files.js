@@ -104,12 +104,12 @@ export function boxFilesOf(ctx, came, changed = () => {}) {
     picker,
     /**
      * Into a box's field that has `input` already (`box-clip.js`, which read this on the clip's
-     * first press): the strip over it and the picker, its pastes taken from now on.
+     * first press): the strip above its writing row and the picker, its pastes taken from now on.
+     * An agent gives the seat above its writing row; a thread's strip starts its own field.
      */
-    into(field, input) {
-      // Over an agent's box rather than in its row of presses; first in a thread's column.
-      if (field.classList.contains('composer')) field.before(strip)
-      else field.prepend(strip)
+    into(field, input, seat = field) {
+      if (seat === field) field.prepend(strip)
+      else seat.append(strip)
       field.append(picker)
       input.addEventListener('paste', (event) => this.pasted(event))
       return this

@@ -32,6 +32,7 @@ import {
   threadsKept,
   threadsPath,
   typingOf,
+  whoOf,
 } from '../src/assets/next/threads.js'
 import { threadsScreen } from '../src/assets/next/threads-screen.js'
 import { threadsWanted } from '../src/reads.ts'
@@ -384,13 +385,63 @@ describe('a thread’s conversation', () => {
   it('names an agent by its task, and indents its words where the thread is not its task’s', () => {
     const topic = thread('topic:fan', { agent: { id: 'here/fan', state: 'running' } })
     expect(authorOf({ by: 'agent' }, topic)).toBe('fan')
-    expect(authorOf({ by: 'agent' }, thread('topic:x'))).toBe('agent')
+    // A topic's own agent, before the read says it has one: by its id off the key, never `agent`.
+    expect(authorOf({ by: 'agent' }, thread('topic:x'))).toBe('x')
+    expect(authorOf({ by: 'agent' }, thread('task:tade/fix', { task: 'tade/fix' }))).toBe('fix')
     expect(
       messagesOf({
         thread: topic,
         lines: [{ seq: 1, at: ago(1), by: 'agent', kind: 'said', says: 'hi' }],
       })[0]?.reply,
     ).toBe(true)
+  })
+
+  it('names the orchestrator that answers by its own name, where there are several', () => {
+    const owners = ownersOf({
+      owners: [
+        { id: '@tade', name: 'Tade', accounts: [] },
+        { id: 'pickleball', name: 'Pickleball', accounts: [] },
+      ],
+    })
+    const theirs = thread('topic:x', { owner: 'pickleball' })
+    expect(authorOf({ by: 'orchestrator' }, theirs, owners)).toBe('Pickleball')
+    expect(authorOf({ by: 'orchestrator', owner: '@tade' }, theirs, owners)).toBe('Tade')
+    // One orchestrator: Tade's own, as ever.
+    expect(authorOf({ by: 'orchestrator' }, theirs)).toBe('Tade')
+  })
+
+  it('says who is in a thread: whose it is, and every agent called from it with its state', () => {
+    const owners = ownersOf({
+      owners: [
+        { id: '@tade', name: 'Tade', accounts: [] },
+        { id: 'pickleball', name: 'Pickleball', accounts: [] },
+      ],
+    })
+    const view = {
+      thread: thread('topic:c10d', { owner: 'pickleball' }),
+      lines: [],
+      agents: [
+        { task: 'here/c10d', state: 'idle' },
+        { task: 'tade/fix-it', state: 'needs-you' },
+        { task: 'here/other', state: 'gone' },
+      ],
+    }
+    expect(whoOf(view, owners)).toEqual({
+      answers: 'Pickleball',
+      agents: [
+        { task: 'here/c10d', name: 'c10d', kind: 'its own agent', said: '◆ idle', tone: 'idle' },
+        { task: 'tade/fix-it', name: 'fix-it', kind: 'task', said: '? asks you', tone: 'need' },
+        { task: 'here/other', name: 'other', kind: 'a thread’s agent', said: 'gone', tone: 'idle' },
+      ],
+      none: '',
+    })
+    // One orchestrator: Tade's own, said; none called is said too, and an older Tade's silence apart.
+    expect(whoOf({ ...view, agents: [] })).toMatchObject({
+      answers: 'Tade',
+      none: 'No agent was called from here',
+    })
+    expect(whoOf({ thread: view.thread, lines: [] })?.none).toMatch(/does not say/)
+    expect(whoOf(null)).toBeNull()
   })
 
   it('heads a thread with how its agent stands, then its model, messages, project, home and links', () => {

@@ -928,7 +928,7 @@ async function slashed(made: Engine, origin: string, state: object): Promise<voi
 }
 
 /**
- * Send now, beside a working agent's Send: hidden on an empty box, there once something is typed,
+ * Send now, in a working agent's More menu: absent on an empty box, there once something is typed,
  * saying what it does where a pointer rests, and sending the words with `now`, which stops the
  * agent's turn — a running command with it — rather than waiting for its step to end.
  */
@@ -953,17 +953,32 @@ async function sentNow(made: Engine, origin: string, state: object): Promise<voi
       const field = '.pane > .dock textarea'
       await page.waitForSelector(field)
       await page.waitForTimeout(400)
-      const press = '.pane > .dock .send-now'
-      const shown = async () =>
-        (await page.evaluate(`document.querySelector('${press}')?.checkVisibility() === true`)) ===
-        true
-      note('hidden on an empty box', where, !(await shown()), 'an empty box')
+      const open = async () => {
+        await page.click('.pane [aria-label="More about this agent"]')
+        await page.waitForSelector('.agent-actions .action-row')
+      }
+      const item = () =>
+        page.evaluate(`(() => {
+          const one = [...document.querySelectorAll('.agent-actions .action-row')].find(
+            (row) => row.querySelector('.action-label')?.textContent === 'Send now')
+          return one === undefined ? null : { shown: one.checkVisibility(), title: one.title }
+        })()`) as Promise<{ shown: boolean; title: string } | null>
+      await open()
+      note('hidden on an empty box', where, (await item()) === null, 'an empty box')
+      await page.keyboard.press('Escape')
       await page.fill(field, 'Stop the full run: only run the gates in CI.')
       await page.waitForTimeout(100)
-      note('there once typed', where, await shown(), 'something typed')
-      const title = String(await page.evaluate(`document.querySelector('${press}')?.title ?? ''`))
-      note('says what it does', where, title.includes('a running command too'), title)
-      await page.click(press)
+      await open()
+      const now = await item()
+      note('there once typed', where, now?.shown === true, 'something typed')
+      note(
+        'says what it does',
+        where,
+        now?.title.includes('a running command too') === true,
+        now?.title ?? '',
+      )
+      await page.evaluate(`[...document.querySelectorAll('.agent-actions .action-row')].find(
+        (row) => row.querySelector('.action-label')?.textContent === 'Send now')?.click()`)
       for (let at = 0; at < 100 && steered.length === 0; at += 1) await page.waitForTimeout(20)
       const last = steered.at(-1)
       note('sent with now', where, last?.now === true, JSON.stringify(last ?? null))
@@ -1089,9 +1104,17 @@ async function slashedAt(
       )
       await until(`document.documentElement.classList.contains('keyboard-up')`)
     }
-    await page.keyboard.type('/')
+    if (box === 'agent') {
+      await page.click('.pane [aria-label="More about this agent"]')
+      await page.waitForSelector('.agent-actions .action-row')
+      await page.evaluate(`[...document.querySelectorAll('.agent-actions .action-row')].find(
+        (row) => row.querySelector('.action-label')?.textContent === 'Skills and commands')?.click()`)
+      // A finger leaves no hover behind; do not leave the walk's mouse on More either.
+      await page.mouse.move(0, 0)
+    } else await page.keyboard.type('/')
     await until(opened)
-    await page.waitForTimeout(150)
+    // The More tooltip's wait and hold are 900ms; it is not a layout regression.
+    await page.waitForTimeout(1_000)
     let now = await look()
     if (shots !== null)
       await page.screenshot({ path: join(shots, `slash-${box}-${size.name}.png`) })
@@ -1342,16 +1365,16 @@ async function agentLayout(
     await page.waitForTimeout(300)
     if (laptop) {
       note(
-        'laptop agent keeps Stop in its header',
+        'laptop agent keeps Stop beside Send',
         where,
-        await shown('.mh .acts .head-primary.is-stop'),
-        'unchanged',
+        await shown('.agent-dock-stop .talk-stop'),
+        'in the composer, as Tade’s is',
       )
       note(
-        'laptop agent has no composer Stop',
+        'laptop agent has no header Stop',
         where,
-        !(await shown('.agent-dock-stop .head-primary')),
-        'unchanged',
+        !(await shown('.mh .acts .head-primary.is-stop')),
+        'the head keeps where to look',
       )
       note('laptop agent hides phone vitals', where, !(await shown('.agent-vitals')), 'unchanged')
       const inset = await page.evaluate(
@@ -1468,7 +1491,7 @@ async function agentLayout(
     note(
       'phone agent brief and composer padding are tight',
       where,
-      padding.input === '8px' && padding.about === '12px' && padding.brief === '12px',
+      padding.input === '0px' && padding.about === '12px' && padding.brief === '12px',
       JSON.stringify(padding),
     )
     if (shots !== null) await page.screenshot({ path: join(shots, 'phone-agent.png') })

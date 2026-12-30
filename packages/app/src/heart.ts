@@ -119,7 +119,7 @@ import { AccountSwaps } from './wire/swaps.ts'
 import { talkWire, wireAbout } from './wire/talk-wire.ts'
 import { TaskRequests } from './wire/task-requests.ts'
 import { ThreadArchive } from './wire/thread-archive.ts'
-import { threadDoingOf, threadFigures } from './wire/thread-figures.ts'
+import { calledStateOf, threadDoingOf, threadFigures } from './wire/thread-figures.ts'
 import { threadFileWordsIn } from './wire/thread-file-words.ts'
 import { ThreadModelChange } from './wire/thread-model-change.ts'
 import { fileNamed, repliedNowOf, ThreadMore } from './wire/thread-more.ts'
@@ -603,6 +603,8 @@ export class Heart {
       },
       // A topic agent's state word, from the lanes and the calls in memory (`threadDoingOf`).
       doingOf: (thread) => threadDoingOf(client, thread.key, thread.waiting),
+      // Who a thread called and how each stands: its lanes, and the window's last look at tasks.
+      calledState: (task) => calledStateOf(client, this.wire.live?.tasks ?? null, task),
       // What it knows (design §9.2): the journal, the notes it is told, its channel's summaries.
       knows: (thread) => threadKnowsOf(client, thread, client.memory.all()),
       // Start fresh: its conversation set aside whole, a new one told only the thread.
@@ -1070,6 +1072,7 @@ export class Heart {
           fold,
           channels,
           draft,
+          this.wire.live?.tasks ?? null,
         ),
     })
     // Threads quiet past their days, archived by themselves on open and hourly (`thread-archive.ts`).
