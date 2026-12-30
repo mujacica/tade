@@ -849,6 +849,16 @@ describe('the orchestrator draft', () => {
     expect(back.dictation).toBe('park refunds')
   })
 
+  it('opens the orchestrator at its newest line, wherever it was scrolled back to', () => {
+    const tabs = [{ id: 't1', project: 'checkout', name: 'tests' }]
+    const readBack = { ...state(), focused: null, transcriptScroll: 40 }
+    const toTerminal = showTerminal(withTerminals(readBack, tabs), 't1')
+    expect(toTerminal.transcriptScroll).toBe(40)
+    expect(showOrchestrator(toTerminal).transcriptScroll).toBe(0)
+    // Clicked again while it is in front: taken to the newest too.
+    expect(showOrchestrator(readBack).transcriptScroll).toBe(0)
+  })
+
   it('keeps the newest draft when typing after returning', () => {
     const toAgent = focusBy({ ...state(), focused: null, dictation: 'first draft' }, 1)
     const back = showOrchestrator(toAgent)

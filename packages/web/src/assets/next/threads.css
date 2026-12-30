@@ -673,6 +673,10 @@ a.th-group-hd.on {
 .th-says.ui-md ol {
   list-style: decimal;
 }
+/* A table keeps its columns and scrolls in its own box (`markdown.js`). */
+.th-says.ui-md :is(td, th) {
+  overflow-wrap: normal;
+}
 .th-says.ui-md li + li {
   margin-top: var(--s1);
 }

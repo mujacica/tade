@@ -10,7 +10,7 @@ import { assetsDir } from '../src/assets.ts'
 // with the orchestrator by (`❯ ◆ ● ✓ ✗`), and the few things it says around
 // them, so the away view's conversation reads as the window's does.
 //
-//   node packages/web/scripts/talk-words.ts     # rewrite src/assets/talk-words.js
+//   node packages/web/scripts/talk-words.ts     # rewrite src/assets/talk-words.js and slack-markdown.js
 //
 // A browser cannot import a `.ts` file and nothing under `assets/` may be one
 // (`assets.ts`), so the core file is served with its types taken off and laid
@@ -18,25 +18,38 @@ import { assetsDir } from '../src/assets.ts'
 // file to what this makes now, so changing the core file without running this
 // fails a test rather than saying the conversation two ways.
 
-/** Where the core module is. */
-export const SOURCE = fileURLToPath(new URL('../../core/src/talk-words.ts', import.meta.url))
+/** The core modules the page keeps a copy of, by name: `talk-words`, and how a thread reads Slack. */
+export const COPIED = ['talk-words', 'slack-markdown'] as const
 
-/** Where the page's copy is. */
-export const COPY = join(assetsDir(), 'talk-words.js')
+/** Where a core module is. */
+export const sourceOf = (name: string): string =>
+  fileURLToPath(new URL(`../../core/src/${name}.ts`, import.meta.url))
 
-const HEAD = `// GENERATED from @tade/core's talk-words.ts by packages/web/scripts/talk-words.ts:
+/** Where the page's copy of one is. */
+export const copyOf = (name: string): string => join(assetsDir(), `${name}.js`)
+
+/** The talk words' own, as they were before there were two. */
+export const SOURCE = sourceOf('talk-words')
+export const COPY = copyOf('talk-words')
+
+const headOf = (
+  name: string,
+) => `// GENERATED from @tade/core's ${name}.ts by packages/web/scripts/talk-words.ts:
 // change that file and run the script, never this one. Its types are taken
 // off so a browser can import it, and it is laid out by the formatter.
 `
 
 /** The page's copy, from the core module's text: its types taken off, then laid out again. */
-export function talkWordsSource(core = readFileSync(SOURCE, 'utf8')): string {
+export function talkWordsSource(
+  core = readFileSync(SOURCE, 'utf8'),
+  name: string = 'talk-words',
+): string {
   const tidy = stripTypeScriptTypes(core)
     .replace(/[ \t]+$/gm, '')
     .replace(/\n{3,}/g, '\n\n')
-  return execFileSync('pnpm', ['exec', 'biome', 'format', `--stdin-file-path=${COPY}`], {
+  return execFileSync('pnpm', ['exec', 'biome', 'format', `--stdin-file-path=${copyOf(name)}`], {
     cwd: ROOT,
-    input: HEAD + tidy,
+    input: headOf(name) + tidy,
     encoding: 'utf8',
   })
 }
@@ -45,6 +58,8 @@ export function talkWordsSource(core = readFileSync(SOURCE, 'utf8')): string {
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url))
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  writeFileSync(COPY, talkWordsSource())
-  console.log(`wrote ${COPY}`)
+  for (const name of COPIED) {
+    writeFileSync(copyOf(name), talkWordsSource(readFileSync(sourceOf(name), 'utf8'), name))
+    console.log(`wrote ${copyOf(name)}`)
+  }
 }

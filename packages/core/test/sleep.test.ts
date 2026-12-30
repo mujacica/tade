@@ -223,6 +223,7 @@ describe('holding the sleep off in the first place', () => {
     expect(CONTINUE_AFTER_RESTART).toContain('do not start the task over')
     expect(cutOffBy({ restarted: 'node' })).toBe('the node its box runs on restarted')
     expect(cutOffBy({ slept: '2h' })).toBe('this machine slept for 2h')
+    expect(cutOffBy({ limited: true })).toBe('its account was at its rate limit')
     expect(cutOffBy({})).toBe('this machine slept for a while')
   })
 })

@@ -71,6 +71,9 @@ const at = (place, part) => pathOf({ ...HOME, view: 'threads', ...part, machine:
 const childOf = (node, klass) =>
   [...node.children].find((one) => one.classList.contains(klass)) ?? null
 
+/** `fromSlack`, once it is read (`slack-markdown.js`); null before the screen first opens. */
+let slack = null
+
 export function threadsScreen(ctx, shell) {
   if (document.querySelector('.threads-sheet') === null) {
     const attrs = { rel: 'stylesheet', href: '/assets/next/threads.css' }
@@ -78,6 +81,15 @@ export function threadsScreen(ctx, shell) {
     // Drawn again once it is laid out, so a conversation opens at its newest message.
     sheet.addEventListener('load', () => ctx.paint())
     into(document.head, sheet)
+  }
+  // How a thread reads Slack's words, read with the screen and drawn again once here: until
+  // then a message is its words as written.
+  if (slack === null) {
+    slack = (w) => w
+    import('../slack-markdown.js').then((one) => {
+      slack = one.fromSlack
+      ctx.paint()
+    })
   }
   const kept = threadsKept()
   const part = (tag, klass, label) => el(tag, { class: klass, attrs: { 'aria-label': label } })
@@ -777,7 +789,8 @@ export function threadsScreen(ctx, shell) {
             const files = w.files ?? []
             const markdown = w.kind === 'said' && one.by !== 'you'
             const body = wordsBox(box, files.length > 0)
-            wordsIn(body, { words: w.says }, markdown)
+            // Its words as Slack draws them (`fromSlack`), tables and the rest of Markdown with them.
+            wordsIn(body, { words: markdown ? slack(w.says ?? '') : w.says }, markdown)
             if (files.length > 0) filesUnder(box, files)
             classOn(box, 'quiet', w.kind === 'notice')
             foldLong(box, body, w.says)

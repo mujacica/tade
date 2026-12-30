@@ -22,7 +22,10 @@ const OPEN_READS = [
   'ci_settled',
 ] as const
 
-/** One task waiting on CI, and the branch its work is on (null: the project's own checkout). */
+/**
+ * One task waiting on CI, and the branch asked about: the one its wait named,
+ * else the one its work is on (null: what the project's own checkout is on).
+ */
 export interface CiWaitingTask {
   task: string
   wait: string
@@ -58,7 +61,7 @@ export async function ciWaitingIn(
     const file = await readTaskFile(home, open.task)
     if (!file) continue
     if (scope && (file.for === undefined ? !scope.owner : file.for !== scope.user)) continue
-    out.push({ ...open, branch: await branchOf(log, open.task, file.workspace) })
+    out.push({ ...open, branch: open.branch ?? (await branchOf(log, open.task, file.workspace)) })
   }
   return out
 }

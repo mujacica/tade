@@ -5,7 +5,7 @@
   ▀▀│ □ Changed only           5  │                                                                                │    
   ▄▄│                             │  Tade on its default · does not learn you                                      │    
    #│  Agents                    ▕│                                                                                │    
-  ▀▀│    push never · approvals… ▕│ Model                the harness decides                  ▾      ↻ on restart ▕│    
+  ▀▀│    push never · approvals… ▕│ Model                the harness decides                  ▾                   ▕│    
 ────│                            ▕│                                                                               ▕│    
 ▖ ▄▄│▌ Talking to Tade           ▕│ Thinking             high                                 ▾                   ▕│    
 ▌  M│▌   Tade on its default · … ▕│                                                                               ▕│    

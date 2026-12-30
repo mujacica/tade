@@ -1592,13 +1592,17 @@ export function showTerminal(state: AppState, id: string): AppState {
   }
 }
 
-/** The orchestrator's tab in front, its line open to type on. */
+/**
+ * The orchestrator's tab in front, its line open to type on, and its conversation at the
+ * newest line: opening it is for reading what it said last, as `showTalk` opens a server's.
+ */
 export function showOrchestrator(state: AppState): AppState {
   return {
     ...openLine(state),
     bottom: ORCHESTRATOR_TAB,
     keyboard: 'pane',
     bottomMode: state.bottomMode === 'min' ? 'open' : state.bottomMode,
+    transcriptScroll: 0,
   }
 }
 

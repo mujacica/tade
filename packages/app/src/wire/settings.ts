@@ -931,6 +931,14 @@ export class Settings implements Subject {
     if (path === OWN_ACCOUNT) this.deps.moveThinker(afterTurn)
     const [, company] = COMPANYS_MODEL.exec(path) ?? []
     if (company !== undefined) void this.wire.opts.restartThinker?.(company)
+    // Tade's own model, as its picker does (`chooseModel`): started again on it, its
+    // conversation with it, once any turn it is on is over — a press from a phone
+    // mid-answer would otherwise cut that answer off.
+    if (path === OWN_MODEL) {
+      if (this.wire.opts.restartThinker === undefined) return 'nothing here can start it again'
+      this.deps.moveThinker(true)
+      return null
+    }
     // A harness that just changed hands has never been asked what it runs,
     // and its model setting is the next thing somebody opens. Drawn when it
     // answers, because a list opened before then says the harness has none,
@@ -1118,7 +1126,9 @@ export class Settings implements Subject {
             ? `Saved. It applies when the orchestrator next starts: ${trouble}`
             : path === OWN_ACCOUNT
               ? `Saved. The orchestrator starts again as ${runsAs}${by === 'orchestrator' ? ' once this turn is over' : ' now'}, its conversation with it.`
-              : `Saved. It applies now.${reset}${this.aboutKey(path, value)}${takingSays(taking)}`
+              : path === OWN_MODEL
+                ? `Saved. The orchestrator starts again on it once any turn it is on is over, its conversation with it.${reset}`
+                : `Saved. It applies now.${reset}${this.aboutKey(path, value)}${takingSays(taking)}`
       // Written down once it is true, with what it was: the config is one file
       // rewritten in place and nothing else remembers, so this line is what
       // makes a change somebody was not at the keyboard for undoable rather
@@ -1304,6 +1314,7 @@ const ACCOUNT_ROW =
 
 /** Which account the orchestrator runs as: a row of its own, and a button on the Accounts page. */
 const OWN_ACCOUNT = 'orchestrator.account'
+const OWN_MODEL = 'orchestrator.model'
 /** The model a company's own orchestrator thinks on: it is started again on another. */
 const COMPANYS_MODEL = /^groups\.([^.]+)\.orchestrator\.(?:model|thinking)$/
 /** How long a setting's detail waits for the journal before it says it could not read it. */

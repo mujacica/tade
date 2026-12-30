@@ -160,7 +160,9 @@ describe('a wait', () => {
     const wait = waiting(T, { for: 'ci', until: T + 3_600_000 })
     const stale = fold([wait, line('ci_settled', T + 1_000, { wait: 'other', state: 'passed' })])
     expect(wakesDue(stale, T + 1_000)).toEqual([])
-    expect(ciWaitsOpen(stale, T + 1_000)).toEqual([{ task: TASK, wait: wait.detail.id }])
+    expect(ciWaitsOpen(stale, T + 1_000)).toEqual([
+      { task: TASK, wait: wait.detail.id, branch: null },
+    ])
     const done = fold([
       wait,
       line('ci_settled', T + 1_000, { wait: wait.detail.id, state: 'passed' }),
