@@ -17,9 +17,12 @@ export const AGAIN_MS = 5 * 60_000
 // wait's own fold wakes it (`core/src/waits.ts`).
 //
 // **It finishes nothing and starts nothing**, so it finds nothing: a red run is
-// still `branch-checks`'s to start work on. **Only the commit itself**: a
-// commit not pushed yet has no CI of its own, and what `ciOn` reads off an
-// ancestor in its place (`fallback`) is about other work, so it wakes nobody.
+// still `branch-checks`'s to start work on. **Only what was pushed**: a commit
+// not pushed yet has no CI of its own, so where the branch's HEAD is local-only
+// the branch's upstream tip is what was pushed and its CI wakes the wait, while
+// an older ancestor's (`fallback` with no `ref`) is about other work and wakes
+// nobody. Dropping the upstream's too slept tade/land-kenan-prs-98-100 to its
+// deadline on 2026-12-30: another agent's unpushed commit sat on main's HEAD.
 // And with no task waiting it asks the forge nothing at all.
 
 export const ciWaits: ExtensionWatch = {
@@ -61,13 +64,19 @@ export const ciWaits: ExtensionWatch = {
       unsettled += 1
       if (!here) continue
       const ci = await ciOn(ctx, ctx.watching, here)
-      if (ci.fallback || (ci.kind !== 'passed' && ci.kind !== 'red')) continue
+      // A shared checkout's HEAD is often somebody else's commit, made after
+      // the push this agent waits on and not pushed yet: `ciOn` then answers
+      // about the branch's upstream tip, which is that push. That answer is
+      // the one waited for; an older ancestor's (`ref` null) never is.
+      if (ci.fallback && ci.fallback.ref === null) continue
+      if (ci.kind !== 'passed' && ci.kind !== 'red') continue
+      const on = ci.fallback ? ci.fallback.at : here
       unsettled -= 1
       await tade.ciSettled(one.task, {
         wait: one.wait,
         state: ci.kind === 'passed' ? 'passed' : 'failed',
-        commit: here.commit,
-        branch: here.branch,
+        commit: on.commit,
+        branch: on.branch,
         failed: ci.kind === 'red' ? ci.runs.map((run) => run.check) : [],
       })
     }

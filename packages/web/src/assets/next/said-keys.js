@@ -11,7 +11,6 @@
 
 import { el, textIn } from '../dom.js'
 import { NOT_WALKING, remembered, searchStep, startSearch, walkStep } from '../said-history.js'
-import { button } from './make.js'
 
 /** What a search says under the box, as the window's line says it. */
 export function searchSaid(search) {
@@ -43,22 +42,11 @@ export const DOCK_KEYS =
   'Send (Enter) · read it now, stopping its turn (Ctrl+Enter or Ctrl+S) · new line (Shift+Enter)'
 
 /**
- * What Send now does, on its press: Send waits for the agent's next step, and a tool call still
- * running — a test suite, a build — is no step until it ends.
+ * What Send now does, on its More-menu press: Send waits for the agent's next step, and a tool
+ * call still running — a test suite, a build — is no step until it ends.
  */
 export const SEND_NOW =
   'Send now (Ctrl+Enter): stop what it is doing, a running command too, and have it read this at once. Send waits until its current step ends.'
-
-/**
- * Send now, beside an agent's Send: hidden until its box shows it (`pane.js`), only while the agent
- * works and something is typed — idle, Send is read at once already.
- */
-export function sendNowOf(does) {
-  const press = button('', { kind: 'send-now', icon: 'forward', label: 'Send now', does })
-  press.setAttribute('title', SEND_NOW)
-  press.hidden = true
-  return press
-}
 
 /**
  * An agent's box's send press, the form's own, with the box's keys said where somebody asks — a

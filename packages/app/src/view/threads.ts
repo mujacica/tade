@@ -2,6 +2,7 @@ import {
   type ChannelOwner,
   channelOf,
   DEFAULT_PLACE,
+  fromSlack,
   type PlaceView,
   printable,
   printableLines,
@@ -32,6 +33,7 @@ import {
   tabList,
 } from './rows.ts'
 import { clockOf, shortened, wrapWords } from './text.ts'
+import { threadInfoRows } from './thread-info.ts'
 import {
   agentWordOf,
   ageOf,
@@ -100,6 +102,8 @@ export const THREADS_ACTIONS = {
   search: 'threads-search',
   /** Followed by a thread's key, or `draft`: the model chip's menu (`M`). */
   model: 'threads-model:',
+  /** The open thread's info, shown or put away (`i`): whose it is and the agents it called. */
+  info: 'threads-info',
 } as const
 
 /** A place's name as the list says it: `# releases`, as the mockup draws a channel. */
@@ -582,6 +586,21 @@ const BY_WORDS: Readonly<Record<ThreadBy, string>> = {
   device: 'phone',
 }
 
+/**
+ * Who said a line, in a few columns: the orchestrator or Tade, the person, or an agent by its
+ * name where one is known — `c10dd852`, `fix-login` — never a bare `agent` beside another's.
+ */
+function byWords(line: ThreadLine, thread: Pick<Thread, 'task' | 'key'>): string {
+  if (line.by !== 'agent') return BY_WORDS[line.by]
+  const task = line.task ?? thread.task ?? ownAgentOf(thread.key)
+  if (!task) return BY_WORDS.agent
+  return shortened(printable(task.slice(task.indexOf('/') + 1)), 10)
+}
+
+/** A topic's own agent, `here/<id>`, read off its key. */
+const ownAgentOf = (key: string): string | null =>
+  key.startsWith('topic:') ? `here/${key.slice('topic:'.length)}` : null
+
 /** The tone a line's author is said in. */
 function byTone(by: ThreadBy, skin: Skin): (text: string) => string {
   if (by === 'you' || by === 'device') return skin.you
@@ -671,7 +690,7 @@ export function lineRows(
   } = {},
 ): { text: string; hits: Hit[] }[] {
   const theirs = line.owner ? owners.find((one) => one.id === line.owner) : undefined
-  const by = theirs ? shortened(printable(theirs.name), 16) : BY_WORDS[line.by]
+  const by = theirs ? shortened(printable(theirs.name), 16) : byWords(line, thread)
   const indent = reply ? 4 : 0
   const said = wordsOfLine(line, more.replies)
   const says =
@@ -714,7 +733,7 @@ export function lineRows(
     const theirsTyped = line.by === 'you' || line.by === 'device'
     const rows = theirsTyped
       ? wrapWords(printableLines(says), room)
-      : markdownRows(says, room, skin)
+      : markdownRows(fromSlack(says), room, skin)
     for (const text of rows)
       out.push(
         new Row(width, skin, pointer)
@@ -877,7 +896,8 @@ export function filedReply(line: Pick<ThreadLine, 'type' | 'by' | 'says'>): bool
 
 /** The keys under the channel page and a thread, as §10 says them. */
 const LIST_KEYS = 'j/k move · J/K unread · n new · s sort · / search · a autos'
-const THREAD_KEYS = 'M model · p pin · m mute · f follow · r rename · ⌫ archive · @tade asks '
+const THREAD_KEYS =
+  'i who · M model · p pin · m mute · f follow · r rename · ⌫ archive · @tade asks '
 
 /**
  * The Threads place's pane (design §10): the two columns are the side and
@@ -1162,6 +1182,10 @@ export function renderThread(
   if (thread.automations > 0) about.push(`⏱ ${thread.automations}`)
   if (thread.autoArchived) about.push('archived for going quiet: anything said brings it back')
   else if (thread.archived) about.push('archived')
+  // Who was called here, folded to a count until `i` opens it (`thread-info.ts`).
+  const called = thread.agents.length
+  if (called > 0 && state.threads.info !== true)
+    about.push(`${called} agent${called === 1 ? '' : 's'} · i who`)
   const top = [head.build()]
   if (about.length > 0)
     top.push(
@@ -1170,6 +1194,8 @@ export function renderThread(
         .text(shortened(about.join(' · '), width - 2), skin.hint)
         .build(),
     )
+  if (state.threads.info === true)
+    top.push(...threadInfoRows(thread, facts, owner, width, skin, pointer))
   top.push(rule(width, skin))
   const keys = [
     new Row(width, skin, pointer)

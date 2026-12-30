@@ -61,6 +61,20 @@ describe('the tasks waiting on CI', () => {
     expect(await ciWaitingIn(log, at, 'api', NOW + 3_600_000)).toEqual([])
   })
 
+  it('are asked about the branch their wait named, wherever the task’s own work is', async () => {
+    const { at, log, task } = await home()
+    await task('api/shared', { branch: 'main', workspace: 'checkout' })
+    await task('api/fix', { branch: 'tade/fix', workspace: 'worktree' })
+    for (const id of ['api/shared', 'api/fix']) {
+      const wait = waits(id, `w-${id}`)
+      await log.append({ ...wait, detail: { ...wait.detail, branch: 'fix/sto-1' } })
+    }
+    expect((await ciWaitingIn(log, at, 'api', NOW)).map((one) => one.branch)).toEqual([
+      'fix/sto-1',
+      'fix/sto-1',
+    ])
+  })
+
   it('writes CI settled once per wait, and the wait is no longer open', async () => {
     const { at, log, task } = await home()
     await task('api/fix', { branch: 'tade/fix', workspace: 'worktree' })

@@ -148,6 +148,7 @@ const ctx = {
     if (chosen !== HERE) choose(HERE)
     talk.choose(id)
     ctx.screen('tade')
+    talk.toFoot()
   },
   /** The Inbox's tile on the rail: every machine's Inbox, on this machine's page. */
   inbox: () => go({ ...HOME, projects: place.projects, byProject: place.byProject }, 'push'),

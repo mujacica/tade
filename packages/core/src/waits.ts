@@ -75,6 +75,8 @@ export interface AgentWait {
   kind: WaitKind
   /** The task it waits on, for `task`. */
   on: string | null
+  /** The branch whose CI it waits for, for `ci`, where it said which. */
+  branch: string | null
   /** What it waits for, in the agent's words. */
   what: string
   at: number
@@ -164,6 +166,7 @@ export function waitStep(waits: AgentWaits, event: TadeEvent): void {
         task,
         kind: event.detail.for,
         on: text(event.detail.on) || null,
+        branch: text(event.detail.branch) || null,
         what: text(event.detail.what),
         at,
         until: Number.isFinite(until) ? until : at + WAIT_MOST_MINUTES * 60_000,
@@ -262,14 +265,17 @@ export function waitStep(waits: AgentWaits, event: TadeEvent): void {
 /**
  * The tasks with a ci wait open at `now`: what a look at a forge is for
  * (`review.ci-waits`), and none is a look that spends nothing. Each with the
- * wait's id, which the line it leads to names.
+ * wait's id, which the line it leads to names, and the branch it said.
  */
-export function ciWaitsOpen(waits: AgentWaits, now: number): { task: string; wait: string }[] {
-  const out: { task: string; wait: string }[] = []
+export function ciWaitsOpen(
+  waits: AgentWaits,
+  now: number,
+): { task: string; wait: string; branch: string | null }[] {
+  const out: { task: string; wait: string; branch: string | null }[] = []
   for (const [task, state] of waits.tasks) {
     const wait = state.wait
     if (wait?.kind === 'ci' && wait.id && now < wait.until && !state.ci) {
-      out.push({ task, wait: wait.id })
+      out.push({ task, wait: wait.id, branch: wait.branch })
     }
   }
   return out

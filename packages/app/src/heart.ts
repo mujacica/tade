@@ -94,6 +94,7 @@ import { type HereFigures, hereFiguresFor } from './wire/host-figures.ts'
 import { Intake } from './wire/intake.ts'
 import { Inventories, type InventoryTools } from './wire/inventory.ts'
 import { BackgroundJobs, type BackgroundTools } from './wire/jobs.ts'
+import { LimitedWire } from './wire/limited.ts'
 import { Links } from './wire/links.ts'
 import type { Orchestrator, OrchestratorDeps } from './wire/orchestrator.ts'
 import { Orchestrators } from './wire/orchestrators.ts'
@@ -118,7 +119,7 @@ import { AccountSwaps } from './wire/swaps.ts'
 import { talkWire, wireAbout } from './wire/talk-wire.ts'
 import { TaskRequests } from './wire/task-requests.ts'
 import { ThreadArchive } from './wire/thread-archive.ts'
-import { threadDoingOf, threadFigures } from './wire/thread-figures.ts'
+import { calledStateOf, threadDoingOf, threadFigures } from './wire/thread-figures.ts'
 import { threadFileWordsIn } from './wire/thread-file-words.ts'
 import { ThreadModelChange } from './wire/thread-model-change.ts'
 import { fileNamed, repliedNowOf, ThreadMore } from './wire/thread-more.ts'
@@ -602,6 +603,8 @@ export class Heart {
       },
       // A topic agent's state word, from the lanes and the calls in memory (`threadDoingOf`).
       doingOf: (thread) => threadDoingOf(client, thread.key, thread.waiting),
+      // Who a thread called and how each stands: its lanes, and the window's last look at tasks.
+      calledState: (task) => calledStateOf(client, this.wire.live?.tasks ?? null, task),
       // What it knows (design §9.2): the journal, the notes it is told, its channel's summaries.
       knows: (thread) => threadKnowsOf(client, thread, client.memory.all()),
       // Start fresh: its conversation set aside whole, a new one told only the thread.
@@ -651,6 +654,8 @@ export class Heart {
   private readonly steersUnread: SteersUnread
   /** Agents that wait instead of polling, woken when what they wait for happens (`tade_wait`). */
   readonly waits: AgentWaitsWire
+  /** Agents a rate limit cut off, told to carry on once it has had time to lift. */
+  private readonly limited: LimitedWire
   /**
    * What agents said and did, searched on the thread their records are read on (`wire/said.ts`):
    * `ctrl+k`, an agent's `tade_search_said` and the orchestrator's. Null with no such thread.
@@ -874,6 +879,7 @@ export class Heart {
       },
     })
     this.waits = new AgentWaitsWire(this.wire, (project) => this.gated()(project))
+    this.limited = new LimitedWire(this.wire)
     this.saidReading = opts.said ?? saidThrough(this.wire, opts.work)
     // The workbench answers agents' tools and the orchestrator's: it searches through this.
     opts.client.useSaid?.(this.saidReading?.search ?? null)
@@ -1066,6 +1072,7 @@ export class Heart {
           fold,
           channels,
           draft,
+          this.wire.live?.tasks ?? null,
         ),
     })
     // Threads quiet past their days, archived by themselves on open and hourly (`thread-archive.ts`).
@@ -1619,6 +1626,7 @@ export class Heart {
         this.stucks.beat()
         this.steersUnread.beat(this.now())
         this.waits.beat(this.now())
+        this.limited.beat(this.now())
         this.swaps.beat(this.now())
         this.modelLists.beat(this.now())
         this.disk.beat()
@@ -1697,6 +1705,7 @@ export class Heart {
     this.background.heard(event)
     this.stucks.heard(event)
     this.waits.heard(event)
+    this.limited.heard(event)
     this.faults.heard(event)
     const id = this.whoseEvent(event)
     const told = this.orchestrators.tellable(id)

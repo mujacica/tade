@@ -1,5 +1,9 @@
 import {
   type Config,
+  chatNumberOf,
+  isThreadAgent,
+  type Marked,
+  markOf,
   orchestratorAbout,
   perCompany,
   type ThreadFold,
@@ -8,7 +12,7 @@ import {
   type Whose,
 } from '@tade/core'
 import { doingWords } from '@tade/web/queue-figures'
-import type { ThreadModelOut } from '@tade/web/threads-out'
+import type { ThreadCalledState, ThreadModelOut } from '@tade/web/threads-out'
 import { threadAgentsFrom } from '@tade/workbench'
 import type { LaneRecord } from '@tade/workbench/registry'
 import type { ThreadModelShown, ThreadsFacts } from '../frame.ts'
@@ -45,6 +49,34 @@ export interface AgentCalls {
   task: string
   did: readonly { at: number; tool: string; about: string; ok: boolean | null }[]
   ends: readonly { at: number }[]
+}
+
+/** A task as the window last looked at it: enough for its mark (`markOf`). */
+export type TaskLooked = Marked & { task: string }
+
+/**
+ * How an agent a thread called stands now (`Thread.agents`), in the agent rows' marks: a task
+ * from the window's last look (`markOf`); a thread agent from its lane — working in a turn, idle
+ * between, stopped where its lane is gone; `gone` where nothing here knows it any more. Read from
+ * memory alone, like everything here.
+ */
+export function calledStateOf(
+  client: Pick<LanesFor, 'lanes' | 'turnOf'>,
+  tasks: readonly TaskLooked[] | null,
+  task: string,
+): ThreadCalledState {
+  const run = `${task}/agent`
+  const lane = client.lanes().find((one) => one.id === run)
+  if (isThreadAgent(task) || chatNumberOf(task) !== null) {
+    if (lane === undefined) return 'gone'
+    if (!lane.alive) return 'stopped'
+    return client.turnOf(run) === 'running' ? 'working' : 'idle'
+  }
+  // Not looked at yet: unknown, never `gone` for a task the look has not reached.
+  if (tasks === null) return 'unknown'
+  const looked = tasks.find((one) => one.task === task)
+  if (looked === undefined) return 'gone'
+  return markOf({ ...looked, lane: lane?.alive ? run : (looked.lane ?? null) })
 }
 
 /** What a thread agent asking the person is said as: the agent rows' `Waits for you`. */
@@ -93,10 +125,13 @@ export function threadFigures(
   fold: Pick<ThreadFold, 'threads'>,
   channels: readonly string[],
   draft: string | null,
+  /** The window's last look at its tasks, for how each agent a thread called stands; null before one. */
+  tasks: readonly TaskLooked[] | null = null,
 ): {
   models: NonNullable<ThreadsFacts['models']>
   agents: NonNullable<ThreadsFacts['agents']>
   doing: NonNullable<ThreadsFacts['doing']>
+  called: NonNullable<ThreadsFacts['called']>
 } {
   const out = new Map<string, ThreadModelShown>()
   for (const thread of fold.threads) {
@@ -129,5 +164,9 @@ export function threadFigures(
     const word = threadDoingOf(client, one.topic, waits.get(one.topic) ?? 0, calls)
     if (word !== null) doing.set(one.topic, word)
   }
-  return { models: out, agents, doing }
+  const called = new Map<string, ThreadCalledState>()
+  for (const thread of fold.threads)
+    for (const task of thread.agents ?? [])
+      if (!called.has(task)) called.set(task, calledStateOf(client, tasks, task))
+  return { models: out, agents, doing, called }
 }

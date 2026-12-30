@@ -373,6 +373,8 @@ export interface AppState {
     sorts?: Readonly<Record<string, ThreadSort>>
     /** Several orchestrators, so a channel is somebody's and `/owner` is offered. */
     owned?: true
+    /** The open thread's info shown under its head (`i`): who answers in it, and the agents it called. */
+    info?: true
   }
   /**
    * The thread the lower pane's Threads tab shows (`THREAD_TAB`), by its key:
@@ -1585,13 +1587,17 @@ export function showTerminal(state: AppState, id: string): AppState {
   }
 }
 
-/** The orchestrator's tab in front, its line open to type on. */
+/**
+ * The orchestrator's tab in front, its line open to type on, and its conversation at the
+ * newest line: opening it is for reading what it said last, as `showTalk` opens a server's.
+ */
 export function showOrchestrator(state: AppState): AppState {
   return {
     ...openLine(state),
     bottom: ORCHESTRATOR_TAB,
     keyboard: 'pane',
     bottomMode: state.bottomMode === 'min' ? 'open' : state.bottomMode,
+    transcriptScroll: 0,
   }
 }
 

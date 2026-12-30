@@ -52,7 +52,7 @@ import {
   refName,
   wanted,
 } from './models.ts'
-import { folderTold, promptExtension, promptParts, withSkills } from './prompt.ts'
+import { folderTold, promptExtension, promptParts, withFolder } from './prompt.ts'
 import { openLaunchRoot } from './resume.ts'
 import type { Drawn, Said } from './said.ts'
 import { sessionOf, sessionUsageOf, Watcher } from './signals.ts'
@@ -588,17 +588,13 @@ async function open(): Promise<void> {
   )
   statusFaults(say)
   const told = launch.folder
-    ? folderTold(launch.folder.dir, (text) => show({ kind: 'note', text }))
+    ? folderTold(launch.folder.dir, (text) => show({ kind: 'note', text }), cwd)
     : null
   const files = block.blocks() ? await block.env(cwd) : null
   const parts = files
     ? await boxedPromptParts(files, cwd, launch.skills, context)
     : promptParts(cwd, launch.skills, told)
-  registry.install(
-    promptExtension(
-      files && told ? { ...parts, own: told.guide, skills: withSkills(parts.skills, told) } : parts,
-    ),
-  )
+  registry.install(promptExtension(files ? withFolder(parts, told) : parts))
   registry.install(
     tadeExtension(
       tadeSpecs(listed(process.env[WORKER_ENV.tools]), process.env[WORKER_ENV.task] ?? ''),
