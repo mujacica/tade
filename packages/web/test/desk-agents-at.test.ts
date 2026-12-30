@@ -42,6 +42,12 @@ describe('where the agents were left', () => {
     expect(agentsAtOf(placeOf(actions.slice(1)))).toBe(actions)
   })
 
+  it('is not replaced by the machine’s whole terminals list opened from a project', () => {
+    const list = placeOf('?v=terminals&list=1&j=parcel-api')
+    expect(agentsAtOf(list)).toBeNull()
+    expect(agentsAtKeep(list, agent)).toBe(agent)
+  })
+
   it('is nothing on the Inbox, Tade or Settings, which leave it where it was', () => {
     for (const view of ['you', 'tade', 'settings']) expect(agentsAtOf({ ...HOME, view })).toBeNull()
     expect(agentsAtKeep({ ...HOME, view: 'tade' }, agent)).toBe(agent)

@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
-import { HOME, onShells, pathOf, placeOf, shellPlace } from '../src/assets/next/place.js'
+import {
+  crossPlace,
+  HOME,
+  onShells,
+  pathOf,
+  placeOf,
+  shellList,
+  shellPlace,
+} from '../src/assets/next/place.js'
 import {
   AGAIN_MS,
   bytesFor,
@@ -57,6 +65,18 @@ describe('where the terminals are', () => {
     ]) {
       expect(placeOf(new URL(pathOf(place), 'http://x').search)).toEqual(place)
     }
+  })
+
+  it('opens one machine list from a project, keeping that project only as New terminal’s default', () => {
+    const from = shellList({ ...HOME, task: 'parcel/api', machine: 'build-box' })
+    expect(from.project).toBe('parcel')
+    const path = pathOf(from)
+    expect(path).toBe('/?m=build-box&v=terminals&list=1&j=parcel')
+    const place = placeOf(new URL(path, 'http://x').search)
+    expect(place).toEqual(from)
+    expect(crossPlace(place)).toBe(true)
+    expect(pathOf(place)).toBe(path)
+    expect(pathOf(shellList(HOME))).toBe('/?v=terminals&list=1')
   })
 
   it('of another machine, as an older address named one, are this machine’s', () => {
