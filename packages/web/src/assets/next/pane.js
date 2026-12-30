@@ -90,7 +90,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     text: 'agent',
     attrs: { 'aria-current': 'page' },
   })
-  const terminal = el('a', { class: 'tree-tab to-shells', text: 'shell' })
+  const terminal = el('a', { class: 'tree-tab to-shells', text: 'terminal' })
   const changes = el('a', { class: 'tree-tab to-changes', text: 'actions' })
   const timeline = el('a', { class: 'tree-tab to-timeline', text: 'Timeline' })
   into(tabs, talking, terminal, changes)
@@ -792,12 +792,12 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
         runsNow(agent ? row.task : null)
         timeline.hidden = !agent
         if (agent) timeline.setAttribute('href', pathOf(timelinePlace(row.project, row.id)))
-        // Its own screen first, and the shells where it works beside it.
+        // Its own screen first, and the terminals where it works beside it.
         terminal.hidden = !agent || historyOnly(row)
         if (agent) {
           terminal.setAttribute('href', pathOf(shellPlace(row.project, row.id)))
           // What is spoken starts with what is shown, the tab's own word.
-          terminal.setAttribute('aria-label', `shell of ${row.name ?? row.id}`)
+          terminal.setAttribute('aria-label', `terminal of ${row.name ?? row.id}`)
         }
       } else {
         tabs.hidden = true

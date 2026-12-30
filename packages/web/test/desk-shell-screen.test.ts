@@ -69,6 +69,7 @@ function screen(
     session?: unknown
     why?: string
     mode?: 'full' | 'cleaned'
+    opens?: boolean
   } = {},
 ) {
   const asks: { method: string; path: string; body: any }[] = []
@@ -95,6 +96,7 @@ function screen(
             shells: more.shells ?? [FIRST, SECOND],
             why: more.why ?? null,
             acts: more.acts ?? true,
+            opens: more.opens ?? true,
             mode: more.mode ?? 'cleaned',
           },
         }
@@ -104,6 +106,7 @@ function screen(
     sentence: (answer: { status: number }) => `refused ${answer.status}`,
     session: () => more.session ?? ACTS,
     now: () => NOW,
+    store: () => store,
     rows: () => [],
     go: (next: typeof HOME, how: string) => went.push({ place: next, how }),
     freshen: () => {},
@@ -237,6 +240,9 @@ describe('the terminals of a project', () => {
     on.answers.open = { status: 200, body: { rev: `${PROJECT}/shell-3@30` } }
     await on.open()
     on.press('New terminal')
+    expect(on.find('.term-picker').open).toBe(true)
+    expect(on.find('.term-picker select').value).toBe(PROJECT)
+    on.find('.term-picker-body').dispatchEvent(new StillEvent('submit'))
     await on.settle()
     expect(on.acting()[0]?.act).toMatchObject({ do: 'open', project: PROJECT, task: '' })
     expect(on.went).toEqual([
@@ -333,7 +339,12 @@ describe('a page that may not type', () => {
       for (const part of ['.term-type', '.term-keys']) expect(on.find(part).hidden).toBe(true)
       const presses = on.node
         .querySelectorAll('button')
-        .filter((one) => /^(Open|Close)/.test(one.textContent) && !one.hidden)
+        .filter(
+          (one) =>
+            /^(Open|Close)/.test(one.textContent) &&
+            !one.hidden &&
+            one.closest('[hidden]') === null,
+        )
       expect(presses).toEqual([])
       on.close()
     }
@@ -341,14 +352,79 @@ describe('a page that may not type', () => {
 })
 
 describe('the list of them', () => {
-  it('has every project of this machine, and its terminals under it', async () => {
-    const on = screen()
+  const AGENT = {
+    id: `${PROJECT}/camera-crash/agent`,
+    since: 20,
+    project: PROJECT,
+    task: `${PROJECT}/camera-crash`,
+    name: 'camera crash',
+    agent: true,
+    taken: false,
+  }
+  const OTHER = {
+    ...FIRST,
+    id: 'parcel-api/terminals/1',
+    since: 21,
+    project: 'parcel-api',
+    name: 'parcel logs',
+  }
+
+  it('has every project with a terminal, its terminals and its agents’ screens under it', async () => {
+    const on = screen({ shells: [FIRST, SECOND, AGENT, OTHER] })
     await on.open({ ...HOME, view: 'terminals' })
     expect(FakeSource.all).toEqual([])
     const rows = on.node.querySelectorAll('.plain-name')
-    expect(rows.map((row) => row.textContent)).toEqual([FIRST.name, SECOND.name])
+    expect(rows.map((row) => row.textContent)).toEqual([
+      FIRST.name,
+      SECOND.name,
+      'Screen · camera crash',
+      OTHER.name,
+    ])
     expect(rows[0]?.getAttribute('href')).toContain('v=terminals')
-    expect(on.node.querySelectorAll('.term-group').length).toBeGreaterThan(1)
+    expect(rows[2]?.textContent).toContain('Screen')
+    expect(on.sub()).toBe('4 open · cleaned')
+    expect(on.node.querySelectorAll('.term-group')).toHaveLength(2)
+  })
+
+  it('opens the whole list from a project and defaults New terminal to that project', async () => {
+    const on = screen()
+    on.answers.open = { status: 200, body: { rev: 'parcel-api/terminals/3@30' } }
+    const from = { ...shellPlace(PROJECT, '', '', 'build-box'), list: true }
+    await on.open(from)
+    expect(FakeSource.all).toEqual([])
+    expect(on.find('h1').textContent).toBe('Terminals')
+    expect(on.node.querySelector('.plain-name')?.getAttribute('href')).toContain('m=build-box')
+    on.press('New terminal')
+    const pick = on.find('.term-picker select')
+    expect(pick.value).toBe(PROJECT)
+    pick.value = 'parcel-api'
+    on.find('.term-picker-body').dispatchEvent(new StillEvent('submit'))
+    await on.settle()
+    expect(on.acting()[0]?.act).toMatchObject({ do: 'open', project: 'parcel-api', task: '' })
+    expect(on.went[0]).toMatchObject({ place: { machine: 'build-box' } })
+  })
+
+  it('shows only the agents’ lanes and no New terminal where the machine opens none', async () => {
+    const on = screen({ shells: [AGENT], opens: false })
+    await on.open({ ...HOME, view: 'terminals' })
+    expect(on.node.querySelectorAll('.term-group')).toHaveLength(1)
+    expect(on.node.querySelector('.plain-name')?.textContent).toBe('Screen · camera crash')
+    expect(on.sub()).toBe('1 open · cleaned')
+    const offered = on.node
+      .querySelectorAll('button')
+      .filter(
+        (one) =>
+          one.textContent === 'New terminal' && !one.hidden && one.closest('[hidden]') === null,
+      )
+    expect(offered).toEqual([])
+  })
+
+  it('says when none is open without drawing a nought in the count', async () => {
+    const on = screen({ shells: [] })
+    await on.open({ ...HOME, view: 'terminals' })
+    expect(on.find('.empty').textContent).toBe('No terminal is open.')
+    expect(on.sub()).toBe('cleaned')
+    expect(on.sub()).not.toContain('0')
   })
 
   it('says so where none can be shown, and never that there are none', async () => {

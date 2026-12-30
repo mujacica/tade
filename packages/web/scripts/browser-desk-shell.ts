@@ -160,6 +160,8 @@ function fresh() {
   // Beside the task, its agent's own Screen: listed first on that page (`shellsIn`), so the walk
   // below, which types into the shell beside it, opens a page only the looks ask for.
   if (!process.argv.includes('--use')) opened(PROJECT, TASK, 'camera crash', true)
+  // A second project with a terminal of its own, so the whole-machine list proves its grouping.
+  opened('parcel-api', '', 'parcel logs')
 }
 
 /** A full-screen program, as htop draws itself: what a full terminal shows exactly. */
@@ -228,6 +230,7 @@ const shells: WebShells = {
 }
 const shellActs: WebShellActing = {
   unlocked: () => unlocked,
+  opens: () => true,
   act: async (call) => {
     acted.push(call)
     if (call.do === 'open') {
@@ -295,7 +298,22 @@ const LOOKS: {
   before?(): void
   does?(page: Page): Promise<void>
 }[] = [
-  { name: 'shell-list', path: '?v=terminals' },
+  { name: 'shell-list', path: '?v=terminals&list=1' },
+  {
+    name: 'shell-nav',
+    path: '',
+    does: async (page) => {
+      // The phone's proof is the drawer; desk and Duo already show their own nav.
+      if ((await page.evaluate(`matchMedia('(max-width: 720px)').matches`)) === true)
+        await page.evaluate(`document.querySelector('.phone-brand')?.click()`)
+      await page.waitForTimeout(300)
+    },
+  },
+  {
+    name: 'shell-new',
+    path: `?v=terminals&list=1&j=${PROJECT}`,
+    does: (page) => press(page, 'New terminal'),
+  },
   { name: 'shell-open', path: `?v=terminals&j=${PROJECT}` },
   { name: 'shell-agent', path: `?v=terminals&j=${PROJECT}&w=${TASK}` },
   // A full-screen program, drawn exactly where it is full and as rows where it is cleaned.
@@ -360,9 +378,9 @@ async function press(page: Page, starts: string): Promise<void> {
   await page.waitForTimeout(300)
 }
 
-async function go(page: Page, origin: string, path: string): Promise<void> {
+async function go(page: Page, origin: string, path: string, ready = '.mh'): Promise<void> {
   await page.goto(`${origin}/${path}`)
-  await page.waitForSelector('.mh', { state: 'attached', timeout: 8_000 })
+  await page.waitForSelector(ready, { state: 'attached', timeout: 8_000 })
   await page.waitForTimeout(700)
 }
 
@@ -481,6 +499,9 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   )
   note('newest', 'used', Number(end) < 4, String(end))
   await press(page, 'New terminal')
+  const project = await page.evaluate(`document.querySelector('.term-picker select')?.value`)
+  note('project asked', 'used', project === PROJECT, String(project))
+  await press(page, 'Open terminal')
   await page.waitForTimeout(400)
   note(
     'opened',
@@ -560,6 +581,81 @@ async function touched(made: Engine, origin: string, state: object): Promise<voi
   await context.close()
 }
 
+/** The entry is at most two presses from every kind of page, on desk, phone and Duo. */
+async function reachable(made: Engine, origin: string, state: object): Promise<void> {
+  const pages = [
+    '',
+    '?v=threads',
+    `?v=project&j=${PROJECT}`,
+    `?t=${TASK}`,
+    '?v=docs',
+    '?v=machine',
+    '?v=settings',
+  ]
+  for (const size of [SIZES[0], SIZES[5], SIZES[6]]) {
+    const context = await contextOf(made, size, false, state)
+    const page = await context.newPage()
+    for (const path of pages) {
+      fresh()
+      await go(page, origin, path, '.top')
+      let presses = 1
+      if (size.name === 'phone') {
+        presses = 2
+        await page.evaluate(`document.querySelector('.phone-brand')?.click()`)
+        await page.waitForTimeout(200)
+        await page.evaluate(
+          `[...document.querySelectorAll('.phone-drawer a.tab')].find((one) => one.textContent.trim().startsWith('Terminals'))?.click()`,
+        )
+      } else if (size.name === 'duo-large') {
+        await page.evaluate(
+          `[...document.querySelectorAll('body > .tabs a.tab')].find((one) => one.textContent.trim().startsWith('Terminals'))?.click()`,
+        )
+      } else {
+        await page.evaluate(`document.querySelector('.rail-terminals')?.click()`)
+      }
+      let listed = false
+      try {
+        await until(
+          page,
+          `location.search.includes('v=terminals') && location.search.includes('list=1') && document.querySelector('.terminals-screen')?.checkVisibility() === true && document.querySelectorAll('.terminals-screen .term-group').length > 0`,
+          8_000,
+        )
+        listed = true
+      } catch {
+        // The note below says which page and size did not reach the list.
+      }
+      const url = new URL(page.url())
+      const where = `${size.name} from ${path}`
+      const fromProject = path === `?v=project&j=${PROJECT}` || path === `?t=${TASK}`
+      const defaulted = !fromProject || url.searchParams.get('j') === PROJECT
+      note(
+        'terminals reachable',
+        where,
+        url.searchParams.get('v') === 'terminals' &&
+          url.searchParams.get('list') === '1' &&
+          defaulted &&
+          listed === true,
+        `${presses} ${presses === 1 ? 'press' : 'presses'} · ${page.url()}`,
+      )
+      const expected = JSON.stringify(String(terminals.size))
+      try {
+        await until(
+          page,
+          `[...document.querySelectorAll('body > .tabs a.tab')].find((one) => one.textContent.trim().startsWith('Terminals'))?.querySelector('.n')?.textContent === ${expected}`,
+          8_000,
+        )
+      } catch {
+        // The count note below holds what the page actually drew.
+      }
+      const count = await page.evaluate(
+        `[...document.querySelectorAll('body > .tabs a.tab')].find((one) => one.textContent.trim().startsWith('Terminals'))?.querySelector('.n')?.textContent ?? ''`,
+      )
+      note('open count', where, count === String(terminals.size), `${count} of ${terminals.size}`)
+    }
+    await context.close()
+  }
+}
+
 async function run(): Promise<void> {
   const made = await engine()
   if (made === null) return
@@ -568,10 +664,19 @@ async function run(): Promise<void> {
   const { server, origin, tickets } = await serve(home)
   try {
     const state = await paired(made, origin, tickets)
-    const only = process.argv.includes('--quick') ? [SIZES[0], SIZES[6]] : SIZES
-    for (const size of process.argv.includes('--use') ? [] : only)
+    const reach = process.argv.includes('--reach')
+    const shotsOnly = process.argv.includes('--shots-only')
+    const names = process.argv.filter((one) => one.startsWith('--size=')).map((one) => one.slice(7))
+    const only =
+      names.length > 0
+        ? SIZES.filter((one) => names.includes(one.name))
+        : process.argv.includes('--quick')
+          ? [SIZES[0], SIZES[6]]
+          : SIZES
+    for (const size of process.argv.includes('--use') || reach ? [] : only)
       for (const dark of [true, false]) await looked(made, origin, state, size, dark)
-    await used(made, origin, state)
+    if (!reach && !shotsOnly) await used(made, origin, state)
+    if (!shotsOnly) await reachable(made, origin, state)
   } finally {
     await made.close()
     await server.close()

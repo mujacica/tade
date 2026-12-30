@@ -160,6 +160,27 @@
   display: grid;
   gap: var(--s1);
 }
+.term-picker-body,
+.term-project {
+  display: grid;
+  gap: var(--s2);
+}
+.term-picker-body {
+  padding: var(--s2) var(--s4) var(--s3);
+}
+.term-project {
+  font-weight: 600;
+}
+.term-project select {
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 var(--s2);
+  border: 1px solid var(--line2);
+  border-radius: var(--r);
+  background: var(--side);
+  color: inherit;
+  font: inherit;
+}
 @media (pointer: coarse) {
   .term-keys:not([hidden]) {
     display: flex;
@@ -189,7 +210,8 @@
   .term-group .plain-name,
   .term-group .btn,
   .term-tabs .tree-tab,
-  .term-name input {
+  .term-name input,
+  .term-project select {
     min-height: 44px;
     display: inline-flex;
     align-items: center;

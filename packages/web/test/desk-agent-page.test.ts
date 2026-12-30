@@ -1371,7 +1371,7 @@ describe('its menu', () => {
 
   it('goes to a terminal where it works', async () => {
     const { page } = await menu()
-    const link = () => page.node.querySelectorAll('a').find((one) => one.textContent === 'shell')
+    const link = () => page.node.querySelectorAll('a').find((one) => one.textContent === 'terminal')
     expect(link()?.getAttribute('href')).toBe(
       '/?v=terminals&j=parcel-api&w=parcel-api/refill-limiter',
     )
@@ -1411,7 +1411,7 @@ describe('its menu', () => {
     expect(onHead(upright.page.node)).toEqual([])
     expect(onDock(upright.page.node)).toEqual(['Stop'])
     // Named and grouped as the window's pane names its tabs.
-    expect(tabsOf(upright.page.node)).toEqual(['agent', 'shell', 'actions'])
+    expect(tabsOf(upright.page.node)).toEqual(['agent', 'terminal', 'actions'])
     expect(items(upright.dialog).slice(0, 4)).toEqual(['Start', 'Done', 'Set aside', 'Changes'])
     expect(items(upright.dialog)).not.toContain('Stop')
   })
@@ -1435,7 +1435,7 @@ describe('its menu', () => {
     expect(items(dialog).filter((one) => one === 'Changes')).toHaveLength(1)
     expect(items(dialog)).not.toContain('Done')
     expect(items(dialog)).toContain('Remove agent')
-    const link = dialog.querySelectorAll('a').find((one) => one.textContent === 'shell')
+    const link = dialog.querySelectorAll('a').find((one) => one.textContent === 'terminal')
     expect(link?.getAttribute('href')).toContain('v=terminals')
     // One press, as the window marks it finished in one keypress: no confirm.
     await pick('Mark finished')
@@ -1450,7 +1450,7 @@ describe('its menu', () => {
     expect(items(none.dialog)).toEqual([
       'Done',
       'Set aside',
-      'shell',
+      'terminal',
       'actions',
       'Timeline',
       'Skills and commands',

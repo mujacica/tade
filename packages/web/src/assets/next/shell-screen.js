@@ -17,6 +17,7 @@ import { actsOf } from '../acts.js'
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { button } from './make.js'
+import { dialogOf } from './over.js'
 import { HOME, pathOf, shellPlace } from './place.js'
 import { fullOf } from './shell-full.js'
 import { gridOf } from './shell-grid.js'
@@ -56,7 +57,7 @@ const ENDED = 'This terminal is closed.'
 
 export function shellScreen(ctx, shell) {
   const { node, title, sub, acts, scroll, col } = shell
-  const tabs = el('nav', { class: 'tree-nav term-tabs', attrs: { 'aria-label': 'Shells' } })
+  const tabs = el('nav', { class: 'tree-nav term-tabs', attrs: { 'aria-label': 'Terminals' } })
   const came = el('p', { class: 'came head-came', attrs: { role: 'status' } })
   came.hidden = true
   shell.head.after(tabs, came)
@@ -67,6 +68,42 @@ export function shellScreen(ctx, shell) {
   const panel = el('div', { class: 'term' })
   panel.hidden = true
   into(node, panel)
+
+  // New terminal always asks which project; the place it was opened from is the default.
+  const picker = dialogOf('wmenu term-picker', 'New terminal')
+  const projectPick = el('select', { attrs: { 'aria-label': 'Which project' } })
+  const openPick = button('Open terminal', { kind: 'main' })
+  openPick.setAttribute('type', 'submit')
+  const cancelPick = button('Cancel', { kind: 'sheet-close', does: () => closePicker() })
+  const picking = el('form', { class: 'over-body term-picker-body' })
+  into(
+    picking,
+    into(el('label', { class: 'term-project' }), el('span', { text: 'Project' }), projectPick),
+    openPick,
+  )
+  into(
+    picker,
+    into(el('div', { class: 'over-head' }), el('h2', { text: 'New terminal' }), cancelPick),
+    picking,
+  )
+  picker.hidden = true
+  picker.addEventListener('close', () => {
+    picker.hidden = true
+  })
+  into(node, picker)
+  let pickerFrom = null
+  function closePicker() {
+    if (picker.open) picker.close()
+    picker.hidden = true
+  }
+  picking.addEventListener('submit', (event) => {
+    event.preventDefault()
+    const project = projectPick.value
+    if (project === '') return
+    const task = pickerFrom?.of?.startsWith(`${project}/`) ? pickerFrom.of : ''
+    closePicker()
+    void open(project, task)
+  })
 
   let place = null
   let list = null
@@ -392,7 +429,8 @@ export function shellScreen(ctx, shell) {
     listAt = ctx.now()
     const answer = await ctx.ask('GET', '/api/shells')
     if (answer.status === 200) list = answer.body
-    else if (list === null) list = { shells: [], why: ctx.sentence(answer), acts: false }
+    else if (list === null)
+      list = { shells: [], why: ctx.sentence(answer), acts: false, opens: false }
     ctx.paint()
   }
 
@@ -437,7 +475,7 @@ export function shellScreen(ctx, shell) {
     say('')
     await look()
     ctx.go(
-      shellPlace(project, task, answer.body.rev),
+      shellPlace(project, task, answer.body.rev, place?.machine),
       place?.project === project ? 'replace' : 'push',
     )
     focus()
@@ -454,7 +492,7 @@ export function shellScreen(ctx, shell) {
     await look()
     if (one !== mine) return
     stop()
-    ctx.go(shellPlace(place.project, place.of), 'replace')
+    ctx.go(shellPlace(place.project, place.of, '', place.machine), 'replace')
   }
 
   // Call it something else, as the window's own Rename… does: a box, then Save.
@@ -484,8 +522,49 @@ export function shellScreen(ctx, shell) {
     await look()
   }
 
+  /** Every project a terminal may be opened in, including one only a listed screen names. */
+  function projectNames() {
+    return [
+      ...new Set([
+        ...hostsOf(ctx.store(), HOME).map((host) => host.project),
+        ...(list?.shells ?? []).map((one) => one.project),
+      ]),
+    ].sort((a, b) => a.localeCompare(b))
+  }
+
+  function askOpen() {
+    const names = projectNames()
+    if (names.length === 0) {
+      say('No project is open here.', true)
+      return
+    }
+    pickerFrom = place
+    const chosen = names.includes(place?.project) ? place.project : names[0]
+    projectPick.replaceChildren(
+      ...names.map((name) => {
+        const option = el('option', { text: name, attrs: { value: name } })
+        if (name === chosen) option.setAttribute('selected', '')
+        return option
+      }),
+    )
+    projectPick.value = chosen
+    picker.hidden = false
+    if (!picker.open) picker.showModal()
+    projectPick.focus()
+  }
+
+  function mayOpen() {
+    const no = whyNot()
+    return (
+      list?.opens === true &&
+      list.why === null &&
+      (no === '' || no === NO_ACTS.watching) &&
+      projectNames().length > 0
+    )
+  }
+
   // The window's own words for a terminal's acts (`terminalMenuItems`, the `+` menu's New terminal).
-  const another = button('New terminal', { does: () => void open(place.project, place.of) })
+  const another = button('New terminal', { does: () => askOpen() })
   const renamed = button('Rename…', {
     does: () => {
       naming.hidden = !naming.hidden
@@ -504,19 +583,27 @@ export function shellScreen(ctx, shell) {
 
   const named = (task) => ctx.rows().find((row) => row.id === task)?.name
 
-  function listIn(view) {
-    title.textContent !== 'Shells' && textIn(title, 'Shells')
-    // An agent's own screen is reached from its task, never listed as a shell.
-    const shells = (list?.shells ?? []).filter((one) => one.agent !== true)
-    // No nought: an empty list says nothing here, and the quiet word for how they are shown.
+  function listIn() {
+    title.textContent !== 'Terminals' && textIn(title, 'Terminals')
+    // Project shells and agents' own screens together, in one list grouped by project.
+    const shells = list?.shells ?? []
+    // No nought: an empty list says nothing in the count, and the quiet word for how they are shown.
     const count =
       shells.length === 0 ? '' : shells.length === 1 ? '1 open' : `${shells.length} open`
     const how = list === null ? '' : (MODE_WORDS[list.mode] ?? MODE_WORDS.cleaned)
     textIn(sub, [count, how].filter((one) => one !== '').join(' · '))
-    const mine = hostsOf(view.store, HOME)
-    none.hidden = list !== null && list.why === null && mine.length > 0
-    textIn(none, list === null ? 'Asking the machine…' : noneSaid(list.why))
+    // Empty projects stay out of the list; they remain choices in New terminal's picker.
+    const names = [...new Set(shells.map((one) => one.project))].sort((a, b) => a.localeCompare(b))
+    const mine = names.map((project) => ({ key: project, project }))
+    none.hidden = list !== null && list.why === null && shells.length > 0
+    textIn(
+      none,
+      list === null
+        ? 'Asking the machine…'
+        : noneSaid(list.why) || (shells.length === 0 ? 'No terminal is open.' : ''),
+    )
     classOn(none, 'ld', list === null)
+    another.hidden = !mayOpen()
     keyed(
       groups,
       list !== null && list.why === null ? mine : [],
@@ -524,17 +611,12 @@ export function shellScreen(ctx, shell) {
       () => {
         const part = el('section', { class: 'sec term-group' })
         const head = el('header', { class: 'term-head' })
-        const press = button('New terminal')
-        press.addEventListener('click', () => void open(part.tadeProject, ''))
-        into(head, el('h3'), press)
+        into(head, el('h3'))
         return into(part, head, el('ul', { class: 'plain-rows' }))
       },
       (part, host) => {
-        part.tadeProject = host.project
         const [head, rows] = part.children
         textIn(head.firstChild, host.project)
-        head.lastChild.hidden = whyNot() !== ''
-        head.lastChild.setAttribute('aria-label', `New terminal in ${host.project}`)
         keyed(
           rows,
           shells.filter((one) => one.project === host.project),
@@ -546,15 +628,21 @@ export function shellScreen(ctx, shell) {
               el('span', { class: 'plain-said' }),
             ),
           (row, shown) => {
-            textIn(row.firstChild, shown.name)
+            const task = named(shown.task) ?? (shown.agent === true ? shown.name : shown.task)
+            textIn(
+              row.firstChild,
+              shown.agent === true ? `Screen · ${task || shown.name}` : shown.name,
+            )
             row.firstChild.setAttribute(
               'href',
-              pathOf(shellPlace(shown.project, shown.task, shellAt(shown))),
+              pathOf(shellPlace(shown.project, shown.task, shellAt(shown), place.machine)),
             )
             row.lastChild.hidden = shown.task === ''
             textIn(
               row.lastChild,
-              shown.task === '' ? '' : `Beside ${named(shown.task) ?? shown.task}`,
+              shown.task === ''
+                ? ''
+                : `${shown.agent === true ? 'Agent’s screen · ' : ''}Beside ${task}`,
             )
           },
         )
@@ -568,7 +656,7 @@ export function shellScreen(ctx, shell) {
     const asked = shellOfAt(place.at)
     // The one that is shown stays, ended or not, until another is chosen: the next
     // one's screen in its place would be typed into by somebody typing to this one.
-    const here = pathOf(shellPlace(place.project, place.of))
+    const here = pathOf(shellPlace(place.project, place.of, '', place.machine))
     const stays = one !== null && oneIn === here && (asked === null || shellAt(one) === place.at)
     const want = stays
       ? one
@@ -581,7 +669,7 @@ export function shellScreen(ctx, shell) {
     const mode = list === null ? '' : ` · ${MODE_WORDS[list.mode] ?? MODE_WORDS.cleaned}`
     textIn(
       sub,
-      `${place.of === '' ? 'Shells' : `${screen ? 'Screen' : 'Shells'}, ${place.project}`}${mode}`,
+      `${place.of === '' ? 'Terminals' : `${screen ? 'Screen' : 'Terminals'}, ${place.project}`}${mode}`,
     )
     tabs.hidden = own.every((each) => want !== null && shellAt(each) === shellAt(want))
     keyed(
@@ -591,7 +679,10 @@ export function shellScreen(ctx, shell) {
       () => el('a', { class: 'tree-tab' }),
       (tab, each) => {
         textIn(tab, shellNamed(each))
-        tab.setAttribute('href', pathOf(shellPlace(place.project, place.of, shellAt(each))))
+        tab.setAttribute(
+          'href',
+          pathOf(shellPlace(place.project, place.of, shellAt(each), place.machine)),
+        )
         const is = want !== null && shellAt(each) === shellAt(want)
         classOn(tab, 'on', is)
         if (is) tab.setAttribute('aria-current', 'page')
@@ -615,7 +706,7 @@ export function shellScreen(ctx, shell) {
     )
     keyed(groups, [], () => '')
     const mayAct = (no === '' || watching) && list !== null
-    another.hidden = !mayAct
+    another.hidden = !mayOpen()
     renamed.hidden = !mayAct || want === null || screen
     cleared.hidden = no !== '' || want === null || over !== '' || screen
     take.hidden = !watching || over !== ''
@@ -641,16 +732,23 @@ export function shellScreen(ctx, shell) {
       on = true
       const was = place
       place = view.place
-      if (was === null || was.project !== place.project || was.of !== place.of) say('')
+      if (was !== place) closePicker()
+      if (
+        was === null ||
+        was.project !== place.project ||
+        was.of !== place.of ||
+        was.list !== place.list
+      )
+        say('')
       // Asked again where the screen is opened, and now and then while it is looked at.
       if (ctx.now() - listAt > LIST_MS) void look()
       tabs.hidden = true
-      if (place.project === null) {
+      if (place.project === null || place.list === true) {
         if (one !== null) stop()
         panel.hidden = true
         scroll.hidden = false
         for (const press of [another, renamed, cleared, take, giveBack, shut]) press.hidden = true
-        listIn(view)
+        listIn()
       } else openIn()
     },
     /** Not the screen any more: nothing is followed, and the next look asks again. */
@@ -658,6 +756,7 @@ export function shellScreen(ctx, shell) {
       if (!on) return
       on = false
       listAt = 0
+      closePicker()
       stop()
       panel.hidden = true
     },

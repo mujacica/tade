@@ -1560,7 +1560,7 @@ describe('a project’s own screen', () => {
     await all.at({ ...HOME, view: 'project', project: PROJECT })
     expect(all.words).toBeDefined()
     const links = all.all('.tree-links a').map((one) => one.textContent)
-    expect(links).toEqual(['Changes', 'Commits', 'Checks', 'Reviews', 'Files', 'Shells'])
+    expect(links).toEqual(['Changes', 'Commits', 'Checks', 'Reviews', 'Files', 'Terminals'])
     const part = all.all('.sec').find((one) => one.textContent.startsWith('Checks'))
     expect(part?.querySelectorAll('.ck')).toHaveLength(4)
     expect(part?.textContent).toContain('Red')

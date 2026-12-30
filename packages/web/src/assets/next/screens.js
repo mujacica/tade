@@ -96,7 +96,7 @@ const readShells = async () =>
       import('../full-cells.js'),
       import('../full-widths.js'),
       import('../full-keys.js'),
-      // Its list of shells is drawn as a plain screen's rows are.
+      // Its list of terminals is drawn as a plain screen's rows are.
       sheetRead('plain-sheet', 'plain.css'),
       sheetRead('shell-sheet', 'shell.css'),
     ])
@@ -110,7 +110,7 @@ export function screensOf(ctx) {
     projects: projectsScreen(ctx),
     project: later('project-screen', '', readProject, (place) => place.project),
     docs: laterScreen(ctx, shellOf('docs-screen', 'Documents'), readDocs, () => 'Documents'),
-    terminals: later('terminals-screen', 'Shells', readShells, () => 'Shells'),
+    terminals: later('terminals-screen', 'Terminals', readShells, () => 'Terminals'),
     machine: later('machine-screen', '', readMachine, () => 'This machine'),
     timeline: later('timeline-screen', 'Timeline', readTimeline, () => 'Timeline'),
     threads: later('threads-screen', 'Threads', readThreads, () => 'Threads'),

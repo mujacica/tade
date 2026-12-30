@@ -177,7 +177,7 @@ function hostPart(ctx) {
   const clocks = secOf('Automations')
   const checks = projectChecks(ctx)
   const links = treeLinks()
-  const terminals = el('a', { class: 'btn', text: 'Shells' })
+  const terminals = el('a', { class: 'btn', text: 'Terminals' })
   links.node.append(terminals)
   const finished = secOf('Finished today')
   const clockCame = el('p', { class: 'came', attrs: { role: 'status' } })
