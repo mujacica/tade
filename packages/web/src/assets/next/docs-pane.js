@@ -124,11 +124,12 @@ export function docsPaneOf(
       : held.why !== null
         ? `There is nothing to read here: ${whySaid(held.why)}.`
         : held.reading
-          ? 'Reading…'
+          ? 'Loading…'
           : held.next === null && held.pieces.length === 0
             ? 'It is empty.'
             : ''
     textIn(footSaid, why)
+    classOn(footSaid, 'ld-s', why === 'Loading…')
     foot.hidden = why === ''
     retry.hidden = !(held.failed || held.why === 'busy' || held.why === 'unread')
   }

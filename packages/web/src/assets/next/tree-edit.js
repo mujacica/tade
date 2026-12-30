@@ -138,8 +138,9 @@ export function editorOf(ctx) {
     const of = open.tree.of === '' ? `${open.tree.project}, its own checkout` : open.tree.of
     textIn(where, of)
     const readable = one.blob !== ''
-    const said = one.reading && !readable ? 'Reading…' : one.why
+    const said = one.reading && !readable ? 'Loading…' : one.why
     textIn(why, said)
+    classOn(why, 'ld-s', one.reading && !readable)
     why.hidden = said === ''
     code.hidden = !readable
     input.hidden = !readable

@@ -155,6 +155,21 @@ describe('a thread in the second shape', () => {
     expect(view.lines[0]?.files).toEqual([picture])
     expect(view.lines[1]?.says).toBe('cut off at 40px')
   })
+
+  it('carries a long reply whole, never cut where a row’s preview is (Kenan, 30 Dec)', () => {
+    // Past `THREAD_WORDS` (2,000), where Kenan's answer ended "His main …" with nothing to open.
+    const long = `${'The second account has no logins since March. '.repeat(90)}His main account is 611159.`
+    expect(long.length).toBeGreaterThan(2_000)
+    const one = thread({ lines: [said(1, 'you', 'who has two?'), said(2, 'agent', '', { n: 2 })] })
+    const view = threadViewOut(
+      input(one, more({ 2: long })),
+      one.key,
+      [],
+      [{ at: NOW, says: long }],
+    )
+    for (const line of view.lines.filter((each) => each.by === 'agent'))
+      expect(line.says).toBe(long)
+  })
 })
 
 describe('searching what was said', () => {

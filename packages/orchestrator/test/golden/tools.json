@@ -1330,7 +1330,7 @@
   },
   {
     "name": "tade_run_cleanup",
-    "description": "Remove agents that match a state filter: idle (not actively working), done (finished: the journal says so, by tade_done, its done rule or a person — never an agent that only stopped), failed, or all (any non-working agent). Their tasks go too, with any worktree and branch of their own; a shared checkout stays. They disappear from the list at once and are removed a few at a time. A task something is still open for — an Inbox item about it, a done-gate verdict nobody settled, a judge’s finding its agent has not answered — is kept, and the answer says which and why: removing it would take away what that item is about. Use when the human asks to clean up finished or failed agents.",
+    "description": "Remove agents that match a state filter: idle (not actively working), done (finished: the journal says so, by tade_done, its done rule or a person — never an agent that only stopped), failed, or all (any non-working agent). Their tasks go too, with any worktree and branch of their own; a shared checkout stays. A worktree is kept when it has uncommitted changes or content its base lacks, judged by content rather than commit id, and the answer says why; one merely behind, or whose merge was redone on the base, goes. They disappear from the list at once and are removed a few at a time. A task something is still open for — an Inbox item about it, a done-gate verdict nobody settled, a judge’s finding its agent has not answered — is kept, and the answer says which and why: removing it would take away what that item is about. Use when the human asks to clean up finished or failed agents.",
     "parameters": {
       "type": "object",
       "properties": {

@@ -17,6 +17,17 @@ import { close, type PanelOutcome, scrolled, stay, typed } from '../outcome.ts'
 // own sake, so they share one, and the threshold is the plan's: a panel gets a
 // folder of its own when its two halves pass about 250 lines.
 
+/** What removing a worktree would lose, checked from its contents when the question opens. */
+export interface RemovalWork {
+  /** Uncommitted paths in the worktree itself; null where git could not read them. */
+  changes: readonly { path: string; mark: string }[] | null
+  /** Whether its HEAD has content its base lacks; null where git could not compare them. */
+  unique: boolean | null
+  branch: string | null
+  base: string | null
+  problem: string | null
+}
+
 /** Asked before anything that cannot be undone. */
 export interface ConfirmRemovePanel {
   kind: 'confirm-remove'
@@ -39,6 +50,8 @@ export interface ConfirmRemovePanel {
   unfinished?: { said: string; running: boolean } | null
   /** It works in the project's checkout, which removing it leaves alone. */
   shared?: boolean
+  /** Its own worktree's loss, absent for a shared checkout or another machine. */
+  work?: RemovalWork
   field: RemoveAnswer
   busy: boolean
   /** On another machine that has not said what came of it: what is being checked, said while it is. */
@@ -48,6 +61,7 @@ export interface ConfirmRemovePanel {
 
 export const REMOVE_UNFINISHED = 'Nothing has said it is finished:'
 export const REMOVE_UNMERGED = "Its worktree has work that isn't merged:"
+export const REMOVE_UNKNOWN = 'Tade could not check whether its work is already merged:'
 export const REMOVE_SHARED = "Its work is in the project's checkout, which stays."
 export const REMOVE_CLEAN = 'Nothing in it is unmerged.'
 export const REMOVE_DOCUMENT = 'It produced a document nobody has read yet, which is kept:'
@@ -55,27 +69,34 @@ export const REMOVE_DOCUMENT = 'It produced a document nobody has read yet, whic
 /** The one sentence the away view says of removing a shared-checkout agent: both of the window's lines in one. */
 export const REMOVE_SHARED_KEEPS = 'Takes it off the list. Its work and conversation stay.'
 
-/** Work in a worktree of its own that is not merged: changed files, or commits ahead. */
-export function unmergedIn(
-  workspace: string | undefined,
-  changes: number,
-  ahead: number | null | undefined,
-): boolean {
-  return workspace === 'worktree' && (changes > 0 || (ahead ?? 0) > 0)
+/** Whether git could not rule out losing work, which is a reason to ask rather than call it clean. */
+export function removalUnknown(panel: Pick<ConfirmRemovePanel, 'shared' | 'work'>): boolean {
+  const work = panel.work
+  return (
+    panel.shared !== true &&
+    work !== undefined &&
+    (work.problem !== null || work.changes === null || work.unique === null)
+  )
+}
+
+/** Whether the content check found work to warn about, or could not rule it out. */
+export function removalWarns(panel: Pick<ConfirmRemovePanel, 'shared' | 'work'>): boolean {
+  if (panel.shared === true || panel.work === undefined) return false
+  return (
+    removalUnknown(panel) || (panel.work.changes?.length ?? 0) > 0 || panel.work.unique === true
+  )
 }
 
 /**
  * Whether removing an agent asks first — the window's `×` and the away view's
- * Remove alike, so the two cannot drift: only where it would lose something,
- * unmerged work or an agent nothing has said is finished. An unread document
- * is kept when its task goes, so it is said in the question, never the reason
- * for one. Another machine's agent always asks, which is that machine's door.
+ * Remove alike, so the two cannot drift: only where the shared content check
+ * found work that would be lost, could not rule it out, or nothing said the
+ * agent is finished. An unread document is kept, so it never causes a question.
  */
 export function removeAsks(
-  panel: Pick<ConfirmRemovePanel, 'unfinished'>,
-  unmerged: boolean,
+  panel: Pick<ConfirmRemovePanel, 'unfinished' | 'shared' | 'work'>,
 ): boolean {
-  return unmerged || !!panel.unfinished
+  return removalWarns(panel) || !!panel.unfinished
 }
 
 /**
@@ -83,30 +104,31 @@ export function removeAsks(
  * asks at all (`anyway`, by `removeAsks`), and which other answers it offers.
  * Where it does not ask, a page removes at once with a moment to undo it.
  */
-export function removeQuestionOf(
-  panel: ConfirmRemovePanel,
-  workspace: string | undefined,
-  changes: number,
-  ahead: number,
-): { lines: string[]; anyway: boolean; resume: boolean; finish: boolean } {
+export function removeQuestionOf(panel: ConfirmRemovePanel): {
+  lines: string[]
+  anyway: boolean
+  resume: boolean
+  finish: boolean
+} {
   const shared = panel.shared === true
-  const unmerged = unmergedIn(workspace, changes, ahead)
+  const work = panel.work
+  const changes = !shared && work?.changes ? work.changes.length : 0
+  const unique = !shared && work?.unique === true
+  const unknown = removalUnknown(panel)
+  const warns = removalWarns(panel)
   const answers = removeAnswers(panel)
   const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
   return {
     lines: [
       ...(panel.unfinished ? [REMOVE_UNFINISHED.replace(/:$/, '.')] : []),
-      ...(unmerged
-        ? [
-            `${REMOVE_UNMERGED} ${plural(changes, 'changed file')}, ${plural(ahead, 'commit')} ahead.`,
-          ]
-        : shared
-          ? []
-          : [REMOVE_CLEAN]),
+      ...(unknown ? [`${REMOVE_UNKNOWN} ${work?.problem ?? 'git gave no answer.'}`] : []),
+      ...(changes > 0 ? [`${REMOVE_UNMERGED} ${plural(changes, 'uncommitted change')}.`] : []),
+      ...(unique ? [`Its branch has changes that ${work?.base ?? 'its base'} doesn't have.`] : []),
+      ...(!warns && !shared ? [REMOVE_CLEAN] : []),
       ...(panel.unread ? [REMOVE_DOCUMENT.replace(/:$/, '.')] : []),
       shared ? REMOVE_SHARED_KEEPS : removingKeeps(false),
     ],
-    anyway: removeAsks(panel, unmerged),
+    anyway: removeAsks(panel),
     resume: answers.includes('resume'),
     finish: answers.includes('finish'),
   }
@@ -526,7 +548,7 @@ export function closeDonePanel(
 export function confirmRemovePanel(
   task: string,
   unread: string | null = null,
-  about: Pick<ConfirmRemovePanel, 'unfinished' | 'shared'> = {},
+  about: Pick<ConfirmRemovePanel, 'unfinished' | 'shared' | 'work'> = {},
 ): ConfirmRemovePanel {
   // Keep is where the keyboard starts: enter on a question like this should
   // be the answer that loses nothing.
@@ -536,6 +558,7 @@ export function confirmRemovePanel(
     unread,
     ...(about.unfinished ? { unfinished: about.unfinished } : {}),
     ...(about.shared ? { shared: true } : {}),
+    ...(about.work ? { work: about.work } : {}),
     field: 'keep',
     busy: false,
     error: null,

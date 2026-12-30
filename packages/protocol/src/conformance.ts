@@ -423,14 +423,23 @@ export interface ServerUnderTest {
    * device the suite links reaches it at its own door — where `terminal` is
    * offered and the lane's own bytes sent — or from elsewhere, where it must be
    * refused in words. Absent on a server that shows its terminals to no device,
-   * which must then say `shells` false with why.
+   * which must then say `shells` false with why. `opens` false is a server that
+   * opens no new terminal from a device — a Tade Server, whose lanes are its
+   * agents' in boxes — which refuses `open`, `rename` and `close` in words and
+   * is followed, typed into and resized on its agent's lane alone.
    */
   shells?: {
     project: string
+    opens?: boolean
     agent(): Promise<{ id: string; since: number }>
     /** What is typed, and the key in it no device may ever be sent (`screenWithoutCredentials`). */
     secret: { typed: string; never: string }
-    acting(on: boolean): Promise<void>
+    /**
+     * Acting turned off and on as the person would. Absent on a server with no
+     * such switch — a Tade Server, where a take is let go of when `people.yaml`
+     * says the person may no longer act, which its own tests hold.
+     */
+    acting?(on: boolean): Promise<void>
     lines(): Promise<readonly Record<string, unknown>[]>
     terminalHere: boolean
   }
@@ -4441,20 +4450,27 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       const before = ShellsSaid.parse(await read('shells'))
       expect(before.mode).toBe(shells.terminalHere ? 'full' : 'cleaned')
       expect(before.acts).toBe(true)
-      // Opened in a project, as the window's New terminal opens one.
-      const opened = await act({
-        do: 'open',
-        project: shells.project,
-        task: '',
-        cols: 60,
-        rows: 12,
-      })
-      expect(opened.refused).toBeNull()
-      expect(opened.outcome).toMatchObject({ did: true, said: 'opened' })
-      const [id = '', since = ''] = String(opened.outcome?.rev).split('@')
-      const shell = { id, since: Number(since) }
-      const listed = ShellsSaid.parse(await read('shells'))
-      expect(listed.shells).toContainEqual(expect.objectContaining({ ...shell, agent: false }))
+      // Opened in a project, as the window's New terminal opens one — or, on a server that opens
+      // none from a device, refused in words, and its agent's own lane followed and typed into.
+      const opens = shells.opens !== false
+      const opening = { do: 'open', project: shells.project, task: '', cols: 60, rows: 12 }
+      if (!opens) expect((await act(opening)).refused).toBeTruthy()
+      let shell: { id: string; since: number }
+      if (opens) {
+        const opened = await act(opening)
+        expect(opened.refused).toBeNull()
+        expect(opened.outcome).toMatchObject({ did: true, said: 'opened' })
+        const [id = '', since = ''] = String(opened.outcome?.rev).split('@')
+        shell = { id, since: Number(since) }
+        const listed = ShellsSaid.parse(await read('shells'))
+        expect(listed.shells).toContainEqual(expect.objectContaining({ ...shell, agent: false }))
+      } else {
+        shell = await shells.agent()
+        const listed = ShellsSaid.parse(await read('shells'))
+        expect(listed.shells).toContainEqual(expect.objectContaining({ ...shell, agent: true }))
+        expect((await act({ do: 'take', ...shell })).outcome?.said).toBe('taken')
+      }
+      const { id } = shell
       // Followed: a whole look first, then what changed; what was typed comes back, a key never.
       raw.send({ t: 'follow', id: 'f1', shell: id, since: shell.since, from: null })
       const first = await raw.next('shell', (frame) => frame.id === 'f1')
@@ -4479,11 +4495,14 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         await read('shell lines', `id=${encodeURIComponent(id)}&since=${shell.since}&before=1`),
       )
       expect(lines.why).toBeNull()
-      // Resized to the device, renamed, as the window's Rename….
+      // Resized to the device, renamed, as the window's Rename… — where it opens terminals at all.
       expect((await act({ do: 'resize', ...shell, cols: 70, rows: 20 })).outcome?.said).toBe(
         'resized',
       )
-      expect((await act({ do: 'rename', ...shell, name: 'deploys' })).outcome?.said).toBe('renamed')
+      const renamed = await act({ do: 'rename', ...shell, name: 'deploys' })
+      if (opens) expect(renamed.outcome?.said).toBe('renamed')
+      else expect(renamed.refused).toBeTruthy()
+      if (!opens) expect((await act({ do: 'let go', ...shell })).outcome?.said).toBe('given back')
       // An agent's screen is watched until its keyboard is taken, and the taking is a line of its
       // own — off the machine's door. At it, a device is the window's own keyboard, as the TUI is.
       const agent = await shells.agent()
@@ -4499,18 +4518,24 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         'typed',
       )
       // Turning acting off lets go of the take, and ends the follow that held it.
-      raw.send({ t: 'follow', id: 'f2', shell: agent.id, since: agent.since, from: null })
-      await raw.next('shell', (frame) => frame.id === 'f2')
-      await shells.acting(false)
-      const let_ = await raw.next('over', (frame) => frame.id === 'f2')
-      expect(let_.why).toBe('let go')
-      await shells.acting(true)
-      // Closed, and its follow told so.
-      expect((await act({ do: 'close', ...shell })).outcome?.said).toBe('closed')
-      expect((await raw.next('over', (frame) => frame.id === 'f1')).why).toBe('gone')
+      if (shells.acting) {
+        raw.send({ t: 'follow', id: 'f2', shell: agent.id, since: agent.since, from: null })
+        await raw.next('shell', (frame) => frame.id === 'f2')
+        await shells.acting(false)
+        const let_ = await raw.next('over', (frame) => frame.id === 'f2')
+        expect(let_.why).toBe('let go')
+        await shells.acting(true)
+      }
+      // Closed, and its follow told so — where it opens terminals; an agent is never closed here.
+      if (opens) {
+        expect((await act({ do: 'close', ...shell })).outcome?.said).toBe('closed')
+        expect((await raw.next('over', (frame) => frame.id === 'f1')).why).toBe('gone')
+      }
       // Each act a line: a count of keys, never what was typed.
       const tools = (await shells.lines()).map((one) => one.tool)
-      for (const tool of ['shell open', 'shell type', 'shell take', 'shell close'])
+      for (const tool of opens
+        ? ['shell open', 'shell type', 'shell take', 'shell close']
+        : ['shell type', 'shell take', 'shell let go', 'shell resize'])
         expect(tools).toContain(tool)
       const typing = (await shells.lines()).find((one) => one.tool === 'shell type')
       expect(typeof typing?.keys).toBe('number')

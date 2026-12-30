@@ -5,6 +5,7 @@ import {
   accountSpoken,
   accountsSaid,
   extensionsSaid,
+  footFits,
   liveSaid,
   machineSaid,
   todayOf,
@@ -92,6 +93,65 @@ describe('the accounts', () => {
     expect(at('gone')).toBe('@personal')
     expect(accountIn([], null, 1)).toBeNull()
   })
+})
+
+describe('the foot’s width', () => {
+  // Columns, so the same cases are the 80, 120 and 200-column goldens asked for.
+  // The browser measures the same pieces in pixels; the rule is unit-agnostic.
+  const PIECES = [
+    { name: 'usage', width: 30, priority: 50 },
+    { name: 'spacer', width: 0, priority: 0, fixed: true },
+    { name: 'background', width: 20, priority: 40 },
+    { name: 'extensions', width: 35, priority: 10 },
+    { name: 'machine', width: 25, priority: 30 },
+    { name: 'money', width: 30, priority: 20 },
+    { name: 'warning', width: 14, priority: 70 },
+    { name: 'tools', width: 4, priority: 60 },
+  ] as const
+  const GAP = 2
+  const pieces = (connected: boolean) =>
+    PIECES.map((one) => ({
+      ...one,
+      shown:
+        one.name === 'spacer' ||
+        one.name === 'tools' ||
+        (one.name === 'warning' ? !connected : connected),
+    }))
+  const needed = (kept: readonly boolean[]) =>
+    PIECES.reduce((sum, one, at) => sum + (kept[at] ? one.width : 0), 0) +
+    Math.max(0, kept.filter(Boolean).length - 1) * GAP
+
+  it('keeps every piece whole and every neighbour apart at every width', () => {
+    for (const connected of [true, false]) {
+      for (let room = 0; room <= 250; room++) {
+        const kept = footFits(pieces(connected), room, GAP)
+        expect(
+          needed(kept),
+          `${connected ? 'connected' : 'offline'} at ${room}`,
+        ).toBeLessThanOrEqual(room)
+        expect(kept[1], 'the zero-width spacer stays').toBe(true)
+        if (!connected) {
+          for (const [at, one] of PIECES.entries()) {
+            if (!['spacer', 'warning', 'tools'].includes(one.name))
+              expect(kept[at], `${one.name} needs a connection`).toBe(false)
+          }
+        }
+      }
+    }
+  })
+
+  for (const [name, connected, room] of [
+    ['offline-80', false, 80],
+    ['offline-120', false, 120],
+    ['offline-200', false, 200],
+    ['connected-narrow', true, 40],
+  ] as const) {
+    it(`goldens ${name}`, async () => {
+      const kept = footFits(pieces(connected), room, GAP)
+      const visible = PIECES.filter((_, at) => kept[at]).map((one) => one.name)
+      await expect(`${visible.join('\n')}\n`).toMatchFileSnapshot(`__goldens__/foot-${name}.txt`)
+    })
+  }
 })
 
 describe('today', () => {

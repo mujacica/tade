@@ -516,6 +516,7 @@ export function shellScreen(ctx, shell) {
     const mine = hostsOf(view.store, HOME)
     none.hidden = list !== null && list.why === null && mine.length > 0
     textIn(none, list === null ? 'Asking the machine…' : noneSaid(list.why))
+    classOn(none, 'ld', list === null)
     keyed(
       groups,
       list !== null && list.why === null ? mine : [],

@@ -27,7 +27,7 @@ describe('a thread’s line in the window', () => {
     const rows = drawn(
       'Here they are:\n| ID | Name | Email |\n|---|---|---|\n| 776486 | Joseph | j@x.example |\n| 154255 | Emma | e@x.example |',
     )
-    expect(rows[0]).toContain('Here they are:')
+    expect(rows[1]).toContain('Here they are:')
     expect(rows.some((row) => row.includes('┌'))).toBe(true)
     expect(rows.some((row) => /│ 776486 +│ Joseph +│ j@x\.example +│/.test(row))).toBe(true)
     expect(rows.some((row) => row.includes('|---'))).toBe(false)
@@ -35,17 +35,17 @@ describe('a thread’s line in the window', () => {
 
   it('reads Slack’s marks as emphasis, its links by their words and its bullets as a list', () => {
     const rows = drawn('*bold* _it_ ~gone~ `code`\n• one\n• two\n<https://x.example/a|the page>')
-    expect(rows[0]).toContain('bold it gone code')
-    expect(rows[0]).not.toContain('*')
+    expect(rows[1]).toContain('bold it gone code')
+    expect(rows[1]).not.toContain('*')
     expect(rows.some((row) => row.includes('- one'))).toBe(true)
     expect(rows.some((row) => row.includes('the page'))).toBe(true)
     expect(rows.join('\n')).not.toContain('<https')
   })
 
-  it('keeps who said it and when on its first row, and its words under them', () => {
+  it('keeps who said it and when on its head row, and its words under them', () => {
     const rows = drawn('one\ntwo')
-    expect(rows[0]).toMatch(/^ agent +15:42 +one *$/)
-    expect(rows[1]?.trim()).toBe('two')
+    expect(rows[0]).toMatch(/^ ▌ agent +15:42 *$/)
+    expect(rows.slice(1).map((row) => row.trim())).toEqual(['one', 'two'])
   })
 
   it('leaves Tade’s own notices as the words they are', () => {

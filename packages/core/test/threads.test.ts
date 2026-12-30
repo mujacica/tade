@@ -246,6 +246,82 @@ describe('a thread agent’s lines (THREADS-FLOW.md §4.5)', () => {
   })
 })
 
+describe('one line per thing said: the person’s words handed to an agent (Kenan, 30 Dec)', () => {
+  // What a line typed in a topic with its own agent writes, as the window and the workbench write
+  // it: the person's `said`, then the workbench's `message_sent` for the same words steered to
+  // `here/<topic>`. The second was drawn as Tade saying them, under Tade's name and mark.
+  const event = (seq: number, type: string, task: string | null, detail: object): TadeEvent =>
+    ({
+      seq,
+      ts: `2026-12-30T15:47:0${seq}.000Z`,
+      type,
+      urgency: 'routine',
+      task,
+      lane: null,
+      run: task ? `${task}/agent` : null,
+      detail,
+    }) as TadeEvent
+  const ASKED = 'who runs this thread, what orchestrator?'
+  const folded = (events: TadeEvent[]) =>
+    threadsFrom(events, { places: placesFrom(events), projects: [], now: NOW }).byKey.get(
+      'topic:c10dd852',
+    )
+  const started = event(1, 'thread_started', null, {
+    thread: 'topic:c10dd852',
+    home: 'channel:general',
+    title: 'Admin access check',
+    said: '',
+    by: 'you',
+  })
+
+  it('draws a steered line once, as the person’s, never again as Tade’s', () => {
+    const thread = folded([
+      started,
+      event(2, 'said', null, { text: ASKED, thread: 'topic:c10dd852', n: 1, key: 'k1' }),
+      event(3, 'message_sent', 'here/c10dd852', { how: 'steer', said: ASKED }),
+    ])
+    const said = thread?.lines.filter((one) => one.kind === 'said' && one.type !== 'thread_started')
+    expect(said?.map((one) => [one.by, one.says])).toEqual([['you', ASKED]])
+  })
+
+  it('knows the copy with a mention taken off it, and with where its pictures are kept', () => {
+    const thread = folded([
+      started,
+      event(2, 'said', null, { text: '@c10dd852  look at this', thread: 'topic:c10dd852' }),
+      event(3, 'message_sent', 'here/c10dd852', {
+        how: 'steer',
+        said: 'look at this\n\n(A picture went with this: /tmp/a.png)',
+      }),
+    ])
+    expect(thread?.lines.filter((one) => one.by === 'tade')).toEqual([])
+  })
+
+  it('leaves out the words a topic was begun with, told to its agent as its opening prompt', () => {
+    const thread = folded([
+      { ...started, detail: { ...started.detail, said: ASKED } },
+      event(2, 'message_sent', 'here/c10dd852', { how: 'prompt', said: ASKED }),
+    ])
+    expect(thread?.lines.map((one) => [one.by, one.says])).toEqual([['you', ASKED]])
+  })
+
+  it('still says what Tade told an agent of its own accord, and a second telling of the same words', () => {
+    const thread = folded([
+      started,
+      event(2, 'said', null, { text: ASKED, thread: 'topic:c10dd852' }),
+      event(3, 'message_sent', 'here/c10dd852', { how: 'steer', said: ASKED }),
+      event(4, 'message_sent', 'here/c10dd852', { how: 'steer', said: ASKED }),
+      event(5, 'message_sent', 'here/c10dd852', {
+        how: 'steer',
+        said: 'Your question is answered.',
+      }),
+    ])
+    expect(thread?.lines.filter((one) => one.by === 'tade').map((one) => one.says)).toEqual([
+      ASKED,
+      'Your question is answered.',
+    ])
+  })
+})
+
 describe('chats from before threads (THREADS-FLOW.md §4.8)', () => {
   const DAY = 24 * 60 * 60_000
   const chat = (task: string, title: string, last: number) => ({

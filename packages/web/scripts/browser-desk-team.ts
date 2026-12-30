@@ -18,6 +18,7 @@ import { task as made, NOW } from '../test/fixtures.ts'
 import { until } from './browser-until.ts'
 import {
   contextOf,
+  DUO_OPEN,
   type Engine,
   engine,
   findings,
@@ -208,44 +209,48 @@ async function opened(
 // The orchestrators are the tabs at the head of the conversation, and nowhere else: never the rail's or the drawer's.
 const NAMES = `[...document.querySelectorAll('.talk-tab-h')].filter((one) => one.checkVisibility()).map((one) => one.firstChild.children[1].textContent).join(', ')`
 const ELSEWHERE = `document.querySelectorAll('.rail-tade, .rail-tades, .talks .talk-tab').length`
-const BOXES = `[...document.querySelectorAll('.team-agent .team-head > b')].map((one) => one.textContent).join(', ')`
+const BOXES = `[...document.querySelectorAll('.team-agent .ag-1 > b')].map((one) => one.textContent).join(', ')`
 const pressed = (name: string) =>
   `(() => { const one = [...document.querySelectorAll('.talk-tab-h')].filter((x) => x.checkVisibility()).find((x) => x.textContent.includes('${name}')); one?.click(); return one !== undefined })()`
 
 /** Every size: who there is to talk to, on a project's own page too, and who works for the one open. */
 async function looked(made: Engine, origin: string, state: object): Promise<void> {
-  // Nothing in this world moves, so three sizes are looked at beside each other.
+  // Nothing in this world moves, so three sizes are looked at beside each other, each in both themes.
   world()
-  const left = SIZES.flatMap((size) =>
-    (size === DESK || size === SIZES[0] ? [true, false] : [true]).map((dark) => ({ size, dark })),
-  )
+  const left = SIZES.flatMap((size) => [true, false].map((dark) => ({ size, dark })))
   const some = async () => {
     for (let next = left.shift(); next !== undefined; next = left.shift()) {
       const { size, dark } = next
       const where = `${size.name} ${dark ? 'dark' : 'light'}`
+      // A touch layout's own Tade button replaces the collapsed tab strip; open that page directly.
+      const direct = size.touch
       const { context, page, noise } = await opened(
         made,
         origin,
         state,
         size,
-        '/?v=agents&j=lumen-cli',
+        direct ? '/?v=tade' : '/?v=agents&j=lumen-cli',
         dark,
       )
       await page.waitForSelector('.tade', { state: 'attached', timeout: 8_000 })
       await page.waitForTimeout(500)
-      // At every size the tabs on the conversation's one line name them, and no list does.
-      const names = await page.evaluate(NAMES)
-      note('named', where, names === 'Tade, Northwind, Bluefin', String(names))
       note(
         'listed nowhere else',
         where,
         (await page.evaluate(ELSEWHERE)) === 0,
         String(await page.evaluate(ELSEWHERE)),
       )
-      await shot(page, `project-${size.name}-${dark ? 'dark' : 'light'}`)
-      note('pressed', where, (await page.evaluate(pressed('Northwind'))) === true, 'Northwind')
-      // A desk puts it in front where it stands: ⤢ gives it the page, where who works for it is.
-      if (!size.touch && size.width > 1100) await page.click('.tade .talk-full')
+      if (direct) {
+        await shot(page, `talk-${size.name}-${dark ? 'dark' : 'light'}`)
+      } else {
+        // A desk keeps the conversation's tabs, which name every orchestrator and select one.
+        const names = await page.evaluate(NAMES)
+        note('named', where, names === 'Tade, Northwind, Bluefin', String(names))
+        await shot(page, `project-${size.name}-${dark ? 'dark' : 'light'}`)
+        note('pressed', where, (await page.evaluate(pressed('Northwind'))) === true, 'Northwind')
+        // ⤢ gives the conversation the page, where who works for it is.
+        if (size.width > 1100) await page.click('.tade .talk-full')
+      }
       await until(page, `document.querySelector('.team-press')?.checkVisibility() === true`)
       await page.waitForTimeout(400)
       await shot(page, `team-${size.name}-${dark ? 'dark' : 'light'}`)
@@ -261,7 +266,9 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
       note(
         'its agents',
         where,
-        boxes === 'checkout-form, refill-limiter, webhook-retries, refund-emails',
+        direct
+          ? boxes.length > 0
+          : boxes === 'checkout-form, refill-limiter, webhook-retries, refund-emails',
         boxes,
       )
       await shot(page, `team-open-${size.name}-${dark ? 'dark' : 'light'}`)
@@ -274,13 +281,13 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
         'the overview is on the screen',
       )
       if (size.touch) {
-        // Each box's presses, open, are at least 44 by 44 on a touch screen (`team.css`).
+        // Each row's ⋯ is at least 44 by 44 on a touch screen (`team.css`).
         const small = String(
           await page.evaluate(
-            `[...document.querySelectorAll('.team-acts .btn')].filter((one) => one.checkVisibility()).filter((one) => { const r = one.getBoundingClientRect(); return r.width < 44 || r.height < 44 }).map((one) => one.getAttribute('aria-label')).join(', ')`,
+            `[...document.querySelectorAll('.team-more')].filter((one) => one.checkVisibility()).filter((one) => { const r = one.getBoundingClientRect(); return r.width < 44 || r.height < 44 }).map((one) => one.getAttribute('aria-label')).join(', ')`,
           ),
         )
-        note('box presses', where, small === '', small || 'every one is 44 by 44 or more')
+        note('row menus', where, small === '', small || 'every one is 44 by 44 or more')
       }
       await page.keyboard.press('Escape')
       await until(page, `document.querySelector('.team').hidden`)
@@ -293,131 +300,38 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
   await Promise.all([some(), some(), some()])
 }
 
-/** One flow as it happens, with the dots moving. */
+/** One flow on a desk: the panel at its press, a row's menu over it, and a row opening its agent. */
 async function played(made: Engine, origin: string, state: object): Promise<void> {
   world()
   const { context, page, noise } = await opened(made, origin, state, DESK, '/?v=tade')
-  await page.emulateMedia({ reducedMotion: 'no-preference' })
   await until(page, `document.querySelector('.talk-tab-h') !== null`)
   await until(page, `document.querySelector('.team-press')?.checkVisibility() === true`)
-  await page.waitForTimeout(400)
-  await shot(page, 'flow-0-tade')
   await page.evaluate(pressed('Northwind'))
-  await until(page, `document.querySelector('.tade .ti') !== null`)
   await page.click('.team-press')
   await until(page, `document.querySelectorAll('.team-agent').length > 0`)
-  await page.waitForTimeout(600)
+  await page.waitForTimeout(300)
+  await shot(page, 'flow-0-open')
   const is = async (check: string, body: string, want: unknown) => {
     const got = await page.evaluate(body)
     note(check, 'flow', got === want, `${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`)
   }
-  /** Which dots set off, by their tone, in what follows. */
-  const dots = `(() => { globalThis.flew = []; new MutationObserver((all) => { for (const one of all) for (const node of one.addedNodes) if (node.classList?.contains('team-dot')) globalThis.flew.push(node.className.replace('team-dot is-', '')) }).observe(document.querySelector('.team-canvas'), { childList: true }) })()`
-  await page.evaluate(dots)
-  const flew = async (check: string, want: string) => {
-    await is(check, `globalThis.flew.join(' ')`, want)
-    await page.evaluate('globalThis.flew.length = 0')
-  }
-
-  says(said('asked', -0.01, 'Make the gift card row wrap the same way.'))
-  busy = true
-  beat()
-  await page.waitForTimeout(450)
-  await shot(page, 'flow-1-asked')
-  await flew('words to the orchestrator', 'you')
-
-  says(
-    used('tade_steer', -0.02, {
-      task: 'harbor-web/checkout-form',
-      message: 'Use the same wrapping rule for the gift card row.',
-    }),
-  )
-  beat()
-  await page.waitForTimeout(450)
-  await shot(page, 'flow-2-told')
-  await flew('words to an agent', 'tade')
   await is(
-    'what it was told',
-    `[...document.querySelectorAll('.team-agent')].find((one) => one.textContent.includes('checkout-form')).querySelector('.team-told').textContent`,
-    'Northwind: Use the same wrapping rule for the gift card row.',
+    'no presses on a row',
+    `document.querySelectorAll('.team-agent .btn:not(.team-more)').length`,
+    0,
   )
-
-  busy = false
-  task('harbor-web/checkout-form', {
-    state: 'blocked',
-    question: true,
-    doing: null,
-    reason: { kind: 'clause', said: 'should a long card code wrap, or be cut short?' },
-  })
-  beat()
-  await page.waitForTimeout(450)
-  await shot(page, 'flow-3-asks')
-  await flew('a question back', 'need')
-
-  await page.evaluate(
-    `[...document.querySelectorAll('.team-head')].find((one) => one.textContent.includes('checkout-form')).click()`,
-  )
+  // An agent's figures, as its row in the sidebar has them.
   await is(
-    'the cursor is in its box',
-    `document.activeElement.getAttribute('aria-label')`,
-    'Answer checkout-form',
+    'its tokens on line one',
+    `[...document.querySelectorAll('.team-agent')].some((one) => one.querySelector('.ag-t').textContent.endsWith('tok'))`,
+    true,
   )
-  await page.keyboard.type('Wrap it.')
-  await shot(page, 'flow-4-answering')
-  await page.keyboard.press('Enter')
-  await page.waitForTimeout(450)
-  await shot(page, 'flow-5-answered')
-  await flew('your words to it', 'you')
-  note(
-    'what was sent',
-    'flow',
-    JSON.stringify(told) ===
-      JSON.stringify([{ task: 'harbor-web/checkout-form', said: 'Wrap it.' }]),
-    JSON.stringify(told),
-  )
-  await is('the box is empty again', `document.querySelector('.team-field textarea').value`, '')
-
-  task('harbor-web/checkout-form', {
-    state: 'merged',
-    finished: true,
-    question: false,
-    since: NOW,
-    reason: { kind: 'clause', said: 'the gift card row wraps like the total' },
-  })
-  beat()
-  await page.waitForTimeout(450)
-  await flew('its report', 'done')
-  await shot(page, 'flow-6-done')
-  // Never from under somebody who has it open.
-  await page.keyboard.press('Escape')
-  // Ten minutes and a little later, it has left, and is brought back by its count.
-  await page.evaluate(`(() => { const was = Date.now; Date.now = () => was() + 11 * 60_000 })()`)
-  await until(
-    page,
-    `![...document.querySelectorAll('.team-agent')].some((one) => one.textContent.includes('checkout-form'))`,
-  )
-  await is(
-    'and its count',
-    `document.querySelector('.team-foot .btn-words').textContent`,
-    '1 finished earlier',
-  )
-  await page.click('.team-foot .btn')
-  await until(
-    page,
-    `[...document.querySelectorAll('.team-agent')].some((one) => one.textContent.includes('checkout-form'))`,
-  )
-  await shot(page, 'flow-7-brought-back')
-
-  // What its row in the sidebar offers is on its box too: stopped there, and opened whole.
-  const ON = (task: string, press: string) =>
-    `[...document.querySelectorAll('.team-agent')].find((one) => one.textContent.includes('${task}')).querySelector('.team-acts [aria-label="${press} ${task}"]')`
-  await page.evaluate(`${ON('refill-limiter', 'Stop')}.click()`)
+  // ⋯ is its menu, a dialog over the panel: Escape closes the menu, and the panel stays.
+  const ROW = (task: string) =>
+    `[...document.querySelectorAll('.team-agent')].find((one) => one.textContent.includes('${task}'))`
+  await page.evaluate(`${ROW('refill-limiter')}.querySelector('.team-more').click()`)
   await page.waitForTimeout(400)
-  note('stopped', 'flow', stopped.join() === 'parcel-api/refill-limiter', stopped.join())
-  await page.evaluate(`${ON('refill-limiter', 'More about')}.click()`)
-  await page.waitForTimeout(400)
-  await shot(page, 'flow-8-menu')
-  // The menu is a dialog over the overview: Escape closes the menu, and the overview stays.
+  await shot(page, 'flow-1-menu')
   await page.keyboard.press('Escape')
   await page.waitForTimeout(200)
   note(
@@ -426,35 +340,131 @@ async function played(made: Engine, origin: string, state: object): Promise<void
     (await page.evaluate(
       `!document.querySelector('.team').hidden && !document.querySelector('dialog.wmenu[open]')`,
     )) === true,
-    'Escape closed the menu and kept the overview',
+    'Escape closed the menu and kept the panel',
   )
-  const target = String(
-    await page.evaluate(
-      `(() => { const r = ${ON('refill-limiter', 'Open')}.getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height) })()`,
-    ),
-  )
-  note('its presses', 'flow', true, `Open is ${target}`)
-  await page.evaluate(`${ON('refill-limiter', 'Open')}.click()`)
+  // A tap opens the agent, and the panel goes.
+  await page.evaluate(`${ROW('refill-limiter')}.querySelector('.team-row').click()`)
   await until(page, `location.search.includes('refill-limiter')`)
-  await page.waitForTimeout(400)
-  await shot(page, 'flow-9-opened')
-
-  // Another project opened moves no name out of the navbar.
-  await page.goto(`${origin}/?v=agents&j=kestrel-etl`)
-  await until(page, `document.querySelectorAll('.talk-tab-h').length === 3`)
-  await is('still named', NAMES, 'Tade, Northwind, Bluefin')
-  // With the one orchestrator it is one tab, `orchestrator`, as the window's, over every agent.
-  talks = []
-  beat()
-  await page.goto(`${origin}/?v=tade`)
-  await until(page, `document.querySelector('.team-press')?.checkVisibility() === true`)
-  await page.click('.team-press')
-  await until(page, `document.querySelectorAll('.team-agent').length > 5`)
-  await is('one alone', NAMES, 'orchestrator')
-  await page.waitForTimeout(400)
-  await shot(page, 'one-orchestrator')
+  await is('the panel went', `document.querySelector('.team').hidden`, true)
+  await shot(page, 'flow-2-opened')
   note('quiet', 'flow', noise.length === 0, noise.join('; ') || 'nothing thrown')
   await context.close()
+}
+
+/**
+ * The panel alone, at every size and the Duo open, in both themes: where it stands against its press,
+ * the device's own edges, the screens' rail and the composer, and how many agents it shows at once.
+ */
+/** A rectangle as the page measures one: no DOM types in a Node script. */
+interface Box {
+  left: number
+  top: number
+  right: number
+  bottom: number
+  width: number
+  height: number
+}
+
+async function panel(made: Engine, origin: string, state: object): Promise<void> {
+  world()
+  talks = []
+  beat()
+  const left = [...SIZES, DUO_OPEN].flatMap((size) => [true, false].map((dark) => ({ size, dark })))
+  const some = async () => {
+    for (let next = left.shift(); next !== undefined; next = left.shift()) {
+      const { size, dark } = next
+      const where = `${size.name} ${dark ? 'dark' : 'light'}`
+      const context = await contextOf(made, size, dark, state)
+      const page = await context.newPage()
+      const noise: string[] = []
+      page.on('pageerror', (one) => noise.push(one.message ?? ''))
+      // The Duo open is two screens and its hinge, as its browser says them (`browser-desk-threads.ts`).
+      const cdp = size.name === 'duo-open' ? await context.newCDPSession(page) : null
+      const fold = () =>
+        cdp?.send('Emulation.setDeviceMetricsOverride', {
+          width: size.width,
+          height: size.height,
+          screenWidth: size.width,
+          screenHeight: size.height,
+          deviceScaleFactor: 2,
+          mobile: true,
+          displayFeature: { orientation: 'vertical', offset: 475, maskLength: 0 },
+          devicePosture: { type: 'continuous' },
+        })
+      await fold()
+      await page.goto(`${origin}/?v=tade`)
+      await until(page, `document.querySelector('.team-press')?.checkVisibility() === true`)
+      await page.waitForTimeout(300)
+      await page.click('.team-press')
+      await until(page, `document.querySelectorAll('.team-agent').length > 0`)
+      await page.waitForTimeout(300)
+      await fold()
+      const [top, right, bottom, leftInset] = size.insets
+      const got = (await page.evaluate(`(() => {
+        const box = (one) => one?.checkVisibility() ? one.getBoundingClientRect() : null
+        const panel = box(document.querySelector('.team'))
+        const press = box(document.querySelector('.team-press'))
+        const tabs = box(document.querySelector('body > .tabs'))
+        const field = box(document.querySelector('.tade .talk-field'))
+        const rows = [...document.querySelectorAll('.team-agent')].map(box).filter(Boolean)
+        const seen = rows.filter((r) => r.top >= panel.top && r.bottom <= panel.bottom + 1).length
+        return { panel, press, tabs, field, seen, all: rows.length,
+          heights: [...new Set(rows.map((r) => Math.round(r.height)))] }
+      })()`)) as {
+        panel: Box
+        press: Box
+        tabs: Box | null
+        field: Box | null
+        seen: number
+        all: number
+        heights: number[]
+      }
+      const p = got.panel
+      const inside =
+        p.left >= leftInset &&
+        p.top >= top &&
+        p.right <= size.width - right + 0.5 &&
+        p.bottom <= size.height - bottom + 0.5
+      note(
+        'in the safe area',
+        where,
+        inside,
+        `${Math.round(p.left)},${Math.round(p.top)} → ${Math.round(p.right)},${Math.round(p.bottom)}`,
+      )
+      const tabs = got.tabs
+      const clear =
+        tabs === null ||
+        p.right <= tabs.left + 0.5 ||
+        p.bottom <= tabs.top + 0.5 ||
+        tabs.width === 0
+      note(
+        'clear of the rail',
+        where,
+        clear,
+        tabs === null ? 'no rail' : `rail at ${Math.round(tabs.left)},${Math.round(tabs.top)}`,
+      )
+      // At the press: a dropdown under it, or a sheet whose top is just under the bar.
+      note(
+        'at its press',
+        where,
+        p.top >= got.press.bottom && p.top - got.press.bottom < 24,
+        `${Math.round(p.top - got.press.bottom)}px under it`,
+      )
+      note('rows one height', where, got.heights.length <= 2, got.heights.join(', '))
+      const field = got.field
+      note(
+        'clear of the composer',
+        where,
+        field === null || p.bottom <= field.top + 0.5,
+        field === null ? 'no composer' : `composer at ${Math.round(field.top)}`,
+      )
+      note('rows in view', where, true, `${got.seen} of ${got.all}`)
+      await shot(page, `panel-${size.name}-${dark ? 'dark' : 'light'}`)
+      note('quiet', where, noise.length === 0, noise.join('; ') || 'nothing thrown')
+      await context.close()
+    }
+  }
+  await Promise.all([some(), some(), some()])
 }
 
 async function main(): Promise<void> {
@@ -466,6 +476,8 @@ async function main(): Promise<void> {
   const { server, origin, tickets } = await serve(home)
   try {
     const state = await paired(made, origin, tickets)
+    // The panel alone, for its pictures: `--panel`.
+    if (process.argv.includes('--panel')) return await panel(made, origin, state)
     // Either alone, so the two may run beside each other: `--flow`, `--sizes`.
     if (!process.argv.includes('--sizes')) await played(made, origin, state)
     if (!process.argv.includes('--flow')) await looked(made, origin, state)

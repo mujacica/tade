@@ -1,65 +1,42 @@
 // Who is working for an orchestrator, from the top bar: one calm press (its letter, what it does,
-// and how many of its agents run, turning as the Agents rows do), which opens the overview under it —
-// its own box, a wire to a box for each of its agents, and a dot along the wire as words go one way or
-// the other. A box pressed opens a line to say something to that agent, the same one its own page has
-// (`boxName`); under it are the presses its row in the sidebar has: open, stop or start, remove, and
-// its menu. The conversation keeps the whole screen. The rules are `team.js`'s.
+// and how many of its agents run, turning as the Agents rows do), which opens a compact panel at it.
+// On a desk a dropdown under the press; on a phone or a Duo a sheet from the top bar down, inside the
+// safe area and clear of the screens' rail or bar and of the composer (`place`). One line heads it —
+// the orchestrator's letter, its state and a mark and a figure for each kind there is any of — and
+// each agent is the Agents side's own two-line row (`.ag`): its mark, name and project with its
+// tokens, then what it does with its time. A tap opens the agent; ⋯, or a swipe left, opens its
+// menu, where Stop and Remove are, by the rules the sidebar's rows go by. The rules are `team.js`'s.
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
-import { icon } from '../icons.js'
 import { chatOf, talkOf } from '../store.js'
-import { press, standing } from './acts.js'
 import { leaving } from './agent-lifecycle.js'
 import { menuTrigger } from './agent-row-actions.js'
+import { rowMark } from './folds.js'
 import { button, markIn, markOf } from './make.js'
 import { HOME, pathOf } from './place.js'
 import { rowsOfTalk, tadesOf } from './talks.js'
-import {
-  boxSaid,
-  countsSaid,
-  doingOf,
-  flightsIn,
-  LEAVES,
-  momentOf,
-  teamIn,
-  toldBy,
-  toldSaid,
-} from './team.js'
+import { countsSaid, doingOf, figuresOf, headMarks, LEAVES, lineSaid, teamIn } from './team.js'
 import { keepTeam, teamKept } from './team-kept.js'
-import { boxesOf, boxName } from './unsent.js'
-import { STEER_MOST } from './words.js'
 
-/** How long a dot takes from one end to the other, and how far apart two set off. */
-const FLY_MS = 900
-const APART_MS = 180
-/** Down to where a wire meets a box: the middle of its first line (`team.css`). */
-const MEETS = 22
-
-/** The overview's widest, and how far it keeps from the screen's edges and from the press. */
-const OVER_MOST = 560
+/** A dropdown's widest; narrower room than `SHEET_FROM` is filled whole, as a sheet. */
+const OVER_MOST = 440
+const SHEET_FROM = 560
+/** How far it keeps from every edge it is held inside, and from the press. */
 const EDGE = 8
 const BELOW = 6
-/** What a box offers beside Open, each only where the row says it may be pressed now. */
-const PRESSES = [
-  { verb: 'stop', word: 'Stop', icon: 'stop' },
-  { verb: 'start', word: 'Start', icon: 'play' },
-  { verb: 'remove', word: 'Remove', icon: 'close' },
-]
-const mediaIs = (query) => globalThis.matchMedia?.(query)?.matches === true
+/** How far a row is swiped left before letting go opens its menu, as the sidebar's (`list.js`). */
+const SWIPE = 72
+
+const shown = (node) => node !== null && node.checkVisibility?.() !== false
 
 /**
  * `talk` is the page's conversations (`talksIn`): whose is in front, and the box you type in. `slot`
- * is the place in the top bar for the press that opens `node`. `pane` carries out a box's presses and
- * menu, by the rules the sidebar's rows go by.
+ * is the place in the top bar for the press that opens `node`. `pane` carries out a row's menu, by
+ * the rules the sidebar's rows go by.
  */
 export function teamOn(ctx, node, talk, slot = null, pane = null) {
   const kept = teamKept()
-  const boxes = boxesOf(ctx, () => ctx.paint())
-  /** What was said to each agent, by whom, from the conversation or from here. */
-  const told = new Map()
   let front = null
-  let was = null
-  let open = null
   let showing = false
   let gone = false
 
@@ -80,19 +57,19 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
   node.setAttribute('role', 'dialog')
   node.setAttribute('aria-label', 'Who is working')
 
-  const body = el('div', { class: 'scroll team-body', attrs: { id: 'team-body' } })
-  const canvas = el('div', { class: 'team-canvas' })
+  // The head, one line: the letter, the name, its state, and the counts there are any of.
   const boss = el('button', { class: 'team-boss', attrs: { type: 'button' } })
   const tile = el('span', { class: 'team-tile', attrs: { 'aria-hidden': 'true' } })
   const name = el('b')
   const state = el('span', { class: 'team-state' })
-  const doing = el('span', { class: 'team-now' })
-  const counts = el('span', { class: 'team-counts' })
-  into(boss, tile, name, state, doing, counts)
+  const counts = el('span', { class: 'team-counts', attrs: { 'aria-hidden': 'true' } })
+  const said = el('span', { class: 'sr-only' })
+  into(boss, tile, name, state, counts, said)
   boss.addEventListener('click', () => {
     shows(false)
     talk.type()
   })
+  const body = el('div', { class: 'scroll team-body', attrs: { id: 'team-body' } })
   const list = el('ul', { class: 'team-list' })
   const foot = el('div', { class: 'team-foot' })
   const more = button('', {
@@ -118,11 +95,12 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
     keepTeam(kept, ctx.now())
     ctx.paint()
   })
-  into(leave, 'Finished ones leave after ', pick)
+  into(leave, 'Finished leave after ', pick)
   into(foot, more, leave)
-  into(canvas, boss, list)
-  into(body, canvas, foot)
-  into(node, body)
+  into(body, list, foot)
+  // The device's own edges, measured as the page's CSS has them (`--sat`…`--sal`).
+  const probe = el('span', { class: 'team-probe', attrs: { 'aria-hidden': 'true' } })
+  into(node, boss, body, probe)
 
   function shows(on) {
     if (on === showing) return
@@ -142,32 +120,70 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
     }
   }
 
-  /** Under the press, its right edge at the press's, and never past an edge of the screen. */
-  function place() {
-    const at = bar.getBoundingClientRect?.()
-    const wide = globalThis.innerWidth ?? 0
-    if (at === undefined || wide === 0) return
-    const width = Math.min(OVER_MOST, wide - 2 * EDGE)
-    const left = Math.max(EDGE, Math.min(at.right - width, wide - EDGE - width))
-    node.style.left = `${left}px`
-    node.style.top = `${at.bottom + BELOW}px`
-    node.style.width = `${width}px`
+  function insets() {
+    const style = globalThis.getComputedStyle?.(probe)
+    const px = (side) => Number.parseFloat(style?.[`padding${side}`] ?? '') || 0
+    return { top: px('Top'), right: px('Right'), bottom: px('Bottom'), left: px('Left') }
   }
 
   /**
-   * A box's menu and Remove's confirm are modal dialogs over the page, outside `node`: a press or an
-   * Escape in one is that dialog's, so the overview stays open under it until it closes.
+   * At the press, inside everything it must keep clear of: the safe area, the screens' rail down the
+   * right or their bar along the bottom, the composer, and on a fold the half the press is on. Wide
+   * room is a dropdown under the press, its right edge at the press's; narrow room is filled whole.
    */
-  const above = (event) => event.target?.closest?.('dialog[open]') != null
+  function place() {
+    const at = bar.getBoundingClientRect?.()
+    const wide = globalThis.innerWidth ?? 0
+    const high = globalThis.innerHeight ?? 0
+    if (at === undefined || wide === 0 || high === 0) return
+    const safe = insets()
+    let left = safe.left + EDGE
+    let right = wide - safe.right - EDGE
+    let bottom = high - safe.bottom - EDGE
+    const tabs = document.querySelector('body > .tabs')
+    if (shown(tabs)) {
+      const r = tabs.getBoundingClientRect()
+      if (r.width > 0 && r.height > r.width && r.left < right + EDGE) right = r.left - EDGE
+      else if (r.height > 0 && r.width >= r.height && r.top < bottom + EDGE) bottom = r.top - EDGE
+    }
+    const field = document.querySelector('.tade .talk-field')
+    if (shown(field)) {
+      const r = field.getBoundingClientRect()
+      if (r.height > 0 && r.top > at.bottom) bottom = Math.min(bottom, r.top - EDGE)
+    }
+    const halves = globalThis.viewport?.segments ?? globalThis.visualViewport?.segments ?? []
+    if (halves.length === 2 && Math.abs((halves[0].top ?? 0) - (halves[1].top ?? 0)) < 1) {
+      const mid = (at.left + at.right) / 2
+      const half = [...halves].find((one) => mid >= one.left && mid <= one.left + one.width)
+      if (half !== undefined) {
+        left = Math.max(left, half.left + EDGE)
+        right = Math.min(right, half.left + half.width - EDGE)
+      }
+    }
+    const room = Math.max(0, right - left)
+    const width = room < SHEET_FROM ? room : Math.min(OVER_MOST, room)
+    const x = Math.max(left, Math.min(at.right - width, right - width))
+    const top = at.bottom + BELOW
+    classOn(node, 'is-sheet', room < SHEET_FROM)
+    node.style.left = `${Math.round(x)}px`
+    node.style.top = `${Math.round(top)}px`
+    node.style.width = `${Math.round(width)}px`
+    node.style.maxHeight = `${Math.max(120, Math.floor(bottom - top))}px`
+  }
+
+  /**
+   * A row's menu and Remove's confirm are modal dialogs over the page, outside `node`: a press or an
+   * Escape in one is that dialog's, so the panel stays open under it until it closes.
+   */
+  const above = (event) => event.target?.closest?.('dialog[open], .wmenu') != null
 
   function outside(event) {
     if (above(event)) return
     if (!node.contains(event.target) && !bar.contains(event.target)) shows(false)
   }
 
-  /** Escape closes it, unless it is a box's to close first (`boxNode`) or a dialog's over it. */
   function escaped(event) {
-    if (event.key !== 'Escape' || event.target?.closest?.('.team-say') || above(event)) return
+    if (event.key !== 'Escape' || above(event)) return
     event.stopPropagation()
     event.preventDefault()
     shows(false)
@@ -176,189 +192,74 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
 
   // ── one agent ───────────────────────────────────────────────────────────────
 
-  function boxNode() {
+  function rowNode() {
     const item = el('li', { class: 'team-agent' })
-    const head = el('button', {
-      class: 'team-head',
-      attrs: { type: 'button', 'aria-expanded': 'false' },
-    })
-    const parts = {
-      mark: markOf('idle'),
-      name: el('b'),
-      project: el('span', { class: 'team-project' }),
-      state: el('span', { class: 'team-state' }),
-      what: el('span', { class: 'team-now' }),
-      told: el('span', { class: 'team-told' }),
-    }
-    const by = el('b')
-    const words = el('span')
-    into(parts.told, by, ' ', words)
-    into(head, ...Object.values(parts))
-    const form = el('form', { class: 'team-say' })
-    const input = el('textarea', { attrs: { rows: '1' } })
-    const send = button('Send', { kind: 'main' })
-    send.setAttribute('type', 'submit')
-    const field = into(el('div', { class: 'team-field' }), input, send)
-    const said = el('p', { class: 'team-came', attrs: { role: 'status' } })
-    into(form, field, said)
-    const link = el('a', { class: 'btn bare team-open' })
-    into(link, icon('forward'), el('span', { class: 'btn-words', text: 'Open' }))
-    const presses = PRESSES.map((one) => {
-      const made = button(one.word, {
-        kind: 'bare',
-        icon: one.icon,
-        does: () => pane?.rowQuick(box.row, { verb: one.verb, word: one.word }, made),
-      })
-      return { verb: one.verb, word: one.word, made }
-    })
-    const more = menuTrigger(button('', { kind: 'bare team-more', icon: 'more' }), (from, edge) =>
-      pane?.rowMenu(box.row, link.getAttribute('href'), from, edge),
+    const link = el('a', { class: 'ag team-row' })
+    const top = el('span', { class: 'ag-1' })
+    into(top, el('b'), el('span', { class: 'team-project' }), el('span', { class: 'ag-t' }))
+    const what = el('span', { class: 'ag-s' })
+    into(what, el('span', { class: 'ag-w' }), el('span', { class: 'ag-r' }))
+    into(link, markOf('idle'), top, what)
+    link.addEventListener('click', () => shows(false))
+    const menu = menuTrigger(button('', { kind: 'bare team-more', icon: 'more' }), (from, edge) =>
+      pane?.rowMenu(item.tadeRow, link.getAttribute('href'), from, edge),
     )
-    const acts = into(
-      el('div', { class: 'team-acts' }),
-      link,
-      ...presses.map((one) => one.made),
-      more,
+    swipeOn(item, link, menu)
+    return into(item, link, menu)
+  }
+
+  /** A swipe left opens its menu, where Stop and Remove are; a swipe never acts by itself. */
+  function swipeOn(item, link, menu) {
+    let from = null
+    item.addEventListener(
+      'touchstart',
+      (event) => {
+        const one = event.touches?.[0]
+        from = one ? { x: one.clientX, y: one.clientY } : null
+      },
+      { passive: true },
     )
-    into(item, head, form, acts)
-    const box = {
-      item,
-      head,
-      ...parts,
-      by,
-      words,
-      form,
-      input,
-      send,
-      field,
-      said,
-      link,
-      presses,
-      more,
-      row: null,
-      look: '',
-    }
-    item.tadeBox = box
-
-    head.addEventListener('click', () => {
-      open = open === box.row.key ? null : box.row.key
-      textIn(said, '')
-      fill(item, box.row)
-      if (open !== null && !field.hidden) input.focus()
+    item.addEventListener(
+      'touchmove',
+      (event) => {
+        const one = event.touches?.[0]
+        if (from === null || !one) return
+        const dx = Math.min(0, one.clientX - from.x)
+        if (Math.abs(one.clientY - from.y) > Math.abs(dx)) from = null
+        link.style.transform = from === null ? '' : `translateX(${Math.max(dx, -SWIPE)}px)`
+      },
+      { passive: true },
+    )
+    item.addEventListener('touchend', (event) => {
+      const one = event.changedTouches?.[0]
+      const went = from !== null && one ? from.x - one.clientX : 0
+      link.style.transform = ''
+      from = null
+      if (went >= SWIPE) menu.click()
     })
-    input.addEventListener('input', () => {
-      boxes.keep(boxName(box.row.key), input.value)
-      fits(box)
-    })
-    input.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation()
-        open = null
-        fill(item, box.row)
-        head.focus()
-        return
-      }
-      // As an agent's own box: Enter sends where there is a shift to hold.
-      const sends = event.key === 'Enter' && !event.shiftKey && !event.isComposing
-      if (!sends || !mediaIs('(pointer: fine)')) return
-      event.preventDefault()
-      void say(box)
-    })
-    form.addEventListener('submit', (event) => {
-      event.preventDefault()
-      void say(box)
-    })
-    return item
   }
 
-  function fits({ input }) {
-    input.style.height = ''
-    if (input.value !== '') input.style.height = `${Math.min(input.scrollHeight, 160)}px`
-  }
-
-  /** Say it to the agent. The words stay until it is known that they went. */
-  async function say(box) {
-    const { row, input, send, said } = box
-    const words = input.value
-    if (words.trim() === '' || send.disabled) return
-    if (words.length > STEER_MOST) {
-      textIn(said, `${words.length - STEER_MOST} characters too long to send. Nothing is cut.`)
-      return
-    }
-    send.disabled = true
-    textIn(said, 'Sending…')
-    const came = await press(ctx, row, 'steer', { said: words })
-    send.disabled = false
-    textIn(said, came.said)
-    if (!came.ok) return
-    if (boxes.words(boxName(row.key)) === words) boxes.keep(boxName(row.key), '')
-    if (box.row.key === row.key && input.value === words) input.value = ''
-    fits(box)
-    told.set(row.key, { by: 'You', words, at: ctx.now() })
-    fly([{ from: 'tade', to: row.key, tone: 'you' }])
-    ctx.paint()
-  }
-
-  function fill(item, row) {
-    const box = item.tadeBox
-    box.row = row
-    const { mark, state: word, what } = boxSaid(row)
-    markIn(box.mark, mark)
-    textIn(box.name, row.name)
-    textIn(box.project, row.project)
-    textIn(box.state, word)
-    textIn(box.what, what)
-    box.what.hidden = what === ''
-    if (box.look !== mark) {
-      item.classList.remove(`is-${box.look}`)
-      item.classList.add(`is-${mark}`)
-      box.look = mark
-    }
-    const last = told.get(row.key)
-    box.told.hidden = last === undefined || last.words === ''
-    if (last !== undefined) {
-      textIn(box.by, `${last.by}:`)
-      textIn(box.words, toldSaid(last.words, open === row.key))
-      classOn(box.by, 'is-you', last.by === 'You')
-    }
+  function rowIn(item, row, now) {
+    item.tadeRow = row
+    const [link, menu] = item.children
+    const [mark, top, what] = link.children
+    const [title, project, tokens] = top.children
+    const [words, time] = what.children
+    const look = rowMark(row)
+    markIn(mark, look)
+    const figures = figuresOf(row, now)
+    textIn(title, row.name)
+    textIn(project, row.project)
+    textIn(tokens, figures.tokens)
+    textIn(words, lineSaid(row))
+    textIn(time, figures.runtime)
+    const klass = `ag team-row is-${look}`
+    if (link.className !== klass) link.className = klass
     const href = pathOf({ ...HOME, task: row.id })
-    if (box.link.getAttribute('href') !== href) box.link.setAttribute('href', href)
-    box.link.setAttribute('aria-label', `Open ${row.name}`)
-    for (const { verb, word, made } of box.presses) {
-      made.hidden = standing(row, verb, ctx.session()).kind !== 'yes'
-      made.setAttribute('aria-label', `${word} ${row.name}`)
-    }
-    box.more.setAttribute('aria-label', `More about ${row.name}`)
-    const on = open === row.key
-    classOn(item, 'is-open', on)
-    box.head.setAttribute('aria-expanded', on ? 'true' : 'false')
-    box.form.hidden = !on
-    if (!on) return
-    const can = standing(row, 'steer', ctx.session())
-    box.field.hidden = can.kind !== 'yes'
-    if (can.kind !== 'yes' && can.why !== '')
-      textIn(box.said, `It takes no message now: ${can.why}.`)
-    const asks = `${row.group === 'need' ? 'Answer' : 'Tell'} ${row.name}`
-    if (box.input.getAttribute('aria-label') !== asks) {
-      box.input.setAttribute('aria-label', asks)
-      box.input.setAttribute('placeholder', asks)
-    }
-    // The words its own page's box holds too, but never over what is being typed.
-    const draft = boxes.words(boxName(row.key))
-    if (box.input.value !== draft && document.activeElement !== box.input) {
-      box.input.value = draft
-      fits(box)
-    }
-  }
-
-  function countsIn(at, team) {
-    keyed(
-      at,
-      countsSaid(team),
-      (one) => one.key,
-      (one) => el('span', { class: `tc-${one.key}` }),
-      (item, one) => textIn(item, one.said),
-    )
+    if (link.getAttribute('href') !== href) link.setAttribute('href', href)
+    link.setAttribute('aria-label', `${row.name}, ${row.project}: ${lineSaid(row)}`)
+    menu.setAttribute('aria-label', `More about ${row.name}`)
+    menu.hidden = pane === null || row.task === null || row.task === undefined
   }
 
   /**
@@ -384,100 +285,33 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
       bar.dataset.look = look
       classOn(bar, 'is-open', showing)
     }
-    const marks = [
-      { key: 'work', n: team.running },
-      { key: 'need', n: team.need },
-      { key: 'fail', n: team.failed },
-    ].filter((one) => one.n > 0)
-    keyed(
+    marksIn(
       barWords,
-      marks,
-      (one) => one.key,
-      (one) => into(el('span', { class: `team-press-c tc-${one.key}` }), markOf(one.key), el('b')),
-      (item, one) => textIn(item.lastChild, String(one.n)),
+      headMarks(team).filter((one) => one.key !== 'done'),
+      'team-press-c',
     )
-    const counts = countsSaid(team).filter(
-      (one) => one.key !== 'done' && !one.said.startsWith('0 '),
-    )
-    const said = [`${tade.name}: ${busy ? word : is.state}`, ...counts.map((one) => one.said)].join(
+    const told = countsSaid(team).filter((one) => one.key !== 'done' && !one.said.startsWith('0 '))
+    const words = [`${tade.name}: ${busy ? word : is.state}`, ...told.map((one) => one.said)].join(
       ', ',
     )
-    textIn(barSaid, said)
-    if (bar.title !== said) bar.title = said
+    textIn(barSaid, words)
+    if (bar.title !== words) bar.title = words
   }
 
-  // ── what goes along the wires ───────────────────────────────────────────────
-
-  /** Where one end is, in the canvas: the conversation, the orchestrator's foot, or a box's edge. */
-  function pathOfFlight({ from, to }) {
-    const at = canvas.getBoundingClientRect()
-    const top = boss.getBoundingClientRect()
-    const left = top.left - at.left
-    const line = top.top - at.top + MEETS + 6
-    if (from === 'you')
-      return [
-        [-left, line],
-        [left, line],
-      ]
-    if (to === 'you')
-      return [
-        [left, line],
-        [-left, line],
-      ]
-    const key = from === 'tade' ? to : from
-    const item = [...list.children].find((one) => one.getAttribute('data-key') === key)
-    if (item === undefined) return null
-    const box = item.getBoundingClientRect()
-    const trunk = left + MEETS
-    const y = box.top - at.top + MEETS
-    const way = [
-      [trunk, top.bottom - at.top],
-      [trunk, y],
-      [box.left - at.left, y],
-    ]
-    return from === 'tade' ? way : way.reverse()
-  }
-
-  function fly(flights) {
-    // Nothing moves for somebody who asked for that: each box still says its state in words.
-    if (mediaIs('(prefers-reduced-motion: reduce)') || body.clientHeight === 0) return
-    for (const [n, flight] of flights.entries()) {
-      const path = pathOfFlight(flight)
-      if (path === null) continue
-      const dot = el('i', { class: `team-dot is-${flight.tone}`, attrs: { 'aria-hidden': 'true' } })
-      if (typeof dot.animate !== 'function') return
-      canvas.append(dot)
-      const long = path.slice(1).map(([x, y], i) => Math.hypot(x - path[i][0], y - path[i][1]))
-      const whole = long.reduce((sum, one) => sum + one, 0) || 1
-      let gone = 0
-      const steps = path.map(([x, y], i) => {
-        gone += i === 0 ? 0 : long[i - 1]
-        return { transform: `translate(${x}px, ${y}px)`, offset: Math.min(1, gone / whole) }
-      })
-      const how = { duration: FLY_MS, delay: n * APART_MS, fill: 'both', easing: 'ease-in-out' }
-      const away = () => dot.remove()
-      dot.animate(steps, how).finished.then(away, away)
-    }
-  }
-
-  // ── the paint ───────────────────────────────────────────────────────────────
-
-  /** What the lines say was told to whom, by the orchestrator's own calls. */
-  function heard(lines, byId, by) {
-    for (const line of lines) {
-      const to = toldBy(line, byId)
-      if (to === null) continue
-      const at = Date.parse(line.at) || 0
-      if ((told.get(to.row.key)?.at ?? -1) < at) told.set(to.row.key, { by, words: to.words, at })
-    }
+  function marksIn(at, marks, klass) {
+    keyed(
+      at,
+      marks,
+      (one) => one.key,
+      (one) => into(el('span', { class: `${klass} tc-${one.key}` }), markOf(one.key), el('b')),
+      (item, one) => textIn(item.lastChild, String(one.n)),
+    )
   }
 
   return {
     /** `on` is whether the conversation has the page; `store` is the machine's that is drawn. */
     look({ on, store, rows, now }) {
       if (!on) {
-        // What happens meanwhile is not played back.
-        was = null
         shows(false)
         bar.hidden = true
         return
@@ -496,8 +330,6 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
     // Each orchestrator's conversation is a store of its own, and each machine's is.
     if (store !== front) {
       front = store
-      was = null
-      open = null
       gone = false
     }
     const lines = chatOf(store)
@@ -510,8 +342,7 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
         first = true
       }
     if (first) keepTeam(kept, now)
-    const team = teamIn(rows, { ...kept, now, open })
-    heard(lines, byId, tade.name)
+    const team = teamIn(rows, { ...kept, now })
 
     const busy = talkOf(store)?.busy === true
     const is = doingOf(team, lines, busy, byId)
@@ -520,17 +351,21 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
     if (tile.className !== tone) tile.className = tone
     textIn(name, tade.name)
     textIn(state, is.state)
-    textIn(doing, is.now)
+    boss.title = is.now
     const look = `team-boss is-${is.tone}`
     if (boss.className !== look) boss.className = look
-    countsIn(counts, team)
+    marksIn(counts, headMarks(team), 'team-c')
+    textIn(said, [is.now, ...countsSaid(team).map((one) => one.said)].join(', '))
     pressIn(tade, is, team, busy)
 
-    const shown = gone ? [...team.boxes, ...team.gone] : team.boxes
-    keyed(list, shown, (row) => row.key, boxNode, fill)
-    // The wire to the last one that needs you is lit all the way down.
-    const last = shown.findLastIndex((row) => row.group === 'need')
-    for (const [at, item] of [...list.children].entries()) classOn(item, 'is-past', at < last)
+    const rowsShown = gone ? [...team.boxes, ...team.gone] : team.boxes
+    keyed(
+      list,
+      rowsShown,
+      (row) => row.key,
+      rowNode,
+      (item, row) => rowIn(item, row, now),
+    )
 
     more.hidden = team.gone.length === 0
     textIn(
@@ -539,15 +374,11 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
     )
     more.setAttribute('aria-expanded', gone ? 'true' : 'false')
     leave.hidden = team.done === 0 && team.gone.length === 0
+    foot.hidden = more.hidden && leave.hidden
 
     // Nobody to show, and nothing to say: no press at all, rather than a nought.
-    bar.hidden = shown.length === 0 && team.gone.length === 0 && !busy
+    bar.hidden = rowsShown.length === 0 && team.gone.length === 0 && !busy
     if (bar.hidden) shows(false)
     if (showing) place()
-
-    // Only once the page has the machine's rows: the first ones are where things stood.
-    if (!store.had) return
-    if (was !== null) fly(flightsIn(was, rows, lines))
-    was = momentOf(rows, lines)
   }
 }

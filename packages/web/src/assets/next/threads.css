@@ -252,7 +252,7 @@ a.th-group-hd.on {
   flex: none;
   min-width: 18px;
   padding: 0 var(--s1);
-  border-radius: 9px;
+  border-radius: var(--r);
   background: var(--need-fill);
   color: var(--main-ink);
   font: 600 var(--fs1) / 18px var(--ui);
@@ -507,12 +507,9 @@ a.th-group-hd.on {
   padding: var(--s3) var(--s4);
 }
 
-/* Reading: grey bars where the rows and lines will be, never "Reading…". */
-.is-reading:empty {
-  height: 136px;
-  margin: var(--s4);
-  background: repeating-linear-gradient(var(--raised) 0 12px, transparent 0 28px);
-  opacity: 0.6;
+/* Read and not answered yet: Tade's mark (`desk.css`'s `.ld`), small at the sidebar's top. */
+.th-side > .th-wait {
+  padding: var(--s3) var(--s4);
 }
 
 /* Nothing in a column, or a draft: its mark, why, and how it goes on. */
@@ -551,7 +548,9 @@ a.th-group-hd.on {
   overflow: auto;
   padding: var(--s2) var(--s4) var(--s4);
 }
-.th-lines li {
+/* Each message its own block (Kenan, 30 Dec: "fali i separacija poruka"): its author's face, name
+   and time, its words under them, and room before the next — as Slack and Claude draw one. */
+.th-lines > li {
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr);
   gap: var(--s3);
@@ -561,7 +560,16 @@ a.th-group-hd.on {
   font-size: var(--fs2);
   line-height: 1.5;
 }
-.th-lines .th-day {
+.th-lines > li + li:not(.th-day) {
+  margin-top: var(--s3);
+}
+/* An agent's answer is its own block, set off from the person's lines above it. */
+.th-lines > li.is-reply {
+  border-left: 2px solid var(--line);
+  border-radius: 0 var(--r) var(--r) 0;
+  background: color-mix(in srgb, var(--raised) 45%, transparent);
+}
+.th-lines > .th-day {
   display: flex;
   align-items: center;
   gap: var(--s3);
@@ -575,7 +583,7 @@ a.th-group-hd.on {
   border-top: 1px solid var(--line);
 }
 /* The first unread, under an amber rule labelled New, kept until you leave the thread. */
-.th-lines .th-day.is-new {
+.th-lines > .th-day.is-new {
   color: var(--st-need);
 }
 .th-day.is-new::before {
@@ -618,30 +626,72 @@ a.th-group-hd.on {
   background: var(--st-here);
   color: var(--main-ink);
 }
-.th-lines .is-reply {
+.th-lines > .is-reply {
   margin-left: var(--s4);
 }
-.th-lines li > div > p:first-child {
+.th-lines > li > div > p:first-child {
   display: flex;
   align-items: baseline;
   gap: var(--s2);
   margin: 0;
 }
-.th-lines li > div > p:first-child .quiet {
+.th-lines > li > div > p:first-child .quiet {
   font-size: var(--fs1);
 }
-/* A line's words, as Slack lays them out (`slack-markdown.js`, `markdown.js`). */
-.th-said {
+/* A message's words: the person's as typed, line breaks kept; markdown with its own gaps. */
+.th-w {
   margin: 2px 0 0;
   overflow-wrap: anywhere;
 }
-.th-says > * + *,
-.th-says > div > * + * {
+.th-w + .th-w {
+  margin-top: var(--s2);
+}
+.th-says {
+  display: block;
+  white-space: pre-wrap;
+}
+.th-says.ui-md {
+  white-space: normal;
+}
+.th-says.ui-md p,
+.th-says.ui-md ul,
+.th-says.ui-md ol,
+.th-says.ui-md pre,
+.th-says.ui-md blockquote {
+  margin: 0;
+}
+.th-says.ui-md > div + div {
+  margin-top: var(--s2);
+}
+.th-says.ui-md ul,
+.th-says.ui-md ol {
+  padding-left: var(--s5);
+}
+.th-says.ui-md ul {
+  list-style: disc;
+}
+.th-says.ui-md ol {
+  list-style: decimal;
+}
+/* A table keeps its columns and scrolls in its own box (`markdown.js`). */
+.th-says.ui-md :is(td, th) {
+  overflow-wrap: normal;
+}
+.th-says.ui-md li + li {
   margin-top: var(--s1);
 }
-/* A table keeps its columns and scrolls in its own box. */
-.th-says :is(td, th) {
-  overflow-wrap: normal;
+.th-says.ui-md pre {
+  overflow-x: auto;
+  white-space: pre;
+}
+/* Very long: its first screenful, Show more opens every word of it. */
+.th-says.is-folded {
+  max-height: min(22em, 45dvh);
+  overflow: hidden;
+  mask-image: linear-gradient(var(--ink) 75%, transparent);
+}
+.th-more {
+  margin-top: var(--s1);
 }
 .th-files {
   justify-content: flex-start;
@@ -676,7 +726,7 @@ a.th-group-hd.on {
   bottom: 96px;
   z-index: 2;
   transform: translateX(-50%);
-  border-radius: 99px;
+  border-radius: var(--r);
   border-color: var(--amber);
   background: var(--amber);
   color: var(--main-ink);
@@ -733,6 +783,9 @@ a.th-group-hd.on {
   color: var(--ink);
   font: var(--fs2) / 1.4 var(--ui);
   resize: none;
+}
+.th-box textarea::placeholder {
+  white-space: nowrap;
 }
 .th-box p {
   margin: var(--s1) 0 0;

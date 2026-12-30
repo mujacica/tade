@@ -257,6 +257,8 @@ export function listOf(ctx, opts = {}) {
       (one) => one.key !== 'tade' && one.key !== 'later' && !one.key.startsWith('answered'),
     )
     textIn(none, drawn.none)
+    // Not answered yet: Tade's mark over its words, never an empty list (`desk.css`'s `.ld`).
+    classOn(none, 'ld', drawn.reading === true)
   }
 
   return {

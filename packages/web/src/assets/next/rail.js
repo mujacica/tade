@@ -26,7 +26,6 @@ import {
   machineParts,
   railText,
 } from '../rail-said.js'
-import { footOn } from './phone-drawer.js'
 import { agoSaid } from './words.js'
 
 /** This machine's id on the rail: `places.ts`' `HERE`. */
@@ -299,7 +298,7 @@ export function tilesOf(places, chosen, hereNeed, now, hereAgents = []) {
     const status = statusOf(counts)
     const heard = here || place.projects.length > 0
     // A Tade Server with nothing to count says what it is, so a server named `tade` is never read
-    // as Tade the orchestrator, whose tile is round and at the rail's foot (`rail.css`).
+    // as Tade the orchestrator.
     const server = quietServer(place, counts)
     const tip = server ? SERVER_TIP : statusOf(counts, TIP_ROOM)
     return {
@@ -431,11 +430,11 @@ export function tileIn(node, tile) {
 
 /**
  * The rail, top to bottom: Tade's mark, the Inbox's tile — what waits on you on
- * every machine — Threads, under a rule each machine, this one first, and at its
- * foot Extensions and Settings, the same pages the foot bar draws. The
- * orchestrators are the conversation's own tabs (`talks.js`), never a list here. It runs the
- * window's whole height (`frame.css`), as the window's rail does while
- * anything waits or a server is linked.
+ * every machine — Threads, then under a rule each machine, this one first. Extensions
+ * and Settings are the foot bar's pair on a desk and the drawer's on a phone. The
+ * orchestrators are the conversation's own tabs (`talks.js`), never a list here. It runs
+ * the window's whole height (`frame.css`), as the window's rail does while anything
+ * waits or a server is linked.
  */
 export function railOf(ctx) {
   const node = el('nav', { class: 'rail', attrs: { 'aria-label': 'Inbox and machines' } })
@@ -472,43 +471,12 @@ export function railOf(ctx) {
   })
   const rule = el('span', { class: 'rail-rule', attrs: { 'aria-hidden': 'true' } })
   const tiles = el('div', { class: 'rail-tiles' })
-  // The window's own two pages at the very foot, under the machines; the orchestrators are
-  // the conversation's tabs (`talks.js`), never listed here. Their marks are Away's puzzle
-  // piece and sliders, drawn by the sprite so no browser needs a fallback font. No title.
-  const pages = el('div', {
-    class: 'rail-pages',
-    attrs: { role: 'group', 'aria-label': 'Extensions and Settings' },
-  })
-  const pageLinks = ['extensions', 'settings'].map((view) => {
-    const word = view === 'extensions' ? 'Extensions' : 'Settings'
-    const link = el('a', {
-      class: `rail-page rail-${view}`,
-      attrs: { href: `/?v=${view}`, 'aria-label': word },
-    })
-    link.append(icon(view))
-    link.addEventListener('click', (event) => {
-      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-      event.preventDefault()
-      ctx.screen(view)
-    })
-    return { view, link }
-  })
-  into(pages, ...pageLinks.map((one) => one.link))
-  into(node, brand, inbox, threads, rule, tiles, pages)
+  into(node, brand, inbox, threads, rule, tiles)
   return {
     node,
-    /**
-     * The machines' tiles, the Inbox's face (`inboxFace`) with whether it is
-     * the one shown, whether Threads is, and the view open, whose page at the foot is lit.
-     */
-    update(tilesNow, face = null, on = false, onThreads = false, view = '') {
+    /** The machines' tiles, the Inbox's face (`inboxFace`), and whether each is shown. */
+    update(tilesNow, face = null, on = false, onThreads = false) {
       rule.hidden = tilesNow.length === 0
-      for (const one of pageLinks) {
-        const lit = footOn(one.view, view)
-        classOn(one.link, 'on', lit)
-        if (lit) one.link.setAttribute('aria-current', 'page')
-        else one.link.removeAttribute('aria-current')
-      }
       classOn(threads, 'on', onThreads)
       if (onThreads) threads.setAttribute('aria-current', 'page')
       else threads.removeAttribute('aria-current')

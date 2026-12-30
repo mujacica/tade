@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import type { EventInput, TadeEvent } from '@tade/core'
+import { agentReplied } from '@tade/workbench'
 import { ThreadWords, threadFile } from '@tade/workbench/thread-words'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
@@ -154,6 +155,7 @@ function talking(
     home,
     talk,
     threads,
+    log,
     appended,
     steered,
     asked,
@@ -328,6 +330,36 @@ describe('a line typed in a thread', () => {
     await window.talk.typed('topic:t1', '@tade is it worth it?')
     expect(window.asked[0]?.[0]).toBe('is it worth it?')
     expect(window.steered).toHaveLength(1)
+  })
+
+  it('draws a line steered to a topic’s own agent once, as the person’s (Kenan, 30 Dec)', async () => {
+    // A scripted thread agent: steering it writes what the workbench writes for a steer
+    // (`message_sent`, the same words), and it answers in its thread as `agentReplied` files one.
+    const window = talking({ agents: { 'topic:c10dd852': 'running' } })
+    await window.threads.ready()
+    await window.threads.told(
+      'thread_started',
+      { thread: 'topic:c10dd852', home: 'channel:general', title: 'Admin access', said: '' },
+      'you',
+    )
+    const asked = 'who runs this thread, what orchestrator?'
+    await window.talk.typed('topic:c10dd852', asked)
+    for (const [task, words] of window.steered)
+      await window.log.append({ type: 'message_sent', task, detail: { how: 'steer', said: words } })
+    const answer = `This thread runs inside your **control room**.\n\n- one\n- two\n\n${'More. '.repeat(500)}His main account.`
+    await agentReplied(window.home, window.log, 'here/c10dd852', answer)
+    for (const one of window.appended) window.threads.heard(one)
+    const thread = (await window.threads.ready()).fold.byKey.get('topic:c10dd852')
+    const said = (thread?.lines ?? []).filter(
+      (one) => one.kind === 'said' && one.type !== 'thread_started',
+    )
+    expect(said.map((one) => [one.by, one.type])).toEqual([
+      ['you', 'said'],
+      ['agent', 'said_back'],
+    ])
+    expect(said.filter((one) => one.says === asked)).toHaveLength(1)
+    // The reply's words are in its thread's file, whole: what every surface reads them from.
+    expect(file(window.home, 'topic:c10dd852').at(-1)?.text).toBe(answer)
   })
 
   it('brings a topic’s stopped agent back on its conversation, then tells it (A.6)', async () => {

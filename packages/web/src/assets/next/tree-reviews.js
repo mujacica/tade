@@ -161,7 +161,7 @@ export function reviewsPart(ctx) {
       const said = reviews.failed()
         ? 'The machine did not answer.'
         : page === null
-          ? 'Reading…'
+          ? 'Loading…'
           : page.why !== null
             ? whySaid(page.why)
             : rows.length === 0
@@ -171,6 +171,7 @@ export function reviewsPart(ctx) {
       const ago = trouble && goodAt > 0 ? agoSaid(goodAt, now) : ''
       const note = ago === '' ? said : `As of ${ago === 'now' ? 'just now' : `${ago} ago`}: ${said}`
       textIn(none, note)
+      classOn(none, 'ld-s', note === 'Loading…')
       none.hidden = note === ''
       keyed(
         list,
@@ -378,11 +379,12 @@ function reviewPart(ctx) {
       const why = reader.failed()
         ? 'The machine did not answer.'
         : page === null
-          ? 'Reading…'
+          ? 'Loading…'
           : page.why === null
             ? ''
             : whySaid(page.why)
       textIn(none, why)
+      classOn(none, 'ld-s', why === 'Loading…')
       none.hidden = why === ''
       retry.hidden = !(reader.failed() || (page !== null && page.why !== null))
       if (row === null) own.close()
@@ -501,6 +503,7 @@ export function partOf(word) {
     count,
     say(words) {
       textIn(none, words)
+      classOn(none, 'ld-s', words === 'Loading…')
       none.hidden = words === ''
       list.hidden = words !== ''
     },

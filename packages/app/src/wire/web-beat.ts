@@ -218,6 +218,10 @@ export function partsFrom(
   world: Workspace,
   kept: { upSince: number | null; records: CheckRecords; factory: FactoryHeld },
 ): AwayBeat {
+  // `world` is the last status look, before `Live.hide` took a removal off
+  // every list. Project what the window shows, not that unfiltered look: a
+  // beat during removal must not put the row back on every paired device.
+  const shown = shownWorld(world, live.tasks)
   return beatParts(
     {
       rootLines: live.rootLines,
@@ -241,16 +245,30 @@ export function partsFrom(
       // The period `spendToday` covers, by `startOfToday` — the rule `Live` folds
       // by — so the page's label and its figures can never be of two different days.
       spendSince: startOfToday(wire.now()),
-      checks: kept.records.heldNow(wire.opts.home, world),
+      checks: kept.records.heldNow(wire.opts.home, shown),
       findings: heldFindings(wire),
-      desks: desksHeld(wire, live, world, () => knownHere(wire, wire.opts.config)),
+      desks: desksHeld(wire, live, shown, () => knownHere(wire, wire.opts.config)),
       merges: mergesIn(wire.opts.config),
       projectOrder: projects(wire.state),
     },
-    world,
+    shown,
     (task) => steeringFor(wire.opts.client, task),
     kept.factory,
   )
+}
+
+/** The last status look less the tasks `Live` is hiding while their removal goes. */
+export function shownWorld(world: Workspace, tasks: readonly { task: string }[]): Workspace {
+  const shown = new Set(tasks.map((one) => one.task))
+  if (!world.projects.some((project) => project.tasks.some((task) => !shown.has(task.id))))
+    return world
+  return {
+    ...world,
+    projects: world.projects.map((project) => ({
+      ...project,
+      tasks: project.tasks.filter((task) => shown.has(task.id)),
+    })),
+  }
 }
 
 /**

@@ -55,6 +55,7 @@ function windowWith(task: Partial<TaskSnapshot>, workspace: 'checkout' | 'worktr
     {
       factsOf: () => ({ project: 'app', branch: 'tade/refunds', ahead: 0, workspace, links: [] }),
       worktreeOf: () => (workspace === 'checkout' ? '/repos/app' : '/worktrees/app-refunds'),
+      baseOf: () => 'main',
       changes: () => [],
       events: [],
       queueFacts: () => ({ finished: new Map() }),
@@ -78,6 +79,14 @@ function windowWith(task: Partial<TaskSnapshot>, workspace: 'checkout' | 'worktr
   const agents = new Agents(wire, {
     closesWhenDone: () => false,
     there: () => null,
+    loss: async () => ({
+      branch: 'tade/refunds',
+      base: 'main',
+      dirty: [],
+      xy: {},
+      unique: false,
+      problem: null,
+    }),
   } as unknown as AgentsDeps)
   const asking = (): ConfirmRemovePanel => {
     const panel = state.panel
