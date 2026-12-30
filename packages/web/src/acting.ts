@@ -130,6 +130,12 @@ export interface SteerCall extends Target {
    * its box, as in its lane.
    */
   now?: boolean
+  /**
+   * The files handed over with it (`/api/ask/file`, `tade/1`'s `hand`), by the id each was kept
+   * by: copied into the task's own attachments folder and named to its agent, pictures sent as
+   * pictures. Never a path.
+   */
+  files?: readonly string[]
 }
 
 /**

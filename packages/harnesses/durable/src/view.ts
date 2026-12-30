@@ -13,6 +13,7 @@ import {
   withStatus,
 } from './draw.ts'
 import { HostToLane, hostPaths, wireLine } from './host-wire.ts'
+import { picturesFolder } from './lane-pictures.ts'
 import { reachHost, tellHost } from './lane-view.ts'
 import { readLaunch } from './launch.ts'
 import type { Drawn, RecordLine, Said } from './said.ts'
@@ -168,6 +169,7 @@ async function end(code: number): Promise<void> {
 for (const signal of ['SIGTERM', 'SIGHUP', 'SIGINT'] as const) process.on(signal, () => void end(0))
 
 term.listen({
+  pictures: picturesFolder(launchPath),
   send(text) {
     if (socket) tellHost(socket, { type: 'typed', text })
     else show({ kind: 'problem', text: 'not sent: the agent host is not reachable yet' })

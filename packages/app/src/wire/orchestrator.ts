@@ -739,12 +739,16 @@ export class Orchestrator implements Subject {
     thread: string,
     said: string,
     typed: (thread: string, line: string) => Promise<{ to: string; answer?: string }>,
+    /** The pictures and files attached at the line, which went with it. */
+    attached: readonly string[] = [],
   ): void {
     if (said === '') return
     // Typed in the lower pane's Threads tab, it stays in front: the line is drawn there.
     const front =
       this.wire.state.bottom === THREAD_TAB ? this.wire.state : ownTalkInFront(this.wire.state)
-    this.wire.put(withTranscript(front, youSaid(this.wire.state.transcript, said, this.wire.now())))
+    this.wire.put(
+      withTranscript(front, youSaid(this.wire.state.transcript, said, this.wire.now(), attached)),
+    )
     this.wire.draw()
     void typed(thread, said)
       .then((went) =>

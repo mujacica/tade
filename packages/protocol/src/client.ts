@@ -214,6 +214,10 @@ export const NO_ATTACHMENTS_HERE =
 /** Why a server takes no files a device hands over (`hands`). */
 export const NO_HANDS_HERE = 'this machine keeps no files a device hands over'
 
+/** Why a server's `steer` takes no files for the agent: its welcome does not say `steerFiles`. */
+export const NO_STEER_FILES_HERE =
+  'that Tade takes words alone for a running agent: send a picture to it in a thread, or update it'
+
 /** Why no thread model, search or recent threads: the server's welcome does not say `threadModels`. */
 export const NO_THREAD_MODELS_HERE =
   'that Tade is older than this device and says no thread’s model, search or recent threads: update it'

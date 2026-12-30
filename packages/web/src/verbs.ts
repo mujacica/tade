@@ -15,6 +15,7 @@ import {
   REVIEW_MOST,
   type WebActing,
 } from './acting.ts'
+import { FILE_ID, FILES_BOUND } from './asking.ts'
 import type { Scope } from './surface.ts'
 import { SOURCE_MOST, TreePath } from './trees.ts'
 import { CARD_VERBS } from './verbs-cards.ts'
@@ -135,6 +136,11 @@ const SteerBody = z.strictObject({
   ...Every,
   said: authored(BOUNDS.said),
   now: z.boolean().optional(),
+  /**
+   * What went with the words, by the ids `/api/ask/file` (or `tade/1`'s `hand`) gave: each kept
+   * file is copied where its agent works from and named to it, a picture sent as one.
+   */
+  files: z.array(z.string().regex(FILE_ID)).min(1).max(FILES_BOUND).optional(),
 })
 
 const HurryBody = z.strictObject({ ...Every })
@@ -569,8 +575,8 @@ export const STEER: Verb = {
         was: call.was,
         key: call.key,
         rev: call.rev,
-        // Read now or at the turn's next boundary are two acts, never one.
-        payload: `${call.now === true ? 'now\n' : ''}said=${call.said}`,
+        // Read now or at the turn's next boundary are two acts, never one; nor with other files.
+        payload: `${call.now === true ? 'now\n' : ''}${call.files ? `files=${call.files.join(',')}\n` : ''}said=${call.said}`,
         // Tade's own word for what was asked for, and **never the message
         // itself**: this is what goes in the journal line and in the receipt,
         // and what somebody typed on a phone is not a record Tade writes
@@ -583,6 +589,7 @@ export const STEER: Verb = {
               was: call.was,
               said: call.said,
               ...(call.now === true ? { now: true } : {}),
+              ...(call.files === undefined ? {} : { files: call.files }),
             },
             from,
           ),

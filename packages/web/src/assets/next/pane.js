@@ -17,6 +17,7 @@ import { dockRoomOn, phoneNow, seatStop } from './agent-phone.js'
 import { menuTrigger } from './agent-row-actions.js'
 import { agentWork } from './agent-work.js'
 import { askFormOf, commandIn, isOne, pressable } from './asking.js'
+import { boxClipOf } from './box-clip.js'
 import { micOf, NOT_KEPT } from './composer.js'
 import { GROUPS, MARK_WORDS, rowMark } from './folds.js'
 import { handedFrom, handing, handSaid, handTo, wantSaid } from './hand.js'
@@ -217,7 +218,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
    * Words of the box `name` are written down there first, so a page closed before
    * the answer still knows they may have gone, and by which key.
    */
-  async function told(words, where, name, done = '', now = false) {
+  async function told(words, where, name, done = '', now = false, files = []) {
     const to = row
     const kept = boxes.of(name)
     const typed = boxes.words(name)
@@ -230,8 +231,8 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     if (typed !== '' && kept.keys()?.has(key) === false) kept.add(one)
     const mark = work.mark()
     inAir.add(key)
-    // `now`: read at once, its turn stopped (ctrl+enter or ctrl+s in the box).
-    const got = await does('steer', now ? { said: words, now } : { said: words }, where, key)
+    // `now`: read at once, its turn stopped (ctrl+enter or ctrl+s); `files` by id (`steerFiles`).
+    const got = await does('steer', { said: words, now, files }, where, key)
     inAir.delete(key)
     // Handed to Tade, it is the conversation's to say, and never waited for in its record.
     if (got.handed !== undefined) {
@@ -423,7 +424,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       fit()
     }
     const mic = micOf({ input, put, say: (w, bad) => saidIn(came, w, !bad) }).node
-    into(field, input, mic, stopSeat, sendNow, send)
+    const files = boxClipOf(ctx, came).into(field, input, mic, stopSeat, sendNow, send)
     // What this agent was sent, back on ↑, ↓ and ctrl+r, as on Tade's box and the window's line.
     const said = saidKeysOf(input, {
       history: () => historyOf(work.said()),
@@ -481,7 +482,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
         return
       }
       for (const one of [send, sendNow]) one.disabled = true
-      const got = await told(words, came, boxName(to.key), '', now)
+      const got = await files.send((ids) => told(words, came, boxName(to.key), '', now, ids))
       for (const one of [send, sendNow]) one.disabled = false
       if (!got.ok) return
       if (row?.key === to.key && input.value === words) {

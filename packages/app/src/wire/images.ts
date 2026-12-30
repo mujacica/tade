@@ -14,7 +14,14 @@ import {
   watchClipboard,
 } from '../images.ts'
 import { selectAgent } from '../machines.ts'
-import { activeTerminal, leaveLine, openLine, removeAttachment, shownName } from '../model.ts'
+import {
+  activeTerminal,
+  leaveLine,
+  openLine,
+  removeAttachment,
+  shownName,
+  threadTypedInto,
+} from '../model.ts'
 import { imageMenuItems, type MenuItem, menuPanel } from '../panels/menu/state.ts'
 import { typingAt } from '../pasting.ts'
 import { attachedSays, orchestratorTabOf } from '../talk-tab.ts'
@@ -93,9 +100,13 @@ export class Images implements Subject {
     }
   }
 
-  /** Who a picture could go to: the agents in this project, and the terminal in front. */
+  /**
+   * Who a picture could go to: the agents in this project, and the terminal in front. With a
+   * thread open, what is attached goes with what is said in it (`Heart.sayInThreadWith`).
+   */
   private whoFor(): readonly MenuItem[] {
-    return imageMenuItems({
+    const thread = threadTypedInto(this.wire.state)
+    const items = imageMenuItems({
       agents: this.wire.state.panes
         .filter((pane) => pane.project === this.wire.state.project)
         .map((pane) => ({
@@ -106,6 +117,13 @@ export class Images implements Subject {
         })),
       terminal: activeTerminal(this.wire.state),
     })
+    return thread === null
+      ? items
+      : items.map((item) =>
+          item.id === 'orchestrator'
+            ? { ...item, label: 'This thread', note: 'sent with what you say in it' }
+            : item,
+        )
   }
 
   /** Whether there is a picture on the clipboard worth offering. */
@@ -165,8 +183,8 @@ export class Images implements Subject {
         this.wire.draw()
         return
       }
-      // Pasted the way the terminal would have: the agent reads the picture
-      // from its path, and you finish the sentence at its prompt.
+      // Pasted the way the terminal would have: its lane's box takes a picture's path as the
+      // picture (`lane-pictures.ts`), and you finish the sentence at its prompt.
       this.wire.put({ ...leaveLine(selectAgent(this.wire.state, id)), keyboard: 'pane' })
       await this.wire.opts.client
         .paste(pane.lane as LaneId, paths.join(' '))
@@ -189,11 +207,16 @@ export class Images implements Subject {
   attach(paths: readonly string[]): void {
     const readable = paths.filter((path) => readImage(path) !== null)
     const machine = this.wire.state.machine
+    // With a thread open the line is that thread's: it stays in front, and they go with its words.
+    const thread = threadTypedInto(this.wire.state)
     this.wire.put({
       ...openLine(this.wire.state),
       attached: [...new Set([...this.wire.state.attached, ...paths])],
-      bottom: orchestratorTabOf(machine),
-      notice: attachedSays(machine, paths.length, paths.length - readable.length),
+      ...(thread === null ? { bottom: orchestratorTabOf(machine) } : {}),
+      notice:
+        thread === null
+          ? attachedSays(machine, paths.length, paths.length - readable.length)
+          : `${paths.length === 1 ? 'it goes' : 'they go'} with what you say in this thread`,
     })
     this.wire.draw()
   }

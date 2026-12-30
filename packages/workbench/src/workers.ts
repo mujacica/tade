@@ -631,15 +631,20 @@ export class WorkerSupervisor {
   async steer(
     run: RunId,
     message: string,
-    opts: { now?: boolean; skill?: SkillSaid } = {},
+    opts: { now?: boolean; skill?: SkillSaid; images?: readonly WorkerImage[] } = {},
   ): Promise<SteerWaits | null> {
     this.require(run)
     this.told(run, message)
     const how = {
       ...(opts.now ? { now: true } : {}),
       ...(opts.skill ? { skill: opts.skill } : {}),
+      ...(opts.images?.length ? { images: opts.images } : {}),
     }
-    await this.adapterOf(run).steer(run, message, opts.now || opts.skill ? how : undefined)
+    await this.adapterOf(run).steer(
+      run,
+      message,
+      opts.now || opts.skill || opts.images?.length ? how : undefined,
+    )
     await this.sent(run, 'steer', message)
     // Read now stops the turn: nothing is waited behind, and nothing is left unread.
     if (opts.now) {

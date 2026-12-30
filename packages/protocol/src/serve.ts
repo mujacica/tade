@@ -36,6 +36,7 @@ import {
   NO_SHARES,
   NO_SIDES_HERE,
   NO_SPEND,
+  NO_STEER_FILES_HERE,
   NO_TALKS,
   NO_TELLS,
   NO_THREAD_COMMANDS_HERE,
@@ -289,6 +290,10 @@ export {
 /** What a backend says it lacks, by capability. */
 const caps = (backend: LinkBackend): Partial<Record<Capability, string>> => backend.capabilities.why
 
+/** Whether an act's body names files (a `steer`'s, `steerFiles`), whatever else it is. */
+const namesFiles = (body: unknown): boolean =>
+  typeof body === 'object' && body !== null && 'files' in body
+
 /** Who is asking: the device, what kind it is, and its user. */
 export interface Asker {
   user: string
@@ -417,6 +422,11 @@ export interface BackendCapabilities {
    * `files` do for a page.
    */
   hands?: boolean
+  /**
+   * Whether its `steer` act takes `files`, the ids its `hand` kept, for the agent it tells
+   * (`steerFiles`): only with `hands`.
+   */
+  steerFiles?: boolean
   /**
    * Whether its threads say their second shape (`threads.ts`'s `threadModels`
    * fields) and answer `thread search` and `recent threads`: only with `threads`.
@@ -1423,6 +1433,18 @@ export class LinkServer {
       kind: held.device.kind,
       ...(door.said === undefined ? {} : { door: door.said }),
     }
+    const { steerFiles, hands } = this.backend.capabilities
+    // A device's files for an agent are taken only where its welcome would say so (`steerFiles`).
+    if (
+      parsed.data.verb === 'steer' &&
+      namesFiles(parsed.data.body) &&
+      !(steerFiles === true && hands === true && this.backend.hand !== undefined)
+    )
+      return send(res, 200, {
+        outcome: null,
+        again: false,
+        refused: caps(this.backend).steerFiles ?? NO_STEER_FILES_HERE,
+      })
     const acted: ActedOnce = this.backend.capabilities.acts
       ? await this.backend.act(asker, parsed.data.verb, parsed.data.body)
       : {
@@ -1840,6 +1862,7 @@ class Peer {
         threads: this.readsOwnThreads,
         attachments: this.readsOwnAttachments,
         hands: this.takesHands,
+        steerFiles: this.takesSteerFiles,
         threadModels: this.saysThreadModels,
         threadOwners: this.saysThreadOwners,
         toolPreview: this.saysToolPreview,
@@ -1891,6 +1914,9 @@ class Peer {
           ? {}
           : { threadOwners: caps.why.threadOwners ?? NO_THREAD_OWNERS_HERE }),
         ...(this.takesHands ? {} : { hands: caps.why.hands ?? NO_HANDS_HERE }),
+        ...(this.takesSteerFiles
+          ? {}
+          : { steerFiles: caps.why.steerFiles ?? caps.why.hands ?? NO_STEER_FILES_HERE }),
         ...(this.saysToolPreview
           ? {}
           : { toolPreview: caps.why.toolPreview ?? NO_TOOL_PREVIEW_HERE }),
@@ -2214,6 +2240,11 @@ class Peer {
     return (
       this.backend.capabilities.hands === true && this.backend.hand !== undefined && !this.isNode
     )
+  }
+
+  /** Whether its `steer` act takes a device's files for the agent (`steerFiles`): only beside `hands`. */
+  private get takesSteerFiles(): boolean {
+    return this.takesHands && this.backend.capabilities.steerFiles === true
   }
 
   /** The pieces of each file being handed over, by its key: put together until its last piece. */
@@ -2715,6 +2746,15 @@ class Peer {
             outcome: null,
             again: false,
             refused: this.backend.capabilities.why.acts ?? 'no acts here',
+          })
+        // Files for an agent only where the welcome said it takes them: never half a steer.
+        if (frame.verb === 'steer' && namesFiles(frame.body) && !this.takesSteerFiles)
+          return this.out({
+            t: 'acted',
+            id: frame.id,
+            outcome: null,
+            again: false,
+            refused: caps(this.backend).steerFiles ?? NO_STEER_FILES_HERE,
           })
         const acted = await this.backend.act(this.asker, frame.verb, frame.body)
         return this.out({ t: 'acted', id: frame.id, ...acted })

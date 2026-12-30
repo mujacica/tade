@@ -267,6 +267,9 @@ describe('the real folder', () => {
       'next/agent-row.js',
       'next/agent-work.js',
       'next/asking.js',
+      // Pictures and files with words to an agent or in a thread, read on the clip's first press.
+      'next/box-clip.js',
+      'next/box-files.js',
       // Only loaded when a document is first opened (`docs-pane.js`).
       'next/doc-comments.js',
       // Moving the orchestrator's panel, read after the first paint (`dock.js`).
@@ -371,6 +374,8 @@ describe('the real folder', () => {
       [
         'next/agent-head.css',
         'next/agent.css',
+        // What goes with words to an agent or in a thread, linked by `box-files.js` on the clip's press.
+        'next/box-files.css',
         'next/doc-comments.css',
         // The orchestrator's panel at a side, linked by `dock.js` with what moves it.
         'next/dock.css',
@@ -736,6 +741,10 @@ describe('the real folder', () => {
     // 188 KiB with the same microphone on Threads' reply box (`threads-screen.js`) and a thread's
     // account said as the TUI says it, both read when Threads opens (2026-12-30): 191,527 bytes
     // measured by CI on 46b3b4202.
+    // Pictures and files beside an agent's box and Threads' reply box (2026-12-30, asked for by the
+    // person: "not possible to send screenshots and other attachments directly to agents
+    // running"): the clip (`box-clip.js`) comes with either box, and what it picks, shows and hands
+    // over (`box-files.js` and its sheet, about 2.2 KiB) only on its first press.
     // A warning, never a failure (Amir, 2026-12-30: "make the agent-made ones warnings that
     // never fail CI"); the first visit's 135 KiB above and the install's 512 KiB stay hard.
     if (after >= 190 * 1024)

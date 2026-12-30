@@ -93,6 +93,15 @@ serverConformance('scripted', async () => {
       const task = 'demo/one'
       return { task, was: `r${server.backend.tasks.get(task)!.rev}` }
     },
+    // Its agent on `demo/one`, told from a device with what it handed over (`steerFiles`).
+    steering: async () => {
+      const task = 'demo/one'
+      return {
+        task,
+        was: `r${server.backend.tasks.get(task)!.rev}`,
+        told: () => server.backend.steered.filter((one) => one.task === task),
+      }
+    },
     revoke: async (device) => {
       await server.link.revoke(device)
     },

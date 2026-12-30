@@ -1,9 +1,11 @@
+import { join } from 'node:path'
 import { matchesKey } from '@earendil-works/pi-tui/dist/keys.js'
 import { StdinBuffer } from '@earendil-works/pi-tui/dist/stdin-buffer.js'
 import { copyText } from '@tade/input/clipboard'
 import {
   animating,
   CLEARED,
+  drawn,
   frame,
   type Paint,
   Painter,
@@ -14,6 +16,13 @@ import {
   waiting,
 } from './draw.ts'
 import { LaneInput } from './input.ts'
+import {
+  attachRefused,
+  clipboardPicture,
+  clipboardWords,
+  picturesPasted,
+  withAttached,
+} from './lane-pictures.ts'
 
 // The terminal a durable agent's lane draws in, whether it holds the agent or views it on the
 // agent host (`lane.ts`, `view.ts`): one place for painting a frame, redrawing while something
@@ -63,6 +72,11 @@ export interface Keys {
   hurry(): void
   /** Escape with nothing typed: stop the turn. */
   stop(): void
+  /**
+   * Where pictures attached at this box are kept for the agent to open (`lane-pictures.ts`): its
+   * run's own `attachments` folder. Absent, a dropped path is words, as it always was.
+   */
+  pictures?: string
 }
 
 export class LaneTerminal {
@@ -179,9 +193,12 @@ export class LaneTerminal {
   listen(keys: Keys, stdin: NodeJS.ReadStream = process.stdin): void {
     if (!stdin.isTTY) return
     this.stdin = stdin
+    // What is sent carries the pictures attached at the box, each named under the words.
+    const words = (text: string) =>
+      keys.pictures ? withAttached(text, input.attached, keys.pictures) : text
     const input = new LaneInput(
       () => (this.tty ? this.out.rows || 24 : 24),
-      (text) => keys.send(text),
+      (text) => keys.send(words(text)),
       // What is selected and copied goes where the window's own selection goes: the system's
       // clipboard tool, or OSC 52 to whichever terminal draws this lane.
       (text) => void copyText(text, (data) => this.out.write(data)),
@@ -193,7 +210,10 @@ export class LaneTerminal {
     this.out.write(ASK)
     const buffer = new StdinBuffer()
     buffer.on('paste', (text) => {
-      input.paste(text)
+      // A picture dropped on the lane arrives as its path: attached, not typed as words.
+      const pictures = keys.pictures ? picturesPasted(text) : null
+      if (pictures) this.attach(input, pictures)
+      else input.paste(text)
       this.redraw()
     })
     buffer.on('data', (data) => {
@@ -208,10 +228,18 @@ export class LaneTerminal {
       else if (matchesKey(data, 'escape')) {
         if (!input.escape()) keys.stop()
       } else if (sendsNow(data)) {
+        const pictures = input.attached
         const text = input.take()
-        if (text) keys.now(text)
-        else if (waiting(this.screen)) keys.hurry()
+        if (text) {
+          keys.now(keys.pictures ? withAttached(text, pictures, keys.pictures) : text)
+          input.unattach()
+        } else if (waiting(this.screen)) keys.hurry()
       } else if (matchesKey(data, 'ctrl+c')) input.clear()
+      // ctrl+v: a picture on the clipboard is attached, as pi's own prompt took one; else its text.
+      else if (keys.pictures && matchesKey(data, 'ctrl+v')) {
+        void this.fromClipboard(input, keys.pictures)
+        return
+      }
       // ctrl+e in the window, where ctrl+o is Tade's own; ctrl+o too, where nothing takes it.
       else if (matchesKey(data, 'ctrl+e') || matchesKey(data, 'ctrl+o')) {
         this.screen = toggled(this.screen)
@@ -229,6 +257,32 @@ export class LaneTerminal {
     })
     stdin.on('data', (chunk) => buffer.process(chunk))
     this.out.on('resize', () => this.redraw())
+  }
+
+  /** Pictures attached at the box, or why one was not: said on the line under it. */
+  private attach(input: LaneInput, paths: readonly string[]): void {
+    for (const path of paths) {
+      const refused = attachRefused(path)
+      if (refused) this.note(`not attached: ${refused}`)
+      else input.attach(path)
+    }
+  }
+
+  /** The clipboard's picture attached, or its text pasted; nothing on it is said. */
+  private async fromClipboard(input: LaneInput, folder: string): Promise<void> {
+    const picture = await clipboardPicture(join(folder, 'clipboard'))
+    if (picture) this.attach(input, [picture])
+    else {
+      const text = await clipboardWords()
+      if (text) input.paste(text)
+      else this.note('nothing on the clipboard to paste')
+    }
+    this.redraw()
+  }
+
+  /** A word about the box, drawn as a problem line would be: what was refused is never silent. */
+  private note(text: string): void {
+    this.set(drawn(this.screen, { kind: 'note', text }, Date.now()))
   }
 
   /**

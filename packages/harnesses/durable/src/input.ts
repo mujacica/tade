@@ -59,6 +59,8 @@ export class LaneInput {
   private readonly copy: (text: string) => void
   /** What ↑ or ↓ last brought back out of the history, while the box still holds exactly that. */
   private recalled: string | null = null
+  /** Pictures attached to what is typed (`lane-pictures.ts`): sent with it, by their paths. */
+  private pictures: string[] = []
 
   /**
    * `rows` is the terminal's height, which is what the editor grows against; `copy` is handed
@@ -100,6 +102,7 @@ export class LaneInput {
       if (!text.trim()) return
       this.remember([text])
       submit(text)
+      this.pictures = []
     }
   }
 
@@ -138,6 +141,7 @@ export class LaneInput {
         if (text) {
           this.remember([text])
           this.submit(text)
+          this.pictures = []
         }
       }
       return
@@ -200,6 +204,21 @@ export class LaneInput {
     return text
   }
 
+  /** A picture attached to what is typed, by its path: once, however often it is dropped. */
+  attach(path: string): void {
+    if (!this.pictures.includes(path)) this.pictures = [...this.pictures, path]
+  }
+
+  /** The pictures attached, by their paths, in the order they were: what the next send carries. */
+  get attached(): readonly string[] {
+    return this.pictures
+  }
+
+  /** The pictures attached, let go of: they went with words, or were taken off. */
+  unattach(): void {
+    this.pictures = []
+  }
+
   /** Text pasted, all of it at once, as pi takes a paste. */
   paste(text: string): void {
     // Pasted over a selection, as typing over one: it replaces it.
@@ -211,13 +230,14 @@ export class LaneInput {
   clear(): void {
     this.search = null
     this.recalled = null
+    this.pictures = []
     this.selection.letGo()
     this.editor.setText('')
   }
 
-  /** Whether anything is typed. */
+  /** Whether anything is typed, or attached. */
   get empty(): boolean {
-    return this.editor.getText() === ''
+    return this.editor.getText() === '' && this.pictures.length === 0
   }
 
   /** What is typed, laid out `width` cells wide. */
@@ -246,6 +266,9 @@ export class LaneInput {
       above: more(drawn[0]),
       below: bottom < 0 ? 0 : more(drawn[bottom]),
       ...(selected.some((cells) => cells !== null) ? { selected } : {}),
+      ...(this.pictures.length > 0
+        ? { attached: this.pictures.map((path) => path.split('/').at(-1) ?? path) }
+        : {}),
       ...(this.search
         ? { search: { query: this.search.query, missing: this.search.missing } }
         : {}),

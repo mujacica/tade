@@ -138,7 +138,7 @@ import { AgentWaitsWire } from './wire/waits.ts'
 import { Away, type AwayDeps } from './wire/web.ts'
 import { talkingThrough, talkSkills } from './wire/web-asking.ts'
 import { steeringFor } from './wire/web-beat.ts'
-import { keptFiles } from './wire/web-files.ts'
+import { keptFiles, keptForThread } from './wire/web-files.ts'
 import { knownHere } from './wire/web-lanes.ts'
 import { revokeShare, shareStoreFor, sharesShown, sharingFor } from './wire/web-shares.ts'
 import { reloadStopsOf } from './wire/window.ts'
@@ -1938,9 +1938,24 @@ export class Heart {
 
   /** A line in `thread`, with the skill it calls where it calls one (`slash-skills.ts`). */
   sayInThreadWith(thread: string, said: string, skill?: SkillSaid): void {
+    // What was attached at the line goes with it (`Images.attach`), kept as a device's files are.
+    const attached = [...this.wire.state.attached]
+    if (attached.length > 0) this.wire.put({ ...this.wire.state, attached: [] })
     this.orchestrators
       .of(this.threads.whose(thread))
-      .sayInThread(thread, said, (key, line) => this.threadTalk.typed(key, line, undefined, skill))
+      .sayInThread(
+        thread,
+        said,
+        async (key, line) =>
+          this.threadTalk.typed(
+            key,
+            line,
+            undefined,
+            skill,
+            await keptForThread(this.wire.opts.home, attached),
+          ),
+        attached,
+      )
   }
 
   /** What the orchestrator's `tade_thread` does, through the Threads place's own doors (`thread-talk.ts`). */

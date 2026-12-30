@@ -431,6 +431,19 @@ serverConformance('a laptop’s Away', async () => {
       await one.refresh()
       return { task: one.task, was: revOf(one, one.task) }
     },
+    // Its agent at work, told from a device what it handed over (`steerFiles`): as its Away's verb does.
+    steering: async () => {
+      one.running(one.task)
+      await one.refresh()
+      return {
+        task: one.task,
+        was: revOf(one, one.task),
+        told: () =>
+          one.told
+            .filter((said) => said.task === one.task)
+            .map((said) => ({ said: said.said, pictures: said.pictures ?? 0 })),
+      }
+    },
     revoke: (device) => revoke(one, device),
     // Away is a window's: stopping it and opening it again on the same home is a restart.
     restart: async () => {

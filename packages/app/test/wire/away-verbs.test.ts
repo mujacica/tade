@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { taskDir } from '@tade/core'
 import { readTaskFile } from '@tade/workbench'
@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { leftAlone } from '../../src/wire/queue.ts'
 import {
   act,
+  ask,
   closeAll,
   KEY,
   type Machine,
@@ -167,6 +168,49 @@ describe('telling an agent something', () => {
       why: 'done',
     })
     expect(JSON.stringify(did.at(-1)?.detail)).not.toContain('migration')
+  })
+
+  it('copies what a device handed over where its agent works from, tells it where, and sends a picture as one', async () => {
+    const one = await ready({ talking: true })
+    await one.away.open()
+    one.running(one.task)
+    await one.refresh()
+    // A real PNG (a pixel), and a log: kept as `/api/ask/file` keeps a page's.
+    const pixel = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64',
+    )
+    const shot = await ask(one.port, 'file', { name: 'shot.png', data: pixel.toString('base64') })
+    const log = await ask(one.port, 'file', {
+      name: 'build.log',
+      data: Buffer.from('exit 1').toString('base64'),
+    })
+    expect([shot.status, log.status]).toEqual([200, 200])
+    const answer = await act(one.port, 'steer', {
+      ...every(one),
+      said: 'what is wrong here?',
+      files: [shot.body.id, log.body.id],
+    })
+    expect(answer.status).toBe(200)
+    const folder = join(taskDir(one.home, one.task), 'attachments')
+    const told = one.told.at(-1)
+    // Its words first, as typed, then where each one is: Tade's folder, never the project's.
+    expect(told?.said.startsWith('what is wrong here?\n\n')).toBe(true)
+    expect(told?.said).toContain(folder)
+    expect(told?.pictures).toBe(1)
+    const named = readdirSync(folder)
+    expect(named.some((name) => name.endsWith('-shot.png'))).toBe(true)
+    expect(named.some((name) => name.endsWith('-build.log'))).toBe(true)
+    // An id this machine never kept is refused before anything is said.
+    await one.refresh()
+    const gone = await act(one.port, 'steer', {
+      ...every(one),
+      key: 'second-key-0002',
+      said: 'and this',
+      files: ['f'.repeat(24)],
+    })
+    expect(gone.status).toBe(404)
+    expect(one.told).toHaveLength(1)
   })
 
   it('carries `now` to its agent when the words are to be read now, and a plain steer without it', async () => {

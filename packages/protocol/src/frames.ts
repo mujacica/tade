@@ -564,6 +564,14 @@ export const CAPABILITIES = [
    */
   'hands',
   /**
+   * A device's own files with words for a running agent: the `steer` act's `files`, the ids
+   * `handed` gave (`hands`), each copied where that agent works from and named to it, a picture
+   * sent as one — as a thread's `say` names them in `files`. Said by a server's welcome where it
+   * takes them, beside `hands`; to one that does not, a `steer` naming `files` is refused in
+   * words, so an older device sends words alone.
+   */
+  'steerFiles',
+  /**
    * Threads' second shape (design §5.4 and its addendum): what a thread's
    * agent runs on (`ThreadSaid.model`), its messages, automations, title's
    * source, notice rule, sort keys and who said its last line; a channel's

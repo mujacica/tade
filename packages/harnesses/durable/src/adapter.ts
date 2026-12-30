@@ -1134,14 +1134,16 @@ export class DurableAdapter implements WorkerAdapter {
   async steer(
     run: RunId,
     message: string,
-    opts: { now?: boolean; skill?: SkillSaid } = {},
+    opts: { now?: boolean; skill?: SkillSaid; images?: readonly WorkerImage[] } = {},
   ): Promise<void> {
-    await this.tell(
-      this.require(run),
-      'steer',
+    const entry = this.require(run)
+    // Pictures as files its read tool opens, named under the words as an opening's are.
+    const words = promptWithImages(
       withSkill(steeredWords(message, this.capabilities), opts.skill),
-      opts.now === true,
+      opts.images,
+      this.filesDir(run),
     )
+    await this.tell(entry, 'steer', words, opts.now === true)
   }
 
   /** Its projects' skills, those its launch file handed it, and those in its account's folder. */

@@ -53,6 +53,7 @@ const readThreads = async () =>
       import('./threads.js'),
       import('./threads-owners.js'),
       import('./threads-rows.js'),
+      import('./box-clip.js'),
     ])
   )[0].threadsScreen
 const readDocs = async () => {

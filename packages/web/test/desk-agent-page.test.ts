@@ -691,6 +691,54 @@ describe('a message to it', () => {
     expect(waiting()).toBe(0)
   })
 
+  it('carries what went with it by the ids `/api/ask/file` gave, handed over first (steerFiles)', async () => {
+    const kept = { id: 'c0ffee00c0ffee00c0ffee00' }
+    const page = pane({ [WORKING]: deskWork() }, (path) => (path === '/api/ask/file' ? kept : null))
+    await page.open('refill-limiter')
+    const dock = page.node.querySelector('.dock') as StillElement
+    // The clip and the strip are in its box, the strip hidden until something is taken.
+    expect(dock.querySelector('.talk-clip')?.getAttribute('aria-label')).toBe(
+      'Add a picture or a file',
+    )
+    // Nothing of what picks one is read until the clip is pressed (`box-clip.js`).
+    expect(dock.querySelector('.box-files')).toBeNull()
+    const clip = dock.querySelector('.talk-clip') as StillElement
+    clip.dispatchEvent(new StillEvent('click'))
+    await vi.waitUntil(() => dock.querySelector('input[type=file]') !== null)
+    expect(dock.querySelector('.box-files')?.hidden).toBe(true)
+    const picker = dock.querySelector('input[type=file]') as StillElement
+    const reader = Reflect.get(globalThis, 'FileReader')
+    Reflect.set(
+      globalThis,
+      'FileReader',
+      class {
+        result = `data:text/plain;base64,${Buffer.from('trace').toString('base64')}`
+        onload: (() => void) | null = null
+        readAsDataURL() {
+          queueMicrotask(() => this.onload?.())
+        }
+      },
+    )
+    try {
+      Object.defineProperty(picker, 'files', {
+        value: [{ name: 'trace.txt', type: 'text/plain', size: 5 }],
+        configurable: true,
+      })
+      picker.dispatchEvent(new StillEvent('change'))
+      await settled()
+      expect(dock.querySelector('.box-files .chip-name')?.textContent).toBe('trace.txt')
+      await page.send('what does this trace say?')
+    } finally {
+      Reflect.set(globalThis, 'FileReader', reader)
+    }
+    const [handed, steered] = page.posts()
+    expect(handed?.path).toBe('/api/ask/file')
+    expect(handed?.body).toMatchObject({ name: 'trace.txt' })
+    expect(steered?.body).toMatchObject({ said: 'what does this trace say?', files: [kept.id] })
+    // Gone with the words.
+    expect(dock.querySelector('.box-files')?.hidden).toBe(true)
+  })
+
   it('keeps its words and its key where there was no answer, and is the same one again', async () => {
     const page = pane({ [WORKING]: deskWork() })
     await page.open('refill-limiter')

@@ -185,6 +185,8 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     attachments: deps.read !== undefined && deps.files !== undefined,
     // And a device's own pictures and files, handed over in pieces and named on its words (`hands`).
     hands: deps.hands === true,
+    // And those files with words for a running agent, copied where it works and named to it (`steerFiles`).
+    steerFiles: deps.hands === true,
     // And Settings' Accounts, Projects and Groups, as its Away's own routes answer them (`card-reads.ts`).
     cards: deps.read !== undefined && deps.cards === true,
     // And a link's model and thinking changed where it stands, through the same half (`relink`).
@@ -205,7 +207,7 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
       ...(deps.read === undefined || deps.files === undefined
         ? { attachments: NOT_ATTACHMENTS }
         : {}),
-      ...(deps.hands === true ? {} : { hands: NOT_HANDS }),
+      ...(deps.hands === true ? {} : { hands: NOT_HANDS, steerFiles: NOT_HANDS }),
       ...(deps.read !== undefined && deps.cards === true
         ? {}
         : { cards: NOT_CARDS, linkEdits: NOT_CARDS, groupPages: NOT_CARDS }),

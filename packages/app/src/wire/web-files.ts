@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { chmod, mkdir, readdir, readFile, rename, stat, utimes, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { forgetOldPictures, orchestratorAttachments, printable } from '@tade/core'
 import { FILE_ID, type SaidPicture, TooMuch } from '@tade/web'
 import { saidFile } from '../away.ts'
@@ -146,4 +146,29 @@ export async function threadPictureSaid(
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
     throw err
   }
+}
+
+/**
+ * Files attached at the window's line, for words said in a thread (`Heart.sayInThreadWith`):
+ * each kept where a device's handed files are (`keptFiles`), by the id its content and name give,
+ * so the thread's line names it by that id and the `attachment` read and its away view draw it as
+ * one a phone sent. One that cannot be read is left out, as `handOffFiles` says a gone one is.
+ */
+export async function keptForThread(
+  home: string,
+  paths: readonly string[],
+): Promise<{ id: string; name: string; picture: boolean; path: string }[]> {
+  if (paths.length === 0) return []
+  const kept = keptFiles(home)
+  const out: { id: string; name: string; picture: boolean; path: string }[] = []
+  for (const path of paths) {
+    const bytes = await readFile(path).catch(() => null)
+    if (bytes === null || bytes.length > IMAGE_MAX_BYTES) continue
+    const name = basename(path)
+    const id = await kept.keep(name, bytes)
+    const at = await kept.path(id)
+    if (at !== null)
+      out.push({ id, name: safeName(name), picture: imageType(path) !== null, path: at })
+  }
+  return out
 }

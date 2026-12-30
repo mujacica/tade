@@ -1336,8 +1336,14 @@ export interface WorkerAdapter {
    * at once, so it is read now rather than at the turn's next boundary — a
    * harness that cannot steer past a boundary takes it as a plain steer.
    * `skill`: the one the message calls, sent under its words (`withSkill`).
+   * `images`: pictures sent with it, as `prompt`'s are — a harness that reads them by path
+   * writes each where its agent opens it and names it under the words (`promptWithImages`).
    */
-  steer(run: RunId, message: string, opts?: { now?: boolean; skill?: SkillSaid }): Promise<void>
+  steer(
+    run: RunId,
+    message: string,
+    opts?: { now?: boolean; skill?: SkillSaid; images?: readonly WorkerImage[] },
+  ): Promise<void>
   /**
    * The skills a person may invoke by name in this run's conversation: those of the projects in
    * `cwds`, of the account it runs as, and what Tade launched it with. One that cannot be used

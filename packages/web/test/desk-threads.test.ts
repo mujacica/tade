@@ -582,6 +582,7 @@ function machine() {
         return answers.refuse === true
           ? { status: 409, body: { error: 'there', said: 'there is no channel there' } }
           : { status: 200, body: { did: true, rev: 'topic:fan01', said: 'started' } }
+      if (path === '/api/ask/file') return { status: 200, body: { id: 'beef0000beef0000beef0000' } }
       if (method === 'POST') return { status: 200, body: { did: true, said: 'answered' } }
       if (path.startsWith('/api/thread/skills'))
         return { status: 200, body: { skills: answers.skills ?? [], commands: [], why: null } }
@@ -935,6 +936,52 @@ describe('the screen', () => {
     const said = m.asked.find((one) => one.path === '/api/ask/thread')
     expect(said?.body).toMatchObject({ thread: APNS.key, said: 'Generic', was: 'thread', rev: 3 })
     expect(box.value).toBe('')
+  })
+
+  it('says a reply with a picked file, the file handed over first and named by its id', async () => {
+    const m = machine()
+    await settle(m, { of: 'channel:general', at: APNS.key }, 1)
+    const form = m.shell.node.querySelector('.th-box') as StillElement
+    expect(form.querySelector('.th-field .talk-clip')).not.toBeNull()
+    const reader = Reflect.get(globalThis, 'FileReader')
+    Reflect.set(
+      globalThis,
+      'FileReader',
+      class {
+        result = `data:text/plain;base64,${Buffer.from('log').toString('base64')}`
+        onload: (() => void) | null = null
+        readAsDataURL() {
+          queueMicrotask(() => this.onload?.())
+        }
+      },
+    )
+    try {
+      ;(form.querySelector('.th-field .talk-clip') as StillElement).dispatchEvent(
+        new StillEvent('click'),
+      )
+      await vi.waitUntil(() => form.querySelector('input[type=file]') !== null)
+      const picker = form.querySelector('input[type=file]') as StillElement
+      Object.defineProperty(picker, 'files', {
+        value: [{ name: 'build.log', type: 'text/plain', size: 3 }],
+      })
+      picker.dispatchEvent(new StillEvent('change'))
+      await settled()
+      const box = form.querySelector('textarea') as StillElement
+      box.value = 'Why did this fail?'
+      box.dispatchEvent(Object.assign(new StillEvent('keydown'), { key: 'Enter' }))
+      await settled()
+    } finally {
+      Reflect.set(globalThis, 'FileReader', reader)
+    }
+    const asks = m.asked.filter((one) => one.path.startsWith('/api/ask/')).map((one) => one.path)
+    expect(asks).toEqual(['/api/ask/file', '/api/ask/thread'])
+    const said = m.asked.find((one) => one.path === '/api/ask/thread')
+    expect(said?.body).toMatchObject({
+      thread: APNS.key,
+      said: 'Why did this fail?',
+      files: ['beef0000beef0000beef0000'],
+    })
+    expect(form.querySelector('.box-files')?.hidden).toBe(true)
   })
 
   it('lists on a slash what whoever the thread’s lines go to can be asked for, and Enter chooses', async () => {

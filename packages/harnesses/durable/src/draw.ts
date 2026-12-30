@@ -158,6 +158,8 @@ export interface Typed {
    * while nothing is selected.
    */
   selected?: ({ from: number; to: number } | null)[]
+  /** Pictures attached to what is typed (`lane-pictures.ts`), by name: they go with it. */
+  attached?: string[]
 }
 
 export const NOTHING_TYPED: Typed = { rows: [''], cursor: { row: 0, col: 0 }, above: 0, below: 0 }
@@ -1580,7 +1582,17 @@ function boxLines(
     const lead = i === 0 ? `${paint.you('❯')} ` : '  '
     lines.push(`${lead}${selectedIn(row, typed.selected?.[i] ?? null, paint)}`)
   })
-  lines.push(ruleWith(typed.below > 0 ? `↓ ${typed.below} more` : '', width, paint.rule, paint))
+  const attached = typed.attached?.length
+    ? `${typed.attached.map((name) => `▣ ${name}`).join('  ')} · go with it · ctrl+c takes off`
+    : ''
+  lines.push(
+    ruleWith(
+      typed.below > 0 ? `↓ ${typed.below} more` : attached,
+      width,
+      attached && typed.below === 0 ? paint.busy : paint.rule,
+      paint,
+    ),
+  )
   return { lines, cursor: { row: 1 + typed.cursor.row, col: 2 + typed.cursor.col } }
 }
 

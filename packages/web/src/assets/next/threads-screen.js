@@ -15,6 +15,7 @@ import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { deliver, press, standing } from './acts.js'
 import { SPLIT } from './aside.js'
+import { boxClipOf } from './box-clip.js'
 import { askInTime, readSaid } from './in-time.js'
 import { cardActsOf } from './inbox-press.js'
 import { button, topHeading } from './make.js'
@@ -185,11 +186,10 @@ export function threadsScreen(ctx, shell) {
   const boxSaid = el('p', { class: 'quiet', attrs: { role: 'status' } })
   // Dictation, as on Tade's box and an agent's: the words after what is typed, never sent by it.
   const mic = micOf({ input: words, put: (w) => (words.value = w), say: (w) => textIn(boxSaid, w) })
-  const field = into(
-    el('div', { class: 'th-field' }),
-    words,
-    into(el('div', { class: 'th-field-go' }), chip, mic.node, send),
-  )
+  // Pictures and files with the words, handed over first (`box-files.js`).
+  const files = boxClipOf(ctx, boxSaid)
+  const field = el('div', { class: 'th-field' })
+  files.into(field, words, into(el('div', { class: 'th-field-go' }), chip, mic.node, send))
   // A draft's line over its box: where it goes, and how it is named.
   const draftSaid = el('p', { class: 'quiet th-draft-said' })
   into(box, draftSaid, field, boxSaid)
@@ -310,7 +310,7 @@ export function threadsScreen(ctx, shell) {
     words.focus()
   }
   /** The first send: the thread and its own agent in one act, named by its words (§3.1). */
-  async function begin(said) {
+  async function begin(said, ids = []) {
     const channel = shownOpen
     const fresh = {
       machine: 'here',
@@ -328,6 +328,7 @@ export function threadsScreen(ctx, shell) {
       model: draftModel?.model ?? '',
       account: draftModel?.account ?? '',
       thinking: draftModel?.thinking ?? '',
+      ...(ids.length ? { files: ids } : {}),
     }
     const came = await deliver(ctx, 'thread', { ...fresh, ...body })
     unheard = came.lost ? { said, key: fresh.key } : null
@@ -436,7 +437,7 @@ export function threadsScreen(ctx, shell) {
     send.disabled = true
     textIn(boxSaid, 'Sending…')
     if (thread === DRAFT) {
-      const took = await begin(words_)
+      const took = (await files.send(async (ids) => ({ ok: await begin(words_, ids) }))).ok
       send.disabled = false
       if (took) {
         words.value = ''
@@ -446,8 +447,14 @@ export function threadsScreen(ctx, shell) {
     }
     const key = unheard?.said === words_ ? unheard.key : keyOf()
     const body = { was: 'thread', key, rev: ctx.revOf(), thread, said: words_ }
-    const answer = await ctx.ask('POST', '/api/ask/thread', body)
+    let answer = null
+    await files.send(async (ids) => {
+      answer = await ctx.ask('POST', '/api/ask/thread', ids.length ? { ...body, files: ids } : body)
+      return { ok: answer.status === 200 && answer.body?.did !== false }
+    })
     send.disabled = false
+    // A file not taken was said under the box already, and the words were not sent.
+    if (answer === null) return
     unheard = answer.status === 0 ? { said: words_, key } : null
     if (answer.status === 0)
       return void textIn(boxSaid, 'No answer came. Send again: it is said once.')

@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import {
   type Asker,
   type Config,
@@ -5,6 +6,7 @@ import {
   type Queued,
   steerWaitsSaid,
   type TadeEvent,
+  taskDir,
   type WaitedBehind,
 } from '@tade/core'
 import type { SkillSaid, SkillsHere } from '@tade/harnesses-core'
@@ -28,8 +30,10 @@ import {
 } from '@tade/web'
 import { type IntakeDoors, NoTaskFile, ParkMovedOn } from '@tade/workbench'
 import type { Steering } from '../away.ts'
+import { handOffFiles } from '../images.ts'
 import type { AgentActing } from './web-agent.ts'
 import type { AnnotateActing } from './web-annotate.ts'
+import { keptFiles } from './web-files.ts'
 import type { FinishActing } from './web-finish.ts'
 import type { LifecycleActing, LifecycleDeps } from './web-lifecycle.ts'
 import type { PlainActing } from './web-plain-acts.ts'
@@ -157,7 +161,11 @@ export interface ActingDoors extends IntakeDoors {
   steerAgent(
     task: string,
     message: string,
-    opts?: { now?: boolean; skill?: SkillSaid },
+    opts?: {
+      now?: boolean
+      skill?: SkillSaid
+      images?: readonly { data: string; mimeType: string }[]
+    },
   ): Promise<unknown>
   /** What a task's agent was told and has not read yet, read now (`Workbench.hurryAgent`). */
   hurryAgent(task: string): Promise<void>
@@ -372,12 +380,16 @@ export function steer(deps: ActingDeps, call: SteerCall, _from: From): Promise<O
     // The skill it calls goes with it, or nothing does (`web-skills.ts`).
     const called = await skillFor(call.said, () => deps.skills?.(call.task))
     if ('refused' in called) return { did: false, rev: after(facts), said: called.refused }
+    // What went with it: every file it names has to be here still, before anything is said.
+    const handed = await steeredFiles(deps.tade.home, call.task, call.files ?? [])
+    const words = handed.note === '' ? call.said : `${call.said}\n\n${handed.note}`
     let waits: (WaitedBehind & { at: number }) | null = null
     try {
       waits = waitsOf(
-        await deps.tade.steerAgent(call.task, call.said, {
+        await deps.tade.steerAgent(call.task, words, {
           ...(call.now === true ? { now: true } : {}),
           ...(called.skill === undefined ? {} : { skill: called.skill }),
+          ...(handed.images.length === 0 ? {} : { images: handed.images }),
         }),
       )
     } catch (err) {
@@ -410,6 +422,32 @@ export function steer(deps: ActingDeps, call: SteerCall, _from: From): Promise<O
       said: how.how === 'now' ? 'told its agent' : `told its agent, ${how.how}`,
     }
   })
+}
+
+/**
+ * The files a device handed over with words for an agent, by the ids they were kept by
+ * (`keptFiles`): copied into the task's own attachments folder (`handOffFiles`), the sentence
+ * that says where they are, and the pictures among them to send with the words. An id that is
+ * not kept here any more is refused before anything is said, as a message's is.
+ */
+export async function steeredFiles(
+  home: string,
+  task: string,
+  ids: readonly string[],
+): Promise<{ note: string; images: { data: string; mimeType: string }[] }> {
+  if (ids.length === 0) return { note: '', images: [] }
+  const kept = keptFiles(home)
+  const paths: string[] = []
+  for (const id of ids) {
+    const path = await kept.path(id)
+    if (path === null) throw new NotThere('a file that came with it is not here')
+    paths.push(path)
+  }
+  const handed = await handOffFiles(paths, join(taskDir(home, task), 'attachments'))
+  return {
+    note: handed.note,
+    images: handed.images.map(({ data, mimeType }) => ({ data, mimeType })),
+  }
 }
 
 /** What a steer's answer says it waits behind (`Workbench.steerAgent`), or null for nothing. */

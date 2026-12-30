@@ -192,7 +192,7 @@ export interface Machine {
   /** What was decided, in the order it was decided. */
   decided: { run: string; requestId: string; allow: boolean; reason?: string }[]
   /** What was said to an agent, in the order it was said; `now` where it was to be read now. */
-  told: { task: string; said: string; now?: true }[]
+  told: { task: string; said: string; now?: true; pictures?: number }[]
   /** The tasks whose agents were hurried (`hurryAgent`), in the order they were. */
   hurried: string[]
   /** Re-read the journal into the faked `Live`, and drop the memoised beat. */
@@ -564,9 +564,18 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
             }
           }
           if (name === 'steerAgent') {
-            return async (task: string, said: string, opts?: { now?: boolean }) => {
+            return async (
+              task: string,
+              said: string,
+              opts?: { now?: boolean; images?: readonly unknown[] },
+            ) => {
               const waits = over.steering ? await over.steering(task, said) : undefined
-              told.push({ task, said, ...(opts?.now === true ? { now: true as const } : {}) })
+              told.push({
+                task,
+                said,
+                ...(opts?.now === true ? { now: true as const } : {}),
+                ...(opts?.images?.length ? { pictures: opts.images.length } : {}),
+              })
               return waits
             }
           }

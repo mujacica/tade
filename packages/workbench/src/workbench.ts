@@ -223,6 +223,7 @@ import {
   type WorkerCapabilities,
   type WorkerExtras,
   type WorkerHandle,
+  type WorkerImage,
   type WorkerModel,
   WorkerNotFoundError,
   WorkerRefusedError,
@@ -262,6 +263,7 @@ import {
   boxedHandle,
   boxedRecord,
   NOT_FROM_HERE,
+  PICTURES_IN_BOX,
   SKILLS_IN_BOX,
 } from './boxed.ts'
 import { guardBudget } from './budget.ts'
@@ -5781,10 +5783,12 @@ export class Workbench {
   async steerAgent(
     task: string,
     message: string,
-    opts: { now?: boolean; skill?: SkillSaid } = {},
+    opts: { now?: boolean; skill?: SkillSaid; images?: readonly WorkerImage[] } = {},
   ): Promise<SteerWaits | null> {
     if (this.boxed) {
       if (opts.skill) throw new WorkerRefusedError(SKILLS_IN_BOX)
+      // Its box is on another machine: a picture kept here is not where its agent could open it.
+      if (opts.images?.length) throw new WorkerRefusedError(PICTURES_IN_BOX)
       // Through the node holding its box, whose supervision says it into its turn.
       if (!this.boxed.steer) throw new Error(`steering ${task}'s agent in its box ${NOT_FROM_HERE}`)
       await this.boxed.steer(task, message, opts.now ? { now: true } : {})
@@ -5796,8 +5800,9 @@ export class Workbench {
     try {
       return await this.workers.steer(lane as RunId, message, opts)
     } catch (err) {
-      // Words its harness would not type are not typed past it either, nor a whole skill.
-      if (err instanceof WorkerRefusedError || opts.skill) throw err
+      // Words its harness would not type are not typed past it either, nor a whole skill, nor
+      // pictures: typed, the words would go and what they are about would not.
+      if (err instanceof WorkerRefusedError || opts.skill || opts.images?.length) throw err
       const why = await this.whyNotTyped(task, lane)
       if (why !== null) throw new WorkerRefusedError(`nothing was typed: ${why}`)
       // Past the adapter, which says which of its commands a steer may run, so

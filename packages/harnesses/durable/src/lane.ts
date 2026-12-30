@@ -40,6 +40,7 @@ import { blockFor } from './folder-block.ts'
 import { Decision, gateExtension } from './gate.ts'
 import { healingExtension, statusFaults, toolNames } from './heal.ts'
 import { Inbox, requestOf } from './inbox.ts'
+import { picturesFolder } from './lane-pictures.ts'
 import { readLaunch } from './launch.ts'
 import { Link } from './link.ts'
 import {
@@ -554,6 +555,7 @@ for (const signal of ['SIGTERM', 'SIGHUP', 'SIGINT'] as const) process.on(signal
 // Tade is told it was typed here (`capabilities.typed`): Tade's own words never come through this
 // line, only over the socket (`obey`) or as the opening on the command line.
 term.listen({
+  pictures: picturesFolder(launchPath),
   send(text) {
     show({ kind: 'typed', text })
     link?.send({ type: 'typed_in_lane', run: RUN, at: Date.now(), words: text })

@@ -113,6 +113,10 @@ export interface BoxedDoing {
 }
 
 /** Why a boxed agent is offered no skill by name: its files are its node's to read. */
+/** Why a picture cannot go with words to an agent in a box: it is kept on this machine, and the box is not. */
+export const PICTURES_IN_BOX =
+  'a picture cannot be sent to an agent that works in a box yet: say in words what it shows'
+
 export const SKILLS_IN_BOX = 'a skill cannot be called by name in an agent that works in a box yet'
 
 /** Why a part of a boxed agent cannot be reached, where whatever holds the boxes offers no way to it. */

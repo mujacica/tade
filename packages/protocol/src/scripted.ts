@@ -1,5 +1,11 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { type AttachmentFile, attachmentOf, attachmentWanted, noAttachment } from './attachments.ts'
+import {
+  type AttachmentFile,
+  attachmentOf,
+  attachmentWanted,
+  HANDED_ID,
+  noAttachment,
+} from './attachments.ts'
 import { startOf, travelling } from './backlog.ts'
 import { COMMITS_READ_MOST, type CommitsSaid } from './commits.ts'
 import {
@@ -121,6 +127,7 @@ export class ScriptedBackend implements LinkBackend {
     figures: true,
     attachments: true,
     hands: true,
+    steerFiles: true,
     threadModels: true,
     threadOwners: true,
     toolPreview: true,
@@ -579,6 +586,7 @@ export class ScriptedBackend implements LinkBackend {
       return { outcome: threaded, again: false, refused: null }
     }
     if (verb === 'quit') return this.quit(asker, body)
+    if (verb === 'steer') return this.steer(body)
     const call = body as { task?: unknown; was?: unknown; key?: unknown; parked?: unknown } | null
     const fields = new Set(['task', 'was', 'key', 'rev', 'parked'])
     if (
@@ -611,6 +619,57 @@ export class ScriptedBackend implements LinkBackend {
         actor: asker.user,
         detail: { verb, device: asker.device, rev: outcome.rev },
       })
+    }
+    this.acted.set(call.key, outcome)
+    return { outcome, again: false, refused: null }
+  }
+
+  /** What each task's agent was told from a device (`steer`): its words and how many pictures went with them. */
+  readonly steered: { task: string; said: string; pictures: number }[] = []
+
+  /**
+   * Tell a task's agent something (`steer`), as the away view's verb table reads it, with the
+   * files a device handed over (`steerFiles`) by their ids: each one has to be kept here, or
+   * nothing is said. Once per key.
+   */
+  private steer(body: unknown): {
+    outcome: Outcome | null
+    again: boolean
+    refused: string | null
+  } {
+    const call = body as Record<string, unknown> | null
+    const fields = new Set(['task', 'was', 'key', 'rev', 'said', 'now', 'files'])
+    const files = call?.files
+    if (
+      call === null ||
+      typeof call !== 'object' ||
+      Object.keys(call).some((field) => !fields.has(field)) ||
+      typeof call.task !== 'string' ||
+      typeof call.was !== 'string' ||
+      typeof call.key !== 'string' ||
+      typeof call.said !== 'string' ||
+      call.said.trim() === '' ||
+      (files !== undefined &&
+        (!Array.isArray(files) ||
+          files.length === 0 ||
+          files.some((id) => typeof id !== 'string' || !HANDED_ID.test(id))))
+    )
+      return { outcome: null, again: false, refused: 'malformed' }
+    const before = this.acted.get(call.key)
+    if (before) return { outcome: before, again: true, refused: null }
+    const task = this.tasks.get(call.task)
+    const ids = (files ?? []) as string[]
+    let outcome: Outcome
+    if (!task) outcome = { did: false, rev: 'gone', said: 'there is no such task' }
+    else if (ids.some((id) => !this.handed.has(id)))
+      outcome = { did: false, rev: `r${task.rev}`, said: 'a file that came with it is not here' }
+    else {
+      const pictures = ids.filter((id) => {
+        const file = this.handed.get(id) as { name: string }
+        return pictureType(file.name) !== null
+      }).length
+      this.steered.push({ task: call.task, said: call.said, pictures })
+      outcome = { did: true, rev: `r${task.rev}`, said: 'told its agent' }
     }
     this.acted.set(call.key, outcome)
     return { outcome, again: false, refused: null }

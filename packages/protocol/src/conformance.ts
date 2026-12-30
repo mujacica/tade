@@ -369,6 +369,16 @@ export interface ServerUnderTest {
    * server that names none, which must then say so in its welcome.
    */
   attaching?(): Promise<void>
+  /**
+   * Make the server's own Tade hold a task with its agent running, to be steered from a device:
+   * its name and revision, and what its agent was told since — each message's words and how many
+   * pictures went with them (`steerFiles`). Absent on a server that steers no agent of its own.
+   */
+  steering?(): Promise<{
+    task: string
+    was: string
+    told: () => readonly { said: string; pictures: number }[]
+  }>
   close(): Promise<void>
 }
 
@@ -2156,6 +2166,68 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       // A piece past where the file was held to is refused in words, and the socket stays open.
       const gap = await piece('hx', 'hand_key_0002', HAND_PIECE, true)
       expect(gap.t).toBe('refused')
+      expect(raw.closed).toBeNull()
+    })
+
+    it('steers a running agent with a device’s own file only where its welcome says steerFiles, and refuses it in words where not', async () => {
+      const token = await sessionOf(server, await linkDevice(server, 'phone'))
+      const { raw, welcome } = await socket(token, { streams: true, acts: true, hands: true })
+      const steer = (id: string, body: Record<string, unknown>) => {
+        raw.send({ t: 'act', id, verb: 'steer', body: { rev: 0, key: key(), ...body } })
+        return raw.next('acted', (frame) => frame.id === id)
+      }
+      if (welcome.caps.steerFiles !== true) {
+        // Words alone, then: files on a steer are refused in words, and the socket stays open.
+        expect(welcome.why.steerFiles).toBeTruthy()
+        const refused = await steer('s0', {
+          task: 'demo/one',
+          was: '-',
+          said: 'look at this',
+          files: [THREAD_FILE_ID],
+        })
+        expect(refused.outcome).toBeNull()
+        expect(refused.refused).toBeTruthy()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      // Never without `hands`: the ids it names are the ones `handed` gave.
+      expect(welcome.caps.hands).toBe(true)
+      if (!server.steering) return
+      const agent = await server.steering()
+      const bytes = Buffer.from(attachedPicture())
+      expect(bytes.length).toBeLessThanOrEqual(HAND_PIECE)
+      raw.send({
+        t: 'hand',
+        id: 'h1',
+        key: 'hand_key_steer',
+        name: ATTACHED.name,
+        from: 0,
+        data: bytes.toString('base64'),
+        last: true,
+      })
+      const handed = await raw.next('handed', (frame) => frame.id === 'h1')
+      expect(handed.file).toMatch(HANDED_ID)
+      const said = 'what is wrong with this header?'
+      const told = await steer('s1', {
+        task: agent.task,
+        was: agent.was,
+        said,
+        files: [handed.file],
+      })
+      expect(told.outcome?.did).toBe(true)
+      // Its agent got the words and the picture with them, never a path from the device.
+      const got = agent.told().find((one) => one.said.startsWith(said))
+      expect(got?.pictures).toBe(1)
+      // A file this machine never kept is refused before anything is said.
+      const before = agent.told().length
+      const gone = await steer('s2', {
+        task: agent.task,
+        was: agent.was,
+        said: 'and this one',
+        files: ['0123456789abcdef01234567'],
+      })
+      expect(gone.outcome?.did ?? false).toBe(false)
+      expect(agent.told().length).toBe(before)
       expect(raw.closed).toBeNull()
     })
 
