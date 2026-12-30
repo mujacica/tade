@@ -386,13 +386,13 @@ async function played(made: Engine, origin: string, state: object): Promise<void
   await context.close()
 }
 
-/** Two orchestrators on a phone: one tab press switches, and the next press on the selected tab opens
- * the team. Where the upright row does not fit, ▾ lists the other in the very same project tabs. */
+/** Two orchestrators on a phone and a desk: one tab press switches, and the next press on the selected
+ * tab opens the team. Where the upright row does not fit, ▾ lists the other in the same project tabs. */
 async function switched(made: Engine, origin: string, state: object): Promise<void> {
   world()
   talks = LISTED.slice(0, 2)
   beat()
-  for (const size of [SIZES[0], SIZES[8]]) {
+  for (const size of [SIZES[0], SIZES[8], DESK]) {
     for (const dark of [true, false]) {
       const where = `${size.name} ${dark ? 'dark' : 'light'}`
       const { context, page, noise } = await opened(made, origin, state, size, '/?v=tade', dark)
