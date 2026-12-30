@@ -379,6 +379,8 @@ export interface AppState {
     sorts?: Readonly<Record<string, ThreadSort>>
     /** Several orchestrators, so a channel is somebody's and `/owner` is offered. */
     owned?: true
+    /** The open thread's info shown under its head (`i`): who answers in it, and the agents it called. */
+    info?: true
   }
   /**
    * The thread the lower pane's Threads tab shows (`THREAD_TAB`), by its key:

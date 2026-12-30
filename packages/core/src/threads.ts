@@ -1,4 +1,12 @@
-import { CHATS, chatName, chatNumberOf, HERE, isChatTask, topicOfAgent } from './chat.ts'
+import {
+  CHATS,
+  chatName,
+  chatNumberOf,
+  HERE,
+  isChatTask,
+  threadAgentOf,
+  topicOfAgent,
+} from './chat.ts'
 import type { TadeEvent } from './events.ts'
 import {
   channelOf,
@@ -212,6 +220,8 @@ export interface Routed {
   title?: string
   /** The platform a task's conversation was begun on (`conversation_attached`, not `tade`): `slack`. */
   via?: string
+  /** The person's own line handed on to an agent (`message_sent`): that agent was called, and no line is drawn. */
+  relay?: true
 }
 
 /** A schedule as routing needs it: the project it works in. */
@@ -660,12 +670,16 @@ export function threadOf(
       // The person's words handed to the agent they were typed to (`ThreadTalk.typed`): the same
       // words again, as Tade's — Kenan's "duplicated as if the orchestrator asked it" (30 Dec).
       // The person's line is the one line of it; the copy the agent was told is never a second.
+      // Routed still, marked `relay`, so the agent it went to is named as called from the thread
+      // it was typed in — its own, or the one last written in where it was named with `@`.
       if (!event.task) return null
-      const thread = threadOfTask(event.task, memory)
-      const person = memory.handed.get(thread)
-      if (person !== undefined && handedOn(person, text(detail.said))) {
+      const own = threadOfTask(event.task, memory)
+      for (const thread of [own, memory.lastWrote]) {
+        const person = thread === null ? undefined : memory.handed.get(thread)
+        if (thread === null || person === undefined || !handedOn(person, text(detail.said)))
+          continue
         memory.handed.delete(thread)
-        return null
+        return { ...routed(thread), relay: true }
       }
       return onTask()
     }
@@ -811,7 +825,16 @@ export interface Thread {
   model?: ThreadModelTold
   /** When it tells the person a reply came, as told for it; absent where as its channel (`threadNotifyOf`). */
   notify?: ThreadNotify
+  /**
+   * The agents whose lines are in it, first seen first, at most `THREAD_AGENTS_MOST`: its own
+   * agent (`here/<topic>`), a task made or filed in it, one steered from it — whoever was started
+   * or called from here, as the journal says. What state each is in is asked where it is drawn.
+   */
+  agents: string[]
 }
+
+/** The most agents a thread names (`Thread.agents`): the first seen, as it began. */
+export const THREAD_AGENTS_MOST = 20
 
 /**
  * Whether a line is a message in its thread (design §4.3): somebody's words —
@@ -1096,6 +1119,7 @@ export class ThreadFolder {
       messages: 0,
       automations: 0,
       titled: 'first-words',
+      agents: [],
     }
     this.all.set(key, thread)
     return thread
@@ -1122,8 +1146,16 @@ export class ThreadFolder {
       thread.messages =
         thread.messages === null || own.messages === null ? null : thread.messages + own.messages
       thread.first = Math.min(own.first || at, thread.first || at)
+      for (const one of own.agents) noteAgent(thread, one)
       all.delete(own.key)
     }
+    if (event.task) noteAgent(thread, event.task)
+    // A topic's own agent replying names it, though its reply's line names no task.
+    const itsAgent = thread.kind === 'topic' ? threadAgentOf(thread.key) : null
+    if (itsAgent !== null && event.type === 'said_back' && text(event.detail.author) === 'agent')
+      noteAgent(thread, itsAgent)
+    // Called, and already drawn as the person's own line: nothing more to draw.
+    if (routed.relay) return
     if (!thread.title && routed.title) thread.title = routed.title
     // Begun on a platform: homed in `#general` from now on, whatever its first lines said.
     if (routed.via !== undefined) {
@@ -1280,6 +1312,14 @@ export class ThreadFolder {
     )
     return { threads, byKey: all, threadOfTask: ofTask, threadOfAsked: ofAsked }
   }
+}
+
+/** An agent whose line landed in a thread, named once, first seen first. */
+function noteAgent(thread: Thread, task: string): void {
+  if (thread.agents.length >= THREAD_AGENTS_MOST || thread.agents.includes(task)) return
+  // A chat from before threads is the thread itself, never an agent called from it.
+  if (chatNumberOf(task) !== null) return
+  thread.agents.push(task)
 }
 
 /**

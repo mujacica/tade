@@ -71,6 +71,8 @@ export interface ThreadMoreDeps {
   doingOf?: ThreadReadsMore['doingOf']
   /** What a topic's agent knows (`threadKnowsOf`); absent says none. */
   knows?: ThreadReadsMore['knows']
+  /** How an agent a thread called stands (`calledStateOf`); absent says none. */
+  calledState?: ThreadReadsMore['calledState']
   /** Start a topic's agent fresh (`freshThreadAgent`); absent offers none. */
   fresh?: ThreadReadsMore['fresh']
 }
@@ -189,11 +191,13 @@ export class ThreadMore implements ThreadReadsMore {
   readonly doingOf?: ThreadReadsMore['doingOf']
   readonly knows?: ThreadReadsMore['knows']
   readonly fresh?: ThreadReadsMore['fresh']
+  readonly calledState?: ThreadReadsMore['calledState']
 
   constructor(deps: ThreadMoreDeps) {
     this.deps = deps
     if (deps.doingOf) this.doingOf = deps.doingOf
     if (deps.knows) this.knows = deps.knows
+    if (deps.calledState) this.calledState = deps.calledState
     if (deps.fresh) this.fresh = deps.fresh
   }
 

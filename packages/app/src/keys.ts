@@ -271,6 +271,8 @@ export const THREADS_KEYS = {
   search: '/',
   /** The open place's or thread's Automations (row 2.1), and back to its threads. */
   automations: 'a',
+  /** Who is in the open thread: whose it is, and the agents called from it with how each stands. */
+  info: 'i',
 } as const
 export type ThreadsKey = keyof typeof THREADS_KEYS
 

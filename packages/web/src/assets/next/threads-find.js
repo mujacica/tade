@@ -9,7 +9,7 @@ import { el, into, keyed, textIn } from '../dom.js'
 import { actionList } from './agent-action-list.js'
 import { askInTime, readSaid } from './in-time.js'
 import { sheetRead } from './pane-later.js'
-import { ageSaid, factsOf, knowsOf, SORTS, spanned, threadsPath } from './threads.js'
+import { ageSaid, factsOf, knowsOf, SORTS, spanned, threadsPath, whoOf } from './threads.js'
 
 /** The bell's three answers (`ThreadSaid.notify`). */
 const BELL = { all: 'All replies', asks: 'Only when it asks', none: 'Off' }
@@ -236,6 +236,24 @@ export function threadsFind(ctx, parts) {
     )
   }
 
+  /** Who is in a thread (`whoOf`): who answers in it, then every agent called from it and how it stands. */
+  async function whoMenu(press, view, owners, open) {
+    const who = whoOf(view, owners)
+    if (who === null || !(await sheet()) || !menu.open(press, 'Who is in this thread')) return
+    menu.draw(
+      [
+        [{ label: `Answers here: ${who.answers}`, glyph: 'talk', off: ' ' }],
+        who.agents.map((one) => ({
+          label: one.name,
+          glyph: 'person',
+          value: `${one.kind} · ${one.said}`,
+          pick: () => open(one.task),
+        })),
+      ].filter((group) => group.length > 0),
+      who.none,
+    )
+  }
+
   /** A channel's Archived: folded at its foot, each a row; a new message brings one back. */
   function archived(answer, href, now) {
     const node = parts.archived
@@ -284,5 +302,5 @@ export function threadsFind(ctx, parts) {
     )
   }
 
-  return { search, sortMenu, modelMenu, bellMenu, ownerMenu, archived }
+  return { search, sortMenu, modelMenu, bellMenu, ownerMenu, whoMenu, archived }
 }

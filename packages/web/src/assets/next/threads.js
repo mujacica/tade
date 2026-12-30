@@ -130,12 +130,67 @@ const BY = { you: 'You', device: 'You', orchestrator: 'Tade', tade: 'Tade' }
 /** An agent's name, out of its task: the part after the project. */
 const agentName = (task) => task.slice(task.indexOf('/') + 1)
 
-/** Who said a line, as the conversation names them: an agent by its task where one is known. */
+/**
+ * Who said a line, as the conversation names them: the orchestrator that wrote it by its own
+ * name, and an agent by its task where one is known — a topic's own by its id off the key.
+ */
 export function authorOf(line, thread, owners = null) {
   if (line.owner) return owners?.get(line.owner)?.name ?? BY.orchestrator
+  if (line.by === 'orchestrator' && owners && thread?.owner)
+    return owners.get(thread.owner)?.name ?? BY.orchestrator
   if (line.by !== 'agent') return BY[line.by] ?? line.by
-  const task = line.task ?? thread?.task ?? thread?.agent?.id
+  const task = line.task ?? thread?.task ?? thread?.agent?.id ?? ownAgentOf(thread?.key)
   return task ? agentName(task) : 'agent'
+}
+
+/** A topic's own agent, `here/<id>`, read off its key; null for any other. */
+const ownAgentOf = (key) =>
+  typeof key === 'string' && key.startsWith('topic:') ? `here/${key.slice(6)}` : null
+
+/** How an agent called from a thread stands, as the agent rows say it (`THREAD_CALLED`). */
+const CALLED = {
+  working: { said: '◆ working', tone: 'work' },
+  idle: { said: '◆ idle', tone: 'idle' },
+  'needs-you': { said: '? asks you', tone: 'need' },
+  failed: { said: '✗ failed', tone: 'bad' },
+  done: { said: '✓ done', tone: 'done' },
+  stopped: { said: '◇ stopped', tone: 'idle' },
+  parked: { said: '◇ parked', tone: 'idle' },
+  gone: { said: 'gone', tone: 'idle' },
+  unknown: { said: 'cannot tell', tone: 'idle' },
+}
+
+/**
+ * Who is in a thread, out of a thread read (its *Who* sheet): which orchestrator answers in it —
+ * its channel's, by name, or Tade's own with one — and each agent called from it, its own
+ * first, with how it stands. `agents` absent is an older Tade that does not say.
+ */
+export function whoOf(view, owners = null) {
+  const thread = view?.thread ?? null
+  if (thread === null) return null
+  const owner = owners?.get(thread.owner ?? TADE) ?? null
+  const answers = owner ? owner.name + (owner.gone ? ' · nobody answers' : '') : 'Tade'
+  const agents = view.agents
+  return {
+    answers,
+    agents: (agents ?? []).map((one) => {
+      const kind =
+        one.task === ownAgentOf(thread.key)
+          ? 'its own agent'
+          : one.task.startsWith('here/')
+            ? 'a thread’s agent'
+            : 'task'
+      const state = CALLED[one.state] ?? CALLED.unknown
+      return { task: one.task, name: agentName(one.task), kind, ...state }
+    }),
+    // Said, never left blank: an older Tade's answer names no agents, which is not none.
+    none:
+      agents === undefined
+        ? 'That Tade does not say which agents were called here: update it'
+        : agents.length === 0
+          ? 'No agent was called from here'
+          : '',
+  }
 }
 
 /** A day's start, local, in ms. */

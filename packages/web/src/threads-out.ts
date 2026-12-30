@@ -228,6 +228,34 @@ export interface ThreadViewOut {
   agentWords: 'read' | 'reading' | 'none'
   why: string | null
   knows?: ThreadKnowsOut
+  agents?: ThreadCalledOut[]
+}
+
+/** How an agent called from a thread stands: the protocol's `THREAD_CALLED`. */
+export type ThreadCalledState =
+  'working' | 'idle' | 'needs-you' | 'failed' | 'done' | 'stopped' | 'parked' | 'gone' | 'unknown'
+
+/** One agent a thread called: the protocol's `ThreadCalledSaid`. */
+export interface ThreadCalledOut {
+  task: string
+  state: ThreadCalledState
+}
+
+/** The most agents one thread read names: `THREAD_CALLED_MOST`, said again. */
+export const CALLED_MOST = 20
+
+/**
+ * The agents a thread called (`Thread.agents`), each with how it stands as `stateOf` says —
+ * `unknown` where it cannot tell, never a guess — and at most `CALLED_MOST`.
+ */
+export function calledOut(
+  thread: Pick<Thread, 'agents'>,
+  stateOf: (task: string) => ThreadCalledState,
+): ThreadCalledOut[] {
+  return thread.agents
+    .filter((task) => task.length >= 3 && task.length <= 240)
+    .slice(0, CALLED_MOST)
+    .map((task) => ({ task, state: stateOf(task) }))
 }
 
 /** What a topic's own agent knows: the protocol's `ThreadKnowsSaid` (design §9.2). */
@@ -342,6 +370,8 @@ export interface ThreadsMore {
    * summary): read from the thread's own file; `''` where they could not be read.
    */
   wordsAt(thread: string, n: number): string | null
+  /** How an agent a thread called stands now (`Thread.agents`); absent, the view names none. */
+  calledState?(task: string): ThreadCalledState
 }
 
 const cut = (text: string, most: number): string => {
@@ -789,12 +819,14 @@ export function threadViewOut(
   }))
   const all = [...said, ...agent].sort((a, b) => a.at.localeCompare(b.at) || a.seq - b.seq)
   const kept = all.slice(-THREADS_OUT_MOST.lines)
+  const stateOf = input.more?.calledState
   return {
     thread: threadOut(thread, input),
     lines: kept,
     left: thread.left + all.length - kept.length,
     agentWords: words === null ? 'reading' : words.length > 0 ? 'read' : 'none',
     why: null,
+    ...(stateOf === undefined ? {} : { agents: calledOut(thread, stateOf) }),
   }
 }
 
