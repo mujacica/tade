@@ -108,13 +108,14 @@ describe('each verb of an agent’s menu, at the window', () => {
 
   it('answers a failed removal with its reason and the row still there', async () => {
     const made = windowOf('stopped')
-    made.menus.remove = () => Promise.reject(new Error('git said the worktree is busy'))
+    // Any failure of the window's own door; one about git would be a failure git never gave.
+    made.menus.remove = () => Promise.reject(new Error('the agent host did not answer'))
     await expect(
       made.acting.remove({ task: TASK, was: made.was, confirm: true }, DEVICE),
     ).resolves.toEqual({
       did: false,
       rev: made.was,
-      said: `could not remove ${TASK}: git said the worktree is busy`,
+      said: `could not remove ${TASK}: the agent host did not answer`,
     })
   })
 

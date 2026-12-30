@@ -91,8 +91,6 @@ export const CUT_ALLOWED: readonly Cut[] = [
   // A filter's words on its chip, on one line so a project's name never breaks at its
   // hyphen (d3efdd835, 30 Dec): its title says it whole, and the press opens the picker.
   { selector: '.pick-press .btn-words', how: 'ellipsis', mark: null },
-  // Whose plan a meter on the foot bar is; its title says the window whole, and Usage all of it.
-  { selector: '.m-name', how: 'ellipsis', mark: null },
   // The project the sidebar is of, said whole on its tab along the top.
   { selector: '.side-title', how: 'ellipsis', mark: null },
   // An agent's name on line one, beside its tokens: the row opens the name whole.

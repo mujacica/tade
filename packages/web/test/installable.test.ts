@@ -604,7 +604,10 @@ describe('the real folder', () => {
     // (asked for by the person): the words of it read once the conversation is drawn
     // (`times.js`), and paths made presses once the page is (`file-links.js`, about 1.3 KiB):
     // 137,218 bytes measured on 2026-12-30.
-    expect(wire).toBeLessThan(135 * 1024)
+    // 150 KiB from 2026-12-30, raised by the person's choice with the first visit at 138,239
+    // bytes, 1 under 135 KiB. Still hard, and still what a phone downloads before it can draw
+    // the Desk: what is not needed to draw it goes to `after`, never into this.
+    expect(wire).toBeLessThan(150 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
     // queue (`queue-graph.js`, 4.7 KB) did the same day, 51 KB until
@@ -806,7 +809,7 @@ describe('the real folder', () => {
     // running"): the clip (`box-clip.js`) comes with either box, and what it picks, shows and hands
     // over (`box-files.js` and its sheet, about 2.2 KiB) only on its first press.
     // A warning, never a failure (Amir, 2026-12-30: "make the agent-made ones warnings that
-    // never fail CI"); the first visit's 135 KiB above and the install's 512 KiB stay hard.
+    // never fail CI"); the first visit's 150 KiB above and the install's 512 KiB stay hard.
     if (after >= 190 * 1024)
       console.warn(`warning: Away's read-later files are ${after} bytes brotli, over 190 KiB`)
     // And its type, which a phone fetches once: two weights' worth of two families.
@@ -973,7 +976,7 @@ describe('the real folder', () => {
     // 432 KiB with Projects its own place (above): 441,601 bytes measured on 2026-12-28.
     // With main merged in (2026-12-29), the Settings work and the Threads place together:
     // 443,742 bytes measured, under the bound above.
-    // Amir's bound, and a hard failure, as the first visit's 135 KiB is.
+    // Amir's bound, and a hard failure, as the first visit's 150 KiB is.
     expect(wire).toBeLessThan(512 * 1024)
   })
 })

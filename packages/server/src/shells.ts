@@ -419,7 +419,10 @@ export class ServerShells {
   ): Promise<Held | 'gone' | 'unread'> {
     if (this.since(lane, false) !== since) {
       // A lane not listed since this server started is listed once, to be named.
-      await this.list({ user: '', device: '' }).catch(() => null)
+      // A list that broke is said, and the lane reads as gone rather than as a crash.
+      await this.list({ user: '', device: '' }).catch((cause: unknown) =>
+        this.doors.trouble(`the terminals could not be listed: ${String(cause).slice(0, 160)}`),
+      )
       if (this.since(lane, false) !== since) return 'gone'
     }
     const key = `${lane}@${since}`
