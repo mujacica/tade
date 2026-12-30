@@ -3,6 +3,7 @@ import { request } from 'node:http'
 import { deflateSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { WebSocket as Ws } from 'ws'
+import type { z } from 'zod'
 import {
   ATTACHMENT_PIECE,
   AttachmentSaid,
@@ -1649,10 +1650,11 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         of: string,
         kind: K,
         rest = '',
-      ) => {
+      ): Promise<z.infer<(typeof TREE_SAID)[K]>> => {
         const got = await read(id, of, `kind=${kind}${rest}`)
         expect(got.refused, `${kind}: ${got.refused}`).toBeNull()
-        return TREE_SAID[kind].parse(JSON.parse(got.body ?? '{}'))
+        // Each kind's own shape, which indexing by a generic key widens to the union of them all.
+        return TREE_SAID[kind].parse(JSON.parse(got.body ?? '{}')) as z.infer<(typeof TREE_SAID)[K]>
       }
       // A tree's checks, with the revision its `check` and `overrule` compare, and `unknown` never green.
       const checks = await answer('t1', task, 'checks')

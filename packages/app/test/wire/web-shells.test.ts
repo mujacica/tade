@@ -212,7 +212,13 @@ describe('a terminal on a page', () => {
       shown(stream).filter((row) => row.endsWith('once-only')),
       shown(stream).join('|'),
     ).toHaveLength(1)
-    const lines = JSON.stringify(await waitFor(one.client, 'web_did'))
+    // The terminal's opening is a `web_did` too and is written first: wait for the typing's own.
+    let lines = ''
+    const late = Date.now() + 5_000
+    while (!lines.includes('"tool":"shell type"') && Date.now() < late) {
+      lines = JSON.stringify(await waitFor(one.client, 'web_did'))
+      if (!lines.includes('"tool":"shell type"')) await new Promise((done) => setTimeout(done, 10))
+    }
     expect(lines).toContain('"tool":"shell type"')
     expect(lines).toContain(DEVICE)
     expect(lines).not.toContain('ce-only')
