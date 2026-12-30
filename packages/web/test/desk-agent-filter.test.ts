@@ -50,7 +50,8 @@ it('shows finished, stopped, failed and working agents together with one Agents 
   side.update(view)
   const node = side.node as StillElement
   expect(node.querySelectorAll('a.ag')).toHaveLength(5)
-  expect(node.querySelectorAll('.side-row-more')).toHaveLength(5)
+  // One menu on each agent's row; AUTOMATIONS' rows carry their own (`clockActs`).
+  expect(node.querySelectorAll('.ag-list .side-row-more')).toHaveLength(5)
   const [filter] = node.querySelectorAll('button[aria-pressed]')
   expect(filter?.getAttribute('aria-label')).toBe('Hide finished agents')
   expect(filter?.getAttribute('aria-pressed')).toBe('false')
