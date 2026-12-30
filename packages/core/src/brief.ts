@@ -1,4 +1,5 @@
 import type { TaskState } from './model.ts'
+import { STOPPED_REASON } from './state.ts'
 
 // The morning brief: everything that matters, in one paragraph, before the
 // kettle boils.
@@ -45,7 +46,7 @@ export function composeBrief(tasks: readonly BriefTask[], opts: BriefOptions): B
   const clauses: string[] = []
 
   for (const state of STOPPED) {
-    for (const task of tasks.filter((t) => t.state === state)) {
+    for (const task of tasks.filter((t) => t.state === state && t.reason !== STOPPED_REASON)) {
       clauses.push(describe(task))
     }
   }

@@ -4,6 +4,7 @@ import {
   documentsIn,
   producedClause,
   refusalOf,
+  STOPPED_REASON,
   scratchSaid,
   type TadeEvent,
   THEIR_WORDS,
@@ -174,8 +175,10 @@ export function taskNews(
     if (task.state === 'merged') out.push(`${task.task} was merged${why}`)
     else if (task.state === 'review') out.push(`${task.task} has work to review${why}`)
     // A finished task whose agent has gone reads `failed` where it committed
-    // nothing, which is what finishing a document looks like: not news.
-    else if (task.state === 'failed' && !task.finished) out.push(`${task.task} failed${why}`)
+    // nothing, which is what finishing a document looks like: not news. Nor is
+    // one somebody stopped before it did anything, whose stop is told already.
+    else if (task.state === 'failed' && !task.finished && task.reason !== STOPPED_REASON)
+      out.push(`${task.task} failed${why}`)
   }
   return out
 }

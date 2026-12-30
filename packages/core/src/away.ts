@@ -169,6 +169,7 @@ export const ACTING_IS_NOT_YOU =
   'switch its model, change how hard it thinks, run it as another account or in another harness, let it spend $10 more, remove an agent with its worktree and branch, ' +
   'close every finished agent, stop a command or a helper Tade left running in the background, push a task’s branch — never forced — decide about proposed work, answer a question put to you by one of its options or in your own words, ' +
   'leave an Inbox item for later or bring it back, say which Inbox items you looked at, ' +
+  'dismiss a failed or stuck Inbox item, ' +
   'start an agent for each thing an agent left, or leave them all, ' +
   'delete a document for a reason that is written down, ' +
   'and close a project: closing deletes nothing and stops nothing, but the project’s own ' +

@@ -1347,6 +1347,7 @@ export class Heart {
         question: (call, by) => this.decisions.answerAsked(call, by),
         later: (call, by) => this.decisions.laterAs(call, by),
         seen: (call, by) => this.decisions.seenAs(call, by),
+        dismiss: (call, by) => this.decisions.dismissAs(call, by),
         leftovers: (call, by) => this.decisions.leftoversAs(call, by),
         // A background job stopped from the page's foot or the phone.
         quit: (call, by) => this.background.quitAs(call, by),

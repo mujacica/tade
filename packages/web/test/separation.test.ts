@@ -671,6 +671,7 @@ describe('the sentences', () => {
       // The Inbox's Later and what a phone looked at (`verbs-presses.ts`).
       later: 'leave an inbox item for later or bring it back',
       seen: 'say which inbox items you looked at',
+      dismiss: 'dismiss a failed or stuck inbox item',
       leftovers: 'start an agent for each thing an agent left, or leave them all',
     }
     expect(Object.keys(names).sort()).toEqual(VERBS.map((verb) => verb.name).sort())

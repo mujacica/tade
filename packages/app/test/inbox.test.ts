@@ -1,4 +1,4 @@
-import { AWAY_WORDS, type TadeEvent } from '@tade/core'
+import { AWAY_WORDS, STOPPED_REASON, type TadeEvent } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import {
   ANSWER_SAID_MAX,
@@ -83,6 +83,9 @@ describe('news for the orchestrator', () => {
       { task: 'app/report', state: 'failed' as const, reason: 'agent exited', finished },
     ]
     expect(taskNews(before, after)).toEqual([])
+    // Nor one stopped before it did anything: its stop is told as a stop.
+    const stopped = { task: 'app/report', state: 'failed' as const, reason: STOPPED_REASON }
+    expect(taskNews(before, [stopped])).toEqual([])
   })
 
   it('says a task finished, and who said so', () => {

@@ -453,6 +453,11 @@ export const GitSnapshot = z.object({
   baseRef: z.string().nullable(),
   /** HEAD moved past `base` and is now contained in the base branch. */
   mergedIntoBase: z.boolean(),
+  /**
+   * Its commits were squash-merged and files are uncommitted beside them: merged, once its
+   * agent is stopped. Absent for no.
+   */
+  landed: z.boolean().optional(),
   upstreamGone: z.boolean(),
   /** The review this branch is out for, when there is one. */
   pr: z.object({ state: ReviewState, url: z.string() }).nullable(),
@@ -529,6 +534,8 @@ export const AgentSignal = z.object({
     .optional(),
   consecutiveFailures: z.number().int().default(0),
   exitCode: z.number().int().nullable().default(null),
+  /** Somebody stopped it on purpose (`stoppedFrom`), so its being gone is no failure. */
+  stopped: z.boolean().optional(),
   /**
    * For an agent Tade is running: the conversation its harness keeps, by the
    * harness's own id. An adopted session with this id is the same agent, seen

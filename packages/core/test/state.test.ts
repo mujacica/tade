@@ -533,6 +533,53 @@ const cases: Case[] = [
     want: 'failed',
     reason: /code 137/,
   },
+  // --- stopped on purpose (30 Dec 2026: four of these sat in the Inbox as failed)
+  {
+    name: 'stopped on purpose with nothing changed',
+    agents: [lane({ alive: false, exitCode: 0, stopped: true })],
+    want: 'failed',
+    reason: /^stopped before it changed anything$/,
+  },
+  {
+    name: 'stopped on purpose, whatever its exit code',
+    agents: [lane({ alive: false, exitCode: 143, stopped: true })],
+    want: 'failed',
+    reason: /^stopped before it changed anything$/,
+  },
+  {
+    name: 'stopped on purpose with files left is still work left',
+    agents: [lane({ alive: false, stopped: true })],
+    git: git({ dirty: files(1) }),
+    want: 'failed',
+    reason: /agent gone, 1 uncommitted/,
+  },
+  {
+    name: 'stopped on purpose where git could not count its commits',
+    agents: [lane({ alive: false, stopped: true })],
+    git: git({ ahead: null }),
+    want: 'failed',
+    reason: /without committing/,
+  },
+  {
+    name: 'squash-merged and stopped, with a file left beside it',
+    agents: [lane({ alive: false, stopped: true })],
+    git: git({ ahead: 4, dirty: files(1), landed: true }),
+    want: 'merged',
+    reason: /1 uncommitted files left/,
+  },
+  {
+    name: 'squash-merged, then crashed with new work uncommitted',
+    agents: [lane({ alive: false, exitCode: null })],
+    git: git({ ahead: 4, dirty: files(1), landed: true }),
+    want: 'failed',
+    reason: /agent gone, 1 uncommitted/,
+  },
+  {
+    name: 'squash-merged with an agent still at work on more',
+    agents: [lane()],
+    git: git({ ahead: 4, dirty: files(1), landed: true }),
+    want: 'working',
+  },
   {
     name: 'lane exited 0 without committing',
     agents: [lane({ alive: false, exitCode: 0 })],

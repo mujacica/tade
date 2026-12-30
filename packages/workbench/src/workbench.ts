@@ -379,6 +379,7 @@ import { type Scratch, Scratches, scratchOf, type Untold } from './scratch.ts'
 import { recordSettled, type SettledReview, settlingIn } from './settling.ts'
 import { PREVIEW_FROM_BOX, RECORD_FROM_BOX } from './shown-from-box.ts'
 import { continueRun as continueAgent } from './sleep.ts'
+import { StoppedAgents } from './stops.ts'
 import { Stucks } from './stucks.ts'
 import { balanceAccounts, type RunningAgent, swappedHere } from './swaps.ts'
 import { DiskSweeper, type Swept } from './sweep.ts'
@@ -725,6 +726,7 @@ export class Workbench {
   private readonly openWaits = new OpenWaits()
   /** Where each task's agent stands against Tade's caps and its own conversation (`stucks.ts`). */
   private readonly stuckFacts = new Stucks()
+  private readonly stoppedAgents = new StoppedAgents()
   private readonly bumps: TaskBumps
   private readonly stopBumpWakes: Unsubscribe | null
   /** Stops stopping a scheduled run's thread agent at its turn's end (`runAgentDone`). */
@@ -1299,6 +1301,14 @@ export class Workbench {
           type: 'warning',
           detail: {
             message: `which agents are stopped at a cap or cannot resume was not read back, so status says neither until one happens again: ${err instanceof Error ? err.message : String(err)}`,
+          },
+        }),
+      )
+      await workbench.rememberStops().catch((err: unknown) =>
+        log.append({
+          type: 'warning',
+          detail: {
+            message: `which agents were stopped on purpose was not read back, so one stopped before it changed anything reads as failed: ${err instanceof Error ? err.message : String(err)}`,
           },
         }),
       )
@@ -2018,6 +2028,16 @@ export class Workbench {
    */
   async rememberStucks(): Promise<void> {
     await this.stuckFacts.open(this.log)
+  }
+
+  /** Read back which agents were stopped on purpose, and keep each stop from now on (`stops.ts`). */
+  async rememberStops(): Promise<void> {
+    await this.stoppedAgents.open(this.log)
+  }
+
+  /** Every task whose agent was stopped on purpose and has not been started since. */
+  stopped(): ReadonlySet<string> {
+    return this.stoppedAgents.tasks()
   }
 
   /** Every task whose agent cannot get on though its lane looks fine, and why (`stuckFrom`). */
@@ -6854,6 +6874,7 @@ export class Workbench {
     await step(() => this.sweeper.close())
     this.stopRemembering?.()
     this.stuckFacts.close()
+    this.stoppedAgents.close()
     this.openWaits.close()
     await step(() => this.sayViewsLost())
     await step(() => this.log.close())

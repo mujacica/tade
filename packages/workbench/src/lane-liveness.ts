@@ -22,6 +22,7 @@ export function laneSignal(
   turn: TurnState = 'unknown',
   background?: BackgroundWork[],
   waiting?: AgentSignal['waiting'],
+  stopped = false,
 ): AgentSignal {
   return {
     source: 'lane',
@@ -39,6 +40,8 @@ export function laneSignal(
     ...(waiting && lane.alive ? { waiting } : {}),
     consecutiveFailures: 0,
     exitCode: lane.exitCode,
+    // Gone because somebody stopped it, which no exit code says.
+    ...(stopped && !lane.alive ? { stopped } : {}),
   }
 }
 
@@ -101,6 +104,8 @@ export interface RunningWork {
    * conversation that cannot be resumed — and its state's reason (`stuckFrom`).
    */
   stucks?(): ReadonlyMap<string, string>
+  /** Every task whose agent was stopped on purpose and not started since (`stoppedFrom`). */
+  stopped?(): ReadonlySet<string>
 }
 
 export function livenessFrom(work: RunningWork): LivenessProbe {
@@ -117,10 +122,11 @@ export function livenessFrom(work: RunningWork): LivenessProbe {
       const up = (run: string) => safely(() => work.upInLaneOf?.(run) ?? null, null)
       const away = (run: string) => safely(() => work.backgroundOf?.(run), undefined)
       const waits = safely(() => work.waitingOf?.(task), undefined)
+      const stopped = safely(() => work.stopped?.().has(task) ?? false, false)
       return [
         ...lanes
           .filter((l) => l.kind === 'agent')
-          .map((l) => laneSignal(l, turn(l.id), away(l.id), waits)),
+          .map((l) => laneSignal(l, turn(l.id), away(l.id), waits, stopped)),
         ...runs
           .filter((r) => r.task === task)
           .map((r) => runSignal(r, pending, turn(r.run), up(r.run), away(r.run), waits)),
@@ -221,6 +227,8 @@ export async function laneLivenessFromFile(
   background: ReadonlyMap<string, BackgroundWork[]> = new Map(),
   /** By task: the `tade_wait` each agent is in (`waitsOpen`), out of the journal. */
   waits: ReadonlyMap<string, AgentSignal['waiting']> = new Map(),
+  /** The tasks whose agent was stopped on purpose (`stoppedFrom`), out of the journal. */
+  stopped: ReadonlySet<string> = new Set(),
 ): Promise<LivenessProbe> {
   const lanes = await readLanes(join(home, 'lanes.json'))
   const live = lanes.map((lane) =>
@@ -232,7 +240,13 @@ export async function laneLivenessFromFile(
       return of(task)
         .filter((l) => l.kind === 'agent')
         .map((lane) =>
-          laneSignal(lane, turns.get(lane.id), background.get(lane.id), waits.get(lane.task)),
+          laneSignal(
+            lane,
+            turns.get(lane.id),
+            background.get(lane.id),
+            waits.get(lane.task),
+            stopped.has(lane.task),
+          ),
         )
     },
     async records(task: TaskId): Promise<Lane[]> {

@@ -77,6 +77,13 @@ export const LEFTOVERS_KEY = 'leftovers:'
 /** Whether a row is one agent's leftovers, answered Start each or Leave all. */
 export const isLeftovers = (row) => row.waiting?.key?.startsWith(LEFTOVERS_KEY) === true
 
+/** Whether a row is something failed or stuck the person may put away: core's `dismissable`. */
+export const isDismissable = (row) =>
+  row.waiting?.kind === 'stuck' &&
+  row.waiting.key?.startsWith('stuck:') === true &&
+  !row.waiting.asked &&
+  row.waiting.owner !== 'orchestrator'
+
 /** How long a row that came after the first paint is drawn as new. */
 export const NEW_MS = 120_000
 
