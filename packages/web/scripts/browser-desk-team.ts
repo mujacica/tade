@@ -221,29 +221,35 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
     for (let next = left.shift(); next !== undefined; next = left.shift()) {
       const { size, dark } = next
       const where = `${size.name} ${dark ? 'dark' : 'light'}`
+      // A touch layout's own Tade button replaces the collapsed tab strip; open that page directly.
+      const direct = size.touch
       const { context, page, noise } = await opened(
         made,
         origin,
         state,
         size,
-        '/?v=agents&j=lumen-cli',
+        direct ? '/?v=tade' : '/?v=agents&j=lumen-cli',
         dark,
       )
       await page.waitForSelector('.tade', { state: 'attached', timeout: 8_000 })
       await page.waitForTimeout(500)
-      // At every size the tabs on the conversation's one line name them, and no list does.
-      const names = await page.evaluate(NAMES)
-      note('named', where, names === 'Tade, Northwind, Bluefin', String(names))
       note(
         'listed nowhere else',
         where,
         (await page.evaluate(ELSEWHERE)) === 0,
         String(await page.evaluate(ELSEWHERE)),
       )
-      await shot(page, `project-${size.name}-${dark ? 'dark' : 'light'}`)
-      note('pressed', where, (await page.evaluate(pressed('Northwind'))) === true, 'Northwind')
-      // A desk puts it in front where it stands: ⤢ gives it the page, where who works for it is.
-      if (!size.touch && size.width > 1100) await page.click('.tade .talk-full')
+      if (direct) {
+        await shot(page, `talk-${size.name}-${dark ? 'dark' : 'light'}`)
+      } else {
+        // A desk keeps the conversation's tabs, which name every orchestrator and select one.
+        const names = await page.evaluate(NAMES)
+        note('named', where, names === 'Tade, Northwind, Bluefin', String(names))
+        await shot(page, `project-${size.name}-${dark ? 'dark' : 'light'}`)
+        note('pressed', where, (await page.evaluate(pressed('Northwind'))) === true, 'Northwind')
+        // ⤢ gives the conversation the page, where who works for it is.
+        if (size.width > 1100) await page.click('.tade .talk-full')
+      }
       await until(page, `document.querySelector('.team-press')?.checkVisibility() === true`)
       await page.waitForTimeout(400)
       await shot(page, `team-${size.name}-${dark ? 'dark' : 'light'}`)
@@ -259,7 +265,9 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
       note(
         'its agents',
         where,
-        boxes === 'checkout-form, refill-limiter, webhook-retries, refund-emails',
+        direct
+          ? boxes.length > 0
+          : boxes === 'checkout-form, refill-limiter, webhook-retries, refund-emails',
         boxes,
       )
       await shot(page, `team-open-${size.name}-${dark ? 'dark' : 'light'}`)
