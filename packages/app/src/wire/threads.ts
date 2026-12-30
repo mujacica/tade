@@ -37,7 +37,7 @@ import {
   type Waiting,
   waitingThreads,
 } from '@tade/core'
-import { automationName, everyOf } from '../commands.ts'
+import { automationName, everyOf, parseCommand } from '../commands.ts'
 import type { AgentWord, Frame, ThreadsFacts } from '../frame.ts'
 import {
   nextThreadSort,
@@ -72,6 +72,25 @@ export function notifyNamed(text: string): '' | 'all' | 'asks' | 'none' | null {
   if (word === 'channel' || word === 'as its channel') return ''
   return null
 }
+
+/** The commands about a thread a device may type in one (`commandFrom`): those of `commands.ts`'s `threadActions`. */
+const THREAD_COMMANDS: ReadonlySet<string> = new Set([
+  '/task',
+  '/agent',
+  '/link',
+  '/move',
+  '/summary',
+  '/pin',
+  '/mute',
+  '/notify',
+  '/fresh',
+  '/rename',
+  '/archive',
+  '/channel',
+  '/owner',
+  '/every',
+  '/watch',
+])
 
 /** What `/notify` says it did. */
 const NOTIFY_TOLD: Record<'' | 'all' | 'asks' | 'none', string> = {
@@ -139,6 +158,11 @@ export interface ThreadsDeps {
    * what `/summary` does, and it files the summary itself. Absent, `/summary` says it cannot.
    */
   summarise?(thread: string): Promise<unknown>
+  /**
+   * Start a topic's own agent, or bring back the one it had, told `prompt` (`threadAgentIn`):
+   * what `/agent` from a device does. What it did, in words; absent, it says it cannot.
+   */
+  startAgent?(thread: string, prompt: string): Promise<string>
   /**
    * Start a topic's own agent fresh, told only the thread (`freshThreadAgent`):
    * what `/fresh` does. Answers what it did, in words; absent, `/fresh` says it cannot.
@@ -1126,6 +1150,187 @@ export class Threads implements Subject {
           notify(this.wire, `${id} is working on it, in this thread.`)
           this.wire.draw()
         }),
+    }
+  }
+
+  /**
+   * A thread's slash command from a device (away's box, a phone over `tade/1`), about the thread
+   * it was typed in rather than what is open here: the act the window's own command is
+   * (`commands`), written as `device <id>` — so `/owner northwind` in a thread on a phone gives
+   * its channel as the keyboard's does, and is never words for the model. What it did, in words;
+   * null where the line is no thread command, which then goes on as words. A command that needs
+   * more than was said says how it goes, as the window's line does.
+   */
+  /** Whether a word is one of a thread's own commands (`commandFrom`). */
+  isCommand(word: string): boolean {
+    return THREAD_COMMANDS.has(word.toLowerCase())
+  }
+
+  async commandFrom(
+    thread: string,
+    line: string,
+    device: string,
+    key: string,
+  ): Promise<string | null> {
+    const { name, rest } = parseCommand(line)
+    const word = name.toLowerCase()
+    if (!THREAD_COMMANDS.has(word)) return null
+    const by = `device ${device}`
+    const tell = (type: string, detail: Record<string, unknown>) => this.told(type, detail, by)
+    const shown = await this.ready()
+    const one = shown.fold.byKey.get(thread)
+    if (one === undefined) throw new Error(`There is no thread ${thread} here.`)
+    const home = one.home
+    const said = rest.trim()
+    const ask = (how: string) => {
+      throw new Error(`Say what it is for: ${how}`)
+    }
+    switch (word) {
+      case '/pin': {
+        const pinned = this.places?.pinned.includes(thread) === true
+        await tell(pinned ? 'place_unpinned' : 'place_pinned', { thread })
+        return pinned ? 'Unpinned.' : 'Pinned to the top of Threads.'
+      }
+      case '/mute':
+        await tell(one.muted ? 'thread_unmuted' : 'thread_muted', { thread })
+        return one.muted ? 'Unmuted.' : 'Muted: its questions still reach the Inbox.'
+      case '/archive':
+        await tell(one.archived ? 'thread_restored' : 'thread_archived', { thread })
+        return one.archived
+          ? 'Back in its channel.'
+          : 'Archived: out of the list, still found by search.'
+      case '/rename':
+        if (said === '') ask('/rename what it is called')
+        await tell('thread_renamed', { thread, title: said })
+        return `Renamed ${said}.`
+      case '/move': {
+        if (!thread.startsWith('topic:'))
+          throw new Error(
+            "Only a topic moves: a task's thread is its project's. /link shows it in another place.",
+          )
+        const into = this.placeNamed(said)
+        if (into === null) ask('/move #releases')
+        await tell('thread_moved', { thread, from: home, into })
+        return `Moved to ${said.startsWith('#') ? said : `#${said}`}.`
+      }
+      case '/link': {
+        const subject = subjectOf(said)
+        if (subject !== null) {
+          await tell('thread_linked', { thread, subject })
+          return `Linked to ${subject}.`
+        }
+        const into = this.placeNamed(said)
+        if (into === null) ask('/link #releases · /link pr 612')
+        await tell('thread_linked', { thread, into })
+        return `Shown in ${said.startsWith('#') ? said : `#${said}`} too.`
+      }
+      case '/notify': {
+        const when = notifyNamed(said)
+        if (when === null) ask('/notify all · /notify asks · /notify off · /notify channel')
+        const told = this.placesTold()?.threads.get(thread)?.notify ?? ''
+        if (when === 'none') {
+          if (!one.muted) await tell('thread_muted', { thread })
+        } else {
+          if (told !== when) await tell('thread_notify', { thread, notify: when })
+          if (one.muted) await tell('thread_unmuted', { thread })
+          if (when === 'all' && !one.followed) await tell('thread_followed', { thread })
+        }
+        return NOTIFY_TOLD[when as keyof typeof NOTIFY_TOLD]
+      }
+      case '/summary':
+        if (this.deps.summarise === undefined) throw new Error('This machine has no orchestrator.')
+        void this.deps.summarise(thread)
+        return 'Asked the orchestrator for a summary of this thread.'
+      case '/fresh':
+        if (!thread.startsWith('topic:'))
+          throw new Error('Only a topic has an agent of its own to start fresh.')
+        if (this.deps.fresh === undefined) throw new Error('This machine starts no agent fresh.')
+        return this.deps.fresh(thread)
+      case '/owner': {
+        const there = (this.ownersNow() ?? []).filter((each) => !each.gone)
+        if (there.length === 0)
+          throw new Error('Every channel here is Tade’s: there is one orchestrator.')
+        const owner = there.find(
+          (each) =>
+            each.id.toLowerCase() === said.toLowerCase() ||
+            each.name.toLowerCase() === said.toLowerCase(),
+        )
+        if (owner === undefined)
+          throw new Error(`Whose is it? ${there.map((each) => each.name).join(', ')}.`)
+        if (home === DEFAULT_PLACE)
+          throw new Error('#general is always Tade’s: make a channel for a company.')
+        const channel = this.places?.channels.find((each) => each.key === home)
+        if ((channel?.owner ?? TADE) === owner.id) return `It is ${owner.name}’s already.`
+        await tell('place_owned', { place: home, owner: owner.id === TADE ? null : owner.id })
+        return `${owner.name} answers in #${channel?.name ?? home} from now on.`
+      }
+      case '/channel': {
+        const taken = (this.places?.channels ?? []).map((each) => each.id)
+        const id = channelIdFor(said, taken)
+        if (id === null) ask('/channel releases')
+        const named = said.replace(/^#+/, '')
+        await tell('place_made', { place: `channel:${id}`, name: named, said })
+        return `Made #${named}.`
+      }
+      case '/every': {
+        const every = everyOf(said)
+        if (every === null) ask('/every fri 16:00 summarise merged PRs · /every 2h check the build')
+        if (this.deps.schedule === undefined) throw new Error('This machine makes no schedules.')
+        return this.deps.schedule({
+          name: automationName(every?.what ?? said),
+          project: this.automationProject(thread, true),
+          said,
+          by: 'you',
+          when: every?.when,
+          ask: every?.what,
+          posts: postsHere(thread),
+        })
+      }
+      case '/watch': {
+        const watch = said.split(/\s+/)[0] ?? ''
+        if (!/^[a-z0-9-]+\.[a-z0-9-]+$/.test(watch)) ask('/watch sentry.new-errors')
+        if (this.deps.schedule === undefined) throw new Error('This machine makes no schedules.')
+        return this.deps.schedule({
+          name: `${watch} in ${one.title || thread}`,
+          project: this.automationProject(thread),
+          said,
+          by: 'you',
+          watch,
+          found: 'ask',
+          posts: postsHere(thread),
+        })
+      }
+      case '/task': {
+        if (said === '') ask('/task what it should do')
+        if (this.deps.startTask === undefined) throw new Error('This machine starts no agents.')
+        // Its project's, else the first of this thread's orchestrator's that is open.
+        const theirs = projects(this.wire.state).filter((each) => this.mayTake(thread, each))
+        const project = one.project ?? theirs[0] ?? null
+        if (project === null) throw new Error('No project to start it in: open one first.')
+        // Said once however often it arrives: its key is the device's act's own.
+        const { id } = await this.deps.startTask({
+          project,
+          words: said,
+          by,
+          asked: `thread:${thread}:${key}`,
+        })
+        const event = await this.wire.opts.client.log.append({
+          type: 'conversation_attached',
+          task: id,
+          detail: { integration: 'tade', thread, place: home, by },
+        })
+        this.heard(event)
+        return `${id} is working on it, in this thread.`
+      }
+      default: {
+        // `/agent`: a topic's own agent, started or brought back on what was said.
+        if (threadAgentOf(thread) === null)
+          throw new Error('Only a topic has an agent of its own: /agent works in a topic.')
+        if (said === '') ask('/agent what it should do')
+        if (this.deps.startAgent === undefined)
+          throw new Error('This machine starts no thread agents.')
+        return this.deps.startAgent(thread, said)
+      }
     }
   }
 

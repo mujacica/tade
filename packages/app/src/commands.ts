@@ -154,6 +154,26 @@ function threadActions(state: AppState, topic: string | null): Action[] {
   ]
 }
 
+/**
+ * The commands a line typed in one thread may be, from a device (`Threads.commandFrom`), in the
+ * words the window's own list says them: what the page's `/` lists after a thread's skills. Only
+ * those that can be done in that thread — `/agent` and `/fresh` in a topic, `/owner` where there
+ * are several orchestrators — so the list never offers what would be refused.
+ */
+export function threadCommandsFor(
+  thread: string,
+  owned: boolean,
+): { word: string; about: string }[] {
+  const state = {
+    side: 'threads',
+    threads: { place: null, thread, owned },
+  } as unknown as AppState
+  const topic = threadAgentOf(thread) !== null ? thread : null
+  return threadActions(state, topic)
+    .filter((one) => one.ready)
+    .map((one) => ({ word: one.name.slice(1), about: one.about }))
+}
+
 const DAY_WORDS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const
 
 /**

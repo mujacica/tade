@@ -191,6 +191,10 @@ export const NO_CARDS_HERE =
 export const NO_LINK_EDITS_HERE =
   'that Tade is older than this device and changes a link’s model only on its own Settings: update it'
 
+/** Why a thread's commands are words there: the server's welcome does not say `threadCommands`. */
+export const NO_THREAD_COMMANDS_HERE =
+  'that Tade takes a thread’s commands only at its own window: update it, or use the presses'
+
 /** Why a project's checkout is not opened in place: the server's welcome does not say `sides`. */
 export const NO_SIDES_HERE =
   'that Tade is older than this device and opens no file or project diff in place: update it'

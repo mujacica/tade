@@ -7,6 +7,7 @@ import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { DurableAdapter } from '../../../harnesses/durable/src/adapter.ts'
 import { Orchestrator } from '../../../orchestrator/src/orchestrator.ts'
 import { FakeAdapter } from '../../../workbench/test/workers-harness.ts'
+import { threadCommandsFor } from '../../src/commands.ts'
 import { type ActingDeps, steer } from '../../src/wire/web-acting.ts'
 import { talkSkills, webAsking } from '../../src/wire/web-asking.ts'
 import { skillFor, webSkills } from '../../src/wire/web-skills.ts'
@@ -237,5 +238,20 @@ describe('what is sent', () => {
     expect(got).toEqual({
       refused: 'The skills here could not be looked up: the disk is busy. Nothing was sent.',
     })
+  })
+
+  it('lists a thread’s own commands after its skills, in the window’s words, and Tade’s box none of them', async () => {
+    const half = webSkills({
+      agent: async () => ({ skills: [], why: null }),
+      talk: async () => ({ skills: [], why: null }),
+      thread: async () => ({ skills: [], why: null }),
+      threadCommands: (thread) => threadCommandsFor(thread, true),
+      known: () => [],
+    })
+    const words = (await half.thread?.('topic:k7f2'))?.commands.map((one) => one.word) ?? []
+    expect(words).toEqual(expect.arrayContaining(['owner', 'pin', 'move', 'agent', 'fresh']))
+    const owner = (await half.thread?.('topic:k7f2'))?.commands.find((one) => one.word === 'owner')
+    expect(owner?.about).toBe('whose this channel is, and so who answers in it: /owner northwind')
+    expect((await half.talk()).commands.map((one) => one.word)).toEqual(['login'])
   })
 })

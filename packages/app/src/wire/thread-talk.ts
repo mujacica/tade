@@ -339,6 +339,31 @@ export class ThreadTalk {
   }
 
   /**
+   * A thread's slash command typed on a device (`Threads.commandFrom`), kept in the thread as the
+   * person's line, written with the device's key: whether that key wrote it before, so the same
+   * act sent twice is done once (`commandSaid`).
+   */
+  async commandLine(
+    thread: string,
+    line: string,
+    from: { device: string; key: string },
+  ): Promise<boolean> {
+    const said = await this.deps.words.say(thread, line.trim(), {
+      key: from.key,
+      surface: 'device',
+      author: `device ${from.device}`,
+      files: [],
+    })
+    if (typeof said === 'string') throw new Error(said)
+    return said.again
+  }
+
+  /** What a device's command did, under its line, as the window's own commands answer in a notice. */
+  async commandAnswer(thread: string, done: string): Promise<void> {
+    await this.deps.words.reply(thread, done, BY_TADE)
+  }
+
+  /**
    * `/summary` in a thread: the person's act, so their words are what they
    * typed and the ask is Tade's sentence above them — the orchestrator writes
    * the summary with `tade_thread summary`, beside the thread's words.

@@ -240,9 +240,9 @@ function stillOwner(held: Paired): boolean {
 export const LOG_IN_IS_HERE =
   "Signing the orchestrator in from away is done on your phone's own page: /login there opens its sign-in. At the machine, type /login on Tade's own line, or run `tade accounts sign-in --orchestrator` in a shell on it."
 
-/** What a thread's commands are answered with from away: the window has Threads, a page has not yet. */
+/** What a thread's commands are answered with in Tade's box: they are typed in the thread they are about. */
 export const THREADS_ARE_HERE =
-  "Threads are the machine's own window's for now: type the command on Tade's own line there, in the thread it is about, or /threads to open them."
+  'A thread’s commands are typed in the thread they are about: open Threads, open it, and type it in its box.'
 
 /**
  * What each of the window's slash commands (`actions`) is answered with when

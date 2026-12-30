@@ -2757,6 +2757,50 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(raw.closed).toBeNull()
     })
 
+    it('carries out a thread’s own command said on it, or says why it keeps them as words (threadCommands)', async () => {
+      const token = await sessionOf(server, await linkDevice(server))
+      const { raw, welcome } = await socket(token, { streams: true, says: true, acts: true })
+      if (!server.threading || welcome.caps.threadCommands !== true) {
+        expect(welcome.caps.threadCommands).not.toBe(true)
+        expect(welcome.why.threadCommands).toBeTruthy()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      const { topic } = await server.threading()
+      const read = async (id: string) => {
+        const ask = { name: 'places', task: 'here', n: null, query: '' }
+        raw.send({ t: 'read', id, place: 'here', ask })
+        return PlacesSaid.parse(
+          JSON.parse((await raw.next('readed', (frame) => frame.id === id)).body ?? '{}'),
+        )
+      }
+      const pinned = (places: PlacesSaid) =>
+        places.pinned.some((one) => one.kind === 'thread' && one.key === topic)
+      expect(pinned(await read('c1'))).toBe(false)
+      // `/pin` said on the thread pins it, as the window's line does: an act, kept in the thread.
+      // What a say came to: `said`, or `refused` with why.
+      const answer = async (id: string) => {
+        const at = await raw.heard(
+          (frame) => (frame.t === 'said' || frame.t === 'refused') && frame.id === id,
+          `an answer to ${id}`,
+        )
+        return raw.frames.splice(at, 1)[0] as ServerFrame
+      }
+      const key = 'threadcmd0001'
+      raw.send({ t: 'say', id: 'c2', conversation: `thread:${topic}`, text: '/pin', key })
+      expect((await answer('c2')).t).toBe('said')
+      expect(pinned(await read('c3'))).toBe(true)
+      // Said again with the same key, it is one act: still pinned, never unpinned by a retry.
+      raw.send({ t: 'say', id: 'c4', conversation: `thread:${topic}`, text: '/pin', key })
+      await answer('c4')
+      expect(pinned(await read('c5'))).toBe(true)
+      // One that needs more says how it goes, and does nothing.
+      const move = { conversation: `thread:${topic}`, text: '/move', key: 'threadcmd0002' }
+      raw.send({ t: 'say', id: 'c6', ...move })
+      expect((await answer('c6')).t).toBe('refused')
+      expect(raw.closed).toBeNull()
+    })
+
     it('says whose a channel is only to a device whose hello reads it, or says why it has none (threadOwners)', async () => {
       if (!server.threading) return
       await server.threading()

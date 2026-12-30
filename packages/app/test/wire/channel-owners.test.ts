@@ -1,7 +1,7 @@
 import { stripTerminalSequences } from '@earendil-works/pi-tui'
 import { ConfigSchema, type EventInput, Owners, TADE, type TadeEvent } from '@tade/core'
 import { describe, expect, it } from 'vitest'
-import { actions } from '../../src/commands.ts'
+import { actions, threadCommandsFor } from '../../src/commands.ts'
 import { type AppState, initialState } from '../../src/model.ts'
 import { ownerPicked, promptClick, promptKey, promptPanel } from '../../src/panels/small/state.ts'
 import { PLAIN } from '../../src/skin.ts'
@@ -182,6 +182,79 @@ describe('whose a channel is, changed in the window', () => {
     await window.act('/owner', 'harbor')
     expect(window.state.notice).toContain('Whose is it? Tade, Northwind, Bluefin.')
     expect(window.appended).toHaveLength(before)
+  })
+})
+
+describe('a thread’s commands, typed on a device in the thread', () => {
+  const started = async (window: ReturnType<typeof windowWith>, home: string) => {
+    await window.threads.ready()
+    await window.threads.told(
+      'thread_started',
+      { thread: 'topic:k7f2', home, title: 'Refunds', said: 'refunds' },
+      'you',
+    )
+  }
+
+  it('gives the thread’s channel by /owner, as the window’s line does, as the device', async () => {
+    const window = windowWith()
+    await window.threads.ready()
+    await window.channel('desk')
+    await started(window, 'channel:desk')
+    const done = await window.threads.commandFrom('topic:k7f2', '/owner northwind', 'ph1', 'k1')
+    expect(done).toBe('Northwind answers in #desk from now on.')
+    expect(window.last()).toMatchObject({
+      type: 'place_owned',
+      detail: { place: 'channel:desk', owner: 'northwind', by: 'device ph1' },
+    })
+    expect(await window.threads.commandFrom('topic:k7f2', '/owner Northwind', 'ph1', 'k2')).toBe(
+      'It is Northwind’s already.',
+    )
+    await expect(
+      window.threads.commandFrom('topic:k7f2', '/owner harbor', 'ph1', 'k3'),
+    ).rejects.toThrow('Whose is it? Tade, Northwind, Bluefin.')
+  })
+
+  it('pins, renames and moves the thread it was typed in, whatever is open at the machine', async () => {
+    const window = windowWith()
+    await window.threads.ready()
+    await window.channel('desk')
+    await window.channel('ops')
+    await started(window, 'channel:desk')
+    await window.threads.commandFrom('topic:k7f2', '/pin', 'ph1', 'k1')
+    await window.threads.commandFrom('topic:k7f2', '/rename Refund retries', 'ph1', 'k2')
+    await window.threads.commandFrom('topic:k7f2', '/move #ops', 'ph1', 'k3')
+    expect(window.appended.slice(-3).map((one) => [one.type, one.detail?.by])).toEqual([
+      ['place_pinned', 'device ph1'],
+      ['thread_renamed', 'device ph1'],
+      ['thread_moved', 'device ph1'],
+    ])
+    expect(window.last()?.detail).toMatchObject({ from: 'channel:desk', into: 'channel:ops' })
+  })
+
+  it('is no command for words that are not one, and says how one goes where it needs more', async () => {
+    const window = windowWith()
+    await started(window, 'channel:general')
+    expect(await window.threads.commandFrom('topic:k7f2', 'ship it', 'ph1', 'k1')).toBeNull()
+    expect(await window.threads.commandFrom('topic:k7f2', '/deploy', 'ph1', 'k2')).toBeNull()
+    await expect(window.threads.commandFrom('topic:k7f2', '/move', 'ph1', 'k3')).rejects.toThrow(
+      '/move #releases',
+    )
+    // With one orchestrator, /owner says every channel is Tade's.
+    const one = windowWith(false)
+    await started(one, 'channel:general')
+    await expect(
+      one.threads.commandFrom('topic:k7f2', '/owner northwind', 'ph1', 'k4'),
+    ).rejects.toThrow('one orchestrator')
+  })
+
+  it('lists, for the page’s slash, the commands that can be done in that thread', () => {
+    const words = (thread: string, owned: boolean) =>
+      threadCommandsFor(thread, owned).map((one) => one.word)
+    expect(words('topic:k7f2', true)).toEqual(
+      expect.arrayContaining(['agent', 'fresh', 'owner', 'move']),
+    )
+    expect(words('task:app/fix', false)).not.toContain('agent')
+    expect(words('task:app/fix', false)).not.toContain('owner')
   })
 })
 

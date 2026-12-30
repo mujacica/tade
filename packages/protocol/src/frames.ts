@@ -619,6 +619,14 @@ export const CAPABILITIES = [
    * Change on a link where it does not.
    */
   'linkEdits',
+  /**
+   * A thread's own commands said on its conversation (`say` on `thread:<key>`): `/owner
+   * northwind`, `/pin`, `/move #ops`, `/notify asks` and the rest the window's line takes in a
+   * thread are carried out at the machine as its line carries them out, about that thread, and
+   * kept in it with what each did — never words for a model. Said by a server's welcome where it
+   * does; a device whose server does not say it offers them as presses alone.
+   */
+  'threadCommands',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 

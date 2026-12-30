@@ -37,6 +37,7 @@ import {
   NO_SPEND,
   NO_TALKS,
   NO_TELLS,
+  NO_THREAD_COMMANDS_HERE,
   NO_THREAD_MODELS_HERE,
   NO_THREAD_OWNERS_HERE,
   NO_THREADS_HERE,
@@ -369,6 +370,8 @@ export interface BackendCapabilities {
   cards?: boolean
   /** Whether a link's model and thinking change from a device (`linkEdits`): with `cards` alone. */
   linkEdits?: boolean
+  /** Whether a thread's commands said on it are carried out at the machine (`threadCommands`). */
+  threadCommands?: boolean
   /**
    * Whether it opens the side's sections in place (`sides`): a project's own checkout's `hunks` and
    * `commits` by its name, the `file` read (`FILE_READS`), and each schedule's last thread on a look.
@@ -1827,6 +1830,7 @@ class Peer {
         settings: this.readsOwnSettings,
         cards: this.readsOwnCards,
         linkEdits: this.editsOwnLinks,
+        threadCommands: this.takesThreadCommands,
         sides: this.readsOwnSides,
         threads: this.readsOwnThreads,
         attachments: this.readsOwnAttachments,
@@ -1866,6 +1870,9 @@ class Peer {
         ...(this.readsOwnSettings ? {} : { settings: caps.why.settings ?? NO_SETTINGS_HERE }),
         ...(this.readsOwnCards ? {} : { cards: caps.why.cards ?? NO_CARDS_HERE }),
         ...(this.editsOwnLinks ? {} : { linkEdits: caps.why.linkEdits ?? NO_LINK_EDITS_HERE }),
+        ...(this.takesThreadCommands
+          ? {}
+          : { threadCommands: caps.why.threadCommands ?? NO_THREAD_COMMANDS_HERE }),
         ...(this.readsOwnSides ? {} : { sides: caps.why.sides ?? NO_SIDES_HERE }),
         ...(this.readsOwnThreads ? {} : { threads: caps.why.threads ?? NO_THREADS_HERE }),
         ...(this.readsOwnAttachments
@@ -2148,6 +2155,11 @@ class Peer {
     return (
       this.backend.capabilities.sides === true && this.backend.read !== undefined && !this.isNode
     )
+  }
+
+  /** Whether a thread's commands said on it are carried out there, beside its threads (`threadCommands`). */
+  private get takesThreadCommands(): boolean {
+    return this.readsOwnThreads && this.backend.capabilities.threadCommands === true
   }
 
   /** Whether a link's model and thinking change from a device, beside the cards it shows (`linkEdits`). */

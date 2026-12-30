@@ -55,6 +55,7 @@ import { ProjectsHere } from '../../src/wire/projects-here.ts'
 import { ThreadModelChange } from '../../src/wire/thread-model-change.ts'
 import { ThreadMore } from '../../src/wire/thread-more.ts'
 import { ThreadReads } from '../../src/wire/thread-reads.ts'
+import { commandSaid } from '../../src/wire/thread-say.ts'
 import { ThreadTalk } from '../../src/wire/thread-talk.ts'
 import { Threads } from '../../src/wire/threads.ts'
 import type { TalkWith } from '../../src/wire/web-asking.ts'
@@ -372,6 +373,9 @@ function threadsFor(wire: Wiring): AwayDeps['threads'] {
         ) ?? false,
     say: async (thread, text, key, device) => {
       try {
+        // A thread's own command at the machine, as `heart.ts` routes it (`commandSaid`).
+        const said = { thread, text, key, device, files: 0 }
+        if ((await commandSaid(threads, talk, said)) !== null) return null
         await talk.typed(thread, text, { device, key })
         return null
       } catch (err) {

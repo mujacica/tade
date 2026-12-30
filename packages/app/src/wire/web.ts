@@ -10,6 +10,7 @@ import {
   machineLabel,
   nobodyHere,
   orchestratorSettings,
+  perCompany,
   type Queued,
   type QueueState,
   queueStateOf,
@@ -102,6 +103,7 @@ import type { CardsActing } from '@tade/web/verbs-cards'
 import { keptHere, lastUpdates } from '@tade/workbench/programs'
 import { awayCollections, chatLines, saidFilesAt } from '../away.ts'
 import { ACTIVITY_TYPES, activityBefore, activityIn, type Moments } from '../away-activity.ts'
+import { threadCommandsFor } from '../commands.ts'
 import type { Frame } from '../frame.ts'
 import { approvalInFront, type ScheduleView } from '../model.ts'
 import { ASKING_FIRST, AWAY_CONTROLS, awayPanel, BEHIND_THE_PANEL } from '../panels/away/state.ts'
@@ -1016,6 +1018,7 @@ export class Away implements Subject {
           return one ? talkSkills(one.talk) : { skills: [], why: 'it is not here any more' }
         },
         thread: this.deps.threads?.skills,
+        threadCommands: (thread) => threadCommandsFor(thread, perCompany(this.wire.opts.config)),
         known: () => this.known(),
       }),
       trees: trees.trees,

@@ -130,6 +130,7 @@ export class ScriptedBackend implements LinkBackend {
     why: {
       cards: 'a scripted Tade keeps no accounts or projects of its own',
       linkEdits: 'a scripted Tade keeps no links of its own to change',
+      threadCommands: 'a scripted Tade keeps a thread’s commands as words',
       sides: 'a scripted Tade keeps no checkout of its own to open',
     },
   }

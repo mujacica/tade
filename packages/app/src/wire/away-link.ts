@@ -191,6 +191,8 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     // And threads' second shape — models, sort keys, search, recent — where the window resolves it.
     threadModels:
       deps.read !== undefined && deps.threadSay !== undefined && deps.threadModels === true,
+    // And a thread's own commands said on it, carried out as the window's line carries them out.
+    threadCommands: deps.read !== undefined && deps.threadSay !== undefined,
     // And whose each channel is, where the machine has several orchestrators.
     threadOwners:
       deps.read !== undefined && deps.threadSay !== undefined && deps.threadModels === true,
@@ -205,7 +207,9 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
         ? {}
         : { cards: NOT_CARDS, linkEdits: NOT_CARDS }),
       ...(deps.look === undefined ? { looks: NOT_LOOKED } : {}),
-      ...(deps.read === undefined || deps.threadSay === undefined ? { threads: NOT_THREADS } : {}),
+      ...(deps.read === undefined || deps.threadSay === undefined
+        ? { threads: NOT_THREADS, threadCommands: NOT_THREADS }
+        : {}),
       ...(deps.read !== undefined && deps.threadSay !== undefined && deps.threadModels === true
         ? {}
         : { threadModels: NOT_THREAD_MODELS, threadOwners: NOT_THREAD_OWNERS }),

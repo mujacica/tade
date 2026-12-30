@@ -122,6 +122,7 @@ import { threadDoingOf, threadFigures } from './wire/thread-figures.ts'
 import { ThreadModelChange } from './wire/thread-model-change.ts'
 import { fileNamed, repliedNowOf, ThreadMore } from './wire/thread-more.ts'
 import { ThreadReads } from './wire/thread-reads.ts'
+import { commandSaid } from './wire/thread-say.ts'
 import { type ThreadSkillsDeps, threadSkillFor, threadSkills } from './wire/thread-skills.ts'
 import {
   type ThreadsWhose,
@@ -1011,6 +1012,14 @@ export class Heart {
       startTask: (req) => this.agents.startAsked(req),
       // `/summary` in a thread: the orchestrator asked, and it files the summary there.
       summarise: (thread) => this.threadTalk.summarise(thread),
+      // `/agent` from a device: a topic's own agent started, or brought back, told what was said.
+      startAgent: async (thread, prompt) => {
+        const { agent, back } = await threadAgentIn(this.wire.opts.client, thread, { prompt })
+        await this.wire.live?.refresh()
+        return back
+          ? `${agent.task} is back on its conversation.`
+          : `${agent.task} is in this thread, with ${agent.harness}.`
+      },
       // `/fresh`: its conversation set aside whole, a new one told only the thread (design §9.2).
       fresh: async (thread) => {
         const done = await freshThreadAgent(this.wire.opts.client, thread, {
@@ -1202,6 +1211,10 @@ export class Heart {
         // with the skill they call, looked up again here among whoever they reach's own.
         say: async (thread, text, key, device, files) => {
           try {
+            // A thread's own command is carried out here, as the window's line carries it out
+            // (`commandSaid`): `/owner northwind` gives its channel, never words for the model.
+            const said = { thread, text, key, device, files: files?.length ?? 0 }
+            if ((await commandSaid(this.threads, this.threadTalk, said)) !== null) return null
             const called = await threadSkillFor(thread, text, threadSkillsOf)
             if ('refused' in called) return called.refused
             await this.threadTalk.typed(
