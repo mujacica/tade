@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { ConfigSchema, LOCAL } from '@tade/core'
+import { ConfigSchema, LOCAL, TADE } from '@tade/core'
 import type { Workbench } from '@tade/workbench'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkrepo, type Repo, tmp } from '../../../test/fixtures/mkrepo.ts'
@@ -138,6 +138,43 @@ describe('words to an agent of a linked project', () => {
     expect(passedByThem(['harbour'], lines)).toBe(true)
     expect(passedByThem(['harbour', 'bluefin'], lines)).toBe(false)
     expect(passedByThem(['harbour'], [])).toBe(false)
+  })
+
+  it('take a yes only in the writing orchestrator’s own conversation, never a thread’s or another’s', async () => {
+    asked('May "harbour" go to ledger?')
+    lines.push({ type: 'said', detail: { text: 'yes', thread: 'topic:refunds' } })
+    await expect(steer('Copy what harbour does.')).rejects.toThrow('Not passed on')
+
+    lines = []
+    asked('May "harbour" go to ledger?')
+    lines.push({ type: 'said', detail: { text: 'yes' } })
+    const asCompany = (config: Workbench['config']) =>
+      ({
+        ...tade(),
+        config: { ...config, orchestrator: { ...config.orchestrator, per_company: true } },
+      }) as Workbench
+    const one = asCompany(tade().config)
+    const call = { task: 'ledger/fix', message: 'Copy what harbour does.' }
+    // Said to Tade's own: Tade's words may go, and northwind's may not ride on that yes.
+    await wordsAllowed(one, 'worker/steer', call, one, TADE)
+    await expect(wordsAllowed(one, 'worker/steer', call, one, 'northwind')).rejects.toThrow(
+      'Not passed on',
+    )
+    lines = []
+    lines.push({
+      type: 'question_asked',
+      detail: {
+        id: 'q1',
+        question: 'May harbour go?',
+        options: ['yes', 'no'],
+        by: 'orchestrator',
+        with: 'northwind',
+      },
+    })
+    lines.push({ type: 'said', detail: { text: 'yes', with: 'northwind' } })
+    await expect(wordsAllowed(one, 'worker/steer', call, one, TADE)).rejects.toThrow(
+      'Not passed on',
+    )
   })
 
   it('are held in every part of a plan, by the project each part is in', async () => {

@@ -912,7 +912,7 @@ export class ToolHost {
     const { tade, orchestrator = TADE } = this.opts
     const asked = callAllowed(tade, orchestrator, method, params)
     // What it writes to an agent, where projects are linked to accounts (`host-words.ts`).
-    await wordsAllowed(scopedTade(tade, orchestrator), method, asked, tade)
+    await wordsAllowed(scopedTade(tade, orchestrator), method, asked, tade, orchestrator)
     const acting = perCompany(tade.config) ? orchestrator : null
     const result = await asOrchestrator(acting, () => handler(asked, arm))
     return answered(tade, orchestrator, method, result ?? null, asked)

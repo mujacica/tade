@@ -1,4 +1,4 @@
-import { askedIn, linksInUse, namesKept, saysYes } from '@tade/core'
+import { askedIn, linksInUse, namesKept, perCompany, saysYes, TADE, writtenFor } from '@tade/core'
 import type { Workbench } from '@tade/workbench'
 
 // What the orchestrator may write to an agent once projects are linked to
@@ -242,13 +242,15 @@ const ANSWERS_LOOKED_BACK = 400
  * Throws why a call may not be made, where it would carry to an agent something of
  * another company's that the person has not said may go there. `whole` is the
  * workbench unscoped: what is kept is asked of every project there is, never of the
- * ones this orchestrator is told of.
+ * ones this orchestrator is told of. `id` is the orchestrator writing: only a yes in
+ * its own conversation lets its words go.
  */
 export async function wordsAllowed(
   tade: Workbench,
   method: string,
   p: Params,
   whole: Workbench = tade,
+  id: string = TADE,
 ): Promise<void> {
   if (!linksInUse(whole.config)) return
   const carries = Object.hasOwn(WORDS_CARRIED, method) ? WORDS_CARRIED[method] : undefined
@@ -264,10 +266,12 @@ export async function wordsAllowed(
     const project = task?.split('/')[0] ?? null
     const kept = [...new Set(words.flatMap((one) => namesKept(whole.config, project, one)))]
     if (kept.length === 0) continue
-    lines ??= (await whole.log.read({
-      types: [...ANSWER_TYPES],
-      limit: ANSWERS_LOOKED_BACK,
-    })) as readonly AnswerLine[]
+    lines ??= (
+      (await whole.log.read({
+        types: [...ANSWER_TYPES],
+        limit: ANSWERS_LOOKED_BACK,
+      })) as readonly AnswerLine[]
+    ).filter((line) => inConversationOf(whole, id, line))
     if (!passedByThem(kept, lines)) throw new Error(refusal(project, kept.length))
   }
 }
@@ -290,6 +294,20 @@ function refusal(project: string | null, count: number): string {
 interface AnswerLine {
   type: string
   detail: Record<string, unknown>
+}
+
+/**
+ * Whether a line is in orchestrator `id`'s own conversation: never a thread's, and where
+ * there are several orchestrators, never one written for another. A "yes" typed to a
+ * company's orchestrator, or a question it asked naming the same things, is not the
+ * person letting Tade's words go — and the scoped log keeps a one-word "yes" (`wordless`).
+ * An answer is carried whatever it says of whose it is: it is matched to its question by id.
+ */
+function inConversationOf(whole: Workbench, id: string, line: AnswerLine): boolean {
+  if (line.type === 'question_answered') return true
+  if (line.type === 'said' && line.detail.thread !== undefined) return false
+  if (!perCompany(whole.config)) return true
+  return (writtenFor({ detail: line.detail }) ?? TADE) === id
 }
 
 /**
