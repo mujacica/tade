@@ -1857,6 +1857,9 @@ declare module '*/assets/next/threads.js' {
   ): { said: string; told: boolean; pending: boolean } | null
   export function clockOf(at: string): string
   export function isReply(line: Said, thread: Said | null): boolean
+  export const LONG_CHARS: number
+  export const LONG_LINES: number
+  export function isLong(says: unknown): boolean
   export function messagesOf(view: Said | null, owners?: Owners | null): Message[]
   export function headOf(
     thread: Said | null,

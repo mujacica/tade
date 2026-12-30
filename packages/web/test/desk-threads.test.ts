@@ -17,6 +17,7 @@ import {
   factsOf,
   groupOf,
   headOf,
+  isLong,
   knowsOf,
   markOf,
   messagesOf,
@@ -795,6 +796,61 @@ describe('the screen', () => {
     expect(m.place().at).toBe('new')
     expect(box.value).toBe('hello')
     expect(m.shell.node.querySelector('.th-box p[role="status"]')?.textContent).toBe('no')
+  })
+
+  describe('a thread’s messages (Kenan, 30 Dec)', () => {
+    // An agent's answer with its markdown — the shape of Kenan's — and the person's line before it.
+    const ANSWER = [
+      'This thread runs inside your **control room**.',
+      '',
+      '- **Me:** the agent of this thread.',
+      '- **The orchestrator:** the control room’s own coordinating agent.',
+      '',
+      'Everything on the database side I ran myself.',
+    ].join('\n')
+    const viewing = (lines: Record<string, unknown>[]) => {
+      const m = machine()
+      m.answers.thread = { thread: APNS, lines, left: 0, agentWords: 'read', why: null }
+      return m
+    }
+
+    it('draws an agent’s answer as markdown blocks, apart from the person’s line', async () => {
+      const m = viewing([
+        { seq: 1, at: ago(3), by: 'you', kind: 'said', says: 'who runs this thread?' },
+        { seq: 0, at: ago(2), by: 'agent', kind: 'said', says: ANSWER },
+      ])
+      await settle(m, { of: 'channel:general', at: APNS.key })
+      const node = m.shell.node
+      const items = [...(node.querySelector('.th-lines')?.children ?? [])].filter(
+        (one) => !one.classList.contains('th-day'),
+      )
+      expect(items).toHaveLength(2)
+      const answer = items[1]?.querySelector('.th-says')
+      expect(answer?.classList.contains('ui-md')).toBe(true)
+      expect(answer?.querySelectorAll('li')).toHaveLength(2)
+      expect(answer?.querySelector('strong')?.textContent).toBe('control room')
+      expect(answer?.textContent).not.toContain('**')
+      // The person's own words are drawn as they typed them, never read as markdown.
+      expect(items[0]?.querySelector('.th-says')?.classList.contains('ui-md')).toBe(false)
+    })
+
+    it('keeps every word of a long answer, folded behind Show more that opens all of it', async () => {
+      const long = `${'A sentence of the answer. '.repeat(400)}His main account is 611159.`
+      expect(isLong(long)).toBe(true)
+      const m = viewing([{ seq: 0, at: ago(2), by: 'agent', kind: 'said', says: long }])
+      await settle(m, { of: 'channel:general', at: APNS.key })
+      const node = m.shell.node
+      const body = node.querySelector('.th-lines .th-says')
+      expect(body?.textContent).toContain('His main account is 611159.')
+      expect(body?.textContent).not.toContain('…')
+      expect(body?.classList.contains('is-folded')).toBe(true)
+      const more = node.querySelector('.th-lines .th-more')
+      expect(more?.textContent).toBe('Show more')
+      more?.dispatchEvent(new StillEvent('click'))
+      expect(body?.classList.contains('is-folded')).toBe(false)
+      expect(more?.textContent).toBe('Show less')
+      expect(isLong('a short reply')).toBe(false)
+    })
   })
 
   it('draws a question once, as a card answered by the Inbox’s own press, with the way to the Inbox', async () => {
