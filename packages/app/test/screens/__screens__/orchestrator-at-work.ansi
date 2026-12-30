@@ -21,12 +21,12 @@
                                                                                                                        [48;5;236m[38;5;236m▕[0m
                                                                                                                        [48;5;236m[38;5;236m▕[0m
                                                                                                                        [48;5;236m[38;5;236m▕[0m
-[38;5;255m[1m❯[0m [38;5;255m[1mrun the webhook tests and tell me what broke[0m                                                                         [48;5;236m[38;5;236m▕[0m
+[38;5;255m[1m❯[0m [38;5;255m[1mrun the webhook tests and tell me what broke[0m                                                                   [0m [38;5;246m13:50[0m[48;5;236m[38;5;236m▕[0m
   [38;5;114m✓[0m [38;5;246mstatus[0m                                                                                                             [48;5;236m[38;5;236m▕[0m
     [38;5;246m2 agents, 1 waiting[0m                                                                                                [48;5;236m[38;5;236m▕[0m
   [38;5;203m✗[0m [38;5;203mterminal run[0m[38;5;246m · tests · "pnpm test src/webhooks"[0m                                                                    [48;5;236m[38;5;236m▕[0m
     [38;5;203mno terminal called tests is open in checkout: open one first, or name another[0m                                      [48;5;236m[38;5;236m▕[0m
-  [38;5;214m⣄[0m [38;5;246mterminal open[0m[38;5;246m · checkout · tests[0m                                                                                   [48;5;236m[38;5;236m▕[0m
+  [38;5;214m⣄[0m [38;5;246mterminal open[0m[38;5;246m · checkout · tests[0m                                                                                [0m [38;5;246m1s[0m[48;5;236m[38;5;236m▕[0m
 [38;5;214m[1m◆[0m Opening a [1mtests[0m terminal first, then[38;5;214m▍[0m                                                                                [48;5;236m[38;5;236m▕[0m
 [38;5;240m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
  [38;5;246mAsk Tade anything[0m                                                                                                      

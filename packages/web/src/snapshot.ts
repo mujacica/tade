@@ -446,6 +446,8 @@ export function chatRows(
           })),
         }),
     ...(line.waits === true ? { waits: true } : {}),
+    ...(line.done === undefined ? {} : { done: ISO(line.done) }),
+    ...(line.turn === undefined ? {} : { turn: Math.max(0, Math.round(line.turn)) }),
   }))
 }
 

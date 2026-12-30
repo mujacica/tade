@@ -111,6 +111,42 @@ body.tade-folded:not(.on-talk) {
   text-align: center;
   padding: var(--s2) 0 var(--s4);
 }
+/* When it was said, and how long it took: dim, at the right, just above the line it is about. */
+.ti-when {
+  justify-self: end;
+  color: var(--dim);
+  font-size: var(--fs2);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  border-radius: 4px;
+  cursor: default;
+}
+/* A call's own line has room at its right: its duration and time go there, beside it. */
+.ti-tool {
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--s3);
+}
+.ti-tool > .ti-day,
+.ti-tool > .ti-turn {
+  grid-column: 1 / -1;
+}
+.ti-tool > .ti-when {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: start;
+  padding-top: 0.35em;
+}
+.ti-tool > .tl {
+  grid-column: 1;
+  grid-row: 2;
+}
+/* The turn's whole length, under its last line. */
+.ti-turn {
+  color: var(--dim);
+  font-size: var(--fs2);
+  padding: var(--s2) 0 0 1.4em;
+  font-variant-numeric: tabular-nums;
+}
 .ti-line {
   text-align: center;
   display: grid;

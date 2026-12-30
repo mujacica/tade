@@ -16,6 +16,7 @@ import { type Linker, linkedRow } from './links.ts'
 import { spinner } from './model.ts'
 import { fileName } from './paths.ts'
 import type { Skin } from './skin.ts'
+import { beginsStretch, toolTook, turnTook } from './talk-times.ts'
 import {
   type Entry,
   failurePreview,
@@ -24,6 +25,7 @@ import {
   type Transcript,
   toolMore,
   toolNamed,
+  turnOf,
 } from './transcript.ts'
 import { fit, type Pointer, Row } from './ui.ts'
 import { markdownLines, markdownTints } from './viewer.ts'
@@ -93,10 +95,27 @@ export function transcriptLines(
   stoppable = false,
   /** Whose orchestrator's conversation it is: a path in it is on that machine's disk (`linkedRow`). */
   said: Said = {},
+  /**
+   * When each line was said, and how long what took time took (`talk-times.ts`).
+   * `clock` says a moment; `every` puts one on every line rather than on the
+   * first of each stretch (the leader then `t`). Absent, none is drawn: a count
+   * of rows (`Screens.anchored`) needs none.
+   */
+  times?: Times,
 ): Line[] {
   const lines: Line[] = []
   const plainText = (text: string) => lines.push({ text: fit(text, width), hits: [] })
   const linked = (text: string) => lines.push(linkedRow(text, width, skin, pointer, linkers, said))
+  // A figure at the right of a row the words left room for, dim, as a row's
+  // own time is everywhere else in the window; where they did not, it goes.
+  const margin = (at: number, figure: string) => {
+    const last = lines[at]
+    if (figure === '' || last === undefined) return
+    const room = width - visibleWidth(figure) - 1
+    const words = stripTerminalSequences(last.text).trimEnd()
+    if (visibleWidth(words) > room - 1) return
+    last.text = fit(`${fit(last.text, room)} ${skin.hint(figure)}`, width)
+  }
 
   // Nothing said yet: how to read what will be.
   if (transcript.entries.length === 0) {
@@ -120,6 +139,7 @@ export function transcriptLines(
   transcript.entries.forEach((entry, index) => {
     // A breath before each thing you said, so exchanges read as exchanges.
     if (entry.kind === 'you' && index > 0) plainText('')
+    const first = lines.length
     for (const line of entryLines(entry, width, skin, now)) {
       if (line.linkable) linked(line.text)
       else if (line.target) {
@@ -130,6 +150,16 @@ export function transcriptLines(
         lines.push({ text: built.text, hits: built.hits })
       } else plainText(line.text)
     }
+    if (times === undefined || lines.length === first) return
+    // A call's duration and a line's time, on the first row it drew.
+    const took = entry.kind === 'tool' ? toolTook(entry, now) : ''
+    const shown = times.every || beginsStretch(transcript.entries, index)
+    margin(
+      first,
+      [took, shown ? times.clock(entry.at) : ''].filter((one) => one !== '').join(' · '),
+    )
+    const turn = turnTook(turnOf(transcript, entry))
+    if (turn !== '') plainText(`  ${skin.hint(`─ ${turn}`)}`)
   })
 
   const last = transcript.entries.at(-1)
@@ -142,6 +172,14 @@ export function transcriptLines(
     plainText(`  ${skin.busy(spinner(now))} ${skin.hint(thinkingSaid(seconds, stoppable))}`)
   }
   return lines
+}
+
+/** How the conversation says when (`transcriptLines`' `times`). */
+export interface Times {
+  /** A moment as the window says one: `14:05`. */
+  clock: (at: number) => string
+  /** A time on every line, not only the first of each stretch. */
+  every: boolean
 }
 
 interface Drawn {

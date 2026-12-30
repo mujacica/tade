@@ -18,7 +18,7 @@ import { SPLIT } from './aside.js'
 import { boxClipOf } from './box-clip.js'
 import { askInTime, readSaid } from './in-time.js'
 import { cardActsOf } from './inbox-press.js'
-import { button, topHeading } from './make.js'
+import { button, timeShown, topHeading } from './make.js'
 import { micOf } from './mic.js'
 import { HOME, pathOf } from './place.js'
 import { filesIn } from './talk-row.js'
@@ -739,7 +739,8 @@ export function threadsScreen(ctx, shell) {
         const tades = one.by === 'orchestrator' || one.by === 'tade'
         textIn(face, one.owner?.letter ?? (tades ? '' : one.author[0].toUpperCase()))
         const who = into(el('p'), el('b', { text: one.author }))
-        into(who, el('span', { class: 'quiet', text: one.clock }))
+        // Its clock, with its whole moment a hover, a focus or a held touch away (`timeShown`).
+        into(who, timeShown(el('time', { class: 'quiet' }), one.at, one.clock, one.exact))
         return into(
           el('li', { class: one.reply ? 'is-reply' : '' }),
           face,

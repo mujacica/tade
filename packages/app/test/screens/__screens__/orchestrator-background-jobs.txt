@@ -19,15 +19,15 @@
                                                                                                                        ▕
                                                                                                                        ▕
                                                                                                                        ▕
-                                                                                                                       ▕
-                                                                                                                       ▕
-❯ typecheck harbor-web and run the parcel-api tests                                                                    ▕
-  ✓ background · start · "typecheck harbor-web"                                                                        ▕
+❯ typecheck harbor-web and run the parcel-api tests                                                               13:50▕
+  ✓ background · start · "typecheck harbor-web"                                                                      1s▕
     started background job j-0a93f2                                                                                    ▕
 ◆ Both are running in the background; I will say when each ends.                                                       ▕
-● told the orchestrator: Your background job j-0a93f2 (typecheck harbor-web) ended after 3m: exit 0. It printed        ▕
+  ─ turn 3s                                                                                                            ▕
+● told the orchestrator: Your background job j-0a93f2 (typecheck harbor-web) ended after 3m: exit 0. It printed   13:53▕
   nothing.                                                                                                             ▕
-◆ The harbor-web typecheck finished clean after 3 minutes. The parcel-api tests are still going.                       ▕
+◆ The harbor-web typecheck finished clean after 3 minutes. The parcel-api tests are still going.                  13:53▕
+  ─ turn 2s                                                                                                            ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

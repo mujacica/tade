@@ -1076,3 +1076,15 @@ describe('the one move', () => {
     ).toBe(30)
   })
 })
+
+describe('every line’s time, after the leader', () => {
+  it('turns it on and off only after the leader, and starts off', () => {
+    const state = initialState()
+    expect(state.everyTime).toBe(false)
+    expect(keyAction('times', { ...state, leading: true })).toEqual({
+      kind: 'run',
+      action: 'transcript-times',
+    })
+    expect(keyAction('times', state)).toEqual({ kind: 'none' })
+  })
+})

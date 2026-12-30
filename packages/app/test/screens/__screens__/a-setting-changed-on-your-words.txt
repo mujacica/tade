@@ -22,7 +22,7 @@
                                                                                                                        ▕
                                                                                                                        ▕
                                                                                                                        ▕
-❯ turn approvals to policy, I want to see risky commands before they run                                               ▕
+❯ turn approvals to policy, I want to see risky commands before they run                                          13:50▕
   ✓ settings                                                                                                           ▕
     Approvals (approvals.mode): bypass                                                                                 ▕
   ✓ setting change · approvals.mode · policy · "turn approvals to policy"                                              ▕

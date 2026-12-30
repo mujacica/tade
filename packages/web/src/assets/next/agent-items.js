@@ -3,6 +3,7 @@
 // asked and what went wrong. Pure: events in, items out (`test/desk-agent.test.ts`).
 
 import { dayOf } from './talk-items.js'
+import { stretchStarts } from './times.js'
 
 /** How a step went, by the word `conversation.js` draws. Never `ok` where nobody said so. */
 const went = (result) => (result.ok === true ? 'ok' : result.ok === false ? 'failed' : 'unknown')
@@ -26,6 +27,8 @@ export function agentItems(events, opts = {}) {
   const helps = new Set(events.filter((one) => one.kind === 'helper').map((one) => one.call))
   /** The steps of the turn that is going: the ones that can still answer. */
   let open = []
+  /** When the turn that is going began (`turn` `started`), and the items it had before. */
+  let began = null
 
   const add = (item) => {
     items.push(item)
@@ -121,6 +124,8 @@ export function agentItems(events, opts = {}) {
         }
         call.result = of(one.text)
         call.outcome = went(one)
+        // When it answered: what its duration is read from (`times.js`).
+        call.done = at
         break
       }
       case 'progress': {
@@ -177,7 +182,10 @@ export function agentItems(events, opts = {}) {
         break
       }
       case 'turn':
-        if (one.state === 'started') break
+        if (one.state === 'started') {
+          began = { at, from: items.length }
+          break
+        }
         over()
         if (one.state === 'failed')
           add({
@@ -197,6 +205,13 @@ export function agentItems(events, opts = {}) {
             lead: 'Its turn was stopped.',
             text: of(one.text),
           })
+        // How long it took, under its last line: only a turn whose start is here, and only one
+        // that finished or failed — a stopped one did not take that long, it was stopped.
+        if (began !== null && one.state !== 'stopped' && items.length > began.from) {
+          const ms = Date.parse(at ?? '') - Date.parse(began.at ?? '')
+          if (Number.isFinite(ms) && ms >= 0) items[items.length - 1].turn = ms
+        }
+        began = null
         break
       case 'note':
         add({
@@ -222,6 +237,7 @@ export function agentItems(events, opts = {}) {
       item.state = HELPER_OF[item.call.outcome]
     else if (item.state === 'working' && !working && item.call === null) item.state = 'unknown'
   }
+  stamped(items)
   for (const one of waiting) items.push({ key: `w${one.key}`, kind: 'waiting', waiting: one })
   dated(items)
   // A question is open while nothing came after it but its helpers.
@@ -245,6 +261,22 @@ function joined(was, one) {
     words: was.words.slice(0, from) + one.text.words,
     more: one.text.more,
   }
+}
+
+/** Who speaks in an item, as far as where a stretch begins is concerned. */
+const VOICES = { you: 'you', waiting: 'you', reply: 'agent', calls: 'agent', helper: 'agent' }
+
+/** A time over the first item of each stretch (`times.js`): the rest carry theirs on a hover. */
+function stamped(items) {
+  const timed = items.filter((item) => item.at !== null && item.at !== undefined)
+  const starts = stretchStarts(
+    timed,
+    (item) => VOICES[item.kind] ?? 'tade',
+    (item) => item.kind === 'you',
+  )
+  timed.forEach((item, at) => {
+    item.stamp = starts.has(at)
+  })
 }
 
 /** A day is said once, over the first thing of it. */

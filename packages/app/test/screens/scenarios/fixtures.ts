@@ -106,7 +106,16 @@ export const showing = (project: string, view: Partial<QueueView>): Partial<AppS
 /** Times said in UTC, so the screens do not change with the machine's time zone. */
 export const utcClock = (at: number) => new Date(at).toISOString().slice(11, 16)
 
-/** Dates said in UTC, the way the window says them. */
+/**
+ * The morning a scenario's conversation happened on. Its lines' times are drawn
+ * (`talk-times.ts`), and one said at nought would be a picture of a
+ * conversation in 1970: a scenario writes its moments as `nowAt(n)` — `n`
+ * after this, in `unit`s (`1` for milliseconds, `1_000` for seconds) — and its
+ * frame's `now` the same way, so a span reads as it was written.
+ */
+export const MORNING = NOW - 600_000
+export const nowAt = (n: number, unit = 1) => MORNING + n * unit
+
 export const utcDate = (at: number) => {
   const time = new Date(at)
   const day = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][time.getUTCDay()] ?? ''

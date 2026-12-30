@@ -3,6 +3,7 @@
 // screen (`threads-screen.js`), never with the first visit.
 
 import { badgesOf } from './rail.js'
+import { exactSaid, spanSaid } from './times.js'
 
 /** Tade's own orchestrator (`@tade/core`'s `TADE`), which no group can be called. */
 const TADE = '@tade'
@@ -361,7 +362,7 @@ export const isReply = (line, thread) =>
  * A thread's lines as messages: one author's within five minutes are one. A
  * question is a card drawn **once**: a second naming the same item is left out.
  */
-export function messagesOf(view, owners = null) {
+export function messagesOf(view, owners = null, now = Date.now()) {
   const thread = view?.thread ?? null
   const out = []
   const carded = new Set()
@@ -374,7 +375,10 @@ export function messagesOf(view, owners = null) {
     const reply = isReply(line, thread)
     const before = out.at(-1)
     // What went with it, where a line carries any: drawn as small pictures under its words.
-    const words = { kind: line.kind, says: line.says, files: line.files ?? [] }
+    // A wait on CI says how long it was: `CI passed · waited 6m 40s` (`ThreadLine.waited`).
+    const waited = spanSaid(line.waited)
+    const says = waited === '' ? line.says : `${line.says} · waited ${waited}`
+    const words = { kind: line.kind, says, files: line.files ?? [] }
     if (
       before?.author === author &&
       before.reply === reply &&
@@ -392,6 +396,7 @@ export function messagesOf(view, owners = null) {
         agent: line.by === 'agent',
         at: line.at,
         clock: clockOf(line.at),
+        exact: exactSaid(line.at, now),
         reply,
         words: [words],
         card: line.card,

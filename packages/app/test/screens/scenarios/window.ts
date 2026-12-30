@@ -29,7 +29,7 @@ import {
 import { readKey, scrollKey } from '../../../src/view/approval.ts'
 import { teamItems } from '../../../src/wire/orchestrators.ts'
 import { durableOnStripe } from './agents.ts'
-import { agentScreen, base, frame, NOW, type Scenario, tasks, utcDate } from './fixtures.ts'
+import { agentScreen, base, frame, NOW, nowAt, type Scenario, tasks, utcDate } from './fixtures.ts'
 
 /**
  * Standing on an agent whose screen is quiet, which is where you are whenever
@@ -427,12 +427,16 @@ export const WINDOW_SCREENS: Scenario[] = [
       ...quietPane(),
       sizes: { stripHeight: 16 },
       transcript: [
-        (t: Transcript) => youSaid(t, 'run the webhook tests and tell me what broke', 0),
-        (t: Transcript) => thinking(t, 0),
+        (t: Transcript) => youSaid(t, 'run the webhook tests and tell me what broke', nowAt(0)),
+        (t: Transcript) => thinking(t, nowAt(0)),
         (t: Transcript) =>
-          fromThinker(t, { type: 'tool', id: '1', tool: 'tade_status', input: {} }, 1),
+          fromThinker(t, { type: 'tool', id: '1', tool: 'tade_status', input: {} }, nowAt(1)),
         (t: Transcript) =>
-          fromThinker(t, { type: 'tool_done', id: '1', ok: true, text: '2 agents, 1 waiting' }, 2),
+          fromThinker(
+            t,
+            { type: 'tool_done', id: '1', ok: true, text: '2 agents, 1 waiting' },
+            nowAt(2),
+          ),
         (t: Transcript) =>
           fromThinker(
             t,
@@ -442,7 +446,7 @@ export const WINDOW_SCREENS: Scenario[] = [
               tool: 'tade_terminal_run',
               input: { terminal: 'tests', command: 'pnpm test src/webhooks' },
             },
-            3,
+            nowAt(3),
           ),
         (t: Transcript) =>
           fromThinker(
@@ -453,7 +457,7 @@ export const WINDOW_SCREENS: Scenario[] = [
               ok: false,
               text: 'no terminal called tests is open in checkout: open one first, or name another',
             },
-            4,
+            nowAt(4),
           ),
         (t: Transcript) =>
           fromThinker(
@@ -464,13 +468,17 @@ export const WINDOW_SCREENS: Scenario[] = [
               tool: 'tade_terminal_open',
               input: { project: 'checkout', name: 'tests' },
             },
-            5,
+            nowAt(5),
           ),
         (t: Transcript) =>
-          fromThinker(t, { type: 'delta', text: 'Opening a **tests** terminal first, then' }, 6),
+          fromThinker(
+            t,
+            { type: 'delta', text: 'Opening a **tests** terminal first, then' },
+            nowAt(6),
+          ),
       ].reduce((t, step) => step(t), emptyTranscript()),
     },
-    frame: frame({ screen: '', now: 1_300 }),
+    frame: frame({ screen: '', now: nowAt(1_300) }),
   },
   {
     name: 'orchestrator-background-jobs',
@@ -482,7 +490,8 @@ export const WINDOW_SCREENS: Scenario[] = [
       ...quietPane(),
       sizes: { stripHeight: 16 },
       transcript: [
-        (t: Transcript) => youSaid(t, 'typecheck harbor-web and run the parcel-api tests', 0),
+        (t: Transcript) =>
+          youSaid(t, 'typecheck harbor-web and run the parcel-api tests', nowAt(0, 1_000)),
         (t: Transcript) =>
           fromThinker(
             t,
@@ -492,13 +501,13 @@ export const WINDOW_SCREENS: Scenario[] = [
               tool: 'tade_background',
               input: { act: 'start', what: 'typecheck harbor-web' },
             },
-            1,
+            nowAt(1, 1_000),
           ),
         (t: Transcript) =>
           fromThinker(
             t,
             { type: 'tool_done', id: '1', ok: true, text: 'started background job j-0a93f2' },
-            2,
+            nowAt(2, 1_000),
           ),
         (t: Transcript) =>
           fromThinker(
@@ -507,16 +516,16 @@ export const WINDOW_SCREENS: Scenario[] = [
               type: 'delta',
               text: 'Both are running in the background; I will say when each ends.',
             },
-            3,
+            nowAt(3, 1_000),
           ),
-        (t: Transcript) => fromThinker(t, { type: 'idle' }, 4),
+        (t: Transcript) => fromThinker(t, { type: 'idle' }, nowAt(4, 1_000)),
         (t: Transcript) =>
           tadeDid(
             t,
             'told the orchestrator: Your background job j-0a93f2 (typecheck harbor-web) ended after 3m: exit 0. It printed nothing.',
-            180,
+            nowAt(180, 1_000),
           ),
-        (t: Transcript) => thinking(t, 181),
+        (t: Transcript) => thinking(t, nowAt(181, 1_000)),
         (t: Transcript) =>
           fromThinker(
             t,
@@ -524,12 +533,12 @@ export const WINDOW_SCREENS: Scenario[] = [
               type: 'delta',
               text: 'The harbor-web typecheck finished clean after 3 minutes. The parcel-api tests are still going.',
             },
-            182,
+            nowAt(182, 1_000),
           ),
-        (t: Transcript) => fromThinker(t, { type: 'idle' }, 183),
+        (t: Transcript) => fromThinker(t, { type: 'idle' }, nowAt(183, 1_000)),
       ].reduce((t, step) => step(t), emptyTranscript()),
     },
-    frame: frame({ screen: '', now: 190_000, background: 2 }),
+    frame: frame({ screen: '', now: nowAt(190_000), background: 2 }),
   },
   {
     name: 'background-jobs-open',
@@ -602,15 +611,19 @@ export const WINDOW_SCREENS: Scenario[] = [
       sizes: { stripHeight: 16 },
       transcript: [
         (t: Transcript) =>
-          youSaid(t, 'turn approvals to policy, I want to see risky commands before they run', 0),
-        (t: Transcript) => thinking(t, 0),
+          youSaid(
+            t,
+            'turn approvals to policy, I want to see risky commands before they run',
+            nowAt(0),
+          ),
+        (t: Transcript) => thinking(t, nowAt(0)),
         (t: Transcript) =>
-          fromThinker(t, { type: 'tool', id: '1', tool: 'tade_settings', input: {} }, 1),
+          fromThinker(t, { type: 'tool', id: '1', tool: 'tade_settings', input: {} }, nowAt(1)),
         (t: Transcript) =>
           fromThinker(
             t,
             { type: 'tool_done', id: '1', ok: true, text: 'Approvals (approvals.mode): bypass' },
-            2,
+            nowAt(2),
           ),
         (t: Transcript) =>
           fromThinker(
@@ -625,7 +638,7 @@ export const WINDOW_SCREENS: Scenario[] = [
                 said: 'turn approvals to policy',
               },
             },
-            3,
+            nowAt(3),
           ),
         (t: Transcript) =>
           fromThinker(
@@ -636,7 +649,7 @@ export const WINDOW_SCREENS: Scenario[] = [
               ok: true,
               text: 'Saved. Approvals applies when Tade next starts.',
             },
-            4,
+            nowAt(4),
           ),
         (t: Transcript) =>
           fromThinker(
@@ -645,12 +658,12 @@ export const WINDOW_SCREENS: Scenario[] = [
               type: 'message',
               text: 'Approvals is **policy** now: from the next start, a risky command waits for you to allow it.',
             },
-            5,
+            nowAt(5),
           ),
-        (t: Transcript) => fromThinker(t, { type: 'idle' }, 6),
+        (t: Transcript) => fromThinker(t, { type: 'idle' }, nowAt(6)),
       ].reduce((t, step) => step(t), emptyTranscript()),
     },
-    frame: frame({ screen: '', now: 6_000 }),
+    frame: frame({ screen: '', now: nowAt(6_000) }),
   },
   {
     name: 'orchestrator-did-not-start',
@@ -658,9 +671,9 @@ export const WINDOW_SCREENS: Scenario[] = [
     state: {
       ...quietPane(),
       transcript: problem(
-        youSaid(emptyTranscript(), 'where are we', 0),
+        youSaid(emptyTranscript(), 'where are we', nowAt(0)),
         'The orchestrator did not start: claude-opus-5 is not offered by anything you are signed in to (openrouter): pick one in Settings',
-        1,
+        nowAt(1),
       ),
     },
     frame: frame({ screen: '' }),

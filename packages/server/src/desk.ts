@@ -219,6 +219,8 @@ export const AWAY_MODULES = new Set([
   'next/plain.js',
   'next/talk-items.js',
   'next/talk-row.js',
+  // When a line was said and how long it took (`talk-row.js`, `agent-row.js`).
+  'next/times.js',
   'next/vlist.js',
   'next/words.js',
 ])

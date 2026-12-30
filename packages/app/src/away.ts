@@ -49,7 +49,7 @@ import { chatRev } from '@tade/web'
 import { checksIn } from './away-checks.ts'
 import { agentLaneOf, closedIn, type ProjectLine, projectAble } from './away-lifecycle.ts'
 import type { ActionsView, NoteShown } from './frame.ts'
-import { type Entry, KEPT_AS, type Transcript } from './transcript.ts'
+import { type Entry, KEPT_AS, type Transcript, turnOf } from './transcript.ts'
 
 // What the away view is handed, built out of what the window already holds.
 //
@@ -855,9 +855,18 @@ export function chatLines(transcript: Transcript): ChatIn[] {
       // Read back out of the record, rather than said here as it happened.
       ...(entry.read === true ? { read: true } : {}),
       ...(entry.kind === 'you' && entry.waits === true ? { waits: true } : {}),
+      // How long it took: the call's answer and the turn's length, where each was seen here.
+      ...(entry.kind === 'tool' && entry.done !== undefined ? { done: entry.done } : {}),
+      ...turnIn(transcript, entry),
     })
   }
   return out
+}
+
+/** How long the turn that ended on this line took, where it was kept (`turnOf`). */
+function turnIn(transcript: Transcript, entry: Entry): Pick<ChatIn, 'turn'> {
+  const turn = turnOf(transcript, entry)
+  return turn === undefined ? {} : { turn }
 }
 
 /** The key a device's message was pressed with, and the pictures and files that went with it. */

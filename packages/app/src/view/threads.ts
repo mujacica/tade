@@ -1,3 +1,4 @@
+import { took } from '@tade/core/call-words'
 import {
   type ChannelOwner,
   channelOf,
@@ -15,6 +16,7 @@ import type { AgentWord, Frame, ThreadsFacts } from '../frame.ts'
 import { type Hit, pointingIn, rowHit, type Target } from '../hits.ts'
 import { type AppState, offsetOf, sectionOpen, spinner, type ThreadSort } from '../model.ts'
 import type { Band, Skin } from '../skin.ts'
+import { WORTH_MS } from '../talk-times.ts'
 import { blank, type Drawn, type Pointer, Row, stack } from '../ui.ts'
 import { widthOf } from '../width.ts'
 import { AUTOMATIONS_ACTIONS, automationsShown } from './automations.ts'
@@ -613,8 +615,13 @@ export function lineRows(
   const lead = `${by.padEnd(6)} ${clock(line.at)}  `
   const room = Math.max(8, width - indent - widthOf(lead) - 2)
   // A reply whose words are in its thread's file and not read here says so, never its line's type.
-  const says =
+  const said =
     printable(line.says) || (line.type === 'said_back' ? '…' : line.type.replace(/_/g, ' '))
+  // A wait on CI says how long it was: `CI passed · waited 6m 40s` (`ThreadLine.waited`).
+  const says =
+    line.waited !== undefined && line.waited >= WORTH_MS
+      ? `${said} · waited ${took(line.waited)}`
+      : said
   const card =
     line.kind === 'card' ? (line.asked ? cards.get(`asked:${line.asked}`) : undefined) : undefined
   const out: { text: string; hits: Hit[] }[] = []

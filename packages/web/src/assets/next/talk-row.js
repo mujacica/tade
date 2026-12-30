@@ -19,11 +19,12 @@ import {
   thinkingSaid,
 } from '../talk-words.js'
 import { rowMark } from './folds.js'
-import { button, foldable, markIn, markOf } from './make.js'
+import { button, foldable, markIn, markOf, timeShown } from './make.js'
 import { lostSaid } from './outbox.js'
 import { opensPicture } from './picture-open.js'
 import { HOME, pathOf } from './place.js'
 import { daySaid, detailOf, fromSaid, refsIn } from './talk-items.js'
+import { agoSaid, callTook, exactSaid, spanSaid } from './times.js'
 
 /** Words longer than this fold, with a press that shows them all. */
 const YOURS_FOLDS = 1_400
@@ -57,20 +58,50 @@ export function rowsOf(on) {
       const node = el('div', { class: `ti ti-${item.kind}`, attrs: { role: 'listitem' } })
       const day = el('p', { class: 'ti-day' })
       day.hidden = true
-      into(node, day, KINDS[item.kind].make(on))
+      // When it was said and how long it took, at the right of its first line (`times.js`).
+      const when = el('time', { class: 'ti-when' })
+      when.hidden = true
+      // How long the turn that ended here took, as a quiet rule under it.
+      const turn = el('p', { class: 'ti-turn' })
+      turn.hidden = true
+      into(node, day, when, KINDS[item.kind].make(on), turn)
       return node
     },
     /** `view`: `{ now, device, rows, names, mine }`. */
     fill(node, item, view) {
-      const [day, body] = node.children
+      const [day, when, body, turn] = node.children
       day.hidden = item.day === undefined || item.day === null
       if (!day.hidden) textIn(day, daySaid(item.day, view.now))
+      timesIn(when, turn, item, view.now)
       KINDS[item.kind].fill(body, item, view, on)
     },
     /** Whether a node holds something worth keeping while it is off the screen. */
     keeps: (node) => node.querySelector('[aria-expanded="true"], details[open], img') !== null,
     guess,
   }
+}
+
+/**
+ * A line's time and a call's duration, and the turn's length under its last
+ * line. The time is drawn only on the first line of a stretch (`item.stamp`);
+ * every line's whole moment is a hover or a held touch on it, and on the
+ * duration too, where the line drew no time of its own.
+ */
+function timesIn(when, turn, item, now) {
+  const line = item.line
+  if (line === undefined) {
+    when.hidden = true
+    turn.hidden = true
+    return
+  }
+  const call = line.kind === 'tool'
+  const span = call ? callTook(line.at, line.done, line.outcome === 'running', now) : ''
+  const ago = item.stamp ? agoSaid(line.at, now) : ''
+  const exact = exactSaid(line.at, now, call ? (line.done ?? null) : null)
+  timeShown(when, line.at, [span, ago].filter((one) => one !== '').join(' · '), exact)
+  const length = spanSaid(line.turn)
+  turn.hidden = length === ''
+  textIn(turn, length === '' ? '' : `turn ${length}`)
 }
 
 /**
