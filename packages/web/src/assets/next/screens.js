@@ -89,6 +89,8 @@ const readShells = async () =>
       import('./shell-screen.js'),
       import('./shells.js'),
       import('./shell-grid.js'),
+      // A full terminal's follow; its VT (`full-vt.js`) is read on the first one opened.
+      import('./shell-full.js'),
       import('../full-grid.js'),
       import('../full-cells.js'),
       import('../full-widths.js'),

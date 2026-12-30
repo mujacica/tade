@@ -316,6 +316,8 @@ describe('a terminal, over a real listener', () => {
     expect(said(await ask(one, '/api/shells', { headers }))).toEqual({
       shells: [ROW],
       why: null,
+      // A half that hands over no lane's own bytes is cleaned rows, even at this machine's door.
+      mode: 'cleaned',
       acts: false,
     })
     const lines = await ask(one, `/api/shell/lines?id=${ROW.id}&since=5&before=9`, { headers })
@@ -375,6 +377,7 @@ describe('a terminal, over a real listener', () => {
     expect(said(await ask(one, '/api/shells', { headers }))).toEqual({
       shells: [],
       why: 'off',
+      mode: 'cleaned',
       acts: false,
     })
     expect((await ask(one, STREAM, { headers })).status).toBe(404)

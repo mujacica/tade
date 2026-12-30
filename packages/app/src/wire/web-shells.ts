@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { LaneId } from '@tade/core'
 import { LaneClosedError, LaneNotFoundError, type Piece } from '@tade/drivers-core'
+import type { TerminalSide } from '@tade/protocol/serve'
 import {
   type Drawn,
   type From,
@@ -14,6 +15,7 @@ import {
   type ShellCursor,
   type ShellFrame,
   type ShellLines,
+  type ShellRaw,
   type ShellRow,
   type ShellWhy,
   screenWithoutCredentials,
@@ -44,6 +46,8 @@ import { shellBeside, typeableOf } from './shell-lane.ts'
 
 /** Lines above the screen that are sent with it. */
 const ABOVE = 40
+/** Lines above the screen a full terminal starts its scrollback with: raw, nothing taken out. */
+const RAW_ABOVE = 1_000
 /** Lines read round what is sent and never sent: a long private key is 60, of 64 columns each. */
 const ROUND = 60
 const roundAt = (cols: number) => ROUND * Math.ceil(64 / cols)
@@ -151,6 +155,14 @@ export class Shells implements WebShells, WebShellActing {
   private readonly held = new Map<string, Held>()
   /** Kept when the last page leaves: what it shows next is still the same terminal's. */
   private readonly seen = new Map<string, Seen>()
+  /**
+   * Which devices hold an agent's keyboard, by `id@since`: in memory, and gone
+   * when acting is turned off (`actingChanged`), when the agent's lane ends, or
+   * when the window closes. Typing into an agent's screen from a device asks it.
+   */
+  private readonly takes = new Map<string, Set<string>>()
+  /** Takes let go of because acting went off, each told once to that device's follow. */
+  private readonly letGo = new Map<string, Set<string>>()
 
   constructor(doors: ShellDoors) {
     this.doors = doors
@@ -160,21 +172,50 @@ export class Shells implements WebShells, WebShellActing {
     return this.doors.acting()
   }
 
-  list(): readonly ShellRow[] {
+  list(device?: string): readonly ShellRow[] {
+    this.actingChanged()
     const projects = this.doors.projects()
     return this.doors.client.lanes().flatMap((lane) => {
       const place = typeableOf(lane, projects)
       if (place === null) return []
       const name = lane.title || lane.id.split('/').slice(1).join(' ')
+      const taken =
+        place.agent && device !== undefined
+          ? (this.takes.get(`${lane.id}@${lane.startedAt}`)?.has(device) ?? false)
+          : false
       return [
         {
           id: lane.id,
           since: lane.startedAt,
           ...place,
           name: withoutCredentials(name, this.doors.known()),
+          ...(place.agent ? { taken } : {}),
         },
       ]
     })
+  }
+
+  /** Whether `device` holds the keyboard of the agent's lane `id@since`. */
+  holds(id: string, since: number, device: string): boolean {
+    return this.takes.get(`${id}@${since}`)?.has(device) ?? false
+  }
+
+  /**
+   * Acting may have been turned off: every take is let go of, and each follow
+   * that held one ends `let go`. Called as a setting changes and at every look.
+   */
+  actingChanged(): void {
+    if (this.doors.acting() || this.takes.size === 0) return
+    for (const [key, devices] of this.takes) {
+      for (const device of devices) {
+        const told = this.letGo.get(device) ?? new Set<string>()
+        told.add(key)
+        this.letGo.set(device, told)
+      }
+      const held = this.held.get(key)
+      if (held !== undefined) this.tell(held)
+    }
+    this.takes.clear()
   }
 
   async follow(
@@ -182,8 +223,13 @@ export class Shells implements WebShells, WebShellActing {
     since: number,
     cursor: ShellCursor | null,
     signal: AbortSignal,
+    device?: string,
   ): Promise<ShellFrame | { why: ShellWhy }> {
+    const key = `${id}@${since}`
     while (!signal.aborted) {
+      this.actingChanged()
+      if (device !== undefined && this.letGo.get(device)?.delete(key) === true)
+        return { why: 'let go' }
       const held = this.holding(id, since)
       if (held === null) return { why: 'gone' }
       const frame = frameOf(held, cursor)
@@ -193,6 +239,62 @@ export class Shells implements WebShells, WebShellActing {
       await this.changed(held, signal)
     }
     return { why: 'gone' }
+  }
+
+  /**
+   * Its own bytes, for a device at this machine's own door: the screen as it is
+   * drawn now — the lines kept above it too, to a VT's scrollback — then every
+   * byte it prints after. Listened for before the screen is read, and what
+   * came while it was read is dropped rather than drawn twice: a repaint, or
+   * ctrl+l, puts right what fell between.
+   */
+  async raw(
+    id: string,
+    since: number,
+    bytes: (data: Uint8Array) => void,
+    ended: (why: ShellWhy) => void,
+  ): Promise<ShellRaw | { why: ShellWhy }> {
+    const lane = this.shell(id, since)
+    if (lane === null) return { why: 'gone' }
+    let live = false
+    let stopped = false
+    let stop = () => {}
+    try {
+      const watched = await this.doors.client.watch(
+        id as LaneId,
+        (chunk) => {
+          if (live && !stopped) bytes(chunk)
+        },
+        {
+          lines: 1,
+          onExit: () => {
+            if (!stopped) ended('gone')
+          },
+        },
+      )
+      stop = watched.stop
+      const rows = lane.spec.rows ?? 24
+      const piece = await this.read(id, rows + RAW_ABOVE)
+      if (piece === null) {
+        stop()
+        return { why: 'unread' }
+      }
+      live = true
+      const { screen } = piece
+      return {
+        rows: piece.rows,
+        cols: lane.spec.cols ?? 80,
+        height: screen.rows,
+        cursor: { line: piece.rows.length - 1 - screen.cursor.back, column: screen.cursor.column },
+        stop: () => {
+          stopped = true
+          stop()
+        },
+      }
+    } catch (err) {
+      stop()
+      return { why: isGone(err) ? 'gone' : this.said(id, err) }
+    }
   }
 
   async older(id: string, since: number, before: number): Promise<ShellLines> {
@@ -216,12 +318,83 @@ export class Shells implements WebShells, WebShellActing {
     }
   }
 
-  async act(call: ShellCall, _from: From): Promise<Outcome> {
+  /**
+   * A lane's own bytes as a `tade/1` channel carries them, for a socket at this
+   * machine's own door (`AwayBackend.terminal`): its screen as it is drawn now,
+   * written out as a VT would be told it — its lines, then the cursor — then
+   * every byte it prints; keys typed on a `take` go to it, and a resize is this
+   * device's to make, as the window's own is. Only one of the terminals listed.
+   */
+  async lane(
+    name: string,
+    mode: 'watch' | 'take',
+    bytes: (data: Uint8Array) => void,
+    ended: (why: string) => void,
+  ): Promise<TerminalSide | string> {
+    const lane = this.doors.client.lane(name as LaneId)
+    if (lane === null || typeableOf(lane, this.doors.projects()) === null)
+      return `there is no terminal ${name} here`
+    let early: Uint8Array[] | null = []
+    const got = await this.raw(
+      name,
+      lane.startedAt,
+      (chunk) => (early === null ? bytes(chunk) : early.push(chunk)),
+      (why) => ended(SHELL_WHYS_SAID[why]),
+    )
+    if ('why' in got) {
+      early = null
+      return SHELL_WHYS_SAID[got.why]
+    }
+    bytes(new TextEncoder().encode(repaintOf(got)))
+    for (const chunk of early) bytes(chunk)
+    early = null
+    const { client } = this.doors
+    const at = name as LaneId
+    return {
+      write: (data) => {
+        if (mode === 'take')
+          void client.write(at, data).catch((err: unknown) => this.quiet(name, err))
+      },
+      resize: (cols, rows) => {
+        const size = { cols: within(cols, 20, 500), rows: within(rows, 4, 200) }
+        void client
+          .resize(at, size.cols, size.rows, { used: true })
+          .catch((err: unknown) => this.quiet(name, err))
+      },
+      close: () => got.stop(),
+    }
+  }
+
+  /** What went wrong writing to a lane, said unless it was only that the lane had gone. */
+  private quiet(id: string, err: unknown): void {
+    if (!isGone(err)) this.said(id, err)
+  }
+
+  async act(call: ShellCall, from: From, here = false): Promise<Outcome> {
     if (call.do === 'open') return this.open(call)
     const lane = this.shell(call.id, call.since)
     if (lane === null) throw new Moved(`${call.id} is not the terminal that page shows`, 'gone')
     const { client } = this.doors
     const on = call.id as LaneId
+    const key = `${call.id}@${call.since}`
+    const device = from.how === 'remote' ? from.device : 'you'
+    if (call.do === 'take' || call.do === 'let go') {
+      if (lane.kind !== 'agent') throw new NotOffered('only an agent’s keyboard is taken')
+      const devices = this.takes.get(key) ?? new Set<string>()
+      if (call.do === 'take') {
+        if (devices.has(device)) return { did: false, rev: call.id, said: 'it is yours already' }
+        this.takes.set(key, devices.add(device))
+        return { did: true, rev: call.id, said: 'taken' }
+      }
+      if (!devices.delete(device)) return { did: false, rev: call.id, said: 'it was not yours' }
+      if (devices.size === 0) this.takes.delete(key)
+      return { did: true, rev: call.id, said: 'given back' }
+    }
+    // An agent's screen is watched until this device takes its keyboard.
+    if ((call.do === 'type' || call.do === 'resize') && lane.kind === 'agent' && !here) {
+      if (!this.takes.get(key)?.has(device))
+        throw new NotOffered('take the agent’s keyboard before typing into its screen')
+    }
     if (call.do === 'close' && lane.kind === 'agent') {
       throw new NotOffered('an agent is stopped from its menu, never closed as a terminal')
     }
@@ -265,6 +438,8 @@ export class Shells implements WebShells, WebShellActing {
   /** Let go of everything: the listener is closing. */
   stop(): void {
     for (const held of [...this.held.values()]) this.drop(held)
+    this.takes.clear()
+    this.letGo.clear()
   }
 
   private async open(call: Extract<ShellCall, { do: 'open' }>): Promise<Outcome> {
@@ -385,6 +560,8 @@ export class Shells implements WebShells, WebShellActing {
   private over(held: Held): void {
     held.gone = true
     this.seen.delete(`${held.id}@${held.since}`)
+    // A lane that ended takes nobody's keyboard with it to the next of its name.
+    this.takes.delete(`${held.id}@${held.since}`)
     this.tell(held)
   }
 
@@ -525,6 +702,28 @@ export class Shells implements WebShells, WebShellActing {
     this.doors.trouble(new Error(`the away view could not read ${id}: ${why}`))
     return 'unread'
   }
+}
+
+const within = (n: number, least: number, most: number) => Math.max(least, Math.min(most, n))
+
+/** The words for a `why`, as a channel's end says them. */
+const SHELL_WHYS_SAID: Record<ShellWhy, string> = {
+  off: 'this Tade does not show its terminals here',
+  gone: 'this terminal is closed',
+  unread: 'this terminal could not be read',
+  'let go': 'the keyboard was given back',
+}
+
+/**
+ * A screen as a VT is told it from nothing: cleared, its lines — those above
+ * the screen go into the VT's own scrollback as they scroll off — and the
+ * cursor put where typing appears. Rows carry their SGR colour and nothing else.
+ */
+export function repaintOf(screen: Pick<ShellRaw, 'rows' | 'height' | 'cursor'>): string {
+  const { rows, height, cursor } = screen
+  const top = Math.max(0, rows.length - height)
+  const row = Math.max(1, cursor.line - top + 1)
+  return `\x1b[0m\x1b[2J\x1b[3J\x1b[H${rows.join('\x1b[0m\r\n')}\x1b[0m\x1b[${row};${cursor.column + 1}H`
 }
 
 const isGone = (err: unknown) => err instanceof LaneNotFoundError || err instanceof LaneClosedError

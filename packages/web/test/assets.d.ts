@@ -2745,7 +2745,8 @@ declare module '*/assets/next/shells.js' {
 }
 
 declare module '*/assets/next/shell-screen.js' {
-  export const NO_ACTS: { clear: string; off: string }
+  export const NO_ACTS: { clear: string; off: string; watching: string }
+  export const MODE_WORDS: { full: string; cleaned: string }
   export function shellScreen(
     ctx: unknown,
     shell: unknown,

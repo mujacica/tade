@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { join } from 'node:path'
-import type { EventFilter, TadeEvent } from '@tade/core'
+import type { EventFilter, LaneId, TadeEvent } from '@tade/core'
 import { noSpend, ScheduleDoes, taskDocumentsDir, writeSetting } from '@tade/core'
 import { objectIn, textOf, workIn } from '@tade/harnesses-core'
 import {
@@ -410,6 +410,37 @@ serverConformance('a laptop’s Away', async () => {
   return {
     url,
     lane: null,
+    // Its terminals: a real shell in the project, the task's agent a real one, at this machine's own door.
+    shells: {
+      project: 'app',
+      agent: async () => {
+        const id = `${one.task}/agent` as LaneId
+        if (one.client.lane(id)?.alive !== true)
+          await one.client.spawn({
+            id,
+            task: one.task as never,
+            kind: 'agent',
+            cwd: one.root,
+            command: '/bin/sh',
+            args: [],
+            cols: 80,
+            rows: 24,
+            title: 'an agent',
+          })
+        return { id, since: one.client.lane(id)?.startedAt ?? 0 }
+      },
+      secret: {
+        typed: 'AWS_SECRET_ACCESS_KEY=abcdEFGH1234abcdEFGH1234abcd""EFGH1234abcd',
+        never: 'abcdEFGH1234abcdEFGH1234abcdEFGH1234abcd',
+      },
+      acting: async (on) => {
+        await realWriteKey(one.wire)('surfaces.web.acting', on, String(!on))
+        one.away.actingChanged()
+      },
+      lines: async () =>
+        (await one.client.events({ types: ['web_did'] })).map((event) => event.detail),
+      terminalHere: true,
+    },
     approve: (code) => approve(one, code),
     happen: async () => {
       await one.client.log.append({

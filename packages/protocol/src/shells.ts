@@ -169,3 +169,43 @@ export const SHELL_WHY_SAID: Record<ShellWhyName, string> = {
   'let go': 'Acting was turned off on the machine, so the keyboard you took was given back.',
   too_many: 'This device follows too many terminals. Close one.',
 }
+
+/** Why a server shows no terminals as rows, where it says nothing of its own. */
+export const NO_SHELLS_HERE = 'this machine shows its terminals only on its own screen'
+
+/**
+ * A look as frames that each fit `room` bytes: one where it fits, otherwise
+ * its lines across several of one `rev`, the screen's own fields on each. A line
+ * longer than a frame on its own is cut at `room`, never dropped, so a device
+ * holds every line number it was told of.
+ */
+export function shellParts(look: ShellLook, room: number): ShellLook[] {
+  const size = (one: unknown) => new TextEncoder().encode(JSON.stringify(one)).length
+  if (size(look) <= room) return [look]
+  const empty = size({ ...look, lines: [] })
+  const parts: ShellLook[] = []
+  let lines: [number, string][] = []
+  let used = empty
+  for (const [at, text] of look.lines) {
+    let line: [number, string] = [at, text]
+    let bytes = size(line) + 1
+    if (empty + bytes > room) {
+      // Cut by characters until it fits: a row is SGR and text, and what is cut is its end.
+      let keep = text.length
+      while (keep > 0 && empty + size([at, text.slice(0, keep)]) + 1 > room)
+        keep = Math.floor(keep * 0.8)
+      line = [at, text.slice(0, keep)]
+      bytes = size(line) + 1
+    }
+    if (used + bytes > room && lines.length > 0) {
+      parts.push({ ...look, lines })
+      lines = []
+      used = empty
+    }
+    lines.push(line)
+    used += bytes
+  }
+  parts.push({ ...look, lines })
+  // Only the first says what was above is gone: the rest add to what it began.
+  return parts.map((part, n) => (n === 0 ? part : { ...part, reset: false }))
+}

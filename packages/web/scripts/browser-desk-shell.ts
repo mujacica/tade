@@ -51,6 +51,8 @@ class Terminal {
   rows = 24
   over = false
   private waits: (() => void)[] = []
+  /** Who has its own bytes, where the page is shown it full. */
+  readonly raws = new Set<(text: string) => void>()
   readonly row: ShellRow
 
   constructor(row: ShellRow) {
@@ -75,11 +77,17 @@ class Terminal {
       if (char === '\r') {
         this.add(`you said: ${now.text.slice(2)}`)
         this.add('$ ')
+        this.echo(`\r\nyou said: ${now.text.slice(2)}\r\n$ `)
+      } else if (char >= ' ') this.echo(char)
+      if (char === '\r') {
       } else if (char === '\x7f') now.text = now.text.slice(0, -1)
       else now.text += char < ' ' ? `^${String.fromCharCode(char.charCodeAt(0) + 64)}` : char
       now.rev = this.rev
     }
     this.tell()
+  }
+  echo(text: string) {
+    for (const one of this.raws) one(text)
   }
   size(cols: number, rows: number) {
     this.rev += 1
@@ -87,8 +95,11 @@ class Terminal {
     this.rows = rows
     this.tell()
   }
+  /** Who is told it ended, where the page is shown it full. */
+  readonly ends = new Set<() => void>()
   tell() {
     for (const one of this.waits.splice(0)) one()
+    if (this.over) for (const one of this.ends) one()
   }
   async frame(since: number, signal: AbortSignal): Promise<ShellFrame | { why: 'gone' }> {
     while (!signal.aborted && !this.over && since >= this.rev) {
@@ -121,24 +132,51 @@ class Terminal {
 }
 
 const terminals = new Map<string, Terminal>()
-function opened(project: string, task: string, name: string): Terminal {
+function opened(project: string, task: string, name: string, agent = false): Terminal {
   const n = terminals.size + 1
-  const id = task === '' ? `${project}/terminals/${n}` : `${task}/shell-${n}`
-  const made = new Terminal({ id, since: n, project, task, name, agent: false })
+  const id = agent
+    ? `${task}/agent`
+    : task === ''
+      ? `${project}/terminals/${n}`
+      : `${task}/shell-${n}`
+  const made = new Terminal({ id, since: n, project, task, name, agent })
   terminals.set(id, made)
   return made
 }
+/** Whether the page is shown its terminals full (this machine's own door) or cleaned (`--cleaned`). */
+const CLEANED = process.argv.includes('--cleaned')
+/** Which agent keyboards a device took, where it is shown them cleaned. */
+const taken = new Set<string>()
 function fresh() {
   terminals.clear()
+  taken.clear()
   acted.length = 0
   unlocked = true
   opened(PROJECT, '', 'terminal 1')
   opened(PROJECT, '', 'watch the simulator')
   opened(PROJECT, TASK, 'camera-crash shell')
+  // Beside the task, its agent's own Screen: listed first on that page (`shellsIn`), so the walk
+  // below, which types into the shell beside it, opens a page only the looks ask for.
+  if (!process.argv.includes('--use')) opened(PROJECT, TASK, 'camera crash', true)
 }
 
+/** A full-screen program, as htop draws itself: what a full terminal shows exactly. */
+const TOP = [
+  '\x1b[?1049h\x1b[H\x1b[2J',
+  '\x1b[1;36m  CPU\x1b[0m[\x1b[32m|||||||||||||||\x1b[31m||||\x1b[0m        42.1%]   \x1b[1;36mTasks:\x1b[0m 182, 3 running\r\n',
+  '\x1b[1;36m  Mem\x1b[0m[\x1b[32m||||||||||||\x1b[34m|||\x1b[33m|||\x1b[0m     6.12G/16.0G]   \x1b[1;36mLoad:\x1b[0m 2.14 1.98 1.77\r\n',
+  '\r\n\x1b[30;42m  PID USER      PRI  NI  RES S CPU% MEM%   TIME+  Command                \x1b[0m\r\n',
+  '\x1b[30;46m 4121 amir       20   0  412M R 38.2  2.5  4:12.07 node packages/cli     \x1b[0m\r\n',
+  ' 3310 amir       20   0  188M S  4.1  1.1  0:41.80 \x1b[32mpnpm vitest run\x1b[0m\r\n',
+  ' 2207 amir       20   0   96M S  1.0  0.6  0:08.13 \x1b[32mgit fetch\x1b[0m\r\n',
+  '\x1b[24;1H\x1b[30;46mF1\x1b[0mHelp \x1b[30;46mF3\x1b[0mSearch \x1b[30;46mF5\x1b[0mTree \x1b[30;46mF9\x1b[0mKill \x1b[30;46mF10\x1b[0mQuit',
+].join('')
+
 const shells: WebShells = {
-  list: () => [...terminals.values()].flatMap((one) => (one.over ? [] : [one.row])),
+  list: () =>
+    [...terminals.values()].flatMap((one) =>
+      one.over ? [] : [one.row.agent ? { ...one.row, taken: taken.has(one.row.id) } : one.row],
+    ),
   follow: async (id, _since, cursor, signal) =>
     (await terminals.get(id)?.frame(cursor?.rev ?? 0, signal)) ?? { why: 'gone' },
   older: async (id, _since, before) => {
@@ -146,6 +184,38 @@ const shells: WebShells = {
     const from = Math.max(0, before - 200)
     return { why: null, from, lines: lines.slice(from, before + 4).map((one) => one.text) }
   },
+  // Its own bytes, at this machine's own door: the screen, then what it prints.
+  ...(CLEANED
+    ? {}
+    : {
+        raw: async (
+          id: string,
+          _since: number,
+          bytes: (data: Uint8Array) => void,
+          ended: (why: 'gone') => void,
+        ) => {
+          const one = terminals.get(id)
+          if (one === undefined) return { why: 'gone' as const }
+          const encode = (text: string) => bytes(new TextEncoder().encode(text))
+          const end = () => ended('gone')
+          one.raws.add(encode)
+          one.ends.add(end)
+          // As `Shells.raw` reads it: the screen and a thousand lines above, for the VT's scrollback.
+          const rows = one.lines.slice(-1_000).map((line) => line.text)
+          // The `watch the simulator` one runs a full-screen program.
+          if (one.row.name === 'watch the simulator') setTimeout(() => encode(TOP), 50)
+          return {
+            rows,
+            cols: one.cols,
+            height: one.rows,
+            cursor: { line: rows.length - 1, column: rows.at(-1)?.length ?? 0 },
+            stop: () => {
+              one.raws.delete(encode)
+              one.ends.delete(end)
+            },
+          }
+        },
+      }),
 }
 const shellActs: WebShellActing = {
   unlocked: () => unlocked,
@@ -156,6 +226,8 @@ const shellActs: WebShellActing = {
       return { did: true, rev: `${made.row.id}@${made.row.since}`, said: 'opened' }
     }
     const one = terminals.get(call.id)
+    if (call.do === 'take') taken.add(call.id)
+    if (call.do === 'let go') taken.delete(call.id)
     if (call.do === 'type') one?.type(call.data)
     if (call.do === 'resize') one?.size(call.cols, call.rows)
     if (call.do === 'close' && one !== undefined) {
@@ -217,6 +289,17 @@ const LOOKS: {
   { name: 'shell-list', path: '?v=terminals' },
   { name: 'shell-open', path: `?v=terminals&j=${PROJECT}` },
   { name: 'shell-agent', path: `?v=terminals&j=${PROJECT}&w=${TASK}` },
+  // A full-screen program, drawn exactly where it is full and as rows where it is cleaned.
+  {
+    name: 'shell-program',
+    path: `?v=terminals&j=${PROJECT}&at=${encodeURIComponent(`${PROJECT}/terminals/2@2`)}`,
+  },
+  // An agent's keyboard taken where it is shown cleaned: typed into from then on.
+  {
+    name: 'shell-agent-taken',
+    path: `?v=terminals&j=${PROJECT}&w=${TASK}`,
+    does: (page) => press(page, 'Take the keyboard'),
+  },
   {
     name: 'shell-typing',
     path: `?v=terminals&j=${PROJECT}`,
@@ -379,7 +462,7 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   note(
     'scrolled back',
     'used',
-    String(back).startsWith('26') && String(back).includes('frame-0'),
+    Number(String(back).split(',')[0]) >= 260 && String(back).includes('frame-0'),
     String(back),
   )
   await page.evaluate(`document.querySelector('.term-newest').click()`)
@@ -388,7 +471,7 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
     `(() => { const one = document.querySelector('.term-box'); return one.scrollHeight - one.scrollTop - one.clientHeight })()`,
   )
   note('newest', 'used', Number(end) < 4, String(end))
-  await press(page, 'Open another')
+  await press(page, 'New terminal')
   await page.waitForTimeout(400)
   note(
     'opened',
@@ -407,10 +490,8 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
     named?.do === 'rename' && named.name === 'build watcher',
     JSON.stringify(named ?? null),
   )
+  // One press, as the window's own Close on a terminal's tab: no question in between.
   await press(page, 'Close')
-  note('asks twice', 'used', !acted.some((one) => one.do === 'close'), 'one press closes nothing')
-  // The confirm's own press: what it asks, and on which machine.
-  await page.evaluate(`document.querySelector('dialog.confirm[open] .btn.main')?.click()`)
   await page.waitForTimeout(500)
   note(
     'closed',

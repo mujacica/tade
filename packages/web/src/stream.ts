@@ -95,8 +95,8 @@ export type StreamEvent = (typeof STREAM_EVENTS)[number]
 /** What a stream of one agent's work carries beside `notice`, `revoked` and `too_many` (`work-follow.ts`). */
 export const WORK_STREAM_EVENTS = ['start', 'work', 'unread'] as const
 
-/** What a stream of one terminal carries beside them (`shell-follow.ts`). */
-export const SHELL_STREAM_EVENTS = ['shell', 'over'] as const
+/** What a stream of one terminal carries beside them (`shell-follow.ts`), and a full one's own bytes (`shellRaw`). */
+export const SHELL_STREAM_EVENTS = ['shell', 'over', 'screen', 'bytes'] as const
 
 /** Where a client got to: the server lifetime it was talking to, and how far. */
 export interface Cursor {

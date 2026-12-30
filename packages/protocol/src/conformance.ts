@@ -66,6 +66,7 @@ import {
 import { SCRIPTED_LANE, ScriptedServer } from './scripted.ts'
 import type { NodeSession } from './serve.ts'
 import { SETTINGS_READ_PATHS, SettingsSaid } from './settings.ts'
+import { ShellLinesSaid, ShellLook, ShellsSaid } from './shells.ts'
 import { SPAN_KINDS } from './spans.ts'
 import type { TaskStartSizes } from './standing.ts'
 import {
@@ -398,6 +399,25 @@ export interface ServerUnderTest {
     was: string
     told: () => readonly { said: string; pictures: number }[]
   }>
+  /**
+   * Its own terminals (`shells.ts`): a project a terminal may be opened in, an
+   * agent's lane there whose keyboard a device takes, a known key that must
+   * never reach a device, acting turned off and on as the person would, and the
+   * journal's `web_did` lines about terminals. `terminalHere` says whether a
+   * device the suite links reaches it at its own door — where `terminal` is
+   * offered and the lane's own bytes sent — or from elsewhere, where it must be
+   * refused in words. Absent on a server that shows its terminals to no device,
+   * which must then say `shells` false with why.
+   */
+  shells?: {
+    project: string
+    agent(): Promise<{ id: string; since: number }>
+    /** What is typed, and the key in it no device may ever be sent (`screenWithoutCredentials`). */
+    secret: { typed: string; never: string }
+    acting(on: boolean): Promise<void>
+    lines(): Promise<readonly Record<string, unknown>[]>
+    terminalHere: boolean
+  }
   close(): Promise<void>
 }
 
@@ -4236,7 +4256,8 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       const device = await linkDevice(server)
       const { raw, welcome } = await socket(await sessionOf(server, device))
       if (!welcome.caps.terminal || server.lane === null) {
-        expect(welcome.why.terminal).toBeTruthy()
+        // A server that offers terminals but holds no lane for the suite says nothing against them.
+        if (!welcome.caps.terminal) expect(welcome.why.terminal).toBeTruthy()
         raw.send({ t: 'open', id: 't1', lane: 'any/lane', mode: 'watch' })
         await raw.next('refused', (frame) => frame.id === 't1')
         return
@@ -4255,6 +4276,151 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         else await new Promise((resolve) => setTimeout(resolve, 20))
       raw.send({ t: 'open', id: 't2', lane: 'no/such/lane', mode: 'watch' })
       await raw.next('refused', (frame) => frame.id === 't2')
+    })
+
+    it('shows its terminals as cleaned rows (`shells`): lists, follows, opens, types, takes an agent’s keyboard and closes, counting keys', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      const shells = server.shells
+      if (!welcome.caps.shells || shells === undefined) {
+        expect(welcome.why.shells).toBeTruthy()
+        raw.send({ t: 'follow', id: 'f0', shell: 'any/lane', since: 0, from: null })
+        await raw.next('refused', (frame) => frame.id === 'f0')
+        return
+      }
+      const read = async (name: 'shells' | 'shell lines', query = '') => {
+        const id = `r${key().slice(0, 8)}`
+        raw.send({ t: 'read', id, place: 'here', ask: { name, task: 'here', n: null, query } })
+        const readed = await raw.next('readed', (frame) => frame.id === id)
+        expect(readed.refused).toBeNull()
+        return JSON.parse(readed.body ?? 'null')
+      }
+      const act = async (shellAct: Record<string, unknown>) => {
+        const id = `a${key().slice(0, 8)}`
+        raw.send({ t: 'act', id, verb: 'shell', body: { key: key(), act: shellAct } })
+        return raw.next('acted', (frame) => frame.id === id)
+      }
+      // Listed with how this device is shown them: never `full` off the machine's own door.
+      const before = ShellsSaid.parse(await read('shells'))
+      expect(before.mode).toBe(shells.terminalHere ? 'full' : 'cleaned')
+      expect(before.acts).toBe(true)
+      // Opened in a project, as the window's New terminal opens one.
+      const opened = await act({
+        do: 'open',
+        project: shells.project,
+        task: '',
+        cols: 60,
+        rows: 12,
+      })
+      expect(opened.refused).toBeNull()
+      expect(opened.outcome).toMatchObject({ did: true, said: 'opened' })
+      const [id = '', since = ''] = String(opened.outcome?.rev).split('@')
+      const shell = { id, since: Number(since) }
+      const listed = ShellsSaid.parse(await read('shells'))
+      expect(listed.shells).toContainEqual(expect.objectContaining({ ...shell, agent: false }))
+      // Followed: a whole look first, then what changed; what was typed comes back, a key never.
+      raw.send({ t: 'follow', id: 'f1', shell: id, since: shell.since, from: null })
+      const first = await raw.next('shell', (frame) => frame.id === 'f1')
+      expect(ShellLook.parse(first.look).reset).toBe(true)
+      const typed = await act({
+        do: 'type',
+        ...shell,
+        data: `echo sh""own; echo ${shells.secret.typed}\r`,
+        pasted: false,
+      })
+      expect(typed.outcome).toMatchObject({ did: true, said: 'typed' })
+      const seen: string[] = []
+      await raw.heard((frame) => {
+        if (frame.t === 'shell' && frame.id === 'f1')
+          for (const [, text] of frame.look.lines) seen.push(text)
+        return seen.some((text) => text.includes('shown'))
+      }, 'what was typed, followed')
+      expect(JSON.stringify(raw.frames)).not.toContain(shells.secret.never)
+      expect(seen.join('\n')).not.toContain(shells.secret.never)
+      // Further back, a page at a time.
+      const lines = ShellLinesSaid.parse(
+        await read('shell lines', `id=${encodeURIComponent(id)}&since=${shell.since}&before=1`),
+      )
+      expect(lines.why).toBeNull()
+      // Resized to the device, renamed, as the window's Rename….
+      expect((await act({ do: 'resize', ...shell, cols: 70, rows: 20 })).outcome?.said).toBe(
+        'resized',
+      )
+      expect((await act({ do: 'rename', ...shell, name: 'deploys' })).outcome?.said).toBe('renamed')
+      // An agent's screen is watched until its keyboard is taken, and the taking is a line of its
+      // own — off the machine's door. At it, a device is the window's own keyboard, as the TUI is.
+      const agent = await shells.agent()
+      const untaken = await act({ do: 'type', ...agent, data: 'x', pasted: false })
+      if (shells.terminalHere) expect(untaken.refused).toBeNull()
+      else expect(untaken.refused).toBeTruthy()
+      expect((await act({ do: 'close', ...agent })).refused).toBeTruthy()
+      expect((await act({ do: 'take', ...agent })).outcome?.said).toBe('taken')
+      expect(ShellsSaid.parse(await read('shells')).shells).toContainEqual(
+        expect.objectContaining({ ...agent, agent: true, taken: true }),
+      )
+      expect((await act({ do: 'type', ...agent, data: 'ls', pasted: false })).outcome?.said).toBe(
+        'typed',
+      )
+      // Turning acting off lets go of the take, and ends the follow that held it.
+      raw.send({ t: 'follow', id: 'f2', shell: agent.id, since: agent.since, from: null })
+      await raw.next('shell', (frame) => frame.id === 'f2')
+      await shells.acting(false)
+      const let_ = await raw.next('over', (frame) => frame.id === 'f2')
+      expect(let_.why).toBe('let go')
+      await shells.acting(true)
+      // Closed, and its follow told so.
+      expect((await act({ do: 'close', ...shell })).outcome?.said).toBe('closed')
+      expect((await raw.next('over', (frame) => frame.id === 'f1')).why).toBe('gone')
+      // Each act a line: a count of keys, never what was typed.
+      const tools = (await shells.lines()).map((one) => one.tool)
+      for (const tool of ['shell open', 'shell type', 'shell take', 'shell close'])
+        expect(tools).toContain(tool)
+      const typing = (await shells.lines()).find((one) => one.tool === 'shell type')
+      expect(typeof typing?.keys).toBe('number')
+      expect(JSON.stringify(await shells.lines())).not.toContain('sh""own')
+    })
+
+    it('offers a lane’s own bytes (`terminal`) only where the machine decides the socket is local', async () => {
+      const shells = server.shells
+      if (shells === undefined) return
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      if (!shells.terminalHere) {
+        // A device's word decides nothing: whatever it says, the bytes stay on the machine.
+        expect(welcome.caps.terminal).toBe(false)
+        expect(welcome.why.terminal).toBeTruthy()
+        const { raw: claims } = await socket(await sessionOf(server, device), {
+          streams: true,
+          terminal: true,
+        })
+        claims.send({ t: 'open', id: 'o1', lane: 'any/lane', mode: 'take' })
+        await claims.next('refused', (frame) => frame.id === 'o1')
+        return
+      }
+      expect(welcome.caps.terminal).toBe(true)
+      const agent = await shells.agent()
+      raw.send({ t: 'open', id: 'o2', lane: agent.id, mode: 'take' })
+      const opened = await raw.next('opened', (frame) => frame.id === 'o2')
+      raw.sendBytes(new Uint8Array([opened.channel, ...new TextEncoder().encode('echo by""tes\r')]))
+      const until = Date.now() + TIMEOUT
+      const shown = () =>
+        raw.bytes
+          .filter((one) => one[0] === opened.channel)
+          .map((one) => new TextDecoder().decode(one.subarray(1)))
+          .join('')
+      while (!shown().includes('bytes'))
+        if (Date.now() > until) throw new Error('the lane never showed what was typed')
+        else await new Promise((resolve) => setTimeout(resolve, 20))
+      raw.send({ t: 'close', channel: opened.channel })
+      // Opened, taken and typed in, each a line counting keys and never saying them.
+      let tools: unknown[] = []
+      for (let n = 0; n < 100 && !tools.includes('shell type'); n++) {
+        tools = (await shells.lines()).map((one) => one.tool)
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      }
+      expect(tools).toContain('shell take')
+      expect(tools).toContain('shell type')
+      expect(JSON.stringify(await shells.lines())).not.toContain('by""tes')
     })
 
     it('puts a code on a refused terminal only for a device that says it reads one', async () => {

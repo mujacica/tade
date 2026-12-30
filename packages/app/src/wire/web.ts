@@ -592,9 +592,19 @@ export class Away implements Subject {
       found.name === null ? { name: null, why: found.why } : { name: found.name, why: null }
   }
 
+  /**
+   * Acting may have been turned off: every agent's keyboard a device took is
+   * given back, and each follow that held one ends `let go` — before the
+   * listener is built again, rather than only refusing the next act.
+   */
+  actingChanged(): void {
+    this.shells?.actingChanged()
+  }
+
   /** The listener made to match the config as a setting changes (`Settings.use`, `web-follow.ts`). */
   follow(): void {
     if (this.behindServer) return
+    this.actingChanged()
     this.followName()
     const want = builtFrom(this.surface())
     const was = this.wanted
@@ -2007,8 +2017,39 @@ export class Away implements Subject {
               threadModels: this.deps.threads.secondShape === true,
             }),
         asked: (code, ask) => this.askLink(code, ask),
+        // Its terminals, read when a device asks: the listener's own `Shells`, built with it.
+        shells: {
+          follow: (id, since, cursor, signal, device) =>
+            this.shells?.follow(id, since, cursor, signal, device) ??
+            Promise.resolve({ why: 'off' as const }),
+          older: (id, since, before) =>
+            this.shells?.older(id, since, before) ??
+            Promise.resolve({ why: 'off' as const, from: before, lines: [] }),
+          lane: (lane, mode, bytes, ended) =>
+            this.shells?.lane(lane, mode, bytes, ended) ??
+            Promise.resolve('this machine’s Away is not listening'),
+        },
         noted: (what) => {
           if (what.type === 'refused') return
+          // A lane's own bytes at this machine's door, opened, taken or typed in: the line a Tade
+          // Server writes for its own, counting keys and never saying them.
+          if (what.type === 'terminal') {
+            void this.log({
+              type: 'web_did',
+              ...(what.lane.endsWith('/agent')
+                ? { task: what.lane.slice(0, -'/agent'.length) }
+                : {}),
+              detail: {
+                device: what.device,
+                tool: `shell ${what.act}`,
+                about: what.lane,
+                ...(what.keys === undefined ? {} : { keys: what.keys }),
+                state: what.act === 'open' ? 'opened' : what.act === 'take' ? 'taken' : 'typed',
+                why: 'done',
+              },
+            })
+            return
+          }
           void this.log({
             type: what.type === 'linked' ? 'web_paired' : 'web_revoked',
             detail: {
