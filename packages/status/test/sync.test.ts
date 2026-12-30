@@ -1,9 +1,9 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { syncVerdict } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { mkrepo, runGit, tmp } from '../../../test/fixtures/mkrepo.ts'
-import { lookSync, moveSync } from '../src/sync.ts'
+import { lookSync, moveSync, uncommitted } from '../src/sync.ts'
 
 // Keeping a branch in step with origin, as git sees it (`sync.ts`): real
 // repositories — a checkout with an origin, and a second clone of it pushing
@@ -143,5 +143,76 @@ describe('a look at a checkout', () => {
     const moved = here.git('rev-parse', 'refs/heads/main').trim()
     expect(await moveSync(here.root, facts, theirs)).not.toBeNull()
     expect(here.git('rev-parse', 'refs/heads/main').trim()).toBe(moved)
+  })
+})
+
+describe('a branch another worktree has checked out', () => {
+  /** The checkout detached, and its branch checked out in a worktree beside it. */
+  function inWorktree() {
+    const { here, theirs } = pushedElsewhere({ 'README.md': 'changed elsewhere\n' })
+    const dir = join(tmp('tade-beside-'), 'main')
+    here.git('checkout', '-q', '--detach')
+    here.git('worktree', 'add', '-q', dir, 'main')
+    return { here, theirs, dir }
+  }
+
+  it('is named with the task that works there, or none', async () => {
+    const { here, dir } = inWorktree()
+    const tasks = [
+      { id: 'app/other', dir: here.root },
+      { id: 'app/plan', dir },
+    ]
+    const { facts } = await look(here.root, { tasks })
+    expect(facts).toMatchObject({ branch: 'main', at: { kind: 'worktree', dir, task: 'app/plan' } })
+    const untold = await look(here.root)
+    expect(untold.facts.at).toEqual({ kind: 'worktree', dir, task: null })
+  })
+
+  it('is still there once its folder is removed: git holds the branch until it prunes', async () => {
+    const { here, dir } = inWorktree()
+    rmSync(dir, { recursive: true })
+    const { facts } = await look(here.root, { tasks: [{ id: 'app/plan', dir }] })
+    expect(facts.at).toEqual({ kind: 'worktree', dir, task: 'app/plan' })
+  })
+})
+
+describe('an origin that cannot be reached', () => {
+  it('is trouble, said, and what was fetched before is still read', async () => {
+    const { here, theirs } = pushedElsewhere({ 'README.md': 'changed elsewhere\n' })
+    here.git('fetch', '-q', 'origin')
+    here.git('remote', 'set-url', 'origin', join(tmp('tade-gone-'), 'nothing.git'))
+    const { facts, troubles } = await look(here.root)
+    expect(troubles).toHaveLength(1)
+    expect(troubles[0]).toMatch(/^main could not be fetched from origin: /)
+    expect(facts).toMatchObject({ target: { kind: 'one', sha: theirs }, forward: true, behind: 1 })
+  })
+})
+
+describe('what is uncommitted', () => {
+  it('has both names of a rename, spaces and all, staged', async () => {
+    const here = mkrepo()
+    here.commit('a file', { 'old name.ts': 'one\ntwo\nthree\n' })
+    here.git('mv', 'old name.ts', 'new name.ts')
+    writeFileSync(join(here.root, 'README.md'), 'edited\n')
+    expect(await uncommitted(here.root)).toEqual({
+      dirty: ['README.md', 'new name.ts', 'old name.ts'],
+      staged: ['new name.ts', 'old name.ts'],
+    })
+  })
+
+  it('has a file in conflict, which nothing may move over', async () => {
+    const here = mkrepo()
+    here.git('checkout', '-q', '-b', 'side')
+    here.commit('side', { 'README.md': 'side\n' })
+    here.git('checkout', '-q', 'main')
+    here.commit('main', { 'README.md': 'main\n' })
+    expect(() => here.git('merge', '-q', 'side')).toThrow()
+    expect(await uncommitted(here.root)).toEqual({ dirty: ['README.md'], staged: ['README.md'] })
+  })
+
+  it('is null where git could not say, never clean', async () => {
+    const dir = join(tmp('tade-not-a-repo-'), 'plain')
+    mkdirSync(dir)
+    expect(await uncommitted(dir)).toBeNull()
   })
 })

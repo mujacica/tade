@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activitySaid, agentOf } from '../src/agent.ts'
+import { type ActivityIn, activitySaid, agentOf } from '../src/agent.ts'
 import { AgentOutSchema } from '../src/protocol.ts'
 import { projector } from '../src/reading.ts'
 import {
@@ -97,6 +97,19 @@ describe('what Tade says about a moment', () => {
       'tests failed',
     )
     expect(activitySaid({ at: NOW, kind: 'checked', what: '', ok: true })).toBeNull()
+  })
+
+  it('says a turn that did not finish, and each answer to an ask, apart', () => {
+    const says = (kind: ActivityIn['kind'], what = '', ok: boolean | null = null) =>
+      activitySaid({ at: NOW, kind, what, ok })
+    expect(says('turn', '', true)).toBe('finished a turn')
+    expect(says('turn', '', false)).toBe('a turn ended without finishing')
+    expect(says('allowed', 'Bash')).toBe('was let use Bash')
+    expect(says('refused', 'Bash')).toBe('was refused Bash')
+    expect(says('checked', 'tests')).toBe('tests ran')
+    expect(says('finished')).toBe('was finished')
+    expect(says('told')).toBe('was told more about the work')
+    expect(says('failed')).toBe('stopped on an error')
   })
 
   it('leaves out a moment there is nothing honest to say about', () => {
