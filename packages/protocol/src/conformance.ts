@@ -43,6 +43,7 @@ import {
   toolOf,
   turnOf,
 } from './frames.ts'
+import { GroupSaid } from './groups.ts'
 import { HUNK_BYTES_MOST, HUNK_LINES_MOST, HunksSaid } from './hunks.ts'
 import { makeDeviceKey, signWith } from './keys.ts'
 import { askToLink, pollOnce } from './linking.ts'
@@ -282,8 +283,8 @@ export interface ServerUnderTest {
   setting?(): Promise<void>
   /**
    * Make the server's own Tade hold Settings' card pages (`cards`): an account
-   * named `CARDED_ACCOUNT` and a project `CARDED_PROJECT` that links it, and
-   * `SETTING_KEY` as a key it keeps. Absent on a server that shows its accounts and projects only
+   * named `CARDED_ACCOUNT` and a project `CARDED_PROJECT` that links it, in a group
+   * `CARDED_GROUP`, and `SETTING_KEY` as a key it keeps. Absent on a server that shows its accounts and projects only
    * on its own page, which must then say so in its welcome and refuse the reads in words.
    */
   carding?(): Promise<void>
@@ -518,9 +519,10 @@ export const SETTING_QUIET = '23:00-07:00'
 /** A key a server under test keeps beside them (`setting`): never in a settings read. */
 export const SETTING_KEY = 'MIGTAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBHkwdwIBAQQgSETTINGKEY0123456789'
 
-/** The account and project `carding` makes a server hold. */
+/** The account and project `carding` makes a server hold, and the group the project is in. */
 export const CARDED_ACCOUNT = 'work'
 export const CARDED_PROJECT = 'shop'
+export const CARDED_GROUP = 'retail'
 
 /** What a server under test billed today, exactly (`glancing`). */
 export const GLANCED_USD = 1.25
@@ -3525,6 +3527,77 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       const refused = await read('e7', `says=${encodeURIComponent(JSON.stringify(asRead))}`)
       expect(refused.body).toBeNull()
       expect(refused.refused).toBeTruthy()
+      expect(raw.closed).toBeNull()
+    })
+
+    it('reads a group’s own settings and moves a project out through set where it says groupPages, and says why where it does not', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      const group = (id: string, query = `id=${id}`) => ({
+        name: 'group' as const,
+        task: 'here',
+        n: null,
+        query,
+      })
+      const read = async (id: string, ask: ReturnType<typeof group>) => {
+        raw.send({ t: 'read', id, place: 'here', ask })
+        return raw.next('readed', (frame) => frame.id === id)
+      }
+      if (!server.carding || welcome.caps.groupPages !== true) {
+        expect(welcome.caps.groupPages).not.toBe(true)
+        expect(welcome.why.groupPages).toBeTruthy()
+        const refused = await read('g0', group(CARDED_GROUP))
+        expect(refused.body).toBeNull()
+        expect(refused.refused).toBeTruthy()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      await server.carding()
+      const page = async (id: string) =>
+        GroupSaid.parse(JSON.parse((await read(id, group(CARDED_GROUP))).body ?? '{}'))
+      const shown = await page('g1')
+      expect(shown.id).toBe(CARDED_GROUP)
+      expect(shown.why).toBeNull()
+      // Which projects are in it, a switch each with what moving one would change, and a key never.
+      const member = shown.rows.find(
+        (one) => one.path === `groups.${CARDED_GROUP}.projects.${CARDED_PROJECT}`,
+      )
+      expect(member).toMatchObject({ kind: 'flag', value: 'true', section: 'Projects in it' })
+      expect(JSON.stringify(shown)).not.toContain(SETTING_KEY.slice(30, 50))
+      // The new-group row alone, by an empty id; a query it does not read is refused.
+      const fresh = GroupSaid.parse(JSON.parse((await read('g2', group('', 'id='))).body ?? '{}'))
+      expect(fresh.rows.map((one) => one.path)).toEqual(['new_group'])
+      for (const [id, query] of [
+        ['g3', 'id=../x'],
+        ['g4', 'name=retail'],
+      ] as const) {
+        const refused = await read(id, group(CARDED_GROUP, query))
+        expect(refused.body).toBeNull()
+        expect(refused.refused).toBeTruthy()
+      }
+      // Taken out through the one path settings are written by, at the was drawn.
+      const set = (id: string, was: string) => {
+        raw.send({
+          t: 'act',
+          id,
+          verb: 'set',
+          body: {
+            machine: 'here',
+            setting: member?.path ?? '',
+            value: 'false',
+            was,
+            key: `group${id}0000`,
+            rev: 0,
+          },
+        })
+        return raw.next('acted', (frame) => frame.id === id)
+      }
+      expect((await set('g5', member?.was ?? '')).outcome?.did).toBe(true)
+      const after = await page('g6')
+      const now = after.rows.find((one) => one.path === member?.path)
+      expect(now?.value).toBe('')
+      // The same press on the old screen is refused, and nothing more changes.
+      expect((await set('g7', member?.was ?? '')).outcome?.did ?? false).toBe(false)
       expect(raw.closed).toBeNull()
     })
 

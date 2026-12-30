@@ -627,6 +627,15 @@ export const CAPABILITIES = [
    * does; a device whose server does not say it offers them as presses alone.
    */
   'threadCommands',
+  /**
+   * One group of projects' own Settings page (`place.ts`'s `group` read, `groups.ts`): which
+   * projects are in it, what they share, its orchestrator where it is a company and removing it,
+   * each row with the `was` the `set` verb takes — so a device puts a project in a group, changes
+   * what they share and makes a new group through the one path settings are written by. Said by
+   * a server's welcome where it answers it beside its cards; a device draws a group's page from
+   * the `projects` read alone where it does not.
+   */
+  'groupPages',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 

@@ -274,6 +274,7 @@ export interface PlaceReadAsk {
     | 'accounts'
     | 'projects'
     | 'file'
+    | 'group'
   task: string
   n: number | null
   query: string

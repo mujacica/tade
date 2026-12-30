@@ -456,6 +456,7 @@ export const READS = [
   'accounts',
   'projects',
   'file',
+  'group',
 ] as const
 export type ReadName = (typeof READS)[number]
 
@@ -509,6 +510,12 @@ export const CARD_READS: readonly ReadName[] = ['accounts', 'projects']
  * project's checkout by its name.
  */
 export const FILE_READS: readonly ReadName[] = ['file']
+
+/**
+ * One group of projects' own Settings page (`groups.ts`), `task` `here` and the query `id=…`
+ * (empty for the new-group row): what a welcome's `groupPages` says a server answers of its own.
+ */
+export const GROUP_READS: readonly ReadName[] = ['group']
 
 /** A picture said with a message, made small or whole (`attachments.ts`): its own Tade answers it. */
 export const ATTACHMENT_READS: readonly ReadName[] = ['attachment']

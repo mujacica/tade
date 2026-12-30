@@ -134,6 +134,8 @@ describe('a read of a place, by name', () => {
       'projects',
       // A file in a checkout from its top, by its path inside it (`sides`).
       'file',
+      // One group's own Settings page, its rows pressed through `set` (`groupPages`).
+      'group',
     ])
     const body = 'x'.repeat(READ_MOST)
     const answer = { t: 'readed', id: 'd1', body, refused: null }

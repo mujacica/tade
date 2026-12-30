@@ -134,6 +134,18 @@ export interface WebCardReads {
   read(name: 'accounts' | 'projects', query: string, device: string): Promise<string | null>
 }
 
+/**
+ * One group of projects' own Settings page, as a read asks it (`tade/1`'s `group`, `groupPages`):
+ * the window's half, out of the rows its own Settings draws for that group, each with the `was` its
+ * `set` takes, cleaned there. Null for a query it does not read.
+ */
+export interface WebGroupReads {
+  read(query: string): Promise<string | null>
+}
+
+/** Why a group's page is not read here: this Tade changes what a group shares only on its page. */
+export const NO_GROUP_READS = 'this Tade changes what a group shares only on its Away page'
+
 /** Why the card pages are not read here: this Tade shows its accounts and projects only on its page. */
 export const NO_CARD_READS = 'this Tade shows its accounts and projects only on its Away page'
 
@@ -222,8 +234,19 @@ export async function readHere(
   attachments?: WebAttachmentReads,
   cards?: WebCardReads,
   files?: WebFileReads,
+  groups?: WebGroupReads,
 ): Promise<ReadHere> {
   const query = new URLSearchParams(ask.query)
+  if (ask.name === 'group') {
+    // The machine's own; the half reads its query (`id=…`) and refuses one it does not know.
+    if (ask.task !== 'here' || ask.n !== null) return malformed
+    if (!groups) return { body: null, refused: NO_GROUP_READS }
+    const body = await groups.read(ask.query)
+    if (body === null) return malformed
+    return bytes(body) <= most
+      ? { body, refused: null }
+      : { body: null, refused: 'that group’s page is too long to carry to a device' }
+  }
   if (ask.name === 'accounts' || ask.name === 'projects') {
     // The machine's own; the half reads its query and refuses one it does not know.
     if (ask.task !== 'here' || ask.n !== null) return malformed

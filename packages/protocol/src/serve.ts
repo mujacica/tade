@@ -15,6 +15,7 @@ import {
   NO_FIGURES,
   NO_FOOT,
   NO_GLANCES,
+  NO_GROUP_PAGES_HERE,
   NO_HANDS_HERE,
   NO_HUNKS_HERE,
   NO_INBOX_SAYS,
@@ -111,6 +112,7 @@ import {
   COMMIT_READS,
   DOCUMENT_READS,
   FILE_READS,
+  GROUP_READS,
   HUNK_READS,
   NotRelayed,
   type PickAsk,
@@ -372,6 +374,8 @@ export interface BackendCapabilities {
   linkEdits?: boolean
   /** Whether a thread's commands said on it are carried out at the machine (`threadCommands`). */
   threadCommands?: boolean
+  /** Whether it answers a group's own Settings page (`GROUP_READS`), beside its cards (`groupPages`). */
+  groupPages?: boolean
   /**
    * Whether it opens the side's sections in place (`sides`): a project's own checkout's `hunks` and
    * `commits` by its name, the `file` read (`FILE_READS`), and each schedule's last thread on a look.
@@ -1831,6 +1835,7 @@ class Peer {
         cards: this.readsOwnCards,
         linkEdits: this.editsOwnLinks,
         threadCommands: this.takesThreadCommands,
+        groupPages: this.readsOwnGroups,
         sides: this.readsOwnSides,
         threads: this.readsOwnThreads,
         attachments: this.readsOwnAttachments,
@@ -1873,6 +1878,7 @@ class Peer {
         ...(this.takesThreadCommands
           ? {}
           : { threadCommands: caps.why.threadCommands ?? NO_THREAD_COMMANDS_HERE }),
+        ...(this.readsOwnGroups ? {} : { groupPages: caps.why.groupPages ?? NO_GROUP_PAGES_HERE }),
         ...(this.readsOwnSides ? {} : { sides: caps.why.sides ?? NO_SIDES_HERE }),
         ...(this.readsOwnThreads ? {} : { threads: caps.why.threads ?? NO_THREADS_HERE }),
         ...(this.readsOwnAttachments
@@ -2155,6 +2161,11 @@ class Peer {
     return (
       this.backend.capabilities.sides === true && this.backend.read !== undefined && !this.isNode
     )
+  }
+
+  /** Whether it answers a group's own Settings page, beside the cards it shows (`groupPages`). */
+  private get readsOwnGroups(): boolean {
+    return this.readsOwnCards && this.backend.capabilities.groupPages === true
   }
 
   /** Whether a thread's commands said on it are carried out there, beside its threads (`threadCommands`). */
@@ -2902,6 +2913,23 @@ class Peer {
               id: frame.id,
               body: null,
               refused: caps(this.backend).sides ?? NO_SIDES_HERE,
+            })
+          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          return this.out({
+            t: 'readed',
+            id: frame.id,
+            body: readed.body,
+            refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
+          })
+        }
+        // A group's own Settings page, which its own Tade answers beside its cards: from any device but a node.
+        if (frame.place === HERE_PLACE && GROUP_READS.includes(frame.ask.name)) {
+          if (!this.readsOwnGroups || !this.backend.read)
+            return this.out({
+              t: 'readed',
+              id: frame.id,
+              body: null,
+              refused: caps(this.backend).groupPages ?? NO_GROUP_PAGES_HERE,
             })
           const readed = await this.backend.read(this.asker, frame.place, frame.ask)
           return this.out({

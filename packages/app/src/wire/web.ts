@@ -126,6 +126,7 @@ import { documentReads } from './document-reads.ts'
 import { hooksFor } from './doorbell.ts'
 import { fileReads } from './file-reads.ts'
 import { FoundKept } from './found-loud.ts'
+import { groupReads } from './group-reads.ts'
 import { hereOf } from './here.ts'
 import { hunkReads } from './hunk-reads.ts'
 import { peeker } from './peek-said.ts'
@@ -716,6 +717,14 @@ export class Away implements Subject {
         this.attachmentReads(),
         this.cards() ?? undefined,
         fileReads(() => this.treesHalf().trees),
+        // A group's own Settings page, beside the cards (`group-reads.ts`).
+        this.cards() === null
+          ? undefined
+          : groupReads({
+              rows: () => this.deps.settings.reachable(),
+              config: () => this.config(),
+              known: () => this.known(),
+            }),
       )
       // A picture's bytes are base64, which carries no path and must not be read for one.
       if (read.body === null || ask.name === 'attachment') return read

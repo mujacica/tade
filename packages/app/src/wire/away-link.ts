@@ -27,6 +27,7 @@ import {
   COMMIT_READS,
   DOCUMENT_READS,
   FILE_READS,
+  GROUP_READS,
   HUNK_READS,
   type ReadAsk,
   type Readed,
@@ -188,6 +189,8 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     cards: deps.read !== undefined && deps.cards === true,
     // And a link's model and thinking changed where it stands, through the same half (`relink`).
     linkEdits: deps.read !== undefined && deps.cards === true,
+    // And a group's own Settings page, its rows pressed through `set` (`group-reads.ts`).
+    groupPages: deps.read !== undefined && deps.cards === true,
     // And threads' second shape — models, sort keys, search, recent — where the window resolves it.
     threadModels:
       deps.read !== undefined && deps.threadSay !== undefined && deps.threadModels === true,
@@ -205,7 +208,7 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
       ...(deps.hands === true ? {} : { hands: NOT_HANDS }),
       ...(deps.read !== undefined && deps.cards === true
         ? {}
-        : { cards: NOT_CARDS, linkEdits: NOT_CARDS }),
+        : { cards: NOT_CARDS, linkEdits: NOT_CARDS, groupPages: NOT_CARDS }),
       ...(deps.look === undefined ? { looks: NOT_LOOKED } : {}),
       ...(deps.read === undefined || deps.threadSay === undefined
         ? { threads: NOT_THREADS, threadCommands: NOT_THREADS }
@@ -735,7 +738,7 @@ export class AwayBackend implements LinkBackend {
     const work = WORK_READS.includes(ask.name)
     const threads = THREAD_READS.includes(ask.name) || THREAD_MODEL_READS.includes(ask.name)
     const attachment = ATTACHMENT_READS.includes(ask.name)
-    const cards = CARD_READS.includes(ask.name)
+    const cards = CARD_READS.includes(ask.name) || GROUP_READS.includes(ask.name)
     const files = FILE_READS.includes(ask.name)
     if (
       place !== 'here' ||

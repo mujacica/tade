@@ -131,6 +131,7 @@ export class ScriptedBackend implements LinkBackend {
       cards: 'a scripted Tade keeps no accounts or projects of its own',
       linkEdits: 'a scripted Tade keeps no links of its own to change',
       threadCommands: 'a scripted Tade keeps a thread’s commands as words',
+      groupPages: 'a scripted Tade keeps no groups of its own',
       sides: 'a scripted Tade keeps no checkout of its own to open',
     },
   }

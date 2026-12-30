@@ -8,6 +8,7 @@ import {
   ATTACHED,
   attachedPicture,
   CARDED_ACCOUNT,
+  CARDED_GROUP,
   CARDED_PROJECT,
   CHECK_ROWS_SAID,
   CHECKED_AGO_MS,
@@ -755,18 +756,21 @@ serverConformance('a laptop’s Away', async () => {
         },
         projects: {
           ...held.projects,
-          // Linked to it, so a link has a model and thinking to change (`linkEdits`).
+          // Linked to it, so a link has a model and thinking to change (`linkEdits`), in a group.
           [CARDED_PROJECT]: {
             ...(held.projects.app as (typeof held.projects)[string]),
             links: [{ account: CARDED_ACCOUNT }],
+            group: CARDED_GROUP,
           },
         },
+        groups: { ...held.groups, [CARDED_GROUP]: { title: 'Retail' } },
         surfaces: { ...held.surfaces, web: { ...held.surfaces.web, apns_key: SETTING_KEY } },
       } as typeof held
       // In the file too, since a link is changed there by the one writer (`linking.ts`).
       const file = join(one.home, 'config.yaml')
       writeSetting(file, `accounts.${CARDED_ACCOUNT}`, config.accounts[CARDED_ACCOUNT])
       writeSetting(file, `projects.${CARDED_PROJECT}`, config.projects[CARDED_PROJECT])
+      writeSetting(file, `groups.${CARDED_GROUP}`, config.groups[CARDED_GROUP])
       one.wire.opts.config = config
       ;(one.client as unknown as { config: typeof held }).config = config
     },

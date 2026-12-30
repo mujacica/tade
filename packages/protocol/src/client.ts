@@ -195,6 +195,10 @@ export const NO_LINK_EDITS_HERE =
 export const NO_THREAD_COMMANDS_HERE =
   'that Tade takes a thread’s commands only at its own window: update it, or use the presses'
 
+/** Why a group's own settings are not read: the server's welcome does not say `groupPages`. */
+export const NO_GROUP_PAGES_HERE =
+  'that Tade changes what a group shares only on its own Settings: update it'
+
 /** Why a project's checkout is not opened in place: the server's welcome does not say `sides`. */
 export const NO_SIDES_HERE =
   'that Tade is older than this device and opens no file or project diff in place: update it'
@@ -838,10 +842,15 @@ export class LinkClient {
     const cards = own && (ask.name === 'accounts' || ask.name === 'projects')
     if (welcome !== null && cards && welcome.caps.cards !== true)
       throw new Error(welcome.why.cards ?? NO_CARDS_HERE)
+    // `place.ts`'s `GROUP_READS`, said again.
+    const group = own && ask.name === 'group'
+    if (welcome !== null && group && welcome.caps.groupPages !== true)
+      throw new Error(welcome.why.groupPages ?? NO_GROUP_PAGES_HERE)
     if (
       welcome !== null &&
       !files &&
       !cards &&
+      !group &&
       !documents &&
       !commits &&
       !hunks &&
