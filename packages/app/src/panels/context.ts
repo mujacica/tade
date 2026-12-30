@@ -51,6 +51,8 @@ import {
 } from './small/view.ts'
 import { spend } from './spend/view.ts'
 import { rowSummary } from './summary/view.ts'
+import type { TodosView } from './todos/state.ts'
+import { todos } from './todos/view.ts'
 import type { WaitsView } from './waits/state.ts'
 import { waits } from './waits/view.ts'
 
@@ -256,6 +258,8 @@ export interface PanelContext {
   payers?: Readonly<Record<string, Payer>>
   /** What queued work could wait on, for the waits panel; null where nothing is open on it. */
   waits?: WaitsView | null
+  /** The to-do list in the open panel's scope; null where it is not open. */
+  todos?: TodosView | null
   /** What an agent said or did, read in place, for the panel a search result opens; null while it is read. */
   saidView?: SaidView | null
   /**
@@ -337,6 +341,8 @@ export function drawPanel(panel: Panel, ctx: PanelContext): PanelDrawing {
       return { panel: saidRead(panel, ctx), popups: [] }
     case 'background':
       return { panel: background(panel, ctx), popups: [] }
+    case 'todos':
+      return { panel: todos(panel, ctx), popups: [] }
   }
 }
 

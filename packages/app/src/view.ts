@@ -298,6 +298,7 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
     currentModel: extra.currentModel ?? null,
     ...(extra.payers ? { payers: extra.payers } : {}),
     waits: extra.waits ?? null,
+    todos: extra.todos ?? null,
     saidView: extra.saidView ?? null,
     shares: extra.shares ?? null,
     written: extra.written ?? [],

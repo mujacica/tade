@@ -65,6 +65,7 @@ import { Spend } from './wire/spend.ts'
 import { talkWire } from './wire/talk-wire.ts'
 import { ThreadTab } from './wire/thread-tab.ts'
 import type { ThreadTools } from './wire/thread-talk.ts'
+import { Todos } from './wire/todos.ts'
 import { unseenTerminal } from './wire/unseen.ts'
 import { Updates, type UpdateTools } from './wire/updates.ts'
 import type { Away } from './wire/web.ts'
@@ -578,6 +579,7 @@ export class App {
       this.routes,
       this.checks,
       new Spend(this.wire),
+      new Todos(this.wire),
       this.plans,
       this.notes,
       this.schedules,
