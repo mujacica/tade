@@ -21,6 +21,23 @@ import { rowsOf } from './talk-row.js'
 import { unsentOf } from './unsent.js'
 import { vlistOf } from './vlist.js'
 
+/** Where the window has no room for the conversation beside the work (`side.css`): it is one line there. */
+export const COMPACT = '(max-width: 1100px), (pointer: coarse)'
+
+/**
+ * What was said, as one line for the head it folds to: its prose, without a table's rows or
+ * the marks markdown draws with, so `| Plan | Used |` is never what is read there.
+ */
+export function lineOf(words) {
+  return words
+    .split('\n')
+    .filter((one) => !/^\s*(\||```|[-:| ]+$)/.test(one))
+    .join(' ')
+    .replace(/[*_`#>]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 /** How near the top reads further back, in pixels. */
 const NEAR = 1_200
 /** Whose line it is, in Find. */
@@ -49,7 +66,47 @@ export function talkScreen(ctx, of = { id: null }) {
   })
   jobsHead.hidden = true
   jobsHead.addEventListener('click', () => openJobs(ctx))
-  into(head, back, title, jobsHead)
+  // One line, as the window's `orchestrator  +` row: a tab per orchestrator (`talks.js` fills
+  // `tabsAt`), the newest line said where the box is folded away, then its presses — Stop only
+  // while a turn runs and the box is not there to hold it, ▾ to fold, ⤢ the whole page.
+  const tabsAt = el('div', { class: 'talk-tabs-at' })
+  const newest = el('span', { class: 'talk-newest' })
+  const hstop = button('', {
+    kind: 'bare talk-hstop',
+    icon: 'stop',
+    label: 'Stop what Tade is doing',
+  })
+  hstop.hidden = true
+  hstop.addEventListener('click', () =>
+    stopTurn().then((done) => ctx.announce(done.said || (done.ok ? 'Stopped.' : ''))),
+  )
+  const fold = button('', {
+    kind: 'bare talk-fold',
+    icon: 'chevron',
+    does: () => ctx.foldTade(),
+  })
+  /** Whether ⤢ took it to the whole page, so pressed again it goes back where it was. */
+  let wentFull = false
+  const full = button('', {
+    kind: 'bare talk-full',
+    icon: 'full',
+    does: () => {
+      if (view?.on !== true) {
+        wentFull = true
+        return ctx.screen('tade')
+      }
+      if (wentFull) history.back()
+      else ctx.screen('you')
+      wentFull = false
+    },
+  })
+  into(head, back, title, tabsAt, newest, jobsHead, hstop, fold, full)
+  // Where it is only its line (`is-line`), the line is a press: back where it was on a desk folded
+  // (`dock.js`), or its own page where the window has no room for it beside the work.
+  head.addEventListener('click', (event) => {
+    if (!node.classList.contains('is-line') || event.target.closest?.('button, a') != null) return
+    if (globalThis.matchMedia?.(COMPACT).matches === true) ctx.screen('tade')
+  })
   const scroll = el('div', {
     class: 'scroll talk-scroll',
     attrs: { tabindex: '0', role: 'region', 'aria-label': 'The conversation with Tade' },
@@ -170,14 +227,17 @@ export function talkScreen(ctx, of = { id: null }) {
       handedKeys = []
       items.toFoot()
     },
-    async stop() {
-      const talk = talkOf(ctx.store())
-      const answer = await ctx.ask('POST', '/api/ask/stop', stopBody(talk, keyOf(), ctx.revOf()))
-      if (unheard(answer)) return { ok: false, said: maybeSaid() }
-      const came = afterAnswer(answer, ctx.sentence(answer))
-      return { ok: came.ok, said: came.said }
-    },
+    stop: () => stopTurn(),
   })
+
+  /** Stop the turn, from the box or from the head of the line it folded to. */
+  async function stopTurn() {
+    const talk = talkOf(ctx.store())
+    const answer = await ctx.ask('POST', '/api/ask/stop', stopBody(talk, keyOf(), ctx.revOf()))
+    if (unheard(answer)) return { ok: false, said: maybeSaid() }
+    const came = afterAnswer(answer, ctx.sentence(answer))
+    return { ok: came.ok, said: came.said }
+  }
 
   const rows = rowsOf({
     ask: (words) => composer.put(words),
@@ -414,8 +474,9 @@ export function talkScreen(ctx, of = { id: null }) {
     id: of.id,
     node,
     type: () => composer.focus(),
-    /** Its head: the panel is moved by it (`dock-move.js`), and the others' names stand in it (`talks.js`). */
+    /** Its head: the panel is moved by it (`dock-move.js`), and the tabs stand in it (`talks.js`). */
     head,
+    tabsAt,
     /** Do what moves the panel, with the conversation kept at its place (`dock.js`). */
     through: (does) => items.through(does),
     /** Words typed somewhere else on the page, sent as this box sends them (`outbox.js`). */
@@ -469,7 +530,6 @@ export function talkScreen(ctx, of = { id: null }) {
       topHeading(title, next.on)
       if (next.alone) phoneHeading.append(title)
       else if (title.parentNode !== head) back.after(title)
-      if (jobsHead.previousSibling !== title && title.parentNode === head) title.after(jobsHead)
       const talk = talkOf(next.store)
       const at = next.store.fresh?.at ?? ''
       if (at !== heard.at) heard = { at, machine: Date.parse(at) || next.now, here: Date.now() }
@@ -483,7 +543,9 @@ export function talkScreen(ctx, of = { id: null }) {
       const running = of.id === null ? backgroundSaid(next.store.background, next.now) : null
       jobs.hidden = running === null
       jobsHead.hidden = running === null
-      textIn(jobsHead, running?.said ?? '')
+      // The head is one line: the count alone, `⧗ 2`, its jobs in its title and its sheet.
+      textIn(jobsHead, running === null ? '' : `⧗ ${running.each.length}`)
+      jobsHead.setAttribute('aria-label', running?.said ?? '')
       if (jobsHead.title !== (running?.tip ?? '')) jobsHead.title = running?.tip ?? ''
       textIn(
         jobs,
@@ -497,6 +559,26 @@ export function talkScreen(ctx, of = { id: null }) {
       draw()
       const now = talk?.busy === true
       classOn(node, 'is-busy', now)
+      hstop.hidden = !now
+      // The newest thing said, for the line it folds to: the words of a turn, never a tool's name alone.
+      const last = [...lines.all()]
+        .reverse()
+        .find((line) => line.kind !== 'tool' && wordsOf(line).trim() !== '')
+      const said = now ? 'thinking…' : last === undefined ? '' : lineOf(wordsOf(last))
+      textIn(newest, said)
+      classOn(newest, 'is-busy', now)
+      const folded = document.body.classList.contains('tade-folded')
+      // One line along the bottom: folded on a desk, or wherever the work has the room to itself.
+      const compact = globalThis.matchMedia?.(COMPACT).matches === true
+      classOn(node, 'is-line', !next.on && (folded || compact))
+      classOn(node, 'is-compact', compact)
+      const fl = folded ? `Show ${name} (⌘J)` : `Fold ${name} to one line (⌘J)`
+      if (fold.getAttribute('aria-label') !== fl) fold.setAttribute('aria-label', fl)
+      classOn(fold, 'is-folded', folded)
+      const wl = next.on ? `Put ${name} back beside the work` : `${name} on the whole page`
+      if (full.getAttribute('aria-label') !== wl) full.setAttribute('aria-label', wl)
+      classOn(full, 'on', next.on)
+      if (!next.on) wentFull = false
       if (busy && !now) ctx.announce(`${name} answered.`)
       busy = now
       if (now && ticking === null)

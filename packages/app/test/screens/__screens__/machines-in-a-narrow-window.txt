@@ -11,8 +11,8 @@
 ▌  M ▕│                                          ▕│                                                 
 ──────│ ▾ FILES                                  ▕│                                                 
       │   …                                      ▕│                                                 
-   ⊕  │                                          ▕│          + New agent      Open project          
-   ⊛  │ ▸ NOTES                             +    ▕│                                                 
+   ▦  │                                          ▕│          + New agent      Open project          
+   ≡  │ ▸ NOTES                             +    ▕│                                                 
    ○  │ ▾ GIT                                    ▕│                     in web                      
       │   —                                      ▕│                                                 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

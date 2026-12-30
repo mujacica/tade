@@ -30,6 +30,17 @@ import type { LentTool, LentUse, LentUsed } from './lent.ts'
 import type { MachineSaid } from './machines.ts'
 import type { Called, FeedBatch, FeedTaken, LaneDoing, ToolCall } from './node.ts'
 import { NOTICE_HAPPENINGS } from './notices.ts'
+import {
+  answerAsked,
+  chatFindAsked,
+  chatPageAsked,
+  commentsAsked,
+  listsAsked,
+  notesAsked,
+  plainAsked,
+  saidFindAsked,
+  skillsAsked,
+} from './pages.ts'
 import type { PeekAsk, PeekNow } from './peek.ts'
 import type {
   PickAsk,
@@ -54,6 +65,8 @@ import {
 } from './serve.ts'
 import { settingsAsked, settingsSaid } from './settings.ts'
 import type { ProjectStanding } from './standing.ts'
+import { treeAsked } from './trees.ts'
+import { USAGE_BY, USAGE_WINDOWS, usageAsked } from './usage.ts'
 
 // A `tade/1` backend held in memory, for tests: a journal that is a list, a
 // handful of tasks with a revision each, one act (`park`), and one lane that
@@ -147,6 +160,17 @@ export class ScriptedBackend implements LinkBackend {
       usage: 'a scripted Tade folds no usage of its own',
       inbox: 'a scripted Tade folds no Inbox of its own',
       sides: 'a scripted Tade keeps no checkout of its own to open',
+      plainPages: 'a scripted Tade keeps no settings groups or plain pages of its own',
+      notes: 'a scripted Tade keeps no notes of its own',
+      skills: 'a scripted Tade lists no skills of its own',
+      answers: 'a scripted Tade keeps no orchestrator record to read an answer from',
+      chatFind: 'a scripted Tade keeps no orchestrator record to search',
+      saidFind: 'a scripted Tade keeps no index of what agents said',
+      lists: 'a scripted Tade runs no extensions',
+      devices: 'a scripted Tade lists no devices to a device',
+      roots: 'a scripted Tade opens no project from a device',
+      docComments: 'a scripted Tade keeps no comments on documents',
+      changed: 'a scripted Tade says nothing when a glance moves: glance again',
     },
   }
   /** The documents its own Tade holds, as a test sets them: what `documents` and `document piece` read. */
@@ -1219,4 +1243,248 @@ export function readSettingsOf(
     happenings,
   )
   return { body: JSON.stringify(said), refused: null }
+}
+
+/**
+ * One of `pages.ts`'s reads, as a server's own Tade answers it, for a stand-in in any server's
+ * suite: `notes` the notes a test set (each keyed as the window keys one), `plain` a settings
+ * group of one row with its `was`, and the rest an answer of nothing that says so — never a key,
+ * never a path. A read it does not take, or a query it would refuse, refused in words.
+ */
+export function readPagesOf(notes: readonly { text: string; at: string }[], ask: ReadAsk): Readed {
+  const refused = { body: null, refused: 'that read was not one this machine answers' }
+  const json = (said: unknown) => ({ body: JSON.stringify(said), refused: null })
+  switch (ask.name) {
+    case 'notes': {
+      const asked = notesAsked(ask)
+      if (asked === null) return refused
+      const shown = notes
+        .filter((one) => one.text.toLowerCase().includes(asked.find.toLowerCase()))
+        .map((one) => ({
+          key: `n${createHash('sha256').update(`${one.at}\n${one.text}`).digest('hex').slice(0, 16)}`,
+          text: one.text,
+          cut: 0,
+          summary: null,
+          scopes: [null],
+          at: one.at,
+          by: 'you',
+          from: null,
+        }))
+      return json({ about: asked.about, projects: [], notes: shown, more: 0, why: null })
+    }
+    case 'plain': {
+      const asked = plainAsked(ask)
+      if (asked === null) return refused
+      const press = {
+        verb: 'set',
+        words: 'Change',
+        about: '',
+        was: 's0agents',
+        typed: { setting: 'agents.commit' },
+        asks: [],
+        sure: '',
+        off: '',
+        tade: '',
+        to: null,
+      }
+      const row = {
+        key: 'agents.commit',
+        name: 'How agents commit',
+        said: 'by path',
+        tone: '',
+        facts: [],
+        long: '',
+        cut: 0,
+        url: '',
+        to: null,
+        file: null,
+        presses: [],
+        edit: { kind: 'line', value: 'by path', options: [], hint: '', press, sure: '', reset: '' },
+      }
+      return json({
+        page: asked.page,
+        at: new URLSearchParams(asked.query).get('at') ?? '',
+        tabs: [],
+        by: [],
+        said: '',
+        parts: [{ key: 'agents', title: 'Agents', said: '', blocks: [], rows: [row], presses: [] }],
+        next: null,
+        why: null,
+        dropped: 0,
+      })
+    }
+    case 'skills':
+      return skillsAsked(ask) === null
+        ? refused
+        : json({ skills: [], commands: [], why: 'a stand-in lists no skills' })
+    case 'answer': {
+      const call = answerAsked(ask)
+      return call === null
+        ? refused
+        : json({ call, says: 'not here', text: null, taken: 0, cut: 0 })
+    }
+    case 'chat find':
+      return chatFindAsked(ask)
+        ? json({ found: [], pages: [], next: null, to: null, why: null })
+        : refused
+    case 'chat page':
+      return chatPageAsked(ask)
+        ? json({ rows: [], older: null, newer: null, dropped: 0, why: null })
+        : refused
+    case 'said find':
+      return saidFindAsked(ask) ? json({ found: [], behind: 0, why: null }) : refused
+    case 'lists':
+      return listsAsked(ask) === null ? refused : json({ sections: [], why: null })
+    case 'comments': {
+      const asked = commentsAsked(ask)
+      return asked === null ? refused : json({ ...asked, sent: [], waiting: [], why: null })
+    }
+    default:
+      return refused
+  }
+}
+
+/**
+ * A `tree` read, as a server's own Tade answers it for `task`'s twelve commits (`readCommitsOf`),
+ * and a `usage` read of a window nothing ran in: for a stand-in in any server's suite. A tree's
+ * checks are `unknown` with nothing run, a commit is one of the twelve, a log no run named is
+ * said not there, findings have no judge, and a project's reviews say why there are none.
+ */
+export function readTreesOf(ask: ReadAsk, task: string): Readed {
+  const refused = { body: null, refused: 'that read was not one this machine answers' }
+  const json = (said: unknown) => ({ body: JSON.stringify(said), refused: null })
+  if (ask.name === 'usage') {
+    const asked = usageAsked(ask)
+    if (asked === null) return refused
+    const label = (id: string) => id
+    return json({
+      window: asked.window,
+      by: asked.by,
+      windows: USAGE_WINDOWS.map((id) => ({ id, label: label(id) })),
+      bys: USAGE_BY.map((id) => ({ id, label: label(id) })),
+      over: `in ${asked.window}`,
+      tokens: 0,
+      usd: 0,
+      usdExact: 0,
+      usdEstimated: 0,
+      usdListed: 0,
+      priced: 'none',
+      hasCost: false,
+      tokensUnpriced: 0,
+      usdOnPlan: 0,
+      onPlan: 'none',
+      usdAtList: 0,
+      listPrice: 'none',
+      tokensAtListUnrated: 0,
+      runtime: { ms: 0, runs: 0, running: false, workingMs: 0, workingUnknown: 0 },
+      rows: [],
+      more: 0,
+      split: { cacheRead: 0, cacheWrite: 0, output: 0, input: 0, unsplit: 0, fromCache: null },
+      days: [],
+      hours: [],
+      led: null,
+      activity: {
+        turns: 0,
+        longestTurnMs: null,
+        turnsTimed: 0,
+        failedTurns: 0,
+        stoppedTurns: 0,
+        agents: 0,
+        compactions: 0,
+        questions: 0,
+        messages: 0,
+        commits: 0,
+        added: 0,
+        removed: 0,
+      },
+      plans: [],
+      keys: [],
+      budgets: [],
+      why: null,
+    })
+  }
+  if (ask.name !== 'tree') return refused
+  const asked = treeAsked(ask)
+  if (asked === null) return refused
+  const rest = asked.rest
+  switch (asked.kind) {
+    case 'checks':
+      if (rest.has('skip')) return refused
+      return json({
+        tree: null,
+        checks: [],
+        state: 'unknown',
+        pending: '',
+        unread: [],
+        source: '',
+        running: null,
+        waiting: '',
+        trouble: '',
+        overruled: null,
+        rev: 'c0',
+        why: null,
+      })
+    case 'commit': {
+      const sha = rest.get('sha') ?? ''
+      const commits = JSON.parse(
+        readCommitsOf({ ...ask, name: 'commits', query: '' }, task).body ?? '{}',
+      ) as CommitsSaid
+      const one = asked.task === task ? commits.commits.find((each) => each.sha === sha) : undefined
+      return json({
+        commit:
+          one === undefined
+            ? null
+            : {
+                sha: one.sha,
+                at: one.at,
+                subject: one.subject,
+                task,
+                files: 0,
+                added: 0,
+                removed: 0,
+              },
+        files: [],
+        all: 0,
+        added: 0,
+        removed: 0,
+        from: 0,
+        why: one === undefined ? 'there is no such commit' : null,
+      })
+    }
+    case 'log':
+      return json({
+        words: '',
+        from: 0,
+        skip: 0,
+        next: null,
+        before: null,
+        bytes: null,
+        mark: '',
+        going: false,
+        cut: 0,
+        why: 'no run wrote that log',
+      })
+    case 'findings':
+      return json({
+        findings: [],
+        all: 0,
+        open: 0,
+        from: 0,
+        judge: 'none',
+        read: null,
+        part: '',
+        trouble: '',
+        why: 'nothing here reads changes',
+      })
+    case 'reviews':
+      return json({
+        reviews: [],
+        more: 0,
+        one: 'review',
+        many: 'reviews',
+        why: 'no forge is read here',
+      })
+    default:
+      return refused
+  }
 }

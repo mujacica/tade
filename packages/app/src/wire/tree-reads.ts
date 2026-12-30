@@ -7,10 +7,12 @@ import {
   TREE_FINDINGS_MOST,
   TREE_REVIEWS_MOST,
   TREE_SAID,
+  TREE_SOURCE_LINES_MOST,
   TREE_THREADS_MOST,
   TREE_WORDS_MOST,
   type TreeKindSaid,
   type TreePieceSaid,
+  type TreeSourceSaid,
   treeAsked,
 } from '@tade/protocol/trees'
 import {
@@ -24,6 +26,8 @@ import {
   type WebTrees,
 } from '@tade/web'
 import type { WebTreeReads } from '@tade/web/reads'
+import { languageOf } from '../highlight.ts'
+import { framed, linesSpans } from '../spans.ts'
 
 // What a project's work has come to, as `tade/1` reads it (`tree`, `trees`,
 // `@tade/protocol`'s `trees.ts`): **the very halves this machine's away view
@@ -38,6 +42,11 @@ import type { WebTreeReads } from '@tade/web/reads'
 // log or a patch is cut at a line's end and says the lines of the machine's
 // piece already sent (`next.skip`), so asking again from there carries on where
 // this one stopped. A line too long for a frame is cut and counted (`cut`).
+//
+// **All of a file, to be edited** (`source`), comes a run of whole lines at a time, never a line
+// cut: what is saved is all of it. Each run says the blob id of the writing it is of (`was`), and
+// one asked with another's is `moved`. Its lines carry the TUI's colours, the file coloured whole
+// so a comment that opens on one run is still a comment on the next.
 
 /** What a frame holds besides a piece's words: the rest of its answer, and the frame around it. */
 const AROUND = 2 * 1024
@@ -52,8 +61,19 @@ export function treeReads(half: () => WebTrees | undefined): WebTreeReads {
       const skip = asked.rest.get('skip') ?? '0'
       if (!/^\d{1,9}$/.test(skip) || asked.rest.getAll('skip').length > 1) return null
       if (asked.kind !== 'log' && asked.kind !== 'patch' && asked.rest.has('skip')) return null
+      // `from` and `was` are the protocol's on `source`: the line a run starts at, and the writing.
+      const from = asked.rest.get('from') ?? '0'
+      const was = asked.rest.get('was') ?? ''
+      if (asked.kind === 'source') {
+        if (!/^\d{1,9}$/.test(from) || asked.rest.getAll('from').length > 1) return null
+        if (!/^(?:[0-9a-f]{40,64})?$/.test(was) || asked.rest.getAll('was').length > 1) return null
+      }
       const rest = new URLSearchParams(asked.rest)
       rest.delete('skip')
+      if (asked.kind === 'source') {
+        rest.delete('from')
+        rest.delete('was')
+      }
       rest.set('project', asked.project)
       if (asked.task !== '') rest.set('task', asked.task)
       const wanted = treeWanted(asked.kind, rest)
@@ -61,6 +81,10 @@ export function treeReads(half: () => WebTrees | undefined): WebTreeReads {
       const trees = half()
       const answer =
         trees === undefined ? NOTHING[asked.kind]('off') : await read(trees, asked.kind, wanted)
+      if (asked.kind === 'source')
+        return JSON.stringify(
+          sourceSaid(answer as TreeAnswers['source'], { from: Number(from), was }, most),
+        )
       return JSON.stringify(said(asked.kind, answer, Number(skip), most))
     },
   }
@@ -96,6 +120,8 @@ function shaped(kind: TreeKindSaid, answer: unknown, skip: number, most: number)
     case 'log':
     case 'patch':
       return pieceSaid(answer as TreePiece, skip, most)
+    case 'source':
+      return sourceSaid(answer as TreeAnswers['source'], { from: skip, was: '' }, most)
     case 'reviews': {
       const page = answer as TreeAnswers['reviews']
       const rows = page.reviews.slice(0, TREE_REVIEWS_MOST).map((one) => ({
@@ -276,5 +302,61 @@ export function pieceSaid(piece: TreePiece, skip: number, most: number): TreePie
     going: piece.going,
     cut,
     why: whyOf(piece.why),
+  }
+}
+
+/**
+ * A run of a file's whole lines from `at.from`, as many as one frame holds with their colours, and
+ * where the next starts; `moved` where `at.was` names another writing of it, and `long line` where
+ * one line alone is more than a frame, since a line is never sent cut to be saved.
+ */
+export function sourceSaid(
+  page: TreeAnswers['source'],
+  at: { from: number; was: string },
+  most: number,
+): TreeSourceSaid {
+  const head = {
+    path: page.path.slice(0, 2_000),
+    was: page.why === null ? page.blob : '',
+    crlf: page.crlf,
+    bytes: page.bytes,
+  }
+  const none = (why: string | null): TreeSourceSaid => ({
+    ...head,
+    ...(why === null ? {} : { was: '' }),
+    from: at.from,
+    lines: [],
+    next: null,
+    why: whyOf(why),
+  })
+  if (page.why !== null) return none(page.why)
+  if (at.was !== '' && at.was !== page.blob) return none('moved')
+  const all = page.text.split('\n')
+  if (at.from > all.length) return none('none')
+  const language = languageOf(page.path)
+  // Coloured whole, once: a comment opened on one run is still one on the next.
+  const spans = linesSpans(all, language)
+  const room = Math.max(1_024, most - AROUND)
+  const lines: string[] = []
+  let used = framed({ ...head, from: at.from, lines: [], next: 0, language, spans: [], why: null })
+  let n = at.from
+  while (n < all.length && lines.length < TREE_SOURCE_LINES_MOST) {
+    const line = all[n] ?? ''
+    // Its words, escaped twice as they ride, and its colours, which never need escaping.
+    const cost = framed(line) - 2 + (spans ? JSON.stringify(spans[n] ?? []).length + 1 : 0) + 4
+    if (line.length > TREE_WORDS_MOST || used + cost > room) break
+    used += cost
+    lines.push(line)
+    n += 1
+  }
+  if (lines.length === 0 && n < all.length) return none('long line')
+  return {
+    ...head,
+    from: at.from,
+    lines,
+    next: n < all.length ? n : null,
+    language,
+    ...(spans === null ? {} : { spans: spans.slice(at.from, n) }),
+    why: null,
   }
 }

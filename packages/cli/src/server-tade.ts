@@ -900,6 +900,9 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     )
     // And a notice for each of their devices with a socket open here that posts
     // its own (`notices`): this person's alone, down the server's own sockets.
+    // And a nudge for each of their devices that reads a glance, when what it shows moved
+    // (`changed`): this person's alone, down the server's own sockets, on this Tade's beat.
+    const unnudged = heart.away.nudgesThere(() => server.linked?.changed(user) ?? 0)
     const unposted = heart.away.postsThere({
       devices: () => {
         const mine = new Set((server.linked?.devicesOf(user) ?? []).map((one) => one.id))
@@ -1165,6 +1168,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         unglanced()
         unpushed()
         unposted()
+        unnudged()
         unpeeked()
         unread()
         unthreaded()

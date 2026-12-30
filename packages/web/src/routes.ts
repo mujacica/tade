@@ -303,6 +303,10 @@ export const ROUTES: readonly Route[] = [
   // index of what was said, cleaned before it was kept, never what a tool printed. Nothing about
   // the work changes.
   { method: 'GET', path: '/api/said', name: 'said find', needs: 'read', mutates: false },
+  // **The extensions' own sections down the side** (`tade/1`'s `lists`): dependencies, Sentry
+  // issues, reviews, as the window's side draws them, narrowed to a project. Read when the side
+  // shows one; nothing about the work changes, and each row's action is the `run` verb's.
+  { method: 'GET', path: '/api/lists', name: 'lists', needs: 'read', mutates: false },
   // **The Threads place** (`reads.ts`'s `WebThreadReads`): the channels, one channel's threads,
   // one thread's lines, each the very answer `tade/1`'s `places`, `threads` and `thread` reads
   // give, out of the fold the window's Threads place draws. Nothing about the work changes.
@@ -437,6 +441,9 @@ export const ROUTES: readonly Route[] = [
   { method: 'GET', path: '/api/shells', name: 'shells', needs: 'read', mutates: false },
   { method: 'GET', path: '/api/shell/stream', name: 'shell stream', needs: 'read', mutates: false },
   { method: 'GET', path: '/api/shell/lines', name: 'shell lines', needs: 'read', mutates: false },
+  // And one's own bytes, for a page at this machine's own door alone (`shellRaw`):
+  // a full terminal drawn by a VT on the page. Anywhere else it answers no route.
+  { method: 'GET', path: '/api/shell/raw', name: 'shell raw', needs: 'read', mutates: false },
   // **One of the orchestrator's calls' whole answer, read when somebody opens
   // it** (`answered.ts`): out of the orchestrator's record. A conversation's
   // rows say whether a call answered and carry none of it, so nothing is cut

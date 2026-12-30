@@ -17,8 +17,8 @@
    L ▕│   ¶ rankings-audit                  1h   █│   ──────────────────────────────────────────────────────────   █│    The ranking cache never expires: fix…  
 ──────│     search                               █│     Answer in your own words…                                  █│                                           
       │                                          ▕│   ──────────────────────────────────────────────────────────   █│  ◇ ledger-retry                        3h 
-   ⊕  │ ▾ PROPOSALS AND REQUESTS  1              ▕│                                                                █│    checkout                               
-   ⊛  │                                          ▕│    Hand to Tade    Later                                       █│    Leftover: a refund retried after a t…  
+   ▦  │ ▾ PROPOSALS AND REQUESTS  1              ▕│                                                                █│    checkout                               
+   ≡  │                                          ▕│    Hand to Tade    Later                                       █│    Leftover: a refund retried after a t…  
    ○  │   ◇ ledger-retry                    3h   ▕│                                                                ▕│                                           
       │     checkout                             ▕│   1–2 pick · y recommended · j/k next · l later                ▕│                                           
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

@@ -30,7 +30,7 @@ export async function followShell(one: ShellFollowing): Promise<void> {
   while (peer.open) {
     let got: Awaited<ReturnType<WebShells['follow']>>
     try {
-      got = await shells.follow(one.id, one.since, cursor, peer.gone)
+      got = await shells.follow(one.id, one.since, cursor, peer.gone, peer.device)
     } catch (err) {
       // The window's half says what went wrong and never throws: one that did is reported.
       over(one, 'unread')

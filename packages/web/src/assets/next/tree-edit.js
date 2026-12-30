@@ -4,10 +4,15 @@
 // since is never written over. What is typed stays while the page is open, by
 // the file, and a save that was refused keeps it. Read once there is a file to
 // edit (`tree-screen.js`).
+//
+// Drawn as the TUI's editor draws a file: numbered down the side and in its colours, which the
+// machine sends with it (`spans`, `code-colour.js`) and are laid under the box as it is typed in.
+// A line somebody changed is plain until the file is read again: no highlighter is loaded here.
 
 import { keyOf } from '../controls.js'
 import { classOn, el, into, textIn } from '../dom.js'
 import { deliver } from './acts.js'
+import { paintCode, spansKept } from './code-colour.js'
 import { button, sureButton } from './make.js'
 import { dialogOf } from './over.js'
 import { treePath, whySaid } from './trees.js'
@@ -58,6 +63,37 @@ export function editorOf(ctx) {
       'aria-label': 'What is in it',
     },
   })
+  // The numbers down the side and the colours under the box, moved with it as it scrolls.
+  const gutter = el('pre', { class: 'wedit-gutter', attrs: { 'aria-hidden': 'true' } })
+  const paint = el('pre', { class: 'wedit-paint', attrs: { 'aria-hidden': 'true' } })
+  const code = into(
+    el('div', { class: 'wedit-code' }),
+    gutter,
+    into(el('div', { class: 'wedit-stack' }), paint, input),
+  )
+  let painting = 0
+  /** The lines as they are in the box, coloured where they are still what was read. */
+  function painted() {
+    const one = open === null ? null : is()
+    if (one === null) return
+    const now = one.words.split('\n')
+    const kept = spansKept(one.text.split('\n'), now, one.spans)
+    paint.replaceChildren(
+      ...now.map((line, n) => paintCode(el('span', { class: 'wedit-line' }), `${line}\n`, kept[n])),
+    )
+    const count = now.length
+    if (gutter.tadeCount !== count) {
+      gutter.tadeCount = count
+      gutter.textContent = Array.from({ length: count }, (_, n) => n + 1).join('\n')
+    }
+    scrolled()
+  }
+  function scrolled() {
+    paint.scrollTop = input.scrollTop
+    paint.scrollLeft = input.scrollLeft
+    gutter.scrollTop = input.scrollTop
+  }
+  input.addEventListener('scroll', scrolled)
   const save = button('Save', { kind: 'main', does: () => void saved() })
   const again = sureButton('Read it again', () => void read(open, true), {
     sure: 'Throw away what you wrote here? Press again',
@@ -65,7 +101,7 @@ export function editorOf(ctx) {
   const fresh = button('Read it again', { does: () => void read(open, true) })
   const came = el('p', { class: 'came', attrs: { role: 'status' } })
   const foot = into(el('div', { class: 'wline-foot' }), save, again, fresh)
-  into(body, where, why, input, foot, came)
+  into(body, where, why, code, foot, came)
   into(node, head, body)
 
   /** What was read and typed, by the file, while this page is open. */
@@ -81,6 +117,10 @@ export function editorOf(ctx) {
     one.words = input.value
     one.said = ''
     draw()
+    // Colouring a long file is a frame's work: once a frame, however fast the keys come.
+    if (typeof requestAnimationFrame !== 'function') return painted()
+    cancelAnimationFrame(painting)
+    painting = requestAnimationFrame(painted)
   })
   // Save with the keys every editor saves with, and nothing else of the page's.
   input.addEventListener('keydown', (event) => {
@@ -101,6 +141,7 @@ export function editorOf(ctx) {
     const said = one.reading && !readable ? 'Reading…' : one.why
     textIn(why, said)
     why.hidden = said === ''
+    code.hidden = !readable
     input.hidden = !readable
     // Put in the box, it opens at its first line: a value set leaves the caret at its end,
     // and the focus after it would scroll there.
@@ -108,6 +149,7 @@ export function editorOf(ctx) {
       input.value = one.words
       input.setSelectionRange?.(0, 0)
       input.scrollTop = 0
+      painted()
     }
     input.readOnly = !open.saves || one.sending
     const changed = one.words !== one.text
@@ -145,13 +187,15 @@ export function editorOf(ctx) {
     }
     if (page.why !== null) {
       Object.assign(one, { why: `${whySaid(page.why)} It is edited at the machine.`, blob: '' })
-      Object.assign(one, { text: '', words: '' })
+      Object.assign(one, { text: '', words: '', spans: null })
       say(one, '')
       return
     }
     const moved = one.blob !== '' && page.blob !== one.blob
     if (anew || one.blob === '' || one.words === one.text) {
       Object.assign(one, { blob: page.blob, text: page.text, words: page.text, why: '', key: null })
+      one.spans = page.spans ?? null
+      if (open?.id === at.id) painted()
       // What came of a save stays said; reading it again on a press says what that did.
       if (anew) say(one, moved ? 'It is as it is now.' : '')
       else draw()
@@ -176,6 +220,8 @@ export function editorOf(ctx) {
     const got = await deliver(ctx, 'save', saveBody(at, one, key, ctx.revOf()))
     one.sending = false
     if (got.ok) {
+      // What was saved is what is read next; until then its changed lines stay plain.
+      one.spans = spansKept(one.text.split('\n'), one.words.split('\n'), one.spans)
       one.text = one.words
       one.key = null
       say(one, got.said)
@@ -204,6 +250,7 @@ export function editorOf(ctx) {
           sending: false,
           key: null,
           keyFor: '',
+          spans: null,
         })
       }
       open = { id, tree, path, saves }

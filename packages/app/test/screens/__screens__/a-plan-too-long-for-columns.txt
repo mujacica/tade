@@ -25,8 +25,8 @@
       │       │ “Email the customer when a re…   █│      │ endpoint the api adds                                        
 ──────│       │                                  █│      ├─◌ admin-view  after refund-flow                              
       │       ╰─◌ release-guide                  █│      │   it lists what the flow wrote                               
-   ⊕  │           ◆ after refund-emails — the…   ▕│      ╰─◌ refund-emails  after refund-flow                           
-   ⊛  │           “Write refunds up for the g…   ▕│        │ it emails what refund() returns                            
+   ▦  │           ◆ after refund-emails — the…   ▕│      ╰─◌ refund-emails  after refund-flow                           
+   ≡  │           “Write refunds up for the g…   ▕│        │ it emails what refund() returns                            
    ○  │                                          ▕│        ╰─◌ release-guide  after refund-emails                       
       │ ▸ AUTOMATIONS         nothing on a clock ▕│            the guide screenshots the email it sends                 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

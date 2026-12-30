@@ -664,10 +664,7 @@ function railIn(need, now, total) {
   // What is in it, by kind, as the window's tile says it: every machine's rows (`inboxGroupOf`).
   const groups = inbox.groups()
   const face = inboxFace({ total, unseen: Math.min(total, unseen), tade }, groups)
-  rail.update(tiles, face, onInbox, place.view === 'threads', {
-    tades,
-    on: onTalk() && chosen === HERE,
-  })
+  rail.update(tiles, face, onInbox, place.view === 'threads', place.view)
   // On this machine's Inbox the pill says every machine, as the Inbox is.
   pill.update(tiles, place.view === 'you' && place.task === null)
   sheet.update(tiles, face, onInbox)

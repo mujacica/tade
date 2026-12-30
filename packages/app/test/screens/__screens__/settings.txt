@@ -17,8 +17,8 @@
     │    2 differ from machine   ▕│                                                                               ▕│    
 ────│                            ▕│ Tools held by a Tade Server     ████──── off                                  ▕│    
     │  Project groups            ▕│                                                                               ▕│╮   
-   ⊕│    none yet                ▕│ Rules for every agent                                                         ▕││   
-   ⊛│                            ▕│                                                                               ▕││   
+   ▦│    none yet                ▕│ Rules for every agent                                                         ▕││   
+   ≡│                            ▕│                                                                               ▕││   
    ○│  This machine            ● ▕│ Close agents when done          ████──── off                                  ▕│╯   
     │    laptop · awake          ▕│                                                                               ▕│    
 ━   │                            ▕│ No attribution                  ████──── off                                  ▕│   ━

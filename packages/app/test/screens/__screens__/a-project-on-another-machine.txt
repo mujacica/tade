@@ -17,8 +17,8 @@
    L ▕│     ❯ waits its turn                     █│                                                                                                             
 ──────│                                          █│                                                   in tade                                                   
       │ ▸ AUTOMATIONS         nothing on a clock ▕│                                                                                                             
-   ⊕  │ ▾ CHANGES                                ▕│                                                                                                             
-   ⊛  │   no checkout here                       ▕│                                                                                                             
+   ▦  │ ▾ CHANGES                                ▕│                                                                                                             
+   ≡  │   no checkout here                       ▕│                                                                                                             
    ○  │                                          ▕│                                                                                                             
       │ ▾ FILES                                  ▕│                                                                                                             
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

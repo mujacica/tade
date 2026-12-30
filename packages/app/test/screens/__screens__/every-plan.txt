@@ -43,8 +43,8 @@
       │                                          ▕│  FINISHED  1                                                        
 ──────│                                          ▕│                                                                     
       │                                          ▕│  ✓ release-notes                                               2/2  
-   ⊕  │                                          ▕│    infra · every step finished · $0.31                              
-   ⊛  │                                          ▕│                                                                     
+   ▦  │                                          ▕│    infra · every step finished · $0.31                              
+   ≡  │                                          ▕│                                                                     
    ○  │                                          ▕│                                                                     
       │                                          ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

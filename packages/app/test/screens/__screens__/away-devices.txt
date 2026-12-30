@@ -17,8 +17,8 @@
       │                │ DEVICES  2 paired · 1 connected                                        │                       
 ──────│ ▾ FILES        │                                                                        │                       
       │   ▾ src/       │  ● iPhone  connected now                                     Sign out  │───────────────────╮   
-   ⊕  │       webhooks.│    phone · from your network · paired Fri 11 Sep 09:12 · passkey made  │                   │   
-   ⊛  │       webhooks.│    Fri 11 Sep 09:13, used Sat 12 Sep 07:30                             │                   │   
+   ▦  │       webhooks.│    phone · from your network · paired Fri 11 Sep 09:12 · passkey made  │                   │   
+   ≡  │       webhooks.│    Fri 11 Sep 09:13, used Sat 12 Sep 07:30                             │                   │   
    ○  │   ▸ test/      │                                                                        │───────────────────╯   
       │     package.jso│  ○ kitchen screen  not connected                             Sign out  │                       
 ━   orchestrator     + │    from your network · paired Thu 10 Sep 18:02 · reads only: paired in │━━━━━━━━━   ↑     ↓   ━

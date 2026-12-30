@@ -695,7 +695,8 @@ describe('what the orchestrator left in the background, on a glance', () => {
       ],
     } as unknown as Snapshot)
     expect(said.jobs).toEqual([
-      { id: 'j-aaaaaa', what: 'pnpm test', kind: 'command', at, last: '✓ 41 passed' },
+      // With its limit in seconds, so a device says `6m of 30m` as the page's foot does.
+      { id: 'j-aaaaaa', what: 'pnpm test', kind: 'command', at, last: '✓ 41 passed', limit: 1800 },
       { id: 'j-bbbbbb', what: 'Find the disk hog', kind: 'helper', at },
     ])
     expect(said.jobsEnded).toEqual([

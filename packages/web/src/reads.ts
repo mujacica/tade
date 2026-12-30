@@ -166,6 +166,42 @@ export interface WebUsageReads {
   read(query: string, most: number): Promise<string | null>
 }
 
+/**
+ * The rest of what a device reads of this machine (`tade/1`'s `pages.ts`): its settings groups
+ * and plain pages, notes, the slash list, a call's whole answer, Tade's conversation found and
+ * paged, what agents said, the extensions' sections, the devices and shares, the roots a project
+ * opens from and a document's comments — each out of the very half its away view's own route
+ * answers a page with, said in the protocol's words and fitted to `most` there. `by` is the
+ * device that asked. Null for a read it does not take; `refused` for one it will not answer now.
+ */
+export interface WebPageReads {
+  read(
+    ask: PlaceReadAsk,
+    by: string,
+    most: number,
+    signal: AbortSignal,
+  ): Promise<string | { refused: string } | null>
+}
+
+/** The reads `WebPageReads` answers: `@tade/protocol`'s `PAGE_READS`, held equal by a test. */
+export const PAGE_READ_NAMES: ReadonlySet<PlaceReadAsk['name']> = new Set([
+  'plain',
+  'notes',
+  'skills',
+  'answer',
+  'chat find',
+  'chat page',
+  'said find',
+  'lists',
+  'devices',
+  'shares',
+  'roots',
+  'comments',
+] as const)
+
+/** Why one of them is not read here: this Tade shows it only on its page. */
+export const NO_PAGE_READS = 'this Tade shows that only on its Away page'
+
 /** Why usage is not read here: this Tade shows it only on its page. */
 export const NO_USAGE_READS = 'this Tade shows what its agents used only on its Away page'
 
@@ -263,8 +299,20 @@ export async function readHere(
   groups?: WebGroupReads,
   trees?: WebTreeReads,
   usage?: WebUsageReads,
+  pages?: WebPageReads,
 ): Promise<ReadHere> {
   const query = new URLSearchParams(ask.query)
+  if (PAGE_READ_NAMES.has(ask.name)) {
+    // The rest of the machine's own (`pages.ts`): the half reads the query and refuses what it would.
+    if (ask.task.length > 300 || !/^[\w./-]+$/.test(ask.task)) return malformed
+    if (!pages) return { body: null, refused: NO_PAGE_READS }
+    const body = await pages.read(ask, by ?? '', most, signal)
+    if (body === null) return malformed
+    if (typeof body !== 'string') return { body: null, refused: body.refused.slice(0, 300) }
+    return bytes(body) <= most
+      ? { body, refused: null }
+      : { body: null, refused: 'that is too long to carry to a device' }
+  }
   if (ask.name === 'tree') {
     // A tree by its name; the half reads the kind and the route's query, and refuses what it would.
     if (ask.n !== null || !CHECKOUT.test(ask.task) || ask.task.length > 300) return malformed

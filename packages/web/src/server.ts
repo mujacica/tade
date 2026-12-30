@@ -107,11 +107,11 @@ import {
 } from './sessions.ts'
 import { carryShared, shareBase, sharesHere } from './shared.ts'
 import { followShell } from './shell-follow.ts'
-import { carryShell, shellBefore, shellCursor, shellNamed } from './shells.ts'
+import { carryShell, SHELL_WHYS, shellBefore, shellCursor, shellNamed } from './shells.ts'
 import { signInHere } from './signing-in.ts'
 import { SKILLS_THERE, skillsHere, threadSkillsHere } from './skills.ts'
-import { cursorOf } from './stream.ts'
-import { type Listener, type Origin, reachOf, sameHost } from './surface.ts'
+import { cursorOf, sseFrame } from './stream.ts'
+import { type Listener, type Origin, reachOf, sameHost, thisMachine } from './surface.ts'
 import { talkAsked } from './talks.ts'
 import { isTreeKind, NOTHING, treeWanted } from './trees.ts'
 import { wholeOnly } from './whole.ts'
@@ -756,14 +756,11 @@ export function webServer(opts: ServerOptions): WebServer {
       case 'plain':
         return plainPage(req, res, found.params, device.id)
       case 'shells':
-        return json(res, {
-          shells: opts.shells?.list() ?? [],
-          why: opts.shells === undefined ? 'off' : null,
-          // Whether one may be acted on now: what a page says before somebody types.
-          acts: opts.surface.acting && (opts.shellActs?.unlocked() ?? false),
-        })
+        return json(res, shellsOut(device, thisMachine(at.origin)))
       case 'shell stream':
         return shellStream(req, res, device)
+      case 'shell raw':
+        return shellRaw(req, res, device, at)
       case 'shell lines':
         return shellLines(req, res)
       case 'chat': {
@@ -798,6 +795,12 @@ export function webServer(opts: ServerOptions): WebServer {
       }
       case 'said find':
         return json(res, await saidHere(queryOf(req.url ?? '/'), opts.said, goneSignal(res)))
+      case 'lists': {
+        // The same answer a device's `lists` read gets; a query it would not take is malformed.
+        if (opts.lists === undefined) return json(res, { sections: [], why: 'off' })
+        const body = await opts.lists(queryOf(req.url ?? '/').toString())
+        return body === null ? answer(res, refuse('malformed')) : jsonText(res, body)
+      }
       case 'threads': {
         const wanted = threadsWanted(queryOf(req.url ?? '/'))
         if (wanted === null) return answer(res, refuse('malformed'))
@@ -1254,6 +1257,71 @@ export function webServer(opts: ServerOptions): WebServer {
     })
   }
 
+  /**
+   * The terminals as a device is shown them: which there are, whether one may be
+   * acted on now — what a page says before somebody types — and how. **`full` is
+   * this machine's own door alone** (`thisMachine`, which the guard decided from
+   * the socket, never a header or a device's word): a lane's own bytes are drawn
+   * by a VT on the device. Anywhere else they are cleaned rows.
+   */
+  function shellsOut(device: Device, here: boolean) {
+    return {
+      shells: opts.shells?.list(device.id) ?? [],
+      why: opts.shells === undefined ? ('off' as const) : null,
+      acts: opts.surface.acting && (opts.shellActs?.unlocked() ?? false),
+      mode: here && opts.shells?.raw !== undefined ? ('full' as const) : ('cleaned' as const),
+    }
+  }
+
+  /**
+   * One terminal's own bytes, for a page at this machine's own door: what it shows
+   * now, then every byte it prints, as events — nothing taken out, so never off
+   * this machine, and never written down. Anywhere else this route is no route.
+   */
+  async function shellRaw(req: IncomingMessage, res: Res, device: Device, at: At): Promise<void> {
+    if (!thisMachine(at.origin)) return answer(res, refuse('no_such'))
+    const named = shellNamed(queryOf(req.url ?? '/'))
+    if (named === null) return answer(res, refuse('malformed'))
+    const shells = opts.shells
+    if (shells?.raw === undefined) return answer(res, refuse('no_such'))
+    if (streams.shells.full) return answer(res, refuse('busy', { after: 5 }))
+    res.writeHead(200, headersFor('stream', 'text/event-stream; charset=utf-8'))
+    req.socket.setNoDelay(true)
+    req.resume()
+    const peer = streams.shells.open({
+      device: device.id,
+      until: device.until,
+      sink: { write: (text) => res.write(text), end: () => res.end() },
+      now: now(),
+    })
+    if (peer === null) return
+    res.on('drain', () => peer.drained())
+    let stop = () => {}
+    const gone = (): void => {
+      stop()
+      streams.shells.gone(peer)
+    }
+    res.on('close', gone)
+    res.on('error', gone)
+    const ended = (why: keyof typeof SHELL_WHYS) =>
+      streams.shells.end(peer, sseFrame({ event: 'over', data: { why, said: SHELL_WHYS[why] } }))
+    const decoder = new TextDecoder()
+    const got = await shells.raw(
+      named.id,
+      named.since,
+      (bytes) => {
+        if (!peer.open) return
+        const text = decoder.decode(bytes, { stream: true })
+        if (text !== '') peer.write(sseFrame({ event: 'bytes', data: text }), now())
+      },
+      ended,
+    )
+    if ('why' in got) return ended(got.why)
+    stop = got.stop
+    if (!peer.open) return stop()
+    peer.write(sseFrame({ event: 'screen', data: { ...got, stop: undefined } }), now())
+  }
+
   /** What is further back in one terminal. */
   async function shellLines(req: IncomingMessage, res: Res): Promise<void> {
     const query = queryOf(req.url ?? '/')
@@ -1272,9 +1340,35 @@ export function webServer(opts: ServerOptions): WebServer {
     return door(
       res,
       at,
-      (body) => carryShell(body, { shells, ...standing(device, at, () => shells.unlocked()) }),
+      (body) =>
+        carryShell(body, {
+          shells,
+          ...standing(device, at, () => shells.unlocked()),
+          here: thisMachine(at.origin),
+        }),
       ({ task: _task, ...detail }) => ({ type: 'web_did', detail }),
     )
+  }
+
+  /** A `tade/1` device's act on a terminal: `carryShell` over the door it came in at, as a page's. */
+  async function linkShell(device: Device, body: unknown, door: LinkAt): Promise<LinkCarried> {
+    const shells = opts.shellActs
+    if (shells === undefined || !opts.surface.acting)
+      return { outcome: null, again: false, refused: 'acting from a device is off on this machine' }
+    await readReceipts()
+    const at = { origin: door.origin, request: randomUUID() }
+    const answered = await carryShell(body, {
+      shells,
+      ...standing(device, at, () => shells.unlocked()),
+      here: thisMachine(door.origin),
+    })
+    linkTold(at.request, answered, ({ task: _task, ...detail }) => ({ type: 'web_did', detail }))
+    return linkSaid(answered)
+  }
+
+  /** The terminals as a `tade/1` device's `shells` read lists them, at the door it came in at. */
+  function linkShells(device: Device, door: LinkAt) {
+    return shellsOut(device, thisMachine(door.origin))
   }
 
   /** Files opened from a path: only where the paths themselves are shown. */
@@ -1860,6 +1954,8 @@ export function webServer(opts: ServerOptions): WebServer {
     handle,
     linkAct,
     linkMenu,
+    linkShell,
+    linkShells,
     linkAsk,
     linkHand,
     linkStop,

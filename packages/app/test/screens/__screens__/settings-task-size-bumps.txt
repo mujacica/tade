@@ -17,8 +17,8 @@
     │    2 differ from machine   ▕│ Tell me when a thread replies    all, in threads you started or wrot… ▾       ▕│    
 ────│                            ▕│                                                                               ▕│    
     │  Project groups            ▕│ IN #GENERAL                                                                   ▕│╮   
-   ⊕│    none yet                ▕│ Model in #general                as every thread (medium — Default m… ▾       ▕││   
-   ⊛│                            ▕│                                                                               ▕││   
+   ▦│    none yet                ▕│ Model in #general                as every thread (medium — Default m… ▾       ▕││   
+   ≡│                            ▕│                                                                               ▕││   
    ○│  This machine            ● ▕│ Thinking in #general             as every thread (the harness decide… ▾       ▕│╯   
     │    laptop · awake          ▕│                                                                               ▕│    
 ━   │                            ▕│▌Account in #general              as every thread (own sign-in)        ▾       ▕│   ━

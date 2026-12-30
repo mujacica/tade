@@ -135,63 +135,37 @@
   color: var(--dim);
   font-size: var(--fs2);
 }
-/* The orchestrators at the rail's foot, folded by their word (`rail.js`). */
-.rail-tades {
+/* Extensions and Settings at the very foot, the foot bar's own pair: the free
+   space above is theirs. The orchestrators are the conversation's tabs (`talk.css`). */
+.rail-pages {
   display: none;
+  flex: none;
   flex-direction: column;
   align-items: center;
+  gap: var(--s1);
   width: 100%;
   margin-top: auto;
-  padding-bottom: var(--s2);
+  padding: var(--s2) 0 var(--s3);
+  border-top: 1px solid var(--line);
 }
-.rail-word {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  min-height: 28px;
-  margin-top: var(--s2);
-  padding: 0 var(--s1);
-  border: 0;
-  border-radius: var(--r);
-  background: none;
+.rail-page {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r2);
   color: var(--dim);
-  font: 500 var(--fs1) / 1.2 var(--ui);
 }
-.rail-word:hover {
+.rail-page:hover,
+.rail-page.on {
   color: var(--ink);
   background: var(--hover);
 }
-.rail-word .ic {
-  width: 12px;
-  height: 12px;
-}
-.folded .rail-word .ic {
-  transform: rotate(-90deg);
-}
-.rail-mark {
-  position: absolute;
-  top: 3px;
-  right: -2px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--amber);
-}
-.rail-mark[data-tone="need"] {
-  background: var(--st-need);
-}
-.rail-mark[data-tone="work"] {
-  background: var(--st-work);
-}
-.rail-tades .rail-tiles {
-  padding-top: var(--s3);
-}
-.rail-tade {
-  border-radius: 50%;
+.rail-page.on {
+  color: var(--main);
 }
 @media (min-width: 1101px) and (pointer: fine) {
-  .rail-tades:not([hidden]) {
+  .rail-pages {
     display: flex;
   }
 }

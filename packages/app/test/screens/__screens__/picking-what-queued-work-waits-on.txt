@@ -17,8 +17,8 @@
       │   │                                                                                                 ▕│          
 ──────│ ▾ │ QUEUED                                                                                          ▕│          
       │   │  □ release-notes                                                                   tade  parked ▕│──────╮   
-   ⊕  │   │    Write the release notes for 0.9                                                              ▕│      │   
-   ⊛  │   │                                                                                                 ▕│      │   
+   ▦  │   │    Write the release notes for 0.9                                                              ▕│      │   
+   ≡  │   │                                                                                                 ▕│      │   
    ○  │   │                                                                                                 ▕│──────╯   
       │   │                                                                                                 ▕│          
 ━   orches│                                                                                                 ▕│     ↓   ━

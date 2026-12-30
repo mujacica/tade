@@ -17,8 +17,8 @@
       │       webhooks.ts                        █│                                                                                                             
 ──────│   ▸ test/                                █│  ● Upgrading stripe to v15. The webhook signature API changed,                                              
       │     package.json                         ▕│    so src/webhooks.ts needs the new constructEvent signature.                                               
-   ⊕  │     README.md                            ▕│                                                                                                             
-   ⊛  │                                          ▕│  ▸ Read src/webhooks.ts                                                                                     
+   ▦  │     README.md                            ▕│                                                                                                             
+   ≡  │                                          ▕│  ▸ Read src/webhooks.ts                                                                                     
    ○  │ ▸ NOTES  4                          +    ▕│  ▸ Edit src/webhooks.ts  +12 −4                                                                             
       │ ▾ GIT                                    ▕│  ▸ bash npm i stripe@15                                                                                     
 ━   orchestrator     # Fan noise on the laptop · # g╭─ Open below ────────────────╮━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

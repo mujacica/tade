@@ -24,6 +24,7 @@ import type { ToolAnswer } from '@tade/harnesses-core'
 import type { AttachmentFile } from '@tade/protocol/attachments'
 import type { Outcome as LinkOutcome } from '@tade/protocol/frames'
 import type { PostedNotice } from '@tade/protocol/notices'
+import type { PageCap } from '@tade/protocol/place'
 import type { PushAsk } from '@tade/protocol/push-tokens'
 import {
   AGENT,
@@ -33,6 +34,7 @@ import {
   activityOf,
   agentOf,
   answeredBefore,
+  answerHere,
   apiKeysOut,
   BUDGET,
   backgroundEndedOut,
@@ -46,8 +48,10 @@ import {
   type Device,
   DevicesUnread,
   factsOf,
+  findHere,
   footOut,
   hidePathsIn,
+  inTime,
   type LinkedDoor,
   linkedSurface,
   localNameAtOnce,
@@ -60,6 +64,7 @@ import {
   type PlaceReadAsk,
   type Places,
   type Projector,
+  placeHere,
   postedOf,
   projectionKey,
   projector,
@@ -69,10 +74,14 @@ import {
   reachOf,
   reachOfKey,
   readDevices,
+  SKILLS_MS,
   type Snapshot,
   type SnapshotInput,
   Streams,
   type Surface,
+  saidHere,
+  shareBase,
+  sharesAnswer,
   surfaceOf,
   type TaskFacts,
   type TaskIn,
@@ -80,6 +89,7 @@ import {
   type Told,
   tailnetFor,
   taskRev,
+  threadSkillsHere,
   turnsAway,
   type WebActing,
   type WebActivity,
@@ -98,7 +108,7 @@ import {
   webServer,
   withCalls,
 } from '@tade/web'
-import { readHere, type WebAttachmentReads } from '@tade/web/reads'
+import { readHere, type WebAttachmentReads, type WebPageReads } from '@tade/web/reads'
 import type { ChecksPage } from '@tade/web/trees'
 import type { CardsActing } from '@tade/web/verbs-cards'
 import { keptHere, lastUpdates } from '@tade/workbench/programs'
@@ -130,10 +140,12 @@ import { FoundKept } from './found-loud.ts'
 import { groupReads } from './group-reads.ts'
 import { hereOf } from './here.ts'
 import { hunkReads } from './hunk-reads.ts'
+import { documentComments, pageReads } from './page-reads.ts'
 import { peeker } from './peek-said.ts'
 import { hereName } from './places.ts'
 import { startAlone } from './queue.ts'
 import type { RecordDoor } from './record-door.ts'
+import { listsShown } from './rows.ts'
 import { settingReads } from './setting-reads.ts'
 import { standingOf, startSizesOf } from './standing-said.ts'
 import { treeReads } from './tree-reads.ts'
@@ -166,6 +178,7 @@ import { openedFor } from './web-opened.ts'
 import {
   awayView,
   codeShownOn,
+  deviceViews,
   keepCode,
   localOf,
   mintPairing,
@@ -229,6 +242,13 @@ const PUBLIC_AGAIN_MS = 15_000
 
 /** How often this machine's own projection is built while its listener is off and nothing beats it. */
 const OWN_EVERY_MS = 500
+
+/** What a slash list says that took too long to read, as the page's own route says it (`skills.ts`). */
+const SKILLS_SLOW = {
+  skills: [],
+  commands: [],
+  why: 'the machine took too long to look for them',
+}
 
 /**
  * What this machine's own projection is built for when it is told another
@@ -592,9 +612,19 @@ export class Away implements Subject {
       found.name === null ? { name: null, why: found.why } : { name: found.name, why: null }
   }
 
+  /**
+   * Acting may have been turned off: every agent's keyboard a device took is
+   * given back, and each follow that held one ends `let go` — before the
+   * listener is built again, rather than only refusing the next act.
+   */
+  actingChanged(): void {
+    this.shells?.actingChanged()
+  }
+
   /** The listener made to match the config as a setting changes (`Settings.use`, `web-follow.ts`). */
   follow(): void {
     if (this.behindServer) return
+    this.actingChanged()
     this.followName()
     const want = builtFrom(this.surface())
     const was = this.wanted
@@ -736,11 +766,106 @@ export class Away implements Subject {
         treeReads(() => this.treesHalf().trees),
         // What the agents used over a window, as the Usage page's board folds it (`usage-reads.ts`).
         usageReads((window, by) => usageNow(this.wire, window, by)),
+        // The rest a device reads of this machine, out of the halves the page's routes answer with.
+        this.pageReads(gone),
       )
       // A picture's bytes are base64, which carries no path and must not be read for one.
       if (read.body === null || ask.name === 'attachment') return read
+      // The roots a project opens from are paths by what they are, read only where paths are shown.
+      if (ask.name === 'roots') return read
       return { body: JSON.stringify(hidePathsIn(JSON.parse(read.body))), refused: null }
     }
+  }
+
+  /** The slash list, as the page's routes and `tade/1`'s `skills` read both ask it (`web-skills.ts`). */
+  private skillsHalf(): ReturnType<typeof webSkills> {
+    return webSkills({
+      agent: (task) => this.wire.opts.client.agentSkills(task),
+      talk: async (whose) => {
+        if (whose === undefined) return talkSkills(this.deps.talk)
+        const one = this.deps.talkWith?.(whose)
+        return one ? talkSkills(one.talk) : { skills: [], why: 'it is not here any more' }
+      },
+      thread: this.deps.threads?.skills,
+      threadCommands: (thread) => threadCommandsFor(thread, perCompany(this.wire.opts.config)),
+      known: () => this.known(),
+    })
+  }
+
+  /** Which of `page-reads.ts`'s halves this window holds: each said to a device where it does. */
+  pagesHeld(): Record<PageCap, boolean> {
+    const here = this.wire.opts.client.scope === null
+    return {
+      plainPages: true,
+      notes: true,
+      skills: true,
+      answers: this.wire.opts.callAnswer !== undefined,
+      chatFind: this.wire.opts.record !== undefined,
+      saidFind: this.deps.said !== undefined,
+      lists: this.deps.lists !== undefined,
+      // A Tade Server lists its person's devices itself (`ServerBackend.devicesSaid`).
+      devices: here,
+      // Paths, and so the places a project opens from, are shown only to a laptop's own devices.
+      roots: here,
+      docComments: true,
+    }
+  }
+
+  /**
+   * The rest of what a device reads of this machine over `tade/1` (`page-reads.ts`): the settings
+   * groups and plain pages, notes, the slash list, a call's answer, the conversation found and
+   * paged, what agents said, the extensions' sections, the devices, the shares, the roots and a
+   * document's comments — each out of the very half this view's own route answers a page with.
+   */
+  private pageReads(gone: AbortSignal): WebPageReads {
+    const plain = this.plainHalf().plain
+    const skills = this.skillsHalf()
+    const finding = this.findingHalf().finding
+    const said = saidFor({
+      reading: () => this.deps.said?.() ?? null,
+      trouble: (err) => this.wire.note(err),
+    })
+    const sharing = this.wire.opts.client.scope === null ? this.deps.sharing : undefined
+    const opened = this.wire.opts.client.scope === null ? this.openedHalf() : null
+    return pageReads({
+      plain: (page, wanted) => plain.read(page, wanted),
+      notes: () => ({
+        notes: this.wire.opts.client.recallAll(),
+        projects: Object.keys(this.config().projects),
+      }),
+      skills: {
+        // As the page's own routes ask the same half, with their deadline (`skills.ts`).
+        talk: () => inTime(skills.talk(), SKILLS_MS, SKILLS_SLOW),
+        agent: (task) =>
+          // A task this machine does not have lists nothing, as a page that does not read it is told.
+          this.wire.live?.factsOf(task) == null
+            ? Promise.resolve({ skills: [], commands: [], why: null })
+            : inTime(skills.agent(task), SKILLS_MS, SKILLS_SLOW),
+        thread: (thread) => threadSkillsHere(thread, { skills }),
+      },
+      answer: (call) => answerHere({ call }, { answers: this.answers() }),
+      ...(finding === undefined
+        ? {}
+        : {
+            find: (query, signal) => findHere(query, finding, AbortSignal.any([gone, signal])),
+            place: (query, signal) => placeHere(query, finding, AbortSignal.any([gone, signal])),
+          }),
+      said: (query, signal) => saidHere(query, said, AbortSignal.any([gone, signal])),
+      lists: async () => listsShown((await this.deps.lists?.()) ?? []),
+      devices: () => {
+        const facts = this.panelFacts()
+        return deviceViews(facts).map((one) => ({
+          ...one,
+          id: one.id,
+          ...(one.readsOnly === undefined ? {} : { readsOnly: one.readsOnly }),
+        }))
+      },
+      ...(sharing === undefined
+        ? {}
+        : { shares: () => sharesAnswer({}, '', sharing, shareBase(this.surface())) }),
+      roots: () => opened?.roots() ?? null,
+      comments: (task, name) => documentComments(this.wire.opts.client, task, name, sharing),
+    })
   }
 
   /**
@@ -1025,6 +1150,20 @@ export class Away implements Subject {
         reading: () => this.deps.said?.() ?? null,
         trouble: (err) => this.wire.note(err),
       }),
+      // The extensions' sections down the side, as a device's `lists` read says them.
+      ...(this.deps.lists === undefined
+        ? {}
+        : {
+            lists: async (query: string) => {
+              const read = await this.pageReads(AbortSignal.timeout(READ_HERE_MS)).read(
+                { name: 'lists', task: 'here', n: null, query },
+                '',
+                READ_HERE_MOST,
+                AbortSignal.timeout(READ_HERE_MS),
+              )
+              return typeof read === 'string' ? read : null
+            },
+          }),
       ...this.workHalf(),
       ...this.documentsHalf(),
       // Shares: the person's own devices make and revoke them, and a reader's door opens one.
@@ -1032,17 +1171,7 @@ export class Away implements Subject {
         ? {}
         : { sharing: this.deps.sharing }),
       ...this.shellsHalf(),
-      skills: webSkills({
-        agent: (task) => this.wire.opts.client.agentSkills(task),
-        talk: async (whose) => {
-          if (whose === undefined) return talkSkills(this.deps.talk)
-          const one = this.deps.talkWith?.(whose)
-          return one ? talkSkills(one.talk) : { skills: [], why: 'it is not here any more' }
-        },
-        thread: this.deps.threads?.skills,
-        threadCommands: (thread) => threadCommandsFor(thread, perCompany(this.wire.opts.config)),
-        known: () => this.known(),
-      }),
+      skills: this.skillsHalf(),
       trees: trees.trees,
       plain: plain.plain,
       // The Threads place, read by the page as a device reads it over `tade/1` (`thread-reads.ts`).
@@ -1232,7 +1361,12 @@ export class Away implements Subject {
   }
 
   beat(): void {
-    if (this.server === null) return
+    // A glance's devices are nudged whether or not this machine's own page listens: a Tade
+    // Server's held Tade may serve no page and still be glanced at (`nudgesThere`).
+    if (this.server === null) {
+      this.nudge()
+      return
+    }
     const now = this.wire.now()
     this.held = null
     this.beatAt = now
@@ -1269,6 +1403,7 @@ export class Away implements Subject {
     this.health.beat()
     this.publicAgain(now)
     this.lapseLinking(now)
+    this.nudge()
     if (
       this.asking !== null ||
       this.linking !== null ||
@@ -1500,6 +1635,43 @@ export class Away implements Subject {
    * notifications (`tade/1`'s `notices`), as `server-tade.ts` holds them: the
    * devices with one open now, and the door a notice goes down.
    */
+  /**
+   * A Tade Server's own sockets, told when what its person's glance shows has moved (`changed`):
+   * this person's devices alone, down the server's sockets. Null on a laptop, which nudges down
+   * its own link.
+   */
+  private nudgesTo: (() => number) | null = null
+
+  /** Hand the server's nudge to this view's beat (`server-tade.ts`); the function handed back lets go. */
+  nudgesThere(nudge: () => number): () => void {
+    this.nudgesTo = nudge
+    return () => {
+      if (this.nudgesTo === nudge) this.nudgesTo = null
+    }
+  }
+
+  /** The `(epoch, rev)` of this machine's whole projection when a device was last nudged. */
+  private nudgedAt: string | null = null
+
+  /**
+   * Nudge the devices that read a glance (`changed`) when this machine's whole projection — what
+   * a glance is made from (`glanceOf`) — moved since they were last nudged: a comparison of two
+   * numbers on the beat, and a projection built only while somebody holds a socket that is nudged,
+   * at most once a beat (`own`). The device glances again; nothing of what moved goes with it.
+   */
+  private nudge(): void {
+    const link = this.link?.server ?? null
+    const anyone = this.nudgesTo !== null || (link?.connected().length ?? 0) > 0
+    if (!anyone) return
+    const own = this.own()
+    if (own === null) return
+    const at = `${own.fresh.epoch}:${own.fresh.rev}`
+    if (at === this.nudgedAt) return
+    this.nudgedAt = at
+    if (this.nudgesTo !== null) this.nudgesTo()
+    else link?.changed()
+  }
+
   postsThere(posts: {
     devices: () => readonly string[]
     post: (device: string, notice: PostedNotice) => number
@@ -1998,6 +2170,8 @@ export class Away implements Subject {
         hands: true,
         // Settings' Accounts, Projects and Groups, where the window holds them (`card-reads.ts`).
         cards: this.deps.accounts !== undefined && this.deps.projects !== undefined,
+        // Which of the rest a device reads, where this window holds the half (`page-reads.ts`).
+        pages: this.pagesHeld(),
         // Words a device said in a thread, taken as its Threads place takes the person's.
         ...(this.deps.threads === undefined
           ? {}
@@ -2007,8 +2181,39 @@ export class Away implements Subject {
               threadModels: this.deps.threads.secondShape === true,
             }),
         asked: (code, ask) => this.askLink(code, ask),
+        // Its terminals, read when a device asks: the listener's own `Shells`, built with it.
+        shells: {
+          follow: (id, since, cursor, signal, device) =>
+            this.shells?.follow(id, since, cursor, signal, device) ??
+            Promise.resolve({ why: 'off' as const }),
+          older: (id, since, before) =>
+            this.shells?.older(id, since, before) ??
+            Promise.resolve({ why: 'off' as const, from: before, lines: [] }),
+          lane: (lane, mode, bytes, ended) =>
+            this.shells?.lane(lane, mode, bytes, ended) ??
+            Promise.resolve('this machine’s Away is not listening'),
+        },
         noted: (what) => {
           if (what.type === 'refused') return
+          // A lane's own bytes at this machine's door, opened, taken or typed in: the line a Tade
+          // Server writes for its own, counting keys and never saying them.
+          if (what.type === 'terminal') {
+            void this.log({
+              type: 'web_did',
+              ...(what.lane.endsWith('/agent')
+                ? { task: what.lane.slice(0, -'/agent'.length) }
+                : {}),
+              detail: {
+                device: what.device,
+                tool: `shell ${what.act}`,
+                about: what.lane,
+                ...(what.keys === undefined ? {} : { keys: what.keys }),
+                state: what.act === 'open' ? 'opened' : what.act === 'take' ? 'taken' : 'typed',
+                why: 'done',
+              },
+            })
+            return
+          }
           void this.log({
             type: what.type === 'linked' ? 'web_paired' : 'web_revoked',
             detail: {

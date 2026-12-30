@@ -13,8 +13,8 @@
       │                                          ▕│                                                                     
 ──────│ ▾ AUTOMATIONS  3                         ▕│                                                                     
       │                                          ▕│                                                                     
-   ⊕  │   ↻ morning brief                08:45   ▕│                                                                     
-   ⊛  │     every weekday at 08:45       tells   ▕│                                                                     
+   ▦  │   ↻ morning brief                08:45   ▕│                                                                     
+   ≡  │     every weekday at 08:45       tells   ▕│                                                                     
    ○  │     “Say what the agents did overnigh…   ▕│                                                                     
       │                                          ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

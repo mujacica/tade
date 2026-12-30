@@ -1,0 +1,78 @@
+/* The extensions' sections down the side (`side-lists.js`): each row two lines, as the window's
+   side draws an extension's row — what it is called and the marks of what it is, then the
+   figures it counts. Linked the first time the side shows a project, never on the first visit. */
+.sl-rows {
+  display: grid;
+  min-width: 0;
+}
+.sl-rows > li {
+  min-width: 0;
+}
+.sl-row {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--s1) var(--s2);
+  border-radius: var(--r);
+  color: var(--dim);
+  text-decoration: none;
+}
+.sl-row[href]:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.sl-top,
+.sl-under {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  min-width: 0;
+}
+/* A title is never cut (the person's rule): it wraps, and the marks go under it where it needs the row. */
+.sl-top {
+  flex-wrap: wrap;
+}
+.sl-label {
+  flex: none;
+  font: 600 var(--fs1) / 1.2 var(--mono);
+  color: var(--faint);
+}
+.sl-label:empty {
+  display: none;
+}
+.sl-title {
+  flex: 1 1 8rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--fs2);
+}
+.sl-marks,
+.sl-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  font: 500 var(--fs1) / 1.2 var(--mono);
+}
+.sl-marks {
+  flex: none;
+}
+.sl-under {
+  padding-left: var(--s3);
+  color: var(--faint);
+}
+.sl-age {
+  margin-left: auto;
+  font: 500 var(--fs1) / 1.2 var(--mono);
+}
+.sl-mark {
+  color: var(--faint);
+}
+.sl-mark.is-good {
+  color: var(--st-done);
+}
+.sl-mark.is-warning {
+  color: var(--amber);
+}
+.sl-mark.is-bad {
+  color: var(--st-fail);
+}

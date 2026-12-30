@@ -159,13 +159,7 @@ describe('what is typed and sent', () => {
   })
 })
 
-describe('the list of them', () => {
-  /** The link the names are nested under. */
-  const above = (nav: StillElement) => {
-    const all = [...nav.children] as StillElement[]
-    return all[all.findIndex((each) => each.classList.contains('talks')) - 1]
-  }
-
+describe('the tabs of them', () => {
   it('has a mark for something said since it was looked at', () => {
     const [, northwind] = TALKS as [TalkListed, TalkListed]
     expect(isNew(northwind, new Map(), false)).toBe(true)
@@ -174,44 +168,77 @@ describe('the list of them', () => {
     expect(talkOfProject(TALKS, 'nobody-has-it')).toBeNull()
   })
 
-  it('is nested under the Tade screen’s link in the rail and the drawer, only where there are several', () => {
-    const { ctx, one } = page()
+  it('are the head of the conversation, one per orchestrator, and nowhere else', () => {
+    const { ctx, one, view } = page()
+    one.update(view())
+    const head = one.front().head as StillElement
+    const tabs = head.querySelectorAll('.talk-tab-h')
+    // The mark's glyph, its word for whoever cannot see it, then the name.
+    expect(tabs.map((each) => each.textContent)).toEqual([
+      '●idleTade',
+      '●idleNorthwind',
+      '⠿workingBluefin',
+    ])
+    expect(tabs.map((each) => each.getAttribute('aria-selected'))).toEqual([
+      'true',
+      'false',
+      'false',
+    ])
+    expect(tabs.map((each) => each.title)).toEqual([
+      'Tade, idle',
+      'Northwind, idle, something new',
+      'Bluefin, thinking',
+    ])
+    // A press puts that one in front, in the same head.
+    tabs[1]?.click()
+    expect(one.chosen()).toBe('northwind')
+    // The screens down the right and the drawer list none of them.
     const frame = frameOf(ctx)
-    const draw = (talks: unknown[]) =>
-      frame.update({
-        place: { ...HOME, view: 'tade' },
-        counts: { need: 0, queue: 0 },
-        all: { need: 0, queue: 0 },
-        limits: [],
-        now: NOW,
-        bars: [],
-        live: '',
-        today: null,
-        outside: 0,
-        talks,
-      })
-    draw(tadesOf(one.shown(), []))
+    frame.update({
+      place: { ...HOME, view: 'tade' },
+      counts: { need: 0, queue: 0 },
+      all: { need: 0, queue: 0 },
+      limits: [],
+      now: NOW,
+      bars: [],
+      live: '',
+      today: null,
+      outside: 0,
+      talks: tadesOf(one.shown(), []),
+    })
     for (const nav of [frame.tabs.node, frame.drawerTabs.node] as StillElement[]) {
-      const names = nav.querySelectorAll('.talk-tab')
-      expect(names.map((each) => each.getAttribute('aria-label'))).toEqual([
-        'Tade idle, orchestrator on this machine',
-        'Northwind idle, orchestrator on this machine, something new',
-        'Bluefin thinking, orchestrator on this machine',
-      ])
-      expect(names[0]?.getAttribute('aria-current')).toBe('page')
-      const over = above(nav)
-      expect(over?.textContent).toBe('Tades ')
-      expect(over?.hidden).toBeFalsy()
-      // The one in front is the one lit, never both.
-      expect(over?.classList.contains('on')).toBe(false)
-      expect(over?.classList.contains('over-on')).toBe(true)
-      expect(over?.getAttribute('aria-current')).toBe('true')
+      expect(nav.querySelector('.talks')).toBeNull()
+      expect(nav.textContent).not.toContain('Northwind')
     }
-    draw([])
-    for (const nav of [frame.tabs.node, frame.drawerTabs.node] as StillElement[]) {
-      expect(nav.querySelector('.talks')?.hidden).toBe(true)
-      expect(above(nav)?.textContent).toBe('Tade ')
-      expect(above(nav)?.getAttribute('aria-current')).toBe('page')
-    }
+  })
+
+  it('count what waits on each only where something does, never a 0', () => {
+    const { one, view } = page()
+    const rows = [
+      { kind: 'task', project: 'ledger', task: { mark: 'needs-you' } },
+      { kind: 'task', project: 'ledger', task: { mark: 'needs-you' } },
+    ]
+    one.update(view({ rows }))
+    const tabs = (one.front().head as StillElement).querySelectorAll('.talk-tab-h b')
+    expect(tabs.map((each) => each.textContent)).toEqual(['', '2', ''])
+  })
+
+  it('is one tab named `orchestrator`, as the window’s, where the machine has one', () => {
+    const { one, view } = page(null)
+    one.update(view())
+    const tabs = (one.front().head as StillElement).querySelectorAll('.talk-tab-h')
+    expect(tabs.map((each) => each.textContent)).toEqual(['●idleorchestrator'])
+  })
+})
+
+describe('the line it folds to', () => {
+  it('says the prose of what was said last, never a table’s rows or markdown’s marks', async () => {
+    const { lineOf } = await import('../src/assets/next/talk.js')
+    expect(
+      lineOf(
+        'Told it. **On limits:**\n\n| Plan | Used |\n|---|---|\n| 5 hours | 62% |\n\nNothing is close.',
+      ),
+    ).toBe('Told it. On limits: Nothing is close.')
+    expect(lineOf('```\npnpm test\n```\nran `pnpm test`')).toBe('pnpm test ran pnpm test')
   })
 })

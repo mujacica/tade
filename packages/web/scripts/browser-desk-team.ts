@@ -205,10 +205,12 @@ async function opened(
   return { context, page, noise }
 }
 
-const NAMES = `[...document.querySelectorAll('.rail-tade, .phone-drawer[open] .talk-tab, .tabs:not(.phone-drawer *) .talk-tab')].filter((one) => one.checkVisibility()).map((one) => (one.querySelector('.rail-tip, .talk-name')).textContent).join(', ')`
+// The orchestrators are the tabs at the head of the conversation, and nowhere else: never the rail's or the drawer's.
+const NAMES = `[...document.querySelectorAll('.talk-tab-h')].filter((one) => one.checkVisibility()).map((one) => one.firstChild.children[1].textContent).join(', ')`
+const ELSEWHERE = `document.querySelectorAll('.rail-tade, .rail-tades, .talks .talk-tab').length`
 const BOXES = `[...document.querySelectorAll('.team-agent .team-head > b')].map((one) => one.textContent).join(', ')`
 const pressed = (name: string) =>
-  `(() => { const one = [...document.querySelectorAll('.rail-tade, .phone-drawer[open] .talk-tab, .tabs:not(.phone-drawer *) .talk-tab')].filter((x) => x.checkVisibility()).find((x) => x.textContent.includes('${name}')); one?.click(); return one !== undefined })()`
+  `(() => { const one = [...document.querySelectorAll('.talk-tab-h')].filter((x) => x.checkVisibility()).find((x) => x.textContent.includes('${name}')); one?.click(); return one !== undefined })()`
 
 /** Every size: who there is to talk to, on a project's own page too, and who works for the one open. */
 async function looked(made: Engine, origin: string, state: object): Promise<void> {
@@ -231,12 +233,19 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
       )
       await page.waitForSelector('.tade', { state: 'attached', timeout: 8_000 })
       await page.waitForTimeout(500)
-      // Narrow, the bar along the bottom has the screens alone: the names are the drawer's.
-      if (size.width <= 720) await page.click('.phone-brand')
+      // At every size the tabs on the conversation's one line name them, and no list does.
       const names = await page.evaluate(NAMES)
       note('named', where, names === 'Tade, Northwind, Bluefin', String(names))
+      note(
+        'listed nowhere else',
+        where,
+        (await page.evaluate(ELSEWHERE)) === 0,
+        String(await page.evaluate(ELSEWHERE)),
+      )
       await shot(page, `project-${size.name}-${dark ? 'dark' : 'light'}`)
       note('pressed', where, (await page.evaluate(pressed('Northwind'))) === true, 'Northwind')
+      // A desk puts it in front where it stands: ⤢ gives it the page, where who works for it is.
+      if (!size.touch && size.width > 1100) await page.click('.tade .talk-full')
       await until(page, `document.querySelector('.team-press')?.checkVisibility() === true`)
       await page.waitForTimeout(400)
       await shot(page, `team-${size.name}-${dark ? 'dark' : 'light'}`)
@@ -289,7 +298,7 @@ async function played(made: Engine, origin: string, state: object): Promise<void
   world()
   const { context, page, noise } = await opened(made, origin, state, DESK, '/?v=tade')
   await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await until(page, `document.querySelector('.rail-tade') !== null`)
+  await until(page, `document.querySelector('.talk-tab-h') !== null`)
   await until(page, `document.querySelector('.team-press')?.checkVisibility() === true`)
   await page.waitForTimeout(400)
   await shot(page, 'flow-0-tade')
@@ -432,16 +441,16 @@ async function played(made: Engine, origin: string, state: object): Promise<void
 
   // Another project opened moves no name out of the navbar.
   await page.goto(`${origin}/?v=agents&j=kestrel-etl`)
-  await until(page, `document.querySelectorAll('.rail-tade').length === 3`)
+  await until(page, `document.querySelectorAll('.talk-tab-h').length === 3`)
   await is('still named', NAMES, 'Tade, Northwind, Bluefin')
-  // With the one orchestrator it is a tile of its own, over every agent.
+  // With the one orchestrator it is one tab, `orchestrator`, as the window's, over every agent.
   talks = []
   beat()
   await page.goto(`${origin}/?v=tade`)
   await until(page, `document.querySelector('.team-press')?.checkVisibility() === true`)
   await page.click('.team-press')
   await until(page, `document.querySelectorAll('.team-agent').length > 5`)
-  await is('one alone', NAMES, 'Tade')
+  await is('one alone', NAMES, 'orchestrator')
   await page.waitForTimeout(400)
   await shot(page, 'one-orchestrator')
   note('quiet', 'flow', noise.length === 0, noise.join('; ') || 'nothing thrown')

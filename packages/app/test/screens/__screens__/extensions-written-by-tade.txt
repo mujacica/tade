@@ -17,8 +17,8 @@
     │                            ▕│                                                                               ▕│    
 ────│ ● GitHub                   ▕│                                                                               ▕│    
     │                            ▕│                                                                               ▕│╮   
-   ⊕│ ○ release-notes            ▕│                                                                               ▕││   
-   ⊛│                            ▕│                                                                               ▕││   
+   ▦│ ○ release-notes            ▕│                                                                               ▕││   
+   ≡│                            ▕│                                                                               ▕││   
    ○│▌· Written by Tade        1 ▕│                                                                               ▕│╯   
     │▌                           ▕│                                                                               ▕│    
 ━   │ · MCP servers            4 ▕│                                                                               ▕│   ━

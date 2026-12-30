@@ -188,7 +188,10 @@ export type ProjectsFace = Pick<ProjectsDeps, 'rememberWindow'>
 /** The conversation's screen: where it is scrolled, what is said aloud, the line it was typed on. */
 export type OrchestratorFace = Omit<OrchestratorDeps, 'useConfig' | 'nobodyHere'>
 /** The pairing link's `Copy`, which is a clipboard; a restart's two halves; the plain screens. */
-export type AwayFace = Pick<AwayDeps, 'copy' | 'reloadStops' | 'reloadOwed' | 'plain' | 'foot'>
+export type AwayFace = Pick<
+  AwayDeps,
+  'copy' | 'reloadStops' | 'reloadOwed' | 'plain' | 'foot' | 'lists'
+>
 
 /**
  * What the linked servers borrow of a face: its browser, for a server's
@@ -1270,6 +1273,14 @@ export class Heart {
       link: () => {
         const at = this.links.at()
         return at?.server == null ? null : { base: at.base, m: at.machine }
+      },
+      // The extensions' sections down the side, for a device and away's side: asked of the host,
+      // which answers each from its own cache and clock; a window with a screen hands its own.
+      // A host that throws is said where it is read (`page-reads.ts`), never drawn as none.
+      lists: async () => {
+        const host = this.wire.opts.extensions
+        const tade = this.opts.extensionWorkbench
+        return host && tade ? host.lists(tade) : []
       },
       ...face.away,
       plain: {

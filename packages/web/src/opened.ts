@@ -56,6 +56,10 @@ export interface OpenedPiece {
   bytes: number
   file: string
   why: OpenedWhy | null
+  /** The language its lines were coloured as, where the machine coloured them. */
+  language?: string | null
+  /** Each of its lines' colours, one for one: `[from, to, kind, …]` (`@tade/protocol`'s `spans.ts`). */
+  spans?: number[][]
 }
 
 export const noOpened = (path: string, why: OpenedWhy): OpenedPiece => ({

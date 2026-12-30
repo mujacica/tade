@@ -17,7 +17,7 @@ describe('a tree read, as it is asked', () => {
 
   it('refuses a kind it has not, a tree in the query, a task’s own review, and an event', () => {
     for (const [task, query] of [
-      ['app', 'kind=source'],
+      ['app', 'kind=folder'],
       ['app', 'kind=checks&kind=log'],
       ['app/a', 'kind=checks&project=web'],
       ['app/a', 'kind=checks&task=web/b'],

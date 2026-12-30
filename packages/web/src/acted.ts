@@ -328,6 +328,7 @@ function did(ctx: Acted, asked: Asked, outcome: Outcome, why: string): Answered 
       tool: asked.verb,
       task: asked.task,
       ...projectOf(asked),
+      ...(asked.about === undefined ? {} : { about: asked.about }),
       state: asked.said,
       why,
     },

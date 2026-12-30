@@ -17,8 +17,8 @@
     │▌   2 open                  ▕│ Other folders                  report                               ▾         ▕│    
 ────│▌                           ▕│                                                                               ▕│    
     │  Project groups            ▕│ Reached outside                                                       Block   ▕│╮   
-   ⊕│    none yet                ▕│   search, by rg (reported, not stopped)                               Allow   ▕││   
-   ⊛│                            ▕│     /Users/you/src/search/src/index.ts                                        █││   
+   ▦│    none yet                ▕│   search, by rg (reported, not stopped)                               Allow   ▕││   
+   ≡│                            ▕│     /Users/you/src/search/src/index.ts                                        █││   
    ○│  This machine              ▕│   Tade's own files, by cat (reported, not stopped)                    Allow   █│╯   
     │    laptop · may sleep      ▕│     /Users/you/.tade/config.yaml                                              █│    
 ━   │                            ▕│                                                                               █│   ━

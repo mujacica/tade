@@ -1656,6 +1656,9 @@ export class Server {
       ...(opts.lanes ? { lanes: opts.lanes } : {}),
       nodes: this.nodes,
       hub,
+      // The person's devices, as this server's own list has them, and which have a socket now.
+      devicesOf: (user) => this.link?.devicesOf(user) ?? [],
+      connected: () => this.link?.connected() ?? [],
       // A laptop's own Share sheet picks somebody here through the very door the desk does.
       picks: (place, ask) => this.shareDoor.placePicks(place, ask),
       machines: (user) => this.machinesFor(user),

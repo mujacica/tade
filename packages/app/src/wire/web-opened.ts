@@ -19,6 +19,7 @@ import {
   sensitive,
   type WebOpened,
 } from '@tade/web'
+import { colouredText } from './web-coloured.ts'
 
 // The window's half of a file opened from a path the person's own device was
 // shown (`@tade/web`'s `opened.ts`). **Only ever a read, and only of a file
@@ -154,7 +155,7 @@ export function openedFor(held: OpenedHeld): WebOpened {
         const got = await pieceOf(real, from, file)
         if (typeof got === 'string') return { ...noOpened(path, got), doc }
         const { text } = cleanPiece(got, held.known())
-        return {
+        const said: OpenedPiece = {
           path,
           kind: isMarkdownName(real) ? 'markdown' : 'text',
           doc,
@@ -162,6 +163,8 @@ export function openedFor(held: OpenedHeld): WebOpened {
           ...got.at,
           why: null,
         }
+        // Code as the TUI colours it; markdown is drawn as markdown, and keeps its words alone.
+        return said.kind === 'text' ? colouredText(said, real) : said
       } catch (err) {
         if (isGone(err)) return noOpened(path, 'none')
         return unread(path, err)

@@ -445,6 +445,12 @@ export interface Asked {
   /** Tade's own words for what this asks for. The journal's and the receipt's. */
   said: string
   /**
+   * What inside the task it was about, on the act's line (`Did.about`): a document's name for
+   * `annotate`, so what was sent about one can be read back (`tade/1`'s `comments`). A name of
+   * Tade's own making, never anybody's words.
+   */
+  about?: string
+  /**
    * Do it. The only thing in this package that reaches a `WebActing`.
    *
    * `from` is a parameter rather than something the window infers, because
@@ -721,13 +727,14 @@ export const ANNOTATE: Verb = {
     const { task, was, name, written } = got.data
     const passages = got.data.passages.map(({ passage, words }) => ({ passage, words }))
     const count = `${passages.length} comment${passages.length === 1 ? '' : 's'}`
-    return onTaskOf(
+    const reading = onTaskOf(
       'annotate',
       got.data,
       `name=${name}\nwritten=${written}\npassages=${JSON.stringify(passages.map((one) => [one.passage, one.words]))}`,
       `sent its agent ${count} on its document`,
       (acting, from) => acting.annotate({ task, was, name, written, passages }, from),
     )
+    return reading.ok ? { ok: true, asked: { ...reading.asked, about: name } } : reading
   },
 }
 

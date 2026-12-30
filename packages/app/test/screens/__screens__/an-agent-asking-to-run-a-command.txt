@@ -17,8 +17,8 @@
       │   ⠋ Receipts print the tax rate of to…   ▕│─────────────────────────────────────────────────────────────────────
 ──────│     working                              ▕│  worked 30s                                                         
       │                                          ▕│  ╭─ wants approval ─────────────────────────────────────────────╮   
-   ⊕  │   ⠋ Retry failed webhooks with backoff   ▕│  │ bash  npm i stripe@15                                        │   
-   ⊛  │     working                              ▕│  │   Allow once     Deny                                        │   
+   ▦  │   ⠋ Retry failed webhooks with backoff   ▕│  │ bash  npm i stripe@15                                        │   
+   ≡  │     working                              ▕│  │   Allow once     Deny                                        │   
    ○  │                                          ▕│  ╰──────────────────────────────────────────────────────────────╯   
       │   ✕ reload                               ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

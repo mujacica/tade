@@ -10,8 +10,8 @@
 ▖ ▄▄▄▕┃                                          ▕│                                                ██████                                                       
 ──────│   ⠋ mirror-branches                      ▕│                                                                                                             
       │     working                              ▕│                                                                                                             
-   ⊕  │                                          ▕│                                                                                                             
-   ⊛  │ ▾ SMART QUEUE  1                         ▕│                                        + New agent      Open project                                        
+   ▦  │                                          ▕│                                                                                                             
+   ≡  │ ▾ SMART QUEUE  1                         ▕│                                        + New agent      Open project                                        
    ○  │                                          ▕│                                                                                                             
       │   ◌ linear-door                          ▕│                                                   in tade                                                   
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

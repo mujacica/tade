@@ -1,22 +1,22 @@
-/* The foot's usage, larger (`foot-card.js`): a card over the foot bar, by the
-   usage that opened it, in either theme. The bars are the foot's own
-   (`frame.css`'s `.m-part`), only wider. */
+/* The foot's usage, larger (`foot-card.js`): the same floating surface as the
+   team panel and menus, the desk's words and figures, and the foot's own state
+   meters (`frame.css`'s `.m-part`). The model bars are Usage's 6px meters. */
 .foot-card {
   position: fixed;
   z-index: 40;
   display: grid;
-  gap: var(--s3);
-  width: min(360px, calc(100vw - 16px));
+  gap: var(--s2);
+  width: min(340px, calc(100vw - 16px));
   max-height: min(70dvh, 520px);
   overflow: auto;
   overscroll-behavior: contain;
-  padding: var(--s3) var(--s4) var(--s4);
+  padding: var(--s3);
   border: 1px solid var(--line2);
-  border-radius: var(--r2);
-  background: var(--card);
+  border-radius: var(--r3);
+  background: var(--bg);
   color: var(--ink);
-  box-shadow: 0 8px 28px var(--shade);
-  font: 400 var(--fs2) / 1.35 var(--ui);
+  box-shadow: 0 12px 48px var(--shade);
+  font: 400 var(--fs2) / 1.45 var(--ui);
   white-space: normal;
 }
 .foot-card[hidden] {
@@ -28,32 +28,47 @@
   list-style: none;
 }
 .fc-head {
-  display: flex;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 32px;
   align-items: center;
   gap: var(--s2);
+  padding-bottom: var(--s2);
+  border-bottom: 1px solid var(--line);
 }
 .fc-head .fb-step {
-  flex: none;
+  align-self: center;
+  justify-content: center;
+  width: 32px;
   height: 32px;
-  font-family: var(--mono);
+  border-radius: var(--r);
+  color: var(--dim);
+  font: 500 var(--fs3) / 1 var(--mono);
+}
+.fc-head .fb-step:hover {
+  background: var(--hover);
+  color: var(--ink);
 }
 .fc-who {
   display: grid;
-  flex: 1;
   min-width: 0;
+  text-align: center;
 }
 .fc-name {
+  font-size: var(--fs3);
   font-weight: 650;
+  line-height: 1.2;
   overflow-wrap: anywhere;
 }
 .fc-note,
-.fc-reset,
-.fc-tokens,
-.fc-none {
+.fc-reset {
   color: var(--dim);
   font-size: var(--fs1);
 }
-.fc-limits {
+.fc-note:empty {
+  display: none;
+}
+.fc-limits,
+.fc-models {
   display: grid;
   gap: var(--s2);
 }
@@ -62,15 +77,17 @@
   gap: 2px;
 }
 .fc-limit .m-part {
-  font-family: var(--mono);
+  width: 100%;
+  font: 500 var(--fs2) / 1 var(--mono);
 }
 .fc-limit .m-label {
   min-width: 3ch;
+  color: var(--dim);
 }
 .fc-limit .m-track {
   flex: 1;
-  height: 8px;
-  border-radius: 4px;
+  height: 6px;
+  border-radius: 3px;
 }
 .fc-limit .m-used {
   min-width: 5ch;
@@ -78,48 +95,66 @@
 }
 .fc-by-model {
   display: grid;
-  gap: var(--s1);
-  padding-top: var(--s3);
+  gap: var(--s2);
+  padding-top: var(--s2);
   border-top: 1px solid var(--line);
 }
 .fc-by-model h3 {
   color: var(--dim);
-  font-size: var(--fs2);
-  font-weight: 600;
+  font: 600 var(--fs1) / 1.2 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 .fc-model {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
   gap: 2px var(--s2);
-  padding-bottom: var(--s1);
 }
 .fc-mname {
+  min-width: 0;
+  font-weight: 500;
   overflow-wrap: anywhere;
+}
+.fc-tokens {
+  color: var(--dim);
+  font: 500 var(--fs1) / 1.4 var(--mono);
+  white-space: nowrap;
 }
 .fc-model .m-track {
   grid-column: 1 / -1;
   width: auto;
-  height: 4px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
 }
 .fc-model .m-track i {
-  background: var(--st-idle);
+  background: var(--m-4);
+}
+.fc-none {
+  color: var(--dim);
+  font-size: var(--fs2);
 }
 .fc-all {
   justify-self: start;
-  color: var(--dim);
-  text-decoration: underline;
+  min-height: 32px;
+  margin-left: calc(-1 * var(--s2));
+  font-size: var(--fs2);
+  font-weight: 500;
+  text-decoration: none;
 }
 .fc-all:hover {
   color: var(--ink);
 }
 @media (pointer: coarse) {
+  .fc-head {
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+  }
   .fc-head .fb-step {
     width: 44px;
     height: 44px;
   }
   .fc-all {
-    display: inline-flex;
-    align-items: center;
     min-height: 44px;
   }
 }

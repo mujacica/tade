@@ -17,8 +17,8 @@
     │    2 differ from machine   ▕│                                                                               ▕│    
 ────│                            ▕│                                                                               ▕│    
     │  Project groups            ▕│                                                                               ▕│╮   
-   ⊕│    none yet                ▕│                                                                               ▕││   
-   ⊛│                            ▕│                                                                               ▕││   
+   ▦│    none yet                ▕│                                                                               ▕││   
+   ≡│                            ▕│                                                                               ▕││   
    ○│  This machine            ● ▕│                                                                               ▕│╯   
     │    laptop · awake          ▕│                                                                               ▕│    
 ━   │                            ▕│                                                                               ▕│   ━

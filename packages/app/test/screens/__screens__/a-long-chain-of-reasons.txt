@@ -25,8 +25,8 @@
       │ ▌     │ “Email the customer when a re…   █│        │ it emails what refund() returns                           █
 ──────│       │                                  █│        ╰─◌ release-guide  after refund-emails                      █
       │       ╰─◌ release-guide                  █│            the guide screenshots the email it sends                █
-   ⊕  │           ◆ after refund-emails — the…   ▕│                                                                    █
-   ⊛  │           “Write refunds up for the g…   ▕│  WILL BE TOLD                                                      ▕
+   ▦  │           ◆ after refund-emails — the…   ▕│                                                                    █
+   ≡  │           “Write refunds up for the g…   ▕│  WILL BE TOLD                                                      ▕
    ○  │                                          ▕│  │ Email the customer when a refund goes through: say how much     ▕
       │ ▸ AUTOMATIONS         nothing on a clock ▕│  │ came back, and when.                                            ▕
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

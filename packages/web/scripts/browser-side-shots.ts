@@ -29,6 +29,71 @@ const acting = Object.fromEntries([
   ]),
 ]) as unknown as WebActing
 
+/** What `--lists` serves: dependencies, Sentry and reviews, as their extensions keep them. */
+const LISTS = {
+  why: null,
+  sections: [
+    {
+      id: 'deps.outdated',
+      title: 'Dependencies',
+      more: 0,
+      problem: null,
+      rows: [
+        {
+          id: 'zod',
+          title: 'zod',
+          label: 'npm',
+          marks: [{ text: 'major', tone: 'warning' }],
+          figures: [{ text: '4.1.0 → 5.0.2' }],
+          links: [{ title: 'changelog', url: 'https://github.com/colinhacks/zod/releases' }],
+        },
+        {
+          id: 'ws',
+          title: 'ws',
+          label: 'npm',
+          marks: [{ text: 'vulnerable', tone: 'bad' }],
+          figures: [{ text: '8.17.0 → 8.18.3' }, { text: 'GHSA-3h5v', tone: 'bad' }],
+          links: [{ title: 'advisory', url: 'https://github.com/advisories' }],
+        },
+      ],
+    },
+    {
+      id: 'sentry.issues',
+      title: 'Sentry',
+      more: 0,
+      problem: null,
+      rows: [
+        {
+          id: 'PARCEL-1A',
+          title: 'TypeError: cannot read limit of undefined',
+          label: 'PARCEL-1A',
+          marks: [{ text: 'new', tone: 'warning' }],
+          figures: [{ text: '214 events' }, { text: '38 users' }],
+          age: { since: NOW - 3 * 3_600_000, says: 'ago' },
+          links: [{ title: 'Sentry', url: 'https://sentry.io/issues/1' }],
+        },
+      ],
+    },
+    {
+      id: 'review.reviews',
+      title: 'Reviews',
+      more: 0,
+      problem: null,
+      rows: [
+        {
+          id: '412',
+          title: 'Refill limiter: retry on 429',
+          label: '#412',
+          marks: [{ text: 'you' }],
+          figures: [{ text: 'checks ✓', tone: 'good' }, { text: '1 approval' }],
+          age: { since: NOW - 26 * 3_600_000, says: 'open' },
+          links: [{ title: 'GitHub', url: 'https://github.com/acme/parcel/pull/412' }],
+        },
+      ],
+    },
+  ],
+}
+
 const made = await engine()
 if (made === null) process.exit(0)
 await mkdir(SCRATCH, { recursive: true })
@@ -43,6 +108,8 @@ const server = webServer({
   surface: { ...OFF, enabled: true, port: 0, acting: true, talking: true, installing: false },
   acting,
   ...(trees === null ? {} : { trees: { read: (kind, wanted) => trees.read(kind, wanted) } }),
+  // `--lists`: the extensions' own sections down the side, as `tade/1`'s `lists` says them.
+  ...(process.argv.includes('--lists') ? { lists: async () => JSON.stringify(LISTS) } : {}),
   readingFor: (reach: Reach) => {
     const input = trees === null ? deskInput({ reach }) : treesInput(true, { reach })
     const one = held.get(reach.device) ?? projector(input, NOW, { agent: () => deskAgent() })

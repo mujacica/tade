@@ -334,6 +334,11 @@
 .dl.is-del .dl-s {
   color: var(--del);
 }
+/* What was taken out reads in red, as the TUI's Changes view draws a gone line; what is there
+   now keeps its colours (`code-colour.css`). */
+.dl.is-del code {
+  color: var(--del);
+}
 /* Side by side on a wide screen: what was there on the left, what is on the right. */
 .dlp {
   display: grid;

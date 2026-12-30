@@ -272,6 +272,8 @@ describe('the real folder', () => {
       'next/box-files.js',
       // The ⇄ on a row whose work would collide, read as the first is drawn (`agents.js`).
       'next/clash.js',
+      // What paints code in the machine's colours, read with a tree's screens and a file opened (`code-colour.js`).
+      'next/code-colour.js',
       // Only loaded when a document is first opened (`docs-pane.js`).
       'next/doc-comments.js',
       // Moving the orchestrator's panel, read after the first paint (`dock.js`).
@@ -324,9 +326,13 @@ describe('the real folder', () => {
       'next/setup-board.js',
       // What Share made, read on its press or an Inbox card's (`shares.js`).
       'next/shares.js',
+      // A full terminal's follow, read with the terminals; its VT is `full-vt.js`, read on the first.
+      'next/shell-full.js',
       'next/shell-grid.js',
       'next/shell-screen.js',
       'next/shells.js',
+      // The extensions' own sections down the side, read once a project is shown (`side-lists.js`).
+      'next/side-lists.js',
       // What the Agents side lists under a section once it opens, and an automation's menu.
       'next/side-sections.js',
       // Only loaded when Start needs the person's size choice.
@@ -394,6 +400,8 @@ describe('the real folder', () => {
         'next/box-files.css',
         // The ⇄ on a row whose work would collide, linked by `agents.js` as the first is drawn.
         'next/clash.css',
+        // Code in the TUI's colours, linked by `code-colour.js` the first time it paints.
+        'next/code-colour.css',
         'next/doc-comments.css',
         // The orchestrator's panel at a side, linked by `dock.js` with what moves it.
         'next/dock.css',
@@ -410,6 +418,8 @@ describe('the real folder', () => {
         'next/shares.css',
         // The terminals, linked as they open (`screens.js`).
         'next/shell.css',
+        // The extensions' sections down the side, linked as a project is first shown (`agents.js`).
+        'next/side-lists.css',
         // The Agents side's sections' rows, linked as the first opens (`side-sections.js`).
         'next/side-sections.css',
         // The agents beside a conversation, linked as the Tade screen opens (`talks.js`).
@@ -571,7 +581,7 @@ describe('the real folder', () => {
     // The same bound held with the window's ⇄ on an Agents or SMART QUEUE row whose work would
     // collide (asked for by the person): the first visit carries one call, and the mark, its line
     // and its sheet are read with the first row that wears one (`clash.js`, `clash.css`); the
-    // Settings and Extensions icons the TUI's ⊛ and ⊕: 138,229 bytes measured on 2026-12-30.
+    // earlier circled Settings and Extensions icons: 138,229 bytes measured on 2026-12-30.
     // 11 bytes under it, with ~900 more waiting in other agents' trees: the background jobs'
     // rules left `over.css` for the sheet (`jobs.css`), and the page reached for what it draws
     // only where the machine does not answer (`unreached.js`) and the reviews nobody's task
@@ -580,6 +590,11 @@ describe('the real folder', () => {
     // row, the docked strip at 13px and sizes that start from the window (asked for by the
     // person; `agents.js`, `side.css`, `talk.css`, `sizes.js`), and the Inbox's list its own
     // sheet (`list.css`), which a second file costs about 0.4 KiB: 136,320 bytes on 2026-12-30.
+    // The same bound held with the orchestrator's head one line of tabs, one per orchestrator, that
+    // folds to that line and opens to the page (asked for by the person, `talk.js`, `talks.js`,
+    // `talk.css`), the rail's and the drawer's lists of them going: 136,864 bytes on 2026-12-30.
+    // The same bound with Away's sliders Settings and puzzle Extensions on the rail as well as
+    // the foot and drawer: 136,808 bytes measured on 2026-12-30, 1,432 under it.
     expect(wire).toBeLessThan(135 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a

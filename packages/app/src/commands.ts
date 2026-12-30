@@ -270,6 +270,11 @@ function windowActions(
       ready: true,
     },
     {
+      name: '/todos',
+      about: 'everything that was asked for and how far it got; space confirms one',
+      ready: true,
+    },
+    {
       name: '/decisions',
       about: 'what waits on you — questions, approvals, documents, proposals — and who answered',
       ready: true,

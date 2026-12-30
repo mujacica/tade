@@ -1,3 +1,4 @@
+import type { Todo } from '@tade/core'
 import { initialState, withProjects } from '../../../src/model.ts'
 import {
   branchMenuItems,
@@ -15,8 +16,9 @@ import {
   noteHeadlinePanel,
   promptPanel,
 } from '../../../src/panels/small/state.ts'
+import { todosPanel } from '../../../src/panels/todos/state.ts'
 import { waitsPanel } from '../../../src/panels/waits/state.ts'
-import { base, finished, frame, type Scenario, unfinished, utcDate } from './fixtures.ts'
+import { base, finished, frame, NOW, type Scenario, unfinished, utcDate } from './fixtures.ts'
 
 // The panels: menus, and the pages that float over the window.
 //
@@ -261,6 +263,39 @@ export const PANEL_SCREENS: Scenario[] = [
               group: 'queued',
               about: 'Write the release notes for 0.9',
             },
+          ],
+        },
+      },
+    }),
+  },
+  {
+    name: 'the-to-do-list',
+    about:
+      '/todos: every piece of work that was asked for, newest first, in the words it was asked in, and how far each got — asked, working, finished, tested, merged — with the one box that is yours to tick. Tab widens it from the project to its group and everything; typing narrows it.',
+    state: { ...base(), panel: { ...todosPanel('all'), index: 1 } },
+    frame: frame({
+      panel: {
+        todos: {
+          over: null,
+          reading: false,
+          items: [
+            todo('checkout/stripe-v15', 'Move checkout to Stripe v15', 2, { stage: 'working' }),
+            todo('checkout/refunds', 'Refunds go through the ledger', 50, {
+              stage: 'finished',
+              tested: 'passed',
+              by: 'orchestrator',
+            }),
+            todo('search/pagination', 'Paginate the search results', 120, {
+              stage: 'finished',
+              tested: 'passed',
+              reviewed: { state: 'merged', url: 'https://github.com/acme/search/pull/88' },
+              confirmed: { at: '2026-09-13T13:00:00.000Z', by: 'you' },
+            }),
+            todo('checkout/webhook-retries', 'The webhook retries twice', 200, {
+              stage: 'finished',
+              tested: 'failed',
+              by: 'agent:checkout/refunds',
+            }),
           ],
         },
       },
@@ -540,3 +575,20 @@ export const PANEL_SCREENS: Scenario[] = [
     }),
   },
 ]
+
+/** One to-do item, asked `minutes` before the screens' clock. */
+function todo(task: string, asked: string, minutes: number, over: Partial<Todo> = {}): Todo {
+  return {
+    task,
+    project: task.split('/')[0] ?? task,
+    asked,
+    by: 'you',
+    at: new Date(NOW - minutes * 60_000).toISOString(),
+    stage: 'asked',
+    finished: null,
+    tested: null,
+    reviewed: null,
+    confirmed: null,
+    ...over,
+  }
+}
