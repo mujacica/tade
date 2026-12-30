@@ -124,6 +124,36 @@ describe('CI finishing for an agent waiting on it', () => {
     expect(told).toEqual([])
   })
 
+  // tade/land-kenan-prs-98-100 on 2026-12-30: it pushed 5db21e4b0 to main from the
+  // shared checkout and waited; another agent committed b680b71ea on main three
+  // minutes later and did not push it for an hour. CI on 5db21e4b0 went green at
+  // 09:37:56, and every look read the checkout's HEAD — the other agent's local
+  // commit — got the pushed tip's green as a `fallback`, and dropped it. Woken
+  // by its deadline at 10:24:46.
+  it('writes down CI on the pushed tip when the shared checkout has a commit nobody pushed on top', async () => {
+    const { repo, commit: pushed } = project({ subject: 'Main green again' })
+    repo.commit('Away’s Usage and money says its name once')
+    for (const branch of [null, 'main']) {
+      const { tade, told } = window([{ task: 'api/land', wait: 'w5', branch }])
+      await look(repo.root, { [pushed]: checkRuns(['tests', 'completed', 'success']) }, tade)
+      expect(told).toEqual([
+        { task: 'api/land', wait: 'w5', state: 'passed', commit: pushed, failed: [] },
+      ])
+    }
+  })
+
+  it('wakes nobody on an older commit’s CI while the pushed tip has nothing yet', async () => {
+    const { repo, commit: older } = project()
+    const tip = repo.commit('the push CI has not picked up yet')
+    repo.git('push', '-q', 'origin', 'main')
+    repo.commit('a local commit on top')
+    const { tade, told } = window([{ task: 'api/land', wait: 'w6', branch: null }])
+    await look(repo.root, { [older]: checkRuns(['tests', 'completed', 'success']) }, tade)
+    expect(told).toEqual([])
+    await look(repo.root, { [tip]: checkRuns(['tests', 'in_progress', null]) }, tade)
+    expect(told).toEqual([])
+  })
+
   it('asks the forge nothing when no task waits on CI', async () => {
     const { repo, commit } = project()
     const { tade, told } = window([])
