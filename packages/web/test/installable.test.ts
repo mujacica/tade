@@ -272,6 +272,8 @@ describe('the real folder', () => {
       'next/box-files.js',
       // The ⇄ on a row whose work would collide, read as the first is drawn (`agents.js`).
       'next/clash.js',
+      // What paints code in the machine's colours, read with a tree's screens and a file opened (`code-colour.js`).
+      'next/code-colour.js',
       // Only loaded when a document is first opened (`docs-pane.js`).
       'next/doc-comments.js',
       // Moving the orchestrator's panel, read after the first paint (`dock.js`).
@@ -392,6 +394,8 @@ describe('the real folder', () => {
         'next/box-files.css',
         // The ⇄ on a row whose work would collide, linked by `agents.js` as the first is drawn.
         'next/clash.css',
+        // Code in the TUI's colours, linked by `code-colour.js` the first time it paints.
+        'next/code-colour.css',
         'next/doc-comments.css',
         // The orchestrator's panel at a side, linked by `dock.js` with what moves it.
         'next/dock.css',

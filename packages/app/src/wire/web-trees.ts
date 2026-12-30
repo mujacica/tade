@@ -47,6 +47,7 @@ import { diffSince, untrackedIn } from '../checkout-look.ts'
 import type { Change } from '../frame.ts'
 import { commitsFrom, diffFrom, withUntracked } from '../reality.ts'
 import type { RunsAsked } from './runs-asked.ts'
+import { colouredAnswer } from './web-coloured.ts'
 import { findingsAt, type Judged } from './web-findings.ts'
 
 // The window's half of what a page reads of a project's work (`@tade/web`'s
@@ -161,7 +162,10 @@ export function treesFor(held: TreesHeld): WebTrees {
         .finally(() => {
           going -= 1
         })
-      return inTime(reading, READ_MS, no('slow'))
+      const answer = await inTime(reading, READ_MS, no('slow'))
+      // Code is sent coloured as the TUI colours it, so the page loads no highlighter.
+      const path = 'path' in wanted && typeof wanted.path === 'string' ? wanted.path : ''
+      return colouredAnswer(kind, path, answer)
     },
   }
 }

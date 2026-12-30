@@ -177,7 +177,8 @@ export function pieceReader(ctx, changed) {
     held.mark = body.mark === '' ? held.mark : body.mark
     held.bytes = body.bytes
     held.going = body.going
-    const piece = { key: `${body.from}`, from: body.from, words: body.words }
+    // Its lines' colours, where the machine coloured them as the TUI does (`code-colour.js`).
+    const piece = { key: `${body.from}`, from: body.from, words: body.words, spans: body.spans }
     if (where === 'first') {
       held.before = body.before
       if (body.words !== '') held.pieces = [piece, ...held.pieces]
@@ -240,11 +241,13 @@ export const freshDiff = () => ({ old: null, now: null })
  * line numbers from one piece to the next. Where a key was taken out together
  * with its sign nobody can count on from there, and no number is said.
  */
-export function diffRows(words, at) {
+export function diffRows(words, at, spans = null) {
   const lines = words.split('\n')
   if (lines.at(-1) === '') lines.pop()
   const rows = []
-  for (const line of lines) {
+  for (const [n, line] of lines.entries()) {
+    // A line's colours count from after git's mark, as the words drawn do.
+    const coloured = spans?.[n]?.length > 0 ? { spans: spans[n] } : {}
     const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@ ?(.*)$/.exec(line)
     if (hunk !== null) {
       at.old = Number(hunk[1])
@@ -260,10 +263,18 @@ export function diffRows(words, at) {
     }
     const sign = line[0]
     const said = line.slice(1)
-    if (sign === '+') rows.push({ kind: 'add', old: null, now: step(at, 'now'), words: said })
-    else if (sign === '-') rows.push({ kind: 'del', old: step(at, 'old'), now: null, words: said })
+    if (sign === '+')
+      rows.push({ kind: 'add', old: null, now: step(at, 'now'), words: said, ...coloured })
+    else if (sign === '-')
+      rows.push({ kind: 'del', old: step(at, 'old'), now: null, words: said, ...coloured })
     else if (sign === ' ' || line === '')
-      rows.push({ kind: 'same', old: step(at, 'old'), now: step(at, 'now'), words: said })
+      rows.push({
+        kind: 'same',
+        old: step(at, 'old'),
+        now: step(at, 'now'),
+        words: said,
+        ...coloured,
+      })
     else if (sign === '\\') rows.push({ kind: 'note', old: null, now: null, words: said.trim() })
     else {
       at.old = null

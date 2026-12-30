@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { SPAN_KINDS, SPAN_LOOKS } from '@tade/protocol/spans'
 import { describe, expect, it } from 'vitest'
 import { colourWith, tokenCodes, tokenKinds } from '../src/highlight.ts'
@@ -5,6 +6,7 @@ import { type Rgb, skinFor } from '../src/skin.ts'
 import { diffSpans, linesSpans, spansThatFit } from '../src/spans.ts'
 import { requireHighlighter } from '../src/wire/highlighter.ts'
 import { sourceSaid } from '../src/wire/tree-reads.ts'
+import { colouredAnswer, colouredDiff } from '../src/wire/web-coloured.ts'
 
 // Code coloured as the window colours it, said as places for `tade/1` and the away view: the same
 // tokens, the same kinds, the same colours on the page's own grounds.
@@ -59,6 +61,29 @@ describe('the kinds and looks a device is told', () => {
       expect(look.italic === true, kind).toBe(styles.at(-1) === '3')
       expect(look.bold === true, kind).toBe(styles.at(-1) === '1')
       expect(look.underline === true, kind).toBe(styles.at(-1) === '4')
+    }
+  })
+})
+
+describe('what the away view paints them with', () => {
+  const asset = (name: string) =>
+    readFileSync(new URL(`../../web/src/assets/next/${name}`, import.meta.url), 'utf8')
+
+  it('names the kinds in the protocol’s order', () => {
+    const page = /export const SPAN_KINDS = \[([^\]]*)\]/.exec(asset('code-colour.js'))?.[1] ?? ''
+    expect([...page.matchAll(/'([^']+)'/g)].map((one) => one[1])).toEqual([...SPAN_KINDS])
+  })
+
+  it('paints each kind in its look, dark and light', () => {
+    const sheet = asset('code-colour.css')
+    for (const kind of SPAN_KINDS) {
+      const rule = new RegExp(`\\.tk-${kind}[,\\s][^}]*?\\{([^}]*)\\}`, 's').exec(sheet)?.[1] ?? ''
+      const look = SPAN_LOOKS[kind]
+      if (look.dark !== null)
+        expect(rule, kind).toContain(`light-dark(${look.light}, ${look.dark})`)
+      expect(rule.includes('italic'), kind).toBe(look.italic === true)
+      expect(rule.includes('font-weight'), kind).toBe(look.bold === true)
+      expect(rule.includes('underline'), kind).toBe(look.underline === true)
     }
   })
 })
@@ -156,5 +181,56 @@ describe('a file opened to edit over tade/1', () => {
   it('never sends a line cut: one longer than a frame is why', () => {
     const said = sourceSaid(page('x'.repeat(70_000)), { from: 0, was: '' }, 56 * 1024)
     expect([said.lines, said.why]).toEqual([[], 'one line of it is too long to read here'])
+  })
+})
+
+describe('what the away view is sent', () => {
+  const kind = (name: string) => SPAN_KINDS.indexOf(name as (typeof SPAN_KINDS)[number])
+  const piece = (words: string, from = 0) => ({
+    words,
+    from,
+    next: null,
+    before: null,
+    bytes: null,
+    mark: '',
+    going: false,
+    why: null,
+  })
+
+  it('colours a diff’s lines from after git’s mark, and leaves its headers plain', () => {
+    const diff = [
+      'diff --git a/a.ts b/a.ts',
+      '--- a/a.ts',
+      '+++ b/a.ts',
+      '@@ -1,2 +1,2 @@',
+      ' // kept',
+      '-let a = 1',
+      '+const a = 1',
+      '',
+    ].join('\n')
+    const said = colouredDiff(piece(diff), 'src/a.ts')
+    expect(said.language).toBe('typescript')
+    expect(said.spans?.slice(0, 4)).toEqual([[], [], [], []])
+    expect(said.spans?.[4]).toEqual([0, 7, kind('comment')])
+    expect(said.spans?.[5]?.slice(0, 3)).toEqual([0, 3, kind('keyword')])
+    expect(said.spans?.[6]?.slice(0, 3)).toEqual([0, 5, kind('keyword')])
+  })
+
+  it('colours a file’s piece and a file to edit, and nothing else of a tree', () => {
+    const file = colouredAnswer('file', 'a.py', piece('def f():\n  return 1\n'))
+    expect(file.spans?.[0]?.slice(0, 3)).toEqual([0, 3, kind('keyword')])
+    const page = {
+      path: 'a.py',
+      text: 'x = 1\n',
+      blob: 'b'.repeat(40),
+      crlf: false,
+      bytes: 6,
+      why: null,
+    }
+    expect(colouredAnswer('source', 'a.py', page).spans).toHaveLength(2)
+    const checks = { checks: [], why: null } as never
+    expect(colouredAnswer('checks', '', checks)).toBe(checks)
+    // A language nobody colours sends none.
+    expect(colouredAnswer('file', 'notes.txt', piece('hello\n')).spans).toBeUndefined()
   })
 })
