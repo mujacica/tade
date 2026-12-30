@@ -65,6 +65,9 @@ the agents spent — never graded by the agent that did it, and never remembered
   write the Settings page makes, and only when your own words name the setting.
 - **Notes.** *"Remember the staging key rotates on the 1st"* is kept word for word and given to the
   agents it concerns.
+- **A to-do list of what you asked for.** Every request that became work is an item, in your words,
+  with how far it got — working, finished, tested, merged — over a project, its group or everything
+  (`/todos`, `tade todos`). Tade keeps all of it but one box: *confirmed* is yours to tick.
 
 ## Inbox and every machine
 

@@ -64,6 +64,7 @@ import { answered, callAllowed, failed, readForIt, scopedTade } from './host-sco
 import { type ServersHost, serverMethods } from './host-servers.ts'
 import { startedAs } from './host-started.ts'
 import { createdIn, type ThreadsHost, threadMethods } from './host-threads.ts'
+import { todoMethods } from './host-todos.ts'
 import { wordsAllowed } from './host-words.ts'
 import { type Arming, allowMethod, allowTool, waiting } from './origin.ts'
 
@@ -698,6 +699,8 @@ export class ToolHost {
       'file/read': (p) => readForIt(whole.tade, id, p),
       // Notes: `host-notes.ts`, where the boundary is.
       ...noteMethods(tade),
+      // The to-do list and the person's tick: `host-todos.ts`.
+      ...todoMethods(tade),
       'events/read': (p) => tade.events(p as never),
       // Chats: agents in the lower pane with no task. Listed and opened here;
       // steered and stopped through `worker/steer` and `worker/stop` by the

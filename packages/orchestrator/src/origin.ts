@@ -273,6 +273,7 @@ export const REMOTE_TOOLS: Readonly<Record<string, Reaching>> = {
   // draws: a read wider than a device's own view, like the rest of this group.
   tade_documents: { kind: 'local', because: READS_WIDE },
   tade_notes: { kind: 'local', because: READS_WIDE },
+  tade_todos: { kind: 'local', because: READS_WIDE },
   tade_file_read: { kind: 'local', because: READS_WIDE },
   tade_terminal_read: { kind: 'local', because: READS_WIDE },
   tade_terminal_search: { kind: 'local', because: READS_WIDE },
@@ -298,6 +299,9 @@ export const REMOTE_TOOLS: Readonly<Record<string, Reaching>> = {
   // theirs the window checks — a decision about their notes they never saw
   // proposed, if a phone could make it.
   tade_notes_retire: { kind: 'local', because: DECIDES_FOR_SOMEBODY },
+  // The person's tick, on a line of theirs the window checks: a decision about
+  // their own list they never saw made, if a phone could make it.
+  tade_todo_confirm: { kind: 'local', because: DECIDES_FOR_SOMEBODY },
   // Deleting a document cannot be asked back, and the one who decides it is
   // the person at this machine — the second press is theirs, like `tade_done`.
   tade_document_delete: { kind: 'local', because: CONFIRMS },
@@ -406,6 +410,8 @@ export const REMOTE_METHODS: Readonly<Record<string, Reaching>> = {
   'memory/remember': never(STEERS),
   'memory/retire': never(DECIDES_FOR_SOMEBODY),
   'memory/read': never(READS_WIDE),
+  'todos/read': never(READS_WIDE),
+  'todos/confirm': never(DECIDES_FOR_SOMEBODY),
   'file/read': never(READS_WIDE),
   'worker/stop': never(TIDIES),
   'worker/remove': never(CONFIRMS),
