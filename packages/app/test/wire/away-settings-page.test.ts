@@ -371,3 +371,44 @@ describe('what a linked project’s agents reached for', () => {
     )
   })
 })
+
+describe('a model row, from away', () => {
+  const config = ConfigSchema.parse({
+    accounts: { team: { harness: 'durable' }, solo: { harness: 'durable' } },
+    workers: { accounts: { durable: 'team' } },
+    orchestrator: { account: 'solo', model: 'solo-big' },
+  })
+  const lists: Record<string, { id: string; name: string }[]> = {
+    team: [{ id: 'claude-code/team-one', name: 'Team One' }],
+    solo: [{ id: 'claude-code/solo-one', name: 'Solo One' }],
+  }
+  const asked: (string | null | undefined)[] = []
+  const models = (_harness: string, account: string | null | undefined) => {
+    asked.push(account)
+    return lists[account ?? 'team'] ?? []
+  }
+  const rowAt = (path: string, around = {}) =>
+    rowsOf(
+      settingsPage(settingsOf(config), { at: `row/${path}`, find: '', from: 0 }, undefined, around),
+    )[0]
+
+  it('is a list of the models of the account it runs on, never a name typed blind', () => {
+    const edit = rowAt('orchestrator.model', { models })?.edit
+    expect(edit?.kind).toBe('pick')
+    // The orchestrator's own account's, not the account new agents run as.
+    expect(asked).toContain('solo')
+    const values = edit?.options.map((one) => one.value)
+    expect(values).toContain('claude-code/solo-one')
+    expect(values).not.toContain('claude-code/team-one')
+    // What is set now stays offered, though no list that was read has it.
+    expect(values).toContain('solo-big')
+    expect(edit?.value).toBe('solo-big')
+    expect(values?.[0]).toBe('')
+  })
+
+  it('keeps its typed Change where the account’s models were never read', () => {
+    const row = rowAt('orchestrator.model', { models: () => [] })
+    expect(row?.edit).toBeUndefined()
+    expect(row?.presses.map((one) => one.words)).toContain('Change')
+  })
+})
