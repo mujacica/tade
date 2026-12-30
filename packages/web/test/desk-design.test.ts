@@ -110,8 +110,11 @@ describe('how a pane and a list are laid out', () => {
 
   it('splits Settings by the room it has, never by the window’s width', () => {
     const sheet = read('next/settings.css')
-    expect(ruled('next/settings.css', '.plain-screen')).toContain('container-type: inline-size')
-    expect(sheet).toMatch(/@container \(min-width: 820px\) \{\s*\.col\.is-settings \{/)
+    // Named, so the column and the head's Back answer the same width: at 884px one half
+    // was drawn with no Back to the other while each read a different container.
+    expect(ruled('next/settings.css', '.plain-screen')).toContain('container: plain / inline-size')
+    expect(sheet).toMatch(/@container plain \(min-width: 820px\) \{\s*\.col\.is-settings \{/)
+    expect(sheet).toMatch(/@container plain \(width < 820px\) \{/)
     expect(sheet).not.toMatch(/@media \((min|max)-width: (899|900)px\)/)
   })
 
