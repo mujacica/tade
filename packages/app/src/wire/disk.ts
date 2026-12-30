@@ -179,7 +179,10 @@ export class DiskWatch {
     })
     const orchestrator = this.orchestrator()
     const told = namesUnheard(config, TADE, text)
-      ? '' // The disk itself is one it may not hear of, which is said in its own line.
+      ? // The disk itself names a project it may not hear of. `tellOrKeep` below still hands the
+        // text over, and `Orchestrator.mayBeTold` refuses it with its own line on screen — "not
+        // told to …, which may not hear of all of it" — so this line need not say it twice.
+        ''
       : orchestrator.started
         ? `: the orchestrator was told what is taking it${keptSays(kept)}`
         : `: the orchestrator is told with the next thing you say what is taking it${keptSays(kept)}`
