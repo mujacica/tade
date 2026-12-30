@@ -732,7 +732,7 @@ declare module '*/assets/next/plain.js' {
     asks: readonly Pick<PlainAsk, 'name' | 'label' | 'value' | 'empty'>[],
     values: Record<string, string>,
   ): { filled: Record<string, string>; missing: string[] }
-  export function plainWhy(why: string): string
+  export function plainWhy(why: string, page?: string): string
 }
 
 declare module '*/assets/next/plain-own.js' {
