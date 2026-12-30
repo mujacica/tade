@@ -35,7 +35,7 @@ import {
 } from './control.ts'
 import { detailLines, detailTitle } from './detail.ts'
 import { domainLines } from './domain.ts'
-import { isShownAs, linksLines } from './links.ts'
+import { groupLines, isGroupCalled, isShownAs, linksLines } from './links.ts'
 import { pageGroup, pagesOf } from './page.ts'
 import { isOtherFolders, reachedLines } from './reached.ts'
 import { scopeHere } from './scopes.ts'
@@ -712,6 +712,11 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
     const linksOf = isShownAs(setting.path)
     if (linksOf !== null && ctx.projectLinks?.project === linksOf) {
       body.push(...linksLines(ctx.projectLinks, ctx, form), blank(form))
+    }
+    // And under a group's name, whether it is kept apart and whose accounts carry it (`groupLines`).
+    const groupOf = isGroupCalled(setting.path)
+    if (groupOf !== null && ctx.groupShown?.group === groupOf) {
+      body.push(...groupLines(ctx.groupShown, ctx, form), blank(form))
     }
     // And under a linked project's Other folders, what its agents reached for, with Allow and Block.
     const reachedBy = isOtherFolders(setting.path)

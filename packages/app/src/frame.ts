@@ -593,6 +593,7 @@ export interface Frame {
       | 'settingHistory'
       | 'folderReports'
       | 'projectLinks'
+      | 'groupShown'
     >
   >
   /** Tade's home, as you would type it, for showing where worktrees go. */

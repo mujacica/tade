@@ -85,6 +85,7 @@ function world() {
     // A project's links under its name (`project-links.ts`), as the window's heart hands them over.
     links: () => ({
       shown: (project: string) => ({ project, links: [], offers: [{ account: 'spare', off: '' }] }),
+      group: () => null,
       press: async (control: string) => {
         linkPresses.push(control)
         return true

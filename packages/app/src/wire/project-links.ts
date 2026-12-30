@@ -1,8 +1,13 @@
-import { type LinkRowShown, linksByWork, THINKING_LEVELS } from '@tade/core'
-import type { LinkModel, ProjectsCall } from '@tade/web'
+import { type LinkRowShown, linksByWork, perCompany, THINKING_LEVELS } from '@tade/core'
+import type { GroupChange, LinkModel, ProjectsCall } from '@tade/web'
 import type { MenuItem, MenuPanel, MenuSubject } from '../panels/menu/state.ts'
 import { menuPanel } from '../panels/menu/state.ts'
-import { LINK_PRESS, type LinksShown } from '../panels/settings/links.ts'
+import {
+  GROUP_PRESS,
+  type GroupShown,
+  LINK_PRESS,
+  type LinksShown,
+} from '../panels/settings/links.ts'
 import type { ConfirmPanel } from '../panels/small/state.ts'
 import type { Menus, Submits, Wiring } from './context.ts'
 import { flash, notify, why } from './context.ts'
@@ -80,8 +85,37 @@ export class ProjectLinks {
     }
   }
 
+  /** A group's Company block on Settings › Project groups (`groupLines`), as away's Groups page has it. */
+  group(id: string): GroupShown | null {
+    const card = this.projects()
+      .groupsNow()
+      .find((one) => one.id === id)
+    if (card === undefined) return null
+    return {
+      group: card.id,
+      title: card.title,
+      company: card.company,
+      owns: card.owns,
+      offers: card.offers,
+      several: perCompany(this.wire.opts.config),
+    }
+  }
+
   /** A press on the block: the first menu of a change or an add, or a removal said and done. */
   async press(control: string): Promise<boolean> {
+    const grouped = GROUP_PRESS.exec(control)
+    if (grouped) {
+      const [, verb, group = '', account = ''] = grouped
+      const change: GroupChange =
+        verb === 'apart' || verb === 'ordinary'
+          ? { do: 'company', group, on: verb === 'apart' }
+          : verb === 'each'
+            ? { do: 'orchestrators', each: true }
+            : { do: 'give', account, company: verb === 'give' ? group : null }
+      // What it would do and what stops, read first and confirmed, as away's Groups page does.
+      await this.says({ do: 'says-group', change }, group)
+      return true
+    }
     const pressed = LINK_PRESS.exec(control)
     if (!pressed) return false
     const [, verb, project = '', rest = ''] = pressed
@@ -217,7 +251,7 @@ export class ProjectLinks {
   }
 
   /** What a change would do, read first and put in front of somebody to confirm. */
-  private async says(call: ProjectsCall): Promise<void> {
+  private async says(call: ProjectsCall, about = ''): Promise<void> {
     const answer = await this.projects().carry(call, 'you')
     if (answer.trouble || answer.seen === undefined) {
       notify(this.wire, answer.said ?? 'It could not say what that would change.')
@@ -229,12 +263,14 @@ export class ProjectLinks {
         ? { ...call, do: 'relink', seen: answer.seen }
         : call.do === 'says'
           ? { ...call, do: 'link', seen: answer.seen }
-          : call
+          : call.do === 'says-group'
+            ? { do: 'group', change: call.change, seen: answer.seen }
+            : call
     const panel: ConfirmPanel = {
       kind: 'confirm',
       purpose: 'link',
       task: null,
-      path: 'project' in call ? call.project : '',
+      path: 'project' in call ? call.project : about,
       says: answer.said ?? answer.seen,
       press: JSON.stringify(press),
       field: 'remove',

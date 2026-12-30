@@ -299,6 +299,28 @@ function reachedFacts() {
   }
 }
 
+/** A group kept apart, with an account of its own and one it may be given (#77). */
+function companyFacts() {
+  return {
+    ...groupFacts(),
+    groupShown: {
+      group: 'client-a',
+      title: 'Client A',
+      company: true,
+      owns: [{ account: 'client-a-max', name: 'client-a-max' }],
+      offers: [
+        { account: 'spare', name: 'spare', off: '' },
+        {
+          account: 'default',
+          name: 'your own sign-in',
+          off: 'it may see every project, which a company’s account may not',
+        },
+      ],
+      several: true,
+    },
+  }
+}
+
 /** A project with two links, as Settings › Projects lists them under its name (#95). */
 function linkFacts() {
   return {
@@ -467,6 +489,15 @@ export const SETTINGS_SCREENS: Scenario[] = [
       'putting it in or taking it out would change, and then the group’s own answers.',
     state: { ...base(), panel: { ...settingsPanel('project-groups', '', 'client-a'), row: 4 } },
     frame: frame({ panel: groupFacts() }),
+  },
+  {
+    name: 'settings-group-kept-apart',
+    about:
+      'A group kept apart, under its name, as away’s Groups page has it: the accounts that are ' +
+      'its own with Take it away, those it may be given with Give it or why not, and Make it ' +
+      'ordinary. Each press says what it would change, and stops, before it is done.',
+    state: { ...base(), panel: { ...settingsPanel('project-groups', '', 'client-a'), row: 1 } },
+    frame: frame({ panel: companyFacts() }),
   },
   {
     name: 'settings-intake',

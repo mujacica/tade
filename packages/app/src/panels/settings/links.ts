@@ -99,3 +99,80 @@ export function linksLines(shown: LinksShown, ctx: PanelContext, width: number):
   }
   return out
 }
+
+/** What a group's Company block draws (`groupLines`): whether it is kept apart, and its accounts. */
+export interface GroupShown {
+  group: string
+  title: string
+  company: boolean
+  /** Its own accounts, where it is a company. */
+  owns: readonly { account: string; name: string }[]
+  /** The rest, each with why it may not be given, or empty. */
+  offers: readonly { account: string; name: string; off: string }[]
+  /** Whether each company has an orchestrator of its own, where it is one. */
+  several: boolean
+}
+
+/** The row under which a group's Company block is drawn: what it is called. */
+export const isGroupCalled = (path: string): string | null =>
+  /^groups\.([a-z0-9][a-z0-9-]*)\.title$/.exec(path)?.[1] ?? null
+
+/** A press on it: `group-apart:<group>:`, `group-ordinary:…`, `group-each:…`, `group-give:<group>:<account>`, `group-take:…`. */
+export const GROUP_PRESS = /^group-(apart|ordinary|each|give|take):([a-z0-9][a-z0-9-]*):(.*)$/
+
+/** A group as away's Groups page draws it (`groups-page.js`): kept apart or not, and whose accounts. */
+export function groupLines(shown: GroupShown, ctx: PanelContext, width: number): Line[] {
+  const { skin } = ctx
+  const row = (indent: number) => new Row(width, skin, ctx.pointer).space(indent)
+  const press = (verb: string, rest = '') => ({
+    kind: 'control' as const,
+    id: `group-${verb}:${shown.group}:${rest}`,
+  })
+  const top = row(1).text('Company', skin.label)
+  if (!shown.company) {
+    top.right((r) => r.button('Keep it apart', press('apart')).space())
+    return [
+      top.build(),
+      row(3)
+        .text(
+          cap(
+            `Tade has these projects now. Kept apart, ${shown.title} has a Tade of its own, and its projects run only on its own accounts.`,
+            width - 4,
+          ),
+          skin.hint,
+        )
+        .build(),
+    ]
+  }
+  top.right((r) => {
+    if (!shown.several) r.button('Give each its own Tade', press('each')).space()
+    return r.button('Make it ordinary', press('ordinary')).space()
+  })
+  const out: Line[] = [top.build()]
+  out.push(
+    row(3)
+      .text(
+        shown.owns.length === 0
+          ? 'None of its own yet, so nothing of it can run. Add one.'
+          : 'Only these carry its projects.',
+        skin.hint,
+      )
+      .build(),
+  )
+  for (const one of shown.owns)
+    out.push(
+      row(3)
+        .text(pad(cap(one.name, NAME), NAME), skin.you)
+        .space(2)
+        .text('its own', skin.done)
+        .right((r) => r.button('Take it away', press('take', one.account), 'danger').space())
+        .build(),
+    )
+  for (const one of shown.offers) {
+    const line = row(3).text(pad(cap(one.name, NAME), NAME), one.off ? skin.hint : skin.you)
+    if (one.off) line.space(2).text(cap(one.off, Math.max(8, width - NAME - 8)), skin.hint)
+    else line.right((r) => r.button('Give it', press('give', one.account)).space())
+    out.push(line.build())
+  }
+  return out
+}

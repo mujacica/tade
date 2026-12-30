@@ -59,7 +59,7 @@ import { withTranscript } from '../model.ts'
 import type { SharesShown } from '../panels/context.ts'
 import type { HistoryShown } from '../panels/settings/detail.ts'
 import { LOOK_AGAIN } from '../panels/settings/domain.ts'
-import type { LinksShown } from '../panels/settings/links.ts'
+import type { GroupShown, LinksShown } from '../panels/settings/links.ts'
 import { onSection, pageOf } from '../panels/settings/page.ts'
 import { scopeHere } from '../panels/settings/scopes.ts'
 import {
@@ -120,6 +120,8 @@ export interface SettingsDeps {
    */
   links?(): {
     shown(project: string): LinksShown | null
+    /** A group's Company block on Settings › Project groups (`groupLines`). */
+    group(id: string): GroupShown | null
     press(control: string): Promise<boolean>
   }
   /**
@@ -227,7 +229,17 @@ export class Settings implements Subject {
         : {}),
       ...(panel.detail !== null ? { settingHistory: this.historyOf(panel.detail) } : {}),
       ...this.reportsShown(panel, settings),
+      ...this.groupShown(panel, settings),
     }
+  }
+
+  /** The group chosen on Settings › Project groups, as away's Groups page draws it (`groupLines`). */
+  private groupShown(panel: SettingsPanel, settings: readonly SettingGroup[]): Frame['panel'] {
+    if (panel.category !== pageOf('project-groups') || panel.search !== '' || panel.detail !== null)
+      return {}
+    const group = scopeHere(panel.scope, panel.category, settings)
+    const shown = group === null ? null : (this.deps.links?.().group(group) ?? null)
+    return shown === null ? {} : { groupShown: shown }
   }
 
   /**
@@ -423,7 +435,7 @@ export class Settings implements Subject {
       }
       return
     }
-    if (/^link-(change|remove|add):/.test(choice)) {
+    if (/^(link-(change|remove|add)|group-(apart|ordinary|each|give|take)):/.test(choice)) {
       await this.deps.links?.().press(choice)
       return
     }

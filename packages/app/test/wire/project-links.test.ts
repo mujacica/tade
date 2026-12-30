@@ -53,6 +53,18 @@ function world() {
   }
   const projects = {
     cardsNow: () => [card],
+    groupsNow: () => [
+      {
+        id: 'retail',
+        title: 'Retail',
+        company: false,
+        projects: ['shop'],
+        runs: [],
+        owns: [],
+        offers: [{ account: 'work', name: 'work', off: '' }],
+        tade: null,
+      },
+    ],
     carry: async (call: ProjectsCall): Promise<ProjectsAnswer> => {
       pressed.push(call)
       const asks = call.do.startsWith('says')
@@ -185,5 +197,33 @@ describe('a project’s links on the window’s Settings › Projects', () => {
       { do: 'unlink', project: 'shop', account: 'work', model: 'claude-opus-5-6' },
     ])
     expect(await it_.links.press('share-revoke:x')).toBe(false)
+  })
+
+  it('keeps a group apart, and gives it an account, each once what it would change was read', async () => {
+    const it_ = world()
+    expect(it_.links.group('retail')).toMatchObject({ title: 'Retail', company: false })
+    expect(it_.links.group('harbor')).toBeNull()
+    await it_.links.press('group-apart:retail:')
+    expect(it_.pressed).toEqual([
+      { do: 'says-group', change: { do: 'company', group: 'retail', on: true } },
+    ])
+    const asked = it_.wire.state.panel as ConfirmPanel
+    expect(asked).toMatchObject({ kind: 'confirm', purpose: 'link', path: 'retail' })
+    await it_.links.submits().confirm?.(asked, undefined)
+    expect(it_.pressed.at(-1)).toEqual({
+      do: 'group',
+      change: { do: 'company', group: 'retail', on: true },
+      seen: 'the machine’s words',
+    })
+    await it_.links.press('group-give:retail:work')
+    expect(it_.pressed.at(-1)).toEqual({
+      do: 'says-group',
+      change: { do: 'give', account: 'work', company: 'retail' },
+    })
+    await it_.links.press('group-take:retail:work')
+    expect(it_.pressed.at(-1)).toEqual({
+      do: 'says-group',
+      change: { do: 'give', account: 'work', company: null },
+    })
   })
 })

@@ -836,6 +836,8 @@ function clicked(
   // Change, Remove and Add on a project's links: carried out by its links' subject (`project-links.ts`).
   if (verb === 'link-change' || verb === 'link-remove' || verb === 'link-add')
     return { panel, submit: true, choice: control }
+  // A group kept apart, made ordinary, or an account given or taken: the same subject's.
+  if (verb?.startsWith('group-')) return { panel, submit: true, choice: control }
   switch (verb) {
     case 'done':
       return close

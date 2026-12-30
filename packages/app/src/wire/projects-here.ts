@@ -4,6 +4,7 @@ import {
   type Config,
   canRunOnSaid,
   companyOf,
+  type GroupCard,
   groupCards,
   groupOf,
   groupTitle,
@@ -45,6 +46,11 @@ export class ProjectsHere implements WebProjects {
   constructor(wire: Wiring, deps: ProjectsHereDeps) {
     this.wire = wire
     this.deps = deps
+  }
+
+  /** Every group's card as the config stands now (`groupCards`). */
+  groupsNow(): GroupCard[] {
+    return groupCards(this.config())
   }
 
   /** Every project's card as the config stands now, with the models each account last said it has. */
