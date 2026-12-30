@@ -246,6 +246,8 @@ export interface StandingDoors {
   views(): readonly ScheduleView[]
   /** The project's own checkout's checks page, as `GET /api/tree/checks` reads it. */
   checks(project: string): Promise<ChecksPage>
+  /** The queue's own lines, as its desk folds whether a whole queue is paused (`wholeQueue`). */
+  queueEvents(): readonly TadeEvent[]
 }
 
 export class Away implements Subject {
@@ -886,6 +888,7 @@ export class Away implements Subject {
       schedules: () => client.schedules(),
       views: () => scheduleViews(client.schedules(), this.wire.live ?? null, this.wire.now()),
       checks: (project) => trees.read('checks', { project, task: '' }),
+      queueEvents: () => this.wire.live?.queueFacts().events ?? [],
     }
   }
 

@@ -35,6 +35,7 @@ import {
   NO_PICKS,
   NO_PLACES,
   NO_PUSHES,
+  NO_QUEUE_PRESSES,
   NO_READS,
   NO_SETTINGS_HERE,
   NO_SHARES,
@@ -424,6 +425,8 @@ export interface BackendCapabilities {
   inbox?: boolean
   /** Whether it answers one agent's menu as its window builds it (`MENU_READS`, `menus`). */
   menus?: boolean
+  /** Whether a look says a project's queue and the revision a new automation there is made at (`queuePresses`). */
+  queuePresses?: boolean
   /**
    * Whether it names what went with a person's words on their `said` line (`Message.files`)
    * and answers the `attachment` read of its own place (`attachments.ts`).
@@ -1540,6 +1543,7 @@ export class LinkServer {
           figures: frame.caps.figures === true,
           conflicts: frame.caps.conflicts === true,
           inbox: frame.caps.inbox === true,
+          queuePresses: frame.caps.queuePresses === true,
           attachments: frame.caps.attachments === true,
           threadModels: frame.caps.threadModels === true,
           threadOwners: frame.caps.threadOwners === true,
@@ -1642,6 +1646,8 @@ class Peer {
   private readsConflicts = false
   /** Whether its device reads the whole Inbox on a glance (`inbox`), which no other is sent. */
   private readsInbox = false
+  /** Whether its device reads a look's whole-project presses (`queuePresses`), which no other is sent. */
+  private readsQueuePresses = false
   /** Whether its device reads what went with a message (`Message.files`), which no other is sent. */
   private readsAttachments = false
   /** Whether its device reads threads' second shape (`threadModels`), which no other is sent. */
@@ -1787,6 +1793,7 @@ class Peer {
       figures?: boolean
       conflicts?: boolean
       inbox?: boolean
+      queuePresses?: boolean
       attachments?: boolean
       threadModels?: boolean
       threadOwners?: boolean
@@ -1824,6 +1831,7 @@ class Peer {
     this.readsFigures = offers.figures === true
     this.readsConflicts = offers.conflicts === true
     this.readsInbox = offers.inbox === true
+    this.readsQueuePresses = offers.queuePresses === true
     this.readsAttachments = offers.attachments === true
     this.readsThreadModels = offers.threadModels === true
     this.readsThreadOwners = offers.threadOwners === true
@@ -1865,6 +1873,7 @@ class Peer {
         conflicts: this.saysOnGlance('conflicts'),
         inbox: this.saysOnGlance('inbox'),
         menus: this.readsOwnMenus,
+        queuePresses: this.saysQueuePresses,
         machines: caps.machines === true && this.backend.machines !== undefined,
         tools: this.lendsTools,
         peeks: caps.peeks === true && this.backend.peek !== undefined,
@@ -1975,6 +1984,9 @@ class Peer {
           : { conflicts: caps.why.conflicts ?? NO_CONFLICTS }),
         ...(this.saysOnGlance('inbox') ? {} : { inbox: caps.why.inbox ?? NO_INBOX }),
         ...(this.readsOwnMenus ? {} : { menus: caps.why.menus ?? NO_MENUS_HERE }),
+        ...(this.saysQueuePresses
+          ? {}
+          : { queuePresses: caps.why.queuePresses ?? NO_QUEUE_PRESSES }),
         // A backend that cannot say a project's checkout says so, whatever it wrote (R3).
         ...(caps.peeks === true && this.backend.peek !== undefined ? {} : { peeks: NO_PEEKS }),
         ...(this.takesPushes
@@ -2243,6 +2255,12 @@ class Peer {
   /** Whether a link's model and thinking change from a device, beside the cards it shows (`linkEdits`). */
   private get editsOwnLinks(): boolean {
     return this.readsOwnCards && this.backend.capabilities.linkEdits === true
+  }
+
+  /** Whether its look says a project's queue and its schedules' revision (`queuePresses`). */
+  private get saysQueuePresses(): boolean {
+    const caps = this.backend.capabilities
+    return caps.looks === true && this.backend.look !== undefined && caps.queuePresses === true
   }
 
   /** Whether it answers one of its own agents' menus as its window builds it (`menus`). */
@@ -2697,11 +2715,14 @@ class Peer {
               ...looked,
               schedules: looked.schedules.map(({ thread: _thread, ...one }) => one),
             }
-        const { startSizes: _sizes, ...legacy } = said
+        // A project's queue and its schedules' revision only to a device that reads them (`queuePresses`).
+        const { queue: _queue, schedulesRev: _schedules, ...older } = said
+        const pressed = this.readsQueuePresses && this.saysQueuePresses ? said : older
+        const { startSizes: _sizes, ...legacy } = pressed
         return this.out({
           t: 'looked',
           id: frame.id,
-          standing: this.readsStartSizes ? said : legacy,
+          standing: this.readsStartSizes ? pressed : legacy,
         })
       }
       case 'glance': {

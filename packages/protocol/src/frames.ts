@@ -676,6 +676,14 @@ export const CAPABILITIES = [
    * an older one reads the field as malformed; said by a server's welcome where its glance has it.
    */
   'inbox',
+  /**
+   * A look's presses on a whole project (`ProjectStanding.queue`, `schedulesRev`): whether its queue is
+   * paused and the revision `queues` compares (`queueRev`), and the revision `schedule` compares to make
+   * a new automation there (`schedulesRev`). Read by a device whose hello says it, since an older one
+   * reads either field on a strict `looked` frame as malformed; said by a server's welcome where its
+   * look has them.
+   */
+  'queuePresses',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 

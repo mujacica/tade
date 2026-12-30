@@ -163,6 +163,9 @@ export const LAPTOP_CAPABILITIES: BackendCapabilities = {
   toolPreview: true,
   turns: true,
   looks: true,
+  // And on a look, a project's queue and its schedules' revision, as its desk and its New automation
+  // page compare them (`queueRev`, `schedulesRev`): a device pauses one and makes one from there.
+  queuePresses: true,
   peeks: true,
   why: {
     terminal:
@@ -175,6 +178,7 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
   return {
     ...LAPTOP_CAPABILITIES,
     looks: deps.look !== undefined,
+    queuePresses: deps.look !== undefined,
     peeks: deps.peek !== undefined,
     pushes: deps.push !== undefined,
     // A notice down the socket of a device that posts its own — the Mac app on
@@ -224,7 +228,7 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
       ...(deps.read !== undefined && deps.cards === true
         ? {}
         : { cards: NOT_CARDS, linkEdits: NOT_CARDS, groupPages: NOT_CARDS }),
-      ...(deps.look === undefined ? { looks: NOT_LOOKED } : {}),
+      ...(deps.look === undefined ? { looks: NOT_LOOKED, queuePresses: NOT_LOOKED } : {}),
       ...(deps.read === undefined || deps.threadSay === undefined
         ? { threads: NOT_THREADS, threadCommands: NOT_THREADS }
         : {}),

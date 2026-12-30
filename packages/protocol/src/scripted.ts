@@ -103,6 +103,7 @@ export class ScriptedBackend implements LinkBackend {
     node: true,
     turns: true,
     looks: true,
+    queuePresses: true,
     glances: true,
     peeks: true,
     pushes: true,

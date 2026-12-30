@@ -1,8 +1,11 @@
+import type { TadeEvent } from '@tade/core'
 import { ProjectStanding } from '@tade/protocol/standing'
+import { queueRev } from '@tade/web/desk'
 import { describe, expect, it } from 'vitest'
 import type { ScheduleView } from '../../src/model.ts'
 import { standingOf, threadOf } from '../../src/wire/standing-said.ts'
 import type { StandingDoors } from '../../src/wire/web.ts'
+import { schedulesRev } from '../../src/wire/web-presses.ts'
 
 // What a look says of a project's schedules over `tade/1`: a watch says how
 // loud it is, so another machine can offer Make loud or Make quiet on it; a
@@ -36,7 +39,7 @@ const watch = (loud?: boolean): NonNullable<ScheduleView['watch']> => ({
   findings: [],
 })
 
-function doors(views: ScheduleView[]): StandingDoors {
+function doors(views: ScheduleView[], events: TadeEvent[] = []): StandingDoors {
   return {
     projects: () => ['shop'],
     queued: () => [],
@@ -50,8 +53,36 @@ function doors(views: ScheduleView[]): StandingDoors {
       ),
     views: () => views,
     checks: () => Promise.reject(new Error('not read here')),
+    queueEvents: () => events,
   }
 }
+
+describe('a project’s whole queue and its new automation in a look (`queuePresses`)', () => {
+  const changed = (seq: number, change: 'pause' | 'resume', project?: string): TadeEvent =>
+    ({
+      seq,
+      ts: 1_000 + seq,
+      type: 'queue_changed',
+      actor: 'person',
+      detail: { all: true, change, by: 'you', ...(project ? { project } : {}) },
+    }) as unknown as TadeEvent
+
+  it('says the queue running, at the revision `queues` and `schedule` compare there', async () => {
+    const views = [view('nightly')]
+    const said = await standingOf(doors(views), 'shop')
+    if (typeof said === 'string') throw new Error(said)
+    expect(ProjectStanding.parse(said)).toBeTruthy()
+    expect(said.queue).toEqual({ paused: false, rev: queueRev({ paused: false, changes: 0 }) })
+    expect(said.schedulesRev).toBe(schedulesRev(views, 'shop'))
+  })
+
+  it('says it paused where its own or every queue was paused last, and counts each change', async () => {
+    const events = [changed(1, 'pause', 'shop'), changed(2, 'resume', 'mail'), changed(3, 'pause')]
+    const said = await standingOf(doors([], events), 'shop')
+    if (typeof said === 'string') throw new Error(said)
+    expect(said.queue).toEqual({ paused: true, rev: queueRev({ paused: true, changes: 2 }) })
+  })
+})
 
 describe('a schedule in a look this Tade answers', () => {
   it('says how loud a watch is, and nothing of it for a schedule that is not one', async () => {

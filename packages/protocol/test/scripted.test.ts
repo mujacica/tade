@@ -650,6 +650,8 @@ serverConformance('scripted', async () => {
         checks: null,
         checksSaid: null,
         startSizes: [startSizesFor('demo/next')],
+        queue: { paused: false, rev: 'q0.n0' },
+        schedulesRev: 'c0123456789ab',
       })
       return 'demo'
     },

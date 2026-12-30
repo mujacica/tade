@@ -1490,6 +1490,32 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       ])
     })
 
+    it('says a project’s whole queue and its schedules’ revision only to a device that reads them', async () => {
+      if (!server.standing) return
+      const device = await linkDevice(server)
+      const project = await server.standing()
+      // An older device reads neither field on a strict `looked` frame, so it is sent neither.
+      const older = await socket(await sessionOf(server, device))
+      older.raw.send({ t: 'look', id: 'q1', project })
+      const before = (await older.raw.next('looked', (frame) => frame.id === 'q1')).standing
+      expect(before).not.toHaveProperty('queue')
+      expect(before).not.toHaveProperty('schedulesRev')
+      const newer = await socket(await sessionOf(server, device), { queuePresses: true })
+      newer.raw.send({ t: 'look', id: 'q2', project })
+      const after = (await newer.raw.next('looked', (frame) => frame.id === 'q2')).standing
+      if (newer.welcome.caps.queuePresses !== true) {
+        // A server that does not say it says why, and sends neither field all the same.
+        expect(newer.welcome.why.queuePresses).toBeTruthy()
+        expect(after).not.toHaveProperty('queue')
+        expect(after).not.toHaveProperty('schedulesRev')
+        return
+      }
+      // Read against the schema by the socket: what `queues` and `schedule` echo as `was`.
+      expect(after.queue?.rev).toBeTruthy()
+      expect(typeof after.queue?.paused).toBe('boolean')
+      expect(after.schedulesRev).toBeTruthy()
+    })
+
     it('says what waits on you, each task with the revision its verbs echo', async () => {
       const device = await linkDevice(server)
       const { raw, welcome } = await socket(await sessionOf(server, device))

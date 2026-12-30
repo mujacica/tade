@@ -266,6 +266,10 @@ export const NO_CONFLICTS =
 export const NO_MENUS_HERE =
   'that Tade is older than this device and builds no agent’s menu for it: update it, or use the presses here'
 
+/** Why a look says no project's queue or schedules' revision: the server's welcome does not say `queuePresses`. */
+export const NO_QUEUE_PRESSES =
+  'that Tade is older than this device and says no project’s queue to pause or automation to make from here: update it'
+
 /** Why a glance carries no whole Inbox: the server's welcome does not say `inbox`. */
 export const NO_INBOX =
   'that Tade is older than this device and says only its questions, approvals and documents: update it'
@@ -1272,6 +1276,8 @@ export class LinkClient {
           conflicts: true,
           // And the whole Inbox, every kind and group, with the answers each card offers (`inbox`).
           inbox: true,
+          // And a project's queue and its schedules' revision on a look (`queuePresses`).
+          queuePresses: true,
           // And what went with a message: its files on the line, and the `attachment` read.
           attachments: true,
           // And threads' second shape: models, sort keys, search and recent (`threadModels`).
