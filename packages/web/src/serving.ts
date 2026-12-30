@@ -537,5 +537,7 @@ export interface ShellsOut {
   shells: readonly ShellRow[]
   why: 'off' | null
   acts: boolean
+  /** Whether this machine opens a new project terminal for the device. */
+  opens: boolean
   mode: ShellMode
 }
