@@ -90,6 +90,8 @@ class Terminal {
     for (const one of this.raws) one(text)
   }
   size(cols: number, rows: number) {
+    // A full-screen program draws itself again at its new size, as htop does on SIGWINCH.
+    if (this.row.name === 'watch the simulator') setTimeout(() => this.echo(topAt(rows)), 30)
     this.rev += 1
     this.cols = cols
     this.rows = rows
@@ -171,6 +173,13 @@ const TOP = [
   ' 2207 amir       20   0   96M S  1.0  0.6  0:08.13 \x1b[32mgit fetch\x1b[0m\r\n',
   '\x1b[24;1H\x1b[30;46mF1\x1b[0mHelp \x1b[30;46mF3\x1b[0mSearch \x1b[30;46mF5\x1b[0mTree \x1b[30;46mF9\x1b[0mKill \x1b[30;46mF10\x1b[0mQuit',
 ].join('')
+
+/** The program drawn to fit `rows`, as htop draws itself: as many of its lines as there is room for, and its keys at the bottom. */
+function topAt(rows: number): string {
+  const body = TOP.split('\x1b[24;1H')
+  const lines = (body[0] ?? '').split('\r\n').slice(0, Math.max(1, rows - 1))
+  return `${lines.join('\r\n')}\x1b[${rows};1H${body[1] ?? ''}`
+}
 
 const shells: WebShells = {
   list: () =>

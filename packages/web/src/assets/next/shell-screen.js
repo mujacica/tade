@@ -284,9 +284,10 @@ export function shellScreen(ctx, shell) {
       if (size.cols === frame.cols && size.rows === frame.rows) return
       if (want === sized && frame.cols === size.cols) return
       sized = want
-      const answer = await typing.send({ do: 'resize', id: one.id, since: one.since, ...size })
-      // A full terminal's VT is made the lane's new size; its program draws itself again.
-      if (answer.status === 200) full?.resized(size.cols, size.rows)
+      // A full terminal's VT is made the new size before the lane is: its program's repaint comes
+      // down the stream, and may come before this act is answered, drawn at the size it was drawn for.
+      full?.resized(size.cols, size.rows)
+      await typing.send({ do: 'resize', id: one.id, since: one.since, ...size })
     }, SETTLE_MS)
   }
   if (typeof ResizeObserver === 'function') new ResizeObserver(fit).observe(grid.node)
