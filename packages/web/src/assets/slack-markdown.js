@@ -5,8 +5,8 @@
 //
 // A thread reads like Slack, and what is said in one is written two ways: a person in Slack, or
 // on the Desk as they would in Slack, writes Slack's `mrkdwn`
-// (https://docs.slack.dev/messaging/formatting-message-text) — `*bold*`, `_italic_`, `~struck~`,
-// `<https://…|words>`, `<@U0123ABCD>`, `&lt;` — and an agent or the orchestrator writes Markdown,
+// (Slack’s “Formatting text for app surfaces”) — `*bold*`, `_italic_`, `~struck~`,
+// `<address|words>`, `<@U0123ABCD>`, `&lt;` — and an agent or the orchestrator writes Markdown,
 // tables and all. Both renderers read Markdown (`viewer.ts`'s `markdownLines` in the window,
 // `markdown.js` on the page), so this turns the few things Slack says differently into Markdown
 // and leaves everything else as written. Where the two disagree, a thread reads as Slack does: a

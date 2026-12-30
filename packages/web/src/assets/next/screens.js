@@ -56,6 +56,8 @@ const readThreads = async () =>
       import('./threads-owners.js'),
       import('./threads-rows.js'),
       import('./box-clip.js'),
+      // How a thread reads Slack's words (`fromSlack`), asked for with the screen.
+      import('../slack-markdown.js'),
     ])
   )[0].threadsScreen
 const readDocs = async () => {
