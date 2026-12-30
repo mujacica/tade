@@ -161,7 +161,24 @@ const TYPE = [
     use: 'commands and code',
     file: 'ibm-plex-mono.txt',
   },
+  {
+    name: 'JetBrains Mono',
+    home: 'https://github.com/JetBrains/JetBrainsMono',
+    use: 'the README’s pictures of the window, Ghostty’s default face, carried in each picture',
+    file: 'jetbrains-mono.txt',
+    licence: 'OFL-1.1',
+  },
+  {
+    name: 'DejaVu Sans Mono',
+    home: 'https://github.com/dejavu-fonts/dejavu-fonts',
+    use: 'the symbols JetBrains Mono has none of, in the same pictures',
+    file: 'dejavu-fonts.txt',
+    licence: 'Bitstream Vera and Arev, with DejaVu’s changes in the public domain',
+  },
 ]
+
+/** A typeface's licence: the SIL Open Font License unless it says otherwise. */
+const licenceOf = (one: { licence?: string }) => one.licence ?? 'OFL-1.1'
 
 const lines: string[] = [
   '# Third-party notices',
@@ -220,11 +237,12 @@ const lines: string[] = [
   '## Type',
   '',
   'Drawn by the Desk, the page at `/next`, and served by Tade itself so nothing is loaded from',
-  'anywhere else. Their licence texts are at the end.',
+  'anywhere else — and, cut to the glyphs each one draws, inside the README’s pictures',
+  '(`packages/app/scripts/fonts.ts`). Their licence texts are at the end.',
   '',
   '| Typeface | Used for | Licence |',
   '|---|---|---|',
-  ...TYPE.map((one) => `| [${one.name}](${one.home}) | ${one.use} | OFL-1.1 |`),
+  ...TYPE.map((one) => `| [${one.name}](${one.home}) | ${one.use} | ${licenceOf(one)} |`),
   '',
   '## Packages',
   '',
@@ -238,7 +256,16 @@ const lines: string[] = [
 ]
 
 for (const one of TYPE) {
-  lines.push(`### ${one.name}`, '', 'Licence: OFL-1.1', '', '```', licence(one.file), '```', '')
+  lines.push(
+    `### ${one.name}`,
+    '',
+    `Licence: ${licenceOf(one)}`,
+    '',
+    '```',
+    licence(one.file),
+    '```',
+    '',
+  )
 }
 
 lines.push(

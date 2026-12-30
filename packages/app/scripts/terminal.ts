@@ -42,6 +42,10 @@ export interface Theme {
   /** The window around the screen, and the caption on its bar. */
   frame: string
   caption: string
+  /** The three buttons on the window's bar, close first. */
+  lights: readonly [string, string, string]
+  /** A hairline round the window, so it stands off a page of its own colour. */
+  rim?: string
 }
 
 /**
@@ -74,6 +78,42 @@ export const THEME: Theme = {
   ansi: ANSI,
   frame: '#111111',
   caption: '#8a8a8a',
+  lights: ['#5a5a5a', '#484848', '#3a3a3a'],
+}
+
+/**
+ * Ghostty as it comes: its default ground, ink and sixteen colours
+ * (`ghostty +show-config --default`), and a macOS window whose bar is the
+ * ground (`macos-titlebar-style = transparent`). Tade is built and tested in
+ * it, so the README's pictures of the window are taken in it — and Tade there
+ * paints the greys it steps off this ground (`skinFor`, `pictures.ts`), not
+ * the near-black it was designed on, which is `THEME` and the away view's.
+ */
+export const GHOSTTY: Theme = {
+  background: '#282c34',
+  foreground: '#ffffff',
+  ansi: [
+    '#1d1f21',
+    '#cc6666',
+    '#b5bd68',
+    '#f0c674',
+    '#81a2be',
+    '#b294bb',
+    '#8abeb7',
+    '#c5c8c6',
+    '#666666',
+    '#d54e53',
+    '#b9ca4a',
+    '#e7c547',
+    '#7aa6da',
+    '#c397d8',
+    '#70c0b1',
+    '#eaeaea',
+  ],
+  frame: '#282c34',
+  caption: '#9da1a8',
+  lights: ['#ff5f57', '#febc2e', '#28c840'],
+  rim: '#454a54',
 }
 
 const CUBE = [0, 95, 135, 175, 215, 255]

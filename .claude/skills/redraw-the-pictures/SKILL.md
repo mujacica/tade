@@ -201,7 +201,18 @@ in `images/` and its line in the README, in one commit; the scenario stays, as a
   indexes; `pictures.test.ts` holds it to a length, not to a quality.
 - **The theme is written down once**, in `packages/app/scripts/terminal.ts`: a terminal's default ink
   and ground are the person's, not the program's, and text Tade leaves unpainted has to come out as
-  *something*. Change it there, never per picture.
+  *something*. Change it there, never per picture. The window's pictures are taken **in Ghostty**
+  (`GHOSTTY`: its default ground, ink, sixteen colours and a macOS bar), with the greys Tade steps
+  off that ground (`IN_GHOSTTY`, `pictures.ts`); `THEME` is the designed near-black, which the away
+  view and the Desk's terminals are held to (`full-cells.test.ts`).
+- **Each picture carries its font** (`scripts/fonts.ts`): JetBrains Mono, Ghostty's default, and
+  DejaVu Sans Mono for symbols it lacks, cut to the glyphs that picture draws and embedded as plain
+  TrueType, never compressed, so the bytes do not move with Node's zlib. Without it, a browser on
+  Linux set the rows in its own `monospace` and they came out ragged. Braille, blocks and box
+  drawing are shapes (`ansi-svg.ts`), as Ghostty draws them itself. A glyph in neither font falls
+  to the viewer's: add its block to the cut in `scripts/fonts/` (`pyftsubset`) rather than living
+  with it. To check, render with a non-Mac font stack: the Playwright image
+  (`mcr.microsoft.com/playwright`) draws an `<img>` of each SVG with Linux fonts only.
 - **A reel** (`REELS`, `HERO`) is several screens one after another as a stylesheet, not a video,
   and every reel — the window's, the pages', the hero — is cut by the same one (`cuts`).
 - **Playwright hides the caret by writing an inline style** onto the box it is in, which the next
