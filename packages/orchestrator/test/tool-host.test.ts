@@ -40,7 +40,7 @@ describe('starting an agent for the orchestrator', () => {
     async startAgent(request: Record<string, unknown>) {
       started.push(request)
       const over = request.pastLimit ? { over: { limit: 2, running: 3 } } : {}
-      return { id: `${String(request.task)}/agent`, alive: true, ...over }
+      return { id: `${String(request.task)}/agent`, task: request.task, alive: true, ...over }
     },
   }
 

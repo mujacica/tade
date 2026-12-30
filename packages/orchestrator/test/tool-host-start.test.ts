@@ -51,7 +51,7 @@ async function listen(repo: Repo, hold?: Parameters<typeof ToolHost.listen>[0]['
     events: async () => [{ type: 'run_started', detail: { told: true } }],
     startAgent: async (req: { task: string; cwd: string; prompt: string }) => {
       started.push({ task: req.task, cwd: req.cwd, prompt: req.prompt })
-      return { lane: `${req.task}/agent` }
+      return { id: `${req.task}/agent`, task: req.task, alive: true }
     },
   } as unknown as Workbench
   const queue = {
@@ -197,4 +197,80 @@ describe('what should happen before the orchestrator starts an agent', () => {
     expect(asked).toBe(0)
     expect(started).toHaveLength(1)
   })
+})
+
+describe('what a company’s orchestrator is told of an agent it started', () => {
+  // 29 Dec 2026: a start that worked was answered "held back", since the lane's record has the
+  // folders of every other project in it, and the orchestrator read the start as failed.
+  async function listenAs(orchestrator: string) {
+    const repo = mkrepo()
+    queued(repo, 'refunds')
+    const lane = {
+      id: 'app/refunds/agent',
+      task: 'app/refunds',
+      kind: 'agent',
+      spec: {
+        id: 'app/refunds/agent',
+        cwd: repo.root,
+        command: 'node',
+        args: ['/src/tides/packages/view.ts', 'fix it'],
+        env: { TADE_SEARCH_FENCE: '/src/tides' },
+      },
+      pid: 7,
+      startedAt: 1,
+      title: 'app/refunds/agent',
+      alive: true,
+      exitCode: null,
+      lastOutputAt: null,
+      harness: 'durable',
+      account: 'nw-thinks',
+      over: { limit: 2, running: 3 },
+      passed: 'nw-first was passed over: its plan is used up',
+    }
+    const tade = {
+      home: repo.home,
+      config: ConfigSchema.parse({
+        orchestrator: { per_company: true },
+        groups: {
+          northwind: { title: 'Northwind', company: true, orchestrator: { account: 'nw-thinks' } },
+          bluefin: { title: 'Bluefin', company: true },
+        },
+        accounts: { 'nw-thinks': { harness: 'durable', company: 'northwind' } },
+        projects: {
+          app: { root: repo.root, group: 'northwind' },
+          tides: { root: '/src/tides', group: 'bluefin' },
+        },
+      }),
+      log: { read: async () => [] },
+      events: async () => [],
+      schedules: () => [],
+      freelyTold: async () => true,
+      stuckOf: () => ({ kind: 'none' }),
+      startAgent: async () => lane,
+      startFresh: async () => lane,
+    } as unknown as Workbench
+    host = await ToolHost.listen({
+      tade,
+      orchestrator,
+      path: join(tmp('tade-start-'), 'tools.sock'),
+    })
+    return host
+  }
+
+  it.each(['worker/start', 'worker/fresh'])(
+    '%s says what became of it, and nothing of how it was launched',
+    async (method) => {
+      const host = await listenAs('northwind')
+      const params = { task: 'app/refunds', prompt: 'fix it' }
+      expect(await host.act(method, params, { how: 'local' })).toEqual({
+        id: 'app/refunds/agent',
+        task: 'app/refunds',
+        alive: true,
+        harness: 'durable',
+        account: 'nw-thinks',
+        passed: 'nw-first was passed over: its plan is used up',
+        said: "started past app's limit of 2: 3 now running",
+      })
+    },
+  )
 })
