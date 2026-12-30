@@ -12,6 +12,7 @@ import {
   conflictGoneSays,
   conflictLine,
   conflictSays,
+  conflictsSay,
   describeQueue,
   heldMessage,
   planAnswer,
@@ -249,6 +250,32 @@ describe('what the orchestrator is told about work that would collide', () => {
     )
     expect(said).toContain('Resolving it is yours (queue.holds), without asking them')
     expect(said).toContain('nothing has been held or stopped')
+  })
+
+  it('says several in one message, each with its call, and whose they are once', () => {
+    const one = {
+      conflict: {
+        kind: 'branches' as const,
+        tasks: ['shop/refunds', 'shop/search'],
+        files: ['a.ts'],
+      },
+      told: { ...told, yields: 'shop/search', keeps: 'shop/refunds' },
+    }
+    const two = {
+      conflict: { kind: 'base' as const, tasks: ['shop/emails'], base: 'main', files: ['b.ts'] },
+      told: { ...told, yields: 'shop/emails', keeps: null },
+    }
+    const said = conflictsSay([one, two])
+    expect(said).toContain('2 collisions, found in one look:')
+    expect(said).toContain('- shop/refunds and shop/search would conflict in a.ts')
+    expect(said).toContain('- shop/emails would no longer merge into main cleanly')
+    expect(said.match(/The one call: tade_steer/g)).toHaveLength(2)
+    expect(said.match(/queue\.holds/g)).toHaveLength(1)
+    const asks = [one, two].map((each) => ({
+      ...each,
+      told: { ...each.told, holds: 'ask' as const },
+    }))
+    expect(conflictsSay(asks)).toContain('The person decides')
   })
 
   it('has a branch take in a base that moved, and never by a rebase and a force-push', () => {

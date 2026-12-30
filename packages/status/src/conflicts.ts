@@ -55,10 +55,12 @@ export interface ConflictsHeld {
   merges: Map<string, string[]>
   /** By HEAD, the files asked about and how far back: when each was last committed. */
   commits: Map<string, Map<string, number>>
+  /** By the base commit and the path: whether the repository says a tool wrote the file. */
+  generated: Map<string, boolean>
 }
 
 export function newConflictsHeld(): ConflictsHeld {
-  return { merges: new Map(), commits: new Map() }
+  return { merges: new Map(), commits: new Map(), generated: new Map() }
 }
 
 /** One merge to ask about, where it is asked, and the conflict it is if it does. */
@@ -139,7 +141,46 @@ async function branchConflicts(
     const files = held.merges.get(keyOf(ask))
     if (files && files.length > 0) out.push({ ...ask.conflict, files })
   }
-  return out
+  return withoutGenerated(req.root, req.base?.oid ?? '', out, held, warnings)
+}
+
+/**
+ * Two branches that both redrew a generated file have nothing to settle between
+ * them: whichever lands second makes it again. So such files are left out of a
+ * pair, and a pair over nothing else is no collision. Against the base they stay,
+ * because there the merge is what is stopped.
+ *
+ * Which files those are is the repository's own word, `linguist-generated` in its
+ * `.gitattributes`, and never guessed from a name.
+ */
+async function withoutGenerated(
+  root: string,
+  base: string,
+  found: readonly Conflict[],
+  held: ConflictsHeld,
+  warnings: string[],
+): Promise<Conflict[]> {
+  const keyed = (path: string) => `${base}\0${path}`
+  const paths = [...new Set(found.flatMap((one) => (one.kind === 'branches' ? one.files : [])))]
+  const unasked = paths.filter((path) => !held.generated.has(keyed(path)))
+  if (unasked.length > 0) {
+    const out = await git(root, ['check-attr', '-z', 'linguist-generated', '--', ...unasked])
+    if (!out.ok) {
+      warnings.push(`${root}: could not ask git which files are generated, so all of them count`)
+      return [...found]
+    }
+    // `path NUL attribute NUL value NUL`, one after another.
+    const said = out.stdout.split('\0')
+    for (let i = 0; i + 2 < said.length; i += 3) {
+      const value = said[i + 2]
+      keep(held.generated, keyed(said[i] ?? ''), value === 'set' || value === 'true')
+    }
+  }
+  return found.flatMap((one) => {
+    if (one.kind !== 'branches') return [one]
+    const files = one.files.filter((path) => held.generated.get(keyed(path)) !== true)
+    return files.length > 0 ? [{ ...one, files }] : []
+  })
 }
 
 function keyOf(ask: Ask): string {

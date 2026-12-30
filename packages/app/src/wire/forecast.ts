@@ -7,12 +7,13 @@ import {
   type Task,
   whoYields,
 } from '@tade/core'
-import { conflictGoneSays, conflictLine, conflictSays } from '../queue.ts'
+import { type ConflictTold, conflictGoneSays, conflictLine, conflictsSay } from '../queue.ts'
 import type { Wiring } from './context.ts'
 
 // The conflict forecast, told: what status found would collide (core's
 // `conflicts.ts`, looked at in `status/src/conflicts.ts`), said to the
-// orchestrator once per collision, with the call that answers it.
+// orchestrator once per collision, with the call that answers it, and every
+// collision one look found in a project in one message (`conflictsSay`).
 //
 // On the queue's pass, because it is the same kind of thing as a hold — a
 // reason somebody has to decide something about work — and the same person
@@ -69,17 +70,27 @@ export class Forecast {
     const live = this.wire.live
     const world = live?.world
     if (!live || !world) return
-    const events = live.queueFacts().events
+    const { events, finished } = live.queueFacts()
     for (const project of world.projects) {
-      const { tell, gone } = conflictsToTell(project.name, project.conflicts, events)
+      // Finished, and not started again since: its agent at work makes it live.
+      const over = new Set(
+        project.tasks
+          .filter((task) => finished.has(task.id) && task.state !== 'working')
+          .map((task) => task.id),
+      )
+      const { tell, gone } = conflictsToTell(project.name, project.conflicts, events, over)
       for (const conflict of gone) {
         if (!(await this.write(project.name, conflict, true))) continue
         this.deps.news(conflictGoneSays(conflict), project.name)
       }
+      const all: { conflict: Conflict; told: ConflictTold }[] = []
       for (const conflict of tell) {
         if (!(await this.write(project.name, conflict, false))) continue
         this.deps.said(conflictLine(conflict), project.name)
-        const says = this.says(conflict, project.tasks, live.queued)
+        all.push({ conflict, told: this.told(conflict, project.tasks, live.queued) })
+      }
+      if (all.length > 0) {
+        const says = conflictsSay(all)
         void this.deps.tell(says, project.name).catch((err) => {
           // Written down above, so no later pass tells it again: kept, or lost.
           this.deps.news(says, project.name)
@@ -89,13 +100,17 @@ export class Forecast {
     }
   }
 
-  /** The message, with what only the window knows: who it is to, their branches, the queue. */
-  private says(conflict: Conflict, tasks: readonly Task[], queued: readonly Queued[]): string {
+  /** What only the window knows of a collision: who it is to, their branches, the queue. */
+  private told(
+    conflict: Conflict,
+    tasks: readonly Task[],
+    queued: readonly Queued[],
+  ): ConflictTold {
     const byId = new Map(tasks.map((task) => [task.id, task]))
     const { yields, keeps } = whoYields(conflict, byId)
     const touches = (item: Queued) =>
       item.start.touches.some((path) => conflict.files.some((file) => sameOrInside(file, path)))
-    return conflictSays(conflict, {
+    return {
       holds: this.wire.opts.config.queue.holds,
       yields,
       keeps,
@@ -109,7 +124,7 @@ export class Forecast {
         )
         .map((item) => item.task)
         .sort(),
-    })
+    }
   }
 
   /** Write the line once; false where this window already has, or it would not write. */

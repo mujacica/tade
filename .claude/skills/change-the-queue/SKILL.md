@@ -296,8 +296,12 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   and neither write older than the last commit of it (`hunksFrom`). Every `Project.conflicts`, marked
   `⇄` on both agents and in the plan. The queue's pass tells it (`wire/forecast.ts`): a `conflict_forecast` line first, so it is said once per collision and
   again only for a new file, and a `gone` line when it heals. It goes by `tell()`, not news, because the person asked for the
-  orchestrator to resolve it without them, and news waits for them to speak; `conflictSays` names
-  the one call (`whoYields` picks who gives way, by rule) and whose it is to make is `queue.holds`.
+  orchestrator to resolve it without them, and news waits for them to speak; `conflictsSay` names
+  the one call for each (`whoYields` picks who gives way, by rule) and whose it is to make is `queue.holds`.
+  **Every `tell` is a turn that reads the orchestrator's whole conversation again**, so what one look
+  found in a project goes in one message, a collision with work that is finished is not told (`over`;
+  a squash merge leaves its branch looking unmerged for good, and the base says it once it matters),
+  and files the repository marks `linguist-generated` are left out of a pair.
   **It never holds, starts or stops anything**: a forecast is evidence, and what to do about two
   live agents is a judgement — the orchestrator's, with a tool behind every option it is offered.
 - **Who decides what was held is the person's setting, `queue.holds`.** `orchestrator` (the

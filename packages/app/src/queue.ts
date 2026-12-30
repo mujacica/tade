@@ -493,6 +493,32 @@ export interface ConflictTold {
  * — which is what was asked for. Nothing has been held: a forecast tells.
  */
 export function conflictSays(conflict: Conflict, told: ConflictTold): string {
+  return conflictsSay([{ conflict, told }])
+}
+
+/**
+ * Every collision one look found, in one message: told one at a time, six of
+ * them were six turns, each reading the orchestrator's whole conversation again.
+ */
+export function conflictsSay(all: readonly { conflict: Conflict; told: ConflictTold }[]): string {
+  const many = all.length > 1
+  const it = many ? 'them' : 'it'
+  const who =
+    all[0]?.told.holds === 'ask'
+      ? `The person decides, as they set it (queue.holds): tell them what collides and what you would do — ${many ? 'those calls' : 'that call'} — and do what they choose.`
+      : `Resolving ${it} is yours (queue.holds), without asking them: make ${many ? 'those calls' : 'that call'}, or another — tade_steer the other side, retell queued work, stop one — if you judge it better. Then tell them what you did and why, in a sentence.`
+  const forecast = `${many ? 'They are forecasts' : 'It is a forecast'}: nothing has been held or stopped, and the next look says whether ${many ? 'they are' : 'it is'} still true.`
+  const said = all.map(({ conflict, told }) => collisionSays(conflict, told))
+  if (!many) return [...said, who, forecast].join(' ')
+  return [
+    `${all.length} collisions, found in one look:`,
+    ...said.map((one) => `- ${one}`),
+    `${who} ${forecast}`,
+  ].join('\n')
+}
+
+/** One collision and the call that answers it, without whose it is to make. */
+function collisionSays(conflict: Conflict, told: ConflictTold): string {
   const files = joined(conflict.files)
   const them = conflict.files.length === 1 ? 'it' : 'them'
   const [a = '', b = ''] = conflict.tasks
@@ -518,16 +544,7 @@ export function conflictSays(conflict: Conflict, told: ConflictTold): string {
     (task) =>
       `Queued ${task} was planned to change ${files} too: to have it start after ${keeps} instead, tade_queue_change with change: after, task: ${task}, after: [{task: ${keeps}, why: <why it has to wait>}].`,
   )
-  const who =
-    told.holds === 'orchestrator'
-      ? `Resolving it is yours (queue.holds), without asking them: make that call, or another — tade_steer the other side, retell queued work, stop one — if you judge it better. Then tell them what you did and why, in a sentence.`
-      : `The person decides, as they set it (queue.holds): tell them what collides and what you would do — that call — and do what they choose.`
-  return [
-    ...said,
-    ...(keeps ? queued : []),
-    who,
-    'It is a forecast: nothing has been held or stopped, and the next look says whether it is still true.',
-  ].join(' ')
+  return [...said, ...(keeps ? queued : [])].join(' ')
 }
 
 /** That a collision told before is no longer there, for the next thing said. */
