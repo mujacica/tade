@@ -59,6 +59,7 @@ import {
 } from './host-machine.ts'
 import { noteMethods } from './host-notes.ts'
 import { doneRuleOf, scheduleMethods, taskSizeOf } from './host-queue.ts'
+import { heldBackSays, recentTalk, startedBefore, withRecent } from './host-recent.ts'
 import { answered, callAllowed, failed, readForIt, scopedTade } from './host-scope.ts'
 import { type ServersHost, serverMethods } from './host-servers.ts'
 import { startedAs } from './host-started.ts'
@@ -610,6 +611,11 @@ export class ToolHost {
               })
             : { wait: null, problems: [] }
         if (held.wait) throw new Error(`not started: ${held.wait}`)
+        // A first brief carries what led to it: the person's last messages and the orchestrator's reply.
+        const first = prompt.trim() !== '' && !(await startedBefore(tade, String(p.task)))
+        const recent = first
+          ? await recentTalk(whole.tade, id, String(p.task), prompt)
+          : { lines: [], heldBack: 0 }
         if (size) {
           const task = String(p.task)
           if ((await tade.events({ types: [...AGENT_STARTS], task })).length > 0) {
@@ -623,7 +629,7 @@ export class ToolHost {
           ...(pastLimit ? { pastLimit } : {}),
           task: String(p.task) as never,
           cwd,
-          prompt: handed?.note ? `${prompt}\n\n${handed.note}` : prompt,
+          prompt: withRecent(handed?.note ? `${prompt}\n\n${handed.note}` : prompt, recent),
           ...(model ? { model } : {}),
           ...(handed?.images.length ? { images: handed.images } : {}),
         })
@@ -631,7 +637,7 @@ export class ToolHost {
           held.problems.length > 0
             ? { unasked: `asked first and not answered: ${held.problems.join('; ')}` }
             : {}
-        return { ...startedAs(lane), ...unasked }
+        return { ...startedAs(lane), ...unasked, ...heldBackSays(recent) }
       },
       // "Start fresh": a new conversation on the same task and branch, the old one kept whole.
       'worker/fresh': async (p) => {
