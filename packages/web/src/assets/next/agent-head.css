@@ -410,6 +410,8 @@
      name, out to the page's edge, its context bar, tokens and time — whole, wrapping
      rather than scrolling off under the presses (the done-gate's 2026-12-30 shot). */
   .agent-bar.is-compact > .mh {
+    /* The context bar's width, which the words beside it start past. */
+    --ctx-w: 20px;
     display: grid;
     grid-template-columns: auto auto minmax(0, 1fr) auto auto;
     grid-template-rows: auto auto;
@@ -488,13 +490,13 @@
     > .mh:has(> .mruns:not([hidden]) > .ctx:not([hidden]))
     > .agent-name
     > .agent-vitals {
-    padding-left: calc(20px + var(--s2));
+    padding-left: calc(var(--ctx-w) + var(--s2));
   }
   .agent-bar.is-compact .ctx {
     padding: 0;
   }
   .agent-bar.is-compact .ctx-meter {
-    width: 20px;
+    width: var(--ctx-w);
   }
   .agent-bar.is-compact > .mh > .mtools {
     grid-column: 4;
