@@ -117,8 +117,8 @@ export function composerOf(ctx, on) {
     failed: (why) => say(why, true),
   })
   // What is said goes after what is typed, to be read before it is sent.
-  const mic = micOf({ words: () => input.value, put: (words) => put(words), say })
-  into(row, attach, input, ...(mic.node === null ? [] : [mic.node]), stop, send)
+  const mic = micOf({ input, put: (words) => put(words), say })
+  into(row, attach, input, mic.node, stop, send)
   into(field, chips, row)
   into(node, field, said.node, came, why, loose, picker)
 
@@ -176,7 +176,6 @@ export function composerOf(ctx, on) {
     const now = sendSaid(words, files.length)
     if (!mine) return
     slash.close()
-    mic.stop()
     if (!now.goes) {
       if (now.said !== '') say(now.said, true)
       return
@@ -265,7 +264,6 @@ export function composerOf(ctx, on) {
     go()
   })
   input.addEventListener('input', (event) => {
-    mic.stop()
     said.typed()
     keep()
     fit()

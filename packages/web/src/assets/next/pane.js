@@ -424,13 +424,8 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       tell()
       fit()
     }
-    // What is said goes after what is typed, to be read before it is sent (`mic.js`).
-    const mic = micOf({
-      words: () => input.value,
-      put,
-      say: (words, bad = false) => saidIn(came, words, !bad),
-    })
-    into(field, input, ...(mic.node === null ? [] : [mic.node]), stopSeat, sendNow, send)
+    const mic = micOf({ input, put, say: (words, bad) => saidIn(came, words, !bad) })
+    into(field, input, mic.node, stopSeat, sendNow, send)
     const said = saidKeysOf(input, {
       history: () => historyOf(work.said()),
       put,
@@ -472,7 +467,6 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       const words = input.value
       if (!steerSaid(words).goes || send.disabled || row === null) return
       slash.close()
-      mic.stop()
       const to = row
       const why = asleep()
       if (why !== null) {
@@ -502,7 +496,6 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       void go()
     })
     input.addEventListener('input', (event) => {
-      mic.stop()
       said.typed()
       put(input.value)
       slash.typed(event)
@@ -538,7 +531,6 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       },
       reset() {
         slash.close()
-        mic.stop()
         input.value = draftOf(row?.key)
         came.hidden = true
         loose()

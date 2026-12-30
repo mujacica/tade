@@ -98,7 +98,7 @@ describe('what is heard', () => {
 describe('the microphone beside Tade’s box', () => {
   it('is not drawn where the browser cannot listen', () => {
     expect(box({ world: {} }).mic).toBeNull()
-    expect(micOf({ words: () => '', put() {}, say() {} }, {}).node).toBeNull()
+    expect(micOf({ input: doc.createElement('textarea'), put() {}, say() {} }, {}).node).toBeNull()
   })
 
   it('listens on a tap and puts what it hears after what is typed, never sending it', () => {
@@ -124,6 +124,30 @@ describe('the microphone beside Tade’s box', () => {
     expect(sent).toEqual([])
   })
 
+  it('stops on Send, and what was sent is not written back', () => {
+    const { node, input, mic } = box()
+    input.value = 'run it'
+    mic?.click()
+    const one = Heard.made[0] as Heard
+    node.dispatchEvent(new StillEvent('submit'))
+    expect(one.aborted).toBe(1)
+    expect(input.value).toBe('')
+    one.hears('and more')
+    expect(input.value).toBe('')
+  })
+
+  it('stops when the box is changed from outside it, and keeps what is there', () => {
+    const input = doc.createElement('textarea')
+    const mic = micOf({ input, put: (words) => (input.value = words), say() {} }, world)
+    ;(mic.node as StillElement).click()
+    const one = Heard.made.at(-1) as Heard
+    one.hears('first')
+    input.value = 'another agent’s draft'
+    one.hears('first words')
+    expect(input.value).toBe('another agent’s draft')
+    expect(one.aborted).toBe(1)
+  })
+
   it('stops when the words are typed in, and nothing heard after writes over them', () => {
     const { input, mic } = box()
     mic?.click()
@@ -147,12 +171,12 @@ describe('the microphone beside Tade’s box', () => {
   })
 
   it('takes the language from the browser', () => {
-    let put = ''
-    const mic = micOf({ words: () => '', put: (words) => (put = words), say() {} }, world)
+    const input = doc.createElement('textarea')
+    const mic = micOf({ input, put: (words) => (input.value = words), say() {} }, world)
     ;(mic.node as StillElement).click()
     const one = Heard.made.at(-1) as Heard
     expect(one.lang).toBe('de-DE')
     one.hears('hallo')
-    expect(put).toBe('hallo')
+    expect(input.value).toBe('hallo')
   })
 })

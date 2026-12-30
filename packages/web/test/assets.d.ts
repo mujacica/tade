@@ -2687,7 +2687,7 @@ declare module '*/assets/next/mic.js' {
   export function heardSaid(error: string): string
   export function joined(before: string, heard: string): string
   export function micOf(
-    on: { words(): string; put(words: string): void; say(words: string, bad?: boolean): void },
+    on: { input: any; put(words: string): void; say(words: string, bad?: boolean): void },
     world?: object,
   ): { node: any; stop(): void }
 }
