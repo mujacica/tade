@@ -127,7 +127,9 @@ async function run(): Promise<void> {
       // Watch…: New automation over the side, `watch` already chosen, sent as `schedule` with what was filled in.
       await page.click('[data-section=automations] .c-new button:has-text("Watch")')
       await page.waitForSelector('dialog.wmenu[open] .c-form', { timeout: 5_000 })
-      const chose = await page.inputValue('dialog.wmenu[open] [name=does]')
+      const chose = await page.evaluate(
+        "document.querySelector('dialog.wmenu[open] [name=does]')?.value ?? ''",
+      )
       await page.fill('dialog.wmenu[open] [name=name]', 'New errors')
       await page.fill('dialog.wmenu[open] [name=words]', 'sentry.new-errors')
       await page.click('dialog.wmenu[open] button[type=submit]')
