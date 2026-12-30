@@ -39,14 +39,16 @@ describe('Settings’ home', () => {
     expect(home.tabs.map((one) => one.at)).not.toContain('server')
     expect(home.tabs.at(-1)).toMatchObject({ at: 'tade-itself', link: true })
     const agents = home.tabs[0]
-    // The safety rows are said on it, whatever is folded.
-    expect(agents?.said).toContain('push branch')
-    expect(agents?.said).toContain('approvals')
-    // A number is its figure and the first word of its unit, never the unit's own explanation.
-    expect(agents?.said).toContain('checks before')
+    // What agents may do, in a person's words: never a path and its value.
+    expect(agents?.said).toBe('Push their branch · run without asking · checks before push')
     expect(agents?.n).toBe(1)
     expect(home.tabs.find((one) => one.at === 'projects')?.said).toBe(
-      '2 projects · 1 differ from this machine',
+      '2 projects · 1 differs from this machine',
+    )
+    // No line says a key path or `set`.
+    for (const tab of home.tabs) expect(tab.said ?? '').not.toMatch(/\b(?:set|org)\b|\w\.\w/)
+    expect(home.tabs.find((one) => one.at === 'tade-itself')?.said).toBe(
+      'Reports nothing · no keys kept',
     )
     expect(home.chips).toEqual([
       expect.objectContaining({ at: 'changed', words: 'Changed', on: false }),
