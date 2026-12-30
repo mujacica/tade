@@ -76,11 +76,16 @@ describe('what the away view paints them with', () => {
 
   it('paints each kind in its look, dark and light', () => {
     const sheet = asset('code-colour.css')
+    // Every colour a sheet draws is one of `desk.css`'s tokens (`desk-design.test.ts`).
+    const tokens = asset('desk.css')
     for (const kind of SPAN_KINDS) {
       const rule = new RegExp(`\\.tk-${kind}[,\\s][^}]*?\\{([^}]*)\\}`, 's').exec(sheet)?.[1] ?? ''
       const look = SPAN_LOOKS[kind]
-      if (look.dark !== null)
-        expect(rule, kind).toContain(`light-dark(${look.light}, ${look.dark})`)
+      if (look.dark !== null) {
+        const token = /color:\s*var\((--tk-[\w-]+)\)/.exec(rule)?.[1] ?? ''
+        const shade = new RegExp(`${token}:\\s*([^;]*);`).exec(tokens)?.[1]
+        expect(shade, kind).toBe(`light-dark(${look.light}, ${look.dark})`)
+      }
       expect(rule.includes('italic'), kind).toBe(look.italic === true)
       expect(rule.includes('font-weight'), kind).toBe(look.bold === true)
       expect(rule.includes('underline'), kind).toBe(look.underline === true)

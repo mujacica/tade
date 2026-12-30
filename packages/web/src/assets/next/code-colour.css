@@ -1,52 +1,53 @@
 /* Code in the window's colours (`code-colour.js`): each kind of token the machine's highlighter
    named, painted as the TUI paints it — its palette as its skin derives it on this page's own
    grounds, the light one darkened until it reads (`@tade/protocol`'s `SPAN_LOOKS`, held equal to
-   this sheet by `app/test/spans.test.ts`). Linked the first time code is painted. */
+   this sheet by `app/test/spans.test.ts`). Its shades are `desk.css`'s `--tk-*` tokens, as every
+   colour a sheet draws is one. Linked the first time code is painted. */
 .tk-keyword,
 .tk-template-tag,
 .tk-selector-tag {
-  color: light-dark(#985f98, #d787d7);
+  color: var(--tk-keyword);
 }
 .tk-built_in,
 .tk-literal {
-  color: light-dark(#a16547, #d7875f);
+  color: var(--tk-built-in);
 }
 .tk-type,
 .tk-class,
 .tk-template-variable,
 .tk-selector-id,
 .tk-selector-class {
-  color: light-dark(#976850, #ffaf87);
+  color: var(--tk-type);
 }
 .tk-number,
 .tk-symbol,
 .tk-bullet {
-  color: light-dark(#8a703d, #d7af5f);
+  color: var(--tk-number);
 }
 .tk-string,
 .tk-code,
 .tk-addition {
-  color: light-dark(#4f7e4f, #87d787);
+  color: var(--tk-string);
 }
 .tk-regexp {
-  color: light-dark(#896f56, #d7af87);
+  color: var(--tk-regexp);
 }
 .tk-subst,
 .tk-function,
 .tk-params,
 .tk-variable {
-  color: light-dark(#38393c, #cbcbce);
+  color: var(--tk-subst);
 }
 .tk-title {
-  color: light-dark(#387e7e, #5fd7d7);
+  color: var(--tk-title);
 }
 .tk-comment,
 .tk-quote {
-  color: light-dark(#636467, #909093);
+  color: var(--tk-comment);
   font-style: italic;
 }
 .tk-doctag {
-  color: light-dark(#636467, #909093);
+  color: var(--tk-comment);
   font-weight: 600;
 }
 .tk-meta,
@@ -55,16 +56,16 @@
 .tk-selector-attr,
 .tk-selector-pseudo,
 .tk-property {
-  color: light-dark(#5b7691, #87afd7);
+  color: var(--tk-meta);
 }
 .tk-section {
-  color: light-dark(#387e7e, #5fd7d7);
+  color: var(--tk-title);
   font-weight: 600;
 }
 .tk-tag,
 .tk-name,
 .tk-selector {
-  color: light-dark(#377c93, #5fd7ff);
+  color: var(--tk-tag);
 }
 .tk-emphasis {
   font-style: italic;
@@ -73,11 +74,11 @@
   font-weight: 600;
 }
 .tk-link {
-  color: light-dark(#4177ad, #5fafff);
+  color: var(--tk-link);
   text-decoration: underline;
 }
 .tk-deletion {
-  color: light-dark(#c54949, #ff5f5f);
+  color: var(--tk-deletion);
 }
 
 /* A file edited in the page (`tree-edit.js`): numbered down the side, its colours laid under a

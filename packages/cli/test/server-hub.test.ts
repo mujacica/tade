@@ -420,9 +420,10 @@ describe('the server as hub', () => {
     const page = JSON.parse(remote.body ?? '{}') as { events: { text: { words: string } }[] }
     expect(page.events.map((one) => one.text.words)[0]).toBe('Reading the cart.')
     expect(remote.body).not.toContain('sk-ant-api03')
-    // A name out of no table is refused at the server, never carried.
+    // A name out of no table is refused at the server, never carried. (`devices` was one until
+    // 5d064abc3 made it a page read, which a server answers itself in words.)
     await expect(
-      client.read(laptop.id, { name: 'devices', task: 'shop/cart', n: null, query } as never),
+      client.read(laptop.id, { name: 'no such read', task: 'shop/cart', n: null, query } as never),
     ).rejects.toThrow()
   })
 })

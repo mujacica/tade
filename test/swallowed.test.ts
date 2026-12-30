@@ -408,9 +408,6 @@ const ALLOWED: Record<string, number> = {
   // Where each machine was left, as agents-at.js keeps this machine's agents: a
   // private window refuses localStorage, and then it is kept for the page alone.
   'packages/web/src/assets/next/machine-at.js': 2,
-  // Whether the desk rail's orchestrators are folded, as machine-at.js keeps where a machine was
-  // left: a private window refuses localStorage, and then they start open and a fold holds for the page.
-  'packages/web/src/assets/next/rail.js': 2,
   // A browser that keeps nothing: each Threads channel sorts by recent activity, no group is
   // folded and the sidebar is out, and what is chosen holds until the page closes.
   'packages/web/src/assets/next/threads.js': 2,
