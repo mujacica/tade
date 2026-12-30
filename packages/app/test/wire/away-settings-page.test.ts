@@ -437,6 +437,47 @@ describe('a group’s line on the home', () => {
     ).toBe('On at tade.example.com')
   })
 
+  it('says what Tade runs on, what this machine is called, and what Tade reports', () => {
+    expect(lineOf({}, 'talking-to-tade')).toBe('Its default model')
+    expect(
+      lineOf(
+        { orchestrator: { model: 'anthropic/claude-opus-5-5', learn_you: true } },
+        'talking-to-tade',
+      ),
+    ).toBe('claude-opus-5-5 · learns how you work')
+    expect(
+      lineOf({ machine: { name: 'harbour' }, agents: { keep_awake: true } }, 'this-machine'),
+    ).toBe('Called harbour · stays awake')
+    expect(
+      lineOf({ machine: { name: 'harbour' }, agents: { keep_awake: false } }, 'this-machine'),
+    ).toBe('Called harbour · may sleep')
+    expect(
+      lineOf({ telemetry: { dsn: 'https://k@o1.ingest.sentry.io/1' } }, 'tade-itself'),
+    ).toContain('Reports its own trouble')
+  })
+
+  it('counts the keys kept, and says whether a server takes requests', () => {
+    const group = (id: string, settings: object[]) =>
+      ({ id, sections: [{ id: 'credentials', settings }] }) as unknown as Parameters<
+        typeof plainGlance
+      >[0]
+    const key = (value: string) => ({
+      path: 'keys.one',
+      value,
+      fallback: '',
+      type: { kind: 'text' },
+    })
+    expect(plainGlance(group('tade-itself', [key('a')]))).toContain('1 key kept')
+    expect(plainGlance(group('tade-itself', [key('a'), key('b'), key('')]))).toContain(
+      '2 keys kept',
+    )
+    const intake = (value: string) => [
+      { path: 'surfaces.intake.enabled', value, fallback: 'false', type: { kind: 'flag' } },
+    ]
+    expect(plainGlance(group('server', intake('true')))).toBe('Takes requests from outside')
+    expect(plainGlance(group('server', intake('')))).toBe('No intake')
+  })
+
   it('says what agents may do, a budget as money a day', () => {
     expect(lineOf({ agents: { push: 'never' }, budget: { usd_per_day: 40 } }, 'agents')).toContain(
       'Never push',
