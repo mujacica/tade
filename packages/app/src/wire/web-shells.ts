@@ -79,7 +79,7 @@ export interface ShellDoors {
     | 'resize'
     | 'piece'
     | 'watch'
-  >
+  > & { readonly scope?: unknown }
   /** The projects open here. */
   projects(): ReadonlySet<string>
   /** Where a task works, or null for one that is not here. */
@@ -87,6 +87,8 @@ export interface ShellDoors {
   /** What an agent is called, for its shell's name. */
   nameOf(task: string): string
   acting(): boolean
+  /** Whether this Tade opens project terminals; a server's held Tade does not. */
+  opens?(): boolean
   known(): readonly string[]
   /** A terminal was opened or closed: the window looks again. */
   moved(): void
@@ -166,6 +168,13 @@ export class Shells implements WebShells, WebShellActing {
 
   constructor(doors: ShellDoors) {
     this.doors = doors
+  }
+
+  /** Declared by the machine, never inferred from the lanes a list happens to hold. */
+  opens(): boolean {
+    if (this.doors.opens !== undefined) return this.doors.opens()
+    // A server's held Tade has a scope and only its agents' lanes; a local Tade and a test double do not.
+    return this.doors.client.scope === undefined || this.doors.client.scope === null
   }
 
   unlocked(): boolean {

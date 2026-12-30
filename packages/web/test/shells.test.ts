@@ -56,6 +56,7 @@ function acting(act?: (call: ShellCall) => Outcome) {
   const calls: { call: ShellCall; from: From }[] = []
   const shells: WebShellActing = {
     unlocked: () => true,
+    opens: () => true,
     act: async (call, from) => {
       calls.push({ call, from })
       return act?.(call) ?? { did: true, rev: 'r', said: call.do }
@@ -110,6 +111,7 @@ describe('the one act on a terminal', () => {
     let asked = 0
     const ctx = await context({
       unlocked: () => true,
+      opens: () => true,
       act: () =>
         new Promise((done, failed) => {
           asked++
@@ -320,6 +322,7 @@ describe('a terminal, over a real listener', () => {
       // A half that hands over no lane's own bytes is cleaned rows, even at this machine's door.
       mode: 'cleaned',
       acts: false,
+      opens: false,
     })
     const lines = await ask(one, `/api/shell/lines?id=${ROW.id}&since=5&before=9`, { headers })
     expect(said(lines)).toEqual({ why: null, from: 8, lines: ['x'] })
@@ -380,6 +383,7 @@ describe('a terminal, over a real listener', () => {
       why: 'off',
       mode: 'cleaned',
       acts: false,
+      opens: false,
     })
     expect((await ask(one, STREAM, { headers })).status).toBe(404)
     const lines = await ask(one, '/api/shell/lines?id=a&since=1&before=2', { headers })

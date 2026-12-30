@@ -191,6 +191,8 @@ export interface WebShells {
 /** The window's half of acting on one. Absent, there is no route. */
 export interface WebShellActing {
   unlocked(): boolean
+  /** Whether this machine opens a new project terminal for a device at all. */
+  opens(): boolean
   /**
    * `here` is a page at this machine's own door, which is the window's own
    * keyboard: it types into an agent's screen as the window does. From anywhere

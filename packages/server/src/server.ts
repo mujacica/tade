@@ -2483,7 +2483,8 @@ export class Server {
 
   /** The agents' lanes a user's devices are listed now (`shells` read), as a phone of theirs reads them. */
   async shellsFor(user: string): Promise<ShellsSaid> {
-    if (this.shells === null) return { shells: [], why: 'off', acts: false, mode: 'cleaned' }
+    if (this.shells === null)
+      return { shells: [], why: 'off', acts: false, opens: false, mode: 'cleaned' }
     return this.shells.list({ user, device: '' })
   }
 

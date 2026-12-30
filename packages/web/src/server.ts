@@ -1269,6 +1269,7 @@ export function webServer(opts: ServerOptions): WebServer {
       shells: opts.shells?.list(device.id) ?? [],
       why: opts.shells === undefined ? ('off' as const) : null,
       acts: opts.surface.acting && (opts.shellActs?.unlocked() ?? false),
+      opens: opts.shells !== undefined && (opts.shellActs?.opens() ?? false),
       mode: here && opts.shells?.raw !== undefined ? ('full' as const) : ('cleaned' as const),
     }
   }

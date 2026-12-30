@@ -4453,6 +4453,7 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       // Opened in a project, as the window's New terminal opens one — or, on a server that opens
       // none from a device, refused in words, and its agent's own lane followed and typed into.
       const opens = shells.opens !== false
+      expect(before.opens).toBe(opens)
       const opening = { do: 'open', project: shells.project, task: '', cols: 60, rows: 12 }
       if (!opens) expect((await act(opening)).refused).toBeTruthy()
       let shell: { id: string; since: number }

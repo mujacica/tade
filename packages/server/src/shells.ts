@@ -159,7 +159,7 @@ export class ServerShells {
     const boxes = await this.doors.boxes()
     if (typeof boxes === 'string') {
       this.doors.trouble(`the terminals could not be listed: ${boxes}`)
-      return { shells: [], why: 'unread', acts: false, mode: 'cleaned' }
+      return { shells: [], why: 'unread', acts: false, opens: false, mode: 'cleaned' }
     }
     const shells: ShellRow[] = []
     for (const box of boxes) {
@@ -185,6 +185,7 @@ export class ServerShells {
       shells: shells.slice(0, 500),
       why: null,
       acts,
+      opens: false,
       mode: ownWindow(asker) ? 'full' : 'cleaned',
     }
   }

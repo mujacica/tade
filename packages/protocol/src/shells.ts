@@ -119,6 +119,8 @@ export const ShellsSaid = z.strictObject({
   why: z.enum(SHELL_WHY).nullable(),
   /** Acting is on at the machine, so `shell` acts are taken. */
   acts: z.boolean(),
+  /** A new project terminal may be opened from this device; a Tade Server says no. */
+  opens: z.boolean(),
   /**
    * How this device is shown them: `full` — a local connection, the lane's own
    * bytes on a `terminal` channel — or `cleaned`, the drawn rows with keys taken

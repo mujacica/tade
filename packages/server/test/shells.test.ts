@@ -112,7 +112,7 @@ describe('a Tade Server’s agents’ screens, as cleaned rows', () => {
     const one = lane(`agent ready\r\n$ export AWS_SECRET_ACCESS_KEY=${KEY}\r\n$ `)
     const { shells } = await shellsOver(one)
     const listed = ShellsSaid.parse(await shells.list(me))
-    expect(listed).toMatchObject({ why: null, acts: true, mode: 'cleaned' })
+    expect(listed).toMatchObject({ why: null, acts: true, opens: false, mode: 'cleaned' })
     expect(listed.shells).toEqual([
       expect.objectContaining({ id: LANE, project: 'pay', task: 'pay/fix-refund', agent: true }),
     ])
@@ -309,6 +309,7 @@ describe('a Tade Server’s terminals to a phone', () => {
       const read = await client.read('here', { name: 'shells', task: 'here', n: null, query: '' })
       expect(read.refused).toBeNull()
       expect(ShellsSaid.parse(JSON.parse(read.body ?? 'null'))).toMatchObject({
+        opens: false,
         mode: 'cleaned',
         shells: [expect.objectContaining({ id: LANE, agent: true })],
       })

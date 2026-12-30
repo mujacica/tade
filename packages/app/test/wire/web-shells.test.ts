@@ -153,6 +153,7 @@ describe('a terminal on a page', () => {
     expect(list).toEqual({
       why: null,
       acts: true,
+      opens: true,
       // At this machine's own door: drawn from its own bytes by a VT on the page.
       mode: 'full',
       shells: [{ ...shell, project: 'app', task: '', name: 'terminal 1', agent: false }],
@@ -627,7 +628,13 @@ describe('keys in rows', () => {
 // A terminal that keeps only so many lines, read without a real one behind it.
 describe('a terminal read', () => {
   const ID = 'app/terminals/1'
-  function made(keep = 100, watching: Promise<void> = Promise.resolve()) {
+
+  it('declares whether the machine opens project terminals, never inferring it from the lanes', () => {
+    expect(made().shells.opens()).toBe(true)
+    expect(made(100, Promise.resolve(), { user: 'u_1', owner: true }).shells.opens()).toBe(false)
+  })
+
+  function made(keep = 100, watching: Promise<void> = Promise.resolve(), scope: unknown = null) {
     let written: string[] = []
     // What the cursor is on the last row of.
     let typing: string[] = ['']
@@ -640,6 +647,7 @@ describe('a terminal read', () => {
     const troubles: string[] = []
     const rows = 10
     const client = {
+      scope,
       lane: () => ({
         id: ID,
         kind: 'terminal',
