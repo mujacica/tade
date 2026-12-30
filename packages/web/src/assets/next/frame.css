@@ -137,7 +137,7 @@ body > .tabs {
   left: calc(50% + 6px);
   min-width: 16px;
   padding: 0 var(--s1);
-  border-radius: 8px;
+  border-radius: var(--r);
   background: var(--need-fill);
   color: var(--main-ink);
   font: 700 var(--fs1) / 16px var(--ui);
@@ -440,7 +440,7 @@ body.on-inbox .grip-side {
   min-width: 18px;
   height: 18px;
   padding: 0 var(--s1);
-  border-radius: 9px;
+  border-radius: var(--r);
   background: var(--need-fill);
   color: var(--main-ink);
   font: 700 var(--fs1) / 18px var(--ui);
@@ -451,6 +451,7 @@ body.on-inbox .grip-side {
   min-width: 10px;
   height: 10px;
   padding: 0;
+  border-radius: 50%;
   top: -3px;
   right: -3px;
 }
