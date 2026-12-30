@@ -118,6 +118,23 @@ export function plainScreen(ctx, shell) {
 
   const where = () => ({ at: place?.at ?? '', find: wanted })
 
+  /**
+   * What Settings' home says of Devices, Accounts and Set up, out of the doors
+   * those pages read (`OWN`): asked when the home opens, never at every paint,
+   * and each left out where its door did not answer. Shares is said from the
+   * last time its own page was read: not every machine has that door.
+   */
+  let facts = {}
+  async function readFacts() {
+    const [away, accounts] = await Promise.all([
+      ctx.ask('POST', '/api/away', {}),
+      ctx.ask('POST', '/api/accounts', ACCOUNTS_ASKED),
+    ])
+    const got = (answer) => (answer.status === 200 ? answer.body : undefined)
+    facts = { ...facts, away: got(away), accounts: got(accounts) }
+    if (place?.view === 'settings') draw()
+  }
+
   async function read() {
     if (place === null) return
     const mine = ++asked
@@ -224,6 +241,7 @@ export function plainScreen(ctx, shell) {
     },
     async shares() {
       const answer = await ctx.ask('POST', '/api/shares', {})
+      if (answer.status === 200) facts = { ...facts, shares: answer.body }
       return answer.status === 200 ? sharesPage(answer.body, ctx.now()) : bad(answer)
     },
     async devices() {
@@ -798,9 +816,16 @@ export function plainScreen(ctx, shell) {
     const onHome = settings && place.at === '' && wanted === ''
     classOn(shell.col, 'is-settings', settings)
     classOn(shell.col, 'is-home', onHome)
+    classOn(shell.col, 'is-found', settings && wanted !== '')
+    // Its head names the group or the filter that is open, where the head is what is seen.
+    const inside = settings && !onHome && wanted === ''
+    const openIn = inside ? [...page.tabs, ...(page.chips ?? [])].find((one) => one.on) : undefined
+    textIn(shell.title, openIn?.words ?? PLAIN_WORDS[place.view].name)
     home.update({
       tabs: page.tabs,
       chips: page.chips,
+      screens: page.screens ?? [],
+      facts: { ...facts, places: ctx.store?.()?.places ?? [] },
       typed: wanted,
       on: settings,
       home: onHome,
@@ -816,6 +841,8 @@ export function plainScreen(ctx, shell) {
     const group = settings && up.hidden ? page.tabs.find((one) => one.on) : undefined
     named.hidden = group === undefined || onHome
     textIn(named, group?.words ?? '')
+    // On a phone the head's ‹ is the way to Settings already (`pane.css`'s `is-top`).
+    classOn(up, 'is-head', inSettings)
     if (inSettings) {
       textIn(up, '‹ Settings')
       up.setAttribute('href', pathOf({ ...HOME, view: 'settings' }))
@@ -877,7 +904,6 @@ export function plainScreen(ctx, shell) {
       if (moved) handed.clear()
       const was = place?.view ?? null
       place = next
-      textIn(shell.title, PLAIN_WORDS[next.view].name)
       findBox.hidden = !FINDS.includes(next.view)
       find.setAttribute(
         'placeholder',
@@ -897,13 +923,15 @@ export function plainScreen(ctx, shell) {
       say('', true)
       // Settings' groups stay beside it while the next of its pages is read.
       const kept = page !== null && next.view === 'settings' && was === 'settings'
+      // Settings opened from elsewhere: what its home says of the doors is asked again, once.
+      if (next.view === 'settings' && was !== 'settings') void readFacts()
       // And Usage's board, while another range of it is read: the switch stays under the thumb.
       const usage =
         page !== null && next.view === 'usage' && was === 'usage' ? page.usage : undefined
       page = {
         ...EMPTY,
         said: LOADING,
-        ...(kept ? { tabs: page.tabs, chips: page.chips } : {}),
+        ...(kept ? { tabs: page.tabs, chips: page.chips, screens: page.screens } : {}),
         ...(usage === undefined ? {} : { tabs: page.tabs, by: page.by, usage, said: '' }),
       }
       shown = []

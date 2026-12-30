@@ -2,7 +2,7 @@
    down the left, the project tabs along the top, the agents sidebar (or, on
    the Inbox, its list), the pane, the orchestrator's strip and the foot bar —
    each edge a grip (`sizes.js`) whose size is a variable on `<body>` — and the
-   five screens down the right (`.tabs`), in the body's own right padding so no
+   four screens down the right (`.tabs`), in the body's own right padding so no
    grid has to make room for them. One set of rules from a phone's 360px to 1920. */
 /* Only a region inside the frame scrolls. In particular, iOS cannot scroll the
    document to reveal a focused composer and leave the top bar pushed down. */
@@ -150,12 +150,6 @@ body > .tabs {
 }
 .tab .n:empty {
   display: none;
-}
-/* Open terminals are a quiet count, not something that needs you. */
-.tab .n.terminal-count,
-.rail-badge.terminal-count {
-  background: var(--sel);
-  color: var(--dim);
 }
 /* Something new waits on you: the Inbox's count lifts as it arrives, then settles. */
 .inbox-arrived .tab.hot .n {
@@ -433,15 +427,12 @@ body.on-inbox .grip-side {
 .mood-seen {
   --tile: var(--inbox-seen);
 }
-/* Threads and Terminals under the Inbox: quiet tiles, lit as a machine is. */
-.rail-threads,
-.rail-terminals {
+/* Threads under the Inbox: a quiet tile with its icon, lit as a machine is. */
+.rail-threads {
   color: var(--dim);
 }
 .rail-threads.on,
-.rail-threads:hover,
-.rail-terminals.on,
-.rail-terminals:hover {
+.rail-threads:hover {
   color: var(--ink);
 }
 .rail-tile.stale {
@@ -606,6 +597,20 @@ body.on-tades .top-inbox {
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* An open fold gives the top bar half the width. Find becomes a named icon there,
+   leaving the flexible project row enough room for a whole tab beside the orchestrator tabs. */
+/* biome-ignore lint/correctness/noUnknownMediaFeatureName: CSS Viewport Segments and legacy Duo. */
+@media (horizontal-viewport-segments: 2), (spanning: single-fold-vertical) {
+  :root:not(.has-aside) body:has(> .top) > .top > .find-press {
+    width: 44px;
+    min-width: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+  :root:not(.has-aside) body:has(> .top) > .top > .find-press :is(.btn-words, kbd) {
+    display: none;
+  }
 }
 
 /* The foot bar: one line of figures, as the window's. What does not fit is

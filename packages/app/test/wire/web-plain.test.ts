@@ -2,6 +2,7 @@ import { noActivity } from '@tade/core/activity'
 import type { PlainPage, PlainPress } from '@tade/web'
 import { NoLinkRuns } from '@tade/workbench/link-start'
 import { describe, expect, it } from 'vitest'
+import { settingsScreens } from '../../src/wire/web-plain.ts'
 import { plainActing } from '../../src/wire/web-plain-acts.ts'
 import {
   type ChatsShown,
@@ -755,5 +756,52 @@ describe('a new agent none of its project’s links can run', () => {
       agent: () => Promise.reject(new Error('the disk went')),
     })
     await expect(broken.agent(call, FROM)).rejects.toThrow('the disk went')
+  })
+})
+
+describe('Settings’ home rows for the machine’s screens', () => {
+  type Wire = Parameters<typeof settingsScreens>[0]
+  type Face = Parameters<typeof settingsScreens>[1]
+  const wireOf = (states: string[], servers: Record<string, { enabled?: boolean }> = {}) =>
+    ({
+      opts: {
+        extensions: {
+          list: () => states.map((state, at) => ({ name: `e${at}`, source: 'built-in', state })),
+        },
+        config: { mcp: { servers } },
+      },
+    }) as unknown as Wire
+  const look = (asked: boolean, newer: string | null) => ({
+    at: 1,
+    asked,
+    tade: { newer, update: { command: 'tade update' } },
+    programs: [],
+  })
+  const faceOf = (shown: unknown): Face =>
+    ({ tools: {}, updates: { shown: () => shown } }) as unknown as Face
+
+  it('counts what is on and what needs you, and never says a nought', () => {
+    const none = settingsScreens(wireOf(['off']), faceOf({ look: null, running: null }))
+    expect(none.find((one) => one.at === 'extensions')?.said).toBe('None on')
+    expect(none.find((one) => one.at === 'updates')?.said).toBe('Not checked yet')
+    const some = settingsScreens(
+      wireOf(['ready', 'ready', 'broken'], { linear: { enabled: true }, off: {} }),
+      faceOf({ look: look(true, '3.6'), running: null }),
+    )
+    expect(some.find((one) => one.at === 'extensions')?.said).toBe(
+      '2 on · 1 tool server · 1 needs you',
+    )
+    expect(some.find((one) => one.at === 'updates')?.said).toBe('1 update')
+    const current = settingsScreens(wireOf([]), faceOf({ look: look(true, null), running: null }))
+    expect(current.find((one) => one.at === 'updates')?.said).toBe('Up to date')
+    // One held back for a caution is out all the same.
+    const held = { ...look(true, null), programs: [{ behind: true, caution: 'Read first' }] }
+    const waits = settingsScreens(wireOf([]), faceOf({ look: held, running: null }))
+    expect(waits.find((one) => one.at === 'updates')?.said).toBe('1 update')
+    for (const one of [...none, ...some, ...current]) expect(one.said).not.toMatch(/\b0\b/)
+  })
+
+  it('lists no row for a door this Tade does not have', () => {
+    expect(settingsScreens(wireOf([]), {} as Face)).toEqual([])
   })
 })

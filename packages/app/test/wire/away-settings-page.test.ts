@@ -1,8 +1,9 @@
-import { ConfigSchema, settingsOf } from '@tade/core'
+import { ConfigSchema, inGroups, settingsOf } from '@tade/core'
 import type { PlainPage } from '@tade/web'
 import { describe, expect, it } from 'vitest'
 import {
   HISTORY_MOST,
+  plainGlance,
   SAFETY_ASKS,
   settingsAt,
   settingsPage,
@@ -39,14 +40,16 @@ describe('Settings’ home', () => {
     expect(home.tabs.map((one) => one.at)).not.toContain('server')
     expect(home.tabs.at(-1)).toMatchObject({ at: 'tade-itself', link: true })
     const agents = home.tabs[0]
-    // The safety rows are said on it, whatever is folded.
-    expect(agents?.said).toContain('push branch')
-    expect(agents?.said).toContain('approvals')
-    // A number is its figure and the first word of its unit, never the unit's own explanation.
-    expect(agents?.said).toContain('checks before')
+    // What agents may do, in a person's words: never a path and its value.
+    expect(agents?.said).toBe('Push their branch · run without asking · checks before push')
     expect(agents?.n).toBe(1)
     expect(home.tabs.find((one) => one.at === 'projects')?.said).toBe(
-      '2 projects · 1 differ from this machine',
+      '2 projects · 1 differs from this machine',
+    )
+    // No line says a key path or `set`.
+    for (const tab of home.tabs) expect(tab.said ?? '').not.toMatch(/\b(?:set|org)\b|\w\.\w/)
+    expect(home.tabs.find((one) => one.at === 'tade-itself')?.said).toBe(
+      'No crash reporting chosen · no keys kept',
     )
     expect(home.chips).toEqual([
       expect.objectContaining({ at: 'changed', words: 'Changed', on: false }),
@@ -410,5 +413,75 @@ describe('a model row, from away', () => {
     const row = rowAt('orchestrator.model', { models: () => [] })
     expect(row?.edit).toBeUndefined()
     expect(row?.presses.map((one) => one.words)).toContain('Change')
+  })
+})
+
+describe('a group’s line on the home', () => {
+  const lineOf = (config: object, id: string) =>
+    plainGlance(
+      inGroups(settingsOf(ConfigSchema.parse(config))).find((one) => one.id === id) ?? fail(id),
+    )
+  const fail = (id: string): never => {
+    throw new Error(`no group ${id}`)
+  }
+
+  it('says where away is reached, in words, and that it is off', () => {
+    expect(lineOf({ surfaces: { web: { enabled: false } } }, 'away-and-notifications')).toBe(
+      'Off: no phone can reach this machine',
+    )
+    expect(
+      lineOf(
+        { surfaces: { web: { enabled: true, public: 'tade.example.com' } } },
+        'away-and-notifications',
+      ),
+    ).toBe('On at tade.example.com')
+  })
+
+  it('says what Tade runs on, what this machine is called, and what Tade reports', () => {
+    expect(lineOf({}, 'talking-to-tade')).toBe('Its default model')
+    expect(
+      lineOf(
+        { orchestrator: { model: 'anthropic/claude-opus-5-5', learn_you: true } },
+        'talking-to-tade',
+      ),
+    ).toBe('claude-opus-5-5 · learns how you work')
+    expect(
+      lineOf({ machine: { name: 'harbour' }, agents: { keep_awake: true } }, 'this-machine'),
+    ).toBe('Called harbour · stays awake')
+    expect(
+      lineOf({ machine: { name: 'harbour' }, agents: { keep_awake: false } }, 'this-machine'),
+    ).toBe('Called harbour · may sleep')
+    expect(
+      lineOf({ telemetry: { dsn: 'https://k@o1.ingest.sentry.io/1' } }, 'tade-itself'),
+    ).toContain('Reports its own trouble')
+  })
+
+  it('counts the keys kept, and says whether a server takes requests', () => {
+    const group = (id: string, settings: object[]) =>
+      ({ id, sections: [{ id: 'credentials', settings }] }) as unknown as Parameters<
+        typeof plainGlance
+      >[0]
+    const key = (value: string) => ({
+      path: 'keys.one',
+      value,
+      fallback: '',
+      type: { kind: 'text' },
+    })
+    expect(plainGlance(group('tade-itself', [key('a')]))).toContain('1 key kept')
+    expect(plainGlance(group('tade-itself', [key('a'), key('b'), key('')]))).toContain(
+      '2 keys kept',
+    )
+    const intake = (value: string) => [
+      { path: 'surfaces.intake.enabled', value, fallback: 'false', type: { kind: 'flag' } },
+    ]
+    expect(plainGlance(group('server', intake('true')))).toBe('Takes requests from outside')
+    expect(plainGlance(group('server', intake('')))).toBe('No intake')
+  })
+
+  it('says what agents may do, a budget as money a day', () => {
+    expect(lineOf({ agents: { push: 'never' }, budget: { usd_per_day: 40 } }, 'agents')).toContain(
+      'Never push',
+    )
+    expect(lineOf({ budget: { usd_per_day: 40 } }, 'agents')).toContain('$40 a day')
   })
 })

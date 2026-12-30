@@ -150,14 +150,21 @@ function placeTooltip(tip, node) {
 /**
  * Every icon-only press says what it does, read from its `aria-label` when shown.
  * One delegated listener covers presses made later and labels changed by a paint:
- * hover or keyboard focus after a short wait, a touch held a little longer, and
- * gone on scroll, Escape or a press. A long touch does not also press the control.
+ * hover or keyboard focus after a short wait, a pen held a little longer, and
+ * gone on scroll, Escape or a press. Never under a finger, and never on focus a
+ * script moved after a touch: on a touch screen nothing pops up over the page.
  */
 export function tooltipsOn(root = document) {
   let waiting = null
   let visible = null
   let press = null
   let pointing = false
+  /**
+   * Whether the keyboard moved focus last, as `:focus-visible` asks: focus a
+   * script hands back after a touch (the drawer closing onto Tade's mark) is
+   * not somebody asking what a press does, and its tip covered the banner under it.
+   */
+  let keyboard = true
   let suppress = null
   const nativeTitles = new Map()
   const listeners = []
@@ -259,12 +266,14 @@ export function tooltipsOn(root = document) {
     stopPress()
     suppress = null
     pointing = true
+    keyboard = false
     hide()
     const node = candidate(event.target)
     if (node !== null) quietTitle(node)
+    // Nothing pops up under a finger (the person's rule): a touch only presses.
     if (
       node === null ||
-      event.pointerType !== 'touch' ||
+      event.pointerType !== 'pen' ||
       event.isPrimary === false ||
       (event.button ?? 0) !== 0
     )
@@ -327,7 +336,7 @@ export function tooltipsOn(root = document) {
     event.stopPropagation()
   })
   on('focusin', (event) => {
-    if (pointing) return
+    if (pointing || !keyboard) return
     const node = candidate(event.target)
     if (node !== null) arm(node)
   })
@@ -336,6 +345,7 @@ export function tooltipsOn(root = document) {
     if (node !== null) leave(node, event)
   })
   on('keydown', (event) => {
+    keyboard = true
     if (event.key !== 'Escape') return
     dismiss()
   })

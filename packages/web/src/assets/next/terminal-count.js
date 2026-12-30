@@ -1,4 +1,4 @@
-// The open terminals on the machine in view, for the nav's quiet count. A failed look keeps
+// The open terminals on the machine in view, for the Agents side's quiet count. A failed look keeps
 // the last count that could be read; an answer from the machine just left never paints this one.
 
 export const TERMINAL_LIST_MS = 5_000

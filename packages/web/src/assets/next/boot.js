@@ -36,7 +36,7 @@ import { heldKeys, wireKeys } from './keys.js'
 import { findAhead } from './later.js'
 import { listOf } from './list.js'
 import { chosenPlace, followIn, machineAtHeld, onMachine, QUIET, storesFor } from './machine-at.js'
-import { confirmsOn, tooltipsOn } from './make.js'
+import { button, confirmsOn, tooltipsOn } from './make.js'
 import { filterOf } from './over.js'
 import { docsLater, paneLater } from './pane-later.js'
 import { phoneDrawerOf, sheetsOf } from './phone-drawer.js'
@@ -337,6 +337,10 @@ const pill = pillOf(ctx)
 const sheet = sheetLater(ctx)
 const drawer = phoneDrawerOf(ctx)
 const sheets = sheetsOf([drawer, frame.top.logo], [sheet, pill.node])
+// The way back beside the mark on a wide touch screen, whose screens' heads have none (`pane.css`).
+frame.top.logo.after(
+  button('', { kind: 'bare top-back', icon: 'back', label: 'Back', does: () => ctx.back() }),
+)
 drawer.screens(frame.drawerTabs.node)
 /** The place on the rail that is chosen: this machine unless the address says another. */
 let chosen = HERE
@@ -543,7 +547,7 @@ function draw() {
   }))
   // This machine's tile counts its own: every other place's tile counts its.
   const alone = narrow()
-  railIn(needCount(rows), now, all.need, terminalCount)
+  railIn(needCount(rows), now, all.need)
   const sections = inbox.sections(held.store, now)
   const front = inbox.front(sections, now, alone)
   const carded = front.row !== null && !onScreen() && !onTalk()
@@ -571,7 +575,16 @@ function draw() {
   const tabs = tabsView(names, rows, cross ? null : project, place)
   projectTabs.update(its?.length ? tabs.filter((one) => its.includes(one.key)) : tabs)
   side.update(
-    agentsView(held.store, rows, project, place, now, side.hidesFinished(), side.scope(project)),
+    agentsView(
+      held.store,
+      rows,
+      project,
+      place,
+      now,
+      side.hidesFinished(),
+      side.scope(project),
+      terminalCount,
+    ),
   )
   frame.update({
     place,
@@ -589,7 +602,6 @@ function draw() {
     host: held.store.host,
     openedAt: held.store.fresh?.openedAt ?? null,
     all,
-    terminals: terminalCount,
     outside: all.need - counts.need,
     agentsAt: agentsAt.at(chosen === HERE),
     talks: chosen === HERE && talk.shown().length > 0 ? tades : [],
@@ -652,7 +664,7 @@ function draw() {
  * The machine rail, the phone's pill and sheet, and another place's screen
  * where one is chosen: this machine's badge is its own Inbox count (`need`).
  */
-function railIn(need, now, total, terminals) {
+function railIn(need, now, total) {
   const places = placesIn(held.own.places)
   chosen = chosenOf(location.search, places)
   const shown = railShown(places)
@@ -680,15 +692,7 @@ function railIn(need, now, total, terminals) {
   // What is in it, by kind, as the window's tile says it: every machine's rows (`inboxGroupOf`).
   const groups = inbox.groups()
   const face = inboxFace({ total, unseen: Math.min(total, unseen), tade }, groups)
-  rail.update(
-    tiles,
-    face,
-    onInbox,
-    view === 'threads',
-    view === 'terminals',
-    terminals,
-    pathOf(shellList(place)),
-  )
+  rail.update(tiles, face, onInbox, view === 'threads')
   // On this machine's Inbox the pill says every machine, as the Inbox is.
   pill.update(tiles, place.view === 'you' && place.task === null)
   sheet.update(tiles, face, onInbox)

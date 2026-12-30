@@ -1069,16 +1069,10 @@ a.th-group-hd.on {
   }
 }
 @media (max-width: 720px) {
-  /* Only while the Threads home is the screen shown: the pane is kept, hidden, once
-     Threads has been opened, and Agents and every project need their tabs back. */
-  body:has(> .screen-pane:not([hidden]) > .th-one:not([hidden])) > .top {
-    display: none;
-  }
+  /* Its head is the top bar by the one rule every screen with a way back keeps
+     (`pane.css`'s `is-top`); the home has Tade's mark in place of ‹. */
   .th-one .th-brand:not([hidden]) {
     display: inline-flex;
-  }
-  .screen.th-one > .mh {
-    padding-top: calc(var(--s1) + var(--sat));
   }
   .th-one > .mh .th-sort .btn-words {
     display: none;

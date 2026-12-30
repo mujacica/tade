@@ -15,7 +15,7 @@ const settled = async () => {
   for (let turn = 0; turn < 5; turn++) await Promise.resolve()
 }
 
-describe('the nav’s open-terminal count', () => {
+describe('the Agents side’s open-terminal count', () => {
   it('counts what the machine listed and keeps the last good count when a look fails', async () => {
     const asks: ReturnType<typeof deferred<Answer>>[] = []
     let painted = 0

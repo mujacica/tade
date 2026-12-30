@@ -171,6 +171,8 @@ export const PlainSaid = z.strictObject({
   /** Why there is nothing, or null. */
   why: Why,
   chips: z.array(PlainTabSaid).max(20).optional(),
+  /** Settings' home only: the machine's own screens, each with what it stands at. */
+  screens: z.array(PlainTabSaid).max(20).optional(),
   up: z.strictObject({ at: Words(300), words: Words(200) }).optional(),
   /** Rows, parts or words that did not fit one frame, counted: read on with `from=`. */
   dropped: Count,

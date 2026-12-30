@@ -225,10 +225,103 @@ export function settingsPage(
 
 type Placed = { shown: SettingsGroupFilled; group: SettingGroup; one: Setting }
 
+/** A setting's value as it stands, its fallback where nothing is written. */
+const nowValue = (one: Setting | undefined): string =>
+  one === undefined ? '' : one.value === '' ? one.fallback : one.value
+
+/** Whether a flag stands on. */
+const isOn = (one: Setting | undefined): boolean => nowValue(one) === 'true'
+
+/** `1 project`, `3 projects`: a count with its word, never nought (that is `none`). */
+const howMany = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`
+
 /**
- * A group in a few words, for its line on the home: its safety rows' values
- * first — what a person must see without searching — then its other changed
- * rows, at most four. Projects says how many there are and how many differ.
+ * What a group stands at, in a person's words, for its line on the home:
+ * what matters about it now — what agents may do, who reaches this page,
+ * what leaves the machine — never a path and a value (`sends to set`). A
+ * group with nothing worth saying says its question. Exported for the tests.
+ */
+export function plainGlance(shown: SettingsGroupFilled): string | null {
+  const all = shown.sections.flatMap((group) => group.settings)
+  const at = (path: string) => all.find((one) => one.path === path && one.scope === undefined)
+  const said = (...parts: (string | null | false)[]) =>
+    parts.filter((one): one is string => typeof one === 'string' && one !== '').join(' · ')
+  switch (shown.id) {
+    case 'agents': {
+      const push = nowValue(at('agents.push'))
+      const pushes =
+        push === 'never'
+          ? 'Never push'
+          : push === 'branch'
+            ? 'Push their branch'
+            : push === 'branch-and-review'
+              ? 'Push and open a review'
+              : ''
+      const approvals = nowValue(at('approvals.mode'))
+      const asks = approvals === 'bypass' ? 'run without asking' : approvals ? 'ask first' : ''
+      const before = nowValue(at('checks.before'))
+      const checks =
+        before === 'off' || before === '' ? '' : `checks before ${before.replace(' and ', ' & ')}`
+      const budget = at('budget.usd_per_day')?.value ?? ''
+      return said(pushes, asks, checks, budget === '' ? null : `$${budget} a day`) || null
+    }
+    case 'talking-to-tade': {
+      const model = at('orchestrator.model')?.value ?? ''
+      return (
+        said(
+          model === '' ? 'Its default model' : (model.split('/').at(-1) ?? model),
+          isOn(at('orchestrator.learn_you')) ? 'learns how you work' : null,
+        ) || null
+      )
+    }
+    case 'away-and-notifications': {
+      if (at('surfaces.web.enabled') !== undefined && !isOn(at('surfaces.web.enabled')))
+        return 'Off: no phone can reach this machine'
+      const lan = nowValue(at('surfaces.web.bind')) === 'lan'
+      const publicName = at('surfaces.web.public')?.value ?? ''
+      return (
+        said(
+          publicName !== ''
+            ? `On at ${publicName}`
+            : lan || isOn(at('surfaces.web.network'))
+              ? 'On, at home'
+              : 'On, this computer only',
+        ) || null
+      )
+    }
+    case 'this-machine': {
+      const name = nowValue(at('machine.name'))
+      const awake = at('agents.keep_awake')
+      return (
+        said(
+          name === '' ? null : `Called ${name}`,
+          awake === undefined ? null : isOn(awake) ? 'stays awake' : 'may sleep',
+        ) || null
+      )
+    }
+    case 'tade-itself': {
+      const dsn = at('telemetry.dsn')?.value ?? ''
+      const keys = shown.sections
+        .flatMap((group) => group.settings.filter((one) => isCredential(group, one)))
+        .filter((one) => one.scope === undefined && one.value !== '').length
+      return said(
+        // `$TADE_TELEMETRY_DSN` may still name one, which a setting's row cannot see.
+        dsn === '' ? 'No crash reporting chosen' : 'Reports its own trouble',
+        keys === 0 ? 'no keys kept' : `${howMany(keys, 'key')} kept`,
+      )
+    }
+    case 'server':
+      return isOn(at('surfaces.intake.enabled')) ? 'Takes requests from outside' : 'No intake'
+    default:
+      return null
+  }
+}
+
+/**
+ * A group in a few words, for its line on the home: what it stands at in
+ * plain words (`plainGlance`), else its safety rows' values first — what a
+ * person must see without searching — then its other changed rows, at most
+ * four. Projects says how many there are and how many differ, never nought.
  */
 function glanceOf(shown: SettingsGroupFilled, mine: Mine): string {
   const all = shown.sections.flatMap((group) => group.settings.map((one) => ({ group, one })))
@@ -239,8 +332,13 @@ function glanceOf(shown: SettingsGroupFilled, mine: Mine): string {
         .filter(({ one }) => isOverride(one) && (mine(one) || one.answered?.from === 'group'))
         .map(({ one }) => one.scope),
     )
-    return `${scopes.length} ${scopes.length === 1 ? 'project' : 'projects'} · ${differ.size} differ from this machine`
+    if (scopes.length === 0) return 'None open yet'
+    return differ.size === 0
+      ? `${howMany(scopes.length, 'project')}, all as this machine`
+      : `${howMany(scopes.length, 'project')} · ${differ.size} ${differ.size === 1 ? 'differs' : 'differ'} from this machine`
   }
+  const plain = plainGlance(shown)
+  if (plain !== null) return plain
   if (shown.id === 'project-groups') {
     const names = shown.sections.flatMap((group) => group.scoped?.scopes ?? [])
     return names.length === 0 ? 'none yet' : names.map((one) => one.title).join(' · ')
