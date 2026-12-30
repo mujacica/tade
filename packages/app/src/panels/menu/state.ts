@@ -38,6 +38,25 @@ export type MenuSubject =
   | { kind: 'thread-model'; thread: string }
   /** Whose a channel is, given to another orchestrator. */
   | { kind: 'channel-owner'; channel: string }
+  /**
+   * Who works for one orchestrator, from its tab at the foot: an item an agent, each with its
+   * mark and where it stands, and choosing one opens that agent's own menu — the overview away
+   * draws beside the conversation (`team-screen.js`), as a list.
+   */
+  | { kind: 'team'; orchestrator: string }
+  /**
+   * A project's link being made or changed on Settings › Projects, one choice at a time
+   * (`wire/project-links.ts`): `step` is what this menu asks, `chosen` what was asked before.
+   */
+  | {
+      kind: 'project-link'
+      project: string
+      /** The link changed, from 1, or 0 for a new one on `account`. */
+      row: number
+      account: string
+      step: 'model' | 'thinking' | 'work'
+      chosen: { model?: string; thinking?: string }
+    }
   /** Pictures dropped or pasted on the window, waiting to be given to someone. */
   | { kind: 'images'; paths: string[] }
   /** Which account an agent runs as: `current` empty for its harness's own sign-in. */

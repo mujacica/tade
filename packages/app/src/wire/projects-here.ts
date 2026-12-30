@@ -47,6 +47,11 @@ export class ProjectsHere implements WebProjects {
     this.deps = deps
   }
 
+  /** Every project's card as the config stands now, with the models each account last said it has. */
+  cardsNow(): ProjectCard[] {
+    return cardsOf(this.config(), (account) => this.modelsOf(account))
+  }
+
   async carry(call: ProjectsCall, device: string): Promise<ProjectsAnswer> {
     let said: string | null = null
     let trouble = false
@@ -64,29 +69,9 @@ export class ProjectsHere implements WebProjects {
         if (!asks) this.record(device, `project ${call.do}`, 'failed')
       }
     }
-    const lists = (account: string | null): LinkModel[] => {
-      const list = this.wire.opts.client.modelsOf(account)
-      if (list === null || list.readAt === null) return []
-      return [
-        // A line is whichever of it is newest as work starts, so its levels are asked then.
-        ...linesIn(list.models.map((one) => one.id)).map((line) => ({
-          id: line,
-          name: `Newest ${line[0]?.toUpperCase()}${line.slice(1)}`,
-          levels: [],
-        })),
-        // One model by two names, as a longer window has, is one a link can name.
-        ...list.models
-          .map((one) => ({
-            id: bareModel(one.id),
-            name: one.name,
-            levels: one.thinkingLevels ?? [],
-          }))
-          .filter((one, at, all) => all.findIndex((other) => other.id === one.id) === at),
-      ]
-    }
     const config = this.config()
     return {
-      projects: cardsOf(config, lists),
+      projects: cardsOf(config, (account) => this.modelsOf(account)),
       groups: groupCards(config),
       tade: tadeCard(config),
       several: perCompany(config),
@@ -100,6 +85,28 @@ export class ProjectsHere implements WebProjects {
       trouble,
       ...(seen === undefined ? {} : { seen }),
     }
+  }
+
+  /** The models an account last said it has, as a link names them: none where never read. */
+  private modelsOf(account: string | null): LinkModel[] {
+    const list = this.wire.opts.client.modelsOf(account)
+    if (list === null || list.readAt === null) return []
+    return [
+      // A line is whichever of it is newest as work starts, so its levels are asked then.
+      ...linesIn(list.models.map((one) => one.id)).map((line) => ({
+        id: line,
+        name: `Newest ${line[0]?.toUpperCase()}${line.slice(1)}`,
+        levels: [],
+      })),
+      // One model by two names, as a longer window has, is one a link can name.
+      ...list.models
+        .map((one) => ({
+          id: bareModel(one.id),
+          name: one.name,
+          levels: one.thinkingLevels ?? [],
+        }))
+        .filter((one, at, all) => all.findIndex((other) => other.id === one.id) === at),
+    ]
   }
 
   private config(): Config {

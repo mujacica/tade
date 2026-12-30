@@ -59,6 +59,7 @@ import { withTranscript } from '../model.ts'
 import type { SharesShown } from '../panels/context.ts'
 import type { HistoryShown } from '../panels/settings/detail.ts'
 import { LOOK_AGAIN } from '../panels/settings/domain.ts'
+import type { LinksShown } from '../panels/settings/links.ts'
 import { onSection, pageOf } from '../panels/settings/page.ts'
 import { scopeHere } from '../panels/settings/scopes.ts'
 import {
@@ -113,6 +114,14 @@ export type { SettingTools } from './setting-tools.ts'
 export interface SettingsDeps {
   /** Ask each harness for its accounts again: a sign-in made elsewhere counts. */
   loadAccounts(): void
+  /**
+   * A project's links on Settings › Projects (`project-links.ts`): what the block under its name
+   * draws, and its Change, Remove and Add. Absent, the page draws no links.
+   */
+  links?(): {
+    shown(project: string): LinksShown | null
+    press(control: string): Promise<boolean>
+  }
   /**
    * Ask the harnesses in play what they run, again. Needed the moment a
    * harness *changes*: the models of one nobody has asked are no models at
@@ -223,13 +232,19 @@ export class Settings implements Subject {
 
   /**
    * What the project chosen on Settings › Projects had its agents reach for outside it, where it
-   * has links and nothing else covers the page (`folder-reports.ts`).
+   * has links (`folder-reports.ts`), and its links themselves (`project-links.ts`), where nothing
+   * else covers the page.
    */
   private reportsShown(panel: SettingsPanel, settings: readonly SettingGroup[]): Frame['panel'] {
     if (panel.category !== pageOf('projects') || panel.search !== '' || panel.detail !== null)
       return {}
-    const shown = shownReports(this.wire, scopeHere(panel.scope, panel.category, settings))
-    return shown === null ? {} : { folderReports: shown }
+    const project = scopeHere(panel.scope, panel.category, settings)
+    const shown = shownReports(this.wire, project)
+    const links = project === null ? null : (this.deps.links?.().shown(project) ?? null)
+    return {
+      ...(shown === null ? {} : { folderReports: shown }),
+      ...(links === null ? {} : { projectLinks: links }),
+    }
   }
 
   /**
@@ -406,6 +421,10 @@ export class Settings implements Subject {
         const had = this.wire.opts.config.projects[project]?.allow?.folders ?? []
         await this.save(panel, `projects.${project}.allow.folders`, allowedWith(had, path))
       }
+      return
+    }
+    if (/^link-(change|remove|add):/.test(choice)) {
+      await this.deps.links?.().press(choice)
       return
     }
     if (choice.startsWith('share-revoke:')) {

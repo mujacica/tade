@@ -250,6 +250,8 @@ export function bottomTabs(
         { kind: 'action', name: `talk-with:${one.id}` },
         one.on && state.bottom === ORCHESTRATOR_TAB,
       )
+      // Who works for it, beside its name: away's overview beside its conversation, as a menu.
+      row.icon('≡', { kind: 'menu', subject: { kind: 'team', orchestrator: one.id } })
     }
   for (const [talk, label] of [
     [several ? null : chosen, chosen?.label],

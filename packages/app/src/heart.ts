@@ -101,6 +101,7 @@ import { OwnCode } from './wire/own-code.ts'
 import { nodeGoneSays, OwnNode } from './wire/own-node.ts'
 import { OwnVersion } from './wire/own-version.ts'
 import { hereName, placeSourceFor } from './wire/places.ts'
+import { ProjectLinks } from './wire/project-links.ts'
 import { type ProjectSync, projectSyncFor } from './wire/project-sync.ts'
 import { Projects, type ProjectsDeps, type ProjectTools } from './wire/projects.ts'
 import { ProjectsHere } from './wire/projects-here.ts'
@@ -662,6 +663,8 @@ export class Heart {
    */
   readonly accounts: AccountsHere
   readonly projectsHere: ProjectsHere
+  /** A project's links on Settings › Projects in the window, through `projectsHere` (#95). */
+  readonly projectLinks: ProjectLinks
   /** The one door a setting is written by, and the page a face draws for it. */
   readonly settings: Settings
   /** Opening, closing and naming projects. */
@@ -754,6 +757,8 @@ export class Heart {
     this.settings = new Settings(this.wire, {
       ...face.settings,
       tellThinking: (level) => this.orchestrator.tellThinking(level),
+      // A project's links under its name, with Change, Remove and Add, as away's page has them.
+      links: () => this.projectLinks,
       // Settings › Threads draws a block of rows for each channel there is, archived ones too.
       channels: () => channelsNamed(this.threads?.shown()?.area),
       thinkers: () => this.configured(),
@@ -909,6 +914,7 @@ export class Heart {
     this.projectsHere = new ProjectsHere(this.wire, {
       use: () => this.settings.use(this.wire.opts.client.config),
     })
+    this.projectLinks = new ProjectLinks(this.wire, () => this.projectsHere)
     this.accounts = new AccountsHere(this.wire, {
       use: () => this.settings.use(this.wire.opts.client.config),
       reread: () => face.settings.loadAccounts(),

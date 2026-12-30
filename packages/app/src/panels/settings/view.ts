@@ -35,6 +35,7 @@ import {
 } from './control.ts'
 import { detailLines, detailTitle } from './detail.ts'
 import { domainLines } from './domain.ts'
+import { isShownAs, linksLines } from './links.ts'
 import { pageGroup, pagesOf } from './page.ts'
 import { isOtherFolders, reachedLines } from './reached.ts'
 import { scopeHere } from './scopes.ts'
@@ -705,6 +706,12 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
     // handed out is decided where the switch is (`sharesLines`).
     if (setting.path === 'shares.enabled' && ctx.shares) {
       body.push(...sharesLines(ctx.shares, ctx, form), blank(form))
+    }
+    // And under a project's name, its links: each account with its model and thinking, Change,
+    // Remove and Add, as away's project page lists them (`links.ts`).
+    const linksOf = isShownAs(setting.path)
+    if (linksOf !== null && ctx.projectLinks?.project === linksOf) {
+      body.push(...linksLines(ctx.projectLinks, ctx, form), blank(form))
     }
     // And under a linked project's Other folders, what its agents reached for, with Allow and Block.
     const reachedBy = isOtherFolders(setting.path)

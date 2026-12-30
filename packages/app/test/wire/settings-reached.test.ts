@@ -39,6 +39,7 @@ function world() {
     },
   ]
   const asked: unknown[] = []
+  const linkPresses: string[] = []
   let state: AppState = initialState()
   const wire = {
     opts: {
@@ -81,16 +82,37 @@ function world() {
     silence: () => {},
     holdSleep: () => {},
     away: () => ({ follow: () => {}, carry: async () => {} }),
+    // A project's links under its name (`project-links.ts`), as the window's heart hands them over.
+    links: () => ({
+      shown: (project: string) => ({ project, links: [], offers: [{ account: 'spare', off: '' }] }),
+      press: async (control: string) => {
+        linkPresses.push(control)
+        return true
+      },
+    }),
   } as never)
   const open = () => wire.put({ ...state, panel: settingsPanel('projects', '', 'ledger') })
   return {
     wire,
     settings,
     asked,
+    linkPresses,
     open,
     config: () => readFileSync(join(home, 'config.yaml'), 'utf8'),
   }
 }
+
+describe('a project’s links, in the window’s Settings', () => {
+  it('are handed the Projects page for the project it is on, and its presses go to them', async () => {
+    const it_ = world()
+    expect(it_.settings.panel()).not.toHaveProperty('projectLinks')
+    it_.open()
+    expect(it_.settings.panel()?.projectLinks?.project).toBe('ledger')
+    const panel = settingsPanel('projects', '', 'ledger')
+    await it_.settings.submits().settings?.(panel, 'link-add:ledger:spare')
+    expect(it_.linkPresses).toEqual(['link-add:ledger:spare'])
+  })
+})
 
 describe('what a linked project’s agents reached for, in the window’s Settings', () => {
   it('is read only for its Projects page, and handed the page once it is', async () => {

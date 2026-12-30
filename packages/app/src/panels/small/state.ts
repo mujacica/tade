@@ -5,6 +5,7 @@ import {
   ownerNamed,
   TADE,
 } from '@tade/core/pure'
+import type { Panel } from '../../panels.ts'
 import { pageBy } from '../frame.ts'
 import { close, type PanelOutcome, scrolled, stay, typed } from '../outcome.ts'
 
@@ -276,12 +277,22 @@ export function findPanel(terminal: string, query = '', index = 0): FindPanel {
   return { kind: 'find', terminal, query, index, busy: false }
 }
 
-/** Asked before throwing work away. */
+/**
+ * Asked before throwing work away (`discard`), or before a project's link is
+ * changed (`link`): what the machine said it would do, and the press that does
+ * it while that is still true (`wire/project-links.ts`).
+ */
 export interface ConfirmPanel {
   kind: 'confirm'
-  purpose: 'discard'
+  purpose: 'discard' | 'link'
   task: string | null
+  /** The file, for a discard; the project, for a link. */
   path: string
+  /** A link's: what the machine said, in its words, and the press, as JSON. */
+  says?: string
+  press?: string
+  /** The panel it was opened over, put back however it closes, as a menu's is. */
+  back?: Panel
   /** Keep is where the keyboard starts; the other button is the one that throws work away. */
   field: 'keep' | 'remove'
   busy: boolean
@@ -635,13 +646,13 @@ export function confirmKey(
   key: string | undefined,
 ): PanelOutcome {
   if (panel.busy) return stay(panel)
-  if (key === 'escape') return close
+  if (key === 'escape') return closedTo(panel)
   if (key === 'tab' || key === 'shift+tab' || key === 'left' || key === 'right') {
     return stay({ ...panel, field: panel.field === 'keep' ? 'remove' : 'keep' })
   }
   if (key === 'enter') {
     return panel.field === 'keep'
-      ? close
+      ? closedTo(panel)
       : { panel: { ...panel, busy: true, error: null }, submit: true }
   }
   return stay(panel)
@@ -792,9 +803,15 @@ export function confirmClick(
   panel: ConfirmPanel | CloseDonePanel | ForgetServerPanel,
   control: string,
 ): PanelOutcome {
-  if (control === 'keep') return close
+  if (control === 'keep') return closedTo(panel)
   // Asked for already: a second press on it would be a second ask.
   if (panel.busy) return stay(panel)
   if (control === 'remove') return { panel: { ...panel, busy: true, error: null }, submit: true }
   return stay(panel)
+}
+
+/** Closed: back to the panel it was opened over, where it was opened over one. */
+function closedTo(panel: ConfirmPanel | CloseDonePanel | ForgetServerPanel): PanelOutcome {
+  const back = panel.kind === 'confirm' ? panel.back : undefined
+  return back === undefined ? close : { panel: back, submit: false }
 }

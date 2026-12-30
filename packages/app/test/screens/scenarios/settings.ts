@@ -299,6 +299,39 @@ function reachedFacts() {
   }
 }
 
+/** A project with two links, as Settings › Projects lists them under its name (#95). */
+function linkFacts() {
+  return {
+    ...reachedFacts(),
+    folderReports: null,
+    projectLinks: {
+      project: 'checkout',
+      links: [
+        {
+          row: 1,
+          account: 'northwind',
+          model: 'claude-opus-5-6',
+          thinking: 'high',
+          work: 'Heavy work',
+          off: '',
+        },
+        {
+          row: 2,
+          account: 'default',
+          model: '',
+          thinking: '',
+          work: 'every kind of work',
+          off: '',
+        },
+      ],
+      offers: [
+        { account: 'spare', off: '' },
+        { account: 'acme', off: 'Acme’s: never carries another company’s' },
+      ],
+    },
+  }
+}
+
 const bumpFacts = {
   ...settingsFacts(),
   bumpHistory: {
@@ -409,6 +442,15 @@ export const SETTINGS_SCREENS: Scenario[] = [
       },
     },
     frame: frame({ panel: reachedFacts() }),
+  },
+  {
+    name: 'settings-project-links',
+    about:
+      'A project’s links under its name, as away’s project page lists them: each account with ' +
+      'the model and thinking it names and the work it is for, Change and Remove — its only ' +
+      'one says so rather than Remove — then the accounts it could add, or why not.',
+    state: { ...base(), panel: { ...settingsPanel('projects', '', 'checkout'), row: 1 } },
+    frame: frame({ panel: linkFacts() }),
   },
   {
     name: 'settings-project-in-a-group',

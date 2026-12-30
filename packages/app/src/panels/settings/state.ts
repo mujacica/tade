@@ -833,6 +833,9 @@ function clicked(
   // Allow and Block under what a project's agents reached for: written by the settings wire.
   if (verb === 'reached-allow' || verb === 'reached-block')
     return { panel, submit: true, choice: control }
+  // Change, Remove and Add on a project's links: carried out by its links' subject (`project-links.ts`).
+  if (verb === 'link-change' || verb === 'link-remove' || verb === 'link-add')
+    return { panel, submit: true, choice: control }
   switch (verb) {
     case 'done':
       return close

@@ -34,6 +34,7 @@ import type { AccountShown } from './settings/accounts.ts'
 import type { ConnectView } from './settings/connect.ts'
 import type { HistoryShown } from './settings/detail.ts'
 import type { DomainView } from './settings/domain.ts'
+import type { LinksShown } from './settings/links.ts'
 import type { Choice, UpdatesShown } from './settings/state.ts'
 import { settings } from './settings/view.ts'
 import {
@@ -130,6 +131,8 @@ export interface PanelContext {
    * rows on Settings › Projects with Allow and Block; absent where it has no links or none is read yet.
    */
   folderReports?: readonly FolderReport[] | 'unavailable' | null
+  /** The chosen project's links on Settings › Projects, with Change, Remove and Add (`settings/links.ts`). */
+  projectLinks?: LinksShown | null
   /** Every account agents can run as, each harness's own sign-in first. */
   accounts: readonly AccountShown[]
   /** The harness's own sign-in is turned off (`workers.own_sign_in`), so none of them is it. */

@@ -1,7 +1,7 @@
 import { ConfigSchema, TADE } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { ownOf, seenBy, sharedFrom } from '../../src/faces.ts'
-import { type AppState, initialState } from '../../src/model.ts'
+import { type AppState, initialState, withProjects, withTasks } from '../../src/model.ts'
 import { PLAIN } from '../../src/skin.ts'
 import { talkingWith, talkOf } from '../../src/talks.ts'
 import { tadeDid } from '../../src/transcript.ts'
@@ -10,7 +10,7 @@ import { bottomTabs } from '../../src/view/foot.ts'
 import { talkedTo } from '../../src/view/line.ts'
 import type { Thinker, Wiring } from '../../src/wire/context.ts'
 import type { OrchestratorDeps } from '../../src/wire/orchestrator.ts'
-import { Orchestrators } from '../../src/wire/orchestrators.ts'
+import { Orchestrators, teamItems } from '../../src/wire/orchestrators.ts'
 import { wireAbout } from '../../src/wire/talk-wire.ts'
 
 // Several orchestrators in one window: whose a line on screen is, what each is told, and that
@@ -231,6 +231,52 @@ describe('the ones there are, on screen', () => {
     expect(talkedTo({ orchestrators: one.all.shown() })).toBe('Northwind')
     one.all.show(TADE)
     expect(one.all.shown().map((each) => each.fresh)).toEqual([false, false, false])
+  })
+
+  it('each say who works for them beside their tab, and an agent chosen there opens its own menu', async () => {
+    const one = several()
+    one.set(
+      withTasks(withProjects(one.state(), ['ledger', 'tides', 'notebook']), [
+        { task: 'ledger/refunds', state: 'working', lane: 'ledger/refunds/agent' },
+        { task: 'ledger/audit', state: 'review', finished: { by: 'agent', summary: '' } },
+        { task: 'tides/maps', state: 'working', lane: 'tides/maps/agent' },
+        { task: 'notebook/ideas', state: 'blocked', waiting: true },
+      ]),
+    )
+    const row = bottomTabs(
+      one.state(),
+      120,
+      PLAIN,
+      NO_POINTER,
+      [],
+      null,
+      0,
+      undefined,
+      one.all.shown(),
+    )
+    expect(row.hits.map((hit) => hit.target)).toContainEqual({
+      kind: 'menu',
+      subject: { kind: 'team', orchestrator: 'northwind' },
+    })
+    const team = one.all.menus().team
+    // Northwind's projects' agents alone, what is active first.
+    const items = team?.items({ kind: 'team', orchestrator: 'northwind' }) ?? []
+    expect(items.map((item) => [item.id, item.note])).toEqual([
+      ['ledger/refunds', 'working'],
+      ['ledger/audit', 'done'],
+    ])
+    expect(team?.items({ kind: 'team', orchestrator: TADE }).map((item) => item.id)).toEqual([
+      'notebook/ideas',
+    ])
+    expect(team?.items({ kind: 'team', orchestrator: 'bluefin' }).map((item) => item.id)).toEqual([
+      'tides/maps',
+    ])
+    const opened: string[] = []
+    one.all.agentMenu = (task) => opened.push(task)
+    await team?.choose({ kind: 'team', orchestrator: 'northwind' }, 'ledger/audit')
+    expect(opened).toEqual(['ledger/audit'])
+    // One that nobody works for says so, rather than being an empty menu.
+    expect(teamItems([], 0)).toEqual([{ id: '', label: 'No agents work for it', off: '—' }])
   })
 
   it('go back to the one there is when the setting does, and nothing is lost', () => {

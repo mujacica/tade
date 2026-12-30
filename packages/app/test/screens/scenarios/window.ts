@@ -25,6 +25,7 @@ import {
   youSaid,
 } from '../../../src/transcript.ts'
 import { readKey, scrollKey } from '../../../src/view/approval.ts'
+import { teamItems } from '../../../src/wire/orchestrators.ts'
 import { durableOnStripe } from './agents.ts'
 import { agentScreen, base, frame, NOW, type Scenario, tasks, utcDate } from './fixtures.ts'
 
@@ -700,6 +701,29 @@ export const WINDOW_SCREENS: Scenario[] = [
       width: 160,
       height: 34,
       panel: { items: projectMenuItems({ running: 1, first: true, last: false }) },
+    }),
+  },
+  {
+    name: 'who-works-for-a-company',
+    about:
+      'Several orchestrators, a tab each at the foot, each with a ≡ beside its name: who works ' +
+      'for it, the overview away draws beside its conversation, as a list — what is active first, ' +
+      'each with its mark and where it stands. Choosing one opens that agent’s own menu: Open, ' +
+      'Start or Stop, Remove and the rest.',
+    state: {
+      ...base(),
+      panel: menuPanel({ kind: 'team', orchestrator: 'northwind' }, 'Northwind’s agents', {
+        row: 23,
+        col: 21,
+        control: true,
+      }),
+    },
+    frame: frame({
+      orchestrators: [
+        { id: 'tade', name: 'Tade', on: true, busy: false, fresh: false },
+        { id: 'northwind', name: 'Northwind', on: false, busy: true, fresh: false },
+      ],
+      panel: { items: teamItems(base().panes, NOW) },
     }),
   },
   {

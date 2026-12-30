@@ -1,6 +1,7 @@
 import {
   forOrchestrator,
   orchestratorAbout,
+  orchestratorFor,
   orchestratorName,
   orchestratorsOf,
   perCompany,
@@ -9,10 +10,11 @@ import {
 import type { TalkListed } from '@tade/web'
 import { conversationShown } from '../flash.ts'
 import type { Frame } from '../frame.ts'
-import { showOrchestrator } from '../model.ts'
+import { type AgentPane, markGlyph, markOf, shownName, showOrchestrator } from '../model.ts'
+import { type MenuItem, menuPanel } from '../panels/menu/state.ts'
 import { begunAgain, lastTold, type OrchestratorShown, talkingWith, talkOf } from '../talks.ts'
 import { onATurn } from '../transcript.ts'
-import type { Actions, Subject, Wiring } from './context.ts'
+import type { Actions, Menus, Subject, Wiring } from './context.ts'
 import { Earlier } from './earlier.ts'
 import type { Tellable } from './handed.ts'
 import { Orchestrator, type OrchestratorDeps } from './orchestrator.ts'
@@ -40,6 +42,8 @@ export class Orchestrators implements Subject {
   private readonly seen = new Map<string, number>()
   /** Whose the thread open is, by id: whom a line typed in it goes to. */
   threadWhose: () => string | undefined = () => undefined
+  /** An agent's own menu, opened where the person was: what choosing one from `team` does. */
+  agentMenu: (task: string) => void = () => {}
 
   constructor(
     wire: Wiring,
@@ -198,9 +202,39 @@ export class Orchestrators implements Subject {
     }
   }
 
+  /** Who works for each: its agents' menu, opened from its tab at the foot (`team`). */
+  menus(): Menus {
+    return {
+      team: {
+        title: ({ orchestrator }) =>
+          `${orchestratorName(this.wire.opts.config, orchestrator)}’s agents`,
+        items: ({ orchestrator }) => teamItems(this.teamOf(orchestrator), this.wire.now()),
+        // Its own menu, where it is: Open, Start or Stop, Remove and the rest, as its row's.
+        choose: (_subject, task) => this.agentMenu(task),
+      },
+    }
+  }
+
+  /** The agents whose work is this orchestrator's: the projects it hears of, by their panes. */
+  private teamOf(id: string): readonly AgentPane[] {
+    const { config } = this.wire.opts
+    return this.wire.state.panes.filter(
+      (pane) => !pane.queued && orchestratorFor(config, pane.project) === id,
+    )
+  }
+
   actions(): Actions {
     return {
       ...this.front().actions(),
+      // Its agents, by name: the `≡` beside its tab is the menu target itself (`team`).
+      'team-of:': (id, from) => {
+        const orchestrator = id || this.wire.state.talking
+        const at = from ? { row: from.row, col: from.col, control: true as const } : null
+        const subject = { kind: 'team' as const, orchestrator }
+        const title = `${orchestratorName(this.wire.opts.config, orchestrator)}’s agents`
+        this.wire.put({ ...this.wire.state, panel: menuPanel(subject, title, at) })
+        this.wire.draw()
+      },
       'transcript-earlier': () => void this.earlierOf(this.wire.state.talking).more(),
       'talk-with:': (id) => {
         if (this.show(id)) this.wire.put(showOrchestrator(this.wire.state))
@@ -208,4 +242,34 @@ export class Orchestrators implements Subject {
       },
     }
   }
+}
+
+/**
+ * One orchestrator's agents as a menu, as away's overview boxes them (`team.js`): what is active
+ * first, then what rests, then what is over; each with its mark and where it stands, and choosing
+ * one is that agent's own menu. None says so rather than being an empty menu.
+ */
+/** Where an agent stands, in the word its mark means. */
+const MARK_WORDS: Readonly<Record<ReturnType<typeof markOf>, string>> = {
+  'needs-you': 'needs you',
+  failed: 'failed',
+  working: 'working',
+  idle: 'idle',
+  stopped: 'stopped',
+  parked: 'parked',
+  done: 'done',
+}
+
+export function teamItems(panes: readonly AgentPane[], now: number): MenuItem[] {
+  const tier = { 'needs-you': 0, failed: 0, working: 0, idle: 1, stopped: 1, parked: 1, done: 2 }
+  const ranked = panes
+    .map((pane) => ({ pane, mark: markOf(pane) }))
+    .sort((a, b) => tier[a.mark] - tier[b.mark])
+  if (ranked.length === 0) return [{ id: '', label: 'No agents work for it', off: '—' }]
+  return ranked.map(({ pane, mark }, at) => ({
+    id: pane.task,
+    label: `${markGlyph(mark, now)} ${shownName(pane)}`,
+    note: MARK_WORDS[mark],
+    ...(at > 0 && tier[mark] !== tier[ranked[at - 1]?.mark ?? mark] ? { divider: true } : {}),
+  }))
 }

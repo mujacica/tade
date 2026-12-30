@@ -448,7 +448,7 @@ export function find(panel: FindPanel, ctx: PanelContext): Drawn {
   })
 }
 
-/** Throwing a file's uncommitted changes away, asked first. */
+/** Throwing a file's uncommitted changes away, or changing a project's link, asked first. */
 export function confirm(panel: ConfirmPanel, ctx: PanelContext): Drawn {
   const { skin } = ctx
   const { width } = panelSize(ctx, { max: 66 })
@@ -457,6 +457,7 @@ export function confirm(panel: ConfirmPanel, ctx: PanelContext): Drawn {
     ? ctx.pointer
     : { ...ctx.pointer, hover: { kind: 'control' as const, id: panel.field } }
   const row = () => new Row(inner, skin, pointer)
+  if (panel.purpose === 'link') return confirmLink(panel, ctx, inner, row)
   const rows: { text: string; hits: Hit[] }[] = [
     blank(inner),
     row().space().text(printable(panel.path), skin.you).build(),
@@ -478,6 +479,35 @@ export function confirm(panel: ConfirmPanel, ctx: PanelContext): Drawn {
       .build(),
   ]
   return box('Discard changes?', rows, width, skin, { corner: 'esc' })
+}
+
+/** A project's link, changed once what the machine said it would do was read: its words, then Change. */
+function confirmLink(panel: ConfirmPanel, ctx: PanelContext, inner: number, row: () => Row): Drawn {
+  const { skin } = ctx
+  const said = (panel.says ?? '')
+    .split('\n')
+    .flatMap((line) => wrapTo(printable(line), inner - 2, 6))
+    .map((line) => row().space().text(line).build())
+  const rows: { text: string; hits: Hit[] }[] = [
+    blank(inner),
+    ...said,
+    ...saidRows(panel.error, inner, row, skin),
+    blank(inner),
+    row()
+      .right((r) =>
+        r
+          .button('Leave it', { kind: 'control', id: 'keep' })
+          .space()
+          .button(
+            panel.busy ? 'Changing…' : 'Change it',
+            { kind: 'control', id: 'remove' },
+            panel.busy ? 'off' : 'primary',
+          )
+          .space(),
+      )
+      .build(),
+  ]
+  return box(`${printable(panel.path)}: what it changes`, rows, inner + 2, skin, { corner: 'esc' })
 }
 
 /** Forgetting a linked server here, asked first: what goes, and what stays on the server. */

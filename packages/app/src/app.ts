@@ -609,6 +609,7 @@ export class App {
         models: this.heart.threadModelDoors(),
       }),
       this.heart.links,
+      this.heart.projectLinks,
     ]
     this.router = new Router(this.wire, {
       subjects: () => this.subjects,
@@ -623,6 +624,14 @@ export class App {
       skills: () => this.skills.shown(),
       sendSkill: (said) => this.skills.send(said),
     })
+    // An agent chosen from an orchestrator's `≡` opens its own menu there, as its row's would.
+    this.orchestrators.agentMenu = (task) => {
+      const at = this.wire.state.panel?.kind === 'menu' ? this.wire.state.panel.anchor : null
+      this.router.openMenu(
+        { kind: 'task', task },
+        { x: (at?.col ?? 26) + 26, y: Math.max(0, (at?.row ?? 1) - 1) },
+      )
+    }
     this.heart.threads.run = (action) => this.router.run(action)
     this.closed = new Promise((resolve) => {
       this.settle = resolve
