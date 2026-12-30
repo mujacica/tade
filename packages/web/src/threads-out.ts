@@ -36,6 +36,8 @@ export const THREADS_OUT_MOST = {
   threads: 100,
   lines: 120,
   words: 2_000,
+  /** One message in a thread's view, whole (`THREAD_LINE_WORDS`): `words` is a preview's. */
+  line: 12_000,
   title: 300,
   last: 300,
   linked: 32,
@@ -761,7 +763,7 @@ export function threadViewOut(
         at: iso(line.at),
         by: line.by,
         kind: line.kind,
-        says: cut(input.clean(wordsOfLine(line, thread.key, input.more)), THREADS_OUT_MOST.words),
+        says: cut(input.clean(wordsOfLine(line, thread.key, input.more)), THREADS_OUT_MOST.line),
         ...(card === null ? {} : { card }),
         ...(line.asked ? { asked: line.asked.slice(0, 80) } : {}),
         ...(line.task ? { task: line.task } : {}),
@@ -783,7 +785,7 @@ export function threadViewOut(
     at: iso(word.at),
     by: 'agent' as const,
     kind: 'said' as const,
-    says: cut(input.clean(word.says), THREADS_OUT_MOST.words),
+    says: cut(input.clean(word.says), THREADS_OUT_MOST.line),
   }))
   const all = [...said, ...agent].sort((a, b) => a.at.localeCompare(b.at) || a.seq - b.seq)
   const kept = all.slice(-THREADS_OUT_MOST.lines)

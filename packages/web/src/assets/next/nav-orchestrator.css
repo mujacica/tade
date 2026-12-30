@@ -1,0 +1,13 @@
+/* The screens' own navigation has a Tade button (`aside.js`'s `nav-tade`), so
+   off Tade's page the collapsed orchestrator line is a second way to the same
+   place. It goes on a phone's bottom tabs and a folded Duo's right rail alike.
+   Tade's own page, a desk and an open Duo keep the line and its full screen.
+   This sheet follows `segments.css`: zeroing the line's row reclaims its space
+   in the phone, compact and segmented grids rather than leaving a gap. */
+:root.nav-tade body:not(.on-talk) {
+  --h-line: 0px;
+}
+:root.nav-tade body:not(.on-talk) > .tade,
+:root.nav-tade body:not(.on-talk) > .grip-orch {
+  display: none;
+}

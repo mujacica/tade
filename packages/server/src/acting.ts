@@ -309,6 +309,11 @@ export class ServerActs {
     return acts
   }
 
+  /** The receipts every act here is kept once per key in: its agents' terminals' acts too (`shells.ts`). */
+  get kept(): Receipts {
+    return this.receipts
+  }
+
   private places: ((user: string) => PlaceSource | null) | null = null
   private owner: (user: string) => boolean = () => false
   /** Nobody reads a document of a project while nothing says they may. */

@@ -10,10 +10,10 @@ import { icon } from '../icons.js'
 import { answerShown } from '../tool-said.js'
 import { agentHead } from './agent-head-later.js'
 import { agentItems, HELPERS, helperSaid, textSaid } from './agent-items.js'
-import { button, foldable, markIn, markOf, timeShown } from './make.js'
+import { button, foldable, markIn, markOf } from './make.js'
 import { briefSaid, callSaid, daySaid } from './talk-items.js'
 import { filesIn } from './talk-row.js'
-import { agoSaid, callTook, exactSaid, spanSaid } from './times.js'
+import { agoSaid, callTook, exactSaid, spanSaid, timeShown } from './times.js'
 
 /** Words longer than this fold, with a press that shows them all. */
 const YOURS_FOLDS = 1_400

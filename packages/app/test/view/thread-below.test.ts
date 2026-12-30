@@ -59,7 +59,8 @@ const onDraft = (): AppState => ({
 
 describe('the Threads tab', () => {
   it('sits after the orchestrator, named by the thread and its home, and draws the thread', () => {
-    const rows = strip(onTopic())
+    // Tall enough for the thread's first messages: each is a head row, its words, and a gap.
+    const rows = strip(onTopic(), {}, 140, 30)
     const tabs = rows[0] ?? ''
     expect(tabs.indexOf('orchestrator')).toBeLessThan(tabs.indexOf('# Release 0.6.0 · # releases'))
     const body = rows.join('\n')
@@ -207,7 +208,7 @@ describe('a terminal beside the thread', () => {
 
   it('draws the thread on the left and the terminal on the right, with no swap', () => {
     const state = splitThread(withTerminal(), 'term-dev')
-    const rows = strip(state, { splitTerminal: { screen: '$ pnpm dev', find: null } })
+    const rows = strip(state, { splitTerminal: { screen: '$ pnpm dev', find: null } }, 140, 30)
     const body = rows.join('\n')
     expect(body).toContain('release-0-6-0 in tade; linked it here.')
     expect(body).toContain('$ pnpm dev')

@@ -56,6 +56,7 @@ const readThreads = async () =>
       import('./threads-owners.js'),
       import('./threads-rows.js'),
       import('./box-clip.js'),
+      import('./times.js'),
     ])
   )[0].threadsScreen
 const readDocs = async () => {
@@ -282,6 +283,7 @@ function projectsScreen(ctx) {
       )
       none.hidden = all.length > 0
       textIn(none, noneSaid(store, place, 'No project is open.'))
+      classOn(none, 'ld', !store.had)
       const waiting = closedWaiting(store, place)
       closed.hidden = waiting.length === 0
       keyed(

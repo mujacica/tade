@@ -5,7 +5,6 @@
 
 import { toolNamed } from '../glyphs.js'
 import { notFromYou } from '../talk-words.js'
-import { stretchStarts } from './times.js'
 
 /**
  * The items, oldest first. `waiting` is what was typed here and is not in the
@@ -20,16 +19,7 @@ export function itemsOf(lines, waiting = [], gap = null) {
     if (kind === 'answer' && line.text === null && line.streaming !== true) continue
     items.push({ key: line.id, kind, line })
   }
-  // A time on the first line of each stretch (`times.js`); the rest carry theirs on a hover.
-  const said = items.filter((item) => item.line !== undefined)
-  const starts = stretchStarts(
-    said.map((item) => item.line),
-    voiceOf,
-    (line) => line.kind === 'asked',
-  )
-  said.forEach((item, at) => {
-    item.stamp = starts.has(at)
-  })
+  timesNow()?.stamp(items)
   for (const one of waiting) items.push({ key: `w${one.key}`, kind: 'waiting', waiting: one })
   // A day is said once, over the first thing said in it.
   let day = null
@@ -43,11 +33,14 @@ export function itemsOf(lines, waiting = [], gap = null) {
   return items
 }
 
-/** Who speaks on a line, as far as where a stretch begins is concerned. */
-function voiceOf(line) {
-  if (line.kind === 'asked') return `you:${line.from ?? ''}`
-  if (line.kind === 'reply' || line.kind === 'tool') return 'orchestrator'
-  return 'tade'
+// `times.js`, read once the conversation is drawn (`talk.js`).
+let times = null
+export const timesNow = () => times
+export function timesLater(then) {
+  return import('./times.js').then((made) => {
+    times = made
+    then()
+  })
 }
 
 const KINDS = {

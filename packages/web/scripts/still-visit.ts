@@ -79,7 +79,7 @@ async function visited(world: World, visit: Visit): Promise<Still[]> {
       pressed(doc, press, path)
       await page.settle()
     }
-    drewItself(doc, path, visit.outside)
+    drewItself(doc, path, visit.outside, visit.offline === true)
     onTop(doc)
     shot.push({
       path,
@@ -109,7 +109,12 @@ async function visited(world: World, visit: Visit): Promise<Still[]> {
  * never went live. Each is a real screen, and a picture of one is a README
  * showing a broken page with every test passing.
  */
-function drewItself(doc: StillDocument, path: string, outside: Visit['outside']): void {
+function drewItself(
+  doc: StillDocument,
+  path: string,
+  outside: Visit['outside'],
+  offline: boolean,
+): void {
   const said = doc.body.textContent.replace(/\s+/g, ' ').trim().slice(0, 160)
   // The login, asked for: it and nothing else, with its press there to be pressed.
   if (outside === 'login') {
@@ -122,8 +127,10 @@ function drewItself(doc: StillDocument, path: string, outside: Visit['outside'])
     throw new Error(`the page did not start at ${path}; it says: ${said}`)
   if (doc.querySelectorAll('.row').length === 0)
     throw new Error(`the page at ${path} has no work on it; it says: ${said}`)
-  if ((doc.querySelector('.bars')?.children.length ?? 0) > 0)
+  if (!offline && (doc.querySelector('.bars')?.children.length ?? 0) > 0)
     throw new Error(`the page at ${path} never went live; it says: ${said}`)
+  if (offline && doc.querySelector('.footbar.is-offline') === null)
+    throw new Error(`the page at ${path} did not draw its disconnected foot; it says: ${said}`)
 }
 
 /** How long a passkey login lasts, at the default hours. */
@@ -392,6 +399,13 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
         stream.readyState = 1
         stream.dispatchEvent(new StillEvent('open'))
         stream.dispatchEvent(new StillEvent('snapshot', JSON.stringify(snapshot)))
+        if (visit.offline === true)
+          stream.dispatchEvent(
+            new StillEvent(
+              'notice',
+              JSON.stringify({ said: 'Tade is closing, so this page stopped updating.' }),
+            ),
+          )
       }
     },
     /** Every answer the page is waiting on, delivered, and every paint after it. */

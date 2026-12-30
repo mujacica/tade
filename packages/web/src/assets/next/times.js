@@ -1,33 +1,15 @@
-// When a line was said, and how long what took time took, as a conversation
-// on the Desk says it — the window's `talk-times.ts`, in the page's words.
-//
-// **One time per stretch, never one per line.** A time goes at the right of
-// the line that begins a stretch — what you said, the first thing after five
-// minutes of quiet, the first line said by somebody other than whoever spoke
-// last — and its whole moment is a hover, a focus or a held touch away
-// (`timeShown`, `tooltipsOn`). On the line it is how long ago, `4m ago`, which
-// the page moves on as it draws; the window says a clock instead, because it
-// would redraw the whole conversation every minute for it.
-//
-// **A duration only where it took time**: a call that answered in a second or
-// more, a turn's whole length under its last line, a call still going counting
-// up. One whose end was never seen says nothing — never `0s`.
-//
-// Pure: lines in, words out. `now` is handed in (`test/desk-times.test.ts`).
+// When a line was said and how long it took, on the Desk: the window's `talk-times.ts`,
+// whose comment carries why. `4m ago` here; a clock there (`test/desk-times.test.ts`).
 
 import { took } from '../call-words.js'
 
-/** Quiet longer than this starts a new stretch, as a thread groups its lines (`messagesOf`). */
+/** Quiet past this starts a stretch. */
 export const STRETCH_MS = 5 * 60_000
 
-/** Shorter than this is not worth saying: it would be a figure on every line. */
+/** Shorter is not said. */
 export const WORTH_MS = 1_000
 
-/**
- * How long ago, as a line says it: `just now`, `4m ago`, `3h ago`, then
- * `Yesterday 14:05` and `Tue 14:05` within the week, then `12 Dec`. The day's
- * rule over the conversation already names an older day, so the clock is enough.
- */
+/** How long ago: `just now`, `4m ago`, `3h ago`, then `Yesterday 14:05`, `Tue 14:05`, `12 Dec`. */
 export function agoSaid(at, now) {
   const ms = Date.parse(at ?? '')
   if (Number.isNaN(ms)) return ''
@@ -47,11 +29,7 @@ export function agoSaid(at, now) {
   return `${when.getDate()} ${MONTHS[when.getMonth()]}`
 }
 
-/**
- * The whole moment, for the tip: `14:05:12 · Tue 30 Dec`, the year where it is
- * not this one's, in this device's own zone. With an end, the span it took:
- * `14:01:00 → 14:05:12 · Tue 30 Dec`.
- */
+/** The whole moment for the tip, `14:05:12 · Tue 30 Dec`, with the span to `end` where given. */
 export function exactSaid(at, now, end = null) {
   const ms = Date.parse(at ?? '')
   if (Number.isNaN(ms)) return ''
@@ -75,10 +53,7 @@ export function spanSaid(ms) {
   return Number.isFinite(ms) && ms >= WORTH_MS ? took(ms) : ''
 }
 
-/**
- * How long a call took, from its start and its end, or counting up to `now`
- * while it runs. `''` where it was quick, or where its end was never seen.
- */
+/** How long a call took, or counting up to `now` while it runs: `''` where its end was never seen. */
 export function callTook(at, end, running, now) {
   const start = Date.parse(at ?? '')
   if (Number.isNaN(start)) return ''
@@ -86,11 +61,7 @@ export function callTook(at, end, running, now) {
   return Number.isNaN(stop) ? '' : spanSaid(stop - start)
 }
 
-/**
- * Which lines begin a stretch, by their place: a time goes on each of those.
- * `voice(line)` is who speaks on one; `you(line)` whether it is what you said,
- * which always begins one.
- */
+/** The places of the lines that begin a stretch; `you(line)` always begins one. */
 export function stretchStarts(lines, voice, you = () => false) {
   const out = new Set()
   for (const [at, line] of lines.entries()) {
@@ -103,4 +74,58 @@ export function stretchStarts(lines, voice, you = () => false) {
     else if (voice(line) !== voice(before) && !you(before)) out.add(at)
   }
   return out
+}
+
+/**
+ * A time as a line shows it, its whole moment a hover, a focus or a held touch
+ * away (`make.js`'s `tooltipsOn`); only a time that is drawn is a keyboard stop.
+ */
+export function timeShown(node, at, said, exact) {
+  const shown = said !== ''
+  const attrs = { datetime: at, 'data-exact': shown ? exact : '', tabindex: shown ? '0' : '' }
+  for (const [name, value] of Object.entries(attrs)) {
+    if (value === '') node.removeAttribute(name)
+    else if (node.getAttribute(name) !== value) node.setAttribute(name, value)
+  }
+  if (node.textContent !== said) node.textContent = said
+  node.hidden = !shown
+  return node
+}
+
+/** Who speaks on a line of the conversation with Tade, for where a stretch begins. */
+const voiceOf = (line) =>
+  line.kind === 'asked'
+    ? `you:${line.from ?? ''}`
+    : line.kind === 'reply' || line.kind === 'tool'
+      ? 'orchestrator'
+      : 'tade'
+
+/** The conversation with Tade's items (`talk-items.js`): which begin a stretch, and so draw a time. */
+export function stamp(items) {
+  const said = items.filter((item) => item.line !== undefined)
+  const starts = stretchStarts(
+    said.map((item) => item.line),
+    voiceOf,
+    (line) => line.kind === 'asked',
+  )
+  said.forEach((item, at) => {
+    item.stamp = starts.has(at)
+  })
+}
+
+/** A row's time and a call's duration, and the turn's length under its last line (`talk-row.js`). */
+export function timesIn(when, turn, item, now) {
+  const line = item.line
+  if (line === undefined) {
+    when.hidden = turn.hidden = true
+    return
+  }
+  const call = line.kind === 'tool'
+  const span = call ? callTook(line.at, line.done, line.outcome === 'running', now) : ''
+  const ago = item.stamp ? agoSaid(line.at, now) : ''
+  const exact = exactSaid(line.at, now, call ? (line.done ?? null) : null)
+  timeShown(when, line.at, [span, ago].filter((one) => one !== '').join(' · '), exact)
+  const length = spanSaid(line.turn)
+  turn.hidden = length === ''
+  turn.textContent = length === '' ? '' : `turn ${length}`
 }

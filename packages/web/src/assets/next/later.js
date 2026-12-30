@@ -4,7 +4,7 @@
 // it is opened: never by itself, as a machine that is away would be asked at
 // every paint.
 
-import { el, into, textIn } from '../dom.js'
+import { classOn, el, into, textIn } from '../dom.js'
 import { button } from './make.js'
 
 /** Find's module fetched once the page is idle; a failure is said and reset so a press asks again. */
@@ -33,6 +33,8 @@ export function laterScreen(ctx, shell, read, named) {
     reading = true
     tried = true
     again.hidden = true
+    // Tade's mark while it is read (`desk.css`'s `.ld`), words alone once it failed.
+    classOn(said, 'ld', true)
     textIn(said, 'Opening…')
     try {
       const make = await read()
@@ -42,6 +44,7 @@ export function laterScreen(ctx, shell, read, named) {
     } catch (err) {
       const why = err instanceof Error ? err.message : String(err)
       if (foot.parentNode === null) into(shell.col, foot)
+      classOn(said, 'ld', false)
       textIn(said, 'This screen did not load. The machine may not be answering.')
       said.title = why
       again.hidden = false

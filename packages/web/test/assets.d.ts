@@ -246,9 +246,8 @@ declare module '*/assets/controls.js' {
 
 declare module '*/assets/dom.js' {
   /**
-   * Only `keyed` is declared, because only `keyed` is an algorithm. The rest of
-   * `dom.js` makes elements, which is a thing to look at in a browser rather
-   * than to describe twice.
+   * Only the algorithms are declared. The rest of `dom.js` makes elements,
+   * which is a thing to look at in a browser rather than to describe twice.
    */
   export function keyed<R>(
     parent: unknown,
@@ -257,6 +256,11 @@ declare module '*/assets/dom.js' {
     create: (row: R) => unknown,
     fill: (node: never, row: R) => void,
   ): void
+  export function placeholderOn(input: {
+    clientWidth: number
+    getAttribute(name: string): string | null
+    setAttribute(name: string, value: string): void
+  }): (words: string, brief?: string) => void
 }
 
 declare module '*/assets/shell.js' {
@@ -1355,6 +1359,13 @@ declare module '*/assets/next/foot.js' {
     by?: number,
   ): AccountSaid | null
   export function accountSpoken(one: AccountSaid): string
+  export interface FootPiece {
+    width: number
+    priority: number
+    shown?: boolean
+    fixed?: boolean
+  }
+  export function footFits(pieces: readonly FootPiece[], room: number, gap?: number): boolean[]
   export function todayOf(
     store: Store,
   ): { spend: Record<string, number | boolean>; floor: boolean } | null
@@ -1852,6 +1863,9 @@ declare module '*/assets/next/threads.js' {
   ): { said: string; told: boolean; pending: boolean } | null
   export function clockOf(at: string): string
   export function isReply(line: Said, thread: Said | null): boolean
+  export const LONG_CHARS: number
+  export const LONG_LINES: number
+  export function isLong(says: unknown): boolean
   export function messagesOf(view: Said | null, owners?: Owners | null, now?: number): Message[]
   export function headOf(
     thread: Said | null,
@@ -2113,6 +2127,9 @@ declare module '*/assets/next/team.js' {
   ): { state: string; tone: string; now: string }
   export function toldSaid(words: string, open: boolean): string
   export function boxSaid(row: any): { mark: string; state: string; what: string }
+  export function lineSaid(row: any): string
+  export function headMarks(team: Team): { key: string; n: number }[]
+  export function figuresOf(row: any, now: number): { tokens: string; runtime: string }
   export function momentOf(rows: readonly any[], lines: readonly any[]): any
   export function flightsIn(
     was: any,
@@ -2205,6 +2222,9 @@ declare module '*/assets/next/agent-row-actions.js' {
 }
 
 declare module '*/assets/next/acts.js' {
+  export const leaving: Set<string>
+  export function removalSettled(key: string, ok: boolean): void
+  export function reconcileRemovals(rows: readonly { key: string }[]): void
   export function standing(
     row: unknown,
     verb: string,
@@ -2220,6 +2240,8 @@ declare module '*/assets/next/acts.js' {
       ask(method: string, path: string, body: Record<string, unknown>): Promise<unknown>
       revOf(): number
       sentence(answer: unknown): string
+      rows?(): readonly { key: string }[]
+      paint?(): void
     },
     row: unknown,
     verb: string,
@@ -2501,6 +2523,8 @@ declare module '*/assets/next/talk-items.js' {
     calls?: any[]
     waiting?: any
   }
+  export function timesNow(): any
+  export function timesLater(then: () => void): Promise<void>
   export function itemsOf(
     lines: readonly any[],
     waiting?: readonly any[],
@@ -3011,7 +3035,7 @@ declare module '*/assets/next/rail.js' {
   export const HERE: 'here'
   export function railOf(ctx: unknown): {
     node: any
-    update(tiles: unknown, face?: unknown, on?: boolean, onThreads?: boolean, view?: string): void
+    update(tiles: unknown, face?: unknown, on?: boolean, onThreads?: boolean): void
   }
   export function sheetLater(ctx: unknown): {
     node: any
@@ -3211,6 +3235,9 @@ declare module '*/assets/next/times.js' {
     running: boolean,
     now: number,
   ): string
+  export function timeShown(node: any, at: string, said: string, exact: string): any
+  export function stamp(items: any[]): void
+  export function timesIn(when: any, turn: any, item: any, now: number): void
   export function stretchStarts<T extends { at?: string | null }>(
     lines: readonly T[],
     voice: (line: T) => string,
@@ -3233,7 +3260,6 @@ declare module '*/assets/next/make.js' {
     },
   ): any
   export function tooltipsOn(root?: any): () => void
-  export function timeShown(node: any, at: string, said: string, exact: string): any
   export function sheetGestures(
     node: any,
     close: () => void,

@@ -30,8 +30,11 @@ import {
   REMOVE_DOCUMENT,
   REMOVE_SHARED,
   REMOVE_UNFINISHED,
+  REMOVE_UNKNOWN,
   REMOVE_UNMERGED,
   type ReloadPanel,
+  removalUnknown,
+  removalWarns,
   removeAnswers,
   removingKeeps,
   SHEET_KEYS,
@@ -574,11 +577,22 @@ export function confirmRemove(panel: ConfirmRemovePanel, ctx: PanelContext): Dra
     rows.push(blank(inner))
   }
   // A shared checkout's changes are everyone's, and removing the task leaves
-  // the checkout as it is: they are not this agent's to lose.
-  const unmerged = !panel.shared && (ctx.changes.length > 0 || (ctx.ahead ?? 0) > 0)
-  if (unmerged) {
+  // the checkout as it is: they are not this agent's to lose. Its own worktree
+  // was checked from HEAD and git status when this question opened, never from
+  // a diff against a base that may have moved on without it.
+  const work = panel.work
+  const changes = panel.shared ? [] : (work?.changes ?? [])
+  const unique = !panel.shared && work?.unique === true
+  const unknown = removalUnknown(panel)
+  const unmerged = removalWarns(panel)
+  if (unknown) {
+    rows.push(row().space().text(REMOVE_UNKNOWN, skin.waiting).build())
+    for (const line of wrapTo(printable(work?.problem ?? 'git gave no answer.'), inner - 4, 2))
+      rows.push(row().space(3).text(line, skin.hint).build())
+  }
+  if (changes.length > 0) {
     rows.push(row().space().text(REMOVE_UNMERGED).build())
-    for (const change of ctx.changes.slice(0, 6)) {
+    for (const change of changes.slice(0, 6)) {
       const tone =
         change.mark === 'A' || change.mark === '?'
           ? skin.done
@@ -587,29 +601,32 @@ export function confirmRemove(panel: ConfirmRemovePanel, ctx: PanelContext): Dra
             : skin.waiting
       rows.push(row().space(3).text(change.mark, tone).space().text(printable(change.path)).build())
     }
-    if (ctx.changes.length > 6)
+    if (changes.length > 6)
       rows.push(
         row()
           .space(5)
-          .text(`and ${ctx.changes.length - 6} more`, skin.hint)
+          .text(`and ${changes.length - 6} more`, skin.hint)
           .build(),
       )
-    if ((ctx.ahead ?? 0) > 0 && ctx.branch) {
-      const commits = `${ctx.ahead} commit${ctx.ahead === 1 ? '' : 's'}`
-      rows.push(
-        row()
-          .space(3)
-          .text(
-            printable(`${commits} on ${ctx.branch} that ${ctx.base ?? 'its base'} doesn't have`),
-            skin.hint,
-          )
-          .build(),
-      )
-    }
-  } else if (panel.shared) {
-    rows.push(row().space().text(REMOVE_SHARED).build())
-  } else {
-    rows.push(row().space().text(REMOVE_CLEAN).build())
+  }
+  if (unique) {
+    rows.push(
+      row()
+        .space(3)
+        .text(
+          printable(`Its branch has changes that ${work?.base ?? 'its base'} doesn't have.`),
+          skin.hint,
+        )
+        .build(),
+    )
+  }
+  if (!unknown && changes.length === 0 && !unique) {
+    rows.push(
+      row()
+        .space()
+        .text(panel.shared ? REMOVE_SHARED : REMOVE_CLEAN)
+        .build(),
+    )
   }
   // The document is said *after* the unmerged work and before the consequence,
   // and said to be kept: it lives in the project's documents folder, not the

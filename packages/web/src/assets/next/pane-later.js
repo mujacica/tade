@@ -1,5 +1,5 @@
 // The Inbox does not need the reading pane until someone opens a row or its menu.
-import { el, into, textIn } from '../dom.js'
+import { classOn, el, into, textIn } from '../dom.js'
 import { ANSWER_MS } from './in-time.js'
 import { button, topHeading } from './make.js'
 
@@ -43,6 +43,8 @@ export function paneFrame(ctx, named = { class: 'pane', attrs: { id: 'pane', tab
       none.hidden = row !== null
       back.hidden = said === ''
       textIn(empty, said)
+      // An agent or a document being opened: Tade's mark over its words (`desk.css`'s `.ld`).
+      classOn(empty, 'ld', said === 'Opening…' || said === 'Loading…')
       const heading = alone && row === null && said !== ''
       if (heading) empty.setAttribute('role', 'heading')
       else empty.removeAttribute('role')

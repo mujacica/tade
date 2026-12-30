@@ -113,7 +113,8 @@ const TREE_SECTION = { changes: 'changes', files: 'files', commits: 'git' }
 
 /** One project's sidebar: its agents, its queue, its schedules and where its work is. */
 export function agentsView(store, rows, project, place, now, hideFinished = false, scope = 'all') {
-  if (project === null) return null
+  // Which project is not known before the first snapshot: the side waits, never "No project".
+  if (project === null) return store.had === true ? null : { waiting: true }
   const here = rows.filter(
     (row) => row.project === project && row.kind === 'task' && !row.queued && row.group !== 'queue',
   )
@@ -172,6 +173,8 @@ export function agentsView(store, rows, project, place, now, hideFinished = fals
   ).length
   return {
     project,
+    // No snapshot yet: the side waits with Tade's mark rather than saying nobody is here.
+    reading: store.had !== true,
     agents: [
       ...here
         .filter((row) => !finishedAgent(row))
@@ -631,8 +634,11 @@ export function agentsSideOf(ctx, pane) {
     /** The queue's filter in the project named: `all` where nobody said otherwise. */
     scope: (project) => scoped.get(project) ?? 'all',
     update(view) {
-      const has = view !== null
+      const waiting = view?.waiting === true
+      const has = view !== null && !waiting
       empty.hidden = has
+      classOn(empty, 'ld-s', waiting)
+      textIn(empty, waiting ? 'Loading agents…' : 'No project is open here.')
       for (const one of [title, agents.node, queue.node, clocks.node, work]) one.hidden = !has
       if (!has) return
       last = view
@@ -643,7 +649,15 @@ export function agentsSideOf(ctx, pane) {
         view.agents.length === view.all ? view.all : `${view.agents.length} of ${view.all}`,
       )
       none.hidden = view.agents.length > 0
-      textIn(none, view.all === 0 ? 'No agents here yet.' : `${view.all} finished and hidden.`)
+      classOn(none, 'ld-s', view.reading === true)
+      textIn(
+        none,
+        view.reading === true
+          ? 'Loading agents…'
+          : view.all === 0
+            ? 'No agents here yet.'
+            : `${view.all} finished and hidden.`,
+      )
       drawAgents(list, view.agents)
       finished = view.done
       hideDone.hidden = finished.length === 0 && !view.hideFinished
@@ -670,7 +684,7 @@ export function agentsSideOf(ctx, pane) {
           }),
         (chip, one) => chip.setAttribute('aria-pressed', String(one === view.scope)),
       )
-      queueNone.hidden = view.queue.length > 0
+      queueNone.hidden = view.queue.length > 0 || view.reading === true
       textIn(queueNone, view.queued === 0 ? 'Nothing waits to start.' : 'Nothing is next.')
       keyed(
         queued,
@@ -723,7 +737,7 @@ export function agentsSideOf(ctx, pane) {
         view.clocks.length,
         bad > 0 ? `${bad} not looking` : off === 0 ? '' : `${off} paused`,
       )
-      clocksNone.hidden = view.clocks.length > 0
+      clocksNone.hidden = view.clocks.length > 0 || view.reading === true
       const session = ctx?.session()
       const may = {
         clock:

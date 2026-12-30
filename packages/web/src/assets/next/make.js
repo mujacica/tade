@@ -112,12 +112,7 @@ function shownWords(node) {
 
 /** A control's label where its words are not drawn: one rule for every icon press. */
 function iconLabel(node) {
-  // A time says its whole moment (`timeShown`): `4m ago` on the line, `14:05:12 · Tue 30 Dec` here.
-  if (node?.matches?.('time[data-exact]')) {
-    if (node.isConnected === false || node.closest('[hidden]') !== null) return null
-    const exact = node.getAttribute('data-exact')?.trim() ?? ''
-    return exact === '' ? null : exact
-  }
+  if (node?.matches?.('time')) return node.dataset?.exact || null
   if (!node?.matches?.('button, a[href], [role="button"]')) return null
   if (node.isConnected === false) return null
   if (node.closest('[hidden], [aria-hidden="true"]') !== null) return null
@@ -150,24 +145,6 @@ function placeTooltip(tip, node) {
   tip.style.left = `${Math.round(left)}px`
   tip.style.top = `${Math.round(top)}px`
   tip.style.visibility = 'visible'
-}
-
-/**
- * A time as a line shows it, with its whole moment a hover, a focus or a held
- * touch away (`tooltipsOn`): `<time datetime data-exact>`, focusable so a
- * keyboard reaches it too. `said` is what is drawn, `exact` what the tip says.
- */
-export function timeShown(node, at, said, exact) {
-  const shown = said !== ''
-  // Only a time that is drawn is a stop for the keyboard and a place for a tip.
-  const attrs = { datetime: at, 'data-exact': shown ? exact : '', tabindex: shown ? '0' : null }
-  for (const [name, value] of Object.entries(attrs)) {
-    if (value === null || value === '') node.removeAttribute(name)
-    else if (node.getAttribute(name) !== value) node.setAttribute(name, value)
-  }
-  if (node.textContent !== said) node.textContent = said
-  node.hidden = !shown
-  return node
 }
 
 /**

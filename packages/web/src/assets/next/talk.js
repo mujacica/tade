@@ -15,7 +15,7 @@ import { handsTo } from './hand.js'
 import { button, topHeading } from './make.js'
 import { outboxOf } from './outbox.js'
 import { historyOf } from './said-keys.js'
-import { itemsOf, wordsOf } from './talk-items.js'
+import { itemsOf, timesLater, wordsOf } from './talk-items.js'
 import { linesOf } from './talk-lines.js'
 import { rowsOf } from './talk-row.js'
 import { unsentOf } from './unsent.js'
@@ -437,6 +437,7 @@ export function talkScreen(ctx, of = { id: null }) {
     if (view === null) return
     items.update(all())
   }
+  void timesLater(draw)
 
   // Dropped anywhere on the conversation: the box has it.
   let over = 0

@@ -30,12 +30,12 @@ import {
   uncut,
 } from './desk-harness.ts'
 
-// The desk's left rail and the phone's drawer as Amir saw them (30 Dec): this
-// machine, a linked Tade Server named `tade`, and the orchestrators — Tade's own and a
-// company's — so the rail's order, its fold, its counts and its names can be seen and
-// held at a desk (docked along the bottom and at a side), a Duo laid flat and a phone.
+// The desk's left rail and the phone's drawer: this machine and a linked Tade
+// Server named `tade`, so the rail's order, counts and names can be seen at a desk
+// (docked along the bottom and at a side), a Duo laid flat and a phone. Desk shots
+// are taken dark and light; `--before` and `--after` name the two sides of a change.
 //
-// Run by hand: `node scripts/browser-rail-shots.ts --shots DIR`.
+// Run by hand: `node scripts/browser-rail-shots.ts --shots DIR [--before]`.
 
 const DESK = SIZES[6] as Size
 const PHONE = SIZES[0] as Size
@@ -151,50 +151,37 @@ async function shot(page: Page, name: string, cdp: unknown = null): Promise<void
 }
 
 /** What the rail says, top to bottom: each part's class and its words. */
-const RAIL = `[...document.querySelectorAll('.rail > *')].filter((one) => one.checkVisibility()).map((one) => one.className.split(' ')[0] + (one.matches('.rail-tiles, .rail-tades') ? '[' + [...one.querySelectorAll('.rail-tile')].filter((t) => t.checkVisibility()).map((t) => t.getAttribute('aria-label')).join(' | ') + ']' : '')).join(' / ')`
+const RAIL = `[...document.querySelectorAll('.rail > *')].filter((one) => one.checkVisibility()).map((one) => one.className.split(' ')[0] + (one.matches('.rail-tiles') ? '[' + [...one.querySelectorAll('.rail-tile')].filter((t) => t.checkVisibility()).map((t) => t.getAttribute('aria-label')).join(' | ') + ']' : '')).join(' / ')`
 const FOOT_IS = `[...document.querySelectorAll('.footbar > *')].filter((one) => one.checkVisibility()).map((one) => one.className + ':' + (one.getAttribute('aria-label') ?? one.textContent.trim())).join(' / ')`
 const GEOMETRY = `(() => {
   const box = (q) => { const one = document.querySelector(q); return one?.checkVisibility() ? one.getBoundingClientRect() : null }
-  const rail = box('.rail'), tade = box('.tade'), foot = box('.footbar'), set = box('.rail-foot, .fb-tools')
-  return JSON.stringify({ rail: rail && [rail.left, rail.top, rail.right, rail.bottom], tade: tade && [tade.left, tade.top, tade.right, tade.bottom], foot: foot && [foot.left, foot.top, foot.right, foot.bottom], tools: set && [set.left, set.top, set.right, set.bottom], h: innerHeight })
+  const rail = box('.rail'), tiles = box('.rail-tiles'), tade = box('.tade'), foot = box('.footbar'), tools = box('.fb-tools')
+  const rect = (one) => one && [one.left, one.top, one.right, one.bottom]
+  return JSON.stringify({ rail: rect(rail), tiles: rect(tiles), tade: rect(tade), foot: rect(foot), tools: rect(tools), h: innerHeight })
 })()`
 
 async function desk(made: Engine, origin: string, state: object, tag: string): Promise<void> {
   for (const one of [false, true]) {
     alone = one
     for (const dock of ['bottom', 'right', 'left'] as const) {
-      const context = await contextOf(made, DESK, true, state)
-      await context.addInitScript({
-        content: `localStorage.setItem('tade.next.sizes', '${JSON.stringify({ dock })}')`,
-      })
-      const page = await context.newPage()
-      await page.goto(`${origin}/?v=agents&j=lumen-cli`)
-      await page.waitForSelector('.rail-tile[data-place="here"]')
-      await page.waitForTimeout(900)
-      const where = `desk ${one ? 'one' : 'two'} orchestrators, docked ${dock}`
-      note('rail', where, true, String(await page.evaluate(RAIL)))
-      note('foot', where, true, String(await page.evaluate(FOOT_IS)))
-      note('geometry', where, true, String(await page.evaluate(GEOMETRY)))
-      await uncut(page, where)
-      await shot(page, `${tag}-desk-${one ? 'one' : 'two'}-${dock}`)
-      // Folded by its word: one mark in the tone of the most urgent, kept on this device.
-      if (
-        !one &&
-        dock === 'bottom' &&
-        (await page.evaluate(
-          `document.querySelector('.rail-word')?.checkVisibility() === true`,
-        )) === true
-      ) {
-        await page.click('.rail-word')
-        await page.waitForTimeout(200)
-        const folded = await page.evaluate(
-          `[document.querySelector('.rail-word').getAttribute('aria-expanded'), document.querySelector('.rail-mark').dataset.tone, localStorage.getItem('tade.next.tades-folded')].join()`,
-        )
-        note('folds', where, folded === 'false,need,true', String(folded))
-        await shot(page, `${tag}-desk-two-folded`)
-        await page.click('.rail-word')
+      for (const dark of [true, false]) {
+        const context = await contextOf(made, DESK, dark, state)
+        await context.addInitScript({
+          content: `localStorage.setItem('tade.next.sizes', '${JSON.stringify({ dock })}')`,
+        })
+        const page = await context.newPage()
+        await page.goto(`${origin}/?v=agents&j=lumen-cli`)
+        await page.waitForSelector('.rail-tile[data-place="here"]')
+        await page.waitForTimeout(900)
+        const theme = dark ? 'dark' : 'light'
+        const where = `desk ${theme}, ${one ? 'one' : 'two'} orchestrators, docked ${dock}`
+        note('rail', where, true, String(await page.evaluate(RAIL)))
+        note('foot', where, true, String(await page.evaluate(FOOT_IS)))
+        note('geometry', where, true, String(await page.evaluate(GEOMETRY)))
+        await uncut(page, where)
+        await shot(page, `${tag}-desk-${theme}-${one ? 'one' : 'two'}-${dock}`)
+        await context.close()
       }
-      await context.close()
     }
   }
 }

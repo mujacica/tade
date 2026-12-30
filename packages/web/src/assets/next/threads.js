@@ -353,6 +353,15 @@ export function clockOf(at) {
   return `${two(when.getHours())}:${two(when.getMinutes())}`
 }
 
+/**
+ * Whether a message is long enough to fold behind Show more: past this many characters or lines
+ * it opens on its first screenful. Folded, never cut — every word is in the page.
+ */
+export const LONG_CHARS = 1_800
+export const LONG_LINES = 24
+export const isLong = (says) =>
+  typeof says === 'string' && (says.length > LONG_CHARS || says.split('\n').length > LONG_LINES)
+
 /** A reply, indented: an answer to a question, or an agent's words in a thread not its task's. */
 export const isReply = (line, thread) =>
   (line.kind === 'said' && line.asked !== undefined) ||

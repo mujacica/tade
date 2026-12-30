@@ -357,6 +357,11 @@ export interface RouteMemory {
   lastWrote: ThreadKey | null
   /** When each wait began (`agent_waiting`), by its id: what a `ci_settled` says it waited from. */
   waitedFrom: Map<string, number>
+  /**
+   * The person's newest words in each thread (`said`, a topic begun with them), until the agent
+   * they were handed to is told them: its `message_sent` is that copy, never a line of Tade's.
+   */
+  handed: Map<string, string>
 }
 
 /** An empty memory, for routing from the start of a journal. */
@@ -372,7 +377,25 @@ export function routeMemory(places?: Places): RouteMemory {
     effortProjects: new Map(),
     lastWrote: null,
     waitedFrom: new Map(),
+    handed: new Map(),
   }
+}
+
+/** Words as compared for being the same said twice: a mention off the front, spacing folded. */
+const handedWords = (words: string): string =>
+  words
+    .replace(/^\s*@[\w./-]+[.,:;]*\s+/, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+/**
+ * Whether Tade's words to an agent (`message_sent`) are the person's own, handed on: the same
+ * words, with at most where their pictures are kept added after them (`ThreadTalk.typed`).
+ */
+function handedOn(person: string, told: string): boolean {
+  const said = handedWords(person)
+  const sent = handedWords(told)
+  return said !== '' && (sent === said || sent.startsWith(`${said} (`))
 }
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
@@ -620,13 +643,31 @@ export function threadOf(
       // thread in `#general` was that conversation again, as "replied (line N)" rows (Amir, 28 Dec).
       const said = text(detail.thread) || threadOfConversation(text(detail.conversation), memory)
       if (threadKind(said) === null || said === ORCHESTRATORS) return null
-      if (event.type === 'said') memory.lastWrote = said as ThreadKey
+      if (event.type === 'said') {
+        memory.lastWrote = said as ThreadKey
+        memory.handed.set(said, text(detail.text))
+      }
       return routed(said as ThreadKey)
     }
     case 'thread_started': {
       const thread = text(detail.thread)
       if (!thread.startsWith('topic:') || threadKind(thread) === null) return null
+      // The words it was begun with are handed to its agent as its opening prompt.
+      if (text(detail.said) !== '') memory.handed.set(thread, text(detail.said))
       return routed(thread as ThreadKey, text(detail.title))
+    }
+    case 'message_sent': {
+      // The person's words handed to the agent they were typed to (`ThreadTalk.typed`): the same
+      // words again, as Tade's — Kenan's "duplicated as if the orchestrator asked it" (30 Dec).
+      // The person's line is the one line of it; the copy the agent was told is never a second.
+      if (!event.task) return null
+      const thread = threadOfTask(event.task, memory)
+      const person = memory.handed.get(thread)
+      if (person !== undefined && handedOn(person, text(detail.said))) {
+        memory.handed.delete(thread)
+        return null
+      }
+      return onTask()
     }
     case 'conversation_attached': {
       const thread = text(detail.thread)
@@ -662,7 +703,6 @@ export function threadOf(
     case 'proposal_decided':
     case 'review_settled':
     case 'ci_settled':
-    case 'message_sent':
     case 'failed':
     case 'thread_message':
       return onTask()

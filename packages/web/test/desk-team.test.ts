@@ -7,9 +7,12 @@ import {
   boxSaid,
   countsSaid,
   doingOf,
+  figuresOf,
   flightsIn,
+  headMarks,
   LEAVE,
   leavesAt,
+  lineSaid,
   momentOf,
   TOLD_MOST,
   teamIn,
@@ -164,6 +167,65 @@ describe('what a box says', () => {
   })
 })
 
+describe('what a row and the head say', () => {
+  it('heads it with a mark and a figure for each kind there is any of, never a 0', () => {
+    const team = teamIn(
+      [row('ledger/a', 'work'), row('ledger/b', 'work'), row('ledger/c', 'need')],
+      seeing(),
+    )
+    expect(headMarks(team)).toEqual([
+      { key: 'work', n: 2 },
+      { key: 'need', n: 1 },
+    ])
+    expect(headMarks(teamIn([], seeing()))).toEqual([])
+    const all = teamIn(
+      [
+        row('ledger/a', 'work'),
+        row('ledger/b', 'need'),
+        row('ledger/c', 'fail'),
+        row('ledger/d', 'done'),
+      ],
+      seeing(),
+    )
+    expect(headMarks(all).map((one) => one.key)).toEqual(['work', 'need', 'fail', 'done'])
+  })
+
+  it('says what it does on its second line, else its state in a word, never nothing', () => {
+    expect(lineSaid(row('ledger/a', 'work'))).toBe('Editing')
+    expect(lineSaid(row('ledger/a', 'fail', { what: 'Failed' }))).toBe('Failed')
+    expect(lineSaid(row('ledger/a', 'fail', { what: '' }))).toBe('Failed')
+    expect(lineSaid(row('ledger/a', 'done', { what: 'Not running' }))).toBe('Finished')
+    expect(lineSaid(row('ledger/a', 'need', { what: '' }))).toBe('Needs you')
+  })
+
+  it('carries tokens, worked time and key-paid money as the Agents side does, and nothing unsaid', () => {
+    const spend = { tokens: 460_000, usd: 0.62, usdExact: 0.62, usdEstimated: 0, usdListed: 0 }
+    const one = row('ledger/a', 'work')
+    one.task = {
+      ...one.task,
+      vitals: { row: { spend }, worked: { ms: 200_000, unknown: false, since: NOW - 52_000 } },
+    } as never
+    expect(figuresOf(one, NOW)).toEqual({ tokens: '460k tok', runtime: '4m 12s · $0.62' })
+    // Time it could not all count is a floor; a since that is a string is read too.
+    one.task = {
+      ...one.task,
+      vitals: {
+        row: { spend: { ...spend, usd: 0 } },
+        worked: { ms: 60_000, unknown: true, since: new Date(NOW).toISOString() },
+      },
+    } as never
+    expect(figuresOf(one, NOW)).toEqual({ tokens: '460k tok', runtime: '≥1m 00s' })
+    // Nobody said: blank, never 0 tok or 0s.
+    expect(figuresOf(row('ledger/b', 'work'), NOW)).toEqual({ tokens: '', runtime: '' })
+    const none = row('ledger/c', 'work')
+    none.task = {
+      ...none.task,
+      vitals: { row: { spend: { ...spend, tokens: 0, usd: 0 } } },
+    } as never
+    expect(figuresOf(none, NOW)).toEqual({ tokens: '', runtime: '' })
+  })
+})
+
 describe('what goes along the wires', () => {
   const work = row('ledger/a', 'work')
   const old = [line('1', 'asked', 5), steer('2', 4, 'ledger/a · "old"')]
@@ -284,13 +346,14 @@ describe('on the page', () => {
     const face = inboxFace({ total: 0, unseen: 0, tade: 0 })
     rail.update([], face, false, false)
     expect((rail.node as StillElement).querySelector('.rail-tade, .rail-tades')).toBeNull()
-    expect((rail.node as StillElement).children.at(-1)?.getAttribute('class')).toBe('rail-pages')
+    expect((rail.node as StillElement).querySelector('.rail-pages')).toBeNull()
+    expect((rail.node as StillElement).children.at(-1)?.getAttribute('class')).toBe('rail-tiles')
     // Each still counts its own, which its tab says (`talks.js`'s `tabsOf`).
     const rows = [row('ledger/a', 'need')]
     expect(tadesOf(TALKS, rows).map((one) => one.waiting)).toEqual([0, 1])
   })
 
-  it('opens, stops, starts and removes an agent from its box, as its row in the sidebar does', () => {
+  it('is a two-line row an agent: a tap opens it, and ⋯ is its menu, where Stop and Remove are', () => {
     const ctx = {
       session: () => ({ device: 'dev_7f3a9c21', acting: true }),
       paint: () => {},
@@ -301,55 +364,40 @@ describe('on the page', () => {
     const pane = { rowQuick: vi.fn(), rowMenu: vi.fn() }
     const team = teamOn(ctx, node, talk, null, pane)
     const store = Object.assign(emptyStore(), { had: true })
-    const may = (...verbs: string[]) => {
-      const one = row('ledger/a', 'work')
-      one.task = { ...one.task, can: verbs.map((verb) => ({ verb, how: 'now' })) } as never
-      return one
-    }
-    const working = may('stop', 'remove')
+    const working = row('ledger/a', 'work')
+    working.task = {
+      ...working.task,
+      vitals: {
+        row: {
+          spend: { tokens: 460_000, usd: 0.62, usdExact: 0.62, usdEstimated: 0, usdListed: 0 },
+        },
+        worked: { ms: 252_000, unknown: false, since: null },
+      },
+    } as never
     team.look({ on: true, rows: [working], store, now: NOW })
     const box = node.querySelector('.team-agent') as StillElement
-    const buttons = () => box.querySelectorAll('.team-acts button') as (StillElement & any)[]
-    const offered = () =>
-      buttons()
-        .filter((one) => !one.hidden)
-        .map((one) => one.getAttribute('aria-label'))
-    expect(offered()).toEqual(['Stop a', 'Remove a', 'More about a'])
-    expect(box.querySelector('.team-open')?.getAttribute('href')).toContain('ledger/a')
-    const [stop, start, remove, more] = buttons()
-    stop?.dispatchEvent(new StillEvent('click'))
-    expect(pane.rowQuick).toHaveBeenLastCalledWith(working, { verb: 'stop', word: 'Stop' }, stop)
-    remove?.dispatchEvent(new StillEvent('click'))
-    expect(pane.rowQuick.mock.lastCall?.[1]).toEqual({ verb: 'remove', word: 'Remove' })
-    more?.dispatchEvent(new StillEvent('click'))
+    // Line one: its mark, name, project and tokens; line two: what it does, its time and money.
+    expect(box.querySelector('.ag-1 b')?.textContent).toBe('a')
+    expect(box.querySelector('.team-project')?.textContent).toBe('ledger')
+    expect(box.querySelector('.ag-t')?.textContent).toBe('460k tok')
+    expect(box.querySelector('.ag-w')?.textContent).toBe('Editing')
+    expect(box.querySelector('.ag-r')?.textContent).toBe('4m 12s · $0.62')
+    expect(box.querySelector('.team-row')?.getAttribute('href')).toContain('ledger/a')
+    // No row of presses on it: its menu is ⋯, the sidebar's own.
+    const presses = box.querySelectorAll('button') as StillElement[]
+    expect(presses.map((one) => one.getAttribute('aria-label'))).toEqual(['More about a'])
+    presses[0]?.dispatchEvent(new StillEvent('click'))
     expect(pane.rowMenu.mock.lastCall?.[0]).toBe(working)
-
-    // Stopped, it is started again; one it may do nothing to is opened all the same.
-    team.look({ on: true, rows: [may('start')], store, now: NOW })
-    expect(offered()).toEqual(['Start a', 'More about a'])
-    start?.dispatchEvent(new StillEvent('click'))
-    expect(pane.rowQuick.mock.lastCall?.[1]).toEqual({ verb: 'start', word: 'Start' })
-    // Removed with its Undo still held, it has no box, as it has no row.
+    expect(pane.rowQuick).not.toHaveBeenCalled()
+    // Removed with its Undo still held, it has no row, as it has none in the sidebar.
     leaving.add(working.key)
     team.look({ on: true, rows: [working], store, now: NOW })
     leaving.delete(working.key)
     expect(node.querySelectorAll('.team-agent')).toHaveLength(0)
   })
 
-  it('has a box for each agent, and says what is typed in one to that agent', async () => {
-    const asked: { path: string; body: unknown }[] = []
-    const ctx = {
-      ask: async (_method: string, path: string, body: unknown) => {
-        asked.push({ path, body })
-        return { status: 200, body: { did: true, rev: 'r2', said: 'Told it.' } }
-      },
-      session: () => ({ device: 'dev_7f3a9c21', acting: true }),
-      revOf: () => 7,
-      sentence: () => '',
-      announce: () => {},
-      paint: () => {},
-      now: () => NOW,
-    }
+  it('heads it in one line with no nought, and lets finished ones go to a count', () => {
+    const ctx = { session: () => ({}), paint: () => {}, now: () => NOW }
     const node = new StillDocument().createElement('aside') as unknown as StillElement
     const type = vi.fn()
     const own = [
@@ -359,15 +407,14 @@ describe('on the page', () => {
     const talk = { type, here: () => true, shown: () => own, store: (one: unknown) => one }
     const slot = new StillDocument().createElement('div') as unknown as StillElement
     const team = teamOn(ctx, node, talk, slot)
-    const mine = row('ledger/a', 'work')
-    mine.task = { ...mine.task, rev: 'r1', can: [{ verb: 'steer', how: 'next-turn' }] } as never
     const store = Object.assign(emptyStore(), { had: true })
-    // Another orchestrator's agent among them, which has no box here.
-    const rows = [mine, row('ledger/b', 'done'), row('notebook/c', 'work')]
+    // Another orchestrator's agent among them, which has no row here.
+    const rows = [row('ledger/a', 'work'), row('ledger/b', 'done'), row('notebook/c', 'work')]
     team.look({ on: true, rows, store, now: NOW })
-    const boxes = node.querySelectorAll('.team-agent')
-    expect(boxes).toHaveLength(2)
-    expect(node.querySelector('.team-boss')?.textContent).toContain('1 running')
+    expect(node.querySelectorAll('.team-agent')).toHaveLength(2)
+    const head = node.querySelector('.team-boss') as StillElement
+    expect(head.querySelector('.team-counts')?.textContent).toBe('⠿working1✓finished1')
+    expect(head.querySelector('.team-state')?.textContent).toBe('Waiting')
     // In the top bar, a press that says it calmly: the letter and one running, never a nought.
     const press = slot.querySelector('.team-press') as StillElement
     expect((press as unknown as { hidden: boolean }).hidden).toBe(false)
@@ -377,21 +424,10 @@ describe('on the page', () => {
     press.dispatchEvent(new StillEvent('click'))
     expect((node as unknown as { hidden: boolean }).hidden).toBe(false)
     expect(press.getAttribute('aria-expanded')).toBe('true')
-    ;(node.querySelector('.team-boss') as StillElement).dispatchEvent(new StillEvent('click'))
+    head.dispatchEvent(new StillEvent('click'))
     expect(type).toHaveBeenCalled()
 
-    const [first] = boxes as [StillElement]
-    ;(first.querySelector('.team-head') as StillElement).dispatchEvent(new StillEvent('click'))
-    const input = first.querySelector('textarea') as unknown as { value: string }
-    input.value = 'one file a day'
-    ;(first.querySelector('form') as StillElement).dispatchEvent(new StillEvent('submit'))
-    await expect.poll(() => first.querySelector('.team-came')?.textContent).toBe('Told it.')
-    expect(asked[0]).toMatchObject({ path: '/api/act/steer', body: { said: 'one file a day' } })
-    expect(input.value).toBe('')
-    team.look({ on: true, rows, store, now: NOW })
-    expect(first.querySelector('.team-told')?.textContent).toBe('You: one file a day')
-
-    // Ten minutes on it is one line, and a press brings it back.
+    // Ten minutes on, the finished one is a count, and a press brings it back.
     team.look({ on: true, rows, store, now: NOW + 11 * MINUTE })
     expect(node.querySelectorAll('.team-agent')).toHaveLength(1)
     expect(node.querySelector('.team-foot')?.textContent).toContain('1 finished earlier')

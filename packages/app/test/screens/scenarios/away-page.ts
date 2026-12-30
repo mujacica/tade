@@ -1045,10 +1045,19 @@ const REFUNDS_MENU = awayMenuOf(menuItems({ lane: 'agent', state: 'working' }, 4
         remove: removeQuestionOf(
           confirmRemovePanel('checkout/refunds', null, {
             unfinished: { said: 'editing src/refunds.ts', running: true },
+            work: {
+              changes: [
+                { path: 'src/refunds.ts', mark: 'M' },
+                { path: 'src/orders.ts', mark: 'M' },
+                { path: 'test/refunds.ts', mark: 'A' },
+                { path: 'README.md', mark: 'M' },
+              ],
+              unique: true,
+              branch: 'tade/refunds',
+              base: 'main',
+              problem: null,
+            },
           }),
-          'worktree',
-          4,
-          1,
         ),
       },
 )

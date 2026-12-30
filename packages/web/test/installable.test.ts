@@ -282,6 +282,9 @@ describe('the real folder', () => {
       'next/docs-pane.js',
       // Every document's list, read when Documents is first opened (`screens.js`).
       'next/docs-screen.js',
+      // Paths made presses, read once the page is drawn (`boot.js`): a link a moment late costs
+      // nothing, and made room for when each line's time came (`times.js`).
+      'next/file-links.js',
       // Only loaded when a path is opened (`file-links.js`).
       'next/file-view.js',
       // Find itself, read the first time it opens (`boot.js`'s `openFind`).
@@ -350,6 +353,8 @@ describe('the real folder', () => {
       'next/threads-screen.js',
       'next/threads.js',
       'next/timeline-screen.js',
+      // When each line was said and how long it took, read once the conversation is drawn (`talk.js`).
+      'next/times.js',
       'next/tree-checks.js',
       'next/tree-edit.js',
       'next/tree-files.js',
@@ -593,6 +598,12 @@ describe('the real folder', () => {
     // `talk.css`), the rail's and the drawer's lists of them going: 136,864 bytes on 2026-12-30.
     // The same bound with Away's sliders Settings and puzzle Extensions on the rail as well as
     // the foot and drawer: 136,808 bytes measured on 2026-12-30, 1,432 under it.
+    // The same bound held with that duplicate pair taken off the desk rail: the foot bar keeps
+    // its pair, and the phone drawer keeps Usage, Extensions and Settings.
+    // The same bound held with each line's time and how long it took in the conversation
+    // (asked for by the person): the words of it read once the conversation is drawn
+    // (`times.js`), and paths made presses once the page is (`file-links.js`, about 1.3 KiB):
+    // 137,218 bytes measured on 2026-12-30.
     expect(wire).toBeLessThan(135 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a

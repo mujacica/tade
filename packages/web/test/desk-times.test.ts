@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import { agentItems } from '../src/assets/next/agent-items.js'
-import { timeShown, tooltipsOn } from '../src/assets/next/make.js'
-import { itemsOf } from '../src/assets/next/talk-items.js'
+import { tooltipsOn } from '../src/assets/next/make.js'
+import { itemsOf, timesLater } from '../src/assets/next/talk-items.js'
 import { messagesOf } from '../src/assets/next/threads.js'
 import {
   agoSaid,
@@ -11,6 +11,7 @@ import {
   STRETCH_MS,
   spanSaid,
   stretchStarts,
+  timeShown,
 } from '../src/assets/next/times.js'
 import { ChatRowSchema } from '../src/protocol.ts'
 import { chatRows } from '../src/snapshot.ts'
@@ -81,13 +82,17 @@ describe('the conversation with Tade', () => {
     ...more,
   })
 
-  it('stamps the first line of each stretch and no other', () => {
-    const items = itemsOf([
+  it('draws no time until its words are read, then stamps the first line of each stretch', async () => {
+    const lines = [
       line('ask', T0, 'asked'),
       line('call', T0 + 3 * S, 'tool'),
       line('answer', T0 + 300 * S, 'reply'),
       line('news', T0 + 301 * S, 'tade'),
-    ])
+    ]
+    // Read after the first paint: until then nothing is stamped, and the conversation still draws.
+    expect(itemsOf(lines).some((one) => one.stamp)).toBe(false)
+    await timesLater(() => {})
+    const items = itemsOf(lines)
     expect(items.map((one) => [one.key, one.stamp])).toEqual([
       ['ask', true],
       ['call', false],

@@ -141,11 +141,12 @@ export function pieceFoot(reader, words) {
         : held.why !== null && held.why !== 'not kept'
           ? whySaid(held.why)
           : held.reading && empty
-            ? 'Reading…'
+            ? 'Loading…'
             : empty && held.next === null && !held.going
               ? words
               : ''
       textIn(said, say)
+      classOn(said, 'ld-s', say === 'Loading…')
       said.hidden = say === ''
       more.hidden = held.failed || held.why !== null || held.next === null || empty
       more.disabled = held.reading

@@ -24,6 +24,7 @@ const KEPT = [
   'EventSource',
   'addEventListener',
   'ResizeObserver',
+  'getComputedStyle',
 ] as const
 const was = KEPT.map((name) => [name, Reflect.get(globalThis, name)] as const)
 
@@ -38,6 +39,7 @@ beforeEach(() => {
   Reflect.set(globalThis, 'requestAnimationFrame', () => 0)
   Reflect.set(globalThis, 'addEventListener', () => {})
   Reflect.set(globalThis, 'matchMedia', () => ({ matches: true }))
+  Reflect.set(globalThis, 'getComputedStyle', (node: StillElement) => node.style)
   Reflect.set(
     globalThis,
     'EventSource',
@@ -263,20 +265,63 @@ describe('the top heading, on a phone and beside the list', () => {
 })
 
 describe('the Inbox’s count', () => {
+  const view = (over: Record<string, unknown> = {}) => ({
+    place: HOME,
+    counts: { need: 0, queue: 0 },
+    all: { need: 0, queue: 0 },
+    limits: [],
+    now: NOW,
+    bars: [],
+    live: '',
+    today: null,
+    outside: 0,
+    ...over,
+  })
   const inbox = (need: number, all = need, live = '') => {
     const made = frameOf(ctx)
-    made.update({
-      place: HOME,
-      counts: { need, queue: 0 },
-      all: { need: all, queue: 0 },
-      limits: [],
-      now: NOW,
-      bars: [],
-      live,
-      today: null,
-      outside: all - need,
-    })
+    made.update(
+      view({
+        counts: { need, queue: 0 },
+        all: { need: all, queue: 0 },
+        live,
+        outside: all - need,
+      }),
+    )
     return made
+  }
+  const BUSY = {
+    limits: [
+      {
+        key: 'personal',
+        name: '@personal',
+        why: null,
+        remembered: false,
+        pays: 'plan',
+        windows: [{ label: '7d', used: 99, resetsAt: NOW + 86_400_000 }],
+        reset: [],
+      },
+    ],
+    foot: [{ extension: 'jev', text: 'jev 113 read · 28 flagged $0.13', tone: 'quiet' }],
+    host: { cpu: 55, memory: { used: 83, total: 100 } },
+    today: {
+      floor: false,
+      spend: {
+        usdAtList: 790.03,
+        tokensAtListUnrated: 0,
+        hasCost: true,
+        tokens: 100,
+        usd: 1.95,
+        usdExact: 1.95,
+        usdEstimated: 0,
+        usdListed: 0,
+        tokensUnpriced: 0,
+        tokensOnPlan: 0,
+      },
+      apiKeys: [],
+    },
+    background: [
+      { id: 'j-abc123', what: 'du', kind: 'command', at: new Date(NOW - 125_000).toISOString() },
+    ],
   }
 
   it('is beside its heading while anything waits, and nothing while nothing does', () => {
@@ -293,15 +338,23 @@ describe('the Inbox’s count', () => {
     expect(tab.classList.contains('hot')).toBe(true)
   })
 
-  it('says the plan windows and the day in one line, never a nought, and leads to no page', () => {
+  it('says the plan windows and the day in one line, never a nought, and keeps the page pair at its end', () => {
     const foot = inbox(0).foot.node as StillElement
     expect(foot.textContent).not.toContain('$0.00')
-    // Settings is the drawer's, the screens the rail's: the foot's only presses
-    // are its usage's — ‹ ›, and the account, which opens its card over the foot.
+    // The usage's presses are ‹ › and the account, which opens its card over the foot.
     // A background job's count and Stops are acts on the jobs, never pages; none runs here.
-    const presses = foot.querySelectorAll('a.fb-b, button:not(.fb-bg *)')
+    const presses = foot.querySelectorAll('button:not(.fb-bg *)')
     expect(presses.map((one) => one.className)).toEqual(['fb-step', 'fb-acct', 'fb-step'])
     expect(presses[1]?.getAttribute('aria-haspopup')).toBe('dialog')
+    // Extensions and Settings are this foot bar's pair, not duplicates on the desk rail.
+    const pages = foot.querySelectorAll('.fb-tools a')
+    expect(pages.map((one) => one.className)).toEqual([
+      'fb-set fb-extensions',
+      'fb-set fb-settings',
+    ])
+    expect(pages.map((one) => one.getAttribute('aria-label'))).toEqual(['Extensions', 'Settings'])
+    expect(pages.map((one) => one.getAttribute('href'))).toEqual(['/?v=extensions', '/?v=settings'])
+    expect(foot.children.at(-1)?.className).toBe('fb-tools')
     expect(foot.textContent).not.toMatch(/Extensions|Settings|Usage/)
   })
 
@@ -362,5 +415,72 @@ describe('the Inbox’s count', () => {
     const stale = word('Old snapshot, as of 21:08')
     expect(stale.hidden).toBe(false)
     expect(stale.textContent).toBe('Old snapshot, as of 21:08')
+  })
+
+  it('puts every connected figure away when not connected, and brings it back on return', () => {
+    const made = frameOf(ctx)
+    const foot = made.foot.node as StillElement
+    made.update(view({ ...BUSY, connected: false, live: 'Not connected since 16:50' }))
+    expect((foot.querySelector('.fb-plan') as StillElement).hidden).toBe(true)
+    for (const selector of ['.fb-plan', '.fb-bg', '.fb-ext', '.fb-machine', '.fb-money']) {
+      expect(
+        (foot.querySelector(selector) as StillElement).classList.contains('fb-cut'),
+        selector,
+      ).toBe(true)
+    }
+    expect((foot.querySelector('.fb-live') as StillElement).classList.contains('fb-cut')).toBe(
+      false,
+    )
+    expect((foot.querySelector('.fb-tools') as StillElement).classList.contains('fb-cut')).toBe(
+      false,
+    )
+    made.update(view({ ...BUSY, connected: true }))
+    expect((foot.querySelector('.fb-plan') as StillElement).hidden).toBe(false)
+    for (const selector of ['.fb-plan', '.fb-bg', '.fb-ext', '.fb-machine', '.fb-money']) {
+      expect(
+        (foot.querySelector(selector) as StillElement).classList.contains('fb-cut'),
+        selector,
+      ).toBe(false)
+    }
+  })
+
+  it('fits whole pieces with a gap between them at every width, connected and not', () => {
+    const made = frameOf(ctx)
+    const foot = made.foot.node as StillElement
+    const widths: Record<string, number> = {
+      'fb-plan': 240,
+      'fb-grow': 0,
+      'fb-bg': 150,
+      'fb-ext': 280,
+      'fb-machine': 180,
+      'fb-money': 220,
+      'fb-live': 100,
+      'fb-tools': 50,
+    }
+    for (const piece of foot.children) {
+      const width = widths[piece.className] ?? 0
+      Object.defineProperty(piece, 'getBoundingClientRect', {
+        value: () => ({ width }),
+        configurable: true,
+      })
+    }
+    Object.assign(foot.style, { paddingLeft: '0px', paddingRight: '0px', columnGap: '10px' })
+    for (const connected of [true, false]) {
+      for (const room of [0, 80, 120, 200, 400, 800, 1200, 2000]) {
+        Object.defineProperty(foot, 'clientWidth', { value: room, configurable: true })
+        made.update(
+          view({ ...BUSY, connected, live: connected ? '' : 'Not connected since 16:50' }),
+        )
+        const visible = foot.children.filter(
+          (piece) => !piece.hidden && !piece.classList.contains('fb-cut'),
+        )
+        const needed =
+          visible.reduce((sum, piece) => sum + (widths[piece.className] ?? 0), 0) +
+          Math.max(0, visible.length - 1) * 10
+        expect(needed, `${connected ? 'connected' : 'offline'} at ${room}`).toBeLessThanOrEqual(
+          room,
+        )
+      }
+    }
   })
 })
