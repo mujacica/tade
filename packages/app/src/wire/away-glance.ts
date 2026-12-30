@@ -1,3 +1,4 @@
+import { CAPPED_KEY, GUEST_KEY, LEFTOVERS_KEY, PERSONA_KEY, type Waiting } from '@tade/core/pure'
 import type {
   Glance,
   GlanceAsked,
@@ -32,7 +33,10 @@ import {
   GLANCE_SAYS_WORDS,
   GLANCE_TALK_PROJECTS_MOST,
   GLANCE_TALKS_MOST,
+  GLANCE_WAITING_MOST,
+  GLANCE_WAITING_WORDS,
   GLANCE_WORDS,
+  GlanceWaiting,
 } from '@tade/protocol/glance'
 import { ProjectName } from '@tade/protocol/standing'
 import { placesGlanced } from '@tade/web/place-rows'
@@ -42,6 +46,7 @@ import type { SpendOut } from '@tade/web/spend-out'
 import type { TalkListed } from '@tade/web/talks'
 import type { ActionsView, CheckView } from '../frame.ts'
 import type { GlanceHeld } from '../servers.ts'
+import { waitingAnswers } from '../view/decisions.ts'
 
 // What waits on the person and how each project's queue stands, as a Tade
 // Server's own Tade says it over `tade/1` (`glance`, `@tade/protocol`'s
@@ -415,6 +420,88 @@ function queuedOf(row: QueueRow, tree: GlanceQueueTree | undefined = undefined):
 /** A question's id as the protocol carries one: anything else is not offered. */
 const ASKED_ID = /^[A-Za-z0-9_.:-]{1,80}$/
 
+/** What an item is past its kind, by the key the fold gave it (`GlanceWaiting.sort`). */
+function sortOf(key: string): GlanceWaiting['sort'] {
+  if (key.startsWith(LEFTOVERS_KEY)) return 'leftovers'
+  if (key.startsWith(CAPPED_KEY)) return 'capped'
+  if (key.startsWith(GUEST_KEY)) return 'guest'
+  if (key.startsWith('proposal:')) return 'proposal'
+  if (key.startsWith(PERSONA_KEY)) return 'persona'
+  return 'item'
+}
+
+const iso = (ms: number): string => new Date(ms).toISOString()
+
+/**
+ * The whole Inbox as a glance carries it (`Glance.waiting`): **the fold the page's Inbox draws**
+ * (`snapshot.inbox.waiting`, the window's `waitingItems` cleaned there) row for row, in the order
+ * the window answers it, each with the presses the window's card offers (`waitingAnswers`, the
+ * TUI's own words) — so a device draws every group and every answer and derives none of it. A
+ * capped watch carries the revision `clock` resumes it at, off the project's own schedule row.
+ * Absent where the snapshot carries no Inbox, which is not "nothing waits".
+ */
+export function waitingOf(
+  snapshot: Snapshot,
+): { waiting: GlanceWaiting[]; waitingMore: number } | null {
+  const inbox = snapshot.inbox
+  if (inbox === undefined) return null
+  const clocks = new Map(
+    snapshot.projects.flatMap((project) =>
+      (project.desk?.clocks ?? []).map((one) => [`${project.name}\n${one.id}`, one.rev] as const),
+    ),
+  )
+  const rows = inbox.waiting.flatMap((one): GlanceWaiting[] => {
+    const sort = sortOf(one.key)
+    // The card's presses, as the window draws them: the fields `waitingAnswers` reads, as the fold has them.
+    const answers = waitingAnswers({
+      ...one,
+      says: one.says?.words ?? '',
+      ...(one.always ? { always: { tool: one.always.tool } } : {}),
+    } as unknown as Waiting)
+    const id = sort === 'capped' ? one.key.slice(CAPPED_KEY.length) : null
+    const clock = id === null ? undefined : clocks.get(`${one.project}\n${id}`)
+    const row = {
+      key: one.key,
+      rev: one.rev,
+      kind: one.kind,
+      sort,
+      group: one.group,
+      owner: one.owner,
+      project: cut(one.project, 200),
+      task: one.task === null ? null : cut(one.task, 300),
+      ...(one.from === undefined ? {} : { from: cut(one.from, 120) }),
+      doc: one.doc === null ? null : cut(one.doc, 300),
+      since: one.since === null ? null : iso(one.since),
+      says: cut(one.says?.words ?? '', GLANCE_WAITING_WORDS),
+      options: one.options.slice(0, 20).map((option) => cut(option, 300)),
+      recommended:
+        one.recommended !== null && one.recommended < Math.min(one.options.length, 20)
+          ? one.recommended
+          : null,
+      asked: one.asked !== null && ASKED_ID.test(one.asked) ? one.asked : null,
+      answers: answers.slice(0, 20).map((answer) => cut(answer, 300)),
+      brief: one.brief ? cut(one.brief.words, GLANCE_WAITING_WORDS) : null,
+      seen: one.seen,
+      handed: one.handed
+        ? { at: iso(one.handed.at), said: cut(one.handed.said?.words ?? '', GLANCE_WAITING_WORDS) }
+        : null,
+      back: one.back === true,
+      later: one.later
+        ? { at: iso(one.later.at), until: one.later.until === null ? null : iso(one.later.until) }
+        : null,
+      returned: one.returned === true,
+      ...(id !== null && clock !== undefined ? { clock: { id, was: clock } } : {}),
+    }
+    // One the protocol would refuse costs itself, never the Inbox.
+    const held = GlanceWaiting.safeParse(row)
+    return held.success ? [held.data] : []
+  })
+  return {
+    waiting: rows.slice(0, GLANCE_WAITING_MOST),
+    waitingMore: inbox.waiting.length - Math.min(rows.length, GLANCE_WAITING_MOST),
+  }
+}
+
 /**
  * The questions put with `tade_ask` that wait on the person, out of the fold
  * the snapshot carries (`inbox`, `waitingItems`, cleaned there): each item
@@ -686,6 +773,8 @@ export function glanceOf(snapshot: Snapshot | null, beside: GlanceBeside = {}): 
     ...(snapshot.you.talks === undefined ? {} : { talks: talksOf(snapshot.you.talks) }),
     // Tokens by model today, as the page's Usage draws them (cleaned there, `modelTokensOut`).
     ...(snapshot.models === undefined ? {} : { models: snapshot.models }),
+    // The whole Inbox, every group and owner, with the presses each card offers (`inbox`).
+    ...(waitingOf(snapshot) ?? {}),
   }
 }
 

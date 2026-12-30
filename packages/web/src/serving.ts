@@ -4,7 +4,7 @@ import type { HookRung, NetworkAddress } from '@tade/core'
 import type { WebAccounts } from './accounts.ts'
 import type { WebActing } from './acting.ts'
 import type { WebActivity } from './activity.ts'
-import type { WebMenus } from './agent-menu.ts'
+import type { AgentMenuOut, WebMenus } from './agent-menu.ts'
 import type { WebAnswers } from './answered.ts'
 import type { WebAsking } from './asking.ts'
 import type { WebAway } from './away-there.ts'
@@ -509,4 +509,10 @@ export interface WebServer {
   ): Promise<LinkCarried>
   /** A `tade/1` device's stop for the turn in flight, carried as a page's is (`carryAsk`'s `stop`); of `to`'s where it names one. */
   linkStop(device: Device, door: LinkAt, to?: string): Promise<LinkCarried>
+  /**
+   * One agent's menu for a `tade/1` device (`menu` read, `menus`): the very answer the page's
+   * `GET /api/agent/:project/:task/menu` gives (`menuHere`) — the device's reach, and acting as it
+   * stands now — so a phone and the page are cut to the same items with the same reasons.
+   */
+  linkMenu(device: Device, task: string): Promise<AgentMenuOut>
 }

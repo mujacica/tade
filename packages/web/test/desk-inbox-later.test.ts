@@ -135,6 +135,68 @@ describe('looked at on the page', () => {
   })
 })
 
+describe('an agent’s leftovers, as the Inbox answers them', () => {
+  const left = (): Row =>
+    asked({
+      kind: 'task',
+      key: keyOf('leftovers:app/migration'),
+      id: 'app/migration',
+      project: 'app',
+      folded: 'tade',
+      waiting: {
+        key: 'leftovers:app/migration',
+        rev: '412',
+        kind: 'proposal',
+        asked: null,
+        options: [],
+        recommended: null,
+        says: { words: 'it left 2 things: a flaky test, and 1 more' },
+        later: null,
+        returned: false,
+      },
+    })
+
+  it('offers Start each and Leave all on its row and its card, the window’s two answers', async () => {
+    const { rowPressOf } = await import('../src/assets/next/inbox.js')
+    const { cardActsOf } = await import('../src/assets/next/inbox-press.js')
+    expect(rowPressOf(left())).toMatchObject({ kind: 'leftovers', word: 'Start each' })
+    const ctx = { session: () => ({ device: 'one' }), revOf: () => 3 }
+    const card = cardActsOf(ctx, left())
+    expect(card.answers.map((one: { word: string }) => one.word)).toEqual([
+      'Start each',
+      'Leave all',
+    ])
+  })
+
+  it('sends the `leftovers` verb naming its task, at the rev the row was drawn at', async () => {
+    const { leftoversOn } = await import('../src/assets/next/inbox-press.js')
+    const posted: [string, Record<string, unknown>][] = []
+    const ctx = {
+      ask: async (_m: string, path: string, body: Record<string, unknown>) => {
+        posted.push([path, body])
+        return { status: 200, body: { said: 'Started 2 agents.' } }
+      },
+      sentence: () => '',
+      session: () => ({ device: 'one' }),
+      revOf: () => 3,
+    }
+    const came = await leftoversOn(ctx, left(), 'leave')
+    expect(came.ok).toBe(true)
+    expect(posted).toEqual([
+      [
+        '/api/act/leftovers',
+        expect.objectContaining({
+          machine: 'here',
+          task: 'app/migration',
+          decision: 'leave',
+          was: itemRev('412'),
+          rev: 3,
+        }),
+      ],
+    ])
+  })
+})
+
 describe('what followed an answer', () => {
   it('is said after who answered, or as nothing done yet, or not at all', () => {
     expect(

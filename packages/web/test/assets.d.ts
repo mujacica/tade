@@ -1645,6 +1645,8 @@ declare module '*/assets/next/inbox.js' {
     main: boolean
   }
   export const PERSONA_KEY: string
+  export const LEFTOVERS_KEY: string
+  export function isLeftovers(row: Row | Record<string, any>): boolean
   export const PROPOSALS: { view: string; task: null; at: string }
   export const ROW_CHOICES: number
   export const ROW_CHOICE: number
@@ -1700,6 +1702,11 @@ declare module '*/assets/next/inbox-press.js' {
     does: () => void
     choices?: { word: string; main: boolean; does: () => void }[]
   } | null
+  export function leftoversOn(
+    ctx: unknown,
+    row: Record<string, any>,
+    decision: 'start' | 'leave',
+  ): Promise<{ ok: boolean; said: string }>
   export function answerOn(
     ctx: unknown,
     verb: 'question' | 'persona',

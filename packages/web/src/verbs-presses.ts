@@ -1,7 +1,13 @@
 import { TaskId, TaskSize } from '@tade/core'
 import { z } from 'zod'
 import { BOUNDS, projectOf } from './acting.ts'
-import { LATER_ASKS, PROPOSAL_CHOICES, SCHEDULE_DOES, SERVER_TRANSPORTS } from './presses.ts'
+import {
+  LATER_ASKS,
+  LEFTOVERS_CHOICES,
+  PROPOSAL_CHOICES,
+  SCHEDULE_DOES,
+  SERVER_TRANSPORTS,
+} from './presses.ts'
 import type { Scope } from './surface.ts'
 import type { Asked, Reading, Verb } from './verbs.ts'
 
@@ -91,6 +97,13 @@ const SeenBody = z.strictObject({
     )
     .min(1)
     .max(50),
+})
+
+/** An agent's leftovers, by its task: compared with the lists that wait, never parsed further. */
+const LeftoversBody = z.strictObject({
+  ...OnMachine,
+  task: TaskId,
+  decision: z.enum(LEFTOVERS_CHOICES),
 })
 
 const ScheduleBody = z.strictObject({
@@ -309,6 +322,27 @@ export const SEEN: Verb = verbOf({
       acting.seen({ was, items }, from),
 })
 
+/**
+ * One agent's leftovers decided from the Inbox, as DECISIONS' Start each and Leave all are:
+ * `steer`, as `proposal` is — it answers what already waits on the person. Starting each makes
+ * new agents, queued by the queue's own rule, from what that agent left.
+ */
+export const LEFTOVERS: Verb = verbOf({
+  name: 'leftovers',
+  needs: 'steer',
+  about: 'start an agent for each thing an agent left, or leave them all',
+  on: 'machine',
+  body: LeftoversBody,
+  target: onMachine,
+  fields: ({ task, decision }) => ({ task, decision }),
+  said: ({ decision }) =>
+    decision === 'start' ? 'started what an agent left' : 'left what an agent left',
+  run:
+    ({ was, task, decision }): Asked['run'] =>
+    (acting, from) =>
+      acting.leftovers({ was, task, decision }, from),
+})
+
 /** Close every finished agent, as the window's Close finished does. Two presses and a literal. */
 export const FINISHED: Verb = verbOf({
   name: 'finished',
@@ -500,6 +534,7 @@ export const PRESS_VERBS: readonly Verb[] = [
   PROPOSAL,
   LATER,
   SEEN,
+  LEFTOVERS,
   FINISHED,
   QUIT,
   SCHEDULE,

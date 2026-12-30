@@ -20,6 +20,7 @@ import {
 } from '@tade/protocol/frames'
 import { fitGlance, type Glance } from '@tade/protocol/glance'
 import { publicKeyOf } from '@tade/protocol/keys'
+import { menuAsked } from '@tade/protocol/menus'
 import { fitPeek, type PeekAsk, PeekNow } from '@tade/protocol/peek'
 import {
   ATTACHMENT_READS,
@@ -29,6 +30,8 @@ import {
   FILE_READS,
   GROUP_READS,
   HUNK_READS,
+  MENU_READS,
+  READ_MOST,
   type ReadAsk,
   type Readed,
   SETTINGS_READS,
@@ -64,6 +67,7 @@ import {
   Window,
 } from '@tade/web'
 import { type GlanceBeside, glanceOf } from './away-glance.ts'
+import { menuSaid } from './menu-reads.ts'
 
 // The laptop's Away speaking `tade/1` (`@tade/protocol`), so Tade Mobile has
 // one protocol whichever machine it talks to (decided 26 Dec). **The protocol's
@@ -141,6 +145,11 @@ export const LAPTOP_CAPABILITIES: BackendCapabilities = {
   jobsDetail: true,
   // And what each option of an open question changes, so a phone answers one that changes settings.
   asksSets: true,
+  // And the whole Inbox — every kind, group and owner, with the answers each card offers — off
+  // the very fold the page's Inbox draws (`Glance.waiting`).
+  inbox: true,
+  // And one agent's menu, as the page's own route answers it (`linkMenu`): the window's list.
+  menus: true,
   // And what its strip says along the bottom, off the projection its page's foot bar draws.
   foot: true,
   // And the orchestrators to choose between — Tade's and a company's each — and the tokens each model took.
@@ -760,6 +769,8 @@ export class AwayBackend implements LinkBackend {
     const attachment = ATTACHMENT_READS.includes(ask.name)
     const cards = CARD_READS.includes(ask.name) || GROUP_READS.includes(ask.name)
     const files = FILE_READS.includes(ask.name)
+    // One agent's menu: the page's own answer for this device, never the halves' `read`.
+    if (place === 'here' && MENU_READS.includes(ask.name)) return this.menu(asker, ask)
     if (
       place !== 'here' ||
       !(
@@ -805,6 +816,23 @@ export class AwayBackend implements LinkBackend {
       }
     // The device that asked, as its pushes are kept: whose own choices a `settings` read says.
     return this.deps.read(ask, linkedId(asker.device))
+  }
+
+  /**
+   * One agent's menu (`menu`), as this machine's Away answers the page's
+   * `/api/agent/:project/:task/menu` for the same device (`linkMenu`): the window's list, cut to
+   * what that device may ask with acting as it stands now, held to the protocol's schema.
+   */
+  private async menu(asker: Asker, ask: ReadAsk): Promise<Readed> {
+    if (!menuAsked(ask))
+      return { body: null, refused: 'that read was not one this machine answers' }
+    const server = this.deps.server()
+    if (server === null) return { body: null, refused: 'this machine’s Away is not listening' }
+    const said = menuSaid(await server.linkMenu(awayDevice(asker), ask.task))
+    const body = JSON.stringify(said)
+    return new TextEncoder().encode(JSON.stringify(body)).length <= READ_MOST
+      ? { body, refused: null }
+      : { body: null, refused: 'that agent’s menu is too long to carry to a device' }
   }
 
   async push(asker: Asker, ask: PushAsk): Promise<Outcome | string> {

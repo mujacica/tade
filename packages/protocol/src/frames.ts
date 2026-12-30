@@ -658,6 +658,24 @@ export const CAPABILITIES = [
    * hello says it; an older device gets no `conflicts` on any task.
    */
   'conflicts',
+  /**
+   * One agent's menu (`place.ts`'s `menu` read, `menus.ts`): the window's own list for it — open,
+   * start, stop, start fresh, mark finished, rename, model, thinking, account, park, remove and the
+   * rest — each with its window's word for why not where it cannot be done now, the choices under
+   * an item (models grouped by what pays for them, levels, accounts, a first start's sizes) and the
+   * verb a press sends through `act`. Said by a server's welcome where it builds one for a device;
+   * a device offers its own few presses where it does not.
+   */
+  'menus',
+  /**
+   * The whole Inbox on a glance (`Glance.waiting`): every item the window's DECISIONS folds —
+   * questions, approvals, held, blocked, documents, proposals, an agent's leftovers, requests, red
+   * checks, failed or stuck work, a capped watch and a reader's comments — each with its group
+   * (Needs you … With Tade, Later), whose it is, Tade's brief, its revision, whether it was seen,
+   * and the answers the window's card offers by name. Read by a device whose hello says it, since
+   * an older one reads the field as malformed; said by a server's welcome where its glance has it.
+   */
+  'inbox',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 

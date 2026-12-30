@@ -136,6 +136,8 @@ describe('a read of a place, by name', () => {
       'file',
       // One group's own Settings page, its rows pressed through `set` (`groupPages`).
       'group',
+      // One agent's menu as its window builds it, each press a verb (`menus`).
+      'menu',
     ])
     const body = 'x'.repeat(READ_MOST)
     const answer = { t: 'readed', id: 'd1', body, refused: null }

@@ -1,9 +1,12 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { AGENT_MARKS } from '@tade/core'
+import { AGENT_MARKS, WAITING_GROUP_WORDS, WAITING_GROUPS, WAITING_KINDS } from '@tade/core'
 import { LinkClient } from '@tade/protocol/client'
 import {
   GLANCE_MARKS,
+  GLANCE_WAITING_GROUP_WORDS,
+  GLANCE_WAITING_GROUPS,
+  GLANCE_WAITING_KINDS,
   GLANCE_WORDS,
   type Glance,
   Glance as GlanceSchema,
@@ -50,6 +53,12 @@ async function until<T>(what: string, check: () => Promise<T | null>, ms = 30_00
 
 it('holds its marks to the ones the window draws', () => {
   expect([...GLANCE_MARKS]).toEqual([...AGENT_MARKS])
+})
+
+it('holds its Inbox kinds, groups and headings to the ones every surface says', () => {
+  expect([...GLANCE_WAITING_KINDS]).toEqual([...WAITING_KINDS])
+  expect([...GLANCE_WAITING_GROUPS]).toEqual([...WAITING_GROUPS])
+  expect(GLANCE_WAITING_GROUP_WORDS).toEqual(WAITING_GROUP_WORDS)
 })
 
 it('says nothing before the window has looked, in words', () => {

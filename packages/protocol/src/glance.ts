@@ -535,6 +535,122 @@ export const GlanceDocument = z.strictObject({
 })
 export type GlanceDocument = z.infer<typeof GlanceDocument>
 
+/** The most Inbox items one glance carries: the away view's own (`INBOX_MOST.waiting`). */
+export const GLANCE_WAITING_MOST = 200
+
+/** The most of what an item asks, or of Tade's brief of it, one glance carries. */
+export const GLANCE_WAITING_WORDS = 1_200
+
+/** `@tade/core`'s `WAITING_KINDS`, which this package cannot import: held equal by the CLI's test. */
+export const GLANCE_WAITING_KINDS = [
+  'asked',
+  'approval',
+  'held',
+  'blocked',
+  'document',
+  'proposal',
+  'request',
+  'red',
+  'stuck',
+  'guest',
+] as const
+
+/** `@tade/core`'s `WAITING_GROUPS`, in the order they are answered: held equal by the CLI's test. */
+export const GLANCE_WAITING_GROUPS = [
+  'asks',
+  'decide',
+  'proposed',
+  'red',
+  'stuck',
+  'tade',
+  'later',
+] as const
+
+/** Each group's heading, as every surface says it (`WAITING_GROUP_WORDS`). */
+export const GLANCE_WAITING_GROUP_WORDS: Readonly<
+  Record<(typeof GLANCE_WAITING_GROUPS)[number], string>
+> = {
+  asks: 'Needs you',
+  decide: 'Documents to decide',
+  proposed: 'Proposals and requests',
+  red: 'Red checks',
+  stuck: 'Failed or stuck',
+  tade: 'With Tade',
+  later: 'Later',
+}
+
+/**
+ * What one item is, past its kind, where that decides what is pressed: an agent's leftovers
+ * (`leftovers:<task>`), a watch paused past its hourly cap (`capped:<id>`), a reader's comments
+ * on a share (`guest:<id>`), proposed work (`proposal:<task>`), a persona's (`persona:<name>`),
+ * or an ordinary one of its kind.
+ */
+export const GLANCE_WAITING_SORTS = [
+  'leftovers',
+  'capped',
+  'guest',
+  'proposal',
+  'persona',
+  'item',
+] as const
+
+/**
+ * One thing that waits, as the window's DECISIONS and away's Inbox draw it (`@tade/core`'s
+ * `Waiting`, folded by the window and cleaned there): what it is, which group it is answered in,
+ * whose it is, what it asks, Tade's brief of it, and the answers the window's card offers by name
+ * (`answers`, `waitingAnswers`) — so a device draws every heading and every press the TUI does,
+ * and derives none of it. Pressed through the verbs a page sends: `question`, `answer`, `decide`,
+ * `proposal`, `leftovers`, `clock`, `later`, `seen` — each with `rev` (or `was`) as the window
+ * compares it, so a press on an item that moved is refused there.
+ */
+export const GlanceWaiting = z.strictObject({
+  /** Stable while it waits (`Waiting.key`): what `later`, `seen` and `leftovers` name. */
+  key: z.string().min(1).max(400),
+  /** What it asks, as it stands: `later` and `seen` send `itemRev` of it as `was`. */
+  rev: z.string().max(400),
+  kind: z.enum(GLANCE_WAITING_KINDS),
+  sort: z.enum(GLANCE_WAITING_SORTS),
+  group: z.enum(GLANCE_WAITING_GROUPS),
+  /** Who it waits on: the person, Tade deciding it first, or nobody until it comes back (`later`). */
+  owner: z.enum(['person', 'orchestrator', 'later']),
+  /** Its project, or empty for one about nobody's (a question Tade put itself). */
+  project: z.string().max(200),
+  task: z.string().max(300).nullable(),
+  /** The orchestrator that asked, by name, where the machine has several: its answer goes there. */
+  from: z.string().max(120).optional(),
+  /** A document's name in its task's folder, as the `document piece` read and `decide` name it. */
+  doc: z.string().max(300).nullable(),
+  since: When.nullable(),
+  /** What it asks, in one plain line: an agent's or a harness's words, as material. */
+  says: z.string().max(GLANCE_WAITING_WORDS),
+  /** The answers it offers by name, where it has some (a question's options). */
+  options: z.array(z.string().max(300)).max(20),
+  recommended: z.int().nonnegative().nullable(),
+  /** The open question about it (`question_asked`'s id): what the `question` verb names. */
+  asked: z.string().max(80).nullable(),
+  /**
+   * The presses the window's card offers for it, in its order (`waitingAnswers`): its options, or
+   * `Allow`/`Deny`, `Accept`/`Reject`, `Start`/`Leave`, `Start each`/`Leave all`, `Resume`,
+   * `Send to agent`/`Dismiss` — the TUI's own words. Empty where it is answered by opening it.
+   */
+  answers: z.array(z.string().max(300)).max(20),
+  /** Tade's short read of a document, or a reader's comments on a share; null for the rest. */
+  brief: z.string().max(GLANCE_WAITING_WORDS).nullable(),
+  /** Whether the person looked at it at this revision (`inbox_seen`). */
+  seen: z.boolean(),
+  /** Handed to Tade and not settled: when, and the person's words (`With Tade`). */
+  handed: z.strictObject({ at: When, said: z.string().max(GLANCE_WAITING_WORDS) }).nullable(),
+  /** Handed to Tade and back with the person, unsettled. */
+  back: z.boolean(),
+  /** Left for later: when, and until when (null: until what it asks changes). */
+  later: z.strictObject({ at: When, until: When.nullable() }).nullable(),
+  /** Back from later by itself: drawn first, marked. */
+  returned: z.boolean(),
+  /** A capped watch's (`sort: 'capped'`): its schedule's id and the revision `clock` resumes it at. */
+  clock: z.strictObject({ id: z.string().min(1).max(200), was: Rev }).optional(),
+})
+export type GlanceWaiting = z.infer<typeof GlanceWaiting>
+
 /** The most places one glance carries: the machine rail's own most (`@tade/web`'s `PLACES_MOST`). */
 export const GLANCE_PLACES_MOST = 64
 
@@ -877,6 +993,13 @@ export const Glance = z.strictObject({
    * says `models`; null before that machine read its journal, absent where not said.
    */
   models: GlanceModels.nullable().optional(),
+  /**
+   * The whole Inbox (`GlanceWaiting`), in the order the window answers it: every group, the
+   * person's and Tade's and what was left for later, each with the answers its card offers. Sent
+   * only to a device whose hello says `inbox`; absent from any other, which is not "none".
+   */
+  waiting: z.array(GlanceWaiting).max(GLANCE_WAITING_MOST).optional(),
+  waitingMore: z.int().nonnegative().optional(),
 })
 export type Glance = z.infer<typeof Glance>
 
@@ -910,6 +1033,8 @@ export interface GlanceReads {
   figures?: boolean
   /** What each task's work would collide with (`GlanceTask.conflicts`). */
   conflicts?: boolean
+  /** The whole Inbox (`Glance.waiting`). */
+  inbox?: boolean
 }
 
 /**
@@ -936,6 +1061,8 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
     foot,
     talks,
     models,
+    waiting,
+    waitingMore,
     ...rest
   } = glance
   const detail = reads.jobsDetail === true
@@ -998,6 +1125,9 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
     ...(reads.foot === true && foot !== undefined ? { foot } : {}),
     ...(reads.talks === true && talks !== undefined ? { talks } : {}),
     ...(reads.models === true && models !== undefined ? { models } : {}),
+    ...(reads.inbox === true && waiting !== undefined
+      ? { waiting, waitingMore: waitingMore ?? 0 }
+      : {}),
     tasks: tasks.map(row),
     ...(reads.asks && asked !== undefined
       ? { asked: asked.map(question), askedMore: askedMore ?? 0 }
@@ -1029,6 +1159,7 @@ export function fitGlance(glance: Glance, most: number): Glance {
   const limits = glance.limits === undefined ? null : cap(glance.limits, GLANCE_LIMITS_MOST)
   const elsewhere =
     glance.elsewhere === undefined ? null : cap(glance.elsewhere, GLANCE_ELSEWHERE_MOST)
+  const waiting = glance.waiting === undefined ? null : cap(glance.waiting, GLANCE_WAITING_MOST)
   const checked = <T extends GlanceTask | GlanceElsewhere>(one: T): T =>
     one.checkRows === undefined || one.checkRows.length <= GLANCE_CHECKS_MOST
       ? one
@@ -1066,6 +1197,9 @@ export function fitGlance(glance: Glance, most: number): Glance {
     // A few short rows each, capped by the schema: kept whole, like the jobs.
     ...(glance.talks === undefined ? {} : { talks: glance.talks.slice(0, GLANCE_TALKS_MOST) }),
     ...(glance.models === undefined ? {} : { models: glance.models }),
+    ...(waiting === null
+      ? {}
+      : { waiting: waiting.kept, waitingMore: (glance.waitingMore ?? 0) + waiting.more }),
     ...(elsewhere === null
       ? {}
       : {
@@ -1143,6 +1277,14 @@ export function fitGlance(glance: Glance, most: number): Glance {
       ...(out.elsewhere === undefined ? {} : { elsewhere: out.elsewhere.map(unsaid) }),
       ...(out.documents === undefined ? {} : { documents: out.documents.map(unsaid) }),
     }
+  }
+  // The Inbox's briefs, then its rows from the end — Later and With Tade go first — and counted:
+  // each item is said again by the task, question or document it is about, which older devices read.
+  if (size(out) > most && (out.waiting ?? []).some((one) => one.brief !== null)) {
+    out = { ...out, waiting: (out.waiting ?? []).map((one) => ({ ...one, brief: null })) }
+  }
+  while (size(out) > most && out.waiting !== undefined && out.waiting.length > 0) {
+    out = { ...out, waiting: out.waiting.slice(0, -1), waitingMore: (out.waitingMore ?? 0) + 1 }
   }
   // A sign-in's limits, then a place, from the end and counted: a few hundred bytes each, after an agent's vitals
   // and before anything waiting on you; the machine answering is always kept, the pill's first.

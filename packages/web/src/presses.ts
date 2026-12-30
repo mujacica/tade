@@ -54,6 +54,22 @@ export interface SeenCall {
   items: readonly { item: string; was: string }[]
 }
 
+/**
+ * One agent's leftovers decided from the Inbox, as DECISIONS' **Start each** and **Leave all** do
+ * (`waitingAnswers`): every item still open a new agent each, or all of them left — one call, as
+ * `tade_leftovers_decide` takes it. `was` is the item's `rev` as drawn (`itemRev`): a list that
+ * grew or was decided since is another, and refused.
+ */
+export interface LeftoversCall {
+  was: string
+  /** The task whose agent left them: what `leftovers:<task>` names. */
+  task: string
+  decision: (typeof LEFTOVERS_CHOICES)[number]
+}
+
+/** Start each, or Leave all: the two answers the window's card offers an agent's leftovers. */
+export const LEFTOVERS_CHOICES = ['start', 'leave'] as const
+
 /** The ways a tool server is reached, as `tade mcp add` writes one. */
 export const SERVER_TRANSPORTS = ['stdio', 'http', 'sse'] as const
 
@@ -207,4 +223,5 @@ export interface PressActing {
   question(call: QuestionCall, from: From): Promise<Outcome>
   later(call: LaterCall, from: From): Promise<Outcome>
   seen(call: SeenCall, from: From): Promise<Outcome>
+  leftovers(call: LeftoversCall, from: From): Promise<Outcome>
 }

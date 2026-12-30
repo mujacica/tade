@@ -47,6 +47,7 @@ import { GroupSaid } from './groups.ts'
 import { HUNK_BYTES_MOST, HUNK_LINES_MOST, HunksSaid } from './hunks.ts'
 import { makeDeviceKey, signWith } from './keys.ts'
 import { askToLink, pollOnce } from './linking.ts'
+import { MenuSaid } from './menus.ts'
 import type { FeedBatch, LaneDoing, ToolCall } from './node.ts'
 import { NOTICE_HAPPENINGS, PostedNotice } from './notices.ts'
 import {
@@ -1508,6 +1509,92 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(row?.wantsYou || row?.question || row?.approval !== null).toBe(true)
       expect(row?.rev).toBeTruthy()
       expect(glanced.glance.projects.map((one) => one.name)).toContain(row?.project)
+    })
+
+    it('says the whole Inbox only to a device whose hello says `inbox`, and why where it does not', async () => {
+      const device = await linkDevice(server)
+      const token = await sessionOf(server, device)
+      const newer = await socket(token, { streams: true, inbox: true })
+      const glanceOn = async (raw: Raw, id: string) => {
+        raw.send({ t: 'glance', id })
+        const at = await raw.heard(
+          (frame) => (frame.t === 'glanced' || frame.t === 'refused') && frame.id === id,
+          'an answer to a glance',
+        )
+        const answer = raw.frames[at]
+        return answer?.t === 'glanced' ? answer.glance : null
+      }
+      if (newer.welcome.caps.inbox !== true) {
+        // A server that cannot say it says why, and puts no Inbox on a glance.
+        expect(newer.welcome.why.inbox).toBeTruthy()
+        expect((await glanceOn(newer.raw, 'i0'))?.waiting).toBeUndefined()
+        expect(newer.raw.closed).toBeNull()
+        return
+      }
+      if (server.waiting) await server.waiting()
+      const glance = await glanceOn(newer.raw, 'i1')
+      expect(newer.raw.closed).toBeNull()
+      const rows = glance?.waiting ?? []
+      // What waits on the person is in it, each with its group, whose it is and the card's presses.
+      if (server.waiting) expect(rows.some((one) => one.owner === 'person')).toBe(true)
+      for (const one of rows) {
+        expect(one.key).toBeTruthy()
+        // A question's presses are its options, as the window's card offers them.
+        if (one.options.length > 0 && one.kind === 'asked') expect(one.answers).toEqual(one.options)
+        if (one.kind === 'approval') expect(one.answers.slice(0, 2)).toEqual(['Allow', 'Deny'])
+        if (one.sort === 'leftovers') expect(one.answers).toEqual(['Start each', 'Leave all'])
+        if (one.sort === 'capped') expect(one.answers).toEqual(['Resume'])
+      }
+      expect(glance?.waitingMore).toBeGreaterThanOrEqual(0)
+      // A device whose hello does not say `inbox` is sent none of it: it would refuse the frame.
+      const older = await socket(token, { streams: true })
+      const plain = await glanceOn(older.raw, 'i2')
+      expect(plain).not.toHaveProperty('waiting')
+      expect(plain).not.toHaveProperty('waitingMore')
+      expect(older.raw.closed).toBeNull()
+    })
+
+    it('reads one agent’s menu as its window builds it where it says `menus`, and says why where it does not', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      const read = async (id: string, task: string, query = '') => {
+        raw.send({ t: 'read', id, place: 'here', ask: { name: 'menu', task, n: null, query } })
+        return raw.next('readed', (frame) => frame.id === id)
+      }
+      const { task } = await server.parkable()
+      if (welcome.caps.menus !== true) {
+        expect(welcome.why.menus).toBeTruthy()
+        const refused = await read('m0', task)
+        expect(refused.body).toBeNull()
+        expect(refused.refused).toBeTruthy()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      const said = MenuSaid.parse(JSON.parse((await read('m1', task)).body ?? '{}'))
+      expect(said.task).toBe(task)
+      expect(said.here).toBe(true)
+      // The window's own list: its items in its order, each off with a reason or pressable.
+      const ids = said.items.map((one) => one.id)
+      for (const id of ['open', 'start', 'stop', 'rename', 'model', 'remove'])
+        expect(ids, id).toContain(id)
+      for (const one of said.items) {
+        if (one.act.kind === 'verb' || one.act.kind === 'type' || one.act.kind === 'choose')
+          expect(one.act.verb).toMatch(/^[a-z][a-z-]*$/)
+      }
+      expect(said.items.find((one) => one.id === 'rename')?.act.kind).toBe('type')
+      expect(said.items.find((one) => one.id === 'model')?.act.kind).toBe('choose')
+      // A task nobody has is no menu, said as a task this device does not read; a query is refused.
+      const none = MenuSaid.parse(JSON.parse((await read('m2', 'app/nobody-here')).body ?? '{}'))
+      expect(none.items).toEqual([])
+      for (const [id, name, query] of [
+        ['m3', task, 'x=1'],
+        ['m4', '../etc', ''],
+      ] as const) {
+        const refused = await read(id, name, query)
+        expect(refused.body).toBeNull()
+        expect(refused.refused).toBeTruthy()
+      }
+      expect(raw.closed).toBeNull()
     })
 
     it('says the questions waiting on you only to a device whose hello reads them', async () => {

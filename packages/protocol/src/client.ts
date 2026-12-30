@@ -262,6 +262,14 @@ export const NO_FIGURES =
 export const NO_CONFLICTS =
   'that Tade is older than this device and says nothing of which work would collide: update it'
 
+/** Why an agent's menu is not read: the server's welcome does not say `menus`. */
+export const NO_MENUS_HERE =
+  'that Tade is older than this device and builds no agent’s menu for it: update it, or use the presses here'
+
+/** Why a glance carries no whole Inbox: the server's welcome does not say `inbox`. */
+export const NO_INBOX =
+  'that Tade is older than this device and says only its questions, approvals and documents: update it'
+
 /** Why a glance carries no tokens by model: the server's welcome does not say `models`. */
 export const NO_MODELS =
   'that Tade is older than this device and says nothing of the tokens each model took today: update it'
@@ -858,11 +866,16 @@ export class LinkClient {
     const group = own && ask.name === 'group'
     if (welcome !== null && group && welcome.caps.groupPages !== true)
       throw new Error(welcome.why.groupPages ?? NO_GROUP_PAGES_HERE)
+    // `place.ts`'s `MENU_READS`, said again.
+    const menu = own && ask.name === 'menu'
+    if (welcome !== null && menu && welcome.caps.menus !== true)
+      throw new Error(welcome.why.menus ?? NO_MENUS_HERE)
     if (
       welcome !== null &&
       !files &&
       !cards &&
       !group &&
+      !menu &&
       !documents &&
       !commits &&
       !hunks &&
@@ -1257,6 +1270,8 @@ export class LinkClient {
           figures: true,
           // And what each task's work would collide with, the window's ⇄ (`GlanceTask.conflicts`).
           conflicts: true,
+          // And the whole Inbox, every kind and group, with the answers each card offers (`inbox`).
+          inbox: true,
           // And what went with a message: its files on the line, and the `attachment` read.
           attachments: true,
           // And threads' second shape: models, sort keys, search and recent (`threadModels`).

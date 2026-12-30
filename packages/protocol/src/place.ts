@@ -457,6 +457,7 @@ export const READS = [
   'projects',
   'file',
   'group',
+  'menu',
 ] as const
 export type ReadName = (typeof READS)[number]
 
@@ -516,6 +517,12 @@ export const FILE_READS: readonly ReadName[] = ['file']
  * (empty for the new-group row): what a welcome's `groupPages` says a server answers of its own.
  */
 export const GROUP_READS: readonly ReadName[] = ['group']
+
+/**
+ * One agent's menu as its window builds it (`menus.ts`), `task` the agent's task and an empty
+ * query: what a welcome's `menus` says a server answers of its own.
+ */
+export const MENU_READS: readonly ReadName[] = ['menu']
 
 /** A picture said with a message, made small or whole (`attachments.ts`): its own Tade answers it. */
 export const ATTACHMENT_READS: readonly ReadName[] = ['attachment']
