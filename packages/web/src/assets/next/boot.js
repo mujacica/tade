@@ -568,6 +568,7 @@ function draw() {
   )
   frame.update({
     place,
+    lit: backToList(place) ? 'agents' : place.view,
     counts,
     limits,
     now,
@@ -647,7 +648,8 @@ function railIn(need, now, total) {
   const places = placesIn(held.own.places)
   chosen = chosenOf(location.search, places)
   const shown = railShown(places)
-  const onInbox = place.view === 'you' && chosen === HERE
+  const view = backToList(place) ? 'agents' : place.view
+  const onInbox = view === 'you' && chosen === HERE
   // This machine's tile counts its own agents, whichever machine is drawn.
   const ownRows = held.store === held.own ? rows : everyRow(held.own)
   const ownAgents = hereAgentsOf(ownRows)
@@ -670,12 +672,12 @@ function railIn(need, now, total) {
   // What is in it, by kind, as the window's tile says it: every machine's rows (`inboxGroupOf`).
   const groups = inbox.groups()
   const face = inboxFace({ total, unseen: Math.min(total, unseen), tade }, groups)
-  rail.update(tiles, face, onInbox, place.view === 'threads')
+  rail.update(tiles, face, onInbox, view === 'threads')
   // On this machine's Inbox the pill says every machine, as the Inbox is.
   pill.update(tiles, place.view === 'you' && place.task === null)
   sheet.update(tiles, face, onInbox)
   const disk = held.own.host?.disk
-  drawer.update(drawerTiles, place.view, disk && `${bytesSaid(disk.free)} free`)
+  drawer.update(drawerTiles, view, disk && `${bytesSaid(disk.free)} free`)
   if (!shown) sheet.close()
   const there = chosen === HERE ? undefined : places.find((one) => one.id === chosen)
   // An act you cannot undo says which machine it is on, where the rail names one.

@@ -684,7 +684,7 @@ a.th-group-hd.on {
 .th-says.is-folded {
   max-height: min(22em, 45dvh);
   overflow: hidden;
-  mask-image: linear-gradient(#000 75%, transparent);
+  mask-image: linear-gradient(var(--ink) 75%, transparent);
 }
 .th-more {
   margin-top: var(--s1);
@@ -779,6 +779,9 @@ a.th-group-hd.on {
   color: var(--ink);
   font: var(--fs2) / 1.4 var(--ui);
   resize: none;
+}
+.th-box textarea::placeholder {
+  white-space: nowrap;
 }
 .th-box p {
   margin: var(--s1) 0 0;

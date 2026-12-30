@@ -271,8 +271,12 @@
 
 /* The agent-only phone strip is lazy with this sheet, not part of the first
    page's wire budget. The machine press is in the strip; no scroll handler
-   moves the old top bar or lays the page out again. */
-@media (max-width: 720px) {
+   moves the old top bar or lays the page out again. A touch screen on its side
+   and either half of an open fold need the same compact strip as a phone. */
+/* biome-ignore lint/correctness/noUnknownMediaFeatureName: CSS Viewport Segments and legacy Duo. */
+@media (max-width: 720px), (pointer: coarse) and (max-width: 1100px) and (orientation: landscape),
+  (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2),
+  (spanning: single-fold-vertical), (spanning: single-fold-horizontal) {
   body.on-agent .top {
     display: none;
   }
@@ -397,7 +401,10 @@
 .agent-dock-stop {
   display: none;
 }
-@media (max-width: 720px) {
+/* biome-ignore lint/correctness/noUnknownMediaFeatureName: CSS Viewport Segments and legacy Duo. */
+@media (max-width: 720px), (pointer: coarse) and (max-width: 1100px) and (orientation: landscape),
+  (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2),
+  (spanning: single-fold-vertical), (spanning: single-fold-horizontal) {
   .agent-bar.is-compact {
     display: flex;
     flex-direction: column;
@@ -406,9 +413,10 @@
     overflow: visible;
     padding: var(--sat) var(--s2) 0;
   }
-  /* Two lines, as columns: the presses and the name on the first, and under the
-     name, out to the page's edge, its context bar, tokens and time — whole, wrapping
-     rather than scrolling off under the presses (the done-gate's 2026-12-30 shot). */
+  /* Two rows: the presses and the name on the first, and under the name its
+     context bar and vitals. The vitals are one flex line; `agent-head.js` gives
+     up whole lower-priority pieces until the line fits, never wrapping cost
+     under the meter or cutting a figure in two. */
   .agent-bar.is-compact > .mh {
     /* The context bar's width, which the words beside it start past. */
     --ctx-w: 20px;
@@ -443,7 +451,8 @@
   .agent-bar .agent-vitals {
     grid-column: 3 / -1;
     grid-row: 2;
-    display: block;
+    display: flex;
+    align-items: center;
     min-width: 0;
     /* Tucked up under the name, which is centred in the presses' 44px. */
     margin-top: calc(var(--s2) * -1);
@@ -451,12 +460,39 @@
     color: var(--dim);
     font-size: var(--fs1);
     line-height: 16px;
-    white-space: normal;
-    overflow-wrap: anywhere;
+    white-space: nowrap;
+    overflow: hidden;
+    overflow-wrap: normal;
+  }
+  .agent-bar .agent-vital,
+  .agent-bar .agent-vital-sep {
+    flex: none;
+    white-space: nowrap;
+  }
+  .agent-bar .agent-vital-sep {
+    white-space: pre;
   }
   .agent-bar .agent-vitals:empty,
   .agent-bar .agent-vitals[hidden] {
     display: none;
+  }
+  /* The low, wide header keeps its own one-line title and controls. Its vitals
+     take a full second flex row rather than disappearing with `is-compact`. */
+  .agent-bar:not(.is-compact) .agent-vitals:not([hidden]):not(:empty) {
+    display: flex;
+    flex: 1 0 100%;
+    order: 10;
+    align-items: center;
+    max-width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 0 var(--s2) var(--s1);
+    padding-left: var(--vitals-title-offset, var(--s2));
+    color: var(--dim);
+    font-size: var(--fs1);
+    line-height: 16px;
+    white-space: nowrap;
+    overflow: hidden;
   }
   .agent-bar.is-compact .mh h2 {
     grid-column: 3;
@@ -596,6 +632,18 @@
   }
   .pane .say-you {
     padding: var(--s2) var(--s3);
+  }
+}
+
+/* At 320px the thumb presses stay 44px; the arrow and the field's own padding
+   give the short placeholder the few pixels they would otherwise take. */
+@media (max-width: 360px) {
+  .pane .composer::before {
+    padding-left: var(--s1);
+  }
+  .pane .composer textarea {
+    padding-left: var(--s1);
+    padding-right: var(--s1);
   }
 }
 

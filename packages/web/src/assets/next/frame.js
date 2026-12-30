@@ -220,7 +220,7 @@ function tabsOf(ctx, shown) {
     update(view) {
       for (const [at, tab] of shown.entries()) {
         const link = links[at]
-        const now = view.place.view
+        const now = view.lit ?? view.place.view
         const on = now === tab.key || (tab.also ?? []).includes(now)
         classOn(link, 'on', on)
         if (on) link.setAttribute('aria-current', 'page')

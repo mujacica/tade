@@ -13,7 +13,7 @@
 
 import { keyOf } from '../controls.js'
 import { wordsIn } from '../conversation.js'
-import { classOn, el, into, keyed, textIn } from '../dom.js'
+import { classOn, el, into, keyed, placeholderOn, textIn } from '../dom.js'
 import { deliver, press, standing } from './acts.js'
 import { SPLIT } from './aside.js'
 import { boxClipOf } from './box-clip.js'
@@ -188,6 +188,7 @@ export function threadsScreen(ctx, shell) {
   const wait = el('div', { class: 'ld th-wait', attrs: { role: 'status' } })
   const box = el('form', { class: 'th-box' })
   const words = el('textarea', { attrs: { rows: '1', 'aria-label': 'Reply in this thread' } })
+  const placeholder = placeholderOn(words)
   const send = button('', { kind: 'main', icon: 'send', label: 'Send' })
   send.setAttribute('type', 'submit')
   // The model chip (§5.3): what the next turn runs on, the thread's own or its channel's.
@@ -801,7 +802,7 @@ export function threadsScreen(ctx, shell) {
     textIn(said, held.thread.why || (left > 0 ? `${left} earlier lines are not shown.` : ''))
     const home = channels?.find((one) => one.key === thread?.home)
     const box = answersIn(thread, home, owners)?.box ?? 'Reply… @tade asks Tade · / commands'
-    words.setAttribute('placeholder', thread === null ? '' : box)
+    placeholder(thread === null ? '' : box, 'Reply')
     return { title: thread?.title ?? '', sub: head.where, thread }
   }
 

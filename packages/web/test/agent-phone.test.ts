@@ -148,11 +148,12 @@ describe('the agent phone stylesheet', () => {
       .map((one) => one[2] ?? '')
       .join('\n')
 
-  // Scrolled sideways under the presses, its tokens and time were cut off (done-gate, 2026-12-30).
-  it('keeps the vitals hidden on a laptop and whole on their own line on a phone', () => {
+  // Whole pieces give way before the line does; cost never wraps under the meter.
+  it('keeps the vitals hidden on a laptop and on one line on a phone', () => {
     expect(rule('.agent-vitals')).toContain('display: none')
     expect(rule('.agent-bar .agent-vitals')).toContain('grid-row: 2')
-    expect(rule('.agent-bar .agent-vitals')).toContain('white-space: normal')
+    expect(rule('.agent-bar .agent-vitals')).toContain('display: flex')
+    expect(rule('.agent-bar .agent-vitals')).toContain('white-space: nowrap')
     expect(rule('.agent-bar .agent-vitals')).not.toContain('overflow-x: auto')
   })
 
@@ -182,7 +183,8 @@ describe('the agent phone stylesheet', () => {
     expect(stop).toContain('height: 44px')
     expect(stop).toContain('border-color: transparent')
     expect(stop).toContain('background: none')
-    expect(rule('.agent-dock-stop + .send')).toContain('margin-left: var(--s1)')
+    // Send now may stand between them, so Stop never touches Send.
+    expect(rule('.agent-dock-stop:not([hidden]) ~ .send')).toContain('margin-left: var(--s1)')
     // Centred by `.composer`'s one rule (`pane.css`), never a second one here.
     expect(rule('.pane .composer textarea')).not.toContain('padding:')
     expect(rule('.pane .composer textarea')).not.toContain('min-height')
