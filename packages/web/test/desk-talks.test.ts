@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { StillDocument, type StillElement } from '../scripts/still-dom.ts'
+import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import { frameOf } from '../src/assets/next/frame.js'
 import { draftToTade, handTo } from '../src/assets/next/hand.js'
 import { HOME } from '../src/assets/next/place.js'
@@ -7,7 +7,7 @@ import { askedOf, isNew, tadesOf, talkOfProject, talksIn } from '../src/assets/n
 import { applySnapshot, emptyStore } from '../src/assets/store.js'
 import { projector } from '../src/reading.ts'
 import type { TalkListed } from '../src/talks.ts'
-import { deskTalk } from './desk-talk-world.ts'
+import { deskTalk, manyLines } from './desk-talk-world.ts'
 import { deskInput } from './desk-world.ts'
 import { noTade } from './fake-tade.ts'
 import { NOW, reach } from './fixtures.ts'
@@ -45,9 +45,9 @@ const TALKS: TalkListed[] = [
   { id: 'bluefin', name: 'Bluefin', busy: true, last: null, fresh: false, projects: ['tides'] },
 ]
 
-function page(talks: TalkListed[] | null = TALKS) {
+function page(talks: TalkListed[] | null = TALKS, lines = manyLines(0)) {
   const store = emptyStore()
-  const input = deskInput({ reach: reach(), talk: deskTalk({ lines: [] }) })
+  const input = deskInput({ reach: reach(), talk: deskTalk({ lines }) })
   applySnapshot(store, projector({ ...input, ...(talks ? { talks } : {}) }, NOW).snapshot())
   const asked: { path: string; body: any }[] = []
   const followed: string[] = []
@@ -228,6 +228,66 @@ describe('the tabs of them', () => {
     one.update(view())
     const tabs = (one.front().head as StillElement).querySelectorAll('.talk-tab-h')
     expect(tabs.map((each) => each.textContent)).toEqual(['●idleorchestrator'])
+  })
+})
+
+describe('opening a conversation', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    // A region a browser laid out: 400 px of room over 5 000 of conversation.
+    Object.assign(Reflect.get(globalThis, 'document') as StillDocument, {
+      bounds: { '.talk-scroll': { x: 0, y: 0, width: 600, height: 400, scrollHeight: 5_000 } },
+    })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const FOOT = 5_000 - 400
+  const scrollOf = (one: ReturnType<typeof page>['one']) =>
+    (one.front().node as StillElement).querySelector('.talk-scroll') as StillElement
+  /** Somebody scrolls up to read further back. */
+  function readUp(region: StillElement) {
+    region.dispatchEvent(new StillEvent('wheel'))
+    region.scrollTop = 1_000
+    region.dispatchEvent(new StillEvent('scroll'))
+    vi.runOnlyPendingTimers()
+  }
+
+  it('lands at the newest line when its page is opened, wherever it was left', () => {
+    const { one, view } = page(null, manyLines(40))
+    one.update(view({ on: false }))
+    const region = scrollOf(one)
+    expect(region.scrollTop).toBe(FOOT)
+    readUp(region)
+    one.update(view({ on: false }))
+    expect(region.scrollTop).toBeLessThan(FOOT)
+    // Opened: on its own page, from the rail, its tab or ⌘1…9.
+    one.update(view({ on: true }))
+    expect(region.scrollTop).toBe(FOOT)
+    // Already open, a reader scrolled back is left where they are.
+    readUp(region)
+    one.update(view({ on: true }))
+    expect(region.scrollTop).toBeLessThan(FOOT)
+  })
+
+  it('lands at the newest line when its tab is pressed', () => {
+    const { one, view } = page(TALKS, manyLines(40))
+    one.update(view({ on: false }))
+    const region = scrollOf(one)
+    readUp(region)
+    const tabs = () => (one.front().head as StillElement).querySelectorAll('.talk-tab-h')
+    tabs()[1]?.click()
+    expect(one.chosen()).toBe('northwind')
+    one.update(view({ on: false }))
+    tabs()[0]?.click()
+    expect(one.chosen()).toBeNull()
+    expect(region.scrollTop).toBe(FOOT)
+    // Pressed again while it is in front: taken to the newest too.
+    one.update(view({ on: false }))
+    readUp(region)
+    tabs()[0]?.click()
+    expect(region.scrollTop).toBe(FOOT)
   })
 })
 

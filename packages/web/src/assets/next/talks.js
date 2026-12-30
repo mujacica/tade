@@ -125,6 +125,7 @@ export function talksIn(ctx, deps) {
     // on a desk it is put in front where it stands, and a folded line comes back with it.
     if (globalThis.matchMedia?.(COMPACT).matches === true) return ctx.talkWith(id)
     api.choose(id)
+    front().toFoot()
     if (document.body.classList.contains('tade-folded')) ctx.foldTade()
     ctx.paint()
   })
@@ -185,6 +186,8 @@ export function talksIn(ctx, deps) {
       return front().head
     },
     through: (does) => front().through(does),
+    /** The one in front at its newest line: it was opened by somebody's press. */
+    toFoot: () => front().toFoot(),
     /** Whose it is, by the project; Tade's where the machine has one. */
     of: (name) => (name === null || name === '' ? null : talkOfProject(listed(), name)),
     /** The conversation words about a project go to, in front. */

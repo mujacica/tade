@@ -55,7 +55,11 @@ export function dockOf(ctx, sizes, talk) {
     sizes.fold(on)
     talk.through(() => classOn(document.body, 'tade-folded', on))
     ctx.announce(on ? 'Tade is folded: ⌘J brings it back.' : '')
-    if (!on) talk.type()
+    // Back from its line: at the newest of what was said, as any other way of opening it.
+    if (!on) {
+      talk.toFoot()
+      talk.type()
+    }
     ctx.paint()
   }
   classOn(document.body, 'tade-folded', sizes.folded())

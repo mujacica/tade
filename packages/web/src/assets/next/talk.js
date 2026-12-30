@@ -477,6 +477,8 @@ export function talkScreen(ctx, of = { id: null }) {
     tabsAt,
     /** Do what moves the panel, with the conversation kept at its place (`dock.js`). */
     through: (does) => items.through(does),
+    /** Opened, from a tab, the rail or its page: at the newest line, wherever it was left. */
+    toFoot: () => items.toFoot(),
     /** Words typed somewhere else on the page, sent as this box sends them (`outbox.js`). */
     say(words) {
       outbox.send(words, [])
@@ -517,6 +519,8 @@ export function talkScreen(ctx, of = { id: null }) {
     search,
     /** `{ store, rows, now, on, live }`; `on` is whether it has the pane's place. */
     update(next) {
+      // Its own page opened: what was said last is what is read first.
+      const opened = next.on && view?.on !== true
       view = next
       node.setAttribute('role', next.on ? 'main' : 'complementary')
       const several = next.talks?.length > 0
@@ -555,6 +559,7 @@ export function talkScreen(ctx, of = { id: null }) {
       )
       composer.update(talk, name, of.id)
       draw()
+      if (opened) items.toFoot()
       const now = talk?.busy === true
       classOn(node, 'is-busy', now)
       hstop.hidden = !now
