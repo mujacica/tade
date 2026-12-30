@@ -156,6 +156,8 @@ export interface Thinker {
   compact?(): Promise<void>
   /** How full its context is, as a percentage its harness last said; null before it has. */
   context?(): number | null
+  /** How many tokens its context holds, as its harness last said; null before it has. */
+  contextTokens?(): number | null
   /** What it was told when it started, and what of it its conversation does not hold. */
   told?(): Holding | null
 }

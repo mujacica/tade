@@ -116,6 +116,18 @@ export function saidChanged(parts: readonly ToldPart[], known = true): string {
   return named ? `${named} changed` : 'nothing changed'
 }
 
+/**
+ * How many tokens an orchestrator's conversation may hold before it is compacted, however
+ * small a part of its model's window that is.
+ *
+ * `compact_at` is a percentage, and was chosen when a window was 200k. On a window of a
+ * million, 80% is 800k, and every call an orchestrator makes reads all of it again: on 30 Dec
+ * 2026 one that started the day at 53k was past 640k by the evening, and starting one agent
+ * cost it 5.6M tokens in ten calls. Each company's orchestrator grows its own, so the cost was
+ * multiplied by how many there are.
+ */
+export const COMPACT_PAST_TOKENS = 200_000
+
 export interface KeepingLook {
   /** A turn in flight, or something already being done to the conversation. */
   busy: boolean
@@ -126,7 +138,9 @@ export interface KeepingLook {
   holding: Holding | null
   /** How full its context is, as its harness last said; null before it has. */
   percent: number | null
-  /** `orchestrator.compact_at`: 0 leaves it to the harness. */
+  /** How many tokens that is, as its harness last said; null or absent before it has. */
+  tokens?: number | null
+  /** `orchestrator.compact_at`: 0 leaves it to the harness, tokens and all. */
   threshold: number
   /** How large its record is and how old its conversation, where that was looked at (`freshDue`). */
   fresh?: FreshLook | null
@@ -136,7 +150,7 @@ export interface KeepingLook {
 export type Keeping =
   | { act: 'fresh'; bytes: number }
   | { act: 'compact'; why: 'told'; changed: readonly ToldPart[]; known: boolean }
-  | { act: 'compact'; why: 'context'; percent: number }
+  | { act: 'compact'; why: 'context'; percent: number | null; tokens: number | null }
   | { act: 'say'; why: 'told' | 'context' }
 
 /**
@@ -162,8 +176,11 @@ export function keepingDue(look: KeepingLook): Keeping | null {
       ? { act: 'compact', why: 'told', changed: stale, known }
       : { act: 'say', why: 'told' }
   }
-  if (look.threshold <= 0 || look.percent === null || look.percent < look.threshold) return null
+  if (look.threshold <= 0) return null
+  const tokens = look.tokens ?? null
+  const full = look.percent !== null && look.percent >= look.threshold
+  if (!full && (tokens === null || tokens < COMPACT_PAST_TOKENS)) return null
   return look.compacts
-    ? { act: 'compact', why: 'context', percent: look.percent }
+    ? { act: 'compact', why: 'context', percent: look.percent, tokens }
     : { act: 'say', why: 'context' }
 }

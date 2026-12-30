@@ -667,6 +667,8 @@ export class Orchestrator {
   private unarmable: string | null = null
   /** How full its context is, as its harness last said: a percentage. */
   private full: number | null = null
+  /** The same as a number of tokens, as its harness last said (`COMPACT_PAST_TOKENS`). */
+  private fullTokens: number | null = null
   /** A compaction or a hand-over in flight, settled however it ends: what is said meanwhile waits for it. */
   private compacting: Promise<void> | null = null
   /** What it was told at launch, and what of it its conversation holds: set once it has started. */
@@ -946,6 +948,7 @@ export class Orchestrator {
         orchestrator.working = true
       } else if (signal.type === 'context') {
         orchestrator.full = signal.percent ?? orchestrator.full
+        orchestrator.fullTokens = signal.tokens ?? orchestrator.fullTokens
       } else if (signal.type === 'compacted') {
         // Its harness summarised it, asked or by itself — the second only it
         // sees. A summary holds no note in the words it was said, so each is
@@ -1268,6 +1271,11 @@ export class Orchestrator {
     return this.full
   }
 
+  /** How many tokens its context holds, as its harness last said: null before it has. */
+  get contextTokens(): number | null {
+    return this.fullTokens
+  }
+
   /** Which of its conversations it talks in. */
   get session(): string {
     return this.conversation
@@ -1375,12 +1383,14 @@ export class Orchestrator {
     // harness may say nothing new until its next turn ends (Pi Durable): kept,
     // it reads as still full and is compacted again on every beat. Not said is
     // null — put back only if the compaction failed and nothing was said since.
-    const before = this.full
+    const before = { full: this.full, tokens: this.fullTokens }
     this.full = null
+    this.fullTokens = null
     const compacting = (async () => {
       try {
         await this.adapter.compact(ORCHESTRATOR_RUN).catch((err: unknown) => {
-          this.full ??= before
+          this.full ??= before.full
+          this.fullTokens ??= before.tokens
           throw err
         })
         if (this.holding) this.holding = { ...this.holding, stale: [], known: true }

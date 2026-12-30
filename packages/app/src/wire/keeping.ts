@@ -1,4 +1,5 @@
 import {
+  COMPACT_PAST_TOKENS,
   type Config,
   changedFrom,
   type Keeping as Due,
@@ -29,8 +30,9 @@ import { type Thinker, type Wiring, why } from './context.ts'
 //   conversation, under the same session id — it picks the conversation back
 //   up and is never introduced again. Notes are not watched: they are said in
 //   its conversation and never in what a start tells it (`notesToSay`).
-// - **How full it is.** Past `orchestrator.compact_at`, it is compacted before
-//   it fills, rather than when the harness's own limit forces it.
+// - **How full it is.** Past `orchestrator.compact_at`, or `COMPACT_PAST_TOKENS`
+//   on a window so large that a share of it is never reached, it is compacted
+//   before it fills, rather than when the harness's own limit forces it.
 // - **How large its record is.** Past `FRESH_FROM_BYTES`, and a week after the
 //   last, it goes on in a fresh conversation (`freshDue`): the one ending
 //   writes what carries over, and nothing changes if that leaves anything out
@@ -50,6 +52,15 @@ const REFRESH_EVERY_MS = 5 * 60_000
 const FRESH_LOOK_MS = 10 * 60_000
 /** After a fresh start failed, how long before it is tried again: every try is a turn spent on a summary. */
 const FRESH_AGAIN_MS = 6 * 60 * 60_000
+
+const thousands = (tokens: number) => `${Math.round(tokens / 1000)}k`
+
+/** How much it held when it was compacted: tokens where its harness says them, and its share. */
+function heldSaid(due: { percent: number | null; tokens: number | null }): string {
+  const share = due.percent === null ? null : `${due.percent}% of its context`
+  if (due.tokens === null) return share ?? 'its limit'
+  return `${thousands(due.tokens)} tokens${share ? `, ${share}` : ''}`
+}
 
 export class Keeping {
   private readonly wire: Wiring
@@ -129,6 +140,7 @@ export class Keeping {
       compacts: thinker.offers?.compact?.shown ?? false,
       holding: thinker.told?.() ?? null,
       percent: thinker.context?.() ?? null,
+      tokens: thinker.contextTokens?.() ?? null,
       threshold: this.wire.opts.config.orchestrator.compact_at,
       fresh: this.wire.now() - this.freshFailedAt >= FRESH_AGAIN_MS ? this.look : null,
     })
@@ -196,7 +208,7 @@ export class Keeping {
       this.say(
         due.why === 'told'
           ? `Tade could not bring the orchestrator up to date with what it is told now: ${cannot}`
-          : `The orchestrator's context is past ${this.wire.opts.config.orchestrator.compact_at}% and Tade cannot compact it: ${cannot}`,
+          : `The orchestrator's context is past ${this.wire.opts.config.orchestrator.compact_at}% or ${thousands(COMPACT_PAST_TOKENS)} tokens and Tade cannot compact it: ${cannot}`,
         true,
       )
       return
@@ -212,7 +224,7 @@ export class Keeping {
       }
       this.say(
         due.why === 'context'
-          ? `compacted the orchestrator at ${due.percent}% of its context`
+          ? `compacted the orchestrator at ${heldSaid(due)}`
           : `refreshed the orchestrator: ${saidChanged(due.changed, due.known)}`,
       )
       await this.wire.opts.client.log
@@ -224,7 +236,11 @@ export class Keeping {
             ...forOrchestrator(this.wire.opts.config, this.id),
             why: due.why,
             ...(due.why === 'context'
-              ? { percent: due.percent, at: this.wire.opts.config.orchestrator.compact_at }
+              ? {
+                  percent: due.percent,
+                  tokens: due.tokens,
+                  at: this.wire.opts.config.orchestrator.compact_at,
+                }
               : { changed: [...due.changed], known: due.known }),
             after: thinker.context?.() ?? null,
           },

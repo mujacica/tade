@@ -1,6 +1,6 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { open, readdir, stat } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { defineExtension, section } from '@earendil-works/pi-durable'
 import { SKILL_MOST, type SkillFound } from '@tade/harnesses-core'
 
@@ -187,10 +187,61 @@ export const PREAMBLE = [
 export interface FolderTold {
   guide: { file: string; text: string } | null
   skills: Skill[]
+  /** What Claude Code remembers there about the project worked in, where it remembers anything. */
+  memory?: { file: string; text: string }
 }
 
-/** Read `dir`; what is there and could not be read is said through `trouble`. */
-export function folderTold(dir: string, trouble: (said: string) => void): FolderTold {
+/** As much of a memory's index as Claude Code itself loads: the rest is said to be there. */
+export const MEMORY_LINES = 200
+export const MEMORY_CHARS = 25_000
+
+/**
+ * The checkout a folder belongs to: itself, or the project's own where it is a worktree of it.
+ * Claude Code files what it remembers under the project's checkout, and an agent in a worktree
+ * looked under its own path would find nothing.
+ */
+export function checkoutOf(cwd: string): string {
+  try {
+    const gitdir = /^gitdir:\s*(.+)$/m.exec(readFileSync(join(cwd, '.git'), 'utf8'))?.[1]?.trim()
+    const root =
+      gitdir && /^(.+)[\\/]\.git[\\/]worktrees[\\/][^\\/]+$/.exec(resolve(cwd, gitdir))?.[1]
+    if (root) return root
+  } catch {
+    // A `.git` that is a folder, or none: it is its own checkout.
+  }
+  return cwd
+}
+
+/** Where Claude Code keeps what it remembers about the project at `cwd`, in the folder `dir`. */
+export function memoryFile(dir: string, cwd: string): string {
+  let root = checkoutOf(cwd)
+  try {
+    root = realpathSync(root)
+  } catch {
+    // Gone, or not readable: looked for under the path as it was given.
+  }
+  return join(dir, 'projects', root.replace(/[^a-zA-Z0-9]/g, '-'), 'memory', 'MEMORY.md')
+}
+
+/** A memory's index, cut on a line where it is long, saying so. */
+function indexOf(text: string): string {
+  const lines = text.split('\n')
+  const kept: string[] = []
+  let chars = 0
+  for (const line of lines.slice(0, MEMORY_LINES)) {
+    chars += line.length + 1
+    if (chars > MEMORY_CHARS) break
+    kept.push(line)
+  }
+  const left = lines.length - kept.length
+  return left === 0 ? text : [...kept, `(${left} more lines are in the file)`].join('\n')
+}
+
+/**
+ * Read `dir`; what is there and could not be read is said through `trouble`. With `cwd`, what
+ * Claude Code remembers there about that project too: this account's memory and nobody else's.
+ */
+export function folderTold(dir: string, trouble: (said: string) => void, cwd?: string): FolderTold {
   const read = (path: string): string | null => {
     try {
       return readFileSync(path, 'utf8')
@@ -224,9 +275,12 @@ export function folderTold(dir: string, trouble: (said: string) => void): Folder
         )
       : [],
   )
+  const file = cwd === undefined ? null : memoryFile(dir, cwd)
+  const memory = file === null ? undefined : read(file)?.trim()
   return {
     guide: text ? { file: path, text } : null,
     skills: skillsIn([join(dir, 'skills'), ...plugins]),
+    ...(file !== null && memory ? { memory: { file, text: indexOf(memory) } } : {}),
   }
 }
 
@@ -235,6 +289,8 @@ export interface PromptParts {
   /** The guide in the person's own folder, before the project's, which has the last word. */
   own?: { file: string; text: string } | null
   guide: { file: string; text: string } | null
+  /** What the person's own Claude Code remembers about this project (`FolderTold.memory`). */
+  memory?: { file: string; text: string }
   skills: readonly Skill[]
 }
 
@@ -248,11 +304,17 @@ export function promptParts(
     [join(cwd, '.claude', 'skills'), join(cwd, '.agents', 'skills')],
     extraSkills,
   )
+  return withFolder({ cwd, guide: guideIn(cwd), skills }, told)
+}
+
+/** `parts`, and what the person's own folder tells beside them. */
+export function withFolder(parts: PromptParts, told: FolderTold | null): PromptParts {
+  if (!told) return parts
   return {
-    cwd,
-    ...(told ? { own: told.guide } : {}),
-    guide: guideIn(cwd),
-    skills: withSkills(skills, told),
+    ...parts,
+    own: told.guide,
+    ...(told.memory ? { memory: told.memory } : {}),
+    skills: withSkills(parts.skills, told),
   }
 }
 
@@ -265,6 +327,19 @@ export function withSkills(skills: readonly Skill[], told: FolderTold | null): S
 /** The person's own guide, as a request says it. */
 export function ownGuideText(told: Pick<FolderTold, 'guide'> | null): string | undefined {
   return told?.guide ? `From ${told.guide.file}:\n\n${told.guide.text}` : undefined
+}
+
+/**
+ * What is remembered about the project, as a request says it: an index whose files the agent
+ * opens itself. Without it an agent worked out again a macOS build fault that was written down
+ * there with its fix.
+ */
+export function memoryText(memory: PromptParts['memory']): string | undefined {
+  if (!memory) return undefined
+  return [
+    `From ${memory.file}: what was written down about this project in earlier conversations. Each line points at a file beside it. Read the ones your work touches before you work the same thing out again. It may be out of date, so check what it names; and where it differs from what you are told about this task — where you work, your branch, when you commit — what you are told about this task stands.`,
+    memory.text,
+  ].join('\n\n')
 }
 
 export function skillsText(skills: readonly Skill[]): string | undefined {
@@ -286,6 +361,7 @@ export function promptExtension(parts: PromptParts) {
       section('project_guide', () =>
         parts.guide ? `From ${parts.guide.file}:\n\n${parts.guide.text}` : undefined,
       ),
+      section('project_memory', () => memoryText(parts.memory)),
       section('skills', () => skillsText(parts.skills)),
     ],
   })

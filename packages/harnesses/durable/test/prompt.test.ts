@@ -1,11 +1,14 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { DurableLaunch, readLaunch } from '../src/launch.ts'
 import {
   folderTold,
   guideIn,
+  MEMORY_LINES,
+  memoryFile,
+  memoryText,
   promptParts,
   skillOf,
   skillsIn,
@@ -191,5 +194,53 @@ describe('the person’s own Claude Code folder', () => {
     expect(folderTold(dir, say)).toEqual({ guide: null, skills: [] })
     expect(trouble).toHaveLength(1)
     expect(trouble[0]).toContain('settings.json')
+  })
+})
+
+describe('what is remembered about the project', () => {
+  const trouble = (said: string) => {
+    throw new Error(said)
+  }
+  const remember = (dir: string, cwd: string, text: string) => {
+    const file = memoryFile(dir, cwd)
+    mkdirSync(join(file, '..'), { recursive: true })
+    writeFileSync(file, text)
+    return file
+  }
+
+  it('is the account’s own index for that project, told with where its files are', () => {
+    const dir = tmp('tade-durable-own-')
+    const cwd = tmp('tade-durable-cwd-')
+    const file = remember(dir, cwd, '- [Protos](protos.md) — the fix on macOS\n')
+    const parts = promptParts(cwd, [], folderTold(dir, trouble, cwd))
+    expect(parts.memory).toEqual({ file, text: '- [Protos](protos.md) — the fix on macOS' })
+    expect(memoryText(parts.memory)).toContain(file)
+    expect(memoryText(parts.memory)).toContain('protos.md')
+  })
+
+  it('is the project’s where the agent works in a worktree of it', () => {
+    const repo = mkrepo()
+    const tree = join(tmp('tade-durable-trees-'), 'one')
+    repo.git('worktree', 'add', '-q', '-b', 'one', tree)
+    const dir = tmp('tade-durable-own-')
+    remember(dir, repo.root, '- known')
+    expect(folderTold(dir, trouble, tree).memory?.text).toBe('- known')
+  })
+
+  it('is never another project’s, and nothing where nothing is remembered', () => {
+    const dir = tmp('tade-durable-own-')
+    remember(dir, tmp('tade-durable-other-'), '- another’s')
+    const told = folderTold(dir, trouble, tmp('tade-durable-cwd-'))
+    expect(told.memory).toBeUndefined()
+    expect(memoryText(told.memory)).toBeUndefined()
+  })
+
+  it('is cut on a line where it is long, and says how much is left', () => {
+    const dir = tmp('tade-durable-own-')
+    const cwd = tmp('tade-durable-cwd-')
+    remember(dir, cwd, Array.from({ length: MEMORY_LINES + 7 }, (_, i) => `- ${i}`).join('\n'))
+    const lines = folderTold(dir, trouble, cwd).memory?.text.split('\n') ?? []
+    expect(lines).toHaveLength(MEMORY_LINES + 1)
+    expect(lines.at(-1)).toBe('(7 more lines are in the file)')
   })
 })

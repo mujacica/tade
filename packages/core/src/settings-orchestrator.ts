@@ -143,7 +143,7 @@ export function orchestratorGroup(
         saidAs: ['compact at', 'compact your context', 'when you compact'],
         title: 'Compact at',
         means:
-          'how full its context may get before Tade compacts it — between turns, never while you type — keeping the conversation and its session, shorter. 0 leaves it to the harness',
+          'how full its context may get before Tade compacts it — between turns, never while you type — keeping the conversation and its session, shorter. Past 200k tokens it is compacted whatever this says, because every call reads all of it again. 0 leaves it to the harness',
         value: String(config.orchestrator.compact_at),
         fallback: '80',
         type: { kind: 'number', unit: '% of its context' },

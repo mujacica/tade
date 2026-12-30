@@ -296,6 +296,16 @@ describe('composeAgentPrompt', () => {
     expect(only).toContain(NOTES_FROM_ELSEWHERE)
   })
 
+  it('says beside their words what a note is about, since “remember this” says nothing alone', () => {
+    const text = 'make sure you remember this'
+    const summary = 'Hotfixes follow docs/release.md'
+    const told = composeAgentPrompt({
+      ...base,
+      notes: [{ ...note(text, 'shop', '2026-09-01T00:00:00.000Z'), summary }],
+    })
+    expect(told).toContain(`- ${text} (noted as: ${summary})`)
+  })
+
   it('tells every agent that commits to say whose the commit is', () => {
     // Tade reads this trailer in four places and guesses in none of them. It
     // used to be said only by the review extension's skill, so every agent
