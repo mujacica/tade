@@ -136,9 +136,7 @@ describe("the away page's named stills", async () => {
 })
 
 describe('the disconnected foot', async () => {
-  const [still] = await stillsOf(PAGE_REEL.world, [
-    { ...PAGE_REEL.desk, offline: true, paths: ['/?v=you'] },
-  ])
+  const [still] = await stillsOf(PAGE_REEL.world, [{ ...PAGE_REEL.desk, offline: true }])
 
   it('keeps the warning and page links, and puts every snapshot figure away', () => {
     const foot = still?.body.match(/<footer class="footbar[\s\S]*?<\/footer>/)?.[0] ?? ''

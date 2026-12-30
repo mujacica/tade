@@ -3,6 +3,7 @@ import {
   classesSorted,
   judged,
   NO_SPEECH,
+  OFFLINE_STREAMS,
   PLATFORM,
   threadsReadOf,
 } from '../scripts/browser-stills.ts'
@@ -20,6 +21,15 @@ describe('asking a browser on any machine whether the picture is the page', () =
     expect(classesSorted(page)).toBe(classesSorted(picture))
     // A class that is not there is still a difference.
     expect(judged('x /', picture, page.replace(' on', '')).verdict).toBe('differs')
+  })
+
+  it('treats whole-piece fitting as layout, but not the connection state', () => {
+    const picture = '<footer class="footbar"><span class="fb-x"></span></footer>'
+    const fitted = '<footer class="footbar"><span class="fb-x fb-cut"></span></footer>'
+    expect(judged('x /', picture, fitted).verdict).toBe('same')
+    expect(judged('x /', picture, fitted.replace('footbar', 'footbar is-offline')).verdict).toBe(
+      'differs',
+    )
   })
 
   it('ignores measured custom properties, but no other inline style', () => {
@@ -56,6 +66,15 @@ describe('asking a browser on any machine whether the picture is the page', () =
     new Function('window', NO_SPEECH)(window)
     expect('webkitSpeechRecognition' in window).toBe(false)
     expect('SpeechRecognition' in window).toBe(false)
+  })
+
+  it('exposes the streams a disconnected visit closes', () => {
+    const browser: { EventSource: new () => object; __footStreams?: object[] } = {
+      EventSource: class {},
+    }
+    new Function('window', OFFLINE_STREAMS)(browser)
+    const stream = new browser.EventSource()
+    expect(browser.__footStreams).toEqual([stream])
   })
 
   it('answers every threads read the still answers, Recent and search too', async () => {
