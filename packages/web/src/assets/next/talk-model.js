@@ -95,14 +95,23 @@ export function talkModelMenu(ctx, of) {
   }
 }
 
-const menus = new WeakMap()
-
-/** The chip's press: its menu, made once a chip, for whose box it is (`whose()`, Tade's where absent). */
-export function opened(ctx, whose, chip) {
-  if (!menus.has(chip))
-    menus.set(
-      chip,
-      talkModelMenu(ctx, () => whose?.() ?? { id: null }),
-    )
-  return menus.get(chip).open(chip)
+/**
+ * The chip in an orchestrator's box, before `beside` (its microphone, else Stop): `update(talk, id,
+ * mine)` says what it runs on, whose box it is (`id`, null for Tade's), and hides it where
+ * this device may not send.
+ */
+export function chipOf(ctx, beside) {
+  let whose = null
+  const menu = talkModelMenu(ctx, () => ({ id: whose }))
+  const chip = button('', { kind: 'quiet', label: 'What it runs on', does: () => menu.open(chip) })
+  chip.hidden = true
+  beside.before(chip)
+  return {
+    update(talk, id, mine) {
+      whose = id ?? null
+      chip.hidden = !mine
+      const model = talk?.model ?? ''
+      textIn(chip.querySelector('.btn-words'), `${model.split('/').pop() || 'Model'} ▾`)
+    },
+  }
 }

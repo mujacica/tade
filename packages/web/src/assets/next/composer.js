@@ -356,7 +356,7 @@ export function composerOf(ctx, on) {
       placeholder(stop.hidden ? `Ask or tell ${name}` : ask, ask)
       input.setAttribute('aria-label', `Ask or tell ${name}`)
       // What it runs on, beside the microphone, read with its first box (`talk-model.js`).
-      model ??= import('./talk-model.js').then((read) => read.chipOf(ctx, mic.node))
+      model ??= import('./talk-model.js').then((read) => read.chipOf(ctx, mic.node ?? stop))
       model.then(
         (chip) => chip.update(talk, id, mine),
         (err) => say(`${err}`, true),
