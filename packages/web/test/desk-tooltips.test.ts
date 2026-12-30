@@ -100,7 +100,7 @@ describe('an icon button says what it does', () => {
     expect(tooltip()?.textContent).toBe('Open machines and screens')
   })
 
-  it('a long touch shows the label and its release does not also press the button', () => {
+  it('a long touch shows nothing and still presses: nothing pops up under a finger', () => {
     const node = iconButton()
     let clicked = 0
     node.addEventListener('click', () => {
@@ -113,20 +113,48 @@ describe('an icon button says what it does', () => {
       clientX: 20,
       clientY: 30,
     })
-    vi.advanceTimersByTime(499)
+    vi.advanceTimersByTime(2_000)
     expect(tooltip()).toBeNull()
-    vi.advanceTimersByTime(1)
-    expect(tooltip()?.textContent).toBe(node.getAttribute('aria-label'))
     fire('pointerup', node, { pointerType: 'touch', pointerId: 7 })
-    expect(tooltip()).toBeNull()
+    const click = new StillEvent('click')
+    click.target = node
+    doc.dispatchEvent(click)
+    if (!click.defaultPrevented && !click.stopped) node.dispatchEvent(click)
+    expect(clicked).toBe(1)
+  })
 
-    // The document hears a click in its capture phase, before the button.
+  it('a pen held shows the label, and its release does not also press the button', () => {
+    const node = iconButton()
+    let clicked = 0
+    node.addEventListener('click', () => {
+      clicked += 1
+    })
+    fire('pointerdown', node, { pointerType: 'pen', pointerId: 7, isPrimary: true })
+    vi.advanceTimersByTime(500)
+    expect(tooltip()?.textContent).toBe(node.getAttribute('aria-label'))
+    fire('pointerup', node, { pointerType: 'pen', pointerId: 7 })
+    expect(tooltip()).toBeNull()
     const click = new StillEvent('click')
     click.target = node
     doc.dispatchEvent(click)
     if (!click.defaultPrevented && !click.stopped) node.dispatchEvent(click)
     expect(click.defaultPrevented).toBe(true)
     expect(clicked).toBe(0)
+  })
+
+  it('shows nothing on focus a script hands back after a touch', () => {
+    const node = iconButton('Open machines and screens')
+    fire('pointerdown', doc.body, { pointerType: 'touch', pointerId: 3, isPrimary: true })
+    fire('pointerup', doc.body, { pointerType: 'touch', pointerId: 3 })
+    fire('click', doc.body)
+    fire('focusin', node)
+    vi.advanceTimersByTime(400)
+    expect(tooltip()).toBeNull()
+    // The keyboard asks again: then it says.
+    fire('keydown', node, { key: 'Tab' })
+    fire('focusin', node)
+    vi.advanceTimersByTime(400)
+    expect(tooltip()?.textContent).toBe('Open machines and screens')
   })
 
   it('a short touch presses as before, and scroll or press dismisses a tip', () => {
