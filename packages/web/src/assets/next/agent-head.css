@@ -606,9 +606,9 @@
 }
 
 @media (max-width: 720px) {
-  /* The same tight dock and Stop gap as Tade's phone composer (`phone.css`). */
+  /* The same tight Stop gap as Tade's phone composer (`phone.css`), on the page's shared gutter. */
   .pane > .dock {
-    padding: var(--s1) var(--s3);
+    padding: var(--s1) var(--s4);
   }
   .agent-dock-stop:not([hidden]) ~ .send {
     margin-left: var(--s1);

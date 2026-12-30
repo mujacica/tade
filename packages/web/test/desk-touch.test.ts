@@ -398,8 +398,7 @@ describe('one navigation model', () => {
     expect(lastOf(sheet, '.agent-bar.is-compact .mruns:not([hidden])', 'grid-row')).toBe('2')
     expect(lastOf(sheet, '.agent-bar.is-compact .mh h2', 'grid-row')).toBe('1')
     expect(lastOf(sheet, '.ti-reply .say-it', 'padding-left')).toBe('0')
-    // The same tight dock as Tade's own phone composer (`phone.css`).
-    expect(lastOf(sheet, '.pane > .dock', 'padding')).toBe('var(--s1) var(--s3)')
+    expect(lastOf(sheet, '.pane > .dock', 'padding')).toBe('var(--s1) var(--s4)')
     expect(lastOf(sheet, '.ui-md pre', 'white-space')).toBe('pre-wrap')
     // Start now's box ends on the 16px edge: the bar's 8px and 8px more.
     expect(lastOf(sheet, `${head} > .acts > .head-primary:not(.is-stop)`, 'margin-right')).toBe(
