@@ -337,11 +337,23 @@ body:not(.on-talk) .top-team {
 .team-came:empty {
   display: none;
 }
-.team-open {
-  justify-self: start;
+/* What can be done to it, under what it says: its row's presses in the sidebar, in words. */
+.team-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s1);
+  padding: 0 var(--s2) var(--s2);
+}
+.team-acts .btn {
   color: var(--dim);
   font-size: var(--fs2);
-  text-decoration: underline;
+}
+.team-acts .btn:hover {
+  color: var(--ink);
+}
+.team-more {
+  margin-left: auto;
 }
 .team-foot {
   display: flex;
@@ -367,9 +379,8 @@ body:not(.on-talk) .top-team {
     min-height: 44px;
     font-size: var(--field);
   }
-  .team-open {
-    display: inline-flex;
-    align-items: center;
+  .team-acts .btn {
+    min-width: 44px;
     min-height: 44px;
   }
 }

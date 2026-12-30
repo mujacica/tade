@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
+import { leaving } from '../src/assets/next/agent-lifecycle.js'
 import { inboxFace, railOf } from '../src/assets/next/rail.js'
 import { rowsOfTalk, tadesOf } from '../src/assets/next/talks.js'
 import {
@@ -285,6 +286,52 @@ describe('on the page', () => {
     rail.update([], face, true, false, { tades: tadesOf(TALKS, rows), on: false })
     const after = (rail.node as StillElement).querySelectorAll('.rail-tade')
     expect(after.map((one) => one.getAttribute('aria-current'))).toEqual([null, null])
+  })
+
+  it('opens, stops, starts and removes an agent from its box, as its row in the sidebar does', () => {
+    const ctx = {
+      session: () => ({ device: 'dev_7f3a9c21', acting: true }),
+      paint: () => {},
+      now: () => NOW,
+    }
+    const node = new StillDocument().createElement('aside') as unknown as StillElement
+    const talk = { type: () => {}, here: () => true, shown: () => [], store: (one: unknown) => one }
+    const pane = { rowQuick: vi.fn(), rowMenu: vi.fn() }
+    const team = teamOn(ctx, node, talk, pane)
+    const store = Object.assign(emptyStore(), { had: true })
+    const may = (...verbs: string[]) => {
+      const one = row('ledger/a', 'work')
+      one.task = { ...one.task, can: verbs.map((verb) => ({ verb, how: 'now' })) } as never
+      return one
+    }
+    const working = may('stop', 'remove')
+    team.look({ on: true, rows: [working], store, now: NOW })
+    const box = node.querySelector('.team-agent') as StillElement
+    const buttons = () => box.querySelectorAll('.team-acts button') as (StillElement & any)[]
+    const offered = () =>
+      buttons()
+        .filter((one) => !one.hidden)
+        .map((one) => one.getAttribute('aria-label'))
+    expect(offered()).toEqual(['Stop a', 'Remove a', 'More about a'])
+    expect(box.querySelector('.team-open')?.getAttribute('href')).toContain('ledger/a')
+    const [stop, start, remove, more] = buttons()
+    stop?.dispatchEvent(new StillEvent('click'))
+    expect(pane.rowQuick).toHaveBeenLastCalledWith(working, { verb: 'stop', word: 'Stop' }, stop)
+    remove?.dispatchEvent(new StillEvent('click'))
+    expect(pane.rowQuick.mock.lastCall?.[1]).toEqual({ verb: 'remove', word: 'Remove' })
+    more?.dispatchEvent(new StillEvent('click'))
+    expect(pane.rowMenu.mock.lastCall?.[0]).toBe(working)
+
+    // Stopped, it is started again; one it may do nothing to is opened all the same.
+    team.look({ on: true, rows: [may('start')], store, now: NOW })
+    expect(offered()).toEqual(['Start a', 'More about a'])
+    start?.dispatchEvent(new StillEvent('click'))
+    expect(pane.rowQuick.mock.lastCall?.[1]).toEqual({ verb: 'start', word: 'Start' })
+    // Removed with its Undo still held, it has no box, as it has no row.
+    leaving.add(working.key)
+    team.look({ on: true, rows: [working], store, now: NOW })
+    leaving.delete(working.key)
+    expect(node.querySelectorAll('.team-agent')).toHaveLength(0)
   })
 
   it('has a box for each agent, and says what is typed in one to that agent', async () => {

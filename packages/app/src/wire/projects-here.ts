@@ -8,22 +8,26 @@ import {
   groupOf,
   groupTitle,
   hasLinks,
+  linesIn,
+  linkedTo,
   linkOffers,
   linksByWork,
   linkWouldSay,
   mayRunOnNames,
   ownSignInOn,
   perCompany,
+  THINKING_LEVELS,
   tadeCard,
 } from '@tade/core'
-import type { ProjectCard, ProjectsAnswer, ProjectsCall, WebProjects } from '@tade/web'
+import type { LinkModel, ProjectCard, ProjectsAnswer, ProjectsCall, WebProjects } from '@tade/web'
 import type { LinkChange } from '@tade/workbench/linking'
 import { type Wiring, why } from './context.ts'
 
 // Settings › Projects for this machine, as this window answers it (`@tade/web`'s
 // `projects.ts`): each project's card from the config and the separation rules
 // (`project-cards.ts`), and linking or unlinking an account through the
-// workbench's own two steps (`linkingSays`, then `link` with what was read).
+// workbench's own two steps (`linkingSays`, then `link` with what was read);
+// a link's model and thinking are changed the same way (`relink`).
 //
 // **Written down as the device's**: a `web_did` line for every press, its verb
 // and how it went, never a model or an account typed.
@@ -47,7 +51,7 @@ export class ProjectsHere implements WebProjects {
     let said: string | null = null
     let trouble = false
     let seen: string | undefined
-    const asks = call.do === 'says' || call.do === 'says-group'
+    const asks = call.do === 'says' || call.do === 'says-group' || call.do === 'says-relink'
     if (call.do !== 'look') {
       try {
         const got = await this.press(call)
@@ -60,11 +64,25 @@ export class ProjectsHere implements WebProjects {
         if (!asks) this.record(device, `project ${call.do}`, 'failed')
       }
     }
-    const lists = (account: string) => {
+    const lists = (account: string | null): LinkModel[] => {
       const list = this.wire.opts.client.modelsOf(account)
-      return list === null || list.readAt === null
-        ? []
-        : list.models.map((one) => ({ id: bareModel(one.id), name: one.name }))
+      if (list === null || list.readAt === null) return []
+      return [
+        // A line is whichever of it is newest as work starts, so its levels are asked then.
+        ...linesIn(list.models.map((one) => one.id)).map((line) => ({
+          id: line,
+          name: `Newest ${line[0]?.toUpperCase()}${line.slice(1)}`,
+          levels: [],
+        })),
+        // One model by two names, as a longer window has, is one a link can name.
+        ...list.models
+          .map((one) => ({
+            id: bareModel(one.id),
+            name: one.name,
+            levels: one.thinkingLevels ?? [],
+          }))
+          .filter((one, at, all) => all.findIndex((other) => other.id === one.id) === at),
+      ]
     }
     const config = this.config()
     return {
@@ -77,6 +95,7 @@ export class ProjectsHere implements WebProjects {
         ...Object.keys(config.accounts),
       ],
       own: accountNamed(config, null),
+      levels: THINKING_LEVELS,
       said,
       trouble,
       ...(seen === undefined ? {} : { seen }),
@@ -100,6 +119,24 @@ export class ProjectsHere implements WebProjects {
       this.deps.use()
       return { said: done }
     }
+    if (call.do === 'says-relink' || call.do === 'relink') {
+      const change: LinkChange = {
+        do: 'relink',
+        project: call.project,
+        row: call.row,
+        account: call.account,
+        ...(call.was ? { was: call.was } : {}),
+        ...(call.model ? { model: call.model } : {}),
+        ...(call.thinking ? { thinking: call.thinking } : {}),
+      }
+      if (call.do === 'says-relink') {
+        const means = await client.linkingSays(change)
+        return { said: means, seen: means }
+      }
+      const done = await client.link(change, call.seen)
+      this.deps.use()
+      return { said: done }
+    }
     if (call.do === 'unlink') {
       const change: LinkChange = {
         do: 'unlink',
@@ -119,6 +156,7 @@ export class ProjectsHere implements WebProjects {
       account: call.account,
       ...(call.model ? { model: call.model } : {}),
       ...(call.for && call.for.length > 0 ? { for: call.for } : {}),
+      ...(call.thinking ? { thinking: call.thinking } : {}),
     }
     if (call.do === 'says') {
       // The workbench's own words, then what it changes for every other project (`mayRunOn`).
@@ -143,7 +181,7 @@ export class ProjectsHere implements WebProjects {
 /** Every project as its card draws it, with what may be linked and the models each account has. */
 export function cardsOf(
   config: Config,
-  modelsOf: (account: string) => { id: string; name: string }[] = () => [],
+  modelsOf: (account: string | null) => LinkModel[] = () => [],
 ): ProjectCard[] {
   return Object.keys(config.projects).map((name) => {
     const company = companyOf(config, name)
@@ -157,6 +195,7 @@ export function cardsOf(
       company: company === null ? null : groupTitle(config, company),
       work: linksByWork(config, name),
       offers: linkOffers(config, name).map((one) => ({ ...one, models: modelsOf(one.account) })),
+      uses: linkedTo(config, name).map((account) => ({ account, models: modelsOf(account) })),
     }
   })
 }

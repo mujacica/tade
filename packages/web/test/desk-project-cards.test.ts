@@ -8,10 +8,18 @@ import { projectCardsPage } from '../src/assets/next/project-cards.js'
 
 type Row = { key: string; name: string; to?: unknown; presses: any[]; said: string; lists?: any[] }
 
-const link = (at: number, account: string, model = '', off = '') => ({ at, account, model, off })
+const link = (row: number, account: string, model = '', off = '', thinking = '') => ({
+  at: row,
+  row,
+  account,
+  model,
+  thinking,
+  off,
+})
 const answer = (work: unknown[][], over: object = {}) => ({
   accounts: ['work', 'home', 'spare'],
   own: 'your own sign-in',
+  levels: ['low', 'high', 'max'],
   projects: [
     {
       name: 'ledger',
@@ -22,8 +30,17 @@ const answer = (work: unknown[][], over: object = {}) => ({
       linked: true,
       work: ['large', 'medium', 'small'].map((size, at) => ({ size, rows: work[at] ?? [] })),
       offers: [
-        { account: 'spare', off: '', models: [{ id: 'big', name: 'Big' }] },
+        { account: 'spare', off: '', models: [{ id: 'big', name: 'Big', levels: [] }] },
         { account: 'theirs', off: 'Zephyr’s', models: [] },
+      ],
+      uses: [
+        {
+          account: 'work',
+          models: [
+            { id: 'big', name: 'Big', levels: ['low', 'high', 'max'] },
+            { id: 'quick', name: 'Quick', levels: ['low'] },
+          ],
+        },
       ],
       ...over,
     },
@@ -50,7 +67,7 @@ describe('one project’s page', () => {
     expect([first?.name, first?.said]).toEqual(['work', 'big · Heavy work'])
     expect([second?.name, second?.said]).toEqual(['home', 'any model · Heavy and normal work'])
     expect(none?.name).toBe('Nothing for easy work')
-    expect(first?.presses[0]).toMatchObject({
+    expect(first?.presses[1]).toMatchObject({
       words: 'Remove',
       off: '',
       post: { body: { do: 'unlink', project: 'ledger', account: 'work', model: 'big' } },
@@ -60,7 +77,56 @@ describe('one project’s page', () => {
   it('says why its only account stays, before it is pressed', () => {
     const [only] = rowsOf(projectCardsPage(answer(every(link(1, 'work'))), 'ledger'), 'uses')
     expect(only?.said).toBe('any model · every kind of work')
-    expect(only?.presses[0].off).toBe('Its only account: add another first.')
+    expect(only?.presses[1].off).toBe('Its only account: add another first.')
+  })
+
+  it('changes a link’s model and how hard it thinks, from what it says now', () => {
+    const work = every(link(1, 'work', 'quick', '', 'low'))
+    const [row] = rowsOf(projectCardsPage(answer(work), 'ledger'), 'uses')
+    expect(row?.said).toBe('quick · thinking low · every kind of work')
+    const [change] = row?.presses ?? []
+    expect(change.words).toBe('Change')
+    expect(change.post.body).toEqual({
+      do: 'says-relink',
+      project: 'ledger',
+      row: 1,
+      account: 'work',
+      was: 'quick',
+    })
+    const [model, thinking] = change.asks
+    expect(model.value).toBe('quick')
+    expect(model.options.map((one: any) => one.value)).toEqual(['', 'big', 'quick'])
+    expect([thinking.value, thinking.empty]).toEqual(['low', true])
+    // A level is offered beside each model but one whose account said it lacks it.
+    expect(thinking.options.map((one: any) => [one.value, one.when?.is])).toEqual([
+      ['', undefined],
+      ['low', undefined],
+      ['high', ['', 'big']],
+      ['max', ['', 'big']],
+    ])
+  })
+
+  it('keeps a model its account no longer lists among the choices', () => {
+    const [row] = rowsOf(projectCardsPage(answer(every(link(1, 'work', 'old'))), 'ledger'), 'uses')
+    const [model, thinking] = row?.presses[0].asks ?? []
+    expect(model.options.map((one: any) => one.value)).toContain('old')
+    expect(thinking.options.at(-1).when.is).toContain('old')
+  })
+
+  it('saves a change to a link only as it was read', () => {
+    const asking = { account: 'work', row: 1, was: 'quick', model: 'big', thinking: 'max' }
+    const page = projectCardsPage(answer(every(link(1, 'work', 'quick'))), 'ledger', {
+      ...asking,
+      said: 'It will.',
+      seen: 'IT WILL',
+    })
+    const part = page.parts.find((one: { key: string }) => one.key === 'asking')
+    expect(part.presses[0].post.body).toEqual({
+      do: 'relink',
+      project: 'ledger',
+      ...asking,
+      seen: 'IT WILL',
+    })
   })
 
   it('offers Add beside each account it may have, and why not beside the rest', () => {

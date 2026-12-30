@@ -59,10 +59,15 @@ export function canRunOnSaid(config: Config, project: string): string {
 
 /** One row of a project's links, as its page draws it under its kind of work. */
 export interface LinkRowShown {
+  /** Where it is tried for its kind of work, from 1. */
   at: number
+  /** Its place among all the project's links, from 1: which one a change is of. */
+  row: number
   account: string | null
   /** The model it names, or empty for every model the account has. */
   model: string
+  /** How hard it thinks, or empty where the link does not say. */
+  thinking: string
   /** Why its account is none this project may use, or empty. */
   off: string
 }
@@ -77,8 +82,10 @@ export function linksByWork(
     work: workWord(size),
     rows: linkRows(config, project, size).map((row, at) => ({
       at: at + 1,
+      row: row.at,
       account: row.account,
       model: row.model ?? '',
+      thinking: row.thinking ?? '',
       off: rowNotTheirs(config, project, row.account) ?? '',
     })),
   }))

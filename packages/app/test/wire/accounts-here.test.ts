@@ -286,12 +286,19 @@ describe('this machine’s projects, at its door', () => {
 
   it('draws each project with what it may run on, by the rules, and what may be linked', () => {
     const [atlas, lumen] = cardsOf(config, (account) =>
-      account === 'side' ? [{ id: 'claude-sonnet-5-6', name: 'Sonnet 5.6' }] : [],
+      account === 'side' ? [{ id: 'claude-sonnet-5-6', name: 'Sonnet 5.6', levels: ['low'] }] : [],
     )
     expect(atlas?.runsOn).toBe('work (linked)')
-    expect(atlas?.work[0]?.rows).toEqual([{ at: 1, account: 'work', model: 'opus', off: '' }])
+    expect(atlas?.work[0]?.rows).toEqual([
+      { at: 1, row: 1, account: 'work', model: 'opus', thinking: '', off: '' },
+    ])
+    expect(atlas?.uses).toEqual([{ account: 'work', models: [] }])
     expect(atlas?.offers).toEqual([
-      { account: 'side', off: '', models: [{ id: 'claude-sonnet-5-6', name: 'Sonnet 5.6' }] },
+      {
+        account: 'side',
+        off: '',
+        models: [{ id: 'claude-sonnet-5-6', name: 'Sonnet 5.6', levels: ['low'] }],
+      },
     ])
     expect(lumen?.runsOn).toBe('Nothing linked. It can run on accounts no project links: side.')
   })
@@ -327,6 +334,48 @@ describe('this machine’s projects, at its door', () => {
       { do: 'link', project: 'atlas', account: 'side', for: ['medium'] },
       'side will carry atlas.',
     ])
+    expect(used).toHaveLength(1)
+  })
+
+  it('changes one link’s model and thinking only by what was read', async () => {
+    const asked: unknown[][] = []
+    const client = {
+      config,
+      linkingSays: async (change: unknown) => {
+        asked.push(['says', change])
+        return 'New agents will run it.'
+      },
+      link: async (change: unknown, seen: string) => {
+        asked.push(['link', change, seen])
+        return 'atlas runs it.'
+      },
+      modelsOf: (account: string | null) =>
+        account === 'work'
+          ? {
+              readAt: 1,
+              models: [
+                { id: 'claude-code/claude-opus-5-6', name: 'Opus 5.6', thinkingLevels: ['high'] },
+                { id: 'claude-code/claude-opus-5-6[1m]', name: 'Opus 5.6, 1M' },
+              ],
+            }
+          : null,
+      log: { append: async () => {} },
+    }
+    const wire = { opts: { config, client }, note: () => {} } as unknown as Wiring
+    const used: number[] = []
+    const subject = new ProjectsHere(wire, { use: () => void used.push(1) })
+    const look = await subject.carry({ do: 'look' }, 'phone1')
+    expect(look.projects[0]?.uses[0]?.models).toEqual([
+      { id: 'opus', name: 'Newest Opus', levels: [] },
+      { id: 'claude-opus-5-6', name: 'Opus 5.6', levels: ['high'] },
+    ])
+    expect(look.levels).toContain('xhigh')
+    const link = { project: 'atlas', row: 1, account: 'work', was: 'opus' }
+    const to = { ...link, model: 'claude-opus-5-6', thinking: 'high' as const }
+    const says = await subject.carry({ do: 'says-relink', ...to }, 'phone1')
+    expect([says.seen, used.length]).toEqual(['New agents will run it.', 0])
+    await subject.carry({ do: 'relink', ...to, seen: says.seen ?? '' }, 'phone1')
+    expect(asked.at(-1)).toEqual(['link', { do: 'relink', ...to }, 'New agents will run it.'])
     expect(used).toHaveLength(1)
   })
 

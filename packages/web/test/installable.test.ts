@@ -725,7 +725,12 @@ describe('the real folder', () => {
     // about 3 KiB, read when a section first opens: 186,382 bytes measured.
     // 186 KiB with both of those together, as main has them after #93 (2026-12-30): 190,387 bytes
     // measured.
-    expect(after).toBeLessThan(186 * 1024)
+    // 180 KiB with a link's model and thinking changed where it stands (`project-cards.js`) and an
+    // agent's presses on its box (`team-screen.js`), both asked for by the person (2026-12-30):
+    // 183,372 bytes measured.
+    // 187 KiB with all of them together, as main has them after #95 (2026-12-30): 191,261 bytes
+    // measured.
+    expect(after).toBeLessThan(187 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     // IBM Plex Mono went without its hinting tables (`cvt`, `fpgm`, `prep`) the same
     // day, for the Threads place's room under the install's bound: the same glyph

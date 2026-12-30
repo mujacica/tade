@@ -255,10 +255,13 @@ const screens = screensOf(ctx)
 const filter = filterOf(ctx)
 /** The conversations, with one of them in front (`talks.js`). */
 const talk = talksIn(ctx, { held, follow: (store, on) => following(store, on) })
-/** Who works for the one in front: a press in the top bar that opens it (`team-screen.js`). */
+/**
+ * Who works for the one in front: a press in the top bar that opens it (`team-screen.js`), its
+ * boxes pressed through the sidebar's own row acts (`pane`).
+ */
 const teamSlot = el('div', { class: 'top-team' })
 frame.top.node.insertBefore(teamSlot, frame.top.node.lastChild)
-const team = teamBeside(ctx, talk, teamSlot)
+const team = teamBeside(ctx, talk, teamSlot, pane)
 /**
  * Find and everything there is to find (`find.js`, `findable.js`): read the first time Find is
  * opened (`later.js`'s reason), so the first visit never pays for either. Find opens as soon as

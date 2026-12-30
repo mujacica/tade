@@ -184,7 +184,7 @@ export function talksIn(ctx, deps) {
  * the page, never beside the conversation: read when that screen is first opened (`team-screen.js`),
  * and again the next time where it could not be.
  */
-export function teamBeside(ctx, talk, slot = null) {
+export function teamBeside(ctx, talk, slot = null, pane = null) {
   const node = el('aside', { class: 'team', attrs: { 'aria-label': 'Who is working' } })
   node.hidden = true
   let team = null
@@ -201,7 +201,7 @@ export function teamBeside(ctx, talk, slot = null) {
           sheetRead('team-sheet', 'team.css'),
         ]).then(
           ([{ teamOn }]) => {
-            team = teamOn(ctx, node, talk, slot)
+            team = teamOn(ctx, node, talk, slot, pane)
             ctx.paint()
           },
           (err) => ctx.announce(`Who is working could not be shown (${err?.message ?? err}).`),
