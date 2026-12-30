@@ -26,7 +26,8 @@ the staged files and nothing else, in seconds.
 
 **Never run the full suite on somebody's machine**: CI runs it, and the coverage floors, on every
 pull request. Run the closest tests by name, push, and fix what CI finds. It is refused here
-(`test/one-suite.ts`); `TADE_FULL_SUITE=1` is the person's to set, never yours.
+(`test/one-suite.ts`) but through `checks_run`, how the end-of-work verifier runs it;
+`TADE_FULL_SUITE=1` is the person's alone.
 
 **A test never counts what the machine did in a fixed sleep**: pace by the thing being counted. The
 safe shapes are a rate with a ceiling and a "said once" over a wait (`wire/frame.probe.test.ts`).
