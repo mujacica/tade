@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { StillDocument, type StillElement } from '../scripts/still-dom.ts'
 import { answersWith, callIn, callRow } from '../src/assets/conversation.js'
 import { blocksOf, hrefOf, inlineOf, markdownIn, partsOf } from '../src/assets/markdown.js'
+import { fromSlack } from '../src/assets/slack-markdown.js'
 
 // The conversation's words, drawn as markdown — and what makes that safe.
 //
@@ -310,6 +311,51 @@ describe('what the reader understands', () => {
     inlineOf(nasty)
     blocksOf(`${'- '.repeat(500)}x\n${'> '.repeat(500)}y`)
     expect(performance.now() - started).toBeLessThan(2_000)
+  })
+})
+
+describe('a thread’s line, as Slack draws it', () => {
+  const said = (text: string) => drawn(fromSlack(text))
+
+  it('lays a table out as a table, never as its pipes', () => {
+    const node = said(
+      'Here they are:\n| ID | Name |\n|---|---|\n| 776486 | Joseph |\n| 154255 | Emma |',
+    )
+    expect(node.querySelectorAll('th').map((one) => one.textContent)).toEqual(['ID', 'Name'])
+    expect(node.querySelectorAll('td').map((one) => one.textContent)).toEqual([
+      '776486',
+      'Joseph',
+      '154255',
+      'Emma',
+    ])
+    expect(node.textContent).not.toContain('|')
+  })
+
+  it('draws Slack’s bold, italic, strike, code, quotes, bullets and links', () => {
+    const node = said(
+      '*bold* _it_ ~gone~ `code`\n> quoted\n• one\n• two\n<https://x.example/a|the page>\n```\nblock\n```',
+    )
+    expect(node.querySelector('strong')?.textContent).toBe('bold')
+    expect(node.querySelector('em')?.textContent).toBe('it')
+    expect(node.querySelector('del')?.textContent).toBe('gone')
+    expect(node.querySelector('p code')?.textContent).toBe('code')
+    expect(node.querySelector('blockquote')?.textContent).toBe('quoted')
+    expect(node.querySelectorAll('li').map((one) => one.textContent)).toEqual(['one', 'two'])
+    const link = node.querySelector('a')
+    expect(link?.getAttribute('href')).toBe('https://x.example/a')
+    expect(link?.textContent).toBe('the page (x.example)')
+    expect(node.querySelector('pre code')?.textContent).toBe('block')
+  })
+
+  it('keeps a line break a line break, as Slack does', () => {
+    expect(said('one\ntwo').querySelectorAll('br')).toHaveLength(1)
+  })
+
+  it('gives Slack’s escaped markup back as the words it is, never as markup', () => {
+    const node = said('&lt;script&gt;alert(1)&lt;/script&gt; <javascript:alert(1)|click>')
+    for (const one of all(node)) expect(TAGS).toContain(one.tagName.toLowerCase())
+    expect(node.querySelector('a')).toBeNull()
+    expect(node.textContent).toContain('<script>alert(1)</script>')
   })
 })
 

@@ -2,6 +2,7 @@ import {
   type ChannelOwner,
   channelOf,
   DEFAULT_PLACE,
+  fromSlack,
   type PlaceView,
   printable,
   printableLines,
@@ -714,7 +715,7 @@ export function lineRows(
     const theirsTyped = line.by === 'you' || line.by === 'device'
     const rows = theirsTyped
       ? wrapWords(printableLines(says), room)
-      : markdownRows(says, room, skin)
+      : markdownRows(fromSlack(says), room, skin)
     for (const text of rows)
       out.push(
         new Row(width, skin, pointer)

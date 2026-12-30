@@ -125,6 +125,10 @@ declare module '*/assets/talk-words.js' {
   export const SUGGESTION_ASKS: Words['SUGGESTION_ASKS']
 }
 
+declare module '*/assets/slack-markdown.js' {
+  export const fromSlack: typeof import('@tade/core/slack-markdown').fromSlack
+}
+
 declare module '*/assets/said-history.js' {
   type History = typeof import('@tade/core/said-history')
   export const SAID_MOST: History['SAID_MOST']
