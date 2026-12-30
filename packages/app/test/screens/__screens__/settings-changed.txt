@@ -17,8 +17,8 @@
     │    2 differ from machine   ▕│                                Projects                                       ▕│    
 ────│                            ▕│                                                                               ▕│    
     │  Project groups            ▕│ Keep the machine awake         ────████ on                                  ● ▕│╮   
-   ⊕│    none yet                ▕│                                This machine › Agents                          ▕││   
-   ⊛│                            ▕│                                                                               ▕││   
+   ▦│    none yet                ▕│                                This machine › Agents                          ▕││   
+   ≡│                            ▕│                                                                               ▕││   
    ○│  This machine            ● ▕│                                                                               ▕│╯   
     │    laptop · awake          ▕│                                                                               ▕│    
 ━   │                            ▕│                                                                               ▕│   ━

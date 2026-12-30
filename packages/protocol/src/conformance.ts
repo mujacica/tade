@@ -52,7 +52,23 @@ import { MenuSaid } from './menus.ts'
 import type { FeedBatch, LaneDoing, ToolCall } from './node.ts'
 import { NOTICE_HAPPENINGS, PostedNotice } from './notices.ts'
 import {
+  AnswerSaid,
+  ChatFoundPageSaid,
+  ChatPlaceSaid,
+  DevicesSaid,
+  ListsSaid,
+  NotesSaid,
+  PlainSaid,
+  RootsSaid,
+  SaidFoundPageSaid,
+  SkillsSaid,
+} from './pages.ts'
+import {
   NotRelayed,
+  PAGE_CAPS,
+  PAGE_READS,
+  type PageCap,
+  type PageRead,
   type PlaceHandler,
   type PlaceReport,
   type PlaceSession,
@@ -66,6 +82,8 @@ import {
 import { SCRIPTED_LANE, ScriptedServer } from './scripted.ts'
 import type { NodeSession } from './serve.ts'
 import { SETTINGS_READ_PATHS, SettingsSaid } from './settings.ts'
+import { ShellLinesSaid, ShellLook, ShellsSaid } from './shells.ts'
+import { SPAN_KINDS } from './spans.ts'
 import type { TaskStartSizes } from './standing.ts'
 import {
   PlacesSaid,
@@ -74,7 +92,7 @@ import {
   ThreadsSaid,
   ThreadViewSaid,
 } from './threads.ts'
-import { TREE_SAID } from './trees.ts'
+import { TREE_SAID, TreeSourceSaid } from './trees.ts'
 import { USAGE_BY, USAGE_WINDOWS, UsageSaid } from './usage.ts'
 
 // `tade/1`'s two conformance suites (design §8.4): **every server against a
@@ -397,8 +415,39 @@ export interface ServerUnderTest {
     was: string
     told: () => readonly { said: string; pictures: number }[]
   }>
+  /**
+   * Its own terminals (`shells.ts`): a project a terminal may be opened in, an
+   * agent's lane there whose keyboard a device takes, a known key that must
+   * never reach a device, acting turned off and on as the person would, and the
+   * journal's `web_did` lines about terminals. `terminalHere` says whether a
+   * device the suite links reaches it at its own door — where `terminal` is
+   * offered and the lane's own bytes sent — or from elsewhere, where it must be
+   * refused in words. Absent on a server that shows its terminals to no device,
+   * which must then say `shells` false with why.
+   */
+  shells?: {
+    project: string
+    agent(): Promise<{ id: string; since: number }>
+    /** What is typed, and the key in it no device may ever be sent (`screenWithoutCredentials`). */
+    secret: { typed: string; never: string }
+    acting(on: boolean): Promise<void>
+    lines(): Promise<readonly Record<string, unknown>[]>
+    terminalHere: boolean
+  }
+  /**
+   * The rest of what its own Tade reads for a device (`pages.ts`): a note `PAGED_NOTE` it holds,
+   * a settings group `PAGED_GROUP` among its plain pages, a known key `SETTING_KEY` that no answer
+   * may carry, and — for `changed` — something moved that a glance shows, by `move`. Absent on a
+   * server whose Tade reads none of them, which must then say each false with why.
+   */
+  pages?(): Promise<{ move: () => Promise<void> }>
   close(): Promise<void>
 }
+
+/** A note the server's own Tade holds for the `notes` read (`pages`). */
+export const PAGED_NOTE = 'the refunds service retries three times'
+/** A settings group every Tade's window draws, read as a plain page (`pages`). */
+export const PAGED_GROUP = 'agents'
 
 /** The id of the picture a thread line under test was said with (`threadPicturing`). */
 export const THREAD_FILE_ID = 'abcdef0123456789abcdef01'
@@ -1688,7 +1737,7 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(reviews.reviews.length > 0 || reviews.why !== null).toBe(true)
       // A kind it has not, a tree named in the query, and a review of a task's own are refused.
       for (const [id, of, query] of [
-        ['t7', task, 'kind=source&path=a'],
+        ['t7', task, 'kind=folder&path=a'],
         ['t8', task, `kind=checks&project=${project}`],
         ['t9', task, 'kind=reviews'],
         ['ta', '../etc', 'kind=checks'],
@@ -1702,6 +1751,8 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
     })
 
     it('reads usage over a window, grouped, where it says `usage`, and says why where it does not', async () => {
+      // Its own Tade running, where a server's reads wait on one (`committing` holds it).
+      await server.committing?.()
       const device = await linkDevice(server)
       const { raw, welcome } = await socket(await sessionOf(server, device))
       const read = async (id: string, query: string, task = 'here') => {
@@ -1745,6 +1796,113 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         expect(refused.refused).toBeTruthy()
       }
       expect(raw.closed).toBeNull()
+    })
+
+    it('reads the rest of its own pages each where it says it, and says why where it does not', async () => {
+      const held = server.pages ? await server.pages() : null
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      let n = 0
+      const read = async (name: PageRead, task: string, query: string) => {
+        const id = `pg${n++}`
+        raw.send({ t: 'read', id, place: 'here', ask: { name, task, n: null, query } })
+        return raw.next('readed', (frame) => frame.id === id)
+      }
+      // Every read of them is said, or refused in words, never left unsaid.
+      for (const cap of PAGE_CAPS) {
+        if (welcome.caps[cap] === true) continue
+        expect(welcome.why[cap], cap).toBeTruthy()
+      }
+      for (const [name, cap] of Object.entries(PAGE_READS) as [PageRead, PageCap][]) {
+        if (welcome.caps[cap] === true) continue
+        const refused = await read(name, 'here', '')
+        expect(refused.body, name).toBeNull()
+        expect(refused.refused, name).toBeTruthy()
+      }
+      const said = async <T>(name: PageRead, task: string, query: string, schema: z.ZodType<T>) => {
+        const got = await read(name, task, query)
+        expect(got.refused, `${name}: ${got.refused}`).toBeNull()
+        // No answer carries a key the machine knows, whatever page it is.
+        expect(got.body ?? '').not.toContain(SETTING_KEY)
+        return schema.parse(JSON.parse(got.body ?? '{}'))
+      }
+      if (welcome.caps.plainPages === true && held !== null) {
+        // A settings group as the page draws it: rows, each change with the `was` `set` takes.
+        const group = await said('plain', 'settings', `at=${PAGED_GROUP}`, PlainSaid)
+        expect(group.page).toBe('settings')
+        const rows = group.parts.flatMap((part) => part.rows)
+        expect(rows.length).toBeGreaterThan(0)
+        for (const one of rows) if (one.edit) expect(one.edit.press.was).toBeTruthy()
+        // A page it has not, or a key it does not take, is refused.
+        expect((await read('plain', 'nothing', '')).body).toBeNull()
+        expect((await read('plain', 'settings', 'x=1')).body).toBeNull()
+      }
+      if (welcome.caps.notes === true && held !== null) {
+        const notes = await said('notes', 'here', '', NotesSaid)
+        const one = notes.notes.find((note) => note.text === PAGED_NOTE)
+        expect(one?.key).toMatch(/^n[0-9a-f]{16}$/)
+        // Found by its words, and only those.
+        const found = await said('notes', 'here', 'find=refunds', NotesSaid)
+        expect(found.notes.every((note) => note.text.includes('refunds'))).toBe(true)
+        expect((await read('notes', 'app/a', '')).body).toBeNull()
+      }
+      if (welcome.caps.skills === true) {
+        const skills = await said('skills', 'here', '', SkillsSaid)
+        expect(skills.skills.length + skills.commands.length > 0 || skills.why !== null).toBe(true)
+        expect((await read('skills', 'here', 'x=1')).body).toBeNull()
+      }
+      if (welcome.caps.answers === true) {
+        // A call no record holds is said as not here, never an empty answer.
+        const none = await said('answer', 'here', 'call=nothing-called', AnswerSaid)
+        expect(none.says).not.toBe('words')
+        expect((await read('answer', 'here', '')).body).toBeNull()
+      }
+      if (welcome.caps.chatFind === true) {
+        const found = await said('chat find', 'here', 'q=refunds&before=~', ChatFoundPageSaid)
+        expect(Array.isArray(found.found)).toBe(true)
+        expect((await read('chat find', 'here', 'before=~')).body).toBeNull()
+        const page = await said('chat page', 'here', 'page=end', ChatPlaceSaid)
+        expect(Array.isArray(page.rows)).toBe(true)
+      }
+      if (welcome.caps.saidFind === true) {
+        const found = await said('said find', 'here', 'q=refunds', SaidFoundPageSaid)
+        expect(found.found.length > 0 || found.why !== null || found.behind >= 0).toBe(true)
+        expect((await read('said find', 'here', '')).body).toBeNull()
+      }
+      if (welcome.caps.lists === true) {
+        const lists = await said('lists', 'here', '', ListsSaid)
+        // A section is drawn with rows or a problem, never as an empty heading.
+        for (const one of lists.sections)
+          expect(one.rows.length > 0 || one.problem !== null).toBe(true)
+        expect((await read('lists', 'here', 'project=../x')).body).toBeNull()
+      }
+      if (welcome.caps.devices === true) {
+        const devices = await said('devices', 'here', '', DevicesSaid)
+        // The device asking is among them, said as itself; nothing about any is a key.
+        expect(devices.devices.filter((one) => one.you)).toHaveLength(1)
+      }
+      if (welcome.caps.roots === true) {
+        const roots = await said('roots', 'here', '', RootsSaid)
+        expect(roots.roots.length > 0 || roots.why !== null).toBe(true)
+      }
+      expect(raw.closed).toBeNull()
+    })
+
+    it('nudges only a device whose hello says `changed` when a glance moves, at most once a second', async () => {
+      const held = server.pages ? await server.pages() : null
+      const token = await sessionOf(server, await linkDevice(server))
+      const older = await socket(token)
+      const newer = await socket(token, { streams: true, changed: true })
+      if (newer.welcome.caps.changed !== true || held === null) {
+        if (newer.welcome.caps.changed !== true) expect(newer.welcome.why.changed).toBeTruthy()
+        return
+      }
+      await held.move()
+      await newer.raw.next('changed')
+      // An older device is never sent a frame it would read as malformed.
+      expect(older.raw.frames.some((frame) => frame.t === 'changed')).toBe(false)
+      expect(older.raw.closed).toBeNull()
+      expect(newer.raw.closed).toBeNull()
     })
 
     it('says the questions waiting on you only to a device whose hello reads them', async () => {
@@ -3079,6 +3237,85 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(raw.closed).toBeNull()
     })
 
+    it('colours a file, its diff and a file opened to edit as the TUI does, only for a device that says `spans`', async () => {
+      const device = await linkDevice(server)
+      const token = await sessionOf(server, device)
+      const { raw, welcome } = await socket(token, { sides: true, spans: true })
+      const read = (id: string, name: 'file' | 'hunks' | 'tree', task: string, query: string) => {
+        raw.send({ t: 'read', id, place: 'here', ask: { name, task, n: null, query } })
+        return raw.next('readed', (frame) => frame.id === id)
+      }
+      if (welcome.caps.spans !== true) expect(welcome.why.spans).toBeTruthy()
+      if (welcome.caps.spans !== true || !server.siding || welcome.caps.trees !== true) {
+        expect(raw.closed).toBeNull()
+        return
+      }
+      const { project } = await server.siding()
+      const path = (one: string) => `path=${encodeURIComponent(one)}`
+      const keyword = SPAN_KINDS.indexOf('keyword')
+      // A file's lines, each with its colours one for one, and `export` a keyword as the TUI paints it.
+      const file = FileSaid.parse(
+        JSON.parse((await read('c1', 'file', project, path(SIDED_PATH))).body ?? '{}'),
+      )
+      expect(file.language).toBe('typescript')
+      expect(file.spans?.length).toBe(file.lines.length)
+      const said = file.lines.indexOf(SIDED_SAID)
+      expect(file.spans?.[said]?.slice(0, 3)).toEqual([0, 'export'.length, keyword])
+      // Its diff's lines, coloured as the file they are in.
+      const diff = HunksSaid.parse(
+        JSON.parse((await read('c2', 'hunks', project, path(SIDED_PATH))).body ?? '{}'),
+      )
+      expect(diff.language).toBe('typescript')
+      const line = diff.hunks.flatMap((one) => one.lines).find((one) => one.text === SIDED_SAID)
+      expect(line?.spans?.slice(0, 3)).toEqual([0, 'export'.length, keyword])
+      // All of a long file, to be edited, a run of whole lines at a time, each run of one writing.
+      const source = async (id: string, query: string) => {
+        const got = await read(id, 'tree', project, `kind=source&${query}`)
+        expect(got.refused, query).toBeNull()
+        return TreeSourceSaid.parse(JSON.parse(got.body ?? '{}'))
+      }
+      const first = await source('c3', path(SIDED_LONG_PATH))
+      expect(first.why).toBeNull()
+      expect(first.was).toMatch(/^[0-9a-f]{40,64}$/)
+      expect(first.from).toBe(0)
+      expect(first.next).not.toBeNull()
+      expect(first.spans?.length).toBe(first.lines.length)
+      expect(first.lines[0]).toBe('export const n0 = 0')
+      const next = await source(
+        'c4',
+        `${path(SIDED_LONG_PATH)}&from=${first.next}&was=${first.was}`,
+      )
+      expect([next.why, next.from, next.was]).toEqual([null, first.next, first.was])
+      expect(next.lines[0]).toBe(`export const n${first.next} = ${first.next}`)
+      // A run asked of another writing is `moved`; a file holding a key never leaves whole.
+      const moved = await source('c5', `${path(SIDED_LONG_PATH)}&from=0&was=${'0'.repeat(40)}`)
+      expect(moved.why).toBeTruthy()
+      expect([moved.lines, moved.was]).toEqual([[], ''])
+      const kept = await source('c6', path(SIDED_PATH))
+      expect(kept.why).toBeTruthy()
+      expect(kept.lines).toEqual([])
+      expect(JSON.stringify(kept)).not.toContain(HUNKED_KEY)
+      // An older device reads the very answers it always did: no colours, no language.
+      const older = await socket(token, { sides: true })
+      for (const [id, name, query] of [
+        ['c7', 'file', path(SIDED_PATH)],
+        ['c8', 'hunks', path(SIDED_PATH)],
+        ['c9', 'tree', `kind=source&${path(SIDED_LONG_PATH)}`],
+      ] as const) {
+        older.raw.send({
+          t: 'read',
+          id,
+          place: 'here',
+          ask: { name, task: project, n: null, query },
+        })
+        const got = await older.raw.next('readed', (frame) => frame.id === id)
+        expect(got.refused, query).toBeNull()
+        expect(got.body).not.toContain('"spans"')
+        expect(got.body).not.toContain('"language"')
+      }
+      expect(raw.closed).toBeNull()
+    })
+
     it('reads its channels and a channel’s threads, takes the thread verbs, and says why it cannot', async () => {
       const device = await linkDevice(server)
       const { raw, welcome } = await socket(await sessionOf(server, device))
@@ -4156,7 +4393,8 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       const device = await linkDevice(server)
       const { raw, welcome } = await socket(await sessionOf(server, device))
       if (!welcome.caps.terminal || server.lane === null) {
-        expect(welcome.why.terminal).toBeTruthy()
+        // A server that offers terminals but holds no lane for the suite says nothing against them.
+        if (!welcome.caps.terminal) expect(welcome.why.terminal).toBeTruthy()
         raw.send({ t: 'open', id: 't1', lane: 'any/lane', mode: 'watch' })
         await raw.next('refused', (frame) => frame.id === 't1')
         return
@@ -4175,6 +4413,151 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         else await new Promise((resolve) => setTimeout(resolve, 20))
       raw.send({ t: 'open', id: 't2', lane: 'no/such/lane', mode: 'watch' })
       await raw.next('refused', (frame) => frame.id === 't2')
+    })
+
+    it('shows its terminals as cleaned rows (`shells`): lists, follows, opens, types, takes an agent’s keyboard and closes, counting keys', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      const shells = server.shells
+      if (!welcome.caps.shells || shells === undefined) {
+        expect(welcome.why.shells).toBeTruthy()
+        raw.send({ t: 'follow', id: 'f0', shell: 'any/lane', since: 0, from: null })
+        await raw.next('refused', (frame) => frame.id === 'f0')
+        return
+      }
+      const read = async (name: 'shells' | 'shell lines', query = '') => {
+        const id = `r${key().slice(0, 8)}`
+        raw.send({ t: 'read', id, place: 'here', ask: { name, task: 'here', n: null, query } })
+        const readed = await raw.next('readed', (frame) => frame.id === id)
+        expect(readed.refused).toBeNull()
+        return JSON.parse(readed.body ?? 'null')
+      }
+      const act = async (shellAct: Record<string, unknown>) => {
+        const id = `a${key().slice(0, 8)}`
+        raw.send({ t: 'act', id, verb: 'shell', body: { key: key(), act: shellAct } })
+        return raw.next('acted', (frame) => frame.id === id)
+      }
+      // Listed with how this device is shown them: never `full` off the machine's own door.
+      const before = ShellsSaid.parse(await read('shells'))
+      expect(before.mode).toBe(shells.terminalHere ? 'full' : 'cleaned')
+      expect(before.acts).toBe(true)
+      // Opened in a project, as the window's New terminal opens one.
+      const opened = await act({
+        do: 'open',
+        project: shells.project,
+        task: '',
+        cols: 60,
+        rows: 12,
+      })
+      expect(opened.refused).toBeNull()
+      expect(opened.outcome).toMatchObject({ did: true, said: 'opened' })
+      const [id = '', since = ''] = String(opened.outcome?.rev).split('@')
+      const shell = { id, since: Number(since) }
+      const listed = ShellsSaid.parse(await read('shells'))
+      expect(listed.shells).toContainEqual(expect.objectContaining({ ...shell, agent: false }))
+      // Followed: a whole look first, then what changed; what was typed comes back, a key never.
+      raw.send({ t: 'follow', id: 'f1', shell: id, since: shell.since, from: null })
+      const first = await raw.next('shell', (frame) => frame.id === 'f1')
+      expect(ShellLook.parse(first.look).reset).toBe(true)
+      const typed = await act({
+        do: 'type',
+        ...shell,
+        data: `echo sh""own; echo ${shells.secret.typed}\r`,
+        pasted: false,
+      })
+      expect(typed.outcome).toMatchObject({ did: true, said: 'typed' })
+      const seen: string[] = []
+      await raw.heard((frame) => {
+        if (frame.t === 'shell' && frame.id === 'f1')
+          for (const [, text] of frame.look.lines) seen.push(text)
+        return seen.some((text) => text.includes('shown'))
+      }, 'what was typed, followed')
+      expect(JSON.stringify(raw.frames)).not.toContain(shells.secret.never)
+      expect(seen.join('\n')).not.toContain(shells.secret.never)
+      // Further back, a page at a time.
+      const lines = ShellLinesSaid.parse(
+        await read('shell lines', `id=${encodeURIComponent(id)}&since=${shell.since}&before=1`),
+      )
+      expect(lines.why).toBeNull()
+      // Resized to the device, renamed, as the window's Rename….
+      expect((await act({ do: 'resize', ...shell, cols: 70, rows: 20 })).outcome?.said).toBe(
+        'resized',
+      )
+      expect((await act({ do: 'rename', ...shell, name: 'deploys' })).outcome?.said).toBe('renamed')
+      // An agent's screen is watched until its keyboard is taken, and the taking is a line of its
+      // own — off the machine's door. At it, a device is the window's own keyboard, as the TUI is.
+      const agent = await shells.agent()
+      const untaken = await act({ do: 'type', ...agent, data: 'x', pasted: false })
+      if (shells.terminalHere) expect(untaken.refused).toBeNull()
+      else expect(untaken.refused).toBeTruthy()
+      expect((await act({ do: 'close', ...agent })).refused).toBeTruthy()
+      expect((await act({ do: 'take', ...agent })).outcome?.said).toBe('taken')
+      expect(ShellsSaid.parse(await read('shells')).shells).toContainEqual(
+        expect.objectContaining({ ...agent, agent: true, taken: true }),
+      )
+      expect((await act({ do: 'type', ...agent, data: 'ls', pasted: false })).outcome?.said).toBe(
+        'typed',
+      )
+      // Turning acting off lets go of the take, and ends the follow that held it.
+      raw.send({ t: 'follow', id: 'f2', shell: agent.id, since: agent.since, from: null })
+      await raw.next('shell', (frame) => frame.id === 'f2')
+      await shells.acting(false)
+      const let_ = await raw.next('over', (frame) => frame.id === 'f2')
+      expect(let_.why).toBe('let go')
+      await shells.acting(true)
+      // Closed, and its follow told so.
+      expect((await act({ do: 'close', ...shell })).outcome?.said).toBe('closed')
+      expect((await raw.next('over', (frame) => frame.id === 'f1')).why).toBe('gone')
+      // Each act a line: a count of keys, never what was typed.
+      const tools = (await shells.lines()).map((one) => one.tool)
+      for (const tool of ['shell open', 'shell type', 'shell take', 'shell close'])
+        expect(tools).toContain(tool)
+      const typing = (await shells.lines()).find((one) => one.tool === 'shell type')
+      expect(typeof typing?.keys).toBe('number')
+      expect(JSON.stringify(await shells.lines())).not.toContain('sh""own')
+    })
+
+    it('offers a lane’s own bytes (`terminal`) only where the machine decides the socket is local', async () => {
+      const shells = server.shells
+      if (shells === undefined) return
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      if (!shells.terminalHere) {
+        // A device's word decides nothing: whatever it says, the bytes stay on the machine.
+        expect(welcome.caps.terminal).toBe(false)
+        expect(welcome.why.terminal).toBeTruthy()
+        const { raw: claims } = await socket(await sessionOf(server, device), {
+          streams: true,
+          terminal: true,
+        })
+        claims.send({ t: 'open', id: 'o1', lane: 'any/lane', mode: 'take' })
+        await claims.next('refused', (frame) => frame.id === 'o1')
+        return
+      }
+      expect(welcome.caps.terminal).toBe(true)
+      const agent = await shells.agent()
+      raw.send({ t: 'open', id: 'o2', lane: agent.id, mode: 'take' })
+      const opened = await raw.next('opened', (frame) => frame.id === 'o2')
+      raw.sendBytes(new Uint8Array([opened.channel, ...new TextEncoder().encode('echo by""tes\r')]))
+      const until = Date.now() + TIMEOUT
+      const shown = () =>
+        raw.bytes
+          .filter((one) => one[0] === opened.channel)
+          .map((one) => new TextDecoder().decode(one.subarray(1)))
+          .join('')
+      while (!shown().includes('bytes'))
+        if (Date.now() > until) throw new Error('the lane never showed what was typed')
+        else await new Promise((resolve) => setTimeout(resolve, 20))
+      raw.send({ t: 'close', channel: opened.channel })
+      // Opened, taken and typed in, each a line counting keys and never saying them.
+      let tools: unknown[] = []
+      for (let n = 0; n < 100 && !tools.includes('shell type'); n++) {
+        tools = (await shells.lines()).map((one) => one.tool)
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      }
+      expect(tools).toContain('shell take')
+      expect(tools).toContain('shell type')
+      expect(JSON.stringify(await shells.lines())).not.toContain('by""tes')
     })
 
     it('puts a code on a refused terminal only for a device that says it reads one', async () => {

@@ -122,7 +122,7 @@
   }
   @media (min-width: 721px) {
     :root:not(.keyboard-up) body:not(.on-talk):has(> .top) {
-      --split-orch: min(110px, calc(var(--detail-height) / 3));
+      --split-orch: var(--h-line);
     }
     :root:not(.keyboard-up) body.has-rail .top-here {
       display: flex;

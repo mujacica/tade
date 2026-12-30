@@ -17,8 +17,8 @@
 [38;5;239m   L ▕│                                        [0m]8;;[48;5;235m[38;5;245m╰────────────────────────────────────────────────────────────────╯[0m]8;;[38;5;239m                                               
 [38;5;239m──────│ ▾ FILES                                  ▕│  ● Upgrading stripe to v15. The webhook signature API changed,                                              [0m
 [38;5;239m      │   ▾ src/                                 ▕│    so src/webhooks.ts needs the new constructEvent signature.                                               [0m
-[38;5;239m   ⊕  │       webhooks.test.ts                   ▕│                                                                                                             [0m
-[38;5;239m   ⊛  │       webhooks.ts                        ▕│  ▸ Read src/webhooks.ts                                                                                     [0m
+[38;5;239m   ▦  │       webhooks.test.ts                   ▕│                                                                                                             [0m
+[38;5;239m   ≡  │       webhooks.ts                        ▕│  ▸ Read src/webhooks.ts                                                                                     [0m
 [38;5;239m   ○  │   ▸ test/                                ▕│  ▸ Edit src/webhooks.ts  +12 −4                                                                             [0m
 [38;5;239m      │     package.json                         ▕│  ▸ bash npm i stripe@15                                                                                     [0m
 [38;5;239m━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━[0m

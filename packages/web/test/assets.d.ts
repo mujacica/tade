@@ -2003,10 +2003,12 @@ declare module '*/assets/next/jobs-sheet.js' {
 }
 
 declare module '*/assets/next/talk.js' {
+  export const COMPACT: string
+  export function lineOf(words: string): string
   export function talkScreen(
     ctx: unknown,
     of?: { id: string | null; name?(): string },
-  ): { id: string | null; node: any; update(view: unknown): void }
+  ): { id: string | null; node: any; head: any; tabsAt: any; update(view: unknown): void }
 }
 
 declare module '*/assets/next/talks.js' {
@@ -2033,7 +2035,7 @@ declare module '*/assets/next/talks.js' {
   ): {
     choose(id: string | null): void
     chosen(): string | null
-    front(): { node: any }
+    front(): { node: any; head: any }
     opened(project: string | null): { node: any }
     here(store: any): boolean
     store(store: any): any
@@ -2053,7 +2055,18 @@ declare module '*/assets/next/talks.js' {
     rows: readonly any[],
     busy?: boolean,
     machine?: string,
-  ): (Listed & { on: boolean; tip: string; tipTone: string; letter: string; said: string })[]
+  ): (Listed & {
+    on: boolean
+    tip: string
+    tipTone: string
+    letter: string
+    waiting: number
+    said: string
+  })[]
+  export function tabsOf(pick: (id: string | null) => void): {
+    node: any
+    update(tades: readonly any[]): void
+  }
   export function tadeTip(
     counts: Record<string, number>,
     whole: Record<string, number>,
@@ -2749,7 +2762,8 @@ declare module '*/assets/next/shells.js' {
 }
 
 declare module '*/assets/next/shell-screen.js' {
-  export const NO_ACTS: { clear: string; off: string }
+  export const NO_ACTS: { clear: string; off: string; watching: string }
+  export const MODE_WORDS: { full: string; cleaned: string }
   export function shellScreen(
     ctx: unknown,
     shell: unknown,
@@ -2997,13 +3011,7 @@ declare module '*/assets/next/rail.js' {
   export const HERE: 'here'
   export function railOf(ctx: unknown): {
     node: any
-    update(
-      tiles: unknown,
-      face?: unknown,
-      on?: boolean,
-      onThreads?: boolean,
-      talks?: { tades: readonly any[]; on: boolean },
-    ): void
+    update(tiles: unknown, face?: unknown, on?: boolean, onThreads?: boolean, view?: string): void
   }
   export function sheetLater(ctx: unknown): {
     node: any
@@ -3147,8 +3155,6 @@ declare module '*/assets/next/rail.js' {
     key: string,
   ): Record<string, unknown> | null
   export function nthPlace(places: unknown, n: number): string | null
-  export function tadesFolded(): boolean
-  export function tadesMark(tades: readonly any[]): 'need' | 'work' | 'new' | null
 }
 
 declare module '*/assets/next/rail-sheet.js' {
@@ -3379,4 +3385,11 @@ declare module '*/assets/next/groups-page.js' {
 
 declare module '*/assets/next/account-marks.js' {
   export function marksOf(names: readonly string[]): Map<string, { letter: string; tone: number }>
+}
+
+declare module '*/assets/next/side-lists.js' {
+  export function sideLists(
+    ctx: unknown,
+    fold: (word: string, open?: boolean) => { node: any; body: any; count(n: number): void },
+  ): { node: any; update(project: string | null): void }
 }

@@ -110,7 +110,7 @@ describe('a read of a place, by name', () => {
     expect(READ_MOST + 1024).toBeLessThanOrEqual(MAX_FRAME)
     const ask = { name: 'work', task: 'shop/a', n: null, query: 'limit=100' }
     expect(ReadAsk.parse(ask)).toEqual(ask)
-    expect(() => ReadAsk.parse({ ...ask, name: 'devices' })).toThrow()
+    expect(() => ReadAsk.parse({ ...ask, name: 'pair' })).toThrow()
     expect(() => ReadAsk.parse({ ...ask, path: '/api/devices' })).toThrow()
     expect(READS).toEqual([
       'work',
@@ -142,6 +142,22 @@ describe('a read of a place, by name', () => {
       'tree',
       // What the agents used over a window, grouped, as the Spend panel folds it (`usage`).
       'usage',
+      // The machine's terminals as cleaned rows, and one's lines further back (`shells`).
+      'shells',
+      'shell lines',
+      // The rest of what a device reads of the machine (`pages.ts`), each behind its own capability.
+      'plain',
+      'notes',
+      'skills',
+      'answer',
+      'chat find',
+      'chat page',
+      'said find',
+      'lists',
+      'devices',
+      'shares',
+      'roots',
+      'comments',
     ])
     const body = 'x'.repeat(READ_MOST)
     const answer = { t: 'readed', id: 'd1', body, refused: null }

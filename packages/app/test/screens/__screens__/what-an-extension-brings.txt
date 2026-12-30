@@ -17,8 +17,8 @@
     │                            ▕│ jev_plan_check   Read a plan before you keep it, and say w… orchestrator only █│    
 ────│ ● GitHub                   ▕│ jev_queue_order  Suggest what should come first out of wha… orchestrator only █│    
     │                            ▕│                                                                               █│╮   
-   ⊕│ ○ release-notes            ▕│ WATCHES  none on until you turn one on                                        █││   
-   ⊛│                            ▕│ ◎ Review what agents change  every 1h                               Turn on   █││   
+   ▦│ ○ release-notes            ▕│ WATCHES  none on until you turn one on                                        █││   
+   ≡│                            ▕│ ◎ Review what agents change  every 1h                               Turn on   █││   
    ○│ · Written by Tade        1 ▕│   reads each agent’s own change once it has stopped moving, and reports what  ▕│╯   
     │                            ▕│   it flags                                                                    ▕│    
 ━   │ · MCP servers            4 ▕│ ◎ Agents going in circles  every 1h                                 Turn on   ▕│   ━

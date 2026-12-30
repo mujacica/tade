@@ -33,6 +33,7 @@ export function sinceSaid(at, now) {
 /** The tokens each model used, the biggest the whole bar, and what to say where there are none. */
 export function modelsView(store, now) {
   const models = store.models
+  // No zero rows: a model with no tokens is not usage.
   const rows = [
     ...(models?.rows ?? []).map((one) => ({
       key: one.model ?? '',
@@ -48,7 +49,7 @@ export function modelsView(store, now) {
           },
         ]
       : []),
-  ]
+  ].filter((one) => one.tokens > 0)
   const top = Math.max(1, ...rows.map((one) => one.tokens))
   const since = sinceSaid(store.fresh?.spendSince, now)
   return {
@@ -195,7 +196,7 @@ export function cardOf({ step }) {
   const models = el('ul', { class: 'fc-models' })
   const none = el('p', { class: 'fc-none' })
   const all = el('a', {
-    class: 'fc-all',
+    class: 'fc-all btn quiet',
     text: 'All usage and money',
     attrs: { href: pathOf({ ...HOME, view: 'usage' }) },
   })
@@ -217,11 +218,21 @@ export function cardOf({ step }) {
       next.hidden = accounts.length < 2
       textIn(name, one.name)
       textIn(note, reportedSaid(store, one.key, now))
-      keyed(limits, one.known ? one.parts : [], (part) => part.label, limitNode, limitIn)
-      limits.hidden = !one.known
-      quiet.hidden = one.known
-      textIn(quiet, one.known ? '' : one.parts[0].spoken.replace(/^n/, 'N'))
-      if (quiet.title !== one.why) quiet.title = one.why
+      // A zero share is left out rather than drawn as an empty bar; a reset stays.
+      const parts = one.known ? one.parts.filter((part) => part.used === null || part.used > 0) : []
+      keyed(limits, parts, (part) => part.label, limitNode, limitIn)
+      limits.hidden = parts.length === 0
+      quiet.hidden = parts.length > 0
+      textIn(
+        quiet,
+        one.known
+          ? parts.length === 0
+            ? 'No usage reported yet'
+            : ''
+          : one.parts[0].spoken.replace(/^n/, 'N'),
+      )
+      const why = one.why ?? ''
+      if (quiet.title !== why) quiet.title = why
       const view = modelsView(store, now)
       textIn(period, view.period)
       keyed(
@@ -239,7 +250,8 @@ export function cardOf({ step }) {
           const [mname, tokens, bar] = item.children
           textIn(mname, row.name)
           textIn(tokens, row.said)
-          const width = `${row.share.toFixed(1)}%`
+          // Usage's meters keep a small positive share visible, not rounded to nought.
+          const width = `${Math.max(0.5, Math.min(100, row.share)).toFixed(1)}%`
           if (bar.firstChild.style.width !== width) bar.firstChild.style.width = width
         },
       )

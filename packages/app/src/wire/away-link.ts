@@ -30,11 +30,15 @@ import {
   FILE_READS,
   GROUP_READS,
   HUNK_READS,
+  isPageRead,
   MENU_READS,
+  PAGE_CAPS,
+  PAGE_READS,
   READ_MOST,
   type ReadAsk,
   type Readed,
   SETTINGS_READS,
+  SHELL_READS,
   THREAD_MODEL_READS,
   THREAD_READS,
   TREE_READS,
@@ -47,10 +51,13 @@ import {
   type Device,
   type DeviceLine,
   type DoorAt,
+  type Ended,
   type Following,
   type LinkBackend,
   LinkServer,
+  type TerminalSide,
 } from '@tade/protocol/serve'
+import { SHELL_VERB, type ShellLook, type ShellWhyName } from '@tade/protocol/shells'
 import type { ProjectStanding } from '@tade/protocol/standing'
 import { Conversations } from '@tade/server/conversations'
 import {
@@ -62,6 +69,8 @@ import {
   type Places,
   pairKeyOf,
   peerOf,
+  SHELL_PAGE,
+  type ShellCursor,
   type Snapshot,
   thisMachine,
   type WebLink,
@@ -111,10 +120,14 @@ import { menuSaid } from './menu-reads.ts'
 // `said_back` line carrying its `n` — never its words — is what a stream
 // carries, as `role: 'tade'`.
 //
-// What it does not offer, it says in words (R3): terminals, because a lane's
-// raw bytes never leave this machine — its Away page is sent the drawn screen
-// with every key and credential taken out (`shells.ts`) — and nodes and places
-// (a laptop is not a hub).
+// **Its terminals, two ways** (decided 30 Dec). At this machine's own door — the
+// Mac app on this Mac, which the door decided (`thisMachine`), never the device —
+// `terminal`: a lane's own bytes on a channel, every act the window has, as the
+// window's own keyboard. From anywhere else `shells`: the drawn rows with every
+// key and credential taken out (`shells.ts`), followed a look at a time, and the
+// `shell` verb through the page's own `carryShell` — one gate, one receipt, one
+// `web_did` line counting keys. What it does not offer, it says in words (R3):
+// nodes and places (a laptop is not a hub).
 
 /** The person a laptop's devices are enrolled as: a laptop has one. */
 export { LAPTOP_USER }
@@ -130,7 +143,8 @@ const ASKS_MS = 10 * 60_000
 export const LAPTOP_CAPABILITIES: BackendCapabilities = {
   says: true,
   acts: true,
-  terminal: false,
+  // A lane's own bytes, at this machine's own door alone (`terminalFor`).
+  terminal: true,
   glances: true,
   // The rail, the plan limits and today's spend ride on the glance, off the same projection.
   places: true,
@@ -169,11 +183,13 @@ export const LAPTOP_CAPABILITIES: BackendCapabilities = {
   // page compare them (`queueRev`, `schedulesRev`): a device pauses one and makes one from there.
   queuePresses: true,
   peeks: true,
-  why: {
-    terminal:
-      'a laptop sends no lane’s raw bytes off the machine: its Away page draws the screen, with every key and credential taken out',
-  },
+  why: {},
 }
+
+/** Why a socket from anywhere but this machine's own door is offered no lane's raw bytes. */
+export const NOT_TERMINAL_AWAY =
+  'a laptop sends a lane’s raw bytes only to this machine itself: from anywhere else its terminals are cleaned rows (shells)'
+const NOT_SHELLS = 'this machine shows its terminals only on its own screen'
 
 /** What this backend offers: the laptop's, less a look, a peek, pushes or documents nobody wired. */
 function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
@@ -181,6 +197,9 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     ...LAPTOP_CAPABILITIES,
     looks: deps.look !== undefined,
     queuePresses: deps.look !== undefined,
+    // Its lane's own bytes at its own door, and its terminals as cleaned rows anywhere (`shells.ts`).
+    terminal: deps.shells !== undefined,
+    shells: deps.shells !== undefined,
     peeks: deps.peek !== undefined,
     pushes: deps.push !== undefined,
     // A notice down the socket of a device that posts its own — the Mac app on
@@ -217,6 +236,15 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     trees: deps.read !== undefined,
     // And what its agents used over a window, grouped, as its Usage page folds it (`usage-reads.ts`).
     usage: deps.read !== undefined,
+    // And the TUI's colours on a file's lines, a diff's and a file opened to edit (`spans.ts`).
+    spans: deps.read !== undefined,
+    // And the rest of what its Away's own routes answer a page (`page-reads.ts`): its settings
+    // groups and plain pages, notes, the slash list, a call's answer, its conversation found and
+    // paged, what agents said, its extensions' sections, its devices and shares, where a project
+    // opens from, and what was said on a document.
+    ...pagesOf(deps.read !== undefined ? (deps.pages ?? {}) : {}),
+    // And a nudge when what a glance shows has moved, on the beat that projects it (`changed`).
+    changed: deps.read !== undefined,
     // And threads' second shape — models, sort keys, search, recent — where the window resolves it.
     threadModels:
       deps.read !== undefined && deps.threadSay !== undefined && deps.threadModels === true,
@@ -227,6 +255,7 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
       deps.read !== undefined && deps.threadSay !== undefined && deps.threadModels === true,
     why: {
       ...LAPTOP_CAPABILITIES.why,
+      ...(deps.shells === undefined ? { terminal: NOT_SHELLS, shells: NOT_SHELLS } : {}),
       ...(deps.talks === undefined ? { talks: NOT_TALKS } : {}),
       ...(deps.read === undefined || deps.files === undefined
         ? { attachments: NOT_ATTACHMENTS }
@@ -243,6 +272,11 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
         ? {}
         : { threadModels: NOT_THREAD_MODELS, threadOwners: NOT_THREAD_OWNERS }),
       ...(deps.peek === undefined ? { peeks: NOT_PEEKED } : {}),
+      ...Object.fromEntries(
+        PAGE_CAPS.filter((cap) => deps.read === undefined || deps.pages?.[cap] !== true).map(
+          (cap) => [cap, NOT_HELD[cap]],
+        ),
+      ),
       ...(deps.read === undefined
         ? {
             documents: NOT_DOCUMENTS,
@@ -250,6 +284,8 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
             hunks: NOT_HUNKS,
             trees: NOT_TREES,
             usage: NOT_USAGE,
+            changed: NOT_NUDGED,
+            spans: NOT_SPANS,
             sides: NOT_SIDES,
             settings: NOT_SETTINGS,
             work: NOT_WORK,
@@ -263,12 +299,35 @@ const NOT_DOCUMENTS = 'this machine shows the documents its agents wrote on its 
 const NOT_COMMITS = 'this machine shows a task’s commits on its Away page'
 const NOT_WORK = 'this machine shows its agents’ work on its Away page'
 const NOT_TREES = 'this machine shows its reviews, checks and findings on its Away page'
+const NOT_NUDGED = 'this machine says nothing when what a glance shows moves: glance again'
+
+/** Each of `pages.ts`'s capabilities, said where the window holds its half, or why not. */
+function pagesOf(
+  held: Partial<Record<(typeof PAGE_CAPS)[number], boolean>>,
+): Partial<Record<(typeof PAGE_CAPS)[number], boolean>> {
+  return Object.fromEntries(PAGE_CAPS.map((cap) => [cap, held[cap] === true]))
+}
+
+/** Why a laptop says none of a page's reads it holds no half for, by its capability. */
+const NOT_HELD: Readonly<Record<(typeof PAGE_CAPS)[number], string>> = {
+  plainPages: 'this machine shows its settings and plain pages on its Away page',
+  notes: 'this machine shows its notes on its Away page',
+  skills: 'this machine lists no skills to a device',
+  answers: 'this machine keeps no record of its orchestrator’s calls to read an answer from',
+  chatFind: 'this machine keeps no record of its conversation to search',
+  saidFind: 'this machine keeps no index of what its agents said',
+  lists: 'this machine runs no extensions that keep sections down its side',
+  devices: 'this machine shows its devices and shares on its Away page',
+  roots: 'this machine opens no project from a device',
+  docComments: 'this machine shows the comments on its documents on its Away page',
+}
 const NOT_USAGE = 'this machine shows what its agents used on its Away page'
 
 /** An agent's work, its words in pieces and a search of it (`reads.ts`): what a welcome's `work` says. */
 const WORK_READS: readonly ReadAsk['name'][] = ['work', 'work text', 'work find']
 const NOT_HUNKS = 'this machine shows a file’s diff on its Away page'
 const NOT_SIDES = 'this machine opens a file and its checkout’s diff only on its Away page'
+const NOT_SPANS = 'this machine colours a file’s lines only on its own screens'
 const NOT_SETTINGS = 'this machine shows its settings on its Away page'
 const NOT_THREADS = 'this machine shows no threads to a device'
 const NOT_THREAD_MODELS =
@@ -340,6 +399,11 @@ export interface AwayLinkDeps {
   /** Whether the window holds Settings' card pages, the accounts and the projects, for a device (`cards`). */
   cards?: boolean
   /**
+   * Which of `pages.ts`'s reads the window holds a half for (`page-reads.ts`): each said in the
+   * welcome where it does, and why not where it does not. Absent, none of them.
+   */
+  pages?: Partial<Record<(typeof PAGE_CAPS)[number], boolean>>
+  /**
    * What went with a person's words to an orchestrator (`web.ts`'s `saidFiles`, off the
    * conversation the window holds): each file's id, name and whether it is a picture, for the
    * `said` line's `Message.files`. Absent, or none found, and the line names none.
@@ -364,13 +428,38 @@ export interface AwayLinkDeps {
     code: string,
     ask: { label: string; kind: string; from: string; host: string; here: boolean },
   ) => void
-  /** Something worth a line in the journal: linked, revoked, refused. */
-  noted?: (what: {
-    type: 'linked' | 'revoked' | 'refused'
-    device: string | null
-    why?: string
-  }) => void
+  /** Something worth a line in the journal: linked, revoked, refused, a terminal opened, taken or typed in. */
+  noted?: LinkBackend['noted']
+  /**
+   * This machine's terminals (`web-shells.ts`'s `Shells`): followed as cleaned
+   * rows from anywhere, and a lane's own bytes at its own door. Absent, its
+   * welcome says neither `shells` nor `terminal`.
+   */
+  shells?: LinkShells
   clock?: () => number
+}
+
+/** What `tade/1` reads of this machine's terminals: the window's own `Shells`, and its lanes' bytes. */
+export interface LinkShells {
+  follow(
+    id: string,
+    since: number,
+    cursor: ShellCursor | null,
+    signal: AbortSignal,
+    device?: string,
+  ): ReturnType<import('@tade/web').WebShells['follow']>
+  older(
+    id: string,
+    since: number,
+    before: number,
+  ): ReturnType<import('@tade/web').WebShells['older']>
+  /** A lane's own bytes, by its name: what it shows now, then every byte after (`TerminalSide`). */
+  lane(
+    lane: string,
+    mode: 'watch' | 'take',
+    bytes: (data: Uint8Array) => void,
+    ended: Ended,
+  ): Promise<TerminalSide | string>
 }
 
 /**
@@ -786,8 +875,14 @@ export class AwayBackend implements LinkBackend {
     const files = FILE_READS.includes(ask.name)
     const trees = TREE_READS.includes(ask.name)
     const usage = USAGE_READS.includes(ask.name)
+    const page = isPageRead(ask.name)
     // One agent's menu: the page's own answer for this device, never the halves' `read`.
     if (place === 'here' && MENU_READS.includes(ask.name)) return this.menu(asker, ask)
+    // Its terminals: the page's own `/api/shells` and `/api/shell/lines`, at this socket's door.
+    if (place === 'here' && SHELL_READS.includes(ask.name)) {
+      if (this.deps.shells === undefined) return { body: null, refused: NOT_SHELLS }
+      return this.shellRead(asker, ask)
+    }
     if (
       place !== 'here' ||
       !(
@@ -801,14 +896,20 @@ export class AwayBackend implements LinkBackend {
         files ||
         trees ||
         usage ||
+        page ||
         DOCUMENT_READS.includes(ask.name)
       )
     )
       return {
         body: null,
         refused:
-          'a laptop answers only a read of its own agents’ work, documents, a task’s commits, a file’s diff or a file, its reviews, checks and findings, its usage, its settings, its accounts and projects or its threads here',
+          'a laptop answers only a read of its own agents’ work, documents, a task’s commits, a file’s diff or a file, its reviews, checks and findings, its usage, its settings and pages, its accounts and projects or its threads here',
       }
+    if (isPageRead(ask.name)) {
+      const cap = PAGE_READS[ask.name]
+      if (this.deps.read === undefined || this.deps.pages?.[cap] !== true)
+        return { body: null, refused: NOT_HELD[cap] }
+    }
     // Settings' card pages, where the window holds them for a device (`card-reads.ts`).
     if (cards && (this.deps.read === undefined || this.deps.cards !== true))
       return { body: null, refused: NOT_CARDS }
@@ -869,11 +970,114 @@ export class AwayBackend implements LinkBackend {
     if (server === null || door === null) {
       return { outcome: null, again: false, refused: 'this machine’s Away is not listening' }
     }
+    // An act on a terminal: the page's own `carryShell`, at this socket's door.
+    if (verb === SHELL_VERB) {
+      if (this.deps.shells === undefined)
+        return { outcome: null, again: false, refused: NOT_SHELLS }
+      return server.linkShell(awayDevice(asker), body, door)
+    }
     return server.linkAct(awayDevice(asker), verb, body, door)
   }
 
-  async terminal(): Promise<string> {
-    return LAPTOP_CAPABILITIES.why.terminal ?? 'no terminals here'
+  /**
+   * Whether this socket is offered a lane's own bytes: only one welcomed at this
+   * machine's own door (`thisMachine`), which the door decided of the request
+   * that opened it — never anything the device said of itself.
+   */
+  terminalFor(asker: Asker): true | string {
+    if (this.deps.shells === undefined) return NOT_SHELLS
+    const door = doorOf(asker)
+    return door !== null && thisMachine(door.origin) ? true : NOT_TERMINAL_AWAY
+  }
+
+  /**
+   * A lane's own bytes, for a socket at this machine's own door: what it shows,
+   * then every byte, and keys typed on a `take` go to it as the window's own
+   * keyboard's do. Each open, take and typing is a journal line counting keys
+   * (`LinkServer`'s `noted`), as a Tade Server writes for its own.
+   */
+  async terminal(
+    asker: Asker,
+    lane: string,
+    mode: 'watch' | 'take',
+    bytes: (data: Uint8Array) => void,
+    ended: Ended,
+  ): Promise<TerminalSide | string> {
+    const offered = this.terminalFor(asker)
+    if (offered !== true) return offered
+    const shells = this.deps.shells
+    if (shells === undefined) return NOT_SHELLS
+    return shells.lane(lane, mode, bytes, ended)
+  }
+
+  /**
+   * One terminal followed for a device, as the away page's stream follows it
+   * (`shell-follow.ts`): the window's own `Shells.follow`, the next look asked
+   * for only once the last has gone, until it is over.
+   */
+  followShell(
+    asker: Asker,
+    shell: { id: string; since: number; from: string | null },
+    look: (look: ShellLook) => Promise<void>,
+    over: (why: ShellWhyName) => void,
+  ): Following | string {
+    const shells = this.deps.shells
+    if (shells === undefined) return NOT_SHELLS
+    const stop = new AbortController()
+    const device = linkedId(asker.device)
+    void (async () => {
+      let cursor = cursorFrom(shell.from)
+      while (!stop.signal.aborted) {
+        const got = await shells.follow(shell.id, shell.since, cursor, stop.signal, device)
+        if (stop.signal.aborted) return
+        if (got.why !== null) return over(got.why)
+        const { why: _why, ...frame } = got
+        cursor = { record: frame.record, rev: frame.rev }
+        await look(frame)
+      }
+    })().catch((cause: unknown) => {
+      this.noted?.({
+        type: 'refused',
+        device: asker.device,
+        why: `a terminal could not be followed: ${String(cause).slice(0, 160)}`,
+      })
+      if (!stop.signal.aborted) over('unread')
+    })
+    return { close: () => stop.abort() }
+  }
+
+  /** The `shells` and `shell lines` reads: what the page's own routes answer, at this socket's door. */
+  private async shellRead(asker: Asker, ask: ReadAsk): Promise<Readed> {
+    const server = this.deps.server()
+    const door = doorOf(asker)
+    const shells = this.deps.shells
+    if (server === null || door === null || shells === undefined)
+      return { body: null, refused: 'this machine’s Away is not listening' }
+    if (ask.name === 'shells') {
+      const body = JSON.stringify(server.linkShells(awayDevice(asker), door))
+      return fitted(body, 'there are too many terminals to list to a device')
+    }
+    const query = new URLSearchParams(ask.query)
+    const id = query.get('id') ?? ''
+    const since = Number(query.get('since') ?? '')
+    const before = Number(query.get('before') ?? '')
+    if (id === '' || !Number.isSafeInteger(since) || !Number.isSafeInteger(before) || before < 0)
+      return {
+        body: null,
+        refused: 'a shell lines read names its terminal by id, since and before',
+      }
+    const older = await shells.older(id, since, before)
+    // A page further back that does not fit a frame is fewer lines of it, its end kept.
+    let lines = older.lines.slice(-SHELL_PAGE)
+    for (;;) {
+      const body = JSON.stringify({
+        ...older,
+        from: older.from + (older.lines.length - lines.length),
+        lines,
+      })
+      if (lines.length === 0 || fitted(body, '').body !== null) return fitted(body, 'too long')
+      lines = lines.slice(Math.ceil(lines.length / 4))
+    }
   }
 
   /**
@@ -989,6 +1193,19 @@ function parsed(line: string): DeviceLine | { torn: string } {
   } catch (cause) {
     return { torn: String(cause).slice(0, 120) }
   }
+}
+
+/** A follow's `from` (`record:rev`), as the page's stream reads its `Last-Event-ID`. */
+function cursorFrom(from: string | null): ShellCursor | null {
+  const [record = '', rev = ''] = (from ?? '').split(':')
+  return from === null || !/^\d+$/.test(rev) ? null : { record, rev: Number(rev) }
+}
+
+/** A read's JSON where it fits a frame, or `why` in words. */
+function fitted(body: string, why: string): Readed {
+  return new TextEncoder().encode(JSON.stringify(body)).length <= READ_MOST
+    ? { body, refused: null }
+    : { body: null, refused: why }
 }
 
 /** What the door said, carried on the socket's `Asker`; null where nothing did. */

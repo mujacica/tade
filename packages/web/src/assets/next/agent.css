@@ -841,9 +841,31 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   container-type: inline-size;
   flex-wrap: wrap;
   row-gap: 0;
-  min-height: 48px;
+  min-height: 36px;
   padding-top: 0;
   padding-bottom: 0;
+}
+/* On a desk the head is one slim line, as the orchestrator's (`talk.css`): its presses drawn at the
+   line's height, the tab under way an amber rule rather than a filled block. */
+@media (min-width: 1101px) and (pointer: fine) {
+  .wtop .mh :is(.acts, .mtools) .btn {
+    min-height: 28px;
+  }
+  .wtop .mh .acts .head-primary.is-stop .btn-words {
+    min-height: 26px;
+  }
+  .wtop .mh .head-state {
+    min-height: 24px;
+  }
+  .mtabs > .tree-tab {
+    padding: 0 var(--s2);
+    font-size: var(--fs2);
+  }
+  .mtabs > .tree-tab.on {
+    background: none;
+    color: var(--ink);
+    border-bottom-color: var(--amber);
+  }
 }
 .wtop .mh h2 {
   /* Counted as 8rem when the row is laid out, so it is cut to that before

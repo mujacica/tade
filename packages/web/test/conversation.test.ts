@@ -359,6 +359,13 @@ describe('the line that names a call', () => {
 describe('toolLineOf: a settled call as tade/1 says it', () => {
   const places = { work: null, tade: '/Users/ana/.tade', home: '/Users/ana' }
 
+  it('carries the key its whole answer is read by, and none for a call you ran yourself', () => {
+    const settled = { tool: 'status', state: 'ok', id: 'toolu_01ABC' }
+    expect(toolLineOf(settled, [], places, 160)?.call).toBe(callKey('toolu_01ABC'))
+    expect(toolLineOf({ ...settled, yours: true }, [], places, 160)).not.toHaveProperty('call')
+    expect(toolLineOf({ tool: 'status', state: 'ok' }, [], places, 160)).not.toHaveProperty('call')
+  })
+
   it('names the call and says how it went, with no preview where nothing was answered', () => {
     expect(
       toolLineOf(

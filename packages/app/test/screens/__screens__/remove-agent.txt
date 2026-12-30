@@ -17,8 +17,8 @@
       │                    │                                                                │                           
 ──────│ ▾ FILES            │                                    Keep it     Remove anyway   │                           
       │   ▾ src/           ╰────────────────────────────────────────────────────────────────╯───────────────────────╮   
-   ⊕  │       webhooks.test.ts                   ▕│  │ bash  npm i stripe@15                                        │   
-   ⊛  │       webhooks.ts                        ▕│  │   Allow once     Deny                                        │   
+   ▦  │       webhooks.test.ts                   ▕│  │ bash  npm i stripe@15                                        │   
+   ≡  │       webhooks.ts                        ▕│  │   Allow once     Deny                                        │   
    ○  │   ▸ test/                                ▕│  ╰──────────────────────────────────────────────────────────────╯   
       │     package.json                         ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

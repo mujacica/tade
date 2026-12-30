@@ -63,7 +63,13 @@ afterEach(() => {
 })
 
 function screen(
-  more: { shells?: unknown[]; acts?: boolean; session?: unknown; why?: string } = {},
+  more: {
+    shells?: unknown[]
+    acts?: boolean
+    session?: unknown
+    why?: string
+    mode?: 'full' | 'cleaned'
+  } = {},
 ) {
   const asks: { method: string; path: string; body: any }[] = []
   const went: { place: unknown; how: string }[] = []
@@ -89,6 +95,7 @@ function screen(
             shells: more.shells ?? [FIRST, SECOND],
             why: more.why ?? null,
             acts: more.acts ?? true,
+            mode: more.mode ?? 'cleaned',
           },
         }
       }
@@ -119,6 +126,7 @@ function screen(
     settle,
     find,
     node: all,
+    sub: () => (sub as StillElement).textContent,
     acting: () => asks.filter((one) => one.path === '/api/shell/act').map((one) => one.body),
     press: (words: string) => {
       const found = all.querySelectorAll('button').find((one) => one.textContent.startsWith(words))
@@ -224,11 +232,11 @@ describe('the terminals of a project', () => {
     expect(on.went).toEqual([])
   })
 
-  it('open another, and go to the one the machine made', async () => {
+  it('open a new terminal, as the window’s New terminal does, and go to the one the machine made', async () => {
     const on = screen()
     on.answers.open = { status: 200, body: { rev: `${PROJECT}/shell-3@30` } }
     await on.open()
-    on.press('Open another')
+    on.press('New terminal')
     await on.settle()
     expect(on.acting()[0]?.act).toMatchObject({ do: 'open', project: PROJECT, task: '' })
     expect(on.went).toEqual([
@@ -348,5 +356,64 @@ describe('the list of them', () => {
     await on.open({ ...HOME, view: 'terminals' })
     expect(on.find('.empty').textContent).toBe('This Tade does not show its terminals here.')
     expect(on.node.querySelectorAll('.term-group')).toEqual([])
+  })
+})
+
+describe('an agent’s screen shown cleaned', () => {
+  const AGENT = {
+    id: `${PROJECT}/camera-crash/agent`,
+    since: 20,
+    project: PROJECT,
+    task: `${PROJECT}/camera-crash`,
+    name: 'camera crash',
+    agent: true,
+    taken: false,
+  }
+
+  it('is watched until its keyboard is taken, and taking it is a press of its own', async () => {
+    const shells = [AGENT]
+    const on = screen({ shells })
+    await on.open(shellPlace(PROJECT, AGENT.task))
+    on.frame(['> thinking'])
+    on.types('x')
+    await on.settle()
+    expect(on.acting()).toEqual([])
+    expect(on.find('.term-why').textContent).toBe(NO_ACTS.watching)
+    on.answers.take = { status: 200, body: { did: true, said: 'taken' } }
+    on.press('Take the keyboard')
+    await on.settle()
+    expect(on.acting().map((one) => one.act)).toEqual([
+      { do: 'take', id: AGENT.id, since: AGENT.since },
+    ])
+    shells[0] = { ...AGENT, taken: true }
+    on.press('Take the keyboard')
+    await on.settle()
+    await on.open(shellPlace(PROJECT, AGENT.task))
+    on.types('y')
+    await on.settle()
+    expect(on.acting().at(-1)?.act).toMatchObject({ do: 'type', id: AGENT.id, data: 'y' })
+    // Never closed nor renamed from here: stopping an agent is its menu's.
+    const shownPresses = on.node
+      .querySelectorAll('button')
+      .filter((one) => !one.hidden)
+      .map((one) => one.textContent)
+    expect(shownPresses).toContain('Give it back')
+    expect(shownPresses).not.toContain('Close')
+    expect(shownPresses).not.toContain('Rename…')
+  })
+
+  it('says how it is shown in a quiet word, and is typed into at once where it is full', async () => {
+    const on = screen({ shells: [AGENT], mode: 'full' })
+    await on.open(shellPlace(PROJECT, AGENT.task))
+    expect(FakeSource.all.at(-1)?.path).toBe(
+      `/api/shell/raw?id=${encodeURIComponent(AGENT.id)}&since=20`,
+    )
+    expect(on.sub()).toBe(`Screen, ${PROJECT} · full`)
+    expect(
+      on.node
+        .querySelectorAll('button')
+        .filter((one) => !one.hidden)
+        .map((one) => one.textContent),
+    ).not.toContain('Take the keyboard')
   })
 })

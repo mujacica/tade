@@ -55,8 +55,9 @@ describe('the pictures as XML', () => {
       [{ stills: [still], hold: 1, caption: 'c', about: 'before --> after --- end-' }],
       { width: 120, height: 80, label: 'l' },
     )
-    const comment = svg.match(/<!--([\s\S]*?)-->/)?.[1] ?? ''
-    expect(comment).toContain('after')
-    expect(comment).not.toContain('--')
+    // The sprite carries the page's own comments (`next/index.html`) ahead of the frame's.
+    const comments = [...svg.matchAll(/<!--([\s\S]*?)-->/g)].map((one) => one[1] ?? '')
+    expect(comments.find((one) => one.includes('before'))).toContain('after')
+    for (const comment of comments) expect(comment).not.toContain('--')
   })
 })

@@ -17,6 +17,7 @@ import {
 import { menuTrigger, rowActions } from './agent-row-actions.js'
 import { rowMark, sorted } from './folds.js'
 import { button, markIn, markOf } from './make.js'
+import { sheetRead } from './pane-later.js'
 import { HOME, pathOf } from './place.js'
 import {
   QUEUE_SCOPES,
@@ -427,8 +428,11 @@ export function agentsSideOf(ctx, pane) {
     partOf('git', 'Git'),
   )
   clocks.node.dataset.section = 'automations'
+  // The extensions' own sections under GIT (`side-lists.js`): read once a project is shown.
+  const lists = el('div', { class: 'side-lists-at' })
+  let listed = null
   const empty = el('p', { class: 'sb-none side-empty', text: 'No project is open here.' })
-  into(node, title, agents.node, queue.node, clocks.node, work, empty)
+  into(node, title, agents.node, queue.node, clocks.node, work, lists, empty)
   let last = null
   /** Read what draws a work section, then draw it under its heading. */
   function sectionsShown(one, key) {
@@ -447,6 +451,26 @@ export function agentsSideOf(ctx, pane) {
         })
     } else if (one.drawn !== 'reading' && last !== null) one.drawn.update(last)
   }
+  /** The extensions' sections for the project shown, read the first time and kept up after. */
+  function listsShown(project) {
+    if (!project || typeof ctx?.ask !== 'function') return
+    if (listed === null) {
+      listed = 'reading'
+      void sheetRead('side-lists-sheet', 'side-lists.css')
+      import('./side-lists.js')
+        .then((m) => {
+          listed = m.sideLists(ctx, sectionOf)
+          lists.replaceChildren(listed.node)
+          if (last !== null) listed.update(last.project)
+        })
+        .catch((err) => {
+          listed = null
+          const why = err instanceof Error ? err.message : String(err)
+          lists.replaceChildren(el('p', { class: 'sb-none', text: `It did not load: ${why}` }))
+        })
+    } else if (listed !== 'reading') listed.update(project)
+  }
+
   /** Where the address or the pane names a section, it is opened, and brought into view once. */
   let broughtTo = null
   function sectionAsked(view) {
@@ -744,6 +768,7 @@ export function agentsSideOf(ctx, pane) {
         part.count(one.n, one.said)
         if (part.drawn !== null && part.drawn !== 'reading' && !part.shut()) part.drawn.update(view)
       }
+      listsShown(view.project)
       sectionAsked(view)
     },
   }

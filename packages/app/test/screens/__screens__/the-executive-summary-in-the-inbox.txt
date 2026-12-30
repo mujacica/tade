@@ -17,8 +17,8 @@
    L ▕│                                          █│   ¶ audit.md  read it                                          █│                                           
 ──────│   ◇ ledger-retry                    3h   █│                                                                ▕│                                           
       │     checkout                             █│   1   Fix cache expiry                                         ▕│                                           
-   ⊕  │                                          █│                                                                ▕│                                           
-   ⊛  │ ▾ RED CHECKS  1                          ▕│   2   Rebuild nightly    ★ recommended                         ▕│                                           
+   ▦  │                                          █│                                                                ▕│                                           
+   ≡  │ ▾ RED CHECKS  1                          ▕│   2   Rebuild nightly    ★ recommended                         ▕│                                           
    ○  │                                          ▕│                                                                ▕│                                           
       │   ✗ refunds                        25m   ▕│   ──────────────────────────────────────────────────────────   ▕│                                           
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

@@ -46,9 +46,29 @@
   overflow: auto;
   overscroll-behavior: contain;
 }
-.file-view-text pre {
-  margin: 0;
-  font-family: var(--mono);
+/* Code as the TUI's viewer draws it: its number down the side, quiet and never selected with
+   the words, then the line in its colours (`code-colour.css`), wrapped under itself. */
+.file-view-text {
+  font: 400 var(--fs2) / 1.55 var(--mono);
+  background: var(--code);
+  border-radius: var(--r);
+  padding: var(--s2) 0;
+}
+.fv-line {
+  display: grid;
+  grid-template-columns: 5ch minmax(0, 1fr);
+  gap: 1.5ch;
+  padding-right: var(--s3);
+}
+.fv-n {
+  color: var(--dim);
+  text-align: right;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+.fv-line code {
+  font: inherit;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  tab-size: 4;
 }

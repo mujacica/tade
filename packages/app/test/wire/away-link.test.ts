@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { join } from 'node:path'
-import type { EventFilter, TadeEvent } from '@tade/core'
+import type { EventFilter, LaneId, TadeEvent } from '@tade/core'
 import { noSpend, ScheduleDoes, taskDocumentsDir, writeSetting } from '@tade/core'
 import { objectIn, textOf, workIn } from '@tade/harnesses-core'
 import {
@@ -26,6 +26,7 @@ import {
   HUNKED_LONG_PATH,
   HUNKED_PATH,
   HUNKED_SAID,
+  PAGED_NOTE,
   SETTING_KEY,
   SETTING_QUIET,
   SIDED_LONG_PATH,
@@ -49,11 +50,13 @@ import type { WorkSource } from '@tade/workbench'
 import { ThreadWords } from '@tade/workbench/thread-words'
 import { afterEach, describe, expect, it } from 'vitest'
 import { gitEnv, tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { colourWith } from '../../src/highlight.ts'
 import type { ServerHeld } from '../../src/servers.ts'
 import { emptyTranscript } from '../../src/transcript.ts'
 import { AccountsHere } from '../../src/wire/accounts-here.ts'
 import { AwayBackend, LINK_DEVICES_FILE } from '../../src/wire/away-link.ts'
 import type { Wiring } from '../../src/wire/context.ts'
+import { requireHighlighter } from '../../src/wire/highlighter.ts'
 import { ProjectsHere } from '../../src/wire/projects-here.ts'
 import { ThreadModelChange } from '../../src/wire/thread-model-change.ts'
 import { ThreadMore } from '../../src/wire/thread-more.ts'
@@ -388,6 +391,9 @@ function threadsFor(wire: Wiring): AwayDeps['threads'] {
   }
 }
 
+// Code is coloured with the machine's highlight.js, as the heart registers it (`spans`).
+colourWith(requireHighlighter)
+
 serverConformance('a laptop’s Away', async () => {
   // The orchestrator, once it is thinking: what is said to it begins a turn
   // that only a stop ends, each said as the window's subject says it moved.
@@ -405,6 +411,37 @@ serverConformance('a laptop’s Away', async () => {
   return {
     url,
     lane: null,
+    // Its terminals: a real shell in the project, the task's agent a real one, at this machine's own door.
+    shells: {
+      project: 'app',
+      agent: async () => {
+        const id = `${one.task}/agent` as LaneId
+        if (one.client.lane(id)?.alive !== true)
+          await one.client.spawn({
+            id,
+            task: one.task as never,
+            kind: 'agent',
+            cwd: one.root,
+            command: '/bin/sh',
+            args: [],
+            cols: 80,
+            rows: 24,
+            title: 'an agent',
+          })
+        return { id, since: one.client.lane(id)?.startedAt ?? 0 }
+      },
+      secret: {
+        typed: 'AWS_SECRET_ACCESS_KEY=abcdEFGH1234abcdEFGH1234abcd""EFGH1234abcd',
+        never: 'abcdEFGH1234abcdEFGH1234abcdEFGH1234abcd',
+      },
+      acting: async (on) => {
+        await realWriteKey(one.wire)('surfaces.web.acting', on, String(!on))
+        one.away.actingChanged()
+      },
+      lines: async () =>
+        (await one.client.events({ types: ['web_did'] })).map((event) => event.detail),
+      terminalHere: true,
+    },
     approve: (code) => approve(one, code),
     happen: async () => {
       await one.client.log.append({
@@ -1033,6 +1070,28 @@ serverConformance('a laptop’s Away', async () => {
     peeking: async () => {
       one.client.remember('refunds go out on fridays', 'app', 'you')
       return 'app'
+    },
+    // The rest it reads for a device (`page-reads.ts`): a note, the window's settings groups, a
+    // key that no answer may carry; and a task named, which moves what a glance shows.
+    pages: async () => {
+      one.client.remember(PAGED_NOTE, null, 'you')
+      const held = one.wire.opts.config
+      one.wire.opts.config = {
+        ...held,
+        surfaces: { ...held.surfaces, web: { ...held.surfaces.web, apns_key: SETTING_KEY } },
+      }
+      await one.refresh()
+      return {
+        move: async () => {
+          await one.client.log.append({
+            type: 'task_named',
+            task: one.task,
+            detail: { name: `moved ${Date.now()}` },
+          })
+          await one.refresh()
+          one.away.beat()
+        },
+      }
     },
     close: async () => {
       await closeAll()

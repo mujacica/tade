@@ -8,6 +8,7 @@ import {
   HUNK_READS,
   type ReadAsk,
   type Readed,
+  TREE_READS,
   type Viewed,
 } from '@tade/protocol/place'
 import {
@@ -67,6 +68,13 @@ export const NOT_ON_THE_SERVER_YET =
 /** What a read of the server's own agents' work answers while no Tade of the asker's holds it. */
 export const NO_READS_YET =
   'your Tade on the server is not running, so nothing of its agents’ work can be read yet'
+
+/** Why a server's held Tade answers none of these: each is somewhere else's to say. */
+const SERVER_KEEPS = {
+  devices: 'this server lists your devices itself',
+  shares: 'a share link is kept by the laptop that made it: read it there',
+  roots: 'a Tade Server opens no project from a device: its owner adds one on its desk',
+} as const
 
 /** A task's revision on the server: the away view's own rule, over what the server holds of it. */
 export async function serverTaskRev(home: string, task: string): Promise<string | null> {
@@ -514,12 +522,25 @@ export class ServerActs {
       if (
         DOCUMENT_READS.includes(ask.name) ||
         COMMIT_READS.includes(ask.name) ||
-        HUNK_READS.includes(ask.name)
+        HUNK_READS.includes(ask.name) ||
+        TREE_READS.includes(ask.name) ||
+        ask.name === 'comments' ||
+        (ask.name === 'skills' && ask.task !== 'here')
       ) {
         const project = ask.task.split('/')[0] ?? ''
         if (!this.sees(asker.user, project))
           return { body: null, refused: `there is no project called ${project} you may read here` }
       }
+      // The extensions' sections narrowed to a project are that project's: one this person may read.
+      if (ask.name === 'lists') {
+        const project = new URLSearchParams(ask.query).get('project')
+        if (project !== null && !this.sees(asker.user, project))
+          return { body: null, refused: `there is no project called ${project} you may read here` }
+      }
+      // The devices are the server's to list, never its held Tade's (`Server.devicesSaid`); shares
+      // and roots stay on the laptop that made them, and a held Tade shows no path.
+      if (ask.name === 'devices' || ask.name === 'shares' || ask.name === 'roots')
+        return { body: null, refused: SERVER_KEEPS[ask.name] }
       return reads(ask, asker.device)
     }
     const places = this.places?.(asker.user) ?? null

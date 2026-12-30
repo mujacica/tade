@@ -73,6 +73,28 @@ describe('what the card says', () => {
     expect(view.none).toBe('')
   })
 
+  it('leaves out models with no tokens', () => {
+    const view = modelsView(
+      usageStore({
+        models: {
+          rows: [
+            { model: 'unused', tokens: 0 },
+            { model: 'used', tokens: 25 },
+          ],
+          others: { models: 1, tokens: 0 },
+        },
+      }),
+      NOW,
+    )
+    expect(view.models.map((one) => one.name)).toEqual(['used'])
+    expect(
+      modelsView(
+        usageStore({ models: { rows: [{ model: 'unused', tokens: 0 }], others: null } }),
+        NOW,
+      ).none,
+    ).toBe('None used yet.')
+  })
+
   it('tells none used from not read yet and from a machine that does not say', () => {
     const none = (over: object) => modelsView(usageStore(over), NOW).none
     expect(none({ models: { rows: [], others: null } })).toBe('None used yet.')
@@ -85,10 +107,10 @@ describe('what the card says', () => {
 describe('the card', () => {
   const store = usageStore({ models })
   const accounts = accountsSaid(limitsOf(store), NOW)
-  const drawn = (chosen: string | null) => {
+  const drawn = (chosen: string | null, forStore = store, forAccounts = accounts) => {
     const steps: number[] = []
     const card = cardOf({ step: (by) => steps.push(by) })
-    card.update({ accounts, chosen, store, now: NOW })
+    card.update({ accounts: forAccounts, chosen, store: forStore, now: NOW })
     return { node: card.node as StillElement, steps }
   }
 
@@ -103,6 +125,31 @@ describe('the card', () => {
     ])
     expect(limits[0]?.querySelector('.m-part')?.classList.contains('is-fail')).toBe(true)
     expect(node.querySelector('.fc-all')?.getAttribute('href')).toContain('v=usage')
+  })
+
+  it('never draws a zero share, and keeps a small positive bar visible', () => {
+    const side = accounts.find((one) => one.name === '@side')!
+    const { node } = drawn(side.key)
+    expect(node.querySelectorAll('.fc-limit')).toHaveLength(1)
+    expect(node.querySelector('.fc-limits')?.textContent).not.toContain('0%')
+    const bars = drawn(null).node.querySelectorAll('.fc-model .m-track i')
+    expect(bars.at(-1)?.style.width).toBe('0.5%')
+  })
+
+  it('says no usage where every reported share is zero', () => {
+    const unused = usageStore({
+      plans: [
+        {
+          ...usagePlans()[0]!,
+          windows: [{ label: '7d', used: 0, resetsAt: NOW + 98 * 3_600_000 }],
+        },
+      ],
+    })
+    const empty = accountsSaid(limitsOf(unused), NOW)
+    const { node } = drawn(null, unused, empty)
+    expect(node.querySelectorAll('.fc-limit')).toHaveLength(0)
+    expect(node.querySelector('.fc-none')?.textContent).toBe('No usage reported yet')
+    expect(node.querySelector('.fc-limits')?.textContent).not.toContain('0%')
   })
 
   it('says an account that reported nothing in words, with no bar', () => {

@@ -190,10 +190,11 @@ describe('the top heading, on a phone and beside the list', () => {
     talk.update({ store: running, rows, now: NOW, on: true, alone: true })
     expect(line().hidden).toBe(false)
     expect(line().textContent).toBe('⧗ 2 in background · pnpm test 6m · Find the disk hog 1m')
-    // The strip along a desk's foot says the count in its head, beside its name.
+    // The strip along a desk's foot says the count in its one-line head, its words in its name.
     const head = talk.node.querySelector('.mh .talk-bg-n') as StillElement
     expect(head.hidden).toBe(false)
-    expect(head.textContent).toBe('⧗ 2 in background')
+    expect(head.textContent).toBe('⧗ 2')
+    expect(head.getAttribute('aria-label')).toBe('⧗ 2 in background')
     // Another orchestrator's conversation: the machine's jobs are Tade's, never said there.
     const other = talkScreen(ctx, { id: 'acme', name: () => 'Acme' })
     other.update({ store: running, rows, now: NOW, on: true, alone: true })

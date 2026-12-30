@@ -74,6 +74,10 @@ const ShellAct = z.discriminatedUnion('do', [
       .regex(/^[^\p{Cc}]*$/u)
       .refine((name) => name.trim() !== ''),
   }),
+  // An agent's keyboard, taken from this device and given back: an agent's
+  // screen is watched until somebody takes it, and the taking is a line of its own.
+  z.strictObject({ do: z.literal('take'), id: Id, since: Since }),
+  z.strictObject({ do: z.literal('let go'), id: Id, since: Since }),
 ])
 export type ShellCall = z.infer<typeof ShellAct>
 
@@ -88,15 +92,25 @@ export interface ShellRow {
   /** The task it is beside; empty for a project's own. */
   task: string
   name: string
-  /** It is that task's agent's own lane, its Screen: typed into, never closed from here. */
+  /** It is that task's agent's own lane, its Screen: typed into once taken, never closed from here. */
   agent: boolean
+  /** This device holds its keyboard (`take`): only ever on an agent's. */
+  taken?: boolean
 }
+
+/**
+ * How a device is shown a terminal: `full`, the lane's own bytes drawn by a VT
+ * on the device — only at this machine's own door (`thisMachine`), never by what
+ * a device says of itself — or `cleaned`, the drawn rows with keys taken out.
+ */
+export type ShellMode = 'full' | 'cleaned'
 
 /** Why there is nothing to show, for somebody reading. */
 export const SHELL_WHYS = {
   off: 'This Tade does not show its terminals here.',
   gone: 'This terminal is closed.',
   unread: 'This terminal could not be read.',
+  'let go': 'Acting was turned off on this machine, so the keyboard you took was given back.',
 } as const
 export type ShellWhy = keyof typeof SHELL_WHYS
 
@@ -132,24 +146,57 @@ export interface ShellCursor {
   rev: number
 }
 
+/**
+ * A terminal's own bytes, for a device at this machine's own door: the screen as
+ * it is drawn now, to start a VT from, then every byte after. Never sent anywhere
+ * else, and never written down.
+ */
+export interface ShellRaw {
+  /** The rows as they are drawn, with their colour, oldest first. */
+  rows: string[]
+  cols: number
+  /** How tall it is, and where typing appears on its last `rows` lines. */
+  height: number
+  cursor: { line: number; column: number }
+  stop(): void
+}
+
 /** The window's half of reading them. Nothing here throws: what went wrong is a `why`. */
 export interface WebShells {
-  list(): readonly ShellRow[]
-  /** What changed since `cursor`, once something has; the whole of it for no cursor. */
+  /** Which there are; `device` is asked whether it holds an agent's keyboard. */
+  list(device?: string): readonly ShellRow[]
+  /**
+   * What changed since `cursor`, once something has; the whole of it for no cursor.
+   * A follow by a device that took an agent's keyboard ends `let go` once acting
+   * is turned off, and the keyboard with it.
+   */
   follow(
     id: string,
     since: number,
     cursor: ShellCursor | null,
     signal: AbortSignal,
+    device?: string,
   ): Promise<ShellFrame | { why: ShellWhy }>
   /** The lines that end before one, and a few after it for the page to meet its own by. */
   older(id: string, since: number, before: number): Promise<ShellLines>
+  /** Its own bytes, for this machine's own door alone (`ShellMode` `full`); absent, none are. */
+  raw?(
+    id: string,
+    since: number,
+    bytes: (data: Uint8Array) => void,
+    ended: (why: ShellWhy) => void,
+  ): Promise<ShellRaw | { why: ShellWhy }>
 }
 
 /** The window's half of acting on one. Absent, there is no route. */
 export interface WebShellActing {
   unlocked(): boolean
-  act(call: ShellCall, from: From): Promise<Outcome>
+  /**
+   * `here` is a page at this machine's own door, which is the window's own
+   * keyboard: it types into an agent's screen as the window does. From anywhere
+   * else an agent's keyboard is taken first (`take`), and the taking written down.
+   */
+  act(call: ShellCall, from: From, here?: boolean): Promise<Outcome>
 }
 
 const RECORD = /^[\w-]{1,64}$/
@@ -180,6 +227,8 @@ export function shellCursor(said: string | null | undefined): ShellCursor | null
 /** Everything one act is decided against. */
 export interface Shelling extends Standing {
   shells: WebShellActing
+  /** At this machine's own door (`thisMachine`): decided by the guard, never by the device. */
+  here?: boolean
   receipts: Receipts
   device: string
   now: number
@@ -261,7 +310,7 @@ export async function carryShell(body: unknown, ctx: Shelling): Promise<Shelled>
   let outcome: Outcome
   try {
     outcome = await ctx.receipts.while(key, () =>
-      ctx.shells.act(act, { how: 'remote', device: ctx.device }),
+      ctx.shells.act(act, { how: 'remote', device: ctx.device }, ctx.here === true),
     )
   } catch (error) {
     if (error instanceof Moved) return said(null, refuse('gone', { rev: error.rev }))

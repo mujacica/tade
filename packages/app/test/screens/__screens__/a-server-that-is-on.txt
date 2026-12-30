@@ -17,8 +17,8 @@
     │                            ▕│ mcp_github_issue  Read an issue                             reads · get_issue ▕│    
 ────│▌● GitHub                   ▕│ mcp_github_search Search code                             reads · search_code ▕│    
     │▌                           ▕│                                                                               ▕│╮   
-   ⊕│ ○ release-notes            ▕│ OPTIONS  Settings…                                                            ▕││   
-   ⊛│                            ▕│ API key             tsk_0123456789                                            ▕││   
+   ▦│ ○ release-notes            ▕│ OPTIONS  Settings…                                                            ▕││   
+   ≡│                            ▕│ API key             tsk_0123456789                                            ▕││   
    ○│ · Written by Tade        1 ▕│                                                                               ▕│╯   
     │                            ▕│ THE SERVER                                                                    ▕│    
 ━   │ · MCP servers            4 ▕│ https://api.githubcopilot.com/mcp/                                            ▕│   ━

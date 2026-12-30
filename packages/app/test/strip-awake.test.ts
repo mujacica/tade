@@ -107,8 +107,8 @@ describe('the buttons at the rail’s foot', () => {
   })
 
   it('draws a glyph each, one cell wide, the hold red and filled while it is held', () => {
-    expect(glyphed(button('settings') ?? BUTTONS[0]!, {}).glyph).toBe('⊛')
-    expect(glyphed(button('extensions') ?? BUTTONS[0]!, {}).glyph).toBe('⊕')
+    expect(glyphed(button('settings') ?? BUTTONS[0]!, {}).glyph).toBe('≡')
+    expect(glyphed(button('extensions') ?? BUTTONS[0]!, {}).glyph).toBe('▦')
     expect(glyphed(button('awake') ?? BUTTONS[0]!, {}).glyph).toBe('○')
     expect(
       glyphed(button('awake') ?? BUTTONS[0]!, { awake: { held: true, problem: null } }),
@@ -147,8 +147,8 @@ describe('the buttons at the rail’s foot', () => {
     )
     const rows = open.rows.map(plain)
     const text = rows.join('\n')
-    expect(text).toMatch(/\[⊕\] Extensions \(2\)/)
-    expect(text).toMatch(/\[⊛\] Settings/)
+    expect(text).toMatch(/\[▦\] Extensions \(2\)/)
+    expect(text).toMatch(/\[≡\] Settings/)
     expect(text).toMatch(/\[○\] Keep awake/)
     // A blank row between the rule and Extensions, and between Keep awake and the bottom tabs.
     const first = rows.findIndex((row) => row.includes('Extensions'))

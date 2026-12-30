@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { LineSpans, SpanLanguage } from './spans.ts'
 
 // What a project's work has come to, as `tade/1` reads it (`place.ts`'s `tree` read, `trees`):
 // its reviews and one review with its conversations, what one review changes in a file, a tree's
@@ -16,6 +17,16 @@ import { z } from 'zod'
 // and the query is the route's own less `project` and `task` (`kind=…` first). Nothing is a path
 // but a file's inside its tree, which the machine confines there.
 //
+// **All of a file, to be edited** (`source`): the very answer away's `GET /api/tree/source` gives
+// its editor — a text file of at most `SOURCE_MOST` bytes whose lines end one way and in which the
+// cleaning finds nothing to take out — with its git blob id as `was`, which the `save` verb sends
+// back and the machine checks, so a file an agent wrote since is never written over. It is longer
+// than a frame, so it comes **a run of lines at a time**: `from` the first line, `next` the line
+// the next run starts at (null at the end), asked again with `was`, so a run of another writing of
+// it is `moved` rather than stitched onto the first. The whole text is every run's `lines` joined
+// with `\n` — a file that ends in a newline ends in an empty line — and `crlf` says it is written
+// back with `\r\n`. To a device whose hello says `spans`, each line carries its colours (`spans.ts`).
+//
 // **Bounded, in pieces**: a list is a page of rows (`from` says where the next starts); a log and
 // a patch come a piece at a time, each cut at a line's end to fit one frame — `next` says where
 // the next piece starts, its `skip` the lines of that piece already sent — and a line too long
@@ -30,6 +41,7 @@ export const TREE_KINDS = [
   'findings',
   'commit',
   'patch',
+  'source',
 ] as const
 export type TreeKindSaid = (typeof TREE_KINDS)[number]
 
@@ -52,6 +64,10 @@ export const TREE_CHECKS_MOST = 100
 export const TREE_FAILING_MOST = 50
 /** The most findings one answer lists: the page's own page of them. */
 export const TREE_FINDINGS_MOST = 40
+/** The most lines one `source` answer carries; `next` says where the rest starts. */
+export const TREE_SOURCE_LINES_MOST = 4_000
+/** The most bytes of a file a `source` read opens: away's own `SOURCE_MOST`. */
+export const TREE_SOURCE_MOST = 256 * 1024
 
 const Words = (most: number) => z.string().max(most)
 const Count = z.int().min(0).max(Number.MAX_SAFE_INTEGER)
@@ -127,6 +143,32 @@ export const TreePieceSaid = z.strictObject({
   why: Why,
 })
 export type TreePieceSaid = z.infer<typeof TreePieceSaid>
+
+/**
+ * A run of a file's lines, to be edited (`source`): its blob's id (`was`) is what a `save` must
+ * still find there, and the same on every run of one writing of it.
+ */
+export const TreeSourceSaid = z.strictObject({
+  path: Words(2_000),
+  /** Its blob's id as git makes one from its bytes, or the empty string where there is nothing. */
+  was: z.union([z.literal(''), z.string().regex(/^[0-9a-f]{40,64}$/)]),
+  /** Every line of it ends `\r\n`, and is written back so; `lines` hold them without the `\r`. */
+  crlf: z.boolean(),
+  /** How long it is on the disk, or null where nobody counted. */
+  bytes: Count.nullable(),
+  /** The first line of this run, counting from 0. */
+  from: Count,
+  /** Its lines from `from`; all of them joined with `\n` is the whole file. */
+  lines: z.array(Words(TREE_WORDS_MOST)).max(TREE_SOURCE_LINES_MOST),
+  /** The line the next run starts at, or null where this one reaches its end. */
+  next: Count.nullable(),
+  /** The language it was coloured as, to a device whose hello says `spans`. */
+  language: SpanLanguage.optional(),
+  /** Each line's colours, one for one with `lines`, to a device whose hello says `spans`. */
+  spans: z.array(LineSpans).max(TREE_SOURCE_LINES_MOST).optional(),
+  why: Why,
+})
+export type TreeSourceSaid = z.infer<typeof TreeSourceSaid>
 
 export const CheckRowSaid = z.strictObject({
   id: Words(200),
@@ -318,6 +360,7 @@ export const TREE_SAID = {
   findings: FindingsSaid,
   commit: TreeCommitSaid,
   patch: TreePieceSaid,
+  source: TreeSourceSaid,
 } as const satisfies Record<TreeKindSaid, z.ZodType>
 
 /** A tree as a `tree` read names one: a project, or `project/name`. */

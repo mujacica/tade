@@ -29,8 +29,8 @@
       │   TypeError: rank is undefined in r… 30m █│                                                                                                             
 ──────│                                          █│                                                                                                             
       │  N  Northwind                        +   █│                                                                                                             
-   ⊕  │ ▾ # northwind  1           recent    +   ▕│                                                                                                             
-   ⊛  │ ● Where do you live                   5m ▕│                                                                                                             
+   ▦  │ ▾ # northwind  1           recent    +   ▕│                                                                                                             
+   ≡  │ ● Where do you live                   5m ▕│                                                                                                             
    ○  │                                          ▕│                                                                                                             
       │  B  Bluefin                          +   ▕│ j/k move · J/K unread · n new · s sort · / search · a autos                                                 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

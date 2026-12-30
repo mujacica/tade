@@ -17,8 +17,8 @@
       │   the staging ke╰──────────────────────────────────────────────────────────────────────╯                        
 ──────│   the 1st                                █│  ▸ bash npm i stripe@15                                             
       │                                          ▕│  ╭─ wants approval ─────────────────────────────────────────────╮   
-   ⊕  │   Pin dependencies                       ▕│  │ bash  npm i stripe@15                                        │   
-   ⊛  │   we pin major versions                  ▕│  │   Allow once     Deny                                        │   
+   ▦  │   Pin dependencies                       ▕│  │ bash  npm i stripe@15                                        │   
+   ≡  │   we pin major versions                  ▕│  │   Allow once     Deny                                        │   
    ○  │                                          ▕│  ╰──────────────────────────────────────────────────────────────╯   
       │   Refunds via the ledger                 ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

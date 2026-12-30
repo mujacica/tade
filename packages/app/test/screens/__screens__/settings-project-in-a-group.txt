@@ -17,8 +17,8 @@
     │▌   2 differ from machine   ▕│ Where agents work                                                this machine ▕│    
 ────│▌                           ▕│     ◉ as this machine says (checkout)                                         ▕│    
     │  Project groups          ● ▕│     ○ checkout                                                                ▕│╮   
-   ⊕│    Client A                ▕│     ○ worktree                                                                ▕││   
-   ⊛│                            ▕│                                                                               ▕││   
+   ▦│    Client A                ▕│     ○ worktree                                                                ▕││   
+   ≡│                            ▕│                                                                               ▕││   
    ○│  This machine              ▕│▌What agents push          never                   ▾  ● this project · ↺ reset ▕│╯   
     │    laptop · may sleep      ▕│▌                         never: nothing of checkout reaches its remote;       ▕│    
 ━   │                            ▕│▌                         branch: agents push the branch they are on; branch-… ▕│   ━

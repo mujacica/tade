@@ -25,8 +25,8 @@
       │                                          █│  ▸ Edit src/webhooks.ts  +12 −4                                     
 ──────│ ▸ NOTES  4                          +    █│  ▸ bash npm i stripe@15                                             
       │ ▾ GIT                                    █│  ╭─ wants approval ─────────────────────────────────────────────╮   
-   ⊕  │   repo     ~/src/checkout                █│  │ bash  npm i stripe@15                                        │   
-   ⊛  │   branch   tade/stripe-v15               ▕│  │   Allow once     Deny                                        │   
+   ▦  │   repo     ~/src/checkout                █│  │ bash  npm i stripe@15                                        │   
+   ≡  │   branch   tade/stripe-v15               ▕│  │   Allow once     Deny                                        │   
    ○  │   from     main                          ▕│  ╰──────────────────────────────────────────────────────────────╯   
       │   worktree …/checkout-stripe-v15         ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↑   ━

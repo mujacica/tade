@@ -146,22 +146,6 @@
   background: var(--sel);
   color: var(--ink);
 }
-.phone-drawer .talks {
-  gap: var(--s1);
-  /* Under the middle of the icon above. */
-  margin: 0 0 0 var(--s5);
-  padding-left: var(--s2);
-}
-.phone-drawer .talk-tab {
-  grid-template-columns: minmax(0, 1fr) auto;
-  min-height: 44px;
-}
-.phone-drawer .talk-name {
-  text-align: left;
-}
-.phone-drawer .talk-tab i {
-  position: static;
-}
 .phone-drawer .tab .n {
   position: static;
   min-width: 24px;
@@ -176,7 +160,7 @@
 .phone-drawer .tab .n:empty {
   display: none;
 }
-/* Usage and Settings at the drawer's foot, as the rail's foot has Settings. */
+/* Usage, Extensions and Settings at the drawer's foot, as on the rail. */
 .drawer-foot {
   display: grid;
   gap: var(--s1);
@@ -219,7 +203,10 @@
   body.on-talk > .tade > .mh {
     display: none;
   }
-  body:not(.on-talk) > .tade {
+  /* Under the work, the orchestrator is its one line (`talk.css`'s `is-line`), over the bar of
+     screens; inside an agent and while the keys are up it goes, as the bar does. */
+  body.pushed:not(.on-talk) > .tade,
+  .keyboard-up body:not(.on-talk) > .tade {
     display: none;
   }
   body.on-talk > .tade {
@@ -378,17 +365,6 @@
   :root:not(.rail-right) body > .tabs .tab .n {
     left: calc(50% + 4px);
     white-space: nowrap;
-  }
-  /* The bar keeps its four: several orchestrators are named in the drawer. */
-  :root:not(.rail-right) body > .tabs .tab.over-on {
-    background: var(--sel);
-    color: var(--ink);
-  }
-  :root:not(.rail-right) body > .tabs .tab.over-on .ic {
-    color: var(--st-work);
-  }
-  :root:not(.rail-right) body > .tabs .talks {
-    display: none;
   }
   :root:not(.rail-right) body.pushed > .tabs,
   :root.keyboard-up:not(.rail-right) body > .tabs {

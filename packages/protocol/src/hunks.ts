@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { LineSpans, SpanLanguage } from './spans.ts'
 
 // One file's diff as hunks, as `tade/1` reads them (`place.ts`'s `hunks`
 // read): what a phone's Changes tab draws under a file it opened — each hunk's
@@ -40,6 +41,8 @@ export const HunkLine = z.strictObject({
   text: z.string().max(HUNK_LINE_MOST).nullable(),
   /** How many of its characters were not sent, where it was longer than `HUNK_LINE_MOST`. */
   cut: z.int().positive().optional(),
+  /** Its colours, as the TUI colours the file it is in, to a device whose hello says `spans`. */
+  spans: LineSpans.optional(),
 })
 export type HunkLine = z.infer<typeof HunkLine>
 
@@ -67,6 +70,8 @@ export const HunksSaid = z.strictObject({
   withheld: z.int().nonnegative(),
   /** Why nothing could be said, in words; null where the hunks are the answer, empty or not. */
   why: z.string().max(300).nullable(),
+  /** The language its lines were coloured as, to a device whose hello says `spans`. */
+  language: SpanLanguage.optional(),
 })
 export type HunksSaid = z.infer<typeof HunksSaid>
 

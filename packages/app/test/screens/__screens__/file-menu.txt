@@ -17,8 +17,8 @@
       │                                          ▕│  ▸ Edit src/webhooks.ts  +12 −4                                     
 ──────│ ▾ FILES                                  ▕│  ▸ bash npm i stripe@15                                             
       │   ▾ src/                                 ▕│  ╭─ wants approval ─────────────────────────────────────────────╮   
-   ⊕  ╭─ webhooks.ts ───────────────╮            ▕│  │ bash  npm i stripe@15                                        │   
-   ⊛  │▌ Open                click ▕│         ≡  ▕│  │   Allow once     Deny                                        │   
+   ▦  ╭─ webhooks.ts ───────────────╮            ▕│  │ bash  npm i stripe@15                                        │   
+   ≡  │▌ Open                click ▕│         ≡  ▕│  │   Allow once     Deny                                        │   
    ○  │  Open in editor            ▕│            ▕│  ╰──────────────────────────────────────────────────────────────╯   
       │  Show changes              ▕│            ▕│                                                                     
 ━   or│  Ask the agent about it    ▕│━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

@@ -29,8 +29,8 @@
       │   TypeError: rank is undefined in r… 30m █│                                                                                                             
 ──────│                                          █│                                                                                                             
       │  N  Northwind                        +   █│ you    13:53  where do you live                                                                             
-   ⊕  │ ▾ # northwind  1           recent    +   ▕│ Tade   13:54  This thread’s own agent could not start: nw-team is signed out. Northwind is answering        
-   ⊛  │ ● Where do you live                   5m ▕│               instead.                                                                                      
+   ▦  │ ▾ # northwind  1           recent    +   ▕│ Tade   13:54  This thread’s own agent could not start: nw-team is signed out. Northwind is answering        
+   ≡  │ ● Where do you live                   5m ▕│               instead.                                                                                      
    ○  │                                          ▕│ Northwind 13:55  With Northwind: I look after ledger, and hear of nothing else.                             
       │  B  Bluefin                          +   ▕│ M model · p pin · m mute · f follow · r rename · ⌫ archive · @tade asks Northwind                           
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

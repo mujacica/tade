@@ -259,9 +259,9 @@ describe('the window, and what it watches', () => {
       },
     })
     await until('the rail’s foot', () =>
-      screenOf(terminal.written).some((row) => row.includes('[⊕]')),
+      screenOf(terminal.written).some((row) => row.includes('[▦]')),
     )
-    const extensionsButton = find('[⊕]')
+    const extensionsButton = find('[▦]')
     click(extensionsButton.col + 1, extensionsButton.row)
     await until('the watch offered', () =>
       screenOf(terminal.written).some((row) => row.includes('Turn on ]')),

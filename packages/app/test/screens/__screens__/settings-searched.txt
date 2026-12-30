@@ -17,8 +17,8 @@
     │    2 differ from machine   ▕│ ────────────────────────────────────────────────────────────────────────      ▕│    
 ────│                            ▕│ Not it?  Ask Tade — it reads every setting and says which                     ▕│    
     │  Project groups            ▕│                                                                               ▕│╮   
-   ⊕│    none yet                ▕│                                                                               ▕││   
-   ⊛│                            ▕│                                                                               ▕││   
+   ▦│    none yet                ▕│                                                                               ▕││   
+   ≡│                            ▕│                                                                               ▕││   
    ○│  This machine            ● ▕│                                                                               ▕│╯   
     │    laptop · awake          ▕│                                                                               ▕│    
 ━   │                            ▕│                                                                               ▕│   ━

@@ -17,8 +17,8 @@
       │       │ Previous unre│                               Try another     Use ctrl+g   │ove with so… █│              
 ──────│ ▾ FILE│ Next unread t╰────────────────────────────────────────────────────────────╯below with … █│              
       │   ▾ sr│ Open project                 ctrl   +   o    add or go to a repository                  █│──────────╮   
-   ⊕  │       │ Extensions                   ctrl   +   shift   +   e    turn them on and off           █│          │   
-   ⊛  │       │ Settings                     ctrl   +   ,    this panel                                 ▕│          │   
+   ▦  │       │ Extensions                   ctrl   +   shift   +   e    turn them on and off           █│          │   
+   ≡  │       │ Settings                     ctrl   +   ,    this panel                                 ▕│          │   
    ○  │   ▸ te│ Bottom panel fills window    ctrl   +   shift   +   f    it takes the whole window      ▕│──────────╯   
       │     pa│ Shortcuts                    F1    the sheet of every shortcut                          ▕│              
 ━   orchestrat│ Plans                        ctrl   +   shift   +   p    every plan, and its graph      ▕│   ↑     ↓   ━

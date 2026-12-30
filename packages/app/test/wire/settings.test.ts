@@ -47,14 +47,15 @@ describe('the window, and its settings', () => {
     awake = wired.awake
   })
 
-  // The footer names the button; a folded rail shows only its glyph.
+  // The footer names the button; a folded rail shows its glyph in a box. The
+  // box matters: ≡ is also the menu on a project's tab.
   const findSettings = async () => {
     await until('the Settings button', () => {
       const rows = screenOf(terminal.written)
-      return rows.some((row) => row.includes('⊛') || row.includes('Settings '))
+      return rows.some((row) => row.includes('[≡]') || row.includes('Settings '))
     })
-    return screenOf(terminal.written).some((row) => row.includes('⊛'))
-      ? find('⊛')
+    return screenOf(terminal.written).some((row) => row.includes('[≡]'))
+      ? find('[≡]')
       : find('Settings ')
   }
 

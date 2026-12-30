@@ -205,7 +205,7 @@ describe('the phone drawer', () => {
     const foot = at.frame.foot.node as StillElement
     const gear = at.frame.foot.gear as StillElement
     const plug = at.frame.foot.plug as StillElement
-    // Together at its end, Extensions first: the desk's rail holds neither (30 Dec).
+    // Together at its end, Extensions then Settings, as on the desk's rail.
     expect(foot.querySelectorAll('.fb-set')).toEqual([plug, gear])
     expect(foot.children.at(-1)?.children).toEqual([plug, gear])
     expect(plug.getAttribute('href')).toBe('/?v=extensions')
@@ -273,13 +273,13 @@ describe('the phone drawer', () => {
     const subs = rows.map((one) => one.querySelector('.sub')?.textContent)
     expect(subs[0]).toMatch(/ · 412 GB free$/)
     expect(subs[1]).not.toMatch(/free/)
-    const shown = `${rows[0]?.querySelector('b')?.textContent} · ${subs[0]}`
-    expect(rows[0]?.getAttribute('aria-label')).toBe(shown)
-    expect(rows[0]?.getAttribute('aria-label')).toContain('412 GB free')
+    // Named by what it shows, so what is said is what is seen (axe's label-content-name-mismatch).
+    expect(rows[0]?.getAttribute('aria-label')).toBeNull()
+    expect(rows[0]?.textContent).toContain('412 GB free')
     at.drawer.update(tilesOf(places(), HERE, 2, NOW, []), '')
     const row = (at.drawer.node as StillElement).querySelector('.drawer-machine')
     expect(row?.querySelector('.sub')?.textContent).not.toMatch(/free/)
-    expect(row?.getAttribute('aria-label')).not.toContain('free')
+    expect(row?.textContent).not.toContain('free')
   })
 
   it('closes on an outside press and Escape', () => {
@@ -362,8 +362,11 @@ describe('the phone composer rules', () => {
     expect(rule('.lh-n')).toContain('border-radius: 999px')
   })
 
-  it('has no global box on the phone Inbox and keeps it on Tade', () => {
-    expect(rule('body:not(.on-talk) > .tade')).toContain('display: none')
+  it('has no global box on the phone Inbox, only Tade’s one line, and keeps the box on Tade', () => {
+    // Under the work it is its line (`talk.css`'s `is-line`), gone inside an agent and while typing.
+    expect(
+      rule('body.pushed:not(.on-talk) > .tade,\n  .keyboard-up body:not(.on-talk) > .tade'),
+    ).toContain('display: none')
     expect(rule('body.on-talk > .tade')).toContain('display: flex')
   })
 

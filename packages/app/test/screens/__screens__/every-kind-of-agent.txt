@@ -17,8 +17,8 @@
       │   ✓ refunds                              ▕│                                                                     
 ──────│     finished · Refunds charge once, w…   ▕│  ● Upgrading stripe to v15. The webhook signature API changed,      
       │                                          ▕│    so src/webhooks.ts needs the new constructEvent signature.       
-   ⊕  │   ○ queue                                ▕│                                                                     
-   ⊛  │     not started                          ▕│  ▸ Read src/webhooks.ts                                             
+   ▦  │   ○ queue                                ▕│                                                                     
+   ≡  │     not started                          ▕│  ▸ Read src/webhooks.ts                                             
    ○  │                                          ▕│  ▸ Edit src/webhooks.ts  +12 −4                                     
       │   ‖ later                                ▕│  ▸ bash npm i stripe@15                                             
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

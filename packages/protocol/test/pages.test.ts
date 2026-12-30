@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest'
+import { CAPABILITIES, ServerFrame } from '../src/frames.ts'
+import { Glance, glanceFor } from '../src/glance.ts'
+import {
+  answerAsked,
+  chatFindAsked,
+  chatPageAsked,
+  commentsAsked,
+  listsAsked,
+  notesAsked,
+  plainAsked,
+  saidFindAsked,
+  skillsAsked,
+} from '../src/pages.ts'
+import { isPageRead, PAGE_CAPS, PAGE_READS, READS } from '../src/place.ts'
+
+// What `pages.ts`'s reads may ask, before anything reads them: each a closed shape, and anything
+// that names a path, a key it does not take or a second of a key refused as no read at all.
+
+const ask = (task: string, query = '', n: number | null = null) => ({ task, query, n })
+
+describe('the rest of what a device reads', () => {
+  it('is a read each, behind a capability each, and said in the welcome', () => {
+    for (const name of Object.keys(PAGE_READS)) {
+      expect(READS).toContain(name)
+      expect(isPageRead(name)).toBe(true)
+    }
+    for (const cap of PAGE_CAPS) expect(CAPABILITIES).toContain(cap)
+    expect(CAPABILITIES).toContain('changed')
+    expect(isPageRead('work')).toBe(false)
+  })
+
+  it('takes a plain page by name and the route’s own keys alone', () => {
+    expect(plainAsked(ask('settings', 'at=agents'))).toEqual({
+      page: 'settings',
+      query: 'at=agents',
+    })
+    expect(plainAsked(ask('usage', 'from=200&find=x'))).not.toBeNull()
+    expect(plainAsked(ask('nowhere'))).toBeNull()
+    expect(plainAsked(ask('settings', 'path=/etc'))).toBeNull()
+    expect(plainAsked(ask('settings', 'at=a&at=b'))).toBeNull()
+    expect(plainAsked(ask('settings', '', 1))).toBeNull()
+  })
+
+  it('takes the notes, the slash list and a call by what each route takes', () => {
+    expect(notesAsked(ask('here', 'about=app&find=x'))).toEqual({ about: 'app', find: 'x' })
+    expect(notesAsked(ask('app'))).toBeNull()
+    expect(skillsAsked(ask('here'))).toEqual({ of: 'talk' })
+    expect(skillsAsked(ask('app/a'))).toEqual({ of: 'agent', task: 'app/a' })
+    expect(skillsAsked(ask('here', 'thread=topic:x'))).toEqual({ of: 'thread', thread: 'topic:x' })
+    expect(skillsAsked(ask('../x'))).toBeNull()
+    expect(answerAsked(ask('here', 'call=toolu_1'))).toBe('toolu_1')
+    expect(answerAsked(ask('here'))).toBeNull()
+    expect(answerAsked(ask('app/a', 'call=x'))).toBeNull()
+  })
+
+  it('finds and pages the conversation and what agents said only with a question asked', () => {
+    expect(chatFindAsked(ask('here', 'q=refunds&before=~'))).toBe(true)
+    expect(chatFindAsked(ask('here', 'before=~'))).toBe(false)
+    expect(chatPageAsked(ask('here', 'page=end&around=x'))).toBe(true)
+    expect(chatPageAsked(ask('here', 'page=end&x=1'))).toBe(false)
+    expect(saidFindAsked(ask('here', 'q=retry'))).toBe(true)
+    expect(saidFindAsked(ask('here', 'q=a&q=b'))).toBe(false)
+  })
+
+  it('narrows the sections to a project by its name, and a document by its name inside a task', () => {
+    expect(listsAsked(ask('here', 'project=app'))).toEqual({ project: 'app' })
+    expect(listsAsked(ask('here'))).toEqual({ project: null })
+    expect(listsAsked(ask('here', 'project=../x'))).toBeNull()
+    expect(commentsAsked(ask('app/plan', 'name=plan.md'))).toEqual({
+      task: 'app/plan',
+      name: 'plan.md',
+    })
+    expect(commentsAsked(ask('app/plan', 'name=../secrets'))).toBeNull()
+    expect(commentsAsked(ask('app', 'name=plan.md'))).toBeNull()
+  })
+
+  it('nudges with a frame that carries nothing of what moved', () => {
+    expect(ServerFrame.parse({ t: 'changed' })).toEqual({ t: 'changed' })
+    expect(() => ServerFrame.parse({ t: 'changed', glance: {} })).toThrow()
+  })
+})
+
+describe('a job’s limit on a glance', () => {
+  const glance = Glance.parse({
+    projects: [],
+    projectsMore: 0,
+    tasks: [],
+    tasksMore: 0,
+    queue: [],
+    queueMore: 0,
+    jobs: [
+      {
+        id: 'j-abc123',
+        what: 'pnpm test',
+        kind: 'command',
+        at: '2026-12-30T09:00:00Z',
+        last: 'ok',
+        limit: 1_800,
+      },
+    ],
+  })
+  const reads = { asks: false, documents: false, vitals: false, jobs: true }
+
+  it('goes with its last line to a device that reads `jobsDetail`, and to no other', () => {
+    expect(glanceFor(glance, { ...reads, jobsDetail: true }).jobs?.[0]).toMatchObject({
+      last: 'ok',
+      limit: 1_800,
+    })
+    const older = glanceFor(glance, reads).jobs?.[0]
+    expect(older).not.toHaveProperty('limit')
+    expect(older).not.toHaveProperty('last')
+  })
+})
