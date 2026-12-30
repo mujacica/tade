@@ -56,7 +56,9 @@ export function clockMenu(ctx, one, from) {
       : standingOn(one.host, verb, session)
   const why = (verb) => (may(verb).kind === 'yes' ? '' : may(verb).why || 'not from this device')
   const noTimer = one.clock.timer === undefined ? 'this Tade cannot be asked from here' : ''
-  const open = pathOf({ ...HOME, view: 'threads', machine: ctx.place().machine })
+  // Where it last posted, as the TUI's Open goes there; else the Threads place itself.
+  const thread = one.clock.thread ?? ''
+  const open = pathOf({ ...HOME, view: 'threads', at: thread, machine: ctx.place().machine })
   menu.draw([
     [
       { label: 'Open', glyph: 'forward', value: one.clock.when, href: open },

@@ -13,6 +13,7 @@ import { type ScheduleJournal, scheduleViews } from '../queue.ts'
 import type { QueuedWithRoute } from '../queued-route.ts'
 import type { Wiring } from './context.ts'
 import { scheduleModel } from './schedule-size.ts'
+import { threadOf } from './standing-said.ts'
 import { documentIn, documentsHeld } from './web-documents.ts'
 import { timerRev } from './web-plain-work.ts'
 
@@ -93,7 +94,12 @@ export function desksHeld(
     }).map((view) => {
       const one = turned.get(view.id)
       const timer = timerRev(view)
-      return one === undefined ? { ...view, timer } : { ...view, turned: one, timer }
+      // Where it last posted, so its Open goes there as the TUI's and a phone's do (`threadOf`).
+      const schedule = schedules.find((each) => each.id === view.id)
+      const thread = schedule === undefined ? {} : threadOf(schedule, view)
+      return one === undefined
+        ? { ...view, timer, ...thread }
+        : { ...view, turned: one, timer, ...thread }
     }),
     now,
   })

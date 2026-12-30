@@ -40,6 +40,8 @@ export interface DeskHeld {
     turned?: { by: string; at: string; times: number }
     /** `timer`'s `was` (`timerRev`), made where the window's own rules are. */
     timer?: string
+    /** The thread it last posted in (`standing-said.ts`' `threadOf`): where its Open goes. */
+    thread?: string
   })[]
   /** Every document the journal says its work produced, and one as its row says it. */
   documents: readonly Document[]
@@ -143,6 +145,7 @@ function clockIn(one: DeskHeld['clocks'][number]): ClockIn {
     turned: one.turned ? { by: bySaid(one.turned.by), at: Date.parse(one.turned.at) } : null,
     times: one.turned?.times ?? 0,
     ...(one.timer === undefined ? {} : { timer: one.timer }),
+    ...(one.thread === undefined ? {} : { thread: one.thread }),
     next: one.next[0] ?? null,
     last: look
       ? { at: look.at, failed: look.problem !== null }

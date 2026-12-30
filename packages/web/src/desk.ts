@@ -53,6 +53,8 @@ export interface ClockIn {
   next: number | null
   /** When it last ran or looked, and whether that look could not be made. */
   last: { at: number; failed: boolean } | null
+  /** The thread it last posted in, where it has posted (`standing-said.ts`' `threadOf`): its Open. */
+  thread?: string
 }
 
 /** What is true of one project past its tasks, as the window holds it. */
@@ -93,6 +95,8 @@ const ClockOutSchema = z.strictObject({
   timer: z.string().max(64).optional(),
   next: z.string().nullable(),
   last: z.strictObject({ at: z.string(), failed: z.boolean() }).nullable(),
+  /** The thread it last posted in, where it has posted: where its Open goes. */
+  thread: z.string().max(300).optional(),
 })
 export type ClockOut = z.infer<typeof ClockOutSchema>
 
@@ -187,6 +191,7 @@ export function deskRow(desk: DeskIn, budget: Budget, spend: (spent: Spend) => S
       ...(one.timer === undefined ? {} : { timer: one.timer }),
       next: one.next === null ? null : ISO(one.next),
       last: one.last === null ? null : { at: ISO(one.last.at), failed: one.last.failed },
+      ...(one.thread === undefined ? {} : { thread: one.thread }),
     })),
     ...(desk.documents === undefined
       ? {}

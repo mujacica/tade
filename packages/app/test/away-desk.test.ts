@@ -138,6 +138,28 @@ describe('a project’s facts', () => {
       expect(said).not.toContain(never)
   })
 
+  it('say the thread a schedule last posted in, so its Open goes there as the TUI’s does', () => {
+    const clock = {
+      id: 'notes',
+      name: 'Release notes',
+      project: 'app',
+      said: 'every friday',
+      kind: 'agent' as const,
+      does: 'starts an agent',
+      prompt: '',
+      when: 'every friday',
+      once: false,
+      next: [NOW + 1],
+      paused: false,
+      by: 'you',
+      missed: 'once' as const,
+      runs: [{ due: NOW - 5, ran: true, missed: 0, task: 'app/release-notes-1' }],
+    }
+    const made = app(held([], { clocks: [{ ...clock, thread: 'task:app/release-notes-1' }] }))
+    expect(made?.clocks[0]?.thread).toBe('task:app/release-notes-1')
+    expect(app(held([], { clocks: [clock] }))?.clocks[0]).not.toHaveProperty('thread')
+  })
+
   it('cost little on a long journal: it is made on every beat', () => {
     const finished = new Map(
       Array.from({ length: 5_000 }, (_, i) => [
