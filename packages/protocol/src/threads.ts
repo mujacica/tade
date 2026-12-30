@@ -133,7 +133,10 @@ const LineSaid = z.strictObject({
   says: z.string().max(300),
 })
 
-/** How a thread stands, derived there: something in it waits on you, its agent works, or neither. */
+/**
+ * How a thread stands, derived there: something in it waits on you, its agent works, or neither.
+ * `working` is an agent in a turn now; one alive between turns is `open`, its `agent` `running`.
+ */
 export const THREAD_STATES = ['waiting', 'working', 'open', 'older', 'archived'] as const
 
 /** An orchestrator's id: `tade`, or a company's group. */

@@ -251,7 +251,9 @@ export function sortedBy(threads, by = 'recent') {
  */
 export function agentSaid(thread) {
   if (thread.waiting > 0) return { mark: '◆', said: 'asks you', tone: 'need', group: 'need' }
-  if (thread.state === 'working') return { mark: '◆', said: 'working', tone: 'work', group: 'work' }
+  // `Idle` beside `working` is an older Tade's, which called every live agent that (`typingOf`).
+  if (thread.state === 'working' && thread.doing !== 'Idle')
+    return { mark: '◆', said: 'working', tone: 'work', group: 'work' }
   if (thread.agent?.state === 'running')
     return { mark: '◆', said: 'idle', tone: 'idle', group: 'idle' }
   if (thread.agent) return { mark: '◇', said: 'stopped', tone: 'idle', group: 'off' }
@@ -573,10 +575,16 @@ export const notifySaid = (thread) =>
       ? 'notifies when it asks'
       : ''
 
-/** The typing row's words (§4.4): its agent's state word, as the agent rows say it, else thinking. */
+/**
+ * The typing row's words (§4.4): its agent's state word, as the agent rows say it, else thinking;
+ * '' where nobody is in a turn. `Idle` is an agent between turns whatever the thread's state says:
+ * a Tade from before 31 Dec called every live agent `working`, and this drew it thinking for hours.
+ */
 export function typingOf(thread) {
-  const word = (thread?.doing ?? '').trim()
-  if (word === '' || word === 'Idle') return 'thinking…'
+  if (thread?.state !== 'working') return ''
+  const word = (thread.doing ?? '').trim()
+  if (word === 'Idle') return ''
+  if (word === '') return 'thinking…'
   // The whole word, its first letter lowered, and an ellipsis that says it is under way: nothing is cut.
   const lowered = word.charAt(0).toLowerCase() + word.slice(1)
   return `${lowered}…`

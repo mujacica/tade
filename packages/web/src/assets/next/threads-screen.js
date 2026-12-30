@@ -790,8 +790,9 @@ export function threadsScreen(ctx, shell) {
       },
     )
     // While its agent works: a typing row under the last message, in its state word.
-    classOn(lines, 'is-typing', thread?.state === 'working')
-    lines.dataset.doing = `◆ ${typingOf(thread)}`
+    const typing = typingOf(thread)
+    classOn(lines, 'is-typing', typing !== '')
+    lines.dataset.doing = typing === '' ? '' : `◆ ${typing}`
     // Kept at the newest line until the person scrolls up; then `↓ N new` over the box.
     if (atEnd) {
       lines.scrollTop = lines.scrollHeight

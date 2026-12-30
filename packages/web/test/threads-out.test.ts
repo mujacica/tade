@@ -47,7 +47,14 @@ describe('a rev', () => {
     const one = thread('t')
     expect(threadRev({ ...one, pinned: true }, undefined)).not.toBe(threadRev(one, undefined))
     expect(
-      threadRev(one, { id: 'x', running: true, harness: 'h', cwd: '~', since: null }),
+      threadRev(one, {
+        id: 'x',
+        running: true,
+        turning: false,
+        harness: 'h',
+        cwd: '~',
+        since: null,
+      }),
     ).not.toBe(threadRev(one, undefined))
   })
 
@@ -85,6 +92,24 @@ describe('a thread as a channel’s stream draws it', () => {
     expect(out.opening).toMatchObject({ by: 'you', says: 'Why?' })
     expect(out.replies).toBe(2)
     expect(threadOut(thread('t'), input)).toMatchObject({ replies: 0 })
+  })
+
+  // 30 Dec: an agent's lane stays alive between turns, and its thread said `thinking…` for hours.
+  it('is working only while its agent is in a turn, never because its lane is alive', () => {
+    const agent = { id: 'here/k', harness: 'durable', cwd: '~', since: null }
+    const state = (running: boolean, turning: boolean, gone = false) =>
+      threadOut(thread('t'), {
+        ...input,
+        agents: new Map([[thread('t').key, { ...agent, running, turning, gone }]]),
+      })
+    expect(state(true, true).state).toBe('working')
+    // Its turn ended, or the window came back to an agent that waits.
+    expect(state(true, false)).toMatchObject({ state: 'open', agent: { state: 'running' } })
+    // Stopped or gone mid-turn: what it last said of its turn stands for nothing.
+    expect(state(false, true)).toMatchObject({ state: 'open', agent: { state: 'stopped' } })
+    expect(state(false, true, true)).toMatchObject({ state: 'open', agent: { state: 'gone' } })
+    // Never the orchestrator's: a thread with no agent of its own is in no turn.
+    expect(threadOut(thread('t'), input).state).toBe('open')
   })
 
   it('says no first line once it is no longer kept, and counts the lines that went', () => {

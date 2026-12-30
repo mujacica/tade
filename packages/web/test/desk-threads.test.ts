@@ -695,9 +695,20 @@ describe('a thread’s bell, its typing row and what its agent knows (design §4
   })
 
   it('says the agent rows’ state word on the typing row, and thinking where none is said', () => {
-    expect(typingOf({ doing: 'Running the tests' })).toBe('running the tests…')
-    expect(typingOf({ doing: 'Idle' })).toBe('thinking…')
-    expect(typingOf({})).toBe('thinking…')
+    expect(typingOf({ state: 'working', doing: 'Running the tests' })).toBe('running the tests…')
+    expect(typingOf({ state: 'working' })).toBe('thinking…')
+  })
+
+  it('says nothing where nobody is in a turn: between turns, stopped, gone, or no agent', () => {
+    expect(typingOf({ state: 'open', doing: 'Idle' })).toBe('')
+    expect(typingOf({ state: 'open' })).toBe('')
+    expect(typingOf(null)).toBe('')
+    // A Tade from before the fix calls every live agent `working`, and its word says otherwise.
+    expect(typingOf({ state: 'working', doing: 'Idle' })).toBe('')
+    const live = { state: 'running' }
+    expect(
+      headOf(thread('topic:a', { state: 'working', doing: 'Idle', agent: live }), []).state,
+    ).toMatchObject({ said: 'idle' })
   })
 
   it('lists what it knows: its conversation, the notes it is told, its channel’s threads, its summary', () => {
@@ -974,6 +985,24 @@ describe('the screen', () => {
       ?.dispatchEvent(new StillEvent('click'))
     await settled()
     expect(acts().map((one) => one.body.change)).toEqual(['seen', 'pin'])
+  })
+
+  it('draws the typing row while its agent is in a turn, and takes it off when the turn ends', async () => {
+    const m = machine()
+    const given = m.answers.thread as { thread: Thread }
+    const say = async (over: Partial<Thread>) => {
+      m.answers.thread = { ...given, thread: { ...given.thread, waiting: 0, ...over } }
+      const again = machine()
+      again.answers.thread = m.answers.thread
+      await settle(again, { of: 'channel:releases', at: 'task:tade/apns-push-sender' })
+      return again.shell.node.querySelector('.th-lines') as StillElement
+    }
+    const on = await say({ state: 'working', doing: 'Running the tests' })
+    expect(on.classList.contains('is-typing')).toBe(true)
+    expect(on.dataset.doing).toBe('◆ running the tests…')
+    const off = await say({ state: 'open', doing: 'Idle' })
+    expect(off.classList.contains('is-typing')).toBe(false)
+    expect(off.dataset.doing).toBe('')
   })
 
   it('says Reply in the box, and what it can be asked for only while it is focused', async () => {

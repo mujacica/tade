@@ -349,6 +349,8 @@ function threadsFor(wire: Wiring): AwayDeps['threads'] {
           {
             id: `here/${topic.slice('topic:'.length)}`,
             running: one.running,
+            // Started on words, so in its first turn for as long as it runs here.
+            turning: one.running,
             harness: 'pi',
             cwd: '~',
             since: null,

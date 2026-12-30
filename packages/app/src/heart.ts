@@ -1166,6 +1166,8 @@ export class Heart {
             {
               id: one.agent,
               running: one.running,
+              // Alive is not working: an agent between turns waits, and is said to (`turnOf`).
+              turning: this.wire.opts.client.turnOf(`${one.agent}/agent`) === 'running',
               harness: one.harness,
               cwd: tilde(one.cwd),
               since: null,
