@@ -288,6 +288,8 @@ describe('the real folder', () => {
       'next/groups-page.js',
       // What came of a press handed to Tade: the panes that say it are all read later.
       'next/hand-line.js',
+      // What the orchestrator left in the background, read the first time its count is pressed.
+      'next/jobs-sheet.js',
       // Only loaded when Copy link is pressed, or with what draws it.
       'next/link-copy.js',
       // The passkey page, read only off this machine's door with no login that holds.

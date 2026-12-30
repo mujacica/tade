@@ -35,6 +35,7 @@ import {
   answeredBefore,
   apiKeysOut,
   BUDGET,
+  backgroundEndedOut,
   backgroundOut,
   CONFIRM_MS,
   type Confirmed,
@@ -664,7 +665,6 @@ export class Away implements Subject {
       presses: pressDoorsFor(this.wire, this.deps, trees.finish),
       ...(this.deps.threads === undefined ? {} : { threads: this.deps.threads.acting }),
       ...this.cardsActing(),
-      ...(this.deps.always === undefined ? {} : { always: this.deps.always }),
       queue: () => ({
         items: this.wire.live?.queued ?? [],
         events: this.wire.live?.queueFacts().events ?? [],
@@ -991,7 +991,6 @@ export class Away implements Subject {
                 this.threadSaid(thread, text, key, device, files),
             }),
         ...this.cardsActing(),
-        ...(this.deps.always === undefined ? {} : { always: this.deps.always }),
         queue: () => ({
           items: this.wire.live?.queued ?? [],
           events: this.wire.live?.queueFacts().events ?? [],
@@ -2530,7 +2529,17 @@ export class Away implements Subject {
       ...(this.deps.foot ? { foot: footOut(this.deps.foot(), this.known()) } : {}),
       // What the orchestrator left running, cleaned of every key known here (`backgroundOut`).
       ...(this.deps.background
-        ? { background: backgroundOut(this.deps.background(), this.known()) }
+        ? (() => {
+            const jobs = this.deps.background().map((one) => ({
+              ...one,
+              at: one.at,
+              ...(one.last === '' ? {} : { last: one.last }),
+            }))
+            return {
+              background: backgroundOut(jobs, this.known()),
+              backgroundEnded: backgroundEndedOut(jobs, this.known()),
+            }
+          })()
         : {}),
       // API-key spend beside the foot's plans, cleaned of every key known here.
       ...(apiKeys.length > 0 ? { apiKeys: apiKeysOut(apiKeyRows(apiKeys), this.known()) } : {}),

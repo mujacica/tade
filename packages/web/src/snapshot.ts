@@ -811,6 +811,7 @@ export function snapshotOf(
     ...(input.foot === undefined ? {} : { foot: [...input.foot] }),
     // The orchestrator's background jobs, where the window hands them (`foot.ts`).
     ...(input.background === undefined ? {} : { background: [...input.background] }),
+    ...(input.backgroundEnded === undefined ? {} : { backgroundEnded: [...input.backgroundEnded] }),
     // API-key spend, already cleaned and bounded by the window (`api-keys.ts`).
     ...(input.apiKeys === undefined ? {} : { apiKeys: [...input.apiKeys] }),
     // Tokens by model, cleaned and bounded by the window (`model-tokens.ts`).

@@ -16,6 +16,7 @@ import {
   HUNKED_LONG_PATH,
   HUNKED_PATH,
   HUNKED_SAID,
+  JOB_DETAIL,
   JOB_SAID,
   makeLinkClient,
   SETTING_KEY,
@@ -134,6 +135,26 @@ serverConformance('scripted', async () => {
       server.backend.glanced = {
         ...(server.backend.glanced ?? emptyGlance()),
         jobs: [...server.backend.jobs].map(([id, one]) => ({ id, ...one })),
+      }
+    },
+    // A job running with its last line, and one that ended, for a device that reads `jobsDetail`.
+    jobsDetailing: async () => {
+      const at = '2026-12-28T09:00:00.000Z'
+      server.backend.jobs.set(JOB_DETAIL.running.id, {
+        what: JOB_DETAIL.running.what,
+        kind: JOB_DETAIL.running.kind,
+        at,
+      })
+      server.backend.glanced = {
+        ...(server.backend.glanced ?? emptyGlance()),
+        jobs: [{ ...JOB_DETAIL.running, at, last: JOB_DETAIL.last }],
+        jobsEnded: [
+          {
+            ...JOB_DETAIL.ended,
+            at: '2026-12-28T08:20:00.000Z',
+            endedAt: '2026-12-28T08:50:00.000Z',
+          },
+        ],
       }
     },
     // An agent at work with its figures, and a two-piece chain behind it, as the window's tree.

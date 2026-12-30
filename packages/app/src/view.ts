@@ -283,6 +283,7 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
     bindings: frame.bindings ?? {},
     running: extra.running ?? 0,
     backgroundJobs: extra.backgroundJobs ?? [],
+    backgroundShown: extra.backgroundShown ?? [],
     searching: extra.searching ?? false,
     viewing: extra.viewing ?? null,
     found: extra.found ?? 0,

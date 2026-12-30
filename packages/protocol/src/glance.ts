@@ -597,6 +597,10 @@ export type GlanceLimit = z.infer<typeof GlanceLimit>
 
 /** The most background jobs a glance carries: the setting's own ceiling. */
 export const GLANCE_JOBS_MOST = 16
+/** The longest last line of a job a glance carries. */
+export const GLANCE_JOB_LAST_MOST = 200
+/** The most ended jobs a glance carries, newest first. */
+export const GLANCE_JOBS_ENDED_MOST = 8
 
 /**
  * One job that machine's orchestrator left running so its turn could end
@@ -608,8 +612,30 @@ export const GlanceJob = z.strictObject({
   what: z.string().max(120),
   kind: z.enum(['command', 'helper']),
   at: When,
+  /**
+   * The last line it printed, cleaned of keys and paths. Sent only to a device
+   * whose hello says `jobsDetail`: an older one reads an unknown field as
+   * malformed. Absent there, or where it printed nothing.
+   */
+  last: z.string().max(GLANCE_JOB_LAST_MOST).optional(),
 })
 export type GlanceJob = z.infer<typeof GlanceJob>
+
+/**
+ * One job that machine's orchestrator left in the background and that has
+ * ended lately (`@tade/core`'s `jobsShown`): when, how, and that in words
+ * (`said`: `exit 0`, `stopped: past its time limit of 30m`).
+ */
+export const GlanceJobEnded = z.strictObject({
+  id: z.string().regex(/^j-[0-9a-f]{6}$/),
+  what: z.string().max(120),
+  kind: z.enum(['command', 'helper']),
+  at: When,
+  endedAt: When,
+  how: z.enum(['finished', 'stopped', 'lost']),
+  said: z.string().max(GLANCE_JOB_LAST_MOST),
+})
+export type GlanceJobEnded = z.infer<typeof GlanceJobEnded>
 
 /** The most orchestrators a glance lists: Tade's own and a company's each. */
 export const GLANCE_TALKS_MOST = 32
@@ -808,6 +834,11 @@ export const Glance = z.strictObject({
    */
   jobs: z.array(GlanceJob).max(GLANCE_JOBS_MOST).optional(),
   /**
+   * Its background jobs that ended lately, newest first. Sent only to a device
+   * whose hello says `jobsDetail`; absent from any other, which is not "none".
+   */
+  jobsEnded: z.array(GlanceJobEnded).max(GLANCE_JOBS_ENDED_MOST).optional(),
+  /**
    * What the strip says along the bottom (`GlanceFoot`). Sent only to a device
    * whose hello says `foot`; absent from any other, which is not "nothing".
    */
@@ -842,6 +873,8 @@ export interface GlanceReads {
   inboxSays?: boolean
   /** What the orchestrator left running in the background (`Glance.jobs`). */
   jobs?: boolean
+  /** Each job's last line (`GlanceJob.last`) and those that ended lately (`Glance.jobsEnded`). */
+  jobsDetail?: boolean
   /** What each option of an open question changes (`GlanceAsked.sets`). */
   asksSets?: boolean
   /** What the strip says along the bottom (`Glance.foot`). */
@@ -874,11 +907,17 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
     elsewhere,
     elsewhereMore,
     jobs,
+    jobsEnded,
     foot,
     talks,
     models,
     ...rest
   } = glance
+  const detail = reads.jobsDetail === true
+  const job = (one: GlanceJob): GlanceJob => {
+    const { last, ...kept } = one
+    return detail && last !== undefined ? { ...kept, last } : kept
+  }
   const machine = reads.machine === true
   const checkRows = reads.checkRows === true
   const says = reads.inboxSays === true
@@ -919,7 +958,8 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
       ? { limits, limitsMore: limitsMore ?? 0 }
       : {}),
     ...(reads.spend === true && spend !== undefined ? { spend } : {}),
-    ...(reads.jobs === true && jobs !== undefined ? { jobs } : {}),
+    ...(reads.jobs === true && jobs !== undefined ? { jobs: jobs.map(job) } : {}),
+    ...(reads.jobs === true && detail && jobsEnded !== undefined ? { jobsEnded } : {}),
     ...(reads.foot === true && foot !== undefined ? { foot } : {}),
     ...(reads.talks === true && talks !== undefined ? { talks } : {}),
     ...(reads.models === true && models !== undefined ? { models } : {}),
@@ -983,6 +1023,9 @@ export function fitGlance(glance: Glance, most: number): Glance {
     ...(glance.spend === undefined ? {} : { spend: glance.spend }),
     // A count of a few short rows, capped by the schema: kept whole, never what a frame gives up.
     ...(glance.jobs === undefined ? {} : { jobs: glance.jobs.slice(0, GLANCE_JOBS_MOST) }),
+    ...(glance.jobsEnded === undefined
+      ? {}
+      : { jobsEnded: glance.jobsEnded.slice(0, GLANCE_JOBS_ENDED_MOST) }),
     // A few numbers and short words, a few hundred bytes: kept whole, like the jobs.
     ...(glance.foot === undefined ? {} : { foot: glance.foot }),
     // A few short rows each, capped by the schema: kept whole, like the jobs.

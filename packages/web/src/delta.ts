@@ -129,6 +129,7 @@ export function deltaBetween(was: Snapshot, is: Snapshot): Delta | null {
   const spendToday = !same(was.spendToday ?? null, is.spendToday ?? null)
   const foot = !same(was.foot ?? [], is.foot ?? [])
   const background = !same(was.background ?? [], is.background ?? [])
+  const backgroundEnded = !same(was.backgroundEnded ?? [], is.backgroundEnded ?? [])
   const apiKeys = !same(was.apiKeys ?? [], is.apiKeys ?? [])
   const models = !same(was.models ?? null, is.models ?? null)
   const places = !same(was.places ?? [], is.places ?? [])
@@ -142,6 +143,7 @@ export function deltaBetween(was: Snapshot, is: Snapshot): Delta | null {
     !spendToday &&
     !foot &&
     !background &&
+    !backgroundEnded &&
     !apiKeys &&
     !models &&
     !places &&
@@ -173,6 +175,7 @@ export function deltaBetween(was: Snapshot, is: Snapshot): Delta | null {
   if (spendToday) delta.spendToday = is.spendToday ?? null
   if (foot) delta.foot = is.foot ?? []
   if (background) delta.background = is.background ?? []
+  if (backgroundEnded) delta.backgroundEnded = is.backgroundEnded ?? []
   if (apiKeys) delta.apiKeys = is.apiKeys ?? null
   if (models) delta.models = is.models ?? null
   if (places) delta.places = is.places ?? []

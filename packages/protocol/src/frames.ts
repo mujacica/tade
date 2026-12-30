@@ -486,6 +486,13 @@ export const CAPABILITIES = [
    */
   'jobs',
   /**
+   * Each background job's last printed line (`GlanceJob.last`) and those that
+   * ended lately with how (`Glance.jobsEnded`), for a device's list of them.
+   * Its own word rather than more of `jobs`, since an older device that reads
+   * `jobs` refuses a field it does not know. Read only beside `jobs`.
+   */
+  'jobsDetail',
+  /**
    * What each option of an open question changes when pressed
    * (`GlanceAsked.sets`), with the revision a press on it is answered at:
    * said by a server's welcome, read by a device whose hello says it, which

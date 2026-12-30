@@ -3,8 +3,8 @@ import { join } from 'node:path'
 import { type Asked, waitingItems } from '@tade/core/pure'
 import type { Outcome, WebActing } from '../src/acting.ts'
 import { FALLBACK_ROOTS } from '../src/fields.ts'
-import { footOut } from '../src/foot.ts'
-import type { TaskIn } from '../src/input.ts'
+import { backgroundEndedOut, backgroundOut, footOut } from '../src/foot.ts'
+import type { ChatIn, TaskIn } from '../src/input.ts'
 import { HERE, type Place } from '../src/places.ts'
 import type { Host } from '../src/protocol.ts'
 import type { Reach } from '../src/reach.ts'
@@ -103,6 +103,18 @@ const LOOKS = [
   { name: 'very-long', path: '/?t=lumen-cli/very-long' },
   { name: 'very-long-end', path: '/?t=lumen-cli/very-long', last: '.cmdline' },
   { name: 'gone', path: '/?t=parcel-api/not-here' },
+  // The conversation with Tade, its own screen: two background jobs counted over its
+  // box and a third's end told to it and answered (`BACKGROUND`, `backgroundEnded`).
+  { name: 'background', path: '/?v=tade', waits: '.talk-bg', end: true },
+  // Its count pressed: the sheet of what runs, each with a Stop, and what ended with how.
+  {
+    name: 'background-sheet',
+    path: '/?v=tade',
+    waits: '.talk-bg',
+    open: '.talk-bg:visible',
+    opens: 'dialog.jobs-sheet[open]',
+    phone: true,
+  },
   // Settings' first page, with how this device draws the page: light, dark or the system's.
   { name: 'settings', path: '/?v=settings', waits: '.theme-presses' },
   // Somebody on Slack nobody here knows pressed Request access on their Link card: the
@@ -316,7 +328,7 @@ const HOST: Host = {
 }
 const FOOT = footOut(
   [
-    { extension: 'jev', text: 'jev 7/2 $0.31', tone: 'quiet' },
+    { extension: 'jev', text: 'jev 7 read · 2 flagged $0.31', tone: 'quiet' },
     { extension: 'resources', text: '18% · 1.4 GB · 412 GB free', tone: 'quiet' },
   ],
   [],
@@ -458,9 +470,85 @@ async function readThreads(name: 'places' | 'threads' | 'thread', query: string)
   return JSON.stringify(out)
 }
 
+/**
+ * What the orchestrator left running so it could keep answering (`tade_background`):
+ * two jobs still going, counted in the foot and over the conversation's box.
+ */
+const JOBS = [
+  {
+    id: 'j-4c1e9a',
+    what: 'Watch tade CI on 46b3b4202',
+    kind: 'command' as const,
+    at: NOW - 6 * 60_000,
+    limit: 1_800,
+    last: 'checks: 3 of 5 done · types ✓ · tests running',
+  },
+  { id: 'j-7d20b3', what: 'Find what fills the disk', kind: 'helper' as const, at: NOW - 95_000 },
+  {
+    id: 'j-0a93f2',
+    what: 'typecheck harbor-web',
+    kind: 'command' as const,
+    at: NOW - 14 * 60_000,
+    last: 'Found 0 errors.',
+    ended: { at: NOW - 11 * 60_000, how: 'finished' as const, said: 'exit 0' },
+  },
+  {
+    id: 'j-5b71ce',
+    what: 'pnpm test in parcel-api',
+    kind: 'command' as const,
+    at: NOW - 52 * 60_000,
+    last: '✓ 380 passed · 12 left',
+    ended: {
+      at: NOW - 22 * 60_000,
+      how: 'stopped' as const,
+      said: 'stopped: past its time limit of 30m',
+    },
+  },
+]
+const BACKGROUND = backgroundOut(JOBS, [])
+const BACKGROUND_ENDED = backgroundEndedOut(JOBS, [])
+
+/** A third job's end, as Tade told the orchestrator, and what it said about it. */
+function backgroundEnded(): ChatIn[] {
+  const line = (n: number, kind: ChatIn['kind'], text: string): ChatIn => ({
+    id: `${new Date(NOW - (3 - n) * 20_000).toISOString()}#0`,
+    at: NOW - (3 - n) * 20_000,
+    kind,
+    from: '',
+    text,
+    tool: '',
+    outcome: '',
+    call: null,
+    streaming: false,
+  })
+  return [
+    line(
+      0,
+      'tade',
+      'told the orchestrator: Your background job j-0a93f2 (typecheck harbor-web) ended after 3m: exit 0. It printed nothing.',
+    ),
+    line(
+      1,
+      'reply',
+      'The typecheck I left running on harbor-web finished clean after 3 minutes. Two jobs are still going: the parcel-api tests and the disk helper.',
+    ),
+  ]
+}
+
 /** The world, with a command of many screens. */
 function worldIn(reach: Reach) {
-  const world = deskInput({ reach, places: PLACES, host: HOST, foot: FOOT })
+  const base = deskInput({
+    reach,
+    places: PLACES,
+    host: HOST,
+    foot: FOOT,
+    background: BACKGROUND,
+    backgroundEnded: BACKGROUND_ENDED,
+  })
+  const world =
+    base.talk === null
+      ? base
+      : { ...base, talk: { ...base.talk, lines: [...base.talk.lines, ...backgroundEnded()] } }
   const held = world.tasks.find((one) => one.approval !== null)
   if (held?.approval == null) throw new Error('no agent waits in the world')
   const command = Array.from({ length: 160 }, (_, at) => `echo "line ${at + 1}" >> notes.txt`)
@@ -566,6 +654,8 @@ async function run(): Promise<void> {
             }
             if ('open' in look) {
               await page.click(look.open)
+              // What opens a sheet read on its first press is waited for, not slept on.
+              if ('opens' in look) await page.waitForSelector(look.opens, { timeout: 8_000 })
               await page.waitForTimeout(200)
             }
             if ('key' in look) {
@@ -1150,8 +1240,9 @@ async function railed(made: Engine, origin: string, state: object): Promise<void
       },
       inboxTile: document.querySelector('.rail .rail-inbox')?.checkVisibility() ?? false,
       pageRight: box('.top')?.right ?? null,
-      // The usage's own presses (‹ › and the account, which opens its card) are not pages.
-      footButtons: status?.querySelectorAll('a.fb-b, button:not(.fb-plan *)').length ?? 0,
+      // The usage's own presses (‹ › and the account, which opens its card) are not pages,
+      // and nor is a background job's Stop, an act on the job.
+      footButtons: status?.querySelectorAll('a.fb-b, button:not(.fb-plan *, .fb-bg *)').length ?? 0,
       footWords: [...(status?.childNodes ?? [])].filter((one) => !one.matches?.('.fb-plan')).map((one) => one.textContent).join(''),
     }
   })()`)) as {

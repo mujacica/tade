@@ -355,6 +355,13 @@ export interface ServerUnderTest {
    */
   jobbing?(): Promise<void>
   /**
+   * Make the server's own orchestrator hold `JOB_DETAIL`: one job running that
+   * last printed `JOB_DETAIL.last`, and one that ended `JOB_DETAIL.ended`
+   * (`GlanceJob.last`, `Glance.jobsEnded`). Absent on a server that says
+   * neither, which must then say why in its welcome.
+   */
+  jobsDetailing?(): Promise<void>
+  /**
    * Make the server's own Tade hold what the window's agent rows and SMART QUEUE say beyond a
    * mark (`FIGURED`): `FIGURED.agent` at work on `FIGURED.tokens` tokens, and two queued pieces
    * in `FIGURED.project`, `FIGURED.front` waiting behind the agent and `FIGURED.behind` behind
@@ -449,6 +456,19 @@ export const FIGURED = {
 
 /** The background job a server under test holds (`jobbing`). */
 export const JOB_SAID = { id: 'j-0a1b2c', what: 'pnpm build', kind: 'command' as const }
+
+/** What `jobsDetailing` makes a server hold: a job running with its last line, and one that ended. */
+export const JOB_DETAIL = {
+  running: { id: 'j-1d2e3f', what: 'pnpm test', kind: 'command' as const },
+  last: '✓ 412 passed · 3 left',
+  ended: {
+    id: 'j-4a5b6c',
+    what: 'typecheck harbor-web',
+    kind: 'command' as const,
+    how: 'stopped' as const,
+    said: 'stopped: past its time limit of 30m',
+  },
+} as const
 
 const TIMEOUT = 5_000
 
@@ -1936,6 +1956,56 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         expect(['command', 'helper']).toContain(one.kind)
         expect(Number.isFinite(Date.parse(one.at))).toBe(true)
       }
+    })
+
+    it('says each job’s last line and the jobs that ended only to a device whose hello says `jobsDetail`', async () => {
+      const token = await sessionOf(server, await linkDevice(server, 'phone'))
+      const glanceOn = async (raw: Raw, id: string) => {
+        raw.send({ t: 'glance', id })
+        const at = await raw.heard(
+          (frame) => (frame.t === 'glanced' || frame.t === 'refused') && frame.id === id,
+          'an answer to a glance',
+        )
+        const answer = raw.frames[at]
+        return answer?.t === 'glanced' ? answer.glance : null
+      }
+      const newer = await socket(token, { streams: true, jobs: true, jobsDetail: true })
+      if (newer.welcome.caps.jobsDetail !== true) {
+        // A server that cannot say them says why, and puts neither on a glance.
+        expect(newer.welcome.why.jobsDetail).toBeTruthy()
+        const glance = await glanceOn(newer.raw, 'd0')
+        expect(glance?.jobsEnded).toBeUndefined()
+        for (const one of glance?.jobs ?? []) expect(one.last).toBeUndefined()
+        return
+      }
+      // A server with no way to make its orchestrator hold these here still answers in a frame
+      // every device can read: whatever it has, under the caps.
+      if (!server.jobsDetailing) {
+        const glance = await glanceOn(newer.raw, 'd0')
+        expect(newer.raw.closed).toBeNull()
+        expect((glance?.jobsEnded ?? []).length).toBeLessThanOrEqual(8)
+        return
+      }
+      await server.jobsDetailing()
+      const glance = await glanceOn(newer.raw, 'd1')
+      const running = glance?.jobs?.find((one) => one.id === JOB_DETAIL.running.id)
+      expect(running?.last).toBe(JOB_DETAIL.last)
+      expect(glance?.jobsEnded?.[0]).toMatchObject(JOB_DETAIL.ended)
+      for (const one of glance?.jobsEnded ?? []) {
+        expect(Date.parse(one.endedAt)).toBeGreaterThanOrEqual(Date.parse(one.at))
+        expect(one.said.length).toBeLessThanOrEqual(200)
+      }
+      // Newest first.
+      const ends = (glance?.jobsEnded ?? []).map((one) => Date.parse(one.endedAt))
+      expect(ends).toEqual([...ends].sort((a, b) => b - a))
+      // A device that reads `jobs` and not `jobsDetail` is sent neither: it would refuse the frame.
+      const older = await socket(token, { streams: true, jobs: true })
+      const plain = await glanceOn(older.raw, 'd2')
+      expect(older.raw.closed).toBeNull()
+      expect(plain?.jobs?.map((one) => one.id)).toContain(JOB_DETAIL.running.id)
+      for (const one of plain?.jobs ?? []) expect(one.last).toBeUndefined()
+      expect(plain?.jobsEnded).toBeUndefined()
+      expect(newer.raw.closed).toBeNull()
     })
 
     it('stops a background job by `quit` once per key, and only one still running', async () => {

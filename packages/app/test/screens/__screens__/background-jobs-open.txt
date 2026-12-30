@@ -1,0 +1,34 @@
+ ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  ▄▄▄ │ ▾ AGENTS  2                         +    █│ refunds    agent    actions     +           claude-opus-5 ▾     ×   
+   ✓  │                                          █│─────────────────────────────────────────────────────────────────────
+  ▀▀▀ │   ! stripe-v15                880k tok   █│                                                                     
+  ▄▄▄ │     wants you╭─ In the background · 2 running ────────────────────────────────────── esc ─╮                     
+   #  │              │                                                                           ▕│                     
+  ▀▀▀ │ ▌ ⠋ refunds  │ Watch tade CI on 46b3b4202                                         Stop   ▕│                     
+──────│ ▌   working  │ command · 6m of 30m                                                       ▕│                     
+▖ ▄▄▄ │              │ › checks: 3 of 5 done · types ✓ · tests running                           ▕│                     
+▌  M  │ ▸ SMART QUEUE│                                                                           ▕│                     
+▘ ▀▀▀ │ ▸ AUTOMATIONS│ Find what fills the disk                                           Stop   ▕│                     
+      ┃ ▾ CHANGES  3 │ helper · 1m                                                               ▕│                     
+      │  M package.js│                                                                           ▕│                     
+      │  A src/webhoo│ RECENTLY ENDED                                                            ▕│                     
+      │  M src/webhoo│ typecheck harbor-web                                               ran 3m ▕│                     
+      │              │ command · ok · exit 0                                                     ▕│                     
+      │ ▾ FILES      │ › Found 0 errors.                                                         ▕│                     
+      │   ▾ src/     │ pnpm test in parcel-api                                           ran 30m ▕│                     
+──────│       webhook│ command · stopped · past its time limit of 30m                            ▕│                     
+   ⊞  │       webhook│ › ✓ 380 passed · 12 left                                                  ▕│                     
+   ⌥  │   ▸ test/    │                                                                           ▕│                     
+   ○  │     package.j╰────────────────────────────────────────────────────────────────────────────╯                     
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                                                        
+                                                                                                                       ▕
+                                                                                                                       ▕
+                                                                                                                       ▕
+                                                                                                                       ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                  ▕
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Ask Tade anything                                                                                                      
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+        ⧗ 2 in background │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

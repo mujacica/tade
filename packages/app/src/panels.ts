@@ -7,6 +7,7 @@ export type { UpdatesShown }
 import type { LineComment } from './comments.ts'
 import type { ParsedDiff } from './diff.ts'
 import { type AwayPanel, awayClick, awayKey } from './panels/away/state.ts'
+import { type BackgroundPanel, backgroundClick, backgroundKey } from './panels/background/state.ts'
 import type { CommentChoice } from './panels/comment.ts'
 import { type DiffPanel, diffClick, diffKey } from './panels/diff/state.ts'
 import {
@@ -109,6 +110,7 @@ export type Panel =
   | RowSummaryPanel
   | WaitsPanel
   | SaidPanel
+  | BackgroundPanel
 
 /** What the panel needs to know that it does not hold: the settings themselves, and lists. */
 export interface PanelInputs {
@@ -231,6 +233,7 @@ export function panelKey(
   if (panel.kind === 'quit') return quitKey(panel, key)
   if (panel.kind === 'reload') return reloadKey(panel, key)
   if (panel.kind === 'spend') return spendKey(panel, key)
+  if (panel.kind === 'background') return backgroundKey(panel, key)
   if (panel.kind === 'menu') return menuKey(panel, key, inputs.items ?? [])
   if (panel.kind === 'prompt') return promptKey(panel, key, data)
   if (panel.kind === 'find') return findKey(panel, key, data, inputs.found ?? 0)
@@ -283,6 +286,7 @@ export function panelClick(panel: Panel, control: string, inputs: PanelInputs = 
   if (panel.kind === 'quit') return quitClick(panel, control)
   if (panel.kind === 'reload') return reloadClick(panel, control)
   if (panel.kind === 'spend') return spendClick(panel, control)
+  if (panel.kind === 'background') return backgroundClick(panel, control)
   if (panel.kind === 'menu') return menuClick(panel, control)
   if (panel.kind === 'find') return findClick(panel, control, inputs.found ?? 0)
   if (panel.kind === 'prompt') return promptClick(panel, control)

@@ -1305,7 +1305,15 @@ declare module '*/assets/next/foot.js' {
   import type { Store } from '*/assets/store.js'
   export function extensionsSaid(
     foot: unknown,
-  ): { key: string; said: string; tone: 'quiet' | 'need' | 'fail' }[]
+  ): { key: string; said: string; tip: string; tone: 'quiet' | 'need' | 'fail' }[]
+  export function backgroundSaid(
+    jobs: unknown,
+    now: number,
+  ): {
+    said: string
+    tip: string
+    each: { id: string; what: string; kind: string; age: string }[]
+  } | null
   export function machineSaid(
     host:
       | {
@@ -1715,8 +1723,6 @@ declare module '*/assets/next/inbox-press.js' {
     word: string
     main: boolean
     go: () => Promise<{ ok: boolean; said: string }>
-    /** What pressing it changes, drawn under it: an option's `sets`, or Always allow's one change. */
-    sets?: { path: string; says: string; reach: string }[]
   }
   export function cardActsOf(
     ctx: unknown,
@@ -1951,6 +1957,34 @@ declare module '*/assets/next/foot-card.js' {
     }): void
     place(anchor: any): void
   }
+}
+
+declare module '*/assets/next/jobs-sheet.js' {
+  export function jobsRows(
+    store: unknown,
+    now: number,
+  ): {
+    running: {
+      key: string
+      id: string
+      what: string
+      meta: string
+      last: string
+      tone: string
+      stop: boolean
+    }[]
+    ended: {
+      key: string
+      id: string
+      what: string
+      meta: string
+      last: string
+      tone: string
+      stop: boolean
+    }[]
+  }
+  export function runSaid(job: unknown, now: number): string
+  export function jobsSheetOf(ctx: unknown): { node: any; open(store: unknown, now: number): void }
 }
 
 declare module '*/assets/next/talk.js' {

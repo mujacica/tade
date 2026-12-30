@@ -121,10 +121,12 @@ function centsSaid(usd: number): string {
  * quiet, which is the only dismissal a derived line can honestly have — and
  * what it says names what happened rather than that something did.
  *
- * `strip` is the same three figures as the strip draws them, `173/315 $0.47`:
- * read over flagged, and the money only where some was measured, so a day
- * nobody priced is never drawn as `$0.00`. `text` keeps the words, because it
- * is also what `jev_findings` says out loud, where `173/315` means nothing.
+ * `strip` is the same three figures as the strip draws them, each with its
+ * word, `173 read · 315 flagged $0.47`: the money only where some was
+ * measured, so a day nobody priced is never drawn as `$0.00`. A bare `173/315`
+ * was drawn here once, and read as nothing: a figure in the foot says what it
+ * counts, as `cpu 23%` does beside it. `text` keeps the money behind a `·`,
+ * because it is also what `jev_findings` says out loud.
  */
 export function statusLine(record: ReviewRecord): {
   text: string
@@ -141,7 +143,7 @@ export function statusLine(record: ReviewRecord): {
   const trouble = last?.problem ? ` · ${shortly(last.problem)}` : ''
   return {
     text: `${today.length} read · ${flagged} flagged${cost ? ` · ${cost}` : ''}${trouble}`,
-    strip: `${today.length}/${flagged}${cost ? ` ${cost}` : ''}${trouble}`,
+    strip: `${today.length} read · ${flagged} flagged${cost ? ` ${cost}` : ''}${trouble}`,
     flagged,
   }
 }

@@ -9,6 +9,8 @@ import { chatOf, omitted, talkOf } from '../store.js'
 import { unheard } from '../trouble.js'
 import { maybeSaid } from './acts.js'
 import { composerOf } from './composer.js'
+import { backgroundSaid } from './foot.js'
+import { openJobs } from './frame.js'
 import { handsTo } from './hand.js'
 import { button, topHeading } from './make.js'
 import { outboxOf } from './outbox.js'
@@ -40,7 +42,14 @@ export function talkScreen(ctx, of = { id: null }) {
   // says its model in the foot, beside its other figures, never over the words.
   const title = el('h2', { text: 'orchestrator' })
   // Notes and the other chats are the sidebar's Work links and Find's, never buttons over the words.
-  into(head, back, title)
+  /** The same count in its head, where the strip along a desk's foot has no rows to give a line. */
+  const jobsHead = el('button', {
+    class: 'talk-bg-n',
+    attrs: { type: 'button', 'aria-haspopup': 'dialog' },
+  })
+  jobsHead.hidden = true
+  jobsHead.addEventListener('click', () => openJobs(ctx))
+  into(head, back, title, jobsHead)
   const scroll = el('div', {
     class: 'scroll talk-scroll',
     attrs: { tabindex: '0', role: 'region', 'aria-label': 'The conversation with Tade' },
@@ -52,6 +61,17 @@ export function talkScreen(ctx, of = { id: null }) {
   /** What opening a line that was found is at, where it takes a moment or failed. */
   const opening = el('p', { class: 'talk-opening', attrs: { role: 'status' } })
   opening.hidden = true
+  /**
+   * What it left running so it could keep answering, over its box: the count
+   * the window's strip says and each job with its age. Said on a phone too,
+   * where the panel's head is not drawn. Nothing while none runs.
+   */
+  const jobs = el('button', {
+    class: 'talk-bg',
+    attrs: { type: 'button', 'aria-haspopup': 'dialog' },
+  })
+  jobs.hidden = true
+  jobs.addEventListener('click', () => openJobs(ctx))
 
   const lines = linesOf()
   let view = null
@@ -190,7 +210,7 @@ export function talkScreen(ctx, of = { id: null }) {
   })
   const drop = el('p', { class: 'drop-here', text: 'Drop it to add it to your message' })
   drop.hidden = true
-  into(node, phoneHeading, head, opening, scroll, latest, composer.node, drop)
+  into(node, phoneHeading, head, opening, scroll, latest, jobs, composer.node, drop)
 
   const drawing = () => ({
     now: view.now,
@@ -447,6 +467,7 @@ export function talkScreen(ctx, of = { id: null }) {
       topHeading(title, next.on)
       if (next.alone) phoneHeading.append(title)
       else if (title.parentNode !== head) back.after(title)
+      if (jobsHead.previousSibling !== title && title.parentNode === head) title.after(jobsHead)
       const talk = talkOf(next.store)
       const at = next.store.fresh?.at ?? ''
       if (at !== heard.at) heard = { at, machine: Date.parse(at) || next.now, here: Date.now() }
@@ -456,6 +477,20 @@ export function talkScreen(ctx, of = { id: null }) {
       names = next.rows.map((row) => `${row.key}:${row.name}`).join('|')
       byKey = new Map(next.rows.map((row) => [row.key, row]))
       classOn(node, 'is-off', talk === null)
+      // The machine's own jobs are Tade's orchestrator's; another's conversation has none here.
+      const running = of.id === null ? backgroundSaid(next.store.background, next.now) : null
+      jobs.hidden = running === null
+      jobsHead.hidden = running === null
+      textIn(jobsHead, running?.said ?? '')
+      if (jobsHead.title !== (running?.tip ?? '')) jobsHead.title = running?.tip ?? ''
+      textIn(
+        jobs,
+        running === null
+          ? ''
+          : [running.said, ...running.each.map((one) => `${one.what} ${one.age}`.trim())].join(
+              ' · ',
+            ),
+      )
       composer.update(talk, name)
       draw()
       const now = talk?.busy === true

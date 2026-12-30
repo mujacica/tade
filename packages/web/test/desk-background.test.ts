@@ -51,3 +51,86 @@ describe('background jobs on the page', () => {
     expect(store.background).toEqual([])
   })
 })
+
+describe('the count of background jobs, as the page says it', () => {
+  it('counts what runs as the window’s strip does, each with its age, and says nothing with none', async () => {
+    const { backgroundSaid } = await import('../src/assets/next/foot.js')
+    const at = (ms: number) => new Date(NOW - ms).toISOString()
+    const said = backgroundSaid(
+      [
+        { id: 'j-aaaaaa', what: 'pnpm test', kind: 'command', at: at(90_000) },
+        { id: 'j-bbbbbb', what: 'Find the disk hog', kind: 'helper', at: at(4_000) },
+      ],
+      NOW,
+    )
+    expect(said?.said).toBe('⧗ 2 in background')
+    expect(said?.each.map((one) => one.age)).toEqual(['1m', '4s'])
+    expect(said?.tip).toContain('Find the disk hog · helper · 4s')
+    // Never a nought: none running is nothing drawn.
+    expect(backgroundSaid([], NOW)).toBeNull()
+    expect(backgroundSaid(undefined, NOW)).toBeNull()
+  })
+})
+
+describe('the sheet of background jobs', () => {
+  it('lists what runs with its run against its limit and last line, then what ended with how', async () => {
+    const { jobsRows } = await import('../src/assets/next/jobs-sheet.js')
+    const at = (ms: number) => new Date(NOW - ms).toISOString()
+    const rows = jobsRows(
+      {
+        background: [
+          {
+            id: 'j-aaaaaa',
+            what: 'pnpm test',
+            kind: 'command',
+            at: at(360_000),
+            limit: 1800,
+            last: '✓ 41 passed',
+          },
+        ],
+        backgroundEnded: [
+          {
+            id: 'j-bbbbbb',
+            what: 'typecheck',
+            kind: 'command',
+            at: at(840_000),
+            endedAt: at(660_000),
+            how: 'finished',
+            said: 'exit 2',
+          },
+          {
+            id: 'j-cccccc',
+            what: 'du',
+            kind: 'command',
+            at: at(3_000_000),
+            endedAt: at(1_200_000),
+            how: 'stopped',
+            said: 'stopped: past its time limit of 30m',
+          },
+        ],
+      },
+      NOW,
+    )
+    expect(rows.running).toEqual([
+      {
+        key: 'j-aaaaaa',
+        id: 'j-aaaaaa',
+        what: 'pnpm test',
+        meta: 'command · 6m of 30m',
+        last: '✓ 41 passed',
+        tone: 'work',
+        stop: true,
+      },
+    ])
+    expect(
+      rows.ended.map((one: { meta: string; tone: string; stop: boolean }) => [
+        one.meta,
+        one.tone,
+        one.stop,
+      ]),
+    ).toEqual([
+      ['command · failed · exit 2 · ran 3m', 'fail', false],
+      ['command · stopped · past its time limit of 30m · ran 30m', 'need', false],
+    ])
+  })
+})

@@ -9,6 +9,7 @@ import {
   withTasks,
   withTerminals,
 } from '../../../src/model.ts'
+import { backgroundPanel } from '../../../src/panels/background/state.ts'
 import {
   imageMenuItems,
   menuPanel,
@@ -21,6 +22,7 @@ import {
   fromThinker,
   problem,
   type Transcript,
+  tadeDid,
   thinking,
   youSaid,
 } from '../../../src/transcript.ts'
@@ -469,6 +471,126 @@ export const WINDOW_SCREENS: Scenario[] = [
       ].reduce((t, step) => step(t), emptyTranscript()),
     },
     frame: frame({ screen: '', now: 1_300 }),
+  },
+  {
+    name: 'orchestrator-background-jobs',
+    about:
+      'Two jobs the orchestrator left running so it could keep answering, counted in the strip ' +
+      '(`⧗ 2 in background`, pressed for each with a Stop), and a third one ending: Tade tells it ' +
+      'how, and it tells you where that leaves things.',
+    state: {
+      ...quietPane(),
+      sizes: { stripHeight: 16 },
+      transcript: [
+        (t: Transcript) => youSaid(t, 'typecheck harbor-web and run the parcel-api tests', 0),
+        (t: Transcript) =>
+          fromThinker(
+            t,
+            {
+              type: 'tool',
+              id: '1',
+              tool: 'tade_background',
+              input: { act: 'start', what: 'typecheck harbor-web' },
+            },
+            1,
+          ),
+        (t: Transcript) =>
+          fromThinker(
+            t,
+            { type: 'tool_done', id: '1', ok: true, text: 'started background job j-0a93f2' },
+            2,
+          ),
+        (t: Transcript) =>
+          fromThinker(
+            t,
+            {
+              type: 'delta',
+              text: 'Both are running in the background; I will say when each ends.',
+            },
+            3,
+          ),
+        (t: Transcript) => fromThinker(t, { type: 'idle' }, 4),
+        (t: Transcript) =>
+          tadeDid(
+            t,
+            'told the orchestrator: Your background job j-0a93f2 (typecheck harbor-web) ended after 3m: exit 0. It printed nothing.',
+            180,
+          ),
+        (t: Transcript) => thinking(t, 181),
+        (t: Transcript) =>
+          fromThinker(
+            t,
+            {
+              type: 'delta',
+              text: 'The harbor-web typecheck finished clean after 3 minutes. The parcel-api tests are still going.',
+            },
+            182,
+          ),
+        (t: Transcript) => fromThinker(t, { type: 'idle' }, 183),
+      ].reduce((t, step) => step(t), emptyTranscript()),
+    },
+    frame: frame({ screen: '', now: 190_000, background: 2 }),
+  },
+  {
+    name: 'background-jobs-open',
+    about:
+      'The strip’s `⧗ 2 in background` pressed: a modal in the middle with each job — what it is ' +
+      'for, command or helper, how long against its limit, the last line it printed and a Stop — ' +
+      'and those that ended lately with how. Escape closes it.',
+    state: { ...quietPane(), panel: backgroundPanel() },
+    frame: frame({
+      screen: '',
+      now: NOW,
+      background: 2,
+      panel: {
+        backgroundShown: [
+          {
+            id: 'j-4c1e9a',
+            kind: 'command',
+            what: 'Watch tade CI on 46b3b4202',
+            at: NOW - 6 * 60_000,
+            limit: 1_800,
+            outcome: 'running',
+            ended: null,
+            last: 'checks: 3 of 5 done · types ✓ · tests running',
+          },
+          {
+            id: 'j-7d20b3',
+            kind: 'helper',
+            what: 'Find what fills the disk',
+            at: NOW - 95_000,
+            limit: null,
+            outcome: 'running',
+            ended: null,
+            last: '',
+          },
+          {
+            id: 'j-0a93f2',
+            kind: 'command',
+            what: 'typecheck harbor-web',
+            at: NOW - 14 * 60_000,
+            limit: 1_800,
+            outcome: 'ok',
+            ended: { at: NOW - 11 * 60_000, how: 'finished', said: 'exit 0' },
+            last: 'Found 0 errors.',
+          },
+          {
+            id: 'j-5b71ce',
+            kind: 'command',
+            what: 'pnpm test in parcel-api',
+            at: NOW - 52 * 60_000,
+            limit: 1_800,
+            outcome: 'stopped',
+            ended: {
+              at: NOW - 22 * 60_000,
+              how: 'stopped',
+              said: 'stopped: past its time limit of 30m',
+            },
+            last: '✓ 380 passed · 12 left',
+          },
+        ],
+      },
+    }),
   },
   {
     name: 'a-setting-changed-on-your-words',

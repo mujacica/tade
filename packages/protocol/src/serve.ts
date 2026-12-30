@@ -20,6 +20,7 @@ import {
   NO_HUNKS_HERE,
   NO_INBOX_SAYS,
   NO_JOBS,
+  NO_JOBS_DETAIL,
   NO_LIMITS,
   NO_LINK_EDITS_HERE,
   NO_LOOKS,
@@ -397,6 +398,8 @@ export interface BackendCapabilities {
   inboxSays?: boolean
   /** Whether it puts what its orchestrator left running on a glance (`Glance.jobs`). */
   jobs?: boolean
+  /** Whether it puts each job's last line and those that ended lately on it (`Glance.jobsEnded`). */
+  jobsDetail?: boolean
   /** Whether it puts what each option of an open question changes on a glance (`GlanceAsked.sets`). */
   asksSets?: boolean
   /** Whether it puts what its strip says along the bottom on a glance (`Glance.foot`). */
@@ -1519,6 +1522,7 @@ export class LinkServer {
           checkRows: frame.caps.checkRows === true,
           inboxSays: frame.caps.inboxSays === true,
           jobs: frame.caps.jobs === true,
+          jobsDetail: frame.caps.jobsDetail === true,
           asksSets: frame.caps.asksSets === true,
           foot: frame.caps.foot === true,
           talks: frame.caps.talks === true,
@@ -1617,6 +1621,7 @@ class Peer {
   private readsCheckRows = false
   private readsInboxSays = false
   private readsJobs = false
+  private readsJobsDetail = false
   private readsAsksSets = false
   private readsFoot = false
   private readsTalks = false
@@ -1759,6 +1764,7 @@ class Peer {
       checkRows?: boolean
       inboxSays?: boolean
       jobs?: boolean
+      jobsDetail?: boolean
       asksSets?: boolean
       foot?: boolean
       talks?: boolean
@@ -1793,6 +1799,7 @@ class Peer {
     this.readsCheckRows = offers.checkRows === true
     this.readsInboxSays = offers.inboxSays === true
     this.readsJobs = offers.jobs === true
+    this.readsJobsDetail = offers.jobsDetail === true
     this.readsAsksSets = offers.asksSets === true
     this.readsFoot = offers.foot === true
     this.readsTalks = offers.talks === true
@@ -1830,6 +1837,7 @@ class Peer {
         checkRows: this.saysOnGlance('checkRows'),
         inboxSays: this.saysOnGlance('inboxSays'),
         jobs: this.saysOnGlance('jobs'),
+        jobsDetail: this.saysOnGlance('jobs') && this.saysOnGlance('jobsDetail'),
         asksSets: this.saysOnGlance('asksSets'),
         foot: this.saysOnGlance('foot'),
         talks: this.saysOnGlance('talks'),
@@ -1932,6 +1940,9 @@ class Peer {
           ? {}
           : { inboxSays: caps.why.inboxSays ?? NO_INBOX_SAYS }),
         ...(this.saysOnGlance('jobs') ? {} : { jobs: caps.why.jobs ?? NO_JOBS }),
+        ...(this.saysOnGlance('jobs') && this.saysOnGlance('jobsDetail')
+          ? {}
+          : { jobsDetail: caps.why.jobsDetail ?? NO_JOBS_DETAIL }),
         ...(this.saysOnGlance('asksSets') ? {} : { asksSets: caps.why.asksSets ?? NO_ASKS_SETS }),
         ...(this.saysOnGlance('foot') ? {} : { foot: caps.why.foot ?? NO_FOOT }),
         ...(this.saysOnGlance('talks') ? {} : { talks: caps.why.talks ?? NO_TALKS }),
@@ -2142,6 +2153,7 @@ class Peer {
       | 'checkRows'
       | 'inboxSays'
       | 'jobs'
+      | 'jobsDetail'
       | 'asksSets'
       | 'foot'
       | 'talks'
@@ -2678,6 +2690,11 @@ class Peer {
           checkRows: this.readsCheckRows && this.saysOnGlance('checkRows'),
           inboxSays: this.readsInboxSays && this.saysOnGlance('inboxSays'),
           jobs: this.readsJobs && this.saysOnGlance('jobs'),
+          jobsDetail:
+            this.readsJobs &&
+            this.readsJobsDetail &&
+            this.saysOnGlance('jobs') &&
+            this.saysOnGlance('jobsDetail'),
           asksSets: this.readsAsksSets && this.saysOnGlance('asksSets'),
           foot: this.readsFoot && this.saysOnGlance('foot'),
           talks: this.readsTalks && this.saysOnGlance('talks'),

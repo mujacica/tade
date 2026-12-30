@@ -227,8 +227,18 @@ describe('what the extensions and the machine say there', () => {
         { extension: 'empty', text: '  ', tone: 'bad' },
       ]),
     ).toEqual([
-      { key: 'jev', said: 'jev 3/1 $0.12', tone: 'quiet' },
-      { key: 'resources', said: '41% · 2.1 GB', tone: 'need' },
+      {
+        key: 'jev',
+        said: 'jev 3/1 $0.12',
+        tip: expect.stringContaining('changes it read · findings it flagged'),
+        tone: 'quiet',
+      },
+      {
+        key: 'resources',
+        said: '41% · 2.1 GB',
+        tip: expect.stringContaining("Tade's own share"),
+        tone: 'need',
+      },
     ])
     expect(extensionsSaid(undefined)).toEqual([])
   })

@@ -494,8 +494,45 @@ export function spendOf(
   }
 }
 
-/** Jev's line in the strip, `jev 3/1 $0.12`: today's reviews read over findings flagged. */
-const JEV_LINE = /^jev (\d+)\/(\d+)(?:\s|$)/
+/**
+ * What the orchestrator left in the background, as a glance carries it, off the
+ * very rows the page's foot and sheet draw (cleaned there): what runs, each with
+ * its last line, and what ended lately, newest first, with how (`Glance.jobsEnded`).
+ */
+export function jobsOf(snapshot: Snapshot): Pick<Glance, 'jobs' | 'jobsEnded'> {
+  return {
+    ...(snapshot.background === undefined
+      ? {}
+      : {
+          jobs: snapshot.background.map((one) => ({
+            id: one.id,
+            what: one.what,
+            kind: one.kind,
+            at: one.at,
+            ...(one.last === undefined ? {} : { last: one.last }),
+          })),
+        }),
+    ...(snapshot.backgroundEnded === undefined
+      ? {}
+      : {
+          jobsEnded: snapshot.backgroundEnded.map((one) => ({
+            id: one.id,
+            what: one.what,
+            kind: one.kind,
+            at: one.at,
+            endedAt: one.endedAt,
+            how: one.how,
+            said: one.said,
+          })),
+        }),
+  }
+}
+
+/**
+ * Jev's line in the strip, `jev 3 read · 1 flagged $0.12`: today's reviews read
+ * and findings flagged, each with its word. An older Jev's bare `jev 3/1` reads too.
+ */
+const JEV_LINE = /^jev (\d+)(?: read · |\/)(\d+)(?: flagged)?(?:\s|$)/
 
 /** A sign-in as the foot names it (`planName`, the Desk's `signInLabel`): `@name`, or `default`. */
 function signInOf(plan: PlanRow, plans: readonly PlanRow[]): string {
@@ -625,7 +662,9 @@ export function glanceOf(snapshot: Snapshot | null, beside: GlanceBeside = {}): 
       : { spend: spendOf(snapshot.spendToday, snapshot.fresh.spendSince) }),
     ...(elsewhere === null ? {} : { elsewhere: elsewhere.rows, elsewhereMore: elsewhere.more }),
     // What the orchestrator left running, as the page's foot counts it (cleaned there).
-    ...(snapshot.background === undefined ? {} : { jobs: [...snapshot.background] }),
+    // Each with its last line, and those that ended lately with how: `glanceFor` sends
+    // both only to a device whose hello says `jobsDetail`.
+    ...jobsOf(snapshot),
     // What the strip says along the bottom, off the same fields the page's foot bar draws.
     foot: footOf(snapshot, beside.strip?.() ?? null),
     // The orchestrators to choose between, as the page's side menu lists them (`you.talks`).

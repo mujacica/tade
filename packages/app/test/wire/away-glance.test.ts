@@ -1,5 +1,5 @@
 import { noSpend } from '@tade/core'
-import { Glance as GlanceSchema } from '@tade/protocol/glance'
+import { GlanceJob, GlanceJobEnded, Glance as GlanceSchema } from '@tade/protocol/glance'
 import type { PlanRow, Snapshot } from '@tade/web/protocol'
 import type { SpendOut } from '@tade/web/spend-out'
 import { describe, expect, it } from 'vitest'
@@ -12,6 +12,7 @@ import {
   figuresOf,
   footOf,
   inboxSaysOf,
+  jobsOf,
   limitsOf,
   spendOf,
   talksOf,
@@ -133,7 +134,7 @@ describe('what the strip says, on a glance', () => {
         spendToday: spend({ tokens: 10, usdAtList: 4.75, tokensAtListUnrated: 5 }),
         foot: [
           { extension: 'resources', text: 'tade 4%', tone: 'quiet' },
-          { extension: 'jev', text: 'jev 12/3 $0.47', tone: 'quiet' },
+          { extension: 'jev', text: 'jev 12 read · 3 flagged $0.47', tone: 'quiet' },
         ],
       }),
       { away: { on: false, devices: 0 }, model: 'anthropic/claude-opus-5-5', thinking: 'high' },
@@ -148,7 +149,18 @@ describe('what the strip says, on a glance', () => {
     expect(said.model).toBe('claude-opus-5-5')
     expect(said.away).toEqual({ on: false, devices: 0 })
     expect(said.atList).toEqual({ usd: 4.75, floor: true })
-    expect(said.jev).toEqual({ reviews: 12, findings: 3, said: 'jev 12/3 $0.47', tone: 'quiet' })
+    expect(said.jev).toEqual({
+      reviews: 12,
+      findings: 3,
+      said: 'jev 12 read · 3 flagged $0.47',
+      tone: 'quiet',
+    })
+    // An older Jev's bare `3/1` still reads as its counts.
+    const older = footOf(
+      snap({ foot: [{ extension: 'jev', text: 'jev 3/1', tone: 'quiet' }] }),
+      null,
+    )
+    expect(older.jev).toMatchObject({ reviews: 3, findings: 1 })
     // A Jev line that does not say its counts keeps its words and no numbers.
     const trouble = footOf(
       snap({ foot: [{ extension: 'jev', text: 'jev a look failed', tone: 'warning' }] }),
@@ -540,5 +552,56 @@ describe('what the window’s agent row and SMART QUEUE say, for a device (`figu
       at: 1,
     })
     expect(trees.get('tree/client')?.by.kind).toBe('you')
+  })
+})
+
+describe('what the orchestrator left in the background, on a glance', () => {
+  it('carries each running job’s last line and the jobs that ended, off the rows the page draws', () => {
+    const at = '2026-12-30T11:50:00.000Z'
+    const said = jobsOf({
+      background: [
+        {
+          id: 'j-aaaaaa',
+          what: 'pnpm test',
+          kind: 'command',
+          at,
+          limit: 1800,
+          last: '✓ 41 passed',
+        },
+        { id: 'j-bbbbbb', what: 'Find the disk hog', kind: 'helper', at },
+      ],
+      backgroundEnded: [
+        {
+          id: 'j-cccccc',
+          what: 'typecheck',
+          kind: 'command',
+          at,
+          endedAt: '2026-12-30T11:53:00.000Z',
+          how: 'finished',
+          said: 'exit 0',
+          last: 'done',
+        },
+      ],
+    } as unknown as Snapshot)
+    expect(said.jobs).toEqual([
+      { id: 'j-aaaaaa', what: 'pnpm test', kind: 'command', at, last: '✓ 41 passed' },
+      { id: 'j-bbbbbb', what: 'Find the disk hog', kind: 'helper', at },
+    ])
+    expect(said.jobsEnded).toEqual([
+      {
+        id: 'j-cccccc',
+        what: 'typecheck',
+        kind: 'command',
+        at,
+        endedAt: '2026-12-30T11:53:00.000Z',
+        how: 'finished',
+        said: 'exit 0',
+      },
+    ])
+    // Every row the glance's own schema takes, so a device reading `jobsDetail` is never refused.
+    expect(GlanceJob.array().safeParse(said.jobs).success).toBe(true)
+    expect(GlanceJobEnded.array().safeParse(said.jobsEnded).success).toBe(true)
+    // An older Tade's snapshot says neither, which is not "none".
+    expect(jobsOf({} as Snapshot)).toEqual({})
   })
 })

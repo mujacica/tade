@@ -137,6 +137,8 @@ export const LAPTOP_CAPABILITIES: BackendCapabilities = {
   inboxSays: true,
   // And what its orchestrator left running in the background, for a phone's count.
   jobs: true,
+  // And each job's last line, and those that ended lately with how (`Glance.jobsEnded`).
+  jobsDetail: true,
   // And what each option of an open question changes, so a phone answers one that changes settings.
   asksSets: true,
   // And what its strip says along the bottom, off the projection its page's foot bar draws.

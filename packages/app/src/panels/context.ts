@@ -1,5 +1,5 @@
 import type { SettingGroup } from '@tade/core'
-import type { FolderReport, ReloadJob } from '@tade/core/pure'
+import type { FolderReport, JobShown, ReloadJob } from '@tade/core/pure'
 import type { BumpHistory } from '../bump-history.ts'
 import type { LineComment } from '../comments.ts'
 import type { ParsedDiff } from '../diff.ts'
@@ -15,6 +15,7 @@ import type { Drawn, Pointer } from '../ui.ts'
 import type { ViewedFile } from '../viewer.ts'
 import type { AwayView } from './away/view.ts'
 import { away } from './away/view.ts'
+import { background } from './background/view.ts'
 import type { CommentChoice } from './comment.ts'
 import { diff } from './diff/view.ts'
 import type { SetupFieldView } from './extensions/setup.ts'
@@ -193,6 +194,8 @@ export interface PanelContext {
   running: number
   /** The background jobs a reload stops, read live while its confirmation is open. */
   backgroundJobs?: readonly ReloadJob[]
+  /** What the background modal lists (`@tade/core`'s `jobsShown`), read live while it is open. */
+  backgroundShown?: readonly JobShown[]
   /** How many lines of the terminal being searched match. */
   found: number
   /** What the terminal being searched is called. */
@@ -332,6 +335,8 @@ export function drawPanel(panel: Panel, ctx: PanelContext): PanelDrawing {
       return { panel: waits(panel, ctx), popups: [] }
     case 'said':
       return { panel: saidRead(panel, ctx), popups: [] }
+    case 'background':
+      return { panel: background(panel, ctx), popups: [] }
   }
 }
 

@@ -12,9 +12,12 @@ import {
   JOB_TAIL_CHARS,
   JOB_WHAT_MOST,
   type Job,
+  type JobShown,
   jobEndedTell,
   jobsFrom,
   jobsRunning,
+  jobsShown,
+  lastLineOf,
   runProgram,
   type TadeEvent,
 } from '@tade/core'
@@ -279,6 +282,11 @@ export class Jobs {
    * second `turn_done` tells nothing twice and a beat takes no stop for a loss.
    */
   private readonly ending = new Set<string>()
+  /**
+   * The last line each job printed, cleaned, as its last look read it: kept
+   * past its end so the list of what ended says it, and never read while drawing.
+   */
+  private readonly lasts = new Map<string, string>()
 
   constructor(host: JobsHost) {
     this.host = host
@@ -345,6 +353,20 @@ export class Jobs {
 
   running(): Job[] {
     return jobsRunning(this.all())
+  }
+
+  /** What a list shows (`jobsShown`): what runs, then what ended lately, each with its last line. */
+  shown(now: number): JobShown[] {
+    return jobsShown(this.all(), now, (id) => this.lasts.get(id) ?? '')
+  }
+
+  /** Read the last line a job printed, cleaned, and say whether it changed. */
+  private async readLast(job: Job, folder: string): Promise<void> {
+    const { tail } = await tailOf(join(folder, 'out'), 2_000)
+    const last = lastLineOf(scrub(tail, homedir()))
+    if (this.lasts.get(job.id) === last) return
+    this.lasts.set(job.id, last)
+    for (const listener of this.listeners) listener()
   }
 
   /** Start one, or throw why not: past the cap, no command, a folder that is not there. */
@@ -468,6 +490,7 @@ export class Jobs {
       return
     }
     const folder = join(this.dir, job.id)
+    await this.readLast(job, folder)
     const exit = await readExit(folder)
     if (exit) return this.finished(job, exit)
     const keeper = await readPid(folder)
@@ -644,6 +667,7 @@ export class Jobs {
           ),
         )
       const clean = scrub(words, homedir())
+      this.lasts.set(job.id, lastLineOf(clean))
       this.host.tell(
         jobEndedTell(
           this.job(job.id),

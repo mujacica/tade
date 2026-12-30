@@ -13,7 +13,7 @@ import type { Places } from './command.ts'
 import type { CallWaiting } from './conversation.ts'
 import type { DeskIn } from './desk.ts'
 import type { IntakeIn, RunIn, SourceIn } from './factory.ts'
-import type { BackgroundJob, FootItem } from './foot.ts'
+import type { BackgroundEnded, BackgroundJob, FootItem } from './foot.ts'
 import type { InboxIn } from './inbox-out.ts'
 import type { ModelTokens } from './model-tokens.ts'
 import type { Place } from './places.ts'
@@ -808,6 +808,8 @@ export interface SnapshotInput {
   foot?: readonly FootItem[]
   /** The orchestrator's background jobs, already cleaned (`backgroundOut`). Absent where none is handed. */
   background?: readonly BackgroundJob[]
+  /** Those that ended lately, already cleaned (`backgroundEndedOut`). Absent where none is handed. */
+  backgroundEnded?: readonly BackgroundEnded[]
   /** API-key spend beside the foot's plans, already cleaned (`apiKeysOut`). */
   apiKeys?: readonly ApiKeyRow[]
   /** Tokens by model over the period of `spendToday`, already cleaned (`modelTokensOut`). */

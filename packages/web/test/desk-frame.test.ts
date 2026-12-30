@@ -165,6 +165,41 @@ describe('the top heading, on a phone and beside the list', () => {
     expect(at(false, true)).toEqual([])
   })
 
+  it('says over its box how many jobs it left in the background, each with its age, and nothing with none', () => {
+    const talk = talkScreen(ctx)
+    const line = () => talk.node.querySelector('.talk-bg') as StillElement
+    talk.update({ store, rows, now: NOW, on: true, alone: true })
+    expect(line().hidden).toBe(true)
+    const running = {
+      ...store,
+      background: [
+        {
+          id: 'j-aaaaaa',
+          what: 'pnpm test',
+          kind: 'command',
+          at: new Date(NOW - 360_000).toISOString(),
+        },
+        {
+          id: 'j-bbbbbb',
+          what: 'Find the disk hog',
+          kind: 'helper',
+          at: new Date(NOW - 95_000).toISOString(),
+        },
+      ],
+    }
+    talk.update({ store: running, rows, now: NOW, on: true, alone: true })
+    expect(line().hidden).toBe(false)
+    expect(line().textContent).toBe('⧗ 2 in background · pnpm test 6m · Find the disk hog 1m')
+    // The strip along a desk's foot says the count in its head, beside its name.
+    const head = talk.node.querySelector('.mh .talk-bg-n') as StillElement
+    expect(head.hidden).toBe(false)
+    expect(head.textContent).toBe('⧗ 2 in background')
+    // Another orchestrator's conversation: the machine's jobs are Tade's, never said there.
+    const other = talkScreen(ctx, { id: 'acme', name: () => 'Acme' })
+    other.update({ store: running, rows, now: NOW, on: true, alone: true })
+    expect((other.node.querySelector('.talk-bg') as StillElement).hidden).toBe(true)
+  })
+
   it('draws nothing beside its heading: Notes and Chats are the sidebar’s Work links', () => {
     const talk = talkScreen(ctx)
     talk.update({ store, rows, now: NOW, on: true, alone: false })
@@ -262,7 +297,8 @@ describe('the Inbox’s count', () => {
     expect(foot.textContent).not.toContain('$0.00')
     // Settings is the drawer's, the screens the rail's: the foot's only presses
     // are its usage's — ‹ ›, and the account, which opens its card over the foot.
-    const presses = foot.querySelectorAll('a.fb-b, button')
+    // A background job's count and Stops are acts on the jobs, never pages; none runs here.
+    const presses = foot.querySelectorAll('a.fb-b, button:not(.fb-bg *)')
     expect(presses.map((one) => one.className)).toEqual(['fb-step', 'fb-acct', 'fb-step'])
     expect(presses[1]?.getAttribute('aria-haspopup')).toBe('dialog')
     expect(foot.textContent).not.toMatch(/Extensions|Settings|Usage/)
@@ -291,13 +327,18 @@ describe('the Inbox’s count', () => {
       live: '',
       today: null,
       outside: 0,
-      background: [{ id: 'j-abc123', what: 'du', kind: 'command', at: '' }],
+      background: [
+        { id: 'j-abc123', what: 'du', kind: 'command', at: new Date(NOW - 125_000).toISOString() },
+      ],
     })
+    // Counted as the window's strip counts it, each job's age on its card.
+    const count = (made.foot.node as StillElement).querySelector('.fb-bg-n') as StillElement
+    expect(count.textContent).toBe('⧗ 1 in background')
+    expect(count.getAttribute('title')).toContain('du · command · 2m')
     // Still in the foot, beside the usage's own presses.
-    const stop = (made.foot.node as StillElement).querySelector(
-      'button:not(.fb-plan *)',
-    ) as StillElement
-    expect(stop.textContent).toBe('■ du')
+    const stop = (made.foot.node as StillElement).querySelector('.fb-stop') as StillElement
+    expect(stop.textContent).toBe('■')
+    expect(stop.getAttribute('aria-label')).toBe('Stop du')
     stop.click()
     await expect.poll(() => said).toEqual(['Stopped du.'])
     expect(sent[0]).toMatchObject({

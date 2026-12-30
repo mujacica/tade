@@ -638,3 +638,42 @@ body:not(.on-talk) .tade .ti-line {
     text-align: left;
   }
 }
+/* What the orchestrator left running (`talk.js`): on its own screen a line over
+   its box, each job with its age; in the strip along a desk's foot, which has no
+   rows to spare, the count in its head beside its name. */
+.talk-bg-n,
+.talk-bg {
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  color: var(--st-work);
+}
+.talk-bg-n {
+  padding: var(--s1) var(--s2);
+  border-radius: var(--r);
+  font: 500 var(--fs1) / 1 var(--mono);
+}
+:is(.talk-bg-n, .talk-bg):hover {
+  background: var(--hover);
+}
+.talk-bg-n[hidden],
+.talk-bg[hidden] {
+  display: none;
+}
+body.on-talk .talk-bg-n,
+body:not(.on-talk) .tade > .talk-bg {
+  display: none;
+}
+.talk-bg {
+  margin: 0;
+  padding: var(--s1) var(--s5);
+  font: 500 var(--fs1) / 1.4 var(--mono);
+  overflow-wrap: anywhere;
+}
+@media (pointer: coarse) {
+  .talk-bg,
+  .talk-bg-n {
+    min-height: 44px;
+  }
+}

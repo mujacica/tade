@@ -114,6 +114,22 @@ describe('a background command', () => {
     expect(told[0]).not.toContain('sk-abcdefghijklmnopqrstuvwx')
   })
 
+  it('keeps the last line it printed, cleaned, for the list of what runs and what ended', async () => {
+    const { home, jobs } = await opened()
+    const job = await jobs.start({
+      kind: 'command',
+      what: 'Count to two',
+      command: 'echo one; echo "two sk-abcdefghijklmnopqrstuvwx"; echo; exit 0',
+      cwd: home,
+      by: 'orchestrator',
+    })
+    await until(() => jobs.running().length === 0, 'end')
+    const [shown] = jobs.shown(Date.now())
+    expect(shown).toMatchObject({ id: job.id, outcome: 'ok', what: 'Count to two' })
+    expect(shown?.last).toMatch(/^two /)
+    expect(shown?.last).not.toContain('sk-abcdefghijklmnopqrstuvwx')
+  })
+
   it('refuses an incomplete ask and tells listeners once for each new journal line', async () => {
     const { home, jobs, log } = await opened()
     await expect(

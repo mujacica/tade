@@ -370,3 +370,106 @@
     user-select: none;
   }
 }
+/* What the orchestrator left in the background (`jobs-sheet.js`): a job a few lines. */
+.jobs-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 var(--s4);
+}
+/* On a phone the sheet stands on the home indicator: what scrolls ends above it. */
+.jobs-sheet .over-body {
+  padding-bottom: max(var(--s3), var(--sab));
+}
+.job {
+  padding: var(--s3) 0;
+  border-bottom: 1px solid var(--line);
+}
+.job-top {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+.job-what {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.job-meta,
+.job-last {
+  margin: var(--s1) 0 0;
+  font: 500 var(--fs1) / 1.4 var(--mono);
+  overflow-wrap: anywhere;
+}
+.job-meta.is-work {
+  color: var(--st-work);
+}
+.job-meta.is-ok {
+  color: var(--st-done);
+}
+.job-meta.is-fail {
+  color: var(--st-fail);
+}
+.job-meta.is-need {
+  color: var(--st-need);
+}
+.job-last {
+  color: var(--dim);
+}
+.jobs-none {
+  padding: var(--s3) var(--s4);
+  color: var(--dim);
+  margin: 0;
+}
+.jobs-h {
+  margin: var(--s4) var(--s4) 0;
+  font-size: var(--fs1);
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+/* What the orchestrator left running: its count, kept as the line narrows, as
+   the window's strip keeps it, then a Stop for each. */
+.fb-bg {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s3);
+  flex: none;
+}
+.fb-bg[hidden] {
+  display: none;
+}
+.fb-bg-n {
+  border: 0;
+  background: none;
+  padding: 0 var(--s1);
+  border-radius: var(--r);
+  font: inherit;
+  color: var(--st-work);
+  cursor: pointer;
+}
+.fb-bg-n:hover {
+  background: var(--hover);
+}
+.fb-bg-stops {
+  display: inline-flex;
+  gap: var(--s1);
+}
+/* A Stop per job: a square the line's own height, named by its label. */
+.fb-stop {
+  min-height: 0;
+  height: 20px;
+  min-width: 20px;
+  padding: 0;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--r);
+  color: var(--dim);
+  font: inherit;
+}
+.fb-stop:hover {
+  color: var(--st-fail);
+  background: var(--hover);
+}

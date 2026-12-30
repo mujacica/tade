@@ -14,6 +14,7 @@ import {
   accountIn,
   accountSpoken,
   accountsSaid,
+  backgroundSaid,
   extensionsSaid,
   machineSaid,
   todaySaid,
@@ -95,10 +96,7 @@ export function frameOf(ctx) {
       const { place } = view
       textIn(title, 'Inbox')
       textIn(count, view.all.need > 0 ? String(view.all.need) : '')
-      const saidAs = filterSaid(place)
-      textIn(pick.querySelector('.btn-words'), saidAs)
-      // Cut to one line by its width: the whole of it on hover.
-      if (pick.title !== saidAs) pick.title = saidAs
+      textIn(pick.querySelector('.btn-words'), filterSaid(place))
       classOn(pick, 'is-on', filtered(place))
       clear.hidden = !filtered(place)
       outside.hidden = !filtered(place)
@@ -303,6 +301,24 @@ export function talksList(ctx) {
   }
 }
 
+/** The background jobs' sheet, read the first time a count of them is pressed (`jobs-sheet.js`). */
+let jobsSheet = null
+export function openJobs(ctx) {
+  jobsSheet ??= import('./jobs-sheet.js').then(({ jobsSheetOf }) => jobsSheetOf(ctx))
+  jobsSheet.then(
+    (sheet) => sheet.open(ctx.store(), Date.now()),
+    (err) => {
+      jobsSheet = null
+      ctx.announce(`The list of background jobs could not be opened: ${err}`)
+    },
+  )
+}
+
+/** Kept in step with the page while the sheet is open, once it has been read. */
+export function jobsUpdate(ctx) {
+  jobsSheet?.then((sheet) => sheet.update(ctx.store(), Date.now()))
+}
+
 /** The least width a right-hand strip needs to hold the screens' rail. */
 export const ASIDE_PX = 56
 
@@ -351,7 +367,16 @@ export function railRight(aside, segments = []) {
  */
 function footOf(ctx) {
   const node = el('footer', { class: 'footbar' })
-  const bg = el('span')
+  // What the orchestrator left running: its count, as the window's strip says
+  // it, with each job's age on its card, then a Stop for each.
+  const bg = el('span', { class: 'fb-bg' })
+  const bgCount = el('button', {
+    class: 'fb-bg-n',
+    attrs: { type: 'button', 'aria-haspopup': 'dialog' },
+  })
+  bgCount.addEventListener('click', () => openJobs(ctx))
+  const bgStops = el('span', { class: 'fb-bg-stops' })
+  into(bg, bgCount, bgStops)
   const plan = planOf(ctx)
   // What the extensions keep there, Jev's among them, then the machine's own figures.
   const extensions = el('div', { class: 'fb-ext' })
@@ -404,17 +429,25 @@ function footOf(ctx) {
           }),
         (item, one) => {
           textIn(item, one.said)
+          if (item.title !== one.tip) item.title = one.tip
           const cls = `fb-x is-${one.tone}`
           if (item.className !== cls) item.className = cls
         },
       )
-      // What the orchestrator left running: each a Stop (`quit`).
+      // What the orchestrator left running: counted, then each a Stop (`quit`).
+      const jobs = backgroundSaid(view.background, view.now)
+      bg.hidden = jobs === null
+      textIn(bgCount, jobs?.said ?? '')
+      if (bgCount.title !== (jobs?.tip ?? '')) bgCount.title = jobs?.tip ?? ''
+      jobsUpdate(ctx)
       keyed(
-        bg,
+        bgStops,
         view.background ?? [],
         (one) => one.id,
         (one) =>
-          button(`■ ${one.what}`, {
+          button('■', {
+            kind: 'bare fb-stop',
+            label: `Stop ${one.what}`,
             does: () =>
               deliver(ctx, 'quit', {
                 machine: 'here',
@@ -424,7 +457,9 @@ function footOf(ctx) {
                 rev: ctx.revOf(),
               }).then((came) => ctx.announce(came.said)),
           }),
-        () => {},
+        (stop, one) => {
+          if (stop.title !== `Stop ${one.what}`) stop.title = `Stop ${one.what}`
+        },
       )
       const host = machineSaid(view.host)
       machine.hidden = host === null

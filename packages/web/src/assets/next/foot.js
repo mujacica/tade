@@ -4,6 +4,7 @@
 // What a share means in words is the screen reader's and the card's
 // (`foot-card.js`). Pure, so `test/desk-foot.test.ts` holds it.
 
+import { duration } from '../figures.js'
 import { byText, projectsOf } from '../store.js'
 import { PLAN_TIGHT, PLAN_WARM, pressureOf } from './folds.js'
 import { untilSaid } from './words.js'
@@ -178,10 +179,21 @@ export function apiKeysSaid(rows, most = 1) {
 }
 
 /**
+ * What a foot line is, said where somebody rests on it: Jev's figures are
+ * counts with their words already (`jev 3 read · 1 flagged $0.12`), and the
+ * card says what each counts and whose page the press opens.
+ */
+const EXTENSION_TIPS = {
+  jev: 'Jev today: changes it read · findings it flagged · what reading them cost. Opens its page',
+  resources: "Tade's own share of the machine: processors · memory · disk free. Opens its page",
+}
+
+/**
  * What the extensions keep in the window's foot, as it says them: Jev's reviews
- * and what they cost today (`jev 3/1 $0.12`), Tade's own share of the machine,
- * and whatever else is turned on — each line its extension's own, and the
- * press opens its page. A line with nothing in it is left out.
+ * and what they cost today (`jev 3 read · 1 flagged $0.12`), Tade's own share of
+ * the machine, and whatever else is turned on — each line its extension's own,
+ * with a card saying what it is (`tip`), and the press opens its page. A line
+ * with nothing in it is left out.
  */
 export function extensionsSaid(foot) {
   return (Array.isArray(foot) ? foot : [])
@@ -189,8 +201,32 @@ export function extensionsSaid(foot) {
     .map((one) => ({
       key: one.extension,
       said: one.text,
+      tip: EXTENSION_TIPS[one.extension] ?? `${one.extension}: opens its page`,
       tone: one.tone === 'bad' ? 'fail' : one.tone === 'warning' ? 'need' : 'quiet',
     }))
+}
+
+/**
+ * The orchestrator's background jobs, counted as the window's strip counts them
+ * (`⧗ 2 in background`, `@tade/core`'s `jobsCountSaid`), and each with its age
+ * for the card and the conversation. Null with none running: never a nought.
+ */
+export function backgroundSaid(jobs, now) {
+  const running = Array.isArray(jobs) ? jobs : []
+  if (running.length === 0) return null
+  const each = running.map((one) => {
+    const at = Date.parse(one.at)
+    const age = Number.isNaN(at) ? '' : duration(now - at)
+    return { id: one.id, what: one.what || one.id, kind: one.kind, age }
+  })
+  const listed = each
+    .map((one) => [one.what, one.kind, one.age].filter(Boolean).join(' · '))
+    .join('; ')
+  return {
+    said: `⧗ ${running.length} in background`,
+    tip: `Running in the background, the orchestrator told when each ends: ${listed}`,
+    each,
+  }
 }
 
 const GB = 1024 ** 3

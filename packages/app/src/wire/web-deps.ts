@@ -1,4 +1,4 @@
-import type { Job } from '@tade/core'
+import type { JobShown } from '@tade/core'
 import type { SkillsHere } from '@tade/harnesses-core'
 import type {
   FootIn,
@@ -55,11 +55,12 @@ export interface AwayDeps {
    */
   foot?: () => readonly FootIn[]
   /**
-   * The orchestrator's background jobs (`wire/jobs.ts`), running: counted in
-   * a page's foot with a Stop each, and on a glance. Cleaned in the
-   * projection (`backgroundOut`). Absent, a page draws none.
+   * The orchestrator's background jobs (`wire/jobs.ts`) as a list shows them
+   * (`@tade/core`'s `jobsShown`): what runs, counted in a page's foot with a
+   * Stop each and on a glance, then what ended lately. Cleaned in the
+   * projection (`backgroundOut`, `backgroundEndedOut`). Absent, a page draws none.
    */
-  background?: () => readonly Job[]
+  background?: () => readonly JobShown[]
   /**
    * The machine rail's places (`wire/places.ts`): what the snapshot draws as
    * tiles, and where a verb naming another place is carried. Absent, the
@@ -174,8 +175,6 @@ export interface AwayDeps {
    * `not_offered`.
    */
   presses?: Pick<PressDoors, 'schedule' | 'decide' | 'question' | 'later' | 'seen' | 'quit'>
-  /** An approval's Always allow pressed on a device (`Decisions.alwaysAs`); absent, `not_offered`. */
-  always?: (call: { task: string; approval: string; was: string }, by: string) => Promise<string>
   /**
    * The threads for a paired device (`thread-reads.ts`): the `places`,
    * `threads` and `thread` reads, the thread verbs, and words said in a

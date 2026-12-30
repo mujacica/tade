@@ -3,7 +3,14 @@ import { z } from 'zod'
 import { AGENT_LANES, HOWS } from './acting.ts'
 import { API_KEYS_MOST, ApiKeyRowSchema } from './api-keys.ts'
 import { DeskOutSchema } from './desk.ts'
-import { BACKGROUND_MOST, BackgroundJobSchema, FOOT_MOST, FootItemSchema } from './foot.ts'
+import {
+  BACKGROUND_ENDED_MOST,
+  BACKGROUND_MOST,
+  BackgroundEndedSchema,
+  BackgroundJobSchema,
+  FOOT_MOST,
+  FootItemSchema,
+} from './foot.ts'
 import { InboxOutSchema } from './inbox-out.ts'
 import { ModelTokensSchema } from './model-tokens.ts'
 import { PLACE_KINDS } from './places.ts'
@@ -1006,6 +1013,8 @@ export const SnapshotSchema = z.strictObject({
    * with a Stop. Absent from an older Tade, which is not none.
    */
   background: z.array(BackgroundJobSchema).max(BACKGROUND_MOST).optional(),
+  /** Those that ended lately, newest first, with how (`foot.ts`). Absent from an older Tade. */
+  backgroundEnded: z.array(BackgroundEndedSchema).max(BACKGROUND_ENDED_MOST).optional(),
   /** API-key spend beside the plans, whole and optional from an older Tade. */
   apiKeys: z.array(ApiKeyRowSchema).max(API_KEYS_MOST).optional(),
   /**
@@ -1097,6 +1106,8 @@ export const DeltaSchema = z.strictObject({
   foot: z.array(FootItemSchema).max(FOOT_MOST).optional(),
   /** The background jobs, whole, whenever any started or ended. */
   background: z.array(BackgroundJobSchema).max(BACKGROUND_MOST).optional(),
+  /** Those that ended lately, whole, whenever one ended or aged out. */
+  backgroundEnded: z.array(BackgroundEndedSchema).max(BACKGROUND_ENDED_MOST).optional(),
   /** API-key spend, whole; null clears a field an older snapshot carried. */
   apiKeys: z.array(ApiKeyRowSchema).max(API_KEYS_MOST).nullable().optional(),
   /** Tokens by model, whole, whenever any of them moved. */

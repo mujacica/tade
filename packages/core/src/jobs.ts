@@ -144,3 +144,88 @@ export function jobEndedTell(job: Job, tail: string, more: number, path: string 
       : ''
   return `${head}${body}${cut} Carry on with what it was for, and tell the person in a sentence where that leaves things if they were waiting on it.`
 }
+
+/** How long an ended job stays in the lists that show what ran (`jobsShown`). */
+export const JOB_RECENT_MS = 60 * 60_000
+/** The most ended jobs those lists show, newest first. */
+export const JOB_RECENT_MOST = 8
+/** The longest last line of output a list shows of a job. */
+export const JOB_LAST_MOST = 200
+
+/** How a job ended, as a word a list draws in a tone: `ok`, `failed`, `stopped`, `lost`. */
+export type JobOutcome = 'running' | 'ok' | 'failed' | 'stopped' | 'lost'
+
+export function jobOutcome(job: Pick<Job, 'ended'>): JobOutcome {
+  const end = job.ended
+  if (end === null) return 'running'
+  if (end.how === 'finished') return end.code === 0 ? 'ok' : 'failed'
+  return end.how
+}
+
+/**
+ * The last line a job printed, out of the end of its output: the last one with
+ * anything on it, cut to a list's width. Empty where it printed nothing.
+ */
+export function lastLineOf(tail: string): string {
+  const lines = tail.split(/\r?\n|\r/).map((one) => one.replace(/\s+$/, ''))
+  const last = [...lines].reverse().find((one) => one.trim() !== '') ?? ''
+  const flat = last.replace(/\s+/g, ' ').trim()
+  return flat.length > JOB_LAST_MOST ? `${flat.slice(0, JOB_LAST_MOST - 1)}…` : flat
+}
+
+/** One job as a list shows it (the window's modal, the page's sheet, a phone's). */
+export interface JobShown {
+  id: string
+  kind: JobKind
+  what: string
+  /** When it started (ms). */
+  at: number
+  /** Its time limit in seconds; null for none. */
+  limit: number | null
+  outcome: JobOutcome
+  /**
+   * Null while it runs; else when it ended, how, and that in words as
+   * `jobEndSaid` says it (`exit 0`, `stopped: past its time limit of 30m`).
+   */
+  ended: { at: number; how: JobEnd['how']; said: string } | null
+  /** The last line it printed, already cleaned by whoever read it; empty for none. */
+  last: string
+}
+
+/**
+ * What a list of background jobs shows: every one still running, oldest
+ * first, then those that ended in the last hour, newest first and no more than
+ * `JOB_RECENT_MOST`. `lastOf` is the last line each printed, as read.
+ */
+export function jobsShown(
+  jobs: readonly Job[],
+  now: number,
+  lastOf: (id: string) => string = () => '',
+): JobShown[] {
+  const shown = (one: Job): JobShown => ({
+    id: one.id,
+    kind: one.kind,
+    what: one.what || one.command || one.agent || one.id,
+    at: one.at,
+    limit: one.limit,
+    outcome: jobOutcome(one),
+    ended:
+      one.ended === null
+        ? null
+        : { at: one.ended.at, how: one.ended.how, said: jobEndSaid(one.ended) },
+    last: lastOf(one.id),
+  })
+  const running = jobs.filter((one) => one.ended === null)
+  const ended = jobs
+    .filter((one) => one.ended !== null && now - one.ended.at <= JOB_RECENT_MS)
+    .sort((a, b) => (b.ended?.at ?? 0) - (a.ended?.at ?? 0))
+    .slice(0, JOB_RECENT_MOST)
+  return [...running.map(shown), ...ended.map(shown)]
+}
+
+/** A job's run and limit in words: `6m of 30m`, `6m` for none, `ran 3m` once it ended. */
+export function jobRunSaid(job: Pick<JobShown, 'at' | 'limit' | 'ended'>, now: number): string {
+  const took = duration(Math.max(0, (job.ended?.at ?? now) - job.at))
+  if (job.ended !== null) return `ran ${took}`
+  return job.limit === null ? took : `${took} of ${duration(job.limit * 1000)}`
+}

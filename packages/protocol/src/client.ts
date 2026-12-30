@@ -246,6 +246,10 @@ export const NO_INBOX_SAYS =
 export const NO_JOBS =
   'that Tade is older than this device and says nothing of what its orchestrator left running: update it'
 
+/** Why a glance carries no job's last line and no ended jobs: the welcome does not say `jobsDetail`. */
+export const NO_JOBS_DETAIL =
+  'that Tade is older than this device and says neither what its background jobs last printed nor which ended: update it'
+
 /** Why a glance lists no orchestrators to choose between: the server's welcome does not say `talks`. */
 export const NO_TALKS =
   'that Tade is older than this device and lets you talk only to its own orchestrator: update it'
@@ -1238,6 +1242,8 @@ export class LinkClient {
           inboxSays: true,
           // And what the orchestrator left running in the background.
           jobs: true,
+          // And each job's last line, and those that ended lately (`Glance.jobsEnded`).
+          jobsDetail: true,
           // And what the strip says along the bottom.
           foot: true,
           // And the orchestrators to choose between, and the tokens each model took today.

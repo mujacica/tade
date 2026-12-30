@@ -27,34 +27,102 @@ export type FootItem = z.infer<typeof FootItemSchema>
 
 /** The most background jobs a page is sent: the cap is 16 at most (`orchestrator.background.most`). */
 export const BACKGROUND_MOST = 16
+/** The most ended jobs a page is sent, newest first: what a glance carries too. */
+export const BACKGROUND_ENDED_MOST = 8
+/** The longest last line of a job a page is sent. */
+export const BACKGROUND_LAST_MOST = 200
 
 /**
  * One job the orchestrator left running (`@tade/core`'s `jobs.ts`), as a page
  * is sent it: its id, which the page's Stop sends back, what it is in its own
- * words, cleaned, whether a command or a helper, and when it started.
+ * words, cleaned, whether a command or a helper, when it started, its time
+ * limit in seconds where it has one, and the last line it printed, cleaned.
  */
 export const BackgroundJobSchema = z.strictObject({
   id: z.string().regex(/^j-[0-9a-f]{6}$/),
   what: z.string().max(FOOT_WORDS),
   kind: z.enum(['command', 'helper']),
   at: z.string().max(40),
+  limit: z.number().int().positive().nullable().optional(),
+  last: z.string().max(BACKGROUND_LAST_MOST).optional(),
 })
 export type BackgroundJob = z.infer<typeof BackgroundJobSchema>
 
-/** The jobs a page is sent: cleaned, cut to a line, and no more than the cap. */
+/**
+ * One that ended lately, newest first: when, how, and that in words (`said`,
+ * `exit 0`, `stopped: past its time limit of 30m`), and its last line.
+ */
+export const BackgroundEndedSchema = z.strictObject({
+  id: z.string().regex(/^j-[0-9a-f]{6}$/),
+  what: z.string().max(FOOT_WORDS),
+  kind: z.enum(['command', 'helper']),
+  at: z.string().max(40),
+  endedAt: z.string().max(40),
+  how: z.enum(['finished', 'stopped', 'lost']),
+  said: z.string().max(BACKGROUND_LAST_MOST),
+  last: z.string().max(BACKGROUND_LAST_MOST).optional(),
+})
+export type BackgroundEnded = z.infer<typeof BackgroundEndedSchema>
+
+/** A job as the window hands it: running, or ended with how (`@tade/core`'s `JobShown`). */
+export interface BackgroundIn {
+  id: string
+  what: string
+  kind: 'command' | 'helper'
+  at: number
+  limit?: number | null
+  last?: string
+  ended?: { at: number; how: 'finished' | 'stopped' | 'lost'; said: string } | null
+}
+
+const cleanTo = (text: string, most: number, known: readonly string[]): string => {
+  const clean = withoutPaths(withoutCredentials(text, known)).replace(/\s+/g, ' ').trim()
+  return clean.length > most ? `${clean.slice(0, most - 1)}…` : clean
+}
+
+/** The running jobs a page is sent: cleaned, cut to a line, and no more than the cap. */
 export function backgroundOut(
-  jobs: readonly { id: string; what: string; kind: 'command' | 'helper'; at: number }[],
+  jobs: readonly BackgroundIn[],
   known: readonly string[],
 ): BackgroundJob[] {
-  return jobs.slice(0, BACKGROUND_MOST).map((one) => {
-    const clean = withoutPaths(withoutCredentials(one.what, known)).replace(/\s+/g, ' ').trim()
-    return {
-      id: one.id,
-      what: clean.length > FOOT_WORDS ? `${clean.slice(0, FOOT_WORDS - 1)}…` : clean,
-      kind: one.kind,
-      at: new Date(one.at).toISOString(),
-    }
-  })
+  return jobs
+    .filter((one) => !one.ended)
+    .slice(0, BACKGROUND_MOST)
+    .map((one) => {
+      const last = one.last ? cleanTo(one.last, BACKGROUND_LAST_MOST, known) : ''
+      return {
+        id: one.id,
+        what: cleanTo(one.what, FOOT_WORDS, known),
+        kind: one.kind,
+        at: new Date(one.at).toISOString(),
+        ...(typeof one.limit === 'number' && one.limit > 0 ? { limit: Math.round(one.limit) } : {}),
+        ...(last === '' ? {} : { last }),
+      }
+    })
+}
+
+/** The jobs that ended lately, as a page is sent them: newest first, cleaned, capped. */
+export function backgroundEndedOut(
+  jobs: readonly BackgroundIn[],
+  known: readonly string[],
+): BackgroundEnded[] {
+  return jobs
+    .flatMap((one) => (one.ended ? [{ one, ended: one.ended }] : []))
+    .sort((a, b) => b.ended.at - a.ended.at)
+    .slice(0, BACKGROUND_ENDED_MOST)
+    .map(({ one, ended }) => {
+      const last = one.last ? cleanTo(one.last, BACKGROUND_LAST_MOST, known) : ''
+      return {
+        id: one.id,
+        what: cleanTo(one.what, FOOT_WORDS, known),
+        kind: one.kind,
+        at: new Date(one.at).toISOString(),
+        endedAt: new Date(ended.at).toISOString(),
+        how: ended.how,
+        said: cleanTo(ended.said, BACKGROUND_LAST_MOST, known),
+        ...(last === '' ? {} : { last }),
+      }
+    })
 }
 
 /** What the window hands over: its strip's statuses (`Frame.statuses`). */

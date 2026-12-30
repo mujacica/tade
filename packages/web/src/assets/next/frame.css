@@ -18,13 +18,14 @@ body {
   display: grid;
   grid-template-columns: var(--w-rail) var(--w-side) minmax(0, 1fr);
   grid-template-rows: var(--h-top) auto minmax(0, 1fr) var(--h-orch) var(--h-foot);
-  /* The rail stops over the strip: the orchestrator and the foot run the whole
-     width under it, as the window's bottom panel does (`layout.ts`'s `stripWidth`). */
+  /* The rail runs the window's height down to the foot, and the orchestrator's
+     strip starts at its right edge, beside it rather than under it (30 Dec); the
+     foot alone runs the whole width. Docked at a side it is the same (`dock.css`). */
   grid-template-areas:
     "rail top top"
     "rail bars bars"
     "rail side main"
-    "orch orch orch"
+    "rail orch orch"
     "foot foot foot";
   height: 100dvh;
   overflow: hidden;
@@ -302,6 +303,7 @@ body.dragging-y {
 }
 .grip-rail {
   top: 0;
+  bottom: var(--h-foot);
   left: calc(var(--sal) + var(--w-rail) - 4px);
 }
 .grip-side {
@@ -317,7 +319,7 @@ body.on-inbox .grip-side {
   display: none;
 }
 .grip-orch {
-  left: var(--sal);
+  left: calc(var(--sal) + var(--w-rail));
   right: calc(var(--sar) + var(--w-nav));
   bottom: calc(var(--h-foot) + var(--h-orch) - 4px);
   height: 7px;
@@ -520,22 +522,6 @@ body.on-inbox .grip-side {
 }
 .mood-seen {
   --tile: var(--inbox-seen);
-}
-/* Extensions and Settings at its foot, the window's rail's. */
-.rail-foot {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin-top: auto;
-}
-.rail-foot .rail-tile:last-child {
-  margin-bottom: var(--s4);
-}
-.rail-foot-tile {
-  color: var(--dim);
-}
-.rail-foot-tile:hover {
-  color: var(--ink);
 }
 /* Threads under the Inbox: a quiet tile with its icon, lit as a machine is. */
 .rail-threads {
@@ -859,14 +845,20 @@ body.on-tades .top-inbox {
   border-radius: 50%;
   background: var(--st-need);
 }
-/* Settings, one gear at the foot's end as the native app's strip has it: never given up. */
+/* Extensions, then Settings, at the foot's end as the native app's strip has the
+   gear: the desk's rail has neither (30 Dec). Never given up as the line narrows. */
+.fb-tools {
+  flex: none;
+  display: inline-flex;
+  align-self: stretch;
+  gap: var(--s1);
+  margin-right: calc(-1 * var(--s2));
+}
 .fb-set {
   flex: none;
   display: inline-grid;
   place-items: center;
-  align-self: stretch;
   min-width: 32px;
-  margin-right: calc(-1 * var(--s2));
   border-radius: var(--r);
   color: var(--dim);
 }
@@ -881,7 +873,8 @@ body.on-tades .top-inbox {
 /* Given up as the line narrows: what the extensions keep here, then the billed
    figure and the machine's own. */
 @container (max-width: 1240px) {
-  .fb-ext {
+  .fb-ext,
+  .fb-bg-stops {
     display: none;
   }
 }

@@ -289,6 +289,8 @@ export class ServerBackend implements LinkBackend {
       inboxSays: this.opts.glances !== undefined,
       // And what its person's orchestrator left running, off the same glance.
       jobs: this.opts.glances !== undefined,
+      // And each job's last line, and those that ended lately.
+      jobsDetail: this.opts.glances !== undefined,
       // And what each option of an open question changes, off the same glance.
       asksSets: this.opts.glances !== undefined,
       // And what its person's strip says along the bottom, off the same glance.

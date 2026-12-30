@@ -1,17 +1,10 @@
-import { type Job, jobAge, jobLine, jobsCountSaid } from '@tade/core'
+import { type Job, type JobShown, jobLine, jobsCountSaid } from '@tade/core'
 import { inTime, type Outcome, type QuitCall } from '@tade/web'
 import { stopThreadAgent, threadAgentIn } from '@tade/workbench'
 import { type JobAsk, Jobs } from '@tade/workbench/jobs'
 import type { Frame } from '../frame.ts'
-import { menuPanel } from '../panels/menu/state.ts'
-import {
-  type Actions,
-  type Menus,
-  type Pressed,
-  type Subject,
-  type Wiring,
-  why,
-} from './context.ts'
+import { backgroundPanel } from '../panels/background/state.ts'
+import { type Actions, type Subject, type Submits, type Wiring, why } from './context.ts'
 import type { Tellable } from './handed.ts'
 import type { ThreadTalk } from './thread-talk.ts'
 
@@ -39,11 +32,6 @@ export interface JobsWiring {
   wire: Wiring
   told: () => Tellable
   threadTalk: () => ThreadTalk
-}
-
-/** Where the strip's chip opens its list: just above it. */
-function above(from: Pressed | undefined): { row: number; col: number; control: true } | null {
-  return from ? { row: from.row, col: from.col, control: true } : null
 }
 
 export class BackgroundJobs implements Subject {
@@ -143,6 +131,11 @@ export class BackgroundJobs implements Subject {
     return this.jobs.running()
   }
 
+  /** What a list shows: what runs, then what ended lately, each with its last line (`jobsShown`). */
+  shown(): JobShown[] {
+    return this.jobs.shown(Date.now())
+  }
+
   /** The footer's words: `2 in background`, or null. */
   said(): string | null {
     return jobsCountSaid(this.running().length)
@@ -153,39 +146,30 @@ export class BackgroundJobs implements Subject {
     return { background: this.running().length }
   }
 
-  /** The strip's chip, pressed: the list. */
+  /** The strip's chip, pressed: the jobs in a modal in the middle of the window. */
   actions(): Actions {
     return {
-      'background-jobs': (_rest, from) => {
-        this.deps.wire.put({
-          ...this.deps.wire.state,
-          panel: menuPanel({ kind: 'background' }, 'In the background', above(from)),
-        })
+      'background-jobs': () => {
+        this.deps.wire.put({ ...this.deps.wire.state, panel: backgroundPanel() })
         this.deps.wire.draw()
       },
     }
   }
 
-  /** Each running job with what it is and its age, chosen to stop it. */
-  menus(): Menus {
+  /** What the modal lists, read live while it is open. */
+  panel(): Frame['panel'] {
+    return this.deps.wire.state.panel?.kind === 'background'
+      ? { backgroundShown: this.shown() }
+      : {}
+  }
+
+  /** A Stop pressed in the modal: the job by its id, the modal kept open on what is left. */
+  submits(): Submits {
     return {
-      background: {
-        title: () => 'In the background',
-        items: () => {
-          const now = Date.now()
-          const running = this.running()
-          if (running.length === 0) return [{ id: '', label: 'Nothing running', off: 'all ended' }]
-          return running.map((one) => ({
-            id: one.id,
-            label: `Stop · ${one.what || one.command || one.id}`,
-            note: `${one.kind === 'helper' ? 'helper' : 'command'} · ${jobAge(one, now)}`,
-            danger: true,
-          }))
-        },
-        choose: async (_subject, item) => {
-          // `stop` notes what went wrong on screen itself; here it only must not throw.
-          if (item) await this.stop(item, 'you').catch((err: unknown) => this.deps.wire.note(err))
-        },
+      background: async (_panel, job) => {
+        // `stop` notes what went wrong on screen itself; here it only must not throw.
+        if (job) await this.stop(job, 'you').catch((err: unknown) => this.deps.wire.note(err))
+        this.deps.wire.draw()
       },
     }
   }
