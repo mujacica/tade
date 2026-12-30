@@ -2428,6 +2428,12 @@ export function somethingTyped(state: AppState): boolean {
 }
 
 export function keyAction(key: string, state: AppState): KeyAction {
+  // Cmd and a digit (`appKey`): the machine in that place down the rail, from
+  // anywhere — a lane with the keyboard included, since no program in one is
+  // ever sent Cmd by the terminal, and a key that worked only off the lane
+  // would be one you had to think about before pressing.
+  const stand = /^stand-([1-9])$/.exec(key)
+  if (stand) return { kind: 'run', action: `stand-nth:${stand[1]}` }
   // A lane with the keyboard gets every key: nano's ctrl+k cuts a line, a
   // shell's tab completes, Claude Code's shift+tab changes its mode. The window
   // keeps two — the leader, after which one key means what it means everywhere
