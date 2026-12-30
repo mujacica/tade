@@ -151,7 +151,11 @@
   padding-top: var(--s3);
 }
 @media (min-width: 1101px) and (pointer: fine) {
+  /* Threads' tile keeps room under it for a tile's name and ring (34px), less its
+     own name (6px down, a line tall), and the rail's gap: pulled up, its rule has
+     the same air above as the --s3 under it (`browser-desk.ts`'s rule room). */
   .rail-tades:not([hidden]) {
     display: flex;
+    margin-top: calc(var(--fs1) * 1.2 - var(--s5));
   }
 }

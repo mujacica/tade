@@ -372,14 +372,39 @@
   .ci {
     min-height: 44px;
   }
-  /* Drawn small; a finger presses 44 by 44 round it. */
-  .q-scopes .btn::after {
+  /* Drawn small; a finger presses 44 by 44. Each half is that big itself, its
+     pill painted in the middle 18px behind its word, and the track behind both;
+     the row keeps its height by giving the overhang back. */
+  .q-scopes {
+    position: relative;
+    isolation: isolate;
+    margin-block: -13px;
+    padding: 0 2px;
+    background: none;
+  }
+  .q-scopes::before {
     content: "";
     position: absolute;
-    inset: 50% auto auto 50%;
-    width: max(100%, 44px);
+    inset: 11px 0;
+    z-index: -1;
+    background: var(--hover);
+    border-radius: var(--r);
+  }
+  .q-scopes .btn {
     height: 44px;
-    transform: translate(-50%, -50%);
+    min-width: 44px;
+  }
+  .q-scopes .btn,
+  .q-scopes .btn[aria-pressed="true"] {
+    background: none;
+  }
+  .q-scopes .btn[aria-pressed="true"]::before {
+    content: "";
+    position: absolute;
+    inset: 13px 0;
+    z-index: -1;
+    background: var(--amber);
+    border-radius: calc(var(--r) - 2px);
   }
 }
 
