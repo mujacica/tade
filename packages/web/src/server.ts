@@ -603,7 +603,7 @@ export function webServer(opts: ServerOptions): WebServer {
       return
     }
     if (found.route.public === true && !found.route.mutates) {
-      if (!(await files.asset(req, res, path))) {
+      if (!(await files.asset(req, res, path, found.route.hears))) {
         answer(res, refuse('no_such'))
       }
       return

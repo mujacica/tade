@@ -1,6 +1,6 @@
 // The box that says something to Tade: its words — typed, or dictated by the
-// phone's own keyboard — its pictures and files, Send, and Stop while Tade is
-// answering.
+// microphone beside it (`mic.js`) without the keyboard coming up — its pictures
+// and files, Send, and Stop while Tade is answering.
 //
 // **What was typed stays until it is sent.** The draft is this page's and not a
 // screen's, so going to an agent and back keeps it, and nothing the machine
@@ -12,6 +12,7 @@ import { isLogin, signInSheet } from '../sign-in.js'
 import { draftStore, reasonFor } from '../talk.js'
 import { isPicture, readFile, refusedFor } from './attach.js'
 import { button } from './make.js'
+import { micOf } from './mic.js'
 import { lostSaid } from './outbox.js'
 import { saidKeysOf } from './said-keys.js'
 import { triggerOn } from './trigger.js'
@@ -115,7 +116,9 @@ export function composerOf(ctx, on) {
     put: (words) => put(words),
     failed: (why) => say(why, true),
   })
-  into(row, attach, input, stop, send)
+  // What is said goes after what is typed, to be read before it is sent.
+  const mic = micOf({ words: () => input.value, put: (words) => put(words), say })
+  into(row, attach, input, ...(mic.node === null ? [] : [mic.node]), stop, send)
   into(field, chips, row)
   into(node, field, said.node, came, why, loose, picker)
 
@@ -173,6 +176,7 @@ export function composerOf(ctx, on) {
     const now = sendSaid(words, files.length)
     if (!mine) return
     slash.close()
+    mic.stop()
     if (!now.goes) {
       if (now.said !== '') say(now.said, true)
       return
@@ -261,6 +265,7 @@ export function composerOf(ctx, on) {
     go()
   })
   input.addEventListener('input', (event) => {
+    mic.stop()
     said.typed()
     keep()
     fit()

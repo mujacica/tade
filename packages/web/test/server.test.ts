@@ -230,6 +230,15 @@ describe('the headers on every answer', () => {
     expect(answer.headers['x-content-type-options']).toBe('nosniff')
   })
 
+  it('allow the microphone on the Desk’s own document alone, for dictation', async () => {
+    const one = await start()
+    const policy = async (path: string) => (await ask(one, path)).headers['permissions-policy']
+    for (const path of ['/', '/next', '/draw', '/draw/'])
+      expect(await policy(path), path).toBe('camera=(), microphone=(self), geolocation=()')
+    for (const path of ['/pair', '/assets/next/boot.js', '/api/snapshot', '/sw.js', '/x'])
+      expect(await policy(path), path).toBe('camera=(), microphone=(), geolocation=()')
+  })
+
   it('never store an API answer, and always revalidate an asset', async () => {
     const one = await start()
     expect((await ask(one, '/api/snapshot')).headers['cache-control']).toBe('no-store')

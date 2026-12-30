@@ -237,6 +237,17 @@
   justify-content: center;
   margin-right: var(--s1);
 }
+/* Dictation beside a box (`mic.js`): quiet until it listens, then lit while it does. */
+.talk-mic {
+  color: var(--dim);
+  justify-content: center;
+  min-width: 38px;
+}
+.talk-mic.is-on,
+.talk-mic.is-on:hover {
+  background: var(--amber);
+  color: var(--main-ink);
+}
 /* Nothing to send yet: the arrow alone, quiet, never a dimmed amber block. */
 .send.is-quiet,
 .send.is-quiet:hover {
@@ -552,7 +563,8 @@
     align-items: center;
   }
   .send,
-  .send-now {
+  .send-now,
+  .talk-mic {
     min-width: 44px;
   }
   .quiet a {

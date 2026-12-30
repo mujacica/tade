@@ -22,6 +22,7 @@ import { GROUPS, MARK_WORDS, rowMark } from './folds.js'
 import { handedFrom, handing, handSaid, handTo, wantSaid } from './hand.js'
 import { handButtonOf, handLineOf } from './hand-line.js'
 import { button, foldable, markIn, markOf, sureButton, topHeading } from './make.js'
+import { micOf } from './mic.js'
 import { paneFrame } from './pane-later.js'
 import { HOME, pathOf, shellPlace, timelinePlace, treePlace } from './place.js'
 import { dockSendOn, historyOf, saidKeysOf, sendNowOf, sendsNow } from './said-keys.js'
@@ -415,7 +416,6 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     long.hidden = true
     stopSeat = el('span', { class: 'agent-dock-stop' })
     stopSeat.hidden = true
-    into(field, input, stopSeat, sendNow, send)
     // What this agent was sent, back on ↑, ↓ and ctrl+r, as on Tade's box and the window's line.
     const put = (words) => {
       input.value = words
@@ -424,6 +424,13 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       tell()
       fit()
     }
+    // What is said goes after what is typed, to be read before it is sent (`mic.js`).
+    const mic = micOf({
+      words: () => input.value,
+      put,
+      say: (words, bad = false) => saidIn(came, words, !bad),
+    })
+    into(field, input, ...(mic.node === null ? [] : [mic.node]), stopSeat, sendNow, send)
     const said = saidKeysOf(input, {
       history: () => historyOf(work.said()),
       put,
@@ -465,6 +472,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       const words = input.value
       if (!steerSaid(words).goes || send.disabled || row === null) return
       slash.close()
+      mic.stop()
       const to = row
       const why = asleep()
       if (why !== null) {
@@ -494,6 +502,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       void go()
     })
     input.addEventListener('input', (event) => {
+      mic.stop()
       said.typed()
       put(input.value)
       slash.typed(event)
@@ -529,6 +538,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       },
       reset() {
         slash.close()
+        mic.stop()
         input.value = draftOf(row?.key)
         came.hidden = true
         loose()

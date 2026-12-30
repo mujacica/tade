@@ -24,7 +24,13 @@ import { header } from './request.ts'
 /** The files a listener serves, with everything it reads them from kept once. */
 export interface Files {
   /** A file, with a `304` where the browser already has it. False for none. */
-  asset(req: IncomingMessage, res: ServerResponse, path: string): Promise<boolean>
+  asset(
+    req: IncomingMessage,
+    res: ServerResponse,
+    path: string,
+    /** Whether it is the one document that may use the microphone (`Route.hears`). */
+    hears?: boolean,
+  ): Promise<boolean>
   /** The worker, with its version in front of it. False for a folder with none. */
   worker(req: IncomingMessage, res: ServerResponse): Promise<boolean>
   /** Every file, read once and shared: `listen` asks, so no first request waits for the folder. */
@@ -104,7 +110,7 @@ export function filesFor(opts: { serving: boolean; reading?: typeof readAssets }
       packed = packing()
       return true
     },
-    async asset(req, res, path) {
+    async asset(req, res, path, hears = false) {
       // Taken before the read: one a `reset` overtook is compressed for this
       // answer, and not kept for the ones after it.
       const into = packed
@@ -127,7 +133,7 @@ export function filesFor(opts: { serving: boolean; reading?: typeof readAssets }
         }
       }
       const headers = {
-        ...headersFor('asset', file.type, file.etag),
+        ...headersFor('asset', file.type, file.etag, hears),
         vary: 'accept-encoding',
         ...(how === null ? {} : { 'content-encoding': how }),
       }
