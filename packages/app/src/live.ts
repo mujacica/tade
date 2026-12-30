@@ -568,6 +568,11 @@ export class Live {
     return this.shown
   }
 
+  /** The tasks being taken off every list while their removal goes (`hide`). */
+  get hiding(): ReadonlySet<string> {
+    return new Set(this.hidden.keys())
+  }
+
   /**
    * Take tasks off every list at once, before their removal has finished: a
    * look taken while one is going still lists it, and it must not come back.
