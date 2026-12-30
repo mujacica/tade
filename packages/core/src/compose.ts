@@ -545,7 +545,7 @@ export function trailerTell(task: string): string {
  * project's own history and guide may both show the trailer.
  */
 export const NO_TRAILER_TELL =
-  'Do not add a `Tade-Task:` trailer, or any other `Tade-` line, to a commit message, a branch or a pull request, and do not say in one that Tade did the work, even where older commits or the project’s own guide do. Tade knows which commits are yours without it.'
+  'Do not add a `Tade-Task:` trailer, or any other `Tade-` line, to a commit message, a branch or a pull request, and do not say in one that Tade did the work, even where older commits or the project’s own guide do. Tade knows which commits are yours without it. Nor may anything you write there — a commit, a branch name, a pull request’s title or body, a review comment or reply — say or hint that an AI, a model or an agent did the work: no `Co-Authored-By:` line naming one, no “Generated with” line or badge, no robot emoji, no model name. Write it as the person would. Naming one is fine only where the change itself is about it.'
 
 /**
  * The one sentence every agent Tade runs opens with, whether it has a task or

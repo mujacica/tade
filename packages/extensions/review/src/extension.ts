@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import {
+  attributionIn,
   branchOfTask,
   carriesTrailer,
   hostNameIn,
@@ -411,7 +412,7 @@ export const reviewExtension: TadeExtension = {
     const plain = project.noAttribution === true
     return [
       plain
-        ? 'When your work is pushed and ready for somebody to look at, open a review with review_open rather than `gh pr create`: Tade keeps which task it is in its own records, so its title and body say nothing of Tade, and neither do you. It opens published rather than as a draft, because you open one on work you have already seen green — ask for a draft only while something on it is still unfinished.'
+        ? 'When your work is pushed and ready for somebody to look at, open a review with review_open rather than `gh pr create`: Tade keeps which task it is in its own records, so its title and body say nothing of Tade, and neither do you: no `Tade-` line, no AI or agent as co-author, no “Generated with” line, no robot emoji, and nothing saying an AI, a model or an agent did the work. It opens published rather than as a draft, because you open one on work you have already seen green — ask for a draft only while something on it is still unfinished.'
         : `When your work is pushed and ready for somebody to look at, open a review with review_open rather than \`gh pr create\`: Tade fills in the \`${TASK_TRAILER}:\` trailer that makes it yours, and keeps its link with your task. It opens published rather than as a draft, because you open one on work you have already seen green — ask for a draft only while something on it is still unfinished.`,
       ...(plain
         ? []
@@ -714,7 +715,8 @@ export const reviewExtension: TadeExtension = {
           .join('\n\n')
         // Refused rather than rewritten: these are somebody's words. Only Tade's own lines,
         // never the word itself, which a change may be about.
-        if (plain && carriesTrailer(`${title}\n${body}`)) throw new Error(plainSaid(where))
+        if (plain && carriesTrailer(`${title}\n${body}`))
+          throw new Error(plainSaid(where, `${title}\n${body}`))
         const older =
           plain && branch.startsWith('tade/')
             ? ` (its branch, ${branch}, was named before \`no_attribution\` was on and still says tade/)`
@@ -826,7 +828,7 @@ export const reviewExtension: TadeExtension = {
           }
         }
         if (where.project.noAttribution && carriesTrailer(String(input.body ?? '')))
-          throw new Error(plainSaid(where))
+          throw new Error(plainSaid(where, String(input.body ?? '')))
         // Asked of the same forge that writes, so it is the same sign-in.
         if (input.as) {
           const who = await where.forge.whoami()
@@ -1499,8 +1501,8 @@ const NOTHING_ANSWERED =
   /could not resolve|unable to look up|failed to connect|couldn't connect|unable to connect|connection refused|timed out|no route to host|network is unreachable/i
 
 /** Why words were not put on a forge that may not carry Tade's name. */
-function plainSaid(where: Where): string {
-  return `${where.project.name} keeps Tade's name out of what goes on its reviews (\`no_attribution\`): take every line that begins with \`Tade-\` out of it and ask again`
+function plainSaid(where: Where, words: string): string {
+  return `${where.project.name} keeps Tade's name, and any AI's or agent's, out of what goes on its reviews (\`no_attribution\`): take ${JSON.stringify(attributionIn(words))} out of it, and every other line saying a tool made it, and ask again`
 }
 
 /** The body a project wants its reviews to have, when it says. */

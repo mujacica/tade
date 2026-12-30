@@ -147,10 +147,42 @@ export function taskOfCommit(
 /** A line of a message that names Tade the way its own trailers do. */
 const OWN_LINE = /^[ \t]*Tade-[A-Za-z][A-Za-z-]*:/m
 
-/** Said once, where a commit was made with one of Tade's trailers and may not have one. */
+/** What an assistant signs with: its own name, its maker's, or what it is. */
+const AI =
+  '(?:claude(?: code)?|anthropic|openai|chatgpt|gpt-?\\d[\\w.-]*|codex|copilot|gemini|cursor|devin|aider|tade|ai|llm|an? (?:ai |coding )?(?:agent|assistant|model)|the (?:ai|agent|assistant|model))'
+
+/**
+ * The shapes in which a commit, a review or a reply says a tool did the work,
+ * where nothing may (`noAttributionFor`): Tade's own trailers, a co-author that
+ * is an assistant, a "Generated with …" line naming one, an "AI-assisted"
+ * note, the robot emoji. **Shapes, never words**: a change may be *about*
+ * Claude, a model or Tade, and a sentence that says so is somebody's to write;
+ * a person as co-author is somebody's too.
+ */
+const SIGNED: readonly RegExp[] = [
+  OWN_LINE,
+  new RegExp(`^[ \\t]*Co-Authored-By:[^\\n]*(?:\\b${AI}\\b|noreply@anthropic)[^\\n]*$`, 'im'),
+  new RegExp(
+    `^[^\\n]*\\b(?:Generated|Created|Written|Made|Authored|Opened|Built|Produced|Drafted|Coded)\\s+(?:with|by|using|via)\\s+\\W{0,2}${AI}\\b[^\\n]*$`,
+    'im',
+  ),
+  /^[^\n]*\bAI[- ](?:generated|assisted|authored|written)\b[^\n]*$/im,
+  /\u{1F916}/u,
+]
+
+/** The first line of some words that signs them as a tool's work (`SIGNED`), or null. */
+export function attributionIn(words: string): string | null {
+  for (const shape of SIGNED) {
+    const found = shape.exec(words)
+    if (found) return found[0].trim() || found[0]
+  }
+  return null
+}
+
+/** Said once, where a commit was made saying a tool made it (`attributionIn`) and may not. */
 export function trailerWarning(task: string, shas: readonly string[]): string {
   const which = shas.map((sha) => sha.slice(0, 9)).join(', ')
-  return `${task} committed ${which} with a Tade trailer, though this project keeps Tade’s name out of its commits. Nothing was stopped: reword ${shas.length === 1 ? 'it' : 'them'} before it is pushed`
+  return `${task} committed ${which} with a line saying a tool made it, though this project keeps Tade’s name out of its commits, and any AI’s or agent’s. Nothing was stopped: reword ${shas.length === 1 ? 'it' : 'them'} before it is pushed`
 }
 
 /**
@@ -173,7 +205,10 @@ export function madeInReflog(text: string): Set<string> {
   return made
 }
 
-/** Whether some words carry one of Tade's own trailers (`Tade-Task:`, `Tade-Session:`). */
+/**
+ * Whether some words carry one of Tade's own trailers (`Tade-Task:`,
+ * `Tade-Session:`) or any other line signing them as a tool's work (`attributionIn`).
+ */
 export function carriesTrailer(words: string): boolean {
-  return OWN_LINE.test(words)
+  return attributionIn(words) !== null
 }
