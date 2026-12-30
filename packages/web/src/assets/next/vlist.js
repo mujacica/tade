@@ -262,8 +262,11 @@ export function vlistOf(opts) {
       paint(anchor)
     },
     toFoot() {
+      const was = pinned
       pinned = true
       paint()
+      // The foot was reached: what waits on it (`Newest`) hears so, as it does from a scroll.
+      if (!was) opts.moved?.()
     },
     /** Put one item a third of the way down the screen. */
     reveal(key) {
