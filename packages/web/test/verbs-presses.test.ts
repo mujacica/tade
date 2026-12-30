@@ -180,4 +180,71 @@ describe('the presses’ verbs', () => {
       from,
     })
   })
+
+  it('hand their method what the body said, without the key, and nothing else', async () => {
+    const from: From = { how: 'remote', device: '00112233445566aa' }
+    const task = 'tade/plan'
+    const project = { project: 'tade', was: 'o1' }
+    const machine = { was: 'r1' }
+    // Each verb's call as its method reads it; `confirm` is the press's and never the call's.
+    const calls: Record<string, { call: Record<string, unknown>; confirm?: true }> = {
+      proposal: {
+        call: {
+          ...project,
+          task,
+          decision: 'steer',
+          because: 'it fits',
+          on: 'tade/other',
+          message: 'take this',
+        },
+      },
+      later: { call: { ...machine, item: 'asked:1', when: 'morning' } },
+      seen: { call: { ...machine, items: [{ item: 'asked:1', was: 'i1' }] } },
+      leftovers: { call: { ...machine, task, decision: 'start' } },
+      finished: { call: machine, confirm: true },
+      quit: { call: { ...machine, job: 'j-0a1b2c' } },
+      schedule: {
+        call: { ...project, name: 'nightly', does: 'agent', words: 'tidy up', when: 'day 03:00' },
+      },
+      hush: { call: { ...project, clock: 'reviews' } },
+      where: { call: { ...project, task, check: 'lint', here: false } },
+      discard: { call: { ...project, task, name: 'plan.md', why: 'done with' }, confirm: true },
+      server: {
+        call: {
+          ...machine,
+          name: 'linear',
+          transport: 'http',
+          command: '',
+          args: '',
+          url: 'https://x.example/mcp',
+          about: 'tickets',
+        },
+      },
+      run: { call: { ...machine, extension: 'deps', action: 'update', project: 'tade' } },
+      push: { call: { ...project, task }, confirm: true },
+      approve: { call: { ...project, review: 412 }, confirm: true },
+      resolve: { call: { ...project, review: 412, thread: 'PRRT_x1' } },
+    }
+    // A verb added to the table is asked for here too.
+    expect(Object.keys(calls).sort()).toEqual(PRESS_VERBS.map((verb) => verb.name).sort())
+    for (const verb of PRESS_VERBS) {
+      const { call, confirm } = calls[verb.name] ?? { call: {} }
+      const reading = verb.read({
+        ...call,
+        ...KEYED,
+        ...(verb.on === 'machine' ? { machine: 'here' } : {}),
+        ...(confirm ? { confirm } : {}),
+      })
+      if (!reading.ok) throw new Error(`${verb.name}'s body did not parse`)
+      const seen: unknown[] = []
+      const did = { did: true, rev: 'x', said: 'ok' }
+      const method = (got: unknown, by: From) => {
+        seen.push(got, by)
+        return Promise.resolve(did)
+      }
+      // Every other method throws, so one that reached the wrong one says so.
+      expect(await reading.asked.run(actingStub({ [verb.name]: method }), from)).toEqual(did)
+      expect(seen, verb.name).toEqual([call, from])
+    }
+  })
 })

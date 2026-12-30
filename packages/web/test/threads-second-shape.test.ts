@@ -1,4 +1,4 @@
-import type { Thread, ThreadFold, ThreadLine } from '@tade/core/pure'
+import type { PlaceView, Thread, ThreadFold, ThreadLine, Waiting } from '@tade/core/pure'
 import { describe, expect, it, vi } from 'vitest'
 import { type RepliedNow, repliedBetween, repliedWas } from '../src/noticed.ts'
 import { readHere, threadsWanted, type WebAttachmentReads } from '../src/reads.ts'
@@ -9,7 +9,9 @@ import {
   type ThreadsMore,
   threadOut,
   threadSearchOut,
+  threadsOut,
   threadViewOut,
+  waitingPlaces,
   whoSaid,
 } from '../src/threads-out.ts'
 
@@ -169,6 +171,88 @@ describe('a thread in the second shape', () => {
     )
     for (const line of view.lines.filter((each) => each.by === 'agent'))
       expect(line.says).toBe(long)
+  })
+})
+
+describe('a card in a thread', () => {
+  const waits = (key: string, over: Partial<Waiting>) =>
+    ({ key, rev: `rev of ${key}`, kind: 'asked', task: null, ...over }) as Waiting
+  const card = (type: string, over: Partial<ThreadLine> = {}) =>
+    said(4, 'agent', 'waits', { kind: 'card', type, ...over })
+
+  it('is the Inbox item it names: its question, else what of its kind waits on its task', () => {
+    const waiting = [
+      waits('asked:q1', { asked: 'q1' }),
+      waits('approval:other', { kind: 'approval', task: 'tade/other' }),
+      waits('approval:x', { kind: 'approval', task: 'tade/x' }),
+      waits('document:x', { kind: 'document', task: 'tade/x' }),
+      waits('proposal:y', { kind: 'proposal', task: 'tade/y' }),
+    ]
+    const cardIn = (line: ThreadLine) => {
+      const one = thread({ task: 'tade/x', lines: [line] })
+      return threadViewOut(input(one), one.key, waiting, null).lines[0]?.card
+    }
+    const is = (key: string) => ({ waiting: key, rev: `rev of ${key}` })
+    expect(cardIn(card('question_asked', { asked: 'q1' }))).toEqual(is('asked:q1'))
+    expect(cardIn(card('permission_request'))).toEqual(is('approval:x'))
+    expect(cardIn(card('document_ready'))).toEqual(is('document:x'))
+    // The line's own task before the thread's.
+    expect(cardIn(card('watch_found', { task: 'tade/y' }))).toEqual(is('proposal:y'))
+    // Answered since, or never an item: a line with no card, never another's.
+    expect(cardIn(card('question_asked', { asked: 'gone' }))).toBeUndefined()
+    expect(cardIn(card('something_else'))).toBeUndefined()
+    expect(cardIn(said(4, 'agent', 'just words'))).toBeUndefined()
+  })
+
+  it('says there is no such thread rather than an empty one', () => {
+    expect(threadViewOut(input(thread()), 'topic:nothing', [], null)).toMatchObject({
+      thread: null,
+      why: 'there is no such thread',
+    })
+  })
+})
+
+describe('where a thread is filed', () => {
+  it('is its channels, its home first, and nowhere for one filed in none', () => {
+    const link = { thread: 'topic:fan' }
+    expect(waitingPlaces(link, thread({ channels: ['channel:general', 'channel:ops'] }))).toEqual({
+      thread: 'topic:fan',
+      places: ['channel:general', 'channel:ops'],
+    })
+    expect(waitingPlaces(link, thread({ channels: [] }))).toBeNull()
+    expect(waitingPlaces(link, undefined)).toBeNull()
+    // A fold that does not say its channels: its home and what it was linked into, sections left out.
+    const older: Pick<Thread, 'home' | 'linkedInto'> = {
+      home: 'channel:general',
+      linkedInto: ['project:tade', 'channel:general', 'channel:ops'],
+    }
+    expect(waitingPlaces(link, older)?.places).toEqual(['channel:general', 'channel:ops'])
+  })
+
+  it('lists a channel’s threads with those that wait on the person first, then the newest', () => {
+    const threads = [
+      thread({ key: 'topic:old', last: NOW - 3_000 }),
+      thread({ key: 'topic:new', last: NOW - 1_000 }),
+      thread({ key: 'topic:waits', last: NOW - 9_000, waiting: 1 }),
+    ]
+    const place = {
+      key: 'channel:general',
+      name: 'general',
+      threads,
+      unread: 0,
+      waiting: 1,
+      muted: false,
+      archived: false,
+      pinned: false,
+      follows: [],
+    } as unknown as PlaceView
+    const asked = {
+      ...input(thread()),
+      area: { pinned: [], channels: [place], archived: [] },
+    }
+    const out = threadsOut(asked, 'channel:general', '', [])
+    expect(out?.threads.map((one) => one.key)).toEqual(['topic:waits', 'topic:new', 'topic:old'])
+    expect(threadsOut(asked, 'channel:nowhere', '', [])).toBeNull()
   })
 })
 
