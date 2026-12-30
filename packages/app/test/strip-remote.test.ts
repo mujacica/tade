@@ -90,7 +90,8 @@ describe('the away view, in the strip', () => {
       [{ on: true, devices: 12 }, 'away on'],
     ]
     for (const [remote, words] of said) {
-      expect(foot(drawn(160, remote))).toContain(`$0.47 │ ${words} │ `)
+      // The left group says the away view before what extensions keep (785e32805's two groups).
+      expect(foot(drawn(160, remote))).toContain(` ${words} │ jev 173/315 $0.47`)
     }
   })
 

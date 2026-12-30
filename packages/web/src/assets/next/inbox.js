@@ -71,6 +71,12 @@ export function itemRev(rev) {
   return `i${(hash >>> 0).toString(36)}`
 }
 
+/** How one agent's leftovers are keyed in the fold (`LEFTOVERS_KEY`): `leftovers:<task>`. */
+export const LEFTOVERS_KEY = 'leftovers:'
+
+/** Whether a row is one agent's leftovers, answered Start each or Leave all. */
+export const isLeftovers = (row) => row.waiting?.key?.startsWith(LEFTOVERS_KEY) === true
+
 /** How long a row that came after the first paint is drawn as new. */
 export const NEW_MS = 120_000
 
@@ -466,6 +472,8 @@ export function rowPressOf(row) {
     }
   }
   if (row.kind === 'asked') return { kind: 'open', word: 'Answer' }
+  // An agent's leftovers: a new agent for each thing it left, or all of them left (`waitingAnswers`).
+  if (isLeftovers(row)) return { kind: 'leftovers', word: 'Start each' }
   // Proposed work, the person's or Tade's to decide first: Start or Leave, as DECISIONS has it.
   if (row.waiting?.kind === 'proposal') return { kind: 'propose', word: 'Start' }
   if (group === 'tade') return { kind: 'open', word: 'Look' }

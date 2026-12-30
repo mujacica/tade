@@ -15,12 +15,12 @@
     │                            ▕│ Repeated failure                ────████ on                                   ▕│    
     │  Projects              ▲ 1 ▕│   1 · Detect repeated failures of the same tool and problem                   ▕│    
     │    2 differ from machine   ▕│                                                                               ▕│    
-    │                            ▕│ Failures to match                 ‹   3   ›                                   ▕│    
+────│                            ▕│ Failures to match                 ‹   3   ›                                   ▕│    
     │  Project groups            ▕│                                                                               ▕│╮   
-────│    none yet                ▕│ Shared evidence window            ‹   15   ›                                  ▕││   
-   ⊞│                            ▕│                                                                               ▕││   
-   ⌥│  This machine            ● ▕│ Failed correction               ────████ on                                   ▕│╯   
-   ○│    laptop · awake          ▕│   0 · Detect the same failure on a new attempt after a delivered correction   █│    
+   ⊕│    none yet                ▕│ Shared evidence window            ‹   15   ›                                  ▕││   
+   ⊛│                            ▕│                                                                               ▕││   
+   ○│  This machine            ● ▕│ Failed correction               ────████ on                                   ▕│╯   
+    │    laptop · awake          ▕│   0 · Detect the same failure on a new attempt after a delivered correction   █│    
 ━   │                            ▕│                                                                               █│   ━
     │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Same check failing              ────████ on                                   ▕│    
     │  Tade itself               ▕│   0 · Detect repeated failures of an attributable required check              ▕│   ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                   claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

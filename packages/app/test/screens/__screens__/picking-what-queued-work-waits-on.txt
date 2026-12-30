@@ -15,12 +15,12 @@
       │  A│  □ pagination                                                                 checkout  working ▕│          
       │  M│    Paginate the order history                                                                   ▕│          
       │   │                                                                                                 ▕│          
-      │ ▾ │ QUEUED                                                                                          ▕│          
+──────│ ▾ │ QUEUED                                                                                          ▕│          
       │   │  □ release-notes                                                                   tade  parked ▕│──────╮   
-──────│   │    Write the release notes for 0.9                                                              ▕│      │   
-   ⊞  │   │                                                                                                 ▕│      │   
-   ⌥  │   │                                                                                                 ▕│──────╯   
-   ○  │   │                                                                                                 ▕│          
+   ⊕  │   │    Write the release notes for 0.9                                                              ▕│      │   
+   ⊛  │   │                                                                                                 ▕│      │   
+   ○  │   │                                                                                                 ▕│──────╯   
+      │   │                                                                                                 ▕│          
 ━   orches│                                                                                                 ▕│     ↓   ━
           │                                                                                                 ▕│          
           │                                                                                                 ▕│         ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                   claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

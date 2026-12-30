@@ -655,8 +655,9 @@ describe('standing on a machine from its box', () => {
       { task: 'checkout/refunds', state: 'working', lane: 'checkout/refunds/agent' },
     ])
     const { machines } = linked(server('lab', { projects: [] }))
-    const rows = draw(standOn(here, 'lab', machines), frame({ machines })).rows.map((row) =>
-      stripTerminalSequences(row),
+    // Tall enough for both machines' boxes over the rail's foot (six rows since 785e32805).
+    const rows = draw(standOn(here, 'lab', machines), frame({ machines, height: 40 })).rows.map(
+      (row) => stripTerminalSequences(row),
     )
     expect(rows.some((row) => row.includes('refunds'))).toBe(false)
     // Its box is the one marked as where you stand, and this machine's is not.

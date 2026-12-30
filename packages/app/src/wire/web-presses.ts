@@ -21,6 +21,7 @@ import {
   type From,
   type HushCall,
   type LaterCall,
+  type LeftoversCall,
   Moved,
   NotOffered,
   NotThere,
@@ -72,6 +73,7 @@ import { checksOf, treeAt } from './web-trees.ts'
 // | `question` | `Decisions.answerAsked`, DECISIONS' own answer | the question read again: still open, the option by its number |
 // | `later` | `Decisions.laterAs`, DECISIONS' own Later | the item read again: still waiting, at the rev shown |
 // | `seen` | `Decisions.seenAs`, DECISIONS' own look | each item read again: only one still waiting, at the rev shown, is written |
+// | `leftovers` | `Decisions.leftoversAs`, DECISIONS' Start each / Leave all | the item read again at the rev shown, its open items read again from the journal |
 //
 // Harness is the agent menu's own, beside model and account (`web-agent.ts`).
 
@@ -92,6 +94,8 @@ export interface PressDoors {
   later?(call: LaterCall, by: string): Promise<Outcome>
   /** Inbox items looked at on a device, written as DECISIONS writes a look (`Decisions.seenAs`). */
   seen?(call: SeenCall, by: string): Promise<Outcome>
+  /** An agent's leftovers started each or all left, as DECISIONS does (`Decisions.leftoversAs`). */
+  leftovers?(call: LeftoversCall, by: string): Promise<Outcome>
   /** A background job stopped (`BackgroundJobs.quitAs`); absent where nothing runs them. */
   quit?(call: QuitCall, by: string): Promise<Outcome>
   /** The schedules as the window shows them. */
@@ -281,6 +285,11 @@ export function pressActing(deps: ActingDeps & { presses: PressDoors }): PressAc
       const door = doors.seen
       if (door === undefined) throw new NotOffered('nothing here holds the Inbox')
       return door(call, byOf(from))
+    },
+    leftovers: (call, from) => {
+      const door = doors.leftovers
+      if (door === undefined) throw new NotOffered('nothing here holds the Inbox')
+      return alone(`leftovers ${call.task}`, call.was, () => door(call, byOf(from)))
     },
   }
 

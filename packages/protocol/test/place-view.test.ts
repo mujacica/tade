@@ -136,6 +136,12 @@ describe('a read of a place, by name', () => {
       'file',
       // One group's own Settings page, its rows pressed through `set` (`groupPages`).
       'group',
+      // One agent's menu as its window builds it, each press a verb (`menus`).
+      'menu',
+      // What a project's work has come to: reviews, checks, a log, findings, a commit (`trees`).
+      'tree',
+      // What the agents used over a window, grouped, as the Spend panel folds it (`usage`).
+      'usage',
     ])
     const body = 'x'.repeat(READ_MOST)
     const answer = { t: 'readed', id: 'd1', body, refused: null }

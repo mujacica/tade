@@ -181,6 +181,18 @@ export const CheckTrackOutSchema = z.strictObject({
 })
 export type CheckTrackOut = z.infer<typeof CheckTrackOutSchema>
 
+/** The most collisions one task carries, and the most files each names. */
+export const CONFLICTS_MOST = 16
+export const CONFLICT_FILES_MOST = 24
+
+/** One collision the forecast says a task's work is in: with what, and over which files. */
+export const ConflictOutSchema = z.strictObject({
+  kind: z.enum(['branches', 'base', 'hunks']),
+  with: z.string().max(300),
+  files: z.array(z.string().max(300)).max(CONFLICT_FILES_MOST),
+})
+export type ConflictOut = z.infer<typeof ConflictOutSchema>
+
 /** One tree's record of runs: the project's own checkout (`task: null`), or a task's worktree. */
 export const CheckTreeOutSchema = z.strictObject({
   task: z.string().nullable(),
@@ -294,6 +306,11 @@ export const TaskRowSchema = z.strictObject({
   effort: z.string().nullable(),
   /** Its size and how a bump moved it (`AgentPane.sizeChange`); absent for nothing to say. */
   sizeChange: z.string().max(80).optional(),
+  /**
+   * What the conflict forecast says its work would collide with (`TaskIn.conflicts`): the TUI's
+   * ⇄ after its name, and which agent and which files under it. Absent where nothing would.
+   */
+  conflicts: z.array(ConflictOutSchema).max(CONFLICTS_MOST).optional(),
   done: z.enum(DONE_RULES).nullable(),
   produces: z.strictObject({ name: z.string(), written: z.boolean() }).nullable(),
   harness: z.string().nullable(),

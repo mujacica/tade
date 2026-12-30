@@ -27,12 +27,12 @@
       │                                          █│                                                                                                             
       │ ▾ # incidents              recent    +   █│                                                                                                             
       │   TypeError: rank is undefined in r… 30m █│                                                                                                             
-      │                                          █│                                                                                                             
+──────│                                          █│                                                                                                             
       │  N  Northwind                        +   █│                                                                                                             
-──────│ ▾ # northwind  1           recent    +   ▕│                                                                                                             
-   ⊞  │ ● Where do you live                   5m ▕│                                                                                                             
-   ⌥  │                                          ▕│                                                                                                             
-   ○  │  B  Bluefin                          +   ▕│ j/k move · J/K unread · n new · s sort · / search · a autos                                                 
+   ⊕  │ ▾ # northwind  1           recent    +   ▕│                                                                                                             
+   ⊛  │ ● Where do you live                   5m ▕│                                                                                                             
+   ○  │                                          ▕│                                                                                                             
+      │  B  Bluefin                          +   ▕│ j/k move · J/K unread · n new · s sort · / search · a autos                                                 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕
@@ -43,4 +43,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                                                         away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

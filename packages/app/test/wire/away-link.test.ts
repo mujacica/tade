@@ -1457,8 +1457,9 @@ describe('tade/1 at a laptop’s Away: Tade’s replies on the person’s conver
     expect(copy?.glance).toBeDefined()
     expect(Object.keys(copy?.standings ?? {})).toEqual(Object.keys(one.wire.opts.config.projects))
     // Copied, not followed: a line written after is not in it.
-    await one.client.log.append({ type: 'said', task: null, detail: { text: 'later' } })
-    expect(JSON.stringify(copy)).not.toContain('later')
+    // A word no field is called: the Inbox's rows carry a `later` of their own.
+    await one.client.log.append({ type: 'said', task: null, detail: { text: 'written-after' } })
+    expect(JSON.stringify(copy)).not.toContain('written-after')
   })
 
   it('writes nothing while tade/1 is closed, and nothing said before it opened', async () => {

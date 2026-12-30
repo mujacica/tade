@@ -23,12 +23,12 @@
       │     package.json                         █│                                                                     
       │     README.md                            █│  ▸ Read src/webhooks.ts                                             
       │                                          █│  ▸ Edit src/webhooks.ts  +12 −4                                     
-      │ ▸ NOTES  4                          +    █│  ▸ bash npm i stripe@15                                             
+──────│ ▸ NOTES  4                          +    █│  ▸ bash npm i stripe@15                                             
       │ ▾ GIT                                    █│  ╭─ wants approval ─────────────────────────────────────────────╮   
-──────│   repo     ~/src/checkout                █│  │ bash  npm i stripe@15                                        │   
-   ⊞  │   branch   tade/stripe-v15               ▕│  │   Allow once     Deny                                        │   
-   ⌥  │   from     main                          ▕│  ╰──────────────────────────────────────────────────────────────╯   
-   ○  │   worktree …/checkout-stripe-v15         ▕│                                                                     
+   ⊕  │   repo     ~/src/checkout                █│  │ bash  npm i stripe@15                                        │   
+   ⊛  │   branch   tade/stripe-v15               ▕│  │   Allow once     Deny                                        │   
+   ○  │   from     main                          ▕│  ╰──────────────────────────────────────────────────────────────╯   
+      │   worktree …/checkout-stripe-v15         ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↑   ━
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                   claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

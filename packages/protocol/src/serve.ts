@@ -11,6 +11,7 @@ import {
   NO_CARDS_HERE,
   NO_CHECK_ROWS,
   NO_COMMITS_HERE,
+  NO_CONFLICTS,
   NO_DOCUMENTS_HERE,
   NO_FIGURES,
   NO_FOOT,
@@ -18,6 +19,7 @@ import {
   NO_GROUP_PAGES_HERE,
   NO_HANDS_HERE,
   NO_HUNKS_HERE,
+  NO_INBOX,
   NO_INBOX_SAYS,
   NO_JOBS,
   NO_JOBS_DETAIL,
@@ -26,12 +28,14 @@ import {
   NO_LOOKS,
   NO_MACHINE,
   NO_MACHINES,
+  NO_MENUS_HERE,
   NO_MODELS,
   NO_NOTICES,
   NO_PEEKS,
   NO_PICKS,
   NO_PLACES,
   NO_PUSHES,
+  NO_QUEUE_PRESSES,
   NO_READS,
   NO_SETTINGS_HERE,
   NO_SHARES,
@@ -46,7 +50,9 @@ import {
   NO_THREADS_HERE,
   NO_TOOL_PREVIEW_HERE,
   NO_TOOLS,
+  NO_TREES_HERE,
   NO_TURNS,
+  NO_USAGE_HERE,
   NO_VIEWS,
   NO_WORK_HERE,
   NODE_DROPPED,
@@ -116,6 +122,7 @@ import {
   FILE_READS,
   GROUP_READS,
   HUNK_READS,
+  MENU_READS,
   NotRelayed,
   type PickAsk,
   PLACE_PEOPLE_MOST,
@@ -134,6 +141,8 @@ import {
   type ShareAsk,
   THREAD_MODEL_READS,
   THREAD_READS,
+  TREE_READS,
+  USAGE_READS,
   VIEW_MS,
   type Viewed,
 } from './place.ts'
@@ -414,6 +423,18 @@ export interface BackendCapabilities {
   models?: boolean
   /** Whether it puts agent figures and the queue's tree on a glance (`figures`, `tree`). */
   figures?: boolean
+  /** Whether it puts what each task's work would collide with on a glance (`GlanceTask.conflicts`). */
+  conflicts?: boolean
+  /** Whether it puts the whole Inbox on a glance (`Glance.waiting`): every kind and group. */
+  inbox?: boolean
+  /** Whether it answers one agent's menu as its window builds it (`MENU_READS`, `menus`). */
+  menus?: boolean
+  /** Whether it answers what a project's work has come to — reviews, checks, logs, findings (`TREE_READS`, `trees`). */
+  trees?: boolean
+  /** Whether it answers usage over a window, grouped, as its Spend panel folds it (`USAGE_READS`, `usage`). */
+  usage?: boolean
+  /** Whether a look says a project's queue and the revision a new automation there is made at (`queuePresses`). */
+  queuePresses?: boolean
   /**
    * Whether it names what went with a person's words on their `said` line (`Message.files`)
    * and answers the `attachment` read of its own place (`attachments.ts`).
@@ -1528,6 +1549,9 @@ export class LinkServer {
           talks: frame.caps.talks === true,
           models: frame.caps.models === true,
           figures: frame.caps.figures === true,
+          conflicts: frame.caps.conflicts === true,
+          inbox: frame.caps.inbox === true,
+          queuePresses: frame.caps.queuePresses === true,
           attachments: frame.caps.attachments === true,
           threadModels: frame.caps.threadModels === true,
           threadOwners: frame.caps.threadOwners === true,
@@ -1627,6 +1651,11 @@ class Peer {
   private readsTalks = false
   private readsModels = false
   private readsFigures = false
+  private readsConflicts = false
+  /** Whether its device reads the whole Inbox on a glance (`inbox`), which no other is sent. */
+  private readsInbox = false
+  /** Whether its device reads a look's whole-project presses (`queuePresses`), which no other is sent. */
+  private readsQueuePresses = false
   /** Whether its device reads what went with a message (`Message.files`), which no other is sent. */
   private readsAttachments = false
   /** Whether its device reads threads' second shape (`threadModels`), which no other is sent. */
@@ -1770,6 +1799,9 @@ class Peer {
       talks?: boolean
       models?: boolean
       figures?: boolean
+      conflicts?: boolean
+      inbox?: boolean
+      queuePresses?: boolean
       attachments?: boolean
       threadModels?: boolean
       threadOwners?: boolean
@@ -1805,6 +1837,9 @@ class Peer {
     this.readsTalks = offers.talks === true
     this.readsModels = offers.models === true
     this.readsFigures = offers.figures === true
+    this.readsConflicts = offers.conflicts === true
+    this.readsInbox = offers.inbox === true
+    this.readsQueuePresses = offers.queuePresses === true
     this.readsAttachments = offers.attachments === true
     this.readsThreadModels = offers.threadModels === true
     this.readsThreadOwners = offers.threadOwners === true
@@ -1843,6 +1878,12 @@ class Peer {
         talks: this.saysOnGlance('talks'),
         models: this.saysOnGlance('models'),
         figures: this.saysOnGlance('figures'),
+        conflicts: this.saysOnGlance('conflicts'),
+        inbox: this.saysOnGlance('inbox'),
+        menus: this.readsOwnMenus,
+        trees: this.readsOwn('trees'),
+        usage: this.readsOwn('usage'),
+        queuePresses: this.saysQueuePresses,
         machines: caps.machines === true && this.backend.machines !== undefined,
         tools: this.lendsTools,
         peeks: caps.peeks === true && this.backend.peek !== undefined,
@@ -1948,6 +1989,16 @@ class Peer {
         ...(this.saysOnGlance('talks') ? {} : { talks: caps.why.talks ?? NO_TALKS }),
         ...(this.saysOnGlance('models') ? {} : { models: caps.why.models ?? NO_MODELS }),
         ...(this.saysOnGlance('figures') ? {} : { figures: caps.why.figures ?? NO_FIGURES }),
+        ...(this.saysOnGlance('conflicts')
+          ? {}
+          : { conflicts: caps.why.conflicts ?? NO_CONFLICTS }),
+        ...(this.saysOnGlance('inbox') ? {} : { inbox: caps.why.inbox ?? NO_INBOX }),
+        ...(this.readsOwnMenus ? {} : { menus: caps.why.menus ?? NO_MENUS_HERE }),
+        ...(this.readsOwn('trees') ? {} : { trees: caps.why.trees ?? NO_TREES_HERE }),
+        ...(this.readsOwn('usage') ? {} : { usage: caps.why.usage ?? NO_USAGE_HERE }),
+        ...(this.saysQueuePresses
+          ? {}
+          : { queuePresses: caps.why.queuePresses ?? NO_QUEUE_PRESSES }),
         // A backend that cannot say a project's checkout says so, whatever it wrote (R3).
         ...(caps.peeks === true && this.backend.peek !== undefined ? {} : { peeks: NO_PEEKS }),
         ...(this.takesPushes
@@ -2158,7 +2209,9 @@ class Peer {
       | 'foot'
       | 'talks'
       | 'models'
-      | 'figures',
+      | 'figures'
+      | 'conflicts'
+      | 'inbox',
   ): boolean {
     const caps = this.backend.capabilities
     return caps.glances === true && this.backend.glance !== undefined && caps[what] === true
@@ -2214,6 +2267,26 @@ class Peer {
   /** Whether a link's model and thinking change from a device, beside the cards it shows (`linkEdits`). */
   private get editsOwnLinks(): boolean {
     return this.readsOwnCards && this.backend.capabilities.linkEdits === true
+  }
+
+  /** Whether its look says a project's queue and its schedules' revision (`queuePresses`). */
+  private get saysQueuePresses(): boolean {
+    const caps = this.backend.capabilities
+    return caps.looks === true && this.backend.look !== undefined && caps.queuePresses === true
+  }
+
+  /** Whether it answers a read of its own trees (`trees`) or usage (`usage`): from any device but a node. */
+  private readsOwn(what: 'trees' | 'usage'): boolean {
+    return (
+      this.backend.capabilities[what] === true && this.backend.read !== undefined && !this.isNode
+    )
+  }
+
+  /** Whether it answers one of its own agents' menus as its window builds it (`menus`). */
+  private get readsOwnMenus(): boolean {
+    return (
+      this.backend.capabilities.menus === true && this.backend.read !== undefined && !this.isNode
+    )
   }
 
   /** Whether it answers a read of Settings' card pages, the accounts and the projects (`cards`). */
@@ -2661,11 +2734,14 @@ class Peer {
               ...looked,
               schedules: looked.schedules.map(({ thread: _thread, ...one }) => one),
             }
-        const { startSizes: _sizes, ...legacy } = said
+        // A project's queue and its schedules' revision only to a device that reads them (`queuePresses`).
+        const { queue: _queue, schedulesRev: _schedules, ...older } = said
+        const pressed = this.readsQueuePresses && this.saysQueuePresses ? said : older
+        const { startSizes: _sizes, ...legacy } = pressed
         return this.out({
           t: 'looked',
           id: frame.id,
-          standing: this.readsStartSizes ? said : legacy,
+          standing: this.readsStartSizes ? pressed : legacy,
         })
       }
       case 'glance': {
@@ -2700,6 +2776,8 @@ class Peer {
           talks: this.readsTalks && this.saysOnGlance('talks'),
           models: this.readsModels && this.saysOnGlance('models'),
           figures: this.readsFigures && this.saysOnGlance('figures'),
+          conflicts: this.readsConflicts && this.saysOnGlance('conflicts'),
+          inbox: this.readsInbox && this.saysOnGlance('inbox'),
         })
         return this.out({ t: 'glanced', id: frame.id, glance })
       }
@@ -2979,7 +3057,49 @@ class Peer {
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }
+        // What its own projects' work has come to, and its usage over a window: from any device but a node.
+        const own =
+          frame.place !== HERE_PLACE
+            ? null
+            : TREE_READS.includes(frame.ask.name)
+              ? ('trees' as const)
+              : USAGE_READS.includes(frame.ask.name)
+                ? ('usage' as const)
+                : null
+        if (own !== null) {
+          if (!this.readsOwn(own) || !this.backend.read)
+            return this.out({
+              t: 'readed',
+              id: frame.id,
+              body: null,
+              refused: caps(this.backend)[own] ?? (own === 'trees' ? NO_TREES_HERE : NO_USAGE_HERE),
+            })
+          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          return this.out({
+            t: 'readed',
+            id: frame.id,
+            body: readed.body,
+            refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
+          })
+        }
         // A group's own Settings page, which its own Tade answers beside its cards: from any device but a node.
+        // One of its own agents' menus, as its window builds it: from any device but a node.
+        if (frame.place === HERE_PLACE && MENU_READS.includes(frame.ask.name)) {
+          if (!this.readsOwnMenus || !this.backend.read)
+            return this.out({
+              t: 'readed',
+              id: frame.id,
+              body: null,
+              refused: caps(this.backend).menus ?? NO_MENUS_HERE,
+            })
+          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          return this.out({
+            t: 'readed',
+            id: frame.id,
+            body: readed.body,
+            refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
+          })
+        }
         if (frame.place === HERE_PLACE && GROUP_READS.includes(frame.ask.name)) {
           if (!this.readsOwnGroups || !this.backend.read)
             return this.out({

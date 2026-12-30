@@ -51,10 +51,10 @@ describe('the window, and its settings', () => {
   const findSettings = async () => {
     await until('the Settings button', () => {
       const rows = screenOf(terminal.written)
-      return rows.some((row) => row.includes('⌥') || row.includes('Settings '))
+      return rows.some((row) => row.includes('⊛') || row.includes('Settings '))
     })
-    return screenOf(terminal.written).some((row) => row.includes('⌥'))
-      ? find('⌥')
+    return screenOf(terminal.written).some((row) => row.includes('⊛'))
+      ? find('⊛')
       : find('Settings ')
   }
 

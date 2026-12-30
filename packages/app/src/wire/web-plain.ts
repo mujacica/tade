@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { dirname } from 'node:path'
-import { GROUPS, HARNESS_CHOICES, type SettingChange } from '@tade/core'
+import { accountFor, GROUPS, HARNESS_CHOICES, type SettingChange } from '@tade/core'
 import {
   BUDGET,
   inTime,
@@ -194,6 +194,12 @@ export function plainWired(
         declared: wire.opts.extensions?.reaches() ?? {},
         ...(history === undefined ? {} : { history }),
         ...(reached === null ? {} : { reached: (project) => reportsOf(reached, wire, project) }),
+        // A model row lists its own account's models (`modelRowAccount`), the machine's where it names none.
+        models: (harness, account) => {
+          const on = account === undefined ? accountFor(wire.opts.config, null, harness) : account
+          const list = client.modelsOf(on)
+          return list === null || list.readAt === null ? [] : list.models
+        },
       })
     },
     usage: (wanted) =>

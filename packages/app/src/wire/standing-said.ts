@@ -7,6 +7,7 @@ import {
   runLanding,
   type TadeEvent,
   taskThread,
+  wholeQueue,
 } from '@tade/core'
 import { MAX_FRAME } from '@tade/protocol/frames'
 import {
@@ -21,13 +22,14 @@ import {
   TOLD_MOST,
 } from '@tade/protocol/standing'
 import { cleanText } from '@tade/web'
-import { clockRev } from '@tade/web/desk'
+import { clockRev, queueRev } from '@tade/web/desk'
 import type { TaskRow } from '@tade/web/protocol'
 import { type ChecksPage, TREE_WHYS } from '@tade/web/trees'
 import type { ScheduleView } from '../model.ts'
 import { sizesForTask } from './start-size.ts'
 import type { StandingDoors } from './web.ts'
 import { queuedRev, timerRev } from './web-plain-work.ts'
+import { schedulesRev } from './web-presses.ts'
 
 // Where one project stands past its tasks, as a Tade says it over `tade/1` —
 // a Tade Server's own Tade, and a laptop's Away (`away-link.ts`) — (`look`,
@@ -59,6 +61,8 @@ export async function standingOf(
     sizesOf?.(),
   ])
   const checks = page instanceof Error || typeof page !== 'object' ? null : (page as ChecksPage)
+  // The whole queue as its desk folds it, and the revisions `queues` and `schedule` compare there.
+  const whole = wholeQueue(doors.queueEvents(), project)
   const standing: ProjectStanding = {
     project,
     queued: doors
@@ -125,6 +129,11 @@ export async function standingOf(
           },
     checksSaid: checksSaid(page),
     ...(startSizes?.length ? { startSizes } : {}),
+    queue: {
+      paused: whole.paused !== null,
+      rev: queueRev({ paused: whole.paused !== null, changes: whole.changes }),
+    },
+    schedulesRev: schedulesRev(doors.views(), project),
   }
   return fitStanding(standing, ROOM)
 }

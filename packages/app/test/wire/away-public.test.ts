@@ -37,11 +37,11 @@ describe('a public name, in the window', () => {
     await start({
       config: ConfigSchema.parse({ projects: { app: { root: repo.root } }, surfaces: { web } }),
     })
-    // Settings is `[⌥]` at the rail's foot, named beside it or not as the rail is wide.
+    // Settings is `[⊛]` at the rail's foot, named beside it or not as the rail is wide.
     await until('the first frame', () =>
-      screenOf(terminal.written).some((row) => row.includes('[⌥]')),
+      screenOf(terminal.written).some((row) => row.includes('[⊛]')),
     )
-    const button = find('[⌥]')
+    const button = find('[⊛]')
     click(button.col + 1, button.row)
     // The away view is under Away & notifications.
     await until('the settings', () => terminal.written.includes('Away & noti'))

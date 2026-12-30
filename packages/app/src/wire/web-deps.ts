@@ -174,7 +174,10 @@ export interface AwayDeps {
    * work decided (`decideProposal`), and a question answered as DECISIONS does (`Decisions`), one method each. Absent, each is
    * `not_offered`.
    */
-  presses?: Pick<PressDoors, 'schedule' | 'decide' | 'question' | 'later' | 'seen' | 'quit'>
+  presses?: Pick<
+    PressDoors,
+    'schedule' | 'decide' | 'question' | 'later' | 'seen' | 'leftovers' | 'quit'
+  >
   /** An approval's Always allow pressed on a device (`Decisions.alwaysAs`); absent, `not_offered`. */
   always?: (call: { task: string; approval: string; was: string }, by: string) => Promise<string>
   /**

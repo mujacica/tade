@@ -5,16 +5,16 @@
   ▀▀▀█│   none yet — + starts one                ▕│                        ██████                   
   ▄▄▄█│                                          ▕│                        ██████                   
    # █│ ▸ SMART QUEUE          nothing is queued ▕│                        ██████                   
-  ▀▀▀█│ ▸ AUTOMATIONS         nothing on a clock ▕│                  ██████                         
-─────█│ ▾ CHANGES                                ▕│                  ██████                         
-▖ ▄▄▄█┃   no checkout here                       ▕│                  ██████                         
+  ▀▀▀▕│ ▸ AUTOMATIONS         nothing on a clock ▕│                  ██████                         
+─────▕│ ▾ CHANGES                                ▕│                  ██████                         
+▖ ▄▄▄▕┃   no checkout here                       ▕│                  ██████                         
 ▌  M ▕│                                          ▕│                                                 
-▘ ▀▀▀▕│ ▾ FILES                                  ▕│                                                 
-▖ ▄▄▄▕│   …                                      ▕│                                                 
-──────│                                          ▕│          + New agent      Open project          
-   ⊞  │ ▸ NOTES                             +    ▕│                                                 
-   ⌥  │ ▾ GIT                                    ▕│                     in web                      
-   ○  │   —                                      ▕│                                                 
+──────│ ▾ FILES                                  ▕│                                                 
+      │   …                                      ▕│                                                 
+   ⊕  │                                          ▕│          + New agent      Open project          
+   ⊛  │ ▸ NOTES                             +    ▕│                                                 
+   ○  │ ▾ GIT                                    ▕│                     in web                      
+      │   —                                      ▕│                                                 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                     
                                                                                                    ▕

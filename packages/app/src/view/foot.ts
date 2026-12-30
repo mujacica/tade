@@ -99,18 +99,29 @@ export function labelled(
   return { label: button.label, look: 'rest' }
 }
 
+/** The rail foot's glyphs, one cell each in every font above; away's foot draws the same. */
+export const GLYPHS = {
+  extensions: '⊕',
+  settings: '⊛',
+  held: '●',
+  asleep: '○',
+  cannot: '⊘',
+} as const
+
 /**
  * One of the window's buttons as the rail's foot draws it (`view/rail.ts`): a
  * glyph in a box the width of a machine's letter, the short name beside it
- * where the rail is open, and what it does — said beside it under the pointer,
- * with the key that does the same (`railTip`).
+ * where the rail is open, and the key that does the same, said dim at the
+ * row's right edge (`keyShown`). `says` is what it does, for the keys list.
  *
- * Glyphs both Menlo (Terminal's fallback) and JetBrains Mono (Ghostty's) have
- * at their own size, so none is drawn out of a math font larger than its cell:
- * `⌥` the option key for Settings, `⊞` a grid of add-ons for Extensions, and an
- * eye for the hold — `○` closed while the machine may sleep, `◉` open and red
- * while it is held awake, the same red `labelled` gives the word, and `⊘`
- * where nothing here can hold it.
+ * Glyphs Menlo (Terminal's fallback), JetBrains Mono (Ghostty's) and DejaVu
+ * Sans Mono all have, each one cell wide (`width.test.ts` holds the width, and
+ * each was checked for a glyph of its own in those three fonts): `⊕` an add-on
+ * for Extensions, `⊛` a cog's spokes for Settings — `⚙` and `▦`, the clearer
+ * drawings, are missing from JetBrains Mono and come out of a fallback font
+ * wider than the cell — and for the hold the TUI's own pair of marks: `●`
+ * filled while the machine is held awake, red as `labelled` gives the word,
+ * `○` empty while it may sleep, and `⊘` where nothing here can hold it.
  */
 export function glyphed(
   button: { label: string; action: string },
@@ -120,11 +131,17 @@ export function glyphed(
   if (button.action === 'awake') {
     const key = 'Settings › This machine'
     if (frame.awake?.problem != null)
-      return { glyph: '⊘', name: 'No caffeinate', look, says: frame.awake.problem, key }
+      return { glyph: GLYPHS.cannot, name: 'No caffeinate', look, says: frame.awake.problem, key }
     return frame.awake?.held === true
-      ? { glyph: '◉', name: 'Held awake', look, says: 'held awake — press to let it sleep', key }
+      ? {
+          glyph: GLYPHS.held,
+          name: 'Held awake',
+          look,
+          says: 'held awake — press to let it sleep',
+          key,
+        }
       : {
-          glyph: '○',
+          glyph: GLYPHS.asleep,
           name: 'Keep awake',
           look,
           says: 'hold the machine awake while Tade is open',
@@ -134,7 +151,7 @@ export function glyphed(
   if (button.action === 'extensions') {
     const needed = frame.extensionsNeedYou ?? 0
     return {
-      glyph: '⊞',
+      glyph: GLYPHS.extensions,
       name: 'Extensions',
       look,
       says:
@@ -145,7 +162,7 @@ export function glyphed(
     }
   }
   return {
-    glyph: '⌥',
+    glyph: GLYPHS.settings,
     name: 'Settings',
     look,
     says: 'see and change what Tade has been told',
@@ -654,38 +671,21 @@ export function renderFoot(
     remote: true,
     updates: true,
   }
-  // `listed` goes after the plan's own trimmings and before the controls: it is
-  // a dollar figure, so it outlasts the tokens and the reset times, and it is
-  // one click away on the page it opens, so it goes before anything that cannot
-  // be clicked any more. Before the bars, too — what a plan has *left* is what
-  // stops somebody working, and that is the more urgent of the two.
-  //
-  // The away view's chip goes where what it says puts it. `remote off` is the
-  // first thing given up: it is the default, about a feature most windows never
-  // turn on, and a figure is worth more than a column saying nothing listens.
-  // A device reading this machine is the other thing, and outlasts the figures.
-  // The updates chip is only ever drawn when it wants somebody; extension
-  // statuses give way before it, so a reload owed is not hidden at a normal width.
-  //
-  // What extensions keep here goes just before the updates chip and the model
-  // chooser, as its own step: a figure that grows a few columns — the machine's
-  // resources — must not take the one control said nowhere else down with it.
-  // But it outlasts every plain figure and every trimming of the plan: the
-  // runtime and the plan's bars are on the page the strip opens, and Jev and
-  // the machine are said nowhere else in the window. They were shed before the
-  // runtime and the bars, so a plan slot with a long name and a days-old
-  // reading beside them was enough to take both off at 255 columns.
-  //
-  // Shed in two steps, so a normal terminal keeps one: every status but the
-  // first (`rest`) goes before the updates chip and the model chooser — the
-  // machine's resources, a figure that grows, never takes the chooser down with
-  // it — and the first outlasts both: at 120 columns there is room for the
-  // first status or the chooser beside a plan and the bill, and the statuses
-  // are what was asked for there, again and again. The plan's name and its `⇄`
-  // (`name`) go before any of them — the same rotation is a click away on the
-  // Spend page, and the name is the widest part of a slot whose figure stays.
+  // `remote off` is the first thing given up: it is the default, and a figure
+  // is worth more than a column saying nothing listens. Trimmings go cheapest
+  // first — the account's provider, the figures the Spend page says again, the
+  // second window — then the controls, and what extensions keep (Jev, the
+  // machine) outlasts every plain figure and every trimming of the plan, as they
+  // were asked for at every normal width (`strip-statuses.test.ts`); the plan
+  // goes last, since where a subscription pays, what it has left is what stops
+  // somebody working.
   const away = awaySaid(frame)
   const on = away?.on === true
+  // Two groups since Amir asked for them ("split in two groups something left and something
+  // right aligned"): on the left what is going on — the background jobs, the reload owed, the away
+  // view, and what extensions keep (Jev, the reviews, the machine) — and on the right what you run
+  // as and what it costs — the model, how hard it thinks, the account and its plan window, the
+  // bill. The free columns go between them. Grouping moved nothing in the order they give way.
   const shed: Array<keyof typeof full> = [
     ...(on ? [] : (['remote'] as const)),
     'account',
@@ -708,21 +708,9 @@ export function renderFoot(
   // above is the whole of what gets shed and in what order.
   const tries: Array<typeof full> = [full]
   for (const what of shed) tries.push({ ...(tries[tries.length - 1] ?? full), [what]: false })
-  const status = (show: (typeof tries)[number]) => (r: Row) => {
-    const { owe, pay, owing } = seams(skin)
-    // What extensions keep here — what Tade is using — clicked for their view.
-    if (show.statuses) {
-      for (const one of (frame.statuses ?? []).slice(0, show.rest ? undefined : 1)) {
-        const view: Target = { kind: 'action', name: `extension-view:${one.extension}` }
-        const tone =
-          one.tone === 'bad' ? skin.bad : one.tone === 'warning' ? skin.waiting : skin.hint
-        pay(r)
-        // An extension's own words for what it keeps — a figure a service sent
-        // among them — so drawn as text.
-        r.text(printable(one.text), lit(view, tone), one.viewable ? view : undefined)
-        owe()
-      }
-    }
+  // The left group: what is going on.
+  const going = (show: (typeof tries)[number]) => (r: Row) => {
+    const { owe, pay } = seams(skin)
     // What the orchestrator left running so it could keep answering: never
     // shed, since it is the one sign that work goes on with nobody's turn on
     // it, and pressed it lists each with its age and a Stop (`wire/jobs.ts`).
@@ -752,6 +740,23 @@ export function renderFoot(
       r.text(away.said, lit(press, away.on ? skin.done : skin.hint), press)
       owe()
     }
+    // What extensions keep here — Jev, the reviews, the machine — clicked for their view.
+    if (show.statuses) {
+      for (const one of (frame.statuses ?? []).slice(0, show.rest ? undefined : 1)) {
+        const view: Target = { kind: 'action', name: `extension-view:${one.extension}` }
+        const tone =
+          one.tone === 'bad' ? skin.bad : one.tone === 'warning' ? skin.waiting : skin.hint
+        pay(r)
+        // An extension's own words for what it keeps — a figure a service sent
+        // among them — so drawn as text.
+        r.text(printable(one.text), lit(view, tone), one.viewable ? view : undefined)
+        owe()
+      }
+    }
+  }
+  // The right group: what you run as and what it costs.
+  const runAs = (show: (typeof tries)[number]) => (r: Row) => {
+    const { owe, pay, owing } = seams(skin)
     if (show.model && thinker !== undefined) {
       const look = lit(switcher, skin.hint)
       pay(r)
@@ -873,24 +878,34 @@ export function renderFoot(
     // of the edge, whichever part it ends on.
     if (owing()) r.space()
   }
-  const fitting = (show: typeof full) => {
+  const widthOfGroup = (draw: (r: Row) => void) => {
     const probe = new Row(width, skin)
-    status(show)(probe)
-    return row.used + 1 + probe.used <= width
+    draw(probe)
+    return probe.used
   }
-  // The first try that fits, then the parts given up only to make room for the
-  // statuses put back wherever they still fit: once the statuses have gone too
-  // — or there were none — the runtime, the plan's bars and its name were given
-  // up for nothing. Only those three; every other part keeps the order above.
+  const fitting = (show: typeof full) => {
+    const left = widthOfGroup(going(show))
+    const right = widthOfGroup(runAs(show))
+    return row.used + left + (left > 0 ? GROUPS_APART : 1) + right <= width
+  }
+  // The first try that fits, then the runtime, the plan's bars and its name put
+  // back wherever they still fit: once the statuses have gone too — or there were
+  // none — they were given up for nothing. Only those; every other part keeps the
+  // order above.
   let fits = tries.find(fitting) ?? tries[tries.length - 1] ?? full
   for (const what of ['name', 'bars', 'runtime'] as const) {
     if (fits[what]) continue
     const back = { ...fits, [what]: true }
     if (fitting(back)) fits = back
   }
-  row.right(status(fits))
+  // Where even the right group alone does not fit, the left gives it its columns.
+  if (fitting(fits)) going(fits)(row)
+  row.right(runAs(fits))
   return stack([{ text: ruled(frame.flash ?? null, width, skin), hits: [] }, row.build()])
 }
+
+/** The fewest blank columns between the strip's two groups, so they read as two. */
+const GROUPS_APART = 3
 
 /**
  * The rule over the foot, carrying the flash while there is one (`flash.ts`).

@@ -1421,6 +1421,34 @@ describe('what one agent left, as one item', () => {
     ])
   })
 
+  it('is decided from a paired device as the window decides it, only at the list it drew', async () => {
+    const w = windowWith([], events, '/nowhere', { projects: ['sentry'] })
+    const [list] = lists(w)
+    const was = itemRev(list?.rev ?? '')
+    // A list that grew since it was drawn is refused, and nothing is decided.
+    await expect(
+      w.decisions.leftoversAs({ task: 'sentry/finder', decision: 'start', was: 'i0' }, 'phone'),
+    ).rejects.toThrow('changed since')
+    expect(w.decided).toEqual([])
+    const done = await w.decisions.leftoversAs(
+      { task: 'sentry/finder', decision: 'start', was },
+      'phone',
+    )
+    expect(done).toMatchObject({ did: true, said: 'listed' })
+    expect(w.decided).toEqual([
+      {
+        task: 'sentry/finder',
+        start: [{ items: [1] }, { items: [2] }],
+        because: 'started from the Inbox',
+        by: 'you',
+      },
+    ])
+    // A task that left nothing is not waiting, and says so.
+    await expect(
+      w.decisions.leftoversAs({ task: 'sentry/other', decision: 'leave', was }, 'phone'),
+    ).rejects.toThrow('waiting any more')
+  })
+
   it('is gone once nothing on it waits', () => {
     const decided: TadeEvent = {
       ...reported('sentry/finder', []),

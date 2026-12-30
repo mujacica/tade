@@ -15,12 +15,12 @@
       │       webhooks.ts                        █│                                                                     
       │   ▸ test/                                █│                    + New agent      Open project                    
       │     package.json                         █│                                                                     
-      │     README.md                            █│                             in checkout                             
+──────│     README.md                            █│                             in checkout                             
     ╭─ main ──────────────────────╮              █│                                                                     
-────│▌ Copy branch name          ▕│         +    █│                                                                     
-   ⊞│  Copy path                 ▕│              █│                                                                     
-   ⌥╰─────────────────────────────╯              ▕│                                                                     
-   ○  │   branch   main                          ▕│                                                                     
+   ⊕│▌ Copy branch name          ▕│         +    █│                                                                     
+   ⊛│  Copy path                 ▕│              █│                                                                     
+   ○╰─────────────────────────────╯              ▕│                                                                     
+      │   branch   main                          ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                   claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

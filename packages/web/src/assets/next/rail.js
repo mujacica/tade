@@ -16,13 +16,16 @@
 //
 // The rules are pure (`test/desk-rail.test.ts`); the four nodes are below them.
 
-import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
-import { inboxCounts, inboxParts, machineCounts, machineParts, railText } from '../rail-said.js'
-import { deliver } from './acts.js'
-import { inboxGroupOf, needCount, thereRows } from './inbox.js'
-import { sheetGestures } from './make.js'
+import {
+  inboxCounts,
+  inboxParts,
+  MACHINE_SHOWN,
+  machineCounts,
+  machineParts,
+  railText,
+} from '../rail-said.js'
 import { agoSaid } from './words.js'
 
 /** This machine's id on the rail: `places.ts`' `HERE`. */
@@ -294,7 +297,10 @@ export function tilesOf(places, chosen, hereNeed, now, hereAgents = []) {
     const counts = countsOf(place, agents)
     const status = statusOf(counts)
     const heard = here || place.projects.length > 0
-    const tip = statusOf(counts, TIP_ROOM)
+    // A Tade Server with nothing to count says what it is, so a server named `tade` is never read
+    // as Tade the orchestrator, whose tile is round and at the rail's foot (`rail.css`).
+    const server = quietServer(place, counts)
+    const tip = server ? SERVER_TIP : statusOf(counts, TIP_ROOM)
     return {
       id: place.id,
       name: place.name,
@@ -307,7 +313,7 @@ export function tilesOf(places, chosen, hereNeed, now, hereAgents = []) {
       on: place.id === chosen,
       line: placeLine(place, need, now, heard ? status : null),
       status: heard ? status : null,
-      tip: heard ? railText(tip) : '',
+      tip: heard || server ? railText(tip) : '',
       // Its tone: what its one count counts, quiet where it is not live (what it last said).
       tipTone: heard && place.state === 'live' ? (tip.parts[0]?.key ?? null) : null,
       said: tileSaid(place, need, now, heard ? status : null),
@@ -316,29 +322,18 @@ export function tilesOf(places, chosen, hereNeed, now, hereAgents = []) {
   })
 }
 
+/** Under a Tade Server's tile where nothing there is going: what it is. */
+const SERVER_TIP = { parts: [{ key: null, text: 'server' }], sep: '' }
+
+/** Whether a place is a live Tade Server with nothing running, waiting, failing or queued. */
+const quietServer = (place, counts) =>
+  place.kind === 'server' &&
+  place.state === 'live' &&
+  MACHINE_SHOWN.every((key) => counts[key] === 0)
+
 /** What needs you on every place but the chosen one: the pill's count. */
 export function elsewhereNeed(tiles) {
   return tiles.reduce((sum, one) => sum + (!one.on && one.need !== null ? one.need : 0), 0)
-}
-
-/** The presses an agent at another place offers, in order, as that place said it may be asked. */
-const PRESSES = ['start', 'park', 'stop']
-
-/** The presses one agent there offers: each a verb its place said may be asked now. */
-export function pressesThere(agent) {
-  const can = new Set(agent.can)
-  return PRESSES.filter((verb) => can.has(verb)).map((verb) => ({
-    verb,
-    word:
-      verb === 'start'
-        ? 'Start'
-        : verb === 'stop'
-          ? 'Stop'
-          : agent.parked
-            ? 'Pick up again'
-            : 'Set aside',
-    sure: false,
-  }))
 }
 
 /**
@@ -365,65 +360,7 @@ export function nthPlace(places, n) {
   return placesIn(places)[n - 1]?.id ?? null
 }
 
-/** Where a result in ⌘K is, with the machine it is on in front: Tab's results say which machine. */
-export function whereOn(machine, where) {
-  const at = where ?? ''
-  if (machine === '') return at
-  return at === '' ? machine : `${machine} · ${at}`
-}
-
-/**
- * ⌘K's acts on other places: each agent's presses there, as its place said it
- * may be asked, and where each is with the machine first. The chosen place's
- * alone, or with `every` (Tab in ⌘K) every place's but this machine's.
- */
-export function actsThere(places, chosen, every) {
-  return placesIn(places)
-    .filter((place) => place.id !== HERE && (every || place.id === chosen))
-    .flatMap((place) =>
-      place.projects.flatMap((project) =>
-        project.agents.flatMap((agent) =>
-          pressesThere(agent).map((one) => ({
-            key: `there:${place.id}:${agent.task}:${one.verb}`,
-            name: `${one.word}: ${agent.title ?? agent.task.slice(agent.task.indexOf('/') + 1)}`,
-            said: agent.reason,
-            where: whereOn(place.name, project.title ?? project.name),
-            group: 'Do',
-            place: place.id,
-            task: agent.task,
-            verb: one.verb,
-            word: one.word,
-            sure: one.sure,
-          })),
-        ),
-      ),
-    )
-}
-
 // ── The nodes ─────────────────────────────────────────────────────────────────
-
-/**
- * Press a verb on one agent at another place, from its screen or from ⌘K:
- * the sentence that says what came of it, never nothing.
- */
-export async function pressThere(ctx, place, task, verb) {
-  const agent = place?.projects.flatMap((one) => one.agents).find((one) => one.task === task)
-  if (place === undefined || agent === undefined)
-    return `${place?.name ?? 'That machine'} no longer lists ${task}.`
-  const body = bodyThere(verb, place, agent, keyOf())
-  if (body === null) return `${place.name} has not said enough about ${task} to act on it yet.`
-  if (verb === 'start' && place.kind === 'server') {
-    if (agent.startSizes) {
-      const { sizeForThere } = await import('./start-size.js')
-      const picked = await sizeForThere(agent.startSizes)
-      if (picked.cancelled) return ''
-      if (picked.size) body.size = picked.size
-    }
-    if (agent.queued && agent.can.includes('queue'))
-      return (await deliver(ctx, 'queue', { ...body, change: 'start' })).said
-  }
-  return (await deliver(ctx, verb, body)).said
-}
 
 /** One tile: its letter on its tone, its edge, its badge, and its name under it. */
 function tileNode(ctx, does = (node) => ctx.choose(node.dataset.place ?? HERE)) {
@@ -447,7 +384,7 @@ function tileNode(ctx, does = (node) => ctx.choose(node.dataset.place ?? HERE)) 
  * tile shows with `L` or `9`, which its name must start with (WCAG 2.5.3, axe's
  * `label-content-name-mismatch`): somebody saying "click laptop" reached nothing.
  */
-function drawnIn(node, words) {
+export function drawnIn(node, words) {
   if (node.dataset.drawn !== words) node.dataset.drawn = words
 }
 
@@ -457,7 +394,7 @@ function drawnIn(node, words) {
  * nothing was heard. Quiet too where the place is not live: it is what it last
  * said. Drawn, as the letter is (`drawnIn`): its name already says it whole.
  */
-function statusIn(node, text, tone) {
+export function statusIn(node, text, tone) {
   drawnIn(node, text)
   node.hidden = text === ''
   const said = tone ?? 'quiet'
@@ -467,7 +404,7 @@ function statusIn(node, text, tone) {
 /** The class a tile's tone and edge are drawn with. */
 const toneClass = (tile) => `tone-${tile.tone === null ? 'off' : tile.tone}`
 
-function tileIn(node, tile) {
+export function tileIn(node, tile) {
   node.dataset.place = tile.id
   drawnIn(node.firstChild, tile.mono)
   for (const one of [...node.classList])
@@ -500,10 +437,47 @@ function tadeIn(node, one, on) {
   classOn(node.children[1], 'is-dot', one.fresh)
 }
 
+/** Where this device keeps whether the orchestrators are folded on the rail. */
+const TADES_FOLDED_KEY = 'tade.next.tades-folded'
+
+/** Whether this device folded them; open where it keeps nothing. */
+export function tadesFolded() {
+  try {
+    return globalThis.localStorage?.getItem(TADES_FOLDED_KEY) === 'true'
+  } catch {
+    // A private window keeps nothing: they start open.
+    return false
+  }
+}
+
+function keepFolded(on) {
+  try {
+    globalThis.localStorage?.setItem(TADES_FOLDED_KEY, String(on))
+  } catch {
+    // Not kept: it holds until the page closes.
+  }
+}
+
 /**
- * The rail: Tade's mark, the Inbox's tile — what waits on you on every machine —
- * then the orchestrators, and under a rule each machine, this one first. Always there on a wide
- * screen, as the window's rail is while anything waits or a server is linked.
+ * The one mark a folded group keeps: the most urgent of what its orchestrators say —
+ * something waiting, then one thinking, then something new said — none where all are quiet.
+ */
+export function tadesMark(tades) {
+  if (tades.some((one) => one.tipTone === 'waiting' || one.tipTone === 'failing')) return 'need'
+  if (tades.some((one) => one.busy)) return 'work'
+  if (tades.some((one) => one.fresh)) return 'new'
+  return null
+}
+
+const MARK_SAID = { need: 'something waiting', work: 'thinking', new: 'something new' }
+
+/**
+ * The rail, top to bottom: Tade's mark, the Inbox's tile — what waits on you on
+ * every machine — Threads, under a rule each machine, this one first, and at its
+ * foot the orchestrators, folded or open as this device left them. It runs the
+ * window's whole height (`frame.css`). Extensions and Settings are the foot bar's
+ * (`frame.js`), never a second pair here. Always there on a wide screen, as the
+ * window's rail is while anything waits or a server is linked.
  */
 export function railOf(ctx) {
   const node = el('nav', { class: 'rail', attrs: { 'aria-label': 'Inbox and machines' } })
@@ -538,35 +512,51 @@ export function railOf(ctx) {
     event.preventDefault()
     ctx.screen('threads')
   })
-  // The orchestrators, on every screen and whichever project is open (`talks.js`'s `tadesOf`).
+  const rule = el('span', { class: 'rail-rule', attrs: { 'aria-hidden': 'true' } })
+  const tiles = el('div', { class: 'rail-tiles' })
+  // The orchestrators, under the machines at the rail's foot, on every screen and whichever
+  // project is open (`talks.js`'s `tadesOf`): a press on their word folds them to one mark.
   const crew = el('div', {
     class: 'rail-tades',
     attrs: { role: 'group', 'aria-label': 'Orchestrators' },
   })
-  const word = el('span', { class: 'rail-word', text: 'Tades' })
-  const tades = el('div', { class: 'rail-tiles' })
   const over = el('span', { class: 'rail-rule', attrs: { 'aria-hidden': 'true' } })
-  into(crew, over, word, tades)
-  const rule = el('span', { class: 'rail-rule', attrs: { 'aria-hidden': 'true' } })
-  const tiles = el('div', { class: 'rail-tiles' })
-  // At its foot, as the window's rail has them: Extensions, then Settings.
-  const foot = el('div', { class: 'rail-foot' })
-  for (const [view, glyph, word] of [
-    ['extensions', 'queue', 'Extensions'],
-    ['settings', 'settings', 'Settings'],
-  ]) {
-    const link = el('a', {
-      class: 'rail-tile rail-foot-tile',
-      attrs: { href: `/?v=${view}`, 'aria-label': word, title: word },
-    })
-    into(foot, into(link, icon(glyph), el('span', { class: 'rail-tip', text: word })))
-    link.addEventListener('click', (event) => {
-      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-      event.preventDefault()
-      ctx.screen(view)
-    })
+  const fold = el('button', {
+    class: 'rail-word',
+    attrs: { type: 'button', 'aria-expanded': 'true' },
+  })
+  const mark = el('i', { class: 'rail-mark', attrs: { 'aria-hidden': 'true' } })
+  into(fold, icon('chevron'), el('span', { text: 'Tades' }), mark)
+  const tades = el('div', { class: 'rail-tiles' })
+  into(crew, over, fold, tades)
+  let folded = tadesFolded()
+  let last = null
+  fold.addEventListener('click', () => {
+    folded = !folded
+    keepFolded(folded)
+    if (last !== null) drawTades(last)
+  })
+  function drawTades(talks) {
+    last = talks
+    crew.hidden = talks.tades.length === 0
+    classOn(crew, 'folded', folded)
+    tades.hidden = folded
+    fold.setAttribute('aria-expanded', String(!folded))
+    const urgent = folded ? tadesMark(talks.tades) : null
+    mark.hidden = urgent === null
+    if (mark.dataset.tone !== (urgent ?? '')) mark.dataset.tone = urgent ?? ''
+    // The words shown first (WCAG 2.5.3), then what pressing it does.
+    const said = `Tades${urgent === null ? '' : `, ${MARK_SAID[urgent]}`}: ${folded ? 'show' : 'fold'} the orchestrators`
+    if (fold.getAttribute('aria-label') !== said) fold.setAttribute('aria-label', said)
+    keyed(
+      tades,
+      talks.tades,
+      (one) => one.id ?? 'own',
+      () => tileNode(ctx, (tile) => ctx.talkWith(tile.tadeTalk)),
+      (tile, one) => tadeIn(tile, one, talks.on && one.on),
+    )
   }
-  into(node, brand, inbox, threads, crew, rule, tiles, foot)
+  into(node, brand, inbox, threads, rule, tiles, crew)
   return {
     node,
     /**
@@ -575,16 +565,8 @@ export function railOf(ctx) {
      * one's conversation is.
      */
     update(tilesNow, face = null, on = false, onThreads = false, talks = { tades: [], on: false }) {
-      crew.hidden = talks.tades.length === 0
-      word.hidden = talks.tades.length < 2
+      drawTades(talks)
       rule.hidden = tilesNow.length === 0
-      keyed(
-        tades,
-        talks.tades,
-        (one) => one.id ?? 'own',
-        () => tileNode(ctx, (tile) => ctx.talkWith(tile.tadeTalk)),
-        (tile, one) => tadeIn(tile, one, talks.on && one.on),
-      )
       classOn(threads, 'on', onThreads)
       if (onThreads) threads.setAttribute('aria-current', 'page')
       else threads.removeAttribute('aria-current')
@@ -662,131 +644,38 @@ export function pillOf(ctx) {
 }
 
 /**
- * The Inbox face the sheet draws, from the same rows and waiting fold as the
- * rail. Keeping the projection here means the sheet has no second count rule
- * and needs no extra wiring in the page's boot module.
+ * The phone's Machines sheet, read the first time the pill opens it (`rail-sheet.js`): a
+ * stand-in until then that keeps the last update, so it opens drawn. Its node is a
+ * `<dialog>` from the start, so it is placed in the page and closed like any other sheet.
  */
-export function sheetFace(ctx) {
-  const store = ctx.store?.() ?? {}
-  const places = placesIn(store.places)
-  const rows = [...(ctx.rows?.() ?? []), ...thereRows(places, (key) => key, monogramOf)]
-  const total = needCount(rows)
-  const waiting = Array.isArray(store.inbox?.waiting) ? store.inbox.waiting : null
-  const people = (waiting ?? []).filter((one) => one.owner === 'person')
-  const unseen =
-    waiting === null
-      ? total
-      : people.filter((one) => !one.seen).length + Math.max(0, total - people.length)
-  const tade = (waiting ?? []).filter((one) => one.owner === 'orchestrator').length
-  const groups = rows.map((row) => ({ group: inboxGroupOf(row) })).filter((one) => one.group)
-  return inboxFace({ total, unseen: Math.min(total, unseen), tade }, groups)
-}
-
-/** Whether the sheet's Inbox row is the screen already on show. */
-export function sheetOnInbox(ctx) {
-  const places = placesIn(ctx.store?.()?.places)
-  return (
-    ctx.place?.().view === 'you' && chosenOf(globalThis.location?.search ?? '', places) === HERE
-  )
-}
-
-/** The phone's sheet: the Inbox first, then the rail's machines, one row each. */
-export function sheetOf(ctx) {
-  const node = el('dialog', {
-    class: 'over places-sheet',
-    attrs: { 'aria-label': 'Machines' },
-  })
-  const head = el('h2', { text: 'Machines' })
-  const inboxRow = el('a', { class: 'm-row inbox-row', attrs: { href: '/' } })
-  const inboxTile = el('span', { class: 'rail-tile rail-inbox', attrs: { 'aria-hidden': 'true' } })
-  const inboxCount = el('span', { class: 'rail-letter' })
-  const inboxStatus = el('span', { class: 'rail-status' })
-  into(inboxTile, el('span', { class: 'rail-tip', text: 'Inbox' }), ' ', inboxCount, inboxStatus)
-  const inboxWords = el('span', { class: 'm-words' })
-  into(inboxWords, el('b', { text: 'Inbox' }), el('span', { class: 'sub' }))
-  into(inboxRow, inboxTile, inboxWords)
-  const rows = el('div', { class: 'm-rows' })
-  into(node, head, inboxRow, rows)
+export function sheetLater(ctx) {
+  const node = el('dialog', { class: 'over places-sheet', attrs: { 'aria-label': 'Machines' } })
   node.hidden = true
-  inboxRow.addEventListener('click', (event) => {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-    event.preventDefault()
-    ctx.closeSheet()
-    ctx.inbox()
-  })
-  sheetGestures(node, () => ctx.closeSheet())
-  node.addEventListener('close', () => {
-    if (!node.open) node.hidden = true
-  })
-
-  function inboxIn(face, on) {
-    inboxRow.hidden = face === null
-    if (face === null) return
-    drawnIn(inboxCount, face.label)
-    statusIn(inboxStatus, face.tip ?? '', face.tipTone ?? null)
-    for (const one of [...inboxTile.classList])
-      if (one.startsWith('mood-') || one.startsWith('edge-')) inboxTile.classList.remove(one)
-    inboxTile.classList.add(`mood-${face.mood}`)
-    if (face.edge) inboxTile.classList.add(`edge-${face.edge}`)
-    textIn(inboxWords.lastChild, face.line)
-    classOn(inboxRow, 'on', on)
-    if (inboxRow.getAttribute('aria-label') !== face.said)
-      inboxRow.setAttribute('aria-label', face.said)
-    if (inboxRow.title !== face.said) inboxRow.title = face.said
-    if (on) inboxRow.setAttribute('aria-current', 'page')
-    else inboxRow.removeAttribute('aria-current')
-  }
-
-  return {
+  let real = null
+  let last = null
+  const read = () =>
+    (real ??= import('./rail-sheet.js').then(({ sheetOf }) => {
+      const made = sheetOf(ctx)
+      node.replaceWith(made.node)
+      stand.node = made.node
+      if (last !== null) made.update(...last)
+      return made
+    }))
+  const stand = {
     node,
     open() {
-      node.hidden = false
-      if (!node.open) node.showModal()
-      ;(node.querySelector('.m-row.on') ?? rows.querySelector('.m-row'))?.focus()
+      read().then(
+        (made) => made.open(),
+        (err) => ctx.announce(`The machines could not be shown (${err?.message ?? err}).`),
+      )
     },
     close() {
-      if (node.open) node.close()
-      node.hidden = true
+      real?.then((made) => made.close())
     },
-    update(tilesNow, face = undefined, onInbox = undefined) {
-      keyed(
-        rows,
-        tilesNow,
-        (one) => one.id,
-        () => {
-          const row = el('a', { class: 'm-row' })
-          const tile = el('span', { class: 'rail-tile', attrs: { 'aria-hidden': 'true' } })
-          into(tile, el('span'), el('span', { class: 'rail-badge' }))
-          const words = el('span', { class: 'm-words' })
-          into(words, el('b'), el('span', { class: 'sub' }))
-          into(row, tile, words)
-          row.addEventListener('click', (event) => {
-            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-            event.preventDefault()
-            ctx.closeSheet()
-            ctx.choose(row.dataset.place ?? HERE)
-          })
-          return row
-        },
-        (row, one) => {
-          row.dataset.place = one.id
-          const [tile, words] = row.children
-          tileIn(tile, one)
-          tile.removeAttribute('href')
-          tile.removeAttribute('title')
-          tile.removeAttribute('aria-label')
-          textIn(words.firstChild, one.name)
-          textIn(words.lastChild, one.line)
-          classOn(row, 'on', one.on)
-          if (row.getAttribute('href') !== one.href) row.setAttribute('href', one.href)
-          if (one.on) row.setAttribute('aria-current', 'page')
-          else row.removeAttribute('aria-current')
-        },
-      )
-      inboxIn(
-        face === undefined ? sheetFace(ctx) : face,
-        onInbox === undefined ? sheetOnInbox(ctx) : onInbox,
-      )
+    update(...args) {
+      last = args
+      real?.then((made) => made.update(...args))
     },
   }
+  return stand
 }

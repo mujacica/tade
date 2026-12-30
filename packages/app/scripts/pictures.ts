@@ -1,13 +1,14 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { stillsOf, type Visit, type WorldAt } from '../../web/scripts/still.ts'
+import { skinFor } from '../src/skin.ts'
 import { draw } from '../src/view.ts'
 import { AWAY_PHONE, DESK, PHONE } from '../test/screens/scenarios/away-page.ts'
 import { SCENARIOS, type Scenario } from '../test/screens/scenarios.ts'
 import { type Box, cropGrid, reel, type Shot, screen, shot } from './ansi-svg.ts'
 import { DARK_LOGO, LIGHT_LOGO, logo } from './logo-svg.ts'
 import { type PageFrame, pageReel } from './page-svg.ts'
-import { type Grid, toGrid } from './terminal.ts'
+import { GHOSTTY, type Grid, toGrid } from './terminal.ts'
 
 // The pictures the README is made of.
 //
@@ -600,14 +601,31 @@ export function panelBox(grid: Grid): Box {
 }
 
 /**
+ * The window as it paints itself in Ghostty, which is where it is built and
+ * tested: Ghostty answers its ground and ink and takes 24-bit colour, so Tade
+ * steps its greys off that ground (`skinFor`) rather than drawing the 256
+ * numbers it was designed on. The pictures are taken in that terminal
+ * (`GHOSTTY`), and a scenario's own skin is the goldens'.
+ */
+const IN_GHOSTTY = (() => {
+  const channels = (hex: string) => {
+    const n = Number.parseInt(hex.slice(1), 16)
+    return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 }
+  }
+  return skinFor({ TERM: 'xterm-ghostty', COLORTERM: 'truecolor' }, true, {
+    ground: channels(GHOSTTY.background),
+    text: channels(GHOSTTY.foreground),
+  })
+})()
+
+/**
  * A scenario drawn, at its own size or at `size` — the window laid out again
  * for the room, as a terminal of that size would — and cut to `crop`.
  */
 function gridOf(name: string, crop?: Box | 'panel', size?: { width: number; height: number }) {
   const scenario = scenarioNamed(name)
-  const grid = toGrid(
-    draw(scenario.state, size ? { ...scenario.frame, ...size } : scenario.frame).rows,
-  )
+  const frame = { ...scenario.frame, ...size, skin: IN_GHOSTTY }
+  const grid = toGrid(draw(scenario.state, frame).rows, GHOSTTY)
   if (!crop) return grid
   return cropGrid(grid, crop === 'panel' ? panelBox(grid) : crop)
 }
@@ -724,7 +742,7 @@ async function drawHero(): Promise<Drawn> {
     }
     return {
       stills: [],
-      screen: screen(gridOf(frame.scenario, undefined, HERO.screen)),
+      screen: screen(gridOf(frame.scenario, undefined, HERO.screen), GHOSTTY),
       hold: frame.hold,
       caption: frame.caption,
       about: frame.scenario,
@@ -746,7 +764,8 @@ function drawReel(one: Reel): Drawn {
     hold: frame.hold,
     about: frame.scenario,
   }))
-  return { file: one.file, svg: reel(shots, one.title === undefined ? {} : { title: one.title }) }
+  const opts = one.title === undefined ? { theme: GHOSTTY } : { title: one.title, theme: GHOSTTY }
+  return { file: one.file, svg: reel(shots, opts) }
 }
 
 /**
@@ -770,7 +789,7 @@ export async function drawPictures(): Promise<Drawn[]> {
       file: picture.file,
       svg: shot(
         gridOf(picture.scenario, picture.crop),
-        picture.title === undefined ? {} : { title: picture.title },
+        picture.title === undefined ? { theme: GHOSTTY } : { title: picture.title, theme: GHOSTTY },
       ),
     })
   }

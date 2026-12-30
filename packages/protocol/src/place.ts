@@ -457,6 +457,9 @@ export const READS = [
   'projects',
   'file',
   'group',
+  'menu',
+  'tree',
+  'usage',
 ] as const
 export type ReadName = (typeof READS)[number]
 
@@ -516,6 +519,26 @@ export const FILE_READS: readonly ReadName[] = ['file']
  * (empty for the new-group row): what a welcome's `groupPages` says a server answers of its own.
  */
 export const GROUP_READS: readonly ReadName[] = ['group']
+
+/**
+ * One agent's menu as its window builds it (`menus.ts`), `task` the agent's task and an empty
+ * query: what a welcome's `menus` says a server answers of its own.
+ */
+export const MENU_READS: readonly ReadName[] = ['menu']
+
+/**
+ * What a project's work has come to (`trees.ts`): its reviews, one review, what one changes in a
+ * file, a tree's checks, one check's log, the findings and one commit — `task` the tree (a project,
+ * or `project/name`) and the query `kind=…` and the route's own rest: what a welcome's `trees`
+ * says a server answers of its own.
+ */
+export const TREE_READS: readonly ReadName[] = ['tree']
+
+/**
+ * What the agents used and what it cost over a window, grouped (`usage.ts`), `task` `here` and the
+ * query `window=…&by=…`: what a welcome's `usage` says a server answers of its own.
+ */
+export const USAGE_READS: readonly ReadName[] = ['usage']
 
 /** A picture said with a message, made small or whole (`attachments.ts`): its own Tade answers it. */
 export const ATTACHMENT_READS: readonly ReadName[] = ['attachment']

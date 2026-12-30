@@ -258,6 +258,30 @@ export const NO_TALKS =
 export const NO_FIGURES =
   'that Tade is older than this device and says only each agent’s mark and its queue’s order: update it'
 
+/** Why a glance says no task's collisions: the server's welcome does not say `conflicts`. */
+export const NO_CONFLICTS =
+  'that Tade is older than this device and says nothing of which work would collide: update it'
+
+/** Why an agent's menu is not read: the server's welcome does not say `menus`. */
+export const NO_MENUS_HERE =
+  'that Tade is older than this device and builds no agent’s menu for it: update it, or use the presses here'
+
+/** Why a tree is not read — reviews, checks, a log, findings, a commit: the server's welcome does not say `trees`. */
+export const NO_TREES_HERE =
+  'that Tade is older than this device and reads no reviews, check logs or findings for it: update it, or read them on its Away page'
+
+/** Why usage over a window is not read: the server's welcome does not say `usage`. */
+export const NO_USAGE_HERE =
+  'that Tade is older than this device and says only today’s spend: update it, or read Usage on its Away page'
+
+/** Why a look says no project's queue or schedules' revision: the server's welcome does not say `queuePresses`. */
+export const NO_QUEUE_PRESSES =
+  'that Tade is older than this device and says no project’s queue to pause or automation to make from here: update it'
+
+/** Why a glance carries no whole Inbox: the server's welcome does not say `inbox`. */
+export const NO_INBOX =
+  'that Tade is older than this device and says only its questions, approvals and documents: update it'
+
 /** Why a glance carries no tokens by model: the server's welcome does not say `models`. */
 export const NO_MODELS =
   'that Tade is older than this device and says nothing of the tokens each model took today: update it'
@@ -854,11 +878,25 @@ export class LinkClient {
     const group = own && ask.name === 'group'
     if (welcome !== null && group && welcome.caps.groupPages !== true)
       throw new Error(welcome.why.groupPages ?? NO_GROUP_PAGES_HERE)
+    // `place.ts`'s `MENU_READS`, said again.
+    const menu = own && ask.name === 'menu'
+    if (welcome !== null && menu && welcome.caps.menus !== true)
+      throw new Error(welcome.why.menus ?? NO_MENUS_HERE)
+    // `place.ts`'s `TREE_READS` and `USAGE_READS`, said again.
+    const tree = own && ask.name === 'tree'
+    if (welcome !== null && tree && welcome.caps.trees !== true)
+      throw new Error(welcome.why.trees ?? NO_TREES_HERE)
+    const usage = own && ask.name === 'usage'
+    if (welcome !== null && usage && welcome.caps.usage !== true)
+      throw new Error(welcome.why.usage ?? NO_USAGE_HERE)
     if (
       welcome !== null &&
       !files &&
       !cards &&
       !group &&
+      !menu &&
+      !tree &&
+      !usage &&
       !documents &&
       !commits &&
       !hunks &&
@@ -1251,6 +1289,12 @@ export class LinkClient {
           models: true,
           // And each agent row's figures and each queued piece's place in the tree.
           figures: true,
+          // And what each task's work would collide with, the window's ⇄ (`GlanceTask.conflicts`).
+          conflicts: true,
+          // And the whole Inbox, every kind and group, with the answers each card offers (`inbox`).
+          inbox: true,
+          // And a project's queue and its schedules' revision on a look (`queuePresses`).
+          queuePresses: true,
           // And what went with a message: its files on the line, and the `attachment` read.
           attachments: true,
           // And threads' second shape: models, sort keys, search and recent (`threadModels`).

@@ -165,6 +165,15 @@ export type ReasonIn =
   | { kind: 'approval'; tool: string; also: number }
 
 /** One task, as the window holds it. */
+/** One collision the forecast says a task's work is in (`@tade/core`'s `ConflictOn`). */
+export interface ConflictIn {
+  /** `branches` a merge of two branches, `base` its own base, `hunks` one shared checkout. */
+  kind: 'branches' | 'base' | 'hunks'
+  /** The other task's id, or the base branch's name for `base`. */
+  with: string
+  files: readonly string[]
+}
+
 /** One tool call an agent made, as a row carries it (`TaskIn.doing`). */
 export interface DoingIn {
   tool: string
@@ -257,6 +266,12 @@ export interface TaskIn {
    * (`AgentPane.sizeChange`: `medium → large`, `medium · bump held`). Absent for nothing to say.
    */
   sizeChange?: string
+  /**
+   * Metadata: what the conflict forecast says its work would collide with (`conflictsOn`): each
+   * other task — or its base branch — and the files, as the window's row wears ⇄ for them.
+   * Repository-relative paths, the way git names them. Absent where nothing would collide.
+   */
+  conflicts?: readonly ConflictIn[]
   /** Metadata. Null where the task file says nothing. */
   done: DoneRule | null
   /** Metadata: the document's name, and whether it has been written. */

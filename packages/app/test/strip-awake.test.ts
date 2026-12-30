@@ -3,8 +3,10 @@ import type { Frame } from '../src/frame.ts'
 import type { Target } from '../src/hits.ts'
 import { RAIL } from '../src/layout.ts'
 import { initialState, type TaskSnapshot, withProjects, withTasks } from '../src/model.ts'
-import { BUTTONS, glyphed, labelled } from '../src/view/foot.ts'
+import { BUTTONS, GLYPHS, glyphed, labelled } from '../src/view/foot.ts'
+import { keyShown } from '../src/view/rail.ts'
 import { draw, renderApp } from '../src/view.ts'
+import { widthOf } from '../src/width.ts'
 
 // The anti-sleep hold, in the strip beside the sound.
 //
@@ -104,36 +106,56 @@ describe('the buttons at the rail’s foot', () => {
     }
   })
 
-  it('draws a glyph each, the hold red and open-eyed while it is held', () => {
-    expect(glyphed(button('settings') ?? BUTTONS[0]!, {}).glyph).toBe('⌥')
-    expect(glyphed(button('extensions') ?? BUTTONS[0]!, {}).glyph).toBe('⊞')
+  it('draws a glyph each, one cell wide, the hold red and filled while it is held', () => {
+    expect(glyphed(button('settings') ?? BUTTONS[0]!, {}).glyph).toBe('⊛')
+    expect(glyphed(button('extensions') ?? BUTTONS[0]!, {}).glyph).toBe('⊕')
     expect(glyphed(button('awake') ?? BUTTONS[0]!, {}).glyph).toBe('○')
     expect(
       glyphed(button('awake') ?? BUTTONS[0]!, { awake: { held: true, problem: null } }),
-    ).toMatchObject({ glyph: '◉', look: 'danger' })
+    ).toMatchObject({ glyph: '●', look: 'danger' })
     expect(
       glyphed(button('awake') ?? BUTTONS[0]!, { awake: { held: false, problem: 'no caffeinate' } }),
     ).toMatchObject({ glyph: '⊘', says: 'no caffeinate' })
+    // One terminal cell each, in the width table: a glyph a font draws wider breaks the column.
+    for (const glyph of Object.values(GLYPHS)) expect(widthOf(glyph), glyph).toBe(1)
   })
 
-  it('says what one does, and its key, while the pointer is on it — and nothing otherwise', () => {
+  it('opens no card under the pointer: its key is said dim at the row’s edge instead', () => {
     const settings: Target = { kind: 'action', name: 'settings' }
     const pointed = plain(wide({}, settings).rows.join('\n'))
-    expect(pointed).toContain('see and change what Tade has been told')
-    expect(pointed).toContain('[ ctrl ] + [ , ]')
-    expect(plain(wide().rows.join('\n'))).not.toContain('see and change what Tade has been told')
-    // The card takes no clicks: what is under it is still what a click lands on.
-    expect(wide({}, settings).hits.filter((hit) => hit.target.kind === 'inert')).toEqual([])
+    expect(pointed).not.toContain('see and change what Tade has been told')
+    expect(pointed).not.toContain('[ ctrl ] + [ , ]')
+    // Nothing is laid over the window: the rows drawn are the rows drawn without the pointer,
+    // but for the row under it being lit.
+    expect(wide({}, settings).rows.length).toBe(wide().rows.length)
+    const open = draw(
+      { ...state(), sizes: { railWidth: RAIL.most } },
+      { width: 140, height: 30, screen: '' },
+    )
+    const text = plain(open.rows.join('\n'))
+    expect(text).toMatch(/Extensions +⌃⇧E/)
+    expect(text).toMatch(/Settings +⌃,/)
+    expect(keyShown('ctrl+shift+e')).toBe('⌃⇧E')
+    expect(keyShown('Settings › This machine')).toBe('')
+    expect(keyShown(null)).toBe('')
   })
 
-  it('names them beside their boxes where the rail is open', () => {
+  it('names them beside their boxes where the rail is open, with a row of room above and below', () => {
     const open = draw(
       { ...state(), sizes: { railWidth: RAIL.most } },
       { width: 140, height: 30, screen: '', extensionsNeedYou: 2 },
     )
-    const text = plain(open.rows.join('\n'))
-    expect(text).toMatch(/\[⊞\] Extensions \(2\)/)
-    expect(text).toMatch(/\[⌥\] Settings/)
+    const rows = open.rows.map(plain)
+    const text = rows.join('\n')
+    expect(text).toMatch(/\[⊕\] Extensions \(2\)/)
+    expect(text).toMatch(/\[⊛\] Settings/)
     expect(text).toMatch(/\[○\] Keep awake/)
+    // A blank row between the rule and Extensions, and between Keep awake and the bottom tabs.
+    const first = rows.findIndex((row) => row.includes('Extensions'))
+    const last = rows.findIndex((row) => row.includes('Keep awake'))
+    const rail = (row: string | undefined) => (row ?? '').slice(0, RAIL.most).trim()
+    expect(rail(rows[first - 1])).toBe('')
+    expect(rail(rows[first - 2])).toMatch(/^─+$/)
+    expect(rail(rows[last + 1])).toBe('')
   })
 })

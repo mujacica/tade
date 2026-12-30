@@ -15,12 +15,12 @@
     │                            ▕│   Its credential is a connection string, kept where credentials are kept.     █│    
     │ ✗ standup                ! ▕│                                                                               █│    
     │                            ▕│ ○ GitHub  github                                                    Turn on   █│    
-    │ ● GitHub                   ▕│   Issues, pull requests and code search on GitHub.                            █│    
+────│ ● GitHub                   ▕│   Issues, pull requests and code search on GitHub.                            █│    
     │                            ▕│   https://api.githubcopilot.com/mcp/                                          █│╮   
-────│ ○ release-notes            ▕│   github needs a credential: paste one                                        █││   
-   ⊞│                            ▕│   Reviews, checks and merges are the Forge port’s, not this server’s.         █││   
-   ⌥│ · Written by Tade        1 ▕│                                                                               █│╯   
-   ○│                            ▕│ ○ Sentry (MCP)  sentry                                              Turn on   █│    
+   ⊕│ ○ release-notes            ▕│   github needs a credential: paste one                                        █││   
+   ⊛│                            ▕│   Reviews, checks and merges are the Forge port’s, not this server’s.         █││   
+   ○│ · Written by Tade        1 ▕│                                                                               █│╯   
+    │                            ▕│ ○ Sentry (MCP)  sentry                                              Turn on   █│    
 ━   │▌· MCP servers            4 ▕│   Errors, traces and releases in Sentry, as its own server answers them.      ▕│   ━
     │▌                           ▕│   https://mcp.sentry.dev/mcp                                                  ▕│    
     │ · Agents' own            2 ▕│   sentry needs a credential: paste one                                        ▕│   ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                   claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

@@ -123,8 +123,11 @@ export const SIDEBAR_MOST = 80
  */
 export const RAIL = { boxes: 6, named: 14, counted: 22, most: 26, always: 100 } as const
 
-/** Rows the window's own buttons take at the rail's foot: a rule, then one row each. */
-export const RAIL_FOOT = 4
+/**
+ * Rows the window's own buttons take at the rail's foot: a rule, a blank row,
+ * one row each, and a blank row over the orchestrator's tab (`railFoot`).
+ */
+export const RAIL_FOOT = 6
 
 /**
  * Whether the window's own buttons are glued to the foot of the rail rather

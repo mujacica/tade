@@ -1238,6 +1238,10 @@ declare module '*/assets/next/sizes.js' {
   >
   export const STEP: number
   export function sized(name: string, px: number, room?: number): number
+  export function startIn(
+    name: string,
+    opened: { width: number; height: number; fine: boolean },
+  ): number
   export type Dock = 'bottom' | 'right' | 'left'
   export const DOCKS: readonly Dock[]
   export function roomIn(
@@ -1506,7 +1510,7 @@ declare module '*/assets/next/find.js' {
 declare module '*/assets/next/frame.js' {
   export function frameOf(ctx: unknown): {
     top: { node: any; slot: any; here: any; logo: any }
-    foot: { node: any; gear: any }
+    foot: { node: any; gear: any; plug: any }
     bars: any
     tabs: { node: any }
     drawerTabs: { node: any }
@@ -1645,6 +1649,8 @@ declare module '*/assets/next/inbox.js' {
     main: boolean
   }
   export const PERSONA_KEY: string
+  export const LEFTOVERS_KEY: string
+  export function isLeftovers(row: Row | Record<string, any>): boolean
   export const PROPOSALS: { view: string; task: null; at: string }
   export const ROW_CHOICES: number
   export const ROW_CHOICE: number
@@ -1700,6 +1706,11 @@ declare module '*/assets/next/inbox-press.js' {
     does: () => void
     choices?: { word: string; main: boolean; does: () => void }[]
   } | null
+  export function leftoversOn(
+    ctx: unknown,
+    row: Record<string, any>,
+    decision: 'start' | 'leave',
+  ): Promise<{ ok: boolean; said: string }>
   export function answerOn(
     ctx: unknown,
     verb: 'question' | 'persona',
@@ -2039,7 +2050,13 @@ declare module '*/assets/next/talks.js' {
     shown: readonly any[],
     rows: readonly any[],
     busy?: boolean,
+    machine?: string,
   ): (Listed & { on: boolean; tip: string; tipTone: string; letter: string; said: string })[]
+  export function tadeTip(
+    counts: Record<string, number>,
+    whole: Record<string, number>,
+    busy: boolean,
+  ): { key: string | null; text: string }
 }
 
 declare module '*/assets/next/team.js' {
@@ -2984,9 +3001,7 @@ declare module '*/assets/next/rail.js' {
       talks?: { tades: readonly any[]; on: boolean },
     ): void
   }
-  export function sheetFace(ctx: unknown): ReturnType<typeof inboxFace>
-  export function sheetOnInbox(ctx: unknown): boolean
-  export function sheetOf(ctx: unknown): {
+  export function sheetLater(ctx: unknown): {
     node: any
     open(): void
     close(): void
@@ -3121,9 +3136,6 @@ declare module '*/assets/next/rail.js' {
     tiles: readonly Tile[],
     inbox: boolean,
   ): { mono: string; name: string; n: number; said: string } | null
-  export function pressesThere(
-    agent: PlaceAgentRow,
-  ): { verb: string; word: string; sure: boolean }[]
   export function bodyThere(
     verb: string,
     place: PlaceRow,
@@ -3131,6 +3143,27 @@ declare module '*/assets/next/rail.js' {
     key: string,
   ): Record<string, unknown> | null
   export function nthPlace(places: unknown, n: number): string | null
+  export function tadesFolded(): boolean
+  export function tadesMark(tades: readonly any[]): 'need' | 'work' | 'new' | null
+}
+
+declare module '*/assets/next/rail-sheet.js' {
+  import type { inboxFace } from '*/assets/next/rail.js'
+  export function sheetFace(ctx: unknown): ReturnType<typeof inboxFace>
+  export function sheetOnInbox(ctx: unknown): boolean
+  export function sheetOf(ctx: unknown): {
+    node: any
+    open(): void
+    close(): void
+    update(tiles: unknown, face?: unknown, onInbox?: boolean): void
+  }
+}
+
+declare module '*/assets/next/rail-there.js' {
+  import type { PlaceAgentRow, PlaceRow } from '*/assets/next/rail.js'
+  export function pressesThere(
+    agent: PlaceAgentRow,
+  ): { verb: string; word: string; sure: boolean }[]
   export function whereOn(machine: string, where: string | undefined): string
   export function actsThere(
     places: unknown,
@@ -3277,6 +3310,17 @@ declare module '*/assets/next/queue-tree.js' {
     clock: (at: string) => string,
   ): { glyph: string; tone: string; when: string }
   export function toldOf(row: any): string
+}
+
+declare module '*/assets/next/clash.js' {
+  export const CLASH: string
+  export function clashOf(
+    task:
+      | { conflicts?: readonly { with: string; files: readonly string[] }[] | null }
+      | null
+      | undefined,
+  ): string
+  export function clashIn(item: unknown, top: unknown, task: unknown): void
 }
 
 declare module '*/assets/next/keys.js' {

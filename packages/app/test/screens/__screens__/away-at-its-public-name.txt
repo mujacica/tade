@@ -15,12 +15,12 @@
       │  A src/webhooks│ PHONE & OTHER DEVICES                                                  │                       
       │  M src/webhooks│ https://tade.mujacic.com                                               │                       
       │                │ Public name · pairing and a passkey are required                       │                       
-      │ ▾ FILES        │ PAIR A DEVICE                                                New code  │                       
+──────│ ▾ FILES        │ PAIR A DEVICE                                                New code  │                       
       │   ▾ src/       │                                                                        │───────────────────╮   
-──────│       webhooks.│                                                                        │                   │   
-   ⊞  │       webhooks.│      █▀▀▀▀▀█  ▀▄▄█ ▀████▀ █▀█  █▀▀▀▀▀█                                 │                   │   
-   ⌥  │   ▸ test/      │      █ ███ █  ▀▄▀█▄▀█▀█▄▀▀ █   █ ███ █                                 │───────────────────╯   
-   ○  │     package.jso│      █ ▀▀▀ █ ▄▀ ▀▀▀▄ ▀▄ ▄ █▄   █ ▀▀▀ █                                 │                       
+   ⊕  │       webhooks.│                                                                        │                   │   
+   ⊛  │       webhooks.│      █▀▀▀▀▀█  ▀▄▄█ ▀████▀ █▀█  █▀▀▀▀▀█                                 │                   │   
+   ○  │   ▸ test/      │      █ ███ █  ▀▄▀█▄▀█▀█▄▀▀ █   █ ███ █                                 │───────────────────╯   
+      │     package.jso│      █ ▀▀▀ █ ▄▀ ▀▀▀▄ ▀▄ ▄ █▄   █ ▀▀▀ █                                 │                       
 ━   orchestrator     + │      ▀▀▀▀▀▀▀ ▀▄▀▄▀ █ ▀▄█▄▀▄▀ ▀ ▀▀▀▀▀▀▀                                 │━━━━━━━━━   ↑     ↓   ━
                        │      █▄▄█▄█▀▄██ ▀▄▀█▀▄    █▄▀▀█▄█   ▄▄                                 │                       
                        │      █▀▀ █▄▀█  ██  ▄▄▀ █▀▄█▄ ▄▀▄▀█▄▀▄█                                 │                      ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                  away on │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away on                    claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

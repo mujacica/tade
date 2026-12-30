@@ -20,7 +20,7 @@ const PIXEL = Buffer.from(
 )
 
 function place() {
-  const root = mkdtempSync(join(tmpdir(), 'lane-pictures-'))
+  const root = mkdtempSync(join(tmpdir(), 'tade-lane-pictures-'))
   const shot = join(root, 'Screen Shot 1.png')
   writeFileSync(shot, PIXEL)
   const folder = join(root, 'run', 'attachments')

@@ -165,6 +165,16 @@ export const ProjectStanding = z.strictObject({
   checksSaid: z.string().max(300).nullable(),
   /** Only for tasks that have never started, and clients whose hello says `startSizes`. */
   startSizes: z.array(TaskStartSizes).max(START_SIZE_TASKS_MOST).optional(),
+  /**
+   * Its whole queue: whether it is paused, and what `queues` must still find true to pause or resume
+   * it (`queueRev`). Only to a device whose hello says `queuePresses`; absent elsewhere, not "running".
+   */
+  queue: z.strictObject({ paused: z.boolean(), rev: Rev }).optional(),
+  /**
+   * What `schedule` must still find true to make a new automation in it (`schedulesRev`). Only to a
+   * device whose hello says `queuePresses`.
+   */
+  schedulesRev: Rev.optional(),
 })
 export type ProjectStanding = z.infer<typeof ProjectStanding>
 

@@ -233,6 +233,11 @@ export function agentsView(store, rows, project, place, now, hideFinished = fals
 
 // ── The nodes ─────────────────────────────────────────────────────────────────
 
+/** The window's ⇄ (`clash.js`), read with the first row whose work would collide. */
+const clashIn = (item, top, task) =>
+  (task?.conflicts || item.tadeClash) &&
+  import('./clash.js').then((one) => one.clashIn(item, top, task))
+
 /** Links on the page open in it, not as a load: the page's own click handler takes them. */
 function counted(node, counts) {
   keyed(
@@ -346,13 +351,13 @@ const clockMark = (one) =>
 export function agentsSideOf(ctx, pane) {
   let hideFinished = hidesFinished()
   const node = el('aside', { class: 'side', attrs: { 'aria-label': 'Agents' } })
-  const head = el('div', { class: 'side-head' })
   // The page's one top heading wherever the sidebar is what is shown: off the
-  // Inbox, whose list has the other, and never beside it.
+  // Inbox, whose list has the other, and never beside it. A desk's tabs say the
+  // project, so there it is only heard (`side.css`); a drawer still shows it.
   const title = el('h2', { class: 'side-title', attrs: { 'aria-level': '1' } })
+  // + at the end of AGENTS, as the window draws it (`AGENTS 9 … +`).
   const start = el('a', { class: 'side-add', attrs: { 'aria-label': 'Start an agent' } })
   start.textContent = '+'
-  into(head, title, start)
   const agents = sectionOf('Agents')
   const list = el('ol', { class: 'ag-list' })
   const none = el('p', { class: 'sb-none', text: 'Nobody is working here.' })
@@ -376,7 +381,7 @@ export function agentsSideOf(ctx, pane) {
   })
   const agentHead = el('div', { class: 'side-section-head' })
   agents.head.before(agentHead)
-  into(agentHead, agents.head, hideDone, closeDone)
+  into(agentHead, agents.head, hideDone, closeDone, start)
   const queue = sectionOf('Smart queue')
   const queued = el('ol', { class: 'q-list' })
   queue.body.append(queued)
@@ -416,7 +421,7 @@ export function agentsSideOf(ctx, pane) {
   )
   clocks.node.dataset.section = 'automations'
   const empty = el('p', { class: 'sb-none side-empty', text: 'No project is open here.' })
-  into(node, head, agents.node, queue.node, clocks.node, work, empty)
+  into(node, title, agents.node, queue.node, clocks.node, work, empty)
   let last = null
   /** Read what draws a work section, then draw it under its heading. */
   function sectionsShown(one, key) {
@@ -571,6 +576,7 @@ export function agentsSideOf(ctx, pane) {
         markIn(mark, one.group === 'done' ? 'done' : rowMark(one.row))
         const [name, tokens] = top.children
         textIn(name, one.name)
+        clashIn(item, top, one.row.task)
         textIn(tokens, one.tokens)
         const [size, words, runtime] = what.children
         textIn(size, one.size)
@@ -596,7 +602,7 @@ export function agentsSideOf(ctx, pane) {
     update(view) {
       const has = view !== null
       empty.hidden = has
-      for (const one of [head, agents.node, queue.node, clocks.node, work]) one.hidden = !has
+      for (const one of [title, agents.node, queue.node, clocks.node, work]) one.hidden = !has
       if (!has) return
       last = view
       shownProject = view.project
@@ -666,6 +672,7 @@ export function agentsSideOf(ctx, pane) {
           textIn(mark, one.glyph)
           mark.className = `mk mk-${one.tone}`
           textIn(name, one.name)
+          clashIn(item, top, one.row.task)
           textIn(when, one.when)
           textIn(says.firstChild, one.bars)
           textIn(says.lastChild, one.says)

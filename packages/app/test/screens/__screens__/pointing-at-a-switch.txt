@@ -15,12 +15,12 @@
     │                            ▕│                                                                               █│    
     │  Projects              ▲ 1 ▕│ Numbers                    ────████ on                           ↻ on restart █│    
     │    2 differ from machine   ▕│                                                                               █│    
-    │                            ▕│ What agents do             ────████ on                           ↻ on restart █│    
+────│                            ▕│ What agents do             ────████ on                           ↻ on restart █│    
     │  Project groups            ▕│                                                                               █│╮   
-────│    none yet                ▕│ Read Sentry back           ────████ on                           ↻ on restart █││   
-   ⊞│                            ▕│                                                                               █││   
-   ⌥│  This machine            ● ▕│ Sentry organization         $SENTRY_ORG, or sentry-cli’s default              ▕│╯   
-   ○│    laptop · awake          ▕│                                                                               ▕│    
+   ⊕│    none yet                ▕│ Read Sentry back           ────████ on                           ↻ on restart █││   
+   ⊛│                            ▕│                                                                               █││   
+   ○│  This machine            ● ▕│ Sentry organization         $SENTRY_ORG, or sentry-cli’s default              ▕│╯   
+    │    laptop · awake          ▕│                                                                               ▕│    
 ━   │                            ▕│ Sentry projects             each project’s own name                           ▕│   ━
     │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
     │▌ Tade itself               ▕│ Your own Sentry             https://sentry.io                                 ▕│   ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                   claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

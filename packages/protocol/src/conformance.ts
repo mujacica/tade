@@ -3,6 +3,7 @@ import { request } from 'node:http'
 import { deflateSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { WebSocket as Ws } from 'ws'
+import type { z } from 'zod'
 import {
   ATTACHMENT_PIECE,
   AttachmentSaid,
@@ -47,6 +48,7 @@ import { GroupSaid } from './groups.ts'
 import { HUNK_BYTES_MOST, HUNK_LINES_MOST, HunksSaid } from './hunks.ts'
 import { makeDeviceKey, signWith } from './keys.ts'
 import { askToLink, pollOnce } from './linking.ts'
+import { MenuSaid } from './menus.ts'
 import type { FeedBatch, LaneDoing, ToolCall } from './node.ts'
 import { NOTICE_HAPPENINGS, PostedNotice } from './notices.ts'
 import {
@@ -72,6 +74,8 @@ import {
   ThreadsSaid,
   ThreadViewSaid,
 } from './threads.ts'
+import { TREE_SAID } from './trees.ts'
+import { USAGE_BY, USAGE_WINDOWS, UsageSaid } from './usage.ts'
 
 // `tade/1`'s two conformance suites (design §8.4): **every server against a
 // scripted client, and every client against a scripted server**, so the two
@@ -370,6 +374,13 @@ export interface ServerUnderTest {
    */
   figuring?(): Promise<void>
   /**
+   * Make the server's own Tade hold two agents the conflict forecast says would collide
+   * (`CLASHED`): `CLASHED.agent` and `CLASHED.other`, both having written `CLASHED.file` in one
+   * shared checkout. Absent on a server whose glance says none of it, which must then say so in
+   * its welcome.
+   */
+  clashing?(): Promise<void>
+  /**
    * Make the server's own Tade hold a person's line to their own orchestrator said with a
    * picture (`ATTACHED`): `ATTACHED.words`, and the picture `attachedPicture()` as
    * `ATTACHED.name`, which its conversation names and its `attachment` read answers. Absent on a
@@ -452,6 +463,14 @@ export const FIGURED = {
   front: 'tree/api',
   behind: 'tree/client',
   told: 'Build the API on the new schema',
+} as const
+
+/** What a server under test holds for two agents whose work would collide (`clashing`). */
+export const CLASHED = {
+  project: 'clash',
+  agent: 'clash/charge',
+  other: 'clash/mailer',
+  file: 'src/charge.ts',
 } as const
 
 /** The background job a server under test holds (`jobbing`). */
@@ -1474,6 +1493,32 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       ])
     })
 
+    it('says a project’s whole queue and its schedules’ revision only to a device that reads them', async () => {
+      if (!server.standing) return
+      const device = await linkDevice(server)
+      const project = await server.standing()
+      // An older device reads neither field on a strict `looked` frame, so it is sent neither.
+      const older = await socket(await sessionOf(server, device))
+      older.raw.send({ t: 'look', id: 'q1', project })
+      const before = (await older.raw.next('looked', (frame) => frame.id === 'q1')).standing
+      expect(before).not.toHaveProperty('queue')
+      expect(before).not.toHaveProperty('schedulesRev')
+      const newer = await socket(await sessionOf(server, device), { queuePresses: true })
+      newer.raw.send({ t: 'look', id: 'q2', project })
+      const after = (await newer.raw.next('looked', (frame) => frame.id === 'q2')).standing
+      if (newer.welcome.caps.queuePresses !== true) {
+        // A server that does not say it says why, and sends neither field all the same.
+        expect(newer.welcome.why.queuePresses).toBeTruthy()
+        expect(after).not.toHaveProperty('queue')
+        expect(after).not.toHaveProperty('schedulesRev')
+        return
+      }
+      // Read against the schema by the socket: what `queues` and `schedule` echo as `was`.
+      expect(after.queue?.rev).toBeTruthy()
+      expect(typeof after.queue?.paused).toBe('boolean')
+      expect(after.schedulesRev).toBeTruthy()
+    })
+
     it('says what waits on you, each task with the revision its verbs echo', async () => {
       const device = await linkDevice(server)
       const { raw, welcome } = await socket(await sessionOf(server, device))
@@ -1493,6 +1538,213 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(row?.wantsYou || row?.question || row?.approval !== null).toBe(true)
       expect(row?.rev).toBeTruthy()
       expect(glanced.glance.projects.map((one) => one.name)).toContain(row?.project)
+    })
+
+    it('says the whole Inbox only to a device whose hello says `inbox`, and why where it does not', async () => {
+      const device = await linkDevice(server)
+      const token = await sessionOf(server, device)
+      const newer = await socket(token, { streams: true, inbox: true })
+      const glanceOn = async (raw: Raw, id: string) => {
+        raw.send({ t: 'glance', id })
+        const at = await raw.heard(
+          (frame) => (frame.t === 'glanced' || frame.t === 'refused') && frame.id === id,
+          'an answer to a glance',
+        )
+        const answer = raw.frames[at]
+        return answer?.t === 'glanced' ? answer.glance : null
+      }
+      if (newer.welcome.caps.inbox !== true) {
+        // A server that cannot say it says why, and puts no Inbox on a glance.
+        expect(newer.welcome.why.inbox).toBeTruthy()
+        expect((await glanceOn(newer.raw, 'i0'))?.waiting).toBeUndefined()
+        expect(newer.raw.closed).toBeNull()
+        return
+      }
+      if (server.waiting) await server.waiting()
+      const glance = await glanceOn(newer.raw, 'i1')
+      expect(newer.raw.closed).toBeNull()
+      const rows = glance?.waiting ?? []
+      // What waits on the person is in it, each with its group, whose it is and the card's presses.
+      if (server.waiting) expect(rows.some((one) => one.owner === 'person')).toBe(true)
+      for (const one of rows) {
+        expect(one.key).toBeTruthy()
+        // A question's presses are its options, as the window's card offers them.
+        if (one.options.length > 0 && one.kind === 'asked') expect(one.answers).toEqual(one.options)
+        if (one.kind === 'approval') expect(one.answers.slice(0, 2)).toEqual(['Allow', 'Deny'])
+        if (one.sort === 'leftovers') expect(one.answers).toEqual(['Start each', 'Leave all'])
+        if (one.sort === 'capped') expect(one.answers).toEqual(['Resume'])
+      }
+      expect(glance?.waitingMore).toBeGreaterThanOrEqual(0)
+      // A device whose hello does not say `inbox` is sent none of it: it would refuse the frame.
+      const older = await socket(token, { streams: true })
+      const plain = await glanceOn(older.raw, 'i2')
+      expect(plain).not.toHaveProperty('waiting')
+      expect(plain).not.toHaveProperty('waitingMore')
+      expect(older.raw.closed).toBeNull()
+    })
+
+    it('reads one agent’s menu as its window builds it where it says `menus`, and says why where it does not', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      const read = async (id: string, task: string, query = '') => {
+        raw.send({ t: 'read', id, place: 'here', ask: { name: 'menu', task, n: null, query } })
+        return raw.next('readed', (frame) => frame.id === id)
+      }
+      const { task } = await server.parkable()
+      if (welcome.caps.menus !== true) {
+        expect(welcome.why.menus).toBeTruthy()
+        const refused = await read('m0', task)
+        expect(refused.body).toBeNull()
+        expect(refused.refused).toBeTruthy()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      const said = MenuSaid.parse(JSON.parse((await read('m1', task)).body ?? '{}'))
+      expect(said.task).toBe(task)
+      expect(said.here).toBe(true)
+      // The window's own list: its items in its order, each off with a reason or pressable.
+      const ids = said.items.map((one) => one.id)
+      for (const id of ['open', 'start', 'stop', 'rename', 'model', 'remove'])
+        expect(ids, id).toContain(id)
+      for (const one of said.items) {
+        if (one.act.kind === 'verb' || one.act.kind === 'type' || one.act.kind === 'choose')
+          expect(one.act.verb).toMatch(/^[a-z][a-z-]*$/)
+      }
+      expect(said.items.find((one) => one.id === 'rename')?.act.kind).toBe('type')
+      expect(said.items.find((one) => one.id === 'model')?.act.kind).toBe('choose')
+      // A task nobody has is no menu, said as a task this device does not read; a query is refused.
+      const none = MenuSaid.parse(JSON.parse((await read('m2', 'app/nobody-here')).body ?? '{}'))
+      expect(none.items).toEqual([])
+      for (const [id, name, query] of [
+        ['m3', task, 'x=1'],
+        ['m4', '../etc', ''],
+      ] as const) {
+        const refused = await read(id, name, query)
+        expect(refused.body).toBeNull()
+        expect(refused.refused).toBeTruthy()
+      }
+      expect(raw.closed).toBeNull()
+    })
+
+    it('reads what a project’s work has come to where it says `trees`, and says why where it does not', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      const read = async (id: string, task: string, query: string) => {
+        raw.send({ t: 'read', id, place: 'here', ask: { name: 'tree', task, n: null, query } })
+        return raw.next('readed', (frame) => frame.id === id)
+      }
+      if (welcome.caps.trees !== true || !server.committing) {
+        if (welcome.caps.trees !== true) {
+          expect(welcome.why.trees).toBeTruthy()
+          const refused = await read('t0', 'demo', 'kind=checks')
+          expect(refused.body).toBeNull()
+          expect(refused.refused).toBeTruthy()
+        }
+        expect(raw.closed).toBeNull()
+        return
+      }
+      const { task } = await server.committing()
+      const project = task.split('/')[0] ?? ''
+      const answer = async <K extends keyof typeof TREE_SAID>(
+        id: string,
+        of: string,
+        kind: K,
+        rest = '',
+      ): Promise<z.infer<(typeof TREE_SAID)[K]>> => {
+        const got = await read(id, of, `kind=${kind}${rest}`)
+        expect(got.refused, `${kind}: ${got.refused}`).toBeNull()
+        // Each kind's own shape, which indexing by a generic key widens to the union of them all.
+        return TREE_SAID[kind].parse(JSON.parse(got.body ?? '{}')) as z.infer<(typeof TREE_SAID)[K]>
+      }
+      // A tree's checks, with the revision its `check` and `overrule` compare, and `unknown` never green.
+      const checks = await answer('t1', task, 'checks')
+      expect(checks.rev).toBeTruthy()
+      expect(['pass', 'fail', 'unknown']).toContain(checks.state)
+      // One commit of its own, as the Desk opens it, named by the id the `commits` read said.
+      raw.send({
+        t: 'read',
+        id: 't2',
+        place: 'here',
+        ask: { name: 'commits', task, n: null, query: '' },
+      })
+      const sha = CommitsSaid.parse(
+        JSON.parse((await raw.next('readed', (frame) => frame.id === 't2')).body ?? '{}'),
+      ).commits[0]?.sha
+      // `committing` made commits carrying the task's trailer, so there is one to open.
+      expect(sha).toBeDefined()
+      const commit = await answer('t3', task, 'commit', `&sha=${sha}`)
+      expect(commit.why).toBeNull()
+      expect(commit.commit?.sha).toBe(sha)
+      expect(commit.commit?.task).toBe(task)
+      // A log no run named is not there: said in words, never read as a path.
+      const log = await answer('t4', task, 'log', '&check=nothing-ran&log=x')
+      expect(log.words).toBe('')
+      expect(log.why).toBeTruthy()
+      // The findings and a project's reviews each answer, with why where nothing reads them.
+      const findings = await answer('t5', task, 'findings')
+      expect(findings.judge === 'none' ? findings.findings : []).toEqual([])
+      const reviews = await answer('t6', project, 'reviews')
+      // A project with no reviews read says why, which is never an empty list said as none.
+      expect(reviews.reviews.length > 0 || reviews.why !== null).toBe(true)
+      // A kind it has not, a tree named in the query, and a review of a task's own are refused.
+      for (const [id, of, query] of [
+        ['t7', task, 'kind=source&path=a'],
+        ['t8', task, `kind=checks&project=${project}`],
+        ['t9', task, 'kind=reviews'],
+        ['ta', '../etc', 'kind=checks'],
+        ['tb', task, 'kind=checks&skip=1'],
+      ] as const) {
+        const refused = await read(id, of, query)
+        expect(refused.body, query).toBeNull()
+        expect(refused.refused).toBeTruthy()
+      }
+      expect(raw.closed).toBeNull()
+    })
+
+    it('reads usage over a window, grouped, where it says `usage`, and says why where it does not', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      const read = async (id: string, query: string, task = 'here') => {
+        raw.send({ t: 'read', id, place: 'here', ask: { name: 'usage', task, n: null, query } })
+        return raw.next('readed', (frame) => frame.id === id)
+      }
+      if (welcome.caps.usage !== true) {
+        expect(welcome.why.usage).toBeTruthy()
+        const refused = await read('u0', 'window=7d&by=agent')
+        expect(refused.body).toBeNull()
+        expect(refused.refused).toBeTruthy()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      for (const [id, window, by] of [
+        ['u1', '7d', 'agent'],
+        ['u2', '30d', 'project'],
+        ['u3', 'all', 'model'],
+      ] as const) {
+        const got = await read(id, `window=${window}&by=${by}`)
+        expect(got.refused).toBeNull()
+        const said = UsageSaid.parse(JSON.parse(got.body ?? '{}'))
+        expect([said.window, said.by]).toEqual([window, by])
+        // The tabs in the panel's own words, every window and grouping.
+        expect(said.windows.map((one) => one.id)).toEqual([...USAGE_WINDOWS])
+        expect(said.bys.map((one) => one.id)).toEqual([...USAGE_BY])
+        // Nothing priced is never drawn as nought: a total with no cost says so.
+        if (!said.hasCost) expect(said.usd).toBe(0)
+      }
+      // Left out, the panel's first tab; a window or grouping it has not, or a task, is refused.
+      const plain = UsageSaid.parse(JSON.parse((await read('u4', '')).body ?? '{}'))
+      expect([plain.window, plain.by]).toEqual(['7d', 'agent'])
+      for (const [id, query, task] of [
+        ['u5', 'window=year', 'here'],
+        ['u6', 'by=harness', 'here'],
+        ['u7', 'window=7d&x=1', 'here'],
+        ['u8', '', 'app/a'],
+      ] as const) {
+        const refused = await read(id, query, task)
+        expect(refused.body, query).toBeNull()
+        expect(refused.refused).toBeTruthy()
+      }
+      expect(raw.closed).toBeNull()
     })
 
     it('says the questions waiting on you only to a device whose hello reads them', async () => {
@@ -2341,6 +2593,45 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(behind?.tree).toMatchObject({ parent: FIGURED.front })
       expect(behind?.tree?.depth).toBe((front?.tree?.depth ?? 0) + 1)
       expect(behind?.tree?.at).toBeGreaterThan(front?.tree?.at ?? 0)
+    })
+
+    it('says which work would collide — the window’s ⇄ — only to a device whose hello reads it, and why where it cannot', async () => {
+      const token = await sessionOf(server, await linkDevice(server, 'phone'))
+      await server.clashing?.()
+      const glanceOn = async (raw: Raw, id: string) => {
+        raw.send({ t: 'glance', id })
+        const at = await raw.heard(
+          (frame) => (frame.t === 'glanced' || frame.t === 'refused') && frame.id === id,
+          'an answer to a glance',
+        )
+        const answer = raw.frames[at]
+        return answer?.t === 'glanced' ? answer.glance : null
+      }
+      // An older device reads the frame as it always has: no `conflicts`, which is not "none".
+      const older = await socket(token, { streams: true, figures: true })
+      const old = await glanceOn(older.raw, 'x1')
+      for (const one of old?.tasks ?? []) expect(one).not.toHaveProperty('conflicts')
+      expect(older.raw.closed).toBeNull()
+      const newer = await socket(token, { streams: true, conflicts: true })
+      const glance = await glanceOn(newer.raw, 'x2')
+      expect(newer.raw.closed).toBeNull()
+      if (newer.welcome.caps.conflicts !== true) {
+        expect(newer.welcome.why.conflicts).toBeTruthy()
+        for (const one of glance?.tasks ?? []) expect(one).not.toHaveProperty('conflicts')
+        return
+      }
+      if (!server.clashing || glance === null) return
+      // Both sides wear it, each naming the other and the file.
+      const agent = glance.tasks.find((one) => one.task === CLASHED.agent)
+      const other = glance.tasks.find((one) => one.task === CLASHED.other)
+      expect(agent?.conflicts).toEqual([
+        { kind: 'hunks', with: CLASHED.other, files: [CLASHED.file] },
+      ])
+      expect(other?.conflicts?.[0]).toMatchObject({ with: CLASHED.agent, files: [CLASHED.file] })
+      // Work nothing collides with says nothing: absent, never an empty list.
+      for (const one of glance.tasks)
+        if (one.task !== CLASHED.agent && one.task !== CLASHED.other)
+          expect(one).not.toHaveProperty('conflicts')
     })
 
     it('talks to a company’s orchestrator on its own conversation, and refuses one it does not keep in words', async () => {

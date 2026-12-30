@@ -1,5 +1,6 @@
 import {
   type AgentMark,
+  conflictsOn,
   devServerPorts,
   type Finished,
   markOf,
@@ -408,8 +409,15 @@ export function placedIn(project: ProjectIn, order: readonly string[]): ProjectI
  * beat, so every row would differ from the last beat's and a tick of the clock
  * would resend the whole tree to every connected phone (`delta.ts`).
  */
-export function taskIn(task: Task, extra: TaskExtra, pending: number): TaskIn {
+export function taskIn(
+  task: Task,
+  extra: TaskExtra,
+  pending: number,
+  /** Its project's forecast (`Project.conflicts`), which the window's row wears ⇄ for. */
+  conflicts: Project['conflicts'] = undefined,
+): TaskIn {
   const git = task.git
+  const clashes = conflictsOn(task.id, conflicts)
   const workspace = task.workspace === 'worktree' ? 'worktree' : 'checkout'
   return {
     id: task.id,
@@ -454,6 +462,7 @@ export function taskIn(task: Task, extra: TaskExtra, pending: number): TaskIn {
     effort: task.effort ?? '',
     ...(task.persona ? { persona: task.persona } : {}),
     ...(sizeChangeOf(task) ? { sizeChange: sizeChangeOf(task) } : {}),
+    ...(clashes.length > 0 ? { conflicts: clashes } : {}),
     done: task.done ?? null,
     produces: task.produces === undefined ? null : { name: task.produces, written: extra.produced },
     harness: extra.ran.harness,
@@ -727,6 +736,7 @@ export function awayCollections(parts: AwayParts): AwayCollections {
           task,
           { ...extra, queue: words.get(task.id) ?? '' },
           parts.pending.get(task.id) ?? 0,
+          project.conflicts,
         ),
       )
     }

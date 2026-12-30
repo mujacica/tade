@@ -15,12 +15,12 @@
       │     agent exited with code 1             ▕│                                                                     
       │                                          ▕│                                                                     
       │   ✓ refunds                              ▕│                                                                     
-      │     finished · Refunds charge once, w…   ▕│  ● Upgrading stripe to v15. The webhook signature API changed,      
+──────│     finished · Refunds charge once, w…   ▕│  ● Upgrading stripe to v15. The webhook signature API changed,      
       │                                          ▕│    so src/webhooks.ts needs the new constructEvent signature.       
-──────│   ○ queue                                ▕│                                                                     
-   ⊞  │     not started                          ▕│  ▸ Read src/webhooks.ts                                             
-   ⌥  │                                          ▕│  ▸ Edit src/webhooks.ts  +12 −4                                     
-   ○  │   ‖ later                                ▕│  ▸ bash npm i stripe@15                                             
+   ⊕  │   ○ queue                                ▕│                                                                     
+   ⊛  │     not started                          ▕│  ▸ Read src/webhooks.ts                                             
+   ○  │                                          ▕│  ▸ Edit src/webhooks.ts  +12 −4                                     
+      │   ‖ later                                ▕│  ▸ bash npm i stripe@15                                             
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                                           away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 900k tok │ $1.90 billed ▾ 
+ away off                                             claude-opus-5 ▾ · openrouter │ high ▾ │ 900k tok │ $1.90 billed ▾ 

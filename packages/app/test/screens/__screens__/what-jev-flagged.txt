@@ -16,12 +16,12 @@
      │                                                                                                           █│     
      │ 2 findings with no verdict. The oldest has waited 6h 0m.                                                  █│     
      │                                                                                                           █│     
-     │ Worth running                                                                                             █│     
+─────│ Worth running                                                                                             █│     
      │                                                                                                           █│─╮   
-─────│   ◐ precision  1 of 2, too few to call                                                                    █│ │   
-   ⊞ │                                                                                                           █│ │   
-   ⌥ │ 2 verdict(s) is not a rate. Under 5 the counts are said and the percentage is not, because one verdict    █│─╯   
-   ○ │ moving a figure by a quarter is not a trend.                                                              █│     
+   ⊕ │   ◐ precision  1 of 2, too few to call                                                                    █│ │   
+   ⊛ │                                                                                                           █│ │   
+   ○ │ 2 verdict(s) is not a rate. Under 5 the counts are said and the percentage is not, because one verdict    █│─╯   
+     │ moving a figure by a quarter is not a trend.                                                              █│     
 ━   o│                                                                                                           █│↓   ━
      │ Loudest questions                                                                                         █│     
      │                                                                                                           █│    ▕
@@ -32,4 +32,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-            jev 2/4 $0.03 │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off │ jev 2/4 $0.03   claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

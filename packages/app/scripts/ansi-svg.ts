@@ -11,6 +11,7 @@
 // instead of a few hundred; and an animation is a stylesheet rather than a
 // video codec, which is what lets a short demo live in a repository.
 
+import { fontFaces, MONO, SYMBOLS, Usage } from './fonts.ts'
 import { type Cell, EMPTY, type Grid, paintOf, THEME, type Theme } from './terminal.ts'
 
 export type { Cell, Grid } from './terminal.ts'
@@ -38,18 +39,30 @@ export function cropGrid(grid: Grid, box: Box): Grid {
   return out
 }
 
-// Geometry. The cell is 8.4 × 17 at a 14px font, which is the shape a terminal
-// has; every run is drawn with `textLength`, so columns line up in a renderer
-// whose monospace font is not the one this was written on.
+// Geometry. The cell is 8.4 × 17 at a 14px font: JetBrains Mono's advance is
+// 0.6 of its size, and the font goes in the picture (`fonts.ts`), so a column
+// is where it was drawn in every browser. Every run is still drawn with
+// `textLength`, for what neither of its faces has — an emoji, a CJK glyph —
+// which the viewer's own font draws at a width of its own.
 const CW = 8.4
 const CH = 17
 const FONT = 14
-const BASELINE = 13.2
+// Where Ghostty puts the baseline: the font's ascent and descent (1.02 and
+// 0.3 of its size) centred in the cell, so a row's letters sit in its middle.
+const BASELINE = 13.54
 const PAD = 12
 const BAR = 28
-/** The terminal's face, which the window's pictures and their captions are set in. */
-export const FONT_STACK =
-  "ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono','Liberation Mono',monospace"
+/**
+ * The terminal's face: the one each picture carries, then its symbols, then
+ * the viewer's own for anything neither has.
+ */
+export const FONT_STACK = `'${MONO}','${SYMBOLS}',monospace`
+/**
+ * The window's bar is the system's, as Ghostty's is on a Mac: a caption is one
+ * line centred on it, so the viewer's own sans serif cannot put it out of line.
+ */
+export const CAPTION_STACK =
+  "-apple-system,BlinkMacSystemFont,'Segoe UI',Ubuntu,Cantarell,'Helvetica Neue',sans-serif"
 
 export interface ShotOptions {
   /** The caption in the title bar. Left out, the frame has no title bar. */
@@ -148,6 +161,10 @@ const BLOCKS: Record<string, [x0: number, y0: number, x1: number, y1: number, al
   '\u2585': [0, 0.375, 1, 1],
   '\u2586': [0, 0.25, 1, 1],
   '\u2587': [0, 0.125, 1, 1],
+  '\u2596': [0, 0.5, 0.5, 1], // ▖ quadrants: lower left, lower right, upper left, upper right
+  '\u2597': [0.5, 0.5, 1, 1],
+  '\u2598': [0, 0, 0.5, 0.5],
+  '\u259d': [0.5, 0, 1, 0.5],
   '\u2591': [0, 0, 1, 1, 0.25], // ░ ▒ ▓ shades
   '\u2592': [0, 0, 1, 1, 0.5],
   '\u2593': [0, 0, 1, 1, 0.75],
@@ -308,6 +325,51 @@ function blocks(paper: Paper, originX: number, originY: number): string[] {
   return out
 }
 
+/** Whether a character is one of the braille patterns, which the spinners are made of. */
+const braille = (ch: string) => ch >= '\u2800' && ch <= '\u28ff'
+
+/**
+ * Every braille pattern in the grid, as its dots.
+ *
+ * Ghostty draws these itself rather than asking a font, and they are what a
+ * working agent's spinner is made of: left to the viewer's font they come out
+ * at its size and its spacing, or as a box where it has none. Here they are a
+ * two-by-four grid of dots in the cell, the bits of the code point saying which.
+ */
+function dots(paper: Paper, originX: number, originY: number): string[] {
+  const out: string[] = []
+  // Bit by bit: the left column top to bottom for the first three, then the
+  // right; the fourth row is the last two bits.
+  const places: [number, number][] = [
+    [0, 0],
+    [0, 1],
+    [0, 2],
+    [1, 0],
+    [1, 1],
+    [1, 2],
+    [0, 3],
+    [1, 3],
+  ]
+  const size = Math.round(CW * 0.25 * 100) / 100
+  for (let y = 0; y < paper.length; y++) {
+    const row = paper[y] ?? []
+    for (let x = 0; x < row.length; x++) {
+      const here = row[x]
+      if (!here || !braille(here.cell.ch)) continue
+      const bits = (here.cell.ch.codePointAt(0) ?? 0x2800) - 0x2800
+      places.forEach(([column, line], bit) => {
+        if (!(bits & (1 << bit))) return
+        const cx = originX + x * CW + CW * (column === 0 ? 0.3 : 0.7)
+        const cy = originY + y * CH + CH * (0.2 + line * 0.2)
+        out.push(
+          `<rect x="${round(cx - size / 2)}" y="${round(cy - size / 2)}" width="${size}" height="${size}" fill="${here.ink}"/>`,
+        )
+      })
+    }
+  }
+  return out
+}
+
 /** The painted grounds of one row, merged into as few rectangles as it takes. */
 function grounds(row: readonly Painted[], y: number, originX: number, originY: number): string[] {
   const out: string[] = []
@@ -331,7 +393,13 @@ function grounds(row: readonly Painted[], y: number, originX: number, originY: n
 }
 
 /** The letters of one row, merged into as few runs as it takes. */
-function letters(row: readonly Painted[], y: number, originX: number, originY: number): string[] {
+function letters(
+  row: readonly Painted[],
+  y: number,
+  originX: number,
+  originY: number,
+  usage: Usage,
+): string[] {
   const out: string[] = []
   const baseline = originY + y * CH + BASELINE
   let x = 0
@@ -341,7 +409,7 @@ function letters(row: readonly Painted[], y: number, originX: number, originY: n
       x++
       continue
     }
-    if (BLOCKS[here.cell.ch] || RULES[here.cell.ch]) {
+    if (BLOCKS[here.cell.ch] || RULES[here.cell.ch] || braille(here.cell.ch)) {
       x++
       continue
     }
@@ -358,7 +426,8 @@ function letters(row: readonly Painted[], y: number, originX: number, originY: n
         end++
         continue
       }
-      if (ch === ' ' || ch === '' || BLOCKS[ch] || RULES[ch] || !sameStyle(here, next)) break
+      if (ch === ' ' || ch === '' || BLOCKS[ch] || RULES[ch] || braille(ch)) break
+      if (!sameStyle(here, next)) break
       end++
       columns += next.cell.width
     }
@@ -366,6 +435,9 @@ function letters(row: readonly Painted[], y: number, originX: number, originY: n
       .slice(x, end + 1)
       .map((one) => one.cell.ch)
       .join('')
+    // Bold and italic together are the italic face made bold, as Ghostty
+    // makes them (`font-synthetic-style`): the picture carries no fourth face.
+    usage.add(text, here.cell.italic ? 'italic' : here.cell.bold ? 'bold' : 'regular')
     const attrs = [
       `x="${round(originX + x * CW)}"`,
       `y="${round(baseline)}"`,
@@ -389,13 +461,21 @@ function letters(row: readonly Painted[], y: number, originX: number, originY: n
   return out
 }
 
-/** One picture of a screen: the grounds, then the letters, in a window frame. */
-function body(grid: Grid, originX: number, originY: number, theme: Theme): string {
+/**
+ * One picture of a screen: the grounds, then the letters, in a window frame —
+ * and every character it set in each face, for the fonts the picture carries.
+ */
+function body(grid: Grid, originX: number, originY: number, theme: Theme, usage: Usage): string {
   const sheet = paper(grid, theme)
   const parts: string[] = []
   for (let y = 0; y < sheet.length; y++) parts.push(...grounds(sheet[y] ?? [], y, originX, originY))
-  parts.push(...blocks(sheet, originX, originY), ...rules(sheet, originX, originY))
-  for (let y = 0; y < sheet.length; y++) parts.push(...letters(sheet[y] ?? [], y, originX, originY))
+  parts.push(
+    ...blocks(sheet, originX, originY),
+    ...rules(sheet, originX, originY),
+    ...dots(sheet, originX, originY),
+  )
+  for (let y = 0; y < sheet.length; y++)
+    parts.push(...letters(sheet[y] ?? [], y, originX, originY, usage))
   return parts.join('')
 }
 
@@ -414,18 +494,28 @@ function chrome(grid: Grid, opts: ShotOptions): Chrome {
   const bar = opts.title === undefined ? 0 : BAR
   const width = cols * CW + PAD * 2
   const height = rows * CH + PAD * 2 + bar
-  const dots = ['#5a5a5a', '#484848', '#3a3a3a']
-    .map((fill, i) => `<circle cx="${18 + i * 16}" cy="${BAR / 2}" r="4.5" fill="${fill}"/>`)
-    .join('')
   const caption =
     opts.title === undefined
       ? ''
-      : `${dots}<text x="${round(width / 2)}" y="${BAR / 2 + 4}" fill="${theme.caption}" font-size="12" text-anchor="middle">${escapeXml(opts.title)}</text>`
+      : `${lights(theme)}<text x="${round(width / 2)}" y="${BAR / 2 + 4}" fill="${theme.caption}" font-family="${CAPTION_STACK}" font-size="12" font-weight="600" text-anchor="middle">${escapeXml(opts.title)}</text>`
+  // A rim half a pixel in, so its line is a whole pixel inside the picture.
+  const rim =
+    theme.rim === undefined
+      ? ''
+      : `<rect x="0.5" y="0.5" width="${round(width - 1)}" height="${round(height - 1)}" rx="9.5" fill="none" stroke="${theme.rim}"/>`
   const head =
-    `<rect width="${round(width)}" height="${round(height)}" rx="8" fill="${theme.frame}"/>` +
+    `<rect width="${round(width)}" height="${round(height)}" rx="10" fill="${theme.frame}"/>` +
     `<rect x="${PAD / 2}" y="${round(bar)}" width="${round(width - PAD)}" height="${round(height - bar - PAD / 2)}" rx="5" fill="${theme.background}"/>` +
+    rim +
     caption
   return { width, height, originX: PAD, originY: bar + PAD / 2, head }
+}
+
+/** The window's three buttons, close first, on its bar. */
+export function lights(theme: Theme = THEME): string {
+  return theme.lights
+    .map((fill, i) => `<circle cx="${18 + i * 20}" cy="${BAR / 2}" r="6" fill="${fill}"/>`)
+    .join('')
 }
 
 const open = (width: number, height: number, label: string) =>
@@ -435,7 +525,15 @@ const open = (width: number, height: number, label: string) =>
 export function shot(grid: Grid, opts: ShotOptions = {}): string {
   const { width, height, originX, originY, head } = chrome(grid, opts)
   const theme = opts.theme ?? THEME
-  return `${open(width, height, opts.title ?? 'Tade')}${head}${body(grid, originX, originY, theme)}</svg>\n`
+  const usage = new Usage()
+  const drawn = body(grid, originX, originY, theme, usage)
+  return `${open(width, height, opts.title ?? 'Tade')}${faces(usage)}${head}${drawn}</svg>\n`
+}
+
+/** The fonts a picture carries, as its first stylesheet: nothing where it sets no letter. */
+function faces(usage: Usage): string {
+  const rules = fontFaces(usage)
+  return rules === '' ? '' : `<style>${rules}</style>`
 }
 
 /**
@@ -448,14 +546,15 @@ export function shot(grid: Grid, opts: ShotOptions = {}): string {
 export function screen(
   grid: Grid,
   theme: Theme = THEME,
-): { svg: string; width: number; height: number } {
+): { svg: string; width: number; height: number; usage: Usage } {
   const width = (grid[0]?.length ?? 0) * CW + PAD
   const height = grid.length * CH + PAD
+  const usage = new Usage()
   const svg =
     `<g font-family="${FONT_STACK}" font-size="${FONT}">` +
     `<rect width="${round(width)}" height="${round(height)}" rx="5" fill="${theme.background}"/>` +
-    `${body(grid, PAD / 2, PAD / 2, theme)}</g>`
-  return { svg, width, height }
+    `${body(grid, PAD / 2, PAD / 2, theme, usage)}</g>`
+  return { svg, width, height, usage }
 }
 
 export interface Shot {
@@ -478,10 +577,11 @@ export function reel(shots: readonly Shot[], opts: ShotOptions = {}): string {
   if (!first) throw new Error('a reel needs at least one frame')
   const { width, height, originX, originY, head } = chrome(first.grid, opts)
   const theme = opts.theme ?? THEME
+  const usage = new Usage()
   const frames = shots.map((one, i) =>
-    framed(i, body(one.grid, originX, originY, theme), one.about),
+    framed(i, body(one.grid, originX, originY, theme, usage), one.about),
   )
-  return `${open(width, height, opts.title ?? 'Tade')}<style>${cuts(shots.map((one) => one.hold)).join('')}</style>${head}${frames.join('')}</svg>\n`
+  return `${open(width, height, opts.title ?? 'Tade')}<style>${fontFaces(usage)}${cuts(shots.map((one) => one.hold)).join('')}</style>${head}${frames.join('')}</svg>\n`
 }
 
 /**

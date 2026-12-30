@@ -7,7 +7,7 @@ import { accountsHere } from './accounts.ts'
 import { carryOut, type Did } from './acted.ts'
 import { activityHere, activityWanted } from './activity.ts'
 import { deskAt } from './addresses.ts'
-import { type MenuStanding, menuHere } from './agent-menu.ts'
+import { type AgentMenuOut, type MenuStanding, menuHere } from './agent-menu.ts'
 import { answerHere } from './answering.ts'
 import { carryAsk } from './asked.ts'
 import { chatRev, FILE_BYTES } from './asking.ts'
@@ -1518,6 +1518,17 @@ export function webServer(opts: ServerOptions): WebServer {
     return linkSaid(answered)
   }
 
+  /**
+   * One agent's menu for a `tade/1` device (`away-link.ts`'s `menu` read): the page's own answer
+   * (`menuHere`), for the task its id names, as the device the list has now — so a revoked one, or
+   * one this machine's reach does not let read the task, is told what a crafted page would be.
+   */
+  async function linkMenu(device: Device, task: string): Promise<AgentMenuOut> {
+    const slash = task.indexOf('/')
+    const params = { project: task.slice(0, Math.max(0, slash)), task: task.slice(slash + 1) }
+    return menuHere(params, reachOf(device), menuStanding(), opts)
+  }
+
   /** A `tade/1` device's words to Tade (`away-link.ts`): `carryAsk`, as a page's message. */
   async function linkAsk(
     device: Device,
@@ -1848,6 +1859,7 @@ export function webServer(opts: ServerOptions): WebServer {
     },
     handle,
     linkAct,
+    linkMenu,
     linkAsk,
     linkHand,
     linkStop,

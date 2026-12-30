@@ -15,12 +15,12 @@
     │                            ▕│     ○ checkout                                                                █│    
     │▌ Projects              ▲ 1 ▕│     ○ worktree                                                                █│    
     │▌   2 differ from machine   ▕│                                                                               █│    
-    │▌                           ▕│▌What agents push          never                                ▾              ▕│    
+────│▌                           ▕│▌What agents push          never                                ▾              ▕│    
     │  Project groups            ▕│▌                         never: nothing of search reaches its remote; branch: ▕│╮   
-────│    none yet                ▕│▌                         agents push the branch they are on; branch-and-revi… ▕││   
-   ⊞│                            ▕│▌                                                                              ▕││   
-   ⌥│  This machine            ● ▕│ Worktree setup            what the project says                               ▕│╯   
-   ○│    laptop · awake          ▕│                                                                               ▕│    
+   ⊕│    none yet                ▕│▌                         agents push the branch they are on; branch-and-revi… ▕││   
+   ⊛│                            ▕│▌                                                                              ▕││   
+   ○│  This machine            ● ▕│ Worktree setup            what the project says                               ▕│╯   
+    │    laptop · awake          ▕│                                                                               ▕│    
 ━   │                            ▕│ Shared build folder       where each tool builds                              ▕│   ━
     │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
     │  Tade itself               ▕│ Agents at once             ‹   as many as are started   ›                     ▕│   ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                   claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

@@ -15,12 +15,12 @@
     │                            ▕│ · Hands what it flagged to the agent that wrote it, which answers with        ▕│    
     │ ✗ standup                ! ▕│   jev_account.                                                                ▕│    
     │                            ▕│ · Sweeps what nobody answered to the orchestrator, which writes the verdict   ▕│    
-    │ ● GitHub                   ▕│   (jev_verdict).                                                              ▕│    
+────│ ● GitHub                   ▕│   (jev_verdict).                                                              ▕│    
     │                            ▕│ · Says which questions earn their place, and why each open finding is still   ▕│╮   
-────│ ○ release-notes            ▕│   open.                                                                       ▕││   
-   ⊞│                            ▕│ · Proposes a check, parked for you, once a question is confirmed real twice   ▕││   
-   ⌥│ · Written by Tade        1 ▕│   in a project.                                                               ▕│╯   
-   ○│                            ▕│ · Judges anything in front of you (jev_ask): a diff, a log, something         ▕│    
+   ⊕│ ○ release-notes            ▕│   open.                                                                       ▕││   
+   ⊛│                            ▕│ · Proposes a check, parked for you, once a question is confirmed real twice   ▕││   
+   ○│ · Written by Tade        1 ▕│   in a project.                                                               ▕│╯   
+    │                            ▕│ · Judges anything in front of you (jev_ask): a diff, a log, something         ▕│    
 ━   │ · MCP servers            4 ▕│   pasted.                                                                     ▕│   ━
     │                            ▕│ · Reads things back before somebody guesses: a request, a plan, a queue       ▕│    
     │ · Agents' own            2 ▕│   order.                                                                      ▕│   ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                   claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

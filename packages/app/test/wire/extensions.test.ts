@@ -106,9 +106,9 @@ describe('the window, and its extensions', () => {
       ],
     })
     await until('the rail’s foot', () =>
-      screenOf(terminal.written).some((row) => row.includes('[⊞]')),
+      screenOf(terminal.written).some((row) => row.includes('[⊕]')),
     )
-    const button = find('[⊞]')
+    const button = find('[⊕]')
     click(button.col + 1, button.row)
     await until('what Tade wrote, off', () =>
       screenOf(terminal.written).some((row) => row.includes('standup') && row.includes('off')),
@@ -158,9 +158,9 @@ describe('the window, and its extensions', () => {
     })
     await start({ config, extensions, mcpServers: (now) => [sentryServer(now)] })
     await until('the rail’s foot', () =>
-      screenOf(terminal.written).some((row) => row.includes('[⊞]')),
+      screenOf(terminal.written).some((row) => row.includes('[⊕]')),
     )
-    const button = find('[⊞]')
+    const button = find('[⊕]')
     click(button.col + 1, button.row)
     // Two rows, both off, and one of their names is a prefix of the other —
     // which is why neither is found with `find`, which takes the lowest line a
@@ -213,9 +213,9 @@ describe('the window, and its extensions', () => {
     })
     await start({ config, extensions, mcpServers: (now) => [sentryServer(now)] })
     await until('the rail’s foot', () =>
-      screenOf(terminal.written).some((row) => row.includes('[⊞]')),
+      screenOf(terminal.written).some((row) => row.includes('[⊕]')),
     )
-    const button = find('[⊞]')
+    const button = find('[⊕]')
     click(button.col + 1, button.row)
     await until('the server, as a row of its own', () =>
       screenOf(terminal.written).some((row) => row.includes('Sentry (MCP)  mcp')),
@@ -283,9 +283,9 @@ describe('the window, and its extensions', () => {
       },
     })
     await until('the rail’s foot', () =>
-      screenOf(terminal.written).some((row) => row.includes('[⊞]')),
+      screenOf(terminal.written).some((row) => row.includes('[⊕]')),
     )
-    const button = find('[⊞]')
+    const button = find('[⊕]')
     click(button.col + 1, button.row)
     await until('the server, as a row of its own', () =>
       screenOf(terminal.written).some((row) => row.includes('Hosted')),
@@ -315,9 +315,9 @@ describe('the window, and its extensions', () => {
     })
     await start({ config, extensions, mcpServers: () => [hostedServer()] })
     await until('the rail’s foot', () =>
-      screenOf(terminal.written).some((row) => row.includes('[⊞]')),
+      screenOf(terminal.written).some((row) => row.includes('[⊕]')),
     )
-    const button = find('[⊞]')
+    const button = find('[⊕]')
     click(button.col + 1, button.row)
     await until('the server, as a row of its own', () =>
       screenOf(terminal.written).some((row) => row.includes('Hosted')),
@@ -366,7 +366,7 @@ describe('the window, and its extensions', () => {
       endServers: async (servers) => void ended.push(servers.sentry?.enabled),
     })
     await until('the rail’s foot', () =>
-      screenOf(terminal.written).some((row) => row.includes('[⊞]')),
+      screenOf(terminal.written).some((row) => row.includes('[⊕]')),
     )
     const refused = () =>
       expect(
@@ -379,7 +379,7 @@ describe('the window, and its extensions', () => {
   // was on still has the name: the window has to refuse it, not a restart.
   it('turns a running server off from its page, and its tools stop at once', async () => {
     const { extensions, ended, refused } = await sentryRunning()
-    const button = find('[⊞]')
+    const button = find('[⊕]')
     click(button.col + 1, button.row)
     await until('the server, running', () =>
       screenOf(terminal.written).some((row) => row.includes('Sentry (MCP)  mcp')),
@@ -493,9 +493,9 @@ describe('the window, and its extensions', () => {
     })
     await start({ extensions })
     await until('the rail’s foot', () =>
-      screenOf(terminal.written).some((row) => row.includes('[⊞]')),
+      screenOf(terminal.written).some((row) => row.includes('[⊕]')),
     )
-    const button = find('[⊞]')
+    const button = find('[⊕]')
     click(button.col + 1, button.row)
     await until('the panel, on the one extension there is', () =>
       screenOf(terminal.written).some((row) => row.includes('Weather  built-in')),
@@ -532,9 +532,9 @@ describe('the window, and its extensions', () => {
     })
     const window = await start({ extensions })
     await until('the rail’s foot', () =>
-      screenOf(terminal.written).some((row) => row.includes('[⊞]')),
+      screenOf(terminal.written).some((row) => row.includes('[⊕]')),
     )
-    const button = find('[⊞]')
+    const button = find('[⊕]')
     click(button.col + 1, button.row)
     await until('the install button', () => terminal.written.includes('Install forecast'))
     const install = find('Install forecast')
@@ -583,9 +583,9 @@ describe('the window, and its extensions', () => {
     })
     await start({ extensions })
     await until('the rail’s foot', () =>
-      screenOf(terminal.written).some((row) => row.includes('[⊞]')),
+      screenOf(terminal.written).some((row) => row.includes('[⊕]')),
     )
-    const button = find('[⊞]')
+    const button = find('[⊕]')
     click(button.col + 1, button.row)
     await until('the panel, with both of them listed', () =>
       screenOf(terminal.written).some((row) => row.includes('◐ Weather')),
@@ -649,9 +649,9 @@ describe('the window, and its extensions', () => {
     })
     await start({ config, extensions })
     await until('the rail’s foot', () =>
-      screenOf(terminal.written).some((row) => row.includes('[⊞]')),
+      screenOf(terminal.written).some((row) => row.includes('[⊕]')),
     )
-    const button = find('[⊞]')
+    const button = find('[⊕]')
     click(button.col + 1, button.row)
     await until('Sentry, in full', () =>
       screenOf(terminal.written).some((row) => row.includes('Sentry  built-in')),
@@ -722,9 +722,9 @@ describe('the window, and its extensions', () => {
     })
     await start({ extensions })
     await until('the rail’s foot', () =>
-      screenOf(terminal.written).some((row) => row.includes('[⊞]')),
+      screenOf(terminal.written).some((row) => row.includes('[⊕]')),
     )
-    const button = find('[⊞]')
+    const button = find('[⊕]')
     click(button.col + 1, button.row)
     await until('the panel, on the one that wants setting up', () =>
       screenOf(terminal.written).some((row) => row.includes('Weather  built-in')),

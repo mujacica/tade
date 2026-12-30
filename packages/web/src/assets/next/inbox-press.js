@@ -9,7 +9,17 @@ import { keyOf } from '../controls.js'
 import { deliver, press, standing } from './acts.js'
 import { startsOf } from './docs.js'
 import { handing, handSaid, handTo } from './hand.js'
-import { agentOf, askedOf, inboxGroupOf, itemRev, kindOf, questionOf, rowPressOf } from './inbox.js'
+import {
+  agentOf,
+  askedOf,
+  inboxGroupOf,
+  isLeftovers,
+  itemRev,
+  kindOf,
+  LEFTOVERS_KEY,
+  questionOf,
+  rowPressOf,
+} from './inbox.js'
 import { HOME, pathOf, treePlace } from './place.js'
 import { bodyThere, placePath } from './rail.js'
 import { hostsOf } from './work.js'
@@ -75,6 +85,19 @@ export function rowPress(ctx, row, type) {
     return {
       word: one.word,
       does: () => said(handTo(handSaid({ project: row.project, want }), row.project).said),
+    }
+  }
+  if (one.kind === 'leftovers') {
+    if (actsOf(ctx.session()).steer !== true) return { word: 'Look', does: open }
+    const go = (decision) => () =>
+      void leftoversOn(ctx, row, decision).then((came) => said(came.said))
+    return {
+      word: one.word,
+      does: go('start'),
+      choices: [
+        { word: 'Start each', main: true, does: go('start') },
+        { word: 'Leave all', main: false, does: go('leave') },
+      ],
     }
   }
   if (one.kind === 'propose') {
@@ -146,6 +169,12 @@ export function cardActsOf(ctx, row) {
     }
   } else if (row.kind === 'doc') {
     words = docActs(ctx, row, add, () => answers.length, documentButtons ? question : null)
+  } else if (isLeftovers(row)) {
+    // Start each or Leave all, as the window's Inbox decides an agent's leftovers (`waitingAnswers`).
+    if (steers) {
+      add('Start each', () => leftoversOn(ctx, row, 'start'), true)
+      add('Leave all', () => leftoversOn(ctx, row, 'leave'))
+    }
   } else if (row.waiting?.kind === 'proposal') {
     // Start or Leave, as the window's Inbox decides a proposal (`waitingAnswers`).
     if (steers) {
@@ -380,6 +409,23 @@ export function laterOf(ctx, row) {
       key: keyOf(),
       rev: ctx.revOf(),
     })
+}
+
+/**
+ * Decide one agent's leftovers from where they wait, as DECISIONS' Start each and Leave all do:
+ * the task its key names, at the row's own revision (`itemRev`), so a list that grew or was
+ * decided since is refused at the machine.
+ */
+export function leftoversOn(ctx, row, decision) {
+  const one = row.waiting
+  return deliver(ctx, 'leftovers', {
+    machine: 'here',
+    task: one.key.slice(LEFTOVERS_KEY.length),
+    decision,
+    was: itemRev(one.rev),
+    key: keyOf(),
+    rev: ctx.revOf(),
+  })
 }
 
 /**

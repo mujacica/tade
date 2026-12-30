@@ -304,10 +304,13 @@ export function talksList(ctx) {
   }
 }
 
-/** The background jobs' sheet, read the first time a count of them is pressed (`jobs-sheet.js`). */
+/** The background jobs' sheet and its rules, read the first time a count of them is pressed (`jobs-sheet.js`, `jobs.css`). */
 let jobsSheet = null
 export function openJobs(ctx) {
-  jobsSheet ??= import('./jobs-sheet.js').then(({ jobsSheetOf }) => jobsSheetOf(ctx))
+  jobsSheet ??= Promise.all([
+    import('./jobs-sheet.js'),
+    sheetRead('jobs-sheet-rules', 'jobs.css'),
+  ]).then(([{ jobsSheetOf }]) => jobsSheetOf(ctx))
   jobsSheet.then(
     (sheet) => sheet.open(ctx.store(), Date.now()),
     (err) => {
@@ -402,25 +405,37 @@ function footOf(ctx) {
   const billed = el('span', { class: 'fb-billed' })
   into(money, list, billed)
   const live = el('span', { class: 'fb-live' })
-  const gear = el('a', {
-    class: 'fb-set',
-    attrs: {
-      href: pathOf({ ...HOME, view: 'settings' }),
-      'aria-label': 'Settings',
-      title: 'Settings: groups, projects, accounts and the rest',
-    },
+  // Extensions, then Settings, together at the end: the desk's rail holds neither (30 Dec).
+  // Named by `aria-label` alone, with no `title`: nothing pops up over the foot.
+  const [plug, gear] = [
+    ['extensions', 'extensions', 'Extensions'],
+    ['settings', 'settings', 'Settings'],
+  ].map(([view, glyph, word]) => {
+    const link = el('a', {
+      class: `fb-set fb-${view}`,
+      attrs: { href: pathOf({ ...HOME, view }), 'aria-label': word },
+    })
+    link.append(icon(glyph))
+    return link
   })
-  gear.append(icon('settings'))
-  into(node, plan.node, grow, bg, extensions, machine, money, live, gear)
+  const tools = into(el('span', { class: 'fb-tools' }), plug, gear)
+  into(node, plan.node, grow, bg, extensions, machine, money, live, tools)
   return {
     node,
     /** The gear: lit, and said as the page, on every screen that is Settings'. */
     gear,
+    /** Extensions' press, beside it: lit on its own page. */
+    plug,
     update(view) {
-      const lit = footOn('settings', view.place?.view ?? '')
-      classOn(gear, 'on', lit)
-      if (lit) gear.setAttribute('aria-current', 'page')
-      else gear.removeAttribute('aria-current')
+      const now = view.place?.view ?? ''
+      for (const [link, lit] of [
+        [gear, footOn('settings', now)],
+        [plug, footOn('extensions', now)],
+      ]) {
+        classOn(link, 'on', lit)
+        if (lit) link.setAttribute('aria-current', 'page')
+        else link.removeAttribute('aria-current')
+      }
       keyed(
         extensions,
         extensionsSaid(view.foot),

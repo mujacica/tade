@@ -17,6 +17,7 @@ import {
   spendOf,
   talksOf,
   treesOf,
+  waitingOf,
 } from '../../src/wire/away-glance.ts'
 
 // What a phone's machine pill and an iPad's machine card read off a glance:
@@ -433,6 +434,116 @@ describe('what each option of a question changes, on a glance', () => {
   it('says none where no option changes anything, which is not an empty list', () => {
     const [one] = askedOf({ inbox: { waiting: [item({})], answered: [] } } as never)
     expect(one).not.toHaveProperty('sets')
+  })
+})
+
+describe('the whole Inbox on a glance', () => {
+  const row = (over: Record<string, unknown>) => ({
+    key: 'asked:q1',
+    rev: 'r1',
+    kind: 'asked',
+    group: 'asks',
+    owner: 'person',
+    project: 'tade',
+    task: null,
+    doc: null,
+    since: 1_000,
+    says: { words: 'Commit on their own?', more: false },
+    options: ['Yes', 'No'],
+    recommended: 0,
+    asked: 'q1',
+    seen: false,
+    handed: null,
+    back: false,
+    later: null,
+    returned: false,
+    ...over,
+  })
+  const snapshot = (waiting: unknown[]) =>
+    ({
+      projects: [
+        {
+          name: 'tade',
+          desk: { clocks: [{ id: 'sentry-new-errors', rev: 'c3' }] },
+        },
+      ],
+      inbox: { waiting, answered: [] },
+    }) as never
+
+  it('is every row of the fold, each with its group, whose it is, and the window’s presses', () => {
+    const said = waitingOf(
+      snapshot([
+        row({}),
+        row({
+          key: 'leftovers:tade/plan',
+          rev: '412',
+          kind: 'proposal',
+          group: 'tade',
+          owner: 'orchestrator',
+          task: 'tade/plan',
+          says: { words: 'it left 2 things: a flaky test, and 1 more', more: false },
+          options: [],
+          recommended: null,
+          asked: null,
+        }),
+        row({
+          key: 'capped:sentry-new-errors',
+          rev: '9',
+          kind: 'held',
+          group: 'stuck',
+          options: [],
+          recommended: null,
+          asked: null,
+          says: { words: 'Sentry is paused at its hourly cap', more: false },
+        }),
+        row({
+          key: 'proposal:tade/next',
+          kind: 'proposal',
+          group: 'proposed',
+          owner: 'later',
+          options: [],
+          recommended: null,
+          asked: null,
+          later: { at: 2_000, until: null },
+        }),
+        row({
+          key: 'doc:tade/plan:plan.md',
+          kind: 'document',
+          group: 'decide',
+          options: [],
+          recommended: null,
+          asked: null,
+          doc: 'plan.md',
+          brief: { words: 'Picks B over A.', more: false },
+          seen: true,
+        }),
+      ]),
+    )
+    expect(said?.waitingMore).toBe(0)
+    const rows = said?.waiting ?? []
+    expect(rows.map((one) => [one.sort, one.group, one.owner, one.answers])).toEqual([
+      ['item', 'asks', 'person', ['Yes', 'No']],
+      ['leftovers', 'tade', 'orchestrator', ['Start each', 'Leave all']],
+      ['capped', 'stuck', 'person', ['Resume']],
+      ['proposal', 'proposed', 'later', ['Start', 'Leave']],
+      ['item', 'decide', 'person', ['Accept', 'Reject']],
+    ])
+    // A capped watch says the revision `clock` resumes it at, off its project's own schedule row.
+    expect(rows[2]?.clock).toEqual({ id: 'sentry-new-errors', was: 'c3' })
+    expect(rows[3]?.later).toEqual({ at: new Date(2_000).toISOString(), until: null })
+    expect(rows[4]).toMatchObject({ brief: 'Picks B over A.', seen: true, doc: 'plan.md' })
+    for (const one of rows)
+      expect(GlanceSchema.shape.waiting.unwrap().element.parse(one)).toEqual(one)
+  })
+
+  it('is absent where the snapshot carries no Inbox, which is not "nothing waits"', () => {
+    expect(waitingOf({ projects: [] } as never)).toBeNull()
+  })
+
+  it('counts a row the protocol would refuse, rather than costing the Inbox', () => {
+    const said = waitingOf(snapshot([row({}), row({ key: '' })]))
+    expect(said?.waiting).toHaveLength(1)
+    expect(said?.waitingMore).toBe(1)
   })
 })
 

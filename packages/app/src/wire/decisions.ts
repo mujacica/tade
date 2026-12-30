@@ -58,6 +58,7 @@ import {
   type InboxIn,
   itemRev,
   type LaterCall,
+  type LeftoversCall,
   Moved,
   NotOffered,
   NotThere,
@@ -1365,6 +1366,34 @@ export class Decisions implements Subject {
       call.when === 'back'
         ? 'Back in your Inbox.'
         : `Later: ${LATER_WORDS[call.when].toLowerCase()}. It comes back by itself.`
+    return { did: true, rev: now, said }
+  }
+
+  /**
+   * One agent's leftovers decided from a paired device (the `leftovers` verb), as the window's own
+   * **Start each** and **Leave all** decide them (`answer`): the item read again here by its key,
+   * refused where it no longer waits or its list changed since the page drew it, and carried out
+   * through the same door (`decideLeftovers`), as the person's.
+   */
+  async leftoversAs(call: LeftoversCall, by: string): Promise<Outcome> {
+    const item = this.waiting().find((one) => one.key === `${LEFTOVERS_KEY}${call.task}`)
+    if (item === undefined) throw new NotThere(`nothing ${call.task} left is waiting any more`)
+    const now = itemRev(item.rev)
+    if (now !== call.was) throw new Moved('that list has changed since it was drawn', now)
+    const decide = this.deps.decideLeftovers
+    if (decide === undefined) throw new NotOffered('nothing here holds the queue')
+    const list = leftoverListsIn(this.events()).find((one) => one.from === call.task)
+    const open = list ? openLeftovers(list) : []
+    if (open.length === 0) throw new NotThere(`nothing ${call.task} left is waiting any more`)
+    const start = call.decision === 'start'
+    const said = await decide({
+      task: call.task,
+      ...(start ? { start: open.map((one) => ({ items: [one.n] })) } : {}),
+      because: start ? 'started from the Inbox' : 'left from the Inbox',
+      by: 'you',
+    })
+    notify(this.wire, `${by}: ${said}`)
+    await this.refreshed()
     return { did: true, rev: now, said }
   }
 

@@ -145,13 +145,17 @@ describe('the phone drawer', () => {
       'drawer-nav',
       'drawer-foot',
     ])
-    // Nothing under the four places but Usage and Settings: Automations and Branches are the
-    // Agents side's, Proposed work the Inbox's (asked for by the person, 30 Dec).
+    // Nothing under the four places but Usage, Extensions and Settings: Automations and Branches
+    // are the Agents side's, Proposed work the Inbox's (asked for by the person, 30 Dec).
     expect(MORE.every((view) => FOOT.some((one) => one.view === view))).toBe(true)
     expect(node.querySelector('.drawer-more')).toBeNull()
     const foot = node.querySelectorAll('.drawer-foot a')
-    expect(foot.map((one) => one.textContent)).toEqual(['Usage', 'Settings'])
-    expect(foot.map((one) => one.getAttribute('href'))).toEqual(['/?v=usage', '/?v=settings'])
+    expect(foot.map((one) => one.textContent)).toEqual(['Usage', 'Extensions', 'Settings'])
+    expect(foot.map((one) => one.getAttribute('href'))).toEqual([
+      '/?v=usage',
+      '/?v=extensions',
+      '/?v=settings',
+    ])
     const links = (at.frame.drawerTabs.node as StillElement).querySelectorAll('a.tab')
     expect(links.map((one) => one.textContent)).toEqual(['Inbox 3', 'Threads ', 'Agents ', 'Tade '])
     expect(links[0]?.querySelector('.n')?.textContent).toBe('3')
@@ -164,17 +168,19 @@ describe('the phone drawer', () => {
         .querySelectorAll('.drawer-foot a')
         .map((one) => one.getAttribute('aria-current'))
     at.drawer.update([], 'settings')
-    expect(foot()).toEqual([null, 'page'])
+    expect(foot()).toEqual([null, null, 'page'])
     at.drawer.update([], 'setup')
-    expect(foot()).toEqual([null, 'page'])
+    expect(foot()).toEqual([null, null, 'page'])
     at.drawer.update([], 'usage')
-    expect(foot()).toEqual(['page', null])
+    expect(foot()).toEqual(['page', null, null])
+    at.drawer.update([], 'extensions')
+    expect(foot()).toEqual([null, 'page', null])
     at.drawer.update([], 'schedules')
-    expect(foot()).toEqual([null, null])
+    expect(foot()).toEqual([null, null, null])
     // Groups, Projects and Accounts are Settings', with no link of their own.
     for (const own of ['groups', 'links', 'accounts']) {
       at.drawer.update([], own)
-      expect(foot(), own).toEqual([null, 'page'])
+      expect(foot(), own).toEqual([null, null, 'page'])
     }
   })
 
@@ -194,25 +200,41 @@ describe('the phone drawer', () => {
     expect(at.frame.tabs.node).not.toBe(at.frame.drawerTabs.node)
   })
 
-  it('has one gear for Settings at the foot bar’s end, lit on Settings and on Groups, Projects and Accounts', () => {
+  it('has Extensions then Settings at the foot bar’s end, each lit on its own pages', () => {
     const at = made()
     const foot = at.frame.foot.node as StillElement
     const gear = at.frame.foot.gear as StillElement
-    expect(foot.querySelectorAll('.fb-set')).toEqual([gear])
-    expect(foot.children.at(-1)).toBe(gear)
+    const plug = at.frame.foot.plug as StillElement
+    // Together at its end, Extensions first: the desk's rail holds neither (30 Dec).
+    expect(foot.querySelectorAll('.fb-set')).toEqual([plug, gear])
+    expect(foot.children.at(-1)?.children).toEqual([plug, gear])
+    expect(plug.getAttribute('href')).toBe('/?v=extensions')
     expect(gear.getAttribute('href')).toBe('/?v=settings')
-    expect(gear.getAttribute('aria-label')).toBe('Settings')
-    for (const [on, now] of [
-      [true, 'settings'],
-      [true, 'groups'],
-      [true, 'links'],
-      [true, 'accounts'],
-      [false, 'usage'],
-      [false, 'agents'],
+    expect([plug, gear].map((one) => one.getAttribute('aria-label'))).toEqual([
+      'Extensions',
+      'Settings',
+    ])
+    // Named, with nothing that pops up over the foot.
+    expect([plug, gear].map((one) => one.getAttribute('title'))).toEqual([null, null])
+    for (const [lit, now] of [
+      ['gear', 'settings'],
+      ['gear', 'groups'],
+      ['gear', 'links'],
+      ['gear', 'accounts'],
+      ['plug', 'extensions'],
+      [null, 'usage'],
+      [null, 'agents'],
     ] as const) {
       at.frame.update({ ...view(), place: { ...HOME, view: now } })
-      expect(gear.getAttribute('aria-current'), now).toBe(on ? 'page' : null)
-      expect(gear.classList.contains('on'), now).toBe(on)
+      for (const [name, one] of [
+        ['gear', gear],
+        ['plug', plug],
+      ] as const) {
+        expect(one.getAttribute('aria-current'), `${name} on ${now}`).toBe(
+          lit === name ? 'page' : null,
+        )
+        expect(one.classList.contains('on'), `${name} on ${now}`).toBe(lit === name)
+      }
     }
   })
 

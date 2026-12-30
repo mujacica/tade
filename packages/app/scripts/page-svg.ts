@@ -1,7 +1,8 @@
 import type { Still } from '../../web/scripts/still.ts'
 import { type Size, sheetFor, spriteOf } from '../../web/scripts/still-css.ts'
-import { cuts, escapeAttribute, FONT_STACK, framed } from './ansi-svg.ts'
-import { THEME } from './terminal.ts'
+import { CAPTION_STACK, cuts, escapeAttribute, framed, lights } from './ansi-svg.ts'
+import { fontFaces, Usage } from './fonts.ts'
+import { GHOSTTY, THEME } from './terminal.ts'
 
 // The away view's page, as a picture: what the page built (`still.ts`), with
 // its own stylesheets (`still-css.ts`), in an SVG's `<foreignObject>`.
@@ -25,8 +26,8 @@ import { THEME } from './terminal.ts'
  */
 export interface PageFrame {
   stills: readonly Still[]
-  /** A screen of the window instead of stills: its drawing and its size. */
-  screen?: { svg: string; width: number; height: number }
+  /** A screen of the window instead of stills: its drawing, its size and the letters it set. */
+  screen?: { svg: string; width: number; height: number; usage: Usage }
   /** Seconds it stays. */
   hold: number
   /** The caption in the frame's bar while it shows. */
@@ -147,7 +148,11 @@ export function pageReel(frames: readonly PageFrame[], opts: PageReelOptions): s
     ? '.still-html dialog[data-still-modal]{position:absolute;inset:0;z-index:2147483647;' +
       'box-shadow:0 0 0 4000px var(--veil),0 12px 48px var(--shade)}'
     : ''
+  // The terminal's face, for the window's screens among the frames (`fonts.ts`).
+  const usage = new Usage()
+  for (const frame of frames) if (frame.screen) usage.merge(frame.screen.usage)
   const style = [
+    fontFaces(usage),
     ...cuts(
       frames.map((one) => one.hold),
       '.still-html',
@@ -158,7 +163,7 @@ export function pageReel(frames: readonly PageFrame[], opts: PageReelOptions): s
   ].join('')
   if (style.includes(']]>')) throw new Error('a stylesheet the pictures carry ends a CDATA section')
   const drawn = frames.map((frame, i) => {
-    const caption = `<text x="${width / 2}" y="${BAR / 2 + 4}" fill="${THEME.caption}" font-family="${FONT_STACK}" font-size="12" text-anchor="middle">${escaped(frame.caption)}</text>`
+    const caption = `<text x="${width / 2}" y="${BAR / 2 + 4}" fill="${THEME.caption}" font-family="${CAPTION_STACK}" font-size="12" font-weight="600" text-anchor="middle">${escaped(frame.caption)}</text>`
     const only = frame.stills.length === 1 ? frame.stills[0] : undefined
     const inside = frame.screen
       ? scaled(frame.screen, opts, BAR)
@@ -167,9 +172,8 @@ export function pageReel(frames: readonly PageFrame[], opts: PageReelOptions): s
         : phones(frame.stills, opts, BAR)
     return framed(i, `${caption}${inside}`, frame.about)
   })
-  const dots = ['#5a5a5a', '#484848', '#3a3a3a']
-    .map((fill, i) => `<circle cx="${18 + i * 16}" cy="${BAR / 2}" r="4.5" fill="${fill}"/>`)
-    .join('')
+  // The window's own buttons, as the terminal's pictures draw them.
+  const dots = lights(GHOSTTY)
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${escapeAttribute(opts.label)}">` +
     `<style><![CDATA[${style}]]></style>` +

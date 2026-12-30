@@ -15,7 +15,11 @@
 curl -fsSL https://tade.sh/install.sh | sh
 ```
 
-![Tade: an agent in the window asking to run a command, the orchestrator answering a request, the Inbox, the same work in a laptop's browser and on a phone, and Tade Server's desk](https://raw.githubusercontent.com/mujacica/tade/main/images/tade.svg)
+<p align="center">Built and tested in <a href="https://ghostty.org">Ghostty</a>, which we recommend; any modern terminal works.</p>
+
+<p align="center">
+  <img alt="Tade: an agent in the window asking to run a command, the orchestrator answering a request, the Inbox, the same work in a laptop's browser and on a phone, and Tade Server's desk" src="https://raw.githubusercontent.com/mujacica/tade/main/images/tade.svg" width="100%">
+</p>
 
 Plenty of things run agents in parallel; the work still has to be read, checked and merged before it
 counts. Everything Tade says about that work is read back out of git, the checks, the forge and what
@@ -23,7 +27,9 @@ the agents spent — never graded by the agent that did it, and never remembered
 
 ## Agents
 
-![Agents in the window: one asking to run a command, one at work, a changed file open in the editor, and two agents that would collide](https://raw.githubusercontent.com/mujacica/tade/main/images/window.svg)
+<p align="center">
+  <img alt="Agents in the window: one asking to run a command, one at work, a changed file open in the editor, and two agents that would collide" src="https://raw.githubusercontent.com/mujacica/tade/main/images/window.svg" width="100%">
+</p>
 
 - **Agents that outlive the window.** An agent host holds them, so closing Tade or losing the
   terminal stops nothing; one that was running comes back where it left off.
@@ -38,11 +44,15 @@ the agents spent — never graded by the agent that did it, and never remembered
 - **Approvals on your terms.** Off by default; on, a risky command stops and asks — in the window or
   on your phone.
 
-<img alt="Agents down the side, one of each kind: working, idle, waiting for approval, failed, finished, queued, paused" src="https://raw.githubusercontent.com/mujacica/tade/main/images/agents.svg" width="260">
+<p align="center">
+  <img alt="Agents down the side, one of each kind: working, idle, waiting for approval, failed, finished, queued, paused" src="https://raw.githubusercontent.com/mujacica/tade/main/images/agents.svg" width="300">
+</p>
 
 ## The orchestrator
 
-![The orchestrator answering a request with each tool shown as it runs, changing a setting on your words, the plan and a watch](https://raw.githubusercontent.com/mujacica/tade/main/images/orchestrator.svg)
+<p align="center">
+  <img alt="The orchestrator answering a request with each tool shown as it runs, changing a setting on your words, the plan and a watch" src="https://raw.githubusercontent.com/mujacica/tade/main/images/orchestrator.svg" width="100%">
+</p>
 
 - **Type what you want, or dictate it.** It starts, steers and stops agents, and shows every tool as
   it runs, failures included, with the reason. Your phone's or computer's own dictation types into
@@ -61,7 +71,9 @@ the agents spent — never graded by the agent that did it, and never remembered
 
 ## Inbox and every machine
 
-![The Inbox with what waits on every machine, a channel's threads with one open as a conversation, then a linked Tade Server chosen on the rail, one of its agents, and its own orchestrator](https://raw.githubusercontent.com/mujacica/tade/main/images/inbox.svg)
+<p align="center">
+  <img alt="The Inbox with what waits on every machine, a channel's threads with one open as a conversation, then a linked Tade Server chosen on the rail, one of its agents, and its own orchestrator" src="https://raw.githubusercontent.com/mujacica/tade/main/images/inbox.svg" width="100%">
+</p>
 
 - **One Inbox.** A question, a command to allow, a document to decide, a proposal or a red check —
   from every project and machine, answered with a number.
@@ -73,7 +85,9 @@ the agents spent — never graded by the agent that did it, and never remembered
 
 ## Away and Tade Server
 
-![Away on a laptop and a phone: a command approval, docked replies, the machines and screens drawer, agent row shortcuts and dropdown, and the task size picker](https://raw.githubusercontent.com/mujacica/tade/main/images/away-page.svg)
+<p align="center">
+  <img alt="Away on a laptop and a phone: a command approval, docked replies, the machines and screens drawer, agent row shortcuts and dropdown, and the task size picker" src="https://raw.githubusercontent.com/mujacica/tade/main/images/away-page.svg" width="100%">
+</p>
 
 - **Away, on your phone.** The same work in a browser, with a drawer for machines and screens and
   a reply box docked below the conversation. On this laptop, open the localhost address without
@@ -87,13 +101,20 @@ the agents spent — never graded by the agent that did it, and never remembered
 - **Tade Server.** Your own machine in the cloud running agents for you, behind your passkey: its
   Inbox, its agents, requests from GitHub, Linear or Slack, and the laptops linked to it.
 
-<img alt="The AWAY VIEW panel: this laptop at its localhost address and port with Open and Copy and no pairing or passkey, and phones at the Tailscale HTTPS name with a pairing QR code and passkey" src="https://raw.githubusercontent.com/mujacica/tade/main/images/away-machines.svg" width="49%"> <img alt="Usage and money: the week's cost and range on one line, big figures for tokens, agent time and commits, tokens per day as bars, and every agent ranked by its share and cost" src="https://raw.githubusercontent.com/mujacica/tade/main/images/spend.svg" width="49%">
+<p align="center">
+  <img alt="The AWAY VIEW panel: this laptop at its localhost address and port with Open and Copy and no pairing or passkey, and phones at the Tailscale HTTPS name with a pairing QR code and passkey" src="https://raw.githubusercontent.com/mujacica/tade/main/images/away-machines.svg" width="49%">
+  <img alt="Usage and money: the week's cost and range on one line, big figures for tokens, agent time and commits, tokens per day as bars, and every agent ranked by its share and cost" src="https://raw.githubusercontent.com/mujacica/tade/main/images/spend.svg" width="49%">
+</p>
 
-![Tade Server's desk in dark and light: its Inbox, a linked Mac Studio's agents with Allow and Deny, Intake checks, and the phone's conversation with Tade and reply box](https://raw.githubusercontent.com/mujacica/tade/main/images/server-desk.svg)
+<p align="center">
+  <img alt="Tade Server's desk in dark and light: its Inbox, a linked Mac Studio's agents with Allow and Deny, Intake checks, and the phone's conversation with Tade and reply box" src="https://raw.githubusercontent.com/mujacica/tade/main/images/server-desk.svg" width="100%">
+</p>
 
 ## Checks and reviews
 
-![What an agent's work came to: its commits, its review and the project's checks; a review with its checks and verdicts; and a failing check opened](https://raw.githubusercontent.com/mujacica/tade/main/images/work.svg)
+<p align="center">
+  <img alt="What an agent's work came to: its commits, its review and the project's checks; a review with its checks and verdicts; and a failing check opened" src="https://raw.githubusercontent.com/mujacica/tade/main/images/work.svg" width="100%">
+</p>
 
 - **The checks, before anybody else sees them.** Tade reads what the project already checks — its CI
   and commit hook — runs it here and records each run against its commit; a push with nothing green
@@ -105,7 +126,9 @@ the agents spent — never graded by the agent that did it, and never remembered
 
 ## Jev
 
-![Jev: what it read today and where every finding stands](https://raw.githubusercontent.com/mujacica/tade/main/images/jev.svg)
+<p align="center">
+  <img alt="Jev: what it read today and where every finding stands" src="https://raw.githubusercontent.com/mujacica/tade/main/images/jev.svg" width="100%">
+</p>
 
 - **A judge whose findings are answered.** A cheap model reads each change for injection, secrets,
   swallowed errors and the repository's own rules; the agent accounts for each finding and a person
@@ -113,7 +136,9 @@ the agents spent — never graded by the agent that did it, and never remembered
 
 ## Integrations, models and extensions
 
-![Extensions and MCP servers, the model picker, Accounts, task size bump settings, and search over every worktree](https://raw.githubusercontent.com/mujacica/tade/main/images/extensions.svg)
+<p align="center">
+  <img alt="Extensions and MCP servers, the model picker, Accounts, task size bump settings, and search over every worktree" src="https://raw.githubusercontent.com/mujacica/tade/main/images/extensions.svg" width="100%">
+</p>
 
 - **Models and accounts.** Claude on your Claude Code plan, GPT on a ChatGPT login, anything else on
   a key — and more than one account, chosen per project, each in a folder of its own you may already have.

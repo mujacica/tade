@@ -11,12 +11,12 @@
 ▌  M  ┃ ▾ SMART QUEUE  1                   plan  █│                           │                                        █
 ▘ ▀▀▀ │                                          █│  ╭──────────────────────╮ │                                        █
       │   ◌ refund-emails              2 ahead   █│  │ ✓ bump-mailer      ⇄ │─╯                                        █
-      │     ◆ after fix-charge +1 — it sends …   █│  │   ⇄ fix-charge · sr… │                                          █
+──────│     ◆ after fix-charge +1 — it sends …   █│  │   ⇄ fix-charge · sr… │                                          █
       │     “Send an email for every refund.”    █│  ╰──────────────────────╯                                          █
-──────│                                          █│                                                                    █
-   ⊞  │ ▸ AUTOMATIONS         nothing on a clock ▕│                                                                    ▕
-   ⌥  │ ▸ CHANGES  3                     vs main ▕│  WHY THIS ORDER                                                    ▕
-   ○  │ ▸ FILES                                  ▕│  ⠋ fix-charge                                                      ▕
+   ⊕  │                                          █│                                                                    █
+   ⊛  │ ▸ AUTOMATIONS         nothing on a clock ▕│                                                                    ▕
+   ○  │ ▸ CHANGES  3                     vs main ▕│  WHY THIS ORDER                                                    ▕
+      │ ▸ FILES                                  ▕│  ⠋ fix-charge                                                      ▕
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕
@@ -27,4 +27,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                   claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

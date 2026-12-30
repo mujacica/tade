@@ -25,12 +25,12 @@
       │                                          ▕│    ╰─◌ refund-emails  after add-refunds                            █
       │ ▸ AUTOMATIONS         nothing on a clock ▕│        it emails what refund() returns                             █
       │ ▸ CHANGES  3                     vs main ▕│        also after bump-mailer                                      █
-      │ ▸ FILES                                  ▕│        the mailer’s send() changes in v4                           █
+──────│ ▸ FILES                                  ▕│        the mailer’s send() changes in v4                           █
       │ ▸ NOTES  4                          +    ▕│                                                                    █
-──────│ ▸ GIT                                    ▕│  WILL BE TOLD                                                      █
-   ⊞  │                                          ▕│  │ Email the customer when a refund goes through: use the new      ▕
-   ⌥  │                                          ▕│  │ mailer, and say how much came back and when.                    ▕
-   ○  │                                          ▕│                                                                    ▕
+   ⊕  │ ▸ GIT                                    ▕│  WILL BE TOLD                                                      █
+   ⊛  │                                          ▕│  │ Email the customer when a refund goes through: use the new      ▕
+   ○  │                                          ▕│  │ mailer, and say how much came back and when.                    ▕
+      │                                          ▕│                                                                    ▕
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕
@@ -41,4 +41,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                   claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

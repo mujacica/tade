@@ -651,6 +651,54 @@ export const CAPABILITIES = [
    * the `projects` read alone where it does not.
    */
   'groupPages',
+  /**
+   * What the conflict forecast says each task's work would collide with (`GlanceTask.conflicts`):
+   * the other task, or its base branch, and the files — what the window's row wears ⇄ for after
+   * an agent's name, and on a queued piece. Said by a server's welcome, read by a device whose
+   * hello says it; an older device gets no `conflicts` on any task.
+   */
+  'conflicts',
+  /**
+   * One agent's menu (`place.ts`'s `menu` read, `menus.ts`): the window's own list for it — open,
+   * start, stop, start fresh, mark finished, rename, model, thinking, account, park, remove and the
+   * rest — each with its window's word for why not where it cannot be done now, the choices under
+   * an item (models grouped by what pays for them, levels, accounts, a first start's sizes) and the
+   * verb a press sends through `act`. Said by a server's welcome where it builds one for a device;
+   * a device offers its own few presses where it does not.
+   */
+  'menus',
+  /**
+   * The whole Inbox on a glance (`Glance.waiting`): every item the window's DECISIONS folds —
+   * questions, approvals, held, blocked, documents, proposals, an agent's leftovers, requests, red
+   * checks, failed or stuck work, a capped watch and a reader's comments — each with its group
+   * (Needs you … With Tade, Later), whose it is, Tade's brief, its revision, whether it was seen,
+   * and the answers the window's card offers by name. Read by a device whose hello says it, since
+   * an older one reads the field as malformed; said by a server's welcome where its glance has it.
+   */
+  'inbox',
+  /**
+   * A look's presses on a whole project (`ProjectStanding.queue`, `schedulesRev`): whether its queue is
+   * paused and the revision `queues` compares (`queueRev`), and the revision `schedule` compares to make
+   * a new automation there (`schedulesRev`). Read by a device whose hello says it, since an older one
+   * reads either field on a strict `looked` frame as malformed; said by a server's welcome where its
+   * look has them.
+   */
+  'queuePresses',
+  /**
+   * What a project's work has come to (`place.ts`'s `tree` read, `trees.ts`): its reviews and one
+   * review with its verdicts, checks, files and conversations, what it changes in a file, a tree's
+   * checks and one check's log in pieces, what the automatic review raised and one commit — each
+   * the answer away's `/api/tree/:kind` gives a page, with the `rev` its approve, resolve, comment,
+   * merge, run and overrule verbs compare. Said by a server's welcome where it reads them for a device.
+   */
+  'trees',
+  /**
+   * What the agents used and what it cost over a window — today, since Tade opened, 7 days, 30
+   * days, all — grouped by agent, project, model, sign-in or provider (`place.ts`'s `usage` read,
+   * `usage.ts`): the Spend panel's own fold, its three kinds of money apart, plans as shares and
+   * never money. Said by a server's welcome where it folds one for a device.
+   */
+  'usage',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 

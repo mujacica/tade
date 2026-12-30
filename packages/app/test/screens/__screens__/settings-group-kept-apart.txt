@@ -15,12 +15,12 @@
     │                            ▕│   client-a-max      its own                                    Take it away   ▕│    
     │  Projects              ● 2 ▕│   spare                                                             Give it   ▕│    
     │    2 differ from machine   ▕│   your own sign-in  it may see every project, which a company’s account ma…   ▕│    
-    │                            ▕│                                                                               ▕│    
+────│                            ▕│                                                                               ▕│    
     │▌ Project groups          ● ▕│ PROJECTS IN IT                                                                ▕│╮   
-────│▌   Client A                ▕│ checkout                          ────████ on                                 ▕││   
-   ⊞│▌                           ▕│                                                                               ▕││   
-   ⌥│  This machine              ▕│ search                            ────████ on                                 ▕│╯   
-   ○│    laptop · may sleep      ▕│                                                                               ▕│    
+   ⊕│▌   Client A                ▕│ checkout                          ────████ on                                 ▕││   
+   ⊛│▌                           ▕│                                                                               ▕││   
+   ○│  This machine              ▕│ search                            ────████ on                                 ▕│╯   
+    │    laptop · may sleep      ▕│                                                                               ▕│    
 ━   │                            ▕│ infra                             ████──── off                                ▕│   ━
     │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
     │  Tade itself               ▕│ WHAT THEY SHARE                                                               ▕│   ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                   claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

@@ -5,7 +5,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   ALL_MACHINES,
-  actsThere,
   badgeSaid,
   badgesOf,
   bodyThere,
@@ -21,12 +20,10 @@ import {
   type PlaceRow,
   pillSaid,
   placePath,
-  pressesThere,
-  pressThere,
   railShown,
   tilesOf,
-  whereOn,
 } from '../src/assets/next/rail.js'
+import { actsThere, pressesThere, pressThere, whereOn } from '../src/assets/next/rail-there.js'
 
 const NOW = Date.parse('2026-12-16T12:00:00Z')
 

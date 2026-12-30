@@ -182,6 +182,9 @@ const ALLOWED: Record<string, number> = {
   'packages/app/src/wire/web-asking.ts': 1,
   'packages/app/src/wire/web-beat.ts': 1,
   'packages/app/src/wire/web-checks.ts': 1,
+  // A file a phone or the window attached to a thread that cannot be read by the time it goes
+  // is left out, as `handOffFiles` leaves out a gone one: the box shows what was kept.
+  'packages/app/src/wire/web-files.ts': 1,
   'packages/app/src/wire/web-push.ts': 2,
   'packages/app/src/wire/window.ts': 2,
   'packages/checks/core/src/ci.ts': 2,
@@ -279,6 +282,10 @@ const ALLOWED: Record<string, number> = {
   // there; the lent tools are none when Tade's file of them is unreadable.
   'packages/harnesses/durable/src/adapter.ts': 3,
   'packages/harnesses/durable/src/lane.ts': 4,
+  // A picture gone before it went is named back to the agent (`Also attached, but gone`), and
+  // one refused says why in words; a clipboard that cannot be read (no osascript, no
+  // wl-paste or xclip, a timeout) has no picture and no text on it, and ctrl+v pastes nothing.
+  'packages/harnesses/durable/src/lane-pictures.ts': 5,
   'packages/harnesses/durable/src/link.ts': 1,
   'packages/harnesses/durable/src/pi-models.ts': 1,
   'packages/harnesses/durable/src/prompt.ts': 3,
@@ -376,6 +383,12 @@ const ALLOWED: Record<string, number> = {
   // body that is not JSON is no body; `sentence` says both. `toldIn`: a closing
   // message with no words is drawn as the sentence for it.
   'packages/web/src/assets/next/ask.js': 3,
+  // The attach strip's few rules, read with the first box: a sheet that did not come only
+  // looks plainer, and every file it holds still goes.
+  'packages/web/src/assets/next/box-files.js': 1,
+  // The ⇄'s few rules, read with the first row that wears one: a sheet that did not come only
+  // looks plainer, and the mark, its title and its line are drawn all the same.
+  'packages/web/src/assets/next/clash.js': 1,
   // A browser that keeps nothing (a private window) keeps the restart bar put
   // away for the page alone: it is said again on the next load, nothing lost.
   'packages/web/src/assets/next/restart-hidden.js': 2,
@@ -395,6 +408,9 @@ const ALLOWED: Record<string, number> = {
   // Where each machine was left, as agents-at.js keeps this machine's agents: a
   // private window refuses localStorage, and then it is kept for the page alone.
   'packages/web/src/assets/next/machine-at.js': 2,
+  // Whether the desk rail's orchestrators are folded, as machine-at.js keeps where a machine was
+  // left: a private window refuses localStorage, and then they start open and a fold holds for the page.
+  'packages/web/src/assets/next/rail.js': 2,
   // A browser that keeps nothing: each Threads channel sorts by recent activity, no group is
   // folded and the sidebar is out, and what is chosen holds until the page closes.
   'packages/web/src/assets/next/threads.js': 2,

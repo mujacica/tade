@@ -15,12 +15,12 @@
       │ ▾ NOTES  4                          +    █│                                                                     
       │                                          █│  ▸ Read src/webhooks.ts                                             
       │   the staging key rotates on             █│  ▸ Edit src/webhooks.ts  +12 −4                                     
-      │   the 1st                                █│  ▸ bash npm i stripe@15                                             
+──────│   the 1st                                █│  ▸ bash npm i stripe@15                                             
       │                                          ▕│  ╭─ wants approval ─────────────────────────────────────────────╮   
-──────│   Pin dependencies                       ▕│  │ bash  npm i stripe@15                                        │   
-   ⊞  │   we pin major versions                  ▕│  │   Allow once     Deny                                        │   
-   ⌥  │                                          ▕│  ╰──────────────────────────────────────────────────────────────╯   
-   ○  │   Refunds via the ledger         ×  ≡    ▕│                                                                     
+   ⊕  │   Pin dependencies                       ▕│  │ bash  npm i stripe@15                                        │   
+   ⊛  │   we pin major versions                  ▕│  │   Allow once     Deny                                        │   
+   ○  │                                          ▕│  ╰──────────────────────────────────────────────────────────────╯   
+      │   Refunds via the ledger         ×  ≡    ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                   claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

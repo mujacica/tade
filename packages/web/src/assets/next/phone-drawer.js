@@ -1,7 +1,7 @@
 // The drawer Tade's mark opens, at every size: machines, then the screens —
 // the rail's four (`frame.js`), and nothing more: Groups, Projects and Accounts
 // are Settings', Automations and Branches the Agents side's sections, Proposed
-// work the Inbox's (`moved`) — and at its foot Usage and Settings (`FOOT`),
+// work the Inbox's (`moved`) — and at its foot Usage, Extensions and Settings (`FOOT`),
 // which a narrow page has nowhere else. The projects are along the top at every size, always in
 // view. The machine pill opens rail.js's own sheet.
 
@@ -14,20 +14,24 @@ import { PLAIN_VIEWS } from './plain.js'
 /** The screens that are not settings, here rather than in Settings: Usage, at the foot. */
 export const MORE = ['usage']
 
-/** At the drawer's foot, with an icon each: what the foot bar and the rail's foot hold wider. */
+/** At the drawer's foot, with an icon each: what the foot bar holds wider. */
 export const FOOT = [
   { view: 'usage', word: 'Usage', icon: 'usage' },
+  { view: 'extensions', word: 'Extensions', icon: 'extensions' },
   { view: 'settings', word: 'Settings', icon: 'settings' },
 ]
 
 /**
  * Whether a foot link is the screen open: Settings is lit on every screen that
  * is a setting — Groups, Projects and Accounts among them, which are Settings'
- * and no place of their own (`settings-home.js`). The foot bar's gear asks the same.
+ * and no place of their own (`settings-home.js`) — but Usage and Extensions,
+ * which have their own press beside it. The foot bar's two presses ask the same.
  */
 export const footOn = (view, now) =>
   view === now ||
-  (view === 'settings' && PLAIN_VIEWS.includes(now) && ![...MORE, 'usage'].includes(now))
+  (view === 'settings' &&
+    PLAIN_VIEWS.includes(now) &&
+    ![...MORE, ...FOOT.map((one) => one.view)].includes(now))
 
 /** How near the left edge a finger starts a drawer swipe, and how far it travels. */
 export const DRAWER_EDGE = 24

@@ -15,12 +15,12 @@
     │                            ▕│                                                                               ▕│    
     │ ✗ standup                ! ▕│ TOOLS                                                                         ▕│    
     │                            ▕│ mcp_github_issue  Read an issue                             reads · get_issue ▕│    
-    │▌● GitHub                   ▕│ mcp_github_search Search code                             reads · search_code ▕│    
+────│▌● GitHub                   ▕│ mcp_github_search Search code                             reads · search_code ▕│    
     │▌                           ▕│                                                                               ▕│╮   
-────│ ○ release-notes            ▕│ OPTIONS  Settings…                                                            ▕││   
-   ⊞│                            ▕│ API key             tsk_0123456789                                            ▕││   
-   ⌥│ · Written by Tade        1 ▕│                                                                               ▕│╯   
-   ○│                            ▕│ THE SERVER                                                                    ▕│    
+   ⊕│ ○ release-notes            ▕│ OPTIONS  Settings…                                                            ▕││   
+   ⊛│                            ▕│ API key             tsk_0123456789                                            ▕││   
+   ○│ · Written by Tade        1 ▕│                                                                               ▕│╯   
+    │                            ▕│ THE SERVER                                                                    ▕│    
 ━   │ · MCP servers            4 ▕│ https://api.githubcopilot.com/mcp/                                            ▕│   ━
     │                            ▕│ last asked Mon 21 Sep 08:12                                                   ▕│    
     │ · Agents' own            2 ▕│ Reviews, checks and merges are the Forge port’s, not this server’s.           ▕│   ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                   claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
