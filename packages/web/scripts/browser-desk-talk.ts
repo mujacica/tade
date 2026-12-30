@@ -928,7 +928,7 @@ async function slashed(made: Engine, origin: string, state: object): Promise<voi
 }
 
 /**
- * Send now, beside a working agent's Send: hidden on an empty box, there once something is typed,
+ * Send now, in a working agent's More menu: absent on an empty box, there once something is typed,
  * saying what it does where a pointer rests, and sending the words with `now`, which stops the
  * agent's turn — a running command with it — rather than waiting for its step to end.
  */
@@ -953,17 +953,32 @@ async function sentNow(made: Engine, origin: string, state: object): Promise<voi
       const field = '.pane > .dock textarea'
       await page.waitForSelector(field)
       await page.waitForTimeout(400)
-      const press = '.pane > .dock .send-now'
-      const shown = async () =>
-        (await page.evaluate(`document.querySelector('${press}')?.checkVisibility() === true`)) ===
-        true
-      note('hidden on an empty box', where, !(await shown()), 'an empty box')
+      const open = async () => {
+        await page.click('.pane [aria-label="More about this agent"]')
+        await page.waitForSelector('.agent-actions .action-row')
+      }
+      const item = () =>
+        page.evaluate(`(() => {
+          const one = [...document.querySelectorAll('.agent-actions .action-row')].find(
+            (row) => row.querySelector('.action-label')?.textContent === 'Send now')
+          return one === undefined ? null : { shown: one.checkVisibility(), title: one.title }
+        })()`) as Promise<{ shown: boolean; title: string } | null>
+      await open()
+      note('hidden on an empty box', where, (await item()) === null, 'an empty box')
+      await page.keyboard.press('Escape')
       await page.fill(field, 'Stop the full run: only run the gates in CI.')
       await page.waitForTimeout(100)
-      note('there once typed', where, await shown(), 'something typed')
-      const title = String(await page.evaluate(`document.querySelector('${press}')?.title ?? ''`))
-      note('says what it does', where, title.includes('a running command too'), title)
-      await page.click(press)
+      await open()
+      const now = await item()
+      note('there once typed', where, now?.shown === true, 'something typed')
+      note(
+        'says what it does',
+        where,
+        now?.title.includes('a running command too') === true,
+        now?.title ?? '',
+      )
+      await page.evaluate(`[...document.querySelectorAll('.agent-actions .action-row')].find(
+        (row) => row.querySelector('.action-label')?.textContent === 'Send now')?.click()`)
       for (let at = 0; at < 100 && steered.length === 0; at += 1) await page.waitForTimeout(20)
       const last = steered.at(-1)
       note('sent with now', where, last?.now === true, JSON.stringify(last ?? null))
@@ -1089,9 +1104,17 @@ async function slashedAt(
       )
       await until(`document.documentElement.classList.contains('keyboard-up')`)
     }
-    await page.keyboard.type('/')
+    if (box === 'agent') {
+      await page.click('.pane [aria-label="More about this agent"]')
+      await page.waitForSelector('.agent-actions .action-row')
+      await page.evaluate(`[...document.querySelectorAll('.agent-actions .action-row')].find(
+        (row) => row.querySelector('.action-label')?.textContent === 'Skills and commands')?.click()`)
+      // A finger leaves no hover behind; do not leave the walk's mouse on More either.
+      await page.mouse.move(0, 0)
+    } else await page.keyboard.type('/')
     await until(opened)
-    await page.waitForTimeout(150)
+    // The More tooltip's wait and hold are 900ms; it is not a layout regression.
+    await page.waitForTimeout(1_000)
     let now = await look()
     if (shots !== null)
       await page.screenshot({ path: join(shots, `slash-${box}-${size.name}.png`) })
@@ -1342,16 +1365,16 @@ async function agentLayout(
     await page.waitForTimeout(300)
     if (laptop) {
       note(
-        'laptop agent keeps Stop in its header',
+        'laptop agent keeps Stop beside Send',
         where,
-        await shown('.mh .acts .head-primary.is-stop'),
-        'unchanged',
+        await shown('.agent-dock-stop .talk-stop'),
+        'in the composer, as Tade’s is',
       )
       note(
-        'laptop agent has no composer Stop',
+        'laptop agent has no header Stop',
         where,
-        !(await shown('.agent-dock-stop .head-primary')),
-        'unchanged',
+        !(await shown('.mh .acts .head-primary.is-stop')),
+        'the head keeps where to look',
       )
       note('laptop agent hides phone vitals', where, !(await shown('.agent-vitals')), 'unchanged')
       const inset = await page.evaluate(
@@ -1468,7 +1491,7 @@ async function agentLayout(
     note(
       'phone agent brief and composer padding are tight',
       where,
-      padding.input === '8px' && padding.about === '12px' && padding.brief === '12px',
+      padding.input === '0px' && padding.about === '12px' && padding.brief === '12px',
       JSON.stringify(padding),
     )
     if (shots !== null) await page.screenshot({ path: join(shots, 'phone-agent.png') })
@@ -1611,6 +1634,7 @@ async function run(): Promise<void> {
     }
     if (process.argv.includes('--turned')) {
       await turned(made, origin, state)
+      await shortApp(made, origin, state)
       return
     }
     if (process.argv.includes('--thumbs')) {
@@ -1636,6 +1660,7 @@ async function run(): Promise<void> {
     await slashed(made, origin, state)
     await sentNow(made, origin, state)
     await turned(made, origin, state)
+    await shortApp(made, origin, state)
     await wide(made, origin, state)
     await timed(made, origin, state)
     // The last: it signs the device out.
@@ -1892,6 +1917,75 @@ async function turned(made: Engine, origin: string, state: object): Promise<void
       if (shots !== null) await page.screenshot({ path: join(shots, `${way.name}.png`) })
     } finally {
       await context.close()
+    }
+  }
+}
+
+/**
+ * An iPhone's home-screen app as iOS lays it out: the page starts at the very top
+ * of the glass and is a status bar short of its foot (`room.js`). The bar of
+ * screens stands on the home indicator all the same, what covers the page reaches
+ * the glass's foot, and Safari's own tab at that size is left as it is.
+ */
+async function shortApp(made: Engine, origin: string, state: object): Promise<void> {
+  for (const [width, glass, bar] of [
+    [390, 844, 47],
+    [402, 874, 62],
+    [440, 956, 62],
+  ] as const) {
+    for (const app of [true, false]) {
+      const laid = glass - bar
+      const size = { ...SIZES[0], width, height: laid, insets: [app ? bar : 0, 0, 34, 0] }
+      const context = await contextOf(
+        made,
+        size as unknown as (typeof SIZES)[number],
+        true,
+        state,
+        {
+          screen: { width, height: glass },
+        },
+      )
+      await context.addInitScript({
+        content: `Object.defineProperty(navigator, 'standalone', { value: ${app} })`,
+      })
+      const page = await context.newPage()
+      const where = `${app ? 'home-screen app' : 'Safari tab'} @ ${width}x${glass}`
+      const foot = app ? glass : laid
+      try {
+        await page.goto(origin + OPEN)
+        await ready(page)
+        await page.waitForTimeout(300)
+        const at = (await page.evaluate(`(() => {
+          const foot = (q) => document.querySelector(q).getBoundingClientRect().bottom
+          return { body: foot('body'), tabs: foot('body > .tabs'), dock: foot('.talk-dock'),
+            nav: document.querySelector('body > .tabs').getBoundingClientRect().top }
+        })()`)) as { body: number; tabs: number; dock: number; nav: number }
+        note('page at the foot', where, Math.abs(at.body - foot) <= 1, `${at.body} of ${foot}`)
+        note(
+          'bar on the home indicator',
+          where,
+          Math.abs(at.tabs - (foot - 34)) <= 1,
+          `ends at ${at.tabs}, the indicator's band at ${foot - 34}`,
+        )
+        note(
+          'conversation down to the bar',
+          where,
+          at.dock <= at.nav && at.nav - at.dock <= 12,
+          `the box ends at ${at.dock}, the bar starts at ${at.nav}`,
+        )
+        await page.click('.phone-brand')
+        await page.waitForSelector('.phone-drawer[open]')
+        const drawer = Number(
+          await page.evaluate(
+            `document.querySelector('.phone-drawer').getBoundingClientRect().bottom`,
+          ),
+        )
+        note('drawer to the foot', where, Math.abs(drawer - foot) <= 1, `${drawer} of ${foot}`)
+      } catch (problem) {
+        note('home-screen app', where, false, problemSaid(problem))
+      } finally {
+        await context.close()
+      }
     }
   }
 }

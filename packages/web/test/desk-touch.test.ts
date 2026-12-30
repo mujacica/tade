@@ -275,7 +275,8 @@ describe('one navigation model', () => {
       it(`floats the screens in a bar along the bottom on a narrow phone, nothing down the right: ${size.name}`, () => {
         const phone = ':not(.rail-right)'
         expect(lastOf(sheet, '.still-body', '--w-nav')).toBe('0px')
-        expect(lastOf(sheet, '.still-body > .tabs', 'position', phone)).toBe('fixed')
+        // The body's foot, not the viewport's: a home-screen app's may end above the glass (`room.js`).
+        expect(lastOf(sheet, '.still-body > .tabs', 'position')).toBe('absolute')
         expect(lastOf(sheet, '.still-body > .tabs', 'flex-direction', phone)).toBe('row')
         // On the home indicator's band, never in it, and each press a thumb's size.
         expect(lastOf(sheet, '.still-body > .tabs', 'inset', phone)).toBe(
@@ -397,7 +398,8 @@ describe('one navigation model', () => {
     expect(lastOf(sheet, '.agent-bar.is-compact .mruns:not([hidden])', 'grid-row')).toBe('2')
     expect(lastOf(sheet, '.agent-bar.is-compact .mh h2', 'grid-row')).toBe('1')
     expect(lastOf(sheet, '.ti-reply .say-it', 'padding-left')).toBe('0')
-    expect(lastOf(sheet, '.pane > .dock', 'padding')).toBe('var(--s1) var(--s4)')
+    // The same tight dock as Tade's own phone composer (`phone.css`).
+    expect(lastOf(sheet, '.pane > .dock', 'padding')).toBe('var(--s1) var(--s3)')
     expect(lastOf(sheet, '.ui-md pre', 'white-space')).toBe('pre-wrap')
     // Start now's box ends on the 16px edge: the bar's 8px and 8px more.
     expect(lastOf(sheet, `${head} > .acts > .head-primary:not(.is-stop)`, 'margin-right')).toBe(

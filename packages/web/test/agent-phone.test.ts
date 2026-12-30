@@ -109,21 +109,20 @@ describe('the phone agent header and Stop', () => {
     expect(title.parentNode).toBe(name)
   })
 
-  it('moves the same Stop press to the composer on a phone and back on a laptop', () => {
+  it('keeps the same Stop press in the composer at every width', () => {
     const acts = document.createElement('div')
     const seat = document.createElement('span')
     const press = document.createElement('button')
     const list = [{ verb: 'stop' }]
-    seatStop(acts, seat, list, [press], true)
+    seatStop(acts, seat, list, [press])
     expect(acts.children).toHaveLength(0)
     expect(seat.children[0]).toBe(press)
     expect(seat.hidden).toBe(false)
-    seatStop(acts, seat, list, [press], false)
-    expect(acts.children[0]).toBe(press)
-    expect(seat.children).toHaveLength(0)
-    expect(seat.hidden).toBe(true)
-    expect(phoneNow()).toBe(true)
     phone = false
+    seatStop(acts, seat, list, [press])
+    expect(acts.children).toHaveLength(0)
+    expect(seat.children[0]).toBe(press)
+    expect(seat.hidden).toBe(false)
     expect(phoneNow()).toBe(false)
   })
 
@@ -228,21 +227,18 @@ describe('the agent phone stylesheet', () => {
     // WebKit measured the press at 44px and this box at 32px on the Duo.
   })
 
-  it('puts an icon-only Stop beside Send and tightens both message boxes', () => {
-    expect(rule('.pane .composer')).toContain('align-items: flex-end')
-    expect(rule('.agent-dock-stop .btn-words')).toContain('display: none')
-    // As tall as the row, and drawn as quietly as the arrow beside it: no box.
-    const stop = rule('.agent-dock-stop .head-primary')
-    expect(stop).toContain('height: 44px')
-    expect(stop).toContain('border-color: transparent')
-    expect(stop).toContain('background: none')
-    // Send now may stand between them, so Stop never touches Send.
+  it('shares Tade’s writing row and keeps attachment chips above it', () => {
+    expect(rule('.agent-composer-files')).toContain('min-width: 0')
+    expect(rule('.agent-composer-files .box-files')).toContain('padding: var(--s1) 0')
+    // Stop keeps its icon here; the shared phone sheet makes the press icon-only.
+    expect(rule('.agent-dock-stop .head-primary .ic')).toContain('display: inline-flex')
+    expect(rule('.agent-dock-stop .head-primary')).toBe('')
+    expect(rule('.agent-dock-stop .btn-words')).toBe('')
     expect(rule('.agent-dock-stop:not([hidden]) ~ .send')).toContain('margin-left: var(--s1)')
-    // Centred by `.composer`'s one rule (`pane.css`), never a second one here.
-    expect(rule('.pane .composer textarea')).not.toContain('padding:')
-    expect(rule('.pane .composer textarea')).not.toContain('min-height')
-    expect(rule('.pane .composer textarea')).toContain('padding-left: var(--s2)')
-    expect(rule('.pane .composer textarea')).toContain('padding-right: var(--s2)')
+    // No second composer layout or textarea padding here: pane.css, talk.css and
+    // phone.css are the one rule for both boxes.
+    expect(rule('.pane .composer')).toBe('')
+    expect(rule('.pane .composer textarea')).not.toContain('padding')
     expect(rule('.pane .say-you')).toContain('padding: var(--s2) var(--s3)')
     expect(rule('.wtop .about-body')).toContain('padding: var(--s2) var(--s3)')
   })

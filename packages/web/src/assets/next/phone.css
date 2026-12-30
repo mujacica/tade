@@ -37,11 +37,11 @@
 /* A native modal drawer, with room outside it for a tap that closes it. */
 .over.phone-drawer {
   position: fixed;
-  inset: 0 auto 0 0;
+  inset: 0 auto auto 0;
   z-index: 20;
   width: min(320px, calc(100vw - 48px));
   max-width: none;
-  height: 100dvh;
+  height: var(--tall);
   max-height: none;
   margin: 0;
   overflow-y: auto;
@@ -326,8 +326,10 @@
    Inbox's count only when something waits. It stands on the home indicator's
    band, never in it, and the page ends above it rather than scrolling under it:
    its regions keep no band of their own (`--sab` is the bar's), and the body
-   keeps the bar's room. Inside an agent, and while the keys are up, it goes: the
-   agent's own head says where, and the composer needs the room.
+   keeps the bar's room. It is held to the body's foot, never the viewport's, which
+   in a home-screen app may end above the glass's (`room.js`). Inside an agent, and
+   while the keys are up, it goes: the agent's own head says where, and the composer
+   needs the room.
    A Duo, closed or held upright, keeps the rail down the right instead
    (`rail-right`, `aside.js`'s `railRight`, read from the insets and the
    segments, never the width): closed it stands in the Duo's strip and takes no
@@ -341,7 +343,6 @@
     --w-nav: 64px;
   }
   :root:not(.rail-right) body > .tabs {
-    position: fixed;
     inset: auto var(--sar) max(var(--s2), var(--sab)) var(--sal);
     width: min(440px, calc(100vw - var(--sal) - var(--sar) - 2 * var(--s3)));
     height: var(--h-nav);

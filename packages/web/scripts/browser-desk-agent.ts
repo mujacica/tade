@@ -22,7 +22,7 @@ import {
   step,
 } from '../test/desk-work-world.ts'
 import { deskAgent, deskInput } from '../test/desk-world.ts'
-import { NOW } from '../test/fixtures.ts'
+import { talk as madeTalk, NOW } from '../test/fixtures.ts'
 import {
   contextOf,
   DUO_OPEN,
@@ -219,7 +219,10 @@ async function serve(home: string) {
     },
     readingFor: (reach: Reach) => {
       const made =
-        held.get(reach.device) ?? projector(deskInput({ reach }), NOW, { agent: () => deskAgent() })
+        held.get(reach.device) ??
+        projector(deskInput({ reach, talk: madeTalk({ busy: tadeBusy }) }), NOW, {
+          agent: () => deskAgent(),
+        })
       held.set(reach.device, made)
       return made
     },
@@ -244,10 +247,13 @@ async function serve(home: string) {
 
 /** Whether Remove is a finished agent's, which the window closes without a word. */
 let finishedRemove = false
+/** Whether Tade is answering, so its composer shows Stop beside the agent's. */
+let tadeBusy = false
 
 /** Start over: each agent's record as it is made up. */
 function world(): void {
   finishedRemove = false
+  tadeBusy = false
   records.clear()
   records.set(WORKING, deskWork({ going: true }))
   records.set(ASKS, deskWork({ question: true }))
@@ -638,8 +644,8 @@ const LANED = `(() => {
   const over = d !== undefined && d.bottom <= scroll.bottom + 1 && d.bottom <= box.top;
   const pill = pane.querySelector('.head-state')?.textContent ?? '';
   const mono = getComputedStyle(pane.querySelector('.work-scroll')).fontFamily.startsWith('Plex');
-  const prompt = getComputedStyle(pane.querySelector('.dock .composer'), '::before').content;
-  return { said: said.length, dots, indent, grey, last, mark, over, pill, mono, prompt };
+  const writing = pane.querySelector('.dock .composer > .talk-row') !== null;
+  return { said: said.length, dots, indent, grey, last, mark, over, pill, mono, writing };
 })()`
 
 async function laned(page: Page, where: string): Promise<void> {
@@ -653,7 +659,7 @@ async function laned(page: Page, where: string): Promise<void> {
     over: boolean
     pill: string
     mono: boolean
-    prompt: string
+    writing: boolean
   }
   const ok =
     m.said > 0 &&
@@ -665,7 +671,7 @@ async function laned(page: Page, where: string): Promise<void> {
     m.over &&
     !/ · \d/.test(m.pill) &&
     m.mono &&
-    m.prompt === '"❯"'
+    m.writing
   note('as its lane', where, ok, JSON.stringify(m))
   await marked(page, where)
 }
@@ -1504,6 +1510,177 @@ async function phoneFixes(made: Engine, origin: string, state: object): Promise<
   }
 }
 
+const COMPOSER_SIZES = [SIZES[0], SIZES[1], SIZES[2], SIZES[4], SIZES[5], SIZES[6]] as const
+const COMPOSER_WORDS = 'latest to testflight already? keep this text wide'
+type ComposerRect = {
+  left: number
+  right: number
+  top: number
+  bottom: number
+  width: number
+  height: number
+}
+type ComposerLook = {
+  field: ComposerRect
+  words: ComposerRect
+  row: boolean
+  chips: boolean
+  chipsAbove: boolean
+  clip: ComposerRect | null
+  mic: ComposerRect | null
+  stop: ComposerRect | null
+  send: ComposerRect | null
+  agentOnlyInRow: boolean
+  placeholder: string
+}
+
+/** The agent's and Tade's composers with the same file and words, side by side in the proof. */
+async function composerPairs(made: Engine, origin: string, state: object): Promise<void> {
+  const look = (field: string) => `(() => {
+    const box = document.querySelector(${JSON.stringify(field)})
+    if (!box) return null
+    const input = box.querySelector('textarea')
+    const row = box.querySelector(':scope > .talk-row')
+    const at = (one) => {
+      if (!one) return null
+      const r = one.getBoundingClientRect()
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom,
+        width: r.width, height: r.height }
+    }
+    const f = at(box)
+    const words = at(input)
+    const writing = at(row)
+    const chips = at(box.querySelector('.chips'))
+    const control = (selector) => at((row ?? box).querySelector(selector))
+    return { field: f, words, row: row !== null,
+      chips: chips !== null, chipsAbove: chips !== null && writing !== null && chips.bottom <= writing.top + 1,
+      clip: control('.talk-clip'), mic: control('.talk-mic'),
+      stop: control('.talk-stop'), send: control('.send'),
+      agentOnlyInRow: Boolean(row?.querySelector('.agent-slash, .send-now')),
+      placeholder: getComputedStyle(input, '::placeholder').whiteSpace }
+  })()`
+  for (const size of COMPOSER_SIZES)
+    for (const dark of [true, false]) {
+      world()
+      tadeBusy = true
+      held.clear()
+      const where = `composer pair @ ${size.name} ${dark ? 'dark' : 'light'}`
+      const context = await contextOf(made, size, dark, state)
+      const page = await context.newPage()
+      const shot = async (who: string) => {
+        if (shots === null) return
+        await mkdir(shots, { recursive: true })
+        await page.screenshot({
+          path: join(shots, `composer-${who}-${size.name}-${dark ? 'dark' : 'light'}.png`),
+        })
+      }
+      try {
+        await page.goto(`${origin}/?t=${WORKING}`)
+        await page.waitForSelector('.pane .dock textarea', { timeout: 8_000 })
+        await page.click('.pane .dock .talk-clip')
+        await page.waitForSelector('.pane .dock input[type=file]', { state: 'attached' })
+        await page.setInputFiles('.pane .dock input[type=file]', [
+          { name: 'composer.png', mimeType: 'image/png', buffer: pictureOf(800, 500) },
+        ])
+        await page.waitForSelector('.pane .dock .box-files .chip img')
+        await page.fill('.pane .dock textarea', COMPOSER_WORDS)
+        await page.waitForTimeout(300)
+        const agent = (await page.evaluate(look('.pane .composer'))) as ComposerLook
+        await shot('agent')
+        await page.click('.pane [aria-label="More about this agent"]')
+        await page.waitForSelector('.agent-actions .action-row')
+        const extras =
+          (await page.evaluate(`[...document.querySelectorAll('.agent-actions .action-row')]
+          .map((one) => one.querySelector('.action-label')?.textContent ?? '')`)) as string[]
+        await shot('agent-menu')
+
+        await page.goto(`${origin}/?v=tade`)
+        await page.waitForSelector('.talk-dock textarea', { timeout: 8_000 })
+        await page.setInputFiles('.talk-dock input[type=file]', [
+          { name: 'composer.png', mimeType: 'image/png', buffer: pictureOf(800, 500) },
+        ])
+        await page.waitForSelector('.talk-field .chips .chip img')
+        await page.fill('.talk-dock textarea', COMPOSER_WORDS)
+        await page.waitForTimeout(300)
+        const tade = (await page.evaluate(look('.talk-field'))) as ComposerLook
+        await shot('tade')
+
+        const ordered = (one: ComposerLook) =>
+          one.row &&
+          one.clip !== null &&
+          one.mic !== null &&
+          one.stop !== null &&
+          one.send !== null &&
+          one.clip.left < one.words.left &&
+          one.words.left < one.mic.left &&
+          one.mic.left < one.stop.left &&
+          one.stop.left < one.send.left
+        note(
+          'chips and writing row are inside the field',
+          where,
+          agent.chips && agent.chipsAbove && agent.row,
+          JSON.stringify(agent),
+        )
+        note(
+          'agent extras are behind More, out of the writing row',
+          where,
+          !agent.agentOnlyInRow &&
+            extras.includes('Skills and commands') &&
+            extras.includes('Send now'),
+          JSON.stringify({ agent, extras }),
+        )
+        note(
+          'Stop is beside Send while the turn runs',
+          where,
+          ordered(agent),
+          JSON.stringify(agent),
+        )
+        note('Tade has the same writing row', where, ordered(tade), JSON.stringify(tade))
+        const same = (key: 'clip' | 'mic' | 'stop' | 'send') => {
+          const a = agent[key]
+          const b = tade[key]
+          return (
+            a !== null &&
+            b !== null &&
+            Math.abs(a.width - b.width) <= 1 &&
+            Math.abs(a.height - b.height) <= 1
+          )
+        }
+        note(
+          'the shared buttons have the same sizes',
+          where,
+          (['clip', 'mic', 'stop', 'send'] as const).every(same),
+          JSON.stringify({ agent, tade }),
+        )
+        const inset = (one: ComposerLook) => ({
+          left: one.words.left - one.field.left,
+          right: one.field.right - one.words.right,
+        })
+        const a = inset(agent)
+        const b = inset(tade)
+        note(
+          'the text has the same room beside the shared buttons',
+          where,
+          agent.row &&
+            tade.row &&
+            Math.abs(a.left - b.left) <= 1 &&
+            Math.abs(a.right - b.right) <= 1,
+          JSON.stringify({ agent: a, tade: b }),
+        )
+        note(
+          'both placeholders stay on one line',
+          where,
+          agent.placeholder === 'nowrap' && tade.placeholder === 'nowrap',
+          JSON.stringify({ agent: agent.placeholder, tade: tade.placeholder }),
+        )
+      } catch (problem) {
+        note('composer pair drawn', where, false, said(problem))
+      } finally {
+        await context.close()
+      }
+    }
+}
+
 async function run(): Promise<void> {
   const made = await engine()
   if (made === null) return
@@ -1512,6 +1689,10 @@ async function run(): Promise<void> {
   const { server, origin, tickets } = await serve(home)
   try {
     const state = await paired(made, origin, tickets)
+    if (process.argv.includes('--composer-pairs')) {
+      await composerPairs(made, origin, state)
+      return
+    }
     if (process.argv.includes('--phone-fixes')) {
       await phoneFixes(made, origin, state)
       return

@@ -7,8 +7,8 @@ const { sendsNow, SEND_NOW, DOCK_KEYS } = saidKeys as unknown as {
   DOCK_KEYS: string
 }
 
-// Send now, beside an agent's Send (`sendNowOf`, `pane.js`): its tooltip is the only place that
-// says what it does, so what it says is held here — that it stops what is running, a command
+// Send now, in an agent's More menu (`pane.js`): its tooltip is the only place that says what it
+// does, so what it says is held here — that it stops what is running, a command
 // too, where Send waits for the step to end. 29 December: a plain steer sat behind a 25-minute
 // test run, and the person had no way to see that Send would wait.
 describe('the Desk’s Send now', () => {

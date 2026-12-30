@@ -11,6 +11,9 @@ const KEPT = {
   innerHeight: Object.getOwnPropertyDescriptor(globalThis, 'innerHeight'),
   screen: Object.getOwnPropertyDescriptor(globalThis, 'screen'),
   scrollY: Object.getOwnPropertyDescriptor(globalThis, 'scrollY'),
+  document: Object.getOwnPropertyDescriptor(globalThis, 'document'),
+  navigator: Object.getOwnPropertyDescriptor(globalThis, 'navigator'),
+  getComputedStyle: Object.getOwnPropertyDescriptor(globalThis, 'getComputedStyle'),
   scrollTo: Object.getOwnPropertyDescriptor(globalThis, 'scrollTo'),
 }
 
@@ -117,6 +120,64 @@ describe('the room the keyboard leaves', () => {
     at.shows(951 / 2, { scale: 2 })
     expect(at.classes.has('keyboard-up')).toBe(false)
     expect(at.scrolled).toEqual([])
+  })
+
+  // The person's iPhone (30 Dec): 956 of glass, the page 894, the tab bar 62 too high.
+  describe('a home-screen app laid out short of the glass', () => {
+    function app(glass: number, page: number, bar: number, standalone = true) {
+      const at = phone(glass)
+      // The body is as tall as iOS lays the page out, and what it was given back (`--tall`).
+      const laid = { page }
+      const body = {
+        get offsetHeight() {
+          return laid.page + Number.parseFloat(at.props.get('--short') ?? '0')
+        },
+      }
+      Object.defineProperty(globalThis, 'document', { configurable: true, value: { body } })
+      Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { standalone } })
+      Object.defineProperty(globalThis, 'getComputedStyle', {
+        configurable: true,
+        value: () => ({ getPropertyValue: () => `${bar}px` }),
+      })
+      return { ...at, laid }
+    }
+
+    it.each([
+      [844, 47],
+      [874, 62],
+      [956, 62],
+    ])('has the status bar’s height back on a %i glass', (glass, bar) => {
+      const at = app(glass, glass - bar, bar)
+      roomOn(at.root)
+      expect(at.props.get('--short')).toBe(`${bar}px`)
+    })
+
+    it('gives way to the keys, and lets go once iOS lays the page out whole', () => {
+      const at = app(956, 894, 62)
+      roomOn(at.root)
+      at.shows(560)
+      expect(at.props.has('--short')).toBe(false)
+      expect(at.props.get('--room')).toBe('560px')
+      at.shows(894)
+      expect(at.props.get('--short')).toBe('62px')
+      at.shows(894)
+      expect(at.props.get('--short')).toBe('62px')
+      at.laid.page = 956
+      at.shows(956)
+      expect(at.props.has('--short')).toBe(false)
+    })
+
+    it('is never Safari’s tab, a whole page, or a window smaller than the screen', () => {
+      for (const at of [
+        app(956, 894, 62, false),
+        app(956, 956, 62),
+        app(1180, 700, 24),
+        app(440, 440, 0),
+      ]) {
+        roomOn(at.root)
+        expect(at.props.has('--short')).toBe(false)
+      }
+    })
   })
 
   it('does nothing where the browser has no visual viewport', () => {
