@@ -23,6 +23,7 @@ import {
   SIZES,
   type Size,
   shots,
+  uncut,
 } from './desk-harness.ts'
 
 // Away while it waits, in a real browser: every read a screen waits on is held at the door
@@ -269,6 +270,8 @@ async function look(made: Engine, origin: string, state: object, size: Size, dar
           const says = words.includes('No threads in #releases yet')
           note('empty once read', where, says, says ? 'said once it answered' : 'not said')
         }
+        // Once answered, the screen is held to the same cut and axe checks as every other walk.
+        await uncut(page, where)
         await picture(`${one.name}-${size.name}-${theme}-after.png`)
       } catch (problem) {
         note('answered', where, false, said(problem))

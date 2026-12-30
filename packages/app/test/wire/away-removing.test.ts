@@ -56,13 +56,21 @@ const live: Beatable = {
 
 describe('a removal in the away projection', () => {
   it('leaves a task out while Live hides it, without changing the status look', () => {
-    const shown = shownWorld(world, [{ task: 'app/kept' }])
+    const shown = shownWorld(world, new Set(['app/removing']))
     const rows = awayCollections(beatParts(live, shown, () => ({ how: null, why: 'none' })))
     expect(rows.tasks.map((one) => one.id)).toEqual(['app/kept'])
     expect(world.projects[0]?.tasks.map((one) => one.id)).toEqual(['app/removing', 'app/kept'])
   })
 
   it('keeps the same world when nothing is hidden', () => {
-    expect(shownWorld(world, [{ task: 'app/removing' }, { task: 'app/kept' }])).toBe(world)
+    expect(shownWorld(world, new Set())).toBe(world)
+    expect(shownWorld(world, new Set(['app/elsewhere']))).toBe(world)
+  })
+
+  it('keeps a task the window has no snapshot of yet, since only a removal hides one', () => {
+    const rows = awayCollections(
+      beatParts(live, shownWorld(world, new Set()), () => ({ how: null, why: 'none' })),
+    )
+    expect(rows.tasks.map((one) => one.id)).toEqual(['app/removing', 'app/kept'])
   })
 })
