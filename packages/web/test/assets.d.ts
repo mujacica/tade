@@ -2436,6 +2436,11 @@ declare module '*/assets/next/agent-head.js' {
     right: string
   }
   export function footOf(task: any, now: number): string
+  export function runsOf(on: { model(from: any): void; thinking(from: any): void }): {
+    node: any
+    box: any[]
+    update(task: any): void
+  }
   export function phoneVitalsOf(task: any, now: number): string
   export function aboutOn(pill: unknown, about: unknown): void
   export function mobileHeaderOf(parts: {
