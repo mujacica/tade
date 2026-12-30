@@ -34,7 +34,11 @@ work is going to the review or beside it.
 1. **Nothing says Tade was here.** This project keeps Tade's name out of its commits, branches and
    reviews. Add no `Tade-Task:` or other `Tade-` line to a commit message, and say in no title, body
    or reply that Tade did the work, whatever older commits show. Tade keeps which commits are yours
-   by itself. If a command's result says a commit carries such a line, reword it before you push.
+   by itself. The same goes for any AI, model or agent: no `Co-Authored-By:` line naming one, no
+   "Generated with" line or badge, no robot emoji, no model name, and no "automated" or
+   "AI-assisted" note — write it as the person would. `review_open`, `review_say` and a commit
+   through the checks refuse words that sign the work that way. If a command's result says a commit
+   carries such a line, reword it before you push.
 2. **Get it green here first.** Run the project's checks (`tade_check_run`) before you push: CI
    minutes cost money, and a red review is a thing other people have to read past.
 3. **Commit your own files, by path.** `git add <path>` for each new one, then

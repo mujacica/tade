@@ -223,5 +223,5 @@ export class CommitsMade {
 /** What the agent reads in its command's result where a commit it made carries one. */
 export function trailerSaid(shas: readonly string[]): string {
   const which = shas.map((sha) => sha.slice(0, 9)).join(', ')
-  return `${shas.length === 1 ? 'Commit' : 'Commits'} ${which} ${shas.length === 1 ? 'carries' : 'carry'} a \`Tade-\` trailer, and this project keeps Tade’s name out of its commits. If you have not pushed ${shas.length === 1 ? 'it' : 'them'}, reword ${shas.length === 1 ? 'it' : 'them'} without that line; if you have, say so and leave ${shas.length === 1 ? 'it' : 'them'}.`
+  return `${shas.length === 1 ? 'Commit' : 'Commits'} ${which} ${shas.length === 1 ? 'carries' : 'carry'} a line saying a tool made it — a \`Tade-\` trailer, an AI as co-author, a “Generated with” line — and this project keeps Tade’s name out of its commits, and any AI’s or agent’s. If you have not pushed ${shas.length === 1 ? 'it' : 'them'}, reword ${shas.length === 1 ? 'it' : 'them'} without that line; if you have, say so and leave ${shas.length === 1 ? 'it' : 'them'}.`
 }

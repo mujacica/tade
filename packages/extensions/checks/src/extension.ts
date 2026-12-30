@@ -17,6 +17,7 @@ import {
   stoodAside,
 } from '@tade/checks-core'
 import {
+  attributionIn,
   batchRunsFor,
   type ChecksConfig,
   type Config,
@@ -279,7 +280,7 @@ export const checksExtension: TadeExtension = {
         }
         if (message !== '' && isPlain(ctx, where.project) && carriesTrailer(message)) {
           throw new Error(
-            `nothing was run or committed: ${where.project} keeps Tade’s name out of its commits (\`no_attribution\`), so take every line that begins with \`Tade-\` out of the message and ask again`,
+            `nothing was run or committed: ${where.project} keeps Tade’s name, and any AI’s or agent’s, out of its commits (\`no_attribution\`), so take ${JSON.stringify(attributionIn(message))} out of the message, and every other line saying a tool made it, and ask again`,
           )
         }
         // Which agent's harness said it wrote what, while this window watched.

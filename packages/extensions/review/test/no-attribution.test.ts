@@ -79,6 +79,18 @@ describe('opening a review with no attribution', () => {
     expect(sentBy(replay)?.body).toBe('Tade reads it now.')
   })
 
+  it('refuses a body that signs the work as an AI’s, naming the line', async () => {
+    const { host, replay, root } = load(true, { root: checkout(branch).root })
+    await expect(
+      (await host).call(
+        'review_open',
+        { body: 'x\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)' },
+        agent(root),
+      ),
+    ).rejects.toThrow('Generated with [Claude Code]')
+    expect(sentBy(replay)).toBeUndefined()
+  })
+
   it('writes the trailer and no record with it off', async () => {
     const { host, replay, root, home } = load(false, { root: checkout(branch).root })
     await (await host).call('review_open', {}, agent(root))
