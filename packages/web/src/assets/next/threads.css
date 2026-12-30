@@ -252,7 +252,7 @@ a.th-group-hd.on {
   flex: none;
   min-width: 18px;
   padding: 0 var(--s1);
-  border-radius: 9px;
+  border-radius: var(--r);
   background: var(--need-fill);
   color: var(--main-ink);
   font: 600 var(--fs1) / 18px var(--ui);
@@ -671,7 +671,7 @@ a.th-group-hd.on {
   bottom: 96px;
   z-index: 2;
   transform: translateX(-50%);
-  border-radius: 99px;
+  border-radius: var(--r);
   border-color: var(--amber);
   background: var(--amber);
   color: var(--main-ink);

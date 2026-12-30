@@ -356,10 +356,10 @@ describe('the phone composer rules', () => {
       .map((one) => one[2] ?? '')
       .join('\n')
 
-  it('draws the count as a pill beside the label, never over it', () => {
+  it('draws the count beside the label with the standard button radius', () => {
     expect(rule('.phone-drawer .tab .n')).toContain('position: static')
-    expect(rule('.phone-drawer .tab .n')).toContain('border-radius: 999px')
-    expect(rule('.lh-n')).toContain('border-radius: 999px')
+    expect(rule('.phone-drawer .tab .n')).toContain('border-radius: var(--r)')
+    expect(rule('.lh-n')).toContain('border-radius: var(--r)')
   })
 
   it('has no global box on the phone Inbox, only Tade’s one line, and keeps the box on Tade', () => {
