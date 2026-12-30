@@ -211,17 +211,10 @@
 .composer .talk-row > .btn {
   min-height: var(--box-row);
 }
-/* What it runs on, beside the microphone: quiet words, as the Threads box's chip. */
-.composer .btn.dock-model,
-.composer .btn.talk-model {
-  flex: none;
-  max-width: 12em;
-  color: var(--dim);
-  font-size: var(--fs1);
-}
 .composer textarea::placeholder {
   color: var(--faint);
   opacity: 1;
+  white-space: nowrap;
 }
 .send {
   background: var(--main);

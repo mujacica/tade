@@ -201,10 +201,59 @@ async function openServer(home: string, port = 0, lanes?: Lanes): Promise<Server
   return server
 }
 
+/**
+ * An agent's lane in a box, as a node hands one over: what it printed so far,
+ * then what is typed echoed back, a line at a time — enough of a shell for a
+ * device's cleaned rows to show what was typed, and a key typed never.
+ */
+function boxedAgent(lane: string): Lanes {
+  let shown = 'agent ready\r\n$ '
+  const watchers = new Set<(data: Uint8Array) => void>()
+  const say = (text: string) => {
+    shown += text
+    for (const one of watchers) one(new TextEncoder().encode(text))
+  }
+  return {
+    boxes: async () => [{ task: lane.replace(/\/agent$/, ''), lanes: [{ lane, alive: true }] }],
+    open: async (name, _mode, bytes) => {
+      if (name !== lane) return `there is no lane ${name}`
+      queueMicrotask(() => bytes(new TextEncoder().encode(shown)))
+      watchers.add(bytes)
+      let line = ''
+      return {
+        write: (data) => {
+          for (const ch of new TextDecoder().decode(data)) {
+            if (ch !== '\r') {
+              line += ch
+              say(ch)
+              continue
+            }
+            // `echo a; echo b`, as a shell runs it: each echoed on a line of its own.
+            const out = line
+              .split(';')
+              .map((one) =>
+                one
+                  .trim()
+                  .replace(/^echo /, '')
+                  .replaceAll('""', ''),
+              )
+              .join('\r\n')
+            say(`\r\n${out}\r\n$ `)
+            line = ''
+          }
+        },
+        resize: () => {},
+        close: () => watchers.delete(bytes),
+      }
+    },
+  }
+}
+
 serverConformance('Tade Server', async () => {
   const home = tmp('tade-server-link-')
   writeTask(home, 'pay/fix-refund')
-  let server = await openServer(home)
+  const lanes = boxedAgent('pay/fix-refund/agent')
+  let server = await openServer(home, 0, lanes)
   const port = server.port!
   const url = `http://127.0.0.1:${port}`
   const person = new Person(url)
@@ -238,11 +287,32 @@ serverConformance('Tade Server', async () => {
   const reopen = async () => {
     await server.close()
     running.splice(running.indexOf(server), 1)
-    server = await openServer(home, port)
+    server = await openServer(home, port, lanes)
   }
   return {
     url,
     lane: null,
+    // Its agents' lanes as cleaned rows: a phone or a browser is never sent their bytes, and opens
+    // no terminal of its own — the suite links a device as `local`, which is a person's own Tade.
+    shells: {
+      project: 'pay',
+      opens: false,
+      agent: async () => {
+        const listed = await server.shellsFor('u_1')
+        const one = listed.shells.find((row) => row.id === 'pay/fix-refund/agent')
+        if (one === undefined) throw new Error('the agent’s lane was not listed')
+        return { id: one.id, since: one.since }
+      },
+      secret: {
+        typed: 'AWS_SECRET_ACCESS_KEY=abcdEFGH1234abcdEFGH1234abcd""EFGH1234abcd',
+        never: 'abcdEFGH1234abcdEFGH1234abcdEFGH1234abcd',
+      },
+      lines: async () =>
+        (await server.journal.read({ types: ['web_did'] }))
+          .filter((one) => String(one.detail.tool ?? '').startsWith('shell '))
+          .map((one) => one.detail),
+      terminalHere: true,
+    },
     approve: (code) => person.approve(code),
     happen: async () => {
       await server.append({

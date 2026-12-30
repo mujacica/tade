@@ -803,6 +803,12 @@ export interface ThreadsFacts {
    */
   said?: { thread: string; words: readonly AgentWord[] | null }
   /**
+   * The words of the drawn thread's replies, by their line `n` in its own file (`said_back` keeps
+   * only `n`, design §4.3): `words` null while the first look has not answered. Absent where the
+   * window reads no thread files, and then a reply says it could not be read.
+   */
+  replies?: { thread: string; words: ReadonlyMap<number, string> | null }
+  /**
    * When the person last looked at each thread (`thread_seen`), by its key: what
    * RECENT reads beside the lines they wrote. Absent, RECENT is what they wrote alone.
    */

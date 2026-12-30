@@ -100,6 +100,33 @@ export function accountSpoken(one) {
   return `${one.name}: ${parts.join('; ')}`
 }
 
+/**
+ * Which of the foot's pieces have room, as booleans in their DOM order. Every
+ * piece is measured whole; a lower `priority` gives way first, and `fixed`
+ * pieces (the spacer) are never given up. `shown: false` is a piece with no
+ * answer, or one put away because the page is not connected. The gap is counted
+ * between every two pieces left, including a zero-width spacer, so neighbours
+ * never touch. If even the most important piece is wider than the room, it goes
+ * whole too rather than being cut or overlapping the next one.
+ */
+export function footFits(pieces, room, gap = 0) {
+  const kept = pieces.map((one) => one.shown !== false)
+  const needed = () =>
+    pieces.reduce((sum, one, at) => sum + (kept[at] ? one.width : 0), 0) +
+    Math.max(0, kept.filter(Boolean).length - 1) * gap
+  while (needed() > room) {
+    let give = -1
+    for (let at = 0; at < pieces.length; at++) {
+      const one = pieces[at]
+      if (!kept[at] || one.fixed === true) continue
+      if (give < 0 || one.priority < pieces[give].priority) give = at
+    }
+    if (give < 0) break
+    kept[give] = false
+  }
+  return kept
+}
+
 const ZERO = {
   usd: 0,
   usdExact: 0,

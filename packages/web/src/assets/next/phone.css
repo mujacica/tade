@@ -151,7 +151,7 @@
   min-width: 24px;
   height: 22px;
   padding: 0 var(--s2);
-  border-radius: 999px;
+  border-radius: var(--r);
   background: var(--need-fill);
   color: var(--main-ink);
   font: 700 var(--fs1) / 22px var(--ui);
@@ -160,7 +160,7 @@
 .phone-drawer .tab .n:empty {
   display: none;
 }
-/* Usage, Extensions and Settings at the drawer's foot, as on the rail. */
+/* Usage, Extensions and Settings at the drawer's foot, where a narrow page has no foot bar. */
 .drawer-foot {
   display: grid;
   gap: var(--s1);
@@ -173,7 +173,7 @@
   min-width: 24px;
   height: 22px;
   padding: 0 var(--s2);
-  border-radius: 999px;
+  border-radius: var(--r);
   line-height: 22px;
 }
 
@@ -299,7 +299,7 @@
     margin: 0;
     padding: 0 var(--s3);
     transform: translateX(-50%);
-    border-radius: 999px;
+    border-radius: var(--r);
     font-size: var(--fs1);
     line-height: 18px;
     white-space: nowrap;
@@ -352,7 +352,7 @@
     gap: var(--s1);
     padding: var(--s1);
     border: 1px solid var(--line);
-    border-radius: 999px;
+    border-radius: var(--r);
     background: var(--card);
     box-shadow: 0 6px 24px var(--shade);
   }
@@ -360,7 +360,7 @@
     flex: 1 1 0;
     min-width: 44px;
     min-height: 44px;
-    border-radius: 999px;
+    border-radius: var(--r);
   }
   :root:not(.rail-right) body > .tabs .tab .n {
     left: calc(50% + 4px);
@@ -393,12 +393,13 @@
 }
 
 /* The visual viewport, not the keyboard-covered layout viewport, bounds the
-   shell at every width. The fixed body follows its offset and height. */
+   shell at every width. The fixed body stays at the top; `room.js` returns the
+   page scroll to nought rather than moving the header down with the viewport. */
 .keyboard-up body {
   height: var(--room);
   max-height: var(--room);
   min-height: 0;
-  top: var(--room-top, 0px);
+  top: 0;
 }
 
 @keyframes phone-drawer-in {

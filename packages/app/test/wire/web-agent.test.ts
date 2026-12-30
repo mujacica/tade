@@ -53,7 +53,7 @@ function windowOf(lane: 'none' | 'running' | 'stopped', starts = 1, queue = '') 
     },
     menus: () => menus,
   } as unknown as ActingDeps & { menus: () => AgentMenuDoors }
-  return { acting: agentActing(deps), calls, was: taskRev(facts) }
+  return { acting: agentActing(deps), calls, menus, was: taskRev(facts) }
 }
 
 describe('each verb of an agent’s menu, at the window', () => {
@@ -105,6 +105,18 @@ describe('each verb of an agent’s menu, at the window', () => {
       ])
     },
   )
+
+  it('answers a failed removal with its reason and the row still there', async () => {
+    const made = windowOf('stopped')
+    made.menus.remove = () => Promise.reject(new Error('git said the worktree is busy'))
+    await expect(
+      made.acting.remove({ task: TASK, was: made.was, confirm: true }, DEVICE),
+    ).resolves.toEqual({
+      did: false,
+      rev: made.was,
+      said: `could not remove ${TASK}: git said the worktree is busy`,
+    })
+  })
 
   it('refuses to remove on the previous revision and reports the current one', async () => {
     const before = windowOf('stopped')

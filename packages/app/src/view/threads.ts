@@ -4,6 +4,7 @@ import {
   DEFAULT_PLACE,
   type PlaceView,
   printable,
+  printableLines,
   TADE,
   type Thread,
   type ThreadBy,
@@ -16,6 +17,7 @@ import { type Hit, pointingIn, rowHit, type Target } from '../hits.ts'
 import { type AppState, offsetOf, sectionOpen, spinner, type ThreadSort } from '../model.ts'
 import type { Band, Skin } from '../skin.ts'
 import { blank, type Drawn, type Pointer, Row, stack } from '../ui.ts'
+import { markdownLines, markdownTints } from '../viewer.ts'
 import { widthOf } from '../width.ts'
 import { AUTOMATIONS_ACTIONS, automationsShown } from './automations.ts'
 import { markOwner, type OwnerShown, ownerName, ownerShown, ownersShown } from './owner-marks.ts'
@@ -588,13 +590,68 @@ function byTone(by: ThreadBy, skin: Skin): (text: string) => string {
   return skin.tab
 }
 
+/** How long one author's messages may run on under one head, as a chat client groups them. */
+export const GROUPED_MS = 5 * 60_000
+
+/** Laying out the same reply at the same width again, every frame, is wasted work. */
+const laidOut = new Map<string, string[]>()
+
+/** An agent's or Tade's words as markdown at a width: paragraphs, lists and their gaps kept. */
+function markdownRows(text: string, width: number, skin: Skin): string[] {
+  const key = `${width}\0${markdownTints(skin)}\0${text}`
+  const hit = laidOut.get(key)
+  if (hit !== undefined) return hit
+  const lines = markdownLines(text, width, skin)
+  while (lines.length > 0 && stripped(lines[0] ?? '') === '') lines.shift()
+  while (lines.length > 0 && stripped(lines.at(-1) ?? '') === '') lines.pop()
+  if (laidOut.size > 400) laidOut.clear()
+  laidOut.set(key, lines)
+  return lines
+}
+
+// biome-ignore lint/suspicious/noControlCharactersInRegex: colour codes are what it steps past.
+const stripped = (text: string): string => text.replace(/\x1b\[[0-9;]*m/g, '').trim()
+
 /**
- * One line of a thread, wrapped to the width, as a chat client draws a
- * message: who and when, then the words, carried on under the words and never
- * under the name. A line answering another (`asked`, a reply) is indented
- * under it. A question still open is drawn **once**, as a bordered card with
- * its numbered answers and `also in Inbox ›` — the Inbox's own item, answered
- * here with the Inbox's own pick, never a second count or notification.
+ * A line's words: its own, else — a reply the journal keeps only by number (`said_back`, design
+ * §4.3) — its thread file's (`ThreadsFacts.replies`), and never a bare `…` in their place: that was
+ * a reply drawn as cut to nothing.
+ */
+export function wordsOfLine(
+  line: Pick<ThreadLine, 'says' | 'n' | 'type'>,
+  replies: ReadonlyMap<number, string> | null | undefined,
+): string {
+  if (line.says !== '' || line.n === undefined) return line.says
+  if (replies === undefined) return ''
+  if (replies === null) return 'reading what was said…'
+  return replies.get(line.n) ?? ''
+}
+
+/**
+ * Whether a line goes on under the one before's head (`GROUPED_MS`): the same author's words,
+ * neither a card nor a notice, said within five minutes, as away and the app group them.
+ */
+export function continues(line: ThreadLine, before: ThreadLine | null): boolean {
+  return (
+    before !== null &&
+    before.by === line.by &&
+    before.owner === line.owner &&
+    line.kind === 'said' &&
+    before.kind === 'said' &&
+    line.asked === undefined &&
+    line.at - before.at < GROUPED_MS
+  )
+}
+
+/**
+ * One line of a thread, as a chat client draws a message (Kenan, 30 Dec: "fali i separacija
+ * poruka"): its author's mark, name and time on a head row of its own, then its words under it —
+ * an agent's or Tade's as markdown, its paragraphs and lists with their gaps; the person's as they
+ * typed them, line breaks kept — and **all** of them, never cut. A line that `continues` the one
+ * before goes on under that head. A notice is one quiet row. A line answering another (`asked`, a
+ * reply) is indented under it. A question still open is drawn **once**, as a bordered card with
+ * its numbered answers and `also in Inbox ›` — the Inbox's own item, answered here with the
+ * Inbox's own pick, never a second count or notification.
  */
 export function lineRows(
   line: ThreadLine,
@@ -606,41 +663,112 @@ export function lineRows(
   cards: ReadonlyMap<string, Waiting>,
   reply = false,
   owners: readonly ChannelOwner[] = [],
+  more: {
+    /** The thread file's words by line, for a reply the journal keeps only by number. */
+    replies?: ReadonlyMap<number, string> | null
+    /** It goes on under the line before's head (`continues`). */
+    continued?: boolean
+  } = {},
 ): { text: string; hits: Hit[] }[] {
   const theirs = line.owner ? owners.find((one) => one.id === line.owner) : undefined
   const by = theirs ? shortened(printable(theirs.name), 16) : BY_WORDS[line.by]
   const indent = reply ? 4 : 0
-  const lead = `${by.padEnd(6)} ${clock(line.at)}  `
-  const room = Math.max(8, width - indent - widthOf(lead) - 2)
-  // A reply whose words are in its thread's file and not read here says so, never its line's type.
+  const said = wordsOfLine(line, more.replies)
   const says =
-    printable(line.says) || (line.type === 'said_back' ? '…' : line.type.replace(/_/g, ' '))
+    said.trim() !== ''
+      ? said
+      : line.type === 'said_back'
+        ? '(what was said here could not be read)'
+        : line.type.replace(/_/g, ' ')
   const card =
     line.kind === 'card' ? (line.asked ? cards.get(`asked:${line.asked}`) : undefined) : undefined
   const out: { text: string; hits: Hit[] }[] = []
   // Under the conversation's words, as the mockup sets it: in from the names, not past the times.
   if (card !== undefined) return cardRows(card, width, skin, pointer, indent + 3)
-  // A question no longer open, or one this window does not hold: a pointer, never a second card.
-  const words = line.kind === 'card' ? `asked you in the Inbox: ${says}` : says
-  const tone = line.kind === 'said' ? (t: string) => t : skin.hint
-  wrapWords(words, room).forEach((text, i) => {
-    const row = new Row(width, skin, pointer).space(1 + indent)
-    if (i === 0)
-      row.text(by.padEnd(6), byTone(line.by, skin)).space().text(clock(line.at), skin.hint).space(2)
-    else row.space(widthOf(lead))
-    row.text(text, tone)
-    out.push(row.build())
-  })
+  const tone = byTone(line.by, skin)
+  if (line.kind !== 'said') {
+    // A notice, or a question no longer open: one quiet row after its author, never a second card.
+    const words = printable(line.kind === 'card' ? `asked you in the Inbox: ${says}` : says)
+    const lead = `${by} ${clock(line.at)}  `
+    const room = Math.max(8, width - indent - widthOf(lead) - 3)
+    wrapWords(words, room).forEach((text, i) => {
+      const row = new Row(width, skin, pointer).space(1 + indent)
+      if (i === 0) row.text(by, tone).space().text(clock(line.at), skin.hint).space(2)
+      else row.space(widthOf(lead))
+      out.push(row.text(text, skin.hint).build())
+    })
+  } else {
+    if (more.continued !== true)
+      out.push(
+        new Row(width, skin, pointer)
+          .space(1 + indent)
+          .text('▌', tone)
+          .space()
+          .text(by, tone)
+          .space(2)
+          .text(clock(line.at), skin.hint)
+          .build(),
+      )
+    // Under the name, in from its mark: the words are the message's own block.
+    const room = Math.max(8, width - indent - 4)
+    const theirsTyped = line.by === 'you' || line.by === 'device'
+    const rows = theirsTyped
+      ? wrapWords(printableLines(says), room)
+      : markdownRows(says, room, skin)
+    for (const text of rows)
+      out.push(
+        new Row(width, skin, pointer)
+          .space(3 + indent)
+          .text(text)
+          .build(),
+      )
+  }
   // A line about another task than the thread's own: which.
   if (line.task && line.task !== thread.task && line.kind === 'notice') {
     out.push(
       new Row(width, skin, pointer)
-        .space(1 + indent + widthOf(lead))
-        .text(shortened(printable(line.task), width - widthOf(lead) - 2), skin.where)
+        .space(3 + indent)
+        .text(shortened(printable(line.task), width - indent - 5), skin.where)
         .build(),
     )
   }
   return out
+}
+
+/**
+ * A thread's lines as rows (the Threads place and the lower pane's tab alike): each by
+ * `lineRows`, with a row of room between one message and the next, and the same author's run
+ * under one head. `before` is said before a line — the New rule — and stands for the gap.
+ */
+export function messageRows(
+  lines: readonly ThreadLine[],
+  thread: Thread,
+  width: number,
+  skin: Skin,
+  pointer: Pointer,
+  clock: (at: number) => string,
+  cards: ReadonlyMap<string, Waiting>,
+  owners: readonly ChannelOwner[] | undefined,
+  replies: ReadonlyMap<number, string> | null | undefined,
+  reply: (line: ThreadLine) => boolean,
+  before: (line: ThreadLine) => { text: string; hits: Hit[] } | null = () => null,
+): { text: string; hits: Hit[] }[] {
+  const rows: { text: string; hits: Hit[] }[] = []
+  let previous: ThreadLine | null = null
+  for (const line of lines) {
+    const rule = before(line)
+    const continued = rule === null && continues(line, previous)
+    if (rule !== null) rows.push(rule)
+    else if (previous !== null && !continued) rows.push(blank(width))
+    rows.push(
+      ...lineRows(line, thread, width, skin, pointer, clock, cards, reply(line), owners, {
+        replies,
+        continued,
+      }),
+    )
+    previous = line
+  }
+  return rows
 }
 
 /**
@@ -1054,6 +1182,7 @@ export function renderThread(
   ]
   const said = facts.said?.thread === thread.key ? facts.said : null
   const lines = withAgentWords(thread.lines, said?.words ?? [], thread.left > 0)
+  const replies = facts.replies?.thread === thread.key ? facts.replies.words : undefined
   const since = state.threads.since
   const lay = (w: number): { text: string; hits: Hit[] }[] => {
     const rows: { text: string; hits: Hit[] }[] = []
@@ -1063,28 +1192,31 @@ export function renderThread(
       )
     if (lines.length === 0)
       rows.push(new Row(w, skin, pointer).space().text('Nothing said here yet.', skin.hint).build())
-    let previous: ThreadLine | null = null
     let ruled = false
-    for (const line of lines) {
-      // The first thing said since you last looked, under a rule that stays until you leave.
-      if (!ruled && since !== undefined && line.at >= since && line.by !== 'you') {
-        ruled = true
-        const label = '─ New '
-        rows.push({
-          text: skin.signal(`${label}${'─'.repeat(Math.max(0, w - widthOf(label)))}`),
-          hits: [],
-        })
-      } else if (
-        previous !== null &&
-        (line.kind === 'card' || previous.kind === 'card' || line.at - previous.at > 60 * 60_000)
-      )
-        // A card stands apart, with a row of room either side; a pause of an hour is a new stretch.
-        rows.push(blank(w))
-      rows.push(
-        ...lineRows(line, thread, w, skin, pointer, clock, cards, isReply(line, thread), owners),
-      )
-      previous = line
-    }
+    rows.push(
+      ...messageRows(
+        lines,
+        thread,
+        w,
+        skin,
+        pointer,
+        clock,
+        cards,
+        owners,
+        replies,
+        (line) => isReply(line, thread),
+        (line) => {
+          // The first thing said since you last looked, under a rule that stays until you leave.
+          if (ruled || since === undefined || line.at < since || line.by === 'you') return null
+          ruled = true
+          const label = '─ New '
+          return {
+            text: skin.signal(`${label}${'─'.repeat(Math.max(0, w - widthOf(label)))}`),
+            hits: [],
+          }
+        },
+      ),
+    )
     if (said !== null && said.words === null)
       rows.push(
         new Row(w, skin, pointer).space().text('reading what its agent said…', skin.hint).build(),

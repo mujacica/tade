@@ -17,6 +17,7 @@ import {
 } from '@tade/core'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
 import type { SkillSaid } from '@tade/harnesses-core'
+import { type WorktreeLoss, worktreeLoss } from '@tade/status'
 import {
   type LaneRecord,
   lostChats,
@@ -26,8 +27,8 @@ import {
 } from '@tade/workbench'
 import { Pool } from '@tade/workbench/pool'
 import { setTaskStartSize } from '@tade/workbench/tasks'
+import { marksOf } from '../files.ts'
 import { acknowledge } from '../flash.ts'
-import type { Frame } from '../frame.ts'
 import {
   type AgentPane,
   doneTasks,
@@ -46,8 +47,8 @@ import {
   closeDonePanel,
   confirmRemovePanel,
   promptPanel,
+  type RemovalWork,
   removeAsks,
-  unmergedIn,
 } from '../panels/small/state.ts'
 import { answering, unanswered } from '../pending.ts'
 import { approvalId } from '../reality.ts'
@@ -146,6 +147,8 @@ export interface AgentsDeps {
   there(): ThereDoor | null
   /** Why closing finished agents keeps this one (`keptFromCleanup`), or null; absent keeps none. */
   keptFromSweep?(task: string): string | null
+  /** The shared content check, substituted only by a window rule test with no real worktree. */
+  loss?(worktree: string, base: string): Promise<WorktreeLoss>
   /**
    * Start or bring back a topic's own agent, through `threadAgentIn`, the
    * operation behind `tade_thread agent`. Absent, `/agent` says it cannot.
@@ -204,6 +207,8 @@ export class Agents implements Subject {
   private readonly reopened = new Set<string>()
   /** The agents being removed behind the list (`removeAll`), a few at a time. */
   private readonly removals = new Pool(REMOVING_AT_ONCE)
+  /** Content checks before a removal, bounded like the removals they decide. */
+  private readonly lossChecks = new Pool(REMOVING_AT_ONCE)
   /** Whether what the last window left working has been sent for: once, on the first look. */
   private lostSentFor = false
   /** Stopped agents in front of you that a full project kept from opening, said once each. */
@@ -233,19 +238,6 @@ export class Agents implements Subject {
    */
   beats(): void {
     this.waker.beats(this.wire.now())
-  }
-
-  /** What removing the agent in front of you would lose. */
-  panel(): Frame['panel'] {
-    const panel = this.wire.state.panel
-    if (panel?.kind !== 'confirm-remove') return {}
-    const facts = this.wire.live?.factsOf(panel.task)
-    return {
-      changes: this.wire.live?.changes(panel.task) ?? [],
-      ahead: facts?.ahead ?? null,
-      branch: facts?.branch ?? null,
-      base: this.wire.live?.baseOf(panel.task) ?? null,
-    }
   }
 
   actions(): Actions {
@@ -565,7 +557,7 @@ export class Agents implements Subject {
         break
       }
       case 'remove':
-        this.wire.put({ ...this.wire.state, panel: this.removePanel(task) })
+        this.wire.put({ ...this.wire.state, panel: await this.removePanel(task) })
         break
       default:
         break
@@ -586,10 +578,8 @@ export class Agents implements Subject {
    * where there is one and never the reason to ask it.
    */
   async closeAgent(task: string): Promise<void> {
-    const facts = this.wire.live?.factsOf(task)
-    const changes = this.wire.live?.changes(task).length ?? 0
-    const panel = this.removePanel(task)
-    if (removeAsks(panel, unmergedIn(facts?.workspace, changes, facts?.ahead))) {
+    const panel = await this.removePanel(task)
+    if (removeAsks(panel)) {
       this.wire.put({ ...this.wire.state, panel })
       this.wire.draw()
       return
@@ -603,17 +593,73 @@ export class Agents implements Subject {
     this.wire.draw()
   }
 
+  /** What removing this task's own worktree would lose, judged by content, or null for a shared checkout. */
+  async lossAt(task: string): Promise<RemovalWork | null> {
+    if (isThere(task)) return null
+    const facts = this.wire.live?.factsOf(task)
+    if (facts?.workspace === 'checkout') return null
+    const worktree = this.wire.live?.worktreeOf(task)
+    const base = this.wire.live?.baseOf?.(task)
+    if (facts?.workspace !== 'worktree' || !worktree || !base) {
+      return {
+        changes: null,
+        unique: null,
+        branch: facts?.branch ?? null,
+        base: base ?? null,
+        problem: 'Tade cannot find its worktree and base branch to check.',
+      }
+    }
+    return this.lossChecks.run(async () => {
+      // Away's whole menu has six seconds. A slow look answers unknown and asks,
+      // rather than holding the menu or calling work it could not read clean.
+      const looked = this.deps.loss
+        ? await this.deps.loss(worktree, base)
+        : await worktreeLoss(worktree, base, 1_000, 3_000)
+      const marks = marksOf(looked.xy)
+      return {
+        changes:
+          looked.dirty === null
+            ? null
+            : looked.dirty.map((path) => ({
+                path,
+                mark: marks[path] === 'U' ? '?' : (marks[path] ?? 'M'),
+              })),
+        unique: looked.unique,
+        branch: looked.branch ?? facts.branch,
+        base: looked.base,
+        problem: looked.problem,
+      }
+    })
+  }
+
   /**
-   * The question removing an agent asks: what it would lose, whether anything
-   * said it is finished, and whether its work is the shared checkout's.
+   * The question removing an agent asks: what the shared content check found,
+   * whether anything said it is finished, and whether its work is shared.
    */
-  removePanel(task: string): ConfirmRemovePanel {
+  async removePanel(task: string): Promise<ConfirmRemovePanel> {
     const pane = this.wire.state.panes.find((one) => one.task === task)
     const shared = this.wire.live?.factsOf(task)?.workspace === 'checkout'
+    const work = await this.lossAt(task)
     return confirmRemovePanel(task, this.unreadDocument(task), {
       unfinished: pane ? unfinishedOf(pane) : null,
       shared,
+      ...(work ? { work } : {}),
     })
+  }
+
+  /** Why the orchestrator's cleanup keeps this task's worktree, or null where nothing would be lost. */
+  async keptFromLoss(task: string): Promise<string | null> {
+    const work = await this.lossAt(task)
+    if (!work) return null
+    const changes = work.changes?.length ?? 0
+    if (changes > 0) return `it has ${changes} uncommitted change${changes === 1 ? '' : 's'}`
+    if (work.problem || work.changes === null || work.unique === null) {
+      return `git could not check its work against ${work.base ?? 'its base'}${work.problem ? `: ${work.problem}` : ''}`
+    }
+    if (work.unique) {
+      return `${work.branch ?? 'its branch'} has changes ${work.base ?? 'its base'} doesn't have`
+    }
+    return null
   }
 
   /** Asked to remove it, and picked it back up instead: Start agent, which carries on its conversation. */
@@ -785,6 +831,12 @@ export class Agents implements Subject {
       this.reopened.add(task)
       // Its agent first: a worktree cannot go out from under a process using it.
       await this.wire.opts.client.stopAgent(task).catch(() => {})
+      // Cleanup is the removal nobody confirms task by task. Once the agent is
+      // stopped, check the content at the act and keep real work with its reason.
+      if (how.why === 'tade_run_cleanup') {
+        const kept = await this.keptFromLoss(task)
+        if (kept) return `kept: ${kept}`
+      }
       const result = await this.wire.opts.client.removeTask({
         root: expandHome(root),
         worktree,

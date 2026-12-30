@@ -2,6 +2,7 @@
 // what each was last told, and what has just been said between them. Pure: rows and lines in, boxes
 // and flights out (`test/desk-team.test.ts`). What state work is in is the machine's (`folds.js`).
 
+import { agentCost, agentTokens, workedElapsed } from '../figures.js'
 import { toolNamed } from '../glyphs.js'
 import { rowMark } from './folds.js'
 import { briefSaid, callSaid } from './talk-items.js'
@@ -92,6 +93,39 @@ export function countsSaid(team) {
   ].filter((one) => one.n !== 0)
 }
 
+/** The panel's one-line head: a mark and a figure for each kind there is any of, never a 0. */
+export function headMarks(team) {
+  return [
+    { key: 'work', n: team.running },
+    { key: 'need', n: team.need },
+    { key: 'fail', n: team.failed },
+    { key: 'done', n: team.done },
+  ].filter((one) => one.n > 0)
+}
+
+const momentIn = (at) => {
+  if (at === null || at === undefined) return null
+  const was = typeof at === 'number' ? at : Date.parse(at)
+  return Number.isFinite(was) ? was : null
+}
+
+/**
+ * A row's figures as the Agents side and the TUI draw them: tokens on its first line, worked time
+ * and any key-paid money on its second; '' where nothing was said, never a nought.
+ */
+export function figuresOf(row, now) {
+  const facts = row.task?.vitals?.row ?? null
+  const worked = row.task?.vitals?.worked ?? null
+  const elapsed = workedElapsed(
+    worked === null ? null : { ...worked, since: momentIn(worked.since) },
+    now,
+  )
+  return {
+    tokens: agentTokens(facts?.spend),
+    runtime: agentCost(facts?.spend, elapsed, worked?.unknown === true),
+  }
+}
+
 /** What the orchestrator is doing: `{ state, tone, now }`. */
 export function doingOf(team, lines, busy, byId) {
   if (busy) {
@@ -137,6 +171,12 @@ export function boxSaid(row) {
   const what = row.group === 'done' && row.what === 'Not running' ? 'Finished' : row.what
   const state = STATES[mark] ?? ''
   return { mark, state, what: what === state ? '' : what }
+}
+
+/** A row's second line: what it does, else its state in a word, so the line is never empty. */
+export function lineSaid(row) {
+  const { state, what } = boxSaid(row)
+  return what || state
 }
 
 /** What there was at one paint, for the next to be held against (`flightsIn`). */

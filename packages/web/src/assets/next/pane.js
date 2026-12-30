@@ -4,7 +4,7 @@
 
 import { shownWhole } from '../acts.js'
 import { keyOf } from '../controls.js'
-import { classOn, el, into, keyed, textIn } from '../dom.js'
+import { classOn, el, into, keyed, placeholderOn, textIn } from '../dom.js'
 import { money, shortClockOf } from '../figures.js'
 import { checkMark, originSaid, queueSaid, reviewMark, toolNamed } from '../glyphs.js'
 import { icon } from '../icons.js'
@@ -18,7 +18,7 @@ import { menuTrigger } from './agent-row-actions.js'
 import { agentWork } from './agent-work.js'
 import { askFormOf, commandIn, isOne, pressable } from './asking.js'
 import { boxClipOf } from './box-clip.js'
-import { micOf, modelShort, NOT_KEPT } from './composer.js'
+import { micOf, NOT_KEPT } from './composer.js'
 import { GROUPS, MARK_WORDS, rowMark } from './folds.js'
 import { handedFrom, handing, handSaid, handTo, wantSaid } from './hand.js'
 import { handButtonOf, handLineOf } from './hand-line.js'
@@ -118,6 +118,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
         thinking: (from) => menu.open(row, from, { own: ownActs(), at: 'thinking' }),
       })
       acts.before(runs.node)
+      stopSeat.before(...runs.box)
     }
     runs.update(task)
   }
@@ -407,6 +408,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     const input = el('textarea', {
       attrs: { rows: '1', 'aria-label': 'Say something to this agent', enterkeyhint: 'send' },
     })
+    const placeholder = placeholderOn(input)
     const send = button('', { kind: 'send', icon: 'send', label: 'Send' })
     dockSendOn(input, send)
     const sendNow = sendNowOf(() => void go(true))
@@ -424,25 +426,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       fit()
     }
     const mic = micOf({ input, put, say: (w, bad) => saidIn(came, w, !bad) }).node
-    // What it runs on and how hard it thinks, beside where you type: its menu's own lists, every
-    // model its account offers and every level its harness can be told (`agent-menu.js`).
-    const chip = (label, at) => {
-      const one = button('', { kind: 'bare dock-model', label })
-      one.addEventListener('click', () => menu.open(row, one, { own: ownActs(), at }))
-      return one
-    }
-    const model = chip('Switch its model', 'model')
-    const thinking = chip('How hard it thinks', 'thinking')
-    const files = boxClipOf(ctx, came).into(
-      field,
-      input,
-      model,
-      thinking,
-      mic,
-      stopSeat,
-      sendNow,
-      send,
-    )
+    const files = boxClipOf(ctx, came).into(field, input, mic, stopSeat, sendNow, send)
     // What this agent was sent, back on ↑, ↓ and ctrl+r, as on Tade's box and the window's line.
     const said = saidKeysOf(input, {
       history: () => historyOf(work.said()),
@@ -585,15 +569,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
           : row?.group === 'need'
             ? `Answer it${through}`
             : `Message ${toWhom(row, through)}`
-        if (input.getAttribute('placeholder') !== words) input.setAttribute('placeholder', words)
-        const task = live ? row.task : null
-        const offers = (verb) => task?.can?.some((one) => one.verb === verb) === true
-        const runs = modelShort(task?.vitals?.model ?? task?.model ?? '')
-        const level = task?.vitals?.thinking ?? ''
-        model.hidden = !offers('model')
-        thinking.hidden = !offers('thinking') || level === ''
-        textIn(model.querySelector('.btn-words'), `${runs || 'Model'} ▾`)
-        textIn(thinking.querySelector('.btn-words'), `${level} ▾`)
+        placeholder(words, row?.group === 'need' || row?.task?.approval ? 'Answer' : 'Message')
         tell()
       },
     }

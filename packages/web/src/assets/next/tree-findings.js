@@ -3,7 +3,7 @@
 // a verdict somebody else's, so nothing here answers or judges one; the one press
 // copies its address. No probability is drawn: it is not a reason.
 
-import { el, into, keyed, textIn } from '../dom.js'
+import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { button, linkButton, markIn, markOf } from './make.js'
 import { HOME, pathOf, treePlace } from './place.js'
 import { answerSaid, listReader, raisedSaid, readingSaid, verdictSaid } from './trees.js'
@@ -39,14 +39,17 @@ export function findingsPart(ctx, whole = true) {
       const page = reader.held()
       const said =
         page === null
-          ? [reader.failed() ? 'The machine did not answer.' : 'Reading…']
+          ? [reader.failed() ? 'The machine did not answer.' : 'Loading…']
           : readingSaid(page, tree, now)
       keyed(
         lines,
         said,
         (words) => words,
         () => el('p'),
-        (line, words) => textIn(line, words),
+        (line, words) => {
+          textIn(line, words)
+          classOn(line, 'ld-s', words === 'Loading…')
+        },
       )
       again.hidden = !reader.failed()
       const rows = page?.findings ?? []

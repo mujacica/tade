@@ -12,7 +12,8 @@
 // the sort, model and bell menus and Archived are read when first wanted (`threads-find.js`).
 
 import { keyOf } from '../controls.js'
-import { classOn, el, into, keyed, textIn } from '../dom.js'
+import { wordsIn } from '../conversation.js'
+import { classOn, el, into, keyed, placeholderOn, textIn } from '../dom.js'
 import { deliver, press, standing } from './acts.js'
 import { SPLIT } from './aside.js'
 import { boxClipOf } from './box-clip.js'
@@ -33,6 +34,7 @@ import {
   enterSends,
   factsOf,
   headOf,
+  isLong,
   keepThreads,
   messagesOf,
   ownersOf,
@@ -63,6 +65,10 @@ const oneNow = () =>
   globalThis.matchMedia?.(SPLIT).matches !== true
 
 const at = (place, part) => pathOf({ ...HOME, view: 'threads', ...part, machine: place.machine })
+
+/** A node's own child with a class, never a grandchild's. */
+const childOf = (node, klass) =>
+  [...node.children].find((one) => one.classList.contains(klass)) ?? null
 
 export function threadsScreen(ctx, shell) {
   if (document.querySelector('.threads-sheet') === null) {
@@ -135,7 +141,9 @@ export function threadsScreen(ctx, shell) {
   })
   const making = make.node
   const groups = el('div', { class: 'th-groups' })
-  into(side, sideHead, findBox, hits, making, groups, addChannel)
+  // The channels while they are read: Tade's mark beside its words (`desk.css`'s `.ld-s`).
+  const sideWait = el('p', { class: 'quiet ld-s th-wait', text: 'Loading channels…' })
+  into(side, sideHead, findBox, hits, making, sideWait, groups, addChannel)
 
   // ── the main column: a thread's head, its conversation and box; or a channel's page ──
   const head = el('header', { class: 'th-head' })
@@ -176,8 +184,11 @@ export function threadsScreen(ctx, shell) {
   into(page, rows, archived, autoHead, autoRows)
   const said = el('p', { class: 'quiet th-said', attrs: { role: 'status' } })
   const none = emptyOf('#')
+  // Whatever the main column waits on, Tade's mark in its middle: never a column that looks empty.
+  const wait = el('div', { class: 'ld th-wait', attrs: { role: 'status' } })
   const box = el('form', { class: 'th-box' })
   const words = el('textarea', { attrs: { rows: '1', 'aria-label': 'Reply in this thread' } })
+  const placeholder = placeholderOn(words)
   const send = button('', { kind: 'main', icon: 'send', label: 'Send' })
   send.setAttribute('type', 'submit')
   // The model chip (§5.3): what the next turn runs on, the thread's own or its channel's.
@@ -193,7 +204,7 @@ export function threadsScreen(ctx, shell) {
   // A draft's line over its box: where it goes, and how it is named.
   const draftSaid = el('p', { class: 'quiet th-draft-said' })
   into(box, draftSaid, field, boxSaid)
-  into(main, head, lines, page, none.node, said, newer, box)
+  into(main, head, lines, page, none.node, wait, said, newer, box)
 
   // What whoever the reply goes to can be asked for by name, listed on a slash.
   const slash = triggerOn(words, {
@@ -633,7 +644,7 @@ export function threadsScreen(ctx, shell) {
       },
     )
     const reading = answer === null && !list.why
-    classOn(rows, 'is-reading', reading)
+    waitFor(reading, 'Loading threads…')
     const channel = held.places.body?.channels?.find((one) => one.key === open)
     const count = threads.length + (answer?.left ?? 0)
     none.say(
@@ -655,7 +666,11 @@ export function threadsScreen(ctx, shell) {
     sortPress.setAttribute('aria-label', `${sorted} · Sort threads`)
     return {
       title: channel ? `# ${channel.name}` : '',
-      sub: [`${count} thread${count === 1 ? '' : 's'}`, channelModelOf(channel, held.places.body)]
+      // No count until the read came back: a channel being read is not a channel of none.
+      sub: [
+        reading ? '' : `${count} thread${count === 1 ? '' : 's'}`,
+        channelModelOf(channel, held.places.body),
+      ]
         .filter(Boolean)
         .join(' · '),
     }
@@ -748,16 +763,22 @@ export function threadsScreen(ctx, shell) {
       },
       (item, one) => {
         if (one.day !== undefined) return
+        // Each of its words a block of its own (Kenan, 30 Dec: "fali i separacija poruka"): an
+        // agent's or Tade's as markdown, its paragraphs and lists with their gaps; the person's as
+        // typed, line breaks kept; long ones folded with Show more, and all of it a press away.
         keyed(
           item.children[1].children[1],
           one.words.map((w, n) => ({ ...w, n })),
           (w) => w.n,
-          () => el('p'),
-          (p, w) => {
+          () => el('div', { class: 'th-w' }),
+          (box, w) => {
             const files = w.files ?? []
-            if (files.length === 0) textIn(p, w.says)
-            else filesUnder(p, w.says, files)
-            classOn(p, 'quiet', w.kind === 'notice')
+            const markdown = w.kind === 'said' && one.by !== 'you'
+            const body = wordsBox(box, files.length > 0)
+            wordsIn(body, { words: w.says }, markdown)
+            if (files.length > 0) filesUnder(box, files)
+            classOn(box, 'quiet', w.kind === 'notice')
+            foldLong(box, body, w.says)
           },
         )
         if (one.card !== undefined) drawCard(item, one.card)
@@ -776,24 +797,64 @@ export function threadsScreen(ctx, shell) {
       textIn(newer.querySelector('.btn-words'), `↓ ${fresh} new`)
     }
     const left = answer?.left ?? 0
-    classOn(lines, 'is-reading', answer === null && !held.thread.why)
+    waitFor(answer === null && !held.thread.why, 'Loading thread…')
     none.say(answer !== null && thread === null && !held.thread.why, 'This thread is not here')
     textIn(said, held.thread.why || (left > 0 ? `${left} earlier lines are not shown.` : ''))
     const home = channels?.find((one) => one.key === thread?.home)
     const box = answersIn(thread, home, owners)?.box ?? 'Reply… @tade asks Tade · / commands'
-    words.setAttribute('placeholder', thread === null ? '' : box)
+    placeholder(thread === null ? '' : box, 'Reply')
     return { title: thread?.title ?? '', sub: head.where, thread }
   }
 
-  /** A line said with pictures or files: its words, then the conversation's own small pictures. */
-  function filesUnder(p, says, files) {
-    if (p.querySelector('.files') === null)
-      p.replaceChildren(el('span', { class: 'th-says' }), el('span', { class: 'files th-files' }))
-    textIn(p.firstChild, says)
+  /** A message's words' own node, first in its box; the box holds its pictures after it. */
+  function wordsBox(box, withFiles) {
+    let body = childOf(box, 'th-says')
+    if (body === null) {
+      body = el('div', { class: 'th-says' })
+      box.prepend(body)
+    }
+    if (!withFiles) childOf(box, 'th-files')?.remove()
+    return body
+  }
+
+  /** The pictures and files said with it, under its words: the conversation's own small pictures. */
+  function filesUnder(box, files) {
+    let shelf = childOf(box, 'th-files')
+    if (shelf === null) {
+      shelf = el('span', { class: 'files th-files' })
+      childOf(box, 'th-says')?.after(shelf)
+    }
     filesIn(
-      p.lastChild,
+      shelf,
       files.map((one) => ({ ...one, src: `/api/talk/file/${one.id}`, link: true })),
     )
+  }
+
+  /**
+   * A very long message folded to its first screenful with Show more, which opens all of it —
+   * never cut: every word is in the page (`THREAD_LINE_WORDS`), and opened stays open while it is.
+   */
+  function foldLong(box, body, says) {
+    const long = isLong(says)
+    let more = childOf(box, 'th-more')
+    if (!long) {
+      more?.remove()
+      classOn(body, 'is-folded', false)
+      return
+    }
+    if (more === null) {
+      more = button('Show more', {
+        kind: 'quiet th-more',
+        does: () => {
+          const open = !box.classList.contains('is-open')
+          classOn(box, 'is-open', open)
+          textIn(more.querySelector('.btn-words'), open ? 'Show less' : 'Show more')
+          classOn(body, 'is-folded', !open)
+        },
+      })
+      box.append(more)
+    }
+    classOn(body, 'is-folded', !box.classList.contains('is-open'))
   }
 
   /** A question, once: its answers as the Inbox card presses them, and the way to that card. */
@@ -821,8 +882,15 @@ export function threadsScreen(ctx, shell) {
     node.replaceChildren(...presses, also)
   }
 
+  /** The main column's mark while what it shows is read; hidden by whatever draws next. */
+  function waitFor(on, words) {
+    wait.hidden = !on
+    if (on) textIn(wait, words)
+  }
+
   function update(next) {
     view = next
+    wait.hidden = true
     const { place, now } = next
     const one = oneNow()
     owners = ownersOf(held.places.body)
@@ -876,7 +944,13 @@ export function threadsScreen(ctx, shell) {
         'placeholder',
         channel ? `Start a thread in # ${channel.name}` : 'Start a thread',
       )
-    } else none.say(true, 'Pick a channel')
+    } else {
+      // The channels not read yet: the mark, and no ask to pick from a list that is not there.
+      const reading = held.places.body === null && !held.places.why
+      waitFor(reading, 'Loading threads…')
+      none.say(!reading, 'Pick a channel')
+    }
+    sideWait.hidden = held.places.body !== null || held.places.why !== ''
     // The draft's chip says what it will start on; a live thread's, what its next turn runs on.
     const channel = held.places.body?.channels?.find((each) => each.key === shownOpen)
     const model = chipOf(

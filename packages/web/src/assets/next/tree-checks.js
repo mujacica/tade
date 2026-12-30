@@ -72,7 +72,7 @@ export function standPart() {
   return {
     node,
     update(page, now) {
-      const is = page === null ? { word: 'Reading…', said: '', group: 'idle' } : standSaid(page)
+      const is = page === null ? { word: 'Loading…', said: '', group: 'idle' } : standSaid(page)
       markIn(mark, is.group)
       textIn(mark.firstChild, '')
       textIn(word, is.word)

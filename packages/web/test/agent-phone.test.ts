@@ -43,7 +43,7 @@ describe('the phone agent vitals', () => {
   })
 })
 
-const KEPT = ['document', 'matchMedia', 'ResizeObserver'] as const
+const KEPT = ['document', 'getComputedStyle', 'matchMedia', 'ResizeObserver'] as const
 const was = KEPT.map((name) => [name, Reflect.get(globalThis, name)] as const)
 let document!: StillDocument
 let phone = true
@@ -127,6 +127,59 @@ describe('the phone agent header and Stop', () => {
     expect(phoneNow()).toBe(false)
   })
 
+  it('scrolls the last whole vital rather than clipping it', () => {
+    const over = document.createElement('div')
+    const head = document.createElement('header')
+    const about = document.createElement('details')
+    const tools = document.createElement('div')
+    const title = document.createElement('h2')
+    head.append(title)
+    over.append(head)
+    let resize = () => {}
+    Reflect.set(
+      globalThis,
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resize = callback
+        }
+        observe() {}
+      },
+    )
+    Reflect.set(globalThis, 'getComputedStyle', () => ({
+      paddingLeft: '0px',
+      paddingRight: '0px',
+    }))
+    const mobile = mobileHeaderOf({
+      ctx: { openSheet: () => {} },
+      over,
+      head,
+      about,
+      tools,
+      title,
+      row: () => ({ name: 'refill-limiter', task: task() }),
+      now: () => NOW,
+    })
+    mobile.update({ agent: true })
+    const vitals = head.querySelector('.agent-vitals') as StillElement
+    Object.defineProperty(vitals, 'clientWidth', { value: 40, configurable: true })
+    Object.defineProperty(title, 'getBoundingClientRect', {
+      value: () => ({ left: 0, width: 100 }),
+    })
+    Object.defineProperty(vitals, 'getBoundingClientRect', {
+      value: () => ({ left: 0, width: 40 }),
+    })
+    for (const one of vitals.children) {
+      Object.defineProperty(one, 'getBoundingClientRect', {
+        value: () => ({ left: 0, top: 0, width: one.className === 'agent-vital' ? 100 : 10 }),
+      })
+    }
+    resize()
+    expect(vitals.style.overflowX).toBe('auto')
+    const shown = [...vitals.children].filter((one) => !one.hidden)
+    expect(shown.map((one) => one.getAttribute('data-vital'))).toEqual(['cost'])
+  })
+
   it('measures the agent dock for the Newest overlay', () => {
     const parent = document.createElement('main')
     const dock = document.createElement('form')
@@ -148,11 +201,12 @@ describe('the agent phone stylesheet', () => {
       .map((one) => one[2] ?? '')
       .join('\n')
 
-  // Scrolled sideways under the presses, its tokens and time were cut off (done-gate, 2026-12-30).
-  it('keeps the vitals hidden on a laptop and whole on their own line on a phone', () => {
+  // Whole pieces give way before the line does; cost never wraps under the meter.
+  it('keeps the vitals hidden on a laptop and on one line on a phone', () => {
     expect(rule('.agent-vitals')).toContain('display: none')
     expect(rule('.agent-bar .agent-vitals')).toContain('grid-row: 2')
-    expect(rule('.agent-bar .agent-vitals')).toContain('white-space: normal')
+    expect(rule('.agent-bar .agent-vitals')).toContain('display: flex')
+    expect(rule('.agent-bar .agent-vitals')).toContain('white-space: nowrap')
     expect(rule('.agent-bar .agent-vitals')).not.toContain('overflow-x: auto')
   })
 
@@ -182,7 +236,8 @@ describe('the agent phone stylesheet', () => {
     expect(stop).toContain('height: 44px')
     expect(stop).toContain('border-color: transparent')
     expect(stop).toContain('background: none')
-    expect(rule('.agent-dock-stop + .send')).toContain('margin-left: var(--s1)')
+    // Send now may stand between them, so Stop never touches Send.
+    expect(rule('.agent-dock-stop:not([hidden]) ~ .send')).toContain('margin-left: var(--s1)')
     // Centred by `.composer`'s one rule (`pane.css`), never a second one here.
     expect(rule('.pane .composer textarea')).not.toContain('padding:')
     expect(rule('.pane .composer textarea')).not.toContain('min-height')

@@ -145,3 +145,35 @@ export function felt() {
     // A browser that has the method and refuses it has nothing to feel.
   }
 }
+
+// Fit a placeholder whole, with a short phrase when its box is narrow.
+/** Fit `input`'s placeholder again on every resize. */
+export function placeholderOn(input) {
+  let full = input.getAttribute('placeholder') ?? ''
+  let short = full
+  let pen = null
+  const fit = () => {
+    const style = globalThis.getComputedStyle?.(input)
+    const room =
+      input.clientWidth -
+      (Number.parseFloat(style?.paddingLeft) || 0) -
+      (Number.parseFloat(style?.paddingRight) || 0) -
+      2
+    let words = full
+    if (room > 0 && short !== full) {
+      pen ??= globalThis.document?.createElement('canvas')?.getContext?.('2d') ?? null
+      if (pen !== null) {
+        pen.font = `${style?.fontStyle ?? ''} ${style?.fontWeight ?? ''} ${style?.fontSize ?? ''} ${style?.fontFamily ?? ''}`
+        if (pen.measureText(full).width > room) words = short
+      }
+    }
+    if (input.getAttribute('placeholder') !== words) input.setAttribute('placeholder', words)
+  }
+  if (typeof globalThis.ResizeObserver === 'function')
+    new globalThis.ResizeObserver(fit).observe(input)
+  return (words, brief = words) => {
+    full = words
+    short = brief
+    fit()
+  }
+}

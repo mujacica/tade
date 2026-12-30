@@ -50,7 +50,10 @@ export function layoutOn(paint) {
 /** A fold's halves either way: a change of either is a change of where the screens stand. */
 const SEGMENTED = [SPLIT, '(vertical-viewport-segments: 2), (spanning: single-fold-horizontal)']
 
-/** `has-aside`, `rail-right` and `--aside` on the root, now and whenever the screen changes; `changed` hears each change. */
+/** Where the screens' own navigation is drawn, with its Tade button beside the work. */
+const NAV_TADE = '(max-width: 1100px), (pointer: coarse)'
+
+/** `has-aside`, `rail-right`, `nav-tade` and `--aside` on the root, now and whenever the screen changes; `changed` hears each change. */
 export function asideOn(root = document.documentElement, changed = () => {}) {
   if (typeof getComputedStyle !== 'function') return
   const probe = document.createElement('div')
@@ -72,10 +75,16 @@ export function asideOn(root = document.documentElement, changed = () => {}) {
     }))
     const width = asideOf({ ...insetsOf(probe), segments })
     const right = railRight(width, segments)
-    if (`${width} ${right}` === was) return
-    was = `${width} ${right}`
+    // An open fold keeps its collapsed line on the second half; every other
+    // layout with the screens' own navigation already has a Tade button there.
+    const open = width === 0 && globalThis.matchMedia?.(SPLIT)?.matches === true
+    const navTade = globalThis.matchMedia?.(NAV_TADE)?.matches === true && !open
+    const shape = `${width} ${right} ${navTade}`
+    if (shape === was) return
+    was = shape
     root.classList.toggle('has-aside', width > 0)
     root.classList.toggle('rail-right', right)
+    root.classList.toggle('nav-tade', navTade)
     if (width > 0) root.style.setProperty('--aside', `${width}px`)
     else root.style.removeProperty('--aside')
     changed()
@@ -83,6 +92,7 @@ export function asideOn(root = document.documentElement, changed = () => {}) {
   globalThis.addEventListener('resize', fit, { passive: true })
   globalThis.addEventListener('orientationchange', fit, { passive: true })
   globalThis.visualViewport?.addEventListener?.('resize', fit, { passive: true })
-  for (const query of SEGMENTED) globalThis.matchMedia?.(query)?.addEventListener?.('change', fit)
+  for (const query of [...SEGMENTED, NAV_TADE])
+    globalThis.matchMedia?.(query)?.addEventListener?.('change', fit)
   fit()
 }

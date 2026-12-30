@@ -843,6 +843,8 @@ export function plainScreen(ctx, shell) {
     const now = ctx.now()
     drawnAt = Math.floor(now / 60_000)
     textIn(said, momentsIn(page.said, now))
+    // Read and not answered: Tade's mark in the middle of the screen (`desk.css`'s `.ld`).
+    classOn(said, 'ld', page.said === LOADING)
     keyed(
       parts,
       shown.map((one) => partInLocalTime(one, now)),
@@ -855,7 +857,8 @@ export function plainScreen(ctx, shell) {
     parts.hidden = onHome
     if (onHome) {
       more.hidden = true
-      said.hidden = true
+      // Its groups are the page's own, and only Tade's mark says the rest is being read.
+      said.hidden = page.said !== LOADING
     }
     typeAtOnce()
   }
@@ -899,7 +902,7 @@ export function plainScreen(ctx, shell) {
         page !== null && next.view === 'usage' && was === 'usage' ? page.usage : undefined
       page = {
         ...EMPTY,
-        said: 'Reading…',
+        said: LOADING,
         ...(kept ? { tabs: page.tabs, chips: page.chips } : {}),
         ...(usage === undefined ? {} : { tabs: page.tabs, by: page.by, usage, said: '' }),
       }
@@ -911,6 +914,8 @@ export function plainScreen(ctx, shell) {
   }
 }
 
+/** What a screen says while it is read, under Tade's mark. */
+const LOADING = 'Loading…'
 const EMPTY = { tabs: [], by: [], said: '', parts: [], next: null, why: null }
 
 /**

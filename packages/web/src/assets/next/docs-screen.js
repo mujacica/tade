@@ -221,7 +221,8 @@ export function docsScreen(ctx, shell, bar) {
         place,
         open: null,
         now,
-        none: reading ? 'Reading…' : 'No agent has written a document yet.',
+        none: reading ? 'Loading documents…' : 'No agent has written a document yet.',
+        reading,
       })
       const rest = left()
       more.hidden = rest === 0

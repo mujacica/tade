@@ -201,6 +201,41 @@ describe('how a pane and a list are laid out', () => {
     expect(edge).toContain('transform: translateY(-50%)')
   })
 
+  it('gives chrome pills the standard button radius, and keeps deliberate circles', () => {
+    const pills = [
+      ['next/team.css', '.team-press'],
+      ['next/desk.css', '.pill'],
+      ['next/agent.css', '.persona-mark'],
+      ['next/agent-head.css', '.work > .latest'],
+      ['next/frame.css', '.tab .n'],
+      ['next/frame.css', '.rail-badge'],
+      ['next/rail.css', '.machine-pill'],
+      ['next/rail.css', '.machine-pill .else'],
+      ['next/phone.css', '.phone-drawer .tab .n'],
+      ['next/phone.css', '.lh-n'],
+      ['next/phone.css', '.tade > .latest'],
+      ['next/phone.css', ':root:not(.rail-right) body > .tabs'],
+      ['next/phone.css', ':root:not(.rail-right) body > .tabs .tab'],
+      ['next/settings.css', '.set-chip'],
+      ['next/threads.css', '.th-n'],
+      ['next/threads.css', '.th-newer'],
+      ['next/picture-view.css', '.picture-zoom'],
+      ['next/picture-view.css', '.picture-zoom-press'],
+      ['next/talk.css', '.talk-bg-n'],
+      ['next/over.css', '.fb-bg-n'],
+    ] as const
+    for (const [name, selector] of pills)
+      expect(ruled(name, selector), `${name} ${selector}`).toContain('border-radius: var(--r)')
+    expect(ruled('next/team.css', '.team-press-tile')).toContain('border-radius: 50%')
+    expect(ruled('next/rail.css', '.machine-pill .mono-tile')).toContain('border-radius: 16px')
+    expect(ruled('next/frame.css', '.rail-badge.is-dot')).toContain('border-radius: 50%')
+    expect(ruled('next/picture-view.css', '.picture-close,\n.picture-step')).toContain(
+      'border-radius: 50%',
+    )
+    expect(ruled('next/settings.css', '.set-switch')).toContain('border-radius: 13px')
+    expect(ruled('next/settings.css', '.set-switch')).toContain('border-radius: 16px')
+  })
+
   it('spaces by the scale it defines, --s1 to --s6', () => {
     // Below the scale's first step a length is a hairline (1–3px: a divider's gap, a
     // border taken out of a padding); a negative one undoes something else's size; one

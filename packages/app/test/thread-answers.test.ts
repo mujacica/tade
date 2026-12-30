@@ -14,7 +14,7 @@ import { RELEASE_WAITS, THREAD_LINES, threadsFacts } from './screens/scenarios/t
 // in a thread goes to whom its mention, or else the thread's kind, says.
 
 const asked = RELEASE_WAITS[0]
-const drawThread = (width: number) => {
+const drawThread = (width: number, height = 30) => {
   const facts = threadsFacts(THREAD_LINES, ['tade', 'tade-mobile', 'search'], RELEASE_WAITS)
   const state = {
     ...onThisMac(),
@@ -23,9 +23,9 @@ const drawThread = (width: number) => {
   }
   const drawn = renderThread(
     state,
-    frame({ width, height: 30, threads: facts, waiting: RELEASE_WAITS }),
+    frame({ width, height, threads: facts, waiting: RELEASE_WAITS }),
     width,
-    30,
+    height,
     COLOUR,
     NO_POINTER,
   )
@@ -64,7 +64,8 @@ describe('a card in its thread', () => {
   })
 
   it('puts the options a row each where they do not fit across', () => {
-    const rows = drawThread(40).rows.map((row) => stripTerminalSequences(row))
+    // Tall enough to reach the card past the messages above it, each under its own head.
+    const rows = drawThread(40, 60).rows.map((row) => stripTerminalSequences(row))
     const at = (words: string) => rows.findIndex((row) => row.includes(words))
     expect(at('Allow')).toBeGreaterThan(-1)
     expect(at('Always')).toBeGreaterThan(at('Allow'))

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { modelShort } from '../src/assets/next/composer.js'
 import { editOf, groupsOf, talkSettingAt } from '../src/assets/next/talk-model.js'
 
 // The model chip in an orchestrator's box: Tade's own rows or a company's, the
@@ -51,11 +50,5 @@ describe('an orchestrator’s model chip', () => {
     expect(groups).toHaveLength(1)
     expect(groups[0]?.[0]?.label).toBe('Choose its model in Settings')
     expect(groups[0]?.[0]?.href).toContain('groups.acme.orchestrator.model')
-  })
-
-  it('says a model short, as the window’s strip does', () => {
-    expect(modelShort('anthropic/claude-opus-5-5')).toBe('Opus 5.5')
-    expect(modelShort('claude-code/claude-sonnet-5-20260101')).toBe('Sonnet 5')
-    expect(modelShort('openai/gpt-5-5-codex')).toBe('GPT 5.5 codex')
   })
 })

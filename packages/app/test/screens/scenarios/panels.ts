@@ -477,8 +477,19 @@ export const PANEL_SCREENS: Scenario[] = [
   {
     name: 'remove-agent',
     about: 'Removing a task asks first, and says exactly what would be lost.',
-    state: { ...base(), panel: confirmRemovePanel('checkout/stripe-v15') },
-    frame: frame({ panel: { ahead: 3, branch: 'tade/stripe-v15', base: 'main' } }),
+    state: {
+      ...base(),
+      panel: confirmRemovePanel('checkout/stripe-v15', null, {
+        work: {
+          changes: frame().changes ?? [],
+          unique: true,
+          branch: 'tade/stripe-v15',
+          base: 'main',
+          problem: null,
+        },
+      }),
+    },
+    frame: frame(),
   },
   {
     name: 'removing-an-unfinished-agent',

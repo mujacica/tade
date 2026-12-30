@@ -100,6 +100,19 @@ export const PLATFORM = "Object.defineProperty(Navigator.prototype, 'platform', 
  */
 export const NO_SPEECH = 'delete window.SpeechRecognition; delete window.webkitSpeechRecognition'
 
+/** Expose this visit's streams so the picture's closed stream can be replayed. */
+export const OFFLINE_STREAMS = `(() => {
+  window.__footStreams = []
+  const Open = window.EventSource
+  window.EventSource = new Proxy(Open, {
+    construct(target, args) {
+      const stream = new target(...args)
+      window.__footStreams.push(stream)
+      return stream
+    },
+  })
+})()`
+
 /**
  * The Threads place's reads, answered as the picture's `/api/threads` answers
  * them (`still-visit.ts`): every one the world says, Recent and search too.
@@ -138,7 +151,7 @@ export function classesSorted(document: string): string {
 // Chromium lets the page measure itself and write these custom properties
 // inline; the stand-in has no layout, so it cannot have those values. Only
 // these declarations are ignored — every other inline style still counts.
-const MEASURED_PROPERTIES = ['--dock-h', '--room', '--room-top']
+const MEASURED_PROPERTIES = ['--dock-h', '--room']
 
 /** A length to three places as Chromium writes one: a half goes to the even thousandth. */
 function thousandths(n: string): number {
@@ -168,10 +181,18 @@ function measuredStylesRemoved(document: string): string {
   })
 }
 
+/** A class the foot's width fit adds is geometry, like an inline measurement. */
+function layoutClassesRemoved(document: string): string {
+  return document.replace(/ class="([^"]*)"/g, (_, names: string) => {
+    const kept = names.split(/\s+/).filter((name) => name !== '' && name !== 'fb-cut')
+    return kept.length === 0 ? '' : ` class="${kept.join(' ')}"`
+  })
+}
+
 /** One screen, judged: the picture's document against the one Chromium built. */
 export function judged(at: string, drawn: string, built: string): StillCheck {
-  const picture = classesSorted(measuredStylesRemoved(drawn))
-  const page = classesSorted(measuredStylesRemoved(built))
+  const picture = classesSorted(layoutClassesRemoved(measuredStylesRemoved(drawn)))
+  const page = classesSorted(layoutClassesRemoved(measuredStylesRemoved(built)))
   const parted = partedAt(picture, page)
   if (parted === null) return { at, verdict: 'same', said: 'the document Chromium built' }
   const shapes = partedAt(picture.replace(GEOMETRY, ''), page.replace(GEOMETRY, ''))
@@ -278,6 +299,7 @@ export async function stillsInBrowser(
         await context.clock.setFixedTime(world.now)
         await context.addInitScript(PLATFORM)
         await context.addInitScript(NO_SPEECH)
+        if (visit.offline === true) await context.addInitScript(OFFLINE_STREAMS)
         const page = await context.newPage()
         if (!paired.has(visit.device)) {
           await page.goto(`${origin}/pair#t=${tickets.mint(`${origin}/pair`, Date.now()).value}`)
@@ -297,6 +319,18 @@ export async function stillsInBrowser(
             page,
             "document.querySelector('.side') !== null && document.querySelector('.row') !== null",
           )
+          if (visit.offline === true) {
+            const notice = JSON.stringify({
+              said: 'Tade is closing, so this page stopped updating.',
+            })
+            await page.evaluate(
+              `for (const stream of window.__footStreams) {
+                stream.close()
+                stream.dispatchEvent(new MessageEvent('notice', { data: ${JSON.stringify(notice)} }))
+              }`,
+            )
+            await until(page, "document.querySelector('.footbar.is-offline') !== null")
+          }
           for (const press of visit.presses ?? []) {
             if (typeof press === 'string') {
               const name = { name: press, exact: true }

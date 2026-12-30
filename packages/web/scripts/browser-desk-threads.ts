@@ -486,6 +486,25 @@ async function oneHead(page: Page, look: string, where: string): Promise<void> {
   note('home order', where, order === wanted, order)
 }
 
+async function placeholderFits(page: Page, where: string): Promise<void> {
+  const fit = (await page.evaluate(`(() => {
+    const input = document.querySelector('.th-box textarea')
+    if (!input) return null
+    const style = getComputedStyle(input)
+    const pen = document.createElement('canvas').getContext('2d')
+    pen.font = style.fontStyle + ' ' + style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily
+    const room = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 2
+    return { words: input.placeholder, width: pen.measureText(input.placeholder).width, room,
+      whiteSpace: getComputedStyle(input, '::placeholder').whiteSpace }
+  })()`)) as { words: string; width: number; room: number; whiteSpace: string } | null
+  note(
+    'thread placeholder stays on one line',
+    where,
+    fit !== null && fit.words !== '' && fit.width <= fit.room && fit.whiteSpace === 'nowrap',
+    JSON.stringify(fit),
+  )
+}
+
 async function looked(made: Engine, origin: string, state: object): Promise<void> {
   // Amir's one channel, the home alone, on the one-screen shapes; then the full fixture everywhere.
   alone = true
@@ -541,6 +560,7 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
             await writeFile(join(shots, name), Buffer.from(data, 'base64'))
           }
           await uncut(page, where)
+          if (look.name === 'thread') await placeholderFits(page, where)
           // The foot is every screen's, measured by `browser-desk.ts`: here, the Threads place's own.
           if (dark) await measured(page, size, where)
           const heights = [...new Set((await page.evaluate(HEIGHTS)) as number[])].sort()

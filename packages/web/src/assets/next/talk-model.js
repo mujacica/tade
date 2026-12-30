@@ -10,9 +10,11 @@
 // `orchestrator.*`; a company's are `groups.<id>.orchestrator.*`.
 
 import { keyOf } from '../controls.js'
+import { textIn } from '../dom.js'
 import { deliver } from './acts.js'
 import { actionList } from './agent-action-list.js'
 import { askInTime, readSaid } from './in-time.js'
+import { button } from './make.js'
 import { sheetRead } from './pane-later.js'
 import { HOME, pathOf } from './place.js'
 import { bodyOf, plainPath } from './plain.js'
@@ -91,4 +93,16 @@ export function talkModelMenu(ctx, of) {
       )
     },
   }
+}
+
+const menus = new WeakMap()
+
+/** The chip's press: its menu, made once a chip, for whose box it is (`whose()`, Tade's where absent). */
+export function opened(ctx, whose, chip) {
+  if (!menus.has(chip))
+    menus.set(
+      chip,
+      talkModelMenu(ctx, () => whose?.() ?? { id: null }),
+    )
+  return menus.get(chip).open(chip)
 }

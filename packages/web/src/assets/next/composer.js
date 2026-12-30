@@ -7,10 +7,9 @@
 // sends touches it. Its words are kept in this browser past the page
 // (`unsent.js`), and its pictures and files never are.
 
-import { classOn, el, into, keyed, textIn } from '../dom.js'
+import { classOn, el, into, keyed, placeholderOn, textIn } from '../dom.js'
 import { isLogin, signInSheet } from '../sign-in.js'
 import { draftStore, reasonFor } from '../talk.js'
-import { isPicture, readFile, refusedFor } from './attach.js'
 import { button } from './make.js'
 import { micOf } from './mic.js'
 
@@ -23,23 +22,6 @@ import { triggerOn } from './trigger.js'
 
 /** How long a message may be (`ASK_BOUND`). Longer is said, and never cut. */
 export const WORDS_MOST = 4_000
-
-/** A model as a chip says it: `anthropic/claude-opus-5-5` is `Opus 5.5` (`modelLabel`). */
-export function modelShort(model) {
-  const id = (model.split('/').at(-1) ?? model).replace(/^claude-/, '').replace(/-\d{8}$/, '')
-  const words = []
-  for (const part of id.split('-').filter((one) => one !== '')) {
-    const last = words.at(-1)
-    if (/^\d+$/.test(part) && last !== undefined && /\d$/.test(last))
-      words[words.length - 1] = `${last}.${part}`
-    else words.push(part)
-  }
-  const [first = id, ...rest] = words
-  const head = /^gpt$/i.test(first)
-    ? first.toUpperCase()
-    : `${first[0]?.toUpperCase() ?? ''}${first.slice(1)}`
-  return [head, ...rest].join(' ')
-}
 
 /** The longest the box grows before it scrolls, in pixels. */
 const TALLEST = 200
@@ -64,8 +46,7 @@ export function sendSaid(words, files) {
 /**
  * `on`: `send(words, files)`, `stop()` which answers what came of it,
  * `keep(words, files)`, which keeps the draft and answers whether it is kept, and
- * `history()`, what was said to Tade, oldest first, for ↑, ↓ and ctrl+r (`said-keys.js`),
- * and `whose()`, which orchestrator's box it is (`{ id }`, null for Tade's), for its model chip.
+ * `history()`, what was said to Tade, oldest first, for ↑, ↓ and ctrl+r (`said-keys.js`).
  * The box is made once: the wide column and the screen are the same one.
  */
 export function composerOf(ctx, on) {
@@ -90,6 +71,7 @@ export function composerOf(ctx, on) {
       enterkeyhint: 'enter',
     },
   })
+  const placeholder = placeholderOn(input)
   const picker = el('input', { attrs: { type: 'file', multiple: '', tabindex: '-1' } })
   picker.hidden = true
   const attach = button('', {
@@ -140,23 +122,8 @@ export function composerOf(ctx, on) {
   })
   // What is said goes after what is typed, to be read before it is sent.
   const mic = micOf({ input, put: (words) => put(words), say })
-  // What it runs on and how hard it thinks, changed where you type to it (`talk-model.js`).
-  let models = null
-  const model = button('', { kind: 'bare talk-model', label: 'What it runs on' })
-  model.hidden = true
-  model.addEventListener('click', async () => {
-    try {
-      models ??= (await import('./talk-model.js')).talkModelMenu(
-        ctx,
-        () => on.whose?.() ?? { id: null },
-      )
-    } catch (err) {
-      say(`The model menu could not be read (${err?.message ?? err}).`, true)
-      return
-    }
-    await models.open(model)
-  })
-  into(row, attach, input, model, mic.node, stop, send)
+  let model
+  into(row, attach, input, mic.node, stop, send)
   into(field, chips, row)
   into(node, field, said.node, came, why, loose, picker)
 
@@ -238,6 +205,14 @@ export function composerOf(ctx, on) {
   }
 
   async function take(list) {
+    // Read on the first file, never with the page (`attach.js`).
+    let read
+    try {
+      read = await import('./attach.js')
+    } catch (err) {
+      return say(`It was not added: ${err.message}.`, true)
+    }
+    const { isPicture, readFile, refusedFor } = read
     for (const file of list) {
       const no = refusedFor(file, files.length)
       if (no !== '') {
@@ -254,8 +229,8 @@ export function composerOf(ctx, on) {
       ]
       chipsIn()
       try {
-        const read = await readFile(file, pasted)
-        files = files.map((one) => (one.key === key ? { ...read, key, reading: false } : one))
+        const got = await readFile(file, pasted)
+        files = files.map((one) => (one.key === key ? { ...got, key, reading: false } : one))
       } catch (err) {
         files = files.filter((one) => one.key !== key)
         say(`It was not added: ${err.message}.`, true)
@@ -370,20 +345,22 @@ export function composerOf(ctx, on) {
     /** Whether leaving the page would lose something: a file, or words this browser would not keep. */
     losing: () => files.length > 0 || (input.value.trim() !== '' && !kept),
     /** `talk` as the store says it: undefined before anything was read. */
-    update(talk, name = 'Tade') {
+    update(talk, name = 'Tade', id = null) {
       mine = talk?.mine === true
       const reason = mine ? '' : reasonFor(talk)
       field.hidden = !mine
       stop.hidden = talk?.busy !== true
       stopName()
-      // Beside Stop a phone has no room for all of it.
-      input.setAttribute('placeholder', stop.hidden ? `Ask or tell ${name}` : `Ask ${name}`)
+      // Beside Stop a phone has no room for all of it; the short phrase is whole too.
+      const ask = `Ask ${name}`
+      placeholder(stop.hidden ? `Ask or tell ${name}` : ask, ask)
       input.setAttribute('aria-label', `Ask or tell ${name}`)
-      // `Opus 5.5 ▾`, or where nothing was chosen, a way to choose.
-      const runs = talk?.model ? modelShort(talk.model) : 'Model'
-      model.hidden = !mine
-      textIn(model.querySelector('.btn-words'), `${runs} ▾`)
-      model.title = `${name} runs on ${talk?.model ? runs : 'its default model'}`
+      // What it runs on, beside the microphone, read with its first box (`talk-model.js`).
+      model ??= import('./talk-model.js').then((read) => read.chipOf(ctx, mic.node))
+      model.then(
+        (chip) => chip.update(talk, id, mine),
+        (err) => say(`${err}`, true),
+      )
       why.hidden = reason === ''
       textIn(why, reason)
       dockRoom()
