@@ -1,6 +1,6 @@
 // The orchestrators to choose between (`src/talks.ts`), where the machine has several: each is a
 // conversation of its own, with its own lines, box and messages waiting to go (`talk.js`), and one
-// of them is in front. With one there is no list, and nothing here is drawn.
+// of them is in front. With one there is no list here; the top bar still draws its one tab.
 //
 // The one in front follows the project that is opened. Another than Tade's is read on a stream of
 // its own (`?o=`) while it is in front; Tade's is on the page's own, as it always was.
@@ -54,6 +54,7 @@ export function tadesOf(shown, rows, busy = false, machine = 'this machine') {
       mono: badges[at].letter,
       tip: tip.text,
       tipTone: tip.key,
+      running: counts.running,
       waiting: counts.waiting,
       said,
     }
@@ -64,7 +65,7 @@ export function tadesOf(shown, rows, busy = false, machine = 'this machine') {
  * The tabs at the head of the conversation, as the window's `orchestrator` row: one per
  * orchestrator on this machine, the one in front lit, a mark for what it is doing (turning while
  * it thinks, `!` while something of its waits) and how many wait only where any do — never a 0.
- * They are the one place to choose between them: the rail and the drawer list none.
+ * The top bar chooses through the same `pick`; the rail and the drawer list none.
  */
 export function tabsOf(pick) {
   const node = el('div', {
@@ -119,8 +120,11 @@ export function talksIn(ctx, deps) {
   let project
   const seen = new Map()
 
-  /** The tabs at its head: pressed, that one is in front, and where the panel is only its line, opened. */
-  const tabs = tabsOf((id) => {
+  /** The tabs at its head and in the top bar: pressed, that one is in front, and where the panel
+   * is only its line, opened. */
+  const tabs = tabsOf(pick)
+
+  function pick(id) {
     // Where it is always its one line (no room beside the work), a tab opens that one's page;
     // on a desk it is put in front where it stands, and a folded line comes back with it.
     if (globalThis.matchMedia?.(COMPACT).matches === true) return ctx.talkWith(id)
@@ -128,7 +132,7 @@ export function talksIn(ctx, deps) {
     front().toFoot()
     if (document.body.classList.contains('tade-folded')) ctx.foldTade()
     ctx.paint()
-  })
+  }
 
   const front = () => others.get(chosen)?.screen ?? own
   const listed = () => talksOf(deps.held.own)
@@ -179,6 +183,7 @@ export function talksIn(ctx, deps) {
       project = ctx.place().project ?? project
       choose(id)
     },
+    pick,
     chosen: () => chosen,
     front,
     /** What the panel is moved by, and what moves it (`dock.js`): the one in front's. */

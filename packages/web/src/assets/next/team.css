@@ -1,7 +1,8 @@
-/* Who is working for an orchestrator (`team-screen.js`): a press in the top bar, before Find, and at
-   it a compact panel — a dropdown under the press on a desk, a sheet from the top bar down on a phone
-   or a Duo, inside the safe area and clear of the screens' rail and the composer (`place`). One line
-   heads it; each agent is the Agents side's two-line row (`side.css`'s `.ag`), on one left edge.
+/* The orchestrator switcher is the Agents page's own project-tab component and classes
+   (`projectTabsOf`, `frame.css`'s `.ptab`): another tab switches, the selected one opens the team.
+   Only the narrow fallback and its ▾ are drawn here. The panel is a dropdown under the selected tab
+   on a desk, a sheet from the top bar down on a phone or a Duo, inside the safe area and clear of the
+   screens' rail and the composer (`place`). Each agent is the Agents side's two-line row (`.ag`).
    Linked when that screen is first opened. */
 .team {
   position: fixed;
@@ -43,100 +44,83 @@ body:not(.on-talk) > .team {
 .top-team {
   display: flex;
   flex: none;
+  min-width: 0;
+  max-width: 50%;
 }
 body:not(.on-talk) .top-team {
   display: none;
 }
-/* The press: the orchestrator's letter, a word while it works, and a mark and a figure for each kind
-   of agent there is any of — the Agents rows' marks, turning while they work. */
-.team-press {
-  display: inline-flex;
+/* The tabs themselves are `frame.css`'s `.ptabs`, `.ptabs-row` and `.ptab`, with their height,
+   radius, fills, dot, font, marks and counts. The cap reserves room for the project tabs beside them. */
+.team-talks-wrap {
+  position: relative;
+  display: flex;
   align-items: center;
-  gap: var(--s2);
-  height: 32px;
-  padding: 0 var(--s3) 0 var(--s1);
-  border: 1px solid var(--line2);
-  border-radius: var(--r);
-  color: var(--ink);
-  font: 500 var(--fs2) / 1 var(--ui);
-  white-space: nowrap;
-  transition:
-    background 0.12s,
-    border-color 0.12s;
+  gap: var(--s1);
+  min-width: 0;
+  max-width: 100%;
 }
-.team-press:hover {
-  background: var(--hover);
+.team-talks {
+  min-width: 0;
+  max-width: 100%;
 }
-.team-press:active,
-.team-press.is-open {
-  background: var(--sel);
-  border-color: var(--dim);
+.team-talks > .ptabs-row {
+  max-width: 100%;
 }
-.team-press:active {
-  transform: translateY(1px);
+.team-talk-menu .ptab {
+  width: 100%;
 }
-.team-press:focus-visible {
-  outline: 2px solid var(--st-here);
-  outline-offset: 2px;
-}
-.team-press.is-work {
-  border-color: color-mix(in srgb, var(--st-work) 55%, var(--line2));
-}
-/* The palette's need purple itself, not a mix: 8.3:1 on the dark ground and 6:1 on the light,
-   and a plain rgb, which the edge check reads (a `color-mix` comes back as `color(srgb …)`). */
-.team-press.is-need {
-  border-color: var(--st-need);
-}
-.team-press-tile {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: var(--tile);
-  color: var(--main-ink);
-  font: 600 var(--fs1) / 1 var(--mono);
-}
-.team-press-word {
-  color: var(--dim);
-}
-.is-work > .team-press-word {
-  color: var(--st-work);
-}
-.is-need > .team-press-word {
-  color: var(--st-need);
-}
-.team-press-n {
-  display: inline-flex;
-  gap: var(--s3);
-}
-.team-press-n:empty {
+.team-talks-wrap.is-compact .team-talks .ptab:not(.on) {
   display: none;
 }
-.team-press-c {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  font: 600 var(--fs2) / 1 var(--mono);
+.top-team:has(.team-talks-wrap.is-compact) {
+  max-width: none;
 }
-.team-press-c .mk {
-  width: 12px;
-  font-size: var(--fs2);
+.team-talks-wrap.is-compact .team-talks .ptab.on .ptab-n {
+  flex: none;
+}
+.team-talk-more {
+  flex: none;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: var(--r);
+  color: var(--dim);
+}
+.team-talk-more:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.team-talk-more[aria-expanded="true"] {
+  background: var(--sel);
+  color: var(--ink);
+}
+.team-talk-menu {
+  position: absolute;
+  z-index: 31;
+  top: calc(100% + var(--s1));
+  right: 0;
+  min-width: 180px;
+  padding: var(--s1);
+  border: 1px solid var(--line2);
+  border-radius: var(--r2);
+  background: var(--card);
+  box-shadow: 0 12px 32px -8px var(--shade);
+}
+.team-talk-menu > .ptabs > .ptabs-row {
+  flex-direction: column;
+  overflow: visible;
+}
+@media (max-width: 720px) {
+  .top-team {
+    max-width: 55%;
+  }
 }
 @media (pointer: coarse) {
-  .team-press {
+  .team-talk-more {
+    width: 44px;
     height: 44px;
-    padding-left: var(--s2);
-  }
-  .team-press-tile {
-    width: 28px;
-    height: 28px;
-  }
-}
-/* A phone's row is the tabs' too: the letter and the figures, the words in its label. */
-@media (max-width: 720px) {
-  .team-press-word {
-    display: none;
   }
 }
 

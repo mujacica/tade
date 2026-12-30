@@ -253,9 +253,13 @@ function counted(node, counts) {
   )
 }
 
-/** The project tabs: a row along the top, scrolling sideways where there are many. */
-export function projectTabsOf() {
-  const node = el('nav', { class: 'ptabs', attrs: { 'aria-label': 'Projects' } })
+/** The project tabs: a row along the top, scrolling sideways where there are many. With `pick`,
+ * the very same tabs are buttons — the orchestrator switcher beside Tade uses these, not a copy. */
+export function projectTabsOf(pick = null) {
+  const node = el('nav', {
+    class: 'ptabs',
+    attrs: { 'aria-label': pick === null ? 'Projects' : 'Orchestrators' },
+  })
   const list = el('div', { class: 'ptabs-row' })
   node.append(list)
   let shown
@@ -268,7 +272,11 @@ export function projectTabsOf() {
         tabs,
         (one) => one.key,
         () => {
-          const link = el('a', { class: 'ptab' })
+          const link = el(pick === null ? 'a' : 'button', {
+            class: 'ptab',
+            attrs: pick === null ? {} : { type: 'button' },
+          })
+          if (pick !== null) link.addEventListener('click', () => pick(link.dataset.key))
           into(
             link,
             el('span', { class: 'pdot', attrs: { 'aria-hidden': 'true' } }),
@@ -279,13 +287,15 @@ export function projectTabsOf() {
         },
         (link, one) => {
           const [dot, name, n] = link.children
+          link.dataset.key = one.key
           dot.className = `pdot accent-${one.accent}`
           textIn(name, one.name)
           counted(n, one.counts)
           classOn(link, 'on', one.on)
           if (one.on) link.setAttribute('aria-current', 'page')
           else link.removeAttribute('aria-current')
-          if (link.getAttribute('href') !== one.href) link.setAttribute('href', one.href)
+          if (pick === null && link.getAttribute('href') !== one.href)
+            link.setAttribute('href', one.href)
         },
       )
       // The chosen one is whole in the row, once each time it is chosen: the

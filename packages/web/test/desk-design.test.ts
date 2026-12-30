@@ -203,7 +203,8 @@ describe('how a pane and a list are laid out', () => {
 
   it('gives chrome pills the standard button radius, and keeps deliberate circles', () => {
     const pills = [
-      ['next/team.css', '.team-press'],
+      ['next/frame.css', '.ptab'],
+      ['next/team.css', '.team-talk-more'],
       ['next/desk.css', '.pill'],
       ['next/agent.css', '.persona-mark'],
       ['next/agent-head.css', '.work > .latest'],
@@ -226,7 +227,6 @@ describe('how a pane and a list are laid out', () => {
     ] as const
     for (const [name, selector] of pills)
       expect(ruled(name, selector), `${name} ${selector}`).toContain('border-radius: var(--r)')
-    expect(ruled('next/team.css', '.team-press-tile')).toContain('border-radius: 50%')
     expect(ruled('next/rail.css', '.machine-pill .mono-tile')).toContain('border-radius: 16px')
     expect(ruled('next/frame.css', '.rail-badge.is-dot')).toContain('border-radius: 50%')
     expect(ruled('next/picture-view.css', '.picture-close,\n.picture-step')).toContain(
@@ -234,6 +234,12 @@ describe('how a pane and a list are laid out', () => {
     )
     expect(ruled('next/settings.css', '.set-switch')).toContain('border-radius: 13px')
     expect(ruled('next/settings.css', '.set-switch')).toContain('border-radius: 16px')
+  })
+
+  it('gives the narrow orchestrator disclosure a thumb’s box', () => {
+    const rule = ruled('next/team.css', '.team-talk-more')
+    expect(rule).toContain('width: 44px')
+    expect(rule).toContain('height: 44px')
   })
 
   it('spaces by the scale it defines, --s1 to --s6', () => {

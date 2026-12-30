@@ -1,16 +1,16 @@
-// Who is working for an orchestrator, from the top bar: one calm press (its letter, what it does,
-// and how many of its agents run, turning as the Agents rows do), which opens a compact panel at it.
-// On a desk a dropdown under the press; on a phone or a Duo a sheet from the top bar down, inside the
-// safe area and clear of the screens' rail or bar and of the composer (`place`). One line heads it —
-// the orchestrator's letter, its state and a mark and a figure for each kind there is any of — and
-// each agent is the Agents side's own two-line row (`.ag`): its mark, name and project with its
-// tokens, then what it does with its time. A tap opens the agent; ⋯, or a swipe left, opens its
-// menu, where Stop and Remove are, by the rules the sidebar's rows go by. The rules are `team.js`'s.
+// The orchestrators are the Agents page's own project tabs (`projectTabsOf`), in the top bar beside
+// Tade: another tab switches the page in one press; the selected tab opens who is working for it.
+// Where the row does not fit, the selected tab and a ▾ remain, and ▾ lists the others in the same
+// tabs. The panel is unchanged — on a desk a dropdown under the selected tab; on a phone or a Duo a
+// sheet from the top bar down, inside the safe area and clear of the screens' rail or bar and of the
+// composer (`place`). One line heads it, and each agent is the Agents side's own two-line row (`.ag`).
+// A tap opens the agent; ⋯, or a swipe left, opens its menu, by the sidebar's rules (`team.js`).
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { chatOf, talkOf } from '../store.js'
 import { leaving } from './agent-lifecycle.js'
 import { menuTrigger } from './agent-row-actions.js'
+import { projectTabsOf } from './agents.js'
 import { rowMark } from './folds.js'
 import { button, markIn, markOf } from './make.js'
 import { HOME, pathOf } from './place.js'
@@ -21,7 +21,7 @@ import { keepTeam, teamKept } from './team-kept.js'
 /** A dropdown's widest; narrower room than `SHEET_FROM` is filled whole, as a sheet. */
 const OVER_MOST = 440
 const SHEET_FROM = 560
-/** How far it keeps from every edge it is held inside, and from the press. */
+/** How far it keeps from every edge it is held inside, and from the selected tab. */
 const EDGE = 8
 const BELOW = 6
 /** How far a row is swiped left before letting go opens its menu, as the sidebar's (`list.js`). */
@@ -30,28 +30,44 @@ const SWIPE = 72
 const shown = (node) => node !== null && node.checkVisibility?.() !== false
 
 /**
- * `talk` is the page's conversations (`talksIn`): whose is in front, and the box you type in. `slot`
- * is the place in the top bar for the press that opens `node`. `pane` carries out a row's menu, by
- * the rules the sidebar's rows go by.
+ * `talk` is the page's conversations (`talksIn`): whose is in front, the box you type in, and the
+ * one door that picks another. `slot` is the place in the top bar for the tabs. `pane` carries out
+ * a row's menu, by the rules the sidebar's rows go by.
  */
 export function teamOn(ctx, node, talk, slot = null, pane = null) {
   const kept = teamKept()
   let front = null
   let showing = false
   let gone = false
+  let compact = false
+  let menuOpen = false
+  let listed = []
 
-  // The press: the orchestrator's letter, the word for what it does, and what its agents add up to.
-  const bar = el('button', {
-    class: 'team-press',
-    attrs: { type: 'button', 'aria-expanded': 'false', 'aria-controls': 'team-body' },
+  // The very component and classes the project switcher uses. A button's key is its orchestrator's.
+  const bar = el('div', { class: 'team-talks-wrap' })
+  const switcher = projectTabsOf((key) => picked(listed.find((one) => one.key === key)))
+  const others = projectTabsOf((key) => picked(listed.find((one) => one.key === key)))
+  switcher.node.classList.add('team-talks')
+  const menu = el('div', {
+    class: 'team-talk-menu',
+    attrs: { id: 'team-orchestrators', 'aria-label': 'Other orchestrators' },
   })
-  const barTile = el('span', { class: 'team-press-tile', attrs: { 'aria-hidden': 'true' } })
-  const barWord = el('span', { class: 'team-press-word', attrs: { 'aria-hidden': 'true' } })
-  const barWords = el('span', { class: 'team-press-n', attrs: { 'aria-hidden': 'true' } })
-  const barSaid = el('span', { class: 'sr-only' })
-  into(bar, barTile, barWord, barWords, barSaid)
+  menu.append(others.node)
+  const otherPress = button('', {
+    kind: 'bare team-talk-more',
+    icon: 'chevron',
+    label: 'Other orchestrators',
+    does: () => {
+      shows(false)
+      menuShows(!menuOpen)
+    },
+  })
+  otherPress.setAttribute('aria-expanded', 'false')
+  otherPress.setAttribute('aria-controls', 'team-orchestrators')
+  otherPress.hidden = true
+  menu.hidden = true
+  into(bar, switcher.node, otherPress, menu)
   bar.hidden = true
-  bar.addEventListener('click', () => shows(!showing))
   slot?.append(bar)
   node.hidden = true
   node.setAttribute('role', 'dialog')
@@ -102,12 +118,15 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
   const probe = el('span', { class: 'team-probe', attrs: { 'aria-hidden': 'true' } })
   into(node, boss, body, probe)
 
+  const selected = () => switcher.node.querySelector('.ptab.on')
+
   function shows(on) {
     if (on === showing) return
     showing = on
+    if (on) menuShows(false)
     node.hidden = !on
     classOn(bar, 'is-open', on)
-    bar.setAttribute('aria-expanded', on ? 'true' : 'false')
+    selected()?.setAttribute('aria-expanded', on ? 'true' : 'false')
     if (on) {
       place()
       document.addEventListener('pointerdown', outside, true)
@@ -120,6 +139,111 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
     }
   }
 
+  /** Another tab switches in one press; the selected one opens (or closes) its team. */
+  function picked(one) {
+    if (one === undefined) return
+    menuShows(false)
+    if (one.on) return shows(!showing)
+    shows(false)
+    talk.pick(one.id)
+  }
+
+  function menuShows(on) {
+    menuOpen = on && compact && listed.length > 1
+    menu.hidden = !menuOpen
+    otherPress.setAttribute('aria-expanded', menuOpen ? 'true' : 'false')
+    if (menuOpen) {
+      document.addEventListener('pointerdown', outsideMenu, true)
+      document.addEventListener('keydown', escapedMenu, true)
+    } else {
+      document.removeEventListener('pointerdown', outsideMenu, true)
+      document.removeEventListener('keydown', escapedMenu, true)
+    }
+  }
+
+  function outsideMenu(event) {
+    if (!bar.contains(event.target)) menuShows(false)
+  }
+
+  function escapedMenu(event) {
+    if (event.key !== 'Escape') return
+    event.stopPropagation()
+    event.preventDefault()
+    menuShows(false)
+    otherPress.focus()
+  }
+
+  function setCompact(on) {
+    compact = on && listed.length > 1
+    classOn(bar, 'is-compact', compact)
+    otherPress.hidden = !compact
+    if (!compact) menuShows(false)
+  }
+
+  /** All the tabs stay in the same row until its own measured room runs out. Measuring must not
+   * close ▾: a stream's next paint is not a press outside it. */
+  function fit() {
+    const row = switcher.node.querySelector('.ptabs-row')
+    if (row === null || listed.length < 2) return setCompact(false)
+    const was = compact
+    const moreHidden = otherPress.hidden
+    classOn(bar, 'is-compact', false)
+    otherPress.hidden = true
+    const doesNotFit = (row.scrollWidth ?? 0) > (row.clientWidth ?? 0) + 1
+    classOn(bar, 'is-compact', was)
+    otherPress.hidden = moreHidden
+    setCompact(doesNotFit)
+  }
+
+  /** The shared project tabs, with only running and waiting counted — each above nought. */
+  function tabsIn(all) {
+    listed = all.map((one) => ({ ...one, key: one.id ?? 'own' }))
+    const views = listed.map((one) => ({
+      key: one.key,
+      name: one.name,
+      accent: one.tone,
+      on: one.on,
+      counts: [
+        ...(one.running > 0 ? [{ key: 'work', glyph: '⠿', n: one.running }] : []),
+        ...(one.waiting > 0 ? [{ key: 'need', glyph: '!', n: one.waiting }] : []),
+      ],
+      href: '',
+    }))
+    switcher.update(views)
+    const elsewhere = listed.filter((one) => !one.on)
+    others.update(views.filter((one) => !one.on))
+    const said = (one) =>
+      [
+        one.name,
+        ...(one.running > 0 ? [`${one.running} running`] : []),
+        ...(one.waiting > 0 ? [`${one.waiting} waiting`] : []),
+      ].join(', ')
+    for (const [at, link] of [...switcher.node.querySelectorAll('.ptab')].entries()) {
+      const one = listed[at]
+      const words = one.on
+        ? `${said(one)}, selected; open who is working`
+        : `Switch to ${said(one)}`
+      // The visible name and counts are its accessible name; the title says what a press does.
+      link.removeAttribute('aria-label')
+      link.title = words
+      if (one.on) {
+        link.setAttribute('aria-controls', 'team-body')
+        link.setAttribute('aria-haspopup', 'dialog')
+        link.setAttribute('aria-expanded', showing ? 'true' : 'false')
+      } else {
+        link.removeAttribute('aria-controls')
+        link.removeAttribute('aria-haspopup')
+        link.removeAttribute('aria-expanded')
+      }
+    }
+    for (const [at, link] of [...others.node.querySelectorAll('.ptab')].entries()) {
+      const words = `Switch to ${said(elsewhere[at])}`
+      link.removeAttribute('aria-label')
+      link.title = words
+    }
+    fit()
+  }
+
   function insets() {
     const style = globalThis.getComputedStyle?.(probe)
     const px = (side) => Number.parseFloat(style?.[`padding${side}`] ?? '') || 0
@@ -127,12 +251,12 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
   }
 
   /**
-   * At the press, inside everything it must keep clear of: the safe area, the screens' rail down the
-   * right or their bar along the bottom, the composer, and on a fold the half the press is on. Wide
-   * room is a dropdown under the press, its right edge at the press's; narrow room is filled whole.
+   * At the selected tab, inside everything it must keep clear of: the safe area, the screens' rail
+   * down the right or their bar along the bottom, the composer, and on a fold the half it is on. Wide
+   * room is a dropdown under the tab, its right edge at the tab's; narrow room is filled whole.
    */
   function place() {
-    const at = bar.getBoundingClientRect?.()
+    const at = (selected() ?? bar).getBoundingClientRect?.()
     const wide = globalThis.innerWidth ?? 0
     const high = globalThis.innerHeight ?? 0
     if (at === undefined || wide === 0 || high === 0) return
@@ -187,7 +311,7 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
     event.stopPropagation()
     event.preventDefault()
     shows(false)
-    bar.focus()
+    ;(selected() ?? otherPress).focus()
   }
 
   // ── one agent ───────────────────────────────────────────────────────────────
@@ -262,42 +386,6 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
     menu.hidden = pane === null || row.task === null || row.task === undefined
   }
 
-  /**
-   * The press, as calm as it can be: the letter, a word only while the orchestrator works or somebody
-   * is waiting, and a mark with how many for each kind that is not nought — `⠋ 2  ! 1`, never a 0.
-   */
-  function pressIn(tade, is, team, busy) {
-    textIn(barTile, tade.mono)
-    const tone = `team-press-tile tone-${tade.tone}`
-    if (barTile.className !== tone) barTile.className = tone
-    const word = busy
-      ? is.now === 'Thinking'
-        ? 'Thinking'
-        : 'Working'
-      : is.tone === 'need'
-        ? is.state
-        : ''
-    textIn(barWord, word)
-    barWord.hidden = word === ''
-    const look = `team-press is-${busy ? 'work' : is.tone}`
-    if (bar.dataset.look !== look) {
-      bar.className = look
-      bar.dataset.look = look
-      classOn(bar, 'is-open', showing)
-    }
-    marksIn(
-      barWords,
-      headMarks(team).filter((one) => one.key !== 'done'),
-      'team-press-c',
-    )
-    const told = countsSaid(team).filter((one) => one.key !== 'done' && !one.said.startsWith('0 '))
-    const words = [`${tade.name}: ${busy ? word : is.state}`, ...told.map((one) => one.said)].join(
-      ', ',
-    )
-    textIn(barSaid, words)
-    if (bar.title !== words) bar.title = words
-  }
-
   function marksIn(at, marks, klass) {
     keyed(
       at,
@@ -308,16 +396,21 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
     )
   }
 
+  globalThis.addEventListener?.('resize', fit)
+
   return {
     /** `on` is whether the conversation has the page; `store` is the machine's that is drawn. */
     look({ on, store, rows, now }) {
       if (!on) {
         shows(false)
+        menuShows(false)
         bar.hidden = true
         return
       }
+      bar.hidden = false
       const all = talk.here(store) ? talk.shown() : []
       const tades = tadesOf(all, rows)
+      tabsIn(tades)
       const tade = tades.find((one) => one.on) ?? tades[0]
       // One being removed is gone while its Undo is held, as it is from the sidebar.
       const here = rowsOfTalk(rows, all, tade.id).filter((row) => !leaving.has(row.key))
@@ -356,7 +449,6 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
     if (boss.className !== look) boss.className = look
     marksIn(counts, headMarks(team), 'team-c')
     textIn(said, [is.now, ...countsSaid(team).map((one) => one.said)].join(', '))
-    pressIn(tade, is, team, busy)
 
     const rowsShown = gone ? [...team.boxes, ...team.gone] : team.boxes
     keyed(
@@ -376,9 +468,6 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
     leave.hidden = team.done === 0 && team.gone.length === 0
     foot.hidden = more.hidden && leave.hidden
 
-    // Nobody to show, and nothing to say: no press at all, rather than a nought.
-    bar.hidden = rowsShown.length === 0 && team.gone.length === 0 && !busy
-    if (bar.hidden) shows(false)
     if (showing) place()
   }
 }

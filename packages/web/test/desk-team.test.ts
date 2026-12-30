@@ -297,6 +297,9 @@ describe('who there is to talk to', () => {
     // Each says where it runs, so Tade is never read as a Tade Server named `tade`.
     expect(tade?.said).toBe('Tade 2 running, orchestrator on laptop')
     expect(northwind?.said).toBe('Northwind 1 waiting, orchestrator on laptop')
+    expect([tade?.running, tade?.waiting, northwind?.running, northwind?.waiting]).toEqual([
+      2, 0, 0, 1,
+    ])
   })
 
   it('never says the machine’s count again under the orchestrator that has every agent', () => {
@@ -317,7 +320,13 @@ describe('who there is to talk to', () => {
   })
 })
 
-const KEPT = ['document', 'matchMedia', 'localStorage', 'addEventListener'] as const
+const KEPT = [
+  'document',
+  'matchMedia',
+  'localStorage',
+  'addEventListener',
+  'requestAnimationFrame',
+] as const
 const was = KEPT.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const)
 const put = (name: string, value: unknown) =>
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
@@ -327,6 +336,10 @@ describe('on the page', () => {
     const kept = new Map<string, string>()
     put('document', new StillDocument())
     put('addEventListener', () => {})
+    put('requestAnimationFrame', (run: () => void) => {
+      run()
+      return 0
+    })
     put('matchMedia', (query: string) => ({ matches: !query.includes('max-width') }))
     put('localStorage', {
       getItem: (key: string) => kept.get(key) ?? null,
@@ -415,11 +428,13 @@ describe('on the page', () => {
     const head = node.querySelector('.team-boss') as StillElement
     expect(head.querySelector('.team-counts')?.textContent).toBe('⠿working1✓finished1')
     expect(head.querySelector('.team-state')?.textContent).toBe('Waiting')
-    // In the top bar, a press that says it calmly: the letter and one running, never a nought.
-    const press = slot.querySelector('.team-press') as StillElement
-    expect((press as unknown as { hidden: boolean }).hidden).toBe(false)
-    expect(press.querySelector('.team-press-n')?.textContent).toBe('⠿working1')
-    expect(press.title).toBe('Northwind: Waiting, 1 running')
+    // The top bar is the project tabs' own component: the selected one opens the team.
+    const bar = slot.querySelector('.team-talks-wrap') as StillElement
+    const press = slot.querySelector('.team-talks .ptab.on') as StillElement
+    expect((bar as unknown as { hidden: boolean }).hidden).toBe(false)
+    expect(press.querySelector('.ptab-name')?.textContent).toBe('Northwind')
+    expect(press.querySelector('.ptab-n')?.textContent).toBe('⠿1')
+    expect(press.title).toBe('Northwind, 1 running, selected; open who is working')
     expect((node as unknown as { hidden: boolean }).hidden).toBe(true)
     press.dispatchEvent(new StillEvent('click'))
     expect((node as unknown as { hidden: boolean }).hidden).toBe(false)
@@ -436,17 +451,103 @@ describe('on the page', () => {
     expect(node.querySelectorAll('.team-agent')).toHaveLength(2)
     team.look({ on: false, rows, store, now: NOW })
     expect((node as unknown as { hidden: boolean }).hidden).toBe(true)
-    expect((press as unknown as { hidden: boolean }).hidden).toBe(true)
+    expect((bar as unknown as { hidden: boolean }).hidden).toBe(true)
   })
 
-  it('has no press in the top bar where nobody works and nothing is being said', () => {
+  it('switches on another tab in one press, then opens the team on the selected tab', () => {
+    const ctx = { session: () => ({}), paint: () => {}, now: () => NOW }
+    const node = new StillDocument().createElement('aside') as unknown as StillElement
+    const slot = new StillDocument().createElement('div') as unknown as StillElement
+    const own = [
+      { ...TALKS[0], on: true },
+      { ...TALKS[1], on: false },
+    ]
+    const pick = vi.fn()
+    const talk = {
+      type: () => {},
+      pick,
+      here: () => true,
+      shown: () => own,
+      store: (one: unknown) => one,
+    }
+    const team = teamOn(ctx, node, talk, slot)
+    const store = Object.assign(emptyStore(), { had: true })
+    const rows = [row('notebook/a', 'work'), row('ledger/b', 'work'), row('ledger/c', 'need')]
+    team.look({ on: true, rows, store, now: NOW })
+    const tabs = slot.querySelectorAll('.team-talks .ptab') as StillElement[]
+    expect(tabs.map((one) => one.querySelector('.ptab-name')?.textContent)).toEqual([
+      'Tade',
+      'Northwind',
+    ])
+    expect(tabs.map((one) => one.querySelector('.ptab-n')?.textContent)).toEqual(['⠿1', '⠿1!1'])
+    expect(tabs[0]?.querySelector('.pdot')?.getAttribute('class')).toContain('pdot accent-')
+    expect(tabs[0]?.getAttribute('aria-current')).toBe('page')
+    tabs[1]?.dispatchEvent(new StillEvent('click'))
+    expect(pick).toHaveBeenCalledWith('northwind')
+    expect((node as unknown as { hidden: boolean }).hidden).toBe(true)
+
+    own[0]!.on = false
+    own[1]!.on = true
+    team.look({ on: true, rows, store, now: NOW })
+    const selected = slot.querySelector('.team-talks .ptab.on') as StillElement
+    expect(selected.querySelector('.ptab-name')?.textContent).toBe('Northwind')
+    selected.dispatchEvent(new StillEvent('click'))
+    expect((node as unknown as { hidden: boolean }).hidden).toBe(false)
+    expect(pick).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the selected tab and a ▾ when the row does not fit, listing the others as tabs', () => {
+    const ctx = { session: () => ({}), paint: () => {}, now: () => NOW }
+    const node = new StillDocument().createElement('aside') as unknown as StillElement
+    const slot = new StillDocument().createElement('div') as unknown as StillElement
+    const pick = vi.fn()
+    const talk = {
+      type: () => {},
+      pick,
+      here: () => true,
+      shown: () => TALKS,
+      store: (one: unknown) => one,
+    }
+    const team = teamOn(ctx, node, talk, slot)
+    const tabRow = slot.querySelector('.team-talks .ptabs-row') as StillElement
+    Object.defineProperties(tabRow, {
+      scrollWidth: { value: 500 },
+      clientWidth: { value: 200 },
+    })
+    team.look({
+      on: true,
+      rows: [row('notebook/a', 'work')],
+      store: Object.assign(emptyStore(), { had: true }),
+      now: NOW,
+    })
+    const bar = slot.querySelector('.team-talks-wrap') as StillElement
+    const more = slot.querySelector('.team-talk-more') as StillElement
+    const menu = slot.querySelector('.team-talk-menu') as StillElement
+    expect(bar.classList.contains('is-compact')).toBe(true)
+    expect((more as unknown as { hidden: boolean }).hidden).toBe(false)
+    expect(menu.querySelectorAll('.ptab')).toHaveLength(1)
+    expect(menu.querySelector('.ptab-name')?.textContent).toBe('Northwind')
+    more.dispatchEvent(new StillEvent('click'))
+    expect((menu as unknown as { hidden: boolean }).hidden).toBe(false)
+    ;(menu.querySelector('.ptab') as StillElement).dispatchEvent(new StillEvent('click'))
+    expect(pick).toHaveBeenCalledWith('northwind')
+    expect((menu as unknown as { hidden: boolean }).hidden).toBe(true)
+  })
+
+  it('has one tab with no nought where nobody works, and it still opens the panel', () => {
     const ctx = { session: () => ({}), paint: () => {}, now: () => NOW }
     const node = new StillDocument().createElement('aside') as unknown as StillElement
     const slot = new StillDocument().createElement('div') as unknown as StillElement
     const talk = { type: () => {}, here: () => true, shown: () => [], store: (one: unknown) => one }
     const team = teamOn(ctx, node, talk, slot)
     team.look({ on: true, rows: [], store: Object.assign(emptyStore(), { had: true }), now: NOW })
-    const press = slot.querySelector('.team-press') as unknown as { hidden: boolean }
-    expect(press.hidden).toBe(true)
+    const bar = slot.querySelector('.team-talks-wrap') as unknown as { hidden: boolean }
+    const press = slot.querySelector('.team-talks .ptab.on') as StillElement
+    expect(bar.hidden).toBe(false)
+    expect(press.querySelector('.ptab-name')?.textContent).toBe('Tade')
+    expect(press.querySelector('.ptab-n')?.textContent).toBe('')
+    expect(slot.querySelector('.team-talk-more')?.hidden).toBe(true)
+    press.dispatchEvent(new StillEvent('click'))
+    expect((node as unknown as { hidden: boolean }).hidden).toBe(false)
   })
 })

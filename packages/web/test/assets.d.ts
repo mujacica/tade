@@ -1441,7 +1441,10 @@ declare module '*/assets/next/agents.js' {
     section: string | null
     started: string
   } | null
-  export function projectTabsOf(): { node: any; update(tabs: unknown[]): void }
+  export function projectTabsOf(pick?: ((key: string) => void) | null): {
+    node: any
+    update(tabs: unknown[]): void
+  }
   export function agentsSideOf(): { node: any; update(view: unknown): void }
 }
 
@@ -2073,6 +2076,7 @@ declare module '*/assets/next/talks.js' {
     deps: { held: any; follow(store: any, on: any): any },
   ): {
     choose(id: string | null): void
+    pick(id: string | null): void
     chosen(): string | null
     front(): { node: any; head: any }
     opened(project: string | null): { node: any }
@@ -2099,6 +2103,7 @@ declare module '*/assets/next/talks.js' {
     tip: string
     tipTone: string
     letter: string
+    running: number
     waiting: number
     said: string
   })[]
