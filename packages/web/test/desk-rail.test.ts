@@ -24,6 +24,7 @@ import {
   tilesOf,
 } from '../src/assets/next/rail.js'
 import { actsThere, pressesThere, pressThere, whereOn } from '../src/assets/next/rail-there.js'
+import { machineTades, tadesOf } from '../src/assets/next/talks.js'
 
 const NOW = Date.parse('2026-12-16T12:00:00Z')
 
@@ -311,5 +312,46 @@ describe('the rail as the window draws it', () => {
       const face = inboxFace({ total, unseen: 1, tade: 0 })
       expect(face.said.startsWith(`Inbox, ${face.label}`), face.said).toBe(true)
     }
+  })
+})
+
+describe('the orchestrators under the machine they run on', () => {
+  const two = tadesOf(
+    [
+      { id: null, name: 'Tade', busy: false, on: true, fresh: false, projects: [] },
+      { id: 'northwind', name: 'Northwind', busy: false, on: false, fresh: true, projects: [] },
+    ],
+    [],
+    false,
+    'MacBook',
+  )
+  const drawn = (list: PlaceRow[], chosen: string, talking = true) =>
+    machineTades(tilesOf(list, chosen, 0, NOW), two, chosen, talking)
+
+  it('are this machine’s own under it, and a Tade Server’s one under the server', () => {
+    const [here, ipax] = drawn(places(), HERE)
+    expect(here.tades.map((one: any) => [one.name, one.place, one.on])).toEqual([
+      ['Tade', HERE, true],
+      ['Northwind', HERE, false],
+    ])
+    expect(ipax.tades.map((one: any) => [one.name, one.place, one.on, one.href])).toEqual([
+      ['Tade', 'ipax', false, '/?m=ipax&v=tade'],
+    ])
+    expect(ipax.tades[0].said).toBe('Tade, orchestrator on ipax')
+  })
+
+  it('light the one whose conversation is the screen, on the machine it is of', () => {
+    const lit = (all: any[]) =>
+      all.flatMap((tile) => tile.tades.filter((one: any) => one.on).map(() => tile.id))
+    expect(lit(drawn(places(), 'ipax'))).toEqual(['ipax'])
+    expect(lit(drawn(places(), HERE))).toEqual([HERE])
+    expect(lit(drawn(places(), HERE, false))).toEqual([])
+  })
+
+  it('are all under the one machine where there is one, and move no digit off a machine', () => {
+    const one = drawn(places().slice(0, 1), HERE)
+    expect(one).toHaveLength(1)
+    expect(one[0].tades).toHaveLength(2)
+    expect(nthPlace(places(), 2)).toBe('ipax')
   })
 })

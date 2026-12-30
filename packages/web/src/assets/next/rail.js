@@ -429,10 +429,49 @@ export function tileIn(node, tile) {
 }
 
 /**
+ * One orchestrator's tile, small and round under the machine it runs on: its letter, a dot where
+ * something new was said in it, and its name. Its machine's tile over it says what waits there.
+ */
+function tadeIn(node, one) {
+  node.tadeTalk = one
+  tileIn(node, { ...one, href: one.href, need: null, state: 'live', edge: null, tip: '' })
+  node.classList.add('rail-tade')
+  // Its machine's address, never a machine's own tile: nothing counts it as one.
+  delete node.dataset.place
+  const badge = node.children[1]
+  badge.hidden = !one.fresh
+  classOn(badge, 'is-dot', one.fresh)
+}
+
+/** Each machine's tile with the orchestrators that run on it under it (`machineTades`). */
+function groupNode(ctx) {
+  const tades = el('div', {
+    class: 'rail-tades',
+    attrs: { role: 'group' },
+  })
+  return into(el('div', { class: 'rail-group' }), tileNode(ctx), tades)
+}
+
+function groupIn(ctx, node, tile) {
+  const [machine, tades] = node.children
+  tileIn(machine, tile)
+  const its = tile.tades ?? []
+  tades.hidden = its.length === 0
+  tades.setAttribute('aria-label', `Orchestrators on ${tile.name}`)
+  keyed(
+    tades,
+    its,
+    (one) => one.id ?? 'own',
+    () => tileNode(ctx, (one) => ctx.talkOn(one.tadeTalk.place, one.tadeTalk.id)),
+    tadeIn,
+  )
+}
+
+/**
  * The rail, top to bottom: Tade's mark, the Inbox's tile — what waits on you on
- * every machine — Threads, then under a rule each machine, this one first. Extensions
- * and Settings are the foot bar's pair on a desk and the drawer's on a phone. The
- * orchestrators are the conversation's own tabs (`talks.js`), never a list here. It runs
+ * every machine — Threads, then under a rule each machine, this one first, with the
+ * orchestrators that run on it under it, which the top bar's tabs choose between too.
+ * Extensions and Settings are the foot bar's pair on a desk and the drawer's on a phone. It runs
  * the window's whole height (`frame.css`), as the window's rail does while anything
  * waits or a server is linked.
  */
@@ -484,8 +523,8 @@ export function railOf(ctx) {
         tiles,
         tilesNow,
         (one) => one.id,
-        () => tileNode(ctx),
-        tileIn,
+        () => groupNode(ctx),
+        (node, tile) => groupIn(ctx, node, tile),
       )
       inbox.hidden = face === null
       if (face === null) return

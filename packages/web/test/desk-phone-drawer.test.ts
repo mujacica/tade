@@ -88,6 +88,7 @@ function made() {
   let closed = 0
   let screened = ''
   let chosen = ''
+  let talked: unknown[] = []
   let drawer: ReturnType<typeof phoneDrawerOf>
   const ctx = {
     find: () => {},
@@ -105,6 +106,9 @@ function made() {
     choose: (name: string) => {
       chosen = name
     },
+    talkOn: (...at: unknown[]) => {
+      talked = at
+    },
   }
   const frame = frameOf(ctx)
   drawer = phoneDrawerOf(ctx)
@@ -119,6 +123,7 @@ function made() {
     closed: () => closed,
     screened: () => screened,
     chosen: () => chosen,
+    talked: () => talked,
   }
 }
 
@@ -182,6 +187,35 @@ describe('the phone drawer', () => {
       at.drawer.update([], own)
       expect(foot(), own).toEqual([null, null, 'page'])
     }
+  })
+
+  it('lists each machine’s orchestrators under it, and opens one on the machine it runs on', () => {
+    const at = made()
+    const tade = (place: string, id: string | null, name: string) => ({
+      id,
+      name,
+      place,
+      tone: 1,
+      mono: name[0],
+      on: false,
+      href: '/?v=tade',
+    })
+    const [here, server] = tilesOf(places(), HERE, 2, NOW, [])
+    at.drawer.update([
+      { ...here, tades: [tade(HERE, null, 'Tade'), tade(HERE, 'northwind', 'Northwind')] },
+      { ...server, tades: [tade('server', null, 'Tade')] },
+    ])
+    const rows = (at.drawer.node as StillElement).querySelector('.drawer-machines')!.children
+    expect(rows.map((one: StillElement) => one.querySelector('.m-words')?.textContent)).toEqual([
+      expect.stringContaining('laptop'),
+      'Tade',
+      'Northwind',
+      expect.stringContaining('build-box'),
+      'Tade',
+    ])
+    rows[2]?.click()
+    expect(at.talked()).toEqual([HERE, 'northwind'])
+    expect(at.closed()).toBe(1)
   })
 
   it('never draws a 0 on a screen: only a count that is not nought', () => {

@@ -2125,6 +2125,12 @@ declare module '*/assets/next/talks.js' {
     waiting: number
     said: string
   })[]
+  export function machineTades(
+    tiles: readonly any[],
+    tades: readonly any[],
+    chosen: string,
+    on: boolean,
+  ): any[]
   export function tabsOf(pick: (id: string | null) => void): {
     node: any
     update(tades: readonly any[]): void

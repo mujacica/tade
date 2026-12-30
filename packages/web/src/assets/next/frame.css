@@ -275,6 +275,41 @@ body.on-inbox .grip-side {
   padding-top: calc(var(--s4) + var(--s4) + var(--s1) - 2px - var(--fs1) * 1.2);
   width: 100%;
 }
+/* A machine, and under it the orchestrators that run on it: one ground says they belong together. */
+.rail-group {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+.rail-tades {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s2);
+  width: calc(100% - var(--s2));
+  margin-bottom: var(--s2);
+  padding: var(--s2) 0 var(--s1);
+  border-radius: var(--r2);
+  background: var(--hover);
+}
+.rail-tades[hidden] {
+  display: none;
+}
+.rail-tades .rail-tade {
+  width: 24px;
+  height: 24px;
+  margin-bottom: calc(var(--s4) + 2px);
+  border-radius: 50%;
+  font-size: var(--fs1);
+}
+.rail-tades .rail-tade.on {
+  box-shadow: 0 0 0 2px var(--amber);
+}
+.rail-tades .rail-tade::before {
+  display: none;
+}
 .rail-rule {
   flex: none;
   width: 28px;

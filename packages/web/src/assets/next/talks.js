@@ -62,10 +62,47 @@ export function tadesOf(shown, rows, busy = false, machine = 'this machine') {
 }
 
 /**
+ * The machines' tiles, each with the orchestrators that run on it (`tades`, for the rail and the
+ * drawer): this machine's own, and the one a Tade Server has for whoever is linked to it. `on` is
+ * whether the conversation is the screen, and `chosen` the machine it is of.
+ */
+export function machineTades(tiles, tades, chosen, on) {
+  return tiles.map((tile) => {
+    const here = tile.id === HERE
+    const [server] = badgesOf([{ id: 'talk:', name: 'Tade' }])
+    const its = here
+      ? tades
+      : tile.kind === 'server'
+        ? [
+            {
+              ...server,
+              id: null,
+              name: 'Tade',
+              mono: server.letter,
+              fresh: false,
+              on: true,
+              said: `Tade, orchestrator on ${tile.name}`,
+            },
+          ]
+        : []
+    return {
+      ...tile,
+      tades: its.map((one) => ({
+        ...one,
+        place: tile.id,
+        on: on && chosen === tile.id && one.on,
+        href: here ? '/?v=tade' : `/?m=${encodeURIComponent(tile.id)}&v=tade`,
+      })),
+    }
+  })
+}
+
+/**
  * The tabs at the head of the conversation, as the window's `orchestrator` row: one per
  * orchestrator on this machine, the one in front lit, a mark for what it is doing (turning while
  * it thinks, `!` while something of its waits) and how many wait only where any do — never a 0.
- * The top bar chooses through the same `pick`; the rail and the drawer list none.
+ * The top bar chooses through the same `pick`, and the rail and the drawer have each one under the
+ * machine it runs on (`machineTades`).
  */
 export function tabsOf(pick) {
   const node = el('div', {
