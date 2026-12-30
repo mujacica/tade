@@ -92,6 +92,8 @@ function windowWith(
   const appended: EventInput[] = []
   const noted: string[] = []
   const told: string[] = []
+  const spoken: { text: string; id: string }[] = []
+  const asked: { call: unknown; from: unknown }[] = []
   const answered: unknown[] = []
   const steered: [string, string][] = []
   /** The steers that asked to be read now (`now`), by task. */
@@ -176,6 +178,11 @@ function windowWith(
     tell: async (text) => {
       told.push(text)
     },
+    say: (text, id) => spoken.push({ text, id }),
+    ask: async (call, from) => {
+      asked.push({ call, from })
+      return { did: true, rev: 'b0', said: 'Tade is answering' }
+    },
     steer: async (task, said, opts) => {
       steered.push([task, said])
       if (opts?.now === true) steeredNow.push(task)
@@ -192,6 +199,8 @@ function windowWith(
     appended,
     noted,
     told,
+    spoken,
+    asked,
     answered,
     steered,
     steeredNow,
@@ -1650,38 +1659,68 @@ describe('handed to Tade', () => {
   }
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-  it('writes nothing at the press, and inbox_handed with the person’s words when they go', async () => {
+  it('sends at the press, once, as the person’s line, and keeps the unsent composer', async () => {
     const w = windowWith([], [asked])
-    w.set({ side: 'decisions', decision: 'asked:q1' })
+    w.set({
+      side: 'decisions',
+      decision: 'asked:q1',
+      dictation: 'half a thought',
+      orchestratorDraft: 'half a thought',
+      attached: ['/tmp/unsent.png'],
+    })
     w.decisions.actions()[DECISIONS_ACTIONS.hand]?.('')
-    expect(w.appended).toEqual([])
-    w.decisions.handedWith('only A, and ask me again in a week', null)
+    w.decisions.actions()[DECISIONS_ACTIONS.hand]?.('')
     await settle()
+    expect(w.spoken).toHaveLength(1)
+    const line = w.spoken[0]?.text ?? ''
+    expect(line).toContain('Please settle this Inbox item now:')
+    expect(line).toContain('[asked:q1]')
+    expect(line).not.toContain('A or B?')
+    expect(w.noted[0]).toContain('The person handed you this')
     expect(w.appended).toEqual([
       expect.objectContaining({
         type: 'inbox_handed',
         detail: {
           keys: ['asked:q1'],
-          said: 'only A, and ask me again in a week',
+          said: line,
           surface: 'window',
           by: 'you',
         },
       }),
     ])
-    // The next line said is not a hand: it went with the first.
-    w.decisions.handedWith('and something else', null)
-    await settle()
-    expect(w.appended).toHaveLength(1)
+    expect(w.state.dictation).toBe('half a thought')
+    expect(w.state.orchestratorDraft).toBe('half a thought')
+    expect(w.state.attached).toEqual(['/tmp/unsent.png'])
   })
 
-  it('takes a device’s keys with its words, and only what still waits', async () => {
+  it('takes a device’s keys with its words, only what still waits, and never twice', async () => {
     const w = windowWith([], [asked])
-    w.decisions.handedWith('you decide', 'abc', ['asked:q1', 'asked:gone'])
+    expect(w.decisions.handedWith('you decide', 'abc', ['asked:q1', 'asked:gone'])).toContain(
+      'The person handed you',
+    )
+    expect(w.decisions.handedWith('you decide', 'abc', ['asked:q1'])).toBeNull()
     await settle()
+    expect(w.appended).toHaveLength(1)
     expect(w.appended[0]).toMatchObject({
       type: 'inbox_handed',
       detail: { keys: ['asked:q1'], surface: 'away', by: 'device abc' },
     })
+  })
+
+  it('hands a device item through Away asking, with the words made here', async () => {
+    const w = windowWith([], [asked])
+    const item = w.decisions.waiting()[0]!
+    const from = { how: 'remote', device: 'abc' } as const
+    const outcome = await w.decisions.handAs({ was: itemRev(item.rev), item: item.key }, from)
+    expect(outcome).toMatchObject({ did: true, rev: itemRev(item.rev) })
+    expect(w.asked).toHaveLength(1)
+    expect(w.asked[0]?.call).toMatchObject({
+      inbox: [item.key],
+      said: expect.stringContaining('Please settle this Inbox item now:'),
+    })
+    expect(w.asked[0]?.from).toEqual(from)
+    await expect(w.decisions.handAs({ was: 'stale', item: item.key }, from)).rejects.toThrow(Moved)
+    expect(w.asked).toHaveLength(1)
   })
 
   it('gives it back after a turn that heard it and left it unsettled, and not before', async () => {
@@ -1948,6 +1987,7 @@ function windowWithSets(events: TadeEvent[], settings: Record<string, string>, o
     decideProposal: async () => 'decided',
     note: () => {},
     tell: async (text) => void told.push(text),
+    say: () => {},
     steer: async () => {},
     holdMs: 0,
     pressed: () => pressed,

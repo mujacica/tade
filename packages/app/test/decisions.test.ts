@@ -2,7 +2,7 @@ import { stripTerminalSequences, visibleWidth } from '@earendil-works/pi-tui'
 import { type Answered, decisionBrief, type Waiting, waitingItems } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { blocked, task } from '../../web/test/fixtures.ts'
-import { handedSays, waitingTasksOf } from '../src/decisions.ts'
+import { handedLine, handedSays, waitingTasksOf } from '../src/decisions.ts'
 import type { Frame } from '../src/frame.ts'
 import { NO_DETAIL } from '../src/machines.ts'
 import { initialState } from '../src/model.ts'
@@ -100,6 +100,15 @@ describe('handing to Tade', () => {
     expect(says).toContain('[asked:q1] sentry/server-ui — asked: Which direction')
     expect(says).toContain('Options: A · a tile on the rail / B · a page of its own')
     expect(says).toContain('tade_proposal_decide')
+  })
+
+  it('makes a complete request as the person’s own line when Hand sends at once', () => {
+    const said = handedLine([asked])
+    expect(said).toContain('Please settle this Inbox item now:')
+    expect(said).toContain('[asked:q1]')
+    expect(said).toContain('Use the appropriate Tade tool')
+    expect(said).not.toContain('Which direction')
+    expect(said).not.toContain('The person handed you')
   })
 })
 

@@ -55,10 +55,15 @@ import {
 import { modelQuestion } from '@tade/core/model-suggestions'
 import { surfaceQuestion } from '@tade/core/surface-questions'
 import {
+  type AskCall,
+  byOf,
+  chatRev,
   cleanText,
   type DismissCall,
   dismissRev,
   documentRev,
+  type From,
+  type HandCall,
   type InboxIn,
   itemRev,
   type LaterCall,
@@ -79,7 +84,7 @@ import {
 import { waitingPlaces } from '@tade/web/threads-out'
 import { triageDocument } from '@tade/workbench'
 import { laneReasonOut } from '../away.ts'
-import { handedSays, proposalsStanding, waitingTasksOf } from '../decisions.ts'
+import { handedLine, handedSays, proposalsStanding, waitingTasksOf } from '../decisions.ts'
 import type { Frame } from '../frame.ts'
 import type { Machines } from '../machines.ts'
 import { type AppState, leaveLine } from '../model.ts'
@@ -122,13 +127,6 @@ const startsProposal = (item: Waiting): boolean =>
 // against the same row and written down the same way.
 
 /**
- * How long Hand waits for the person's words before it hands nothing: the
- * line to Tade is open for them, and a hand they walked away from is not a
- * hand (nothing is written until the words go).
- */
-const HAND_WAITS_MS = 10 * 60_000
-
-/**
  * How long an answer on the card is held before it is written: `u` takes it
  * back in that time, and nothing has reached anybody (the design's undo-send).
  */
@@ -165,6 +163,10 @@ export interface DecisionsDeps {
   tell(text: string, id: string): Promise<void>
   /** Put an orchestrator's conversation in front, for words that go to it. */
   front?(id: string): void
+  /** Send an Inbox hand-over as the person's own line, leaving the composer alone. */
+  say(text: string, id: string): void
+  /** The same hand-over from a paired device, through Away's own asking door. */
+  ask?(call: AskCall, from: From): Promise<Outcome>
   /** Say something to a task's running agent; `now`, read at once (`steerAgent`). */
   steer(task: string, message: string, opts?: { now?: boolean }): Promise<void>
   /**
@@ -243,8 +245,8 @@ export class Decisions implements Subject {
   private sharesSeen = 0
   /** This machine's items and the linked machines', as last put together. */
   private both: { here: Waiting[]; machines: Machines | undefined; listed: Waiting[] } | null = null
-  /** Items Hand put on the line to Tade, waiting for the person's words to go with them. */
-  private handing: { keys: readonly string[]; at: number; id: string } | null = null
+  /** Item revisions already handed from this window, so a double press is one send. */
+  private readonly handed = new Set<string>()
   /**
    * What was handed and Tade has not settled yet, and whether a turn of its
    * has begun since: only a turn that heard them can leave them unsettled.
@@ -859,47 +861,73 @@ export class Decisions implements Subject {
     return this.listed().find((one) => one.key === key)
   }
 
-  /**
-   * The person's words went to Tade (`OrchestratorDeps.sent`): what Hand put on the line goes with them
-   * and is written down as handed (`inbox_handed`), their words verbatim. From
-   * a device, the keys come with the words instead. Nothing waits: a hand
-   * nobody finished within `HAND_WAITS_MS` is let go.
-   */
-  handedWith(
-    said: string,
-    device: string | null,
-    keys?: readonly string[],
-    id: string = TADE,
-  ): void {
-    // What was handed to one of them does not go with words said to another.
-    const pending = this.handing?.id === id ? this.handing : null
-    const fresh = pending !== null && this.wire.now() - pending.at <= HAND_WAITS_MS
-    const handed = keys ?? (device === null && fresh ? pending.keys : [])
-    if (device === null && pending !== null) this.handing = null
-    // Only what still waits here: an item answered meanwhile is not Tade's to settle, and
-    // neither is one about another company's work.
-    const still = new Set(
+  /** The items not already handed at this revision, claimed before any await. */
+  private claim(items: readonly Waiting[], id: string): Waiting[] {
+    const waiting = new Map(
       this.waiting()
-        .filter((one) => this.whose(one) === id)
-        .map((one) => one.key),
+        .filter((one) => this.whose(one) === id && itemThere(one) === null)
+        .map((one) => [one.key, one]),
     )
-    const going = handed.filter((key) => still.has(key))
+    const fresh: Waiting[] = []
+    for (const one of items) {
+      const current = waiting.get(one.key)
+      if (current === undefined || current.handed != null) continue
+      const claim = JSON.stringify([id, current.key, current.rev, current.since])
+      if (this.handed.has(claim)) continue
+      this.handed.add(claim)
+      fresh.push(current)
+    }
+    return fresh
+  }
+
+  /** Write the hand down after its items have been claimed, and fold it back in. */
+  private recordHand(
+    items: readonly Waiting[],
+    said: string,
+    surface: 'window' | 'away',
+    by: string,
+    id: string,
+  ): void {
+    const going = items.map((one) => one.key)
     if (going.length === 0) return
     this.withTade.set(id, { keys: going, begun: false })
     void this.wire.opts.client.log
       .append({
         type: 'inbox_handed',
-        detail: {
-          keys: going,
-          said,
-          surface: device === null ? 'window' : 'away',
-          by: device === null ? 'you' : `device ${device}`,
-        },
+        detail: { keys: going, said, surface, by },
       })
       .then(() => this.refreshed())
       .catch((err: unknown) =>
         notify(this.wire, `Could not write down what you handed to Tade: ${why(err)}`),
       )
+  }
+
+  /**
+   * The person's words went to Tade (`OrchestratorDeps.sent`): the items named
+   * with them are written down as handed (`inbox_handed`), once per item and
+   * revision. The returned text is Tade's material for the turn, under its own
+   * heading; null tells the asking door not to send a duplicate turn.
+   */
+  handedWith(
+    said: string,
+    device: string | null,
+    keys: readonly string[] = [],
+    id: string = TADE,
+  ): string | null {
+    const chosen = keys.flatMap((key) => {
+      const one = this.item(key)
+      return one ? [one] : []
+    })
+    const fresh = this.claim(chosen, id)
+    if (fresh.length === 0) return null
+    this.recordHand(
+      fresh,
+      said,
+      device === null ? 'window' : 'away',
+      device === null ? 'you' : `device ${device}`,
+      id,
+    )
+    return handedSays(fresh)
   }
 
   /**
@@ -1121,10 +1149,42 @@ export class Decisions implements Subject {
   }
 
   /**
-   * The items handed to the orchestrator: the ticked ones, or the one in front.
-   * They go as news with the next thing said, in Tade's words; what the
-   * person types is theirs, on its own line, and is what settles them.
+   * Send items now, as the person's own line. The claim and the journal line
+   * happen before the door is called, so a second press cannot start another
+   * turn; the composer and its unsent files are never read or cleared.
    */
+  private sendHand(
+    items: readonly Waiting[],
+    id: string,
+    words?: string,
+    from: { surface: 'window' | 'away'; by: string } = { surface: 'window', by: 'you' },
+  ): boolean {
+    const fresh = this.claim(items, id)
+    if (fresh.length === 0) {
+      notify(this.wire, 'That one is already with Tade.')
+      this.wire.draw()
+      return false
+    }
+    const said = words ?? handedLine(fresh)
+    this.recordHand(fresh, said, from.surface, from.by, id)
+    // One item's agent goes in front behind the line to Tade, with its machine
+    // and project too. A batch has no one agent to select.
+    const task = fresh.length === 1 ? fresh[0]?.task : null
+    if (task) showAgent(this.wire, task, this.deps.there?.() ?? null)
+    this.deps.note(handedSays(fresh), id)
+    this.deps.front?.(id)
+    this.wire.put({
+      ...showTalk(this.wire.state, orchestratorTabOf(null)),
+      ticked: [],
+      panel: null,
+    })
+    this.deps.say(said, id)
+    notify(this.wire, `Handed ${fresh.length === 1 ? 'it' : fresh.length} to Tade.`)
+    this.wire.draw()
+    return true
+  }
+
+  /** The items handed to the orchestrator: the ticked ones, or the one in front. */
   private hand(): void {
     const keys =
       this.wire.state.ticked.length > 0 ? this.wire.state.ticked : [this.wire.state.decision]
@@ -1153,27 +1213,7 @@ export class Decisions implements Subject {
       this.wire.draw()
       return
     }
-    // One item's agent goes in front behind the line to Tade, with its machine
-    // and project too. A batch has no one agent to select.
-    const task = items.length === 1 ? items[0]?.task : null
-    if (task) showAgent(this.wire, task, this.deps.there?.() ?? null)
-    this.deps.note(handedSays(items), id)
-    this.deps.front?.(id)
-    // Handed when the person's words go (`sent`), never at this press: a hand
-    // they walk away from is nothing.
-    this.handing = { keys: items.map((one) => one.key), at: this.wire.now(), id }
-    // The line to Tade, open and with the keys, the items going with whatever
-    // is said on it next: a box to answer in, not a sentence to read.
-    this.wire.put({
-      ...showTalk(this.wire.state, orchestratorTabOf(null)),
-      ticked: [],
-      panel: null,
-    })
-    notify(
-      this.wire,
-      `Handed ${items.length === 1 ? 'it' : items.length} to Tade: say on the line what to do.`,
-    )
-    this.wire.draw()
+    this.sendHand(items, id)
   }
 
   menus(): Menus {
@@ -1401,6 +1441,44 @@ export class Decisions implements Subject {
     if (now !== call.was) throw new Moved('that one has changed since it was drawn', now)
     await this.dismissWrite(item, 'away', by)
     return { did: true, rev: now, said: 'Dismissed.' }
+  }
+
+  /**
+   * Hand one item to its orchestrator from a device (the `hand` verb). The
+   * item and its revision are read again here; the words are made here too,
+   * so the app never has to put its unsent composer into the request.
+   */
+  async handAs(call: HandCall, from: From): Promise<Outcome> {
+    const item = this.waiting().find((one) => one.key === call.item)
+    if (item === undefined) throw new NotThere('that one is not waiting any more')
+    const now = itemRev(item.rev)
+    if (now !== call.was) throw new Moved('that one has changed since it was drawn', now)
+    if (itemThere(item) !== null)
+      throw new NotOffered('that one belongs to another machine: hand it to Tade there')
+    const id = this.whose(item)
+    if (from.how === 'local') {
+      const did = this.sendHand([item], id, undefined, {
+        surface: 'window',
+        by: byOf(from),
+      })
+      return {
+        did,
+        rev: now,
+        said: did ? 'Handed to Tade.' : 'That one is already with Tade.',
+      }
+    }
+    const ask = this.deps.ask
+    if (ask === undefined) throw new NotOffered('nothing here can talk to the orchestrator')
+    const came = await ask(
+      {
+        was: chatRev({ busy: false }),
+        said: handedLine([item]),
+        inbox: [item.key],
+        ...(id === TADE ? {} : { to: id }),
+      },
+      from,
+    )
+    return { ...came, rev: now }
   }
 
   /**
@@ -1654,15 +1732,9 @@ export class Decisions implements Subject {
     }
     if (wordsFor(key) === 'hand') {
       if (isThere(item.task ?? '')) return
-      if (item.task) showAgent(this.wire, item.task, this.deps.there?.() ?? null)
-      const id = this.whose(item)
-      this.deps.note(handedSays([item]), id)
-      this.deps.front?.(id)
-      // Said at once as the person's own line (`wordsFor`), which is `sent`.
-      this.handing = { keys: [item.key], at: this.wire.now(), id }
-      this.wire.put({ ...this.wire.state, inboxWords: withoutWords(this.wire.state, key) })
-      notify(this.wire, 'Handed it to Tade, with what you said.')
-      this.wire.draw()
+      if (this.sendHand([item], this.whose(item), words)) {
+        this.wire.put({ ...this.wire.state, inboxWords: withoutWords(this.wire.state, key) })
+      }
       return
     }
     const following = this.nextAfter(key)

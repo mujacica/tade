@@ -146,10 +146,15 @@ export function draftToTade(words, inbox = [], project = null) {
   if (handing()) toOf(project).draft(words, inbox)
 }
 
-/** Send it: `{ ok, said, key }`. Nothing is sent where talking to Tade is off here. */
-export function handTo(words, project = null) {
+/**
+ * Send it now: `{ ok, said, key }`. `inbox` names the items going with the
+ * words, and `open` puts their conversation in front. Neither reads nor
+ * changes the composer, so an unsent draft stays exactly as it was.
+ * Nothing is sent where talking to Tade is off here.
+ */
+export function handTo(words, project = null, inbox = [], open = false) {
   if (!handing()) return { ok: false, said: TADE_OFF, key: null }
-  const key = toOf(project).send(words)
+  const key = toOf(project).send(words, inbox, open)
   return { ok: true, said: 'Sent to Tade. Its answer comes in the conversation.', key }
 }
 

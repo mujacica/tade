@@ -43,6 +43,14 @@ export interface LaterCall {
   when: LaterAsk
 }
 
+/** Hand one Inbox item to its orchestrator now, as the person's own line. */
+export interface HandCall {
+  /** The item's `rev` as the page drew it (`itemRev`): one that changed since is another. */
+  was: string
+  /** The item's `Waiting.key`; the words are made by the window, never the app's draft. */
+  item: string
+}
+
 /**
  * Inbox items looked at on a paired device, as the window's DECISIONS writes
  * them when they are on its screen (`inbox_seen`), so a look on the phone is
@@ -237,6 +245,7 @@ export interface PressActing {
   resolve(call: ResolveCall, from: From): Promise<Outcome>
   question(call: QuestionCall, from: From): Promise<Outcome>
   later(call: LaterCall, from: From): Promise<Outcome>
+  hand(call: HandCall, from: From): Promise<Outcome>
   seen(call: SeenCall, from: From): Promise<Outcome>
   dismiss(call: DismissCall, from: From): Promise<Outcome>
   leftovers(call: LeftoversCall, from: From): Promise<Outcome>

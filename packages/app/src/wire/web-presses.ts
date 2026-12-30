@@ -20,6 +20,7 @@ import {
   documentRev,
   type FinishedCall,
   type From,
+  type HandCall,
   type HushCall,
   type LaterCall,
   type LeftoversCall,
@@ -73,6 +74,7 @@ import { checksOf, treeAt } from './web-trees.ts'
 // | `push` | `git push` of its branch, never forced | its head read again; git refuses what moved |
 // | `question` | `Decisions.answerAsked`, DECISIONS' own answer | the question read again: still open, the option by its number |
 // | `later` | `Decisions.laterAs`, DECISIONS' own Later | the item read again: still waiting, at the rev shown |
+// | `hand` | `Decisions.handAs`, DECISIONS' own Hand | the item read again at the rev shown, then sent once as the person's line |
 // | `seen` | `Decisions.seenAs`, DECISIONS' own look | each item read again: only one still waiting, at the rev shown, is written |
 // | `dismiss` | `Decisions.dismissAs`, DECISIONS' own Dismiss | the item read again: still failed or stuck, its agent not moved since |
 // | `leftovers` | `Decisions.leftoversAs`, DECISIONS' Start each / Leave all | the item read again at the rev shown, its open items read again from the journal |
@@ -94,6 +96,8 @@ export interface PressDoors {
   question?(call: QuestionCall, by: string): Promise<Outcome>
   /** An Inbox item left for later, or brought back, as DECISIONS does (`Decisions.laterAs`). */
   later?(call: LaterCall, by: string): Promise<Outcome>
+  /** An Inbox item handed to its orchestrator now (`Decisions.handAs`). */
+  hand?(call: HandCall, from: From): Promise<Outcome>
   /** Inbox items looked at on a device, written as DECISIONS writes a look (`Decisions.seenAs`). */
   seen?(call: SeenCall, by: string): Promise<Outcome>
   /** A failed or stuck item put away, as DECISIONS does (`Decisions.dismissAs`). */
@@ -284,6 +288,11 @@ export function pressActing(deps: ActingDeps & { presses: PressDoors }): PressAc
       const door = doors.later
       if (door === undefined) throw new NotOffered('nothing here holds the Inbox')
       return alone(`later ${call.item}`, call.was, () => door(call, byOf(from)))
+    },
+    hand: (call, from) => {
+      const door = doors.hand
+      if (door === undefined) throw new NotOffered('nothing here holds the Inbox')
+      return alone(`hand ${call.item}`, call.was, () => door(call, from))
     },
     seen: (call, from) => {
       const door = doors.seen

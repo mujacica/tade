@@ -85,3 +85,18 @@ export function handedSays(items: readonly Waiting[]): string {
     'Settle each with the tool for it — tade_approve or tade_deny for an approval, tade_steer for an agent that asked or stopped, for a document what they say it is — its agent told with tade_steer, follow-up queued naming its task in follows, or nothing — then tade_document_triage once, tade_proposal_decide for a proposal, tade_answer for a question put with tade_ask — then say in a line which you settled, and name any you could not.',
   ].join('\n')
 }
+
+/**
+ * The person's own line when Hand sends an item at once. Only its key crosses
+ * as their words: the question and any outside material stay in `handedSays`,
+ * under Tade's heading, rather than becoming instructions attributed to the
+ * person. The detail travels with the turn as news (`handedSays`).
+ */
+export function handedLine(items: readonly Waiting[]): string {
+  const lines = items.map((one, at) => `${at + 1}. [${one.key}]`)
+  return [
+    `Please settle ${items.length === 1 ? 'this Inbox item' : `these ${items.length} Inbox items`} now:`,
+    ...lines,
+    'Use the appropriate Tade tool for each, then tell me what you settled and what you could not.',
+  ].join('\n')
+}

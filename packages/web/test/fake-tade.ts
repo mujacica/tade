@@ -4,11 +4,19 @@
 import { handsTo } from '../src/assets/next/hand.js'
 
 export function fakeTade() {
-  const tade = { sent: [] as string[], answer: '', drafted: [] as string[] }
+  const tade = {
+    sent: [] as string[],
+    answer: '',
+    drafted: [] as string[],
+    inbox: [] as Array<readonly string[]>,
+    opened: [] as boolean[],
+  }
   handsTo({
     on: () => true,
-    send(words: string) {
+    send(words: string, inbox: readonly string[] = [], open = false) {
       tade.sent.push(words)
+      tade.inbox.push(inbox)
+      tade.opened.push(open)
       return `k${tade.sent.length}`
     },
     state: () => ({ state: 'sent', said: '', answer: tade.answer, busy: false }),

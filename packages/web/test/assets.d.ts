@@ -2314,9 +2314,9 @@ declare module '*/assets/next/in-time.js' {
 declare module '*/assets/next/hand.js' {
   export interface Conversation {
     on(): boolean
-    send(words: string): string
+    send(words: string, inbox?: readonly string[], open?: boolean): string
     state(key: string): { state: string; said: string; answer?: string; busy?: boolean }
-    draft(words: string): void
+    draft(words: string, inbox?: readonly string[]): void
   }
   export function handsTo(conversation: Conversation | null, id?: string | null): void
   export function handing(): boolean
@@ -2334,6 +2334,8 @@ declare module '*/assets/next/hand.js' {
   export function handTo(
     words: string,
     project?: string | null,
+    inbox?: readonly string[],
+    open?: boolean,
   ): { ok: boolean; said: string; key: string | null }
   export function handedIn(
     is: { state: string; said: string; answer?: string; busy?: boolean } | null,

@@ -4,6 +4,7 @@ import {
   answersAnything,
   bothAreOpen,
   type Config,
+  cameFromAway,
   composeBrief,
   couldMeanEither,
   heardOf,
@@ -26,6 +27,7 @@ import {
   THINKING_LEVELS,
   type ThinkingLevel,
   toolSaid,
+  wordsHeading,
 } from '@tade/core'
 import type { SkillSaid, SkillsHere } from '@tade/harnesses-core'
 import type { Frame } from '../frame.ts'
@@ -149,7 +151,11 @@ export interface OrchestratorDeps {
    * their own device: what Inbox items handed over with it are written down
    * as handed by (`Decisions.sent`).
    */
-  sent?: (said: string, device: string | null, keys?: readonly string[]) => void
+  sent?: (
+    said: string,
+    device: string | null,
+    keys?: readonly string[],
+  ) => string | boolean | null | undefined
   /**
    * The orchestrator moved (`over: false`: it is working on a turn) or a turn
    * ended (`over: true`), however: what was handed and the turn left unsettled
@@ -852,6 +858,8 @@ export class Orchestrator implements Subject {
     arm: Arm,
     files: readonly string[] = [],
     skill?: SkillSaid,
+    /** Tade's material for this turn, kept under Tade's heading, not the person's. */
+    material: string | null = null,
   ): Promise<void> {
     try {
       await this.needed()
@@ -903,7 +911,26 @@ export class Orchestrator implements Subject {
       this.deps.moved?.()
       this.wire.draw()
     }
-    await askFrom.call(thinker, words, arm, images, began, skill ? { skill } : {})
+    await askFrom.call(thinker, words, arm, images, began, {
+      ...(skill ? { skill } : {}),
+      ...(material === null
+        ? {}
+        : {
+            message: () =>
+              [
+                cameFromAway(arm),
+                '',
+                withNews(
+                  words,
+                  [{ at: this.wire.now(), text: material }],
+                  clockOf,
+                  wordsHeading(arm),
+                  null,
+                  this.linkOf,
+                ),
+              ].join('\n'),
+          }),
+    })
   }
 
   /**
@@ -954,8 +981,12 @@ export class Orchestrator implements Subject {
   }
 
   /** Inbox items a device handed over with the person's words, as those words go (`sent`). */
-  handed(said: string, device: string, keys: readonly string[]): void {
-    this.deps.sent?.(said, device, keys)
+  handed(
+    said: string,
+    device: string,
+    keys: readonly string[],
+  ): string | boolean | null | undefined {
+    return this.deps.sent?.(said, device, keys)
   }
 
   /** What it last said, as far as a yes is concerned (`either.ts`). */
@@ -1048,6 +1079,39 @@ export class Orchestrator implements Subject {
     void this.ask(said, null, attached, skill)
       .then((reply) => {
         // Settled as the grammar settles a free line: a turn that said nothing says so.
+        const turn = { utterance: said, intent: 'free' as const, reply, at: this.wire.now() }
+        this.wire.put(
+          withTranscript(this.wire.state, fromTurn(this.wire.state.transcript, turn, this.busy())),
+        )
+        this.wire.draw()
+      })
+      .finally(() => {
+        if (this.answering === attached) this.answering = []
+      })
+  }
+
+  /**
+   * An Inbox hand-over, sent as the person's own line without going through
+   * the grammar and without touching the line or files they have not sent.
+   * DECISIONS writes `inbox_handed` before calling this door; this method only
+   * carries the words and the turn, so a second press cannot write a second
+   * line or start a second turn.
+   */
+  hand(said: string): void {
+    if (said === '') return
+    this.deps.remember(said)
+    const attached: readonly string[] = []
+    this.answering = attached
+    this.answeringDevice = false
+    this.wire.put(
+      withTranscript(
+        ownTalkInFront(this.wire.state),
+        youSaid(this.wire.state.transcript, said, this.wire.now(), attached),
+      ),
+    )
+    this.wire.draw()
+    void this.ask(said, null, attached)
+      .then((reply) => {
         const turn = { utterance: said, intent: 'free' as const, reply, at: this.wire.now() }
         this.wire.put(
           withTranscript(this.wire.state, fromTurn(this.wire.state.transcript, turn, this.busy())),

@@ -85,6 +85,16 @@ const LaterBody = z.strictObject({
   when: z.enum(LATER_ASKS),
 })
 
+/** An Inbox item handed to its orchestrator, by its key and the rev drawn. */
+const HandBody = z.strictObject({
+  ...OnMachine,
+  item: z
+    .string()
+    .min(1)
+    .max(400)
+    .refine((key) => !/\p{Cc}/u.test(key)),
+})
+
 /** The items looked at, by key and the rev each was drawn at: compared with what waits, never parsed. */
 const SeenBody = z.strictObject({
   ...OnMachine,
@@ -346,6 +356,26 @@ export const DISMISS: Verb = verbOf({
 })
 
 /**
+ * Hand an Inbox item to its orchestrator at once. This is a bounded press on
+ * an item the machine offered, not a free message: the window makes the
+ * person's line from the fold, so an app's unsent composer never crosses.
+ */
+export const HAND: Verb = verbOf({
+  name: 'hand',
+  needs: 'steer',
+  about: 'hand an Inbox item to its orchestrator now, as the person’s own line',
+  on: 'machine',
+  body: HandBody,
+  target: onMachine,
+  fields: ({ item }) => ({ item }),
+  said: () => 'handed an Inbox item to Tade',
+  run:
+    ({ was, item }): Asked['run'] =>
+    (acting, from) =>
+      acting.hand({ was, item }, from),
+})
+
+/**
  * One agent's leftovers decided from the Inbox, as DECISIONS' Start each and Leave all are:
  * `steer`, as `proposal` is — it answers what already waits on the person. Starting each makes
  * new agents, queued by the queue's own rule, from what that agent left.
@@ -558,6 +588,7 @@ export const PRESS_VERBS: readonly Verb[] = [
   LATER,
   SEEN,
   DISMISS,
+  HAND,
   LEFTOVERS,
   FINISHED,
   QUIT,

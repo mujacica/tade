@@ -135,7 +135,8 @@ export function halvesFor(surface: Surface, deps: Halving): Partial<ServerOption
             // restart.
             devices: () => deps.devices(),
             seen: () => deps.conversation(),
-            ask: (said, arm, files, skill) => deps.talk.askRemote(said, arm, files, skill),
+            ask: (said, arm, files, skill, material) =>
+              deps.talk.askRemote(said, arm, files, skill, material),
             skills: () => talkSkills(deps.talk),
             stop: () => deps.talk.stopTurn(),
             said: (text, device, sent) => deps.talk.remoteSaid(text, device, sent),

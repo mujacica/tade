@@ -145,6 +145,21 @@ describe('what is typed and sent', () => {
     expect(one.chosen()).toBe('bluefin')
   })
 
+  it('sends an Inbox hand-over at once and keeps the unsent composer', async () => {
+    const { asked, one, view } = page()
+    one.update(view({ open: { project: 'ledger' } }))
+    const box = () => one.front().node.querySelector('textarea') as { value: string }
+    box().value = 'half a sentence'
+    expect(handTo('About ledger › old-sdk: settle it', 'ledger', ['asked:q1'], true).ok).toBe(true)
+    await expect.poll(() => asked.length).toBe(1)
+    expect(asked[0]).toMatchObject({
+      path: '/api/ask/ask',
+      body: { to: 'northwind', inbox: ['asked:q1'], said: 'About ledger › old-sdk: settle it' },
+    })
+    expect(asked[0]?.body.said).not.toContain('half a sentence')
+    expect(box().value).toBe('half a sentence')
+  })
+
   it('says whom it is to in what the page asks, and nothing else', () => {
     expect(askedOf('northwind', 'POST', '/api/ask/stop', { was: 'b1' })).toEqual([
       '/api/ask/stop',

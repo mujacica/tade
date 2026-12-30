@@ -4,17 +4,17 @@
 // kind and how long it has waited, `n of m` with ‹ ›), what it asks whole,
 // the document it is about as a link where it is about one, its answers
 // numbered and a row apart with the recommended one in amber, and the doors
-// (Open, Hand to Tade, Later) a quieter group under them — handing it over is
-// a button that opens the line to Tade with the item on it, never an answer. After an answer the next item
-// is in front at once, with a line saying what was done; Up next is what comes
-// after it.
+// (Open, Hand to Tade, Later) a quieter group under them — Hand to Tade sends
+// the item as the person's own line at once, without touching the composer.
+// After an answer the next item is in front at once, with a line saying what
+// was done; Up next is what comes after it.
 //
 // What is pure about it is `inbox.js` (`cardQueue`, `cardIn`, `nextOf`,
 // `upNextOf`, `kindOf`), and every press is `cardActsOf`'s, which asks the
 // same standing a row's press does (`inbox-press.js`).
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
-import { draftToTade, handing } from './hand.js'
+import { draftToTade, handing, handTo } from './hand.js'
 import {
   agentOf,
   askedOf,
@@ -105,8 +105,8 @@ export function inboxCardOf(ctx, opts) {
   const main = button('', { kind: 'main icard-main' })
   main.addEventListener('click', () => main.tadePress?.())
   const open = el('a', { class: 'btn icard-open', text: 'Open agent' })
-  // Handing it to Tade is a door beside Later: it opens the line to Tade
-  // with the item already said on it, for the person to finish.
+  // Handing it to Tade is a door beside Later: it sends the item now and
+  // opens the conversation, leaving any unsent composer words alone.
   const hand = button('Hand to Tade', { kind: 'icard-hand', does: () => handOver() })
   const later = button('Later', {
     does: () => (view?.row?.waiting?.later ? leave('back') : laterUp(!choosing)),
@@ -152,6 +152,8 @@ export function inboxCardOf(ctx, opts) {
   /** What is typed for each item, kept while the page is open. */
   const typed = new Map()
   let sending = false
+  /** Item revisions already handed from this card, so a double press sends once. */
+  const handed = new Set()
   /** Later's choices are up. */
   let choosing = false
 
@@ -367,9 +369,17 @@ export function inboxCardOf(ctx, opts) {
 
   function handOver() {
     if (view === null || view.row === null) return
-    // The item goes with the words sent next, and is with Tade from then.
     const key = view.row.waiting?.key ?? null
-    draftToTade(handDraft(view.row), key === null ? [] : [key], view.row.project)
+    if (key === null) {
+      say('That item has no Inbox key to hand to Tade.', false)
+      return
+    }
+    const rev = view.row.waiting?.rev ?? ''
+    const claim = `${view.row.project ?? ''}\u0000${key}\u0000${rev}`
+    if (handed.has(claim)) return
+    const got = handTo(handDraft(view.row), view.row.project, [key], true)
+    if (got.ok) handed.add(claim)
+    say(got.said, got.ok)
   }
 
   function say(words, ok) {

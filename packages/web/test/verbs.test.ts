@@ -200,6 +200,7 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   resolve: { ...PROJECT, review: 412, thread: 'PRRT_x' },
   question: { ...MACHINE, id: 'ask-1', picked: null, words: 'the answer typed' },
   later: { ...MACHINE, item: 'asked:q1', when: 'morning' },
+  hand: { ...MACHINE, item: 'asked:q1' },
   seen: { ...MACHINE, items: [{ item: 'asked:q1', was: 'i1a2b3' }] },
   dismiss: { ...MACHINE, item: 'stuck:tade/plan' },
   leftovers: { ...MACHINE, task: 'tade/plan', decision: 'start' },
@@ -379,6 +380,8 @@ describe('the verb table', () => {
         // Inbox items looked at on a phone: whether they read as new, as `later` is about when.
         ['seen', 'steer'],
         ['dismiss', 'steer'],
+        // Handing an item to its orchestrator: the item already waiting, sent once as the person's line.
+        ['hand', 'steer'],
         // An agent's leftovers started each or all left: what already waits, as `proposal` is.
         ['leftovers', 'steer'],
         ['finished', 'agents'],
@@ -722,6 +725,7 @@ describe('the lifecycle verbs', () => {
       'later',
       'seen',
       'dismiss',
+      'hand',
       'leftovers',
       'finished',
       'quit',
@@ -1219,6 +1223,7 @@ describe('the route table', () => {
       '/api/act/later',
       '/api/act/seen',
       '/api/act/dismiss',
+      '/api/act/hand',
       '/api/act/leftovers',
       '/api/act/finished',
       '/api/act/quit',

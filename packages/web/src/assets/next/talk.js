@@ -166,9 +166,12 @@ export function talkScreen(ctx, of = { id: null }) {
   handsTo(
     {
       on: () => talkOf(ctx.store()) !== null,
-      send(words) {
-        const key = outbox.send(words)
+      send(words, inbox = [], open = false) {
+        const key = outbox.send(words, [], inbox)
         items.toFoot()
+        // Open the conversation for a hand-over, but never put its words in
+        // the composer or take focus from what the person was writing.
+        if (open) ctx.screen('tade')
         return key
       },
       state: (key) => handedState(key),

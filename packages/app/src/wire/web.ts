@@ -539,7 +539,7 @@ export class Away implements Subject {
       talking: () => true,
       devices: () => (this.relayedPaired(id) === null ? [] : [device]),
       seen: () => this.conversation(),
-      ask: (said, arm, files, skill) => talk.askRemote(said, arm, files, skill),
+      ask: (said, arm, files, skill, material) => talk.askRemote(said, arm, files, skill, material),
       skills: () => talkSkills(talk),
       stop: () => talk.stopTurn(),
       said: (text, from, sent) => talk.remoteSaid(text, from, sent),
@@ -675,18 +675,23 @@ export class Away implements Subject {
    * asks (`ServerActs`), so this window's `surfaces.web` — off on a server,
    * which listens through `tade/1` and not here — is not asked again.
    */
-  serverActing(): WebActing {
+  private serverHalves(talking = false) {
     const withActing = (config: Config): Config => ({
       ...config,
       surfaces: {
         ...config.surfaces,
-        web: { ...config.surfaces.web, enabled: true, acting: true },
+        web: {
+          ...config.surfaces.web,
+          enabled: true,
+          acting: true,
+          ...(talking ? { talking: true } : {}),
+        },
       },
     })
     const surface = surfaceOf(withActing(this.config()).surfaces.web, this.localName)
     const trees = this.treesHalf()
     const plain = this.plainHalf()
-    const { acting } = halvesFor(surface, {
+    return halvesFor(surface, {
       notifications: () => ({ half: this.push.half(), key: () => this.push.key() }),
       tade: this.wire.opts.client,
       home: this.wire.opts.home,
@@ -710,10 +715,22 @@ export class Away implements Subject {
       devices: () => this.mustKnow(),
       conversation: () => this.conversation(),
       talk: this.deps.talk,
+      talkWith: this.deps.talkWith,
       now: () => this.wire.now(),
     })
+  }
+
+  serverActing(): WebActing {
+    const { acting } = this.serverHalves()
     if (acting === undefined) throw new Error('the acting half was not handed over')
     return acting
+  }
+
+  /** The same server doors for words, used by the Inbox's `hand` verb. */
+  serverAsking(): WebAsking {
+    const { asking } = this.serverHalves(true)
+    if (asking === undefined) throw new Error('the asking half was not handed over')
+    return asking
   }
 
   /**

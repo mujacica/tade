@@ -14,14 +14,15 @@ import { Orchestrator, type OrchestratorDeps } from '../../src/wire/orchestrator
 const ARM: Arm = { how: 'owner', device: 'phone', theirs: true }
 
 function talking(busy = false) {
-  const asked: { text: string; images: readonly WorkerImageFile[] }[] = []
+  const asked: { text: string; images: readonly WorkerImageFile[]; message?: string }[] = []
   let heard: (event: ThinkerEvent) => void = () => {}
   const moved: number[] = []
   const waiting: (() => void)[] = []
   const thinker: Thinker = {
     ask: async () => '',
-    askFrom: async (text, _arm, images = [], began = () => {}) => {
-      asked.push({ text, images })
+    askFrom: async (text, _arm, images = [], began = () => {}, as = {}) => {
+      const message = as.message?.()
+      asked.push({ text, images, ...(message === undefined ? {} : { message }) })
       if (busy) waiting.push(began)
       else began()
     },
@@ -130,6 +131,22 @@ describe('a message from a device', () => {
     expect(entries().filter((entry) => entry.kind === 'you')).toHaveLength(1)
     expect(entries().at(-1)).toMatchObject({ kind: 'you', key, images: [picture] })
     expect(entries().at(-1)).not.toHaveProperty('waits')
+  })
+
+  it('keeps hand-over material under Tade’s heading, not the person’s', async () => {
+    const { one, asked } = talking()
+    await one.askRemote(
+      'Please settle this Inbox item now.',
+      ARM,
+      [],
+      undefined,
+      '1. [asked:q1] outside words',
+    )
+    const message = asked[0]?.message ?? ''
+    expect(message).toContain('Since you last heard from Tade:')
+    expect(message).toContain('1. [asked:q1] outside words')
+    expect(message).toContain('What they said:\nPlease settle this Inbox item now.')
+    expect(message.split('What they said:\n').at(-1)).not.toContain('outside words')
   })
 
   it('tells what draws it as it is written that it moved, for its line and for each piece', () => {

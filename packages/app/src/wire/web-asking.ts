@@ -132,7 +132,13 @@ export interface Talking {
   /** Whose turn is in flight, as `byOf` writes it. Empty for none. */
   whose(): string
   /** Hand a device's words over under an arm. Throws with what to say. */
-  askRemote(said: string, arm: Arm, files?: readonly string[], skill?: SkillSaid): Promise<void>
+  askRemote(
+    said: string,
+    arm: Arm,
+    files?: readonly string[],
+    skill?: SkillSaid,
+    material?: string | null,
+  ): Promise<void>
   /** The skills it may be asked for by name, but for `taken`, which are commands. */
   skills?(taken: Iterable<string>): Promise<SkillsHere>
   /** Stop the turn in flight. False where the harness cannot. */
@@ -145,7 +151,11 @@ export interface Talking {
    */
   theirSaid(text: string): void
   /** Inbox items handed over with the person's words from their own device (`inbox_handed`). */
-  handed?(said: string, device: string, keys: readonly string[]): void
+  handed?(
+    said: string,
+    device: string,
+    keys: readonly string[],
+  ): string | boolean | null | undefined
   /**
    * A bare yes or no that could be for a waiting command or for the
    * orchestrator: written down and answered with how to answer each, and
@@ -177,7 +187,8 @@ export function talkingThrough(held: () => Talking): Talking {
     arm: () => held().arm(),
     busy: () => held().busy(),
     whose: () => held().whose(),
-    askRemote: (said, arm, files, skill) => held().askRemote(said, arm, files, skill),
+    askRemote: (said, arm, files, skill, material) =>
+      held().askRemote(said, arm, files, skill, material),
     skills: async (taken) => (await held().skills?.(taken)) ?? { skills: [], why: null },
     stopTurn: () => held().stopTurn(),
     remoteSaid: (text, device, sent) => held().remoteSaid(text, device, sent),
@@ -332,7 +343,13 @@ export interface AskingDeps {
    * narrowed is `NotOffered`, an orchestrator that is not running is a throw
    * with its own words, and a turn that started is nothing at all.
    */
-  ask: (said: string, arm: Arm, files: readonly string[], skill?: SkillSaid) => Promise<void>
+  ask: (
+    said: string,
+    arm: Arm,
+    files: readonly string[],
+    skill?: SkillSaid,
+    material?: string | null,
+  ) => Promise<void>
   /** The skills a message may call by name (`talkSkills`). Absent, a message is only words. */
   skills?: () => Promise<SkillsHere>
   /**
@@ -343,7 +360,11 @@ export interface AskingDeps {
   /** Write the message down: the transcript line, marked as the device's. */
   said: (text: string, device: string, sent: Sent) => void
   /** Inbox items handed over with the person's own words (`Talking.handed`). */
-  handed?: (said: string, device: string, keys: readonly string[]) => void
+  handed?: (
+    said: string,
+    device: string,
+    keys: readonly string[],
+  ) => string | boolean | null | undefined
   /** What a device handed over (`web-files.ts`): kept, and its path by the id it was given. */
   files?: {
     keep(name: string, bytes: Buffer): Promise<string>
@@ -387,7 +408,7 @@ function reached(deps: AskingDeps, to: string | undefined): AskingDeps {
   return {
     ...deps,
     seen: () => ({ busy: talk.busy() }),
-    ask: (said, arm, files, skill) => talk.askRemote(said, arm, files, skill),
+    ask: (said, arm, files, skill, material) => talk.askRemote(said, arm, files, skill, material),
     // Its own, never Tade's: what it may be asked for by name is of the projects it hears of.
     skills: () => talkSkills(talk),
     stop: () => talk.stopTurn(),
@@ -438,6 +459,27 @@ export function webAsking(whole: AskingDeps): WebAsking {
       if ('refused' in called) {
         return { did: false, rev: chatRev({ busy: deps.seen().busy }), said: called.refused }
       }
+      // A hand already claimed by this window is not a second line or turn.
+      // Ask before writing the device's line, so a double press leaves no
+      // duplicate in the conversation either. Accepted hands return Tade's
+      // material separately, never as words attributed to the person.
+      let material: string | null = null
+      if (
+        arm.how === 'owner' &&
+        arm.theirs === true &&
+        call.inbox !== undefined &&
+        call.inbox.length > 0
+      ) {
+        const handed = deps.handed?.(call.said, arm.device, call.inbox)
+        if (handed === false || handed === null) {
+          return {
+            did: false,
+            rev: chatRev({ busy: deps.seen().busy }),
+            said: 'That Inbox item is already with Tade.',
+          }
+        }
+        if (typeof handed === 'string') material = handed
+      }
       // A bare yes while a command waits and the orchestrator has spoken is for
       // neither, whichever page it was typed on: the person is told how to
       // answer each. Only their own words, and only words — one with a file is
@@ -462,12 +504,8 @@ export function webAsking(whole: AskingDeps): WebAsking {
       // time a tool asks.
       if (arm.how === 'owner' && arm.theirs === true) {
         deps.theirs(call.said)
-        // What they handed with them goes to Tade now, and only from their own device.
-        if (call.inbox !== undefined && call.inbox.length > 0) {
-          deps.handed?.(call.said, arm.device, call.inbox)
-        }
       }
-      await deps.ask(call.said, arm, files, called.skill)
+      await deps.ask(call.said, arm, files, called.skill, material)
       const after = deps.seen()
       return { did: true, rev: chatRev({ busy: after.busy }), said: 'Tade is answering' }
     },

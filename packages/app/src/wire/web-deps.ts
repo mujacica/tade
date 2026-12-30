@@ -184,7 +184,15 @@ export interface AwayDeps {
    */
   presses?: Pick<
     PressDoors,
-    'schedule' | 'decide' | 'question' | 'later' | 'seen' | 'dismiss' | 'leftovers' | 'quit'
+    | 'schedule'
+    | 'decide'
+    | 'question'
+    | 'later'
+    | 'seen'
+    | 'dismiss'
+    | 'hand'
+    | 'leftovers'
+    | 'quit'
   >
   /** An approval's Always allow pressed on a device (`Decisions.alwaysAs`); absent, `not_offered`. */
   always?: (call: { task: string; approval: string; was: string }, by: string) => Promise<string>

@@ -988,6 +988,8 @@ export class Heart {
       note: (text, id) => this.orchestrators.tellable(id).note(text),
       tell: (text, id) => this.orchestrators.tellable(id).tell(text),
       front: (id) => void this.orchestrators.show(id),
+      say: (text, id) => this.orchestrators.of(id).hand(text),
+      ask: (call, from) => this.away.serverAsking().ask(call, from),
       steer: async (task, message, opts) => {
         await this.wire.opts.client.steerAgent(task, message, opts)
       },
@@ -1348,6 +1350,7 @@ export class Heart {
         later: (call, by) => this.decisions.laterAs(call, by),
         seen: (call, by) => this.decisions.seenAs(call, by),
         dismiss: (call, by) => this.decisions.dismissAs(call, by),
+        hand: (call, from) => this.decisions.handAs(call, from),
         leftovers: (call, by) => this.decisions.leftoversAs(call, by),
         // A background job stopped from the page's foot or the phone.
         quit: (call, by) => this.background.quitAs(call, by),

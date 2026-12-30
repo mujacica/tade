@@ -10,13 +10,10 @@ import { deliver, press, standing } from './acts.js'
 import { startsOf } from './docs.js'
 import { handing, handSaid, handTo } from './hand.js'
 import {
-  agentOf,
-  askedOf,
   inboxGroupOf,
   isDismissable,
   isLeftovers,
   itemRev,
-  kindOf,
   LEFTOVERS_KEY,
   questionOf,
   rowPressOf,
@@ -330,14 +327,14 @@ function docActs(ctx, row, add, count, question = null) {
 }
 
 /**
- * What is put on the line to Tade when an item is handed over: where it came
- * from and what it asks, for the person to finish in their own words. Nothing
- * is sent until they send it (`draftToTade`).
+ * The person's complete line when an item is handed over. Its key names the
+ * item; the question and any outside material travel separately as Tade's
+ * news, never as instructions attributed to the person. It is sent at once,
+ * with no second Send and no composer draft read.
  */
 export function handDraft(row) {
-  const asked = askedOf(row).replace(/\s+/g, ' ').trim()
-  const from = `${row.project || 'Tade'} › ${agentOf(row)}`
-  return `About ${from} (${kindOf(row).said})${asked === '' ? '' : `: “${asked}”`}. `
+  const key = row.waiting?.key
+  return `Please settle this Inbox item${key ? ` (${key})` : ''} now, and tell me what you settled and what you could not.`
 }
 
 /**

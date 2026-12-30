@@ -186,6 +186,7 @@ const acting: WebActing = {
   resolve: (call) => did('resolve', call),
   question: (call) => did('question', call),
   later: (call) => did('later', call),
+  hand: (call) => did('hand', call),
   seen: (call) => did('seen', call),
   dismiss: (call) => did('dismiss', call),
   leftovers: (call) => did('leftovers', call),

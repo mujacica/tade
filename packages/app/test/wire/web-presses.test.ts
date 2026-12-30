@@ -109,6 +109,28 @@ function world(
   return { acting, wire, removed, wrote, state: () => state }
 }
 
+describe('handing an Inbox item from away', () => {
+  it('uses the DECISIONS door with the device, and never runs two at once', async () => {
+    const calls: { call: unknown; from: From }[] = []
+    let finish: (() => void) | undefined
+    const gate = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    const one = world({
+      hand: async (call, from) => {
+        calls.push({ call, from })
+        await gate
+        return { did: true, rev: 'r1', said: 'Handed.' }
+      },
+    })
+    const first = one.acting.hand({ was: 'r1', item: 'asked:q1' }, PHONE)
+    await expect(one.acting.hand({ was: 'r1', item: 'asked:q1' }, PHONE)).rejects.toThrow(Moved)
+    finish?.()
+    await first
+    expect(calls).toEqual([{ call: { was: 'r1', item: 'asked:q1' }, from: PHONE }])
+  })
+})
+
 describe('what a schedule’s rule is, as a person types one', () => {
   it('reads every so often, at times and on days, a moment, and cron', () => {
     expect(whenOf('30m')).toEqual({ every: '30m' })

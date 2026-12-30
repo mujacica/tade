@@ -22,6 +22,7 @@ import {
 import { UNDO_MS } from '../src/assets/next/inbox-card.js'
 import { HOME } from '../src/assets/next/place.js'
 import { emptyStore } from '../src/assets/store.js'
+import { fakeTade, noTade } from './fake-tade.ts'
 import { NOW, project as projectFixture } from './fixtures.ts'
 
 const keyOf = (id: string) => `\u001f${id}`
@@ -329,10 +330,13 @@ describe('what the card offers to press', () => {
     expect(acts.open).toBe('/?t=app/r')
   })
 
-  it('puts where it came from and what it asks on the line to Tade, for the person to finish', async () => {
+  it('names the item by key, without making its question the person’s words', async () => {
     const { handDraft } = await import('../src/assets/next/inbox-press.js')
     const said = handDraft(row({ id: 'app/q', waiting: { says: { words: 'A or B?' } } }))
-    expect(said).toBe('About app › q (asks you): “A or B?”. ')
+    expect(said).toBe(
+      'Please settle this Inbox item now, and tell me what you settled and what you could not.',
+    )
+    expect(said).not.toContain('A or B?')
   })
 })
 
@@ -628,6 +632,7 @@ describe('the card’s own words', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+    noTade()
     Object.defineProperty(globalThis, 'document', {
       value: was.document,
       configurable: true,
@@ -649,12 +654,15 @@ describe('the card’s own words', () => {
       session: () => ({ device: 'one' }),
       revOf: () => 0,
       back: () => {},
+      screen: () => {},
     }
     const asked = row({
       id: 'asked:q1',
       kind: 'asked',
       task: null,
       waiting: {
+        key: 'asked:q1',
+        rev: 'r1',
         asked: 'q1',
         options: ['A tile', 'A page'],
         recommended: 1,
@@ -715,6 +723,19 @@ describe('the card’s own words', () => {
     )
     await at.sent()
     expect(at.posted).toHaveLength(1)
+  })
+
+  it('sends Hand to Tade at once, once, without touching the answer box', async () => {
+    const tade = fakeTade()
+    const at = await cardWith()
+    at.type('keep this answer')
+    const hand = at.node.querySelector('.icard-hand') as StillElement
+    hand.dispatchEvent(new StillEvent('click'))
+    hand.dispatchEvent(new StillEvent('click'))
+    expect(tade.sent).toHaveLength(1)
+    expect(tade.inbox).toEqual([['asked:q1']])
+    expect(tade.opened).toEqual([true])
+    expect(at.box.value).toBe('keep this answer')
   })
 
   it('draws a document brief above its Accept, Reject and message box', async () => {

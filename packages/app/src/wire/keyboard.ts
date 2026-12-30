@@ -70,7 +70,7 @@ import { hovered, type Reach, scrollable } from '../scroll.ts'
 import type { Skin } from '../skin.ts'
 import { terminalSplitShown } from '../split.ts'
 import { AUTOMATIONS_ACTIONS } from '../view/automations.ts'
-import { boxWidth, cardWidth, DECISIONS_ACTIONS, wordsFor } from '../view/decisions.ts'
+import { boxWidth, cardWidth, DECISIONS_ACTIONS } from '../view/decisions.ts'
 import { besideFirst } from '../view/split.ts'
 import { THREADS_ACTIONS, threadsStep } from '../view/threads.ts'
 import { type Subject, saidDetail, type Wiring } from './context.ts'
@@ -595,16 +595,15 @@ export class Keyboard implements Subject {
   /**
    * Enter at the answer box: its words go through the Inbox's own door, which
    * answers a question or a document with them and empties the box. Anything
-   * else is handed to Tade there, and the words are said here, as the
-   * person's own line, which is what settles it. `now` (ctrl+enter, or ctrl+s,
-   * as in a durable agent's lane): an agent told the answer reads it now.
+   * else is handed to Tade by DECISIONS, as the person's own line, without
+   * touching the orchestrator composer. `now` (ctrl+enter, or ctrl+s, as in a
+   * durable agent's lane): an agent told the answer reads it now.
    */
   private sendBox(key: string, now = false): void {
     this.syncBox(key)
     const words = this.box.getExpandedText().trim()
     if (words === '') return
     this.deps.run(`${now ? DECISIONS_ACTIONS.sayNow : DECISIONS_ACTIONS.say}${key}\n${words}`)
-    if (wordsFor(key) === 'hand') this.deps.say(words)
   }
 
   /**

@@ -235,6 +235,7 @@ describe('model suggestions through the settings and Inbox doors', () => {
       decideProposal: async () => '',
       note: () => {},
       tell: told,
+      say: () => {},
       steer: async () => {},
     })
     const answer = await inbox.answerAsked(

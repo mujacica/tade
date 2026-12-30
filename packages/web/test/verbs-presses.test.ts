@@ -4,6 +4,7 @@ import { QUESTION, verbFor } from '../src/verbs.ts'
 import {
   DISCARD,
   FINISHED,
+  HAND,
   PRESS_VERBS,
   PROPOSAL,
   PUSH,
@@ -154,6 +155,27 @@ describe('the presses’ verbs', () => {
     expect(new Set([one.asked.payload, two.asked.payload, other.asked.payload]).size).toBe(3)
   })
 
+  it('hands one Inbox item by key and revision, with no words from the app', async () => {
+    const body = { ...MACHINE, item: 'asked:q1' }
+    expect(parses(HAND, body)).toBe(true)
+    expect(parses(HAND, { ...body, said: 'an unsent draft' })).toBe(false)
+    const got = HAND.read(body)
+    if (!got.ok) throw new Error('that hand body did not parse')
+    expect(got.asked).toMatchObject({ verb: 'hand', machine: true, task: '', project: '' })
+    const from: From = { how: 'remote', device: '00112233445566aa' }
+    const seen: { call: unknown; from: From }[] = []
+    await got.asked.run(
+      actingStub({
+        hand: (call, by) => {
+          seen.push({ call, from: by })
+          return Promise.resolve({ did: true, rev: 'r1', said: 'Handed.' })
+        },
+      }),
+      from,
+    )
+    expect(seen).toEqual([{ call: { was: 'r1', item: 'asked:q1' }, from }])
+  })
+
   it('reach their own method, with the provenance carried in', async () => {
     const from: From = { how: 'remote', device: '00112233445566aa' }
     const seen: { verb: string; call: unknown; from: From }[] = []
@@ -200,6 +222,8 @@ describe('the presses’ verbs', () => {
       },
       later: { call: { ...machine, item: 'asked:1', when: 'morning' } },
       seen: { call: { ...machine, items: [{ item: 'asked:1', was: 'i1' }] } },
+      dismiss: { call: { ...machine, item: 'stuck:1' } },
+      hand: { call: { ...machine, item: 'asked:1' } },
       leftovers: { call: { ...machine, task, decision: 'start' } },
       finished: { call: machine, confirm: true },
       quit: { call: { ...machine, job: 'j-0a1b2c' } },
