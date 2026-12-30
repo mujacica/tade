@@ -36,6 +36,21 @@
     top: 0;
   }
 }
+/* The list outgrows a desk's pane once the orchestrator is docked under it:
+   its last row stays at the pane's foot rather than under the panel. Only for
+   a mouse: on a touch screen it slid over Accounts as the list scrolled
+   (`browser-desk.ts`'s covered, duo-large), and there it scrolls into view. */
+@container plain (min-width: 820px) {
+  @media (pointer: fine) {
+    .is-settings .theme-choice {
+      position: sticky;
+      bottom: 0;
+      padding-block: var(--s1);
+      border-top: 1px solid var(--line);
+      background: var(--bg);
+    }
+  }
+}
 @container plain (width < 820px) {
   /* One at a time: the home is the page, and a group or a setting opens in its
      place, under the head's Back to the list. */
