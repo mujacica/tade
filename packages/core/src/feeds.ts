@@ -234,6 +234,7 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   inbox_handed: 'who holds an item in this machine’s Inbox: the person, or its orchestrator',
   inbox_back: 'who holds an item in this machine’s Inbox: the person, or its orchestrator',
   inbox_later: 'when an item in this machine’s Inbox comes back to the person',
+  inbox_dismissed: 'what the person put away in this machine’s Inbox',
   place_made: 'where this machine’s threads live, which its own window and away view draw',
   place_owned: 'where this machine’s threads live, which its own window and away view draw',
   place_renamed: 'where this machine’s threads live, which its own window and away view draw',

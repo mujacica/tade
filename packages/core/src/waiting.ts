@@ -450,6 +450,43 @@ export function inboxLaterIn(events: readonly TadeEvent[]): Map<string, LaterSta
   return out
 }
 
+/** One key's newest dismissal: when, and the `rev` it was at. */
+export interface DismissedStanding {
+  at: number
+  rev: string
+}
+
+/** Every key the person dismissed (`inbox_dismissed`), its newest line each. */
+export function inboxDismissedIn(events: readonly TadeEvent[]): Map<string, DismissedStanding> {
+  const out = new Map<string, DismissedStanding>()
+  for (const event of events) {
+    if (event.type !== 'inbox_dismissed') continue
+    const key = text(event.detail.key)
+    if (key) out.set(key, { at: timeOf(event.ts), rev: text(event.detail.rev) })
+  }
+  return out
+}
+
+/**
+ * Whether the person may dismiss an item: something failed or stuck, which nothing here answers.
+ * One with a question on it is answered instead.
+ */
+export const dismissable = (item: Pick<Waiting, 'kind' | 'key' | 'asked' | 'owner'>): boolean =>
+  item.kind === 'stuck' &&
+  item.key.startsWith('stuck:') &&
+  item.asked === null &&
+  item.owner !== 'orchestrator'
+
+/** A reason without its figures: a stalled agent's counts the minutes, and is the same trouble. */
+const alike = (reason: string): string => reason.replace(/\d+[hm]?/g, '')
+
+/** Whether a dismissal still holds: the same trouble, and its agent not moved since (`since`). */
+const dismissedStill = (
+  item: Pick<Waiting, 'since' | 'rev'>,
+  left: DismissedStanding | undefined,
+): boolean =>
+  left !== undefined && alike(left.rev) === alike(item.rev) && left.at >= (item.since ?? 0)
+
 /** `key@rev` of everything somebody has looked at (`inbox_seen`). */
 export function inboxSeenIn(events: readonly TadeEvent[]): Set<string> {
   const seen = new Set<string>()
@@ -588,6 +625,8 @@ export function waitingItems(input: {
   handed?: ReadonlyMap<string, HandedStanding>
   /** What was left for later (`inboxLaterIn`). */
   later?: ReadonlyMap<string, LaterStanding>
+  /** What failed or got stuck and the person dismissed (`inboxDismissedIn`). */
+  dismissed?: ReadonlyMap<string, DismissedStanding>
   /** A bounded piece of each document, keyed as its Waiting key, when read locally. */
   documentText?: ReadonlyMap<string, string>
   /**
@@ -611,7 +650,9 @@ export function waitingItems(input: {
   const documents = new Map<string, Document>()
   for (const task of input.tasks) {
     const one = taskItem(task)
-    if (one) items.push(one)
+    if (one === null) continue
+    if (one.kind === 'stuck' && dismissedStill(one, input.dismissed?.get(one.key))) continue
+    items.push(one)
   }
   for (const doc of waitingDocuments(input.documents ?? [], input.now)) {
     const key = `doc:${doc.task}:${doc.path}`
@@ -1406,6 +1447,7 @@ export const WAITING_EVENTS = [
   'inbox_handed',
   'inbox_back',
   'inbox_later',
+  'inbox_dismissed',
   'message_sent',
   'task_created',
   'run_started',

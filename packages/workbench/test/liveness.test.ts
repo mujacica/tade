@@ -226,6 +226,20 @@ describe('livenessFrom', () => {
     expect(unsaid).not.toHaveProperty('background')
   })
 
+  it('says an agent stopped on purpose was, until it is started again', async () => {
+    const task = await client.createTask({ project: 'app', slug: 'refunds', intent: 'fix refunds' })
+    const start = () => client.startAgent({ task: task.id, cwd: task.worktree, prompt: '' })
+    const dead = async () => (await livenessFrom(client).lanes(task.id)).filter((s) => !s.alive)
+    await start()
+    expect(client.stopped().has(task.id)).toBe(false)
+    await client.stopAgent(task.id)
+    await until(() => client.stopped().has(task.id))
+    expect((await dead()).map((s) => s.stopped)).toEqual([true])
+    await start()
+    await until(() => !client.stopped().has(task.id))
+    expect(await dead()).toEqual([])
+  })
+
   it('returns nothing rather than failing when the workbench goes away', async () => {
     const probe = livenessFrom(client)
     await client.close()

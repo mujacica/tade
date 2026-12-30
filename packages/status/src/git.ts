@@ -559,6 +559,7 @@ async function lookAtGit(worktree: string, opts: GitProbeOptions): Promise<GitPr
   let ahead: number | null = null
   let behind: number | null = null
   let mergedIntoBase = false
+  let landed = false
   const onBase = opts.baseRef !== null && status.head === opts.baseRef.replace(/^origin\//, '')
   if (opts.baseRef && status.oid && !onBase) {
     // `git status --branch` has already counted this when the branch's
@@ -603,10 +604,13 @@ async function lookAtGit(worktree: string, opts: GitProbeOptions): Promise<GitPr
       if (
         !contained &&
         (ahead ?? 0) > 0 &&
-        status.paths.length === 0 &&
         (await ownWorkAhead(worktree, opts.baseRef, opts.taskBase, gitMs))
       ) {
-        mergedIntoBase = await givesNothing(worktree, opts.baseRef, status.oid, gitMs)
+        // Files uncommitted beside it may be an agent's next piece of work, so that is said
+        // apart (`landed`): merged only once its agent is stopped (`deriveState`).
+        const merged = await givesNothing(worktree, opts.baseRef, status.oid, gitMs)
+        if (status.paths.length === 0) mergedIntoBase = merged
+        else landed = merged
       }
     }
   }
@@ -631,6 +635,7 @@ async function lookAtGit(worktree: string, opts: GitProbeOptions): Promise<GitPr
       behind,
       baseRef: opts.baseRef,
       mergedIntoBase,
+      ...(landed ? { landed } : {}),
       // Porcelain v2 omits branch.ab when the configured upstream no longer exists.
       upstreamGone: status.upstream !== null && status.ahead === null,
       pr,

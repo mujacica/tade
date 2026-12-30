@@ -140,7 +140,8 @@ export function noticeable(task: TaskIn, thread?: string | null): TaskNow {
   return {
     id: task.id,
     project: task.project,
-    state: task.state,
+    // Stopped on purpose before it did anything (`markOf`): no failure to push.
+    state: task.state === 'failed' && task.mark === 'stopped' ? 'queued' : task.state,
     // An approval waiting, which is a different fact from `question`: an agent
     // that asked something in words is not an agent whose tool call is held.
     waiting: task.approval !== null,

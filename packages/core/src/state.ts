@@ -90,6 +90,12 @@ export const SWEPT_REASON = 'merged; worktree cleaned up'
 /** A task whose worktree git says is gone: there is nowhere left to open its agent. */
 export const WORKTREE_MISSING = 'worktree missing'
 
+/**
+ * Why a task is `failed` when nothing went wrong: somebody stopped its agent before it had changed
+ * anything. Drawn as stopped (`markOf`), and no surface calls it trouble.
+ */
+export const STOPPED_REASON = 'stopped before it changed anything'
+
 /** What each kind of work an agent left running is, as the reason it is still working. */
 const WAITING_ON: Record<BackgroundWork['kind'], string> = {
   command: 'waiting on its background command',
@@ -209,6 +215,13 @@ export function deriveState(b: ProbeBundle): Derived {
   const dead = mostRecent(b.agents)
   if (dead) {
     if (hasCleanWork && b.tests !== 'fail') return d('review', reviewReason(ahead, b.tests))
+    // Stopped on purpose with its commits in the base: what it left beside them is not trouble. A
+    // crash there is, since those files may be the next piece of work.
+    if (dead.stopped && git.landed)
+      return d('merged', `merged, with ${dirty} uncommitted files left`)
+    // Stopped on purpose with nothing to show for it: over, and nobody's to look at (`markOf`).
+    // Only where git could count: what could not be compared may be work.
+    if (dead.stopped && dirty === 0 && git.ahead === 0) return d('failed', STOPPED_REASON)
     if (dead.exitCode !== null && dead.exitCode !== 0) {
       return d('failed', `agent exited with code ${dead.exitCode}`)
     }
@@ -257,7 +270,8 @@ function byAgents(b: ProbeBundle, stopped: string): Derived {
     return d('blocked', IDLE_REASON)
   }
   const dead = mostRecent(b.agents)
-  if (dead?.exitCode !== null && dead?.exitCode !== undefined && dead.exitCode !== 0) {
+  // One stopped on purpose exits with whatever its stop gave it.
+  if (dead && !dead.stopped && dead.exitCode !== null && dead.exitCode !== 0) {
     return d('failed', `agent exited with code ${dead.exitCode}`)
   }
   if (dead) return d('review', stopped)

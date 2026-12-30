@@ -28,6 +28,10 @@ State is derived by one pure function, `deriveState(bundle)` in
 - **A task sharing the checkout (`bundle.shared`) goes through `deriveShared`**, which never reads
   the files or commits: they are every agent's. Its state is its agent's alone — a rule about dirty
   files or commits belongs in `deriveState` only.
+- **Stopped on purpose is read from the journal, never an exit code** (`stoppedFrom`): a stop and a
+  crash exit alike. With nothing changed it is `failed` for `STOPPED_REASON`, which `markOf` draws as
+  stopped and no surface calls trouble; with its commits squash-merged and files left it is `merged`
+  (`GitSnapshot.landed`). A crash is neither, whatever it left.
 - **Finished is not a state, and a review closed unmerged is not one either.** `merged` is read
   off git or the review; what ends a task is `task_done`, by its own done rule (`ruleMet`,
   `core/src/done.ts`). A task that ends when its review is merged *or closed* has the `settled`

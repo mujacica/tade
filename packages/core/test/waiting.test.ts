@@ -17,9 +17,11 @@ import {
   answeredFrom,
   answeredSince,
   askedIn,
+  dismissable,
   documentOf,
   followedOf,
   HANDED_MOST_MS,
+  inboxDismissedIn,
   inboxHandedIn,
   inboxLaterIn,
   inboxSeenIn,
@@ -75,6 +77,7 @@ function fold(events: readonly TadeEvent[], tasks: readonly WaitingTask[] = [], 
     seen: inboxSeenIn(events),
     handed: inboxHandedIn(events),
     later: inboxLaterIn(events),
+    dismissed: inboxDismissedIn(events),
     now,
   })
 }
@@ -90,6 +93,44 @@ const leftover = (minute = 0) =>
     },
     minute,
   )
+
+describe('dismissing what failed or got stuck', () => {
+  const crashed = (over: Partial<WaitingTask> = {}) =>
+    task({
+      task: 'tade/a',
+      mark: 'failed',
+      reason: 'agent gone, 1 uncommitted files left',
+      since: T0,
+      ...over,
+    })
+  const dismissed = (rev: string, minute = 5, key = 'stuck:tade/a') =>
+    event('inbox_dismissed', 'tade/a', { key, rev, by: 'you' }, minute)
+
+  it('keeps a real failure until it is dismissed, and then lets it go', () => {
+    const [item] = fold([], [crashed()])
+    expect(item && dismissable(item)).toBe(true)
+    expect(fold([dismissed(item?.rev ?? '')], [crashed()])).toEqual([])
+  })
+
+  it('brings it back once its agent has run and stopped again, or fails another way', () => {
+    const line = dismissed('agent gone, 1 uncommitted files left')
+    expect(fold([line], [crashed({ since: T0 + 6 * MINUTE })])).toHaveLength(1)
+    expect(fold([line], [crashed({ reason: 'agent exited with code 1' })])).toHaveLength(1)
+  })
+
+  it('stays dismissed while a stalled agent only counts more minutes', () => {
+    const quiet = (reason: string) => crashed({ mark: 'working', stalled: true, reason })
+    const line = dismissed('no output for 42m')
+    expect(fold([line], [quiet('no output for 1h05m')])).toEqual([])
+  })
+
+  it('dismisses nothing that asks for an answer', () => {
+    const asks = task({ task: 'tade/a', mark: 'needs-you', reason: 'turn ended', since: T0 })
+    const [item] = fold([], [asks])
+    expect(item && dismissable(item)).toBe(false)
+    expect(fold([dismissed(item?.rev ?? '', 5, item?.key)], [asks])).toHaveLength(1)
+  })
+})
 
 describe('what a task waits on', () => {
   it('reads each kind off what the task already says, one item per task', () => {

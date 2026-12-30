@@ -502,6 +502,12 @@ export const EventType = z.enum([
    * Written again with `until: 0` to take it back out early.
    */
   'inbox_later',
+  /**
+   * The person dismissed a failed or stuck item: `key`, the `rev` it was at, `surface` and `by`. It
+   * is out of the Inbox until its agent has started or stopped again (`waitingItems`); the task,
+   * its folder and its files are as they were.
+   */
+  'inbox_dismissed',
   // intake: work that came from outside this machine
   /**
    * An external request was handed to this machine — a labelled issue, a
@@ -1588,6 +1594,7 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   inbox_handed: 'routine',
   inbox_back: 'routine',
   inbox_later: 'routine',
+  inbox_dismissed: 'routine',
   // Notable, all four of them, and none is `routine`: an outside request is
   // the one kind of news nobody at this machine asked for, so somebody coming
   // back wants to see that it arrived, what was decided and what is waiting.

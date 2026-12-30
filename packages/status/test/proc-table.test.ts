@@ -173,6 +173,39 @@ describe('the sample, on a /proc', () => {
     expect(execd.rows.find((row) => row.pid === 10)?.command).toBe('node server.js')
   })
 
+  it('counts memory in the machine’s own pages, where its auxiliary vector says their size', async () => {
+    const proc = fakeProc()
+    proc.put(10, { comm: 'zsh', ppid: 1, rss: 3 })
+    const wide = process.arch !== 'ia32' && process.arch !== 'arm'
+    const word = wide ? 8 : 4
+    // AT_HWCAP (16) first, then AT_PAGESZ (6), then AT_NULL: a 16 KiB kernel's.
+    const words = [16, 1, 6, 16_384, 0, 0]
+    const auxv = Buffer.alloc(words.length * word)
+    words.forEach((one, i) => {
+      if (wide) auxv.writeBigUInt64LE(BigInt(one), i * word)
+      else auxv.writeUInt32LE(one, i * word)
+    })
+    mkdirSync(join(proc.root, 'self'))
+    writeFileSync(join(proc.root, 'self', 'auxv'), auxv)
+    const table = rowsOf(await procSampler({ root: proc.root }).sample({ roots: [10], now: NOW }))
+    expect(table.rows.find((row) => row.pid === 10)?.rss).toBe(3 * 16_384)
+  })
+
+  it('leaves out a process that went after it was listed, and says a read that failed', async () => {
+    const proc = fakeProc()
+    proc.put(10, { comm: 'zsh', ppid: 1 })
+    proc.put(11, { comm: 'gone', ppid: 10 })
+    // Listed, and its stat already gone: what a process ending mid-look is.
+    rmSync(join(proc.root, '11', 'stat'))
+    const sampler = procSampler({ root: proc.root })
+    const table = rowsOf(await sampler.sample({ roots: [10], now: NOW }))
+    expect(table.rows.map((row) => row.pid)).toEqual([10])
+    // Any other failure is the look's, never a process that is not there.
+    mkdirSync(join(proc.root, '11', 'stat'))
+    const failed = await sampler.sample({ roots: [10], now: NOW + FULL_MS })
+    expect(failed).toEqual({ problem: `${proc.root} could not be read (EISDIR)` })
+  })
+
   it('says a /proc that will not list rather than answering with nothing', async () => {
     const sampled = await procSampler({ root: '/nonexistent/proc' }).sample({ roots: [], now: NOW })
     expect(sampled).toEqual({ problem: '/nonexistent/proc could not be read (ENOENT)' })

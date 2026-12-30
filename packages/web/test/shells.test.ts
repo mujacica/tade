@@ -1,6 +1,7 @@
 import { request } from 'node:http'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type From, Moved, NotOffered, NotThere, type Outcome, TooMuch } from '../src/acting.ts'
+import { appendDevice } from '../src/devices.ts'
 import { Receipts } from '../src/receipts.ts'
 import { routesFor, SHELL } from '../src/routes.ts'
 import {
@@ -418,5 +419,129 @@ describe('a terminal, over a real listener', () => {
     expect(lines.at(-1)?.detail).toMatchObject({ tool: 'shell type', about: ROW.id, why: 'done' })
     expect(lines.length, 'the refused ones are written down too').toBeGreaterThan(1)
     expect(JSON.stringify(one.told)).not.toContain('secret words')
+  })
+})
+
+/** A window that hands over a terminal's own bytes: what it was asked, and whether it was let go. */
+function rawHalf(
+  then: (bytes: (data: Uint8Array) => void, ended: (why: ShellWhy) => void) => void,
+) {
+  const it = { asked: [] as { id: string; since: number }[], stopped: 0 }
+  const shells: WebShells = {
+    ...half().shells,
+    raw: async (id, since, bytes, ended) => {
+      it.asked.push({ id, since })
+      if (id === 'unread') return { why: 'unread' }
+      // After the screen is handed back, as a lane prints: never before it.
+      setImmediate(() => then(bytes, ended))
+      return {
+        rows: ['$ ls'],
+        cols: 80,
+        height: 24,
+        cursor: { line: 0, column: 4 },
+        stop: () => {
+          it.stopped++
+        },
+      }
+    },
+  }
+  return { it, shells }
+}
+const RAW = `/api/shell/raw?id=${ROW.id}&since=5`
+
+/** Each event of a stream that has one, and its data. */
+const events = (text: string) =>
+  [...text.matchAll(/^event: (.*)\ndata: (.*)$/gm)].map((each) => [
+    each[1],
+    JSON.parse(each[2] ?? 'null'),
+  ])
+
+describe('a terminal’s own bytes', () => {
+  it('are the screen, then every byte as it was printed, then why there are no more', async () => {
+    const euro = new TextEncoder().encode('€')
+    const { it: held, shells } = rawHalf((bytes, ended) => {
+      bytes(new TextEncoder().encode('\x1b[31mcrimson'))
+      // A character cut in two by the lane's own chunks is one character here.
+      bytes(euro.slice(0, 1))
+      bytes(euro.slice(1))
+      ended('gone')
+    })
+    const one = await start({}, { owned: { shells } })
+    const { cookie } = await pair(one)
+    expect(said(await ask(one, '/api/shells', { headers: { cookie } })).mode).toBe('full')
+    const got = await read(one, RAW, { cookie })
+    expect(got.status).toBe(200)
+    expect(events(got.text)).toEqual([
+      ['screen', { rows: ['$ ls'], cols: 80, height: 24, cursor: { line: 0, column: 4 } }],
+      ['bytes', '\x1b[31mcrimson'],
+      ['bytes', '€'],
+      ['over', { why: 'gone', said: 'This terminal is closed.' }],
+    ])
+    expect(held.asked).toEqual([at])
+    await vi.waitFor(() => expect(held.stopped).toBe(1), { timeout: 30_000 })
+    // Never written down: nothing printed is in what the journal is told.
+    expect(JSON.stringify(one.told)).not.toContain('crimson')
+  })
+
+  it('are let go of when the page goes away', async () => {
+    const { it: held, shells } = rawHalf(() => {})
+    const one = await start({}, { owned: { shells } })
+    const { cookie } = await pair(one)
+    const [host, port] = one.host.split(':')
+    const req = request({
+      host,
+      port: Number(port),
+      path: RAW,
+      headers: { host: one.host, cookie },
+    })
+    req.on('response', (res) => {
+      res.on('error', () => {})
+      res.once('data', () => req.destroy())
+    })
+    req.on('error', () => {})
+    req.end()
+    await vi.waitFor(() => expect(held.stopped).toBe(1), { timeout: 30_000 })
+  })
+
+  it('are no route from anywhere but this machine’s own door', async () => {
+    const { it: held, shells } = rawHalf(() => {})
+    const one = await start({ passkeyMs: 12 * 3_600_000 }, { owned: { shells } })
+    // The loopback listener, reached by the name a proxy on this machine serves.
+    const host = 'studio.yak-bebop.ts.net'
+    const paired = await pair(one, { headers: { host, origin: `https://${host}` } })
+    // Off this machine's door a session is a passkey login: the line a first one leaves.
+    await appendDevice(one.home, {
+      kind: 'passkey',
+      device: paired.device,
+      at: new Date().toISOString(),
+      id: 'a'.repeat(43),
+      key: 'b'.repeat(120),
+      alg: -7,
+      counter: 0,
+      synced: true,
+      transports: ['internal'],
+    })
+    const headers = { host, cookie: paired.cookie }
+    const listed = await ask(one, '/api/shells', { headers })
+    expect([listed.status, said(listed).mode]).toEqual([200, 'cleaned'])
+    const answer = await ask(one, RAW, { headers })
+    expect([answer.status, said(answer).error]).toEqual([404, 'no_such'])
+    expect(held.asked).toEqual([])
+  })
+
+  it('are refused for a query that names none, and say why one could not be read', async () => {
+    const { shells } = rawHalf(() => {})
+    const one = await start({}, { owned: { shells } })
+    const { cookie } = await pair(one)
+    const bad = await ask(one, '/api/shell/raw?id=a', { headers: { cookie } })
+    expect(said(bad).error).toBe('malformed')
+    const got = await read(one, '/api/shell/raw?id=unread&since=5', { cookie })
+    expect(events(got.text)).toEqual([
+      ['over', { why: 'unread', said: 'This terminal could not be read.' }],
+    ])
+    const without = await start({}, { owned: { shells: half().shells } })
+    const other = await pair(without)
+    const none = await ask(without, RAW, { headers: { cookie: other.cookie } })
+    expect(none.status).toBe(404)
   })
 })

@@ -341,6 +341,22 @@ export function failed(tade: Workbench, id: string, why: string): string {
 }
 
 /**
+ * The lines with each answer said to be whoever's its question was. One pressed in the Inbox before
+ * 30 Dec 2026 did not say (`with`), so the orchestrator that asked never read it, and listed the
+ * question as waiting on the person for days after they answered it.
+ */
+function answersPlaced(lines: readonly TadeEvent[]): TadeEvent[] {
+  const asked = new Map<unknown, unknown>()
+  return lines.map((event) => {
+    if (event.type === 'question_asked' && event.detail.with !== undefined)
+      asked.set(event.detail.id, event.detail.with)
+    if (event.type !== 'question_answered' || event.detail.with !== undefined) return event
+    const whose = asked.get(event.detail.id)
+    return whose === undefined ? event : { ...event, detail: { ...event.detail, with: whose } }
+  })
+}
+
+/**
  * The workbench as one orchestrator's tools see it: its projects' tasks, lines, notes and
  * agents, and the config told the same way. What it does is done by the whole one, and what
  * is written through it says whose it was.
@@ -355,11 +371,11 @@ export function scopedTade(tade: Workbench, id: string): Workbench {
       readAs(tade.config, id, event, (schedule) => scheduled.get(schedule) ?? null, tade.owners) ??
       []
     const { limit } = filter
-    if (!limit) return (await tade.log.read(filter)).flatMap(may)
+    if (!limit) return answersPlaced(await tade.log.read(filter)).flatMap(may)
     // The newest `limit` it may read, however many of the others' are between them.
     for (let most = limit; ; most *= 4) {
       const lines = await tade.log.read({ ...filter, limit: most })
-      const kept = lines.flatMap(may)
+      const kept = answersPlaced(lines).flatMap(may)
       if (kept.length >= limit || lines.length < most) return kept.slice(-limit)
     }
   }

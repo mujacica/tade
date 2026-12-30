@@ -7,6 +7,7 @@ import {
   loadConfig,
   printable,
   recentFindings,
+  stoppedFrom,
   tadeHome,
   waitingOn,
 } from '@tade/core'
@@ -61,7 +62,13 @@ export function registerBrief(program: Command, io: Io, setExit: (code: number) 
           tadeHome: tadeHome(),
           cwd: process.cwd(),
           pr: opts.pr && process.env.TADE_NO_GH !== '1',
-          liveness: await laneLivenessFromFile(home),
+          liveness: await laneLivenessFromFile(
+            home,
+            undefined,
+            undefined,
+            undefined,
+            stoppedFrom(journal),
+          ),
         })
         const tasks: BriefTask[] = workspace.projects.flatMap((project) =>
           project.tasks.map((task) => ({

@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { StillDocument, type StillElement } from '../scripts/still-dom.ts'
 import {
   accountSaid,
   bannerOf,
   footOf,
   headOf,
   modelSaid,
+  runsOf,
   statusOf,
 } from '../src/assets/next/agent-head.js'
 
@@ -91,5 +93,47 @@ describe('an agent, as the window says it', () => {
     const floor = { ...VITALS, worked: { ms: 60_000, unknown: true, since: null }, tokens: null }
     expect(footOf(task(floor), NOW)).toBe('worked ≥1m 0s')
     expect(footOf(task(undefined), NOW)).toBe('')
+  })
+})
+
+describe('its model and thinking in its box', () => {
+  const was = Reflect.get(globalThis, 'document')
+  beforeEach(() => {
+    const doc = new StillDocument()
+    Object.defineProperty(globalThis, 'document', {
+      value: doc,
+      configurable: true,
+      writable: true,
+    })
+  })
+  afterEach(() => {
+    Object.defineProperty(globalThis, 'document', {
+      value: was,
+      configurable: true,
+      writable: true,
+    })
+  })
+
+  it('are presses onto its lists beside the head’s, where it offers each', () => {
+    const opened: string[] = []
+    const runs = runsOf({
+      model: () => opened.push('model'),
+      thinking: () => opened.push('thinking'),
+    })
+    const [model, thinking] = runs.box as StillElement[]
+    const can = [{ verb: 'model' }, { verb: 'thinking' }]
+    runs.update(task(VITALS, { can }))
+    expect(model?.textContent).toBe('opus-5-5 ▾')
+    expect(thinking?.textContent).toBe('high ▾')
+    expect(model?.hidden).toBe(false)
+    model?.click()
+    thinking?.click()
+    expect(opened).toEqual(['model', 'thinking'])
+    // Not offered: said, never pressed.
+    runs.update(task(VITALS, { can: [] }))
+    expect(model?.disabled).toBe(true)
+    // No agent: nothing in the box.
+    runs.update(null)
+    expect(model?.hidden).toBe(true)
   })
 })

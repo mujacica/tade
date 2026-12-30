@@ -1720,6 +1720,10 @@ declare module '*/assets/next/inbox-press.js' {
     does: () => void
     choices?: { word: string; main: boolean; does: () => void }[]
   } | null
+  export function dismissOn(
+    ctx: unknown,
+    row: Record<string, any>,
+  ): Promise<{ ok: boolean; said: string }>
   export function leftoversOn(
     ctx: unknown,
     row: Record<string, any>,
@@ -2438,6 +2442,11 @@ declare module '*/assets/next/agent-head.js' {
     right: string
   }
   export function footOf(task: any, now: number): string
+  export function runsOf(on: { model(from: any): void; thinking(from: any): void }): {
+    node: any
+    box: any[]
+    update(task: any): void
+  }
   export function phoneVitalsOf(task: any, now: number): string
   export function aboutOn(pill: unknown, about: unknown): void
   export function mobileHeaderOf(parts: {

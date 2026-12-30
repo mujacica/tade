@@ -248,6 +248,23 @@ describe('what a notification is allowed to say', () => {
     expect(decided.notice.body).not.toContain('Move to Stripe')
   })
 
+  it('counts several of each kind in that kind’s own words', () => {
+    const several = (what: Change['what']) => {
+      const changes = ['a/one', 'a/two'].map((id) => ({ task: id, project: 'a', what, title: id }))
+      const decided = noticeFor(changes, noticing({ details: true }))
+      return decided.send ? decided.notice.body : null
+    }
+    expect(Object.fromEntries(HAPPENINGS.map((what) => [what, several(what)]))).toEqual({
+      wants: '2 want your answer',
+      stuck: '2 have stopped and need you',
+      held: '2 are held and will not start',
+      red: '2 have gone red',
+      done: '2 have finished',
+      found: '2 things are new from automations',
+      replied: '2 threads replied',
+    })
+  })
+
   it('leads with the worst, in the order somebody would want them', () => {
     const was = before(task({ id: 'a/one' }), task({ id: 'a/two' }))
     const decided = noticeFor(
