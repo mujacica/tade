@@ -166,7 +166,7 @@ async function withPasskey(context: Context): Promise<void> {
 interface Look {
   name: string
   path: string
-  does?(page: Page): Promise<void>
+  does?(page: Page, context: Context): Promise<void>
   /** Drawn as a device whose passkey works. */
   passkey?: true
 }
@@ -190,6 +190,28 @@ const LOOKS: Look[] = [
       await page.evaluate(
         `document.querySelector('.ub-row.is-other')?.scrollIntoView({ block: 'center', inline: 'nearest' })`,
       )
+    },
+  },
+  {
+    name: 'plain-settings-foot',
+    path: '?v=settings',
+    does: async (page) => {
+      await page.evaluate(
+        `document.querySelector('.settings-home [data-key="tade-itself"]')?.scrollIntoView({ block: 'end' })`,
+      )
+    },
+  },
+  { name: 'plain-settings-group', path: '?v=settings&at=agents' },
+  {
+    name: 'plain-settings-setup',
+    path: '?v=settings',
+    does: async (page, context) => {
+      await context.route('**/api/accounts', (route) =>
+        route.fulfill({ json: { ...ACCOUNTS, accounts: [] } }),
+      )
+      await page.reload()
+      await page.waitForSelector('.set-banner:not([hidden])', { timeout: 8_000 })
+      await context.unroute('**/api/accounts')
     },
   },
   {
@@ -386,22 +408,37 @@ const HEADS = `(() => {
     return rest.every((one) => (one.innerText ?? '').trim() === '' && one.querySelector('a, button, input, select') === null)
   })
   const name = document.querySelector('.plain-screen .mh h2')?.textContent?.trim() ?? ''
-  const said = name === '' ? 0 : [...document.querySelectorAll('.top-inbox > span, .plain-screen .mh h2')]
+  const said = name === '' ? 0 : [...document.querySelectorAll('.top-inbox > span, .plain-screen .mh h2, .set-named')]
     .filter(shown).filter((one) => one.textContent.trim() === name).length
-  return { lone: lone.map((one) => Math.round(one.getBoundingClientRect().height)), name, said }
+  const touch = matchMedia('(pointer: coarse) and (max-width: 1100px)').matches
+  const back = !touch || [...document.querySelectorAll('.top-back, .plain-screen .mh .back')].filter(shown).length === 1
+  const broken = [...document.querySelectorAll('.set-words b')].filter(shown)
+    .filter((one) => one.getBoundingClientRect().height > 2 * parseFloat(getComputedStyle(one).fontSize))
+    .map((one) => one.textContent)
+  return { back, broken, lone: lone.map((one) => Math.round(one.getBoundingClientRect().height)), name, said }
 })()`
 
 async function heads(page: Page, where: string): Promise<void> {
-  const got = (await page.evaluate(HEADS)) as { lone: number[]; name: string; said: number }
+  const got = (await page.evaluate(HEADS)) as {
+    lone: number[]
+    name: string
+    said: number
+    back: boolean
+    broken: string[]
+  }
   note(
     'heads',
     where,
-    got.lone.length === 0 && got.said <= 1,
+    got.lone.length === 0 && got.said === 1 && got.back && got.broken.length === 0,
     got.lone.length > 0
       ? `a head ${got.lone.join(', ')}px high holds only Back`
-      : got.said > 1
+      : got.said !== 1
         ? `${got.name} is said ${got.said} times`
-        : 'no head holds only Back; the name is said once',
+        : !got.back
+          ? 'a touch screen has no way back'
+          : got.broken.length > 0
+            ? `a row's title is broken over lines: ${got.broken.join(', ')}`
+            : 'no head holds only Back; the name is said once',
   )
 }
 
@@ -440,7 +477,7 @@ async function lookedAs(
     const where = `${look.name} @ ${size.name} ${dark ? 'dark' : 'light'}`
     try {
       await go(page, origin, look.path)
-      await look.does?.(page)
+      await look.does?.(page, context)
       if ((size.name as string) === 'sidebar') {
         // A narrow reading pane in a wide window: container rules, not the
         // viewport's media queries, must lay its contents out.

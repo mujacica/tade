@@ -464,8 +464,28 @@
    then the name — and the top bar steps aside, so ‹ never stands on a row of
    its own. Wider, the top bar names the page, so a plain screen's head does not
    say it again, and a head left with nothing in it is not drawn
-   (`browser-desk-plain.ts`'s `heads`). Where Settings' list and what is open
-   take turns there, `‹ Settings` is the page's own link (`set-up`), not the head. */
+   (`browser-desk-plain.ts`'s `heads`); a Duo on its side has ‹ in that bar. */
+.top-back {
+  display: none;
+}
+@media (min-width: 721px) and (max-width: 1100px) and (pointer: coarse) {
+  /* Threads and Terminals are places of their own on the bar of screens, not inside another. */
+  body:has(
+      > .screen-pane:not([hidden])
+        > .screen:not([hidden], .threads-screen, .terminals-screen)
+        > .mh.is-top
+    )
+    .top-back {
+    display: inline-flex;
+    min-width: 44px;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+  }
+  body > .screen-pane > .screen.plain-screen > .mh.is-top > .back {
+    display: none;
+  }
+}
 @media (max-width: 720px) {
   body:has(> .screen-pane:not([hidden]) > .screen:not([hidden]) > .mh.is-top) > .top {
     display: none;

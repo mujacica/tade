@@ -36,7 +36,7 @@ import { heldKeys, wireKeys } from './keys.js'
 import { findAhead } from './later.js'
 import { listOf } from './list.js'
 import { chosenPlace, followIn, machineAtHeld, onMachine, QUIET, storesFor } from './machine-at.js'
-import { confirmsOn, tooltipsOn } from './make.js'
+import { button, confirmsOn, tooltipsOn } from './make.js'
 import { filterOf } from './over.js'
 import { docsLater, paneLater } from './pane-later.js'
 import { phoneDrawerOf, sheetsOf } from './phone-drawer.js'
@@ -337,6 +337,10 @@ const pill = pillOf(ctx)
 const sheet = sheetLater(ctx)
 const drawer = phoneDrawerOf(ctx)
 const sheets = sheetsOf([drawer, frame.top.logo], [sheet, pill.node])
+// The way back beside the mark on a wide touch screen, whose screens' heads have none (`pane.css`).
+frame.top.logo.after(
+  button('', { kind: 'bare top-back', icon: 'back', label: 'Back', does: () => ctx.back() }),
+)
 drawer.screens(frame.drawerTabs.node)
 /** The place on the rail that is chosen: this machine unless the address says another. */
 let chosen = HERE
