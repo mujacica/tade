@@ -603,7 +603,9 @@ describe('an orchestrator for each company', () => {
   const MARKERS = { ledger: 'quokka-ledger', tides: 'axolotl-tides', notebook: 'pangolin-notes' }
   type Project = keyof typeof MARKERS
 
-  async function companies(over: { per_company?: boolean; reaches?: boolean } = {}) {
+  async function companies(
+    over: { per_company?: boolean; reaches?: boolean; unset?: boolean; own?: boolean } = {},
+  ) {
     const roots = Object.fromEntries(
       Object.entries(MARKERS).map(([name, marker]) => {
         const { root } = mkrepo()
@@ -622,7 +624,7 @@ describe('an orchestrator for each company', () => {
           title: 'Northwind',
           company: true,
           tade_reaches: over.reaches === true,
-          orchestrator: { account: 'nw-thinks' },
+          ...(over.unset ? {} : { orchestrator: { account: 'nw-thinks' } }),
         },
         bluefin: { title: 'Bluefin', company: true, orchestrator: { account: 'bf-team' } },
       },
@@ -637,7 +639,8 @@ describe('an orchestrator for each company', () => {
     const collector = makeCollector('here')
     opened.push(() => collector.close())
     const one = await opening(
-      (home) => harness(home),
+      // `own`: the harness the config names, for what is read off the disk and starts nothing.
+      over.own ? undefined : (home) => harness(home),
       { looking: collector },
       JSON.stringify(config),
     )
@@ -733,6 +736,46 @@ describe('an orchestrator for each company', () => {
     const answers = await asksEverything(home, TADE, roots)
     expect(answers).toContain(MARKERS.ledger)
     expect(answers).not.toContain(MARKERS.tides)
+  }, 60_000)
+
+  it('lists the skills of all its projects before it has started, and starts nothing for it', async () => {
+    const { client, home, tools, it, roots, journal } = await companies({ own: true })
+    const skill = (root: string, name: string) => {
+      mkdirSync(join(root, '.claude', 'skills', name), { recursive: true })
+      writeFileSync(
+        join(root, '.claude', 'skills', name, 'SKILL.md'),
+        `---\nname: ${name}\ndescription: does ${name}\n---\nDo it.\n`,
+      )
+    }
+    skill(roots.ledger, 'close-books')
+    skill(roots.tides, 'read-tides')
+    skill(roots.notebook, 'tidy')
+    // A second project of the company's: every one it hears of, not only the first.
+    const { root } = mkrepo()
+    skill(root, 'pay-run')
+    client.config = {
+      ...client.config,
+      projects: {
+        ...client.config.projects,
+        payroll: { ...client.config.projects.ledger, root } as never,
+      },
+    }
+    const words = async (id: string, projects: Record<string, string>) =>
+      (await tools.skills(id, projects, [])).skills.map((one) => one.word)
+    const theirs = await words('northwind', { ledger: roots.ledger, payroll: root })
+    expect(theirs).toEqual(expect.arrayContaining(['close-books', 'pay-run']))
+    for (const other of ['read-tides', 'tidy']) expect(theirs).not.toContain(other)
+    expect(it.thinkers).toEqual([])
+    expect(await journal('orchestrator_started')).toEqual([])
+    expect(existsSync(join(home, 'orchestrator-for-northwind'))).toBe(false)
+  }, 60_000)
+
+  it('says what is missing where a company’s cannot run, never that it is starting', async () => {
+    const { tools, roots } = await companies({ unset: true, own: true })
+    const here = await tools.skills('northwind', { ledger: roots.ledger }, [])
+    expect(here.skills).toEqual([])
+    expect(here.why).toContain('has no account to run on yet')
+    expect((await tools.skills('nobody', {}, [])).why).toContain('no orchestrator of its own')
   }, 60_000)
 
   it('is one for every project where the person has not asked for more', async () => {

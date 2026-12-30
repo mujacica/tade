@@ -7,6 +7,7 @@ import {
   cameFromAway,
   composeBrief,
   couldMeanEither,
+  expandHome,
   heardOf,
   type LaneId,
   type LastWords,
@@ -936,15 +937,22 @@ export class Orchestrator implements Subject {
   /**
    * The skills a person may invoke by name here: those of the projects it may hear of, which
    * are the ones this conversation holds, of its account, and Tade's. `taken` are the commands.
+   *
+   * Before it is running too, and that starts nothing (`skillsBefore`): a company's starts the
+   * first time it is said something, and what may be said to it is asked before that.
    */
   async skills(taken: Iterable<string>): Promise<SkillsHere> {
-    if (!this.thinker) return { skills: [], why: 'Tade is still starting' }
+    const { config, client, skillsBefore } = this.wire.opts
+    const none = (why: string): SkillsHere => ({ skills: [], why })
     // The account's folder there is the server's own, which is nobody's to list.
-    if (this.wire.opts.client.scope !== null || !this.thinker.skills)
-      return { skills: [], why: 'skills cannot be called by name here yet' }
-    const { config } = this.wire.opts
-    const roots = heardOf(config, this.id).map((name) => [name, config.projects[name]?.root ?? ''])
-    return this.thinker.skills(Object.fromEntries(roots), taken)
+    if (client.scope !== null) return none('skills cannot be called by name here yet')
+    const roots = Object.fromEntries(
+      heardOf(config, this.id).map((name) => [name, expandHome(config.projects[name]?.root ?? '')]),
+    )
+    if (this.thinker)
+      return this.thinker.skills?.(roots, taken) ?? none('skills cannot be called by name here yet')
+    if (skillsBefore) return skillsBefore(this.id, roots, taken)
+    return none(`${this.called()} is not running`)
   }
 
   /**

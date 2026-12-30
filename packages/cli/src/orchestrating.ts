@@ -41,7 +41,7 @@ import {
   type YouPerson,
 } from '@tade/core'
 import type { ExtensionHost, ExtensionWorkbench } from '@tade/extensions-core'
-import type { HarnessModels, WorkerAdapter } from '@tade/harnesses-core'
+import type { HarnessModels, SkillsHere, WorkerAdapter } from '@tade/harnesses-core'
 import {
   keptApart,
   Orchestrator,
@@ -162,6 +162,16 @@ export interface Orchestrating {
    */
   need(id: string): Promise<void>
   /**
+   * The skills one that is not running yet may be asked for by name, starting nothing: those of
+   * `projects`, a root by name, of the account it would run as, and Tade's. Why, where it could
+   * not run as it is set up.
+   */
+  skills(
+    id: string,
+    projects: Readonly<Record<string, string>>,
+    taken: Iterable<string>,
+  ): Promise<SkillsHere>
+  /**
    * The config moved: whichever may hear of something else now, or runs in another
    * conversation, is started again there, and one there is no more of is stopped.
    */
@@ -202,7 +212,7 @@ interface Held {
 }
 
 /** One orchestrator's own seat: its process, its tools' socket and its conversation. */
-type Seat = Omit<Orchestrating, 'need' | 'configured'> & {
+type Seat = Omit<Orchestrating, 'need' | 'configured' | 'skills'> & {
   /** Whether it is running, or on its way up. */
   readonly up: boolean
   /** Settled once its start under way is over, however it ended. */
@@ -279,6 +289,45 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
     },
     start: () => tade.start(),
     need,
+    skills: async (id, projects, taken) => {
+      const { client, home } = o
+      const whole = client.config
+      if (!orchestratorsOf(whole).includes(id))
+        return {
+          skills: [],
+          why: `${orchestratorName(whole, id)} has no orchestrator of its own here`,
+        }
+      const unset = orchestratorUnset(whole, id)
+      // As a line under the box, after `No skills:`, whose own full stop ends it.
+      if (unset) return { skills: [], why: unset.replace(/\.$/, '') }
+      const config = configFor(whole, id)
+      const env = await o.env?.(config)
+      const apart = keptApart(whole, id)
+      return Orchestrator.skillsBefore(
+        {
+          home,
+          runDir: join(home, orchestratorFolder(whole, id)),
+          config,
+          account: client.orchestratorSignIn(id),
+          extensions: orchestratorExtensions(
+            o.extensions,
+            home,
+            config.orchestrator.harness,
+            apart
+              ? {
+                  id,
+                  projects: heardOf(whole, id),
+                  tells: (line) => !namesUnheard(whole, id, line),
+                }
+              : undefined,
+          ),
+          ...(o.adapter ? { adapter: o.adapter } : {}),
+          ...(env ? { env } : {}),
+        },
+        projects,
+        taken,
+      )
+    },
     configured: () => {
       settling = settling.then(async () => {
         if (closed) return

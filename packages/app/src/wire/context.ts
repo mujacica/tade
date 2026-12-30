@@ -366,6 +366,12 @@ export interface AppOptions {
    * time it is needed; throws why it cannot be. Without it there is only Tade's.
    */
   needThinker?: (id: string) => Promise<void>
+  /** The skills an orchestrator not running yet may be asked for by name; it starts nothing. */
+  skillsBefore?: (
+    id: string,
+    projects: Readonly<Record<string, string>>,
+    taken: Iterable<string>,
+  ) => Promise<SkillsHere>
   /** The config moved: each orchestrator goes on in the conversation it has under it, and one there is no more of is stopped. */
   thinkersConfigured?: () => Promise<void>
   /**

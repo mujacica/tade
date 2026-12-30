@@ -1348,8 +1348,11 @@ export interface WorkerAdapter {
    * The skills a person may invoke by name in this run's conversation: those of the projects in
    * `cwds`, of the account it runs as, and what Tade launched it with. One that cannot be used
    * says why (`off`). Absent where a harness takes none.
+   *
+   * Asked of a run that has not started too, and never starts one: `handed` is then what it
+   * would be launched with, in place of what an earlier launch was.
    */
-  skills?(run: RunId, cwds: readonly string[]): Promise<SkillFound[]>
+  skills?(run: RunId, cwds: readonly string[], handed?: readonly string[]): Promise<SkillFound[]>
   /**
    * What was steered and is still waiting for the turn's next boundary, read
    * now: the turn stopped and those words said, as `steer`'s `now` would have

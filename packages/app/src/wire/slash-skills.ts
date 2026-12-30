@@ -69,6 +69,9 @@ function oneRow(text: string, most = ABOUT_MOST): string {
 
 /** The menu's rows for the skills of one conversation. */
 export function skillRows(here: SkillsHere): Action[] {
+  // None, and why, as the page says it under its box: never a list that is only shorter.
+  if (here.skills.length === 0 && here.why !== null)
+    return [{ name: '/skills', about: `none here: ${oneRow(here.why)}`, ready: false, skill: true }]
   const taken = new Set(TAKEN)
   return here.skills.map((one) => {
     const shadowed = one.word !== '' && taken.has(one.word.toLowerCase())
