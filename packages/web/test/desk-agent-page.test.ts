@@ -696,16 +696,23 @@ describe('a message to it', () => {
     const page = pane({ [WORKING]: deskWork() }, (path) => (path === '/api/ask/file' ? kept : null))
     await page.open('refill-limiter')
     const dock = page.node.querySelector('.dock') as StillElement
-    // The clip and the strip are in its box, the strip hidden until something is taken.
-    expect(dock.querySelector('.talk-clip')?.getAttribute('aria-label')).toBe(
+    const field = dock.querySelector('.composer') as StillElement
+    const writing = field.querySelector('.talk-row') as StillElement
+    // Tade's field and writing row; the agent-only actions are in its More menu.
+    expect(field.classList.contains('talk-field')).toBe(true)
+    expect(writing.querySelector('.talk-clip')?.getAttribute('aria-label')).toBe(
       'Add a picture or a file',
     )
+    expect(writing.querySelector('.agent-slash')).toBeNull()
+    expect(writing.querySelector('.send-now')).toBeNull()
+    expect(field.querySelector('.agent-composer-files')).not.toBeNull()
     // Nothing of what picks one is read until the clip is pressed (`box-clip.js`).
     expect(dock.querySelector('.box-files')).toBeNull()
     const clip = dock.querySelector('.talk-clip') as StillElement
     clip.dispatchEvent(new StillEvent('click'))
     await vi.waitUntil(() => dock.querySelector('input[type=file]') !== null)
     expect(dock.querySelector('.box-files')?.hidden).toBe(true)
+    expect(field.querySelector('.agent-composer-files .box-files')).not.toBeNull()
     const picker = dock.querySelector('input[type=file]') as StillElement
     const reader = Reflect.get(globalThis, 'FileReader')
     Reflect.set(
@@ -737,6 +744,38 @@ describe('a message to it', () => {
     expect(steered?.body).toMatchObject({ said: 'what does this trace say?', files: [kept.id] })
     // Gone with the words.
     expect(dock.querySelector('.box-files')?.hidden).toBe(true)
+  })
+
+  it('keeps skills and Send now in More, out of the writing row', async () => {
+    const page = pane({ [WORKING]: deskWork({ going: true }) }, (path) => {
+      if (path.endsWith('/menu')) return { items: [], why: null }
+      if (path.endsWith('/skills')) return { skills: [], commands: [], why: null }
+      return null
+    })
+    await page.open('refill-limiter')
+    page.input.value = 'read this now'
+    page.input.dispatchEvent(new StillEvent('input'))
+    page.it.menu()
+    await vi.waitUntil(() => doc.querySelector('.agent-actions[open] .action-row') !== null)
+    const rows = doc.querySelectorAll('.agent-actions[open] .action-row')
+    const named = (word: string) =>
+      rows.find((one) => one.querySelector('.action-label')?.textContent === word)
+    const skills = named('Skills and commands')
+    const now = named('Send now')
+    expect(skills?.textContent).toContain('❯')
+    expect(now?.textContent).toContain('→')
+    expect(now?.getAttribute('title')).toContain('a running command too')
+    // StillDOM has no caret API: open from an empty box; the browser walk covers a draft's caret.
+    page.input.value = ''
+    page.input.dispatchEvent(new StillEvent('input'))
+    skills?.click()
+    await settled()
+    expect(page.input.value).toBe('/')
+    await vi.waitUntil(() => page.asked.some((one) => one.path.endsWith('/skills')))
+    expect(page.node.querySelector('.dock .trigger')).not.toBeNull()
+    const writing = page.node.querySelector('.composer .talk-row') as StillElement
+    expect(writing.querySelector('.agent-slash')).toBeNull()
+    expect(writing.querySelector('.send-now')).toBeNull()
   })
 
   it('keeps its words and its key where there was no answer, and is the same one again', async () => {
@@ -1343,6 +1382,21 @@ describe('its menu', () => {
 
   const items = (dialog: StillElement) =>
     dialog.querySelectorAll('.action-label').map((one) => one.textContent)
+
+  it('offers composer actions only while its field can take words', async () => {
+    const page = pane({ [WORKING]: deskWork() }, (path) =>
+      path.endsWith('/menu') ? { items: [], why: null } : null,
+    )
+    const task = rowNamed('refill-limiter').task
+    await page.open('refill-limiter', {
+      task: { ...task, can: [], cannot: [{ verb: 'steer', why: 'it is asleep' }] },
+    })
+    page.it.menu()
+    await settled()
+    const dialog = doc.querySelector('.agent-actions[open]') as StillElement
+    expect(items(dialog)).not.toContain('Skills and commands')
+    expect(items(dialog)).not.toContain('Send now')
+  })
   const onHead = (node: StillElement) =>
     node.querySelectorAll('.acts > *').map((one) => one.textContent)
   const onDock = (node: StillElement) =>
@@ -1362,11 +1416,11 @@ describe('its menu', () => {
     expect(items(upright.dialog)).not.toContain('Stop')
   })
 
-  it('keeps Stop on the head at laptop width', async () => {
+  it('keeps Stop in the composer at laptop width too', async () => {
     phone = false
     const { page } = await menu()
-    expect(onHead(page.node)).toEqual(['Stop'])
-    expect(onDock(page.node)).toEqual([])
+    expect(onHead(page.node)).toEqual([])
+    expect(onDock(page.node)).toEqual(['Stop'])
   })
 
   it('has what the line on a phone on its side has no room for, and each once', async () => {
@@ -1393,7 +1447,14 @@ describe('its menu', () => {
   it('has them where the machine’s own is not answered', async () => {
     low = true
     const none = await menu({ items: [], why: 'the machine took too long' })
-    expect(items(none.dialog)).toEqual(['Done', 'Set aside', 'shell', 'actions', 'Timeline'])
+    expect(items(none.dialog)).toEqual([
+      'Done',
+      'Set aside',
+      'shell',
+      'actions',
+      'Timeline',
+      'Skills and commands',
+    ])
     expect(none.dialog.textContent).toContain('the machine took too long')
     low = false
   })

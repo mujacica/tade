@@ -10,6 +10,7 @@ import { copyLink } from './link-copy.js'
 import { button, confirmAct } from './make.js'
 import { dialogOf } from './over.js'
 import { HOME, pathOf, treePlace } from './place.js'
+import { SEND_NOW } from './said-keys.js'
 import { undoable } from './undo.js'
 
 // The groups, ordered inside each as the machine gave them. An unknown item
@@ -37,6 +38,45 @@ const STYLE = {
 /** Where a task's dev server on `port` opens: `/p/<project>/<task>/<port>/`. */
 export const previewOf = (task, port) =>
   `/p/${task.split('/').map(encodeURIComponent).join('/')}/${port}/`
+
+/** Open the box's skills list from its More menu, without sending the words. */
+export function openSkills(input, put, slash) {
+  if (!/^\s*\//.test(input.value)) put(`/${input.value}`)
+  slash.close()
+  input.focus()
+  const at = input.value.indexOf('/') + 1
+  input.setSelectionRange?.(at, at)
+  slash.typed()
+}
+
+/** The composer-only actions, kept out of its writing row and in this existing menu. */
+export function composerActs(dock) {
+  const mark = (word) => el('span', { class: 'ic', text: word, attrs: { 'aria-hidden': 'true' } })
+  return [
+    {
+      word: 'Skills and commands',
+      face: mark('❯'),
+      title: 'List what this agent can invoke with /',
+      does: () => dock.skills(),
+    },
+    ...(dock.sendNowShown()
+      ? [{ word: 'Send now', face: mark('→'), title: SEND_NOW, does: () => dock.sendNow() }]
+      : []),
+  ]
+}
+
+/**
+ * Who the box is to, in its placeholder: by name where the name fits a
+ * phone's box whole, and `this agent` where it would be cut mid-word — its
+ * name is over the box already.
+ */
+export const toWhom = (row, then) => {
+  const name = row?.name ?? ''
+  const whom = name !== '' && name.length + then.length <= PLACEHOLDER_ROOM ? name : 'this agent'
+  return `${whom}${then}`
+}
+/** What fits after `Message ` in a phone's box at its width. */
+const PLACEHOLDER_ROOM = 22
 
 /** `on`: `report(said, verb, row, ok)` once the machine answers. */
 export function agentMenuOf(ctx, on) {
@@ -130,6 +170,8 @@ export function agentMenuOf(ctx, on) {
       groups[group].push({
         label: one.word,
         glyph,
+        face: one.face,
+        title: one.title,
         href: one.href,
         pick:
           one.does ??

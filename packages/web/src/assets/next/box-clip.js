@@ -8,35 +8,45 @@ import { button } from './make.js'
 export function boxClipOf(ctx, came) {
   let real = null
   let reading = null
+  let field = null
+  let input = null
+  let chips = null
   const read = () => {
     reading ??= import('./box-files.js').then(({ boxFilesOf }) => {
       real = boxFilesOf(ctx, came)
-      real.into(field, input)
+      real.into(field, input, chips)
       clip.replaceWith(real.clip)
       return real
     })
     return reading
   }
-  let field = null
-  let input = null
   const clip = button('', {
     kind: 'bare talk-clip',
     icon: 'clip',
     label: 'Add a picture or a file',
     does: () => void read().then((one) => one.picker.click()),
   })
+  const place = (into, given, row, strip, rest) => {
+    field = into
+    input = given
+    chips = strip
+    row.append(clip, input, ...rest)
+    input.addEventListener('paste', (event) => {
+      const files = [...(event.clipboardData?.files ?? [])]
+      if (files.length === 0 || real !== null) return
+      event.preventDefault()
+      void read().then((one) => one.take(files))
+    })
+  }
   return {
-    /** A box's field with `input` and the rest, the clip first; pasted files read it then. */
+    /** A thread's field with `input` and the rest, the clip first; pasted files read it then. */
     into(into, given, ...rest) {
-      field = into
-      input = given
-      field.append(clip, input, ...rest)
-      input.addEventListener('paste', (event) => {
-        const files = [...(event.clipboardData?.files ?? [])]
-        if (files.length === 0 || real !== null) return
-        event.preventDefault()
-        void read().then((one) => one.take(files))
-      })
+      place(into, given, into, into, rest)
+      return this
+    },
+    /** An agent's field, writing row and the seat above it for attachment chips. */
+    intoRow(into, row, strip, given, ...rest) {
+      place(into, given, row, strip, rest)
       return this
     },
     count: () => real?.count() ?? 0,

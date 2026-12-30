@@ -228,16 +228,6 @@
 .send:hover {
   background: var(--main);
 }
-/* Send now, beside Send while the agent works: the same size, outlined, so Send stays the one to press. */
-.send-now {
-  color: var(--main);
-  border-color: var(--main);
-  border-radius: 7px;
-  padding: 0 var(--s3);
-  min-width: 38px;
-  justify-content: center;
-  margin-right: var(--s1);
-}
 /* Dictation beside a box (`mic.js`): quiet until it listens, then lit while it does. */
 .talk-mic {
   color: var(--dim);
@@ -564,7 +554,6 @@
     align-items: center;
   }
   .send,
-  .send-now,
   .talk-mic,
   .talk-clip {
     min-width: 44px;

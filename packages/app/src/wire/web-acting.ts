@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import {
   type Asker,
   type Config,
+  finishedTasks,
   orderFirst,
   type Queued,
   steerWaitsSaid,
@@ -593,19 +594,23 @@ function saidQueued(change: QueueCall['change']): string {
  * Mark a task finished by hand.
  *
  * **The journal is read here, at the act, and that is this verb's whole
- * safety.** A `task_done` line is what work waiting on this task waits for, so
- * two of them is two starts' worth of confusion and nothing downstream would
- * say which was meant. The revision carries `finished`, so a screen drawn
- * before somebody marked it is refused — and this read is what catches the
- * beat's worth of world a revision cannot.
+ * safety.** A task finishes once per run: two `task_done` lines for one run
+ * mean two starts' worth of confusion for everything waiting on it. The latest word
+ * is what counts (`finishedTasks`, as `Workbench.markDone` reads it), so a
+ * `run_started` after an earlier finish makes this run finishable again. The
+ * revision carries `finished`, so a screen drawn before somebody marked it is
+ * refused — and this read catches the beat's worth of world a revision cannot.
  *
  * `by` is the device and never `rule`: `rule` is Tade having seen a task's own
  * rule met, and somebody tapping a button is not that.
  */
 export function done(deps: ActingDeps, call: DoneCall, from: From): Promise<Outcome> {
   return onTask(deps, call, async (facts) => {
-    const already = await deps.tade.events({ types: ['task_done'], task: call.task })
-    if (already.length > 0) {
+    const already = await deps.tade.events({
+      types: ['task_done', 'run_started', 'task_created', 'task_removed'],
+      task: call.task,
+    })
+    if (finishedTasks(already).has(call.task)) {
       throw new Moved(`${call.task} is already marked finished`, after(facts, { finished: true }))
     }
     await deps.tade.markDone(call.task, {

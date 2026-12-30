@@ -467,6 +467,55 @@ describe('marking work finished', () => {
     expect(await one.client.events({ types: ['task_done'] })).toHaveLength(1)
   })
 
+  it('marks a restarted agent finished from away and tade/1 after its turn ends without another `task_done`', async () => {
+    // A reload opens the agent again (`run_started`), so an earlier finish is
+    // not this run's finish. Its next turn ends without tade_done: the person
+    // marking it is the first finish of this run, not a second one. Away's HTTP
+    // route and the acting half a Tade Server holds for tade/1 share this door.
+    const one = await ready()
+    await one.client.log.append({
+      type: 'task_done',
+      task: one.task,
+      detail: { by: 'agent', summary: 'the first run' },
+    })
+    await one.client.log.append({ type: 'run_started', task: one.task, run: 'r2', detail: {} })
+    one.running(one.task)
+    await one.client.log.append({
+      type: 'turn_done',
+      task: one.task,
+      run: 'r2',
+      detail: { status: 'ok' },
+    })
+    await one.refresh()
+
+    const answer = await act(one.port, 'done', { ...every(one), confirm: true })
+    expect(answer.status).toBe(200)
+    let lines = await one.client.events({ types: ['task_done'], task: one.task })
+    expect(lines).toHaveLength(2)
+    expect(lines.at(-1)?.detail).toMatchObject({ by: 'device 00112233445566aa', summary: '' })
+
+    // The same case on the next run, through the exact acting half `tade/1`
+    // is handed (`Away.serverActing`), not a stand-in for its done method.
+    await one.client.log.append({ type: 'run_started', task: one.task, run: 'r3', detail: {} })
+    await one.client.log.append({
+      type: 'turn_done',
+      task: one.task,
+      run: 'r3',
+      detail: { status: 'ok' },
+    })
+    await one.refresh()
+    const outcome = await one.away
+      .serverActing()
+      .done(
+        { task: one.task, was: revOf(one, one.task), confirm: true, summary: '' },
+        { how: 'remote', device: '00112233445566aa' },
+      )
+    expect(outcome).toMatchObject({ did: true, said: 'marked finished' })
+    lines = await one.client.events({ types: ['task_done'], task: one.task })
+    expect(lines).toHaveLength(3)
+    expect(lines.at(-1)?.detail).toMatchObject({ by: 'device 00112233445566aa', summary: '' })
+  })
+
   it('marks work finished whose checks are red, because the local door does too', async () => {
     // **Not a gate, deliberately.** Anyone can mark a task finished by hand
     // whatever its rule (`DONE_RULES`), and the keyboard's own door asks
