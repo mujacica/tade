@@ -134,6 +134,8 @@ export function usageBoard() {
     range,
     update(page, place) {
       node.hidden = range.hidden = page.usage === undefined
+      // Its screen takes the pane's width and says its name once (`settings.css`).
+      node.closest?.('.plain-screen')?.classList.toggle('is-usage', !node.hidden)
       if (node.hidden) return
       seg(range, page.tabs, place.view)
       const now = JSON.stringify([page.usage, page.by])

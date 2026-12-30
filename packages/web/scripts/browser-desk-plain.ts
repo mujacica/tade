@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { waitingItems } from '@tade/core/pure'
 import type { Outcome, WebActing } from '../src/acting.ts'
+import { PLAIN_VIEWS } from '../src/assets/next/plain.js'
 import { FALLBACK_ROOTS } from '../src/fields.ts'
 import { Streams } from '../src/peers.ts'
 import type { Reach } from '../src/reach.ts'
@@ -171,7 +172,13 @@ interface Look {
 }
 
 const LOOKS: Look[] = [
-  ...[...Object.keys(PLAIN), 'accounts', 'devices'].map((view) => ({
+  // Only the pages the page still draws: Branches, Automations and Proposed work are
+  // the Agents list's sections now (`browser-side-press.ts` follows their old addresses).
+  ...[
+    ...Object.keys(PLAIN).filter((view) => PLAIN_VIEWS.includes(view)),
+    'accounts',
+    'devices',
+  ].map((view) => ({
     name: `plain-${view}`,
     path: `?v=${view}`,
   })),
@@ -206,11 +213,6 @@ const LOOKS: Look[] = [
     name: 'plain-retell',
     path: '?v=queued',
     does: (page) => press(page, 'Change what it is told'),
-  },
-  {
-    name: 'plain-branch-agent',
-    path: '?v=branches',
-    does: (page) => press(page, 'Rename its branch'),
   },
   { name: 'plain-reload', path: '?v=updates', does: (page) => press(page, 'Reload') },
   { name: 'plain-agent', path: '?v=start', does: (page) => press(page, 'New agent') },
@@ -342,7 +344,8 @@ async function plainFit(page: Page, where: string, usage: boolean): Promise<void
   note(
     'plain column',
     where,
-    shape.width <= 865 && shape.left <= 1,
+    // Usage and money takes the pane's width (`settings.css`'s `.is-usage`); the rest keep 54rem.
+    (usage ? shape.width <= 1792 : shape.width <= 865) && shape.left <= 1,
     `${Math.round(shape.width)}px wide, ${Math.round(shape.left)}px from the reading edge`,
   )
   if (!usage) return

@@ -444,7 +444,44 @@
   color: var(--dim);
   font-size: var(--fs4);
 }
-/* Usage and money's board (`usage-board.js`): its figures, chart, ranking and two columns. */
+/* Usage and money's board (`usage-board.js`): its figures, chart, ranking and two columns.
+   Its screen (`.is-usage`) takes the pane's width, never Settings' reading column, and
+   says its name once: the top bar's. Its own title is for a screen reader, and the head
+   is only the way back and the range, on one row at every width. */
+.plain-screen.is-usage .col {
+  --col: 100%;
+  max-width: 112rem;
+}
+.plain-screen.is-usage .mh {
+  min-height: 0;
+  padding-block: var(--s3) 0;
+  border-bottom: 0;
+}
+.plain-screen.is-usage .mh h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.plain-screen.is-usage .mh .acts {
+  margin-left: auto;
+}
+.plain-screen.is-usage .scroll {
+  padding-top: var(--s4);
+}
+@media (max-width: 720px) {
+  .plain-screen.is-usage .mh .acts {
+    flex-basis: auto;
+    padding-left: 0;
+  }
+}
+@container plain (min-width: 1100px) {
+  .is-usage .ub-plot {
+    height: 240px;
+  }
+}
 .ub {
   display: grid;
   gap: var(--s5);
