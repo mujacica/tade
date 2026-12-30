@@ -24,6 +24,7 @@ import type {
 import type { PeekAsk, PeekNow } from './peek.ts'
 // Types only, like every import here: `place.ts` is zod, and the desk's browser loads this file alone.
 import type {
+  PageCap as PageCapName,
   PickAsk,
   PlaceHandler,
   PlacePeople,
@@ -278,6 +279,47 @@ export const NO_TREES_HERE =
 export const NO_USAGE_HERE =
   'that Tade is older than this device and says only today’s spend: update it, or read Usage on its Away page'
 
+/** `place.ts`'s `PAGE_READS`, said again as values: this file imports nothing from there but types. */
+const PAGE_READ_CAPS: Readonly<Record<string, PageCapName>> = {
+  plain: 'plainPages',
+  notes: 'notes',
+  skills: 'skills',
+  answer: 'answers',
+  'chat find': 'chatFind',
+  'chat page': 'chatFind',
+  'said find': 'saidFind',
+  lists: 'lists',
+  devices: 'devices',
+  shares: 'devices',
+  roots: 'roots',
+  comments: 'docComments',
+}
+
+/** Why a device is sent no `changed`: its machine does not say when a glance moves. */
+export const NO_CHANGED =
+  'that Tade does not say when what a glance shows has moved: this device glances every few seconds instead'
+
+/** Why one of `pages.ts`'s reads is not answered, by its capability: that Tade is older than the device. */
+export const NO_PAGE_HERE: Readonly<Record<PageCapName, string>> = {
+  plainPages:
+    'that Tade is older than this device and reads no settings group or plain page for it: update it, or use its Away page',
+  notes: 'that Tade is older than this device and lists no notes for it: update it',
+  skills: 'that Tade is older than this device and lists no skills for it: update it',
+  answers:
+    'that Tade is older than this device and reads no call’s whole answer for it: update it, or open it on its Away page',
+  chatFind:
+    'that Tade is older than this device and searches none of its conversation for it: update it',
+  saidFind:
+    'that Tade is older than this device and searches no agent’s conversation for it: update it',
+  lists:
+    'that Tade is older than this device and shows none of its extensions’ sections to it: update it',
+  devices:
+    'that Tade is older than this device and lists no devices or shares for it: update it, or use its Away page',
+  roots: 'that Tade opens no project from a device',
+  docComments:
+    'that Tade is older than this device and reads no comments on a document for it: update it',
+}
+
 /** Why a look says no project's queue or schedules' revision: the server's welcome does not say `queuePresses`. */
 export const NO_QUEUE_PRESSES =
   'that Tade is older than this device and says no project’s queue to pause or automation to make from here: update it'
@@ -357,6 +399,11 @@ export interface ClientOptions {
   nodeOpenMs?: number
   /** How long one dial may take — a session minted, the socket opened and welcomed — before it is given up and tried again. */
   dialMs?: number
+  /**
+   * Told when the server says what a glance shows has moved (`changed`): glance again. With one,
+   * the hello says `changed`; a device still glances now and then, since a nudge may be missed.
+   */
+  onChanged?: () => void
 }
 
 /**
@@ -893,8 +940,14 @@ export class LinkClient {
     const usage = own && ask.name === 'usage'
     if (welcome !== null && usage && welcome.caps.usage !== true)
       throw new Error(welcome.why.usage ?? NO_USAGE_HERE)
+    // `place.ts`'s `PAGE_READS`, each by its own capability, said again.
+    const pageCap = own ? PAGE_READ_CAPS[ask.name] : undefined
+    const page = pageCap !== undefined
+    if (welcome !== null && pageCap !== undefined && welcome.caps[pageCap] !== true)
+      throw new Error(welcome.why[pageCap] ?? NO_PAGE_HERE[pageCap])
     if (
       welcome !== null &&
+      !page &&
       !files &&
       !cards &&
       !group &&
@@ -1311,6 +1364,8 @@ export class LinkClient {
           sides: true,
           // And the TUI's colours on a file's lines and a diff's (`spans`).
           spans: true,
+          // And a nudge when what a glance shows has moved, where it is told of one (`changed`).
+          ...(this.opts.onChanged ? { changed: true } : {}),
           // It reads a `code` on `refused` and `closed` (`REASONS`).
           reasons: true,
           ...(this.opts.caps ?? { streams: true, says: true, acts: true, terminal: true }),
@@ -1518,6 +1573,9 @@ export class LinkClient {
         this.answered(frame.id, frame)
         return
       }
+      case 'changed':
+        this.opts.onChanged?.()
+        return
       case 'said':
       case 'interrupted':
       case 'looked':

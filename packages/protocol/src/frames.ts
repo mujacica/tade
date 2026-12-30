@@ -701,6 +701,70 @@ export const CAPABILITIES = [
    */
   'usage',
   /**
+   * The window's settings groups and its other plain pages (`place.ts`'s `plain` read,
+   * `pages.ts`): agents, checks, queue, models, threads, orchestrator, telemetry, intake, shares,
+   * bumps, extensions, updates, folders and the rest — headings, rows of a label and a value, a
+   * switch, a list or a field, and presses naming a verb and its fields, each row with the `was`
+   * `set` takes. Generic, as away's page draws every one from one shape. Said by a server's
+   * welcome where it reads them for a device.
+   */
+  'plainPages',
+  /**
+   * What the person told Tade to remember, as the window's NOTES lists them (`notes` read), each
+   * with the key the `note` verb takes. Said by a server's welcome where it reads them for a device.
+   */
+  'notes',
+  /**
+   * What a message may call by name where it is written — Tade, an agent, a thread — as the page's
+   * slash list (`skills` read). Said by a server's welcome where it lists them for a device.
+   */
+  'skills',
+  /**
+   * One of the orchestrator's calls' whole answer, by the key its row carried (`answer` read), and
+   * that key on a tool line (`TOOL_TYPE`'s `call`) to a device whose hello says it. Said by a
+   * server's welcome where it reads one for a device.
+   */
+  'answers',
+  /**
+   * Tade's conversation found and paged (`chat find`, `chat page` reads): what has every word,
+   * newest first, and the record read around what was found. Said by a server's welcome where it
+   * searches its record for a device.
+   */
+  'chatFind',
+  /**
+   * What agents said, found across every agent's conversation (`said find` read). Said by a
+   * server's welcome where it keeps an index of what was said.
+   */
+  'saidFind',
+  /**
+   * The extensions' own sections down the window's side — dependencies, Sentry issues, reviews —
+   * as rows of marks and figures (`lists` read), each action pressed with `run`. Said by a
+   * server's welcome where its extensions keep any.
+   */
+  'lists',
+  /**
+   * The devices that read this machine and its live share links (`devices`, `shares` reads), with
+   * `away` (revoke) and `shares` (set, revoke, send, dismiss) presses. Said by a server's welcome
+   * where those are the asking device's person's to see.
+   */
+  'devices',
+  /**
+   * The places a project may be opened from (`roots` read), for the folders page's Open. Said only
+   * where paths are shown to the person's own devices.
+   */
+  'roots',
+  /**
+   * What was said about a document (`comments` read): comments sent to its agent and a reader's
+   * waiting on the person. Said by a server's welcome where it reads them for a device.
+   */
+  'docComments',
+  /**
+   * A nudge that what a glance would say has moved (`changed`), so a device glances again then
+   * rather than every few seconds. Sent only to a device whose hello says it, at most once a
+   * second; a device still glances on its own now and then, since a nudge may be missed.
+   */
+  'changed',
+  /**
    * Code coloured as the TUI colours it (`spans.ts`): each line of a `file` answer, of a `hunks`
    * answer and of a `tree` read's `source` carries `spans` — `[from, to, kind, …]` into
    * `SPAN_KINDS` — and the answer its `language`, made on the machine by the window's own
@@ -1225,6 +1289,12 @@ export const ServerFrame = z.discriminatedUnion('t', [
    * whose hello said `notices`, at a machine whose welcome says it.
    */
   z.strictObject({ t: z.literal('notice'), notice: PostedNotice }),
+  /**
+   * What a glance would say has moved since the last one this device was sent or nudged about:
+   * glance again. Carries nothing of what moved. Only to a device whose hello said `changed`, at a
+   * machine whose welcome says it, at most once a second (`CHANGED_MS`).
+   */
+  z.strictObject({ t: z.literal('changed') }),
   z.strictObject({
     t: z.literal('acted'),
     id: Id,

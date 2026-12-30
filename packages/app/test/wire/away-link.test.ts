@@ -26,6 +26,7 @@ import {
   HUNKED_LONG_PATH,
   HUNKED_PATH,
   HUNKED_SAID,
+  PAGED_NOTE,
   SETTING_KEY,
   SETTING_QUIET,
   SIDED_LONG_PATH,
@@ -1069,6 +1070,28 @@ serverConformance('a laptop’s Away', async () => {
     peeking: async () => {
       one.client.remember('refunds go out on fridays', 'app', 'you')
       return 'app'
+    },
+    // The rest it reads for a device (`page-reads.ts`): a note, the window's settings groups, a
+    // key that no answer may carry; and a task named, which moves what a glance shows.
+    pages: async () => {
+      one.client.remember(PAGED_NOTE, null, 'you')
+      const held = one.wire.opts.config
+      one.wire.opts.config = {
+        ...held,
+        surfaces: { ...held.surfaces, web: { ...held.surfaces.web, apns_key: SETTING_KEY } },
+      }
+      await one.refresh()
+      return {
+        move: async () => {
+          await one.client.log.append({
+            type: 'task_named',
+            task: one.task,
+            detail: { name: `moved ${Date.now()}` },
+          })
+          await one.refresh()
+          one.away.beat()
+        },
+      }
     },
     close: async () => {
       await closeAll()

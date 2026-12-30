@@ -280,6 +280,18 @@ export interface PlaceReadAsk {
     | 'usage'
     | 'shells'
     | 'shell lines'
+    | 'plain'
+    | 'notes'
+    | 'skills'
+    | 'answer'
+    | 'chat find'
+    | 'chat page'
+    | 'said find'
+    | 'lists'
+    | 'devices'
+    | 'shares'
+    | 'roots'
+    | 'comments'
   task: string
   n: number | null
   query: string

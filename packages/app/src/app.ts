@@ -287,6 +287,8 @@ export class App {
           reloadOwed: () => this.updates.facts().updates?.reload === true,
           // What the extensions keep in this window's foot, for the page's foot.
           foot: () => this.extensions?.strip() ?? [],
+          // And what they keep down the side, as this window last asked them.
+          lists: async () => this.extensions?.lists() ?? [],
           // The window itself, for a phone that draws its own copy of it.
           // What only a window has of the Desk's plain screens, asked when one is read.
           plain: {

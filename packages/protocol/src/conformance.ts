@@ -52,7 +52,23 @@ import { MenuSaid } from './menus.ts'
 import type { FeedBatch, LaneDoing, ToolCall } from './node.ts'
 import { NOTICE_HAPPENINGS, PostedNotice } from './notices.ts'
 import {
+  AnswerSaid,
+  ChatFoundPageSaid,
+  ChatPlaceSaid,
+  DevicesSaid,
+  ListsSaid,
+  NotesSaid,
+  PlainSaid,
+  RootsSaid,
+  SaidFoundPageSaid,
+  SkillsSaid,
+} from './pages.ts'
+import {
   NotRelayed,
+  PAGE_CAPS,
+  PAGE_READS,
+  type PageCap,
+  type PageRead,
   type PlaceHandler,
   type PlaceReport,
   type PlaceSession,
@@ -418,8 +434,20 @@ export interface ServerUnderTest {
     lines(): Promise<readonly Record<string, unknown>[]>
     terminalHere: boolean
   }
+  /**
+   * The rest of what its own Tade reads for a device (`pages.ts`): a note `PAGED_NOTE` it holds,
+   * a settings group `PAGED_GROUP` among its plain pages, a known key `SETTING_KEY` that no answer
+   * may carry, and — for `changed` — something moved that a glance shows, by `move`. Absent on a
+   * server whose Tade reads none of them, which must then say each false with why.
+   */
+  pages?(): Promise<{ move: () => Promise<void> }>
   close(): Promise<void>
 }
+
+/** A note the server's own Tade holds for the `notes` read (`pages`). */
+export const PAGED_NOTE = 'the refunds service retries three times'
+/** A settings group every Tade's window draws, read as a plain page (`pages`). */
+export const PAGED_GROUP = 'agents'
 
 /** The id of the picture a thread line under test was said with (`threadPicturing`). */
 export const THREAD_FILE_ID = 'abcdef0123456789abcdef01'
@@ -1723,6 +1751,8 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
     })
 
     it('reads usage over a window, grouped, where it says `usage`, and says why where it does not', async () => {
+      // Its own Tade running, where a server's reads wait on one (`committing` holds it).
+      await server.committing?.()
       const device = await linkDevice(server)
       const { raw, welcome } = await socket(await sessionOf(server, device))
       const read = async (id: string, query: string, task = 'here') => {
@@ -1766,6 +1796,113 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         expect(refused.refused).toBeTruthy()
       }
       expect(raw.closed).toBeNull()
+    })
+
+    it('reads the rest of its own pages each where it says it, and says why where it does not', async () => {
+      const held = server.pages ? await server.pages() : null
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      let n = 0
+      const read = async (name: PageRead, task: string, query: string) => {
+        const id = `pg${n++}`
+        raw.send({ t: 'read', id, place: 'here', ask: { name, task, n: null, query } })
+        return raw.next('readed', (frame) => frame.id === id)
+      }
+      // Every read of them is said, or refused in words, never left unsaid.
+      for (const cap of PAGE_CAPS) {
+        if (welcome.caps[cap] === true) continue
+        expect(welcome.why[cap], cap).toBeTruthy()
+      }
+      for (const [name, cap] of Object.entries(PAGE_READS) as [PageRead, PageCap][]) {
+        if (welcome.caps[cap] === true) continue
+        const refused = await read(name, 'here', '')
+        expect(refused.body, name).toBeNull()
+        expect(refused.refused, name).toBeTruthy()
+      }
+      const said = async <T>(name: PageRead, task: string, query: string, schema: z.ZodType<T>) => {
+        const got = await read(name, task, query)
+        expect(got.refused, `${name}: ${got.refused}`).toBeNull()
+        // No answer carries a key the machine knows, whatever page it is.
+        expect(got.body ?? '').not.toContain(SETTING_KEY)
+        return schema.parse(JSON.parse(got.body ?? '{}'))
+      }
+      if (welcome.caps.plainPages === true && held !== null) {
+        // A settings group as the page draws it: rows, each change with the `was` `set` takes.
+        const group = await said('plain', 'settings', `at=${PAGED_GROUP}`, PlainSaid)
+        expect(group.page).toBe('settings')
+        const rows = group.parts.flatMap((part) => part.rows)
+        expect(rows.length).toBeGreaterThan(0)
+        for (const one of rows) if (one.edit) expect(one.edit.press.was).toBeTruthy()
+        // A page it has not, or a key it does not take, is refused.
+        expect((await read('plain', 'nothing', '')).body).toBeNull()
+        expect((await read('plain', 'settings', 'x=1')).body).toBeNull()
+      }
+      if (welcome.caps.notes === true && held !== null) {
+        const notes = await said('notes', 'here', '', NotesSaid)
+        const one = notes.notes.find((note) => note.text === PAGED_NOTE)
+        expect(one?.key).toMatch(/^n[0-9a-f]{16}$/)
+        // Found by its words, and only those.
+        const found = await said('notes', 'here', 'find=refunds', NotesSaid)
+        expect(found.notes.every((note) => note.text.includes('refunds'))).toBe(true)
+        expect((await read('notes', 'app/a', '')).body).toBeNull()
+      }
+      if (welcome.caps.skills === true) {
+        const skills = await said('skills', 'here', '', SkillsSaid)
+        expect(skills.skills.length + skills.commands.length > 0 || skills.why !== null).toBe(true)
+        expect((await read('skills', 'here', 'x=1')).body).toBeNull()
+      }
+      if (welcome.caps.answers === true) {
+        // A call no record holds is said as not here, never an empty answer.
+        const none = await said('answer', 'here', 'call=nothing-called', AnswerSaid)
+        expect(none.says).not.toBe('words')
+        expect((await read('answer', 'here', '')).body).toBeNull()
+      }
+      if (welcome.caps.chatFind === true) {
+        const found = await said('chat find', 'here', 'q=refunds&before=~', ChatFoundPageSaid)
+        expect(Array.isArray(found.found)).toBe(true)
+        expect((await read('chat find', 'here', 'before=~')).body).toBeNull()
+        const page = await said('chat page', 'here', 'page=end', ChatPlaceSaid)
+        expect(Array.isArray(page.rows)).toBe(true)
+      }
+      if (welcome.caps.saidFind === true) {
+        const found = await said('said find', 'here', 'q=refunds', SaidFoundPageSaid)
+        expect(found.found.length > 0 || found.why !== null || found.behind >= 0).toBe(true)
+        expect((await read('said find', 'here', '')).body).toBeNull()
+      }
+      if (welcome.caps.lists === true) {
+        const lists = await said('lists', 'here', '', ListsSaid)
+        // A section is drawn with rows or a problem, never as an empty heading.
+        for (const one of lists.sections)
+          expect(one.rows.length > 0 || one.problem !== null).toBe(true)
+        expect((await read('lists', 'here', 'project=../x')).body).toBeNull()
+      }
+      if (welcome.caps.devices === true) {
+        const devices = await said('devices', 'here', '', DevicesSaid)
+        // The device asking is among them, said as itself; nothing about any is a key.
+        expect(devices.devices.filter((one) => one.you)).toHaveLength(1)
+      }
+      if (welcome.caps.roots === true) {
+        const roots = await said('roots', 'here', '', RootsSaid)
+        expect(roots.roots.length > 0 || roots.why !== null).toBe(true)
+      }
+      expect(raw.closed).toBeNull()
+    })
+
+    it('nudges only a device whose hello says `changed` when a glance moves, at most once a second', async () => {
+      const held = server.pages ? await server.pages() : null
+      const token = await sessionOf(server, await linkDevice(server))
+      const older = await socket(token)
+      const newer = await socket(token, { streams: true, changed: true })
+      if (newer.welcome.caps.changed !== true || held === null) {
+        if (newer.welcome.caps.changed !== true) expect(newer.welcome.why.changed).toBeTruthy()
+        return
+      }
+      await held.move()
+      await newer.raw.next('changed')
+      // An older device is never sent a frame it would read as malformed.
+      expect(older.raw.frames.some((frame) => frame.t === 'changed')).toBe(false)
+      expect(older.raw.closed).toBeNull()
+      expect(newer.raw.closed).toBeNull()
     })
 
     it('says the questions waiting on you only to a device whose hello reads them', async () => {

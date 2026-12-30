@@ -462,8 +462,48 @@ export const READS = [
   'usage',
   'shells',
   'shell lines',
+  // The rest of what a device reads of the machine (`pages.ts`), each behind its own capability.
+  'plain',
+  'notes',
+  'skills',
+  'answer',
+  'chat find',
+  'chat page',
+  'said find',
+  'lists',
+  'devices',
+  'shares',
+  'roots',
+  'comments',
 ] as const
 export type ReadName = (typeof READS)[number]
+
+/**
+ * The reads of `pages.ts`, each by the capability a welcome says it under: a server answers each
+ * of its own place (`here`) to any device but a node, and refuses it in words where it says none.
+ */
+export const PAGE_READS = {
+  plain: 'plainPages',
+  notes: 'notes',
+  skills: 'skills',
+  answer: 'answers',
+  'chat find': 'chatFind',
+  'chat page': 'chatFind',
+  'said find': 'saidFind',
+  lists: 'lists',
+  devices: 'devices',
+  shares: 'devices',
+  roots: 'roots',
+  comments: 'docComments',
+} as const satisfies Partial<Record<ReadName, string>>
+export type PageRead = keyof typeof PAGE_READS
+export type PageCap = (typeof PAGE_READS)[PageRead]
+
+/** The capabilities `PAGE_READS` are said under, each once. */
+export const PAGE_CAPS: readonly PageCap[] = [...new Set(Object.values(PAGE_READS))]
+
+/** Whether a read is one of `pages.ts`'s, and so gated by its capability. */
+export const isPageRead = (name: string): name is PageRead => Object.hasOwn(PAGE_READS, name)
 
 /** The reads of the documents agents wrote, which a welcome's `documents` says a server answers of its own. */
 export const DOCUMENT_READS: readonly ReadName[] = ['documents', 'document piece']

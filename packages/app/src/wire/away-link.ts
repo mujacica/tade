@@ -30,7 +30,10 @@ import {
   FILE_READS,
   GROUP_READS,
   HUNK_READS,
+  isPageRead,
   MENU_READS,
+  PAGE_CAPS,
+  PAGE_READS,
   READ_MOST,
   type ReadAsk,
   type Readed,
@@ -235,6 +238,13 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     usage: deps.read !== undefined,
     // And the TUI's colours on a file's lines, a diff's and a file opened to edit (`spans.ts`).
     spans: deps.read !== undefined,
+    // And the rest of what its Away's own routes answer a page (`page-reads.ts`): its settings
+    // groups and plain pages, notes, the slash list, a call's answer, its conversation found and
+    // paged, what agents said, its extensions' sections, its devices and shares, where a project
+    // opens from, and what was said on a document.
+    ...pagesOf(deps.read !== undefined ? (deps.pages ?? {}) : {}),
+    // And a nudge when what a glance shows has moved, on the beat that projects it (`changed`).
+    changed: deps.read !== undefined,
     // And threads' second shape — models, sort keys, search, recent — where the window resolves it.
     threadModels:
       deps.read !== undefined && deps.threadSay !== undefined && deps.threadModels === true,
@@ -262,6 +272,11 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
         ? {}
         : { threadModels: NOT_THREAD_MODELS, threadOwners: NOT_THREAD_OWNERS }),
       ...(deps.peek === undefined ? { peeks: NOT_PEEKED } : {}),
+      ...Object.fromEntries(
+        PAGE_CAPS.filter((cap) => deps.read === undefined || deps.pages?.[cap] !== true).map(
+          (cap) => [cap, NOT_HELD[cap]],
+        ),
+      ),
       ...(deps.read === undefined
         ? {
             documents: NOT_DOCUMENTS,
@@ -269,6 +284,7 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
             hunks: NOT_HUNKS,
             trees: NOT_TREES,
             usage: NOT_USAGE,
+            changed: NOT_NUDGED,
             spans: NOT_SPANS,
             sides: NOT_SIDES,
             settings: NOT_SETTINGS,
@@ -283,6 +299,28 @@ const NOT_DOCUMENTS = 'this machine shows the documents its agents wrote on its 
 const NOT_COMMITS = 'this machine shows a task’s commits on its Away page'
 const NOT_WORK = 'this machine shows its agents’ work on its Away page'
 const NOT_TREES = 'this machine shows its reviews, checks and findings on its Away page'
+const NOT_NUDGED = 'this machine says nothing when what a glance shows moves: glance again'
+
+/** Each of `pages.ts`'s capabilities, said where the window holds its half, or why not. */
+function pagesOf(
+  held: Partial<Record<(typeof PAGE_CAPS)[number], boolean>>,
+): Partial<Record<(typeof PAGE_CAPS)[number], boolean>> {
+  return Object.fromEntries(PAGE_CAPS.map((cap) => [cap, held[cap] === true]))
+}
+
+/** Why a laptop says none of a page's reads it holds no half for, by its capability. */
+const NOT_HELD: Readonly<Record<(typeof PAGE_CAPS)[number], string>> = {
+  plainPages: 'this machine shows its settings and plain pages on its Away page',
+  notes: 'this machine shows its notes on its Away page',
+  skills: 'this machine lists no skills to a device',
+  answers: 'this machine keeps no record of its orchestrator’s calls to read an answer from',
+  chatFind: 'this machine keeps no record of its conversation to search',
+  saidFind: 'this machine keeps no index of what its agents said',
+  lists: 'this machine runs no extensions that keep sections down its side',
+  devices: 'this machine shows its devices and shares on its Away page',
+  roots: 'this machine opens no project from a device',
+  docComments: 'this machine shows the comments on its documents on its Away page',
+}
 const NOT_USAGE = 'this machine shows what its agents used on its Away page'
 
 /** An agent's work, its words in pieces and a search of it (`reads.ts`): what a welcome's `work` says. */
@@ -360,6 +398,11 @@ export interface AwayLinkDeps {
   threadModels?: boolean
   /** Whether the window holds Settings' card pages, the accounts and the projects, for a device (`cards`). */
   cards?: boolean
+  /**
+   * Which of `pages.ts`'s reads the window holds a half for (`page-reads.ts`): each said in the
+   * welcome where it does, and why not where it does not. Absent, none of them.
+   */
+  pages?: Partial<Record<(typeof PAGE_CAPS)[number], boolean>>
   /**
    * What went with a person's words to an orchestrator (`web.ts`'s `saidFiles`, off the
    * conversation the window holds): each file's id, name and whether it is a picture, for the
@@ -832,6 +875,7 @@ export class AwayBackend implements LinkBackend {
     const files = FILE_READS.includes(ask.name)
     const trees = TREE_READS.includes(ask.name)
     const usage = USAGE_READS.includes(ask.name)
+    const page = isPageRead(ask.name)
     // One agent's menu: the page's own answer for this device, never the halves' `read`.
     if (place === 'here' && MENU_READS.includes(ask.name)) return this.menu(asker, ask)
     // Its terminals: the page's own `/api/shells` and `/api/shell/lines`, at this socket's door.
@@ -852,14 +896,20 @@ export class AwayBackend implements LinkBackend {
         files ||
         trees ||
         usage ||
+        page ||
         DOCUMENT_READS.includes(ask.name)
       )
     )
       return {
         body: null,
         refused:
-          'a laptop answers only a read of its own agents’ work, documents, a task’s commits, a file’s diff or a file, its reviews, checks and findings, its usage, its settings, its accounts and projects or its threads here',
+          'a laptop answers only a read of its own agents’ work, documents, a task’s commits, a file’s diff or a file, its reviews, checks and findings, its usage, its settings and pages, its accounts and projects or its threads here',
       }
+    if (isPageRead(ask.name)) {
+      const cap = PAGE_READS[ask.name]
+      if (this.deps.read === undefined || this.deps.pages?.[cap] !== true)
+        return { body: null, refused: NOT_HELD[cap] }
+    }
     // Settings' card pages, where the window holds them for a device (`card-reads.ts`).
     if (cards && (this.deps.read === undefined || this.deps.cards !== true))
       return { body: null, refused: NOT_CARDS }

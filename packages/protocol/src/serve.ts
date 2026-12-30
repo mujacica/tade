@@ -9,6 +9,7 @@ import {
   NO_ASKS_SETS,
   NO_ATTACHMENTS_HERE,
   NO_CARDS_HERE,
+  NO_CHANGED,
   NO_CHECK_ROWS,
   NO_COMMITS_HERE,
   NO_CONFLICTS,
@@ -31,6 +32,7 @@ import {
   NO_MENUS_HERE,
   NO_MODELS,
   NO_NOTICES,
+  NO_PAGE_HERE,
   NO_PEEKS,
   NO_PICKS,
   NO_PLACES,
@@ -123,8 +125,12 @@ import {
   FILE_READS,
   GROUP_READS,
   HUNK_READS,
+  isPageRead,
   MENU_READS,
   NotRelayed,
+  PAGE_CAPS,
+  PAGE_READS,
+  type PageCap,
   type PickAsk,
   PLACE_PEOPLE_MOST,
   PLACE_SHARES_MOST,
@@ -446,6 +452,31 @@ export interface BackendCapabilities {
   usage?: boolean
   /** Whether its `file`, `hunks` and `source` answers carry the TUI's colours (`spans.ts`, `spans`). */
   spans?: boolean
+  /** Whether it answers its settings groups and plain pages (`plain`, `plainPages`). */
+  plainPages?: boolean
+  /** Whether it answers its notes (`notes`). */
+  notes?: boolean
+  /** Whether it answers the slash list (`skills`). */
+  skills?: boolean
+  /** Whether it answers one of its orchestrator's calls' whole answer (`answer`, `answers`). */
+  answers?: boolean
+  /** Whether it finds and pages its orchestrator's conversation (`chat find`, `chat page`, `chatFind`). */
+  chatFind?: boolean
+  /** Whether it finds what agents said across all of them (`said find`, `saidFind`). */
+  saidFind?: boolean
+  /** Whether it answers its extensions' sections (`lists`). */
+  lists?: boolean
+  /** Whether it answers its devices and its shares (`devices`, `shares`, `devices`). */
+  devices?: boolean
+  /** Whether it answers where a project may be opened from (`roots`). */
+  roots?: boolean
+  /** Whether it answers what was said about a document (`comments`, `docComments`). */
+  docComments?: boolean
+  /**
+   * Whether it nudges a device when what a glance says has moved (`changed`): it calls the
+   * function `LinkServer.changed` hands its embedder, and the server sends `changed` frames.
+   */
+  changed?: boolean
   /** Whether a look says a project's queue and the revision a new automation there is made at (`queuePresses`). */
   queuePresses?: boolean
   /**
@@ -903,6 +934,9 @@ const SHELL_BEHIND = 256 << 10
 /** Past which the socket is closed with `bye('behind')`, to resume by cursor. */
 export const FAR_BEHIND = 16 << 20
 
+/** The least time between two `changed` nudges to one socket: a device glances at most once a second for them. */
+export const CHANGED_MS = 1_000
+
 export class LinkServer {
   readonly http: HttpServer
   /** Servers answering as `http` does, on sockets of their own (`another`). */
@@ -1045,6 +1079,22 @@ export class LinkServer {
    * hello that said `notices`, at a backend that decides them. What the
    * backend's beat decides for, as it decides for a phone's push token.
    */
+  /**
+   * What a glance would say has moved, for `user`'s devices (every one where null): each socket
+   * whose hello said `changed` is nudged at once, or once `CHANGED_MS` has passed since its last.
+   * The backend's own decision, on its beat; never a frame's. How many sockets will hear it.
+   */
+  changed(user: string | null = null): number {
+    let told = 0
+    for (const peer of this.peers) {
+      if (peer.device === null || peer.over || !peer.nudged) continue
+      if (user !== null && peer.device.user !== user) continue
+      peer.nudge()
+      told++
+    }
+    return told
+  }
+
   noticed(): string[] {
     const out = new Set<string>()
     for (const peer of this.peers)
@@ -1615,6 +1665,7 @@ export class LinkServer {
           toolPreview: frame.caps.toolPreview === true,
           sides: frame.caps.sides === true,
           spans: frame.caps.spans === true,
+          changed: frame.caps.changed === true,
         })
       }
       if (frame.t === 'hello') return peer.bye('malformed')
@@ -1682,6 +1733,10 @@ class Peer {
   private offersTells = false
   /** Whether this socket's hello said it posts its own notifications (`notices`). */
   private offersNotices = false
+  /** Whether this socket's hello said it reads a `changed` nudge, and when it was last sent one. */
+  private offersChanged = false
+  private changedAt = 0
+  private changedDue: ReturnType<typeof setTimeout> | null = null
   /** Whether this socket's hello said it answers a look at one of its agents (`views`). */
   private offersViews = false
   /** Whether this socket's hello said it answers a read of its own halves (`reads`). */
@@ -1796,6 +1851,7 @@ class Peer {
     if (this.ended) return
     this.ended = true
     if (this.expiry) clearTimeout(this.expiry)
+    if (this.changedDue !== null) clearTimeout(this.changedDue)
     for (const one of this.following.values()) one.close()
     this.following.clear()
     for (const lane of this.lanes.values()) lane.side.close()
@@ -1873,6 +1929,7 @@ class Peer {
       toolPreview?: boolean
       sides?: boolean
       spans?: boolean
+      changed?: boolean
     } = {
       place: false,
       tells: false,
@@ -1885,6 +1942,7 @@ class Peer {
     this.offersViews = offers.views
     this.offersReads = offers.reads === true
     this.offersShares = offers.shares === true
+    this.offersChanged = offers.changed === true
     this.readsStartSizes = offers.startSizes === true
     this.readsAsks = offers.asks === true
     this.readsDocuments = offers.documents === true
@@ -1951,6 +2009,11 @@ class Peer {
         trees: this.readsOwn('trees'),
         usage: this.readsOwn('usage'),
         spans: this.colours,
+        ...Object.fromEntries(PAGE_CAPS.map((cap) => [cap, this.readsPage(cap)])),
+        changed:
+          this.backend.capabilities.changed === true &&
+          this.backend.capabilities.glances === true &&
+          !this.isNode,
         queuePresses: this.saysQueuePresses,
         machines: caps.machines === true && this.backend.machines !== undefined,
         tools: this.lendsTools,
@@ -2069,6 +2132,15 @@ class Peer {
         ...(this.readsOwn('trees') ? {} : { trees: caps.why.trees ?? NO_TREES_HERE }),
         ...(this.readsOwn('usage') ? {} : { usage: caps.why.usage ?? NO_USAGE_HERE }),
         ...(this.colours ? {} : { spans: caps.why.spans ?? NO_SPANS_HERE }),
+        ...Object.fromEntries(
+          PAGE_CAPS.filter((cap) => !this.readsPage(cap)).map((cap) => [
+            cap,
+            caps.why[cap] ?? NO_PAGE_HERE[cap],
+          ]),
+        ),
+        ...(this.backend.capabilities.changed === true && !this.isNode
+          ? {}
+          : { changed: caps.why.changed ?? NO_CHANGED }),
         ...(this.saysQueuePresses
           ? {}
           : { queuePresses: caps.why.queuePresses ?? NO_QUEUE_PRESSES }),
@@ -2370,6 +2442,41 @@ class Peer {
   private get saysQueuePresses(): boolean {
     const caps = this.backend.capabilities
     return caps.looks === true && this.backend.look !== undefined && caps.queuePresses === true
+  }
+
+  /** Whether it answers one of `pages.ts`'s reads of its own, by the capability it is said under. */
+  private readsPage(cap: PageCap): boolean {
+    return (
+      this.backend.capabilities[cap] === true && this.backend.read !== undefined && !this.isNode
+    )
+  }
+
+  /** Whether this socket is nudged when a glance moves (`changed`): its hello said it, the backend says it. */
+  get nudged(): boolean {
+    return (
+      this.offersChanged &&
+      this.backend.capabilities.changed === true &&
+      this.backend.capabilities.glances === true &&
+      !this.isNode
+    )
+  }
+
+  /** Tell this socket a glance moved: at once, or once `CHANGED_MS` has passed since the last. */
+  nudge(): void {
+    if (!this.nudged || this.over || this.changedDue !== null) return
+    const wait = this.changedAt + CHANGED_MS - Date.now()
+    if (wait <= 0) {
+      this.changedAt = Date.now()
+      this.out({ t: 'changed' })
+      return
+    }
+    this.changedDue = setTimeout(() => {
+      this.changedDue = null
+      if (this.over) return
+      this.changedAt = Date.now()
+      this.out({ t: 'changed' })
+    }, wait)
+    this.changedDue.unref?.()
   }
 
   /** Whether it answers a read of its own trees (`trees`) or usage (`usage`): from any device but a node. */
@@ -3165,6 +3272,24 @@ class Peer {
             t: 'readed',
             id: frame.id,
             body: this.spansTold(frame.ask.name, readed.body),
+            refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
+          })
+        }
+        // The rest of what a device reads of its own place (`pages.ts`), each by its own capability.
+        if (frame.place === HERE_PLACE && isPageRead(frame.ask.name)) {
+          const cap = PAGE_READS[frame.ask.name]
+          if (!this.readsPage(cap) || !this.backend.read)
+            return this.out({
+              t: 'readed',
+              id: frame.id,
+              body: null,
+              refused: caps(this.backend)[cap] ?? NO_PAGE_HERE[cap],
+            })
+          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          return this.out({
+            t: 'readed',
+            id: frame.id,
+            body: readed.body,
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }

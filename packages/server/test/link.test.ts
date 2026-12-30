@@ -19,6 +19,7 @@ import {
   HUNKED_LONG_PATH,
   HUNKED_PATH,
   HUNKED_SAID,
+  PAGED_NOTE,
   SETTING_KEY,
   SETTING_QUIET,
   serverConformance,
@@ -37,7 +38,9 @@ import {
   readCommitsOf,
   readDocumentsOf,
   readHunksOf,
+  readPagesOf,
   readSettingsOf,
+  readTreesOf,
 } from '@tade/protocol/scripted'
 import { ScriptedThreads } from '@tade/protocol/scripted-threads'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -381,7 +384,12 @@ serverConformance('Tade Server', async () => {
     },
     // The person's Tade, reading a task's newest commits as its Away's Desk lists them.
     committing: async () => {
-      server.holdReads('u_1', async (ask) => readCommitsOf(ask, 'pay/run'))
+      // And what a project's work has come to and usage over a window, by the same held Tade.
+      server.holdReads('u_1', async (ask) =>
+        ask.name === 'tree' || ask.name === 'usage'
+          ? readTreesOf(ask, 'pay/run')
+          : readCommitsOf(ask, 'pay/run'),
+      )
       return { task: 'pay/run', none: 'pay/next' }
     },
     // The person's Tade, with a task whose checks its ACTIONS tab last read: the hook, the related
@@ -771,6 +779,26 @@ serverConformance('Tade Server', async () => {
       running.splice(running.indexOf(server), 1)
       await bumpEpoch(home)
       server = await openServer(home, port)
+    },
+    // The person's Tade, reading the rest for a device (`readsHere`'s page half): a note and a
+    // settings group; and nudging its person's devices when a glance moves, as `server-tade.ts`'s
+    // `nudgesThere` does on its beat.
+    pages: async () => {
+      const notes = [{ text: PAGED_NOTE, at: '2026-12-30T09:00:00.000Z' }]
+      server.holdReads('u_1', async (ask) => readPagesOf(notes, ask))
+      server.glances.hold('u_1', async () => ({
+        projects: [],
+        projectsMore: 0,
+        tasks: [],
+        tasksMore: 0,
+        queue: [],
+        queueMore: 0,
+      }))
+      return {
+        move: async () => {
+          server.linked?.changed('u_1')
+        },
+      }
     },
     close: async () => {
       await server.close()

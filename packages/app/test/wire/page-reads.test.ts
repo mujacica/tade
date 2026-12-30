@@ -1,0 +1,195 @@
+import {
+  CommentsSaid,
+  ListsSaid,
+  NotesSaid,
+  PLAIN_READ_PAGES,
+  PlainSaid,
+} from '@tade/protocol/pages'
+import { PAGE_READS } from '@tade/protocol/place'
+import { PLAIN_PAGES, type PlainPage, partOf, plainNone, pressOf, rowOf } from '@tade/web'
+import { PAGE_READ_NAMES } from '@tade/web/reads'
+import { describe, expect, it } from 'vitest'
+import { documentComments, pageReads, plainFitted } from '../../src/wire/page-reads.ts'
+
+// The rest of what a device reads of a laptop (`page-reads.ts`): what the away view's own halves
+// answer, said in `tade/1`'s words, fitted to a frame, and nothing cut without being counted.
+
+const ask = (name: string, task: string, query = '') =>
+  ({ name, task, n: null, query }) as Parameters<ReturnType<typeof pageReads>['read']>[0]
+const signal = new AbortController().signal
+
+describe('page reads', () => {
+  it('names the same reads and pages on both sides of the boundary', () => {
+    expect([...PAGE_READ_NAMES].sort()).toEqual(Object.keys(PAGE_READS).sort())
+    expect([...PLAIN_READ_PAGES]).toEqual([...PLAIN_PAGES])
+  })
+
+  it('says a settings group as the page draws it, each change with the `was` `set` takes', async () => {
+    const page: PlainPage = {
+      ...plainNone('settings', null),
+      at: 'agents',
+      parts: [
+        partOf('agents', 'Agents', {
+          rows: [
+            rowOf('agents.commit', 'How agents commit', {
+              said: 'by path',
+              edit: {
+                kind: 'line',
+                value: 'by path',
+                options: [],
+                hint: '',
+                press: pressOf('set', 'Change', 's0abc', { typed: { setting: 'agents.commit' } }),
+                sure: '',
+                reset: '',
+              },
+            }),
+          ],
+        }),
+      ],
+    }
+    const reads = pageReads({ plain: async () => page })
+    const body = await reads.read(ask('plain', 'settings', 'at=agents'), '', 56 * 1024, signal)
+    const said = PlainSaid.parse(JSON.parse(body as string))
+    expect(said.parts[0]?.rows[0]?.edit?.press).toMatchObject({ verb: 'set', was: 's0abc' })
+    expect(said.dropped).toBe(0)
+    // A page it has not, or a key the route does not take, is no read.
+    expect(await reads.read(ask('plain', 'nowhere'), '', 56 * 1024, signal)).toBeNull()
+    expect(await reads.read(ask('plain', 'settings', 'x=1'), '', 56 * 1024, signal)).toBeNull()
+  })
+
+  it('fits a page too big for a frame by its last rows, and counts them', () => {
+    const rows = Array.from({ length: 200 }, (_, n) =>
+      rowOf(`r${n}`, `row ${n}`, { long: 'x'.repeat(2_000) }),
+    )
+    const said = plainFitted(
+      { ...plainNone('notes', null), parts: [partOf('notes', '', { rows })] },
+      32 * 1024,
+    )
+    const kept = said.parts[0]?.rows.length ?? 0
+    expect(kept).toBeLessThan(200)
+    expect(said.dropped).toBeGreaterThan(0)
+    expect(
+      new TextEncoder().encode(JSON.stringify(JSON.stringify(said))).length,
+    ).toBeLessThanOrEqual(32 * 1024)
+  })
+
+  it('lists the notes newest first, by their key, and finds them by their words', async () => {
+    const reads = pageReads({
+      notes: () => ({
+        notes: [
+          {
+            text: 'refunds retry three times',
+            at: '2026-12-01T00:00:00.000Z',
+            by: 'you',
+            scope: null,
+          },
+          {
+            text: 'deploys go out on fridays',
+            at: '2026-12-02T00:00:00.000Z',
+            by: 'you',
+            scope: 'app',
+          },
+        ] as never,
+        projects: ['app'],
+      }),
+    })
+    const all = NotesSaid.parse(
+      JSON.parse((await reads.read(ask('notes', 'here'), '', 56 * 1024, signal)) as string),
+    )
+    expect(all.notes.map((one) => one.text)).toEqual([
+      'deploys go out on fridays',
+      'refunds retry three times',
+    ])
+    expect(all.notes[0]?.key).toMatch(/^n[0-9a-f]{16}$/)
+    const found = NotesSaid.parse(
+      JSON.parse(
+        (await reads.read(ask('notes', 'here', 'find=refunds'), '', 56 * 1024, signal)) as string,
+      ),
+    )
+    expect(found.notes.map((one) => one.text)).toEqual(['refunds retry three times'])
+  })
+
+  it('draws an extension section narrowed to a project, and none for a project with no rows', async () => {
+    const reads = pageReads({
+      lists: async () => [
+        {
+          id: 'deps.outdated',
+          title: 'DEPENDENCIES',
+          problem: null,
+          rows: [
+            { section: 'deps.outdated', id: 'zod', title: 'zod 4.1 → 4.6', project: 'app' },
+            { section: 'deps.outdated', id: 'ws', title: 'ws 8.1 → 8.2', project: 'web' },
+          ],
+        },
+      ],
+    })
+    const app = ListsSaid.parse(
+      JSON.parse(
+        (await reads.read(ask('lists', 'here', 'project=app'), '', 56 * 1024, signal)) as string,
+      ),
+    )
+    expect(app.sections[0]?.rows.map((one) => one.id)).toEqual(['zod'])
+    const none = ListsSaid.parse(
+      JSON.parse(
+        (await reads.read(ask('lists', 'here', 'project=other'), '', 56 * 1024, signal)) as string,
+      ),
+    )
+    expect(none.sections).toEqual([])
+  })
+
+  it('says the comments sent on a document by its acts, and a reader’s still waiting', async () => {
+    const lines = [
+      {
+        ts: '2026-12-30T10:00:00.000Z',
+        detail: {
+          tool: 'annotate',
+          about: 'plan.md',
+          state: 'sent its agent 2 comments on its document',
+          device: 'abcd',
+        },
+      },
+      {
+        ts: '2026-12-30T10:01:00.000Z',
+        detail: { tool: 'annotate', about: 'plan.md', state: 'refused', device: 'abcd' },
+      },
+      {
+        ts: '2026-12-30T10:02:00.000Z',
+        detail: {
+          tool: 'annotate',
+          about: 'other.md',
+          state: 'sent its agent 1 comment on its document',
+        },
+      },
+    ]
+    const share = {
+      id: '0123456789abcdef',
+      digest: 'd',
+      what: { project: 'app', task: 'app/plan', document: 'plan.md', changes: false },
+      comments: true,
+      at: 0,
+      until: Date.now() + 60_000,
+      by: 'you',
+      waiting: [{ id: 'c1', at: 0, name: 'Ana', passage: 'step two', words: 'why?' }],
+    }
+    const got = await documentComments({ events: async () => lines }, 'app/plan', 'plan.md', {
+      store: { open: async () => {}, live: () => [share] },
+    })
+    const said = CommentsSaid.parse({ task: 'app/plan', name: 'plan.md', ...got, why: null })
+    expect(said.sent).toEqual([
+      {
+        at: '2026-12-30T10:00:00.000Z',
+        by: 'device abcd',
+        count: 2,
+        said: 'sent its agent 2 comments on its document',
+      },
+    ])
+    expect(said.waiting.map((one) => one.words)).toEqual(['why?'])
+  })
+
+  it('refuses in words a read whose half this machine does not hold', async () => {
+    const reads = pageReads({})
+    expect(await reads.read(ask('notes', 'here'), '', 56 * 1024, signal)).toEqual({
+      refused: 'this machine does not show its notes to a device',
+    })
+  })
+})

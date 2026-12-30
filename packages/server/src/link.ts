@@ -26,6 +26,7 @@ import type {
   NodeReport,
   ToolCall,
 } from '@tade/protocol/node'
+import { DEVICES_READ_MOST, DevicesSaid, hereAsked } from '@tade/protocol/pages'
 import type { PeekAsk, PeekNow } from '@tade/protocol/peek'
 import type {
   PickAsk,
@@ -34,11 +35,13 @@ import type {
   PlaceSession,
   PlaceShare,
   ReadAsk,
+  Readed,
 } from '@tade/protocol/place'
 import type { PushAsk } from '@tade/protocol/push-tokens'
 import type {
   Asker,
   BackendCapabilities,
+  Device,
   DeviceLine,
   Ended,
   Following,
@@ -228,6 +231,10 @@ export interface ServerBackendOptions {
   sees?: (user: string, project: string) => boolean
   /** What runs lanes, where it is not the server's nodes: a test's. */
   lanes?: Lanes
+  /** The devices a person linked here, as the server's own list has them (`devices` read). */
+  devicesOf?: (user: string) => readonly Device[]
+  /** The devices with a socket open now (`LinkServer.connected`), for whether each is live. */
+  connected?: () => readonly string[]
   /** The nodes that dial in, which run agents in boxes and keep their lanes (`nodes.ts`). */
   nodes?: Nodes
   /** Each user's orchestrator's turns, as their Tade tells them (`turns.ts`). */
@@ -336,8 +343,32 @@ export class ServerBackend implements LinkBackend {
       settings: true,
       // And the threads, as its person's own Tade folds them (`threads.ts`): read and pressed there.
       threads: true,
+      // And what a project's work has come to and usage over a window, its person's own Tade's
+      // reads of its own (`readsHere`'s tree and usage halves): reviews, checks, logs and
+      // findings in projects the person may read; usage across what that Tade runs.
+      trees: true,
+      usage: true,
+      // And the rest its Away's routes answer a page (`page-reads.ts`): the settings groups and
+      // plain pages, notes, the slash list, a call's whole answer, the conversation found and
+      // paged, what agents said, the extensions' sections and a document's comments — each read
+      // by the person's own Tade; and their devices, which the server lists itself.
+      plainPages: true,
+      notes: true,
+      skills: true,
+      answers: true,
+      chatFind: true,
+      saidFind: true,
+      lists: true,
+      docComments: true,
+      devices: this.opts.devicesOf !== undefined,
+      // A share is kept by the laptop that made it, and a server opens no project from a device.
+      roots: false,
+      // And a nudge when what a glance shows has moved, on its person's Tade's beat (`changed`).
+      changed: this.opts.glances !== undefined,
       why: {
         talks: NO_COMPANY_TALKS,
+        roots: 'a Tade Server opens no project from a device: its owner adds one on its desk',
+        ...(this.opts.devicesOf ? {} : { devices: 'this server lists no devices to a device' }),
         ...(terminal ? {} : { terminal: nodes ? NO_NODE : NO_LANES }),
       },
       // No node yet is a wait, which a device decides by the code and not the words.
@@ -588,7 +619,37 @@ export class ServerBackend implements LinkBackend {
 
   /** A read of a laptop's own halves on the person's own rail, relayed down (`ServerActs.readThere`). */
   read(asker: Asker, place: string, ask: ReadAsk) {
+    // The person's devices are the server's own to list, whether or not their Tade runs here.
+    if (place === 'here' && ask.name === 'devices')
+      return Promise.resolve(this.devicesSaid(asker, ask))
     return this.opts.acts.readThere(asker, place, ask)
+  }
+
+  /**
+   * The person's devices linked here (`devices` read), as the server's own list has them: a name,
+   * its kind in words and when it linked, never a key — and nobody else's, and never a node.
+   * Revoking one is the desk's, so none is offered.
+   */
+  private devicesSaid(asker: Asker, ask: ReadAsk): Readed {
+    if (!hereAsked(ask)) return { body: null, refused: 'that read was not one this server answers' }
+    const live = new Set(this.opts.connected?.() ?? [])
+    const mine = (this.opts.devicesOf?.(asker.user) ?? []).filter(
+      (one) => one.kind !== 'node' && one.revoked !== true,
+    )
+    const said: DevicesSaid = {
+      devices: mine.slice(0, DEVICES_READ_MOST).map((one) => ({
+        id: one.id.slice(0, 64),
+        label: one.label.slice(0, 200),
+        from: `a ${one.kind} linked here`,
+        pairedAt: one.linked.slice(0, 40),
+        live: live.has(one.id),
+        you: one.id === asker.device,
+        readsOnly: null,
+      })),
+      more: Math.max(0, mine.length - DEVICES_READ_MOST),
+      why: null,
+    }
+    return { body: JSON.stringify(DevicesSaid.parse(said)), refused: null }
   }
 
   async terminal(

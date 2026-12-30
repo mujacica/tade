@@ -397,7 +397,7 @@ export function placeSourceConformance(name: string, make: (world: PlaceWorld) =
       expect(await read('ipax')).toEqual({ kind: 'read', body: readThere(ask) })
       expect(rig.asked).toEqual([{ place: 'ipax', verb: 'read', body: { ...ask } }])
       // A name out of no table is never carried, whatever a caller typed.
-      const odd = { ...ask, name: 'devices' } as unknown as PlaceReadAsk
+      const odd = { ...ask, name: 'pair' } as unknown as PlaceReadAsk
       expect((await source.read('ipax', odd, FROM)).kind).toBe('not')
       expect(rig.asked).toHaveLength(1)
       // What it would not answer is passed on in its own words.

@@ -757,6 +757,15 @@ export const GlanceJob = z.strictObject({
    * malformed. Absent there, or where it printed nothing.
    */
   last: z.string().max(GLANCE_JOB_LAST_MOST).optional(),
+  /**
+   * How long it may run before it is stopped, in seconds, so a device says `6m of 30m` as the
+   * page does. Only to a device whose hello says `jobsDetail`, as `last`; absent where none is set.
+   */
+  limit: z
+    .int()
+    .positive()
+    .max(7 * 24 * 3_600)
+    .optional(),
 })
 export type GlanceJob = z.infer<typeof GlanceJob>
 
@@ -1067,8 +1076,12 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
   } = glance
   const detail = reads.jobsDetail === true
   const job = (one: GlanceJob): GlanceJob => {
-    const { last, ...kept } = one
-    return detail && last !== undefined ? { ...kept, last } : kept
+    const { last, limit, ...kept } = one
+    return {
+      ...kept,
+      ...(detail && last !== undefined ? { last } : {}),
+      ...(detail && limit !== undefined ? { limit } : {}),
+    }
   }
   const machine = reads.machine === true
   const checkRows = reads.checkRows === true

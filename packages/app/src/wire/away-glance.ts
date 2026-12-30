@@ -612,6 +612,10 @@ export function jobsOf(snapshot: Snapshot): Pick<Glance, 'jobs' | 'jobsEnded'> {
             kind: one.kind,
             at: one.at,
             ...(one.last === undefined ? {} : { last: one.last }),
+            // Its limit, in seconds, as the page's foot says `6m of 30m` (`foot.ts`).
+            ...(typeof one.limit === 'number' && one.limit > 0 && one.limit <= 7 * 24 * 3_600
+              ? { limit: Math.round(one.limit) }
+              : {}),
           })),
         }),
     ...(snapshot.backgroundEnded === undefined
