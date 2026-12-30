@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs'
+import * as slackCore from '@tade/core/slack-markdown'
 import * as core from '@tade/core/talk-words'
 import { describe, expect, it } from 'vitest'
-import { COPY, talkWordsSource } from '../scripts/talk-words.ts'
+import { COPIED, COPY, copyOf, sourceOf, talkWordsSource } from '../scripts/talk-words.ts'
+import * as slackCopy from '../src/assets/slack-markdown.js'
 import * as copy from '../src/assets/talk-words.js'
 
 // The away view's conversation with Tade is led by the marks the window's strip
@@ -12,6 +14,15 @@ describe('the page’s copy of the conversation’s words', () => {
   it('is what the generator makes from the core file today', () => {
     // If this fails: `node packages/web/scripts/talk-words.ts`, and commit the copy.
     expect(readFileSync(COPY, 'utf8')).toBe(talkWordsSource())
+    for (const name of COPIED)
+      expect(readFileSync(copyOf(name), 'utf8'), name).toBe(
+        talkWordsSource(readFileSync(sourceOf(name), 'utf8'), name),
+      )
+  })
+
+  it('reads a thread’s Slack words as the core does', () => {
+    for (const said of ['*bold* ~gone~ <https://x.example|page> &lt;', '```a```', '>>> q\nr'])
+      expect(slackCopy.fromSlack(said)).toBe(slackCore.fromSlack(said))
   })
 
   it('leads each line with the window’s marks and says what it says', () => {

@@ -1,7 +1,9 @@
+import { stripTerminalSequences } from '@earendil-works/pi-tui/dist/utils.js'
 import {
   type ChannelOwner,
   channelOf,
   DEFAULT_PLACE,
+  fromSlack,
   type PlaceView,
   printable,
   TADE,
@@ -16,6 +18,7 @@ import { type Hit, pointingIn, rowHit, type Target } from '../hits.ts'
 import { type AppState, offsetOf, sectionOpen, spinner, type ThreadSort } from '../model.ts'
 import type { Band, Skin } from '../skin.ts'
 import { blank, type Drawn, type Pointer, Row, stack } from '../ui.ts'
+import { markdownLines, markdownTints } from '../viewer.ts'
 import { widthOf } from '../width.ts'
 import { AUTOMATIONS_ACTIONS, automationsShown } from './automations.ts'
 import { markOwner, type OwnerShown, ownerName, ownerShown, ownersShown } from './owner-marks.ts'
@@ -623,7 +626,9 @@ export function lineRows(
   // A question no longer open, or one this window does not hold: a pointer, never a second card.
   const words = line.kind === 'card' ? `asked you in the Inbox: ${says}` : says
   const tone = line.kind === 'said' ? (t: string) => t : skin.hint
-  wrapWords(words, room).forEach((text, i) => {
+  // What somebody said reads as Slack draws it — tables and all — and Tade's own notices as words.
+  const said = line.kind === 'said' && line.says !== '' ? slackLines(line.says, room, skin) : null
+  ;(said ?? wrapWords(words, room)).forEach((text, i) => {
     const row = new Row(width, skin, pointer).space(1 + indent)
     if (i === 0)
       row.text(by.padEnd(6), byTone(line.by, skin)).space().text(clock(line.at), skin.hint).space(2)
@@ -641,6 +646,25 @@ export function lineRows(
     )
   }
   return out
+}
+
+/** Laying out the same words at the same width again is wasted work on every frame. */
+const laidOut = new Map<string, string[]>()
+
+/**
+ * A line's words as Slack draws them (`fromSlack`), laid out as markdown at a width: its rows,
+ * the blank ones at its foot gone and none padded out past its words.
+ */
+export function slackLines(says: string, width: number, skin: Skin): string[] {
+  const key = `${width}\0${markdownTints(skin)}\0${says}`
+  const kept = laidOut.get(key)
+  if (kept !== undefined) return kept
+  const lines = markdownLines(fromSlack(says), width, skin).map((one) => one.replace(/ +$/, ''))
+  while (lines.length > 0 && stripTerminalSequences(lines.at(-1) ?? '').trim() === '') lines.pop()
+  if (lines.length === 0) lines.push('')
+  if (laidOut.size > 400) laidOut.clear()
+  laidOut.set(key, lines)
+  return lines
 }
 
 /**

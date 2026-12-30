@@ -586,22 +586,27 @@ a.th-group-hd.on {
 .th-lines .is-reply {
   margin-left: var(--s4);
 }
-.th-lines li p:first-child {
+.th-lines li > div > p:first-child {
   display: flex;
   align-items: baseline;
   gap: var(--s2);
   margin: 0;
 }
-.th-lines li p:first-child .quiet {
+.th-lines li > div > p:first-child .quiet {
   font-size: var(--fs1);
 }
-.th-lines div p {
+/* A line's words, as Slack lays them out (`slack-markdown.js`, `markdown.js`). */
+.th-said {
   margin: 2px 0 0;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.th-says {
-  display: block;
+.th-says > * + *,
+.th-says > div > * + * {
+  margin-top: var(--s1);
+}
+/* A table keeps its columns and scrolls in its own box. */
+.th-says :is(td, th) {
+  overflow-wrap: normal;
 }
 .th-files {
   justify-content: flex-start;

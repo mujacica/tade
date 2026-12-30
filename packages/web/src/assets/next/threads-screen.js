@@ -13,6 +13,8 @@
 
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
+import { markdownIn } from '../markdown.js'
+import { fromSlack } from '../slack-markdown.js'
 import { deliver, press, standing } from './acts.js'
 import { SPLIT } from './aside.js'
 import { boxClipOf } from './box-clip.js'
@@ -752,12 +754,17 @@ export function threadsScreen(ctx, shell) {
           item.children[1].children[1],
           one.words.map((w, n) => ({ ...w, n })),
           (w) => w.n,
-          () => el('p'),
-          (p, w) => {
-            const files = w.files ?? []
-            if (files.length === 0) textIn(p, w.says)
-            else filesUnder(p, w.says, files)
-            classOn(p, 'quiet', w.kind === 'notice')
+          () =>
+            into(
+              el('div', { class: 'th-said' }),
+              el('div', { class: 'th-says ui-md' }),
+              el('span', { class: 'files th-files' }),
+            ),
+          (node, w) => {
+            // Its words as Slack draws them, tables and the rest of Markdown with them.
+            markdownIn(node.firstChild, fromSlack(w.says ?? ''))
+            filesUnder(node.lastChild, w.files ?? [])
+            classOn(node, 'quiet', w.kind === 'notice')
           },
         )
         if (one.card !== undefined) drawCard(item, one.card)
@@ -785,13 +792,10 @@ export function threadsScreen(ctx, shell) {
     return { title: thread?.title ?? '', sub: head.where, thread }
   }
 
-  /** A line said with pictures or files: its words, then the conversation's own small pictures. */
-  function filesUnder(p, says, files) {
-    if (p.querySelector('.files') === null)
-      p.replaceChildren(el('span', { class: 'th-says' }), el('span', { class: 'files th-files' }))
-    textIn(p.firstChild, says)
+  /** The pictures or files said with a line, under its words: the conversation's own small pictures. */
+  function filesUnder(node, files) {
     filesIn(
-      p.lastChild,
+      node,
       files.map((one) => ({ ...one, src: `/api/talk/file/${one.id}`, link: true })),
     )
   }
