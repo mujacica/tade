@@ -50,7 +50,9 @@ import {
   NO_THREADS_HERE,
   NO_TOOL_PREVIEW_HERE,
   NO_TOOLS,
+  NO_TREES_HERE,
   NO_TURNS,
+  NO_USAGE_HERE,
   NO_VIEWS,
   NO_WORK_HERE,
   NODE_DROPPED,
@@ -139,6 +141,8 @@ import {
   type ShareAsk,
   THREAD_MODEL_READS,
   THREAD_READS,
+  TREE_READS,
+  USAGE_READS,
   VIEW_MS,
   type Viewed,
 } from './place.ts'
@@ -425,6 +429,10 @@ export interface BackendCapabilities {
   inbox?: boolean
   /** Whether it answers one agent's menu as its window builds it (`MENU_READS`, `menus`). */
   menus?: boolean
+  /** Whether it answers what a project's work has come to — reviews, checks, logs, findings (`TREE_READS`, `trees`). */
+  trees?: boolean
+  /** Whether it answers usage over a window, grouped, as its Spend panel folds it (`USAGE_READS`, `usage`). */
+  usage?: boolean
   /** Whether a look says a project's queue and the revision a new automation there is made at (`queuePresses`). */
   queuePresses?: boolean
   /**
@@ -1873,6 +1881,8 @@ class Peer {
         conflicts: this.saysOnGlance('conflicts'),
         inbox: this.saysOnGlance('inbox'),
         menus: this.readsOwnMenus,
+        trees: this.readsOwn('trees'),
+        usage: this.readsOwn('usage'),
         queuePresses: this.saysQueuePresses,
         machines: caps.machines === true && this.backend.machines !== undefined,
         tools: this.lendsTools,
@@ -1984,6 +1994,8 @@ class Peer {
           : { conflicts: caps.why.conflicts ?? NO_CONFLICTS }),
         ...(this.saysOnGlance('inbox') ? {} : { inbox: caps.why.inbox ?? NO_INBOX }),
         ...(this.readsOwnMenus ? {} : { menus: caps.why.menus ?? NO_MENUS_HERE }),
+        ...(this.readsOwn('trees') ? {} : { trees: caps.why.trees ?? NO_TREES_HERE }),
+        ...(this.readsOwn('usage') ? {} : { usage: caps.why.usage ?? NO_USAGE_HERE }),
         ...(this.saysQueuePresses
           ? {}
           : { queuePresses: caps.why.queuePresses ?? NO_QUEUE_PRESSES }),
@@ -2261,6 +2273,13 @@ class Peer {
   private get saysQueuePresses(): boolean {
     const caps = this.backend.capabilities
     return caps.looks === true && this.backend.look !== undefined && caps.queuePresses === true
+  }
+
+  /** Whether it answers a read of its own trees (`trees`) or usage (`usage`): from any device but a node. */
+  private readsOwn(what: 'trees' | 'usage'): boolean {
+    return (
+      this.backend.capabilities[what] === true && this.backend.read !== undefined && !this.isNode
+    )
   }
 
   /** Whether it answers one of its own agents' menus as its window builds it (`menus`). */
@@ -3029,6 +3048,31 @@ class Peer {
               id: frame.id,
               body: null,
               refused: caps(this.backend).sides ?? NO_SIDES_HERE,
+            })
+          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          return this.out({
+            t: 'readed',
+            id: frame.id,
+            body: readed.body,
+            refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
+          })
+        }
+        // What its own projects' work has come to, and its usage over a window: from any device but a node.
+        const own =
+          frame.place !== HERE_PLACE
+            ? null
+            : TREE_READS.includes(frame.ask.name)
+              ? ('trees' as const)
+              : USAGE_READS.includes(frame.ask.name)
+                ? ('usage' as const)
+                : null
+        if (own !== null) {
+          if (!this.readsOwn(own) || !this.backend.read)
+            return this.out({
+              t: 'readed',
+              id: frame.id,
+              body: null,
+              refused: caps(this.backend)[own] ?? (own === 'trees' ? NO_TREES_HERE : NO_USAGE_HERE),
             })
           const readed = await this.backend.read(this.asker, frame.place, frame.ask)
           return this.out({

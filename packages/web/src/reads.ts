@@ -143,6 +143,32 @@ export interface WebGroupReads {
   read(query: string): Promise<string | null>
 }
 
+/**
+ * What a project's work has come to, as a read asks it (`tade/1`'s `tree`, `trees`): the window's
+ * half, out of the very halves its away view's `/api/tree/:kind` answers a page with, said in the
+ * protocol's words and fitted to a frame there. `task` names the tree, the query `kind=…` and the
+ * route's rest. Null for a read it does not take.
+ */
+export interface WebTreeReads {
+  read(task: string, query: string, most: number): Promise<string | null>
+}
+
+/** Why a tree is not read here: this Tade shows its reviews, checks and findings only on its page. */
+export const NO_TREE_READS =
+  'this Tade shows its reviews, checks and findings only on its Away page'
+
+/**
+ * What the agents used over a window, as a read asks it (`tade/1`'s `usage`): the window's half,
+ * out of the Spend panel's own fold its away view's Usage page draws, said in the protocol's words.
+ * The query is `window=…&by=…`. Null for a read it does not take.
+ */
+export interface WebUsageReads {
+  read(query: string, most: number): Promise<string | null>
+}
+
+/** Why usage is not read here: this Tade shows it only on its page. */
+export const NO_USAGE_READS = 'this Tade shows what its agents used only on its Away page'
+
 /** Why a group's page is not read here: this Tade changes what a group shares only on its page. */
 export const NO_GROUP_READS = 'this Tade changes what a group shares only on its Away page'
 
@@ -235,8 +261,30 @@ export async function readHere(
   cards?: WebCardReads,
   files?: WebFileReads,
   groups?: WebGroupReads,
+  trees?: WebTreeReads,
+  usage?: WebUsageReads,
 ): Promise<ReadHere> {
   const query = new URLSearchParams(ask.query)
+  if (ask.name === 'tree') {
+    // A tree by its name; the half reads the kind and the route's query, and refuses what it would.
+    if (ask.n !== null || !CHECKOUT.test(ask.task) || ask.task.length > 300) return malformed
+    if (!trees) return { body: null, refused: NO_TREE_READS }
+    const body = await trees.read(ask.task, ask.query, most)
+    if (body === null) return malformed
+    return bytes(body) <= most
+      ? { body, refused: null }
+      : { body: null, refused: 'that is too long to carry to a device' }
+  }
+  if (ask.name === 'usage') {
+    // The machine's own; the half reads its window and grouping.
+    if (ask.task !== 'here' || ask.n !== null) return malformed
+    if (!usage) return { body: null, refused: NO_USAGE_READS }
+    const body = await usage.read(ask.query, most)
+    if (body === null) return malformed
+    return bytes(body) <= most
+      ? { body, refused: null }
+      : { body: null, refused: 'what the agents used is too long to carry to a device' }
+  }
   if (ask.name === 'group') {
     // The machine's own; the half reads its query (`id=…`) and refuses one it does not know.
     if (ask.task !== 'here' || ask.n !== null) return malformed

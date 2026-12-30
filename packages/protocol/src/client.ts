@@ -266,6 +266,14 @@ export const NO_CONFLICTS =
 export const NO_MENUS_HERE =
   'that Tade is older than this device and builds no agent’s menu for it: update it, or use the presses here'
 
+/** Why a tree is not read — reviews, checks, a log, findings, a commit: the server's welcome does not say `trees`. */
+export const NO_TREES_HERE =
+  'that Tade is older than this device and reads no reviews, check logs or findings for it: update it, or read them on its Away page'
+
+/** Why usage over a window is not read: the server's welcome does not say `usage`. */
+export const NO_USAGE_HERE =
+  'that Tade is older than this device and says only today’s spend: update it, or read Usage on its Away page'
+
 /** Why a look says no project's queue or schedules' revision: the server's welcome does not say `queuePresses`. */
 export const NO_QUEUE_PRESSES =
   'that Tade is older than this device and says no project’s queue to pause or automation to make from here: update it'
@@ -874,12 +882,21 @@ export class LinkClient {
     const menu = own && ask.name === 'menu'
     if (welcome !== null && menu && welcome.caps.menus !== true)
       throw new Error(welcome.why.menus ?? NO_MENUS_HERE)
+    // `place.ts`'s `TREE_READS` and `USAGE_READS`, said again.
+    const tree = own && ask.name === 'tree'
+    if (welcome !== null && tree && welcome.caps.trees !== true)
+      throw new Error(welcome.why.trees ?? NO_TREES_HERE)
+    const usage = own && ask.name === 'usage'
+    if (welcome !== null && usage && welcome.caps.usage !== true)
+      throw new Error(welcome.why.usage ?? NO_USAGE_HERE)
     if (
       welcome !== null &&
       !files &&
       !cards &&
       !group &&
       !menu &&
+      !tree &&
+      !usage &&
       !documents &&
       !commits &&
       !hunks &&

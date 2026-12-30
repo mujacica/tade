@@ -136,6 +136,8 @@ import { startAlone } from './queue.ts'
 import type { RecordDoor } from './record-door.ts'
 import { settingReads } from './setting-reads.ts'
 import { standingOf, startSizesOf } from './standing-said.ts'
+import { treeReads } from './tree-reads.ts'
+import { usageReads } from './usage-reads.ts'
 import type { ThreadSaidFile } from './web-asking.ts'
 import { armingFor, type Paired, seenFrom, talkSkills, webAsking } from './web-asking.ts'
 import { awayThereFrom } from './web-away-there.ts'
@@ -172,6 +174,7 @@ import {
 } from './web-panel.ts'
 import { placeOfferFor, READ_HERE_MOST, READ_HERE_MS, relayedId } from './web-place.ts'
 import { plainWired } from './web-plain.ts'
+import { usageNow } from './web-plain-usage.ts'
 import { pressDoorsFor } from './web-presses.ts'
 import { PublicHealth } from './web-public.ts'
 import { pushFor, type WebPush } from './web-push.ts'
@@ -729,6 +732,10 @@ export class Away implements Subject {
               config: () => this.config(),
               known: () => this.known(),
             }),
+        // What a project's work has come to, as `/api/tree/:kind` answers the page (`tree-reads.ts`).
+        treeReads(() => this.treesHalf().trees),
+        // What the agents used over a window, as the Usage page's board folds it (`usage-reads.ts`).
+        usageReads((window, by) => usageNow(this.wire, window, by)),
       )
       // A picture's bytes are base64, which carries no path and must not be read for one.
       if (read.body === null || ask.name === 'attachment') return read

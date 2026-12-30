@@ -143,6 +143,8 @@ export class ScriptedBackend implements LinkBackend {
       threadCommands: 'a scripted Tade keeps a thread’s commands as words',
       groupPages: 'a scripted Tade keeps no groups of its own',
       menus: 'a scripted Tade builds no agent’s menu of its own',
+      trees: 'a scripted Tade keeps no reviews, checks or findings of its own',
+      usage: 'a scripted Tade folds no usage of its own',
       inbox: 'a scripted Tade folds no Inbox of its own',
       sides: 'a scripted Tade keeps no checkout of its own to open',
     },

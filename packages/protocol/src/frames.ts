@@ -684,6 +684,21 @@ export const CAPABILITIES = [
    * look has them.
    */
   'queuePresses',
+  /**
+   * What a project's work has come to (`place.ts`'s `tree` read, `trees.ts`): its reviews and one
+   * review with its verdicts, checks, files and conversations, what it changes in a file, a tree's
+   * checks and one check's log in pieces, what the automatic review raised and one commit — each
+   * the answer away's `/api/tree/:kind` gives a page, with the `rev` its approve, resolve, comment,
+   * merge, run and overrule verbs compare. Said by a server's welcome where it reads them for a device.
+   */
+  'trees',
+  /**
+   * What the agents used and what it cost over a window — today, since Tade opened, 7 days, 30
+   * days, all — grouped by agent, project, model, sign-in or provider (`place.ts`'s `usage` read,
+   * `usage.ts`): the Spend panel's own fold, its three kinds of money apart, plans as shares and
+   * never money. Said by a server's welcome where it folds one for a device.
+   */
+  'usage',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 

@@ -73,6 +73,8 @@ import {
   ThreadsSaid,
   ThreadViewSaid,
 } from './threads.ts'
+import { TREE_SAID } from './trees.ts'
+import { USAGE_BY, USAGE_WINDOWS, UsageSaid } from './usage.ts'
 
 // `tade/1`'s two conformance suites (design §8.4): **every server against a
 // scripted client, and every client against a scripted server**, so the two
@@ -1618,6 +1620,126 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       ] as const) {
         const refused = await read(id, name, query)
         expect(refused.body).toBeNull()
+        expect(refused.refused).toBeTruthy()
+      }
+      expect(raw.closed).toBeNull()
+    })
+
+    it('reads what a project’s work has come to where it says `trees`, and says why where it does not', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      const read = async (id: string, task: string, query: string) => {
+        raw.send({ t: 'read', id, place: 'here', ask: { name: 'tree', task, n: null, query } })
+        return raw.next('readed', (frame) => frame.id === id)
+      }
+      if (welcome.caps.trees !== true || !server.committing) {
+        if (welcome.caps.trees !== true) {
+          expect(welcome.why.trees).toBeTruthy()
+          const refused = await read('t0', 'demo', 'kind=checks')
+          expect(refused.body).toBeNull()
+          expect(refused.refused).toBeTruthy()
+        }
+        expect(raw.closed).toBeNull()
+        return
+      }
+      const { task } = await server.committing()
+      const project = task.split('/')[0] ?? ''
+      const answer = async <K extends keyof typeof TREE_SAID>(
+        id: string,
+        of: string,
+        kind: K,
+        rest = '',
+      ) => {
+        const got = await read(id, of, `kind=${kind}${rest}`)
+        expect(got.refused, `${kind}: ${got.refused}`).toBeNull()
+        return TREE_SAID[kind].parse(JSON.parse(got.body ?? '{}'))
+      }
+      // A tree's checks, with the revision its `check` and `overrule` compare, and `unknown` never green.
+      const checks = await answer('t1', task, 'checks')
+      expect(checks.rev).toBeTruthy()
+      expect(['pass', 'fail', 'unknown']).toContain(checks.state)
+      // One commit of its own, as the Desk opens it, named by the id the `commits` read said.
+      raw.send({
+        t: 'read',
+        id: 't2',
+        place: 'here',
+        ask: { name: 'commits', task, n: null, query: '' },
+      })
+      const sha = CommitsSaid.parse(
+        JSON.parse((await raw.next('readed', (frame) => frame.id === 't2')).body ?? '{}'),
+      ).commits[0]?.sha
+      // `committing` made commits carrying the task's trailer, so there is one to open.
+      expect(sha).toBeDefined()
+      const commit = await answer('t3', task, 'commit', `&sha=${sha}`)
+      expect(commit.why).toBeNull()
+      expect(commit.commit?.sha).toBe(sha)
+      expect(commit.commit?.task).toBe(task)
+      // A log no run named is not there: said in words, never read as a path.
+      const log = await answer('t4', task, 'log', '&check=nothing-ran&log=x')
+      expect(log.words).toBe('')
+      expect(log.why).toBeTruthy()
+      // The findings and a project's reviews each answer, with why where nothing reads them.
+      const findings = await answer('t5', task, 'findings')
+      expect(findings.judge === 'none' ? findings.findings : []).toEqual([])
+      const reviews = await answer('t6', project, 'reviews')
+      // A project with no reviews read says why, which is never an empty list said as none.
+      expect(reviews.reviews.length > 0 || reviews.why !== null).toBe(true)
+      // A kind it has not, a tree named in the query, and a review of a task's own are refused.
+      for (const [id, of, query] of [
+        ['t7', task, 'kind=source&path=a'],
+        ['t8', task, `kind=checks&project=${project}`],
+        ['t9', task, 'kind=reviews'],
+        ['ta', '../etc', 'kind=checks'],
+        ['tb', task, 'kind=checks&skip=1'],
+      ] as const) {
+        const refused = await read(id, of, query)
+        expect(refused.body, query).toBeNull()
+        expect(refused.refused).toBeTruthy()
+      }
+      expect(raw.closed).toBeNull()
+    })
+
+    it('reads usage over a window, grouped, where it says `usage`, and says why where it does not', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      const read = async (id: string, query: string, task = 'here') => {
+        raw.send({ t: 'read', id, place: 'here', ask: { name: 'usage', task, n: null, query } })
+        return raw.next('readed', (frame) => frame.id === id)
+      }
+      if (welcome.caps.usage !== true) {
+        expect(welcome.why.usage).toBeTruthy()
+        const refused = await read('u0', 'window=7d&by=agent')
+        expect(refused.body).toBeNull()
+        expect(refused.refused).toBeTruthy()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      for (const [id, window, by] of [
+        ['u1', '7d', 'agent'],
+        ['u2', '30d', 'project'],
+        ['u3', 'all', 'model'],
+      ] as const) {
+        const got = await read(id, `window=${window}&by=${by}`)
+        expect(got.refused).toBeNull()
+        const said = UsageSaid.parse(JSON.parse(got.body ?? '{}'))
+        expect([said.window, said.by]).toEqual([window, by])
+        // The tabs in the panel's own words, every window and grouping.
+        expect(said.windows.map((one) => one.id)).toEqual([...USAGE_WINDOWS])
+        expect(said.bys.map((one) => one.id)).toEqual([...USAGE_BY])
+        // Nothing priced is never drawn as nought: a total with no cost says so.
+        if (!said.hasCost) expect(said.usd).toBe(0)
+      }
+      // Left out, the panel's first tab; a window or grouping it has not, or a task, is refused.
+      const plain = UsageSaid.parse(JSON.parse((await read('u4', '')).body ?? '{}'))
+      expect([plain.window, plain.by]).toEqual(['7d', 'agent'])
+      for (const [id, query, task] of [
+        ['u5', 'window=year', 'here'],
+        ['u6', 'by=harness', 'here'],
+        ['u7', 'window=7d&x=1', 'here'],
+        ['u8', '', 'app/a'],
+      ] as const) {
+        const refused = await read(id, query, task)
+        expect(refused.body, query).toBeNull()
         expect(refused.refused).toBeTruthy()
       }
       expect(raw.closed).toBeNull()

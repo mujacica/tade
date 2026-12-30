@@ -37,6 +37,8 @@ import {
   SETTINGS_READS,
   THREAD_MODEL_READS,
   THREAD_READS,
+  TREE_READS,
+  USAGE_READS,
 } from '@tade/protocol/place'
 import type { PushAsk } from '@tade/protocol/push-tokens'
 import {
@@ -210,6 +212,11 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     linkEdits: deps.read !== undefined && deps.cards === true,
     // And a group's own Settings page, its rows pressed through `set` (`group-reads.ts`).
     groupPages: deps.read !== undefined && deps.cards === true,
+    // And what a project's work has come to — reviews, checks and their logs, findings, a commit —
+    // as its Away's `/api/tree/:kind` answers the page (`tree-reads.ts`).
+    trees: deps.read !== undefined,
+    // And what its agents used over a window, grouped, as its Usage page folds it (`usage-reads.ts`).
+    usage: deps.read !== undefined,
     // And threads' second shape — models, sort keys, search, recent — where the window resolves it.
     threadModels:
       deps.read !== undefined && deps.threadSay !== undefined && deps.threadModels === true,
@@ -241,6 +248,8 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
             documents: NOT_DOCUMENTS,
             commits: NOT_COMMITS,
             hunks: NOT_HUNKS,
+            trees: NOT_TREES,
+            usage: NOT_USAGE,
             sides: NOT_SIDES,
             settings: NOT_SETTINGS,
             work: NOT_WORK,
@@ -253,6 +262,8 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
 const NOT_DOCUMENTS = 'this machine shows the documents its agents wrote on its Away page'
 const NOT_COMMITS = 'this machine shows a task’s commits on its Away page'
 const NOT_WORK = 'this machine shows its agents’ work on its Away page'
+const NOT_TREES = 'this machine shows its reviews, checks and findings on its Away page'
+const NOT_USAGE = 'this machine shows what its agents used on its Away page'
 
 /** An agent's work, its words in pieces and a search of it (`reads.ts`): what a welcome's `work` says. */
 const WORK_READS: readonly ReadAsk['name'][] = ['work', 'work text', 'work find']
@@ -773,6 +784,8 @@ export class AwayBackend implements LinkBackend {
     const attachment = ATTACHMENT_READS.includes(ask.name)
     const cards = CARD_READS.includes(ask.name) || GROUP_READS.includes(ask.name)
     const files = FILE_READS.includes(ask.name)
+    const trees = TREE_READS.includes(ask.name)
+    const usage = USAGE_READS.includes(ask.name)
     // One agent's menu: the page's own answer for this device, never the halves' `read`.
     if (place === 'here' && MENU_READS.includes(ask.name)) return this.menu(asker, ask)
     if (
@@ -786,13 +799,15 @@ export class AwayBackend implements LinkBackend {
         attachment ||
         cards ||
         files ||
+        trees ||
+        usage ||
         DOCUMENT_READS.includes(ask.name)
       )
     )
       return {
         body: null,
         refused:
-          'a laptop answers only a read of its own agents’ work, documents, a task’s commits, a file’s diff or a file, its settings, its accounts and projects or its threads here',
+          'a laptop answers only a read of its own agents’ work, documents, a task’s commits, a file’s diff or a file, its reviews, checks and findings, its usage, its settings, its accounts and projects or its threads here',
       }
     // Settings' card pages, where the window holds them for a device (`card-reads.ts`).
     if (cards && (this.deps.read === undefined || this.deps.cards !== true))
@@ -814,9 +829,13 @@ export class AwayBackend implements LinkBackend {
               ? NOT_HUNKS
               : files
                 ? NOT_SIDES
-                : settings
-                  ? NOT_SETTINGS
-                  : NOT_DOCUMENTS,
+                : trees
+                  ? NOT_TREES
+                  : usage
+                    ? NOT_USAGE
+                    : settings
+                      ? NOT_SETTINGS
+                      : NOT_DOCUMENTS,
       }
     // The device that asked, as its pushes are kept: whose own choices a `settings` read says.
     return this.deps.read(ask, linkedId(asker.device))
