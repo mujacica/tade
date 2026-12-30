@@ -556,6 +556,11 @@ export class Heart {
       home: this.wire.opts.home,
       config: () => this.wire.opts.config,
       thinksAt: (harness) => client.capabilitiesOf(harness)?.thinkingLevels ?? [],
+      // Every model the account says it has, not only the sizes and routes (`modelChoices`).
+      accountModels: (account) => {
+        const list = client.modelsOf(account)
+        return list === null || list.readAt === null ? [] : list.models
+      },
       told: (thread) => this.threads.placesTold()?.threads.get(thread),
       pending: (thread) => models.pending(thread),
       ownerOf: (channel) => {

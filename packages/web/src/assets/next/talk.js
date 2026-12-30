@@ -553,7 +553,7 @@ export function talkScreen(ctx, of = { id: null }) {
               ' · ',
             ),
       )
-      composer.update(talk, name)
+      composer.update(talk, name, of.id)
       draw()
       const now = talk?.busy === true
       classOn(node, 'is-busy', now)

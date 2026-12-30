@@ -217,6 +217,8 @@ export function runsOf(on) {
   }
   const model = pick('Switch its model', on.model)
   const thinking = pick('How hard it thinks', on.thinking)
+  // The same two again in its box, beside the microphone (`pane.js`).
+  const box = [pick('Switch its model', on.model), pick('How hard it thinks', on.thinking)]
   const context = el('span', { class: 'ctx' })
   into(
     context,
@@ -227,9 +229,11 @@ export function runsOf(on) {
   into(node, model, thinking, context, account)
   return {
     node,
+    box,
     update(task) {
       node.hidden = task === null
       account.hidden = true
+      for (const one of box) one.hidden = true
       if (task === null) return
       const said = headOf(task)
       const can = (verb) => task.can.some((one) => one.verb === verb)
@@ -240,6 +244,8 @@ export function runsOf(on) {
       }
       set(model, said.model, 'model')
       set(thinking, said.thinking ?? '', 'thinking')
+      set(box[0], said.model, 'model')
+      set(box[1], said.thinking ?? '', 'thinking')
       context.hidden = said.context === null
       if (said.context !== null) {
         context.className = `ctx is-${said.context.tone}`

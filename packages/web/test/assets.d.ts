@@ -2788,6 +2788,32 @@ declare module '*/assets/next/shell-screen.js' {
   ): { node: any; title: any; type(): void; update(view: any): void; close(): void }
 }
 
+declare module '*/assets/next/talk-model.js' {
+  type Edit = {
+    kind: string
+    value: string
+    options: { value: string; words: string }[]
+    press: { verb: string }
+  }
+  type Line = { label: string; glyph: string; on?: boolean; href?: string; pick?: () => void }
+  export function talkSettingAt(id: string | null | undefined, key: string): string
+  export function editOf(page: unknown): Edit | null
+  export function groupsOf(
+    model: Edit | null,
+    thinking: Edit | null,
+    id: string | null,
+    send: (edit: Edit, value: string) => void,
+  ): Line[][]
+  export function talkModelMenu(
+    ctx: unknown,
+    of: () => { id: string | null },
+  ): { open(chip: unknown): Promise<void> }
+  export function chipOf(
+    ctx: unknown,
+    beside: object,
+  ): { update(talk: unknown, id: string | null, mine: boolean): void }
+}
+
 declare module '*/assets/next/composer.js' {
   export const WORDS_MOST: number
   export function sendSaid(words: string, files: number): { goes: boolean; said: string }
@@ -2805,7 +2831,7 @@ declare module '*/assets/next/composer.js' {
     put(words: string, given?: readonly any[], gone?: number): void
     restore(words: string, gone: number): void
     losing(): boolean
-    update(talk: unknown): void
+    update(talk: unknown, name?: string, id?: string | null): void
   }
 }
 

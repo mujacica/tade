@@ -118,6 +118,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
         thinking: (from) => menu.open(row, from, { own: ownActs(), at: 'thinking' }),
       })
       acts.before(runs.node)
+      stopSeat.before(...runs.box)
     }
     runs.update(task)
   }
