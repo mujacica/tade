@@ -26,6 +26,7 @@ import {
   SIZES,
   type Size,
   shots,
+  uncut,
 } from './desk-harness.ts'
 
 // Hand to Tade in a real browser, on a phone and a desk: one press sends the
@@ -170,6 +171,7 @@ async function handed(made: Engine, origin: string, state: object, size: Size): 
     lines.includes('Please settle this Inbox item'),
     lines.slice(-240),
   )
+  await uncut(page, where)
   if (shots !== null) {
     await mkdir(shots, { recursive: true })
     await page.screenshot({ path: join(shots, `hand-${where}.png`) })
