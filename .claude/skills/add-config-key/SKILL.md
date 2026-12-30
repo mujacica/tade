@@ -198,7 +198,9 @@ outside the harness asks `outsideRefused` through one door (`core/src/outside-do
 judge, an answer's draft), and both read the config and who is signed
 in the same way (`link-check.ts`). A new way of starting
 or moving an agent asks it too, and a new `ToolHost` method says in `host-words.ts` what it tells an
-agent. With no links anywhere none of it refuses anything, and a test for each says so.
+agent: there, what the orchestrator writes goes through unless it names another company's work
+(`namesKept`), which waits for the person's yes. With no links anywhere none of it refuses anything,
+and a test for each says so.
 
 A link may name a model, sizes and thinking, and **the rows are read in `core/src/link-rows.ts` alone**.
 A new agent takes the first row for its size that can run (`pickRow`, `workbench/src/link-start.ts`);
