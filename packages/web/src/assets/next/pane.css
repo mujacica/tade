@@ -564,7 +564,8 @@
   }
   .send,
   .send-now,
-  .talk-mic {
+  .talk-mic,
+  .talk-clip {
     min-width: 44px;
   }
   .quiet a {

@@ -72,6 +72,8 @@ function pictureOf(wide: number, high: number): Buffer {
   return Buffer.concat([start, part('IHDR', head), data, part('IEND', Buffer.alloc(0))])
 }
 
+/** The files a page handed over (`/api/ask/file`), by name. */
+const handed: string[] = []
 /** What was asked for of the pictures sent, and whether there are any now. */
 const picked: string[] = []
 /** Whose work is whose now. */
@@ -223,6 +225,16 @@ async function serve(home: string) {
     tickets,
     tell: () => {},
     confirm: async () => ({ let: true }),
+    // What a device hands over with its words (`/api/ask/file`), kept by an id as the laptop keeps one.
+    asking: {
+      unlocked: () => true,
+      ask: async () => ({ did: true, rev: 'r', said: 'asked' }),
+      stop: async () => ({ did: true, rev: 'r', said: 'stopped' }),
+      keep: async (file) => {
+        handed.push(file.name)
+        return `${handed.length}`.padStart(24, 'a')
+      },
+    },
   })
   const bound = await server.listen()
   const at = bound.find((one) => one.startsWith('127.0.0.1')) ?? ''
@@ -981,6 +993,50 @@ async function pictures(
   }
 }
 
+/** A picture picked with the clip beside its box: shown as a thumbnail, handed over, and steered by id. */
+async function attached(made: Engine, origin: string, state: object): Promise<void> {
+  for (const size of [SIZES[0], SIZES[6]]) {
+    world()
+    handed.length = 0
+    asked.length = 0
+    const { context, page, noise } = await open(made, origin, state, size)
+    const where = `attached ${size.name}`
+    await page.waitForSelector('.pane .dock .talk-clip', { timeout: 8_000 })
+    // Nothing of what picks one is read until the clip is pressed (`box-clip.js`).
+    const before = await page.evaluate(
+      `document.querySelector('.pane .dock input[type=file]') === null`,
+    )
+    note('lazy', where, before === true, 'no picker before the clip is pressed')
+    await page.click('.pane .dock .talk-clip')
+    await page.waitForSelector('.pane .dock input[type=file]', {
+      state: 'attached',
+      timeout: 8_000,
+    })
+    await page.setInputFiles('.pane .dock input[type=file]', [
+      { name: 'clipped-header.png', mimeType: 'image/png', buffer: pictureOf(800, 500) },
+    ])
+    await page.waitForSelector('.pane .dock .box-files .chip img', { timeout: 8_000 })
+    await page.fill('.pane .dock textarea', 'the header still clips on a phone, see this')
+    if (shots !== null) await page.screenshot({ path: join(shots, `attached-${size.name}.png`) })
+    await page.click('.pane .dock .send')
+    await page.waitForTimeout(800)
+    const steer = asked.find((one) => one.verb === 'steer')
+    note('handed', where, handed.join() === 'clipped-header.png', handed.join() || 'nothing handed')
+    note(
+      'steered with it',
+      where,
+      Array.isArray(steer?.files) && (steer.files as string[]).length === 1,
+      JSON.stringify(steer?.files ?? null),
+    )
+    const gone = await page.evaluate(`document.querySelector('.pane .dock .box-files').hidden`)
+    note('gone with the words', where, gone === true, 'the strip is empty again')
+    await measured(page, size, where)
+    const real = noise.filter((one) => !one.includes('404'))
+    note('quiet', where, real.length === 0, real.join('; ') || 'nothing thrown')
+    await context.close()
+  }
+}
+
 /** A message: sent, kept where it did not go, and never sent twice. */
 async function sent(made: Engine, origin: string, state: object): Promise<void> {
   world()
@@ -1290,6 +1346,10 @@ async function run(): Promise<void> {
   const { server, origin, tickets } = await serve(home)
   try {
     const state = await paired(made, origin, tickets)
+    if (process.argv.includes('--attach')) {
+      await attached(made, origin, state)
+      return
+    }
     if (process.argv.includes('--pictures')) {
       await pictures(made, origin, state, [SIZES[0], SIZES[6]])
       return

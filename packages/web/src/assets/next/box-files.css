@@ -1,16 +1,8 @@
 /* What goes with words to an agent or in a thread (`box-files.js`): thumbnails over its box, the
-   clip beside its words. Linked by `box-files.js` when either box is first made. */
-.dock .composer {
-  flex-wrap: wrap;
-}
-.composer > .box-files,
-.th-field > .box-files {
-  flex: 1 0 100%;
+   clip beside its words. Linked by `box-files.js` when the clip is first pressed. */
+.box-files {
   padding: var(--s1) var(--s1) 0;
 }
 .th-field > .box-files {
   padding: 0 0 var(--s1);
-}
-.th-field > .talk-clip {
-  align-self: flex-start;
 }

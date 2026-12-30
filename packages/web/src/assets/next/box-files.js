@@ -107,7 +107,9 @@ export function boxFilesOf(ctx, came, changed = () => {}) {
      * first press): the strip over it and the picker, its pastes taken from now on.
      */
     into(field, input) {
-      field.prepend(strip)
+      // Over an agent's box rather than in its row of presses; first in a thread's column.
+      if (field.classList.contains('composer')) field.before(strip)
+      else field.prepend(strip)
       field.append(picker)
       input.addEventListener('paste', (event) => this.pasted(event))
       return this
