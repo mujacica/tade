@@ -135,37 +135,3 @@
   color: var(--dim);
   font-size: var(--fs2);
 }
-/* Extensions and Settings at the very foot, the foot bar's own pair: the free
-   space above is theirs. The orchestrators are the conversation's tabs (`talk.css`). */
-.rail-pages {
-  display: none;
-  flex: none;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--s1);
-  width: 100%;
-  margin-top: auto;
-  padding: var(--s2) 0 var(--s3);
-  border-top: 1px solid var(--line);
-}
-.rail-page {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--r2);
-  color: var(--dim);
-}
-.rail-page:hover,
-.rail-page.on {
-  color: var(--ink);
-  background: var(--hover);
-}
-.rail-page.on {
-  color: var(--main);
-}
-@media (min-width: 1101px) and (pointer: fine) {
-  .rail-pages {
-    display: flex;
-  }
-}
