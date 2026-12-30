@@ -2055,6 +2055,7 @@ declare module '*/assets/next/team-screen.js' {
     ctx: any,
     node: any,
     talk: any,
+    slot?: any,
     pane?: any,
   ): { look(view: { on: boolean; rows: readonly any[]; store: any; now: number }): void }
 }

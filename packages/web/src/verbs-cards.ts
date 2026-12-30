@@ -121,6 +121,8 @@ const PROJECT_SAID: Record<ProjectsCall['do'], string> = {
   says: 'asked what a link would do',
   link: 'linked an account to a project',
   unlink: 'unlinked an account from a project',
+  'says-relink': 'asked what changing a link would do',
+  relink: 'changed a link’s model or thinking',
   'says-group': 'asked what a group’s change would do',
   group: 'changed a group',
 }

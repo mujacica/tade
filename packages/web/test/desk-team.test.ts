@@ -17,14 +17,8 @@ import {
   toldSaid,
 } from '../src/assets/next/team.js'
 import { teamKeptIn } from '../src/assets/next/team-kept.js'
-import { teamOn as teamIn3 } from '../src/assets/next/team-screen.js'
+import { teamOn } from '../src/assets/next/team-screen.js'
 import { emptyStore } from '../src/assets/store.js'
-
-/** With the place in the top bar its press goes in (`boot.js`'s `teamSlot`). */
-const teamOn = teamIn3 as unknown as (
-  ...args: [ctx: unknown, node: unknown, talk: unknown, slot?: unknown]
-) => ReturnType<typeof teamIn3>
-
 import { NOW } from './fixtures.ts'
 
 // Who works for one orchestrator, beside its conversation (`team.js`, `team-screen.js`), and every
@@ -297,7 +291,7 @@ describe('on the page', () => {
     const node = new StillDocument().createElement('aside') as unknown as StillElement
     const talk = { type: () => {}, here: () => true, shown: () => [], store: (one: unknown) => one }
     const pane = { rowQuick: vi.fn(), rowMenu: vi.fn() }
-    const team = teamOn(ctx, node, talk, pane)
+    const team = teamOn(ctx, node, talk, null, pane)
     const store = Object.assign(emptyStore(), { had: true })
     const may = (...verbs: string[]) => {
       const one = row('ledger/a', 'work')

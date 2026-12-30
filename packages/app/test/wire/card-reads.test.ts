@@ -73,6 +73,7 @@ function subject(held = { config }) {
         several: false,
         accounts: ['work'],
         own: 'you',
+        levels: [],
         said: call.do === 'says' ? 'work will carry shop.' : null,
         trouble: false,
         ...(call.do === 'says' ? { seen: 'work will carry shop.' } : {}),

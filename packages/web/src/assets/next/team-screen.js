@@ -154,13 +154,20 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
     node.style.width = `${width}px`
   }
 
+  /**
+   * A box's menu and Remove's confirm are modal dialogs over the page, outside `node`: a press or an
+   * Escape in one is that dialog's, so the overview stays open under it until it closes.
+   */
+  const above = (event) => event.target?.closest?.('dialog[open]') != null
+
   function outside(event) {
+    if (above(event)) return
     if (!node.contains(event.target) && !bar.contains(event.target)) shows(false)
   }
 
-  /** Escape closes it, unless it is a box's to close first (`boxNode`). */
+  /** Escape closes it, unless it is a box's to close first (`boxNode`) or a dialog's over it. */
   function escaped(event) {
-    if (event.key !== 'Escape' || event.target?.closest?.('.team-say')) return
+    if (event.key !== 'Escape' || event.target?.closest?.('.team-say') || above(event)) return
     event.stopPropagation()
     event.preventDefault()
     shows(false)
