@@ -18,7 +18,6 @@ function scripted(over: Partial<Thinker> = {}) {
   const listeners: Array<(event: ThinkerEvent) => void> = []
   const state = {
     percent: 40 as number | null,
-    tokens: null as number | null,
     holding: { told, stale: [], known: true } as Holding,
     compacted: 0,
     fails: null as string | null,
@@ -44,11 +43,9 @@ function scripted(over: Partial<Thinker> = {}) {
       if (state.fails) throw new Error(state.fails)
       state.compacted++
       state.percent = 9
-      state.tokens = null
       state.holding = { ...state.holding, stale: [], known: true }
     },
     context: () => state.percent,
-    contextTokens: () => state.tokens,
     told: () => state.holding,
     ...over,
   }
@@ -108,21 +105,6 @@ describe('the orchestrator’s conversation, kept by the window', () => {
     turnEnded()
     await until('another look', () => state.typingWhen.length === 1)
     expect(state.compacted).toBe(1)
-  })
-
-  it('compacts it past its tokens on a window so large its share never says so', async () => {
-    const { thinker, state, turnEnded } = scripted()
-    state.percent = 56
-    state.tokens = 560_000
-    await start({ thinker, config: config(80) })
-    turnEnded()
-    await until('the compaction', () => state.compacted === 1)
-    await until('the line saying so', () =>
-      shown().includes('compacted the orchestrator at 560k tokens, 56% of its context'),
-    )
-    await until('the journal', async () => (await logged('orchestrator_compacted')).length === 1)
-    const [line] = await logged('orchestrator_compacted')
-    expect(line?.detail).toMatchObject({ why: 'context', percent: 56, tokens: 560_000 })
   })
 
   it('waits while something is on the line, and compacts once it is empty', async () => {

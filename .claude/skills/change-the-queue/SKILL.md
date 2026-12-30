@@ -491,6 +491,12 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   outside told anything, and a look that finds nothing spending nothing. Its first look is one
   interval away rather than the moment it is written, so opening Tade is never a reading of
   everything.
+- **A CI wait is refused where it would lie**: where no live `review.ci-waits` watch covers the
+  project, and in a shared checkout where the agent did not name the `branch` it pushed, since what
+  the checkout is on is anybody's.
+- **An agent a rate limit cut off is told to carry on** (`core/src/rate-limited.ts`,
+  `app/src/wire/limited.ts`): minutes on, longer each time, one agent at a time because they share
+  the account, and left alone after `LIMITED_WAITS`. Any turn beginning takes it off the list.
 - **An agent waits instead of polling, and is woken by what the watches already write**
   (`tade_wait`, `core/src/waits.ts`, `workbench/src/wait.ts`, `app/src/wire/waits.ts`). Looking at
   CI again and again reads the whole conversation over each time. So the agent writes

@@ -458,7 +458,8 @@ export const EventType = z.enum([
   /**
    * An agent ended its turn to wait instead of polling (`tade_wait`,
    * `waits.ts`): `id`, `for` (`ci`, `review`, `task` or `time`), `on` (the task
-   * it waits on), `what` in its words, and `until` (ms), its deadline.
+   * it waits on), `branch` (whose CI, where it said), `what` in its words, and
+   * `until` (ms), its deadline.
    */
   'agent_waiting',
   /**
@@ -606,8 +607,8 @@ export const EventType = z.enum([
   'background_work',
   'failed',
   /**
-   * An agent whose turn the machine cut off was told to carry on where it
-   * stopped, and what cut it: a laptop that slept mid-reply, and for how long
+   * An agent whose turn was cut off was told to carry on where it stopped, and
+   * what cut it: a provider's rate limit (`detail.limited`, `rate-limited.ts`), a laptop that slept mid-reply, and for how long
    * (`detail.slept`, `workbench/src/sleep.ts`), or a boxed agent's node that
    * restarted under it (`detail.restarted: 'node'`, `node/src/supervised.ts`).
    * `cutOffBy` (`core/src/sleep.ts`) reads either as words.

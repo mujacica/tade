@@ -26,12 +26,12 @@ describe('tade_wait', () => {
     task,
     input,
   })
-  const task = (id: string): void => {
+  const task = (id: string, more = ''): void => {
     const path = taskFilePath(home, id)
     mkdirSync(dirname(path), { recursive: true })
     writeFileSync(
       path,
-      `project: ${id.split('/')[0]}\nintent_spoken: x\ncreated: 2026-12-22T09:00:00.000Z\n`,
+      `project: ${id.split('/')[0]}\nintent_spoken: x\ncreated: 2026-12-22T09:00:00.000Z\n${more}`,
     )
   }
 
@@ -89,6 +89,21 @@ describe('tade_wait', () => {
         detail: { id: 'w1', for: 'ci', what: 'CI on #12', until: NOW + 3_600_000 },
       },
     ])
+  })
+
+  it('needs the branch where the checkout is shared, and writes the one it named', async () => {
+    watchCi()
+    task('app/fix', 'workspace: checkout\n')
+    const wait = (more: Record<string, unknown>) =>
+      agentWaits({ home, log }, call({ for: 'ci', what: 'CI on #12', ...more }), NOW)
+    await expect(wait({})).rejects.toThrow('say which branch you pushed')
+    expect(lines).toEqual([])
+    await wait({ branch: 'origin/fix/sto-1' })
+    expect(lines[0]?.detail).toMatchObject({ for: 'ci', branch: 'fix/sto-1' })
+    // A worktree of its own is on its own branch, which Tade knows.
+    task('app/fix', 'workspace: worktree\n')
+    await wait({})
+    expect(lines[1]?.detail).not.toHaveProperty('branch')
   })
 
   it('reads a task named alone as one of its own project, and refuses one that is not there', async () => {

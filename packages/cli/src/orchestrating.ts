@@ -805,7 +805,6 @@ async function seat(o: OrchestratingOptions, id: string): Promise<Seat> {
               // window decides when (`Keeping`), never mid-turn.
               compact: () => started.compact(),
               context: () => started.context,
-              contextTokens: () => started.contextTokens,
               told: () => started.told,
             },
             id,

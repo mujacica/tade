@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type { TadeEvent } from '../src/events.ts'
 import type { Note } from '../src/memory.ts'
 import {
-  COMPACT_PAST_TOKENS,
   changedFrom,
   type Holding,
   heardIn,
@@ -150,23 +149,7 @@ describe('when Tade does something to the conversation', () => {
       act: 'compact',
       why: 'context',
       percent: 80,
-      tokens: null,
     })
-  })
-
-  it('compacts past its tokens however small a share of a large window they are', () => {
-    const large = { percent: 21, threshold: 80 }
-    expect(keepingDue(look({ ...large, tokens: COMPACT_PAST_TOKENS - 1 }))).toBeNull()
-    expect(keepingDue(look({ ...large, tokens: COMPACT_PAST_TOKENS }))).toEqual({
-      act: 'compact',
-      why: 'context',
-      percent: 21,
-      tokens: COMPACT_PAST_TOKENS,
-    })
-    expect(keepingDue(look({ percent: null, tokens: COMPACT_PAST_TOKENS }))?.act).toBe('compact')
-    // 0 is the person leaving it to the harness, and nothing overrules that.
-    expect(keepingDue(look({ threshold: 0, tokens: 900_000 }))).toBeNull()
-    expect(keepingDue(look({ busy: true, tokens: 900_000 }))).toBeNull()
   })
 
   it('leaves it to the harness at 0, and when nobody has said how full it is', () => {

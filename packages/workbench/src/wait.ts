@@ -69,6 +69,20 @@ export async function agentWaits(
       'nothing here watches CI in this project, so you would not be woken when it finishes. Do not end your turn: run one command that returns when CI does (on GitHub, `gh pr checks <number> --watch`), and carry on from its answer',
     )
   }
+  const branch =
+    kind === 'ci' && typeof call.input.branch === 'string'
+      ? call.input.branch.trim().replace(/^(?:refs\/heads|origin)\//, '')
+      : ''
+  // What a shared checkout is on is nobody's in particular: an agent that pushed
+  // from a worktree of its own was told CI passed on somebody else's commit.
+  if (kind === 'ci' && !branch) {
+    const file = await readTaskFile(deps.home, call.task)
+    if (file?.workspace === 'checkout') {
+      throw new Error(
+        'say which branch you pushed (branch): the checkout you share may be on another, whose CI is not yours',
+      )
+    }
+  }
   const what =
     typeof call.input.what === 'string' ? call.input.what.trim().slice(0, WHAT_LONGEST) : ''
   const minutesAsked = Number(call.input.minutes)
@@ -108,6 +122,7 @@ export async function agentWaits(
       id: waited,
       for: kind,
       ...(on ? { on } : {}),
+      ...(branch ? { branch } : {}),
       ...(what ? { what } : {}),
       until,
     },

@@ -112,6 +112,11 @@ export const WAIT_TOOL = {
         type: 'string',
         description: 'For task: the task of your project you wait on, by its name.',
       },
+      branch: {
+        type: 'string',
+        description:
+          'For ci: the branch you pushed. Needed when you work in the project’s own checkout, which may be on another branch.',
+      },
       minutes: {
         type: 'number',
         description:

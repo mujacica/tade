@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { open, readdir, stat } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
 import { defineExtension, section } from '@earendil-works/pi-durable'
@@ -204,25 +204,20 @@ export const MEMORY_CHARS = 25_000
  * looked under its own path would find nothing.
  */
 export function checkoutOf(cwd: string): string {
-  try {
-    const gitdir = /^gitdir:\s*(.+)$/m.exec(readFileSync(join(cwd, '.git'), 'utf8'))?.[1]?.trim()
-    const root =
-      gitdir && /^(.+)[\\/]\.git[\\/]worktrees[\\/][^\\/]+$/.exec(resolve(cwd, gitdir))?.[1]
-    if (root) return root
-  } catch {
-    // A `.git` that is a folder, or none: it is its own checkout.
-  }
-  return cwd
+  const link = join(cwd, '.git')
+  // A `.git` that is a folder, or none: it is its own checkout.
+  if (!statSync(link, { throwIfNoEntry: false })?.isFile()) return cwd
+  const gitdir = /^gitdir:\s*(.+)$/m.exec(readFileSync(link, 'utf8'))?.[1]?.trim()
+  const root =
+    gitdir && /^(.+)[\\/]\.git[\\/]worktrees[\\/][^\\/]+$/.exec(resolve(cwd, gitdir))?.[1]
+  return root || cwd
 }
 
 /** Where Claude Code keeps what it remembers about the project at `cwd`, in the folder `dir`. */
 export function memoryFile(dir: string, cwd: string): string {
-  let root = checkoutOf(cwd)
-  try {
-    root = realpathSync(root)
-  } catch {
-    // Gone, or not readable: looked for under the path as it was given.
-  }
+  const checkout = checkoutOf(cwd)
+  // Claude Code files it under the real path; one that is gone, under the path as it was given.
+  const root = existsSync(checkout) ? realpathSync(checkout) : checkout
   return join(dir, 'projects', root.replace(/[^a-zA-Z0-9]/g, '-'), 'memory', 'MEMORY.md')
 }
 
