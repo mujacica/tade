@@ -145,7 +145,6 @@ declare module '*/assets/next/said-keys.js' {
   export function keyName(event: unknown): string | undefined
   export const DOCK_KEYS: string
   export const SEND_NOW: string
-  export function sendNowOf(does: () => void): any
   export function dockSendOn(input: unknown, send: unknown): void
   export function sendsNow(event: unknown): boolean
   export function historyOf(lines: readonly unknown[]): string[]
@@ -2467,7 +2466,6 @@ declare module '*/assets/next/agent-phone.js' {
     seat: unknown,
     list: readonly { verb: string }[],
     presses: readonly unknown[],
-    phone: boolean,
   ): void
 }
 

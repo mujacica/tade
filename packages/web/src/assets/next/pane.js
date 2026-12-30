@@ -25,7 +25,7 @@ import { handButtonOf, handLineOf } from './hand-line.js'
 import { button, foldable, markIn, markOf, sureButton, topHeading } from './make.js'
 import { paneFrame } from './pane-later.js'
 import { HOME, pathOf, shellPlace, timelinePlace, treePlace } from './place.js'
-import { dockSendOn, historyOf, saidKeysOf, sendNowOf, sendsNow } from './said-keys.js'
+import { dockSendOn, historyOf, SEND_NOW, saidKeysOf, sendsNow } from './said-keys.js'
 import { triggerOn } from './trigger.js'
 import { boxesOf, boxName } from './unsent.js'
 import { agoSaid, STEER_MOST } from './words.js'
@@ -404,14 +404,16 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
   function dockOf() {
     const box = el('form', { class: 'dock' })
     const why = el('p', { class: 'quiet dock-why' })
-    const field = el('div', { class: 'composer' })
+    const field = el('div', { class: 'composer talk-field' })
+    const filesSeat = el('div', { class: 'agent-composer-files' })
+    const writingRow = el('div', { class: 'talk-row' })
     const input = el('textarea', {
       attrs: { rows: '1', 'aria-label': 'Say something to this agent', enterkeyhint: 'send' },
     })
     const placeholder = placeholderOn(input)
     const send = button('', { kind: 'send', icon: 'send', label: 'Send' })
     dockSendOn(input, send)
-    const sendNow = sendNowOf(() => void go(true))
+    let sendNowShown = false
     const came = el('p', { class: 'came', attrs: { role: 'status' } })
     came.hidden = true
     const long = el('p', { class: 'came', attrs: { role: 'status' } })
@@ -426,7 +428,6 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       fit()
     }
     const mic = micOf({ input, put, say: (w, bad) => saidIn(came, w, !bad) }).node
-    const files = boxClipOf(ctx, came).into(field, input, mic, stopSeat, sendNow, send)
     // What this agent was sent, back on ↑, ↓ and ctrl+r, as on Tade's box and the window's line.
     const said = saidKeysOf(input, {
       history: () => historyOf(work.said()),
@@ -446,6 +447,25 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       put,
       failed: (why) => saidIn(came, why, false),
     })
+    // The agent-only actions are in its existing More menu, not in this writing row.
+    const skills = () => {
+      if (!/^\s*\//.test(input.value)) put(`/${input.value}`)
+      slash.close()
+      input.focus()
+      const at = input.value.indexOf('/') + 1
+      input.setSelectionRange?.(at, at)
+      slash.typed()
+    }
+    const files = boxClipOf(ctx, came).intoRow(
+      field,
+      writingRow,
+      filesSeat,
+      input,
+      mic,
+      stopSeat,
+      send,
+    )
+    into(field, filesSeat, writingRow)
     const loosely = el('p', { class: 'quiet', text: NOT_KEPT, attrs: { role: 'status' } })
     const loose = () => {
       loosely.hidden = !boxes.isLoose(boxName(row?.key))
@@ -457,7 +477,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     const fit = () => {
       // Empty, it is one line by its own rule: nothing hidden has a height to read.
       input.style.height = ''
-      if (input.value !== '') input.style.height = `${Math.min(input.scrollHeight, 180)}px`
+      if (input.value !== '') input.style.height = `${Math.min(input.scrollHeight, 200)}px`
     }
     /** Why it takes no message from here, where Tade can take it instead; null where it does. */
     const asleep = () => {
@@ -483,9 +503,9 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
         }
         return
       }
-      for (const one of [send, sendNow]) one.disabled = true
+      send.disabled = true
       const got = await files.send((ids) => told(words, came, boxName(to.key), '', now, ids))
-      for (const one of [send, sendNow]) one.disabled = false
+      send.disabled = false
       if (!got.ok) return
       if (row?.key === to.key && input.value === words) {
         input.value = ''
@@ -506,7 +526,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       const can = steerSaid(input.value)
       saidIn(long, can.said, false)
       classOn(send, 'is-quiet', !can.goes)
-      sendNow.hidden = !can.goes || row?.group !== 'work' || asleep() !== null
+      sendNowShown = can.goes && row?.group === 'work' && asleep() === null
     }
     input.addEventListener('keydown', (event) => {
       if (slash.key(event) || said.key(event)) return
@@ -521,6 +541,10 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     return {
       node: box,
       focus: () => input.focus(),
+      skills,
+      composing: () => !field.hidden,
+      sendNow: () => void go(true),
+      sendNowShown: () => sendNowShown,
       /** More words for one agent, after what is in its box already. */
       put(key, words) {
         const was = draftOf(key).trimEnd()
@@ -619,15 +643,31 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       .filter((one) => !one.hidden && row?.kind === 'task')
       .map((one) => ({ word: one.textContent, href: one.getAttribute('href') }))
     const find = { word: 'Search this conversation', does: () => work.search() }
+    const mark = (word) => el('span', { class: 'ic', text: word, attrs: { 'aria-hidden': 'true' } })
+    const composing = row?.kind === 'task' && !row.queued && !dock.node.hidden && dock.composing()
+    const extras = composing
+      ? [
+          {
+            word: 'Skills and commands',
+            face: mark('❯'),
+            title: 'List what this agent can invoke with /',
+            does: () => dock.skills(),
+          },
+          ...(dock.sendNowShown()
+            ? [{ word: 'Send now', face: mark('→'), title: SEND_NOW, does: () => dock.sendNow() }]
+            : []),
+        ]
+      : []
     return [
       ...links,
+      ...extras,
       ...(line && over.classList.contains('is-long') && !search.hidden ? [find] : []),
       ...list.filter((one) => one !== kept(list) && (!row?.queued || one.verb !== 'queue')),
     ]
   }
 
   const primaryOpts = (one) => ({
-    kind: `head-primary${one.verb === 'stop' ? ' is-stop' : ''}`,
+    kind: `head-primary${one.verb === 'stop' ? ' is-stop talk-stop' : ''}`,
     icon: one.verb === 'stop' ? 'stop' : undefined,
     label: one.word,
   })
@@ -654,7 +694,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
             does: () => void does(one.verb, one.typed, headSaid),
           }),
     )
-    seatStop(acts, stopSeat, list, presses, phone)
+    seatStop(acts, stopSeat, list, presses)
   }
   const headSaid = el('p', { class: 'came head-came', attrs: { role: 'status' } })
   headSaid.hidden = true

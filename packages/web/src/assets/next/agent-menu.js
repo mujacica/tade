@@ -130,6 +130,8 @@ export function agentMenuOf(ctx, on) {
       groups[group].push({
         label: one.word,
         glyph,
+        face: one.face,
+        title: one.title,
         href: one.href,
         pick:
           one.does ??
