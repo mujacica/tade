@@ -155,6 +155,13 @@ describe('a row', () => {
     automations: 1,
   })
 
+  it('says a row that does not say it is muted is not, so a pinned one is the same however often it is drawn', () => {
+    const pinned = factsOf({ key: 'topic:release-2-4', title: 'Release 2.4', pinned: true }, NOW)
+    expect(pinned.muted).toBe(false)
+    expect(pinned.loud).toBe(false)
+    expect(factsOf({ ...FAN, muted: true }, NOW).muted).toBe(true)
+  })
+
   it('says unread, title, when; who spoke last and what; its agent, model, messages and automations', () => {
     const facts = factsOf(FAN, NOW)
     expect(facts).toMatchObject({

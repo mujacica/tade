@@ -227,7 +227,8 @@ export function factsOf(thread, now) {
     title: thread.title || thread.key,
     age: ageSaid(last?.at ?? thread.sort?.active, now),
     loud: thread.unread > 0 && !thread.muted,
-    muted: thread.muted,
+    // A pin says no `muted`: a yes or a no, because `classOn` toggles on anything else.
+    muted: thread.muted === true,
     pinned: thread.pinned,
     who,
     // Where the words could not be read the machine says `''`: never `replied (line N)`.
