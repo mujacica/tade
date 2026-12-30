@@ -26,6 +26,7 @@ import {
   automationRows,
   bellOf,
   cardRow,
+  channelModelOf,
   chipOf,
   dayOf,
   enterSends,
@@ -645,10 +646,11 @@ export function threadsScreen(ctx, shell) {
     }[by]
     textIn(sortPress.querySelector('.btn-words'), sorted)
     sortPress.setAttribute('aria-label', `${sorted} · Sort threads`)
-    const model = chipOf(null, channel, held.places.body)
     return {
       title: channel ? `# ${channel.name}` : '',
-      sub: [`${count} thread${count === 1 ? '' : 's'}`, model?.said].filter(Boolean).join(' · '),
+      sub: [`${count} thread${count === 1 ? '' : 's'}`, channelModelOf(channel, held.places.body)]
+        .filter(Boolean)
+        .join(' · '),
     }
   }
 

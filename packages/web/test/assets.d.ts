@@ -1821,6 +1821,7 @@ declare module '*/assets/next/threads.js' {
     snippet: string,
     span: { from: number; length: number } | null | undefined,
   ): [string, string, string]
+  export function channelModelOf(channel: Said | null, places: Said | null): string | null
   export function chipOf(
     thread: Said | null,
     channel: Said | null,

@@ -61,11 +61,17 @@ const SHAPES: readonly Size[] = [
 ]
 
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString()
-const model = (label: string, from: 'thread' | 'channel' | 'default' = 'default') => ({
+// Nothing told: a thread runs on the `medium` size, the model and account Tade's own work runs
+// as — `work` here — and its head and its channel's say both, as the TUI's do.
+const model = (
+  label: string,
+  from: 'thread' | 'channel' | 'default' = 'default',
+  account: string | null = 'work',
+) => ({
   asked: from === 'default' ? null : label.toLowerCase(),
   model: 'claude-opus-5-5',
   label,
-  account: null,
+  account,
   thinking: null,
   from,
   pending: false,
@@ -216,7 +222,12 @@ let companies = false
 const mine = (one: ThreadOut): ThreadOut => ({ ...one, owner: '@tade' })
 const northwinds = (key: string, title: string, minutes: number, over: Partial<ThreadOut> = {}) => {
   const { agent: _none, ...one } = thread(key, title, minutes, { home: 'channel:northwind' })
-  return { ...one, owner: 'northwind', ...over } as ThreadOut
+  return {
+    ...one,
+    owner: 'northwind',
+    model: model('Opus 5.5', 'default', 'nw-team'),
+    ...over,
+  } as ThreadOut
 }
 const NORTHWIND: ThreadOut[] = [
   northwinds('topic:live', 'Where do you live', 3, {

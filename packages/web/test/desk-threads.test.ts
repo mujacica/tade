@@ -11,6 +11,7 @@ import {
   automationRows,
   bellOf,
   cardRow,
+  channelModelOf,
   chipOf,
   dayOf,
   factsOf,
@@ -403,6 +404,23 @@ describe('a thread’s conversation', () => {
       where: 'Opus 5.5 after this turn · 14 msgs · tade · in #releases · ↗ #general',
     })
     expect(headOf(null, [])).toEqual({ chips: [], where: '' })
+  })
+
+  it('heads a thread with the account it runs as, the one Tade’s work runs as where nothing else says', () => {
+    // As the TUI's head says it (`threadUnder`'s about line): nothing told, so `medium`'s account.
+    const inherited = { ...APNS, model: { label: 'Opus 5.5', account: 'work', from: 'default' } }
+    expect(headOf(inherited, PLACES.channels).where).toBe('Opus 5.5 · work · tade · in #releases')
+    const own = { ...APNS, model: { label: 'Opus 5.5', account: null, from: 'default' } }
+    expect(headOf(own, PLACES.channels).where).toBe('Opus 5.5 · tade · in #releases')
+  })
+
+  it('heads a channel with its model and the account it runs as, its own else every thread’s', () => {
+    const work = { label: 'Opus 5.5', asked: null, account: 'work', from: 'default' }
+    expect(channelModelOf(null, { model: work })).toBe('Opus 5.5 · work')
+    expect(
+      channelModelOf({ model: { ...work, label: 'Flash', account: null } }, { model: work }),
+    ).toBe('Flash')
+    expect(channelModelOf(null, null)).toBeNull()
   })
 
   it('divides a conversation by day: Today, Yesterday, then the date', () => {

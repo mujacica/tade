@@ -323,6 +323,14 @@ export function chipOf(thread, channel, places) {
   }
 }
 
+/** What a channel runs on, for its head: its model and the account it runs as, as the TUI's says it. */
+export function channelModelOf(channel, places) {
+  const model = channel?.model ?? places?.model ?? null
+  if (model === null) return null
+  const said = model.label || model.asked || 'Model'
+  return model.account ? `${said} · ${model.account}` : said
+}
+
 /** The day a line was said on, as a conversation divides them: `Today`, `Yesterday`, `Fri 26 Dec`. */
 export function dayOf(at, now) {
   const when = new Date(at)
@@ -402,6 +410,8 @@ export function headOf(thread, channels, owners = null) {
   const where = []
   if (thread.model?.label)
     where.push(thread.model.label + (thread.model.pending ? ' after this turn' : ''))
+  // Who it runs as, as the TUI's head says it: inherited, it is the account Tade's own work runs as.
+  if (thread.model?.account) where.push(thread.model.account)
   if (thread.messages > 0) where.push(`${thread.messages} msgs`)
   if (thread.project !== null) where.push(thread.project)
   // Where there are several orchestrators its channel is said beside whose it is (`answersIn`).
