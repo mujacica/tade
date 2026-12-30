@@ -53,6 +53,7 @@ function boxOf(
     status: 200,
     body: { id: '' },
   }),
+  { composer = false }: { composer?: boolean } = {},
 ) {
   const asked: Record<string, unknown>[] = []
   let n = 0
@@ -68,11 +69,14 @@ function boxOf(
   }
   const came = doc.createElement('p')
   const files = boxFilesOf(ctx, came)
+  const box = doc.createElement('form')
   const field = doc.createElement('div')
+  field.classList.add(composer ? 'composer' : 'th-field')
+  box.append(field)
   const input = doc.createElement('textarea')
   field.append(input)
   files.into(field, input)
-  return { files, field, input, came, asked }
+  return { files, box, field, input, came, asked }
 }
 
 describe('what goes with words in a box', () => {
@@ -83,6 +87,26 @@ describe('what goes with words in a box', () => {
     expect(strip?.hidden).toBe(true)
     expect(input?.tagName.toLowerCase()).toBe('textarea')
     expect(picker?.getAttribute('type')).toBe('file')
+  })
+
+  it('puts the strip before an agent composer rather than inside it', () => {
+    const { files, box, field, input } = boxOf(undefined, { composer: true })
+    expect(box.children).toHaveLength(2)
+    expect(box.children[0]).toBe(files.strip)
+    expect(box.children[1]).toBe(field)
+    expect(field.children).toHaveLength(2)
+    expect(field.children[0]).toBe(input)
+    expect(field.children[1]).toBe(files.picker)
+  })
+
+  it('puts the strip first inside a thread field', () => {
+    const { files, box, field, input } = boxOf()
+    expect(box.children).toHaveLength(1)
+    expect(box.children[0]).toBe(field)
+    expect(field.children).toHaveLength(3)
+    expect(field.children[0]).toBe(files.strip)
+    expect(field.children[1]).toBe(input)
+    expect(field.children[2]).toBe(files.picker)
   })
 
   it('hands each over once before the words, and sends the words naming the ids it was given', async () => {
