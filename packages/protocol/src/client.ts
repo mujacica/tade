@@ -1366,6 +1366,8 @@ export class LinkClient {
           spans: true,
           // And a nudge when what a glance shows has moved, where it is told of one (`changed`).
           ...(this.opts.onChanged ? { changed: true } : {}),
+          // And the key a tool line's whole answer is read by (`answers`).
+          answers: true,
           // It reads a `code` on `refused` and `closed` (`REASONS`).
           reasons: true,
           ...(this.opts.caps ?? { streams: true, says: true, acts: true, terminal: true }),

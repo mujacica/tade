@@ -289,9 +289,11 @@ export function toolOf(item: Pick<Item, 'type' | 'detail'>): {
   outcome: ToolOutcome
   /** The one line of what it answered (`toolPreview`); null where none was said. */
   preview: string | null
+  /** What its whole answer is read by (`answer` read, `answers`); null where none was said. */
+  call: string | null
 } | null {
   if (item.type !== TOOL_TYPE) return null
-  const { tool, named, brief, outcome, preview } = item.detail
+  const { tool, named, brief, outcome, preview, call } = item.detail
   if (typeof tool !== 'string' || tool === '') return null
   if (outcome !== 'ok' && outcome !== 'failed' && outcome !== 'unknown') return null
   return {
@@ -300,6 +302,7 @@ export function toolOf(item: Pick<Item, 'type' | 'detail'>): {
     brief: typeof brief === 'string' ? brief : null,
     outcome,
     preview: typeof preview === 'string' && preview !== '' ? preview : null,
+    call: typeof call === 'string' && call !== '' && call.length <= 200 ? call : null,
   }
 }
 

@@ -1663,6 +1663,7 @@ export class LinkServer {
           threadOwners: frame.caps.threadOwners === true,
           notices: frame.caps.notices === true,
           toolPreview: frame.caps.toolPreview === true,
+          answers: frame.caps.answers === true,
           sides: frame.caps.sides === true,
           spans: frame.caps.spans === true,
           changed: frame.caps.changed === true,
@@ -1733,6 +1734,8 @@ class Peer {
   private offersTells = false
   /** Whether this socket's hello said it posts its own notifications (`notices`). */
   private offersNotices = false
+  /** Older clients read a tool line's `call` as unknown detail; sent only to one that reads answers. */
+  private readsAnswers = false
   /** Whether this socket's hello said it reads a `changed` nudge, and when it was last sent one. */
   private offersChanged = false
   private changedAt = 0
@@ -1930,6 +1933,7 @@ class Peer {
       sides?: boolean
       spans?: boolean
       changed?: boolean
+      answers?: boolean
     } = {
       place: false,
       tells: false,
@@ -1968,6 +1972,7 @@ class Peer {
     this.readsThreadOwners = offers.threadOwners === true
     this.readsReasons = offers.reasons === true
     this.readsToolPreview = offers.toolPreview === true
+    this.readsAnswers = offers.answers === true
     this.readsSides = offers.sides === true
     this.readsSpans = offers.spans === true
     this.offersNotices = offers.notices === true
@@ -2507,11 +2512,20 @@ class Peer {
    * field as malformed.
    */
   private toldOf(item: Item): Item {
-    if (item.type === TOOL_TYPE && Object.hasOwn(item.detail, 'preview')) {
-      // What a tool answered, in its one line: only to a device whose hello reads it.
-      if (this.readsToolPreview && this.saysToolPreview) return item
-      const { preview: _preview, ...detail } = item.detail
-      return { ...item, detail }
+    if (item.type === TOOL_TYPE) {
+      // What a tool answered, in its one line, and the key its whole answer is read by: each only
+      // to a device whose hello reads it, at a server that says it.
+      const preview = this.readsToolPreview && this.saysToolPreview
+      const call = this.readsAnswers && this.readsPage('answers')
+      const { preview: said, call: key, ...detail } = item.detail
+      return {
+        ...item,
+        detail: {
+          ...detail,
+          ...(preview && Object.hasOwn(item.detail, 'preview') ? { preview: said } : {}),
+          ...(call && typeof key === 'string' ? { call: key } : {}),
+        },
+      }
     }
     if (item.message?.files === undefined) return item
     if (this.readsAttachments && this.readsOwnAttachments) return item
