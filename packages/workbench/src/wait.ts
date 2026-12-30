@@ -7,6 +7,7 @@ import {
   WAIT_MOST_MINUTES,
   type WaitKind,
 } from '@tade/core'
+import { readSchedules } from './schedules.ts'
 import { readTaskFile } from './tasks.ts'
 
 // An agent's `tade_wait`: it ends its turn naming what it waits for, and is
@@ -18,10 +19,26 @@ import { readTaskFile } from './tasks.ts'
 // Refused — thrown, so the agent reads why — where nothing could ever wake it:
 // a chat (a person is already in it), a task it waits on that is not there — or
 // is another project's, which an agent is told in the same words — a deadline
-// past a day.
+// past a day, or CI in a project where nobody looks at it: the watch that hears
+// a forge (`review.ci-waits`) can be removed or paused, and an agent told it
+// would be woken then slept to its deadline, an hour, with CI long finished.
 
 /** The tool's name, as every harness's own side registers it. */
 export const WAIT = 'tade_wait'
+
+/** The watch that hears CI finish on a forge, by the name schedules know it. */
+const CI_WATCH = 'review.ci-waits'
+
+/** Whether anything looks at this project's CI, so a wait on it can be woken. */
+function ciIsWatched(home: string, project: string): boolean {
+  return readSchedules(home).some(
+    (one) =>
+      one.project === project &&
+      !one.paused &&
+      one.does.kind === 'watch' &&
+      one.does.watch === CI_WATCH,
+  )
+}
 
 /** How long what it waits for may be said in. */
 const WHAT_LONGEST = 300
@@ -46,6 +63,11 @@ export async function agentWaits(
   const kind = call.input.for
   if (typeof kind !== 'string' || !(WAIT_KINDS as readonly string[]).includes(kind)) {
     throw new Error(`say what you wait for: one of ${WAIT_KINDS.join(', ')}`)
+  }
+  if (kind === 'ci' && !ciIsWatched(deps.home, call.task.split('/')[0] ?? '')) {
+    throw new Error(
+      'nothing here watches CI in this project, so you would not be woken when it finishes. Do not end your turn: run one command that returns when CI does (on GitHub, `gh pr checks <number> --watch`), and carry on from its answer',
+    )
   }
   const what =
     typeof call.input.what === 'string' ? call.input.what.trim().slice(0, WHAT_LONGEST) : ''

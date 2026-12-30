@@ -4,6 +4,7 @@ import type { EventInput } from '@tade/core'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { answerAgentTool } from '../src/agent-tools.ts'
+import { Schedules } from '../src/schedules.ts'
 import { taskFilePath } from '../src/tasks.ts'
 import { agentWaits, WAIT } from '../src/wait.ts'
 
@@ -34,12 +35,45 @@ describe('tade_wait', () => {
     )
   }
 
+  const watchCi = (project = 'app'): Schedules => {
+    const schedules = Schedules.open(home)
+    schedules.set(
+      {
+        id: `ci-${project}`,
+        name: 'CI finishing',
+        project,
+        said: '',
+        when: { every: '5m' },
+        does: { kind: 'watch', watch: 'review.ci-waits', input: {}, found: 'ask', most: 2 },
+        missed: 'once',
+        by: 'you',
+        created: '2026-12-22T09:00:00.000Z',
+      },
+      'you',
+      NOW,
+    )
+    return schedules
+  }
+
   beforeEach(() => {
     home = tmp('tade-wait-')
     lines = []
   })
 
+  it('refuses to wait on CI where nothing watches it, and says what to do instead', async () => {
+    const wait = () => agentWaits({ home, log }, call({ for: 'ci', what: 'CI on #12' }), NOW)
+    await expect(wait()).rejects.toThrow('nothing here watches CI in this project')
+    watchCi('other')
+    await expect(wait()).rejects.toThrow('gh pr checks')
+    const schedules = watchCi()
+    await expect(wait()).resolves.toContain('end your turn now')
+    schedules.pause('ci-app', true, 'you', NOW)
+    await expect(wait()).rejects.toThrow('nothing here watches CI in this project')
+    expect(lines).toHaveLength(1)
+  })
+
   it('writes what it waits for and its deadline, an hour for CI where it names none', async () => {
+    watchCi()
     const said = await agentWaits(
       { home, log },
       call({ for: 'ci', what: 'CI on #12' }),

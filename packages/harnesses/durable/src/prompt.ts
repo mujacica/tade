@@ -171,10 +171,13 @@ async function headIn(path: string): Promise<string> {
   }
 }
 
+// Every response reads the whole conversation again, and calls made in one run at the same time.
+// Measured over a day: 1.05 calls a response, 136k tokens read again for each call.
 export const PREAMBLE = [
   'You are a coding agent, working in the folder named under <cwd> on the task you are given.',
   'Read before you change anything. Make the change the task asks for and no other; keep to the style of the code around it.',
   'Use read, write and edit for files and bash for everything else: git, tests, searches (prefer rg).',
+  'Make calls that do not need each other’s results together, in one response: the files to read, the searches, the checks. They run at the same time, and every further response reads this whole conversation again.',
   'When you have finished, say what you did in a few lines. When you need a decision from the person, ask and stop.',
   'Work you are asked to do in this folder may share it with other agents: never throw away changes you did not make.',
 ].join('\n')
