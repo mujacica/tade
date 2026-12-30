@@ -16,6 +16,7 @@ import {
   accountsSaid,
   backgroundSaid,
   extensionsSaid,
+  footFits,
   machineSaid,
   todaySaid,
 } from './foot.js'
@@ -303,8 +304,10 @@ export function railRight(aside, segments = []) {
  * each job the orchestrator left running, and at its end Extensions and Settings —
  * Groups, Projects and Accounts among Settings — as the native app's strip has it: the
  * screens are the rail's, and a narrow page, which has no foot bar, has Settings
- * at the drawer's foot. What does not fit is given up (`frame.css`), never
- * wrapped onto a second line.
+ * at the drawer's foot. What does not fit is given up whole (`footFits`), never
+ * wrapped onto a second line or cut into its neighbour. Without a connection,
+ * only the warning and the two page links stay: every figure came from the last
+ * snapshot and cannot be asked again until the stream returns.
  */
 function footOf(ctx) {
   const node = el('footer', { class: 'footbar' })
@@ -355,13 +358,51 @@ function footOf(ctx) {
   })
   const tools = into(el('span', { class: 'fb-tools' }), plug, gear)
   into(node, plan.node, grow, bg, extensions, machine, money, live, tools)
+  const offline = new Set([plan.node, bg, extensions, machine, money])
+  const pieces = [
+    { node: plan.node, priority: 50 },
+    { node: grow, priority: 0, fixed: true },
+    { node: bg, priority: 40 },
+    { node: extensions, priority: 10 },
+    { node: machine, priority: 30 },
+    { node: money, priority: 20 },
+    { node: live, priority: 70 },
+    { node: tools, priority: 60 },
+  ]
+  let connected = true
+  /** Measure every piece whole, then give up whole pieces until the row fits. */
+  const fit = () => {
+    for (const one of pieces) classOn(one.node, 'fb-cut', false)
+    if (!connected) for (const one of pieces) classOn(one.node, 'fb-cut', offline.has(one.node))
+    const style = globalThis.getComputedStyle?.(node)
+    const pixels = (value) => Number.parseFloat(value ?? '') || 0
+    const room = node.clientWidth - pixels(style?.paddingLeft) - pixels(style?.paddingRight)
+    const gap = pixels(style?.columnGap)
+    const measured = pieces.map((one) => ({
+      ...one,
+      shown: one.fixed === true || (!one.node.hidden && (connected || !offline.has(one.node))),
+      width: one.fixed === true ? 0 : one.node.getBoundingClientRect().width || 0,
+    }))
+    // A still has no layout: every measurement is nought. Its picture keeps the
+    // pieces the stylesheet draws; a browser's ResizeObserver calls this again
+    // as soon as it has a width. A real zero-width row, with pieces measured,
+    // still gives every one of them up whole.
+    if (node.clientWidth <= 0 && measured.every((one) => one.width === 0)) return
+    const kept = footFits(measured, room, gap)
+    for (const [at, one] of pieces.entries()) classOn(one.node, 'fb-cut', !kept[at])
+  }
+  if (typeof globalThis.ResizeObserver === 'function')
+    new globalThis.ResizeObserver(fit).observe(node)
   return {
     node,
+    fit,
     /** Settings: lit, and said as the page, on every screen that is Settings'. */
     gear,
     /** Extensions' press, beside it: lit on its own page. */
     plug,
     update(view) {
+      connected = view.connected !== false
+      classOn(node, 'is-offline', !connected)
       const now = view.place?.view ?? ''
       for (const [link, lit] of [
         [gear, footOn('settings', now)],
@@ -371,9 +412,11 @@ function footOf(ctx) {
         if (lit) link.setAttribute('aria-current', 'page')
         else link.removeAttribute('aria-current')
       }
+      const extensionRows = extensionsSaid(view.foot)
+      extensions.hidden = extensionRows.length === 0
       keyed(
         extensions,
-        extensionsSaid(view.foot),
+        extensionRows,
         (one) => one.key,
         (one) =>
           el('a', {
@@ -431,7 +474,8 @@ function footOf(ctx) {
       money.hidden = today.list === '' && today.billed === ''
       textIn(live, view.live)
       live.hidden = view.live === ''
-      plan.update(accountsSaid(view.limits, view.now), view.now)
+      plan.update(accountsSaid(view.limits, view.now), view.now, connected)
+      fit()
     },
   }
 }
@@ -493,11 +537,13 @@ function planOf(ctx) {
   let accounts = []
   let chosen = null
   let now = 0
+  let connected = true
   /** The card (`foot-card.js`): read the first time the usage is rested on, focused or tapped. */
   let card = null
   const draw = () => {
     const one = accountIn(accounts, chosen)
-    node.hidden = one === null
+    node.hidden = one === null || !connected
+    if (!connected) card?.close?.()
     if (one === null) return
     chosen = one.key
     back.hidden = accounts.length < 2
@@ -515,7 +561,7 @@ function planOf(ctx) {
     ctx.announce(accountSpoken(one))
   }
   const wake = (event) => {
-    if (card !== null || event.target?.closest?.('.fb-step')) return
+    if (!connected || card !== null || event.target?.closest?.('.fb-step')) return
     card = 'reading'
     const wanted = event.type
     Promise.all([import('./foot-card.js'), sheetRead('foot-card-sheet', 'foot-card.css')]).then(
@@ -524,7 +570,7 @@ function planOf(ctx) {
           step: stepBy,
           view: () => ({ accounts, chosen, store: ctx.store(), now }),
         })
-        card.wake(wanted)
+        if (connected) card.wake(wanted)
       },
       (err) => {
         card = null
@@ -544,9 +590,10 @@ function planOf(ctx) {
   })
   return {
     node,
-    update(next, at) {
+    update(next, at, online = true) {
       accounts = next
       now = at
+      connected = online
       draw()
     },
   }
