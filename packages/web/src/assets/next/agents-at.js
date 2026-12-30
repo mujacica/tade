@@ -10,7 +10,10 @@ const AGENTS_AT_KEY = 'tade.next.agentsAt'
 export function agentsAtOf(place) {
   if (place.view === 'agents' && (place.project !== null || place.task !== null))
     return pathOf({ ...HOME, view: 'agents', project: place.project, task: place.task })
-  if ((onShells(place) || onTree(place) || onTimeline(place)) && place.project !== null)
+  if (
+    ((onShells(place) && place.list !== true) || onTree(place) || onTimeline(place)) &&
+    place.project !== null
+  )
     return pathOf(place)
   return null
 }
