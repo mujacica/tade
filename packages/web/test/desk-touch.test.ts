@@ -392,7 +392,8 @@ describe('one navigation model', () => {
     const head = '.agent-bar.is-compact > .mh'
     expect(lastOf(sheet, head, 'display')).toBe('grid')
     expect(lastOf(sheet, '.agent-bar .agent-vitals', 'grid-row')).toBe('2')
-    expect(lastOf(sheet, '.agent-bar .agent-vitals', 'white-space')).toBe('normal')
+    // One line that gives up whole pieces (`agent-head.js`, 73f147558): never a figure cut in two.
+    expect(lastOf(sheet, '.agent-bar .agent-vitals', 'white-space')).toBe('nowrap')
     expect(lastOf(sheet, '.agent-bar.is-compact .mruns:not([hidden])', 'grid-row')).toBe('2')
     expect(lastOf(sheet, '.agent-bar.is-compact .mh h2', 'grid-row')).toBe('1')
     expect(lastOf(sheet, '.ti-reply .say-it', 'padding-left')).toBe('0')
