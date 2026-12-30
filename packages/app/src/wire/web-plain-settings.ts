@@ -80,7 +80,25 @@ export interface SettingsAround {
   changed?: readonly string[]
   /** What a linked project's agents reached for outside it (`folder-reports.ts`), read for its page. */
   reached?: (project: string) => readonly FolderReport[] | 'unavailable'
+  /**
+   * The models a model row may choose among: those of the account it is about
+   * (`Setting.type.account`, the machine's where absent), as that account last
+   * said them. Absent, a model row keeps its typed Change.
+   */
+  models?: ModelsOf
 }
+
+/** One model an account offers, by the id a config names it and the name a person reads. */
+export interface ModelOffered {
+  id: string
+  name: string
+}
+
+/** The models of the account a model row is about: none where its list was never read. */
+export type ModelsOf = (
+  harness: string,
+  account: string | null | undefined,
+) => readonly ModelOffered[]
 
 /** Whether a row is somebody's: the ● mark, and the Changed filter. */
 type Mine = (one: Setting) => boolean
@@ -155,7 +173,11 @@ export function settingsPage(
     ...plainPaged(
       found.length === 0
         ? [partOf('none', '', { said: 'Nothing found.' })]
-        : [partOf('found', title, { rows: found.map((row) => elsewhere(row, rows, mine)) })],
+        : [
+            partOf('found', title, {
+              rows: found.map((row) => elsewhere(row, rows, mine, around.models)),
+            }),
+          ],
       wanted.from,
     ),
   })
@@ -195,7 +217,10 @@ export function settingsPage(
   }
   const shown = filled.find((one) => one.id === asked.id)
   if (shown === undefined) return { ...base, why: 'gone' }
-  return { ...base, ...groupPage(shown, asked.scope, wanted, bumps, mine, around.reached) }
+  return {
+    ...base,
+    ...groupPage(shown, asked.scope, wanted, bumps, mine, around.reached, around.models),
+  }
 }
 
 type Placed = { shown: SettingsGroupFilled; group: SettingGroup; one: Setting }
@@ -292,6 +317,7 @@ function groupPage(
   bumps: BumpHistory | 'unavailable' | undefined,
   mine: Mine,
   reached?: SettingsAround['reached'],
+  models?: ModelsOf,
 ): Partial<PlainPage> {
   const scopes = shown.sections.flatMap((group) => group.scoped?.scopes ?? [])
   const on = scopes.find((one) => one.id === scope) ?? scopes[0]
@@ -314,7 +340,12 @@ function groupPage(
   for (const group of shown.sections) {
     const sections = new Map<string, PlainRow[]>()
     for (const one of group.settings.filter(inScope)) {
-      const row = counted(group, one, linked(one, settingRow(group, one, false), mine), bumps)
+      const row = counted(
+        group,
+        one,
+        linked(one, settingRow(group, one, false, models), mine),
+        bumps,
+      )
       if (one.advanced) {
         folded.push(row)
         continue
@@ -454,12 +485,12 @@ function linked(one: Setting, row: PlainRow, mine: Mine): PlainRow {
 }
 
 /** A row listed away from its group: a search's or a filter's, saying where it lives. */
-function elsewhere(row: Placed, rows: readonly Placed[], mine: Mine): PlainRow {
+function elsewhere(row: Placed, rows: readonly Placed[], mine: Mine, models?: ModelsOf): PlainRow {
   const { shown, group, one } = row
   const differ = overridesOf(one, rows).filter(({ one: two }) => mine(two)).length
   const where = [shown.title, group.title === shown.title ? '' : group.title].filter(Boolean)
   return {
-    ...linked(one, settingRow(group, one, true), mine),
+    ...linked(one, settingRow(group, one, true, models), mine),
     over: [
       where.join(' › '),
       differ === 0 ? '' : `${differ} ${differ === 1 ? 'project differs' : 'projects differ'}`,
@@ -497,7 +528,7 @@ function rowPage(
         ? 'Your words'
         : 'Only you',
   ]
-  const head = settingRow(group, one, false)
+  const head = settingRow(group, one, false, around.models)
   const control = partOf('control', settingLabel(one), {
     marks,
     rows: [
@@ -623,7 +654,7 @@ function bumpPart(settings: readonly Setting[], history: BumpHistory | 'unavaila
   })
 }
 
-function settingRow(group: SettingGroup, one: Setting, wide: boolean): PlainRow {
+function settingRow(group: SettingGroup, one: Setting, wide: boolean, models?: ModelsOf): PlainRow {
   const secret = isCredential(group, one)
   const now = secret
     ? one.value !== ''
@@ -632,7 +663,7 @@ function settingRow(group: SettingGroup, one: Setting, wide: boolean): PlainRow 
         ? 'Not set'
         : one.fallback
     : shownAs(one, one.value === '' ? one.fallback : one.value)
-  const edit = secret ? {} : editOf(group, one)
+  const edit = secret ? {} : editOf(group, one, models)
   return rowOf(one.path, wide ? settingLabel(one) : one.title, {
     said: now === '' ? 'Nothing set' : now,
     tone: one.value === '' ? 'quiet' : '',
@@ -659,10 +690,10 @@ export const SAFETY_ASKS =
 
 /**
  * The control a row is changed with where it stands: a switch for a flag, a
- * list for a choice, a field for a number or words. Every other kind — a key,
- * hours, a model, an act — keeps its own presses.
+ * list for a choice or a model, a field for a number or words. Every other
+ * kind — a key, hours, an act — keeps its own presses.
  */
-function editOf(group: SettingGroup, one: Setting): { edit?: PlainEdit } {
+function editOf(group: SettingGroup, one: Setting, models?: ModelsOf): { edit?: PlainEdit } {
   const type = one.type
   // A press named for what it does (`Put it in`, `Make a group`), or one that
   // says what it would change, is an act and keeps its button: a switch would
@@ -706,6 +737,32 @@ function editOf(group: SettingGroup, one: Setting): { edit?: PlainEdit } {
               ? `${one.answered ? `As ${one.answered.under} says` : 'As it comes'}${one.fallback === '' ? '' : ` (${meantBy(one, one.fallback)})`}`
               : meantBy(one, option)),
         })),
+        hint: '',
+        press,
+        sure,
+        reset,
+      },
+    }
+  }
+  if (type.kind === 'model' && models !== undefined) {
+    // The models of the account the row is about, never a name typed blind:
+    // what is set now stays offered though no list that was read has it.
+    const offered = models(type.harness, type.account)
+    // A list never read leaves the typed Change, rather than a list with nothing in it.
+    if (offered.length === 0) return {}
+    const listed = one.value === '' || offered.some((model) => model.id === one.value)
+    return {
+      edit: {
+        kind: 'pick',
+        value: one.value,
+        options: [
+          {
+            value: '',
+            words: `${one.answered ? `As ${one.answered.under} says` : 'As it comes'}${one.fallback === '' ? '' : ` (${one.fallback})`}`,
+          },
+          ...(listed ? [] : [{ value: one.value, words: one.value }]),
+          ...offered.map((model) => ({ value: model.id, words: model.name })),
+        ],
         hint: '',
         press,
         sure,
