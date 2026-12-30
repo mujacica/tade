@@ -66,6 +66,13 @@ export const TADE_HARNESS = 'packages/web/scripts/browser-desk.ts'
  */
 export const TADE_LINKING = 'packages/server/scripts/browser-desk-linking.ts'
 
+/**
+ * A decision pressed in the Inbox, shot beside it where it is there: the away harness draws each
+ * card unpressed, so an Inbox press that changes a setting was judged on screens that never
+ * pressed one (`tade/inbox-press-changes-a-setting`, 30 Dec).
+ */
+export const TADE_INBOX_SETS = 'packages/web/scripts/browser-desk-inbox-sets.ts'
+
 /** The command that shoots a project, or null where it says none and is not Tade. */
 export function shootCommand(
   settings: Readonly<Record<string, unknown>>,
@@ -80,10 +87,13 @@ export function shootCommand(
   }
   if (existsSync(join(root, TADE_HARNESS))) {
     const away = `node ${TADE_HARNESS} --quick --shots "$DONE_GATE_SHOTS"`
-    // `;`, not `&&`: a red look at the away view still leaves the linking screens drawn.
+    // `;`, not `&&`: a red look at the away view still leaves the other screens drawn.
+    const sets = existsSync(join(root, TADE_INBOX_SETS))
+      ? `; node ${TADE_INBOX_SETS} --shots "$DONE_GATE_SHOTS"`
+      : ''
     return existsSync(join(root, TADE_LINKING))
-      ? `${away}; TADE_SHOTS="$DONE_GATE_SHOTS" node ${TADE_LINKING}`
-      : away
+      ? `${away}${sets}; TADE_SHOTS="$DONE_GATE_SHOTS" node ${TADE_LINKING}`
+      : `${away}${sets}`
   }
   return null
 }

@@ -118,14 +118,23 @@ const AnswerBody = z
      * only beside a yes.
      */
     always: z.literal('task').optional(),
+    /**
+     * Allow it, and always allow its tool on this machine: the change to
+     * `approvals.auto_allow` the card drew (`WaitingRow.always`), by the
+     * revision it was handed with it (`setsRev`). Written first, as the
+     * person's, then the call allowed; refused where the list moved since.
+     */
+    keep: z.string().min(1).max(64).optional(),
   })
   .refine((call) => call.always === undefined || call.allow, { message: 'always is a yes' })
+  .refine((call) => call.keep === undefined || call.allow, { message: 'keep is a yes' })
 
 /**
  * Why an approval is not allowed for the rest of its task. **No machine keeps
  * a rule for one task**: the window and the Desk offer Allow once and Deny,
- * and the only standing yes is the machine's own `approvals.auto_allow`, a
- * tool's name typed into its config there. So `always` is refused here, for
+ * and the only standing yes is the machine's own `approvals.auto_allow` — a
+ * tool's name in its config, which an approval's Always allow adds (`keep`).
+ * So `always` is refused here, for
  * every machine alike, before anything is decided — never read as a yes once
  * — and `tade/1`'s welcome says `always` false, so a device draws no press.
  */
@@ -531,13 +540,25 @@ export const ANSWER: Verb = {
         was: call.was,
         key: call.key,
         rev: call.rev,
-        payload: `approval=${call.approval}\nallow=${call.allow}${call.always ? `\nalways=${call.always}` : ''}`,
-        said: call.always ? 'allowed for its task' : call.allow ? 'allowed' : 'denied',
+        payload: `approval=${call.approval}\nallow=${call.allow}${call.always ? `\nalways=${call.always}` : ''}${call.keep ? `\nkeep=${call.keep}` : ''}`,
+        said: call.always
+          ? 'allowed for its task'
+          : call.keep
+            ? 'allowed, and its tool always'
+            : call.allow
+              ? 'allowed'
+              : 'denied',
         run: (acting, from) => {
           // Refused whole: a yes for the task is never carried out as a yes once.
           if (call.always !== undefined) return Promise.reject(new NotOffered(ALWAYS_NOT_KEPT))
           return acting.answer(
-            { task: call.task, was: call.was, approval: call.approval, allow: call.allow },
+            {
+              task: call.task,
+              was: call.was,
+              approval: call.approval,
+              allow: call.allow,
+              ...(call.keep ? { keep: call.keep } : {}),
+            },
             from,
           )
         },

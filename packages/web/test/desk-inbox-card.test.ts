@@ -232,6 +232,54 @@ describe('what the card offers to press', () => {
     expect(refused.words).toBeNull()
   })
 
+  it('offers Always allow where the machine does, with what it sets under it, sent only on its press', async () => {
+    const { cardActsOf } = await import('../src/assets/next/inbox-press.js')
+    const posted: { path: string; body: Record<string, unknown> }[] = []
+    const asking = {
+      ...ctx,
+      ask: async (_method: string, path: string, body: Record<string, unknown>) => {
+        posted.push({ path, body })
+        return { status: 200, body: { said: 'allowed bash' } }
+      },
+      sentence: () => 'done',
+    }
+    const always = {
+      tool: 'bash',
+      was: 'open:1a2b3c4d',
+      change: {
+        path: 'approvals.auto_allow',
+        says: 'Tools that never ask: unset → bash',
+        reach: 'every bash call runs without asking you, whatever it runs',
+      },
+    }
+    const asks = row({
+      id: 'app/a',
+      task: {
+        approval: { id: 'r1', command: { text: 'make dist', notShown: 0 } },
+        checks: { state: 'unknown' },
+        can: [{ verb: 'answer' }],
+        cannot: [],
+      },
+      waiting: { kind: 'approval', options: [], recommended: null, always },
+    })
+    const acts = cardActsOf(asking, asks)
+    expect(acts.answers.map((one) => one.word)).toEqual(['Allow once', 'Deny', 'Always allow bash'])
+    expect(acts.answers[2]?.sets).toEqual([always.change])
+    expect(posted).toEqual([])
+    await acts.answers[2]?.go()
+    expect(posted[0]?.path).toBe('/api/act/answer')
+    expect(posted[0]?.body).toMatchObject({ approval: 'r1', allow: true, keep: 'open:1a2b3c4d' })
+    // Allow once carries no rule.
+    await acts.answers[0]?.go()
+    expect(posted[1]?.body).not.toHaveProperty('keep')
+    // A command not shown whole: no Allow of any kind.
+    const cut = {
+      ...asks,
+      task: { ...asks.task, approval: { id: 'r1', command: { text: 'x', notShown: 2 } } },
+    }
+    expect(cardActsOf(asking, cut as Row).answers.map((one) => one.word)).toEqual(['Deny'])
+  })
+
   it('numbers a question’s options with the recommended one first in tone, and takes words too', async () => {
     const { cardActsOf } = await import('../src/assets/next/inbox-press.js')
     const asked = row({

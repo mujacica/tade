@@ -53,7 +53,18 @@ export const TADE_SCREENS: Readonly<Record<string, readonly string[]>> = {
   'packages/web/src/assets/next/{settings-*.js,settings.css}': ['settings'],
   'packages/web/src/assets/next/{findable,agent-find}.js': ['find'],
   'packages/web/src/assets/next/question-sheet.js': ['question'],
-  'packages/web/src/assets/next/inbox*': ['you', 'filtered', 'inbox-quiet'],
+  // A decision pressed in the Inbox, before and after, and Settings after it
+  // (`packages/web/scripts/browser-desk-inbox-sets.ts`), ahead of the lists themselves.
+  'packages/web/src/assets/next/inbox*': [
+    'inbox-sets-question-before',
+    'inbox-sets-question-after',
+    'inbox-sets-always-before',
+    'inbox-sets-always-after',
+    'inbox-sets-filter',
+    'you',
+    'filtered',
+    'inbox-quiet',
+  ],
   // A Tade Server's linking (`packages/server/scripts/browser-desk-linking.ts`): the link page,
   // You › Accounts, taking an invitation up, and the Slack cards and App Home Tade sends.
   'packages/server/src/desk/link-account.js': [

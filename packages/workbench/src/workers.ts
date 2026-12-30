@@ -322,7 +322,7 @@ export class WorkerSupervisor {
   /** By harness, and by `harness@account` for an account other than a harness's own. */
   private readonly adapters: Record<string, WorkerAdapter>
   private readonly log: EventStore
-  private readonly approvals: ApprovalSettings
+  private approvals: ApprovalSettings
   private readonly onTitle: WorkerSupervisorOptions['onTitle']
   private readonly onExtensionCall: WorkerSupervisorOptions['onExtensionCall']
   private readonly onChanged: WorkerSupervisorOptions['onChanged']
@@ -853,6 +853,17 @@ export class WorkerSupervisor {
   }
 
   /** Whether a run is being supervised: listened to, gated, its tools answered. */
+  /**
+   * The tools that never ask, as the config says now: `approvals.auto_allow`
+   * is read by this supervisor alone (`decideApproval`), so a change to it — an
+   * Inbox's Always allow, the Settings page — holds from the next tool call.
+   * The mode is not: under `bypass` the harness asks nothing, which only a
+   * new agent changes.
+   */
+  useAutoAllow(tools: readonly string[]): void {
+    this.approvals = { ...this.approvals, autoAllow: [...tools] }
+  }
+
   has(run: RunId): boolean {
     return this.runs.has(run)
   }

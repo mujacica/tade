@@ -302,6 +302,25 @@ export const SETS_QUESTION: Waiting = waits({
   seen: false,
 })
 
+/**
+ * An approval this machine can keep a standing yes for: under `policy`, a
+ * soft one, its tool not yet in `approvals.auto_allow` — so its card offers
+ * Always allow with the exact change under it (`alwaysAllowChange`).
+ */
+export const ALWAYS_APPROVAL: Waiting = {
+  ...(INBOX[0] as Waiting),
+  always: {
+    tool: 'Bash',
+    change: {
+      path: 'approvals.auto_allow',
+      was: 'Read',
+      value: 'Read Bash',
+      title: 'Tools that never ask',
+      reach: 'every Bash call runs without asking you, whatever it runs',
+    },
+  },
+}
+
 /** Standing in the Inbox, the question in front. */
 const inInbox = (state: AppState): AppState => ({
   ...state,
@@ -483,6 +502,50 @@ export const MACHINE_SCREENS: Scenario[] = [
       'so pressing it is your act with nothing hidden.',
     state: { ...inInbox(onThisMac()), decision: 'asked:q7' },
     frame: wide({ machines: machines(vps(), lab), waiting: [SETS_QUESTION, ...INBOX] }),
+  },
+  {
+    name: 'an-inbox-answer-that-changed-a-setting',
+    about:
+      'The same question once Hold them for me is pressed and sent: over the next card, what ' +
+      'it did — the answer and the setting by its label, bypass → policy — with Undo with Tade.',
+    state: inInbox(onThisMac()),
+    frame: wide({
+      machines: machines(vps(), lab),
+      waiting: INBOX,
+      inboxHeld: {
+        said: 'Tade: Hold them for me · Approvals: bypass → policy.',
+        sending: false,
+        until: NOW + MINUTE,
+      },
+    }),
+  },
+  {
+    name: 'an-inbox-approval-to-always-allow',
+    about:
+      'An approval under policy approvals: Allow and Deny, and Always allow Bash, the one ' +
+      'standing yes this machine keeps — under it the exact change to Tools that never ask, ' +
+      'Read → Read Bash, and what it reaches. Nothing is written until it is pressed.',
+    state: { ...inInbox(onThisMac()), decision: 'approval:checkout/stripe-v15:r9' },
+    frame: wide({
+      machines: machines(vps(), lab),
+      waiting: [ALWAYS_APPROVAL, ...INBOX.slice(1)],
+    }),
+  },
+  {
+    name: 'an-inbox-approval-always-allowed',
+    about:
+      'Always allow Bash, pressed and sent: the call allowed, and Tools that never ask is ' +
+      'Read Bash — said over the next card, so no Bash call asks again.',
+    state: inInbox(onThisMac()),
+    frame: wide({
+      machines: machines(vps(), lab),
+      waiting: INBOX.slice(1),
+      inboxHeld: {
+        said: 'checkout/stripe-v15: allowed Bash. Tools that never ask: Read → Read Bash.',
+        sending: false,
+        until: NOW + MINUTE,
+      },
+    }),
   },
   {
     name: 'the-inbox-document',

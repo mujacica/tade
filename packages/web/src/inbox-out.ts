@@ -70,6 +70,23 @@ export const WaitingRowSchema = z.strictObject({
     )
     .max(20)
     .optional(),
+  /**
+   * An approval's **Always allow**, where this machine offers one
+   * (`alwaysAllowChange`): its tool, the change to `approvals.auto_allow` said
+   * as the card draws it, and the revision a press is answered at (`setsRev`),
+   * which a page that drew it sends back as the answer's `keep`.
+   */
+  always: z
+    .strictObject({
+      tool: z.string().max(80),
+      was: z.string().max(64),
+      change: z.strictObject({
+        path: z.string().max(200),
+        says: z.string().max(1_300),
+        reach: z.string().max(400),
+      }),
+    })
+    .optional(),
   /** Tade's short read of a document and what its answers do. */
   brief: SaidSchema.nullable().optional(),
   seen: z.boolean(),
@@ -239,6 +256,19 @@ export function inboxOut(inbox: InboxIn, budget: Pick<Budget, 'text'>): InboxOut
       recommended: one.recommended,
       asked: one.asked,
       ...(one.sets ? { sets: setsOut(one.sets) } : {}),
+      ...(one.always
+        ? {
+            always: {
+              tool: one.always.tool,
+              was: setsRev([one.always.change]),
+              change: {
+                path: one.always.change.path,
+                says: setChangeSays(one.always.change),
+                reach: one.always.change.reach,
+              },
+            },
+          }
+        : {}),
       ...(one.brief ? { brief: textOf(one.brief, budget.text) } : {}),
       seen: one.seen,
       handed: one.handed

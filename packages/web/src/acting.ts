@@ -109,6 +109,11 @@ export interface AnswerCall extends Target {
    */
   approval: string
   allow: boolean
+  /**
+   * Always allow its tool too: the revision (`setsRev`) of the change to
+   * `approvals.auto_allow` the screen drew. Absent, it is allowed or denied once.
+   */
+  keep?: string
 }
 
 /** Say something to a running agent: an answer to its question, or a nudge. */

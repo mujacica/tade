@@ -222,7 +222,9 @@ export function waitingAnswers(item: Waiting): string[] {
   // which decide it too (`settleDocument`).
   if (item.options.length > 0 && (item.kind !== 'document' || item.asked !== null))
     return [...item.options]
-  if (item.kind === 'approval') return ['Allow', 'Deny']
+  // Always allow, where the machine keeps a rule it can write: `approvals.auto_allow` (`alwaysAllowChange`).
+  if (item.kind === 'approval')
+    return item.always ? ['Allow', 'Deny', `Always allow ${item.always.tool}`] : ['Allow', 'Deny']
   // A document with an agent's own options is answered by those options.
   // Otherwise Tade offers its two ordinary responses; the box underneath
   // still takes an answer in the person's own words.
@@ -776,9 +778,19 @@ function cardRows(
     const tail = held.sending
       ? `sending · ${INBOX_KEYS.undo} undo`
       : `${INBOX_KEYS.undo} hand it to Tade to undo`
-    line.text(shortened(printable(held.said), Math.max(4, width - widthOf(tail) - 8)))
+    // What a press changed in the settings (` · ` after the answer, `. ` after an allow) has a
+    // row of its own under it, whole: the one part of what was done never to be cut to "…".
+    const cut = held.sending ? -1 : changedAt(held.said)
+    const said = cut < 0 ? held.said : held.said.slice(0, cut)
+    line.text(shortened(printable(said), Math.max(4, width - widthOf(tail) - 8)))
     line.right((r) => r.text(tail, skin.hint, undo).space())
     rows.push(line.build())
+    if (cut >= 0)
+      for (const words of wrapWords(
+        printable(held.said.slice(cut).replace(/^(?: · |\. )/, '')),
+        width - 6,
+      ))
+        rows.push(new Row(width, skin, pointer).space(4).text(words, skin.signal).build())
   }
   const openAgent: Target = { kind: 'action', name: `${DECISIONS_ACTIONS.agent}${item.key}` }
   const hand: Target = { kind: 'action', name: DECISIONS_ACTIONS.hand }
@@ -857,7 +869,10 @@ function cardRows(
   // Another machine's are in its own words, already said there.
   const changing = (n: number): { says: string; reach: string }[] =>
     item.setsThere?.[n]?.changes.map((one) => ({ says: one.says, reach: one.reach })) ??
-    (item.sets?.[n] ?? []).map((one) => ({ says: setChangeSays(one), reach: one.reach }))
+    (item.kind === 'approval' && n === 2 && item.always
+      ? [item.always.change]
+      : (item.sets?.[n] ?? [])
+    ).map((one) => ({ says: setChangeSays(one), reach: one.reach }))
   const across =
     answers.length > 0 &&
     answers.every((_, n) => changing(n).length === 0) &&
@@ -1245,4 +1260,17 @@ function tickedRows(
   shared.button(`Hand all ${items.length} to Tade`, hand, 'primary')
   rows.push(shared.build())
   return rows
+}
+
+/**
+ * Where what a press changed begins in what was said of it, or -1: the last
+ * ` · ` or `. ` before the first `was → now` (`setChangeSays`), which is how
+ * the wire says an answer's changes after it (`answerQuestion`, an allow's
+ * Always allow).
+ */
+export function changedAt(said: string): number {
+  const arrow = said.indexOf(' → ')
+  if (arrow < 0) return -1
+  const before = said.slice(0, arrow)
+  return Math.max(before.lastIndexOf(' · '), before.lastIndexOf('. '))
 }

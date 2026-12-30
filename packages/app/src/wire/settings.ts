@@ -709,6 +709,8 @@ export class Settings implements Subject {
     // What this machine is called, at once: the next carry, claim and push say it.
     nameThisMachine(config.machine.name)
     this.wire.live?.useConfig(config)
+    // The tools that never ask, from the next tool call (`useAutoAllow`): what an Inbox's Always allow writes.
+    this.wire.opts.client.workers?.useAutoAllow(config.approvals.auto_allow)
     // The extensions with them, because a project opened is a project every
     // extension may be asked about and every watch may look at — on the next
     // call and the next look, not after Tade is started again.

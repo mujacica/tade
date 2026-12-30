@@ -95,7 +95,10 @@ export function frameOf(ctx) {
       const { place } = view
       textIn(title, 'Inbox')
       textIn(count, view.all.need > 0 ? String(view.all.need) : '')
-      textIn(pick.querySelector('.btn-words'), filterSaid(place))
+      const saidAs = filterSaid(place)
+      textIn(pick.querySelector('.btn-words'), saidAs)
+      // Cut to one line by its width: the whole of it on hover.
+      if (pick.title !== saidAs) pick.title = saidAs
       classOn(pick, 'is-on', filtered(place))
       clear.hidden = !filtered(place)
       outside.hidden = !filtered(place)

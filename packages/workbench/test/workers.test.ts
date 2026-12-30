@@ -573,6 +573,23 @@ describe('WorkerSupervisor', () => {
       expect(supervisor.pending()).toEqual([])
     })
 
+    it('lets a tool through from the next call once Always allow adds it, and asks before', async () => {
+      const { log, adapter, supervisor } = await setup('policy')
+      close = () => log.close()
+      const run = (id: string) =>
+        adapter.askPermission('r1', id, 'bash', { command: 'make dist' }, 'bash: make dist')
+      run('q1')
+      await until(() => supervisor.pending().length > 0)
+      expect(supervisor.pending()).toMatchObject([{ requestId: 'q1', tier: 'soft' }])
+      await supervisor.decide('r1', 'q1', { allow: true, said: 'yes' })
+      // What an Inbox's Always allow writes, `approvals.auto_allow`, handed over as saved.
+      supervisor.useAutoAllow(['bash'])
+      run('q2')
+      await until(() => adapter.decisions.length > 1)
+      expect(adapter.decisions.at(-1)).toMatchObject({ requestId: 'q2', decision: { allow: true } })
+      expect(supervisor.pending()).toEqual([])
+    })
+
     it('asks again when it is a different command, which is new information', async () => {
       const { log, adapter, supervisor } = await setup('policy')
       close = () => log.close()

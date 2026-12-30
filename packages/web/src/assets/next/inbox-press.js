@@ -157,6 +157,14 @@ export function cardActsOf(ctx, row) {
       if (shownWhole(row.task))
         add('Allow once', () => press(ctx, row, 'answer', { allow: true }), true)
       add('Deny', () => press(ctx, row, 'answer', { allow: false }))
+      // The machine's one standing yes, `approvals.auto_allow`, where it offers it: shown, then pressed.
+      const always = row.waiting?.always ?? null
+      if (always !== null && shownWhole(row.task)) {
+        add(`Always allow ${always.tool}`, () =>
+          press(ctx, row, 'answer', { allow: true, keep: always.was }),
+        )
+        answers.at(-1).sets = [always.change]
+      }
     }
   }
   // An agent that asked, failed or went quiet is told in words, as its own box would.

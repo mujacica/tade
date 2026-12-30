@@ -234,7 +234,12 @@ export function bodyFor(verb, row, key, rev, typed) {
     case 'park':
       return { ...every, parked: !row.parked }
     case 'answer':
-      return { ...every, approval: row.approval?.id ?? '', allow: typed.allow === true }
+      return {
+        ...every,
+        approval: row.approval?.id ?? '',
+        allow: typed.allow === true,
+        ...(typed.keep ? { keep: typed.keep } : {}),
+      }
     case 'steer':
       return {
         ...every,

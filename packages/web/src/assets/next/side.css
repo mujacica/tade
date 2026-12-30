@@ -442,17 +442,22 @@
   gap: var(--s1);
   padding: 0 var(--s4) var(--s2);
 }
+/* One line, whatever it names: a long filter ends in an ellipsis with the whole
+   of it on hover (`title`), and a project's name never breaks at its hyphen. */
 .pick-press {
   min-width: 0;
   flex: 0 1 auto;
   padding: var(--s1) var(--s3);
   font-size: var(--fs2);
   min-height: 30px;
-  white-space: normal;
+  white-space: nowrap;
   line-height: 1.3;
 }
 .pick-press .btn-words {
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .pick-press.is-on {
   border-color: var(--ink);

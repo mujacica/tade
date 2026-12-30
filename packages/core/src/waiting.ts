@@ -123,6 +123,13 @@ export interface Waiting {
    * Drawn under the option; applied there, never here. Absent where none does.
    */
   setsThere?: readonly { was: string; changes: readonly { says: string; reach: string }[] }[]
+  /**
+   * An approval's third answer, **Always allow** its tool (`alwaysAllowChange`):
+   * the tool and the exact change to `approvals.auto_allow` it makes, drawn
+   * under it and applied only when pressed. This machine's own, never carried
+   * to another; absent where none is offered.
+   */
+  always?: { tool: string; change: SetChange }
   /** The open question about it (`question_asked`'s id), or null. */
   asked: string | null
   /**

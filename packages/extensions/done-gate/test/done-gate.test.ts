@@ -880,6 +880,12 @@ describe('shots', () => {
     expect(both).toContain(
       'TADE_SHOTS="$DONE_GATE_SHOTS" node packages/server/scripts/browser-desk-linking.ts',
     )
+    expect(both).not.toContain('browser-desk-inbox-sets')
+    // And an Inbox press, pressed, where its harness is there: into the same folder.
+    repo.write({ 'packages/web/scripts/browser-desk-inbox-sets.ts': '' })
+    expect(shootCommand({}, 'tade', repo.root)).toContain(
+      '; node packages/web/scripts/browser-desk-inbox-sets.ts --shots "$DONE_GATE_SHOTS"; ',
+    )
   })
 
   it('runs the project’s own command with the pinned Playwright, and says why where it drew nothing', async () => {

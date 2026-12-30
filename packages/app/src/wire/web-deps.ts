@@ -174,6 +174,8 @@ export interface AwayDeps {
    * `not_offered`.
    */
   presses?: Pick<PressDoors, 'schedule' | 'decide' | 'question' | 'later' | 'seen' | 'quit'>
+  /** An approval's Always allow pressed on a device (`Decisions.alwaysAs`); absent, `not_offered`. */
+  always?: (call: { task: string; approval: string; was: string }, by: string) => Promise<string>
   /**
    * The threads for a paired device (`thread-reads.ts`): the `places`,
    * `threads` and `thread` reads, the thread verbs, and words said in a

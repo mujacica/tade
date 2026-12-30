@@ -73,6 +73,8 @@ export interface Halving {
   threads?: ThreadActing
   /** Settings' card presses (`card-reads.ts`), where the window holds its accounts and projects; absent, `not_offered`. */
   cards?: CardsActing
+  /** An approval's Always allow from a device (`Decisions.alwaysAs`); absent, `not_offered`. */
+  always?: ActingDeps['always']
   /** Words a device said in a thread (`thread-reads.ts`): null once handed on, or why not. */
   threadSay?: (
     thread: string,
@@ -201,6 +203,7 @@ function actingFor(deps: Halving): ServerOptions['acting'] {
       projects: () => deps.lifecycle.projects(),
       seenProject: (name) => projectSeen(deps.projects(), name),
     },
+    ...(deps.always ? { always: deps.always } : {}),
   }
   return {
     ...webActing(doors),

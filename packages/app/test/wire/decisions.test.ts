@@ -15,7 +15,15 @@ import {
   type TadeEvent,
   watchPath,
 } from '@tade/core'
-import { itemRev, Moved, NotOffered, type PlaceActed, type WebActing } from '@tade/web'
+import {
+  itemRev,
+  Moved,
+  NotOffered,
+  noFacts,
+  type PlaceActed,
+  taskRev,
+  type WebActing,
+} from '@tade/web'
 import { describe, expect, it, vi } from 'vitest'
 import { blocked, task } from '../../../web/test/fixtures.ts'
 import type { Frame } from '../../src/frame.ts'
@@ -43,6 +51,7 @@ import type { Wiring } from '../../src/wire/context.ts'
 import { Decisions } from '../../src/wire/decisions.ts'
 import type { PressedDoors } from '../../src/wire/inbox-sets.ts'
 import type { ThereDoor } from '../../src/wire/server-agent.ts'
+import { type ActingDeps, answer as answerAct } from '../../src/wire/web-acting.ts'
 
 // The window's DECISIONS subject over a stand-in window: what it counts for
 // this machine's tile, what it writes down as seen, what it hands to Tade, and
@@ -71,6 +80,10 @@ function windowWith(
     holdMs?: number
     /** A verb carried to a linked machine (`placeAct`), as that machine answers it. */
     actThere?: (machine: string, verb: string, body: Record<string, unknown>) => Promise<PlaceActed>
+    /** The supervisor's pending approvals, as the window's last look has them. */
+    pending?: readonly { requestId: string; task: string; tool: string; tier: string }[]
+    /** What applying a press's setting changes goes through. */
+    pressed?: PressedDoors
   } = {},
 ) {
   let state: AppState = initialState()
@@ -127,6 +140,7 @@ function windowWith(
         gated: new Set(linked.gated ?? []),
       }),
       hasLooked: linked.looked ?? false,
+      pending: linked.pending ?? [],
       events: [],
       refresh: async () => {},
     },
@@ -168,6 +182,7 @@ function windowWith(
     ...(linked.there ? { there: () => linked.there ?? null } : {}),
     ...(linked.readBrief ? { readBrief: linked.readBrief } : {}),
     ...(linked.actThere ? { actThere: linked.actThere } : {}),
+    ...(linked.pressed ? { pressed: () => linked.pressed as PressedDoors } : {}),
     holdMs: linked.holdMs ?? 0,
   })
   return {
@@ -468,6 +483,107 @@ describe('answering', () => {
         from: { how: 'local' },
       },
     ])
+  })
+
+  it('offers Always allow where the machine keeps the rule, shows what it sets, and writes it only when pressed', async () => {
+    const policy = ConfigSchema.parse({ approvals: { mode: 'policy', auto_allow: ['read'] } })
+    const settings: Record<string, string> = { 'approvals.auto_allow': 'read' }
+    const writes: { path: string; value: string; by: string }[] = []
+    const pressed: PressedDoors = {
+      reaches: () => ({}),
+      valueOf: (path) => settings[path],
+      write: async (path, value, by) => {
+        writes.push({ path, value, by })
+        settings[path] = value
+        return 'Saved.'
+      },
+      watching: () => false,
+      turnWatch: async () => '',
+    }
+    const pending = [{ requestId: 'req_914', task: 'sentry/blocked', tool: 'Bash', tier: 'soft' }]
+    const w = windowWith(undefined, [], '/nowhere', { config: policy, pending, pressed })
+    const [item] = w.decisions.waiting()
+    expect(waitingAnswers(item!)).toEqual(['Allow', 'Deny', 'Always allow Bash'])
+    // The card says the exact change under the press.
+    const card = renderDecision(
+      { now: NOW, waiting: [item!] } as unknown as Frame,
+      item!,
+      100,
+      40,
+      COLOUR,
+      NO_POINTER,
+    )
+    expect(card.rows.map((row) => stripTerminalSequences(row)).join('\n')).toContain(
+      'sets Tools that never ask: read → read Bash',
+    )
+    // Drawn is not pressed: nothing is written until it is.
+    expect(writes).toEqual([])
+    await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.(`2 ${item?.key}`)
+    expect(writes).toEqual([{ path: 'approvals.auto_allow', value: 'read Bash', by: 'you' }])
+    // And this one call is allowed too, through the same act as Allow.
+    expect(w.answered).toEqual([
+      {
+        call: { task: 'sentry/blocked', was: 'rev-1', approval: 'req_914', allow: true },
+        from: { how: 'local' },
+      },
+    ])
+  })
+
+  it('offers no Always allow under bypass, or on a hard approval, where no rule would hold', () => {
+    const pending = [{ requestId: 'req_914', task: 'sentry/blocked', tool: 'Bash', tier: 'hard' }]
+    const policy = ConfigSchema.parse({ approvals: { mode: 'policy' } })
+    const hard = windowWith(undefined, [], '/nowhere', { config: policy, pending })
+    expect(waitingAnswers(hard.decisions.waiting()[0]!)).toEqual(['Allow', 'Deny'])
+    const soft = [{ ...pending[0]!, tier: 'soft' }]
+    const bypass = windowWith(undefined, [], '/nowhere', {
+      config: ConfigSchema.parse({}),
+      pending: soft,
+    })
+    expect(waitingAnswers(bypass.decisions.waiting()[0]!)).toEqual(['Allow', 'Deny'])
+  })
+
+  it('takes Always allow from a device only at the change it drew, writing it before the call is allowed', async () => {
+    const policy = ConfigSchema.parse({ approvals: { mode: 'policy' } })
+    const settings: Record<string, string> = { 'approvals.auto_allow': '' }
+    const order: string[] = []
+    const pressed: PressedDoors = {
+      reaches: () => ({}),
+      valueOf: (path) => settings[path],
+      write: async (path, value, by) => {
+        order.push(`write ${path}=${value} by ${by}`)
+        settings[path] = value
+        return 'Saved.'
+      },
+      watching: () => false,
+      turnWatch: async () => '',
+    }
+    const pending = [{ requestId: 'req_914', task: 'sentry/blocked', tool: 'Bash', tier: 'soft' }]
+    const w = windowWith(undefined, [], '/nowhere', { config: policy, pending, pressed })
+    const facts = { ...noFacts(), approval: true }
+    const deps = {
+      seen: () => facts,
+      tade: {
+        pendingApprovals: () => [{ run: 'r1', requestId: 'req_914', tool: 'Bash' }],
+        decideApproval: async (_run: string, _id: string, how: { allow: boolean }) =>
+          void order.push(`allow ${how.allow}`),
+      },
+      always: (call: { task: string; approval: string; was: string }, by: string) =>
+        w.decisions.alwaysAs(call, by),
+    } as unknown as ActingDeps
+    const from = { how: 'remote', device: '0123456789abcdef' } as const
+    const call = { task: 'sentry/blocked', was: taskRev(facts), approval: 'req_914', allow: true }
+    // A screen that drew some other change: refused, nothing written and nothing allowed.
+    await expect(answerAct(deps, { ...call, keep: 'open:00000000' }, from)).rejects.toThrow(
+      NotOffered,
+    )
+    expect(order).toEqual([])
+    const drawn = w.decisions.waiting()[0]?.always
+    const done = await answerAct(deps, { ...call, keep: setsRev([drawn!.change]) }, from)
+    expect(order).toEqual([
+      'write approvals.auto_allow=Bash by device 0123456789abcdef',
+      'allow true',
+    ])
+    expect(done.said).toContain('allowed Bash')
   })
 
   it('puts what comes after the one answered in front, so answering steps through the list', async () => {

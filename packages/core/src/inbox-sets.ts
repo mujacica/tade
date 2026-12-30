@@ -133,3 +133,40 @@ export function setsRev(changes: readonly Pick<SetChange, 'path' | 'value' | 'wa
 export function setsAt(asked: { sets?: SetChange[][] | null }, n: number | null): SetChange[] {
   return n === null ? [] : (asked.sets?.[n] ?? [])
 }
+
+/**
+ * What an approval's **Always allow** press changes, or null where none is offered.
+ *
+ * The one standing yes a machine keeps is `approvals.auto_allow`: tools, by
+ * their exact names, that never ask under `policy` (`classifyToolCall` reads
+ * it before any tier). So the press is that list with this tool added, shown
+ * on the card as the setting's own row says it and applied, like any option's
+ * `sets`, only when pressed. There is no rule for one command or one task, and
+ * none is made up here.
+ *
+ * Offered only where it means something and is not a way around a rule:
+ * under `policy` (under `bypass` nothing asks), on a `soft` approval — a
+ * `hard` one must have its command read back, and a standing yes for its whole
+ * tool would make a bare press enough — and for a tool not already listed.
+ */
+export function alwaysAllowChange(
+  approval: { tool: string; tier: string },
+  approvals: { mode: string; auto_allow: readonly string[] },
+): { tool: string; change: SetChange } | null {
+  const tool = approval.tool.trim()
+  if (approvals.mode !== 'policy' || approval.tier !== 'soft') return null
+  if (!/^[\w.:-]{1,80}$/.test(tool) || approvals.auto_allow.includes(tool)) return null
+  return {
+    tool,
+    change: {
+      path: ALWAYS_PATH,
+      was: approvals.auto_allow.join(' '),
+      value: [...approvals.auto_allow, tool].join(' '),
+      title: 'Tools that never ask',
+      reach: `every ${tool} call runs without asking you, whatever it runs`,
+    },
+  }
+}
+
+/** The setting an approval's Always allow writes: the machine's own list of tools that never ask. */
+export const ALWAYS_PATH = 'approvals.auto_allow'

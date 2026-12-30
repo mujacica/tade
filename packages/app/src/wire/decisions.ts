@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import {
   type Addressed,
   type Answered,
+  alwaysAllowChange,
   answeredFrom,
   answeredSince,
   approvesDocument,
@@ -364,21 +365,25 @@ export class Decisions implements Subject {
     events: readonly TadeEvent[],
     documentText?: ReadonlyMap<string, string>,
   ): Waiting[] {
-    return waitingItems({
-      tasks,
-      documents: documentsHeld(events),
-      ...(documentText ? { documentText } : {}),
-      proposals: this.proposals(rows, events),
-      leftovers: this.leftovers(events),
-      asked: askedIn(events),
-      seen: inboxSeenIn(events),
-      handed: inboxHandedIn(events),
-      later: inboxLaterIn(events),
-      guests: this.deps.sharing?.store.live() ?? [],
-      capped: this.capped(),
-      gated: this.wire.live?.queueFacts().gated ?? new Set(),
-      now: this.wire.now(),
-    })
+    return withAlways(
+      waitingItems({
+        tasks,
+        documents: documentsHeld(events),
+        ...(documentText ? { documentText } : {}),
+        proposals: this.proposals(rows, events),
+        leftovers: this.leftovers(events),
+        asked: askedIn(events),
+        seen: inboxSeenIn(events),
+        handed: inboxHandedIn(events),
+        later: inboxLaterIn(events),
+        guests: this.deps.sharing?.store.live() ?? [],
+        capped: this.capped(),
+        gated: this.wire.live?.queueFacts().gated ?? new Set(),
+        now: this.wire.now(),
+      }),
+      this.wire.live?.pending ?? [],
+      this.wire.opts.config?.approvals,
+    )
   }
 
   /**
@@ -1401,11 +1406,13 @@ export class Decisions implements Subject {
       return this.answerQuestion(question, picked, answer, 'you', settled, false, changes)
     }
     if (item.kind === 'approval') {
+      // Always allow: the rule the card showed written first, as theirs, then this one allowed.
+      const applied = n === 2 ? await this.alwaysAllow(item, 'you') : ''
       const done = await acting.answer(
-        { task, was: was(), approval: item.rev, allow: n === 0 },
+        { task, was: was(), approval: item.rev, allow: n !== 1 },
         HERE,
       )
-      return `${task}: ${done.said}`
+      return `${task}: ${done.said}${applied ? `. ${applied}` : ''}`
     }
     if (item.kind === 'document') {
       // Accept and Reject are document triage, not invented agent options.
@@ -1697,11 +1704,52 @@ export class Decisions implements Subject {
       false,
       changes,
     )
+    // An option that changed settings says what it changed, as the window's own press does.
+    const at = told.indexOf(' · ')
+    const changed = changes.length > 0 && at >= 0 ? told.slice(at + 3) : ''
     return {
       did: true,
       rev: 'answered',
-      said: modelQuestion(call.id) ? told : `Answered: ${answer}`,
+      said: modelQuestion(call.id) ? told : `Answered: ${answer}${changed ? ` · ${changed}` : ''}`,
     }
+  }
+
+  /**
+   * An approval's **Always allow**, pressed: the change to `approvals.auto_allow`
+   * its card showed (`alwaysAllowChange`), applied as `by`'s own act through the
+   * same doors and checks as an option's `sets` (`applyPressed`) — refused,
+   * with nothing written, where the list moved since it was drawn. Says what
+   * was done; allowing the call itself is the caller's, after this.
+   */
+  private async alwaysAllow(item: Waiting, by: string): Promise<string> {
+    const always = item.always
+    if (always === undefined) throw new NotOffered('this approval offers no Always allow here')
+    const doors = this.deps.pressed?.()
+    if (doors === undefined) throw new NotOffered('nothing here changes settings from the Inbox')
+    return applyPressed(
+      doors,
+      { id: item.key, option: `Always allow ${always.tool}` },
+      [always.change],
+      by,
+    )
+  }
+
+  /**
+   * Always allow from a paired device (`answer`'s `always`): the approval read
+   * again here by its task and id, and applied only at the change that device
+   * drew (`setsRev`), so one that never drew it writes nothing.
+   */
+  async alwaysAs(
+    call: { task: string; approval: string; was: string },
+    by: string,
+  ): Promise<string> {
+    const item = this.waiting().find(
+      (one) => one.kind === 'approval' && one.task === call.task && one.rev === call.approval,
+    )
+    if (item === undefined) throw new Moved('that approval is not waiting any more', 'gone')
+    if (item.always === undefined || setsRev([item.always.change]) !== call.was)
+      throw new NotOffered('What Always allow changes is not what this screen showed: look again.')
+    return this.alwaysAllow(item, by)
   }
 
   /**
@@ -1802,7 +1850,8 @@ export class Decisions implements Subject {
       // The orchestrator asked, or passed it on: it is waiting on this, so now.
       await this.deps.tell(`${said}${also}`, to)
     }
-    return `${item.task ?? 'Tade'}: ${answer}`
+    // What the press changed, said back with it: the setting, was → now.
+    return `${item.task ?? 'Tade'}: ${answer}${applied ? ` · ${applied}` : ''}`
   }
 }
 
@@ -1827,4 +1876,23 @@ function filedThread(
   const link = links?.links.get(key)
   const filed = link ? waitingPlaces(link, links?.byKey.get(link.thread)) : null
   return filed === null ? {} : { thread: filed }
+}
+
+/**
+ * Each approval of this machine's with its **Always allow**, where one is
+ * offered (`alwaysAllowChange`): read off the supervisor's own pending
+ * request, by the id the item carries, for its tier, and the config as it is.
+ */
+function withAlways(
+  items: Waiting[],
+  pending: readonly { requestId: string; tool: string; tier: string }[],
+  approvals: { mode: string; auto_allow: readonly string[] } | undefined,
+): Waiting[] {
+  if (approvals === undefined || pending.length === 0) return items
+  return items.map((item) => {
+    if (item.kind !== 'approval') return item
+    const one = pending.find((each) => each.requestId === item.rev)
+    const always = one ? alwaysAllowChange(one, approvals) : null
+    return always === null ? item : { ...item, always }
+  })
 }

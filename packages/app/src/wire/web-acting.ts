@@ -149,6 +149,12 @@ export interface ActingDeps {
    * (`web-lifecycle.ts`).
    */
   lifecycle: LifecycleDeps
+  /**
+   * An approval's Always allow, from a device (`AnswerCall.keep`): the change
+   * to `approvals.auto_allow` that device drew, applied as theirs
+   * (`Decisions.alwaysAs`) before the call is allowed. Absent, refused.
+   */
+  always?: (call: { task: string; approval: string; was: string }, by: string) => Promise<string>
 }
 
 /** The workbench doors one verb or another needs. Nothing else of it. */
@@ -334,6 +340,16 @@ export function answer(deps: ActingDeps, call: AnswerCall, from: From): Promise<
         after(facts, { approval: waiting.length > 0 }),
       )
     }
+    // Always allow: the rule written first, as theirs; refused, and this one is not allowed either.
+    let kept = ''
+    if (call.keep !== undefined) {
+      if (deps.always === undefined)
+        throw new NotOffered('this machine keeps no Always allow from here')
+      kept = await deps.always(
+        { task: call.task, approval: call.approval, was: call.keep },
+        byOf(from),
+      )
+    }
     await deps.tade.decideApproval(one.run, one.requestId, {
       allow: call.allow,
       ...(call.allow ? {} : { reason: `denied from ${byOf(from)}` }),
@@ -342,7 +358,7 @@ export function answer(deps: ActingDeps, call: AnswerCall, from: From): Promise<
     return {
       did: true,
       rev: after(facts, { approval: left > 0 }),
-      said: call.allow ? `allowed ${one.tool}` : `denied ${one.tool}`,
+      said: call.allow ? `allowed ${one.tool}${kept ? `. ${kept}` : ''}` : `denied ${one.tool}`,
     }
   })
 }

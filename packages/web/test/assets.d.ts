@@ -1715,6 +1715,8 @@ declare module '*/assets/next/inbox-press.js' {
     word: string
     main: boolean
     go: () => Promise<{ ok: boolean; said: string }>
+    /** What pressing it changes, drawn under it: an option's `sets`, or Always allow's one change. */
+    sets?: { path: string; says: string; reach: string }[]
   }
   export function cardActsOf(
     ctx: unknown,
