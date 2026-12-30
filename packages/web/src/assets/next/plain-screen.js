@@ -46,9 +46,8 @@ const fileOf = ({ project, path }) => pathOf(treePlace(HOME, { project, of: '' }
 export function plainScreen(ctx, shell) {
   const tabs = el('nav', { class: 'tree-nav', attrs: { 'aria-label': 'Which part' } })
   const by = el('nav', { class: 'tree-nav plain-by', attrs: { 'aria-label': 'Split by' } })
-  // Settings' groups are its home (`settings-home.js`): the page on a phone, and
-  // beside whatever of Settings is open on a wide screen, as the window keeps its
-  // list. Never a wall of tabs.
+  // Settings' groups are its home (`settings-home.js`): the page on a phone, beside
+  // what is open on a wide screen, as the window keeps its list. Never a wall of tabs.
   const home = settingsHome()
   shell.head.after(tabs, by)
   /** Where an open setting or group is inside of: `‹ How agents work`. */
@@ -240,8 +239,7 @@ export function plainScreen(ctx, shell) {
 
   /** A press whose door is its own: what it answers is the screen as it is now. */
   async function sendOwn(press, filled) {
-    // An address is copied here, not sent to the machine; a pairing link stays
-    // in this page's memory just as it does in the answer that drew it.
+    // An address is copied here, never sent: a pairing link stays in this page's memory.
     if (press.post.does === 'copy') {
       const words = press.post.text ?? ''
       try {
@@ -275,8 +273,7 @@ export function plainScreen(ctx, shell) {
       else if (state === OFF) await subscribe(ctx.shell(), ctx.ask)
       return read()
     }
-    // The page's one restarter (`restart.js`, held by `boot.js`), so the stream
-    // ending next is read as Tade going and the bars say so on every screen.
+    // The page's one restarter (`restart.js`): the stream ending next reads as Tade going.
     if (press.post.does === 'reload') {
       say(armed ? 'Sending…' : 'Checking what would close…', true)
       const got = await ctx.restart()

@@ -69,9 +69,13 @@ describe('what may be in the folder', () => {
   it('keeps every module small enough to be read rather than trusted', () => {
     // The whole away view is here and it is still meant to be read in an
     // afternoon. A file over this is a file that has stopped being one thing.
+    // A warning, never a failure (Amir, 2026-12-30: "Keep all, but make the
+    // agent-made ones warnings that never fail CI"): it still measures and says
+    // which file, so whoever touches it next splits it.
     for (const name of TEXT) {
       const lines = readFileSync(join(DIR, name), 'utf8').split('\n').length
-      expect(lines, `${name} is ${lines} lines`).toBeLessThan(950)
+      if (lines >= 950)
+        console.warn(`warning: ${name} is ${lines} lines, over the 950-line cap: split it`)
     }
   })
 

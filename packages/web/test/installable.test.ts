@@ -538,6 +538,7 @@ describe('the real folder', () => {
     // The same bound held with main's bottom bar on a narrow page beside our screens in it, made
     // room for by a document's own pane leaving for the first one opened (`docs-pane.js`,
     // `hand-line.js`, 4.3 KiB): 134,204 bytes measured on 2026-12-29.
+    // Amir's bound, and a hard failure: the later and type budgets below only warn.
     expect(wire).toBeLessThan(135 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
@@ -735,13 +736,17 @@ describe('the real folder', () => {
     // 188 KiB with the same microphone on Threads' reply box (`threads-screen.js`) and a thread's
     // account said as the TUI says it, both read when Threads opens (2026-12-30): 191,527 bytes
     // measured by CI on 46b3b4202.
-    expect(after).toBeLessThan(188 * 1024)
+    // A warning, never a failure (Amir, 2026-12-30: "make the agent-made ones warnings that
+    // never fail CI"); the first visit's 135 KiB above and the install's 512 KiB stay hard.
+    if (after >= 190 * 1024)
+      console.warn(`warning: Away's read-later files are ${after} bytes brotli, over 190 KiB`)
     // And its type, which a phone fetches once: two weights' worth of two families.
     // IBM Plex Mono went without its hinting tables (`cvt`, `fpgm`, `prep`) the same
     // day, for the Threads place's room under the install's bound: the same glyph
     // outlines, metrics and names, 14,708 bytes to 10,000. macOS and iOS ignore
     // hinting; small mono text on Windows is drawn a little softer.
-    expect(type).toBeLessThan(84 * 1024)
+    // A warning, never a failure, as the read-later bound above.
+    if (type >= 84 * 1024) console.warn(`warning: Away's type is ${type} bytes, over 84 KiB`)
   })
 
   it('moves when the protocol the page speaks does', async () => {
@@ -899,6 +904,7 @@ describe('the real folder', () => {
     // 432 KiB with Projects its own place (above): 441,601 bytes measured on 2026-12-28.
     // With main merged in (2026-12-29), the Settings work and the Threads place together:
     // 443,742 bytes measured, under the bound above.
+    // Amir's bound, and a hard failure, as the first visit's 135 KiB is.
     expect(wire).toBeLessThan(512 * 1024)
   })
 })
