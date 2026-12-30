@@ -671,6 +671,8 @@ declare module '*/assets/next/place.js' {
     projects: readonly string[]
     byProject: boolean
     machine?: string
+    /** The whole machine's terminals, with project only as New terminal's default (`?list=1`). */
+    list?: boolean
   }
   export const DESK: string
   export const HOME: Place
@@ -697,7 +699,8 @@ declare module '*/assets/next/place.js' {
   export function onTree(place: Place): boolean
   export function treePlace(place: Place, tree: Tree, view: string, at?: string): Place
   export function onShells(place: Place): boolean
-  export function shellPlace(project: string, of?: string, at?: string): Place
+  export function shellPlace(project: string | null, of?: string, at?: string): Place
+  export function shellList(place: Place): Place
   export function onTimeline(place: Place): boolean
   export function timelinePlace(project: string, of: string): Place
 }
@@ -3082,7 +3085,15 @@ declare module '*/assets/next/rail.js' {
   export const HERE: 'here'
   export function railOf(ctx: unknown): {
     node: any
-    update(tiles: unknown, face?: unknown, on?: boolean, onThreads?: boolean): void
+    update(
+      tiles: unknown,
+      face?: unknown,
+      on?: boolean,
+      onThreads?: boolean,
+      onTerminals?: boolean,
+      openTerminals?: number,
+      terminalsHref?: string,
+    ): void
   }
   export function sheetLater(ctx: unknown): {
     node: any
