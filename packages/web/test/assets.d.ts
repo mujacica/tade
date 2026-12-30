@@ -1238,6 +1238,10 @@ declare module '*/assets/next/sizes.js' {
   >
   export const STEP: number
   export function sized(name: string, px: number, room?: number): number
+  export function startIn(
+    name: string,
+    opened: { width: number; height: number; fine: boolean },
+  ): number
   export type Dock = 'bottom' | 'right' | 'left'
   export const DOCKS: readonly Dock[]
   export function roomIn(
