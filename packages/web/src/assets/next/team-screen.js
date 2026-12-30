@@ -1,5 +1,6 @@
-// The orchestrators are the Agents page's own project tabs (`projectTabsOf`), in the top bar beside
-// Tade: another tab switches the page in one press; the selected tab opens who is working for it.
+// The orchestrators are the Agents page's own project tabs (`projectTabsOf`), at the top bar's left
+// edge where its project tabs start, with any project row beside them: another tab switches the page
+// in one press; the selected tab opens who is working for it.
 // Where the row does not fit, the selected tab and a ▾ remain, and ▾ lists the others in the same
 // tabs. The panel is unchanged — on a desk a dropdown under the selected tab; on a phone or a Duo a
 // sheet from the top bar down, inside the safe area and clear of the screens' rail or bar and of the
@@ -43,6 +44,12 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
   let menuOpen = false
   let listed = []
 
+  // The top bar makes the slot beside Find. Move it before the flexible project row once the tabs
+  // exist, so they start where Agents' projects do; the empty slot elsewhere never affects that row.
+  const top = slot?.parentNode
+  const projects = top?.querySelector('.top-tabs')
+  if (slot && top && projects) top.insertBefore(slot, projects)
+
   // The very component and classes the project switcher uses. A button's key is its orchestrator's.
   const bar = el('div', { class: 'team-talks-wrap' })
   const switcher = projectTabsOf((key) => picked(listed.find((one) => one.key === key)))
@@ -68,6 +75,7 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
   menu.hidden = true
   into(bar, switcher.node, otherPress, menu)
   bar.hidden = true
+  if (slot) slot.hidden = true
   slot?.append(bar)
   node.hidden = true
   node.setAttribute('role', 'dialog')
@@ -405,9 +413,11 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
         shows(false)
         menuShows(false)
         bar.hidden = true
+        if (slot) slot.hidden = true
         return
       }
       bar.hidden = false
+      if (slot) slot.hidden = false
       const all = talk.here(store) ? talk.shown() : []
       const tades = tadesOf(all, rows)
       tabsIn(tades)

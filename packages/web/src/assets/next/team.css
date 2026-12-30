@@ -50,6 +50,12 @@ body:not(.on-talk) > .team {
 body:not(.on-talk) .top-team {
   display: none;
 }
+/* Once read, the orchestrator tabs replace the duplicate conversation heading and take the project
+   row's left edge (`team-screen.js` moves their slot before it). Until then the heading remains. */
+.top-team[hidden],
+body.on-talk:has(.top-team:not([hidden])) .top-inbox {
+  display: none;
+}
 /* The tabs themselves are `frame.css`'s `.ptabs`, `.ptabs-row` and `.ptab`, with their height,
    radius, fills, dot, font, marks and counts. The cap reserves room for the project tabs beside them. */
 .team-talks-wrap {

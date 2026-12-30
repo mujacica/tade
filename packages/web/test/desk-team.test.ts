@@ -432,6 +432,7 @@ describe('on the page', () => {
     const bar = slot.querySelector('.team-talks-wrap') as StillElement
     const press = slot.querySelector('.team-talks .ptab.on') as StillElement
     expect((bar as unknown as { hidden: boolean }).hidden).toBe(false)
+    expect((slot as unknown as { hidden: boolean }).hidden).toBe(false)
     expect(press.querySelector('.ptab-name')?.textContent).toBe('Northwind')
     expect(press.querySelector('.ptab-n')?.textContent).toBe('⠿1')
     expect(press.title).toBe('Northwind, 1 running, selected; open who is working')
@@ -452,6 +453,7 @@ describe('on the page', () => {
     team.look({ on: false, rows, store, now: NOW })
     expect((node as unknown as { hidden: boolean }).hidden).toBe(true)
     expect((bar as unknown as { hidden: boolean }).hidden).toBe(true)
+    expect((slot as unknown as { hidden: boolean }).hidden).toBe(true)
   })
 
   it('switches on another tab in one press, then opens the team on the selected tab', () => {

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { WebActing } from '../src/acting.ts'
 import type { WebAsking } from '../src/asking.ts'
@@ -187,6 +187,9 @@ async function shot(page: Page, name: string): Promise<void> {
   if (shots !== null) await page.screenshot({ path: join(shots, `${name}.png`) })
 }
 
+const painted = (page: Page) =>
+  page.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))`)
+
 async function opened(
   made: Engine,
   origin: string,
@@ -202,9 +205,10 @@ async function opened(
   page.on('console', (one) => {
     if (one.type?.() === 'error' && !one.text?.().includes('404')) noise.push(one.text?.() ?? '')
   })
-  if (size.name === 'duo-open') {
-    const cdp = await context.newCDPSession(page)
-    await cdp.send('Emulation.setDeviceMetricsOverride', {
+  const cdp = size.name === 'duo-open' ? await context.newCDPSession(page) : null
+  // A screenshot puts Chromium's own metrics back, so every look after one asks for the fold again.
+  const fold = async () => {
+    await cdp?.send('Emulation.setDeviceMetricsOverride', {
       width: size.width,
       height: size.height,
       screenWidth: size.width,
@@ -214,9 +218,17 @@ async function opened(
       displayFeature: { orientation: 'vertical', offset: 475, maskLength: 0 },
       devicePosture: { type: 'continuous' },
     })
+    if (cdp !== null) {
+      await until(
+        page,
+        `(globalThis.viewport?.segments ?? globalThis.visualViewport?.segments ?? []).length === 2`,
+      )
+      await painted(page)
+    }
   }
+  await fold()
   await page.goto(origin + path)
-  return { context, page, noise }
+  return { context, page, noise, fold, cdp }
 }
 
 // The conversation keeps its tab line on a desk. The top bar has the same orchestrators as the
@@ -386,19 +398,83 @@ async function played(made: Engine, origin: string, state: object): Promise<void
   await context.close()
 }
 
-/** Two orchestrators on a phone and a desk: one tab press switches, and the next press on the selected
- * tab opens the team. Where the upright row does not fit, ▾ lists the other in the same project tabs. */
+/** Two orchestrators on a phone, Duo and desk: one tab press switches, and the next press on the
+ * selected tab opens the team. Their row starts where Agents' project row starts, with the projects
+ * beside it. Where the upright row does not fit, ▾ lists the other in the same project tabs. */
 async function switched(made: Engine, origin: string, state: object): Promise<void> {
   world()
   talks = LISTED.slice(0, 2)
   beat()
-  for (const size of [SIZES[0], SIZES[8], DESK]) {
+  for (const size of [SIZES[0], SIZES[4], DUO_OPEN, DESK]) {
     for (const dark of [true, false]) {
       const where = `${size.name} ${dark ? 'dark' : 'light'}`
-      const { context, page, noise } = await opened(made, origin, state, size, '/?v=tade', dark)
+      const { context, page, noise, fold, cdp } = await opened(
+        made,
+        origin,
+        state,
+        size,
+        '/?v=agents',
+        dark,
+      )
+      const picture = async (name: string) => {
+        if (cdp === null) await shot(page, name)
+        else if (shots !== null) {
+          const { data } = (await cdp.send('Page.captureScreenshot', { format: 'png' })) as {
+            data: string
+          }
+          await writeFile(join(shots, `${name}.png`), Buffer.from(data, 'base64'))
+        }
+        await fold()
+      }
+      await until(page, `document.querySelector('.top-tabs .ptab')?.checkVisibility() === true`)
+      await painted(page)
+      const projectAt = (await page.evaluate(`(() => {
+        const row = document.querySelector('.top-tabs .ptabs-row').getBoundingClientRect()
+        const tabs = [...document.querySelectorAll('.top-tabs .ptab')]
+        const one =
+          tabs.find((tab) => {
+            const r = tab.getBoundingClientRect()
+            return r.left >= row.left - 1 && r.right <= row.right + 1
+          }) ??
+          document.querySelector('.top-tabs .ptab.on') ??
+          tabs[0]
+        const r = one.getBoundingClientRect()
+        return { left: r.left, top: r.top }
+      })()`)) as { left: number; top: number }
+      await picture(`switch-project-${size.name}-${dark ? 'dark' : 'light'}`)
+      await page.goto(`${origin}/?v=tade`)
       await until(page, `document.querySelector('${SELECTED}')?.checkVisibility() === true`)
       await until(page, `document.querySelectorAll('.team-talks .ptab').length === 2`)
-      await page.waitForTimeout(300)
+      await painted(page)
+      const laid = (await page.evaluate(`(() => {
+        const box = (one) => { const r = one.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right } }
+        return {
+          orchestrator: box(document.querySelector('.team-talks .ptab')),
+          project: box(document.querySelector('.top-tabs .ptab')),
+          team: box(document.querySelector('.top-team')),
+          heading: getComputedStyle(document.querySelector('.top-inbox')).display,
+        }
+      })()`)) as {
+        orchestrator: { left: number; top: number }
+        project: { left: number; top: number }
+        team: { right: number }
+        heading: string
+      }
+      note(
+        'the Agents project row’s left edge',
+        where,
+        Math.abs(laid.orchestrator.left - projectAt.left) <= 1 &&
+          Math.abs(laid.orchestrator.top - projectAt.top) <= 1,
+        `orchestrator ${Math.round(laid.orchestrator.left)},${Math.round(laid.orchestrator.top)}; Agents project ${Math.round(projectAt.left)},${Math.round(projectAt.top)}`,
+      )
+      note(
+        'beside the project row',
+        where,
+        Math.abs(laid.orchestrator.top - laid.project.top) <= 1 &&
+          laid.project.left >= laid.team.right,
+        `project ${Math.round(laid.project.left)},${Math.round(laid.project.top)}; switcher ends ${Math.round(laid.team.right)}`,
+      )
+      note('no duplicate Tade heading', where, laid.heading === 'none', laid.heading)
       const compact = (await page.evaluate(
         `document.querySelector('.team-talks-wrap').classList.contains('is-compact')`,
       )) as boolean
@@ -414,7 +490,7 @@ async function switched(made: Engine, origin: string, state: object): Promise<vo
             )) as boolean),
         compact ? 'selected tab and ▾' : 'both tabs visible',
       )
-      await shot(page, `switch-0-two-${size.name}-${dark ? 'dark' : 'light'}`)
+      await picture(`switch-0-two-${size.name}-${dark ? 'dark' : 'light'}`)
       const same = (await page.evaluate(`(() => {
         const project = document.querySelector('.top-tabs .ptab')
         const orchestrator = document.querySelector('${SELECTED}')
@@ -430,9 +506,19 @@ async function switched(made: Engine, origin: string, state: object): Promise<vo
         'height, radius, dot, font, padding and gap agree',
       )
       if (compact) {
-        await page.click('.team-talk-more')
+        if (size.name === 'duo-open') {
+          // Playwright cannot synthesise a click in this fold emulation; prove the hit target here.
+          const hit = (await page.evaluate(`(() => {
+            const one = document.querySelector('.team-talk-more')
+            const r = one.getBoundingClientRect()
+            const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+            return { hit: at === one || one.contains(at), at: at?.outerHTML.slice(0, 160) ?? 'nothing' }
+          })()`)) as { hit: boolean; at: string }
+          note('the disclosure hit target', where, hit.hit, hit.at)
+          await page.evaluate(`document.querySelector('.team-talk-more').click()`)
+        } else await page.click('.team-talk-more')
         await until(page, `!document.querySelector('.team-talk-menu').hidden`)
-        await shot(page, `switch-1-others-${size.name}-${dark ? 'dark' : 'light'}`)
+        await picture(`switch-1-others-${size.name}-${dark ? 'dark' : 'light'}`)
       }
       note(
         'one tab press switches',
@@ -454,12 +540,14 @@ async function switched(made: Engine, origin: string, state: object): Promise<vo
         (await page.evaluate(`document.querySelector('.team').hidden`)) === true,
         'one press only switched',
       )
-      await shot(page, `switch-2-northwind-${size.name}-${dark ? 'dark' : 'light'}`)
+      await picture(`switch-2-northwind-${size.name}-${dark ? 'dark' : 'light'}`)
       // The next press is on the tab already selected: it opens the panel as it was.
-      await page.click(SELECTED)
+      if (size.name === 'duo-open')
+        await page.evaluate(`document.querySelector('${SELECTED}').click()`)
+      else await page.click(SELECTED)
       await until(page, `!document.querySelector('.team').hidden`)
       note('the selected tab opens the team', where, true, 'second tab press')
-      await shot(page, `switch-3-team-${size.name}-${dark ? 'dark' : 'light'}`)
+      await picture(`switch-3-team-${size.name}-${dark ? 'dark' : 'light'}`)
       note('quiet', where, noise.length === 0, noise.join('; ') || 'nothing thrown')
       await context.close()
     }
