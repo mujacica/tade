@@ -24,7 +24,6 @@ import { expand, listFolders, readRecents, recentProjects } from '../projects.ts
 import { scheduleViews } from '../queue.ts'
 import { wasHushed } from '../schedules-view.ts'
 import { startSizes } from '../start-size-route.ts'
-import { behindIn } from '../updates.ts'
 import { readBumps } from './bump-history.ts'
 import { tilde, type Wiring } from './context.ts'
 import { readReached, reportsOf } from './folder-reports.ts'
@@ -417,7 +416,12 @@ export function settingsScreens(wire: Wiring, face: PlainFace): PlainTab[] {
     .filter((one) => one !== '')
     .join(' · ')
   const shown = face.updates?.shown() ?? null
-  const behind = behindIn(shown?.look ?? null).length
+  // Everything its page says is out, one held back for a caution too.
+  const look = shown?.look ?? null
+  const behind =
+    look === null
+      ? 0
+      : look.programs.filter((one) => one.behind).length + (look.tade.newer === null ? 0 : 1)
   const updatesSaid =
     shown === null
       ? ''

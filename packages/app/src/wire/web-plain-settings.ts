@@ -305,7 +305,8 @@ export function plainGlance(shown: SettingsGroupFilled): string | null {
         .flatMap((group) => group.settings.filter((one) => isCredential(group, one)))
         .filter((one) => one.scope === undefined && one.value !== '').length
       return said(
-        dsn === '' ? 'Reports nothing' : 'Reports its own trouble',
+        // `$TADE_TELEMETRY_DSN` may still name one, which a setting's row cannot see.
+        dsn === '' ? 'No crash reporting chosen' : 'Reports its own trouble',
         keys === 0 ? 'no keys kept' : `${howMany(keys, 'key')} kept`,
       )
     }

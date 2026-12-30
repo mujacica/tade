@@ -122,7 +122,9 @@ export function accountsSaid(answer) {
  */
 export function setupNeeds(away, accounts, places) {
   const needs = []
-  if (away?.cannot) needs.push('This page cannot be reached from other devices')
+  // `problem` is what is wrong; `cannot` is only a press refused, never how the machine stands.
+  if (away?.problem) needs.push(away.problem)
+  else if (away?.listening === false) needs.push('Away is not running')
   for (const one of (places ?? []).filter(
     (place) => place.kind === 'server' && place.state === 'down',
   ))

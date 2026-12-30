@@ -49,7 +49,7 @@ describe('Settings’ home', () => {
     // No line says a key path or `set`.
     for (const tab of home.tabs) expect(tab.said ?? '').not.toMatch(/\b(?:set|org)\b|\w\.\w/)
     expect(home.tabs.find((one) => one.at === 'tade-itself')?.said).toBe(
-      'Reports nothing · no keys kept',
+      'No crash reporting chosen · no keys kept',
     )
     expect(home.chips).toEqual([
       expect.objectContaining({ at: 'changed', words: 'Changed', on: false }),

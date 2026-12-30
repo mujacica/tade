@@ -794,6 +794,10 @@ describe('Settings’ home rows for the machine’s screens', () => {
     expect(some.find((one) => one.at === 'updates')?.said).toBe('1 update')
     const current = settingsScreens(wireOf([]), faceOf({ look: look(true, null), running: null }))
     expect(current.find((one) => one.at === 'updates')?.said).toBe('Up to date')
+    // One held back for a caution is out all the same.
+    const held = { ...look(true, null), programs: [{ behind: true, caution: 'Read first' }] }
+    const waits = settingsScreens(wireOf([]), faceOf({ look: held, running: null }))
+    expect(waits.find((one) => one.at === 'updates')?.said).toBe('1 update')
     for (const one of [...none, ...some, ...current]) expect(one.said).not.toMatch(/\b0\b/)
   })
 

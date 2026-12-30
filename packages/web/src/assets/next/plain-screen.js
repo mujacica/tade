@@ -816,6 +816,11 @@ export function plainScreen(ctx, shell) {
     const onHome = settings && place.at === '' && wanted === ''
     classOn(shell.col, 'is-settings', settings)
     classOn(shell.col, 'is-home', onHome)
+    classOn(shell.col, 'is-found', settings && wanted !== '')
+    // Its head names the group or the filter that is open, where the head is what is seen.
+    const inside = settings && !onHome && wanted === ''
+    const openIn = inside ? [...page.tabs, ...(page.chips ?? [])].find((one) => one.on) : undefined
+    textIn(shell.title, openIn?.words ?? PLAIN_WORDS[place.view].name)
     home.update({
       tabs: page.tabs,
       chips: page.chips,
@@ -899,7 +904,6 @@ export function plainScreen(ctx, shell) {
       if (moved) handed.clear()
       const was = place?.view ?? null
       place = next
-      textIn(shell.title, PLAIN_WORDS[next.view].name)
       findBox.hidden = !FINDS.includes(next.view)
       find.setAttribute(
         'placeholder',
@@ -920,7 +924,7 @@ export function plainScreen(ctx, shell) {
       // Settings' groups stay beside it while the next of its pages is read.
       const kept = page !== null && next.view === 'settings' && was === 'settings'
       // Settings opened from elsewhere: what its home says of the doors is asked again, once.
-      if (next.view === 'settings' && was !== 'settings') void readFacts().catch(() => {})
+      if (next.view === 'settings' && was !== 'settings') void readFacts()
       // And Usage's board, while another range of it is read: the switch stays under the thumb.
       const usage =
         page !== null && next.view === 'usage' && was === 'usage' ? page.usage : undefined

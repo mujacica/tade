@@ -42,11 +42,14 @@
   .col.is-settings:not(.is-home) .settings-home {
     display: none;
   }
-  .plain-screen:has(.is-settings:not(.is-home)) .back {
+  .plain-screen:has(.is-settings:not(.is-home, .is-found)) .back {
     display: inline-flex;
   }
-  /* Back is in the head here, so its name is beside it: never a row with ‹ alone. */
-  .plain-screen:has(.is-settings:not(.is-home)) > .mh.is-top > h2 {
+  /* Back is in the head here, beside the open group's name, so the page does not say either again. */
+  .is-settings :is(.set-named, .set-up) {
+    display: none;
+  }
+  .plain-screen:has(.is-settings:not(.is-home, .is-found)) > .mh.is-top > h2 {
     position: static;
     width: auto;
     height: auto;
@@ -94,7 +97,7 @@
   min-height: 32px;
   padding: 0 var(--s3);
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--r);
   background: var(--card);
   color: var(--dim);
   font-size: var(--fs2);
@@ -124,7 +127,12 @@
 .set-secs {
   display: grid;
   gap: var(--s4);
-  margin-top: var(--s2);
+  /* A row answers the list's width: beside an open page it is 19rem in any pane. */
+  container: rows / inline-size;
+}
+.settings-home {
+  display: grid;
+  gap: var(--s4);
 }
 .set-sec {
   display: grid;
@@ -232,7 +240,7 @@ a.set-group::after {
   box-shadow: 0 1px 2px var(--shade);
 }
 /* Too narrow for the three beside its words: under them, the width of the row. */
-@container plain (width < 380px) {
+@container rows (width < 340px) {
   .set-group:has(> .set-seg) {
     grid-template-columns: 32px minmax(0, 1fr);
   }
@@ -483,8 +491,8 @@ a.set-group::after {
 }
 /* Usage and money's board (`usage-board.js`): its figures, chart, ranking and two columns.
    Its screen (`.is-usage`) takes the pane's width, never Settings' reading column, and
-   says its name once: the top bar's. Its own title is for a screen reader, and the head
-   is only the way back and the range, on one row at every width. */
+   says its name once: the top bar's, which on a phone is this head (`pane.css`'s `is-top`),
+   with the range on a line of its own under it. */
 .plain-screen.is-usage .col {
   --col: 100%;
   max-width: 112rem;
@@ -494,14 +502,6 @@ a.set-group::after {
   padding-block: var(--s3) 0;
   border-bottom: 0;
 }
-.plain-screen.is-usage .mh h2 {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 .plain-screen.is-usage .mh .acts {
   margin-left: auto;
 }
@@ -510,8 +510,8 @@ a.set-group::after {
 }
 @media (max-width: 720px) {
   .plain-screen.is-usage .mh .acts {
-    flex-basis: auto;
-    padding-left: 0;
+    margin-left: 0;
+    overflow-x: auto;
   }
 }
 @container plain (min-width: 1100px) {

@@ -191,7 +191,8 @@ export function homeRows({ tabs = [], screens = [], facts = {}, isServer = false
   // A server sets itself up from its own screens (`SERVER_LINKS`); a machine from Set up.
   if (!isServer) {
     const needs = setupNeeds(facts.away, facts.accounts, facts.places)
-    const read = facts.away !== undefined && facts.accounts !== undefined
+    // Accounts that could not be asked are not accounts that work.
+    const read = facts.away !== undefined && Array.isArray(facts.accounts?.accounts)
     rows.push({
       key: 'setup',
       icon: iconOf('setup'),

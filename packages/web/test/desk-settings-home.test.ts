@@ -93,6 +93,8 @@ describe('Settings is one list', () => {
   ]
   const away = {
     cannot: null,
+    problem: null,
+    listening: true,
     devices: [
       { id: 'a', owner: false, live: true },
       { id: 'b', owner: false, live: false },
@@ -132,9 +134,13 @@ describe('Settings is one list', () => {
       home.update({ tabs, chips: [], screens, facts, typed: '', on: true, home: true })
     draw({ away, accounts, shares })
     expect(card()?.hidden).toBe(true)
-    draw({ away: { ...away, cannot: 'Turn away on' }, accounts: { accounts: [] }, shares })
+    draw({ away: { ...away, problem: 'Its port is taken' }, accounts: { accounts: [] }, shares })
     expect(card()?.hidden).toBe(false)
     expect(card()?.textContent).toContain('No account is signed in for agents')
+    expect(card()?.textContent).toContain('Its port is taken')
+    // A press refused is not a machine that is not set up.
+    draw({ away: { ...away, cannot: 'no device is asking now' }, accounts, shares })
+    expect(card()?.hidden).toBe(true)
     // Nothing read yet is nothing known: no card.
     draw({})
     expect(card()?.hidden).toBe(true)
