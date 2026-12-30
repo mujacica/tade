@@ -1324,6 +1324,8 @@ export class Heart {
         // A background job stopped from the page's foot or the phone.
         quit: (call, by) => this.background.quitAs(call, by),
       },
+      // An approval's Always allow on a phone: the rule its card drew, as theirs.
+      always: (call, by) => this.decisions.alwaysAs(call, by),
       // A sign-in made from the person's own phone's `/login`, once any turn is over.
       restartOrchestrator: () => this.orchestrator.moveAccount(true),
       // This machine's accounts, from the phone.

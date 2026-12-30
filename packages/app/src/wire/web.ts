@@ -665,6 +665,7 @@ export class Away implements Subject {
       presses: pressDoorsFor(this.wire, this.deps, trees.finish),
       ...(this.deps.threads === undefined ? {} : { threads: this.deps.threads.acting }),
       ...this.cardsActing(),
+      ...(this.deps.always === undefined ? {} : { always: this.deps.always }),
       queue: () => ({
         items: this.wire.live?.queued ?? [],
         events: this.wire.live?.queueFacts().events ?? [],
@@ -991,6 +992,7 @@ export class Away implements Subject {
                 this.threadSaid(thread, text, key, device, files),
             }),
         ...this.cardsActing(),
+        ...(this.deps.always === undefined ? {} : { always: this.deps.always }),
         queue: () => ({
           items: this.wire.live?.queued ?? [],
           events: this.wire.live?.queueFacts().events ?? [],
