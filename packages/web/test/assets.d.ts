@@ -246,9 +246,8 @@ declare module '*/assets/controls.js' {
 
 declare module '*/assets/dom.js' {
   /**
-   * Only `keyed` is declared, because only `keyed` is an algorithm. The rest of
-   * `dom.js` makes elements, which is a thing to look at in a browser rather
-   * than to describe twice.
+   * Only the algorithms are declared. The rest of `dom.js` makes elements,
+   * which is a thing to look at in a browser rather than to describe twice.
    */
   export function keyed<R>(
     parent: unknown,
@@ -257,6 +256,11 @@ declare module '*/assets/dom.js' {
     create: (row: R) => unknown,
     fill: (node: never, row: R) => void,
   ): void
+  export function placeholderOn(input: {
+    clientWidth: number
+    getAttribute(name: string): string | null
+    setAttribute(name: string, value: string): void
+  }): (words: string, brief?: string) => void
 }
 
 declare module '*/assets/shell.js' {
