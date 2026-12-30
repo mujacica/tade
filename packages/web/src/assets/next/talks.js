@@ -5,14 +5,14 @@
 // The one in front follows the project that is opened. Another than Tade's is read on a stream of
 // its own (`?o=`) while it is in front; Tade's is on the page's own, as it always was.
 
-import { classOn, el } from '../dom.js'
+import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { MACHINE_SHOWN } from '../rail-said.js'
 import { emptyStore, talkOf } from '../store.js'
-import { talksList } from './frame.js'
 import { sayTo } from './hand.js'
+import { markIn, markOf } from './make.js'
 import { sheetRead } from './pane-later.js'
 import { badgesOf, countsOf, HERE, hereAgentsOf, statusOf, TIP_ROOM } from './rail.js'
-import { talkScreen } from './talk.js'
+import { COMPACT, talkScreen } from './talk.js'
 
 /** The orchestrators as this machine last said them; none where there is one. */
 export const talksOf = (store) => store.you?.talks ?? []
@@ -48,8 +48,56 @@ export function tadesOf(shown, rows, busy = false, machine = 'this machine') {
     const counts = countsOf({ id: HERE }, hereAgentsOf(rowsOfTalk(rows, shown, one.id)))
     const tip = tadeTip(counts, whole, one.busy)
     const said = `${one.name} ${tip.text}, orchestrator on ${machine}${one.fresh ? ', something new' : ''}`
-    return { ...one, ...badges[at], mono: badges[at].letter, tip: tip.text, tipTone: tip.key, said }
+    return {
+      ...one,
+      ...badges[at],
+      mono: badges[at].letter,
+      tip: tip.text,
+      tipTone: tip.key,
+      waiting: counts.waiting,
+      said,
+    }
   })
+}
+
+/**
+ * The tabs at the head of the conversation, as the window's `orchestrator` row: one per
+ * orchestrator on this machine, the one in front lit, a mark for what it is doing (turning while
+ * it thinks, `!` while something of its waits) and how many wait only where any do — never a 0.
+ * They are the one place to choose between them: the rail and the drawer list none.
+ */
+export function tabsOf(pick) {
+  const node = el('div', {
+    class: 'talk-tabs',
+    attrs: { role: 'tablist', 'aria-label': 'Orchestrators' },
+  })
+  return {
+    node,
+    update(tades) {
+      keyed(
+        node,
+        tades,
+        (one) => one.id ?? 'own',
+        () => {
+          const tab = el('button', { class: 'talk-tab-h', attrs: { type: 'button', role: 'tab' } })
+          tab.addEventListener('click', () => pick(tab.dataset.id === '' ? null : tab.dataset.id))
+          return into(tab, into(el('span'), markOf('idle'), el('span'), el('b')))
+        },
+        (tab, one) => {
+          tab.dataset.id = one.id ?? ''
+          const [mark, name, n] = tab.firstChild.children
+          markIn(mark, one.busy ? 'work' : one.waiting > 0 ? 'need' : 'idle')
+          textIn(name, one.name)
+          textIn(n, one.waiting > 0 ? String(one.waiting) : '')
+          classOn(tab, 'on', one.on)
+          classOn(tab, 'fresh', one.fresh)
+          tab.setAttribute('aria-selected', String(one.on))
+          const said = `${one.name}${one.waiting > 0 ? ` ${one.waiting}` : ''}, ${one.busy ? 'thinking' : one.waiting > 0 ? 'waiting' : 'idle'}${one.fresh ? ', something new' : ''}`
+          if (tab.title !== said) tab.title = said
+        },
+      )
+    },
+  }
 }
 
 /** Whether something was said in one since it was looked at here, `seen` being when each was. */
@@ -71,9 +119,15 @@ export function talksIn(ctx, deps) {
   let project
   const seen = new Map()
 
-  /** By name at the head of the conversation, where a wide page has no list of screens. */
-  const names = talksList(ctx)
-  names.node.classList.add('talk-names')
+  /** The tabs at its head: pressed, that one is in front, and where the panel is only its line, opened. */
+  const tabs = tabsOf((id) => {
+    // Where it is always its one line (no room beside the work), a tab opens that one's page;
+    // on a desk it is put in front where it stands, and a folded line comes back with it.
+    if (globalThis.matchMedia?.(COMPACT).matches === true) return ctx.talkWith(id)
+    api.choose(id)
+    if (document.body.classList.contains('tade-folded')) ctx.foldTade()
+    ctx.paint()
+  })
 
   const front = () => others.get(chosen)?.screen ?? own
   const listed = () => talksOf(deps.held.own)
@@ -167,10 +221,18 @@ export function talksIn(ctx, deps) {
       if (looking && now !== undefined && now.last !== null) seen.set(chosen, now.last)
       const store = chosen === null ? view.store : others.get(chosen).store
       front().update({ ...view, store, talks })
-      names.update({ place: ctx.place(), talks: here ? api.shown() : [] })
-      const head = front().head
-      if (names.node.parentNode !== head) head.append(names.node)
-      classOn(head, 'has-names', here && talks.length > 0)
+      // Another machine's conversation is the one tab, by its name; this machine's, each of them.
+      const busy = talkOf(store)?.busy === true
+      const shown = here ? api.shown() : []
+      // One is named as the window's one tab is, `orchestrator`; several, each by its own name.
+      const one = shown.length === 0
+      tabs.update(
+        tadesOf(shown, view.rows, busy, '').map((each) =>
+          one ? { ...each, name: 'orchestrator' } : each,
+        ),
+      )
+      const at = front().tabsAt
+      if (tabs.node.parentNode !== at) at.append(tabs.node)
     },
     restore: () => own.restore(),
     back() {

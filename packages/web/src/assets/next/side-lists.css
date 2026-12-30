@@ -28,6 +28,10 @@
   gap: var(--s2);
   min-width: 0;
 }
+/* A title is never cut (the person's rule): it wraps, and the marks go under it where it needs the row. */
+.sl-top {
+  flex-wrap: wrap;
+}
 .sl-label {
   flex: none;
   font: 600 var(--fs1) / 1.2 var(--mono);
@@ -37,11 +41,9 @@
   display: none;
 }
 .sl-title {
-  flex: 1;
+  flex: 1 1 8rem;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-size: var(--fs2);
 }
 .sl-marks,

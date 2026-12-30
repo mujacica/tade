@@ -429,54 +429,11 @@ export function tileIn(node, tile) {
   else node.removeAttribute('aria-current')
 }
 
-/** One orchestrator's tile: a machine's, with a dot for something new said in it. */
-function tadeIn(node, one, on) {
-  node.tadeTalk = one.id
-  tileIn(node, { ...one, href: '/?v=tade', need: null, on })
-  node.classList.add('rail-tade')
-  node.children[1].hidden = !one.fresh
-  classOn(node.children[1], 'is-dot', one.fresh)
-}
-
-/** Where this device keeps whether the orchestrators are folded on the rail. */
-const TADES_FOLDED_KEY = 'tade.next.tades-folded'
-
-/** Whether this device folded them; open where it keeps nothing. */
-export function tadesFolded() {
-  try {
-    return globalThis.localStorage?.getItem(TADES_FOLDED_KEY) === 'true'
-  } catch {
-    // A private window keeps nothing: they start open.
-    return false
-  }
-}
-
-function keepFolded(on) {
-  try {
-    globalThis.localStorage?.setItem(TADES_FOLDED_KEY, String(on))
-  } catch {
-    // Not kept: it holds until the page closes.
-  }
-}
-
-/**
- * The one mark a folded group keeps: the most urgent of what its orchestrators say —
- * something waiting, then one thinking, then something new said — none where all are quiet.
- */
-export function tadesMark(tades) {
-  if (tades.some((one) => one.tipTone === 'waiting' || one.tipTone === 'failing')) return 'need'
-  if (tades.some((one) => one.busy)) return 'work'
-  if (tades.some((one) => one.fresh)) return 'new'
-  return null
-}
-
-const MARK_SAID = { need: 'something waiting', work: 'thinking', new: 'something new' }
-
 /**
  * The rail, top to bottom: Tade's mark, the Inbox's tile — what waits on you on
  * every machine — Threads, under a rule each machine, this one first, and at its
- * foot the orchestrators, folded or open as this device left them, then
- * Extensions and Settings, the same pages the foot bar draws. It runs the
+ * foot Extensions and Settings, the same pages the foot bar draws. The
+ * orchestrators are the conversation's own tabs (`talks.js`), never a list here. It runs the
  * window's whole height (`frame.css`), as the window's rail does while
  * anything waits or a server is linked.
  */
@@ -515,51 +472,9 @@ export function railOf(ctx) {
   })
   const rule = el('span', { class: 'rail-rule', attrs: { 'aria-hidden': 'true' } })
   const tiles = el('div', { class: 'rail-tiles' })
-  // The orchestrators, under the machines at the rail's foot, on every screen and whichever
-  // project is open (`talks.js`'s `tadesOf`): a press on their word folds them to one mark.
-  const crew = el('div', {
-    class: 'rail-tades',
-    attrs: { role: 'group', 'aria-label': 'Orchestrators' },
-  })
-  const over = el('span', { class: 'rail-rule', attrs: { 'aria-hidden': 'true' } })
-  const fold = el('button', {
-    class: 'rail-word',
-    attrs: { type: 'button', 'aria-expanded': 'true' },
-  })
-  const mark = el('i', { class: 'rail-mark', attrs: { 'aria-hidden': 'true' } })
-  into(fold, icon('chevron'), el('span', { text: 'Tades' }), mark)
-  const tades = el('div', { class: 'rail-tiles' })
-  into(crew, over, fold, tades)
-  let folded = tadesFolded()
-  let last = null
-  fold.addEventListener('click', () => {
-    folded = !folded
-    keepFolded(folded)
-    if (last !== null) drawTades(last)
-  })
-  function drawTades(talks) {
-    last = talks
-    crew.hidden = talks.tades.length === 0
-    classOn(crew, 'folded', folded)
-    tades.hidden = folded
-    fold.setAttribute('aria-expanded', String(!folded))
-    const urgent = folded ? tadesMark(talks.tades) : null
-    mark.hidden = urgent === null
-    if (mark.dataset.tone !== (urgent ?? '')) mark.dataset.tone = urgent ?? ''
-    // The words shown first (WCAG 2.5.3), then what pressing it does.
-    const said = `Tades${urgent === null ? '' : `, ${MARK_SAID[urgent]}`}: ${folded ? 'show' : 'fold'} the orchestrators`
-    if (fold.getAttribute('aria-label') !== said) fold.setAttribute('aria-label', said)
-    keyed(
-      tades,
-      talks.tades,
-      (one) => one.id ?? 'own',
-      () => tileNode(ctx, (tile) => ctx.talkWith(tile.tadeTalk)),
-      (tile, one) => tadeIn(tile, one, talks.on && one.on),
-    )
-  }
-  // The window's own two pages at the very foot, beside the orchestrators rather
-  // than among the machines. Their marks are Away's puzzle piece and sliders,
-  // drawn by the sprite so no browser needs a fallback font. No title: nothing pops up here.
+  // The window's own two pages at the very foot, under the machines; the orchestrators are
+  // the conversation's tabs (`talks.js`), never listed here. Their marks are Away's puzzle
+  // piece and sliders, drawn by the sprite so no browser needs a fallback font. No title.
   const pages = el('div', {
     class: 'rail-pages',
     attrs: { role: 'group', 'aria-label': 'Extensions and Settings' },
@@ -579,23 +494,14 @@ export function railOf(ctx) {
     return { view, link }
   })
   into(pages, ...pageLinks.map((one) => one.link))
-  into(node, brand, inbox, threads, rule, tiles, crew, pages)
+  into(node, brand, inbox, threads, rule, tiles, pages)
   return {
     node,
     /**
      * The machines' tiles, the Inbox's face (`inboxFace`) with whether it is
-     * the one shown, whether Threads is, and the orchestrators with whether
-     * one's conversation is.
+     * the one shown, whether Threads is, and the view open, whose page at the foot is lit.
      */
-    update(
-      tilesNow,
-      face = null,
-      on = false,
-      onThreads = false,
-      talks = { tades: [], on: false },
-      view = '',
-    ) {
-      drawTades(talks)
+    update(tilesNow, face = null, on = false, onThreads = false, view = '') {
       rule.hidden = tilesNow.length === 0
       for (const one of pageLinks) {
         const lit = footOn(one.view, view)

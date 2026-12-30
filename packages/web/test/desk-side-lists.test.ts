@@ -8,8 +8,12 @@ import { sideLists } from '../src/assets/next/side-lists.js'
 
 afterEach(() => vi.unstubAllGlobals())
 
+/** The page's document, the `StillDocument` each test stubs in: this package's types have no DOM. */
+const doc = () => (globalThis as unknown as { document: StillDocument }).document
+
 /** The side's own fold, as `agents.js` makes one: a heading, a count and a body. */
 function fold(word: string) {
+  const document = doc()
   const node = document.createElement('section')
   const head = document.createElement('h3')
   head.textContent = word

@@ -244,7 +244,8 @@ async function dragged(made: Engine, origin: string, state: object): Promise<voi
   const reading = await page.evaluate(LINE)
 
   const grab = async () => {
-    const one = (await box(page, '.tade > .mh h2')) as Box
+    // Its head is one line of tabs, the newest line said and presses: taken by the room between.
+    const one = (await box(page, '.tade > .mh .talk-newest')) as Box
     await page.mouse.move((one.left + one.right) / 2, (one.top + one.bottom) / 2)
     await page.mouse.down()
   }

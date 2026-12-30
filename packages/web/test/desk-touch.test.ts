@@ -288,7 +288,8 @@ describe('one navigation model', () => {
 
     it(`gives Tade and the Inbox the whole page on a touch screen: ${size.name}`, () => {
       if (size.width > 720) {
-        expect(lastOf(sheet, '.still-body:not(.on-talk) > .tade', 'display')).toBe('none')
+        // Tade is its one 28px line under the work (`talk.css`'s `is-line`), never a strip.
+        expect(lastOf(sheet, '.still-body', 'grid-template-rows')).toContain('var(--h-line)')
         expect(lastOf(sheet, '.still-body.on-inbox:not(.pushed) > .list', 'grid-column')).toBe(
           '2 / -1',
         )

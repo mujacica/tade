@@ -135,64 +135,8 @@
   color: var(--dim);
   font-size: var(--fs2);
 }
-/* The orchestrators at the rail's foot, folded by their word (`rail.js`). */
-.rail-tades {
-  display: none;
-  flex-direction: column;
-  align-items: center;
-  width: 100%;
-  margin-top: auto;
-  padding-bottom: var(--s2);
-}
-.rail-word {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  min-height: 28px;
-  margin-top: var(--s2);
-  padding: 0 var(--s1);
-  border: 0;
-  border-radius: var(--r);
-  background: none;
-  color: var(--dim);
-  font: 500 var(--fs1) / 1.2 var(--ui);
-}
-.rail-word:hover {
-  color: var(--ink);
-  background: var(--hover);
-}
-.rail-word .ic {
-  width: 12px;
-  height: 12px;
-}
-.folded .rail-word .ic {
-  transform: rotate(-90deg);
-}
-.rail-mark {
-  position: absolute;
-  top: 3px;
-  right: -2px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--amber);
-}
-.rail-mark[data-tone="need"] {
-  background: var(--st-need);
-}
-.rail-mark[data-tone="work"] {
-  background: var(--st-work);
-}
-.rail-tades .rail-tiles {
-  padding-top: var(--s3);
-}
-.rail-tade {
-  border-radius: 50%;
-}
-/* Extensions and Settings at the very foot, the foot bar's own pair. When
-   the orchestrators are hidden this group takes the free space itself; when
-   they are shown their auto margin places both groups together at the bottom. */
+/* Extensions and Settings at the very foot, the foot bar's own pair: the free
+   space above is theirs. The orchestrators are the conversation's tabs (`talk.css`). */
 .rail-pages {
   display: none;
   flex: none;
@@ -203,9 +147,6 @@
   margin-top: auto;
   padding: var(--s2) 0 var(--s3);
   border-top: 1px solid var(--line);
-}
-.rail-tades:not([hidden]) + .rail-pages {
-  margin-top: 0;
 }
 .rail-page {
   display: grid;
@@ -224,7 +165,6 @@
   color: var(--main);
 }
 @media (min-width: 1101px) and (pointer: fine) {
-  .rail-tades:not([hidden]),
   .rail-pages {
     display: flex;
   }

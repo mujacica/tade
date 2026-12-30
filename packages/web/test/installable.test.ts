@@ -588,6 +588,9 @@ describe('the real folder', () => {
     // row, the docked strip at 13px and sizes that start from the window (asked for by the
     // person; `agents.js`, `side.css`, `talk.css`, `sizes.js`), and the Inbox's list its own
     // sheet (`list.css`), which a second file costs about 0.4 KiB: 136,320 bytes on 2026-12-30.
+    // The same bound held with the orchestrator's head one line of tabs, one per orchestrator, that
+    // folds to that line and opens to the page (asked for by the person, `talk.js`, `talks.js`,
+    // `talk.css`), the rail's and the drawer's lists of them going: 136,864 bytes on 2026-12-30.
     // The same bound with Away's sliders Settings and puzzle Extensions on the rail as well as
     // the foot and drawer: 136,808 bytes measured on 2026-12-30, 1,432 under it.
     expect(wire).toBeLessThan(135 * 1024)
