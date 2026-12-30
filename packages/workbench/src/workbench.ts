@@ -3901,6 +3901,9 @@ export class Workbench {
         // Said as none for any other thread, so one inherited is never taken for its own.
         ...(isThreadAgent(req.task) ? { [WORKER_ENV.company]: sender.of ?? '' } : {}),
       },
+      ...(this.config.agents.compact_tokens > 0
+        ? { compactAt: this.config.agents.compact_tokens }
+        : {}),
       // Nothing in its commits may say whose they are, so its host writes it down.
       ...(this.plainFor(req.task) && !isChatTask(req.task)
         ? { recordCommits: { home: this.home } }

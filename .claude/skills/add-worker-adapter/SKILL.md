@@ -686,6 +686,10 @@ through Tade, so a `/compact` is not theirs to send. Two declarations and one me
   heard changes what it would be told, never across a turn or under somebody typing, one line each
   and an `orchestrator_told` / `orchestrator_compacted` in the journal — is `keepingDue`
   (`core/src/told.ts`) and `app/src/wire/keeping.ts`. Nothing in it names a harness.
+- **An agent's is a size, `agents.compact_tokens`, handed over as `WorkerSpec.compactAt`**, and never a
+  share of the window: every request reads the conversation again whatever the window holds, and on a
+  million tokens Pi Durable's own limit is never reached. The durable harness turns it into the
+  model's own compaction policy (`compaction.ts`), read at each use, so a move of model is followed.
 
 **Where its record is, where Tade can name it** (`WorkerAdapter.conversation`, a
 `ConversationRecord`): `recordFor(task, cwd)` is what the orchestrator's `recordBytes` measures,

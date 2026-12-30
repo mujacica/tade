@@ -201,6 +201,7 @@ function among(patterns: readonly string[], path: string): boolean {
  * Never a reason to leave a row out of search.
  */
 export const ADVANCED: readonly string[] = [
+  'agents.compact_tokens',
   'agents.give_way',
   'agents.unattended_turns',
   'workers.routes.*.fallback',

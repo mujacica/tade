@@ -87,6 +87,8 @@ export interface WorkerSpec {
    * them may say so. Absent where a trailer does.
    */
   recordCommits?: { home: string }
+  /** The size, in tokens, its conversation is summarised at; the harness's own limit when absent. */
+  compactAt?: number
   /**
    * It was already working when this window opened, and is being taken back
    * rather than launched (`supervise`): what it could not tell while nobody

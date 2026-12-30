@@ -92,6 +92,7 @@ async function world(opts: {
     auth: null,
     modules: [],
     withoutOwnTools: false,
+    compactAt: null,
     recordCommits: null,
     plain: opts.plain === true,
   } as DurableLaunch

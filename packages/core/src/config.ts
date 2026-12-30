@@ -1023,6 +1023,13 @@ export const ConfigSchema = z
          */
         close_when_done: z.boolean().default(false),
         /**
+         * How large an agent's conversation gets, in tokens, before it is
+         * summarised; 0 leaves it to the harness, which waits for the model's
+         * window to fill. A size and not a share of the window, since every
+         * request reads the conversation again whatever the window holds.
+         */
+        compact_tokens: z.int().min(0).default(200_000),
+        /**
          * Keep Tade's name out of what reaches a repository, a forge or a model
          * (`own-words.ts`, the durable harness's `plain.ts`), for a project that
          * has not said (`noAttributionFor`, the one reader).

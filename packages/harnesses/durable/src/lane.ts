@@ -25,6 +25,7 @@ import { AccountList } from './account-list.ts'
 import { boxedPromptParts } from './boxed.ts'
 import { reread } from './catalog.ts'
 import { claudeProvider } from './claude-models.ts'
+import { compactionFor } from './compaction.ts'
 import {
   BANNER_SAYS,
   bannerSettled,
@@ -626,6 +627,12 @@ async function open(): Promise<void> {
       registry,
       env: async ({ cwd: at }) =>
         (await block.env(at ?? cwd)) ?? new NodeExecutionEnv({ cwd: at ?? cwd }),
+      settings: () =>
+        compactionFor(
+          launch.compactAt,
+          modelName,
+          (provider, id) => models.getModel(provider, id)?.contextWindow,
+        ),
       onReport: reported,
     },
     context,
