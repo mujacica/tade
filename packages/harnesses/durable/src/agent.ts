@@ -63,7 +63,7 @@ import {
   wanted,
 } from './models.ts'
 import { PlainRequests, plainModels } from './plain.ts'
-import { folderTold, promptExtension, promptParts, withSkills } from './prompt.ts'
+import { folderTold, promptExtension, promptParts, withFolder } from './prompt.ts'
 import { openLaunchRoot } from './resume.ts'
 import { lastRetune, retuneRoot } from './retune-root.ts'
 import type { Drawn, Said } from './said.ts'
@@ -954,20 +954,14 @@ export class Agent {
         }),
       )
       const told = this.launch.folder
-        ? folderTold(this.launch.folder.dir, (said) => this.show({ kind: 'note', text: said }))
+        ? folderTold(this.launch.folder.dir, (said) => this.show({ kind: 'note', text: said }), cwd)
         : null
       // Read as it would read them where it is blocked: its guide may be a link to somewhere else.
       const files = block?.blocks() ? await block.env(cwd) : null
       const parts = files
         ? await boxedPromptParts(files, cwd, this.launch.skills, context)
         : promptParts(cwd, this.launch.skills, told)
-      registry.install(
-        promptExtension(
-          files && told
-            ? { ...parts, own: told.guide, skills: withSkills(parts.skills, told) }
-            : parts,
-        ),
-      )
+      registry.install(promptExtension(files ? withFolder(parts, told) : parts))
     }
     this.stopStatus = statusFaults((said) => this.say(said))
     const specs = tadeSpecs(listed(this.env[WORKER_ENV.tools]), this.env[WORKER_ENV.task] ?? '')

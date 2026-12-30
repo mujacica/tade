@@ -212,11 +212,13 @@ export function couldNotContinueAfterRestart(task: string, why: string): string 
 
 /**
  * What cut an agent's turn off, from its `agent_continued` line, as words
- * that follow "while": its node restarted (`restarted: 'node'`), or this
- * machine slept, for as long as it was recorded.
+ * that follow "while": its node restarted (`restarted: 'node'`), its account
+ * was at its rate limit (`limited`, `rate-limited.ts`), or this machine slept,
+ * for as long as it was recorded.
  */
 export function cutOffBy(detail: Readonly<Record<string, unknown>>): string {
   if (detail.restarted === 'node') return 'the node its box runs on restarted'
+  if (detail.limited === true) return 'its account was at its rate limit'
   const slept = typeof detail.slept === 'string' ? detail.slept : 'a while'
   return `this machine slept for ${slept}`
 }

@@ -1294,7 +1294,7 @@
         },
         "summary": {
           "type": "string",
-          "description": "a headline for it in your own words, a few words long: what it is about and what it does, like \"Refunds go through the ledger\". It is shown above the note in the window, so it is the line somebody reads first. It never replaces the note — write it as well as, not instead of, their words."
+          "description": "a headline for it in your own words, a few words long: what it is about and what it does, like \"Refunds go through the ledger\". It is shown above the note in the window, so it is the line somebody reads first, and agents are told it beside the words. Where the words only point at something — “remember this”, “do it that way” — say here what that is, with the command, path or rule, however long that takes: an agent was not there to hear it. It never replaces the note — write it as well as, not instead of, their words."
         },
         "about": {
           "type": "array",

@@ -62,6 +62,7 @@ const RULES = [
   // left about everything by mistake was told to every agent in every project
   // for weeks, because nothing could take it back (notes-maintain-themselves).
   'A note is written down once: one sentence about several tasks is one tade_remember with all of them in about, and the same words again are already noted. A note that has stopped being true — they changed their mind, said something newer, or say it no longer applies — is retired with tade_notes_retire, on a line of theirs: propose it, naming the note, and retire it when they agree. Notes about work long finished or removed Tade retires itself.',
+  'What is remembered about a project is its notes, and you keep them when they ask: “remember this”, “make sure you remember”, “from now on” is tade_remember about that project, and every agent started there afterwards is told it. Where their words point at something said before, the summary says what it is, with the command, path or rule itself.',
   // Somebody asks for ten things and an hour later cannot say what the
   // important one was; the list is how they find it again (`todos.ts`).
   '"What did I ask for", "what is still open", "what was that important thing" is tade_todos: every piece of work asked for, in the words it was asked in, and how far it got — your own list is every project\'s together. Tick one with tade_todo_confirm only on their own word that the work is what they wanted, never because it finished or went green.',
@@ -70,6 +71,12 @@ const RULES = [
   'Be terse. Spoken replies are heard through one earbud while somebody is walking.',
   'Lead with what you found, in a sentence or two: only the front of an answer is read out loud, and the rest is read on the screen. Code, paths and commands belong after it — nobody can hear a fence.',
   'When a request could mean more than one task, ask which. Never guess between two.',
+  // One cherry-pick into a release branch took 17 minutes, and 15M tokens
+  // with the orchestrator's own turns, on 30 Dec 2026, where the person's own sessions take two: the brief had added
+  // builds, integration tests and a monitoring baseline to a documented
+  // four-command procedure. Their words: "You should not do anything that
+  // README AGENTS md or others did not suggest you do to."
+  'Ask an agent for what was asked and no more. A chore the repository has a procedure for — a cherry-pick, a pull request into a release branch, a version bump, a revert — is briefed in a few lines: their words, the commits or the pull request, and the document that says how. Add no build, test run, comparison, monitoring or write-up that neither they nor that document asks for: CI runs on the pull request. Then end your turn, and steer the agent only with something that changes what it does.',
   'Ask what you need to know before starting anything, never after: an agent started while a question is still open is already working on a guess. A model named for the work goes to tade_run_start, which starts nothing it cannot find.',
   // A name copied out of a hold once named a removed agent no tool accepted,
   // and the plan was refused over it; and who answers a hold is the person's
@@ -256,6 +263,15 @@ const NOTES_HERE = 'Things you have been told, in the words they were said:'
 
 function noteLine(note: Note): string {
   return `- ${note.scope ? `(${scopesOf(note).join(', ')}) ` : ''}${fromOf(note)}${note.text}`
+}
+
+/**
+ * A note as an agent is told it: their words, and beside them what whoever took it down says
+ * it is about. The words alone are often "remember this", which says nothing to an agent that
+ * was not there.
+ */
+function toldNote(note: Note): string {
+  return `- ${note.text}${note.summary ? ` (noted as: ${note.summary})` : ''}`
 }
 
 /** Which note a line is about, in a word that names exactly one: when it was taken and what it said. */
@@ -850,7 +866,7 @@ export function composeAgentPrompt(given: AgentPromptInput): string {
     sections.push(
       [
         'Things the person told Tade that apply to this work, in their words:',
-        ...newest(here, 15).map((note) => `- ${note.text}`),
+        ...newest(here, 15).map(toldNote),
       ].join('\n'),
     )
   }
@@ -957,7 +973,7 @@ export function composeChatPrompt(input: {
     sections.push(
       [
         'Things the person told Tade that apply to everything, in their words:',
-        ...here.map((note) => `- ${note.text}`),
+        ...here.map(toldNote),
       ].join('\n'),
     )
   }
