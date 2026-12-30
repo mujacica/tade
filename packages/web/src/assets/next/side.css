@@ -280,10 +280,30 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* `all · next` in the heading's row, at `plan`'s size (`queueControls`). */
 .q-scopes {
+  flex: none;
   display: flex;
-  gap: var(--s1);
-  padding: 0 var(--s2) var(--s1);
+  margin-right: var(--s2);
+  padding: 2px;
+  gap: 2px;
+  background: var(--hover);
+  border-radius: var(--r);
+}
+.q-scopes .btn {
+  position: relative;
+  min-height: 0;
+  height: 18px;
+  padding: 0 var(--s2);
+  justify-content: center;
+  border: 0;
+  border-radius: calc(var(--r) - 2px);
+  background: none;
+  font: 600 var(--fs1) / 18px var(--mono);
+  color: var(--dim);
+}
+.q-scopes .btn:hover {
+  color: var(--ink);
 }
 .q-scopes .btn[aria-pressed="true"] {
   background: var(--amber);
@@ -346,12 +366,17 @@
   white-space: nowrap;
 }
 @media (pointer: coarse) {
-  .w-links .sb-link,
-  .q-scopes .btn {
+  .w-links .sb-link {
     min-height: 44px;
   }
-  .q-scopes .btn {
-    min-width: 44px;
+  /* Drawn small; a finger presses 44 by 44 round it. */
+  .q-scopes .btn::after {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: max(100%, 44px);
+    height: 44px;
+    transform: translate(-50%, -50%);
   }
 }
 .w-links .sb-link .ic {

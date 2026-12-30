@@ -21,11 +21,11 @@
   max-width: none;
 }
 /* By the room the screen has, never the window's width: what is docked beside it
-   takes from the one and not from the other. */
+   takes from the one and not from the other. Named, so the column and Back agree. */
 .plain-screen {
-  container-type: inline-size;
+  container: plain / inline-size;
 }
-@container (min-width: 820px) {
+@container plain (min-width: 820px) {
   .col.is-settings {
     grid-template-columns: 19rem minmax(0, 1fr);
     gap: var(--s6);
@@ -36,7 +36,7 @@
     top: 0;
   }
 }
-@container (width < 820px) {
+@container plain (width < 820px) {
   /* One at a time: the home is the page, and a group or a setting opens in its
      place, under the head's Back to the list. */
   .col.is-settings:not(.is-home) .settings-home {

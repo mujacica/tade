@@ -452,11 +452,12 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   }
   note('the same press', 'used', keys.length === 2 && keys[0] === keys[1], keys.join(', '))
   await go(page, origin, '?v=notes')
+  // One press, as the window's `×` on a note forgets it: no confirm (9fca8003a, "Away asks only
+  // where the window asks").
   await press(page, 'Forget it')
-  note('asks twice', 'used', asked.at(-1)?.verb === 'set', 'one press forgets nothing')
-  // The confirm's own press: what it asks, and on which machine.
-  await page.evaluate(`document.querySelector('dialog.confirm[open] .btn.main')?.click()`)
   await page.waitForTimeout(300)
+  const confirmed = await page.evaluate(`document.querySelector('dialog.confirm[open]') !== null`)
+  note('asks once', 'used', confirmed === false, 'no confirm over a forget')
   note('forgot', 'used', asked.at(-1)?.change === 'forget', JSON.stringify(asked.at(-1)))
   await press(page, 'Show more')
   await page.waitForTimeout(300)
