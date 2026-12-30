@@ -397,6 +397,13 @@ body.tade-folded:not(.on-talk) {
 .tade .ti {
   padding-bottom: var(--s2);
 }
+/* With a mouse the docked strip reads at the agent pane's 13px; a finger keeps 15px. */
+@media (pointer: fine) {
+  body:not(.on-talk) .tade :is(.talk-scroll, .tl-mark, .tl-key) {
+    font-size: var(--fs2);
+    line-height: 1.4;
+  }
+}
 .tade .ti-you > .tl {
   margin-top: var(--s3);
 }

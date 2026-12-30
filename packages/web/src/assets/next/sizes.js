@@ -21,6 +21,14 @@ export const SIZES = {
   orchw: { prop: '--w-orch', min: 320, max: 900, start: 400, axis: 'x', word: 'the orchestrator' },
 }
 
+/** Where one starts unkept: with a mouse the agents 22% of the width, the strip 24% of the height. */
+export function startIn(name, { width, height, fine }) {
+  const most = (start, share, cap) => Math.round(Math.max(start, Math.min(cap, share)))
+  if (name === 'side' && fine) return most(SIZES.side.start, width * 0.22, 400)
+  if (name === 'orch') return most(SIZES.orch.start, height * 0.24, 280)
+  return SIZES[name]?.start ?? 0
+}
+
 /** Where the orchestrator's panel may be docked: the first is where it starts. */
 export const DOCKS = ['bottom', 'right', 'left']
 
@@ -105,7 +113,12 @@ export const dragged = (name, from, by, room, after = SIZES[name].axis === 'y') 
 /** The sizes, put on `<body>` and kept as they change. */
 export function sizesOn(body) {
   const held = sizesKept()
-  const now = (name) => held[name] ?? SIZES[name].start
+  const opened = {
+    width: globalThis.innerWidth ?? 0,
+    height: globalThis.innerHeight ?? 0,
+    fine: globalThis.matchMedia?.('(pointer: fine)').matches === true,
+  }
+  const now = (name) => held[name] ?? startIn(name, opened)
   const dock = () => held.dock ?? DOCKS[0]
   const is = (name) => body.classList.contains(name)
   /** How much the window has for one now, read at the moment it is dragged. */

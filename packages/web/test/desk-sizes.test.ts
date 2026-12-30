@@ -7,6 +7,7 @@ import {
   sized,
   sizesIn,
   sizesKept,
+  startIn,
 } from '../src/assets/next/sizes.js'
 
 // How far each pane may be dragged, and what is kept of it on a device: only
@@ -32,6 +33,26 @@ describe('a size', () => {
     expect(dragged('side', 280, 40)).toBe(320)
     expect(dragged('orch', 184, -40)).toBe(224)
     expect(dragged('orch', 184, 40)).toBe(144)
+  })
+})
+
+describe('where one starts, where nothing is kept', () => {
+  it('gives the agents more of a wide window with a mouse, and a finger the least', () => {
+    const at = (width: number, fine = true) => startIn('side', { width, height: 900, fine })
+    expect(at(1_101)).toBe(SIZES.side.start)
+    expect(at(1_544)).toBe(340)
+    expect(at(1_920)).toBe(400)
+    expect(at(3_000)).toBe(400)
+    // A touch screen keeps its drawer's own width, however wide.
+    expect(at(1_544, false)).toBe(SIZES.side.start)
+  })
+
+  it('gives the orchestrator a quarter of the height, never less than it had nor much more', () => {
+    const at = (height: number) => startIn('orch', { width: 1_544, height, fine: true })
+    expect(at(700)).toBe(SIZES.orch.start)
+    expect(at(1_034)).toBe(248)
+    expect(at(1_600)).toBe(280)
+    expect(startIn('rail', { width: 1_544, height: 1_034, fine: true })).toBe(SIZES.rail.start)
   })
 })
 

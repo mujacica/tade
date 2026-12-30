@@ -1,5 +1,5 @@
-/* The agents sidebar (`agents.js`) and the Inbox's list (`list.js`), which
-   take the same place beside the pane (`frame.css`). */
+/* The agents sidebar (`agents.js`), beside the pane (`frame.css`), and the layouts
+   it and the Inbox's list (`list.css`) share at each size. */
 /* The agents sidebar: one project's, as the window's side. */
 .side {
   background: var(--side);
@@ -10,15 +10,8 @@
   padding: var(--s2) var(--s2) var(--s4);
   overscroll-behavior: contain;
 }
-.side-head {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  padding: var(--s2) var(--s2) var(--s1);
-}
 .side-title {
-  flex: 1;
-  min-width: 0;
+  padding: var(--s2) var(--s2) 0;
   font-size: var(--fs3);
   font-weight: 650;
   overflow: hidden;
@@ -27,12 +20,11 @@
 }
 .side-add {
   flex: none;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   display: grid;
   place-items: center;
   border-radius: var(--r);
-  border: 1px solid var(--line2);
   color: var(--dim);
   font-size: var(--fs3);
   line-height: 1;
@@ -83,16 +75,6 @@
   padding-inline: 0;
   justify-content: center;
   width: 28px;
-}
-@media (hover: hover) and (pointer: fine) {
-  .side-quick {
-    opacity: 0;
-    pointer-events: none;
-  }
-  .side-row:is(:hover, :focus-within) .side-quick {
-    opacity: 1;
-    pointer-events: auto;
-  }
 }
 @media (pointer: coarse) {
   .side-row-acts .btn {
@@ -218,6 +200,40 @@
 }
 .ag-z:empty {
   display: none;
+}
+/* A mouse: the window's 43px rows; ⋯ and ■ under the pointer, over tokens and time. */
+@media (hover: hover) and (pointer: fine) {
+  .ag {
+    padding: var(--s1) var(--s2);
+    line-height: 1.35;
+  }
+  .ag .mk {
+    margin-top: 0;
+  }
+  .sb {
+    margin-top: var(--s1);
+  }
+  .sb-h {
+    padding: var(--s1) var(--s2);
+  }
+  .side-quick,
+  .ag-list .side-row-acts {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .side-row:is(:hover, :focus-within, :has(> .on)) :is(.side-quick, .side-row-acts) {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .ag-list .side-row-acts {
+    margin-left: -56px;
+    width: 56px;
+    justify-content: flex-end;
+    position: relative;
+  }
+  .ag-list .side-row:is(:hover, :focus-within, :has(> .on)) :is(.ag-t, .ag-r) {
+    visibility: hidden;
+  }
 }
 .qi {
   display: block;
@@ -408,267 +424,6 @@
   }
 }
 
-/* The Inbox's list, in the sidebar's place. */
-.lh {
-  min-height: 52px;
-  padding: 0 var(--s4);
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-}
-.lh h1 {
-  font-size: var(--fs4);
-  font-weight: 650;
-}
-.lh-n {
-  min-width: 22px;
-  padding: 0 var(--s2);
-  border-radius: var(--r);
-  background: var(--need-fill);
-  color: var(--main-ink);
-  font-size: var(--fs2);
-  font-weight: 600;
-  line-height: 20px;
-  text-align: center;
-}
-.lh-n:empty {
-  display: none;
-}
-.tools {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--s1);
-  padding: 0 var(--s4) var(--s2);
-}
-/* One line, whatever it names: a long filter ends in an ellipsis with the whole
-   of it on hover (`title`), and a project's name never breaks at its hyphen. */
-.pick-press {
-  min-width: 0;
-  flex: 0 1 auto;
-  padding: var(--s1) var(--s3);
-  font-size: var(--fs2);
-  min-height: 30px;
-  white-space: nowrap;
-  line-height: 1.3;
-}
-.pick-press .btn-words {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.pick-press.is-on {
-  border-color: var(--ink);
-  font-weight: 600;
-}
-.tools .by {
-  margin-left: auto;
-  font-size: var(--fs2);
-  min-height: 30px;
-  padding: 0 var(--s3);
-  flex: none;
-}
-.by[aria-pressed="true"] {
-  background: var(--sel);
-  border-color: var(--ink);
-}
-.clear {
-  flex: none;
-  min-height: 30px;
-}
-.outside-need {
-  padding: 0 var(--s4) var(--s2);
-}
-.bars {
-  min-width: 0;
-}
-.note {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  padding: var(--s2) var(--s4);
-  /* A card with Tade's edge, never a slab of amber across the page. */
-  background: var(--card);
-  border-bottom: 1px solid var(--line);
-  box-shadow: inset 3px 0 0 var(--amber);
-  font-size: var(--fs2);
-}
-.note p {
-  flex: 1;
-  min-width: 0;
-}
-.all-docs {
-  display: none;
-}
-
-.list {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-  background: var(--side);
-  border-right: 1px solid var(--line);
-}
-.rows {
-  overflow: auto;
-  flex: 1;
-  min-height: 0;
-  padding-bottom: var(--s3);
-  overscroll-behavior: contain;
-}
-.rows:focus-visible {
-  outline: 0;
-}
-/* A group's heading is the window's, as the sidebar's `AGENTS` is (`.sb-h`):
-   upper case and spaced, its count in the faint tone beside it. In the page's
-   own face rather than Plex: the Inbox is a phone's first screen, and Plex for a
-   heading was 14 KB more to open it (Chrome has no `ui-monospace` to fall to). */
-.grp-fold {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  width: 100%;
-  padding: var(--s4) var(--s4) var(--s1) var(--s3);
-  font: 650 var(--fs1) / 1.2 var(--ui);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--dim);
-}
-.grp-fold .grp-n {
-  font-weight: 500;
-  letter-spacing: 0;
-  color: var(--faint);
-}
-.grp-fold:hover {
-  color: var(--ink);
-}
-.grp-fold .ic {
-  width: 12px;
-  height: 12px;
-}
-.is-closed .grp-fold .ic {
-  transform: rotate(-90deg);
-}
-.is-project > .grp .grp-word {
-  color: var(--ink);
-  font: 650 var(--fs2) / 1.3 var(--ui);
-  letter-spacing: 0;
-  text-transform: none;
-}
-/* A heading's count is beside its word, as every section's is (`.sec .cn`). */
-.grp-n {
-  font-variant-numeric: tabular-nums;
-}
-/* What came since the first paint: said, never pushed in above what is there. */
-.grp-new {
-  color: var(--ink);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.grp-new::before {
-  content: "· ";
-  color: var(--dim);
-  font-weight: 400;
-}
-.grp-new:empty {
-  display: none;
-}
-.grp-rest {
-  margin: 2px var(--s4) var(--s1) calc(var(--s4) + 22px);
-}
-/* A row: its glyph, its title and age, and one plain line (the Ledger's `row`). */
-.row {
-  display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) auto;
-  column-gap: 2px;
-  padding: calc(var(--s2) + 2px) var(--s4) calc(var(--s2) + 2px) calc(var(--s4) - 3px);
-  border-left: 3px solid transparent;
-  align-items: baseline;
-}
-.grp-rows > li + li {
-  border-top: 1px solid var(--line);
-}
-.row .mk {
-  align-self: start;
-  margin-top: 6px;
-}
-.row:hover {
-  background: var(--hover);
-}
-.row.on {
-  background: var(--sel);
-  border-left-color: var(--amber);
-}
-/* One line: its name and project, cut at the end rather than wrapped. */
-.row-1 {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.row-1 b {
-  font-weight: 600;
-  font-size: var(--fs3);
-  margin-right: var(--s2);
-}
-.row .row-machine {
-  display: inline-grid;
-  place-items: center;
-  min-width: 22px;
-  height: 20px;
-  padding: 0 3px;
-  margin-right: var(--s2);
-  border-radius: 6px;
-  background: var(--sel);
-  color: var(--ink);
-  font-size: var(--fs1);
-  font-weight: 700;
-  vertical-align: 1px;
-}
-.row .pj {
-  display: inline-block;
-  color: var(--dim);
-  font-size: var(--fs2);
-}
-/* In the Inbox the project is where it came from, said in the colour where-you-are
-   is said in, as the window's DECISIONS says it (`skin.where`). */
-.grp-rows .row .pj {
-  color: var(--st-here);
-}
-.row .t {
-  /* Not --faint: at 12.5px on the light theme's white that is 4.4:1, which axe refuses. */
-  color: var(--dim);
-  font-size: var(--fs2);
-  white-space: nowrap;
-  padding-left: var(--s3);
-  font-variant-numeric: tabular-nums;
-}
-.row .s {
-  grid-column: 2 / 4;
-  color: var(--dim);
-  font-size: var(--fs2);
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.row.is-need .s {
-  color: var(--ink);
-}
-/* A command is said whole or not at all (`agentDoing` names a long one by its
-   length), because a row whose command is short enough offers Allow. */
-.row.is-command .s {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.row.is-new .row-1 b::after {
-  content: " · new";
-  color: var(--dim);
-  font-weight: 400;
-  font-size: var(--fs2);
-}
 body.held .rows,
 body.held .pane .scroll {
   opacity: 0.6;
@@ -790,6 +545,14 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
   }
   .rail-rule {
     display: block;
+  }
+  /* The tab says the project. */
+  .side-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 

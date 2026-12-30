@@ -574,6 +574,10 @@ describe('the real folder', () => {
     // rules left `over.css` for the sheet (`jobs.css`), and the page reached for what it draws
     // only where the machine does not answer (`unreached.js`) and the reviews nobody's task
     // holds (`review-rows.js`, `tree-words.js`) once it opens: 135,624 bytes, 2,616 under it.
+    // The same bound held with a desk's compact Agents rows, + on the AGENTS line and no title
+    // row, the docked strip at 13px and sizes that start from the window (asked for by the
+    // person; `agents.js`, `side.css`, `talk.css`, `sizes.js`), and the Inbox's list its own
+    // sheet (`list.css`), which a second file costs about 0.4 KiB: 136,320 bytes on 2026-12-30.
     expect(wire).toBeLessThan(135 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
