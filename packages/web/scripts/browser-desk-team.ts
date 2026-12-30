@@ -441,6 +441,33 @@ async function switched(made: Engine, origin: string, state: object): Promise<vo
         const r = one.getBoundingClientRect()
         return { left: r.left, top: r.top }
       })()`)) as { left: number; top: number }
+      if (size.name === 'duo-open') {
+        const selected = (await page.evaluate(`(() => {
+          const tab = document.querySelector('.top-tabs .ptab.on')
+          const row = document.querySelector('.top-tabs .ptabs-row').getBoundingClientRect()
+          if (!tab) return { whole: false, left: 0, right: 0, rowLeft: 0, rowRight: 0 }
+          const at = tab.getBoundingClientRect()
+          return {
+            whole: at.left >= row.left - 1 && at.right <= row.right + 1,
+            left: at.left,
+            right: at.right,
+            rowLeft: row.left,
+            rowRight: row.right
+          }
+        })()`)) as {
+          whole: boolean
+          left: number
+          right: number
+          rowLeft: number
+          rowRight: number
+        }
+        note(
+          'the selected project tab is whole',
+          where,
+          selected.whole,
+          `selected ${Math.round(selected.left)}…${Math.round(selected.right)}; row ${Math.round(selected.rowLeft)}…${Math.round(selected.rowRight)}`,
+        )
+      }
       await picture(`switch-project-${size.name}-${dark ? 'dark' : 'light'}`)
       await page.goto(`${origin}/?v=tade`)
       await until(page, `document.querySelector('${SELECTED}')?.checkVisibility() === true`)
@@ -451,12 +478,18 @@ async function switched(made: Engine, origin: string, state: object): Promise<vo
         return {
           orchestrator: box(document.querySelector('.team-talks .ptab')),
           project: box(document.querySelector('.top-tabs .ptab')),
+          row: box(document.querySelector('.top-tabs .ptabs-row')),
+          find: box(document.querySelector('.find-press')),
+          findLabel: document.querySelector('.find-press').getAttribute('aria-label'),
           team: box(document.querySelector('.top-team')),
           heading: getComputedStyle(document.querySelector('.top-inbox')).display,
         }
       })()`)) as {
         orchestrator: { left: number; top: number }
-        project: { left: number; top: number }
+        project: { left: number; top: number; right: number }
+        row: { left: number; right: number }
+        find: { left: number; right: number }
+        findLabel: string | null
         team: { right: number }
         heading: string
       }
@@ -474,6 +507,22 @@ async function switched(made: Engine, origin: string, state: object): Promise<vo
           laid.project.left >= laid.team.right,
         `project ${Math.round(laid.project.left)},${Math.round(laid.project.top)}; switcher ends ${Math.round(laid.team.right)}`,
       )
+      if (size.name === 'duo-open') {
+        const whole =
+          laid.project.left >= laid.row.left - 1 && laid.project.right <= laid.row.right + 1
+        note(
+          'a project tab whole beside Find',
+          where,
+          whole,
+          `project ${Math.round(laid.project.left)}…${Math.round(laid.project.right)}; row ${Math.round(laid.row.left)}…${Math.round(laid.row.right)}; Find ${Math.round(laid.find.right - laid.find.left)}px`,
+        )
+        note(
+          'Find is a named icon on the open Duo',
+          where,
+          laid.find.right - laid.find.left === 44 && laid.findLabel === 'Find or do anything',
+          `${Math.round(laid.find.right - laid.find.left)}px · ${laid.findLabel}`,
+        )
+      }
       note('no duplicate Tade heading', where, laid.heading === 'none', laid.heading)
       const compact = (await page.evaluate(
         `document.querySelector('.team-talks-wrap').classList.contains('is-compact')`,

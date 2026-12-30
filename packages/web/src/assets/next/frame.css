@@ -598,6 +598,20 @@ body.on-tades .top-inbox {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* An open fold gives the top bar half the width. Find becomes a named icon there,
+   leaving the flexible project row enough room for a whole tab beside the orchestrator tabs. */
+/* biome-ignore lint/correctness/noUnknownMediaFeatureName: CSS Viewport Segments and legacy Duo. */
+@media (horizontal-viewport-segments: 2), (spanning: single-fold-vertical) {
+  :root:not(.has-aside) body:has(> .top) > .top > .find-press {
+    width: 44px;
+    min-width: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+  :root:not(.has-aside) body:has(> .top) > .top > .find-press :is(.btn-words, kbd) {
+    display: none;
+  }
+}
 
 /* The foot bar: one line of figures, as the window's. What does not fit is
    given up, never wrapped onto a second line. The usage is one account at a

@@ -28,6 +28,7 @@ const HAS = new Set([
   '.card-step',
   '.side-head-act',
   '.side-row-more',
+  '.side-terminals',
   '.keyboard-up',
   '.tade',
   '.top',
@@ -67,7 +68,6 @@ const HAS_DESK = new Set([
   '.rail',
   '.rail-inbox',
   '.rail-threads',
-  '.rail-terminals',
   '.rail-rule',
   '.rail-brand',
   '.has-rail',
@@ -109,6 +109,7 @@ describe('a touch screen', () => {
       expect(px(lastOf(sheet, '.fb-step', 'width'))).toBeGreaterThanOrEqual(44)
       expect(px(lastOf(sheet, '.side-head-act', 'min-width'))).toBeGreaterThanOrEqual(44)
       expect(px(lastOf(sheet, '.side-row-more', 'min-width'))).toBeGreaterThanOrEqual(44)
+      expect(tall('.side-terminals')).toBeGreaterThanOrEqual(44)
     })
   }
 
@@ -316,9 +317,8 @@ describe('one navigation model', () => {
       expect(lastOf(desk, '.still-body > .tabs', 'display')).toBe('none')
       expect(lastOf(desk, '.still-body', '--w-nav')).toBe('0px')
       expect(lastOf(desk, '.rail-inbox', 'display')).toBe('grid')
-      // Threads and Terminals too: with the screens down the right hidden, the rail is their way in.
+      // Threads too: with the screens down the right hidden, the rail is its way in.
       expect(lastOf(desk, '.rail-threads', 'display')).toBe('grid')
-      expect(lastOf(desk, '.rail-terminals', 'display')).toBe('grid')
       expect(lastOf(desk, '.rail-rule', 'display')).toBe('block')
       // With one machine as well as several: the Inbox's tile is the way to it.
       expect(lastOf(desk, '.still-body:not(.has-rail) .rail', 'display')).toBe('flex')
@@ -342,7 +342,6 @@ describe('one navigation model', () => {
       expect(lastOf(sheet, '.still-body > .tabs', 'display')).toBe('flex')
       expect(lastOf(sheet, '.rail-inbox', 'display')).toBe('none')
       expect(lastOf(sheet, '.rail-threads', 'display')).toBe('none')
-      expect(lastOf(sheet, '.rail-terminals', 'display')).toBe('none')
     }
   })
 

@@ -1415,8 +1415,12 @@ declare module '*/assets/next/agents.js' {
     project: string | null,
     place: Place,
     now: number,
+    hideFinished?: boolean,
+    scope?: string,
+    openTerminals?: number,
   ): {
     project: string
+    terminals: { count: number; href: string }
     agents: {
       key: string
       group: string
@@ -3124,15 +3128,7 @@ declare module '*/assets/next/rail.js' {
   export const HERE: 'here'
   export function railOf(ctx: unknown): {
     node: any
-    update(
-      tiles: unknown,
-      face?: unknown,
-      on?: boolean,
-      onThreads?: boolean,
-      onTerminals?: boolean,
-      openTerminals?: number,
-      terminalsHref?: string,
-    ): void
+    update(tiles: unknown, face?: unknown, on?: boolean, onThreads?: boolean): void
   }
   export function sheetLater(ctx: unknown): {
     node: any
