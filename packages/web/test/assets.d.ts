@@ -1830,6 +1830,14 @@ declare module '*/assets/next/threads.js' {
   export function agoOf(at: string | null | undefined, now: number): string
   export function ageSaid(at: string | null | undefined, now: number): string
   export function authorOf(line: Said, thread: Said | null, owners?: Owners | null): string
+  export function whoOf(
+    view: Said | null,
+    owners?: Owners | null,
+  ): {
+    answers: string
+    agents: { task: string; name: string; kind: string; said: string; tone: string }[]
+    none: string
+  } | null
   export const SORTS: readonly { key: string; said: string }[]
   export function sortedBy<T extends Said>(threads: readonly T[], by?: string): T[]
   export function agentSaid(thread: Said): { mark: string; said: string; tone: string } | null

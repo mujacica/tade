@@ -89,7 +89,8 @@ describe('a thread’s messages', () => {
     expect(rows[0]).toMatch(/^ ▌ you {2}15:47$/)
     expect(rows[1]).toBe('   who runs this thread, what orchestrator?')
     expect(rows[2]?.trim()).toBe('')
-    expect(rows[3]).toMatch(/^ {5}▌ agent {2}15:47$/)
+    // Said by its agent's name, never a bare `agent` (who answered, PR #108).
+    expect(rows[3]).toMatch(/^ {5}▌ c10dd852 {2}15:47$/)
     expect(rows[4]).toContain('This thread runs inside your control room.')
   })
 

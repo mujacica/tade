@@ -909,3 +909,92 @@ describe('a finding’s thread key', () => {
     expect(findingThread('w', 'pr:12')).toBe('finding:w:pr:12')
   })
 })
+
+describe('a line typed in a thread and handed to its agent is said once, by whoever said it', () => {
+  const T0 = Date.parse('2026-12-30T14:47:00.000Z')
+  const event = (
+    seq: number,
+    type: string,
+    task: string | null,
+    detail: Record<string, unknown> = {},
+  ): TadeEvent =>
+    ({
+      seq,
+      ts: new Date(T0 + seq * 1000).toISOString(),
+      type,
+      urgency: 'routine',
+      task,
+      lane: null,
+      run: null,
+      detail,
+    }) as TadeEvent
+  const begun = event(1, 'thread_started', null, {
+    thread: 'topic:c10d',
+    home: 'channel:admin',
+    title: 'Admin access',
+    said: 'list the super admins',
+    by: 'device 4f10',
+  })
+  // As the journal had it on 30 Dec: the person's line, the steer carrying it, the agent's reply.
+  const asked = 'who runs this thread, what orchestrator?'
+  const typed = [
+    begun,
+    event(2, 'run_started', 'here/c10d', {}),
+    event(3, 'said', null, { text: asked, thread: 'topic:c10d', n: 2, surface: 'device' }),
+    event(4, 'message_sent', 'here/c10d', { how: 'steer', said: asked }),
+    event(5, 'said_back', null, { thread: 'topic:c10d', n: 3, author: 'agent', surface: 'tade' }),
+  ]
+
+  it('draws the person’s words once, as theirs, and never again under Tade', () => {
+    const fold = threadsFrom(typed, { places: placesFrom(typed), now: T0 + 60_000 })
+    const lines = fold.byKey.get('topic:c10d')?.lines ?? []
+    expect(lines.filter((one) => one.says === asked).map((one) => one.by)).toEqual(['you'])
+    expect(lines.some((one) => one.type === 'message_sent')).toBe(false)
+    expect(lines.at(-1)).toMatchObject({ type: 'said_back', by: 'agent' })
+  })
+
+  it('carries a mention and the pictures a steer names, and keeps Tade’s own steers', () => {
+    const mentioned = [
+      begun,
+      event(2, 'said', null, { text: '@c10d look again', thread: 'topic:c10d', n: 2 }),
+      event(3, 'message_sent', 'here/c10d', {
+        how: 'steer',
+        said: 'look again\n\n(A picture went with this: /tmp/a.png)',
+      }),
+      // Tade's own words to the agent, said nowhere in the thread: still a line of it.
+      event(4, 'message_sent', 'here/c10d', { how: 'steer', said: 'Your check went red.' }),
+      // The same words again with nothing typed before them: Tade's, not a relay.
+      event(5, 'message_sent', 'here/c10d', { how: 'steer', said: 'look again' }),
+    ]
+    const fold = threadsFrom(mentioned, { places: placesFrom(mentioned), now: T0 + 60_000 })
+    const sent = (fold.byKey.get('topic:c10d')?.lines ?? []).filter(
+      (one) => one.type === 'message_sent',
+    )
+    expect(sent.map((one) => [one.by, one.says])).toEqual([
+      ['tade', 'Your check went red.'],
+      ['tade', 'look again'],
+    ])
+  })
+
+  it('names the agents called from it, its own first, once each', () => {
+    const called = [
+      ...typed,
+      event(6, 'conversation_attached', 'tade/fix-it', {
+        thread: 'topic:c10d',
+        integration: 'tade',
+      }),
+      event(7, 'task_created', 'tade/fix-it', { intent_spoken: 'fix it' }),
+      event(8, 'message_sent', 'tade/fix-it', { how: 'steer', said: 'and the tests' }),
+      event(9, 'said', null, { text: 'thanks', thread: 'topic:c10d', n: 4 }),
+      // Another task's agent, named with `@` in this thread: called from here, its words once.
+      event(10, 'said', null, { text: '@build is it up?', thread: 'topic:c10d', n: 5 }),
+      event(11, 'message_sent', 'app/build', { how: 'steer', said: 'is it up?' }),
+    ]
+    const fold = threadsFrom(called, { places: placesFrom(called), now: T0 + 60_000 })
+    const thread = fold.byKey.get('topic:c10d')
+    expect(thread?.agents).toEqual(['here/c10d', 'tade/fix-it', 'app/build'])
+    expect(thread?.lines.filter((one) => one.says.includes('is it up?')).length).toBe(1)
+    // Nothing of it is drawn in the named task's own thread either.
+    expect(fold.byKey.has('task:app/build')).toBe(false)
+  })
+})

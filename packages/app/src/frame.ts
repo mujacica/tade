@@ -830,7 +830,17 @@ export interface ThreadsFacts {
    * thread is, by its key. Absent with one, and then nothing here says whose anything is.
    */
   owners?: { all: readonly ChannelOwner[]; of: ReadonlyMap<string, string> }
+  /**
+   * How each agent a thread called stands now (`Thread.agents`), by its task, in the agent rows'
+   * marks — `gone` where nothing here knows it, `unknown` before the window's first look. Absent,
+   * a thread's info says no state.
+   */
+  called?: ReadonlyMap<string, CalledState>
 }
+
+/** How an agent a thread called stands: `AgentMark`, `gone`, or `unknown` (`calledStateOf`). */
+export type CalledState =
+  'working' | 'idle' | 'needs-you' | 'failed' | 'done' | 'stopped' | 'parked' | 'gone' | 'unknown'
 
 /** What a thread's own agent runs on, as its chip says it. */
 export interface ThreadModelShown {

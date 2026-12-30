@@ -481,6 +481,25 @@ export const THREAD_SCREENS: Scenario[] = [
     frame: tall({ threads: generalFacts(), waiting: RELEASE_WAITS }),
   },
   {
+    name: 'who-is-in-a-thread',
+    about:
+      'i on an open thread: who answers in it — its channel’s orchestrator, Tade’s own here — and ' +
+      'every agent called from it, first seen first, each with how it stands now in the agent ' +
+      'rows’ words: the release task made here, asking you. Each reply is said by its agent’s ' +
+      'name, never a bare agent.',
+    state: {
+      ...inThreads('channel:releases', 'topic:r060'),
+      threads: { place: 'channel:releases', thread: 'topic:r060', info: true },
+    },
+    frame: wide({
+      threads: {
+        ...ownedFacts(),
+        called: new Map([['tade/release-0-6-0', 'needs-you']]),
+      },
+      waiting: RELEASE_WAITS,
+    }),
+  },
+  {
     name: 'a-new-thread-draft',
     about:
       'n in Threads: a new thread is a draft on this face alone — a ✎ New thread row at the top ' +

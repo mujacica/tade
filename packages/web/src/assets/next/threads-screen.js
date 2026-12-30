@@ -170,6 +170,9 @@ export function threadsScreen(ctx, shell) {
   const sub = el('p', { class: 'quiet' })
   const pin = button('', { kind: 'bare th-i', label: 'Pin', does: () => pinIt() })
   const mute = button('', { kind: 'bare th-i', label: 'Notify', does: () => void bellMenu() })
+  // Who answers here and which agents were called from it, each with how it stands (`whoOf`).
+  const who = button('Who', { kind: 'bare', does: () => void whoMenu() })
+  who.setAttribute('aria-haspopup', 'menu')
   const linking = el('div', { class: 'th-where' })
   const link = button('Link…', { kind: 'bare', does: () => (linking.hidden = !linking.hidden) })
   const openAgent = el('a', { class: 'btn bare', text: 'Open agent' })
@@ -180,7 +183,16 @@ export function threadsScreen(ctx, shell) {
     does: () => void sortMenu(),
   })
   sortPress.setAttribute('aria-haspopup', 'menu')
-  const acts = into(el('div', { class: 'th-acts' }), sortPress, pin, mute, link, openAgent, stop)
+  const acts = into(
+    el('div', { class: 'th-acts' }),
+    sortPress,
+    pin,
+    mute,
+    who,
+    link,
+    openAgent,
+    stop,
+  )
   const whose = ownerLine({ sub, change: () => void ownerIt() })
   const headWords = into(el('div', { class: 'th-hd' }), into(el('div'), title, chips), whose.node)
   into(head, unfold, headWords, acts, linking)
@@ -280,6 +292,7 @@ export function threadsScreen(ctx, shell) {
     modelMenu() {},
     bellMenu() {},
     ownerMenu() {},
+    whoMenu() {},
     archived() {},
   }
   const parts = {
@@ -308,6 +321,11 @@ export function threadsScreen(ctx, shell) {
   }
   /** The bell (§7.3), Start fresh and what its agent knows (§9.2), on one menu. */
   const bellMenu = async () => (await laterOf()).bellMenu(mute, held.thread.body, act, agentAct)
+  /** Who is in the open thread; an agent pressed in it opens that agent. */
+  const whoMenu = async () =>
+    (await laterOf()).whoMenu(who, held.thread.body, owners, (task) =>
+      ctx.go({ ...HOME, task, machine: ctx.place().machine }, 'push'),
+    )
   async function modelMenu() {
     ;(await laterOf()).modelMenu(chip, {
       thread: held.thread.body?.thread ?? null,
@@ -708,6 +726,10 @@ export function threadsScreen(ctx, shell) {
     pin.setAttribute('aria-label', thread?.pinned ? 'Unpin' : 'Pin')
     textIn(mute.querySelector('.btn-words'), bellOf(thread))
     mute.setAttribute('aria-label', 'Notifications and what it knows')
+    who.hidden = thread === null
+    const called = answer?.agents?.length ?? 0
+    textIn(who.querySelector('.btn-words'), called > 0 ? `Who · ${called}` : 'Who')
+    who.setAttribute('aria-label', `Who is in this thread${called > 0 ? `: ${called} agents` : ''}`)
     classOn(pin, 'on', thread?.pinned === true)
     classOn(mute, 'on', thread?.muted === true)
     const can = pressesOf(thread, channels)

@@ -502,6 +502,32 @@ export const ThreadKnowsSaid = z.strictObject({
 })
 export type ThreadKnowsSaid = z.infer<typeof ThreadKnowsSaid>
 
+/**
+ * How an agent called from a thread stands, in the words its row says: the agent marks
+ * (`AGENT_MARKS`), `gone` where nothing here knows it any more, `unknown` where it could not be told.
+ */
+export const THREAD_CALLED = [
+  'working',
+  'idle',
+  'needs-you',
+  'failed',
+  'done',
+  'stopped',
+  'parked',
+  'gone',
+  'unknown',
+] as const
+
+/** The most agents one `thread` answer names. */
+export const THREAD_CALLED_MOST = 20
+
+/** One agent a thread called (`ThreadViewSaid.agents`): its task, and how it stands. */
+export const ThreadCalledSaid = z.strictObject({
+  task: z.string().min(3).max(240),
+  state: z.enum(THREAD_CALLED),
+})
+export type ThreadCalledSaid = z.infer<typeof ThreadCalledSaid>
+
 /** The most lines one `thread` answer carries: the newest, with how many went before. */
 export const THREAD_LINES_PAGE = 120
 
@@ -516,6 +542,12 @@ export const ThreadViewSaid = z.strictObject({
   why: z.string().max(300).nullable(),
   /** What its own agent knows (`ThreadKnowsSaid`): a topic's, to a device whose hello says `threadModels`. */
   knows: ThreadKnowsSaid.optional(),
+  /**
+   * Who is in it: the agents its lines came from or went to — its own, a task made or filed in
+   * it, one steered from it — first seen first, each with how it stands now (`THREAD_CALLED`).
+   * Whose it is, is `thread.owner`. Only to a device whose hello says `threadModels`.
+   */
+  agents: z.array(ThreadCalledSaid).max(THREAD_CALLED_MOST).optional(),
 })
 export type ThreadViewSaid = z.infer<typeof ThreadViewSaid>
 
@@ -823,7 +855,7 @@ export function threadsToldTo(
       if (!reads.threadOwners) delete out.owner
       return out
     })
-    const { knows: _knows, ...view } = said
+    const { knows: _knows, agents: _agents, ...view } = said
     return JSON.stringify({
       ...(reads.threadModels ? said : view),
       thread: thread(said.thread),

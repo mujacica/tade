@@ -32,7 +32,7 @@
    ▦  │ ▾ # northwind  1           recent    +   ▕│                                                                                                             
    ≡  │ ● Where do you live                   5m ▕│ ▌ Northwind  13:55                                                                                          
    ○  │                                          ▕│   With Northwind: I look after ledger, and hear of nothing else.                                            
-      │  B  Bluefin                          +   ▕│ M model · p pin · m mute · f follow · r rename · ⌫ archive · @tade asks Northwind                           
+      │  B  Bluefin                          +   ▕│ i who · M model · p pin · m mute · f follow · r rename · ⌫ archive · @tade asks Northwind                   
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕
