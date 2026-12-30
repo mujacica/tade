@@ -158,6 +158,12 @@ export interface PlainPage {
   why: string | null
   /** Filters over the whole of it, each with how many it holds: Settings' Changed. */
   chips?: PlainTab[]
+  /**
+   * Settings' home only: the machine's own screens it lists as rows, each with
+   * what it stands at in a few words (`Extensions` · `5 on`), by its word in the
+   * address. Absent where it was not asked or this Tade cannot say.
+   */
+  screens?: PlainTab[]
   /** What this place is inside of, to go back up to. */
   up?: { at: string; words: string }
   /** Usage and money's own board, drawn above its parts (`usage-board.js`). */
@@ -384,6 +390,7 @@ export function plainOut(page: PlainPage, known: readonly string[]): PlainPage {
     tabs: page.tabs.map(tab),
     by: page.by.map(tab),
     ...(page.chips === undefined ? {} : { chips: page.chips.map(tab) }),
+    ...(page.screens === undefined ? {} : { screens: page.screens.map(tab) }),
     ...(page.up === undefined ? {} : { up: { ...page.up, words: clean(page.up.words) } }),
     ...(page.usage === undefined ? {} : { usage: cleanAll(page.usage, clean) }),
     said: clean(page.said),
