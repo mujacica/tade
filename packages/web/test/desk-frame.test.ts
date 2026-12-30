@@ -214,11 +214,10 @@ describe('the top heading, on a phone and beside the list', () => {
     const talk = talkScreen(ctx)
     talk.update({ store, rows, now: NOW, on: true, alone: true })
     // Read with its first box (`talk-model.js`), never with the page.
-    await new Promise((done) => setTimeout(done, 0))
-    const chip = (talk.node as StillElement).querySelector('[aria-label="What it runs on"]')
-    expect(chip).not.toBeNull()
+    const chip = () => (talk.node as StillElement).querySelector('[aria-label="What it runs on"]')
+    await expect.poll(chip).not.toBeNull()
     // No microphone where the browser cannot listen: before Stop then.
-    expect(chip?.nextSibling).toBe(talk.node.querySelector('.talk-stop'))
+    expect(chip()?.nextSibling).toBe(talk.node.querySelector('.talk-stop'))
     expect(talk.node.textContent).not.toContain('TypeError')
   })
 
