@@ -28,14 +28,15 @@ import type {
 } from '@tade/protocol/node'
 import { DEVICES_READ_MOST, DevicesSaid, hereAsked } from '@tade/protocol/pages'
 import type { PeekAsk, PeekNow } from '@tade/protocol/peek'
-import type {
-  PickAsk,
-  PlacePeople,
-  PlaceReport,
-  PlaceSession,
-  PlaceShare,
-  ReadAsk,
-  Readed,
+import {
+  type PickAsk,
+  type PlacePeople,
+  type PlaceReport,
+  type PlaceSession,
+  type PlaceShare,
+  type ReadAsk,
+  type Readed,
+  SHELL_READS,
 } from '@tade/protocol/place'
 import type { PushAsk } from '@tade/protocol/push-tokens'
 import type {
@@ -50,6 +51,7 @@ import type {
   Refusal,
   TerminalSide,
 } from '@tade/protocol/serve'
+import { SHELL_VERB, type ShellLook, type ShellWhyName } from '@tade/protocol/shells'
 import type { ProjectStanding } from '@tade/protocol/standing'
 import type { ServerActs } from './acting.ts'
 import {
@@ -65,6 +67,7 @@ import type { LentTools } from './lent-tools.ts'
 import { type Looks, NOBODY_LOOKING, NOBODY_PEEKING } from './looks.ts'
 import { NO_NODE, type Nodes } from './nodes.ts'
 import { NOBODY_PUSHING, type Pushes } from './pushes.ts'
+import type { BoxLanes, ServerShells } from './shells.ts'
 import { NOBODY_THINKING, type Turns } from './turns.ts'
 
 // Tade Server's end of `tade/1` (design §8.4, §8.5): the protocol's
@@ -96,6 +99,11 @@ export interface Lanes {
     bytes: (data: Uint8Array) => void,
     ended: Ended,
   ): Promise<TerminalSide | string>
+  /**
+   * Every box and its lanes, as a node lists them (`Nodes.boxLanes`): what a
+   * device's `shells` read lists. Absent, a test's lanes list none.
+   */
+  boxes?(): Promise<readonly BoxLanes[] | string>
 }
 
 /** Where a device's words were said, as a conversation marks them. */
@@ -109,6 +117,14 @@ export const SURFACE_OF: Record<Asker['kind'], string> = {
 
 /** Why there are no terminals, where the server takes no nodes and nothing else runs lanes. */
 export const NO_LANES = 'this server takes no nodes, and nothing else here runs lanes'
+
+/**
+ * Why a phone, a browser or an app is sent no lane's raw bytes: every device on
+ * a server is remote, so it is shown its agents' screens as cleaned rows
+ * (`shells`); only a person's own Tade window linked here (`local`) is.
+ */
+export const NOT_TERMINAL_HERE =
+  'a Tade Server sends a lane’s raw bytes only to your own Tade window linked to it: here its terminals are cleaned rows (shells)'
 
 /**
  * Why a server lists no orchestrators to choose between, and refuses a
@@ -237,6 +253,8 @@ export interface ServerBackendOptions {
   connected?: () => readonly string[]
   /** The nodes that dial in, which run agents in boxes and keep their lanes (`nodes.ts`). */
   nodes?: Nodes
+  /** Its agents' lanes as cleaned rows, drawn here (`shells.ts`); absent, `shells` is false with why. */
+  shells?: ServerShells
   /** Each user's orchestrator's turns, as their Tade tells them (`turns.ts`). */
   turns?: Turns
   /** Each user's projects' queued work, schedules and checks — and checkouts and notes — as their Tade reads them (`looks.ts`). */
@@ -308,6 +326,8 @@ export class ServerBackend implements LinkBackend {
       figures: this.opts.glances !== undefined,
       // And what each task's work would collide with, off the same glance.
       conflicts: this.opts.glances !== undefined,
+      // Its agents' lanes as cleaned rows to any device (`shells.ts`), drawn here off their nodes' bytes.
+      shells: this.opts.shells !== undefined,
       // No company has an orchestrator of its own here: each person has one.
       talks: false,
       pushes: this.opts.pushes !== undefined,
@@ -369,6 +389,7 @@ export class ServerBackend implements LinkBackend {
         talks: NO_COMPANY_TALKS,
         roots: 'a Tade Server opens no project from a device: its owner adds one on its desk',
         ...(this.opts.devicesOf ? {} : { devices: 'this server lists no devices to a device' }),
+        ...(this.opts.shells ? {} : { shells: 'this server shows its terminals to no device' }),
         ...(terminal ? {} : { terminal: nodes ? NO_NODE : NO_LANES }),
       },
       // No node yet is a wait, which a device decides by the code and not the words.
@@ -603,6 +624,16 @@ export class ServerBackend implements LinkBackend {
   }
 
   act(asker: Asker, verb: string, body: unknown) {
+    // An act on one of its agents' lanes: the server's own shells, never a held Tade's.
+    if (verb === SHELL_VERB) {
+      if (!this.opts.shells)
+        return Promise.resolve({
+          outcome: null,
+          again: false,
+          refused: 'this server shows its terminals to no device',
+        })
+      return this.opts.shells.act(asker, body)
+    }
     // The protocol supplies the asker from the authenticated socket, never from the frame.
     return this.opts.acts.act({ ...asker, paired: true }, verb, body)
   }
@@ -622,6 +653,15 @@ export class ServerBackend implements LinkBackend {
     // The person's devices are the server's own to list, whether or not their Tade runs here.
     if (place === 'here' && ask.name === 'devices')
       return Promise.resolve(this.devicesSaid(asker, ask))
+    // Its agents' lanes, drawn here (`shells.ts`): never a held Tade's to answer.
+    if (place === 'here' && SHELL_READS.includes(ask.name)) {
+      if (!this.opts.shells)
+        return Promise.resolve({
+          body: null,
+          refused: 'this server shows its terminals to no device',
+        })
+      return this.opts.shells.read(asker, ask)
+    }
     return this.opts.acts.readThere(asker, place, ask)
   }
 
@@ -652,6 +692,28 @@ export class ServerBackend implements LinkBackend {
     return { body: JSON.stringify(DevicesSaid.parse(said)), refused: null }
   }
 
+  /**
+   * Whether this socket is sent a lane's raw bytes: only a person's own Tade
+   * window linked here (`local`), which draws it as its own lane. A phone, a
+   * browser or an app — remote, wherever it is — is shown cleaned rows instead.
+   */
+  terminalFor(asker: Asker): true | string {
+    const caps = this.capabilities
+    if (!caps.terminal) return caps.why.terminal ?? NO_LANES
+    return asker.kind === 'local' ? true : NOT_TERMINAL_HERE
+  }
+
+  /** One of its agents' lanes followed as cleaned rows (`shells.ts`). */
+  followShell(
+    asker: Asker,
+    shell: { id: string; since: number; from: string | null },
+    look: (look: ShellLook) => Promise<void>,
+    over: (why: ShellWhyName) => void,
+  ): Following | string {
+    if (!this.opts.shells) return 'this server shows its terminals to no device'
+    return this.opts.shells.follow(asker, shell, look, over)
+  }
+
   async terminal(
     asker: Asker,
     lane: string,
@@ -661,6 +723,8 @@ export class ServerBackend implements LinkBackend {
   ): Promise<TerminalSide | string | Refusal> {
     // The project's grant is asked at the open, as it is for every stream line:
     // a lane's name must never reach a node for somebody who may not see it.
+    // Asked again here, as at the welcome: never raw bytes to a remote device.
+    if (asker.kind !== 'local') return NOT_TERMINAL_HERE
     if (this.opts.sees && !this.opts.sees(asker.user, projectOf(lane)))
       return `${lane} is in a project you are not granted`
     if (!this.opts.lanes && this.opts.nodes?.linked.length === 0)

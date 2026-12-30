@@ -7,7 +7,7 @@
 // sends touches it. Its words are kept in this browser past the page
 // (`unsent.js`), and its pictures and files never are.
 
-import { classOn, el, into, keyed, textIn } from '../dom.js'
+import { classOn, el, into, keyed, placeholderOn, textIn } from '../dom.js'
 import { isLogin, signInSheet } from '../sign-in.js'
 import { draftStore, reasonFor } from '../talk.js'
 import { isPicture, readFile, refusedFor } from './attach.js'
@@ -72,6 +72,7 @@ export function composerOf(ctx, on) {
       enterkeyhint: 'enter',
     },
   })
+  const placeholder = placeholderOn(input)
   const picker = el('input', { attrs: { type: 'file', multiple: '', tabindex: '-1' } })
   picker.hidden = true
   const attach = button('', {
@@ -342,8 +343,9 @@ export function composerOf(ctx, on) {
       field.hidden = !mine
       stop.hidden = talk?.busy !== true
       stopName()
-      // Beside Stop a phone has no room for all of it.
-      input.setAttribute('placeholder', stop.hidden ? `Ask or tell ${name}` : `Ask ${name}`)
+      // Beside Stop a phone has no room for all of it; the short phrase is whole too.
+      const ask = `Ask ${name}`
+      placeholder(stop.hidden ? `Ask or tell ${name}` : ask, ask)
       input.setAttribute('aria-label', `Ask or tell ${name}`)
       why.hidden = reason === ''
       textIn(why, reason)

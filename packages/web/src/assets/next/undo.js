@@ -4,6 +4,7 @@
 // the agent menu and the queue, never on the first visit.
 
 import { el, into, textIn } from '../dom.js'
+import { reconcileRemovals, removalSettled } from './acts.js'
 import { leaving } from './agent-lifecycle.js'
 import { UNDO_MS } from './inbox-card.js'
 import { button } from './make.js'
@@ -31,7 +32,7 @@ function back() {
   if (one === null) return
   held = null
   clearTimeout(one.timer)
-  leaving.delete(one.key)
+  removalSettled(one.key, false)
   say('', false)
   one.ctx.paint?.()
 }
@@ -43,9 +44,13 @@ async function send() {
   held = null
   clearTimeout(one.timer)
   say('', false)
-  const got = await one.go()
-  leaving.delete(one.key)
+  const got = await one.go().catch((err) => ({
+    ok: false,
+    said: err instanceof Error ? err.message : String(err),
+  }))
+  removalSettled(one.key, got.ok)
   if (!got.ok) say(got.said, false)
+  reconcileRemovals(one.ctx.rows?.() ?? [])
   one.ctx.paint?.()
 }
 
@@ -59,6 +64,7 @@ globalThis.addEventListener?.('pagehide', () => void send())
  */
 export async function undoable(ctx, key, said, go) {
   await send()
+  reconcileRemovals(ctx.rows?.() ?? [])
   leaving.add(key)
   held = { ctx, key, go, timer: setTimeout(() => void send(), UNDO_MS) }
   say(said, true)

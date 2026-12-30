@@ -360,11 +360,10 @@ export interface RouteMemory {
   /** Where the person last wrote, for a question the orchestrator put about nothing. */
   lastWrote: ThreadKey | null
   /**
-   * The person's newest words in each thread, as they reach its agent: a line typed in a
-   * thread is handed on as a steer, whose `message_sent` carries the same words again —
-   * relayed, not said twice, and never drawn as Tade's (`relayOf`).
+   * The person's newest words in each thread (`said`, a topic begun with them), until the agent
+   * they were handed to is told them: its `message_sent` is that copy, never a line of Tade's.
    */
-  relayed: Map<ThreadKey, string>
+  handed: Map<string, string>
 }
 
 /** An empty memory, for routing from the start of a journal. */
@@ -379,23 +378,25 @@ export function routeMemory(places?: Places): RouteMemory {
     effortOf: new Map(),
     effortProjects: new Map(),
     lastWrote: null,
-    relayed: new Map(),
+    handed: new Map(),
   }
 }
 
-/**
- * The words a thread's line reaches an agent as (`ThreadTalk.typed`): without a leading
- * `@name`, which says whom it is for. What a steer adds after them — where its pictures
- * are kept — is not compared.
- */
-function relayOf(said: string): string {
-  return said.replace(/^\s*@[\w./-]+(?:\s+|$)/, '').trim()
-}
+/** Words as compared for being the same said twice: a mention off the front, spacing folded. */
+const handedWords = (words: string): string =>
+  words
+    .replace(/^\s*@[\w./-]+[.,:;]*\s+/, '')
+    .replace(/\s+/g, ' ')
+    .trim()
 
-/** Whether a steer's words are the person's own, typed in the thread a moment before. */
-function isRelay(sent: string, typed: string | undefined): boolean {
-  if (typed === undefined || typed === '') return false
-  return sent === typed || sent.startsWith(`${typed}\n\n(`)
+/**
+ * Whether Tade's words to an agent (`message_sent`) are the person's own, handed on: the same
+ * words, with at most where their pictures are kept added after them (`ThreadTalk.typed`).
+ */
+function handedOn(person: string, told: string): boolean {
+  const said = handedWords(person)
+  const sent = handedWords(told)
+  return said !== '' && (sent === said || sent.startsWith(`${said} (`))
 }
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
@@ -645,14 +646,33 @@ export function threadOf(
       if (threadKind(said) === null || said === ORCHESTRATORS) return null
       if (event.type === 'said') {
         memory.lastWrote = said as ThreadKey
-        memory.relayed.set(said as ThreadKey, relayOf(text(detail.text)))
+        memory.handed.set(said, text(detail.text))
       }
       return routed(said as ThreadKey)
     }
     case 'thread_started': {
       const thread = text(detail.thread)
       if (!thread.startsWith('topic:') || threadKind(thread) === null) return null
+      // The words it was begun with are handed to its agent as its opening prompt.
+      if (text(detail.said) !== '') memory.handed.set(thread, text(detail.said))
       return routed(thread as ThreadKey, text(detail.title))
+    }
+    case 'message_sent': {
+      // The person's words handed to the agent they were typed to (`ThreadTalk.typed`): the same
+      // words again, as Tade's — Kenan's "duplicated as if the orchestrator asked it" (30 Dec).
+      // The person's line is the one line of it; the copy the agent was told is never a second.
+      // Routed still, marked `relay`, so the agent it went to is named as called from the thread
+      // it was typed in — its own, or the one last written in where it was named with `@`.
+      if (!event.task) return null
+      const own = threadOfTask(event.task, memory)
+      for (const thread of [own, memory.lastWrote]) {
+        const person = thread === null ? undefined : memory.handed.get(thread)
+        if (thread === null || person === undefined || !handedOn(person, text(detail.said)))
+          continue
+        memory.handed.delete(thread)
+        return { ...routed(thread), relay: true }
+      }
+      return onTask()
     }
     case 'conversation_attached': {
       const thread = text(detail.thread)
@@ -679,20 +699,6 @@ export function threadOf(
     case 'permission_request':
     case 'permission_granted':
     case 'permission_denied':
-    case 'message_sent': {
-      // The person's line handed on to an agent is their line, already drawn: the steer carrying
-      // it is no second line, and never Tade saying their words back to them. Typed where they
-      // last wrote — its own agent, or another named with `@` — it is a call from there.
-      const routedTo = onTask()
-      if (routedTo === null) return null
-      const sent = text(detail.said)
-      for (const from of [routedTo.thread, memory.lastWrote]) {
-        if (from === null || !isRelay(sent, memory.relayed.get(from))) continue
-        memory.relayed.delete(from)
-        return { ...routed(from), relay: true }
-      }
-      return routedTo
-    }
     case 'proposal_decided':
     case 'review_settled':
     case 'ci_settled':

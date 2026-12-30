@@ -13,7 +13,7 @@
 //
 // `timelineOf`, `heldWith` and `pathFor` are pure (`test/desk-timeline.test.ts`).
 
-import { el, into, keyed, textIn } from '../dom.js'
+import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { whenSaid } from '../figures.js'
 import { askInTime, readSaid } from './in-time.js'
 import { button, markIn, markOf } from './make.js'
@@ -43,7 +43,8 @@ const toneOf = (one) => {
 
 /** An answer about one agent, as its Timeline draws it: oldest first. */
 export function timelineOf(answer, now) {
-  if (answer === null) return { rows: [], earlier: false, none: 'Asking the machine…' }
+  if (answer === null)
+    return { rows: [], earlier: false, none: 'Asking the machine…', reading: true }
   if (answer.here === false) {
     return { rows: [], earlier: false, none: 'This agent is not on this machine any more.' }
   }
@@ -178,6 +179,7 @@ export function timelineScreen(ctx, shell) {
     list.hidden = view.rows.length === 0
     none.hidden = view.none === ''
     textIn(none, view.none)
+    classOn(none, 'ld', view.reading === true)
   }
 
   return {

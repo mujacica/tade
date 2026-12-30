@@ -56,6 +56,13 @@ const When = z.string().max(40)
 /** The most words of one title, name or line one answer carries. */
 export const THREAD_WORDS = 2_000
 
+/**
+ * The most words of one message in a thread's view (`ThreadLineSaid.says`): a whole reply, never
+ * a preview. At `THREAD_WORDS` an agent's long answer ended "His main …" with nothing to open the
+ * rest (Kenan, 30 Dec). A view past a frame drops its oldest lines, never a line's end.
+ */
+export const THREAD_LINE_WORDS = 12_000
+
 /** Who said a line, as every surface marks it. */
 export const THREAD_BYS = ['you', 'orchestrator', 'agent', 'tade', 'watch', 'device'] as const
 
@@ -420,7 +427,7 @@ export const ThreadLineSaid = z.strictObject({
   at: When,
   by: z.enum(THREAD_BYS),
   kind: z.enum(THREAD_LINE_KINDS),
-  says: z.string().max(THREAD_WORDS),
+  says: z.string().max(THREAD_LINE_WORDS),
   /**
    * The Inbox item a card is, as the Inbox draws it: its `key` and the `rev`
    * an answer echoes, so answering it here settles it everywhere. Absent on a

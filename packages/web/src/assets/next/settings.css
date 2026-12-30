@@ -98,7 +98,7 @@
   min-height: 32px;
   padding: 0 var(--s3);
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--r);
   background: var(--raised);
   color: var(--dim);
   font-size: var(--fs2);

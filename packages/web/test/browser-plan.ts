@@ -99,6 +99,10 @@ export const CUT_ALLOWED: readonly Cut[] = [
   { selector: '.ag-1 b', how: 'ellipsis', mark: null },
   // What it is doing on line two, shortened so its time and cost stay beside it.
   { selector: '.ag-w', how: 'ellipsis', mark: null },
+  // The project beside an agent's name in the team panel, and the orchestrator's name heading
+  // it: the row's label and the press's title say each whole (`team-screen.js`).
+  { selector: '.team-row .team-project', how: 'ellipsis', mark: null },
+  { selector: '.team-boss > b', how: 'ellipsis', mark: null },
   // Queued work down the side, as the window's tree: the row opens it, where why it waits and
   // what its agent will be told are whole.
   { selector: '.qi b', how: 'ellipsis', mark: null },

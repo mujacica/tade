@@ -162,6 +162,7 @@ export function cardOn(foot, press, { step, view }) {
   return {
     wake: (type) => (type === 'click' ? open() : heard[type]?.()),
     update: () => shown && card.update(view()),
+    close,
   }
 }
 

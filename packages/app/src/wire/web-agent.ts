@@ -2,6 +2,7 @@ import type { AgentLane, TaskFacts, WebActing } from '@tade/web'
 import { byOf, Moved, NotThere, type Outcome } from '@tade/web'
 import { agentLaneOf } from '../away-lifecycle.ts'
 import type { AgentMenuDoors } from './agent-doors.ts'
+import { why } from './context.ts'
 import { type ActingDeps, after, onTask } from './web-acting.ts'
 import { noneRan } from './web-plain-acts.ts'
 
@@ -113,11 +114,21 @@ export function agentActing(deps: AgentActingDeps): AgentActing {
       }),
     remove: (call, from) =>
       alone(call, async (facts) => {
-        const said = await menus().remove(call.task, byOf(from), facts.queue !== '')
-        return {
-          did: true,
-          rev: 'gone',
-          said,
+        try {
+          const said = await menus().remove(call.task, byOf(from), facts.queue !== '')
+          return {
+            did: true,
+            rev: 'gone',
+            said,
+          }
+        } catch (err) {
+          // The row was hidden while this went; `did: false` puts it back and
+          // carries the reason, rather than a generic `broke` with no cause.
+          return {
+            did: false,
+            rev: after(facts),
+            said: `could not remove ${call.task}: ${why(err)}`,
+          }
         }
       }),
     rename: (call, from) =>

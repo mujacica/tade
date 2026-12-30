@@ -16,6 +16,7 @@ const KEPT = ['document', 'localStorage', 'matchMedia'] as const
 const was = KEPT.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const)
 let stored: Map<string, string>
 let wide: boolean
+const doc = () => (globalThis as unknown as { document: StillDocument }).document
 
 beforeEach(() => {
   stored = new Map()
@@ -175,7 +176,7 @@ describe('the foot', () => {
   const foot = (limits = limitsOf(usageStore())) => {
     const said: string[] = []
     const frame = frameOf({ announce: (one: string) => said.push(one), store: () => usageStore() })
-    frame.update({
+    const update = (over: Record<string, unknown> = {}) => ({
       place: HOME,
       counts: { need: 0, queue: 0 },
       all: { need: 0, queue: 0 },
@@ -186,8 +187,10 @@ describe('the foot', () => {
       today: null,
       outside: 0,
       background: [],
+      ...over,
     })
-    return { node: frame.foot.node as StillElement, said }
+    frame.update(update())
+    return { node: frame.foot.node as StillElement, said, frame, update }
   }
 
   it('shows one account, the fullest, as two labelled bars and no words', () => {
@@ -227,6 +230,18 @@ describe('the foot', () => {
     key('ArrowLeft')
     expect(name()).toBe('@work')
     expect(said.at(-1)).toBe('@work: no limits reported yet')
+  })
+
+  it('closes the usage card when the connection drops', async () => {
+    const sheet = doc().createElement('link')
+    sheet.className = 'foot-card-sheet'
+    doc().head.append(sheet)
+    const { node, frame, update } = foot()
+    const account = node.querySelector('.fb-acct') as StillElement
+    account.click()
+    await expect.poll(() => doc().body.querySelector('.foot-card')?.hidden).toBe(false)
+    frame.update(update({ connected: false, live: 'Not connected' }))
+    expect(doc().body.querySelector('.foot-card')?.hidden).toBe(true)
   })
 
   it('has no arrows with one account, and nothing with none', () => {

@@ -1685,6 +1685,27 @@ export class Nodes implements Lanes {
       ? `no node said it holds ${lane}, and ${missed.length} could not say (${missed.join('; ')})`
       : `no node holds a lane ${lane}`
   }
+
+  /**
+   * Every box the nodes hold now, with its task and lanes: what a device is
+   * listed of its agents' terminals (`shells.ts`). A node that could not say
+   * makes the whole a sentence why, because a node that could not look is not
+   * one that holds nothing.
+   */
+  async boxLanes(): Promise<readonly { task: string; lanes: BoxHeld['lanes'] }[] | string> {
+    const out: { task: string; lanes: BoxHeld['lanes'] }[] = []
+    const missed: string[] = []
+    for (const node of this.held.values()) {
+      const listed = await node.ask('boxes', {}, WHERE_MS).catch((cause: Error) => {
+        missed.push(`${node.device}: ${cause.message}`)
+        return null
+      })
+      for (const box of listed?.boxes ?? []) out.push({ task: box.task, lanes: box.lanes })
+    }
+    return missed.length > 0
+      ? `${missed.length} node${missed.length === 1 ? '' : 's'} could not say what they hold (${missed.join('; ')})`
+      : out
+  }
 }
 
 /** The stronger of two walls, in the router's order. */

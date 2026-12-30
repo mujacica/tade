@@ -4,7 +4,7 @@
 
 import { shownWhole } from '../acts.js'
 import { keyOf } from '../controls.js'
-import { classOn, el, into, keyed, textIn } from '../dom.js'
+import { classOn, el, into, keyed, placeholderOn, textIn } from '../dom.js'
 import { money, shortClockOf } from '../figures.js'
 import { checkMark, originSaid, queueSaid, reviewMark, toolNamed } from '../glyphs.js'
 import { icon } from '../icons.js'
@@ -407,6 +407,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     const input = el('textarea', {
       attrs: { rows: '1', 'aria-label': 'Say something to this agent', enterkeyhint: 'send' },
     })
+    const placeholder = placeholderOn(input)
     const send = button('', { kind: 'send', icon: 'send', label: 'Send' })
     dockSendOn(input, send)
     const sendNow = sendNowOf(() => void go(true))
@@ -567,7 +568,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
           : row?.group === 'need'
             ? `Answer it${through}`
             : `Message ${toWhom(row, through)}`
-        if (input.getAttribute('placeholder') !== words) input.setAttribute('placeholder', words)
+        placeholder(words, row?.group === 'need' || row?.task?.approval ? 'Answer' : 'Message')
         tell()
       },
     }

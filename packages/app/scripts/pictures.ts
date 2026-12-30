@@ -229,7 +229,8 @@ export const PAGE_REEL = {
   file: 'away-page.svg',
   about:
     'Away on a laptop: an agent asking to run npm i stripe@15, the orchestrator along the ' +
-    'bottom, and a queued agent’s action dropdown in light mode. On a phone: agent rows with ' +
+    'bottom, and a queued agent’s action dropdown in light mode. A disconnected foot keeps only ' +
+    'its warning and page links. On a phone: agent rows with ' +
     'quick actions, the docked reply composer, the machines and screens drawer, and the size ' +
     'picker for starting a queued agent. Threads: Pinned and Channels down the side, ' +
     '#releases’ threads from two projects, and a thread whose agent’s question is a card ' +
@@ -645,23 +646,34 @@ export interface Written {
 async function pageFrames(
   reel: typeof PAGE_REEL | typeof SERVER_REEL,
   theme: 'dark' | 'light',
-): Promise<{ desk: PageFrame[]; phone: PageFrame; threads: PageFrame[] }> {
+): Promise<{
+  desk: PageFrame[]
+  offline: PageFrame[]
+  phone: PageFrame
+  threads: PageFrame[]
+}> {
   const away = reel === PAGE_REEL
   const visits = away
     ? awayPictureVisits(theme)
     : { desk: { ...reel.desk, theme }, phones: [{ ...reel.phone, theme }], threads: null }
   // The Threads place, in dark only: after the laptop's first screen, and its phones after theirs.
   const threads = visits.threads !== null && theme === 'dark' ? visits.threads : null
+  const offline = away && theme === 'dark' ? [{ ...reel.desk, theme, offline: true }] : []
   const stills = await stillsOf(reel.world, [
     visits.desk,
+    ...offline,
     ...visits.phones,
     ...(threads === null ? [] : [threads.desk, ...threads.phones]),
   ])
-  // One still a path: the laptop's, then the phones', then the Threads place's.
+  // One still a path: the laptop's, its disconnected foot, the phones', then Threads.
   const phones = visits.phones.reduce((sum, one) => sum + one.paths.length, 0)
-  const desk = stills.slice(0, visits.desk.paths.length)
-  const phone = stills.slice(visits.desk.paths.length, visits.desk.paths.length + phones)
-  const threaded = stills.slice(visits.desk.paths.length + phones)
+  const deskEnd = visits.desk.paths.length
+  const offlineEnd = deskEnd + offline.length
+  const phoneEnd = offlineEnd + phones
+  const desk = stills.slice(0, deskEnd)
+  const disconnected = stills.slice(deskEnd, offlineEnd)
+  const phone = stills.slice(offlineEnd, phoneEnd)
+  const threaded = stills.slice(phoneEnd)
   const deskTitles = away
     ? [theme === 'dark' ? 'Agent approval and the orchestrator' : 'Actions for a queued agent']
     : ['Inbox', 'Linked Mac Studio', 'Intake']
@@ -692,6 +704,12 @@ async function pageFrames(
       caption: `${reel.at} · ${deskTitles[i]} · ${theme}`,
       about: `${deskTitles[i]} on a laptop, ${theme}`,
     })),
+    offline: disconnected.map((still) => ({
+      stills: [still],
+      hold: reel.deskHold,
+      caption: `${reel.at} · Not connected · the foot keeps only its warning and page links`,
+      about: 'The disconnected foot, with every figure from the last snapshot put away',
+    })),
     phone: {
       stills: phone,
       hold: reel.phoneHold,
@@ -711,8 +729,8 @@ async function pageFrames(
 async function drawPage(reel: typeof PAGE_REEL | typeof SERVER_REEL): Promise<Drawn> {
   const frames: PageFrame[] = []
   for (const theme of ['dark', 'light'] as const) {
-    const { desk, phone, threads } = await pageFrames(reel, theme)
-    frames.push(...desk, phone, ...threads)
+    const { desk, offline, phone, threads } = await pageFrames(reel, theme)
+    frames.push(...desk, ...offline, phone, ...threads)
   }
   return {
     file: reel.file,

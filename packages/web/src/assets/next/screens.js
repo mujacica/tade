@@ -282,6 +282,7 @@ function projectsScreen(ctx) {
       )
       none.hidden = all.length > 0
       textIn(none, noneSaid(store, place, 'No project is open.'))
+      classOn(none, 'ld', !store.had)
       const waiting = closedWaiting(store, place)
       closed.hidden = waiting.length === 0
       keyed(

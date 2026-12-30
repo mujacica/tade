@@ -62,6 +62,7 @@ import {
   type Wiring,
   why,
 } from './context.ts'
+import type { ThreadFileWords } from './thread-file-words.ts'
 
 /** What `/notify` was told: `all`, `asks`, `off` (or `none`, `mute`), or `channel` (`''`); null for anything else. */
 export function notifyNamed(text: string): '' | 'all' | 'asks' | 'none' | null {
@@ -173,6 +174,11 @@ export interface ThreadsDeps {
    * window's door to agents' records, and null where it has none.
    */
   words?: AgentWords | null
+  /**
+   * The words of a thread's replies, out of its own file (`thread-file-words.ts`): what a
+   * `said_back` keeps only by its number. Absent or null, a reply says it could not be read.
+   */
+  replies?: ThreadFileWords | null
   /**
    * The chats from before threads (`oldChats`), each a thread in `#general`
    * under Older (THREADS-FLOW.md §4.8). Read once, beside the journal; absent,
@@ -559,7 +565,14 @@ export class Threads implements Subject {
     const shown = this.shown()
     if (shown === null) return { threads: { loading: this.failed ?? 'reading the threads…' } }
     const said = this.saidIn(shown)
-    return { threads: { ...this.figured(shown), ...(said === null ? {} : { said }) } }
+    const replies = this.repliesIn(shown)
+    return {
+      threads: {
+        ...this.figured(shown),
+        ...(said === null ? {} : { said }),
+        ...(replies === null ? {} : { replies }),
+      },
+    }
   }
 
   /**
@@ -627,6 +640,16 @@ export class Threads implements Subject {
     const agent = agentOfThread(shown.fold.byKey.get(key)?.task ?? null, key)
     if (agent === null) return null
     return { thread: key, words: this.words.of(agent) }
+  }
+
+  /** The drawn thread's replies' words, where any of its lines keeps only its number. */
+  private repliesIn(shown: ThreadsShown): ThreadsShown['replies'] | null {
+    const key = drawnThread(this.wire.state)
+    const replies = this.deps.replies ?? null
+    if (replies === null || key === null) return null
+    const lines = shown.fold.byKey.get(key)?.lines ?? []
+    if (!lines.some((one) => one.says === '' && one.n !== undefined)) return null
+    return { thread: key, words: replies.of(key) }
   }
 
   /** Write one told line as the person, and fold it in at once. */

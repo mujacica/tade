@@ -119,6 +119,7 @@ import { talkWire, wireAbout } from './wire/talk-wire.ts'
 import { TaskRequests } from './wire/task-requests.ts'
 import { ThreadArchive } from './wire/thread-archive.ts'
 import { calledStateOf, threadDoingOf, threadFigures } from './wire/thread-figures.ts'
+import { threadFileWordsIn } from './wire/thread-file-words.ts'
 import { ThreadModelChange } from './wire/thread-model-change.ts'
 import { fileNamed, repliedNowOf, ThreadMore } from './wire/thread-more.ts'
 import { ThreadReads } from './wire/thread-reads.ts'
@@ -1041,6 +1042,8 @@ export class Heart {
         oldChats(this.wire.opts.client, {
           between: () => new Promise<void>((resolve) => setImmediate(resolve)),
         }),
+      // A reply's words, kept in its thread's file by number: read for the thread drawn now.
+      replies: threadFileWordsIn(this.wire.opts.home, this.wire),
       // A draft's first words: its own agent started on them, on what its thread runs on.
       start: async (thread, words) => {
         await this.startOrAnswer(thread, words, words)

@@ -21,8 +21,8 @@ export const WORDS_PAGE = 200
 /** How many replies one look hands back: the newest. */
 export const WORDS_MOST = 40
 
-/** How many characters of one reply are kept. */
-export const WORD_MOST = 4_000
+/** How many characters of one reply are kept: a whole reply, as its thread draws it (`THREAD_LINE_WORDS`). */
+export const WORD_MOST = 12_000
 
 /** What one look answers: which record, and its newest replies, oldest first. */
 export interface WordsOut {

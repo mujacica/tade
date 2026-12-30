@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { keyed } from '../src/assets/dom.js'
+import { keyed, placeholderOn } from '../src/assets/dom.js'
 
 // The one algorithm in the page that a wrong line makes quietly destructive.
 //
@@ -197,5 +197,53 @@ describe('reconciling a list by key', () => {
     run(parent, rows('x', 'y'))
     expect(ids(parent)).toEqual(['x', 'y'])
     for (const one of old) expect(one.parent).toBeNull()
+  })
+})
+
+describe('fitting a placeholder', () => {
+  it('uses whole short words narrow and the whole phrase when there is room', () => {
+    const kept = ['document', 'getComputedStyle', 'ResizeObserver'].map(
+      (name) => [name, Reflect.get(globalThis, name)] as const,
+    )
+    const attrs = new Map([['placeholder', 'Message this agent']])
+    const input = {
+      clientWidth: 100,
+      getAttribute: (name: string) => attrs.get(name) ?? null,
+      setAttribute: (name: string, value: string) => void attrs.set(name, value),
+    }
+    const pen = { font: '', measureText: (words: string) => ({ width: words.length * 10 }) }
+    let resize = () => {}
+    try {
+      Reflect.set(globalThis, 'document', { createElement: () => ({ getContext: () => pen }) })
+      Reflect.set(globalThis, 'getComputedStyle', () => ({
+        paddingLeft: '8px',
+        paddingRight: '8px',
+        fontStyle: 'normal',
+        fontWeight: '400',
+        fontSize: '16px',
+        fontFamily: 'sans-serif',
+      }))
+      Reflect.set(
+        globalThis,
+        'ResizeObserver',
+        class {
+          constructor(callback: () => void) {
+            resize = callback
+          }
+          observe() {}
+        },
+      )
+      const fit = placeholderOn(input)
+      fit('Message this agent', 'Message')
+      expect(attrs.get('placeholder')).toBe('Message')
+      input.clientWidth = 300
+      resize()
+      expect(attrs.get('placeholder')).toBe('Message this agent')
+      input.clientWidth = 100
+      resize()
+      expect(attrs.get('placeholder')).toBe('Message')
+    } finally {
+      for (const [name, value] of kept) Reflect.set(globalThis, name, value)
+    }
   })
 })

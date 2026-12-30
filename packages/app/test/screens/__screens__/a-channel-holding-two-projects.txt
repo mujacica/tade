@@ -3,23 +3,23 @@
 ▖ ▄▄▄ │  1  THREADS                   ✎ new   /  ▕│ Release 0.6.0  # releases  ? asks you                                                                    ★  
 ▌  1  │                                          ▕│ 6 msgs · started Sun 13 Sep 12:10 · task tade/release-0-6-0 · 1 agent · i who                               
 ▘ ▀▀▀ │ ▾ RECENT                                 ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ▄▄▄ │ ? Release 0.6.0                      20m ▕│                                                                                                             
-   #  │                                          ▕│                                                                                                             
-  ▀▀▀ │ ▾ PINNED                                 ▕│                                                                                                             
-──────│  # releases                            1 ▕│                                                                                                             
-▖ ▄▄▄ │ ★ Release 0.6.0                      20m ▕│ you    12:10  Cut 0.6.0 once the two agents land. Track it here.                                            
-▌  M  │                                          ▕│ Tade   12:12  tade/release-0-6-0 was made here                                                              
-▘ ▀▀▀ │ ▾ # general                recent    +   ▕│ Tade   12:12  Tag tade 0.6.0 and push it                                                                    
-      ┃   nothing yet — + starts one             ▕│ Tade   12:13  release-0-6-0 in tade; linked it here.                                                        
-      │                                          ▕│ you    12:40  @mobile-0-1-0-testflight is the build up?                                                     
-      │ ▾ # releases  1            recent    +   ▕│ Tade   12:41  Yes: build 14 is in TestFlight.                                                               
-      │ ? Release 0.6.0                      20m ▕│ you    12:44  /every fri 16:00 post merged PRs here                                                         
-      │   mobile-0-1-0-testflight            40m ▕│ Tade   12:45  Made Weekly release notes: posts a thread here each Friday.                                   
-──────│   Weekly release notes · 2026-09-… 13:00 ▕│                                                                                                             
-      │                                          ▕│       ╭─ asks you ──────────────────────────────────────────────────────────────────────────────────────    
-   ▦  │ ▾ # incidents              recent    +   ▕│       │ ? Wants to push to origin/main: git push --follow-tags origin main                                  
-   ≡  │   TypeError: rank is undefined in r… 30m ▕│       │ 1   Allow   ★  2   Deny…    3   Always                                                              
-   ○  │                                          ▕│       ╰ also in Inbox ›                                                                                     
+  ▄▄▄ │ ? Release 0.6.0                      20m ▕│ ▌ you  12:10                                                                                               █
+   #  │                                          ▕│   Cut 0.6.0 once the two agents land. Track it here.                                                       █
+  ▀▀▀ │ ▾ PINNED                                 ▕│                                                                                                            █
+──────│  # releases                            1 ▕│ Tade 12:12  tade/release-0-6-0 was made here                                                               █
+▖ ▄▄▄ │ ★ Release 0.6.0                      20m ▕│                                                                                                            █
+▌  M  │                                          ▕│ Tade 12:12  Tag tade 0.6.0 and push it                                                                     █
+▘ ▀▀▀ │ ▾ # general                recent    +   ▕│                                                                                                            █
+      ┃   nothing yet — + starts one             ▕│ ▌ Tade  12:13                                                                                              █
+      │                                          ▕│   release-0-6-0 in tade; linked it here.                                                                   █
+      │ ▾ # releases  1            recent    +   ▕│                                                                                                            █
+      │ ? Release 0.6.0                      20m ▕│ ▌ you  12:40                                                                                               █
+      │   mobile-0-1-0-testflight            40m ▕│   @mobile-0-1-0-testflight is the build up?                                                                ▕
+──────│   Weekly release notes · 2026-09-… 13:00 ▕│                                                                                                            ▕
+      │                                          ▕│ ▌ Tade  12:41                                                                                              ▕
+   ▦  │ ▾ # incidents              recent    +   ▕│   Yes: build 14 is in TestFlight.                                                                          ▕
+   ≡  │   TypeError: rank is undefined in r… 30m ▕│                                                                                                            ▕
+   ○  │                                          ▕│ ▌ you  12:44                                                                                               ▕
       │ ▸ ARCHIVED CHANNELS                  +   ▕│ i who · M model · p pin · m mute · f follow · r rename · ⌫ archive · @tade asks Tade                        
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 

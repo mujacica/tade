@@ -329,6 +329,25 @@ describe('the heart, with no screen', () => {
     expect(gone?.detail).toMatchObject({ by: 'orchestrator', why: 'tade_run_cleanup' })
   }, 30_000)
 
+  it('keeps real work in a cleanup, and removes a clean worktree that is only behind', async () => {
+    const behind = repo.addTask('behind', { project: 'app' })
+    const unique = repo.addTask('unique', { project: 'app' })
+    const dirty = repo.addTask('dirty', { project: 'app' })
+    repo.commit('main moved on', { 'main.ts': 'theirs\n' })
+    repo.commit('unique work', { 'unique.ts': 'mine\n' }, unique)
+    repo.write({ 'notes.txt': 'not committed\n' }, dirty)
+    const one = await alone()
+    await one.live?.refresh()
+
+    const answers = await one.removeAgents(['app/behind', 'app/unique', 'app/dirty'])
+    expect(answers[0]).toBeNull()
+    expect(answers[1]).toMatch(/^kept: .*has changes main doesn't have/)
+    expect(answers[2]).toBe('kept: it has 1 uncommitted change')
+    expect(existsSync(behind)).toBe(false)
+    expect(existsSync(unique)).toBe(true)
+    expect(existsSync(dirty)).toBe(true)
+  }, 30_000)
+
   it('keeps a project in step with origin by itself, and writes it down', async () => {
     // Origin is a clone a commit ahead, as a push from anywhere else leaves it.
     const there = join(tmp('tade-there-'), 'repo')
