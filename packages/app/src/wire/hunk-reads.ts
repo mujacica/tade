@@ -1,8 +1,11 @@
 import type { Shell } from '@tade/checks-core'
 import { HUNK_READ_MOST, type HunksSaid, hunksFrom, noHunks } from '@tade/protocol/hunks'
+import { READ_MOST } from '@tade/protocol/place'
 import { gitBytes } from '@tade/status'
 import { cleanPiece, TREE_WHYS, TreePath } from '@tade/web'
 import type { WebHunkReads } from '@tade/web/reads'
+import { languageOf } from '../highlight.ts'
+import { diffSpans, framed, spansThatFit } from '../spans.ts'
 import { measuredFrom, PLAIN, placesOnly, type TreesHeld, treeAt, within } from './web-trees.ts'
 
 // One file's diff in a task's work as hunks, as `tade/1` reads them (`hunks`,
@@ -19,6 +22,10 @@ import { measuredFrom, PLAIN, placesOnly, type TreesHeld, treeAt, within } from 
 // checkout has no changes of its own — what is not committed there is
 // nobody's — and says so, as the Desk does. A project named alone is its own
 // checkout (`sides`): what it holds since its last commit, as CHANGES lists it.
+//
+// **Coloured as the TUI colours the file** (`spans.ts`): what is there now as the new file, what
+// was taken out as the old one, as many lines as fit a frame; `serve.ts` takes them off for a
+// device whose hello did not say `spans`.
 
 /** How long a line in a box that reads one file's diff may take. */
 const BOX_LINE_MS = 15_000
@@ -52,7 +59,8 @@ export function hunkReads(doors: HunkDoors): WebHunkReads {
       if (doors.inBox !== undefined && !own) {
         const shell = await doors.inBox(task).catch((err: Error) => err)
         if (shell instanceof Error) return said(`its box could not be found: ${shell.message}`)
-        if (shell !== null) return JSON.stringify(await inBox(shell, doors, task, path, was))
+        if (shell !== null)
+          return JSON.stringify(colouredHunks(await inBox(shell, doors, task, path, was)))
       }
       const held = doors.held()
       if (held === undefined) return said(TREE_WHYS.off)
@@ -88,7 +96,11 @@ export function hunkReads(doors: HunkDoors): WebHunkReads {
       if (diff === null) return said(TREE_WHYS.unread)
       const places = held.places(own ? '' : task)
       return JSON.stringify(
-        hunksOf(diff, { path, was }, held.known(), (words) => placesOnly(words, tree.root, places)),
+        colouredHunks(
+          hunksOf(diff, { path, was }, held.known(), (words) =>
+            placesOnly(words, tree.root, places),
+          ),
+        ),
       )
     },
   }
@@ -141,4 +153,37 @@ async function inBox(
     )
   const bytes = new TextEncoder().encode(ran.output)
   return hunksOf(bytes, { path, was }, doors.held()?.known() ?? [])
+}
+
+/**
+ * A file's hunks with the TUI's colours on their lines, as many as fit a read: each hunk coloured
+ * on its own, since what lies between two is not sent, and a line too long to send whole plain.
+ */
+export function colouredHunks(said: HunksSaid, most = READ_MOST): HunksSaid {
+  if (said.why !== null || said.binary || said.hunks.length === 0) return said
+  const language = languageOf(said.path)
+  const base = { ...said, language }
+  if (language === null) return base
+  const spans: number[][] = []
+  for (const hunk of said.hunks) {
+    const one = diffSpans(
+      hunk.lines.map((line) => ({ kind: line.kind, text: line.cut ? null : line.text })),
+      language,
+    )
+    spans.push(...(one ?? hunk.lines.map(() => [])))
+  }
+  // Each line names its own `"spans":`, escaped once more in the frame.
+  const kept = spansThatFit(spans, framed(base), most, 14)
+  if (kept === null) return base
+  let at = 0
+  return {
+    ...base,
+    hunks: said.hunks.map((hunk) => ({
+      ...hunk,
+      lines: hunk.lines.map((line) => {
+        const one = kept[at++] ?? []
+        return one.length > 0 ? { ...line, spans: one } : line
+      }),
+    })),
+  }
 }

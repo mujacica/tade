@@ -66,6 +66,7 @@ import {
 import { SCRIPTED_LANE, ScriptedServer } from './scripted.ts'
 import type { NodeSession } from './serve.ts'
 import { SETTINGS_READ_PATHS, SettingsSaid } from './settings.ts'
+import { SPAN_KINDS } from './spans.ts'
 import type { TaskStartSizes } from './standing.ts'
 import {
   PlacesSaid,
@@ -74,7 +75,7 @@ import {
   ThreadsSaid,
   ThreadViewSaid,
 } from './threads.ts'
-import { TREE_SAID } from './trees.ts'
+import { TREE_SAID, TreeSourceSaid } from './trees.ts'
 import { USAGE_BY, USAGE_WINDOWS, UsageSaid } from './usage.ts'
 
 // `tade/1`'s two conformance suites (design §8.4): **every server against a
@@ -1688,7 +1689,7 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(reviews.reviews.length > 0 || reviews.why !== null).toBe(true)
       // A kind it has not, a tree named in the query, and a review of a task's own are refused.
       for (const [id, of, query] of [
-        ['t7', task, 'kind=source&path=a'],
+        ['t7', task, 'kind=folder&path=a'],
         ['t8', task, `kind=checks&project=${project}`],
         ['t9', task, 'kind=reviews'],
         ['ta', '../etc', 'kind=checks'],
@@ -3076,6 +3077,85 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       older.raw.send({ t: 'look', id: 's8', project })
       const before = await older.raw.next('looked', (frame) => frame.id === 's8')
       for (const one of before.standing.schedules) expect(one).not.toHaveProperty('thread')
+      expect(raw.closed).toBeNull()
+    })
+
+    it('colours a file, its diff and a file opened to edit as the TUI does, only for a device that says `spans`', async () => {
+      const device = await linkDevice(server)
+      const token = await sessionOf(server, device)
+      const { raw, welcome } = await socket(token, { sides: true, spans: true })
+      const read = (id: string, name: 'file' | 'hunks' | 'tree', task: string, query: string) => {
+        raw.send({ t: 'read', id, place: 'here', ask: { name, task, n: null, query } })
+        return raw.next('readed', (frame) => frame.id === id)
+      }
+      if (welcome.caps.spans !== true) expect(welcome.why.spans).toBeTruthy()
+      if (welcome.caps.spans !== true || !server.siding || welcome.caps.trees !== true) {
+        expect(raw.closed).toBeNull()
+        return
+      }
+      const { project } = await server.siding()
+      const path = (one: string) => `path=${encodeURIComponent(one)}`
+      const keyword = SPAN_KINDS.indexOf('keyword')
+      // A file's lines, each with its colours one for one, and `export` a keyword as the TUI paints it.
+      const file = FileSaid.parse(
+        JSON.parse((await read('c1', 'file', project, path(SIDED_PATH))).body ?? '{}'),
+      )
+      expect(file.language).toBe('typescript')
+      expect(file.spans?.length).toBe(file.lines.length)
+      const said = file.lines.indexOf(SIDED_SAID)
+      expect(file.spans?.[said]?.slice(0, 3)).toEqual([0, 'export'.length, keyword])
+      // Its diff's lines, coloured as the file they are in.
+      const diff = HunksSaid.parse(
+        JSON.parse((await read('c2', 'hunks', project, path(SIDED_PATH))).body ?? '{}'),
+      )
+      expect(diff.language).toBe('typescript')
+      const line = diff.hunks.flatMap((one) => one.lines).find((one) => one.text === SIDED_SAID)
+      expect(line?.spans?.slice(0, 3)).toEqual([0, 'export'.length, keyword])
+      // All of a long file, to be edited, a run of whole lines at a time, each run of one writing.
+      const source = async (id: string, query: string) => {
+        const got = await read(id, 'tree', project, `kind=source&${query}`)
+        expect(got.refused, query).toBeNull()
+        return TreeSourceSaid.parse(JSON.parse(got.body ?? '{}'))
+      }
+      const first = await source('c3', path(SIDED_LONG_PATH))
+      expect(first.why).toBeNull()
+      expect(first.was).toMatch(/^[0-9a-f]{40,64}$/)
+      expect(first.from).toBe(0)
+      expect(first.next).not.toBeNull()
+      expect(first.spans?.length).toBe(first.lines.length)
+      expect(first.lines[0]).toBe('export const n0 = 0')
+      const next = await source(
+        'c4',
+        `${path(SIDED_LONG_PATH)}&from=${first.next}&was=${first.was}`,
+      )
+      expect([next.why, next.from, next.was]).toEqual([null, first.next, first.was])
+      expect(next.lines[0]).toBe(`export const n${first.next} = ${first.next}`)
+      // A run asked of another writing is `moved`; a file holding a key never leaves whole.
+      const moved = await source('c5', `${path(SIDED_LONG_PATH)}&from=0&was=${'0'.repeat(40)}`)
+      expect(moved.why).toBeTruthy()
+      expect([moved.lines, moved.was]).toEqual([[], ''])
+      const kept = await source('c6', path(SIDED_PATH))
+      expect(kept.why).toBeTruthy()
+      expect(kept.lines).toEqual([])
+      expect(JSON.stringify(kept)).not.toContain(HUNKED_KEY)
+      // An older device reads the very answers it always did: no colours, no language.
+      const older = await socket(token, { sides: true })
+      for (const [id, name, query] of [
+        ['c7', 'file', path(SIDED_PATH)],
+        ['c8', 'hunks', path(SIDED_PATH)],
+        ['c9', 'tree', `kind=source&${path(SIDED_LONG_PATH)}`],
+      ] as const) {
+        older.raw.send({
+          t: 'read',
+          id,
+          place: 'here',
+          ask: { name, task: project, n: null, query },
+        })
+        const got = await older.raw.next('readed', (frame) => frame.id === id)
+        expect(got.refused, query).toBeNull()
+        expect(got.body).not.toContain('"spans"')
+        expect(got.body).not.toContain('"language"')
+      }
       expect(raw.closed).toBeNull()
     })
 

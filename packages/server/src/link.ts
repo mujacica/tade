@@ -330,6 +330,8 @@ export class ServerBackend implements LinkBackend {
       commits: true,
       // And one file's diff in a task's work as hunks, read in its box, in projects the person may read.
       hunks: true,
+      // And the TUI's colours on what those reads send, as its person's own Tade colours them (`spans`).
+      spans: true,
       // And the few settings a device draws, as its person's own Tade holds them (`settings.ts`).
       settings: true,
       // And the threads, as its person's own Tade folds them (`threads.ts`): read and pressed there.

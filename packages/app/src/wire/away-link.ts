@@ -217,6 +217,8 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     trees: deps.read !== undefined,
     // And what its agents used over a window, grouped, as its Usage page folds it (`usage-reads.ts`).
     usage: deps.read !== undefined,
+    // And the TUI's colours on a file's lines, a diff's and a file opened to edit (`spans.ts`).
+    spans: deps.read !== undefined,
     // And threads' second shape — models, sort keys, search, recent — where the window resolves it.
     threadModels:
       deps.read !== undefined && deps.threadSay !== undefined && deps.threadModels === true,
@@ -250,6 +252,7 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
             hunks: NOT_HUNKS,
             trees: NOT_TREES,
             usage: NOT_USAGE,
+            spans: NOT_SPANS,
             sides: NOT_SIDES,
             settings: NOT_SETTINGS,
             work: NOT_WORK,
@@ -269,6 +272,7 @@ const NOT_USAGE = 'this machine shows what its agents used on its Away page'
 const WORK_READS: readonly ReadAsk['name'][] = ['work', 'work text', 'work find']
 const NOT_HUNKS = 'this machine shows a file’s diff on its Away page'
 const NOT_SIDES = 'this machine opens a file and its checkout’s diff only on its Away page'
+const NOT_SPANS = 'this machine colours a file’s lines only on its own screens'
 const NOT_SETTINGS = 'this machine shows its settings on its Away page'
 const NOT_THREADS = 'this machine shows no threads to a device'
 const NOT_THREAD_MODELS =

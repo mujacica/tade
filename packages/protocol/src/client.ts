@@ -203,6 +203,10 @@ export const NO_GROUP_PAGES_HERE =
 export const NO_SIDES_HERE =
   'that Tade is older than this device and opens no file or project diff in place: update it'
 
+/** Why a file's lines come uncoloured: the server's welcome does not say `spans`. */
+export const NO_SPANS_HERE =
+  'that Tade is older than this device and sends no file’s colours: its lines are drawn plain'
+
 /** Why a server's threads are not read: its welcome does not say `threads`. */
 export const NO_THREADS_HERE =
   'that Tade is older than this device and keeps no threads it can show: update it'
@@ -1305,6 +1309,8 @@ export class LinkClient {
           toolPreview: true,
           // And each schedule's last thread on a look (`sides`).
           sides: true,
+          // And the TUI's colours on a file's lines and a diff's (`spans`).
+          spans: true,
           // It reads a `code` on `refused` and `closed` (`REASONS`).
           reasons: true,
           ...(this.opts.caps ?? { streams: true, says: true, acts: true, terminal: true }),

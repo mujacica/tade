@@ -116,7 +116,9 @@ describe('the tree read over the trees half', () => {
 
   it('refuses what the route would, and a tree named in the query', async () => {
     for (const [task, query] of [
-      ['app', 'kind=source&path=a'],
+      ['app', 'kind=folder&path=a'],
+      ['app', 'kind=source&path=a&from=x'],
+      ['app', 'kind=source&path=a&was=nope'],
       ['app', 'kind=checks&project=app'],
       ['app/a', 'kind=reviews'],
       ['app/a', 'kind=checks&skip=2'],

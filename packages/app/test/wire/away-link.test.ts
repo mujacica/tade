@@ -49,11 +49,13 @@ import type { WorkSource } from '@tade/workbench'
 import { ThreadWords } from '@tade/workbench/thread-words'
 import { afterEach, describe, expect, it } from 'vitest'
 import { gitEnv, tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { colourWith } from '../../src/highlight.ts'
 import type { ServerHeld } from '../../src/servers.ts'
 import { emptyTranscript } from '../../src/transcript.ts'
 import { AccountsHere } from '../../src/wire/accounts-here.ts'
 import { AwayBackend, LINK_DEVICES_FILE } from '../../src/wire/away-link.ts'
 import type { Wiring } from '../../src/wire/context.ts'
+import { requireHighlighter } from '../../src/wire/highlighter.ts'
 import { ProjectsHere } from '../../src/wire/projects-here.ts'
 import { ThreadModelChange } from '../../src/wire/thread-model-change.ts'
 import { ThreadMore } from '../../src/wire/thread-more.ts'
@@ -387,6 +389,9 @@ function threadsFor(wire: Wiring): AwayDeps['threads'] {
     },
   }
 }
+
+// Code is coloured with the machine's highlight.js, as the heart registers it (`spans`).
+colourWith(requireHighlighter)
 
 serverConformance('a laptop’s Away', async () => {
   // The orchestrator, once it is thinking: what is said to it begins a turn

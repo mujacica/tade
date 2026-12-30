@@ -40,6 +40,7 @@ import {
   NO_SETTINGS_HERE,
   NO_SHARES,
   NO_SIDES_HERE,
+  NO_SPANS_HERE,
   NO_SPEND,
   NO_STEER_FILES_HERE,
   NO_TALKS,
@@ -147,6 +148,7 @@ import {
   type Viewed,
 } from './place.ts'
 import type { PushAsk } from './push-tokens.ts'
+import { spansToldTo } from './spans.ts'
 import type { ProjectStanding } from './standing.ts'
 import { threadsToldTo } from './threads.ts'
 
@@ -433,6 +435,8 @@ export interface BackendCapabilities {
   trees?: boolean
   /** Whether it answers usage over a window, grouped, as its Spend panel folds it (`USAGE_READS`, `usage`). */
   usage?: boolean
+  /** Whether its `file`, `hunks` and `source` answers carry the TUI's colours (`spans.ts`, `spans`). */
+  spans?: boolean
   /** Whether a look says a project's queue and the revision a new automation there is made at (`queuePresses`). */
   queuePresses?: boolean
   /**
@@ -1572,6 +1576,7 @@ export class LinkServer {
           notices: frame.caps.notices === true,
           toolPreview: frame.caps.toolPreview === true,
           sides: frame.caps.sides === true,
+          spans: frame.caps.spans === true,
         })
       }
       if (frame.t === 'hello') return peer.bye('malformed')
@@ -1684,6 +1689,8 @@ class Peer {
   private readsToolPreview = false
   /** Older clients read a schedule's `thread` on a strict `looked` frame as malformed (`sides`). */
   private readsSides = false
+  /** Older clients read `spans` and `language` on a strict answer as malformed (`spans`). */
+  private readsSpans = false
   /** Verbs relayed down to this socket's local Tade and not yet answered, by the frame's id. */
   private readonly relaying = new Map<
     string,
@@ -1825,6 +1832,7 @@ class Peer {
       notices?: boolean
       toolPreview?: boolean
       sides?: boolean
+      spans?: boolean
     } = {
       place: false,
       tells: false,
@@ -1863,6 +1871,7 @@ class Peer {
     this.readsReasons = offers.reasons === true
     this.readsToolPreview = offers.toolPreview === true
     this.readsSides = offers.sides === true
+    this.readsSpans = offers.spans === true
     this.offersNotices = offers.notices === true
     const caps = this.backend.capabilities
     this.expireAt(until)
@@ -1900,6 +1909,7 @@ class Peer {
         menus: this.readsOwnMenus,
         trees: this.readsOwn('trees'),
         usage: this.readsOwn('usage'),
+        spans: this.colours,
         queuePresses: this.saysQueuePresses,
         machines: caps.machines === true && this.backend.machines !== undefined,
         tools: this.lendsTools,
@@ -2013,6 +2023,7 @@ class Peer {
         ...(this.readsOwnMenus ? {} : { menus: caps.why.menus ?? NO_MENUS_HERE }),
         ...(this.readsOwn('trees') ? {} : { trees: caps.why.trees ?? NO_TREES_HERE }),
         ...(this.readsOwn('usage') ? {} : { usage: caps.why.usage ?? NO_USAGE_HERE }),
+        ...(this.colours ? {} : { spans: caps.why.spans ?? NO_SPANS_HERE }),
         ...(this.saysQueuePresses
           ? {}
           : { queuePresses: caps.why.queuePresses ?? NO_QUEUE_PRESSES }),
@@ -2368,6 +2379,18 @@ class Peer {
   /** Whether its threads say whose each channel is (`threadOwners`). */
   private get saysThreadOwners(): boolean {
     return this.readsOwnThreads && this.backend.capabilities.threadOwners === true
+  }
+
+  /** Whether its reads carry the TUI's colours (`spans`): from any device but a node. */
+  private get colours(): boolean {
+    return (
+      this.backend.capabilities.spans === true && this.backend.read !== undefined && !this.isNode
+    )
+  }
+
+  /** A read's answer with its colours, or without them for a device whose hello did not say `spans`. */
+  private spansTold(name: string, body: string | null): string | null {
+    return spansToldTo(name, body, this.readsSpans)
   }
 
   /** What of a threads read this device's hello said it reads (`threadsToldTo`). */
@@ -2966,7 +2989,7 @@ class Peer {
           return this.out({
             t: 'readed',
             id: frame.id,
-            body: readed.body,
+            body: this.spansTold(frame.ask.name, readed.body),
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }
@@ -2983,7 +3006,7 @@ class Peer {
           return this.out({
             t: 'readed',
             id: frame.id,
-            body: readed.body,
+            body: this.spansTold(frame.ask.name, readed.body),
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }
@@ -3000,7 +3023,7 @@ class Peer {
           return this.out({
             t: 'readed',
             id: frame.id,
-            body: readed.body,
+            body: this.spansTold(frame.ask.name, readed.body),
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }
@@ -3017,7 +3040,7 @@ class Peer {
           return this.out({
             t: 'readed',
             id: frame.id,
-            body: readed.body,
+            body: this.spansTold(frame.ask.name, readed.body),
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }
@@ -3036,7 +3059,7 @@ class Peer {
           return this.out({
             t: 'readed',
             id: frame.id,
-            body: this.threadsTold(frame.ask.name, readed.body),
+            body: this.spansTold(frame.ask.name, this.threadsTold(frame.ask.name, readed.body)),
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }
@@ -3053,7 +3076,7 @@ class Peer {
             t: 'readed',
             id: frame.id,
             // Each field an older device would read as malformed goes only to one whose hello reads it.
-            body: this.threadsTold(frame.ask.name, readed.body),
+            body: this.spansTold(frame.ask.name, this.threadsTold(frame.ask.name, readed.body)),
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }
@@ -3070,7 +3093,7 @@ class Peer {
           return this.out({
             t: 'readed',
             id: frame.id,
-            body: readed.body,
+            body: this.spansTold(frame.ask.name, readed.body),
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }
@@ -3095,7 +3118,7 @@ class Peer {
           return this.out({
             t: 'readed',
             id: frame.id,
-            body: readed.body,
+            body: this.spansTold(frame.ask.name, readed.body),
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }
@@ -3113,7 +3136,7 @@ class Peer {
           return this.out({
             t: 'readed',
             id: frame.id,
-            body: readed.body,
+            body: this.spansTold(frame.ask.name, readed.body),
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }
@@ -3129,7 +3152,7 @@ class Peer {
           return this.out({
             t: 'readed',
             id: frame.id,
-            body: readed.body,
+            body: this.spansTold(frame.ask.name, readed.body),
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }
@@ -3146,7 +3169,7 @@ class Peer {
           return this.out({
             t: 'readed',
             id: frame.id,
-            body: readed.body,
+            body: this.spansTold(frame.ask.name, readed.body),
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }
@@ -3163,7 +3186,7 @@ class Peer {
           return this.out({
             t: 'readed',
             id: frame.id,
-            body: readed.body,
+            body: this.spansTold(frame.ask.name, readed.body),
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }
@@ -3173,7 +3196,7 @@ class Peer {
           return this.out({
             t: 'readed',
             id: frame.id,
-            body: readed.body,
+            body: this.spansTold(frame.ask.name, readed.body),
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }
@@ -3188,7 +3211,7 @@ class Peer {
         return this.out({
           t: 'readed',
           id: frame.id,
-          body: readed.body,
+          body: this.spansTold(frame.ask.name, readed.body),
           refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
         })
       }

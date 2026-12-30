@@ -701,6 +701,14 @@ export const CAPABILITIES = [
    */
   'usage',
   /**
+   * Code coloured as the TUI colours it (`spans.ts`): each line of a `file` answer, of a `hunks`
+   * answer and of a `tree` read's `source` carries `spans` — `[from, to, kind, …]` into
+   * `SPAN_KINDS` — and the answer its `language`, made on the machine by the window's own
+   * highlighter. Read by a device whose hello says it, since an older one reads either field on a
+   * strict answer as malformed; said by a server's welcome where its reads colour what they send.
+   */
+  'spans',
+  /**
    * The machine's terminals as cleaned rows, from anywhere (`shells.ts`): the `shells` and `shell
    * lines` reads, a terminal followed a look at a time (`follow` → `shell`, `over`, ended by
    * `unsub`), and the `shell` verb on `act` — open in a project or beside a task, type, resize,
