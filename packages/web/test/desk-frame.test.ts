@@ -241,6 +241,25 @@ describe('the top heading, on a phone and beside the list', () => {
     }
   })
 
+  it('puts Terminals directly under the project name, above Agents, with no nought', () => {
+    const side = agentsSideOf()
+    const node = side.node as StillElement
+    side.update(agentsView(store, rows, 'parcel-api', HOME, NOW, false, 'all', 2))
+    const terminals = node.querySelector('.side-terminals') as StillElement
+    const count = terminals.querySelector('.side-terminal-count') as StillElement
+    expect(node.children[0]?.className).toBe('side-title')
+    expect(node.children[1]).toBe(terminals)
+    expect(node.children[2]?.className).toContain('sb')
+    expect(terminals.getAttribute('href')).toBe('/?v=terminals&list=1&j=parcel-api')
+    expect(terminals.getAttribute('aria-label')).toBe('Terminals 2')
+    expect(count.textContent).toBe('2')
+    expect(count.hidden).toBe(false)
+    side.update(agentsView(store, rows, 'parcel-api', HOME, NOW, false, 'all', 0))
+    expect(terminals.getAttribute('aria-label')).toBe('Terminals')
+    expect(count.textContent).toBe('')
+    expect(count.hidden).toBe(true)
+  })
+
   it('draws parked queue and agent rows with the tab’s pause sign', () => {
     const side = agentsSideOf()
     side.update(agentsView(store, rows, 'parcel-api', HOME, NOW))

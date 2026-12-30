@@ -267,6 +267,7 @@ export function plainFitted(page: PlainPage, most: number): PlainSaid {
     next: page.next,
     why: page.why === null ? null : page.why.slice(0, 300),
     ...(page.chips === undefined ? {} : { chips: page.chips.slice(0, 20) }),
+    ...(page.screens === undefined ? {} : { screens: page.screens.slice(0, 20) }),
     ...(page.up === undefined ? {} : { up: page.up }),
     dropped,
   }
@@ -285,6 +286,7 @@ export function plainFitted(page: PlainPage, most: number): PlainSaid {
     by: [],
     parts: [],
     chips: undefined,
+    screens: undefined,
     up: undefined,
     why: 'that page could not be said to a device',
   })

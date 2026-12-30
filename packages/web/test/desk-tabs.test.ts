@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { StillDocument, type StillElement } from '../scripts/still-dom.ts'
+import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import { projectTabsOf } from '../src/assets/next/agents.js'
 
 // The chosen project tab is brought whole into its row when the choice changes,
@@ -66,6 +66,21 @@ describe('the chosen project tab', () => {
     flush()
     expect(scrolls[0]).toHaveBeenCalledTimes(1)
     expect(scrolls[1]).toHaveBeenCalledTimes(1)
+  })
+
+  it('is the same tabs as buttons when an orchestrator pick is given', () => {
+    const pick = vi.fn()
+    const view = projectTabsOf(pick)
+    const node = view.node as StillElement
+    view.update(tabs('two'))
+    const buttons = node.querySelectorAll('button.ptab')
+    expect(buttons).toHaveLength(3)
+    expect(node.querySelector('a.ptab')).toBeNull()
+    expect(buttons[1]?.getAttribute('class')).toBe('ptab on')
+    expect(buttons[1]?.getAttribute('aria-current')).toBe('page')
+    expect(buttons[1]?.querySelector('.pdot')?.getAttribute('class')).toBe('pdot accent-1')
+    buttons[1]?.dispatchEvent(new StillEvent('click'))
+    expect(pick).toHaveBeenCalledWith('two')
   })
 
   it('leaves a row scrolled by hand alone', () => {

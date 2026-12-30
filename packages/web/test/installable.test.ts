@@ -2,7 +2,7 @@ import { dirname, join } from 'node:path'
 import { brotliCompressSync, constants } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { type Asset, etagOf, readAssets, WORKER_FILE } from '../src/assets.ts'
-import { encodingFor } from '../src/files.ts'
+import { BROTLI_QUALITY, encodingFor } from '../src/files.ts'
 import {
   CACHE_PREFIX,
   cacheName,
@@ -859,8 +859,9 @@ describe('the real folder', () => {
       wire +=
         encodingFor('br', one) === null
           ? one.bytes.length
-          : brotliCompressSync(one.bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 9 } })
-              .length
+          : brotliCompressSync(one.bytes, {
+              params: { [constants.BROTLI_PARAM_QUALITY]: BROTLI_QUALITY },
+            }).length
     }
     // Everything the Desk has, screens nobody opened yet and type included: only
     // where an install was asked for. What a first visit waits for is above.

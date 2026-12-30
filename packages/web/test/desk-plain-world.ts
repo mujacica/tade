@@ -279,7 +279,34 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
   settings: ({ at, find }) => ({
     ...plainNone('settings', null),
     at: at === '' ? 'agents' : at,
-    tabs: [tab('agents', 'Agents', at !== 'voice'), tab('voice', 'Voice', at === 'voice')],
+    tabs: [
+      {
+        ...tab('agents', 'Agents', at === 'agents' || at.startsWith('row/')),
+        said: 'Never push · run without asking · checks before push',
+        n: 4,
+      },
+      { ...tab('talking-to-tade', 'Talking to Tade', false), said: 'claude-opus-5-5', n: 2 },
+      {
+        ...tab('away-and-notifications', 'Away & notifications', false),
+        said: 'On at tade.example.com',
+      },
+      {
+        ...tab('projects', 'Projects', false),
+        said: '2 projects, all as this machine',
+        menu: true,
+      },
+      { ...tab('this-machine', 'This machine', false), said: 'Called harbour · stays awake' },
+      { ...tab('voice', 'Voice', at === 'voice'), said: 'Off' },
+      {
+        ...tab('tade-itself', 'Tade itself', false),
+        said: 'Reports its own trouble · 2 keys kept',
+        link: true,
+      },
+    ],
+    screens: [
+      { ...tab('extensions', 'Extensions', false), said: '4 on · 1 tool server' },
+      { ...tab('updates', 'Updates', false), said: '1 update' },
+    ],
     chips: [
       { at: 'changed', words: 'Changed', on: at === 'changed', n: 3 },
       { at: 'safety', words: 'Safety', on: at === 'safety', n: 7 },

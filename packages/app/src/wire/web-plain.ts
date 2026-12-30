@@ -7,6 +7,7 @@ import {
   intakeRow,
   type PlainName,
   type PlainPage,
+  type PlainTab,
   type PlainWanted,
   plainNone,
   plainOut,
@@ -189,7 +190,7 @@ export function plainWired(
           : undefined
       // What a linked project's agents reached for, under its rows: read only for Projects.
       const reached = at?.kind === 'group' && at.id === 'projects' ? await readReached(wire) : null
-      return settingsPage(of.settings.reachable(), wanted, bumps, {
+      const page = settingsPage(of.settings.reachable(), wanted, bumps, {
         changed: of.settings.changed(),
         declared: wire.opts.extensions?.reaches() ?? {},
         ...(history === undefined ? {} : { history }),
@@ -201,6 +202,8 @@ export function plainWired(
           return list === null || list.readAt === null ? [] : list.models
         },
       })
+      // Its home lists the machine's own screens as rows, each saying where it stands.
+      return at?.kind === 'home' ? { ...page, screens: settingsScreens(wire, of.face()) } : page
     },
     usage: (wanted) =>
       usagePage(wanted, (window, by) => usageNow(wire, window, by), wire.opts.config.workers.swap),
@@ -387,4 +390,52 @@ function intakeOf(held: Pick<SnapshotInput, 'intake' | 'sources' | 'runs'>) {
     sources: held.sources.map((one) => sourceRow(one)),
     runs: held.runs.map((one) => runRow(one, BUDGET)),
   }
+}
+
+/**
+ * Settings' home's own rows for the machine's screens, each with where it
+ * stands in a few words: Extensions by how many are on, Updates by the last
+ * look. Out of what this window already holds — nothing is imported, read or
+ * asked of the network to say it — and never a nought: where there is nothing
+ * to count, a word (`none on`, `not checked yet`).
+ */
+export function settingsScreens(wire: Wiring, face: PlainFace): PlainTab[] {
+  const extensions = (wire.opts.extensions?.list() ?? []).filter((one) => one.source !== 'mcp')
+  const on = extensions.filter((one) => one.state === 'ready').length
+  const trouble = extensions.filter(
+    (one) => one.state === 'broken' || one.state === 'needs setup',
+  ).length
+  const servers = Object.values(wire.opts.config.mcp.servers).filter(
+    (one) => one.enabled === true,
+  ).length
+  const extensionsSaid = [
+    on === 0 ? 'None on' : `${on} on`,
+    servers === 0 ? '' : `${servers} tool ${servers === 1 ? 'server' : 'servers'}`,
+    trouble === 0 ? '' : `${trouble} ${trouble === 1 ? 'needs' : 'need'} you`,
+  ]
+    .filter((one) => one !== '')
+    .join(' · ')
+  const shown = face.updates?.shown() ?? null
+  // Everything its page says is out, one held back for a caution too.
+  const look = shown?.look ?? null
+  const behind =
+    look === null
+      ? 0
+      : look.programs.filter((one) => one.behind).length + (look.tade.newer === null ? 0 : 1)
+  const updatesSaid =
+    shown === null
+      ? ''
+      : shown.running !== null
+        ? `Updating: ${shown.running.done} of ${shown.running.of}`
+        : !shown.look?.asked
+          ? 'Not checked yet'
+          : behind === 0
+            ? 'Up to date'
+            : `${behind} ${behind === 1 ? 'update' : 'updates'}`
+  return [
+    ...(face.tools === undefined
+      ? []
+      : [{ at: 'extensions', words: 'Extensions', on: false, said: extensionsSaid }]),
+    ...(shown === null ? [] : [{ at: 'updates', words: 'Updates', on: false, said: updatesSaid }]),
+  ]
 }

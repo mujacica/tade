@@ -1,7 +1,7 @@
 // What stands around everything else, as the window's own regions: the rail
 // (`rail.js`), the project tabs along the top with Find, the agents sidebar
 // (`agents.js`), the pane, the orchestrator's strip (`talk.js`) and the foot
-// bar under it — one account's limits at a time and what today came to — and the five screens down
+// bar under it — one account's limits at a time and what today came to — and the four screens down
 // the right (`tabsOf`), at every size. On a phone the same parts are stacked.
 // Built once and patched, never rebuilt.
 
@@ -23,7 +23,7 @@ import {
 import { button } from './make.js'
 import { sheetRead } from './pane-later.js'
 import { footOn } from './phone-drawer.js'
-import { filtered, filterSaid, HOME, pathOf, shellList } from './place.js'
+import { filtered, filterSaid, HOME, pathOf } from './place.js'
 import { PLAIN_WORDS } from './plain.js'
 
 /** The key that opens Find and every act: ⌘K where the keyboard has one, else Ctrl K. */
@@ -32,7 +32,7 @@ export const FIND_KEY = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ??
   : 'Ctrl K'
 
 /**
- * The screens: the Inbox, Threads, Agents, Terminals and the conversation with Tade
+ * The screens: the Inbox, Threads, Agents and the conversation with Tade
  * (`also` are the views each is lit on). Down the right on a wide screen, and
  * standing in a Duo's right strip where there is one (`asideOf`); a floating bar
  * along the bottom on a narrow one (`phone.css`). The drawer has them too, and
@@ -47,9 +47,8 @@ const TABS = [
     key: 'agents',
     word: 'Agents',
     icon: 'queue',
-    also: ['project', 'timeline', 'changes', 'commits', 'checks', 'reviews', 'files'],
+    also: ['project', 'terminals', 'timeline', 'changes', 'commits', 'checks', 'reviews', 'files'],
   },
-  { key: 'terminals', word: 'Terminals', icon: 'terminal', count: 'terminals' },
   { key: 'tade', word: 'Tade', icon: 'talk' },
 ]
 
@@ -169,6 +168,7 @@ function topOf(ctx) {
   const find = button('Find or do anything', {
     kind: 'find-press',
     icon: 'search',
+    label: 'Find or do anything',
     key: FIND_KEY,
     does: () => ctx.find(),
   })
@@ -227,19 +227,15 @@ function tabsOf(ctx, shown) {
         classOn(link, 'on', on)
         if (on) link.setAttribute('aria-current', 'page')
         else link.removeAttribute('aria-current')
-        const n =
-          tab.count === true ? view.all.need : tab.count === 'terminals' ? (view.terminals ?? 0) : 0
+        const n = tab.count === true ? view.all.need : 0
         classOn(link, 'hot', tab.count === true && n > 0)
-        classOn(link.lastChild, 'terminal-count', tab.count === 'terminals')
         textIn(link.lastChild, n > 0 ? String(n) : '')
         const said = `${tab.word}${n > 0 ? ` ${n}` : ''}`
         if (link.getAttribute('aria-label') !== said) link.setAttribute('aria-label', said)
         const href =
-          tab.key === 'terminals'
-            ? pathOf(shellList(view.place))
-            : tab.key === 'agents' && view.agentsAt
-              ? view.agentsAt
-              : pathOf({ ...HOME, view: tab.key, project: view.place.project })
+          tab.key === 'agents' && view.agentsAt
+            ? view.agentsAt
+            : pathOf({ ...HOME, view: tab.key, project: view.place.project })
         if (link.getAttribute('href') !== href) link.setAttribute('href', href)
       }
     },

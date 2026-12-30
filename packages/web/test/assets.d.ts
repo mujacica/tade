@@ -1415,8 +1415,12 @@ declare module '*/assets/next/agents.js' {
     project: string | null,
     place: Place,
     now: number,
+    hideFinished?: boolean,
+    scope?: string,
+    openTerminals?: number,
   ): {
     project: string
+    terminals: { count: number; href: string }
     agents: {
       key: string
       group: string
@@ -1441,7 +1445,10 @@ declare module '*/assets/next/agents.js' {
     section: string | null
     started: string
   } | null
-  export function projectTabsOf(): { node: any; update(tabs: unknown[]): void }
+  export function projectTabsOf(pick?: ((key: string) => void) | null): {
+    node: any
+    update(tabs: unknown[]): void
+  }
   export function agentsSideOf(): { node: any; update(view: unknown): void }
 }
 
@@ -1597,11 +1604,19 @@ declare module '*/assets/next/picture-open.js' {
 
 declare module '*/assets/next/settings-home.js' {
   export const PLACES: readonly { view: string; icon: string }[]
+  export function homeRows(view: {
+    tabs?: readonly any[]
+    screens?: readonly any[]
+    facts?: Record<string, any>
+    isServer?: boolean
+  }): { key: string; title: string; rows: { key: string; title?: string; said?: string }[] }[]
   export function settingsHome(): {
     node: any
     update(view: {
       tabs: readonly any[]
       chips?: readonly any[]
+      screens?: readonly any[]
+      facts?: Record<string, any>
       typed: string
       on: boolean
       home: boolean
@@ -1986,6 +2001,12 @@ declare module '*/assets/next/settings-groups.js' {
   export function changedSaid(tab: { n?: number }): string
   export function chipAt(chip: { at: string; on: boolean }): string
   export function chipSaid(chip: { words: string; n?: number }): string
+  export const SECTIONS: readonly { key: string; title: string; holds: readonly string[] }[]
+  export function sectionOf(key: string): string
+  export function devicesSaid(away: any): string
+  export function sharesSaid(shares: any): string
+  export function accountsSaid(answer: any): string
+  export function setupNeeds(away: any, accounts: any, places: any): string[]
 }
 
 declare module '*/assets/next/foot-card.js' {
@@ -2073,6 +2094,7 @@ declare module '*/assets/next/talks.js' {
     deps: { held: any; follow(store: any, on: any): any },
   ): {
     choose(id: string | null): void
+    pick(id: string | null): void
     chosen(): string | null
     front(): { node: any; head: any }
     opened(project: string | null): { node: any }
@@ -2099,6 +2121,7 @@ declare module '*/assets/next/talks.js' {
     tip: string
     tipTone: string
     letter: string
+    running: number
     waiting: number
     said: string
   })[]
@@ -3125,15 +3148,7 @@ declare module '*/assets/next/rail.js' {
   export const HERE: 'here'
   export function railOf(ctx: unknown): {
     node: any
-    update(
-      tiles: unknown,
-      face?: unknown,
-      on?: boolean,
-      onThreads?: boolean,
-      onTerminals?: boolean,
-      openTerminals?: number,
-      terminalsHref?: string,
-    ): void
+    update(tiles: unknown, face?: unknown, on?: boolean, onThreads?: boolean): void
   }
   export function sheetLater(ctx: unknown): {
     node: any

@@ -459,6 +459,57 @@
     padding-bottom: var(--s3);
   }
 }
+/* A screen's head with a way back (`screens.js`'s `is-top`): one rule for every
+   one of them. On a phone or a Duo it is the top bar — ‹ where Tade's mark was,
+   then the name — and the top bar steps aside, so ‹ never stands on a row of
+   its own. Wider, the top bar names the page, so a plain screen's head does not
+   say it again, and a head left with nothing in it is not drawn
+   (`browser-desk-plain.ts`'s `heads`); a Duo on its side has ‹ in that bar. */
+.top-back {
+  display: none;
+}
+@media (min-width: 721px) and (max-width: 1100px) and (pointer: coarse) {
+  /* Threads and Terminals are places of their own on the bar of screens, not inside another. */
+  body:has(
+      > .screen-pane:not([hidden])
+        > .screen:not([hidden], .threads-screen, .terminals-screen)
+        > .mh.is-top
+    )
+    .top-back {
+    display: inline-flex;
+    min-width: 44px;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+  }
+  body > .screen-pane > .screen.plain-screen > .mh.is-top > .back {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  body:has(> .screen-pane:not([hidden]) > .screen:not([hidden]) > .mh.is-top) > .top {
+    display: none;
+  }
+  .screen-pane > .screen > .mh.is-top {
+    min-height: calc(52px + var(--sat));
+    padding-top: calc(var(--s1) + var(--sat));
+  }
+}
+@media (min-width: 721px) {
+  .plain-screen > .mh.is-top > h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .plain-screen > .mh.is-top:has(> .sub:empty):not(:has(> .acts > :not([hidden]))) {
+    min-height: 0;
+    padding-block: 0;
+    border-bottom: 0;
+  }
+}
 @media (max-width: 720px) {
   .mh {
     padding: var(--s1) var(--s4) var(--s2) var(--s2);

@@ -335,12 +335,45 @@ const LOOKS: {
     : []),
   {
     name: 'shell-nav',
-    path: '',
+    path: `?v=agents&j=${PROJECT}`,
+    check: async (page, where) => {
+      const seen = (await page.evaluate(`({
+        side: document.querySelector('.side-terminals')?.checkVisibility() === true,
+        label: document.querySelector('.side-terminals')?.getAttribute('aria-label') ?? '',
+        count: document.querySelector('.side-terminal-count')?.textContent ?? '',
+        main: [...document.querySelectorAll('body > .tabs a.tab, .phone-drawer .drawer-nav a.tab')]
+          .some((one) => one.textContent.trim().startsWith('Terminals')),
+        rail: document.querySelector('.rail-terminals') !== null
+      })`)) as { side: boolean; label: string; count: string; main: boolean; rail: boolean }
+      note(
+        'Agents side entry',
+        where,
+        seen.side &&
+          seen.label === `Terminals ${terminals.size}` &&
+          seen.count === String(terminals.size) &&
+          !seen.main &&
+          !seen.rail,
+        JSON.stringify(seen),
+      )
+    },
+  },
+  {
+    name: 'shell-drawer',
+    path: `?v=agents&j=${PROJECT}`,
     does: async (page) => {
-      // The phone's proof is the drawer; desk and Duo already show their own nav.
-      if ((await page.evaluate(`matchMedia('(max-width: 720px)').matches`)) === true)
-        await page.evaluate(`document.querySelector('.phone-brand')?.click()`)
+      await page.evaluate(`document.querySelector('.phone-brand')?.click()`)
       await page.waitForTimeout(300)
+    },
+    check: async (page, where) => {
+      const words = (await page.evaluate(
+        `[...document.querySelectorAll('.phone-drawer .drawer-nav a.tab')].map((one) => one.textContent.trim())`,
+      )) as string[]
+      note(
+        'main drawer nav',
+        where,
+        words.length === 4 && !words.some((one) => one.startsWith('Terminals')),
+        JSON.stringify(words),
+      )
     },
   },
   {
@@ -633,23 +666,42 @@ async function reachable(made: Engine, origin: string, state: object): Promise<v
     for (const path of pages) {
       fresh()
       await go(page, origin, path, '.top')
+      // The side's entry is one press; reaching Agents is one on a visible main nav,
+      // or two through Tade's mark and its drawer.
       let presses = 1
-      if (size.name === 'phone') {
-        presses = 2
-        await page.evaluate(`document.querySelector('.phone-brand')?.click()`)
-        await page.waitForTimeout(200)
-        await page.evaluate(
-          `[...document.querySelectorAll('.phone-drawer a.tab')].find((one) => one.textContent.trim().startsWith('Terminals'))?.click()`,
-        )
-      } else if (size.name === 'duo-large') {
-        await page.evaluate(
-          `[...document.querySelectorAll('body > .tabs a.tab')].find((one) => one.textContent.trim().startsWith('Terminals'))?.click()`,
-        )
-      } else {
-        await page.evaluate(`document.querySelector('.rail-terminals')?.click()`)
-      }
       let listed = false
       try {
+        if (size.name === 'desk') {
+          presses += 2
+          await page.evaluate(`document.querySelector('.phone-brand')?.click()`)
+          await page.waitForTimeout(200)
+          await page.evaluate(
+            `[...document.querySelectorAll('.phone-drawer .drawer-nav a.tab')].find((one) => one.textContent.trim().startsWith('Agents'))?.click()`,
+          )
+        } else {
+          const direct = (await page.evaluate(`(() => {
+            const one = [...document.querySelectorAll('body > .tabs a.tab')]
+              .find((each) => each.textContent.trim().startsWith('Agents'))
+            if (one?.checkVisibility() !== true) return false
+            one.click()
+            return true
+          })()`)) as boolean
+          if (direct) presses += 1
+          else {
+            presses += 2
+            await page.evaluate(`document.querySelector('.phone-brand')?.click()`)
+            await page.waitForTimeout(200)
+            await page.evaluate(
+              `[...document.querySelectorAll('.phone-drawer .drawer-nav a.tab')].find((one) => one.textContent.trim().startsWith('Agents'))?.click()`,
+            )
+          }
+        }
+        await until(
+          page,
+          `document.querySelector('.side-terminals')?.checkVisibility() === true`,
+          8_000,
+        )
+        await page.evaluate(`document.querySelector('.side-terminals')?.click()`)
         await until(
           page,
           `location.search.includes('v=terminals') && location.search.includes('list=1') && document.querySelector('.terminals-screen')?.checkVisibility() === true && document.querySelectorAll('.terminals-screen .term-group').length > 0`,
@@ -657,14 +709,14 @@ async function reachable(made: Engine, origin: string, state: object): Promise<v
         )
         listed = true
       } catch {
-        // The note below says which page and size did not reach the list.
+        // The note below says which page and size did not reach the list through the side.
       }
       const url = new URL(page.url())
       const where = `${size.name} from ${path}`
       const fromProject = path === `?v=project&j=${PROJECT}` || path === `?t=${TASK}`
       const defaulted = !fromProject || url.searchParams.get('j') === PROJECT
       note(
-        'terminals reachable',
+        'terminals reachable through Agents side',
         where,
         url.searchParams.get('v') === 'terminals' &&
           url.searchParams.get('list') === '1' &&
@@ -676,16 +728,25 @@ async function reachable(made: Engine, origin: string, state: object): Promise<v
       try {
         await until(
           page,
-          `[...document.querySelectorAll('body > .tabs a.tab')].find((one) => one.textContent.trim().startsWith('Terminals'))?.querySelector('.n')?.textContent === ${expected}`,
+          `document.querySelector('.side-terminal-count')?.textContent === ${expected}`,
           8_000,
         )
       } catch {
-        // The count note below holds what the page actually drew.
+        // The count note below holds what the side actually drew.
       }
       const count = await page.evaluate(
-        `[...document.querySelectorAll('body > .tabs a.tab')].find((one) => one.textContent.trim().startsWith('Terminals'))?.querySelector('.n')?.textContent ?? ''`,
+        `document.querySelector('.side-terminal-count')?.textContent ?? ''`,
       )
-      note('open count', where, count === String(terminals.size), `${count} of ${terminals.size}`)
+      note(
+        'open count on Agents side',
+        where,
+        count === String(terminals.size),
+        `${count} of ${terminals.size}`,
+      )
+      const main = (await page.evaluate(
+        `[...document.querySelectorAll('body > .tabs a.tab, .phone-drawer .drawer-nav a.tab, .rail-terminals')].some((one) => one.textContent.trim().startsWith('Terminals'))`,
+      )) as boolean
+      note('main nav excludes Terminals', where, !main, String(main))
     }
     await context.close()
   }

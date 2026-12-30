@@ -126,7 +126,7 @@ export function threadsScreen(ctx, shell) {
     does: () => make.open(),
   })
   addChannel.prepend(el('span', { class: 'th-g', text: '+', attrs: { 'aria-hidden': 'true' } }))
-  // Tade's mark, where one screen's Threads home has no top bar (`threads.css`).
+  // Tade's mark, where one screen's Threads home stands in for the top bar (`pane.css`'s `is-top`).
   const brand = button('', {
     kind: 'bare th-i th-brand',
     label: 'Open machines and screens',
