@@ -10,7 +10,6 @@
 import { classOn, el, into, keyed, placeholderOn, textIn } from '../dom.js'
 import { isLogin, signInSheet } from '../sign-in.js'
 import { draftStore, reasonFor } from '../talk.js'
-import { isPicture, readFile, refusedFor } from './attach.js'
 import { button } from './make.js'
 import { micOf } from './mic.js'
 
@@ -123,6 +122,7 @@ export function composerOf(ctx, on) {
   })
   // What is said goes after what is typed, to be read before it is sent.
   const mic = micOf({ input, put: (words) => put(words), say })
+  let model
   into(row, attach, input, mic.node, stop, send)
   into(field, chips, row)
   into(node, field, said.node, came, why, loose, picker)
@@ -205,6 +205,14 @@ export function composerOf(ctx, on) {
   }
 
   async function take(list) {
+    // Read on the first file, never with the page (`attach.js`).
+    let read
+    try {
+      read = await import('./attach.js')
+    } catch (err) {
+      return say(`It was not added: ${err.message}.`, true)
+    }
+    const { isPicture, readFile, refusedFor } = read
     for (const file of list) {
       const no = refusedFor(file, files.length)
       if (no !== '') {
@@ -221,8 +229,8 @@ export function composerOf(ctx, on) {
       ]
       chipsIn()
       try {
-        const read = await readFile(file, pasted)
-        files = files.map((one) => (one.key === key ? { ...read, key, reading: false } : one))
+        const got = await readFile(file, pasted)
+        files = files.map((one) => (one.key === key ? { ...got, key, reading: false } : one))
       } catch (err) {
         files = files.filter((one) => one.key !== key)
         say(`It was not added: ${err.message}.`, true)
@@ -337,7 +345,7 @@ export function composerOf(ctx, on) {
     /** Whether leaving the page would lose something: a file, or words this browser would not keep. */
     losing: () => files.length > 0 || (input.value.trim() !== '' && !kept),
     /** `talk` as the store says it: undefined before anything was read. */
-    update(talk, name = 'Tade') {
+    update(talk, name = 'Tade', id = null) {
       mine = talk?.mine === true
       const reason = mine ? '' : reasonFor(talk)
       field.hidden = !mine
@@ -347,6 +355,12 @@ export function composerOf(ctx, on) {
       const ask = `Ask ${name}`
       placeholder(stop.hidden ? `Ask or tell ${name}` : ask, ask)
       input.setAttribute('aria-label', `Ask or tell ${name}`)
+      // What it runs on, beside the microphone, read with its first box (`talk-model.js`).
+      model ??= import('./talk-model.js').then((read) => read.chipOf(ctx, mic.node))
+      model.then(
+        (chip) => chip.update(talk, id, mine),
+        (err) => say(`${err}`, true),
+      )
       why.hidden = reason === ''
       textIn(why, reason)
       dockRoom()

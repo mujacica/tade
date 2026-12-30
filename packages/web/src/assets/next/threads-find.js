@@ -150,7 +150,12 @@ export function threadsFind(ctx, parts) {
       ...over,
     })
     const choices = places?.models ?? []
-    const levels = choices.find((one) => one.value === (mine?.asked ?? ''))?.thinking ?? []
+    // Its own model's levels; where it names none, those of what it runs on now, else every thread's size.
+    const levelsOf = (value) => choices.find((one) => one.value === value)?.thinking ?? []
+    const levels =
+      [mine?.asked, mine?.model, 'medium']
+        .map((value) => (value ? levelsOf(value) : []))
+        .find((one) => one.length > 0) ?? []
     menu.draw(
       [
         [

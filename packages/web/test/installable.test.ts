@@ -267,6 +267,8 @@ describe('the real folder', () => {
       'next/agent-row.js',
       'next/agent-work.js',
       'next/asking.js',
+      // What a picture or a file added to Tade's box is read with, on the first one (`composer.js`).
+      'next/attach.js',
       // Pictures and files with words to an agent or in a thread, read on the clip's first press.
       'next/box-clip.js',
       'next/box-files.js',
@@ -338,6 +340,8 @@ describe('the real folder', () => {
       // Only loaded when Start needs the person's size choice.
       'next/start-size.js',
       'next/talk-find.js',
+      // The model chip in an orchestrator's box, read on its first press.
+      'next/talk-model.js',
       // The agents beside a conversation, read when the Tade screen is first opened (`talks.js`).
       'next/team-kept.js',
       'next/team-screen.js',
