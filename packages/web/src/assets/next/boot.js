@@ -18,6 +18,7 @@ import { shellBars } from '../shell-bars.js'
 import { projectsOf, talkOf } from '../store.js'
 import { untouched } from '../switch.js'
 import { forgetUnsent } from '../unsent.js'
+import { reconcileRemovals } from './acts.js'
 import { agentsSideOf, agentsView, projectNow, projectTabsOf, tabsView } from './agents.js'
 import { agentsAtHeld, backToList, goneTo } from './agents-at.js'
 import { layoutOn, overInbox, SPLIT } from './aside.js'
@@ -506,6 +507,9 @@ function draw() {
   // The Inbox is every machine's, held by this page: what waits elsewhere wears its machine's tile.
   const here =
     held.store === held.own ? rows : foldedRows(everyRow(held.own), held.own.inbox, keyOf)
+  // A successful removal stays hidden until an update actually drops its row.
+  reconcileRemovals(rows)
+  if (here !== rows) reconcileRemovals(here)
   inbox.rows(here, held.own.places, now)
   const open = opened()
   const gone = goneTo(place, open, held.store.had)
@@ -587,6 +591,7 @@ function draw() {
     open: read?.key ?? open?.key ?? (carded ? front.row.key : null),
     now,
     none: noneSaid(),
+    reading: !held.store.had,
   })
   filter.update({ place, projects })
   screens.node.hidden = !screen
@@ -691,13 +696,13 @@ function keep(now) {
 }
 
 function noneSaid() {
-  if (!held.store.had) return 'Asking the machine…'
+  if (!held.store.had) return 'Loading…'
   const at = held.store.fresh === null ? '' : shortClockOf(held.store.fresh.at)
   return emptySaid(filtered(place), at)
 }
 
 function noPaneSaid() {
-  return held.store.had ? 'Pick something to read it here.' : ''
+  return held.store.had ? 'Pick something to read it here.' : 'Loading…'
 }
 
 function barsNow(how, now) {

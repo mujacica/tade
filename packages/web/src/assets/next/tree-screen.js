@@ -1,7 +1,7 @@
 // The five screens of one tree's work, under one head and one row of links. Each
 // is drawn from its own reader (`trees.js`), and everything picked is in the address.
 
-import { el, into, keyed, textIn } from '../dom.js'
+import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { standing } from './acts.js'
 import { nameOf } from './folds.js'
 import { button, markIn, markOf } from './make.js'
@@ -192,11 +192,12 @@ function noneLine(reader) {
       const why = reader.failed()
         ? 'The machine did not answer.'
         : page === null
-          ? 'Reading…'
+          ? 'Loading…'
           : page.why === null
             ? words
             : whySaid(page.why)
       textIn(said, why)
+      classOn(said, 'ld-s', page === null && !reader.failed())
       node.hidden = why === ''
       retry.hidden = !(reader.failed() || (page?.why ?? null) !== null)
     },
@@ -560,7 +561,7 @@ export function projectChecks(ctx) {
         checks.failed() && page === null
           ? 'The machine did not answer.'
           : page === null
-            ? 'Reading…'
+            ? 'Loading…'
             : '',
       )
       keyed(

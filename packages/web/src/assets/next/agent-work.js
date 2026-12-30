@@ -2,7 +2,7 @@
 // the person reads further up (`vlist.js`), and everything before is read as they
 // get near it (`agent-feed.js`).
 
-import { el, into, keyed, textIn } from '../dom.js'
+import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
 import { feedOf, workPath } from './agent-feed.js'
 import { findBarOf } from './agent-find.js'
@@ -258,6 +258,7 @@ export function agentWork(ctx, on) {
     if (head === null) {
       const why = agentHeadTrouble()
       textIn(quiet, why ? `It could not be drawn: ${why}` : 'Opening…')
+      classOn(quiet, 'ld', !why)
       quiet.hidden = false
       return
     }
@@ -333,13 +334,15 @@ export function agentWork(ctx, on) {
   function quietIn(told, events) {
     const lines = []
     const why = feed.why()
-    if (!feed.read() && why === null && events.length === 0) lines.push('Reading what was said…')
+    const reading = !feed.read() && why === null && events.length === 0
+    if (reading) lines.push('Loading what was said…')
     // What stays true of this Tade is said in what is known of it (`cannot`), never a row here.
     else if (why !== null && why !== 'off' && !(told && events.length > 0 && !PASSES.includes(why)))
       lines.push(feed.meta().said ?? WHY[why] ?? WHY.unread)
     else if (feed.read() && events.length === 0 && why === null)
       lines.push('Nothing has been said yet.')
     textIn(quiet, lines.join(' '))
+    classOn(quiet, 'ld', reading)
     quiet.hidden = lines.length === 0
   }
 

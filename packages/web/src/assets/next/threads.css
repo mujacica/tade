@@ -507,12 +507,9 @@ a.th-group-hd.on {
   padding: var(--s3) var(--s4);
 }
 
-/* Reading: grey bars where the rows and lines will be, never "Reading…". */
-.is-reading:empty {
-  height: 136px;
-  margin: var(--s4);
-  background: repeating-linear-gradient(var(--raised) 0 12px, transparent 0 28px);
-  opacity: 0.6;
+/* Read and not answered yet: Tade's mark (`desk.css`'s `.ld`), small at the sidebar's top. */
+.th-side > .th-wait {
+  padding: var(--s3) var(--s4);
 }
 
 /* Nothing in a column, or a draft: its mark, why, and how it goes on. */

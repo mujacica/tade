@@ -141,7 +141,9 @@ export function threadsScreen(ctx, shell) {
   })
   const making = make.node
   const groups = el('div', { class: 'th-groups' })
-  into(side, sideHead, findBox, hits, making, groups, addChannel)
+  // The channels while they are read: Tade's mark beside its words (`desk.css`'s `.ld-s`).
+  const sideWait = el('p', { class: 'quiet ld-s th-wait', text: 'Loading channels…' })
+  into(side, sideHead, findBox, hits, making, sideWait, groups, addChannel)
 
   // ── the main column: a thread's head, its conversation and box; or a channel's page ──
   const head = el('header', { class: 'th-head' })
@@ -182,6 +184,8 @@ export function threadsScreen(ctx, shell) {
   into(page, rows, archived, autoHead, autoRows)
   const said = el('p', { class: 'quiet th-said', attrs: { role: 'status' } })
   const none = emptyOf('#')
+  // Whatever the main column waits on, Tade's mark in its middle: never a column that looks empty.
+  const wait = el('div', { class: 'ld th-wait', attrs: { role: 'status' } })
   const box = el('form', { class: 'th-box' })
   const words = el('textarea', { attrs: { rows: '1', 'aria-label': 'Reply in this thread' } })
   const send = button('', { kind: 'main', icon: 'send', label: 'Send' })
@@ -199,7 +203,7 @@ export function threadsScreen(ctx, shell) {
   // A draft's line over its box: where it goes, and how it is named.
   const draftSaid = el('p', { class: 'quiet th-draft-said' })
   into(box, draftSaid, field, boxSaid)
-  into(main, head, lines, page, none.node, said, newer, box)
+  into(main, head, lines, page, none.node, wait, said, newer, box)
 
   // What whoever the reply goes to can be asked for by name, listed on a slash.
   const slash = triggerOn(words, {
@@ -639,7 +643,7 @@ export function threadsScreen(ctx, shell) {
       },
     )
     const reading = answer === null && !list.why
-    classOn(rows, 'is-reading', reading)
+    waitFor(reading, 'Loading threads…')
     const channel = held.places.body?.channels?.find((one) => one.key === open)
     const count = threads.length + (answer?.left ?? 0)
     none.say(
@@ -661,7 +665,11 @@ export function threadsScreen(ctx, shell) {
     sortPress.setAttribute('aria-label', `${sorted} · Sort threads`)
     return {
       title: channel ? `# ${channel.name}` : '',
-      sub: [`${count} thread${count === 1 ? '' : 's'}`, channelModelOf(channel, held.places.body)]
+      // No count until the read came back: a channel being read is not a channel of none.
+      sub: [
+        reading ? '' : `${count} thread${count === 1 ? '' : 's'}`,
+        channelModelOf(channel, held.places.body),
+      ]
         .filter(Boolean)
         .join(' · '),
     }
@@ -788,7 +796,7 @@ export function threadsScreen(ctx, shell) {
       textIn(newer.querySelector('.btn-words'), `↓ ${fresh} new`)
     }
     const left = answer?.left ?? 0
-    classOn(lines, 'is-reading', answer === null && !held.thread.why)
+    waitFor(answer === null && !held.thread.why, 'Loading thread…')
     none.say(answer !== null && thread === null && !held.thread.why, 'This thread is not here')
     textIn(said, held.thread.why || (left > 0 ? `${left} earlier lines are not shown.` : ''))
     const home = channels?.find((one) => one.key === thread?.home)
@@ -873,8 +881,15 @@ export function threadsScreen(ctx, shell) {
     node.replaceChildren(...presses, also)
   }
 
+  /** The main column's mark while what it shows is read; hidden by whatever draws next. */
+  function waitFor(on, words) {
+    wait.hidden = !on
+    if (on) textIn(wait, words)
+  }
+
   function update(next) {
     view = next
+    wait.hidden = true
     const { place, now } = next
     const one = oneNow()
     owners = ownersOf(held.places.body)
@@ -928,7 +943,13 @@ export function threadsScreen(ctx, shell) {
         'placeholder',
         channel ? `Start a thread in # ${channel.name}` : 'Start a thread',
       )
-    } else none.say(true, 'Pick a channel')
+    } else {
+      // The channels not read yet: the mark, and no ask to pick from a list that is not there.
+      const reading = held.places.body === null && !held.places.why
+      waitFor(reading, 'Loading threads…')
+      none.say(!reading, 'Pick a channel')
+    }
+    sideWait.hidden = held.places.body !== null || held.places.why !== ''
     // The draft's chip says what it will start on; a live thread's, what its next turn runs on.
     const channel = held.places.body?.channels?.find((each) => each.key === shownOpen)
     const model = chipOf(

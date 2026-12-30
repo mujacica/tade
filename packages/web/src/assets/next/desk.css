@@ -360,6 +360,65 @@ body:has(> .outside) {
   color: var(--dim);
   padding: var(--s5) var(--s4);
 }
+/* Waiting on an answer, everywhere away waits: Tade's mark turning half a turn and resting, as
+   the splash's does (`OPENING_PACE`), centred (`.ld`) or small beside its words (`.ld-s`). It comes
+   in after 300 ms, so a quick answer never flashes it; never an empty state before one came. */
+.ld,
+.ld-s {
+  animation: ld-in 0.2s 0.3s both;
+}
+.ld {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--s3);
+  flex: 1;
+  min-height: 160px;
+  padding: var(--s6) var(--s4);
+  color: var(--dim);
+  font-size: var(--fs2);
+}
+.ld-s {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.ld::before,
+.ld-s::before {
+  content: "";
+  flex: none;
+  width: 28px;
+  height: 28px;
+  background:
+    linear-gradient(var(--amber) 0 0) 100% 0 / 50% 50% no-repeat,
+    linear-gradient(var(--amber) 0 0) 0 100% / 50% 50% no-repeat;
+  animation: ld-turn 1.4s infinite;
+}
+.ld-s::before {
+  width: 10px;
+  height: 10px;
+}
+@keyframes ld-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ld-turn {
+  0%,
+  43% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+  to {
+    transform: rotate(180deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ld::before,
+  .ld-s::before {
+    animation: none;
+  }
+}
 .quiet {
   color: var(--dim);
   font-size: var(--fs2);

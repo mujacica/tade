@@ -6,7 +6,7 @@
 
 import { actsOf, NEEDS } from '../acts.js'
 import { keyOf } from '../controls.js'
-import { el, into, keyed, textIn } from '../dom.js'
+import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { act, deliver } from './acts.js'
 import { actionList } from './agent-action-list.js'
 import { button, confirmAct } from './make.js'
@@ -248,13 +248,14 @@ function noneOf(reader, words, rows) {
       const why = reader.failed()
         ? 'The machine did not answer.'
         : page === null
-          ? 'Reading…'
+          ? 'Loading…'
           : page.why !== null
             ? whySaid(page.why)
             : page[rows].length === 0
               ? words
               : ''
       textIn(node, why)
+      classOn(node, 'ld-s', why === 'Loading…')
       node.hidden = why === ''
     },
   }
