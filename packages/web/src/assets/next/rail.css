@@ -23,7 +23,7 @@
   min-height: 44px;
   max-width: 60vw;
   padding: 0 var(--s3) 0 var(--s1);
-  border-radius: 22px;
+  border-radius: var(--r);
   background: var(--side);
   border: 1px solid var(--line2);
   color: var(--ink);
@@ -49,7 +49,7 @@
   min-width: 18px;
   height: 18px;
   padding: 0 var(--s1);
-  border-radius: 9px;
+  border-radius: var(--r);
   background: var(--need-fill);
   color: var(--main-ink);
   font-size: var(--fs1);

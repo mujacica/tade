@@ -151,7 +151,7 @@
   min-width: 24px;
   height: 22px;
   padding: 0 var(--s2);
-  border-radius: 999px;
+  border-radius: var(--r);
   background: var(--need-fill);
   color: var(--main-ink);
   font: 700 var(--fs1) / 22px var(--ui);
@@ -173,7 +173,7 @@
   min-width: 24px;
   height: 22px;
   padding: 0 var(--s2);
-  border-radius: 999px;
+  border-radius: var(--r);
   line-height: 22px;
 }
 
@@ -299,7 +299,7 @@
     margin: 0;
     padding: 0 var(--s3);
     transform: translateX(-50%);
-    border-radius: 999px;
+    border-radius: var(--r);
     font-size: var(--fs1);
     line-height: 18px;
     white-space: nowrap;
@@ -352,7 +352,7 @@
     gap: var(--s1);
     padding: var(--s1);
     border: 1px solid var(--line);
-    border-radius: 999px;
+    border-radius: var(--r);
     background: var(--card);
     box-shadow: 0 6px 24px var(--shade);
   }
@@ -360,7 +360,7 @@
     flex: 1 1 0;
     min-width: 44px;
     min-height: 44px;
-    border-radius: 999px;
+    border-radius: var(--r);
   }
   :root:not(.rail-right) body > .tabs .tab .n {
     left: calc(50% + 4px);

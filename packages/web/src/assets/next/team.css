@@ -45,7 +45,7 @@ body:not(.on-talk) .top-team {
   height: 32px;
   padding: 0 var(--s3) 0 var(--s1);
   border: 1px solid var(--line2);
-  border-radius: 999px;
+  border-radius: var(--r);
   color: var(--ink);
   font: 500 var(--fs2) / 1 var(--ui);
   white-space: nowrap;

@@ -214,11 +214,9 @@ const pressed = (name: string) =>
 
 /** Every size: who there is to talk to, on a project's own page too, and who works for the one open. */
 async function looked(made: Engine, origin: string, state: object): Promise<void> {
-  // Nothing in this world moves, so three sizes are looked at beside each other.
+  // Nothing in this world moves, so three sizes are looked at beside each other, each in both themes.
   world()
-  const left = SIZES.flatMap((size) =>
-    (size === DESK || size === SIZES[0] ? [true, false] : [true]).map((dark) => ({ size, dark })),
-  )
+  const left = SIZES.flatMap((size) => [true, false].map((dark) => ({ size, dark })))
   const some = async () => {
     for (let next = left.shift(); next !== undefined; next = left.shift()) {
       const { size, dark } = next

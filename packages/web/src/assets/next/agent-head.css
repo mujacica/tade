@@ -616,7 +616,7 @@
     margin: 0;
     padding: 0 var(--s3);
     transform: translateX(-50%);
-    border-radius: 999px;
+    border-radius: var(--r);
     font-size: var(--fs1);
     line-height: 18px;
     white-space: nowrap;
