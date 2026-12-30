@@ -346,7 +346,10 @@ export function pressActing(deps: ActingDeps & { presses: PressDoors }): PressAc
     const one = proposalsHere(wire).find((each) => each.proposal.task === call.task)
     if (one === undefined) throw new NotThere(`${call.task} is not work put to you to decide`)
     const now = proposalRev(one)
-    if (now !== call.was) throw new Moved(`${call.task} has been decided about since`, now)
+    // Proposed work decided from the Inbox names it by the Inbox row's revision
+    // (`waitingItems`' `String(proposal.at)`), the screen by its own: either is what was shown.
+    const shown = call.was === now || (one.settled === null && call.was === String(one.proposal.at))
+    if (!shown) throw new Moved(`${call.task} has been decided about since`, now)
     if (one.settled !== null)
       throw new NotOffered(`${call.task} is settled already: ${one.settled}`)
     try {

@@ -45,8 +45,6 @@ const MACHINE_ACTS = [
     'Turn on an extension or a tool server',
     'Or off, or write one down, or run its action',
   ],
-  ['schedules', 'Make an automation', 'Run one now, rename, pause or remove it'],
-  ['proposals', 'Decide proposed work', 'Start it, make it wait, hand it on or leave it'],
   ['finished', 'Close every finished agent', 'Their worktrees and branches go with them'],
   ['notes', 'Remember a note', 'Or change one, or forget it'],
   ['settings', 'Change a setting', 'Any of them, from here'],
@@ -55,7 +53,6 @@ const MACHINE_ACTS = [
   ['groups', 'Make or change a group of projects', 'Its accounts and its own Tade'],
   ['devices', 'Pair a device or link a Tade Server', 'Or let one in, or sign one out'],
   ['updates', 'Update Tade', 'Or reload it'],
-  ['branches', 'Rename or push an agent’s branch', 'Agent worktrees'],
   ['queued', 'Retell queued work, or what it waits for', 'Every piece in the queue'],
 ]
 

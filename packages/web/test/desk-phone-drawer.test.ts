@@ -5,7 +5,6 @@ import { composerOf } from '../src/assets/next/composer.js'
 import { ASIDE_PX, asideOf, frameOf, railRight } from '../src/assets/next/frame.js'
 import { DRAWER_SWIPE, FOOT, MORE, phoneDrawerOf } from '../src/assets/next/phone-drawer.js'
 import { HOME } from '../src/assets/next/place.js'
-import { PLAIN_WORDS } from '../src/assets/next/plain.js'
 import { HERE, tilesOf } from '../src/assets/next/rail.js'
 import { NOW } from './fixtures.ts'
 
@@ -144,15 +143,12 @@ describe('the phone drawer', () => {
       'drawer-head',
       'm-rows drawer-machines',
       'drawer-nav',
-      'drawer-more',
       'drawer-foot',
     ])
-    // Usage is at the foot, so it is not listed twice.
-    expect(node.querySelectorAll('.drawer-more a').map((one) => one.textContent)).toEqual(
-      MORE.filter((view) => !FOOT.some((one) => one.view === view)).map(
-        (view) => PLAIN_WORDS[view as keyof typeof PLAIN_WORDS]?.name,
-      ),
-    )
+    // Nothing under the four places but Usage and Settings: Automations and Branches are the
+    // Agents side's, Proposed work the Inbox's (asked for by the person, 30 Dec).
+    expect(MORE.every((view) => FOOT.some((one) => one.view === view))).toBe(true)
+    expect(node.querySelector('.drawer-more')).toBeNull()
     const foot = node.querySelectorAll('.drawer-foot a')
     expect(foot.map((one) => one.textContent)).toEqual(['Usage', 'Settings'])
     expect(foot.map((one) => one.getAttribute('href'))).toEqual(['/?v=usage', '/?v=settings'])

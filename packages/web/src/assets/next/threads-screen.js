@@ -44,6 +44,8 @@ import { triggerOn } from './trigger.js'
 
 /** How often what is open is read again while it is on the screen. */
 const AGAIN_MS = 4_000
+/** Where an automation is: the Agents side's AUTOMATIONS, in its project. */
+const AUTOMATIONS = { view: 'agents', section: 'automations' }
 /** How many threads a channel's group shows in the sidebar before `N more`. */
 const GROUP_MOST = 5
 /** A draft's key in the address: never a thread's, which has a kind before its colon. */
@@ -646,7 +648,7 @@ export function threadsScreen(ctx, shell) {
         textIn(item.firstChild.lastChild, one.project)
         hrefIn(
           item.firstChild,
-          pathOf({ ...HOME, view: 'schedules', at: one.project, machine: place.machine }),
+          pathOf({ ...HOME, ...AUTOMATIONS, project: one.project, machine: place.machine }),
         )
       },
     )

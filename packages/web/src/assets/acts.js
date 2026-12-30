@@ -190,6 +190,10 @@ export function bodyFor(verb, row, key, rev, typed) {
   if (verb === 'clock') {
     return { ...whole, was: typed.clock.rev, clock: typed.clock.id, change: typed.change }
   }
+  if (verb === 'timer') {
+    const { clock, change, name } = typed
+    return { ...whole, was: clock.timer ?? '', clock: clock.id, change, name: name ?? '' }
+  }
   if (verb === 'decide') {
     const { doc, decision, said } = typed
     return { ...whole, was: doc.rev, task: doc.task, name: doc.name, decision, said: said ?? '' }

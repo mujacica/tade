@@ -180,6 +180,7 @@ function clocksOf(standing: StandingHeld | undefined): ClockIn[] {
     paused: one.paused,
     turned: null,
     times: 0,
+    timer: one.timer,
     next: moment(one.next),
     last: null,
   }))

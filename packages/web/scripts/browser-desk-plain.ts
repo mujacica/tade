@@ -1,5 +1,6 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { waitingItems } from '@tade/core/pure'
 import type { Outcome, WebActing } from '../src/acting.ts'
 import { FALLBACK_ROOTS } from '../src/fields.ts'
 import { Streams } from '../src/peers.ts'
@@ -92,7 +93,7 @@ async function serve(home: string) {
       }
     },
     readingFor: (reach: Reach) => {
-      const made = held.get(reach.device) ?? projector(deskInput({ reach }), NOW)
+      const made = held.get(reach.device) ?? projector(withProposal(deskInput({ reach })), NOW)
       held.set(reach.device, made)
       return made
     },
@@ -103,6 +104,24 @@ async function serve(home: string) {
   const bound = await server.listen()
   const at = bound.find((one) => one.startsWith('127.0.0.1')) ?? ''
   return { server, origin: `http://${at}`, tickets }
+}
+
+/** Proposed work waiting in the Inbox, as the window's fold puts it (`waitingItems`): a parked task. */
+const PROPOSED = 'parcel-api/old-sdk'
+function withProposal(input: ReturnType<typeof deskInput>): ReturnType<typeof deskInput> {
+  const proposal = {
+    task: PROPOSED,
+    schedule: 'sentry.new-errors',
+    key: 'f1',
+    title: 'Fix the flaky upload retry',
+    links: [],
+    at: NOW - 60_000,
+  }
+  const waiting = waitingItems({ tasks: [], proposals: [{ proposal, settled: null }], now: NOW })
+  return {
+    ...input,
+    inbox: { waiting: waiting.map((one) => ({ ...one, doc: null })), answered: [] },
+  }
 }
 
 /** Only the looks with one of these in their name: `--look=settings` or `--look=a,b`. */
@@ -682,19 +701,31 @@ async function missing(made: Engine, origin: string, state: object): Promise<voi
     const page = await context.newPage()
     const sure = () =>
       page.evaluate(`document.querySelector('dialog.confirm[open] .btn.main')?.click()`)
+    // Proposed work is decided in the Inbox, Start or Leave, as the window's DECISIONS decide it;
+    // its old page's address lands there (asked for by the person, 30 Dec).
     await go(page, origin, '?v=proposals')
-    await press(page, 'Start it')
-    await page.fill('.plain-form textarea', 'It fails every tenth upload')
-    await press(page, 'Save')
+    note('proposals land in the Inbox', where, new URL(page.url()).search === '', page.url())
+    await page.waitForSelector('.list .row', { timeout: 8_000 })
+    // It is Tade's to decide first, so it waits under With Tade, folded, as the window's does.
+    await page.evaluate(`[...document.querySelectorAll('.list .grp-fold')].find((one) =>
+      one.textContent.includes('With Tade') && one.getAttribute('aria-expanded') !== 'true')?.click()`)
     await page.waitForTimeout(300)
+    await page.evaluate(`(() => {
+      const row = [...document.querySelectorAll('.list li')].find((one) =>
+        one.textContent.includes('old-sdk'))
+      const start = [...(row?.querySelectorAll('button') ?? [])].find((one) => one.textContent.trim() === 'Start')
+      start?.click()
+    })()`)
+    await page.waitForTimeout(500)
     const started = asked.at(-1) ?? {}
     note(
       'proposal',
       where,
       started.verb === 'proposal' &&
         started.decision === 'start' &&
-        started.because === 'It fails every tenth upload' &&
-        started.task === 'harbor-web/flaky-upload-retry',
+        started.because === 'started from the Inbox' &&
+        started.task === PROPOSED &&
+        started.was === String(NOW - 60_000),
       JSON.stringify(started),
     )
     await go(page, origin, '?v=finished')

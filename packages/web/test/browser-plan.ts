@@ -101,10 +101,14 @@ export const CUT_ALLOWED: readonly Cut[] = [
   { selector: '.qi b', how: 'ellipsis', mark: null },
   { selector: '.qi-why > span:last-child', how: 'ellipsis', mark: null },
   { selector: '.qi-told > span:last-child', how: 'ellipsis', mark: null },
-  // A schedule's name down the side; Schedules in Settings has every word.
-  { selector: '.ci > span:first-child', how: 'ellipsis', mark: null },
-  // A branch and its commit beside GIT's heading, which opens them.
-  { selector: '.sb-link .sb-r', how: 'ellipsis', mark: null },
+  // An automation's name and when down the side; its menu is headed by every word of its name.
+  { selector: '.ci-w > *', how: 'ellipsis', mark: null },
+  // What a heading says at its right (a branch and its commit beside GIT, `vs main`), opened by it.
+  { selector: '.sb-r', how: 'ellipsis', mark: null },
+  // A path, a commit or a branch down a section of the side: each opens whole in the pane.
+  { selector: '.wr-n', how: 'ellipsis', mark: null },
+  { selector: '.wb-w > *', how: 'ellipsis', mark: null },
+  { selector: '.w-facts dd', how: 'ellipsis', mark: null },
   // The phone's compact agent title: the whole name is its title and the
   // heading of its menu, while the strip keeps every action one finger away.
   { selector: '.agent-bar.is-compact .mh h2', how: 'ellipsis', mark: null },

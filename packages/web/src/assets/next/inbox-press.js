@@ -77,6 +77,18 @@ export function rowPress(ctx, row, type) {
       does: () => said(handTo(handSaid({ project: row.project, want }), row.project).said),
     }
   }
+  if (one.kind === 'propose') {
+    if (actsOf(ctx.session()).steer !== true) return { word: 'Look', does: open }
+    const go = (decision) => () => void propose(ctx, row, decision).then((came) => said(came.said))
+    return {
+      word: one.word,
+      does: go('start'),
+      choices: [
+        { word: 'Start', main: true, does: go('start') },
+        { word: 'Leave', main: false, does: go('leave') },
+      ],
+    }
+  }
   if (one.kind === 'checks') {
     const tree = { project: row.project, of: row.id }
     return { word: one.word, does: () => ctx.go(treePlace(HOME, tree, 'checks'), 'push') }
@@ -134,6 +146,12 @@ export function cardActsOf(ctx, row) {
     }
   } else if (row.kind === 'doc') {
     words = docActs(ctx, row, add, () => answers.length, documentButtons ? question : null)
+  } else if (row.waiting?.kind === 'proposal') {
+    // Start or Leave, as the window's Inbox decides a proposal (`waitingAnswers`).
+    if (steers) {
+      add('Start', () => propose(ctx, row, 'start'), true)
+      add('Leave', () => propose(ctx, row, 'leave'))
+    }
   } else if (row.task?.approval) {
     if (standing(row, 'answer', session).kind === 'yes') {
       if (shownWhole(row.task))
@@ -354,4 +372,20 @@ export function laterOf(ctx, row) {
       key: keyOf(),
       rev: ctx.revOf(),
     })
+}
+
+/**
+ * Decide proposed work from where it waits, with the window's own reason
+ * (`decisions.ts`): `was` is the row's own revision, which the machine names it at.
+ */
+export function propose(ctx, row, decision) {
+  const task = row.waiting.task ?? row.id
+  const because = decision === 'start' ? 'started from the Inbox' : 'left from the Inbox'
+  const typed = { project: row.project, task, decision, because, on: '', message: '' }
+  return deliver(ctx, 'proposal', {
+    ...typed,
+    was: row.waiting.rev,
+    key: keyOf(),
+    rev: ctx.revOf(),
+  })
 }

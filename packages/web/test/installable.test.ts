@@ -314,6 +314,8 @@ describe('the real folder', () => {
       'next/shell-grid.js',
       'next/shell-screen.js',
       'next/shells.js',
+      // What the Agents side lists under a section once it opens, and an automation's menu.
+      'next/side-sections.js',
       // Only loaded when Start needs the person's size choice.
       'next/start-size.js',
       'next/talk-find.js',
@@ -381,6 +383,8 @@ describe('the real folder', () => {
         'next/shares.css',
         // The terminals, linked as they open (`screens.js`).
         'next/shell.css',
+        // The Agents side's sections' rows, linked as the first opens (`side-sections.js`).
+        'next/side-sections.css',
         // The agents beside a conversation, linked as the Tade screen opens (`talks.js`).
         'next/team.css',
         // The Threads place's, linked as it opens (`threads-screen.js`).
@@ -709,7 +713,11 @@ describe('the real folder', () => {
     // project groups", "link unlink confusing"): `groups-page.js`, `account-marks.js`,
     // `plain-parts.js`, `plain-picker.js` and their rules in `plain.css`, about 4.5 KiB, read
     // with the plain screens: 182,578 bytes measured.
-    expect(after).toBeLessThan(179 * 1024)
+    // 183 KiB with the Agents side's sections opening in place as the window's do, and an
+    // automation's acts on its row (2026-12-30, asked for by the person: "all other views like
+    // files git changes etc should be in this same window"): `side-sections.js` and its sheet,
+    // about 3 KiB, read when a section first opens: 186,382 bytes measured.
+    expect(after).toBeLessThan(183 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     // IBM Plex Mono went without its hinting tables (`cvt`, `fpgm`, `prep`) the same
     // day, for the Threads place's room under the install's bound: the same glyph

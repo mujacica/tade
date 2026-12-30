@@ -16,10 +16,6 @@
 
 import { byText } from '../store.js'
 import { docIdOf, inFilter } from './place.js'
-
-/** Where proposed work is decided: the Proposed work screen, To decide. */
-export const PROPOSALS = { view: 'proposals', task: null, at: '' }
-
 import { laneAsked } from './words.js'
 
 /** The groups, in the order they are answered: core's `WAITING_GROUPS`. Only `tade` is not counted. */
@@ -137,9 +133,8 @@ export function foldedRows(rows, inbox, keyOf) {
       const asked = titleOf(one.says?.words ?? '')
       if (asked !== '') return { ...folded, name: asked, what: row.doc?.name ?? row.what }
     }
-    // Proposed work is decided on its own screen (`proposal`, with a reason),
-    // so its row leads there rather than to a task nobody has started.
-    return one?.kind === 'proposal' ? { ...folded, tree: PROPOSALS } : folded
+    // Proposed work is decided where it waits, Start or Leave, as the window's Inbox decides it.
+    return folded
   })
 
   // And a reader's comments on something shared, answered on its card (`inbox-press.js`).
@@ -471,10 +466,10 @@ export function rowPressOf(row) {
     }
   }
   if (row.kind === 'asked') return { kind: 'open', word: 'Answer' }
+  // Proposed work, the person's or Tade's to decide first: Start or Leave, as DECISIONS has it.
+  if (row.waiting?.kind === 'proposal') return { kind: 'propose', word: 'Start' }
   if (group === 'tade') return { kind: 'open', word: 'Look' }
   if (group === 'decide') return { kind: 'decide', word: 'Decide' }
-  if (group === 'proposed' && row.waiting?.kind === 'proposal')
-    return { kind: 'open', word: 'Decide' }
   if (group === 'proposed') return { kind: 'open', word: row.kind === 'review' ? 'Review' : 'Look' }
   if (group === 'stuck') return { kind: 'open', word: 'Look' }
   if (group === 'red') return { kind: 'checks', word: 'Checks' }

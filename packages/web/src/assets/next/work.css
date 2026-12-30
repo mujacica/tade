@@ -383,7 +383,7 @@
   .addw:not(:focus-within, .has-words) :is(select, .btn) {
     display: none;
   }
-  body.on-screen:not(.pushed) .pane.screen-pane {
+  body:is(.on-screen, .on-beside):not(.pushed) .pane.screen-pane {
     display: flex;
   }
   body.on-screen .list {

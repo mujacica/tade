@@ -318,6 +318,8 @@ function changesPart(ctx, checks) {
         tree,
         kind: 'diff',
         asked: {},
+        // The one chosen in the Agents side's CHANGES: opened, and brought into view.
+        wanted: place.at,
         files: held?.files ?? [],
         next: held === null ? 0 : held.all - held.files.length,
         key: held?.tree?.head ?? '',

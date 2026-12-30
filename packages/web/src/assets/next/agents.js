@@ -17,7 +17,7 @@ import {
 import { menuTrigger, rowActions } from './agent-row-actions.js'
 import { rowMark, sorted } from './folds.js'
 import { button, markIn, markOf } from './make.js'
-import { HOME, pathOf, treePlace } from './place.js'
+import { HOME, pathOf } from './place.js'
 import {
   QUEUE_SCOPES,
   queueLook,
@@ -28,6 +28,7 @@ import {
   toldOf,
 } from './queue-tree.js'
 import { clocksOf, hostsOf, momentSaid } from './work.js'
+import { standingOn } from './work-acts.js'
 
 /** A wire moment as a number; null where none was said or it cannot be read. */
 function moment(at) {
@@ -106,6 +107,9 @@ export function tabsView(names, rows, chosen, place) {
   }))
 }
 
+/** Which side section a tree's screen in the pane is opened from. */
+const TREE_SECTION = { changes: 'changes', files: 'files', commits: 'git' }
+
 /** One project's sidebar: its agents, its queue, its schedules and where its work is. */
 export function agentsView(store, rows, project, place, now, hideFinished = false, scope = 'all') {
   if (project === null) return null
@@ -160,6 +164,7 @@ export function agentsView(store, rows, project, place, now, hideFinished = fals
   const stems = stemsOf(shown)
   const clock = (at) => momentSaid(at, now)
   const branch = host?.desk?.branch ?? null
+  // The project's own checkout, whose CHANGES, FILES and GIT the side lists.
   const at = { project, of: '' }
   const notes = [...(store.rows?.notes?.values() ?? [])].filter(
     (one) => one.scope === null || one.scope === project,
@@ -197,32 +202,31 @@ export function agentsView(store, rows, project, place, now, hideFinished = fals
     plan: tree.some((one) => one.parent !== null)
       ? pathOf({ ...HOME, view: 'project', project })
       : '',
-    clocks: host === null ? [] : clocksOf(host, now),
-    // CHANGES, FILES, NOTES and GIT, as the window's side heads them, each opening its screen.
+    host,
+    clocks: host === null ? [] : clocksOf(host, now).filter((one) => !leaving.has(one.key)),
+    // CHANGES, FILES, NOTES and GIT, as the window's side heads them: each opens in place, and
+    // what is chosen in it opens in the pane beside (`side-sections.js`).
     links: [
       {
         key: 'changes',
         word: 'Changes',
         n: branch?.dirty ?? null,
         said: branch?.base ? `vs ${branch.base.replace(/^origin\//, '')}` : '',
-        href: pathOf(treePlace(HOME, at, 'changes')),
       },
+      { key: 'files', word: 'Files', n: null, said: '' },
+      { key: 'notes', word: 'Notes', n: notes, said: '' },
       {
-        key: 'files',
-        word: 'Files',
-        n: null,
-        said: '',
-        href: pathOf(treePlace(HOME, at, 'files')),
-      },
-      { key: 'notes', word: 'Notes', n: notes, said: '', href: pathOf({ ...HOME, view: 'notes' }) },
-      {
-        key: 'commits',
+        key: 'git',
         word: 'Git',
         n: null,
         said: branch === null ? '' : [branch.name, branch.head].filter(Boolean).join(' · '),
-        href: pathOf(treePlace(HOME, at, 'commits')),
       },
     ],
+    // The section the address asks for, or the one whose work is open in the pane beside.
+    section: place.section ?? TREE_SECTION[place.view] ?? null,
+    tree: at,
+    branch,
+    place,
     started: pathOf({ ...HOME, view: 'start', at: project }),
   }
 }
@@ -306,6 +310,7 @@ function sectionOf(word, open = true) {
   head.addEventListener('click', () => {
     shut = !shut
     fold()
+    node.tadeFolded?.(shut)
   })
   fold()
   into(node, head, body)
@@ -313,28 +318,29 @@ function sectionOf(word, open = true) {
     node,
     body,
     head,
+    // A count of none is not drawn: an empty section's heading says so by itself (Amir).
     count(n, right = '') {
-      textIn(head.children[2], n === null ? '' : String(n))
+      textIn(head.children[2], n === null || n === undefined || n === 0 ? '' : String(n))
       textIn(head.children[3], right)
     },
+    /** Open it, where something asks for it (the address, or what is open beside). */
+    open() {
+      if (!shut) return false
+      shut = false
+      fold()
+      return true
+    },
+    shut: () => shut,
   }
 }
 
-/**
- * CHANGES, FILES, NOTES and GIT: a heading as the window's, folded, that opens its screen — what
- * the window lists under each is that screen's, a press away, never a second drawing of it here.
- */
-function linkSectionOf() {
-  const node = el('a', { class: 'sb sb-link is-shut' })
-  into(
-    node,
-    icon('chevron'),
-    el('span', { class: 'sb-w' }),
-    el('span', { class: 'sb-n' }),
-    el('span', { class: 'sb-r' }),
-  )
-  return into(el('li'), node)
-}
+/** What draws a section's rows, read the first time one is opened (`side-sections.js`). */
+let sections = null
+const sectionsRead = () => (sections ??= import('./side-sections.js'))
+
+/** The mark an automation wears, as the window's (`scheduleMark`): paused, failing, a watch, a clock. */
+const clockMark = (one) =>
+  one.paused ? '‖' : one.bad ? '!' : one.clock.kind === 'watch' ? '◎' : '↻'
 
 /** The sidebar: one project's agents, queue, schedules and work. */
 export function agentsSideOf(ctx, pane) {
@@ -386,9 +392,97 @@ export function agentsSideOf(ctx, pane) {
   into(queueHead, queue.head, scopes, plan)
   const queueNone = el('p', { class: 'sb-none' })
   queue.body.append(queueNone)
-  const work = el('ul', { class: 'w-links' })
+  const clocksNone = el('p', { class: 'sb-none', text: 'Nothing runs on a clock here.' })
+  clocks.body.append(clocksNone)
+  // CHANGES, FILES, NOTES and GIT, folded as the window's; what is under each is read once it opens.
+  const work = el('div', { class: 'w-links' })
+  const parts = new Map()
+  const partOf = (key, word) => {
+    const one = sectionOf(word, false)
+    one.node.dataset.section = key
+    one.drawn = null
+    one.node.tadeFolded = (shut) => {
+      if (!shut) sectionsShown(one, key)
+    }
+    parts.set(key, one)
+    return one.node
+  }
+  into(
+    work,
+    partOf('changes', 'Changes'),
+    partOf('files', 'Files'),
+    partOf('notes', 'Notes'),
+    partOf('git', 'Git'),
+  )
+  clocks.node.dataset.section = 'automations'
   const empty = el('p', { class: 'sb-none side-empty', text: 'No project is open here.' })
   into(node, head, agents.node, queue.node, clocks.node, work, empty)
+  let last = null
+  /** Read what draws a work section, then draw it under its heading. */
+  function sectionsShown(one, key) {
+    if (one.drawn === null) {
+      one.drawn = 'reading'
+      sectionsRead()
+        .then((m) => {
+          one.drawn = m.sectionOf(ctx, key)
+          one.body.replaceChildren(one.drawn.node)
+          if (last !== null) one.drawn.update(last)
+        })
+        .catch((err) => {
+          one.drawn = null
+          const why = err instanceof Error ? err.message : String(err)
+          one.body.replaceChildren(el('p', { class: 'sb-none', text: `It did not load: ${why}` }))
+        })
+    } else if (one.drawn !== 'reading' && last !== null) one.drawn.update(last)
+  }
+  /** Where the address or the pane names a section, it is opened, and brought into view once. */
+  let broughtTo = null
+  function sectionAsked(view) {
+    const key = view.section
+    if (key === null) {
+      broughtTo = null
+      return
+    }
+    const one = key === 'automations' ? clocks : parts.get(key)
+    if (one === undefined) return
+    if (one.open() && key !== 'automations') sectionsShown(one, key)
+    if (broughtTo === key || view.place.section !== key) return
+    broughtTo = key
+    requestAnimationFrame(() => one.node.scrollIntoView({ block: 'start' }))
+  }
+
+  /**
+   * One automation's presses, as the window's row and menu have them (`scheduleRow`,
+   * `scheduleMenuItems`): ‖ or ▶ under the pointer, and ≡ for Open, Run now, Pause or Resume,
+   * Rename… and Remove. Each only where the session may (`standingOn`).
+   */
+  function clockActs(item) {
+    item.classList.add('side-row')
+    const toggle = button('', {
+      kind: 'bare side-row-quick',
+      icon: 'pause',
+      does: () => sectionsRead().then((m) => m.clockTurn(ctx, item.tadeClock)),
+    })
+    const more = menuTrigger(button('', { kind: 'bare side-row-more', icon: 'more' }), (from) =>
+      sectionsRead().then((m) => m.clockMenu(ctx, item.tadeClock, from)),
+    )
+    const node = into(
+      el('div', { class: 'side-row-acts' }),
+      into(el('div', { class: 'side-quick' }), toggle),
+      more,
+    )
+    item.tadeActs = {
+      update(one, may) {
+        const turn = one.paused ? 'Resume' : 'Pause'
+        toggle.replaceChildren(icon(one.paused ? 'play' : 'pause'))
+        toggle.hidden = !may.clock
+        toggle.setAttribute('aria-label', `${turn} ${one.name}`)
+        toggle.title = turn
+        more.setAttribute('aria-label', `More about ${one.name}`)
+      },
+    }
+    return node
+  }
 
   function actionsFor(item, quick = false) {
     item.classList.add('side-row')
@@ -504,6 +598,7 @@ export function agentsSideOf(ctx, pane) {
       empty.hidden = has
       for (const one of [head, agents.node, queue.node, clocks.node, work]) one.hidden = !has
       if (!has) return
+      last = view
       shownProject = view.project
       textIn(title, view.project)
       if (start.getAttribute('href') !== view.started) start.setAttribute('href', view.started)
@@ -583,33 +678,59 @@ export function agentsSideOf(ctx, pane) {
           item.tadeActs.update(one)
         },
       )
+      // AUTOMATIONS as the window's: a mark, the name, when it next runs; paused ones faded.
       const off = view.clocks.filter((one) => one.paused).length
-      clocks.count(view.clocks.length, off === 0 ? '' : `${off} paused`)
+      const bad = view.clocks.filter((one) => one.bad).length
+      clocks.count(
+        view.clocks.length,
+        bad > 0 ? `${bad} not looking` : off === 0 ? '' : `${off} paused`,
+      )
+      clocksNone.hidden = view.clocks.length > 0
+      const session = ctx?.session()
+      const may = {
+        clock:
+          !!session && view.host !== null && standingOn(view.host, 'clock', session).kind === 'yes',
+      }
       keyed(
         clockList,
         view.clocks,
         (one) => one.key,
-        () => into(el('li', { class: 'ci' }), el('span'), el('span', { class: 'ci-when' })),
+        () => {
+          const item = el('li')
+          const row = el('button', { class: 'ci', attrs: { type: 'button' } })
+          into(
+            row,
+            el('span', { class: 'mk', attrs: { 'aria-hidden': 'true' } }),
+            into(el('span', { class: 'ci-w' }), el('b'), el('span', { class: 'ci-said' })),
+            el('span', { class: 'ci-when' }),
+          )
+          row.addEventListener('click', () =>
+            sectionsRead().then((m) => m.clockMenu(ctx, item.tadeClock, row)),
+          )
+          return into(item, row, clockActs(item))
+        },
         (item, one) => {
-          textIn(item.firstChild, one.name)
-          textIn(item.lastChild, one.paused ? 'paused' : one.clock.when)
-          classOn(item, 'is-bad', one.bad)
+          const [mark, words, when] = item.firstChild.children
+          item.tadeClock = { ...one, project: view.project, host: view.host }
+          textIn(mark, clockMark(one))
+          textIn(words.firstChild, one.name)
+          textIn(words.lastChild, one.clock.when)
+          const next = one.clock.next
+          textIn(
+            when,
+            one.paused ? 'paused' : next === null ? 'done' : momentSaid(next, Date.now()),
+          )
+          classOn(item.firstChild, 'is-bad', one.bad)
+          classOn(item.firstChild, 'is-off', one.paused)
+          item.tadeActs.update(one, may)
         },
       )
-      keyed(
-        work,
-        view.links,
-        (one) => one.key,
-        linkSectionOf,
-        (item, one) => {
-          const link = item.firstChild
-          const [, word, n, said] = link.children
-          textIn(word, one.word)
-          textIn(n, one.n === null || one.n === undefined ? '' : String(one.n))
-          textIn(said, one.said)
-          if (link.getAttribute('href') !== one.href) link.setAttribute('href', one.href)
-        },
-      )
+      for (const one of view.links) {
+        const part = parts.get(one.key)
+        part.count(one.n, one.said)
+        if (part.drawn !== null && part.drawn !== 'reading' && !part.shut()) part.drawn.update(view)
+      }
+      sectionAsked(view)
     },
   }
 }

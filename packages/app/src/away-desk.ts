@@ -36,7 +36,11 @@ export interface DeskHeld {
   /** The whole journal's queue lines. */
   events: readonly TadeEvent[]
   queued?: readonly QueuedWithRoute[]
-  clocks: readonly (ScheduleView & { turned?: { by: string; at: string; times: number } })[]
+  clocks: readonly (ScheduleView & {
+    turned?: { by: string; at: string; times: number }
+    /** `timer`'s `was` (`timerRev`), made where the window's own rules are. */
+    timer?: string
+  })[]
   /** Every document the journal says its work produced, and one as its row says it. */
   documents: readonly Document[]
   documentIn(one: Document): DocumentIn
@@ -138,6 +142,7 @@ function clockIn(one: DeskHeld['clocks'][number]): ClockIn {
     paused: one.paused,
     turned: one.turned ? { by: bySaid(one.turned.by), at: Date.parse(one.turned.at) } : null,
     times: one.turned?.times ?? 0,
+    ...(one.timer === undefined ? {} : { timer: one.timer }),
     next: one.next[0] ?? null,
     last: look
       ? { at: look.at, failed: look.problem !== null }
