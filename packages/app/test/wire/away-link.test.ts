@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { join } from 'node:path'
-import { noSpend, ScheduleDoes, taskDocumentsDir } from '@tade/core'
+import { noSpend, ScheduleDoes, taskDocumentsDir, writeSetting } from '@tade/core'
 import { objectIn, textOf, workIn } from '@tade/harnesses-core'
 import {
   ATTACHED,
@@ -191,7 +191,12 @@ async function laptop(
         moveThinker: () => {},
         setTade: async () => 'Tade runs as it.',
       }),
-      projects: new ProjectsHere(wire, { use: () => {} }),
+      // What a link wrote is taken up as the window takes it (`Settings.use`), so a look after reads it.
+      projects: new ProjectsHere(wire, {
+        use: () => {
+          wire.opts.config = wire.opts.client.config
+        },
+      }),
     }),
     // Its agents' own records, read as its Away page reads them (`work`).
     ...agentRecord(),
@@ -746,10 +751,18 @@ serverConformance('a laptop’s Away', async () => {
         },
         projects: {
           ...held.projects,
-          [CARDED_PROJECT]: { ...(held.projects.app as (typeof held.projects)[string]) },
+          // Linked to it, so a link has a model and thinking to change (`linkEdits`).
+          [CARDED_PROJECT]: {
+            ...(held.projects.app as (typeof held.projects)[string]),
+            links: [{ account: CARDED_ACCOUNT }],
+          },
         },
         surfaces: { ...held.surfaces, web: { ...held.surfaces.web, apns_key: SETTING_KEY } },
       } as typeof held
+      // In the file too, since a link is changed there by the one writer (`linking.ts`).
+      const file = join(one.home, 'config.yaml')
+      writeSetting(file, `accounts.${CARDED_ACCOUNT}`, config.accounts[CARDED_ACCOUNT])
+      writeSetting(file, `projects.${CARDED_PROJECT}`, config.projects[CARDED_PROJECT])
       one.wire.opts.config = config
       ;(one.client as unknown as { config: typeof held }).config = config
     },

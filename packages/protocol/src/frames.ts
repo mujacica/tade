@@ -609,6 +609,16 @@ export const CAPABILITIES = [
    * for the field; an older device gets no `thread` on any schedule.
    */
   'sides',
+  /**
+   * A project's link changed where it stands, as Settings › Projects changes it
+   * (`relink`): its model and how hard it thinks, its row and the work it is
+   * for kept. The `projects` read takes `says=` of a `says-relink` (what the
+   * change would do, changing nothing) and the `projects` verb a `relink`
+   * carrying what that said as `seen`, so it is two steps as linking is. Said by
+   * a server's welcome where it shows its cards (`cards`); a device offers no
+   * Change on a link where it does not.
+   */
+  'linkEdits',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 

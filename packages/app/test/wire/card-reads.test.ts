@@ -109,6 +109,10 @@ describe('Settings’ card pages for a device', () => {
     )
     expect(would.seen).toBe('work will carry shop.')
     expect(pressed.at(-1)).toEqual({ do: 'says', project: 'shop', account: 'work' })
+    // What changing a link's model or thinking would do is read the same way (`linkEdits`).
+    const relink = { do: 'says-relink', project: 'shop', row: 1, account: 'work', thinking: 'low' }
+    await reads.read('projects', `says=${encodeURIComponent(JSON.stringify(relink))}`, 'p')
+    expect(pressed.at(-1)).toEqual(relink)
     const link = JSON.stringify({ do: 'link', project: 'shop', account: 'work', seen: 'x' })
     for (const query of [
       `says=${encodeURIComponent(link)}`,

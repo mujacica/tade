@@ -187,6 +187,10 @@ export const NO_SETTINGS_HERE =
 export const NO_CARDS_HERE =
   'that Tade is older than this device and shows its accounts and projects only on its Away page: update it'
 
+/** Why a link's model and thinking are not changed from a device: the server's welcome does not say `linkEdits`. */
+export const NO_LINK_EDITS_HERE =
+  'that Tade is older than this device and changes a link’s model only on its own Settings: update it'
+
 /** Why a project's checkout is not opened in place: the server's welcome does not say `sides`. */
 export const NO_SIDES_HERE =
   'that Tade is older than this device and opens no file or project diff in place: update it'

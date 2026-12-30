@@ -282,8 +282,8 @@ export interface ServerUnderTest {
   setting?(): Promise<void>
   /**
    * Make the server's own Tade hold Settings' card pages (`cards`): an account
-   * named `CARDED_ACCOUNT` and a project `CARDED_PROJECT`, and `SETTING_KEY` as a
-   * key it keeps. Absent on a server that shows its accounts and projects only
+   * named `CARDED_ACCOUNT` and a project `CARDED_PROJECT` that links it, and
+   * `SETTING_KEY` as a key it keeps. Absent on a server that shows its accounts and projects only
    * on its own page, which must then say so in its welcome and refuse the reads in words.
    */
   carding?(): Promise<void>
@@ -3402,6 +3402,85 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         expect(refused.body).toBeNull()
         expect(refused.refused).toBeTruthy()
       }
+      expect(raw.closed).toBeNull()
+    })
+
+    it('changes a link’s model and thinking in two steps where it says linkEdits, and says why where it does not', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      const projects = (query = '') => ({ name: 'projects' as const, task: 'here', n: null, query })
+      if (!server.carding || welcome.caps.linkEdits !== true) {
+        // One that cannot change a link says why, though it may show its cards.
+        expect(welcome.caps.linkEdits).not.toBe(true)
+        expect(welcome.why.linkEdits).toBeTruthy()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      expect(welcome.caps.cards).toBe(true)
+      await server.carding()
+      const read = async (id: string, query = '') => {
+        raw.send({ t: 'read', id, place: 'here', ask: projects(query) })
+        return raw.next('readed', (frame) => frame.id === id)
+      }
+      const shown = JSON.parse((await read('e1')).body ?? '{}') as {
+        rev: string
+        projects: { name: string; work: { rows: { row: number; account: string | null }[] }[] }[]
+      }
+      const row = shown.projects
+        .find((one) => one.name === CARDED_PROJECT)
+        ?.work.flatMap((one) => one.rows)
+        .find((one) => one.account === CARDED_ACCOUNT)
+      expect(row, `${CARDED_PROJECT} links ${CARDED_ACCOUNT} once \`carding\` ran`).toBeTruthy()
+      const change = {
+        project: CARDED_PROJECT,
+        row: row?.row ?? 1,
+        account: CARDED_ACCOUNT,
+        thinking: 'low',
+      }
+      // What it would do is read first, and changes nothing.
+      const says = { do: 'says-relink', ...change }
+      const would = JSON.parse(
+        (await read('e2', `says=${encodeURIComponent(JSON.stringify(says))}`)).body ?? '{}',
+      ) as { rev: string; seen?: string }
+      expect(would.rev).toBe(shown.rev)
+      expect(would.seen ?? '').not.toBe('')
+      // Then done while that is still true, at the rev drawn.
+      const press = (id: string, was: string, seen: string) => {
+        raw.send({
+          t: 'act',
+          id,
+          verb: 'projects',
+          body: {
+            machine: 'here',
+            was,
+            key: `relink${id}000`,
+            rev: 0,
+            press: { do: 'relink', ...change, seen },
+          },
+        })
+        return raw.next('acted', (frame) => frame.id === id)
+      }
+      const done = await press('e3', shown.rev, would.seen ?? '')
+      expect(done.outcome?.did, done.outcome?.said ?? done.refused ?? '').toBe(true)
+      const after = JSON.parse((await read('e4')).body ?? '{}') as {
+        rev: string
+        projects: { name: string; work: { rows: { row: number; thinking: string }[] }[] }[]
+      }
+      expect(after.rev).not.toBe(shown.rev)
+      const changed = after.projects
+        .find((one) => one.name === CARDED_PROJECT)
+        ?.work.flatMap((one) => one.rows)
+        .find((one) => one.row === change.row)
+      expect(changed?.thinking).toBe('low')
+      // The same press on the screen drawn before is refused, and nothing more changes.
+      const stale = await press('e5', shown.rev, would.seen ?? '')
+      expect(stale.outcome?.did ?? false).toBe(false)
+      expect(JSON.parse((await read('e6')).body ?? '{}').rev).toBe(after.rev)
+      // A relink is never a read: what it would do is the only `says=` of one.
+      const asRead = { do: 'relink', ...change, seen: 'x' }
+      const refused = await read('e7', `says=${encodeURIComponent(JSON.stringify(asRead))}`)
+      expect(refused.body).toBeNull()
+      expect(refused.refused).toBeTruthy()
       expect(raw.closed).toBeNull()
     })
 

@@ -20,6 +20,7 @@ import {
   NO_INBOX_SAYS,
   NO_JOBS,
   NO_LIMITS,
+  NO_LINK_EDITS_HERE,
   NO_LOOKS,
   NO_MACHINE,
   NO_MACHINES,
@@ -366,6 +367,8 @@ export interface BackendCapabilities {
   threads?: boolean
   /** Whether it answers Settings' card pages of its own place (`CARD_READS`) and their verbs (`cards`). */
   cards?: boolean
+  /** Whether a link's model and thinking change from a device (`linkEdits`): with `cards` alone. */
+  linkEdits?: boolean
   /**
    * Whether it opens the side's sections in place (`sides`): a project's own checkout's `hunks` and
    * `commits` by its name, the `file` read (`FILE_READS`), and each schedule's last thread on a look.
@@ -1823,6 +1826,7 @@ class Peer {
         hunks: this.readsOwnHunks,
         settings: this.readsOwnSettings,
         cards: this.readsOwnCards,
+        linkEdits: this.editsOwnLinks,
         sides: this.readsOwnSides,
         threads: this.readsOwnThreads,
         attachments: this.readsOwnAttachments,
@@ -1861,6 +1865,7 @@ class Peer {
         ...(this.readsOwnHunks ? {} : { hunks: caps.why.hunks ?? NO_HUNKS_HERE }),
         ...(this.readsOwnSettings ? {} : { settings: caps.why.settings ?? NO_SETTINGS_HERE }),
         ...(this.readsOwnCards ? {} : { cards: caps.why.cards ?? NO_CARDS_HERE }),
+        ...(this.editsOwnLinks ? {} : { linkEdits: caps.why.linkEdits ?? NO_LINK_EDITS_HERE }),
         ...(this.readsOwnSides ? {} : { sides: caps.why.sides ?? NO_SIDES_HERE }),
         ...(this.readsOwnThreads ? {} : { threads: caps.why.threads ?? NO_THREADS_HERE }),
         ...(this.readsOwnAttachments
@@ -2143,6 +2148,11 @@ class Peer {
     return (
       this.backend.capabilities.sides === true && this.backend.read !== undefined && !this.isNode
     )
+  }
+
+  /** Whether a link's model and thinking change from a device, beside the cards it shows (`linkEdits`). */
+  private get editsOwnLinks(): boolean {
+    return this.readsOwnCards && this.backend.capabilities.linkEdits === true
   }
 
   /** Whether it answers a read of Settings' card pages, the accounts and the projects (`cards`). */

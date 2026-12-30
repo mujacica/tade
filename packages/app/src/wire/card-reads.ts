@@ -63,7 +63,7 @@ type Carded<T> = T & { rev: string }
 
 const malformedSays = Symbol('malformed')
 
-/** What `says=` asks: what a link or a group's change would do. Anything else is none. */
+/** What `says=` asks: what a link, a link's change or a group's change would do. Anything else is none. */
 function saysOf(query: string): ProjectsCall | null | typeof malformedSays {
   const params = new URLSearchParams(query)
   const keys = [...params.keys()]
@@ -71,8 +71,8 @@ function saysOf(query: string): ProjectsCall | null | typeof malformedSays {
   if (keys.length !== 1 || keys[0] !== 'says') return malformedSays
   try {
     const got = ProjectsCall.safeParse(JSON.parse(params.get('says') ?? ''))
-    if (!got.success || (got.data.do !== 'says' && got.data.do !== 'says-group'))
-      return malformedSays
+    const asks = ['says', 'says-relink', 'says-group']
+    if (!got.success || !asks.includes(got.data.do)) return malformedSays
     return got.data
   } catch (err) {
     // A query that is no JSON is a malformed read, said so to the device; anything else is not this.

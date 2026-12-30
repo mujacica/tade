@@ -186,6 +186,8 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     hands: deps.hands === true,
     // And Settings' Accounts, Projects and Groups, as its Away's own routes answer them (`card-reads.ts`).
     cards: deps.read !== undefined && deps.cards === true,
+    // And a link's model and thinking changed where it stands, through the same half (`relink`).
+    linkEdits: deps.read !== undefined && deps.cards === true,
     // And threads' second shape — models, sort keys, search, recent — where the window resolves it.
     threadModels:
       deps.read !== undefined && deps.threadSay !== undefined && deps.threadModels === true,
@@ -199,7 +201,9 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
         ? { attachments: NOT_ATTACHMENTS }
         : {}),
       ...(deps.hands === true ? {} : { hands: NOT_HANDS }),
-      ...(deps.read !== undefined && deps.cards === true ? {} : { cards: NOT_CARDS }),
+      ...(deps.read !== undefined && deps.cards === true
+        ? {}
+        : { cards: NOT_CARDS, linkEdits: NOT_CARDS }),
       ...(deps.look === undefined ? { looks: NOT_LOOKED } : {}),
       ...(deps.read === undefined || deps.threadSay === undefined ? { threads: NOT_THREADS } : {}),
       ...(deps.read !== undefined && deps.threadSay !== undefined && deps.threadModels === true

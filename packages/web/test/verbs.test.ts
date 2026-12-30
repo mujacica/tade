@@ -606,6 +606,23 @@ describe('what each verb will and will not read', () => {
     expect(START.read({ ...EVERY, prompt: 'do the work' }).ok).toBe(false)
   })
 
+  it('changes a link’s model or thinking from a device, and never reads what it would do as a press', () => {
+    const projects = verbFor('projects')
+    const relink = { project: 'tade', row: 1, account: 'work', thinking: 'low' }
+    const read = projects?.read({ ...MACHINE, press: { do: 'relink', ...relink, seen: 'it said' } })
+    expect(read?.ok).toBe(true)
+    expect(read?.ok && read.asked.said).toBe('changed a link’s model or thinking')
+    // What it would do is a read (`says=`), never a verb.
+    expect(projects?.read({ ...MACHINE, press: { do: 'says-relink', ...relink } }).ok).toBe(false)
+    expect(projects?.read({ ...MACHINE, press: { do: 'relink', ...relink } }).ok).toBe(false)
+    expect(
+      projects?.read({
+        ...MACHINE,
+        press: { ...relink, do: 'relink', seen: 'x', thinking: 'ultra' },
+      }).ok,
+    ).toBe(false)
+  })
+
   it('says what was asked for in Tade’s own words, never in the sender’s', () => {
     // **The `said` on an `Asked` is what goes in the journal and in the
     // receipt**, so a verb that put the message in it would put somebody's

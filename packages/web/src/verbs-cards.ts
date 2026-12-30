@@ -28,7 +28,8 @@ const Common = {
 const AccountsPress = AccountsCall.refine((call) => call.do !== 'look')
 /** A project's or a group's press: one that changes something, never a look or what one would do. */
 const ProjectsPress = ProjectsCall.refine(
-  (call) => call.do === 'link' || call.do === 'unlink' || call.do === 'group',
+  (call) =>
+    call.do === 'link' || call.do === 'unlink' || call.do === 'relink' || call.do === 'group',
 )
 
 const AccountsBody = z.strictObject({ ...Common, press: AccountsPress })
@@ -142,7 +143,8 @@ export const ACCOUNTS: Verb = cardVerb({
 /** A press on Settings › Projects or Groups: a link made or taken away, or a group changed. */
 export const PROJECTS: Verb = cardVerb({
   name: 'projects',
-  about: 'link an account to a project or unlink it, or change a group, once what it does was read',
+  about:
+    'link an account to a project, change a link’s model or thinking, unlink it, or change a group, once what it does was read',
   body: ProjectsBody,
   said: (press) => PROJECT_SAID[press.do],
   run:
