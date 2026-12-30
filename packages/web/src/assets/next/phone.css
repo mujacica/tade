@@ -393,12 +393,13 @@
 }
 
 /* The visual viewport, not the keyboard-covered layout viewport, bounds the
-   shell at every width. The fixed body follows its offset and height. */
+   shell at every width. The fixed body stays at the top; `room.js` returns the
+   page scroll to nought rather than moving the header down with the viewport. */
 .keyboard-up body {
   height: var(--room);
   max-height: var(--room);
   min-height: 0;
-  top: var(--room-top, 0px);
+  top: 0;
 }
 
 @keyframes phone-drawer-in {

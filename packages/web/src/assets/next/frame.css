@@ -4,6 +4,11 @@
    each edge a grip (`sizes.js`) whose size is a variable on `<body>` — and the
    three screens down the right (`.tabs`), in the body's own right padding so no
    grid has to make room for them. One set of rules from a phone's 360px to 1920. */
+/* Only a region inside the frame scrolls. In particular, iOS cannot scroll the
+   document to reveal a focused composer and leave the top bar pushed down. */
+html {
+  overflow: hidden;
+}
 body {
   --w-rail: 64px;
   --w-nav: 64px;

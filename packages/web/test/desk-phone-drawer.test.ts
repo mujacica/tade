@@ -362,11 +362,8 @@ describe('the phone composer rules', () => {
     expect(rule('.lh-n')).toContain('border-radius: var(--r)')
   })
 
-  it('has no global box on the phone Inbox, only Tade’s one line, and keeps the box on Tade', () => {
-    // Under the work it is its line (`talk.css`'s `is-line`), gone inside an agent and while typing.
-    expect(
-      rule('body.pushed:not(.on-talk) > .tade,\n  .keyboard-up body:not(.on-talk) > .tade'),
-    ).toContain('display: none')
+  it('has no global box on the phone Inbox and keeps the box on Tade', () => {
+    // The collapsed line beside the navigation is held by desk-orchestrator-nav.test.ts.
     expect(rule('body.on-talk > .tade')).toContain('display: flex')
   })
 
@@ -412,8 +409,9 @@ describe('the phone composer rules', () => {
     expect(rule('.tade > .latest[hidden]')).toContain('display: none !important')
   })
 
-  it('follows the visual viewport offset as well as its height', () => {
-    expect(rule('.keyboard-up body')).toContain('top: var(--room-top, 0px)')
+  it('keeps the frame at the top while the visual viewport changes', () => {
+    expect(rule('.keyboard-up body')).toContain('top: 0')
+    expect(rule('.keyboard-up body')).not.toContain('--room-top')
   })
 })
 

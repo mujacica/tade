@@ -9,6 +9,7 @@ import { roomOn } from '../src/assets/room.js'
 const KEPT = {
   visualViewport: Object.getOwnPropertyDescriptor(globalThis, 'visualViewport'),
   innerHeight: Object.getOwnPropertyDescriptor(globalThis, 'innerHeight'),
+  screen: Object.getOwnPropertyDescriptor(globalThis, 'screen'),
   scrollY: Object.getOwnPropertyDescriptor(globalThis, 'scrollY'),
   scrollTo: Object.getOwnPropertyDescriptor(globalThis, 'scrollTo'),
 }
@@ -29,6 +30,10 @@ function phone(tall: number) {
   const scrolled: number[] = []
   Object.defineProperty(globalThis, 'visualViewport', { configurable: true, value: view })
   Object.defineProperty(globalThis, 'innerHeight', { configurable: true, value: tall })
+  Object.defineProperty(globalThis, 'screen', {
+    configurable: true,
+    value: { width: 390, height: tall },
+  })
   Object.defineProperty(globalThis, 'scrollY', { configurable: true, value: 0, writable: true })
   Object.defineProperty(globalThis, 'scrollTo', {
     configurable: true,

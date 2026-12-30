@@ -34,8 +34,7 @@ describe('asking a browser on any machine whether the picture is the page', () =
 
   it('ignores measured custom properties, but no other inline style', () => {
     const picture = '<main style="color: red"></main>'
-    const measured =
-      '<main style="--dock-h: 72px; --room: 640px; --room-top: 40px; color: red"></main>'
+    const measured = '<main style="--dock-h: 72px; --room: 640px; color: red"></main>'
     expect(judged('x /', picture, measured).verdict).toBe('same')
     expect(judged('x /', '<main></main>', '<main style="--dock-h: 72px"></main>').verdict).toBe(
       'same',

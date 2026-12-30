@@ -151,7 +151,7 @@ export function classesSorted(document: string): string {
 // Chromium lets the page measure itself and write these custom properties
 // inline; the stand-in has no layout, so it cannot have those values. Only
 // these declarations are ignored — every other inline style still counts.
-const MEASURED_PROPERTIES = ['--dock-h', '--room', '--room-top']
+const MEASURED_PROPERTIES = ['--dock-h', '--room']
 
 /** A length to three places as Chromium writes one: a half goes to the even thousandth. */
 function thousandths(n: string): number {
