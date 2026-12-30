@@ -587,7 +587,8 @@ async function phoneLayout(made: Engine, origin: string, state: object): Promise
       note(
         'phone Inbox count is a pill beside the word',
         'phone',
-        pill.position === 'static' && !pill.overlap && Number.parseFloat(pill.radius) >= 20,
+        // The standard button radius, as every chrome pill (2067bdb20), not a full round.
+        pill.position === 'static' && !pill.overlap && pill.radius === '6px',
         JSON.stringify(pill),
       )
       note(
@@ -678,10 +679,12 @@ async function phoneLayout(made: Engine, origin: string, state: object): Promise
     }
     note('phone Newest shows only away from the newest', 'phone', pinned, String(pinned))
     note(
-      'phone Newest is a short centred overlay with no row',
+      'phone Newest is a thumb-high centred overlay with no row',
       'phone',
       newest.position === 'absolute' &&
-        newest.height <= 28 &&
+        // A thumb high, never a 24px press a finger misses (a756152b7, `phone.css`).
+        newest.height >= 44 &&
+        newest.height <= 48 &&
         newest.centre <= 2 &&
         newest.above &&
         newest.noRow,
@@ -1425,12 +1428,12 @@ async function agentLayout(
       vitals?.text ?? 'missing',
     )
     note(
-      'phone agent vitals stay on one scrolling line under the name',
+      'phone agent vitals stay on one line under the name',
       where,
       vitals !== null &&
+        // One line that gives up whole pieces to fit (`agent-head.js`), or scrolls: never wraps.
         vitals.whiteSpace === 'nowrap' &&
-        vitals.overflow === 'auto' &&
-        vitals.scrolls &&
+        (vitals.overflow === 'auto' || vitals.overflow === 'hidden') &&
         vitals.below,
       JSON.stringify(vitals),
     )

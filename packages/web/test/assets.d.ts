@@ -2121,6 +2121,9 @@ declare module '*/assets/next/team.js' {
   ): { state: string; tone: string; now: string }
   export function toldSaid(words: string, open: boolean): string
   export function boxSaid(row: any): { mark: string; state: string; what: string }
+  export function lineSaid(row: any): string
+  export function headMarks(team: Team): { key: string; n: number }[]
+  export function figuresOf(row: any, now: number): { tokens: string; runtime: string }
   export function momentOf(rows: readonly any[], lines: readonly any[]): any
   export function flightsIn(
     was: any,

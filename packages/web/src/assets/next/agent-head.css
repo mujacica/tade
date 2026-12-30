@@ -575,7 +575,8 @@
   .agent-dock-stop .btn-words {
     display: none;
   }
-  .agent-dock-stop + .send {
+  /* Send now may stand between them, so not `+`: Stop never touches Send. */
+  .agent-dock-stop:not([hidden]) ~ .send {
     margin-left: var(--s1);
   }
   /* A press drawn as a box (Start now) ends on the page's 16px edge, as Tade's mark starts on it. */
