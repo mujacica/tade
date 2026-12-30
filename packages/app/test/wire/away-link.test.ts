@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { join } from 'node:path'
+import type { EventFilter, TadeEvent } from '@tade/core'
 import { noSpend, ScheduleDoes, taskDocumentsDir, writeSetting } from '@tade/core'
 import { objectIn, textOf, workIn } from '@tade/harnesses-core'
 import {
@@ -41,6 +42,7 @@ import {
 import { type Item, LINK_PATH, PROTOCOL, sessionProof } from '@tade/protocol/frames'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { askToLink, pollOnce } from '@tade/protocol/linking'
+import type { Asker } from '@tade/protocol/serve'
 import { WorkKept } from '@tade/web'
 import { postedOf } from '@tade/web/noticed'
 import type { WorkSource } from '@tade/workbench'
@@ -50,7 +52,7 @@ import { gitEnv, tmp } from '../../../../test/fixtures/mkrepo.ts'
 import type { ServerHeld } from '../../src/servers.ts'
 import { emptyTranscript } from '../../src/transcript.ts'
 import { AccountsHere } from '../../src/wire/accounts-here.ts'
-import { LINK_DEVICES_FILE } from '../../src/wire/away-link.ts'
+import { AwayBackend, LINK_DEVICES_FILE } from '../../src/wire/away-link.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import { ProjectsHere } from '../../src/wire/projects-here.ts'
 import { ThreadModelChange } from '../../src/wire/thread-model-change.ts'
@@ -1674,5 +1676,97 @@ describe('tade/1 at a laptop’s Away: a company’s orchestrator', () => {
     expect(on('s2').some((item) => item.type === 'said' || item.type === 'said_back')).toBe(false)
     expect(ws.got.some((got) => (got as { t: string }).t === 'bye')).toBe(false)
     ws.close()
+  })
+})
+
+describe('tade/1 at a laptop’s Away: a device’s words in a thread', () => {
+  const asker: Asker = { user: 'u_1', device: '0123456789abcdef', kind: 'phone' }
+  const THREAD = 'topic:fan-noise'
+
+  /** A `said` line of a thread's words, as `ThreadWords.say` writes one. */
+  function saidLine(seq: number, thread: string, key: string): TadeEvent {
+    return {
+      seq,
+      ts: new Date(0).toISOString(),
+      type: 'said',
+      urgency: 'notable',
+      task: null,
+      lane: null,
+      run: null,
+      detail: { thread, key, text: 'is it the fans?' },
+    }
+  }
+
+  /**
+   * A backend over a stand-in journal: `read` answers what is already written, and the words
+   * a device says write `written` — when given — to whoever listens, as the window's journal would.
+   */
+  function threadBackend(journal: {
+    read: (filter: EventFilter) => Promise<TadeEvent[]>
+    written?: TadeEvent
+  }): { backend: AwayBackend; told: string[] } {
+    const listeners = new Set<(event: TadeEvent) => void>()
+    const told: string[] = []
+    const backend = new AwayBackend({
+      home: tmp('tade-away-thread-'),
+      passkeyMs: () => 0,
+      epoch: () => 'epoch',
+      journal: {
+        read: journal.read,
+        subscribe: (fn) => {
+          listeners.add(fn)
+          return () => listeners.delete(fn)
+        },
+      },
+      server: () => null,
+      own: () => null,
+      asked: () => {},
+      threadSay: async (thread, text, key) => {
+        told.push(`${thread} ${key} ${text}`)
+        const written = journal.written
+        if (written !== undefined) for (const fn of listeners) fn(written)
+        return null
+      },
+    })
+    return { backend, told }
+  }
+
+  it('answers new words with the line they wrote, past a line another key wrote before', async () => {
+    const { backend, told } = threadBackend({
+      // Said before in this thread under another key, and in another thread under this one.
+      read: async () => [saidLine(3, THREAD, 'other-key'), saidLine(4, 'topic:else', 'k-1')],
+      written: saidLine(9, THREAD, 'k-1'),
+    })
+    expect(await backend.say(asker, `thread:${THREAD}`, 'is it the fans?', 'k-1')).toEqual({
+      seq: 9,
+      again: false,
+    })
+    expect(told).toEqual([`${THREAD} k-1 is it the fans?`])
+  })
+
+  it('answers the same key again at once with the line the first time wrote', async () => {
+    // Nothing new is written (`ThreadWords.say` keeps one line a key), so the answer is the old one.
+    const { backend } = threadBackend({
+      read: async () => [saidLine(2, THREAD, 'other-key'), saidLine(7, THREAD, 'k-1')],
+    })
+    const asked = Date.now()
+    expect(await backend.say(asker, `thread:${THREAD}`, 'is it the fans?', 'k-1')).toEqual({
+      seq: 7,
+      again: true,
+    })
+    // At once: never left to wait out the five seconds a new line is listened for.
+    expect(Date.now() - asked).toBeLessThan(4_000)
+  })
+
+  it('says the words were taken where the journal could not be read to say where', async () => {
+    const { backend, told } = threadBackend({
+      read: async () => {
+        throw new Error('no index')
+      },
+    })
+    expect(await backend.say(asker, `thread:${THREAD}`, 'is it the fans?', 'k-1')).toBe(
+      'said, though the journal could not be read to say where: no index',
+    )
+    expect(told).toEqual([`${THREAD} k-1 is it the fans?`])
   })
 })
