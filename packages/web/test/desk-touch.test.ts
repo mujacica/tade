@@ -368,7 +368,8 @@ describe('one navigation model', () => {
 
   // The done-gate's phone shot (2026-12-30): the head's tokens and time were cut off under
   // its presses, the context bar squeezed beside the name; the words sat 18px in from the
-  // cards and the composer, and a code block ran off the right edge.
+  // cards and the composer, and a code block ran off the right edge. The vitals are one
+  // line since 73f147558: `agent-head.js` gives up whole pieces until it fits, never wrapping.
   it('lays an agent head out in two lines and keeps one gutter on a phone', () => {
     const sheet = sheetFor(
       { width: 390, height: 844, pointer: 'coarse', scope: 'f' },
@@ -392,7 +393,7 @@ describe('one navigation model', () => {
     const head = '.agent-bar.is-compact > .mh'
     expect(lastOf(sheet, head, 'display')).toBe('grid')
     expect(lastOf(sheet, '.agent-bar .agent-vitals', 'grid-row')).toBe('2')
-    expect(lastOf(sheet, '.agent-bar .agent-vitals', 'white-space')).toBe('normal')
+    expect(lastOf(sheet, '.agent-bar .agent-vitals', 'white-space')).toBe('nowrap')
     expect(lastOf(sheet, '.agent-bar.is-compact .mruns:not([hidden])', 'grid-row')).toBe('2')
     expect(lastOf(sheet, '.agent-bar.is-compact .mh h2', 'grid-row')).toBe('1')
     expect(lastOf(sheet, '.ti-reply .say-it', 'padding-left')).toBe('0')
