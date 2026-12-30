@@ -219,9 +219,11 @@ export function partsFrom(
   kept: { upSince: number | null; records: CheckRecords; factory: FactoryHeld },
 ): AwayBeat {
   // `world` is the last status look, before `Live.hide` took a removal off
-  // every list. Project what the window shows, not that unfiltered look: a
-  // beat during removal must not put the row back on every paired device.
-  const shown = shownWorld(world, live.tasks)
+  // every list. Take what `Live` is hiding out of it, so a beat during removal
+  // does not put the row back on every paired device — and only that: kept to
+  // `live.tasks` instead, a task whose snapshot had not caught up with the look
+  // (or a held world with no snapshots at all) vanished from every device.
+  const shown = shownWorld(world, live.hiding ?? new Set())
   return beatParts(
     {
       rootLines: live.rootLines,
@@ -258,15 +260,17 @@ export function partsFrom(
 }
 
 /** The last status look less the tasks `Live` is hiding while their removal goes. */
-export function shownWorld(world: Workspace, tasks: readonly { task: string }[]): Workspace {
-  const shown = new Set(tasks.map((one) => one.task))
-  if (!world.projects.some((project) => project.tasks.some((task) => !shown.has(task.id))))
+export function shownWorld(world: Workspace, hiding: ReadonlySet<string>): Workspace {
+  if (
+    hiding.size === 0 ||
+    !world.projects.some((project) => project.tasks.some((task) => hiding.has(task.id)))
+  )
     return world
   return {
     ...world,
     projects: world.projects.map((project) => ({
       ...project,
-      tasks: project.tasks.filter((task) => shown.has(task.id)),
+      tasks: project.tasks.filter((task) => !hiding.has(task.id)),
     })),
   }
 }
@@ -550,6 +554,8 @@ export interface Held extends DeskRead {
   queued: readonly Queued[]
   notes(project: string | null): readonly NoteShown[]
   tasks: readonly { task: string; waiting?: boolean }[]
+  /** The tasks taken off every list while their removal goes (`Live.hiding`); none when absent. */
+  hiding?: ReadonlySet<string>
   /** What each watch did. */
   watchedOf(schedule: string): Watched
   /** When a task's agent last began a state, out of the whole journal (`StateSince`). */
