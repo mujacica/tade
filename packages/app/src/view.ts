@@ -1,7 +1,7 @@
 import { waitingCounts } from '@tade/core/pure'
 import type { Frame } from './frame.ts'
 import { type Hit, rowHit, sameTarget, shift, type Target } from './hits.ts'
-import { RAIL_FOOT, railHoldsButtons, railShown, resolveLayout } from './layout.ts'
+import { railHoldsButtons, railShown, resolveLayout } from './layout.ts'
 import { type AppState, conversing } from './model.ts'
 import { drawPanel } from './panels/context.ts'
 import type { MenuPanel } from './panels/menu/state.ts'
@@ -12,7 +12,7 @@ import { type Drawn, overlay, type Pointer, shiftRegions } from './ui.ts'
 import { renderFoot } from './view/foot.ts'
 import { drawnFor, fittedRows, type LastFrame, type RegionName } from './view/last-frame.ts'
 import { renderMain } from './view/main.ts'
-import { railTip, renderRail } from './view/rail.ts'
+import { renderRail } from './view/rail.ts'
 import { renderSidebar } from './view/sidebar.ts'
 import { renderStrip } from './view/strip.ts'
 import { clockOf } from './view/text.ts'
@@ -223,24 +223,6 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
   )
   if (toast && !covers) {
     window = overlay(window, toast, toastAt, width, skin, false)
-  }
-  // What a button at the rail's foot does, beside it while the pointer is on
-  // it. It takes no clicks: what is under it is still what a click lands on,
-  // and it goes the moment the pointer leaves the button.
-  const tip = holds && !state.panel ? railTip(state.hover, frame, skin) : null
-  if (tip) {
-    const tall = tip.drawn.rows.length
-    const at = below + bodyHeight - RAIL_FOOT + 1 + tip.index
-    const row = Math.max(below, Math.min(at - 1, below + bodyHeight - tall))
-    const laid = overlay(
-      window,
-      { rows: tip.drawn.rows, hits: [] },
-      { row, col: railCols },
-      width,
-      skin,
-      false,
-    )
-    window = { ...laid, hits: window.hits }
   }
   if (!state.panel) return window
   const extra = frame.panel ?? {}

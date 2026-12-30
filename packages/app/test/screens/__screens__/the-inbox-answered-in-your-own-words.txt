@@ -1,26 +1,26 @@
  ▄▀   T A D E    Inbox  every project                                                    ! 2 waiting  ⠋ 3 working   in 2 projects      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ INBOX  5 ●2       this Mac · 1 elsewhere █│                                                                █│                                           
-▌  5  │──────────────────────────────────────────█│  tade › intake-webhooks                         2 of 5   ‹  ›  █│                                           
-▘ ▀▀▀ │ ▾ NEEDS YOU  2                           █│  ? asks you · waiting 14m                                      █│  UP NEXT  3                               
-  ▄▄▄ │                                          █│                                                                █│                                           
-   #  │  ●! stripe-v15                      2m   █│   Register the webhook on acme/checkout now, or wait for the   █│  ¶ rankings-audit                      1h 
-  ▀▀▀ │     checkout                             █│   doorbell? Registering now means a test delivery reaches      █│    search                                 
-──────│                                          █│   the watch today; waiting keeps the repository untouched      █│    The ranking cache never expires: fix…  
-▖ ▄▄▄ │ ▌●? Register the webhook on acme/… 14m   █│   until the doorbell lands.                                    █│                                           
-▌  M  │ ▌   tade › intake-webhooks               █│                                                                █│  ◇ ledger-retry                        3h 
-▘ ▀▀▀ │                                          █│   1   Register it now    ★ recommended                         █│    checkout                               
-▖ ▄▄▄ ┃ ▾ DOCUMENTS TO DECIDE  1                 █│                                                                █│    Leftover: a refund retried after a t…  
-▌  V  │                                          █│   2   Wait for the doorbell                                    █│                                           
-▘ ▀▀▀ │   ¶ rankings-audit                  1h   █│                                                                █│  ✗ refunds                            25m 
-  ▄▄▄ │     search                               █│   ──────────────────────────────────────────────────────────   █│    checkout                               
-   L  │                                          █│    Neither yet: register it on a scratch repository first, so t█│    tests failed at 4f2a91c: refunds.tes…  
-  ▀▀▀ │ ▾ PROPOSALS AND REQUESTS  1              █│    delivery proves the doorbell without touching acme/checkout.█│                                           
+▖ ▄▄▄█│ INBOX  5 ●2       this Mac · 1 elsewhere █│                                                                █│                                           
+▌  5 █│──────────────────────────────────────────█│  tade › intake-webhooks                         2 of 5   ‹  ›  █│                                           
+▘ ▀▀▀█│ ▾ NEEDS YOU  2                           █│  ? asks you · waiting 14m                                      █│  UP NEXT  3                               
+  ▄▄▄█│                                          █│                                                                █│                                           
+   # █│  ●! stripe-v15                      2m   █│   Register the webhook on acme/checkout now, or wait for the   █│  ¶ rankings-audit                      1h 
+  ▀▀▀█│     checkout                             █│   doorbell? Registering now means a test delivery reaches      █│    search                                 
+─────█│                                          █│   the watch today; waiting keeps the repository untouched      █│    The ranking cache never expires: fix…  
+▖ ▄▄▄█│ ▌●? Register the webhook on acme/… 14m   █│   until the doorbell lands.                                    █│                                           
+▌  M █│ ▌   tade › intake-webhooks               █│                                                                █│  ◇ ledger-retry                        3h 
+▘ ▀▀▀█│                                          █│   1   Register it now    ★ recommended                         █│    checkout                               
+▖ ▄▄▄█┃ ▾ DOCUMENTS TO DECIDE  1                 █│                                                                █│    Leftover: a refund retried after a t…  
+▌  V █│                                          █│   2   Wait for the doorbell                                    █│                                           
+▘ ▀▀▀█│   ¶ rankings-audit                  1h   █│                                                                █│  ✗ refunds                            25m 
+  ▄▄▄█│     search                               █│   ──────────────────────────────────────────────────────────   █│    checkout                               
+   L ▕│                                          █│    Neither yet: register it on a scratch repository first, so t█│    tests failed at 4f2a91c: refunds.tes…  
+──────│ ▾ PROPOSALS AND REQUESTS  1              █│    delivery proves the doorbell without touching acme/checkout.█│                                           
       │                                          █│    Then wait for the doorbell there.                           █│                                           
-──────│   ◇ ledger-retry                    3h   ▕│   ──── enter sends · ctrl+enter now · shift+enter new line ─   █│                                           
-   ⊞  │     checkout                             ▕│                                                                ▕│                                           
-   ⌥  │                                          ▕│    Open agent    Hand to Tade    Later                         ▕│                                           
-   ○  │ ▾ RED CHECKS  1                          ▕│                                                                ▕│                                           
+   ⊕  │   ◇ ledger-retry                    3h   ▕│   ──── enter sends · ctrl+enter now · shift+enter new line ─   █│                                           
+   ⊛  │     checkout                             ▕│                                                                ▕│                                           
+   ○  │                                          ▕│    Open agent    Hand to Tade    Later                         ▕│                                           
+      │ ▾ RED CHECKS  1                          ▕│                                                                ▕│                                           
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                                                         away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

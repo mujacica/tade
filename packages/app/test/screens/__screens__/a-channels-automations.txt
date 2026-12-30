@@ -15,12 +15,12 @@
       │ ▾ # releases  1            recent    +   ▕│                                                                                                             
       │ ? Release 0.6.0                      20m ▕│  ‖ Tags pushed  every day at 09:00                                                                          
       │   mobile-0-1-0-testflight            40m ▕│    asks the orchestrator · posts in #releases                                                               
-      │   Weekly release notes · 2026-09-… 13:00 ▕│     Resume  paused                                                                                          
+──────│   Weekly release notes · 2026-09-… 13:00 ▕│     Resume  paused                                                                                          
       │                                          ▕│                                                                                                             
-──────│ ▾ # incidents              recent    +   ▕│                                                                                                             
-   ⊞  │   TypeError: rank is undefined in r… 30m ▕│   Every…   Watch…   or /every fri 16:00 what to do · /watch a watch                                         
-   ⌥  │                                          ▕│                                                                                                             
-   ○  │ ▸ ARCHIVED CHANNELS                  +   ▕│                                                                                                             
+   ⊕  │ ▾ # incidents              recent    +   ▕│                                                                                                             
+   ⊛  │   TypeError: rank is undefined in r… 30m ▕│   Every…   Watch…   or /every fri 16:00 what to do · /watch a watch                                         
+   ○  │                                          ▕│                                                                                                             
+      │ ▸ ARCHIVED CHANNELS                  +   ▕│                                                                                                             
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                                                         away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

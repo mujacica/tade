@@ -15,12 +15,12 @@
       │ ▾ # releases  1            recent    +   ▕│                                                                                                             
       │ ? Release 0.6.0                      20m ▕│                                                                                                             
       │   mobile-0-1-0-testflight            40m ▕│                                                                                                             
-      │   Weekly release notes · 2026-09-… 13:00 ▕│                                                                                                             
+──────│   Weekly release notes · 2026-09-… 13:00 ▕│                                                                                                             
       │                                          ▕│                                                                                                             
-──────│ ▾ # incidents              recent    +   ▕│                                                                                                             
-   ⊞  │   TypeError: rank is undefined in r… 30m ▕│ Tade   12:20  Ship Tade Mobile 0.1.0 to TestFlight                                                          
-   ⌥  │                                          ▕│ agent  13:20  Build 14 is in TestFlight.                                                                    
-   ○  │ ▸ ARCHIVED CHANNELS                  +   ▕│ M model · p pin · m mute · f follow · r rename · ⌫ archive · @tade asks Tade                                
+   ⊕  │ ▾ # incidents              recent    +   ▕│                                                                                                             
+   ⊛  │   TypeError: rank is undefined in r… 30m ▕│ Tade   12:20  Ship Tade Mobile 0.1.0 to TestFlight                                                          
+   ○  │                                          ▕│ agent  13:20  Build 14 is in TestFlight.                                                                    
+      │ ▸ ARCHIVED CHANNELS                  +   ▕│ M model · p pin · m mute · f follow · r rename · ⌫ archive · @tade asks Tade                                
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕
@@ -31,4 +31,4 @@
 ─ ↳ mobile-0-1-0-testflight ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Reply to the agent · @tade asks Tade · / commands                                                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                                                         away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

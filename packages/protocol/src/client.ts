@@ -258,6 +258,10 @@ export const NO_TALKS =
 export const NO_FIGURES =
   'that Tade is older than this device and says only each agent’s mark and its queue’s order: update it'
 
+/** Why a glance says no task's collisions: the server's welcome does not say `conflicts`. */
+export const NO_CONFLICTS =
+  'that Tade is older than this device and says nothing of which work would collide: update it'
+
 /** Why a glance carries no tokens by model: the server's welcome does not say `models`. */
 export const NO_MODELS =
   'that Tade is older than this device and says nothing of the tokens each model took today: update it'
@@ -1251,6 +1255,8 @@ export class LinkClient {
           models: true,
           // And each agent row's figures and each queued piece's place in the tree.
           figures: true,
+          // And what each task's work would collide with, the window's ⇄ (`GlanceTask.conflicts`).
+          conflicts: true,
           // And what went with a message: its files on the line, and the `attachment` read.
           attachments: true,
           // And threads' second shape: models, sort keys, search and recent (`threadModels`).

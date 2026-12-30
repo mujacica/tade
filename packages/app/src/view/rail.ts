@@ -7,12 +7,11 @@ import {
 } from '@tade/core/pure'
 import type { Frame } from '../frame.ts'
 import { type Hit, sameTarget, type Target } from '../hits.ts'
-import { keyCaps } from '../keys.ts'
 import { RAIL, RAIL_FOOT } from '../layout.ts'
 import { linkLine } from '../machines.ts'
 import { type AppState, SPIN_MS } from '../model.ts'
 import { MACHINE_TONES, type Skin } from '../skin.ts'
-import { blank, box, type Drawn, type Pointer, Row, stack } from '../ui.ts'
+import { blank, type Drawn, type Pointer, Row, stack } from '../ui.ts'
 import { widthOf } from '../width.ts'
 import { BUTTONS, glyphed } from './foot.ts'
 import { inboxFace, inboxLine, inboxPaint } from './inbox-tile.ts'
@@ -252,8 +251,13 @@ export const footTarget = (action: string): Target => ({ kind: 'action', name: a
  * figures' alone. Each is one row laid as a tile's name row is — the edge
  * column, a box the width of a machine's letter with a glyph in it
  * (`glyphed`), and from `RAIL.named` its name — so the column of boxes runs on
- * down past the machines. Lit under the pointer across the rail like a tile,
- * and what each does is said beside it then (`railTip`).
+ * down past the machines. Lit under the pointer across the rail like a tile.
+ *
+ * A blank row under the rule and another over the orchestrator's tab below,
+ * because three boxes flush against both read as one busy block (Amir: "a bit
+ * busy here"). No card opens under the pointer: what a button does is its
+ * name, and its key is said dim at the row's right edge where the rail has
+ * the columns (`keyShown`), and in the keys list always.
  *
  * The edge says what wants somebody, as a tile's does: violet beside
  * Extensions while some need setting up or are broken — the count is said
@@ -266,12 +270,15 @@ export function railFoot(
   skin: Skin,
   pointer: Pointer,
 ): { text: string; hits: Hit[] }[] {
-  const rows: { text: string; hits: Hit[] }[] = [{ text: skin.chrome('─'.repeat(width)), hits: [] }]
+  const rows: { text: string; hits: Hit[] }[] = [
+    { text: skin.chrome('─'.repeat(width)), hits: [] },
+    blank(width),
+  ]
   const named = width >= RAIL.named
   const room = Math.max(0, width - (2 + TILE.box + TILE.after) - 1)
   for (const button of BUTTONS) {
     const target = footTarget(button.action)
-    const { glyph, name, look } = glyphed(button, frame)
+    const { glyph, name, look, key } = glyphed(button, frame)
     const needed = button.action === 'extensions' ? (frame.extensionsNeedYou ?? 0) : 0
     const held = button.action === 'awake' && frame.awake?.held === true
     const edge: Edge = needed > 0 ? 'waiting' : held ? 'bad' : null
@@ -282,56 +289,34 @@ export function railFoot(
     row.space().chip(glyph, target, look).space(TILE.after)
     if (named) {
       const badge = needed > 0 ? ` ${needed} ` : ''
-      row.text(
-        shortened(name, Math.max(1, room - (badge === '' ? 0 : badge.length + 1))),
-        lit ? skin.link : skin.tab,
-        target,
-      )
+      const said = keyShown(key)
+      const shown = shortened(name, Math.max(1, room - (badge === '' ? 0 : badge.length + 1)))
+      row.text(shown, lit ? skin.link : skin.tab, target)
       if (badge !== '') row.space().text(badge, skin.badge, target)
+      // Its key, dim against the right edge, only where it fits whole beside the name.
+      if (said !== '' && row.used + 2 + widthOf(said) <= width - 1)
+        row.right((r) => r.text(said, skin.chrome, target).space())
     }
     // The whole row is the button, and lit under the pointer as a tile is.
     const built = row.build()
     const hits = [{ row: 0, from: 0, to: width - 1, target }, ...built.hits]
     rows.push({ text: lit ? skin.hovered(built.text) : built.text, hits })
   }
+  rows.push(blank(width))
   return rows
 }
 
 /**
- * What one of the buttons at the rail's foot does, said beside it while the
- * pointer is on it: a small card over the side's edge, its name, a line on what
- * it does and the key that does the same — since the box alone is a glyph, and
- * a glyph is learnt, not read. Null while the pointer is on none of them.
+ * A button's key as the foot says it, short: `ctrl+shift+e` as `⌃⇧E`, `ctrl+,`
+ * as `⌃,`; '' for none, or for a place in Settings rather than a key.
  */
-export function railTip(
-  hover: Target | null,
-  frame: Frame,
-  skin: Skin,
-): { drawn: Drawn; index: number } | null {
-  if (hover === null || hover.kind !== 'action') return null
-  const index = BUTTONS.findIndex((one) => one.action === hover.name)
-  const button = BUTTONS[index]
-  if (button === undefined) return null
-  const { name, says, key } = glyphed(button, frame)
-  const lines = [says, ...(key === null ? [] : [key])]
-  const inner = Math.min(44, Math.max(widthOf(name) + 4, ...lines.map((one) => widthOf(one) + 2)))
-  const rows = [
-    new Row(inner, skin)
-      .space()
-      .text(shortened(says, inner - 2), skin.hint)
-      .build(),
-    ...(key === null
-      ? []
-      : [
-          /\+/.test(key) || key.length <= 3
-            ? new Row(inner, skin).keys(keyCaps(key)).build()
-            : new Row(inner, skin)
-                .space()
-                .text(shortened(key, inner - 2), skin.where)
-                .build(),
-        ]),
-  ]
-  return { drawn: box(name, rows, inner + 2, skin), index }
+export function keyShown(key: string | null): string {
+  if (key === null || !/\+/.test(key)) return ''
+  const caps: Record<string, string> = { ctrl: '⌃', shift: '⇧', alt: '⌥', meta: '⌘', cmd: '⌘' }
+  return key
+    .split('+')
+    .map((part) => caps[part.toLowerCase()] ?? part.toUpperCase())
+    .join('')
 }
 
 /** One tile as the rail lays it: what it is, and what it says beside its box. */

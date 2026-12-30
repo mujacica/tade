@@ -15,12 +15,12 @@
     │    2 differ from machine   █│▌Accept requests                         ────████ on                         ● █│    
     │                            █│▌                                        on: requests github hands over may    █│    
     │  Project groups            █│▌                                        become work in the projects below; o… ▕│    
-    │    none yet                █│▌                                                                              ▕│    
+────│    none yet                █│▌                                                                              ▕│    
     │                            █│ Projects it may make work in             checkout                           ● ▕│╮   
-────│  This machine            ● █│                                                                               ▕││   
-   ⊞│    laptop · awake          █│ Whose requests count                     kim                                ● ▕││   
-   ⌥│                            █│                                                                               ▕│╯   
-   ○│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  █│ What an accepted request does             ◉ propose     ○ queue               ▕│    
+   ⊕│  This machine            ● █│                                                                               ▕││   
+   ⊛│    laptop · awake          █│ Whose requests count                     kim                                ● ▕││   
+   ○│                            █│                                                                               ▕│╯   
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  █│ What an accepted request does             ◉ propose     ○ queue               ▕│    
 ━   │  Tade itself               █│                                                                               ▕│   ━
     │    telemetry · extensions… █│ Say a status back                       ████──── off                          ▕│    
     │                            █│                                                                               ▕│   ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                   claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

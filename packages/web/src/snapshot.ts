@@ -12,6 +12,7 @@ import {
   type ChatIn,
   type CheckRunIn,
   type CheckTreeIn,
+  type ConflictIn,
   type FindingIn,
   factsOf,
   type NoteIn,
@@ -45,7 +46,12 @@ import type {
   SpendOut,
   TaskRow,
 } from './protocol.ts'
-import { PROTOCOL_VERSION } from './protocol.ts'
+import {
+  CONFLICT_FILES_MOST,
+  CONFLICTS_MOST,
+  type ConflictOut,
+  PROTOCOL_VERSION,
+} from './protocol.ts'
 
 // The projection. One pure function of what it is handed and the moment.
 //
@@ -74,6 +80,18 @@ const ISO_OR = (at: number | null): string | null => (at === null ? null : ISO(a
  * in a projection is ever `''`.
  */
 const SOME = (text: string): string | null => (text === '' ? null : text)
+
+/**
+ * What a task's work would collide with, bounded: the other task or its base and the files,
+ * repository-relative as git names them — a path inside the project, never one on the machine.
+ */
+function conflictsOut(conflicts: readonly ConflictIn[]): ConflictOut[] {
+  return conflicts.slice(0, CONFLICTS_MOST).map((one) => ({
+    kind: one.kind,
+    with: one.with.slice(0, 300),
+    files: one.files.slice(0, CONFLICT_FILES_MOST).map((file) => file.slice(0, 300)),
+  }))
+}
 
 /**
  * `deriveState`'s clause, written from the one field that is a name.
@@ -206,6 +224,9 @@ function taskRow(task: TaskIn, budget: Budget): TaskRow {
     shared: task.shared,
     effort: SOME(task.effort),
     ...(task.sizeChange ? { sizeChange: task.sizeChange.slice(0, 80) } : {}),
+    ...(task.conflicts && task.conflicts.length > 0
+      ? { conflicts: conflictsOut(task.conflicts) }
+      : {}),
     done: task.done,
     produces: task.produces,
     harness: SOME(task.harness),

@@ -15,12 +15,12 @@
       │  A src/webhooks.test.ts              +48 █│                                                                     
       │  M src/webhooks.ts                +12 −4 █│  ▸ Read src/webhooks.ts                                             
       │                                          ▕│  ▸ Edit src/webhooks.ts  +12 −4                                     
-      │ ▾ FILES                                  ▕│  ▸ bash npm i stripe@15                                             
+──────│ ▾ FILES                                  ▕│  ▸ bash npm i stripe@15                                             
       │   ▾ src/                                 ▕│  ╭─ wants approval ─────────────────────────────────────────────╮   
-──────│       webhooks.test.ts                   ▕│  │ bash  npm i stripe@15                                        │   
-   ⊞  │       webhooks.ts                        ▕│  │   Allow once     Deny                                        │   
-   ⌥  │   ▸ test/                                ▕│  ╰──────────────────────────────────────────────────────────────╯   
-   ○  │     package.json                         ▕│                                                                     
+   ⊕  │       webhooks.test.ts                   ▕│  │ bash  npm i stripe@15                                        │   
+   ⊛  │       webhooks.ts                        ▕│  │   Allow once     Deny                                        │   
+   ○  │   ▸ test/                                ▕│  ╰──────────────────────────────────────────────────────────────╯   
+      │     package.json                         ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

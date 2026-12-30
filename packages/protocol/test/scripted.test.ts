@@ -5,6 +5,7 @@ import {
   attachedPicture,
   CHECK_ROWS_SAID,
   CHECKED_AGO_MS,
+  CLASHED,
   clientConformance,
   DOCUMENT_WORDS_SAID,
   FIGURED,
@@ -169,6 +170,34 @@ serverConformance('scripted', async () => {
           thumb: { type: 'image/png', bytes: attachedPicture(480, 120), width: 480, height: 120 },
         },
       ])
+    },
+    // Two agents in one shared checkout that both wrote one file, as the forecast says them.
+    clashing: async () => {
+      const row = (task: string, other: string) => ({
+        task,
+        project: CLASHED.project,
+        title: null,
+        mark: 'working' as const,
+        reason: 'agent running',
+        wantsYou: false,
+        question: false,
+        stalled: false,
+        parked: false,
+        checks: 'unknown' as const,
+        approval: null,
+        movedAt: null,
+        rev: `r-${task}`,
+        conflicts: [{ kind: 'hunks' as const, with: other, files: [CLASHED.file] }],
+      })
+      const glanced = server.backend.glanced ?? emptyGlance()
+      server.backend.glanced = {
+        ...glanced,
+        tasks: [
+          ...glanced.tasks.filter((one) => one.project !== CLASHED.project),
+          row(CLASHED.agent, CLASHED.other),
+          row(CLASHED.other, CLASHED.agent),
+        ],
+      }
     },
     figuring: async () => {
       const by = { kind: 'orchestrator' as const, name: 'orchestrator' }

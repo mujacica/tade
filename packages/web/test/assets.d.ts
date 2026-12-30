@@ -3301,6 +3301,17 @@ declare module '*/assets/next/queue-tree.js' {
   export function toldOf(row: any): string
 }
 
+declare module '*/assets/next/clash.js' {
+  export const CLASH: string
+  export function clashOf(
+    task:
+      | { conflicts?: readonly { with: string; files: readonly string[] }[] | null }
+      | null
+      | undefined,
+  ): string
+  export function clashIn(item: unknown, top: unknown, task: unknown): void
+}
+
 declare module '*/assets/next/keys.js' {
   export function heldKeys(on?: {
     addEventListener(type: string, fn: (event: any) => void, capture: boolean): void

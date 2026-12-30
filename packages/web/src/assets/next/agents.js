@@ -233,6 +233,11 @@ export function agentsView(store, rows, project, place, now, hideFinished = fals
 
 // ── The nodes ─────────────────────────────────────────────────────────────────
 
+/** The window's ⇄ (`clash.js`), read with the first row whose work would collide. */
+const clashIn = (item, top, task) =>
+  (task?.conflicts || item.tadeClash) &&
+  import('./clash.js').then((one) => one.clashIn(item, top, task))
+
 /** Links on the page open in it, not as a load: the page's own click handler takes them. */
 function counted(node, counts) {
   keyed(
@@ -571,6 +576,7 @@ export function agentsSideOf(ctx, pane) {
         markIn(mark, one.group === 'done' ? 'done' : rowMark(one.row))
         const [name, tokens] = top.children
         textIn(name, one.name)
+        clashIn(item, top, one.row.task)
         textIn(tokens, one.tokens)
         const [size, words, runtime] = what.children
         textIn(size, one.size)
@@ -666,6 +672,7 @@ export function agentsSideOf(ctx, pane) {
           textIn(mark, one.glyph)
           mark.className = `mk mk-${one.tone}`
           textIn(name, one.name)
+          clashIn(item, top, one.row.task)
           textIn(when, one.when)
           textIn(says.firstChild, one.bars)
           textIn(says.lastChild, one.says)

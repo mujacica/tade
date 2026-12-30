@@ -1,26 +1,26 @@
  ▄▀   T A D E       vps    tade ! ⠋2 ◌   ≡   web ✓   ≡                                   ! 2 waiting  ⠋ 3 working   in 2 projects      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ ▾ AGENTS  3                         +    █│ tade › Webhooks ring the doorbell    agent    actions     +      its default model ▾     thinking ▾     ×   
-   ✓  │                                          █│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ▀▀▀ │ ▌ ! Webhooks ring the doorbell           █│                                                                                                            ▕
-  ▄▄▄ │ ▌   wants approval: gh api               █│                                                                                                            ▕
-   #  │                                          █│                                                                                                            ▕
-  ▀▀▀ │   ⠋ remote-link                          █│                                                                                                            ▕
-──────│     working · running the suite          █│                                                                                                            ▕
-▖ ▄▄▄ │                                          █│                                                                                                            ▕
-▌  M  │   ⠋ mirror-branches                      █│                                                                                                            ▕
-▘ ▀▀▀ │     working                              █│                                                                                                            ▕
-▖ ▄▄▄ ┃                                          █│                                                                                                            ▕
-▌  V  │ ▾ SMART QUEUE  1                         █│> wire the GitHub webhook to the doorbell, then prove a delivery wakes the watch                            ▕
-▘ ▀▀▀ │                                          █│                                                                                                            ▕
-  ▄▄▄ │   ◌ linear-door                          █│● I will register the hook on acme/checkout and send a test delivery.                                       ▕
-   L  │     ❯ waits its turn                     █│                                                                                                            ▕
-  ▀▀▀ │                                          █│● Bash(gh api repos/acme/checkout/hooks --method POST -f name=web …)                                        ▕
+  ▄▄▄█│ ▾ AGENTS  3                         +    █│ tade › Webhooks ring the doorbell    agent    actions     +      its default model ▾     thinking ▾     ×   
+   ✓ █│                                          █│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ▀▀▀█│ ▌ ! Webhooks ring the doorbell           █│                                                                                                            ▕
+  ▄▄▄█│ ▌   wants approval: gh api               █│                                                                                                            ▕
+   # █│                                          █│                                                                                                            ▕
+  ▀▀▀█│   ⠋ remote-link                          █│                                                                                                            ▕
+─────█│     working · running the suite          █│                                                                                                            ▕
+▖ ▄▄▄█│                                          █│                                                                                                            ▕
+▌  M █│   ⠋ mirror-branches                      █│                                                                                                            ▕
+▘ ▀▀▀█│     working                              █│                                                                                                            ▕
+▖ ▄▄▄█┃                                          █│                                                                                                            ▕
+▌  V █│ ▾ SMART QUEUE  1                         █│> wire the GitHub webhook to the doorbell, then prove a delivery wakes the watch                            ▕
+▘ ▀▀▀█│                                          █│                                                                                                            ▕
+  ▄▄▄█│   ◌ linear-door                          █│● I will register the hook on acme/checkout and send a test delivery.                                       ▕
+   L ▕│     ❯ waits its turn                     █│                                                                                                            ▕
+──────│                                          █│● Bash(gh api repos/acme/checkout/hooks --method POST -f name=web …)                                        ▕
       │ ▸ AUTOMATIONS         nothing on a clock ▕│                                                                                                            ▕
-──────│ ▾ CHANGES                                ▕│  Do you want to proceed?                                                                                   ▕
-   ⊞  │   no checkout here                       ▕│  ❯ 1. Yes                                                                                                  ▕
-   ⌥  │                                          ▕│    2. Yes, and don’t ask again for gh api commands                                                         ▕
-   ○  │ ▾ FILES                                  ▕│    3. No, and tell Claude what to do differently                                                           ▕
+   ⊕  │ ▾ CHANGES                                ▕│  Do you want to proceed?                                                                                   ▕
+   ⊛  │   no checkout here                       ▕│  ❯ 1. Yes                                                                                                  ▕
+   ○  │                                          ▕│    2. Yes, and don’t ask again for gh api commands                                                         ▕
+      │ ▾ FILES                                  ▕│    3. No, and tell Claude what to do differently                                                           ▕
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                                                         away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

@@ -15,9 +15,9 @@
   │  Run as account…            ▕│           +48 █│                                                                     
   │  Open in editor             ▕│        +12 −4 █│  ▸ Read src/webhooks.ts                                             
   │  Copy branch name           ▕│               ▕│  ▸ Edit src/webhooks.ts  +12 −4                                     
-  │  Copy link                  ▕│               ▕│  ▸ bash npm i stripe@15                                             
+──│  Copy link                  ▕│               ▕│  ▸ bash npm i stripe@15                                             
   │  Share its changes          ▕│               ▕│  ╭─ wants approval ─────────────────────────────────────────────╮   
-──│─────────────────────────────▕│               ▕│  │ bash  npm i stripe@15                                        │   
+  │─────────────────────────────▕│               ▕│  │ bash  npm i stripe@15                                        │   
   │  Park                       ▕│               ▕│  │   Allow once     Deny                                        │   
   │  Remove agent…              ▕│               ▕│  ╰──────────────────────────────────────────────────────────────╯   
   ╰──────────────────────────────╯               ▕│                                                                     
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                   claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

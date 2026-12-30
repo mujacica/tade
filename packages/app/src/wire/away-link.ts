@@ -148,6 +148,8 @@ export const LAPTOP_CAPABILITIES: BackendCapabilities = {
   models: true,
   // Each agent row's figures and each queued piece's place in the tree, off the same snapshot.
   figures: true,
+  // And what each task's work would collide with, the window's ⇄, off the same snapshot.
+  conflicts: true,
   // And what each of its orchestrator's tools answered, in the one line its Away page draws.
   toolPreview: true,
   turns: true,

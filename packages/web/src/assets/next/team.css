@@ -71,8 +71,10 @@ body:not(.on-talk) .top-team {
 .team-press.is-work {
   border-color: color-mix(in srgb, var(--st-work) 55%, var(--line2));
 }
+/* The palette's need purple itself, not a mix: 8.3:1 on the dark ground and 6:1 on the light,
+   and a plain rgb, which the edge check reads (a `color-mix` comes back as `color(srgb …)`). */
 .team-press.is-need {
-  border-color: color-mix(in srgb, var(--st-need) 65%, var(--line2));
+  border-color: var(--st-need);
 }
 .team-press-tile {
   display: grid;

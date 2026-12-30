@@ -11,12 +11,12 @@
 ▌  M  ┃     ❯ waits for its time                 █│                                                                     
 ▘ ▀▀▀ │     “Draft the release notes from wha…   █│                                                                     
       │                                          ▕│                                                                     
-      │ ▾ AUTOMATIONS  3                         ▕│                                                                     
+──────│ ▾ AUTOMATIONS  3                         ▕│                                                                     
       │                                          ▕│                                                                     
-──────│   ↻ morning brief                08:45   ▕│                                                                     
-   ⊞  │     every weekday at 08:45       tells   ▕│                                                                     
-   ⌥  │     “Say what the agents did overnigh…   ▕│                                                                     
-   ○  │                                          ▕│                                                                     
+   ⊕  │   ↻ morning brief                08:45   ▕│                                                                     
+   ⊛  │     every weekday at 08:45       tells   ▕│                                                                     
+   ○  │     “Say what the agents did overnigh…   ▕│                                                                     
+      │                                          ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕
@@ -27,4 +27,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                   claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

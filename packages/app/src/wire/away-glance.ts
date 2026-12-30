@@ -2,6 +2,7 @@ import type {
   Glance,
   GlanceAsked,
   GlanceCheck,
+  GlanceConflict,
   GlanceDocument,
   GlanceElsewhere,
   GlanceFigures,
@@ -20,6 +21,8 @@ import {
   elsewhereOrder,
   GLANCE_CHECK_WORDS,
   GLANCE_CHECKS_MOST,
+  GLANCE_CONFLICT_FILES_MOST,
+  GLANCE_CONFLICTS_MOST,
   GLANCE_DOCUMENT_WORDS,
   GLANCE_DOCUMENTS_MOST,
   GLANCE_ELSEWHERE_MOST,
@@ -198,6 +201,9 @@ function taskOf(
     rev: cut(task.rev, 64),
     ...(task.vitals === undefined ? {} : { vitals: vitalsOf(task.vitals) }),
     figures: figuresOf(task, queued),
+    ...(task.conflicts && task.conflicts.length > 0
+      ? { conflicts: conflictsOf(task.conflicts) }
+      : {}),
     // The machine answering: what its own tile on the rail is called, and what an act here carries.
     machine: 'here',
     ...(looked === null ? {} : { checkRows: checkRowsOf(looked) }),
@@ -246,6 +252,15 @@ export function elsewhereOf(beside: GlanceBeside): { rows: GlanceElsewhere[]; mo
   const ordered = elsewhereOrder(rows)
   const kept = ordered.slice(0, GLANCE_ELSEWHERE_MOST)
   return { rows: kept, more: ordered.length - kept.length }
+}
+
+/** What a task's work would collide with (`GlanceConflict`), bounded as the schema bounds it. */
+export function conflictsOf(conflicts: NonNullable<TaskRow['conflicts']>): GlanceConflict[] {
+  return conflicts.slice(0, GLANCE_CONFLICTS_MOST).map((one) => ({
+    kind: one.kind,
+    with: cut(one.with, 300),
+    files: one.files.slice(0, GLANCE_CONFLICT_FILES_MOST).map((file) => cut(file, 300)),
+  }))
 }
 
 /**

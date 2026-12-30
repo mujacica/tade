@@ -21,12 +21,12 @@
       │ ▌     │ “Call the new refunds endpoin…   █│      │ it calls what the endpoints return                                                        █
       │       │                                  █│      ╰─◌ docs  after client                                                                      █
       │       ╰─◌ docs                           █│          it screenshots the dashboard                                                            █
-      │           ◆ after client — it screens…   █│                                                                                                  █
+──────│           ◆ after client — it screens…   █│                                                                                                  █
       │           “Write up refunds for the g…   █│  WILL BE TOLD                                                                                    █
-──────│                                          █│  │ Call the new refunds endpoints from the dashboard.                                            █
-   ⊞  │ ▸ AUTOMATIONS         nothing on a clock ▕│                                                                                                  █
-   ⌥  │ ▸ CHANGES  3                     vs main ▕│  TOUCHES    src/client/refunds.ts                                                                █
-   ○  │ ▸ FILES                                  ▕│  FINISHES   its agent says so                                                                    ▕
+   ⊕  │                                          █│  │ Call the new refunds endpoints from the dashboard.                                            █
+   ⊛  │ ▸ AUTOMATIONS         nothing on a clock ▕│                                                                                                  █
+   ○  │ ▸ CHANGES  3                     vs main ▕│  TOUCHES    src/client/refunds.ts                                                                █
+      │ ▸ FILES                                  ▕│  FINISHES   its agent says so                                                                    ▕
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                       
                                                                                                                                                      ▕
@@ -37,4 +37,4 @@
 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                                                    
 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                                               away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                                                 claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

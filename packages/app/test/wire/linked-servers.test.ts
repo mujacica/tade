@@ -160,10 +160,11 @@ describe('a linked server in the project list', () => {
   // became 43 (`DEFAULTS.sidebarWidth`): beside the rail, the default leaves a
   // server's pane too narrow to read a line of its conversation, and what is
   // tested here is what reaches that pane, not how narrow it may get.
-  // And 30 rows rather than 24: the rail's foot holds Settings, Extensions and the hold
-  // (`RAIL_FOOT`), and below that a server's box under the Inbox and Threads has no room.
+  // And 32 rows rather than 24: the rail's foot holds Settings, Extensions and the hold with a
+  // row of room either side (`RAIL_FOOT`), and below that a server's box under the Inbox and
+  // Threads has no room.
   beforeEach(async () => {
-    terminal.rows = 30
+    terminal.rows = 32
     await writeFile(
       join(wired.home, 'window.json'),
       JSON.stringify({ focused: null, sidebarWidth: 26 }),

@@ -15,12 +15,12 @@
       │ ▸ NOTES  4                          +    ▕│                                                                     
       │ ▾ GIT                                    ▕│  ▸ Read src/webhooks.ts                                             
       │   repo     ~/src/checkout                ▕│  ▸ Edit src/webhooks.ts  +12 −4                                     
-      │   branch   tade/stripe-v15               ▕│  ▸ bash npm i stripe@15                                             
+──────│   branch   tade/stripe-v15               ▕│  ▸ bash npm i stripe@15                                             
       │   from     main                          ▕│  ╭─ wants approval ─────────────────────────────────────────────╮   
-──────│   worktree …/checkout-stripe-v15         ▕│  │ bash  npm i stripe@15                                        │   
-   ⊞  │   path     /Users/me/.tade/worktrees/    ▕│  │   Allow once     Deny                                        │   
-   ⌥  │            checkout-stripe-v15           ▕│  ╰──────────────────────────────────────────────────────────────╯   
-   ○  │                                          ▕│                                                                     
+   ⊕  │   worktree …/checkout-stripe-v15         ▕│  │ bash  npm i stripe@15                                        │   
+   ⊛  │   path     /Users/me/.tade/worktrees/    ▕│  │   Allow once     Deny                                        │   
+   ○  │            checkout-stripe-v15           ▕│  ╰──────────────────────────────────────────────────────────────╯   
+      │                                          ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                   claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

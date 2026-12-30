@@ -15,12 +15,12 @@
       │     finished · Refunds charge once, w…   ▕│● Retries are queued, back off from 30 seconds and stop at five, and 
       │                                          ▕│  written down rather than dropped.                                  
       │   ⠋ Receipts print the tax rate of to…   ▕│                                                                     
-      │     working                              ▕│  ⠋ Writing test/webhooks/deliver.test.ts · 6s                    tur
+──────│     working                              ▕│  ⠋ Writing test/webhooks/deliver.test.ts · 6s                    tur
       │                                          ▕│                                                                     
-──────│ ▌ ⠋ Retry failed webhooks with…  ×  ≡    ▕│─────────────────────────────────────────────────────────────────────
-   ⊞  │ ▌   working                              ▕│❯                                                                    
-   ⌥  │                                          ▕│─────────────────────────────────────────────────────────────────────
-   ○  │   ✕ reload                               ▕│  worked 1m 10s · ↑ 38k ↓ 2.4k tokens                                
+   ⊕  │ ▌ ⠋ Retry failed webhooks with…  ×  ≡    ▕│─────────────────────────────────────────────────────────────────────
+   ⊛  │ ▌   working                              ▕│❯                                                                    
+   ○  │                                          ▕│─────────────────────────────────────────────────────────────────────
+      │   ✕ reload                               ▕│  worked 1m 10s · ↑ 38k ↓ 2.4k tokens                                
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                                           away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 900k tok │ $1.90 billed ▾ 
+ away off                                             claude-opus-5 ▾ · openrouter │ high ▾ │ 900k tok │ $1.90 billed ▾ 

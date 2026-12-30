@@ -15,12 +15,12 @@
       │  A src/webhooks.test.│ Reloading closes them. Agents keep working.                │                             
       │  M src/webhooks.ts   │                                                            │                             
       │                      │                                  Later     Reload anyway   │                             
-      │ ▾ FILES              ╰────────────────────────────────────────────────────────────╯                             
+──────│ ▾ FILES              ╰────────────────────────────────────────────────────────────╯                             
       │   ▾ src/                                 ▕│  ╭─ wants approval ─────────────────────────────────────────────╮   
-──────│       webhooks.test.ts                   ▕│  │ bash  npm i stripe@15                                        │   
-   ⊞  │       webhooks.ts                        ▕│  │   Allow once     Deny                                        │   
-   ⌥  │   ▸ test/                                ▕│  ╰──────────────────────────────────────────────────────────────╯   
-   ○  │     package.json                         ▕│                                                                     
+   ⊕  │       webhooks.test.ts                   ▕│  │ bash  npm i stripe@15                                        │   
+   ⊛  │       webhooks.ts                        ▕│  │   Allow once     Deny                                        │   
+   ○  │   ▸ test/                                ▕│  ╰──────────────────────────────────────────────────────────────╯   
+      │     package.json                         ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   reload Tade │ away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ reload Tade │ away off     claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

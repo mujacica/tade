@@ -473,3 +473,20 @@
   color: var(--st-fail);
   background: var(--hover);
 }
+/* A thumb's 44px each, drawn as they are: each box grows by padding and gives the same back
+   in negative margins, so nothing beside it moves, and the shade under the pointer stays on the
+   glyphs (`background-clip`). The count is wide already; only its height grows. */
+@media (pointer: coarse) {
+  .fb-bg-n,
+  .fb-stop {
+    min-height: 44px;
+    margin-block: -16px;
+    background-clip: content-box;
+  }
+  .fb-stop {
+    height: 44px;
+    min-width: 44px;
+    padding: 12px 10px;
+    margin-inline: -10px;
+  }
+}

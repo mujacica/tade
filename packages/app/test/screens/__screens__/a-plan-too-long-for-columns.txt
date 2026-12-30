@@ -23,12 +23,12 @@
       │     ╰─◌ refund-emails                    █│    ╰─◌ refund-flow  after ledger-api                                
       │       │ ◆ after refund-flow — it emai…   █│      │ a refund is a ledger entry, and it posts it through the      
       │       │ “Email the customer when a re…   █│      │ endpoint the api adds                                        
-      │       │                                  █│      ├─◌ admin-view  after refund-flow                              
+──────│       │                                  █│      ├─◌ admin-view  after refund-flow                              
       │       ╰─◌ release-guide                  █│      │   it lists what the flow wrote                               
-──────│           ◆ after refund-emails — the…   ▕│      ╰─◌ refund-emails  after refund-flow                           
-   ⊞  │           “Write refunds up for the g…   ▕│        │ it emails what refund() returns                            
-   ⌥  │                                          ▕│        ╰─◌ release-guide  after refund-emails                       
-   ○  │ ▸ AUTOMATIONS         nothing on a clock ▕│            the guide screenshots the email it sends                 
+   ⊕  │           ◆ after refund-emails — the…   ▕│      ╰─◌ refund-emails  after refund-flow                           
+   ⊛  │           “Write refunds up for the g…   ▕│        │ it emails what refund() returns                            
+   ○  │                                          ▕│        ╰─◌ release-guide  after refund-emails                       
+      │ ▸ AUTOMATIONS         nothing on a clock ▕│            the guide screenshots the email it sends                 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕
@@ -39,4 +39,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                   claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

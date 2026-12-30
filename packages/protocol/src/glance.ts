@@ -117,6 +117,24 @@ export const GlanceFigures = z.strictObject({
 })
 export type GlanceFigures = z.infer<typeof GlanceFigures>
 
+/** The most collisions one task carries on a glance, and the most files each names. */
+export const GLANCE_CONFLICTS_MOST = 16
+export const GLANCE_CONFLICT_FILES_MOST = 24
+
+/**
+ * One collision the conflict forecast says a task's work is in (`@tade/core`'s `ConflictOn`):
+ * `branches`, merging its branch and another's would conflict; `base`, its branch would no
+ * longer merge into its base; `hunks`, in a shared checkout both agents wrote the files and
+ * neither has committed them since. `with` is the other task's id, or the base branch's name for
+ * `base`; `files` are repository-relative, as git names them. A forecast, never a verdict.
+ */
+export const GlanceConflict = z.strictObject({
+  kind: z.enum(['branches', 'base', 'hunks']),
+  with: z.string().min(1).max(300),
+  files: z.array(z.string().max(300)).max(GLANCE_CONFLICT_FILES_MOST),
+})
+export type GlanceConflict = z.infer<typeof GlanceConflict>
+
 /** The most check rows one task carries on a glance (`GlanceTask.checkRows`). */
 export const GLANCE_CHECKS_MOST = 24
 
@@ -231,6 +249,11 @@ export const GlanceTask = z.strictObject({
   says: z.string().max(GLANCE_SAYS_WORDS).optional(),
   /** The agent row's figures (`GlanceFigures`). Only to a hello that says `figures`. */
   figures: GlanceFigures.optional(),
+  /**
+   * What its work would collide with (`GlanceConflict`), the window's ⇄. Only to a hello that
+   * says `conflicts`; absent there where nothing would collide, and from any other device.
+   */
+  conflicts: z.array(GlanceConflict).max(GLANCE_CONFLICTS_MOST).optional(),
 })
 export type GlanceTask = z.infer<typeof GlanceTask>
 
@@ -885,6 +908,8 @@ export interface GlanceReads {
   models?: boolean
   /** Each agent row's figures and each queued piece's place in the tree (`figures`, `tree`). */
   figures?: boolean
+  /** What each task's work would collide with (`GlanceTask.conflicts`). */
+  conflicts?: boolean
 }
 
 /**
@@ -926,8 +951,17 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
     return reads.asksSets === true && sets !== undefined ? { ...kept, sets } : kept
   }
   const figured = reads.figures === true
+  const clashes = reads.conflicts === true
   const row = <T extends GlanceTask | GlanceElsewhere>(one: T): T => {
-    const { vitals, machine: _machine, checkRows: rows, says: said, figures, ...kept } = one
+    const {
+      vitals,
+      machine: _machine,
+      checkRows: rows,
+      says: said,
+      figures,
+      conflicts,
+      ...kept
+    } = one
     return {
       ...kept,
       ...(reads.vitals && vitals !== undefined ? { vitals } : {}),
@@ -935,6 +969,7 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
       ...(checkRows && rows !== undefined ? { checkRows: rows } : {}),
       ...(says && said !== undefined ? { says: said } : {}),
       ...(figured && figures !== undefined ? { figures } : {}),
+      ...(clashes && conflicts !== undefined ? { conflicts } : {}),
     } as T
   }
   const queued = (one: GlanceQueued): GlanceQueued => {

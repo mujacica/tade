@@ -15,9 +15,9 @@
    │    nvidia/nemotron-3-super-120b-a12b:free  Nemotron 3 Super (free)               131k    free                 ▕│   
    │                                                                                                               ▕│   
    │ Mistral key (saved)                                                                                           ▕│   
-   │    devstral-medium-latest  Devstral Medium                                       128k   $0.40      $2  $0.040 ▕│   
+───│    devstral-medium-latest  Devstral Medium                                       128k   $0.40      $2  $0.040 ▕│   
    │                                                                                                               ▕│   
-───│ Ollama key (saved)                                                                                            ▕│   
+   │ Ollama key (saved)                                                                                            ▕│   
    │    qwen3-coder:30b                                                                     varies                 ▕│   
    │                                                                                                               ▕│   
    │ DeepSeek — no key                                                                                             ▕│   
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                   claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

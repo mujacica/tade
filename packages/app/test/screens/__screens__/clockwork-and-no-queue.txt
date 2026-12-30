@@ -25,12 +25,12 @@
       │     checkout · every Monday at 09:00     agents   █│                                                            
       │     “Update dependencies within their major ve…   █│                                                            
       │                                                   █│                                                            
-      │   ‖ perf nightly                         paused   █│                                                            
+──────│   ‖ perf nightly                         paused   █│                                                            
       │     checkout · every day at 02:00        agents   █│                                                            
-──────│     “Run the benchmarks.”                         █│                                                            
-   ⊞  │                                                   ▕│                                                            
-   ⌥  │ ▸ CHANGES  3                              vs main ▕│                                                            
-   ○  │ ▸ FILES                                           ▕│                                                            
+   ⊕  │     “Run the benchmarks.”                         █│                                                            
+   ⊛  │                                                   ▕│                                                            
+   ○  │ ▸ CHANGES  3                              vs main ▕│                                                            
+      │ ▸ FILES                                           ▕│                                                            
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕
@@ -41,4 +41,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                   claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

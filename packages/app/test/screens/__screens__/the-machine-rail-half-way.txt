@@ -1,26 +1,26 @@
  ▄▀   T A D E       ○ vps    tade ! ⠋2 ◌   ≡   web ✓   ≡                                 ! 2 waiting  ⠋ 3 working   in 2 projects      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄               │ ▾ AGENTS  3                         +    █│                                                                                               
-   ✓  Inbox         │                                          █│                                                                                               
-  ▀▀▀ clear         │   ! Webhooks ring the doorbell           █│                                                                                               
-  ▄▄▄               │     wants approval: gh api               █│                                                                                               
-   #  Threads       │                                          █│                                               ██████                                          
-  ▀▀▀ channels      │   ⠋ remote-link                          █│                                               ██████                                          
-────────────────────│     working · running the suite          █│                                               ██████                                          
-▖ ▄▄▄               │                                          █│                                         ██████                                                
-▌  M  this Mac      │   ⠋ mirror-branches                      █│                                         ██████                                                
-▘ ▀▀▀ 1 waiting     │     working                              █│                                         ██████                                                
-  ▄▄▄               ┃                                          █│                                                                                               
-   V  vps ○         │ ▾ SMART QUEUE  1                         █│                                                                                               
-  ▀▀▀ down · as of… │                                          █│                                                                                               
-  ▄▄▄               │   ◌ linear-door                          █│                                 + New agent      Open project                                 
-   L  lab           │     ❯ waits its turn                     █│                                                                                               
-  ▀▀▀ idle          │                                          █│                                            in tade                                            
+  ▄▄▄              █│ ▾ AGENTS  3                         +    █│                                                                                               
+   ✓  Inbox        █│                                          █│                                                                                               
+  ▀▀▀ clear        █│   ! Webhooks ring the doorbell           █│                                                                                               
+  ▄▄▄              █│     wants approval: gh api               █│                                                                                               
+   #  Threads      █│                                          █│                                               ██████                                          
+  ▀▀▀ channels     █│   ⠋ remote-link                          █│                                               ██████                                          
+───────────────────█│     working · running the suite          █│                                               ██████                                          
+▖ ▄▄▄              █│                                          █│                                         ██████                                                
+▌  M  this Mac     █│   ⠋ mirror-branches                      █│                                         ██████                                                
+▘ ▀▀▀ 1 waiting    █│     working                              █│                                         ██████                                                
+  ▄▄▄              █┃                                          █│                                                                                               
+   V  vps ○        █│ ▾ SMART QUEUE  1                         █│                                                                                               
+  ▀▀▀ down · as o… █│                                          █│                                                                                               
+  ▄▄▄              █│   ◌ linear-door                          █│                                 + New agent      Open project                                 
+   L  lab          ▕│     ❯ waits its turn                     █│                                                                                               
+────────────────────│                                          █│                                            in tade                                            
                     │ ▸ AUTOMATIONS         nothing on a clock ▕│                                                                                               
-────────────────────│ ▾ CHANGES                                ▕│                                                                                               
-   ⊞  Extensions    │   no checkout here                       ▕│                                                                                               
-   ⌥  Settings      │                                          ▕│                                                                                               
-   ○  Keep awake    │ ▾ FILES                                  ▕│                                                                                               
+   ⊕  Extensions    │ ▾ CHANGES                                ▕│                                                                                               
+   ⊛  Settings   ⌃, │   no checkout here                       ▕│                                                                                               
+   ○  Keep awake    │                                          ▕│                                                                                               
+                    │ ▾ FILES                                  ▕│                                                                                               
 ━   ○ orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                                                         away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

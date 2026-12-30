@@ -45,12 +45,12 @@
     │                            ▕│      █ ▀▀▀ █  █▄█▄  █▀ ▄█▄▀█▄▀  ██▀▄▀▀                                        ▕│    
     │                            ▕│      ▀▀▀▀▀▀▀ ▀ ▀▀  ▀▀▀▀    ▀ ▀  ▀   ▀                                         ▕│    
     │                            ▕│                                                                               ▕│    
-    │                            ▕│                                                                               ▕│    
+────│                            ▕│                                                                               ▕│    
     │                            ▕│                                                                               ▕│╮   
-────│                            ▕│ https://studio.yak-bebop.ts.net/pair#t=Qp3vNn1bXg7kQ2mPvR4tLz8   Open   Copy  ▕││   
-   ⊞│                            ▕│ Scan it with a phone’s camera, or open the link · 1:24 left                   ▕││   
-   ⌥│                            ▕│                                                                               ▕│╯   
-   ○│                            ▕│ DEVICES  1 paired · 1 connected                                               ▕│    
+   ⊕│                            ▕│ https://studio.yak-bebop.ts.net/pair#t=Qp3vNn1bXg7kQ2mPvR4tLz8   Open   Copy  ▕││   
+   ⊛│                            ▕│ Scan it with a phone’s camera, or open the link · 1:24 left                   ▕││   
+   ○│                            ▕│                                                                               ▕│╯   
+    │                            ▕│ DEVICES  1 paired · 1 connected                                               ▕│    
 ━   │                            ▕│                                                                               ▕│   ━
     │                            ▕│  ● iPhone  connected now                                            Sign out  ▕│    
     │                            ▕│    phone · from your network · paired Fri 11 Sep 09:12                        ▕│   ▕
@@ -61,4 +61,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                  away on │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away on                    claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

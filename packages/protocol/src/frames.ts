@@ -651,6 +651,13 @@ export const CAPABILITIES = [
    * the `projects` read alone where it does not.
    */
   'groupPages',
+  /**
+   * What the conflict forecast says each task's work would collide with (`GlanceTask.conflicts`):
+   * the other task, or its base branch, and the files — what the window's row wears ⇄ for after
+   * an agent's name, and on a queued piece. Said by a server's welcome, read by a device whose
+   * hello says it; an older device gets no `conflicts` on any task.
+   */
+  'conflicts',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 

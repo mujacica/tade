@@ -15,12 +15,12 @@
       │  A src/webhooks.test.ts              +48 █│  ⎿ Read src/ledger.ts (96 lines)                                   ┆
       │  M src/webhooks.ts                +12 −4 █│                                                                    ┆
       │                                          ▕│● Moving the write behind the ledger’s acknowledgement.             ┆
-      │ ▾ FILES                                  ▕│  ⎿ Edit src/refunds.ts  +18 −6                                     ┆
+──────│ ▾ FILES                                  ▕│  ⎿ Edit src/refunds.ts  +18 −6                                     ┆
       │   ▾ src/                                 ▕│                                                                    ┆
-──────│       webhooks.test.ts                   ▕│╭──────────────────────────────────────────────────────────────╮    ┆
-   ⊞  │       webhooks.ts                        ▕││ >                                                            │    ┆
-   ⌥  │   ▸ test/                                ▕│╰──────────────────────────────────────────────────────────────╯    ┆
-   ○  │     package.json                         ▕│  ? for shortcuts                                                   ┆
+   ⊕  │       webhooks.test.ts                   ▕│╭──────────────────────────────────────────────────────────────╮    ┆
+   ⊛  │       webhooks.ts                        ▕││ >                                                            │    ┆
+   ○  │   ▸ test/                                ▕│╰──────────────────────────────────────────────────────────────╯    ┆
+      │     package.json                         ▕│  ? for shortcuts                                                   ┆
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                   claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

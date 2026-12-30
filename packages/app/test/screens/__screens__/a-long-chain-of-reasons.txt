@@ -23,12 +23,12 @@
       │ ▌   ╰─◌ refund-emails                    █│      │ endpoint the api adds                                       █
       │ ▌     │ ◆ after refund-flow — it emai…   █│      ╰─◌ refund-emails  after refund-flow                          █
       │ ▌     │ “Email the customer when a re…   █│        │ it emails what refund() returns                           █
-      │       │                                  █│        ╰─◌ release-guide  after refund-emails                      █
+──────│       │                                  █│        ╰─◌ release-guide  after refund-emails                      █
       │       ╰─◌ release-guide                  █│            the guide screenshots the email it sends                █
-──────│           ◆ after refund-emails — the…   ▕│                                                                    █
-   ⊞  │           “Write refunds up for the g…   ▕│  WILL BE TOLD                                                      ▕
-   ⌥  │                                          ▕│  │ Email the customer when a refund goes through: say how much     ▕
-   ○  │ ▸ AUTOMATIONS         nothing on a clock ▕│  │ came back, and when.                                            ▕
+   ⊕  │           ◆ after refund-emails — the…   ▕│                                                                    █
+   ⊛  │           “Write refunds up for the g…   ▕│  WILL BE TOLD                                                      ▕
+   ○  │                                          ▕│  │ Email the customer when a refund goes through: say how much     ▕
+      │ ▸ AUTOMATIONS         nothing on a clock ▕│  │ came back, and when.                                            ▕
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕
@@ -39,4 +39,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                   claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

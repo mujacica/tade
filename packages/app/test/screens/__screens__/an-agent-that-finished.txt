@@ -15,12 +15,12 @@
       │ ▌   finished · Refunds charge once, w…   ▕│● The write waits for the ledger’s acknowledgement now, and a test se
       │                                          ▕│  twice.                                                             
       │   ⠋ Receipts print the tax rate of to…   ▕│                                                                     
-      │     working                              ▕│✻ Worked for 41s · 3 tool calls · ↑ 31k ↓ 2.1k tokens · done 0:00    
+──────│     working                              ▕│✻ Worked for 41s · 3 tool calls · ↑ 31k ↓ 2.1k tokens · done 0:00    
       │                                          ▕│                                                                     
-──────│   ⠋ Retry failed webhooks with backoff   ▕│─────────────────────────────────────────────────────────────────────
-   ⊞  │     working                              ▕│❯                                                                    
-   ⌥  │                                          ▕│─────────────────────────────────────────────────────────────────────
-   ○  │   ✕ reload                               ▕│  worked 41s · ↑ 31k ↓ 2.1k tokens                                   
+   ⊕  │   ⠋ Retry failed webhooks with backoff   ▕│─────────────────────────────────────────────────────────────────────
+   ⊛  │     working                              ▕│❯                                                                    
+   ○  │                                          ▕│─────────────────────────────────────────────────────────────────────
+      │   ✕ reload                               ▕│  worked 41s · ↑ 31k ↓ 2.1k tokens                                   
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                                           away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 900k tok │ $1.90 billed ▾ 
+ away off                                             claude-opus-5 ▾ · openrouter │ high ▾ │ 900k tok │ $1.90 billed ▾ 

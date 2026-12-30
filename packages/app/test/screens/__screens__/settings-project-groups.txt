@@ -15,12 +15,12 @@
     │                            ▕│                                                                               ▕│    
     │  Projects              ● 2 ▕│▌infra                             ████──── off                                ▕│    
     │    2 differ from machine   ▕│▌                                  whether infra is in this group; its own     ▕│    
-    │                            ▕│▌                                  answers stay and still win.                 ▕│    
+────│                            ▕│▌                                  answers stay and still win.                 ▕│    
     │▌ Project groups          ● ▕│▌  Put in, what changes:                                                       ▕│╮   
-────│▌   Client A                ▕│▌    What agents push: never → branch                                          ▕││   
-   ⊞│▌                           ▕│▌    Keep in step: origin → off                                                ▕││   
-   ⌥│  This machine              ▕│▌    Budget a day: no budget → 20                                              ▕│╯   
-   ○│    laptop · may sleep      ▕│▌    Full run: batched where the project has test:related → per-task           ▕│    
+   ⊕│▌   Client A                ▕│▌    What agents push: never → branch                                          ▕││   
+   ⊛│▌                           ▕│▌    Keep in step: origin → off                                                ▕││   
+   ○│  This machine              ▕│▌    Budget a day: no budget → 20                                              ▕│╯   
+    │    laptop · may sleep      ▕│▌    Full run: batched where the project has test:related → per-task           ▕│    
 ━   │                            ▕│▌                                                                              ▕│   ━
     │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ WHAT THEY SHARE                                                               ▕│    
     │  Tade itself               ▕│ Where agents work                                                             ▕│   ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                   claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

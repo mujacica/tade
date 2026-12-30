@@ -12,7 +12,7 @@ import { draw } from '../src/view.ts'
 // What is held here is that the chip is only there when it wants somebody —
 // something could move, a run is going, or a Tade that moved is owed a reload
 // — that each says what pressing it does, that it is drawn at its own width
-// with nothing kept after it, and that it outlasts the figures for room.
+// with nothing kept after it, and that it is the left group's, which gives way first.
 
 /** The same row without its colour, so a label can be looked for in it. */
 const plain = (row: string) =>
@@ -123,8 +123,9 @@ describe('updates, in the strip', () => {
       [GOING, 'updating 2/3'],
       [OWED, 'reload Tade'],
     ]
+    // In the left group, what is going on, before what extensions keep there.
     for (const [updates, words] of said) {
-      expect(foot(drawn(160, updates))).toContain(`$0.47 │ ${words} │ `)
+      expect(foot(drawn(160, updates))).toContain(` ${words} │ ${JEV.text}`)
     }
   })
 
@@ -142,14 +143,19 @@ describe('updates, in the strip', () => {
     expect(foot(behind)).toContain(JEV.text)
   })
 
-  it('outlasts the figures for room, and never costs the strip its width', () => {
-    const TOKENS = '1.9M tok'
+  it('is the left group’s, which gives way before what you run as and what it costs', () => {
     const widths = Array.from({ length: 101 }, (_, at) => 60 + at)
     // With the rail up, so the window's own buttons are at its foot and the
     // row is the strip's alone, as it is from `RAIL.always` columns anyway.
     const railed = { ...state(), side: 'decisions' as const }
     const rows = widths.map((width) => foot(drawn(width, BEHIND, false, {}, railed)))
-    for (const row of rows) if (row.includes(TOKENS)) expect(row).toContain('updates 3')
-    expect(rows.some((row) => row.includes('updates 3') && !row.includes(TOKENS))).toBe(true)
+    // The bill is said at every width; the chip only where there is room beside it.
+    for (const row of rows) expect(row).toContain('billed ▾')
+    expect(rows.some((row) => !row.includes('updates 3'))).toBe(true)
+    expect(rows.at(-1)).toContain('updates 3')
+    // Left and right, the free columns between them: the chip starts the row, the bill ends it.
+    const wide = rows.at(-1) ?? ''
+    expect(wide.trimStart().startsWith('updates 3')).toBe(true)
+    expect(wide.trimEnd().endsWith('billed ▾')).toBe(true)
   })
 })

@@ -299,6 +299,8 @@ export class ServerBackend implements LinkBackend {
       models: this.opts.glances !== undefined,
       // And each agent row's figures and the queue's tree, off the same glance.
       figures: this.opts.glances !== undefined,
+      // And what each task's work would collide with, off the same glance.
+      conflicts: this.opts.glances !== undefined,
       // No company has an orchestrator of its own here: each person has one.
       talks: false,
       pushes: this.opts.pushes !== undefined,

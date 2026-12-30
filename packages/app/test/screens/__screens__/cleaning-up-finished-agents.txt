@@ -15,12 +15,12 @@
       │     finished · Retr│                                                                │                           
       │                    │                                        Keep them     Close 2   │                           
       │ ▸ SMART QUEUE      ╰────────────────────────────────────────────────────────────────╯                           
-      │ ▸ AUTOMATIONS         nothing on a clock ▕│  ▸ bash npm i stripe@15                                             
+──────│ ▸ AUTOMATIONS         nothing on a clock ▕│  ▸ bash npm i stripe@15                                             
       │ ▾ CHANGES  3                     vs main ▕│  ╭─ wants approval ─────────────────────────────────────────────╮   
-──────│  M package.json                    +2 −1 ▕│  │ bash  npm i stripe@15                                        │   
-   ⊞  │  A src/webhooks.test.ts              +48 ▕│  │   Allow once     Deny                                        │   
-   ⌥  │  M src/webhooks.ts                +12 −4 ▕│  ╰──────────────────────────────────────────────────────────────╯   
-   ○  │                                          ▕│                                                                     
+   ⊕  │  M package.json                    +2 −1 ▕│  │ bash  npm i stripe@15                                        │   
+   ⊛  │  A src/webhooks.test.ts              +48 ▕│  │   Allow once     Deny                                        │   
+   ○  │  M src/webhooks.ts                +12 −4 ▕│  ╰──────────────────────────────────────────────────────────────╯   
+      │                                          ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                   claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

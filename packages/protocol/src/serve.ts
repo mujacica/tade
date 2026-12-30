@@ -11,6 +11,7 @@ import {
   NO_CARDS_HERE,
   NO_CHECK_ROWS,
   NO_COMMITS_HERE,
+  NO_CONFLICTS,
   NO_DOCUMENTS_HERE,
   NO_FIGURES,
   NO_FOOT,
@@ -414,6 +415,8 @@ export interface BackendCapabilities {
   models?: boolean
   /** Whether it puts agent figures and the queue's tree on a glance (`figures`, `tree`). */
   figures?: boolean
+  /** Whether it puts what each task's work would collide with on a glance (`GlanceTask.conflicts`). */
+  conflicts?: boolean
   /**
    * Whether it names what went with a person's words on their `said` line (`Message.files`)
    * and answers the `attachment` read of its own place (`attachments.ts`).
@@ -1528,6 +1531,7 @@ export class LinkServer {
           talks: frame.caps.talks === true,
           models: frame.caps.models === true,
           figures: frame.caps.figures === true,
+          conflicts: frame.caps.conflicts === true,
           attachments: frame.caps.attachments === true,
           threadModels: frame.caps.threadModels === true,
           threadOwners: frame.caps.threadOwners === true,
@@ -1627,6 +1631,7 @@ class Peer {
   private readsTalks = false
   private readsModels = false
   private readsFigures = false
+  private readsConflicts = false
   /** Whether its device reads what went with a message (`Message.files`), which no other is sent. */
   private readsAttachments = false
   /** Whether its device reads threads' second shape (`threadModels`), which no other is sent. */
@@ -1770,6 +1775,7 @@ class Peer {
       talks?: boolean
       models?: boolean
       figures?: boolean
+      conflicts?: boolean
       attachments?: boolean
       threadModels?: boolean
       threadOwners?: boolean
@@ -1805,6 +1811,7 @@ class Peer {
     this.readsTalks = offers.talks === true
     this.readsModels = offers.models === true
     this.readsFigures = offers.figures === true
+    this.readsConflicts = offers.conflicts === true
     this.readsAttachments = offers.attachments === true
     this.readsThreadModels = offers.threadModels === true
     this.readsThreadOwners = offers.threadOwners === true
@@ -1843,6 +1850,7 @@ class Peer {
         talks: this.saysOnGlance('talks'),
         models: this.saysOnGlance('models'),
         figures: this.saysOnGlance('figures'),
+        conflicts: this.saysOnGlance('conflicts'),
         machines: caps.machines === true && this.backend.machines !== undefined,
         tools: this.lendsTools,
         peeks: caps.peeks === true && this.backend.peek !== undefined,
@@ -1948,6 +1956,9 @@ class Peer {
         ...(this.saysOnGlance('talks') ? {} : { talks: caps.why.talks ?? NO_TALKS }),
         ...(this.saysOnGlance('models') ? {} : { models: caps.why.models ?? NO_MODELS }),
         ...(this.saysOnGlance('figures') ? {} : { figures: caps.why.figures ?? NO_FIGURES }),
+        ...(this.saysOnGlance('conflicts')
+          ? {}
+          : { conflicts: caps.why.conflicts ?? NO_CONFLICTS }),
         // A backend that cannot say a project's checkout says so, whatever it wrote (R3).
         ...(caps.peeks === true && this.backend.peek !== undefined ? {} : { peeks: NO_PEEKS }),
         ...(this.takesPushes
@@ -2158,7 +2169,8 @@ class Peer {
       | 'foot'
       | 'talks'
       | 'models'
-      | 'figures',
+      | 'figures'
+      | 'conflicts',
   ): boolean {
     const caps = this.backend.capabilities
     return caps.glances === true && this.backend.glance !== undefined && caps[what] === true
@@ -2700,6 +2712,7 @@ class Peer {
           talks: this.readsTalks && this.saysOnGlance('talks'),
           models: this.readsModels && this.saysOnGlance('models'),
           figures: this.readsFigures && this.saysOnGlance('figures'),
+          conflicts: this.readsConflicts && this.saysOnGlance('conflicts'),
         })
         return this.out({ t: 'glanced', id: frame.id, glance })
       }

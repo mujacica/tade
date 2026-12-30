@@ -270,6 +270,8 @@ describe('the real folder', () => {
       // Pictures and files with words to an agent or in a thread, read on the clip's first press.
       'next/box-clip.js',
       'next/box-files.js',
+      // The ⇄ on a row whose work would collide, read as the first is drawn (`agents.js`).
+      'next/clash.js',
       // Only loaded when a document is first opened (`docs-pane.js`).
       'next/doc-comments.js',
       // Moving the orchestrator's panel, read after the first paint (`dock.js`).
@@ -382,6 +384,8 @@ describe('the real folder', () => {
         'next/agent.css',
         // What goes with words to an agent or in a thread, linked by `box-files.js` on the clip's press.
         'next/box-files.css',
+        // The ⇄ on a row whose work would collide, linked by `agents.js` as the first is drawn.
+        'next/clash.css',
         'next/doc-comments.css',
         // The orchestrator's panel at a side, linked by `dock.js` with what moves it.
         'next/dock.css',
@@ -554,6 +558,10 @@ describe('the real folder', () => {
     // person): ⌘K's acts on another machine (`rail-there.js`) and the phone's Machines sheet
     // (`rail-sheet.js`) are read when first wanted: 137,860 bytes measured on 2026-12-30.
     // Amir's bound, and a hard failure: the later and type budgets below only warn.
+    // The same bound held with the window's ⇄ on an Agents or SMART QUEUE row whose work would
+    // collide (asked for by the person): the first visit carries one call, and the mark, its line
+    // and its sheet are read with the first row that wears one (`clash.js`, `clash.css`); the
+    // Settings and Extensions icons the TUI's ⊛ and ⊕: 138,229 bytes measured on 2026-12-30.
     expect(wire).toBeLessThan(135 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a

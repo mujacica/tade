@@ -15,12 +15,12 @@
       │  A src/webhoo│ RECENTLY ENDED                                                            ▕│                     
       │  M src/webhoo│ typecheck harbor-web                                               ran 3m ▕│                     
       │              │ command · ok · exit 0                                                     ▕│                     
-      │ ▾ FILES      │ › Found 0 errors.                                                         ▕│                     
+──────│ ▾ FILES      │ › Found 0 errors.                                                         ▕│                     
       │   ▾ src/     │ pnpm test in parcel-api                                           ran 30m ▕│                     
-──────│       webhook│ command · stopped · past its time limit of 30m                            ▕│                     
-   ⊞  │       webhook│ › ✓ 380 passed · 12 left                                                  ▕│                     
-   ⌥  │   ▸ test/    │                                                                           ▕│                     
-   ○  │     package.j╰────────────────────────────────────────────────────────────────────────────╯                     
+   ⊕  │       webhook│ command · stopped · past its time limit of 30m                            ▕│                     
+   ⊛  │       webhook│ › ✓ 380 passed · 12 left                                                  ▕│                     
+   ○  │   ▸ test/    │                                                                           ▕│                     
+      │     package.j╰────────────────────────────────────────────────────────────────────────────╯                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-        ⧗ 2 in background │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ ⧗ 2 in background          claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

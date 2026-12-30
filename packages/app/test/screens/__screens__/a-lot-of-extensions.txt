@@ -4,9 +4,9 @@
    │  search extensions          │ screenshots  yours                                    ready  │───
   ▀│                             │ 1 tool                                                       │   
   ▄│ ● changelog                ▕│                                                              │   
-   │                            ▕│ Takes a picture of the app at a route.                      █│   
-  ▀│ ● linear                   ▕│                                                             █│╮  
-───│                            ▕│   Open folder     Turn off                                  █││  
+───│                            ▕│ Takes a picture of the app at a route.                      █│   
+   │ ● linear                   ▕│                                                             █│╮  
+   │                            ▕│   Open folder     Turn off                                  █││  
    │ ● oncall                   ▕│                                                             █││  
    │                            █│ TOOLS                                                       █│╯  
    │ ● postgres                 █│ screenshots_run Takes a picture of the a… orchestrator only █│   

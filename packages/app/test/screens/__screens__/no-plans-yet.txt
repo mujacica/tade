@@ -4,14 +4,14 @@
    ✓ █│                                          █│─────────────────────────────────────────────────────────────────────
   ▀▀▀█│   ! stripe-v15                880k tok   █│                                                                     
   ▄▄▄█│     wants you to approve npm …  30m 00s  █│  No plans yet.                                                      
-   # █│                                          █│  The orchestrator planning work starts one.                         
-  ▀▀▀█│   ⠋ refunds                   460k tok   █│                                                                     
-─────▕┃     working              4m 12s · $0.62  █│                                                                     
-▖ ▄▄▄▕│                                          █│                                                                     
-──────│ ▸ SMART QUEUE          nothing is queued █│                                                                     
-   ⊞  │ ▸ AUTOMATIONS         nothing on a clock █│                                                                     
-   ⌥  │ ▸ CHANGES  3                     vs main ▕│                                                                     
-   ○  │ ▸ FILES                                  ▕│                                                                     
+   # ▕│                                          █│  The orchestrator planning work starts one.                         
+  ▀▀▀▕│   ⠋ refunds                   460k tok   █│                                                                     
+──────┃     working              4m 12s · $0.62  █│                                                                     
+      │                                          █│                                                                     
+   ⊕  │ ▸ SMART QUEUE          nothing is queued █│                                                                     
+   ⊛  │ ▸ AUTOMATIONS         nothing on a clock █│                                                                     
+   ○  │ ▸ CHANGES  3                     vs main ▕│                                                                     
+      │ ▸ FILES                                  ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕
@@ -21,4 +21,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                   claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

@@ -15,12 +15,12 @@
     │                            ▕│ Programs it runs                                                              █│    
     │  Projects              ▲ 1 ▕│   git             2.39.5      · cannot tell                                   █│    
     │    2 differ from machine   ▕│                   the system’s own · /usr/bin/git                             █│    
-    │                            ▕│                   no command · the system updates it — macOS: `xcode-select   █│    
+────│                            ▕│                   no command · the system updates it — macOS: `xcode-select   █│    
     │  Project groups            ▕│                   --install`                                                  █│╮   
-────│    none yet                ▕│                                                                               █││   
-   ⊞│                            ▕│   restic          —           ○ not installed · optional                      █││   
-   ⌥│  This machine            ● ▕│                   nothing here needs it                                       █│╯   
-   ○│    laptop · awake          ▕│                   no command · nothing on your PATH answers to `restic`       ▕│    
+   ⊕│    none yet                ▕│                                                                               █││   
+   ⊛│                            ▕│   restic          —           ○ not installed · optional                      █││   
+   ○│  This machine            ● ▕│                   nothing here needs it                                       █│╯   
+    │    laptop · awake          ▕│                   no command · nothing on your PATH answers to `restic`       ▕│    
 ━   │                            ▕│                                                                               ▕│   ━
     │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│   pi              0.85.1      · cannot tell                                   ▕│    
     │▌ Tade itself           ● 2 ▕│                   shipped with Tade · ~/src/tade/node_modules/@earendil-work… ▕│   ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+ away off                   claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

@@ -370,6 +370,13 @@ export interface ServerUnderTest {
    */
   figuring?(): Promise<void>
   /**
+   * Make the server's own Tade hold two agents the conflict forecast says would collide
+   * (`CLASHED`): `CLASHED.agent` and `CLASHED.other`, both having written `CLASHED.file` in one
+   * shared checkout. Absent on a server whose glance says none of it, which must then say so in
+   * its welcome.
+   */
+  clashing?(): Promise<void>
+  /**
    * Make the server's own Tade hold a person's line to their own orchestrator said with a
    * picture (`ATTACHED`): `ATTACHED.words`, and the picture `attachedPicture()` as
    * `ATTACHED.name`, which its conversation names and its `attachment` read answers. Absent on a
@@ -452,6 +459,14 @@ export const FIGURED = {
   front: 'tree/api',
   behind: 'tree/client',
   told: 'Build the API on the new schema',
+} as const
+
+/** What a server under test holds for two agents whose work would collide (`clashing`). */
+export const CLASHED = {
+  project: 'clash',
+  agent: 'clash/charge',
+  other: 'clash/mailer',
+  file: 'src/charge.ts',
 } as const
 
 /** The background job a server under test holds (`jobbing`). */
@@ -2341,6 +2356,45 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(behind?.tree).toMatchObject({ parent: FIGURED.front })
       expect(behind?.tree?.depth).toBe((front?.tree?.depth ?? 0) + 1)
       expect(behind?.tree?.at).toBeGreaterThan(front?.tree?.at ?? 0)
+    })
+
+    it('says which work would collide — the window’s ⇄ — only to a device whose hello reads it, and why where it cannot', async () => {
+      const token = await sessionOf(server, await linkDevice(server, 'phone'))
+      await server.clashing?.()
+      const glanceOn = async (raw: Raw, id: string) => {
+        raw.send({ t: 'glance', id })
+        const at = await raw.heard(
+          (frame) => (frame.t === 'glanced' || frame.t === 'refused') && frame.id === id,
+          'an answer to a glance',
+        )
+        const answer = raw.frames[at]
+        return answer?.t === 'glanced' ? answer.glance : null
+      }
+      // An older device reads the frame as it always has: no `conflicts`, which is not "none".
+      const older = await socket(token, { streams: true, figures: true })
+      const old = await glanceOn(older.raw, 'x1')
+      for (const one of old?.tasks ?? []) expect(one).not.toHaveProperty('conflicts')
+      expect(older.raw.closed).toBeNull()
+      const newer = await socket(token, { streams: true, conflicts: true })
+      const glance = await glanceOn(newer.raw, 'x2')
+      expect(newer.raw.closed).toBeNull()
+      if (newer.welcome.caps.conflicts !== true) {
+        expect(newer.welcome.why.conflicts).toBeTruthy()
+        for (const one of glance?.tasks ?? []) expect(one).not.toHaveProperty('conflicts')
+        return
+      }
+      if (!server.clashing || glance === null) return
+      // Both sides wear it, each naming the other and the file.
+      const agent = glance.tasks.find((one) => one.task === CLASHED.agent)
+      const other = glance.tasks.find((one) => one.task === CLASHED.other)
+      expect(agent?.conflicts).toEqual([
+        { kind: 'hunks', with: CLASHED.other, files: [CLASHED.file] },
+      ])
+      expect(other?.conflicts?.[0]).toMatchObject({ with: CLASHED.agent, files: [CLASHED.file] })
+      // Work nothing collides with says nothing: absent, never an empty list.
+      for (const one of glance.tasks)
+        if (one.task !== CLASHED.agent && one.task !== CLASHED.other)
+          expect(one).not.toHaveProperty('conflicts')
     })
 
     it('talks to a company’s orchestrator on its own conversation, and refuses one it does not keep in words', async () => {
