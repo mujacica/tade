@@ -261,9 +261,12 @@ body.on-inbox .grip-side {
    bottom room less the Threads label's line. */
 .rail-tiles {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   align-items: center;
   gap: var(--s3);
+  min-height: 0;
+  overflow-y: auto;
   padding-top: calc(var(--s4) + var(--s4) + var(--s1) - 2px - var(--fs1) * 1.2);
   width: 100%;
 }
@@ -746,8 +749,9 @@ body.on-tades .top-inbox {
   border-radius: 50%;
   background: var(--st-need);
 }
-/* Extensions, then Settings, at the foot's end. The connection warning
-   outranks them only when even they cannot both fit whole. */
+/* Extensions, then Settings, at the foot's end, as the native app's strip has
+   them. The connection warning outranks them only when even they cannot both
+   fit whole. */
 .fb-tools {
   flex: none;
   display: inline-flex;

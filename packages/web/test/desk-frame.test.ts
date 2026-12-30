@@ -338,15 +338,23 @@ describe('the Inbox’s count', () => {
     expect(tab.classList.contains('hot')).toBe(true)
   })
 
-  it('says the plan windows and the day in one line, never a nought, and leads to no page', () => {
+  it('says the plan windows and the day in one line, never a nought, and keeps the page pair at its end', () => {
     const foot = inbox(0).foot.node as StillElement
     expect(foot.textContent).not.toContain('$0.00')
-    // Settings is the drawer's, the screens the rail's: the foot's only presses
-    // are its usage's — ‹ ›, and the account, which opens its card over the foot.
+    // The usage's presses are ‹ › and the account, which opens its card over the foot.
     // A background job's count and Stops are acts on the jobs, never pages; none runs here.
-    const presses = foot.querySelectorAll('a.fb-b, button:not(.fb-bg *)')
+    const presses = foot.querySelectorAll('button:not(.fb-bg *)')
     expect(presses.map((one) => one.className)).toEqual(['fb-step', 'fb-acct', 'fb-step'])
     expect(presses[1]?.getAttribute('aria-haspopup')).toBe('dialog')
+    // Extensions and Settings are this foot bar's pair, not duplicates on the desk rail.
+    const pages = foot.querySelectorAll('.fb-tools a')
+    expect(pages.map((one) => one.className)).toEqual([
+      'fb-set fb-extensions',
+      'fb-set fb-settings',
+    ])
+    expect(pages.map((one) => one.getAttribute('aria-label'))).toEqual(['Extensions', 'Settings'])
+    expect(pages.map((one) => one.getAttribute('href'))).toEqual(['/?v=extensions', '/?v=settings'])
+    expect(foot.children.at(-1)?.className).toBe('fb-tools')
     expect(foot.textContent).not.toMatch(/Extensions|Settings|Usage/)
   })
 

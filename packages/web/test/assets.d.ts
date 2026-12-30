@@ -3014,7 +3014,7 @@ declare module '*/assets/next/rail.js' {
   export const HERE: 'here'
   export function railOf(ctx: unknown): {
     node: any
-    update(tiles: unknown, face?: unknown, on?: boolean, onThreads?: boolean, view?: string): void
+    update(tiles: unknown, face?: unknown, on?: boolean, onThreads?: boolean): void
   }
   export function sheetLater(ctx: unknown): {
     node: any
