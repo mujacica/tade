@@ -49,6 +49,7 @@ import {
 } from './threads.js'
 import { giveChannel, makingForm, ownerLine } from './threads-owners.js'
 import { emptyOf, hrefIn, markIn, rowFill, rowNode } from './threads-rows.js'
+import { timeShown } from './times.js'
 import { triggerOn } from './trigger.js'
 
 /** How often what is open is read again while it is on the screen. */
@@ -788,7 +789,8 @@ export function threadsScreen(ctx, shell) {
         const tades = one.by === 'orchestrator' || one.by === 'tade'
         textIn(face, one.owner?.letter ?? (tades ? '' : one.author[0].toUpperCase()))
         const who = into(el('p'), el('b', { text: one.author }))
-        into(who, el('span', { class: 'quiet', text: one.clock }))
+        // Its clock, with its whole moment a hover, a focus or a held touch away (`timeShown`).
+        into(who, timeShown(el('time', { class: 'quiet' }), one.at, one.clock, one.exact))
         return into(
           el('li', { class: one.reply ? 'is-reply' : '' }),
           face,

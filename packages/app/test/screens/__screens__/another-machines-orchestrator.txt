@@ -23,9 +23,9 @@
                                                                                                                                                                ▕
                                                                                                                                                                ▕
                                                                                                                                                                ▕
-❯ overnight: land the deps bump, and get the webhook doorbell as far as you can                                                                                ▕
+❯ overnight: land the deps bump, and get the webhook doorbell as far as you can                                                                           01:00▕
 ◆ Planned both: the deps bump runs first, and intake-webhooks starts once it lands.                                                                            ▕
-● tade/deps-bump is done: its rule was met                                                                                                                     ▕
+● tade/deps-bump is done: its rule was met                                                                                                                05:00▕
                                                                                                                                                                ▕
  ◇ what you type here goes to the orchestrator on vps                                                                                                          ▕
 ───────────────────────────────────────────────────────────────────────────────────────────────────────  enter sends · shift+enter new line · ↑ ctrl+r history ─

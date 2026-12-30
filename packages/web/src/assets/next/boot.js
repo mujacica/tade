@@ -26,7 +26,6 @@ import { asker, sentence, stream } from './ask.js'
 import { copyBarOf } from './copy-hidden.js'
 import { dockOf } from './dock.js'
 import { emptyOf, emptyScreen } from './empty.js'
-import { fileLinksOn } from './file-links.js'
 import { docsIn, everyRow, keyOf, limitsOf, openedIn, projectsIn, queuedIn } from './folds.js'
 import { bytesSaid, liveSaid, todayOf } from './foot.js'
 import { frameOf } from './frame.js'
@@ -916,7 +915,9 @@ function opens(devices) {
     frame.announce,
   )
   wireLinks()
-  fileLinksOn(ctx)
+  // Paths made presses once the page is drawn: a link a moment late costs nothing, and a phone's
+  // first visit does not carry them (`installable.test.ts`).
+  void import('./file-links.js').then((made) => made.fileLinksOn(ctx))
   wireKeys(ctx, { moving, pane, docs, screens, talk, card, onTalk, onScreen })
   roomOn()
   // What is drawn is the screen as it is now, never as the page opened (`aside.js`).

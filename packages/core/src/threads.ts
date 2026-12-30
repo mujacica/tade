@@ -176,6 +176,12 @@ export interface ThreadLine {
    * only that: a reply's words are read from there (`said_back`, `thread_summary`).
    */
   n?: number
+  /**
+   * How long an agent waited for what this line settles, in ms: on a `ci_settled`
+   * line, from the `agent_waiting` for `ci` it answers (`detail.wait`, its `id`) to
+   * this line. Absent where the wait was not read — never a wait of nothing.
+   */
+  waited?: number
 }
 
 /** A file said with a line of a thread: its id, its own name, and whether a device may draw it. */
@@ -359,6 +365,8 @@ export interface RouteMemory {
   effortProjects: Map<string, string[]>
   /** Where the person last wrote, for a question the orchestrator put about nothing. */
   lastWrote: ThreadKey | null
+  /** When each wait began (`agent_waiting`), by its id: what a `ci_settled` says it waited from. */
+  waitedFrom: Map<string, number>
   /**
    * The person's newest words in each thread (`said`, a topic begun with them), until the agent
    * they were handed to is told them: its `message_sent` is that copy, never a line of Tade's.
@@ -378,6 +386,7 @@ export function routeMemory(places?: Places): RouteMemory {
     effortOf: new Map(),
     effortProjects: new Map(),
     lastWrote: null,
+    waitedFrom: new Map(),
     handed: new Map(),
   }
 }
@@ -691,6 +700,12 @@ export function threadOf(
       const thread = text(detail.thread)
       return threadKind(thread) === null ? null : routed(thread as ThreadKey)
     }
+    // No line of its own: when the wait began, so the line that settles it says how long it was.
+    case 'agent_waiting': {
+      const id = text(detail.id)
+      if (id && detail.for === 'ci') memory.waitedFrom.set(id, timeOf(event.ts))
+      return null
+    }
     case 'task_done':
     case 'document_ready':
     case 'document_triaged':
@@ -743,6 +758,8 @@ export const THREAD_READS = [
   'failed',
   'thread_message',
   'thread_trouble',
+  // Placed nowhere: when a wait on CI began, which its `ci_settled` line says it waited from.
+  'agent_waiting',
 ] as const
 
 /** How many lines of one thread are kept in the fold: the newest, with how many went before. */
@@ -1160,7 +1177,12 @@ export class ThreadFolder {
     thread.first = thread.first === 0 ? at : Math.min(thread.first, at)
     thread.last = Math.max(thread.last, at)
     if (countsMessage(event) && thread.messages !== null) thread.messages++
-    thread.lines.push({ seq: event.seq, at, type: event.type, ...lineOf(event) })
+    const line: ThreadLine = { seq: event.seq, at, type: event.type, ...lineOf(event) }
+    if (event.type === 'ci_settled') {
+      const from = memory.waitedFrom.get(text(event.detail.wait))
+      if (from !== undefined && at >= from) line.waited = at - from
+    }
+    thread.lines.push(line)
     if (thread.lines.length > THREAD_LINES_KEPT) {
       thread.lines.shift()
       thread.left++

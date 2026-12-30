@@ -19,6 +19,7 @@ export function itemsOf(lines, waiting = [], gap = null) {
     if (kind === 'answer' && line.text === null && line.streaming !== true) continue
     items.push({ key: line.id, kind, line })
   }
+  timesNow()?.stamp(items)
   for (const one of waiting) items.push({ key: `w${one.key}`, kind: 'waiting', waiting: one })
   // A day is said once, over the first thing said in it.
   let day = null
@@ -30,6 +31,16 @@ export function itemsOf(lines, waiting = [], gap = null) {
     day = now
   }
   return items
+}
+
+// `times.js`, read once the conversation is drawn (`talk.js`).
+let times = null
+export const timesNow = () => times
+export function timesLater(then) {
+  return import('./times.js').then((made) => {
+    times = made
+    then()
+  })
 }
 
 const KINDS = {

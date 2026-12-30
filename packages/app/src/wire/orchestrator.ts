@@ -297,6 +297,11 @@ export class Orchestrator implements Subject {
         this.wire.put({ ...this.wire.state, transcriptScroll: 0 })
         this.wire.draw()
       },
+      // Every line's time in the conversation, or only each stretch's (`talk-times.ts`).
+      'transcript-times': () => {
+        this.wire.put({ ...this.wire.state, everyTime: !this.wire.state.everyTime })
+        this.wire.draw()
+      },
       // A tool line's table, or the whole of its error, opened or closed again.
       'transcript-tool:': (id) => {
         this.wire.put(

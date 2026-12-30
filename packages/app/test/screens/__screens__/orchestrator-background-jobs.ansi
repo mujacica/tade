@@ -19,15 +19,15 @@
                                                                                                                        [48;5;236m[38;5;236m▕[0m
                                                                                                                        [48;5;236m[38;5;236m▕[0m
                                                                                                                        [48;5;236m[38;5;236m▕[0m
-                                                                                                                       [48;5;236m[38;5;236m▕[0m
-                                                                                                                       [48;5;236m[38;5;236m▕[0m
-[38;5;255m[1m❯[0m [38;5;255m[1mtypecheck harbor-web and run the parcel-api tests[0m                                                                    [48;5;236m[38;5;236m▕[0m
-  [38;5;114m✓[0m [38;5;246mbackground[0m[38;5;246m · start · "typecheck harbor-web"[0m                                                                        [48;5;236m[38;5;236m▕[0m
+[38;5;255m[1m❯[0m [38;5;255m[1mtypecheck harbor-web and run the parcel-api tests[0m                                                              [0m [38;5;246m13:50[0m[48;5;236m[38;5;236m▕[0m
+  [38;5;114m✓[0m [38;5;246mbackground[0m[38;5;246m · start · "typecheck harbor-web"[0m                                                                     [0m [38;5;246m1s[0m[48;5;236m[38;5;236m▕[0m
     [38;5;246mstarted background job j-0a93f2[0m                                                                                    [48;5;236m[38;5;236m▕[0m
 [38;5;214m[1m◆[0m Both are running in the background; I will say when each ends.                                                       [48;5;236m[38;5;236m▕[0m
-[38;5;214m●[0m [38;5;246mtold the orchestrator: Your background job j-0a93f2 (typecheck harbor-web) ended after 3m: exit 0. It printed[0m        [48;5;236m[38;5;236m▕[0m
+  [38;5;246m─ turn 3s[0m                                                                                                            [48;5;236m[38;5;236m▕[0m
+[38;5;214m●[0m [38;5;246mtold the orchestrator: Your background job j-0a93f2 (typecheck harbor-web) ended after 3m: exit 0. It printed[0m  [0m [38;5;246m13:53[0m[48;5;236m[38;5;236m▕[0m
   [38;5;246mnothing.[0m                                                                                                             [48;5;236m[38;5;236m▕[0m
-[38;5;214m[1m◆[0m The harbor-web typecheck finished clean after 3 minutes. The parcel-api tests are still going.                       [48;5;236m[38;5;236m▕[0m
+[38;5;214m[1m◆[0m The harbor-web typecheck finished clean after 3 minutes. The parcel-api tests are still going.                 [0m [38;5;246m13:53[0m[48;5;236m[38;5;236m▕[0m
+  [38;5;246m─ turn 2s[0m                                                                                                            [48;5;236m[38;5;236m▕[0m
 [38;5;240m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
  [38;5;246mAsk Tade anything[0m                                                                                                      
 [38;5;240m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m

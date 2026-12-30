@@ -646,6 +646,14 @@ export const ChatRowSchema = z.strictObject({
    * and from an older Tade.
    */
   waits: z.boolean().optional(),
+  /**
+   * When a tool line's call answered, where the window saw it: its duration is
+   * this less `at`. Absent while it runs, on a call read back out of the record,
+   * and from an older Tade — none of which is drawn as a duration of nothing.
+   */
+  done: z.string().optional(),
+  /** How long the turn that ended on this line took, in ms. Absent where none was kept. */
+  turn: z.number().int().nonnegative().optional(),
 })
 export type ChatRow = z.infer<typeof ChatRowSchema>
 

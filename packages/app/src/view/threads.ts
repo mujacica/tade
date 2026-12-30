@@ -1,3 +1,4 @@
+import { took } from '@tade/core/call-words'
 import {
   type ChannelOwner,
   channelOf,
@@ -17,6 +18,7 @@ import type { AgentWord, Frame, ThreadsFacts } from '../frame.ts'
 import { type Hit, pointingIn, rowHit, type Target } from '../hits.ts'
 import { type AppState, offsetOf, sectionOpen, spinner, type ThreadSort } from '../model.ts'
 import type { Band, Skin } from '../skin.ts'
+import { WORTH_MS } from '../talk-times.ts'
 import { blank, type Drawn, type Pointer, Row, stack } from '../ui.ts'
 import { markdownLines, markdownTints } from '../viewer.ts'
 import { widthOf } from '../width.ts'
@@ -693,12 +695,17 @@ export function lineRows(
   const by = theirs ? shortened(printable(theirs.name), 16) : byWords(line, thread)
   const indent = reply ? 4 : 0
   const said = wordsOfLine(line, more.replies)
-  const says =
+  const read =
     said.trim() !== ''
       ? said
       : line.type === 'said_back'
         ? '(what was said here could not be read)'
         : line.type.replace(/_/g, ' ')
+  // A wait on CI says how long it was: `CI passed · waited 6m 40s` (`ThreadLine.waited`).
+  const says =
+    line.waited !== undefined && line.waited >= WORTH_MS
+      ? `${read} · waited ${took(line.waited)}`
+      : read
   const card =
     line.kind === 'card' ? (line.asked ? cards.get(`asked:${line.asked}`) : undefined) : undefined
   const out: { text: string; hits: Hit[] }[] = []

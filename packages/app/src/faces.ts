@@ -35,6 +35,8 @@ export const FACE_OWN = [
   'focused',
   'talking',
   'transcriptScroll',
+  // Every line's time in the conversation (the leader then `t`): how this face reads it.
+  'everyTime',
   'paneScroll',
   'actionsScroll',
   'railScroll',

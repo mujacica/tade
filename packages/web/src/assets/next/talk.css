@@ -255,6 +255,30 @@ body.on-talk .talk-tabs-at {
   text-align: center;
   padding: var(--s2) 0 var(--s4);
 }
+/* A line's time and a turn's length (`times.js`), dim; a call's beside it. */
+.ti-when,
+.ti-turn {
+  color: var(--dim);
+  font-size: var(--fs2);
+}
+.ti-when {
+  justify-self: end;
+}
+:is(.ti-when, .ti-turn):empty {
+  display: none;
+}
+.ti-turn {
+  padding-left: 1.4em;
+}
+.ti-tool {
+  grid-template-columns: 1fr auto;
+}
+.ti-tool > :is(.ti-day, .ti-turn) {
+  grid-column: 1 / -1;
+}
+.ti-tool > .ti-when {
+  grid-area: 2 / 2;
+}
 .ti-line {
   text-align: center;
   display: grid;

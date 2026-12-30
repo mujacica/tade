@@ -910,6 +910,44 @@ describe('a finding’s thread key', () => {
   })
 })
 
+describe('a wait on CI says how long it was', () => {
+  const T0 = Date.parse('2026-12-30T14:00:00.000Z')
+  const event = (seq: number, at: number, type: string, detail = {}): TadeEvent =>
+    ({
+      seq,
+      ts: new Date(at).toISOString(),
+      type,
+      urgency: 'routine',
+      task: 'tade/ship',
+      lane: null,
+      run: null,
+      detail,
+    }) as TadeEvent
+  const linesOf = (events: TadeEvent[]) =>
+    threadsFrom(events, { places: placesFrom([]), projects: ['tade'], now: T0 }).byKey.get(
+      'task:tade/ship',
+    )?.lines ?? []
+
+  it('from the wait it settles to the line saying how CI came out, and is no line of its own', () => {
+    const lines = linesOf([
+      event(1, T0, 'task_created', { intent_spoken: 'ship it' }),
+      event(2, T0 + 60_000, 'agent_waiting', { id: 'w1', for: 'ci', until: T0 + 3_600_000 }),
+      event(3, T0 + 460_000, 'ci_settled', { wait: 'w1', state: 'passed' }),
+    ])
+    expect(lines.map((one) => one.type)).toEqual(['task_created', 'ci_settled'])
+    expect(lines.at(-1)?.waited).toBe(400_000)
+  })
+
+  it('says nothing of a wait it never read, and nothing of a wait that was not on CI', () => {
+    const lines = linesOf([
+      event(1, T0, 'agent_waiting', { id: 'w2', for: 'review', until: T0 + 60_000 }),
+      event(2, T0 + 5_000, 'ci_settled', { wait: 'w2', state: 'failed' }),
+      event(3, T0 + 9_000, 'ci_settled', { wait: 'gone', state: 'passed' }),
+    ])
+    expect(lines.map((one) => one.waited)).toEqual([undefined, undefined])
+  })
+})
+
 describe('a line typed in a thread and handed to its agent is said once, by whoever said it', () => {
   const T0 = Date.parse('2026-12-30T14:47:00.000Z')
   const event = (

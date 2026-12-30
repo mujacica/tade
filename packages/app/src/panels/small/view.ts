@@ -7,7 +7,7 @@ import {
   terminalsOpen,
 } from '@tade/core/pure'
 import { type Hit, sameTarget } from '../../hits.ts'
-import { keyCaps } from '../../keys.ts'
+import { DEFAULT_BINDINGS, keyCaps, LEADER_TIMES } from '../../keys.ts'
 import { blank, box, type Drawn, Row } from '../../ui.ts'
 import { markOwner, ownersMarked } from '../../view/owner-marks.ts'
 import { cap, fitTo, pad, wrapTo } from '../cells.ts'
@@ -92,6 +92,13 @@ export function keysSheet(panel: KeysPanel, ctx: PanelContext): PanelDrawing {
     ),
     // Two keys people reach for at the same moment and mean opposite things
     // by, so each says what it leaves alone.
+    means(
+      label('Every line’s time')
+        .keys(keyCaps(ctx.bindings.leader || DEFAULT_BINDINGS.leader || 'ctrl+]'))
+        .keys([LEADER_TIMES])
+        .space(2),
+      'in the conversation · again for only each stretch’s',
+    ),
     means(
       label('Stop the orchestrator').keys(['esc']).space(2),
       'stops the turn it is on · what you typed stays',

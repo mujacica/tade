@@ -235,6 +235,12 @@ export interface AppState {
   /** How many rows the conversation is scrolled back from its newest line. */
   transcriptScroll: number
   /**
+   * A time on every line of the conversation, not only the first of each
+   * stretch (`talk-times.ts`): the leader then `t` turns it on and off. The
+   * window's own, for as long as it is open, as a fold is.
+   */
+  everyTime: boolean
+  /**
    * Which orchestrator's conversation is in front (`talks.ts`), by its id: Tade's, or a
    * company's. A face's own, and it follows the project the face opens.
    */
@@ -651,6 +657,7 @@ export function initialState(): AppState {
     talking: TADE,
     talks: {},
     transcriptScroll: 0,
+    everyTime: false,
     paneScroll: 0,
     actionsScroll: 0,
     railScroll: 0,
@@ -2488,6 +2495,10 @@ export function keyAction(key: string, state: AppState): KeyAction {
   // wherever you are typing.
   if (key === 'leader') return state.leading ? { kind: 'none' } : { kind: 'lead' }
   if (key === 'rail') return state.leading ? { kind: 'rail' } : { kind: 'none' }
+  // Every line's time in the conversation, or only each stretch's: after the
+  // leader, so a `t` typed on the line is still a `t`.
+  if (key === 'times')
+    return state.leading ? { kind: 'run', action: 'transcript-times' } : { kind: 'none' }
   const machine = /^machine-([1-9])$/.exec(key)
   if (machine && state.leading) return { kind: 'run', action: `stand-nth:${machine[1]}` }
   if (key === 'keys') return { kind: 'run', action: key }

@@ -217,6 +217,8 @@ export interface ThreadLineOut {
   task?: string
   owner?: string
   files?: FileOut[]
+  /** How long an agent waited for what this line settles, in ms (`ThreadLine.waited`): a wait on CI. */
+  waited?: number
 }
 
 export interface ThreadViewOut {
@@ -795,6 +797,7 @@ export function threadViewOut(
         ...(card === null ? {} : { card }),
         ...(line.asked ? { asked: line.asked.slice(0, 80) } : {}),
         ...(line.task ? { task: line.task } : {}),
+        ...(line.waited === undefined ? {} : { waited: line.waited }),
         ...(line.owner && input.more?.owners ? { owner: line.owner } : {}),
         ...(line.files && line.files.length > 0
           ? {

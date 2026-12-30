@@ -22,7 +22,7 @@
                                                                                                                        [48;5;236m[38;5;236m▕[0m
                                                                                                                        [48;5;236m[38;5;236m▕[0m
                                                                                                                        [48;5;236m[38;5;236m▕[0m
-[38;5;255m[1m❯[0m [38;5;255m[1mturn approvals to policy, I want to see risky commands before they run[0m                                               [48;5;236m[38;5;236m▕[0m
+[38;5;255m[1m❯[0m [38;5;255m[1mturn approvals to policy, I want to see risky commands before they run[0m                                         [0m [38;5;246m13:50[0m[48;5;236m[38;5;236m▕[0m
   [38;5;114m✓[0m [38;5;246msettings[0m                                                                                                           [48;5;236m[38;5;236m▕[0m
     [38;5;246mApprovals (approvals.mode): bypass[0m                                                                                 [48;5;236m[38;5;236m▕[0m
   [38;5;114m✓[0m [38;5;246msetting change[0m[38;5;246m · approvals.mode · policy · "turn approvals to policy"[0m                                              [48;5;236m[38;5;236m▕[0m

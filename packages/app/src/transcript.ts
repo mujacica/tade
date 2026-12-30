@@ -117,6 +117,12 @@ type EntryOf =
       /** The latest thing it said while working, for tools that report progress. */
       progress: string | null
       at: number
+      /**
+       * When it answered, where that was seen here (`tool_done`): what its
+       * duration is read from. Absent while it runs, and on a call read back out
+       * of the record, which keeps no such time — never drawn as no time at all.
+       */
+      done?: number
     }
   /** Something went wrong, in words you can act on. */
   | { kind: 'problem'; text: string; at: number }
@@ -160,6 +166,16 @@ export interface Transcript {
    */
   heard: Record<string, number>
   /**
+   * How long each finished turn took, in ms, by the last line it left
+   * (`turnEnded`, `turnOf`): from the moment the orchestrator was handed
+   * something to the moment it went idle again. **Beside the lines, never in
+   * them**: a line is known again by being the same object (`saidSince`, the
+   * replies a device was told), and one remade to carry its turn would be said
+   * twice. Never guessed: a turn you stopped, or one read back out of the
+   * record, has none.
+   */
+  turns?: ReadonlyMap<Entry, number>
+  /**
    * More of the conversation than is shown, in its harness's own record:
    * where to read the page before the first entry from, and whether that is
    * being read. Null when there is nothing earlier. Once an entry has fallen
@@ -195,7 +211,7 @@ export function onATurn(transcript: Transcript): boolean {
 }
 
 export function emptyTranscript(): Transcript {
-  return { entries: [], thinking: null, stopped: false, heard: {}, earlier: null }
+  return { entries: [], thinking: null, stopped: false, heard: {}, earlier: null, turns: new Map() }
 }
 
 /**
@@ -474,30 +490,36 @@ export function fromTurn(transcript: Transcript, turn: Turn, busy = false): Tran
     const answered = transcript.entries
       .slice(since + 1)
       .some((entry) => entry.kind === 'said' || entry.kind === 'problem')
-    const settled = { ...transcript, thinking: null }
-    if (answered) return settled
+    // Settled after whatever it adds, so the turn's length is on its last line.
+    const ended = (next: Transcript) => turnEnded(movedTurn(transcript, next), turn.at)
+    if (answered) return ended(transcript)
     // Handed on to the machine that owns the conversation, and answered there.
     const asked = transcript.entries[since]
-    if (asked?.kind === 'you' && asked.from === 'you' && asked.key !== undefined) return settled
+    if (asked?.kind === 'you' && asked.from === 'you' && asked.key !== undefined)
+      return ended(transcript)
     // You stopped it, so it saying nothing is the answer you asked for rather
     // than the silence below.
-    if (transcript.stopped) return settled
+    if (transcript.stopped) return ended(transcript)
     // Nothing shown and nothing said is the silence this conversation exists
     // to prevent: say that much, at least.
     if (turn.reply.trim() === '') {
-      return push(settled, {
-        kind: 'problem',
-        text: 'The orchestrator finished without saying anything.',
-        at: turn.at,
-      })
+      return ended(
+        push(transcript, {
+          kind: 'problem',
+          text: 'The orchestrator finished without saying anything.',
+          at: turn.at,
+        }),
+      )
     }
-    return push(settled, {
-      kind: 'said',
-      text: turn.reply,
-      streaming: false,
-      by: 'tade',
-      at: turn.at,
-    })
+    return ended(
+      push(transcript, {
+        kind: 'said',
+        text: turn.reply,
+        streaming: false,
+        by: 'tade',
+        at: turn.at,
+      }),
+    )
   }
   const parts: string[] = [turn.intent === 'either' ? 'yes or no' : turn.intent]
   if (turn.task) parts.push(turn.task)
@@ -512,6 +534,57 @@ export function fromTurn(transcript: Transcript, turn: Turn, busy = false): Tran
       at: turn.at,
     })
   return next
+}
+
+/**
+ * The orchestrator went idle: its turn is over, and how long it took is kept
+ * against the last line it left (`turns`) — the one record of it, since the
+ * moment it began (`thinking`) is let go here. Nothing is kept where nothing
+ * began, where you stopped it (it did not finish; it was stopped), or where the
+ * last line was read back out of the record rather than said in this turn.
+ */
+export function turnEnded(transcript: Transcript, at: number): Transcript {
+  const began = transcript.thinking
+  const settled: Transcript = { ...transcript, thinking: null }
+  if (began === null || transcript.stopped) return settled
+  const last = settled.entries.at(-1)
+  if (last === undefined || last.read === true || last.at < began) return settled
+  return { ...settled, turns: keptTurns(settled, [[last, Math.max(0, at - began)]]) }
+}
+
+/** How long the turn that ended on this line took, in ms, where it was kept (`turnEnded`). */
+export function turnOf(transcript: Transcript, entry: Entry): number | undefined {
+  return transcript.turns?.get(entry)
+}
+
+/**
+ * Its `idle` came first and kept the turn's length against what was then its
+ * last line; a line added after it, as the same turn settles, carries it
+ * instead, so the length is drawn under the whole of the turn and never above
+ * its end. The line it leaves keeps nought, which no surface draws.
+ */
+function movedTurn(before: Transcript, after: Transcript): Transcript {
+  const was = before.entries.at(-1)
+  const turn = was === undefined ? undefined : turnOf(before, was)
+  const last = after.entries.at(-1)
+  if (after.entries.length <= before.entries.length || turn === undefined || !was || !last)
+    return after
+  return {
+    ...after,
+    turns: keptTurns(after, [
+      [was, 0],
+      [last, turn],
+    ]),
+  }
+}
+
+/** The turns kept, with these added, and none of a line no longer shown: bounded as the lines are. */
+function keptTurns(transcript: Transcript, add: readonly [Entry, number][]): Map<Entry, number> {
+  const shown = new Set(transcript.entries)
+  const out = new Map<Entry, number>()
+  for (const [entry, ms] of transcript.turns ?? []) if (shown.has(entry)) out.set(entry, ms)
+  for (const [entry, ms] of add) out.set(entry, ms)
+  return out
 }
 
 /** One thing the orchestrator did, folded into what is shown. */
@@ -564,6 +637,7 @@ export function fromThinker(transcript: Transcript, event: ThinkerEvent, at: num
         // A tool that answered with its own name said nothing worth repeating.
         result: event.text === entry.tool ? '' : event.text,
         progress: null,
+        done: at,
       }))
     case 'quiet': {
       // The turn ended on a tool call and said nothing after it, which is the
@@ -586,11 +660,15 @@ export function fromThinker(transcript: Transcript, event: ThinkerEvent, at: num
       )
     }
     case 'idle':
-      return { ...settleStreaming(transcript), thinking: null }
+      return turnEnded(settleStreaming(transcript), at)
     case 'failed':
-      return push(
-        { ...settleStreaming(transcript), thinking: null },
-        { kind: 'problem', text: `The orchestrator stopped: ${event.reason}`, at },
+      return turnEnded(
+        push(settleStreaming(transcript), {
+          kind: 'problem',
+          text: `The orchestrator stopped: ${event.reason}`,
+          at,
+        }),
+        at,
       )
     case 'error': {
       const text = `${COULD_NOT_ANSWER}${event.reason}`

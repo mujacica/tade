@@ -13,6 +13,7 @@ import { agentItems, HELPERS, helperSaid, textSaid } from './agent-items.js'
 import { button, foldable, markIn, markOf } from './make.js'
 import { briefSaid, callSaid, daySaid } from './talk-items.js'
 import { filesIn } from './talk-row.js'
+import { agoSaid, callTook, exactSaid, spanSaid, timeShown } from './times.js'
 
 /** Words longer than this fold, with a press that shows them all. */
 const YOURS_FOLDS = 1_400
@@ -50,16 +51,32 @@ export function agentRows(on) {
       const node = el('div', { class: `ti ti-${item.kind}`, attrs: { role: 'listitem' } })
       const day = el('p', { class: 'ti-day' })
       day.hidden = true
-      return into(node, day, KINDS[item.kind].make(on))
+      // When it began, over the first item of a stretch (`times.js`); its whole moment on a hover.
+      const when = el('time', { class: 'ti-when' })
+      when.hidden = true
+      // How long the turn that ended here took, as a quiet rule under it.
+      const turn = el('p', { class: 'ti-turn' })
+      turn.hidden = true
+      return into(node, day, when, KINDS[item.kind].make(on), turn)
     },
     /**
      * `view`: `{ now, whole(text), rest(text), helper(id) a feed of its work,
      * opens(id, whether), picture(n, at) where one is asked for, or null }`.
      */
     fill(node, item, view) {
-      const [day, body] = node.children
+      const [day, when, body, turn] = node.children
       day.hidden = item.day === undefined || item.day === null
       if (!day.hidden) textIn(day, daySaid(item.day, view.now))
+      const at = typeof item.at === 'string' ? item.at : null
+      timeShown(
+        when,
+        at ?? '',
+        at !== null && item.stamp ? agoSaid(at, view.now) : '',
+        at === null ? '' : exactSaid(at, view.now),
+      )
+      const length = spanSaid(item.turn)
+      turn.hidden = length === ''
+      textIn(turn, length === '' ? '' : `turn ${length}`)
       KINDS[item.kind].fill(body, item, view, on)
     },
     keeps: (node) => node.querySelector('[aria-expanded="true"], details[open], img') !== null,
@@ -264,8 +281,10 @@ export function stepIn(node, call, view) {
   const folds = body.hidden && said.length > BRIEF_FOLDS
   classOn(words, 'is-folded', folds)
   more.hidden = !folds
+  // How far it is and how long it took (`times.js`): `3 of 5 · 1m 4s`, `failed · 12s`.
   const at = progressSaid(call)
-  textIn(word, at === '' ? state.word : at)
+  const span = callTook(call.at, call.done, call.outcome === 'running', view?.now ?? Date.now())
+  textIn(word, [at === '' ? state.word : at, span].filter((one) => one !== '').join(' · '))
   word.hidden = word.textContent === ''
   toneOn(word, state.tone)
   if (!body.hidden) stepBody(body, call, view)

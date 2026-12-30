@@ -666,6 +666,10 @@ export interface ChatIn {
   files?: readonly SaidFileIn[]
   /** Said from away while another turn is in flight: its own has not begun, so nothing yet answers it. */
   waits?: boolean
+  /** When a tool line's call answered, where that was seen (ms): what its duration is read from. */
+  done?: number
+  /** How long the turn that ended on this line took (ms), where it was kept. */
+  turn?: number
 }
 
 /** One picture or file said with a message. The id is looked up and never part of a path. */

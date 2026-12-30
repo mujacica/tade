@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appKey, forLane, normalKey, pasteKey, sendsNow } from '../src/keys.ts'
+import { afterLeader, appKey, forLane, normalKey, pasteKey, sendsNow } from '../src/keys.ts'
 
 // The shell claims as little as possible. Anything it names here is a key the
 // focused agent will never see, so each one has to earn its place.
@@ -233,5 +233,13 @@ describe('the key that sends an answer box to be read now', () => {
     for (const other of ['\r', '\x1b[13;2u', 's', '\x1b[115;3u']) {
       expect(sendsNow(other), JSON.stringify(other)).toBe(false)
     }
+  })
+})
+
+describe('every line’s time in the conversation', () => {
+  it('is `t` after the leader, and never a `t` typed on its own', () => {
+    expect(afterLeader('t')).toBe('times')
+    expect(appKey('t', held)).toBeNull()
+    expect(afterLeader('x')).toBeNull()
   })
 })

@@ -354,9 +354,8 @@ const counted = (call) => ({
 
 function tookSaid(calls) {
   const starts = calls.map((one) => Date.parse(one.at ?? '')).filter(Number.isFinite)
-  const ends = calls
-    .map((one) => Date.parse(one.result?.at ?? one.at ?? ''))
-    .filter(Number.isFinite)
+  // When each answered (`call.done`), or began where its answer was never seen here.
+  const ends = calls.map((one) => Date.parse(one.done ?? one.at ?? '')).filter(Number.isFinite)
   if (starts.length === 0 || ends.length === 0) return ''
   const ms = Math.max(...ends) - Math.min(...starts)
   return ms >= 1000 ? took(ms) : ''

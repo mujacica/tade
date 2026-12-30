@@ -112,6 +112,7 @@ function shownWords(node) {
 
 /** A control's label where its words are not drawn: one rule for every icon press. */
 function iconLabel(node) {
+  if (node?.matches?.('time')) return node.dataset?.exact || null
   if (!node?.matches?.('button, a[href], [role="button"]')) return null
   if (node.isConnected === false) return null
   if (node.closest('[hidden], [aria-hidden="true"]') !== null) return null
@@ -197,7 +198,7 @@ export function tooltipsOn(root = document) {
   const candidate = (target) => {
     const from = target?.nodeType === 1 ? target : target?.parentElement
     const node = from?.closest?.(
-      'button[aria-label], a[href][aria-label], [role="button"][aria-label]',
+      'button[aria-label], a[href][aria-label], [role="button"][aria-label], time[data-exact]',
     )
     return iconLabel(node) === null ? null : node
   }

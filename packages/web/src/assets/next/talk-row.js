@@ -23,7 +23,7 @@ import { button, foldable, markIn, markOf } from './make.js'
 import { lostSaid } from './outbox.js'
 import { opensPicture } from './picture-open.js'
 import { HOME, pathOf } from './place.js'
-import { daySaid, detailOf, fromSaid, refsIn } from './talk-items.js'
+import { daySaid, detailOf, fromSaid, refsIn, timesNow } from './talk-items.js'
 
 /** Words longer than this fold, with a press that shows them all. */
 const YOURS_FOLDS = 1_400
@@ -57,14 +57,21 @@ export function rowsOf(on) {
       const node = el('div', { class: `ti ti-${item.kind}`, attrs: { role: 'listitem' } })
       const day = el('p', { class: 'ti-day' })
       day.hidden = true
-      into(node, day, KINDS[item.kind].make(on))
+      into(
+        node,
+        day,
+        el('time', { class: 'ti-when' }),
+        KINDS[item.kind].make(on),
+        el('p', { class: 'ti-turn' }),
+      )
       return node
     },
     /** `view`: `{ now, device, rows, names, mine }`. */
     fill(node, item, view) {
-      const [day, body] = node.children
+      const [day, when, body, turn] = node.children
       day.hidden = item.day === undefined || item.day === null
       if (!day.hidden) textIn(day, daySaid(item.day, view.now))
+      timesNow()?.timesIn(when, turn, item, view.now)
       KINDS[item.kind].fill(body, item, view, on)
     },
     /** Whether a node holds something worth keeping while it is off the screen. */

@@ -1791,6 +1791,8 @@ declare module '*/assets/next/threads.js' {
     agent: boolean
     at: string
     clock: string
+    /** Its whole moment, which a hover or a held touch on its clock says: `14:05:12 · Wed 30 Dec`. */
+    exact: string
     reply: boolean
     words: { kind: string; says: string }[]
     owner?: OwnerMarked
@@ -1879,7 +1881,7 @@ declare module '*/assets/next/threads.js' {
   export const LONG_CHARS: number
   export const LONG_LINES: number
   export function isLong(says: unknown): boolean
-  export function messagesOf(view: Said | null, owners?: Owners | null): Message[]
+  export function messagesOf(view: Said | null, owners?: Owners | null, now?: number): Message[]
   export function headOf(
     thread: Said | null,
     channels: readonly Said[] | undefined,
@@ -2534,10 +2536,14 @@ declare module '*/assets/next/talk-items.js' {
     key: string
     kind: string
     day?: string | null
+    /** It begins a stretch, and so draws its time (`times.js`). */
+    stamp?: boolean
     line?: any
     calls?: any[]
     waiting?: any
   }
+  export function timesNow(): any
+  export function timesLater(then: () => void): Promise<void>
   export function itemsOf(
     lines: readonly any[],
     waiting?: readonly any[],
@@ -3260,6 +3266,28 @@ declare module '*/assets/next/rail-there.js' {
     task: string,
     verb: string,
   ): Promise<string>
+}
+
+declare module '*/assets/next/times.js' {
+  export const STRETCH_MS: number
+  export const WORTH_MS: number
+  export function agoSaid(at: string | null | undefined, now: number): string
+  export function exactSaid(at: string | null | undefined, now: number, end?: string | null): string
+  export function spanSaid(ms: number | null | undefined): string
+  export function callTook(
+    at: string | null | undefined,
+    end: string | null | undefined,
+    running: boolean,
+    now: number,
+  ): string
+  export function timeShown(node: any, at: string, said: string, exact: string): any
+  export function stamp(items: any[]): void
+  export function timesIn(when: any, turn: any, item: any, now: number): void
+  export function stretchStarts<T extends { at?: string | null }>(
+    lines: readonly T[],
+    voice: (line: T) => string,
+    you?: (line: T) => boolean,
+  ): Set<number>
 }
 
 declare module '*/assets/next/make.js' {

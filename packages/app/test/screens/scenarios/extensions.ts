@@ -16,7 +16,7 @@ import {
 } from '../../../src/panels/extensions/state.ts'
 import { rowSummaryPanel } from '../../../src/panels/summary/state.ts'
 import { emptyTranscript, said, suggest, youSaid } from '../../../src/transcript.ts'
-import { base, frame, NOW, type Scenario } from './fixtures.ts'
+import { base, frame, NOW, nowAt, type Scenario } from './fixtures.ts'
 
 // Extensions and the servers they come from, and what they put on screen:
 // the page that lists them, what one brings, setting one up, and the findings,
@@ -697,13 +697,13 @@ export const EXTENSION_SCREENS: Scenario[] = [
       ...focusTask(base(), 'checkout/refunds'),
       transcript: suggest(
         said(
-          youSaid(emptyTranscript(), 'brief me', 0),
+          youSaid(emptyTranscript(), 'brief me', nowAt(0)),
           'Morning. stripe-v15 is blocked on npm i stripe@15, 1 still working and Sentry has 3 new issues in checkout.',
-          1,
+          nowAt(1),
         ),
         'Sentry has 3 new issues in checkout',
         'Look at the new Sentry issues in checkout and tell me which are worth fixing first, and why',
-        2,
+        nowAt(2),
       ),
     },
     frame: frame({ screen: '' }),
