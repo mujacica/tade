@@ -176,7 +176,7 @@
 .phone-drawer .tab .n:empty {
   display: none;
 }
-/* Usage, ▦ Extensions and ≡ Settings at the drawer's foot, as on the rail. */
+/* Usage, Extensions and Settings at the drawer's foot, as on the rail. */
 .drawer-foot {
   display: grid;
   gap: var(--s1);

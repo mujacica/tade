@@ -55,7 +55,7 @@ describe('the desk’s rail', () => {
     expect(screens).toEqual(['threads', 'extensions', 'settings'])
   })
 
-  it('lights ▦ Extensions and ≡ Settings on their own pages, and Settings on its groups', () => {
+  it('lights Extensions and Settings on their own pages, and Settings on its groups', () => {
     const rail = railOf({ screen: () => {}, inbox: () => {} })
     const node = rail.node as StillElement
     const extensions = node.querySelector('.rail-extensions') as StillElement

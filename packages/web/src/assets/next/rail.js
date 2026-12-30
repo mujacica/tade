@@ -475,9 +475,9 @@ const MARK_SAID = { need: 'something waiting', work: 'thinking', new: 'something
 /**
  * The rail, top to bottom: Tade's mark, the Inbox's tile — what waits on you on
  * every machine — Threads, under a rule each machine, this one first, and at its
- * foot the orchestrators, folded or open as this device left them, then ▦
- * Extensions and ≡ Settings, the same marks the foot bar and the TUI wear. It
- * runs the window's whole height (`frame.css`), as the window's rail does while
+ * foot the orchestrators, folded or open as this device left them, then
+ * Extensions and Settings, the same pages the foot bar draws. It runs the
+ * window's whole height (`frame.css`), as the window's rail does while
  * anything waits or a server is linked.
  */
 export function railOf(ctx) {
@@ -558,8 +558,8 @@ export function railOf(ctx) {
     )
   }
   // The window's own two pages at the very foot, beside the orchestrators rather
-  // than among the machines. Their marks are the TUI's ▦ and ≡, drawn by the
-  // sprite so no browser needs a fallback font. No title: nothing pops up here.
+  // than among the machines. Their marks are Away's puzzle piece and sliders,
+  // drawn by the sprite so no browser needs a fallback font. No title: nothing pops up here.
   const pages = el('div', {
     class: 'rail-pages',
     attrs: { role: 'group', 'aria-label': 'Extensions and Settings' },

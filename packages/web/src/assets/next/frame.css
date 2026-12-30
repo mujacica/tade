@@ -845,7 +845,7 @@ body.on-tades .top-inbox {
   border-radius: 50%;
   background: var(--st-need);
 }
-/* ▦ Extensions, then ≡ Settings, at the foot's end as on the desk's rail and
+/* Extensions, then Settings, at the foot's end as on the desk's rail and
    the native app's strip. Never given up as the line narrows. */
 .fb-tools {
   flex: none;

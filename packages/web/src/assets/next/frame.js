@@ -37,7 +37,7 @@ export const FIND_KEY = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ??
  * along the bottom on a narrow one (`phone.css`). The drawer has them too, and
  * Usage, Extensions and Settings at its foot (`phone-drawer.js`). Nothing else
  * is a place here: Groups, Projects and Accounts are Settings' (`settings-home.js`),
- * reached by the foot bar's ≡ as the native app's strip reaches its own (`footOf`).
+ * reached by the foot bar's Settings icon as the native app's strip reaches its own (`footOf`).
  */
 const TABS = [
   { key: 'you', word: 'Inbox', icon: 'inbox', count: true },
@@ -365,8 +365,8 @@ export function railRight(aside, segments = []) {
  * the one place for it: resting on it, focusing it or tapping it opens a card
  * over the foot with each limit's reset and the tokens by model
  * (`foot-card.js`, read the first time). No buttons but those and a Stop for
- * each job the orchestrator left running, and at its end ≡ for Settings —
- * Groups, Projects and Accounts among it — as the native app's strip has it: the
+ * each job the orchestrator left running, and at its end Extensions and Settings —
+ * Groups, Projects and Accounts among Settings — as the native app's strip has it: the
  * screens are the rail's, and a narrow page, which has no foot bar, has Settings
  * at the drawer's foot. What does not fit is given up (`frame.css`), never
  * wrapped onto a second line.
@@ -405,7 +405,7 @@ function footOf(ctx) {
   const billed = el('span', { class: 'fb-billed' })
   into(money, list, billed)
   const live = el('span', { class: 'fb-live' })
-  // ▦ Extensions, then ≡ Settings, together at the end, as on the desk's rail.
+  // Extensions, then Settings, together at the end, as on the desk's rail.
   // Named by `aria-label` alone, with no `title`: nothing pops up over the foot.
   const [plug, gear] = [
     ['extensions', 'extensions', 'Extensions'],
