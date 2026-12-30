@@ -164,14 +164,18 @@ describe('the window, opening something in the lower pane', () => {
       screenOf(terminal.written).some((row) => row.includes('◆ the orchestrator')),
     )
     terminal.press('\x1b[106;5u')
-    await until(
-      'the Threads tab back',
-      () =>
-        screenOf(terminal.written).every((row) => !row.includes('◆ the orchestrator')) &&
-        screenOf(terminal.written).some(
-          (row) => row.includes('you') && row.includes('look at the'),
-        ),
-    )
+    // The person's line is its own block: `you` and the time over the words (`a2d96312a`).
+    await until('the Threads tab back', () => {
+      const rows = screenOf(terminal.written)
+      return (
+        rows.every((row) => !row.includes('◆ the orchestrator')) &&
+        rows.some(
+          (row, at) =>
+            row.trimStart().startsWith('▌ you') &&
+            (rows[at + 1] ?? '').trimStart().startsWith('look at the'),
+        )
+      )
+    })
     // Its menu, from the ≡ beside its tab: Open in Threads is the first item.
     const label = find('# look at the fan')
     const line = screenOf(terminal.written)[label.row] ?? ''
