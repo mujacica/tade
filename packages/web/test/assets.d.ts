@@ -2999,6 +2999,7 @@ declare module '*/assets/next/rail.js' {
       on?: boolean,
       onThreads?: boolean,
       talks?: { tades: readonly any[]; on: boolean },
+      view?: string,
     ): void
   }
   export function sheetLater(ctx: unknown): {

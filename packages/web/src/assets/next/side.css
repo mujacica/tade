@@ -701,8 +701,9 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
   .sb-h {
     min-height: 44px;
   }
-  /* The arrows and the gear are 44px each way, the foot's own row (`--h-foot`): never
-     squeezed narrower by the figures beside them nor shorter by the foot's padding. */
+  /* The arrows and the two page marks are 44px each way, the foot's own row
+     (`--h-foot`): never squeezed narrower by the figures beside them nor shorter
+     by the foot's padding. */
   .fb-step,
   .fb-set {
     flex: none;

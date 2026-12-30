@@ -27,8 +27,8 @@
       │     ❯ waits for its time                 █│                                                                     
 ──────│     “Draft the release notes from wha…   █│                                                                     
       │                                          ▕│                                                                     
-   ⊕  │   ‖ perf-check                  paused   ▕│                                                                     
-   ⊛  │     ❯ paused                             ▕│                                                                     
+   ▦  │   ‖ perf-check                  paused   ▕│                                                                     
+   ≡  │     ❯ paused                             ▕│                                                                     
    ○  │     “Run the benchmarks.”                ▕│                                                                     
       │                                          ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

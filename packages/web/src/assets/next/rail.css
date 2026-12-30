@@ -190,8 +190,42 @@
 .rail-tade {
   border-radius: 50%;
 }
+/* ▦ Extensions and ≡ Settings at the very foot, the foot bar's own pair. When
+   the orchestrators are hidden this group takes the free space itself; when
+   they are shown their auto margin places both groups together at the bottom. */
+.rail-pages {
+  display: none;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s1);
+  width: 100%;
+  margin-top: auto;
+  padding: var(--s2) 0 var(--s3);
+  border-top: 1px solid var(--line);
+}
+.rail-tades:not([hidden]) + .rail-pages {
+  margin-top: 0;
+}
+.rail-page {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r2);
+  color: var(--dim);
+}
+.rail-page:hover,
+.rail-page.on {
+  color: var(--ink);
+  background: var(--hover);
+}
+.rail-page.on {
+  color: var(--main);
+}
 @media (min-width: 1101px) and (pointer: fine) {
-  .rail-tades:not([hidden]) {
+  .rail-tades:not([hidden]),
+  .rail-pages {
     display: flex;
   }
 }

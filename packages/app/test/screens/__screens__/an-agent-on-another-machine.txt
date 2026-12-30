@@ -17,8 +17,8 @@
    L ▕│     ❯ waits its turn                     █│                                                                                                            ▕
 ──────│                                          █│● Bash(gh api repos/acme/checkout/hooks --method POST -f name=web …)                                        ▕
       │ ▸ AUTOMATIONS         nothing on a clock ▕│                                                                                                            ▕
-   ⊕  │ ▾ CHANGES                                ▕│  Do you want to proceed?                                                                                   ▕
-   ⊛  │   no checkout here                       ▕│  ❯ 1. Yes                                                                                                  ▕
+   ▦  │ ▾ CHANGES                                ▕│  Do you want to proceed?                                                                                   ▕
+   ≡  │   no checkout here                       ▕│  ❯ 1. Yes                                                                                                  ▕
    ○  │                                          ▕│    2. Yes, and don’t ask again for gh api commands                                                         ▕
       │ ▾ FILES                                  ▕│    3. No, and tell Claude what to do differently                                                           ▕
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

@@ -17,8 +17,8 @@
     │    2 differ from machine   ▕│                     │ PERSONALITY                                │            ▕│    
 ────│                            ▕│                     │▌ Vanilla                                 ✓ │            ▕│    
     │  Project groups            ▕│ ▸ Advanced · 3   com│  Mission Control                           │ob time l…  ▕│╮   
-   ⊕│    none yet                ▕│                     │  Grumpy Senior                             │            ▕││   
-   ⊛│                            ▕│                     │  You                                       │            ▕││   
+   ▦│    none yet                ▕│                     │  Grumpy Senior                             │            ▕││   
+   ≡│                            ▕│                     │  You                                       │            ▕││   
    ○│  This machine            ● ▕│                     ╰────────────────────────────────────────────╯            ▕│╯   
     │    laptop · awake          ▕│                                                                               ▕│    
 ━   │                            ▕│                                                                               ▕│   ━

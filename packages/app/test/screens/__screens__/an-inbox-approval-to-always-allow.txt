@@ -17,8 +17,8 @@
    L ▕│                                          █│                                                                █│    Leftover: a refund retried after a t…  
 ──────│ ▾ PROPOSALS AND REQUESTS  1              █│   ──────────────────────────────────────────────────────────   █│                                           
       │                                          █│     Tell Tade what to do about it…                             █│  ✗ refunds                            25m 
-   ⊕  │   ◇ ledger-retry                    3h   ▕│   ──────────────────────────────────────────────────────────   █│    checkout                               
-   ⊛  │     checkout                             ▕│                                                                ▕│    tests failed at 4f2a91c: refunds.tes…  
+   ▦  │   ◇ ledger-retry                    3h   ▕│   ──────────────────────────────────────────────────────────   █│    checkout                               
+   ≡  │     checkout                             ▕│                                                                ▕│    tests failed at 4f2a91c: refunds.tes…  
    ○  │                                          ▕│    Open agent    Hand to Tade    Later                         ▕│                                           
       │ ▾ RED CHECKS  1                          ▕│                                                                ▕│                                           
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

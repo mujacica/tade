@@ -569,7 +569,7 @@ describe('the real folder', () => {
     // The same bound held with the window's ⇄ on an Agents or SMART QUEUE row whose work would
     // collide (asked for by the person): the first visit carries one call, and the mark, its line
     // and its sheet are read with the first row that wears one (`clash.js`, `clash.css`); the
-    // Settings and Extensions icons the TUI's ⊛ and ⊕: 138,229 bytes measured on 2026-12-30.
+    // Settings and Extensions icons matching the TUI's: 138,229 bytes measured on 2026-12-30.
     // 11 bytes under it, with ~900 more waiting in other agents' trees: the background jobs'
     // rules left `over.css` for the sheet (`jobs.css`), and the page reached for what it draws
     // only where the machine does not answer (`unreached.js`) and the reviews nobody's task
@@ -578,6 +578,8 @@ describe('the real folder', () => {
     // row, the docked strip at 13px and sizes that start from the window (asked for by the
     // person; `agents.js`, `side.css`, `talk.css`, `sizes.js`), and the Inbox's list its own
     // sheet (`list.css`), which a second file costs about 0.4 KiB: 136,320 bytes on 2026-12-30.
+    // The same bound with ▦ Extensions and ≡ Settings on the rail as well as the foot and drawer:
+    // 136,734 bytes measured on 2026-12-30, 1,506 under it.
     expect(wire).toBeLessThan(135 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a

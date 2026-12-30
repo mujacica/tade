@@ -17,8 +17,8 @@
     │    2 differ from machine   ▕│                                                                               █│    
 ────│                            ▕│ What agents do             ────████ on                           ↻ on restart █│    
     │  Project groups            ▕│                                                                               █│╮   
-   ⊕│    none yet                ▕│ Read Sentry back           ────████ on                           ↻ on restart █││   
-   ⊛│                            ▕│                                                                               █││   
+   ▦│    none yet                ▕│ Read Sentry back           ────████ on                           ↻ on restart █││   
+   ≡│                            ▕│                                                                               █││   
    ○│  This machine            ● ▕│ Sentry organization         $SENTRY_ORG, or sentry-cli’s default              ▕│╯   
     │    laptop · awake          ▕│                                                                               ▕│    
 ━   │                            ▕│ Sentry projects             each project’s own name                           ▕│   ━

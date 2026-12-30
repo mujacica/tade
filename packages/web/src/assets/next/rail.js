@@ -26,6 +26,7 @@ import {
   machineParts,
   railText,
 } from '../rail-said.js'
+import { footOn } from './phone-drawer.js'
 import { agoSaid } from './words.js'
 
 /** This machine's id on the rail: `places.ts`' `HERE`. */
@@ -474,10 +475,10 @@ const MARK_SAID = { need: 'something waiting', work: 'thinking', new: 'something
 /**
  * The rail, top to bottom: Tade's mark, the Inbox's tile — what waits on you on
  * every machine — Threads, under a rule each machine, this one first, and at its
- * foot the orchestrators, folded or open as this device left them. It runs the
- * window's whole height (`frame.css`). Extensions and Settings are the foot bar's
- * (`frame.js`), never a second pair here. Always there on a wide screen, as the
- * window's rail is while anything waits or a server is linked.
+ * foot the orchestrators, folded or open as this device left them, then ▦
+ * Extensions and ≡ Settings, the same marks the foot bar and the TUI wear. It
+ * runs the window's whole height (`frame.css`), as the window's rail does while
+ * anything waits or a server is linked.
  */
 export function railOf(ctx) {
   const node = el('nav', { class: 'rail', attrs: { 'aria-label': 'Inbox and machines' } })
@@ -556,7 +557,29 @@ export function railOf(ctx) {
       (tile, one) => tadeIn(tile, one, talks.on && one.on),
     )
   }
-  into(node, brand, inbox, threads, rule, tiles, crew)
+  // The window's own two pages at the very foot, beside the orchestrators rather
+  // than among the machines. Their marks are the TUI's ▦ and ≡, drawn by the
+  // sprite so no browser needs a fallback font. No title: nothing pops up here.
+  const pages = el('div', {
+    class: 'rail-pages',
+    attrs: { role: 'group', 'aria-label': 'Extensions and Settings' },
+  })
+  const pageLinks = ['extensions', 'settings'].map((view) => {
+    const word = view === 'extensions' ? 'Extensions' : 'Settings'
+    const link = el('a', {
+      class: `rail-page rail-${view}`,
+      attrs: { href: `/?v=${view}`, 'aria-label': word },
+    })
+    link.append(icon(view))
+    link.addEventListener('click', (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      event.preventDefault()
+      ctx.screen(view)
+    })
+    return { view, link }
+  })
+  into(pages, ...pageLinks.map((one) => one.link))
+  into(node, brand, inbox, threads, rule, tiles, crew, pages)
   return {
     node,
     /**
@@ -564,9 +587,22 @@ export function railOf(ctx) {
      * the one shown, whether Threads is, and the orchestrators with whether
      * one's conversation is.
      */
-    update(tilesNow, face = null, on = false, onThreads = false, talks = { tades: [], on: false }) {
+    update(
+      tilesNow,
+      face = null,
+      on = false,
+      onThreads = false,
+      talks = { tades: [], on: false },
+      view = '',
+    ) {
       drawTades(talks)
       rule.hidden = tilesNow.length === 0
+      for (const one of pageLinks) {
+        const lit = footOn(one.view, view)
+        classOn(one.link, 'on', lit)
+        if (lit) one.link.setAttribute('aria-current', 'page')
+        else one.link.removeAttribute('aria-current')
+      }
       classOn(threads, 'on', onThreads)
       if (onThreads) threads.setAttribute('aria-current', 'page')
       else threads.removeAttribute('aria-current')

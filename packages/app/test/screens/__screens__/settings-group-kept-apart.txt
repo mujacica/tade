@@ -17,8 +17,8 @@
     │    2 differ from machine   ▕│   your own sign-in  it may see every project, which a company’s account ma…   ▕│    
 ────│                            ▕│                                                                               ▕│    
     │▌ Project groups          ● ▕│ PROJECTS IN IT                                                                ▕│╮   
-   ⊕│▌   Client A                ▕│ checkout                          ────████ on                                 ▕││   
-   ⊛│▌                           ▕│                                                                               ▕││   
+   ▦│▌   Client A                ▕│ checkout                          ────████ on                                 ▕││   
+   ≡│▌                           ▕│                                                                               ▕││   
    ○│  This machine              ▕│ search                            ────████ on                                 ▕│╯   
     │    laptop · may sleep      ▕│                                                                               ▕│    
 ━   │                            ▕│ infra                             ████──── off                                ▕│   ━

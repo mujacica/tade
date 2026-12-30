@@ -845,8 +845,8 @@ body.on-tades .top-inbox {
   border-radius: 50%;
   background: var(--st-need);
 }
-/* Extensions, then Settings, at the foot's end as the native app's strip has the
-   gear: the desk's rail has neither (30 Dec). Never given up as the line narrows. */
+/* ▦ Extensions, then ≡ Settings, at the foot's end as on the desk's rail and
+   the native app's strip. Never given up as the line narrows. */
 .fb-tools {
   flex: none;
   display: inline-flex;

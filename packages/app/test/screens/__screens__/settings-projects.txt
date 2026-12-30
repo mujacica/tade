@@ -17,8 +17,8 @@
     │▌   2 differ from machine   ▕│                                                                               █│    
 ────│▌                           ▕│▌What agents push          never                                ▾              ▕│    
     │  Project groups            ▕│▌                         never: nothing of search reaches its remote; branch: ▕│╮   
-   ⊕│    none yet                ▕│▌                         agents push the branch they are on; branch-and-revi… ▕││   
-   ⊛│                            ▕│▌                                                                              ▕││   
+   ▦│    none yet                ▕│▌                         agents push the branch they are on; branch-and-revi… ▕││   
+   ≡│                            ▕│▌                                                                              ▕││   
    ○│  This machine            ● ▕│ Worktree setup            what the project says                               ▕│╯   
     │    laptop · awake          ▕│                                                                               ▕│    
 ━   │                            ▕│ Shared build folder       where each tool builds                              ▕│   ━

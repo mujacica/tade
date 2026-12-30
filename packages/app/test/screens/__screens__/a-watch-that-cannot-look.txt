@@ -45,8 +45,8 @@
       │   ↻ morning brief                08:45   ▕│                                                                     
 ──────│     every weekday at 08:45       tells   ▕│                                                                     
       │     “Say what the agents did overnigh…   ▕│                                                                     
-   ⊕  │                                          ▕│                                                                     
-   ⊛  │   ↻ deps weekly                  09:00   ▕│                                                                     
+   ▦  │                                          ▕│                                                                     
+   ≡  │   ↻ deps weekly                  09:00   ▕│                                                                     
    ○  │     every Monday at 09:00       agents   ▕│                                                                     
       │     “Update dependencies within their…   ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

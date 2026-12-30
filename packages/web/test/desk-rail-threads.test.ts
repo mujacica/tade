@@ -34,18 +34,45 @@ describe('the desk’s rail', () => {
     rail.update([], face, true)
     const node = rail.node as StillElement
     const order = node.children.map((one) => String(one.getAttribute('class')).split(' ')[1] ?? '')
-    // The machines under a rule, then the orchestrators at the foot, hidden with nobody to name.
-    expect(order).toEqual(['', 'rail-inbox', 'rail-threads', '', '', ''])
+    // The machines under a rule, then the orchestrators and the two page marks at the foot.
+    expect(order).toEqual(['', 'rail-inbox', 'rail-threads', '', '', '', ''])
     expect(node.children[3]?.getAttribute('class')).toBe('rail-rule')
     expect(node.children[5]?.getAttribute('class')).toBe('rail-tades')
     expect((node.children[5] as unknown as { hidden: boolean }).hidden).toBe(true)
-    // Extensions and Settings are the foot bar's, never a second pair on the rail (30 Dec).
-    expect(node.querySelectorAll('[href="/?v=settings"], [href="/?v=extensions"]')).toEqual([])
+    expect(node.children[6]?.getAttribute('class')).toBe('rail-pages')
+    const pages = node.querySelectorAll('.rail-page')
+    expect(pages.map((one) => one.getAttribute('href'))).toEqual(['/?v=extensions', '/?v=settings'])
+    expect(pages.map((one) => one.getAttribute('aria-label'))).toEqual(['Extensions', 'Settings'])
+    expect(pages.map((one) => one.getAttribute('title'))).toEqual([null, null])
+    expect(node.querySelector('.rail-extensions .ic-extensions')).not.toBeNull()
+    expect(node.querySelector('.rail-settings .ic-settings')).not.toBeNull()
     const threads = node.querySelector('.rail-threads') as StillElement
     expect(threads.getAttribute('href')).toBe('/?v=threads')
     expect(threads.getAttribute('aria-label')).toBe('Threads')
     threads.dispatchEvent(new StillEvent('click'))
-    expect(screens).toEqual(['threads'])
+    pages[0]?.dispatchEvent(new StillEvent('click'))
+    pages[1]?.dispatchEvent(new StillEvent('click'))
+    expect(screens).toEqual(['threads', 'extensions', 'settings'])
+  })
+
+  it('lights ▦ Extensions and ≡ Settings on their own pages, and Settings on its groups', () => {
+    const rail = railOf({ screen: () => {}, inbox: () => {} })
+    const node = rail.node as StillElement
+    const extensions = node.querySelector('.rail-extensions') as StillElement
+    const settings = node.querySelector('.rail-settings') as StillElement
+    const update = (view: string) =>
+      rail.update([], face, false, false, { tades: [], on: false }, view)
+    update('extensions')
+    expect(extensions.classList.contains('on')).toBe(true)
+    expect(extensions.getAttribute('aria-current')).toBe('page')
+    expect(settings.classList.contains('on')).toBe(false)
+    update('accounts')
+    expect(extensions.classList.contains('on')).toBe(false)
+    expect(settings.classList.contains('on')).toBe(true)
+    expect(settings.getAttribute('aria-current')).toBe('page')
+    update('agents')
+    expect(settings.classList.contains('on')).toBe(false)
+    expect(settings.getAttribute('aria-current')).toBeNull()
   })
 
   it('lights Threads while it is the screen shown, and the Inbox does not stay lit', () => {

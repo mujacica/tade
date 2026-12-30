@@ -17,8 +17,8 @@
       │   mobile-0-1-0-testflight            40m ▕│    asks the orchestrator · posts in #releases                                                               
 ──────│   Weekly release notes · 2026-09-… 13:00 ▕│     Resume  paused                                                                                          
       │                                          ▕│                                                                                                             
-   ⊕  │ ▾ # incidents              recent    +   ▕│                                                                                                             
-   ⊛  │   TypeError: rank is undefined in r… 30m ▕│   Every…   Watch…   or /every fri 16:00 what to do · /watch a watch                                         
+   ▦  │ ▾ # incidents              recent    +   ▕│                                                                                                             
+   ≡  │   TypeError: rank is undefined in r… 30m ▕│   Every…   Watch…   or /every fri 16:00 what to do · /watch a watch                                         
    ○  │                                          ▕│                                                                                                             
       │ ▸ ARCHIVED CHANNELS                  +   ▕│                                                                                                             
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

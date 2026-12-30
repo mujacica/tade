@@ -17,8 +17,8 @@
     │    2 differ from machine   ▕│▌                                  whether infra is in this group; its own     ▕│    
 ────│                            ▕│▌                                  answers stay and still win.                 ▕│    
     │▌ Project groups          ● ▕│▌  Put in, what changes:                                                       ▕│╮   
-   ⊕│▌   Client A                ▕│▌    What agents push: never → branch                                          ▕││   
-   ⊛│▌                           ▕│▌    Keep in step: origin → off                                                ▕││   
+   ▦│▌   Client A                ▕│▌    What agents push: never → branch                                          ▕││   
+   ≡│▌                           ▕│▌    Keep in step: origin → off                                                ▕││   
    ○│  This machine              ▕│▌    Budget a day: no budget → 20                                              ▕│╯   
     │    laptop · may sleep      ▕│▌    Full run: batched where the project has test:related → per-task           ▕│    
 ━   │                            ▕│▌                                                                              ▕│   ━

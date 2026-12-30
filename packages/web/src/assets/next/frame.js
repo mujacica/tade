@@ -35,9 +35,9 @@ export const FIND_KEY = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ??
  * (`also` are the views each is lit on). Down the right on a wide screen, and
  * standing in a Duo's right strip where there is one (`asideOf`); a floating bar
  * along the bottom on a narrow one (`phone.css`). The drawer has them too, and
- * Usage and Settings at its foot (`phone-drawer.js`). Nothing else is a place
- * here: Groups, Projects and Accounts are Settings' (`settings-home.js`), reached
- * by the foot bar's gear as the native app's strip reaches its own (`footOf`).
+ * Usage, Extensions and Settings at its foot (`phone-drawer.js`). Nothing else
+ * is a place here: Groups, Projects and Accounts are Settings' (`settings-home.js`),
+ * reached by the foot bar's ≡ as the native app's strip reaches its own (`footOf`).
  */
 const TABS = [
   { key: 'you', word: 'Inbox', icon: 'inbox', count: true },
@@ -365,7 +365,7 @@ export function railRight(aside, segments = []) {
  * the one place for it: resting on it, focusing it or tapping it opens a card
  * over the foot with each limit's reset and the tokens by model
  * (`foot-card.js`, read the first time). No buttons but those and a Stop for
- * each job the orchestrator left running, and at its end one gear for Settings —
+ * each job the orchestrator left running, and at its end ≡ for Settings —
  * Groups, Projects and Accounts among it — as the native app's strip has it: the
  * screens are the rail's, and a narrow page, which has no foot bar, has Settings
  * at the drawer's foot. What does not fit is given up (`frame.css`), never
@@ -405,7 +405,7 @@ function footOf(ctx) {
   const billed = el('span', { class: 'fb-billed' })
   into(money, list, billed)
   const live = el('span', { class: 'fb-live' })
-  // Extensions, then Settings, together at the end: the desk's rail holds neither (30 Dec).
+  // ▦ Extensions, then ≡ Settings, together at the end, as on the desk's rail.
   // Named by `aria-label` alone, with no `title`: nothing pops up over the foot.
   const [plug, gear] = [
     ['extensions', 'extensions', 'Extensions'],
@@ -422,7 +422,7 @@ function footOf(ctx) {
   into(node, plan.node, grow, bg, extensions, machine, money, live, tools)
   return {
     node,
-    /** The gear: lit, and said as the page, on every screen that is Settings'. */
+    /** Settings: lit, and said as the page, on every screen that is Settings'. */
     gear,
     /** Extensions' press, beside it: lit on its own page. */
     plug,

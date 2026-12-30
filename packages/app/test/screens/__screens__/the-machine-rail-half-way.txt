@@ -17,8 +17,8 @@
    L  lab          ▕│     ❯ waits its turn                     █│                                                                                               
 ────────────────────│                                          █│                                            in tade                                            
                     │ ▸ AUTOMATIONS         nothing on a clock ▕│                                                                                               
-   ⊕  Extensions    │ ▾ CHANGES                                ▕│                                                                                               
-   ⊛  Settings   ⌃, │   no checkout here                       ▕│                                                                                               
+   ▦  Extensions    │ ▾ CHANGES                                ▕│                                                                                               
+   ≡  Settings   ⌃, │   no checkout here                       ▕│                                                                                               
    ○  Keep awake    │                                          ▕│                                                                                               
                     │ ▾ FILES                                  ▕│                                                                                               
 ━   ○ orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

@@ -13,8 +13,8 @@
       │     “Tidy the mailer templates.”         █│                                                                     
 ──────│                                          █│                                                                     
       │     ◌ api                      1 ahead   █│                                                                     
-   ⊕  │       ◆ after schema — the endpoints …   ▕│                                                                     
-   ⊛  │       “Add the refunds endpoints once…   ▕│                                                                     
+   ▦  │       ◆ after schema — the endpoints …   ▕│                                                                     
+   ≡  │       “Add the refunds endpoints once…   ▕│                                                                     
    ○  │                                          ▕│                                                                     
       │ ▸ AUTOMATIONS         nothing on a clock ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

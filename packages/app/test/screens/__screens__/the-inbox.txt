@@ -17,8 +17,8 @@
    L ▕│                                          █│     Answer in your own words…                                  █│    tests failed at 4f2a91c: refunds.tes…  
 ──────│ ▾ PROPOSALS AND REQUESTS  1              █│   ──────────────────────────────────────────────────────────   █│                                           
       │                                          █│                                                                █│                                           
-   ⊕  │   ◇ ledger-retry                    3h   ▕│    Open agent    Hand to Tade    Later                         █│                                           
-   ⊛  │     checkout                             ▕│                                                                █│                                           
+   ▦  │   ◇ ledger-retry                    3h   ▕│    Open agent    Hand to Tade    Later                         █│                                           
+   ≡  │     checkout                             ▕│                                                                █│                                           
    ○  │                                          ▕│   1–2 pick · y recommended · j/k next · l later                █│                                           
       │ ▾ RED CHECKS  1                          ▕│   t hand to Tade · o open · c link · x tick · type to answer   ▕│                                           
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
