@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ConfigSchema } from '@tade/core'
+import { ConfigSchema, type TadeEvent } from '@tade/core'
 import {
   FINISHED,
   type From,
@@ -73,7 +73,9 @@ const watch = (problem: string | null): ScheduleView =>
   }) as unknown as ScheduleView
 
 /** One window, held in memory, with whatever a test hands it. */
-function world(over: Partial<PressDoors> & { panes?: AgentPane[]; home?: string } = {}) {
+function world(
+  over: Partial<PressDoors> & { panes?: AgentPane[]; home?: string; events?: TadeEvent[] } = {},
+) {
   let state: AppState = { ...initialState(), panes: over.panes ?? [] }
   const config = ConfigSchema.parse({ projects: { shop: { root: '/nowhere' } } })
   const wire = {
@@ -87,7 +89,7 @@ function world(over: Partial<PressDoors> & { panes?: AgentPane[]; home?: string 
     now: () => 1_000,
     note: () => {},
     opts: { config, home: over.home ?? tmp('tade-home-') },
-    live: null,
+    live: over.events ? { queueFacts: () => ({ events: over.events }) } : null,
   } as unknown as Wiring
   const removed: [string, string][] = []
   const wrote: [string, unknown][] = []
@@ -251,6 +253,47 @@ describe('a schedule made from away', () => {
 })
 
 describe('proposed work decided from away', () => {
+  it('is decided at the revision its Inbox row was drawn at, as well as its screen’s', async () => {
+    // Proposed work is decided in the Inbox (`inbox-press.js`'s `propose`), whose row names it by
+    // the moment it was proposed (`waitingItems`' rev); a press from before it moved is refused.
+    const at = '2026-12-30T01:00:00.000Z'
+    const events: TadeEvent[] = [
+      {
+        seq: 1,
+        ts: at,
+        type: 'watch_found',
+        urgency: 'notable',
+        task: 'shop/fix',
+        lane: null,
+        run: null,
+        detail: { schedule: 'sentry', key: 'k1', title: 'Fix it', proposed: true, links: [] },
+      },
+    ]
+    const decided: string[] = []
+    const one = world({
+      events,
+      decide: async (call) => {
+        decided.push(`${call.task} ${call.decision} ${call.because}`)
+        return 'started'
+      },
+    })
+    const call = {
+      project: 'shop',
+      task: 'shop/fix',
+      decision: 'start' as const,
+      because: 'started from the Inbox',
+      on: '',
+      message: '',
+    }
+    await expect(
+      one.acting.proposal({ ...call, was: String(Date.parse(at)) }, PHONE),
+    ).resolves.toMatchObject({
+      did: true,
+    })
+    expect(decided).toEqual(['shop/fix start started from the Inbox'])
+    await expect(one.acting.proposal({ ...call, was: '12345' }, PHONE)).rejects.toThrow(Moved)
+  })
+
   it('is refused where nothing put that work to the person', async () => {
     const one = world({ decide: async () => 'started' })
     await expect(

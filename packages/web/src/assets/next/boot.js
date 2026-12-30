@@ -46,6 +46,7 @@ import {
   docOf,
   filtered,
   HOME,
+  MOVED_VIEWS,
   onCard,
   onPlain,
   onShells,
@@ -91,9 +92,11 @@ let place = placeAt(location.pathname, location.search)
 const agentsAt = agentsAtHeld()
 /** Where each machine on the rail was last left on this device (`machine-at.js`). */
 const machineAt = machineAtHeld()
-// An old address is this page's own from here on: another page's, or the gone Queue screen's (`queueIs`).
+// An old address is this page's own from here on: another page's, the gone Queue screen's
+// (`queueIs`), or a page that is part of another now (`moved`: Automations, Branches, Proposed work).
 const oldAddress =
-  location.pathname !== DESK || new URLSearchParams(location.search).get('v') === 'queue'
+  location.pathname !== DESK ||
+  ['queue', ...MOVED_VIEWS].includes(new URLSearchParams(location.search).get('v'))
 if (oldAddress) history.replaceState(null, '', pathOf(place))
 let rows = []
 let broke = null
@@ -372,6 +375,10 @@ function go(asked, how) {
 
 /** One step out of a tree's screen: its list, then its agent or its project. */
 function outOf(from) {
+  // A project's own work opened from the Agents side goes back to that section, as it came.
+  const section = { changes: 'changes', files: 'files', commits: 'git' }[from.view]
+  if (from.of === '' && section !== undefined)
+    return { ...HOME, view: 'agents', project: from.project, section }
   if (from.at !== '') return { ...from, at: '' }
   if (from.of !== '') return { ...HOME, task: from.of }
   return { ...HOME, view: 'project', project: from.project }
@@ -521,7 +528,12 @@ function draw() {
   // First: the conversation's place is taken before anything here moves it.
   dock?.update(onTalk(), held.store.had)
   document.body.classList.toggle('pushed', place.task !== null || (carded && place.item !== null))
-  document.body.classList.toggle('on-screen', onScreen() || onTalk())
+  // A project's own Changes, Files or Commits keeps the Agents side beside it, as the window's side
+  // stays beside what is open from it: `on-screen` takes the side's room for every other screen.
+  const beside =
+    onTree(place) && place.of === '' && ['changes', 'files', 'commits'].includes(place.view)
+  document.body.classList.toggle('on-screen', (onScreen() && !beside) || onTalk())
+  document.body.classList.toggle('on-beside', beside)
   document.body.classList.toggle('on-talk', onTalk())
   document.body.classList.toggle('on-inbox', place.view === 'you')
   document.body.classList.toggle('on-agents', place.view === 'agents')

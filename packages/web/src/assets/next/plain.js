@@ -14,8 +14,6 @@ export const PLAIN_WORDS = {
   },
   start: { name: 'New agent', said: 'Start one in a project, in your own words' },
   queued: { name: 'Queued work', said: 'What each piece is told and waits for, to change' },
-  schedules: { name: 'Automations', said: 'Run one now, rename or remove it' },
-  branches: { name: 'Branches', said: 'Rename or push an agent’s branch' },
   search: { name: 'Search in files', said: 'Words in a project’s files' },
   groups: {
     name: 'Groups',
@@ -37,7 +35,6 @@ export const PLAIN_WORDS = {
   chats: { name: 'Chats', said: 'Other chats: open, closed, and brought back' },
   folders: { name: 'Open or close a project', said: 'A folder on this machine, as a project' },
   intake: { name: 'Requests from outside', said: 'To read: they are approved at the server' },
-  proposals: { name: 'Proposed work', said: 'What automations and agents put to you' },
   finished: { name: 'Finished agents', said: 'Close every one that has finished' },
 }
 

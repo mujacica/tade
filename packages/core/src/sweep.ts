@@ -372,10 +372,13 @@ export function diskLowSays(low: {
   size: number
   top: readonly DiskConsumer[]
   could: string | null
+  /** Folders of projects whoever is told may not hear of: counted, and never named. */
+  kept?: readonly DiskConsumer[]
 }): string {
   const share = low.size > 0 ? Math.round((low.free / low.size) * 1000) / 10 : 0
   const mine = low.top.filter((one) => one.whose === 'tade')
   const theirs = low.top.filter((one) => one.whose === 'person')
+  const kept = low.kept ?? []
   const listed = (all: readonly DiskConsumer[]) =>
     all.map((one) => `  ${one.path} — ${bytesSaid(one.bytes)}`).join('\n')
   return [
@@ -386,6 +389,11 @@ export function diskLowSays(low: {
       ? [
           'What needs a person — kept because somebody may still want it (undecided documents, conversations, work in progress):',
           listed(theirs),
+        ]
+      : []),
+    ...(kept.length > 0
+      ? [
+          `Not named here: ${kept.length} more, ${bytesSaid(kept.reduce((sum, one) => sum + one.bytes, 0))} in all, of projects you do not hear of.`,
         ]
       : []),
     'Tell the person, and say which of these they could look at; delete nothing of theirs yourself.',

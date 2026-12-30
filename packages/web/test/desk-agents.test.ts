@@ -111,6 +111,32 @@ describe('the side', () => {
     expect(agentsView(store, rows, null, HOME, NOW)).toBeNull()
   })
 
+  it('opens a section where the address or the pane asks, and keeps the old pages’ addresses', () => {
+    // Its sections open in place (asked for by the person, 30 Dec): `?s=` names one, and a
+    // project's own Changes, Files or Commits in the pane opens the section it came from.
+    const asked = placeOf('?v=agents&j=parcel-api&s=git')
+    expect(agentsView(store, rows, 'parcel-api', asked, NOW)?.section).toBe('git')
+    const beside = placeOf('?v=commits&j=parcel-api&at=' + 'a'.repeat(40))
+    expect(agentsView(store, rows, 'parcel-api', beside, NOW)?.section).toBe('git')
+    expect(agentsView(store, rows, 'parcel-api', HOME, NOW)?.section).toBeNull()
+    expect(placeOf('?v=schedules&at=parcel-api')).toMatchObject({
+      view: 'agents',
+      project: 'parcel-api',
+      section: 'automations',
+    })
+    expect(placeOf('?v=branches&at=parcel-api')).toMatchObject({ section: 'git' })
+    expect(placeOf('?v=proposals')).toEqual(HOME)
+    expect(placeOf('?v=agents&j=parcel-api&s=nowhere').section).toBeNull()
+  })
+
+  it('carries what an automation’s acts are asked at: `clock` its rev, `timer` its own', () => {
+    const view = agentsView(store, rows, 'parcel-api', HOME, NOW)
+    const one = view?.clocks.find((each) => each.clock.id === 'nightly')
+    expect(one?.clock.rev).toBe('s0.n0')
+    expect(view?.host?.project).toBe('parcel-api')
+    expect(view?.clocks.some((each) => each.paused)).toBe(true)
+  })
+
   it('aligns whole-life tokens, money and real worked time with the terminal’s agent row', () => {
     const view = agentsView(store, rows, 'parcel-api', HOME, NOW)
     const agent = view?.agents.find((one) => one.name === 'refill-limiter')

@@ -14,7 +14,6 @@ import {
   OutOfReach,
   OWN_SIGN_IN,
   type Plan,
-  pastLimitSays,
   perCompany,
   planReport,
   steerWaitsSaid,
@@ -62,6 +61,7 @@ import { noteMethods } from './host-notes.ts'
 import { doneRuleOf, scheduleMethods, taskSizeOf } from './host-queue.ts'
 import { answered, callAllowed, failed, readForIt, scopedTade } from './host-scope.ts'
 import { type ServersHost, serverMethods } from './host-servers.ts'
+import { startedAs } from './host-started.ts'
 import { createdIn, type ThreadsHost, threadMethods } from './host-threads.ts'
 import { wordsAllowed } from './host-words.ts'
 import { type Arming, allowMethod, allowTool, waiting } from './origin.ts'
@@ -629,9 +629,7 @@ export class ToolHost {
           held.problems.length > 0
             ? { unasked: `asked first and not answered: ${held.problems.join('; ')}` }
             : {}
-        return lane.over
-          ? { ...lane, ...unasked, said: pastLimitSays(project, lane.over) }
-          : { ...lane, ...unasked }
+        return { ...startedAs(lane), ...unasked }
       },
       // "Start fresh": a new conversation on the same task and branch, the old one kept whole.
       'worker/fresh': async (p) => {
@@ -644,13 +642,14 @@ export class ToolHost {
           throw new Error(
             `${task} is stopped at a cap, not a conversation that will not resume: ${capSays(stuck.cap)} A fresh conversation would be stopped the same way.`,
           )
-        return tade.startFresh({
+        const lane = await tade.startFresh({
           task,
           cwd,
           why:
             stuck.kind === 'unresumable' ? stuckSays(stuck) : 'the orchestrator started it fresh',
           by: 'orchestrator',
         })
+        return startedAs(lane)
       },
       // Past the give-up cap only on the person's own words, checked against what they said.
       'worker/calls': async (p) => {

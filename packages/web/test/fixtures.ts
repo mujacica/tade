@@ -241,6 +241,7 @@ export function clock(over: Partial<ClockIn> = {}): ClockIn {
     paused: false,
     turned: null,
     times: 0,
+    timer: 't0123456789abcd',
     next: Date.parse('2026-10-09T03:00:00.000Z'),
     last: { at: Date.parse('2026-10-08T03:00:00.000Z'), failed: false },
     ...over,

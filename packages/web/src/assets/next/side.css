@@ -53,6 +53,7 @@
   font: 600 var(--fs1) / 1.2 var(--mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
+  white-space: nowrap;
   color: var(--dim);
   border-radius: var(--r);
 }
@@ -117,6 +118,10 @@
 }
 .sb-r {
   margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: 400;
   letter-spacing: 0;
   text-transform: none;
@@ -322,51 +327,49 @@
   color: var(--ink);
 }
 .ci {
+  flex: 1;
+  min-width: 0;
   display: flex;
-  justify-content: space-between;
+  align-items: center;
   gap: var(--s2);
   padding: var(--s1) var(--s2);
   font-size: var(--fs2);
   color: var(--dim);
+  text-align: left;
+  border-radius: var(--r);
 }
-.ci > span:first-child {
+.ci:hover {
+  background: var(--hover);
+}
+.ci-w {
+  flex: 1;
   min-width: 0;
+  display: grid;
+}
+.ci-w > * {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.ci-w b {
+  font-weight: 500;
+  color: var(--ink);
+}
+.ci-said,
+.ci-when {
+  color: var(--faint);
 }
 .ci-when {
   flex: none;
-  color: var(--faint);
-  font-size: var(--fs2);
 }
-.ci.is-bad .ci-when {
+.ci.is-off :is(.mk, b) {
+  color: var(--faint);
+}
+.ci.is-bad :is(.mk, .ci-when) {
   color: var(--st-fail);
 }
-/* CHANGES, FILES, NOTES, GIT: the window's headings, each opening its screen. */
-.w-links .sb-link {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  padding: var(--s2);
-  font: 600 var(--fs1) / 1.2 var(--mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--dim);
-  border-radius: var(--r);
-}
-.w-links .sb-link:hover {
-  color: var(--ink);
-  background: var(--hover);
-}
-.sb-link .sb-r {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 @media (pointer: coarse) {
-  .w-links .sb-link {
+  .ci {
     min-height: 44px;
   }
   /* Drawn small; a finger presses 44 by 44 round it. */
@@ -378,11 +381,6 @@
     height: 44px;
     transform: translate(-50%, -50%);
   }
-}
-.w-links .sb-link .ic {
-  width: 12px;
-  height: 12px;
-  transform: rotate(-90deg);
 }
 
 /* The Inbox's list, in the sidebar's place. */

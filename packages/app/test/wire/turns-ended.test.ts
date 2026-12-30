@@ -52,7 +52,7 @@ function window(
       throw err
     },
     opts: {
-      config: { surfaces: { web: {} } },
+      config: { surfaces: { web: {} }, orchestrator: {} },
       client: {
         turnOf: () => opts.turn ?? 'idle',
         pendingApprovals: () => Array.from({ length: opts.approvals ?? 0 }),

@@ -174,6 +174,8 @@ export function filesPart(ctx, more) {
     }).observe(node)
   /** Which were opened by themselves, worked out once for each change. */
   let first = new Set()
+  /** The file the address asked for, brought into view once each time it is asked. */
+  let shownFor = ''
 
   function fileNode() {
     const item = el('li', { class: 'cfile' })
@@ -266,7 +268,15 @@ export function filesPart(ctx, more) {
         first = new Set()
       }
       if (first.size === 0) first = opensFirst(next.files)
+      const wanted = next.wanted ?? ''
+      const asked =
+        wanted !== '' && wanted !== shownFor && next.files.some((f) => f.path === wanted)
+      if (asked) pressed.set(wanted, true)
       draw()
+      if (!asked) return
+      shownFor = wanted
+      const item = [...list.children].find((one) => one.tadeFile?.file?.path === wanted)
+      requestAnimationFrame(() => item?.scrollIntoView({ block: 'start' }))
     },
   }
 }

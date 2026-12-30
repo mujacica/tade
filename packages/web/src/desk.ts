@@ -48,6 +48,8 @@ export interface ClockIn {
   turned: { by: string; at: number } | null
   /** How many times anybody paused or resumed it (`clockRev`). */
   times: number
+  /** What running, renaming or removing it must still find true (`timer`'s `was`), where it can. */
+  timer?: string
   next: number | null
   /** When it last ran or looked, and whether that look could not be made. */
   last: { at: number; failed: boolean } | null
@@ -87,6 +89,8 @@ const ClockOutSchema = z.strictObject({
   turned: z.strictObject({ by: z.string(), at: z.string() }).nullable(),
   /** What pausing or resuming it must still find true. Opaque, like a task's. */
   rev: z.string(),
+  /** What `timer` (run, rename, remove) must still find true; absent where it cannot be asked. */
+  timer: z.string().max(64).optional(),
   next: z.string().nullable(),
   last: z.strictObject({ at: z.string(), failed: z.boolean() }).nullable(),
 })
@@ -180,6 +184,7 @@ export function deskRow(desk: DeskIn, budget: Budget, spend: (spent: Spend) => S
       paused: one.paused,
       turned: one.turned === null ? null : { by: one.turned.by, at: ISO(one.turned.at) },
       rev: clockRev({ paused: one.paused, times: one.times }),
+      ...(one.timer === undefined ? {} : { timer: one.timer }),
       next: one.next === null ? null : ISO(one.next),
       last: one.last === null ? null : { at: ISO(one.last.at), failed: one.last.failed },
     })),

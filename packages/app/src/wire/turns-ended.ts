@@ -11,6 +11,7 @@ import type { HistoryItem, HistoryPage } from '@tade/harnesses-core'
 import { inTime, withoutCredentials } from '@tade/web'
 import { type Wiring, why } from './context.ts'
 import { type Tellable, tellOrKeep } from './handed.ts'
+import { wireAbout } from './talk-wire.ts'
 import { knownHere } from './web-lanes.ts'
 
 // An agent that ended its turn and told nobody, told to the orchestrator with
@@ -73,7 +74,7 @@ export class TurnsEnded {
     if ((client.backgroundOf(turn.run)?.length ?? 0) > 0) return
     const words = await this.lastWords(turn)
     tellOrKeep(
-      this.wire,
+      wireAbout(this.wire, turn.task),
       this.told(turn.task),
       turnEndedTell(turn.task, words),
       `${turn.task} ended its turn without telling anybody`,

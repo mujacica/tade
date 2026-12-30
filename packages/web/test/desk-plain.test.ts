@@ -54,8 +54,14 @@ describe('the plain screens', () => {
   it('are every one the machine answers, and the other doors do', () => {
     // Set up is made of the other doors' answers (`setup-board.js`), Shares of `/api/shares`'s,
     // and Projects (`links`) and Groups of `/api/projects`'s (`project-cards.js`, `groups-page.js`).
+    // Automations, Branches and Proposed work are read by the side and the Inbox, never places
+    // of their own any more: an old address lands in Agents' section or the Inbox (`moved`).
+    const parts = ['schedules', 'branches', 'proposals']
     expect([...PLAIN_VIEWS].sort()).toEqual(
-      [...PLAIN_PAGES, 'accounts', 'devices', 'groups', 'links', 'setup', 'shares'].sort(),
+      [
+        ...PLAIN_PAGES.filter((one) => !parts.includes(one)),
+        ...['accounts', 'devices', 'groups', 'links', 'setup', 'shares'],
+      ].sort(),
     )
     for (const view of PLAIN_VIEWS) expect(PLAIN_WORDS[view]?.name, view).not.toBe('')
   })

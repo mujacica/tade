@@ -108,7 +108,7 @@ import { Stalls } from './wire/stalls.ts'
 import { SteersUnread } from './wire/steers-unread.ts'
 import { Stucks } from './wire/stuck.ts'
 import { AccountSwaps } from './wire/swaps.ts'
-import { talkWire } from './wire/talk-wire.ts'
+import { talkWire, wireAbout } from './wire/talk-wire.ts'
 import { TaskRequests } from './wire/task-requests.ts'
 import { ThreadArchive } from './wire/thread-archive.ts'
 import { threadDoingOf, threadFigures } from './wire/thread-figures.ts'
@@ -822,7 +822,12 @@ export class Heart {
     this.steersUnread = new SteersUnread({
       unread: (now) => this.wire.opts.client.steersUnread(now),
       tell: (task, text) =>
-        tellOrKeep(this.wire, this.orchestrators.about(task), text, `${task} has a message unread`),
+        tellOrKeep(
+          wireAbout(this.wire, task),
+          this.orchestrators.about(task),
+          text,
+          `${task} has a message unread`,
+        ),
     })
     this.stucks = new Stucks(this.wire, {
       orchestrator: this.orchestrators.about,

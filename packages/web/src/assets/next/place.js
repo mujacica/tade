@@ -58,6 +58,27 @@ export const onThreads = (place) => place.view === 'threads'
 /** Whether a place is one of the plain screens (`plain.js`), which have one thing open or none. */
 export const onPlain = (place) => PLAIN_VIEWS.includes(place.view)
 
+/**
+ * The Agents side's sections a place may open (`?s=`), as the window's side heads them:
+ * AUTOMATIONS, CHANGES, FILES, NOTES and GIT.
+ */
+export const SECTIONS = ['automations', 'changes', 'files', 'notes', 'git']
+
+/**
+ * Pages of their own that are parts of others now (asked for by the person, 30 Dec): Automations
+ * is the side's AUTOMATIONS, Branches its GIT, and Proposed work is decided in the Inbox, where the
+ * window's DECISIONS decide it. An old address, and ⌘K's acts, land where that work is.
+ */
+const MOVED = { schedules: 'automations', branches: 'git' }
+export const MOVED_VIEWS = [...Object.keys(MOVED), 'proposals']
+export function moved(place) {
+  if (!MOVED_VIEWS.includes(place.view)) return place
+  const kept = { projects: place.projects, byProject: place.byProject, machine: place.machine }
+  if (place.view === 'proposals') return { ...HOME, ...kept }
+  const project = place.at || place.project || null
+  return { ...HOME, ...kept, view: 'agents', project, section: MOVED[place.view] }
+}
+
 /** Whether a place is cross-project, so its head names the place alone instead of the project tabs. */
 const CROSS_VIEWS = ['you', 'threads', 'tade', 'docs', 'machine', 'projects']
 export function crossPlace(place) {
@@ -80,6 +101,8 @@ export const HOME = Object.freeze({
   task: null,
   /** The Inbox item whose card is in front (`inbox-card.js`): the Inbox's alone. */
   item: null,
+  /** The Agents side's section to open and bring into view (`SECTIONS`), or null. */
+  section: null,
   projects: Object.freeze([]),
   byProject: false,
   /**
@@ -113,20 +136,27 @@ export function placeOf(search) {
     (takes && !shells && project === null) || (timeline && !query.get('w')) ? 'projects' : asked
   const task = query.get('t')
   const item = view === 'you' && !task ? query.get('i') : null
-  return {
-    view: [VIEWS, TREE_VIEWS, PLAIN_VIEWS].some((all) => all.includes(view)) ? view : 'you',
+  const section = agents && SECTIONS.includes(query.get('s')) ? query.get('s') : null
+  const known = [VIEWS, TREE_VIEWS, PLAIN_VIEWS, MOVED_VIEWS].some((all) => all.includes(view))
+  return moved({
+    view: known ? view : 'you',
     project,
     of: tree || timeline || threads || (shells && project !== null) ? (query.get('w') ?? '') : '',
     at:
-      tree || shells || threads || asked === 'server' || PLAIN_VIEWS.includes(asked)
+      tree ||
+      shells ||
+      threads ||
+      asked === 'server' ||
+      [...PLAIN_VIEWS, 'schedules', 'branches'].includes(asked)
         ? (query.get('at') ?? '')
         : '',
     task: task === null || task === '' ? null : task,
     item: item === null || item === '' ? null : item,
+    section,
     projects: uniq(query.getAll('p').filter((one) => one !== '')),
     byProject: query.get('by') === 'project',
     machine: machineIn(query.getAll('m')),
-  }
+  })
 }
 
 /**
@@ -178,6 +208,7 @@ export function pathOf(place) {
   ) {
     query.set('j', place.project)
   }
+  if (place.view === 'agents' && place.section) query.set('s', place.section)
   if ((shells || timeline) && place.project !== null && place.of !== '') query.set('w', place.of)
   if (place.view === 'threads' && place.of !== '') query.set('w', place.of)
   if (tree) {

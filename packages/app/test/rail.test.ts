@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { Frame } from '../src/frame.ts'
 import { sameTarget, scrollAt } from '../src/hits.ts'
 import { keyOutcome } from '../src/keymap.ts'
-import { afterLeader } from '../src/keys.ts'
+import { afterLeader, appKey } from '../src/keys.ts'
 import { RAIL, railShown, railToggled, railWidthOf, resolveLayout } from '../src/layout.ts'
 import {
   goElsewhere,
@@ -538,6 +538,18 @@ describe('moving the rail', () => {
     // Neither means anything without the leader before it.
     expect(keyAction('rail', world())).toEqual({ kind: 'none' })
     expect(keyAction('leader', world())).toEqual({ kind: 'lead' })
+  })
+
+  // As Slack goes between workspaces: Cmd and a digit, without the leader.
+  it('goes to the machine in that place with Cmd and a digit, from anywhere', () => {
+    // Cmd+2 as a terminal that reports Cmd sends it (the kitty protocol).
+    expect(appKey('\x1b[50;9u', {})).toBe('stand-2')
+    expect(appKey('\x1b[49;9u', {})).toBe('stand-1')
+    expect(appKey('\x1b[48;9u', {})).toBeNull()
+    expect(keyAction('stand-2', world())).toEqual({ kind: 'run', action: 'stand-nth:2' })
+    // A terminal below with the keyboard does not keep it: no terminal sends a program Cmd.
+    const typing = { ...world(), keyboard: 'terminal' as const }
+    expect(keyAction('stand-3', typing)).toEqual({ kind: 'run', action: 'stand-nth:3' })
   })
 })
 

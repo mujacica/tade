@@ -14,6 +14,7 @@ import type { QueuedWithRoute } from '../queued-route.ts'
 import type { Wiring } from './context.ts'
 import { scheduleModel } from './schedule-size.ts'
 import { documentIn, documentsHeld } from './web-documents.ts'
+import { timerRev } from './web-plain-work.ts'
 
 // What the window holds that the Desk's project screen and Queue draw, read on
 // the beat. Held values, every one: the last look, the kept folds, the config.
@@ -91,7 +92,8 @@ export function desksHeld(
       return model === undefined ? undefined : safe(model)
     }).map((view) => {
       const one = turned.get(view.id)
-      return one === undefined ? view : { ...view, turned: one }
+      const timer = timerRev(view)
+      return one === undefined ? { ...view, timer } : { ...view, turned: one, timer }
     }),
     now,
   })

@@ -879,7 +879,7 @@ describe('the screen', () => {
     await settle(m, { of: 'channel:general' })
     const auto = m.shell.node.querySelector('.th-autos a')
     expect(auto?.textContent).toBe('⏱ Weekday digestvrolta')
-    expect(auto?.getAttribute('href')).toBe('/?v=schedules&at=vrolta')
+    expect(auto?.getAttribute('href')).toBe('/?v=agents&j=vrolta&s=automations')
   })
 
   it('folds the thread sidebar with ⌘. and keeps it so on this device', async () => {

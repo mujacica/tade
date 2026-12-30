@@ -402,7 +402,7 @@ export class Queue implements Subject {
         ).then((advice) => {
           if (advice.stood) {
             tellOrKeep(
-              this.wire,
+              wireAbout(this.wire, item.task),
               this.deps.orchestrator(item.task),
               advice.lines.join('\n'),
               `what Jev read about ${item.task}`,
@@ -831,7 +831,7 @@ export class Queue implements Subject {
         })
         return joinAdvice(answer, advising, (text) =>
           tellOrKeep(
-            this.wire,
+            wireAbout(this.wire, made.made[0]?.project ?? null),
             this.deps.orchestrator(made.made[0]?.project ?? null),
             text,
             'what Jev read in a plan',
@@ -1247,7 +1247,7 @@ export class Queue implements Subject {
    * look tells it again (`holdSaid`): lost here, nobody would ever hear it.
    */
   private tellHeld(task: string, text: string): void {
-    tellOrKeep(this.wire, this.deps.orchestrator(task), text, `${task} is held`)
+    tellOrKeep(wireAbout(this.wire, task), this.deps.orchestrator(task), text, `${task} is held`)
   }
 
   /** Something the queue did, where you would look for it. */

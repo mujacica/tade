@@ -659,6 +659,8 @@ declare module '*/assets/next/place.js' {
     task: string | null
     /** The Inbox item on the card, by its id (`?i=`). */
     item: string | null
+    /** The Agents side's section to open (`?s=`): `SECTIONS`, or null. */
+    section?: string | null
     projects: readonly string[]
     byProject: boolean
     machine?: string
@@ -677,6 +679,9 @@ declare module '*/assets/next/place.js' {
   export function docIdOf(task: string, name: string): string
   export function docOf(id: string | null): { task: string; name: string } | null
   export const MACHINE: Place
+  export const SECTIONS: readonly string[]
+  export const MOVED_VIEWS: readonly string[]
+  export function moved(place: Place): Place
   export interface Tree {
     project: string
     of: string
@@ -1390,8 +1395,16 @@ declare module '*/assets/next/agents.js' {
     }[]
     queue: { key: string; name: string; why: string; href: string }[]
     paused: boolean
-    clocks: unknown[]
-    links: { key: string; word: string; said: string; href: string }[]
+    host: { project: string; row: unknown; desk: unknown } | null
+    clocks: {
+      key: string
+      name: string
+      paused: boolean
+      bad: boolean
+      clock: { id: string; rev: string; timer?: string; when: string; next: string | null }
+    }[]
+    links: { key: string; word: string; n: number | null; said: string }[]
+    section: string | null
     started: string
   } | null
   export function projectTabsOf(): { node: any; update(tabs: unknown[]): void }

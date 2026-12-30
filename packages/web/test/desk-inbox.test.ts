@@ -18,7 +18,6 @@ import {
   kindOf,
   NEW_MS,
   needCount,
-  PROPOSALS,
   ROW_COMMAND,
   rowPressOf,
   seenIn,
@@ -370,11 +369,13 @@ describe('the Inbox, grouped by the machine’s fold', () => {
     expect(rowPressOf(about[0]!)).toMatchObject({ kind: 'question', word: 'Allow' })
   })
 
-  it('leads proposed work to the Proposed work screen, where it is decided with a reason', () => {
+  it('decides proposed work where it waits, Start or Leave, as the window’s Inbox does', () => {
+    // Proposed work is no page of its own (asked for by the person, 30 Dec): its row stays in
+    // the Inbox, and an old address of the page lands there.
     const rows = foldedRows([row({ key: 'app/p', group: 'off' })], inbox, keyOf)
     const proposed = rows.find((one) => one.id === 'app/p')
-    expect(proposed?.tree).toEqual(PROPOSALS)
-    expect(pathOf({ ...HOME, ...proposed?.tree })).toBe(pathOf({ ...HOME, view: 'proposals' }))
+    expect(proposed?.tree).toBeUndefined()
+    expect(placeOf('?v=proposals')).toEqual(HOME)
     const passed = foldedRows(
       [row({ key: 'app/p', group: 'off' })],
       {
@@ -385,7 +386,7 @@ describe('the Inbox, grouped by the machine’s fold', () => {
       },
       keyOf,
     )
-    expect(rowPressOf(passed[0]!)).toMatchObject({ kind: 'open', word: 'Decide' })
+    expect(rowPressOf(passed[0]!)).toMatchObject({ kind: 'propose', word: 'Start' })
   })
 
   it('calls the group that waits on you Needs you, as the spike does', () => {
@@ -475,9 +476,11 @@ describe('Settings, in the five groups', () => {
   })
 
   it('finds every plain screen: with Settings, in the drawer, or where it belongs', () => {
-    // What is not a setting is a screen of its own, in the drawer, never under Settings.
-    expect(MORE).toEqual(expect.arrayContaining(['usage', 'schedules']))
-    expect(MORE).toEqual(expect.arrayContaining(['proposals', 'branches']))
+    // What is not a setting is a screen of its own, in the drawer, never under Settings: Usage.
+    // Automations, Branches and Proposed work are parts of Agents and the Inbox, not screens.
+    expect(MORE).toEqual(['usage'])
+    for (const gone of ['schedules', 'branches', 'proposals'])
+      expect(PLAIN_WORDS).not.toHaveProperty(gone)
     // Set up is the banner over Settings' groups; Groups, Projects (`links`) and Accounts are in the menu.
     const elsewhere = [
       'settings',

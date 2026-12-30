@@ -1,21 +1,18 @@
 // The drawer Tade's mark opens, at every size: machines, then the screens —
 // the rail's four (`frame.js`), and nothing more: Groups, Projects and Accounts
-// are Settings' — then the screens that are not settings
-// (`MORE`), and at its foot Usage and Settings (`FOOT`), which a narrow page
-// has nowhere else. The projects are along the top at every size, always in
+// are Settings', Automations and Branches the Agents side's sections, Proposed
+// work the Inbox's (`moved`) — and at its foot Usage and Settings (`FOOT`),
+// which a narrow page has nowhere else. The projects are along the top at every size, always in
 // view. The machine pill opens rail.js's own sheet.
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
 import { button, sheetGestures } from './make.js'
 import { HOME, pathOf } from './place.js'
-import { PLAIN_VIEWS, PLAIN_WORDS } from './plain.js'
+import { PLAIN_VIEWS } from './plain.js'
 
-/**
- * The screens that are not settings — a thing to do or to look at, never an
- * answer kept — so they are here rather than in Settings (settings redesign §3).
- */
-export const MORE = ['usage', 'schedules', 'proposals', 'branches']
+/** The screens that are not settings, here rather than in Settings: Usage, at the foot. */
+export const MORE = ['usage']
 
 /** At the drawer's foot, with an icon each: what the foot bar and the rail's foot hold wider. */
 export const FOOT = [
@@ -183,19 +180,12 @@ export function phoneDrawerOf(ctx) {
   )
   const rows = el('div', { class: 'm-rows drawer-machines' })
   const nav = el('div', { class: 'drawer-nav' })
-  const more = el('nav', { class: 'drawer-more', attrs: { 'aria-label': 'More screens' } })
-  const listed = MORE.filter((view) => !FOOT.some((one) => one.view === view))
-  for (const view of listed) {
-    const link = el('a', { text: PLAIN_WORDS[view].name })
-    link.setAttribute('href', pathOf({ ...HOME, view }))
-    more.append(link)
-  }
   const foot = el('nav', { class: 'drawer-foot', attrs: { 'aria-label': 'Usage and settings' } })
   for (const one of FOOT) {
     const link = el('a', { class: 'tab', attrs: { href: pathOf({ ...HOME, view: one.view }) } })
     foot.append(into(link, icon(one.icon), el('span', { text: one.word })))
   }
-  into(node, head, rows, nav, more, foot)
+  into(node, head, rows, nav, foot)
   node.hidden = true
   sheetGestures(node, () => ctx.closeSheet(), { swipe: false })
   drawerGestures(
@@ -203,7 +193,7 @@ export function phoneDrawerOf(ctx) {
     () => ctx.openSheet(),
     () => ctx.closeSheet(),
   )
-  for (const part of [nav, more, foot])
+  for (const part of [nav, foot])
     part.addEventListener('click', (event) => {
       if (event.target?.closest?.('a') != null) ctx.closeSheet()
     })
@@ -234,12 +224,9 @@ export function phoneDrawerOf(ctx) {
     screens(tabs) {
       if (tabs.parentNode !== nav) nav.append(tabs)
     },
-    /** `view` the screen open now, lit among the screens that are not settings. */
+    /** `view` the screen open now, lit at the foot where it is Usage or a setting. */
     update(tiles, view = '', disk) {
-      const lit = [
-        ...[...more.children].map((link, at) => [link, listed[at] === view]),
-        ...[...foot.children].map((link, at) => [link, footOn(FOOT[at].view, view)]),
-      ]
+      const lit = [...foot.children].map((link, at) => [link, footOn(FOOT[at].view, view)])
       for (const [link, on] of lit) {
         classOn(link, 'on', on)
         if (on) link.setAttribute('aria-current', 'page')

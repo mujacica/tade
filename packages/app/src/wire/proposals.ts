@@ -24,6 +24,7 @@ import { nowSays } from '../queue.ts'
 import { problem, tadeDid } from '../transcript.ts'
 import { clockOf, type Wiring, why } from './context.ts'
 import type { Tellable } from './handed.ts'
+import { wireAbout } from './talk-wire.ts'
 
 // Work a schedule or a watch would have started, put to the orchestrator
 // first — and what it decided. The rule and the words are core's
@@ -352,7 +353,8 @@ export function putToOrchestrator(
     orchestrator.note(text)
     const it = tasks.length === 1 ? { goes: 'it goes', it: 'it' } : { goes: 'they go', it: 'one' }
     const said = `${names} ${waits} parked: ${because}, so ${it.goes} to the orchestrator with the next thing you say. Nothing has started — pick ${it.it} up in the queue to start ${it.it} yourself.`
-    wire.put(withTranscript(wire.state, problem(wire.state.transcript, said, wire.now())))
+    const on = wireAbout(wire, tasks[0] ?? null)
+    on.put(withTranscript(on.state, problem(on.state.transcript, said, on.now())))
     wire.draw()
   }
   if (!orchestrator.started) {
@@ -549,7 +551,8 @@ async function decideAlone(
     },
   })
   const said = `${req.task}: ${by === 'orchestrator' ? 'the orchestrator' : by} decided ${decision} — ${because}`
-  wire.put(withTranscript(wire.state, tadeDid(wire.state.transcript, said, wire.now())))
+  const talk = wireAbout(wire, req.task)
+  talk.put(withTranscript(talk.state, tadeDid(talk.state.transcript, said, talk.now())))
   wire.draw()
   return `${answer}. What you decided, and why, is written down.`
 }
