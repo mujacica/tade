@@ -33,15 +33,19 @@ describe('Usage and money', () => {
   })
 
   it('says its name once: the top bar’s, its own title kept only for a screen reader', () => {
-    const title = ruled('next/settings.css', '.plain-screen.is-usage .mh h2')
+    // By the one rule every head with a way back keeps (`is-top`), and only where the top bar is drawn.
+    const title = ruled('next/pane.css', '.plain-screen > .mh.is-top > h2')
     expect(title).toContain('clip-path: inset(50%)')
     expect(title).toContain('position: absolute')
     expect(ruled('next/settings.css', '.plain-screen.is-usage .mh')).toContain('border-bottom: 0')
   })
 
-  it('keeps the way back and the range on one row on a phone', () => {
+  it('is the top bar on a phone, the range under it scrolling sideways rather than off the page', () => {
+    expect(read('next/pane.css')).toMatch(
+      /@media \(max-width: 720px\) \{\s*body:has\([^{]*> \.mh\.is-top\) > \.top \{\s*display: none;/,
+    )
     expect(read('next/settings.css')).toMatch(
-      /@media \(max-width: 720px\) \{[^}]*?\.plain-screen\.is-usage \.mh \.acts \{[^}]*flex-basis: auto;/,
+      /@media \(max-width: 720px\) \{[^}]*?\.plain-screen\.is-usage \.mh \.acts \{[^}]*overflow-x: auto;/,
     )
   })
 })

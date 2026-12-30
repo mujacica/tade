@@ -114,18 +114,20 @@ describe('phone space at iPhone and Android widths', () => {
 // top on a phone while the Threads home is shown, by `.th-one` alone; leaving
 // Threads hides the screen pane and leaves the screen's own `.th-one` as it was,
 // so after one visit the top, project tabs and all, stayed gone on Agents and
-// every project until a reload. Only a shown pane may take the top away.
+// every project until a reload. Only a shown pane may take the top away, and
+// since every screen with a way back is the top bar there (`is-top`), only a
+// shown screen in it: the ones beside it are kept, hidden, with their heads.
 describe('the top on a phone after Threads', () => {
-  it('is hidden by the Threads home only while its pane is shown', () => {
+  it('is hidden by a screen that stands in for it only while that screen is shown', () => {
     const rules = layout(390)
       .split('}')
       .filter(
         (rule) =>
-          /\.th-one/.test(rule.split('{')[0] ?? '') && /> \.top\s*$/.test(rule.split('{')[0] ?? ''),
+          /\.is-top/.test(rule.split('{')[0] ?? '') && /> \.top\s*$/.test(rule.split('{')[0] ?? ''),
       )
     expect(rules.length).toBeGreaterThan(0)
     for (const rule of rules) {
-      expect(rule).toContain('.screen-pane:not([hidden]) > .th-one')
+      expect(rule).toContain('.screen-pane:not([hidden]) > .screen:not([hidden]) > .mh.is-top')
       expect(rule).toContain('display: none')
     }
   })
