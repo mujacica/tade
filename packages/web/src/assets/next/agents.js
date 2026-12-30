@@ -211,6 +211,7 @@ export function agentsView(store, rows, project, place, now, hideFinished = fals
     // CHANGES, FILES, NOTES and GIT, as the window's side heads them: each opens in place, and
     // what is chosen in it opens in the pane beside (`side-sections.js`).
     links: [
+      { key: 'todos', word: 'To-do', n: null, said: '' },
       {
         key: 'changes',
         word: 'Changes',
@@ -425,6 +426,7 @@ export function agentsSideOf(ctx, pane) {
   }
   into(
     work,
+    partOf('todos', 'To-do'),
     partOf('changes', 'Changes'),
     partOf('files', 'Files'),
     partOf('notes', 'Notes'),

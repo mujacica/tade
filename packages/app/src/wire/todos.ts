@@ -2,8 +2,11 @@ import {
   groupOf,
   groupTitle,
   membersOf,
+  orchestratorFor,
+  orchestratorName,
   TODO_READS,
   type Todo,
+  todoOpen,
   todosFrom,
   todosIn,
 } from '@tade/core'
@@ -25,6 +28,8 @@ import { type Actions, type Subject, type Submits, type Wiring, why } from './co
 
 /** How stale the list may be while it is open before it is read again. */
 const REREAD_MS = 5_000
+/** And while only the side's TO-DO shows it. */
+const SIDE_MS = 30_000
 
 export class Todos implements Subject {
   private readonly wire: Wiring
@@ -40,7 +45,19 @@ export class Todos implements Subject {
     return {
       '/todos': () => this.show(),
       todos: () => this.show(),
+      // From an orchestrator's `≡`: the list over the projects that are its.
+      'todos-of:': (id) => this.show(id),
+      'todo-tick:': (task) => this.tick(task),
     }
+  }
+
+  /** What is open of what was asked for in the project in front; nothing before a first read. */
+  facts(): Partial<Frame> {
+    const { project, side } = this.wire.state
+    if (project === null || side !== 'agents' || !this.wire.live) return {}
+    this.freshen(SIDE_MS)
+    if (this.readAt === null) return {}
+    return { todos: todosIn(this.items, new Set([project])).filter(todoOpen) }
   }
 
   panel(): Frame['panel'] {
@@ -60,19 +77,7 @@ export class Todos implements Subject {
       todos: async (panel: TodosPanel, choice) => {
         const at = Number(String(choice ?? '').replace(/^tick:/, ''))
         const item = todoChoices(this.view(panel).items, panel)[at]
-        let error: string | null = null
-        if (item) {
-          try {
-            await confirmTodo(this.wire.opts.client.log, {
-              task: item.task,
-              confirmed: item.confirmed === null,
-              by: 'you',
-            })
-            await this.read()
-          } catch (err) {
-            error = why(err)
-          }
-        }
+        const error = item ? await this.confirm(item) : null
         const now = this.wire.state.panel
         if (now?.kind === 'todos')
           this.wire.put({ ...this.wire.state, panel: { ...now, busy: false, error } })
@@ -80,10 +85,35 @@ export class Todos implements Subject {
     }
   }
 
-  private show(): void {
+  /** Tick one, or take its tick back, as the person's own; why it could not be, or null. */
+  private async confirm(item: Todo): Promise<string | null> {
+    try {
+      await confirmTodo(this.wire.opts.client.log, {
+        task: item.task,
+        confirmed: item.confirmed === null,
+        by: 'you',
+      })
+      await this.read()
+      return null
+    } catch (err) {
+      return why(err)
+    }
+  }
+
+  /** The box on the side's row. */
+  private async tick(task: string): Promise<void> {
+    const item = this.items.find((one) => one.task === task)
+    const error = item ? await this.confirm(item) : null
+    if (error !== null) this.wire.note(error)
+  }
+
+  private show(orchestrator?: string): void {
     this.wire.put({
       ...this.wire.state,
-      panel: todosPanel(this.wire.state.project ? 'project' : 'all'),
+      panel: todosPanel(
+        orchestrator === undefined && this.wire.state.project ? 'project' : 'all',
+        orchestrator,
+      ),
     })
     this.readAt = null
     this.freshen()
@@ -95,14 +125,22 @@ export class Todos implements Subject {
     const config = this.wire.opts.config
     const project = this.wire.state.project
     const group = groupOf(config, project)
+    const id = panel.orchestrator
     const scoped =
-      panel.scope === 'project' && project
-        ? { projects: new Set([project]), over: project }
-        : panel.scope === 'group' && group
-          ? { projects: new Set(membersOf(config, group)), over: groupTitle(config, group) }
-          : panel.scope === 'group' && project
-            ? { projects: new Set([project]), over: `${project} (in no group)` }
-            : { projects: null, over: null }
+      id !== undefined && panel.scope === 'all'
+        ? {
+            projects: new Set(
+              Object.keys(config.projects).filter((one) => orchestratorFor(config, one) === id),
+            ),
+            over: orchestratorName(config, id),
+          }
+        : panel.scope === 'project' && project
+          ? { projects: new Set([project]), over: project }
+          : panel.scope === 'group' && group
+            ? { projects: new Set(membersOf(config, group)), over: groupTitle(config, group) }
+            : panel.scope === 'group' && project
+              ? { projects: new Set([project]), over: `${project} (in no group)` }
+              : { projects: null, over: null }
     return {
       items: todosIn(this.items, scoped.projects),
       over: scoped.over,
@@ -111,9 +149,9 @@ export class Todos implements Subject {
   }
 
   /** Read again where what was read is older than `REREAD_MS`; returns at once. */
-  private freshen(): void {
+  private freshen(within = REREAD_MS): void {
     if (this.reading) return
-    if (this.readAt !== null && this.wire.now() - this.readAt < REREAD_MS) return
+    if (this.readAt !== null && this.wire.now() - this.readAt < within) return
     this.reading = this.read()
       .catch((err: unknown) => this.wire.note(`Could not read the to-do list: ${why(err)}`))
       .finally(() => {

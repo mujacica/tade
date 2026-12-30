@@ -14,6 +14,7 @@ import { dialogOf } from './over.js'
 import { sheetRead } from './pane-later.js'
 import { HOME, pathOf, treePlace } from './place.js'
 import { bodyOf, plainPath } from './plain.js'
+import { todoList } from './todos.js'
 import { linesSaid, listReader, shortSha, whySaid } from './trees.js'
 import { undoable } from './undo.js'
 import { momentSaid } from './work.js'
@@ -300,7 +301,13 @@ const TONE = { added: 'good', new: 'good', removed: 'bad', conflict: 'bad' }
 /** One section's rows, by its key, with their sheet (`side-sections.css`) and the menu's. */
 export function sectionOf(ctx, key) {
   void sheetRead('side-sections-sheet', 'side-sections.css')
-  return { changes, files, notes, git }[key](ctx)
+  return { todos, changes, files, notes, git }[key](ctx)
+}
+
+/** TO-DO: what was asked for in this project (`todos.js`). */
+function todos(ctx) {
+  const list = todoList(ctx)
+  return { node: list.node, update: (view) => list.update([view.project]) }
 }
 
 function changes(ctx) {

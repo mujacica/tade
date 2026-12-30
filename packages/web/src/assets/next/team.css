@@ -42,6 +42,7 @@ body:not(.on-talk) > .team {
 }
 .top-team {
   display: flex;
+  gap: var(--s2);
   flex: none;
 }
 body:not(.on-talk) .top-team {
@@ -63,6 +64,13 @@ body:not(.on-talk) .top-team {
   transition:
     background 0.12s,
     border-color 0.12s;
+}
+.team-todos {
+  padding-left: var(--s3);
+  text-decoration: none;
+}
+.team-todos[hidden] {
+  display: none;
 }
 .team-press:hover {
   background: var(--hover);

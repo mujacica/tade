@@ -629,6 +629,7 @@ export class App {
       sendSkill: (said) => this.skills.send(said),
     })
     // An agent chosen from an orchestrator's `≡` opens its own menu there, as its row's would.
+    this.orchestrators.todos = (id) => void this.router.run(`todos-of:${id}`)
     this.orchestrators.agentMenu = (task) => {
       const at = this.wire.state.panel?.kind === 'menu' ? this.wire.state.panel.anchor : null
       this.router.openMenu(

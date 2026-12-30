@@ -2163,6 +2163,26 @@ declare module '*/assets/next/team.js' {
   ): { from: string; to: string; tone: string }[]
 }
 
+declare module '*/assets/next/todos.js' {
+  export function todosFor<T extends { project: string; open: boolean }>(
+    todos: readonly T[],
+    projects: readonly string[] | null,
+  ): { open: T[]; over: T[] }
+  export function projectsOfTalk(
+    talks: readonly { id: string | null; projects: string[] }[],
+    id: string,
+  ): string[] | null
+  export function todoList(ctx: any): {
+    node: any
+    count(): number | null
+    update(projects: readonly string[] | null): void
+  }
+  export function todosScreen(
+    ctx: any,
+    shell: any,
+  ): { node: any; title: any; update(view: any): void }
+}
+
 declare module '*/assets/next/team-screen.js' {
   export function teamOn(
     ctx: any,

@@ -165,6 +165,7 @@ const ctx = {
     // A screen of Settings goes back to Settings, and Settings to the Inbox.
     else if (onPlain(place))
       go(place.view === 'settings' ? HOME : { ...HOME, view: 'settings' }, 'replace')
+    else if (place.view === 'todos') ctx.screen('tade')
     else if (place.view === 'machine') go(HOME, 'replace')
     // A thread goes back to its channel, a channel to the Threads place.
     else if (place.view === 'threads' && (place.at !== '' || place.of !== ''))
@@ -379,6 +380,7 @@ function go(asked, how) {
     onCard(next) ||
     next.view === 'project' ||
     next.view === 'machine' ||
+    next.view === 'todos' ||
     (next.view === 'threads' && next.of !== '') ||
     onTimeline(next) ||
     onTree(next) ||

@@ -52,6 +52,64 @@ export async function settlingIn(
   return waiting.filter((task) => !finished.has(task))
 }
 
+/** A task that opened a review, and the branch it is on: what a forge is asked about. */
+export interface Reviewing {
+  task: string
+  branch: string
+}
+
+/** How long after a review was opened a forge is still asked what became of it. */
+export const REVIEWING_MS = 30 * 24 * 60 * 60_000
+/** How many reviews of one project are asked about at one look, the newest. */
+export const REVIEWING_MOST = 30
+
+/**
+ * The tasks in one project that opened a review nobody has said settled yet, whatever finishes
+ * them: a merge is a fact about the work (`todosFrom`), not only a rule's. A task that was since
+ * removed is asked about too — its branch is the journal's, its file being gone. One in a shared
+ * checkout is only where it named the branch: the checkout's is everybody's.
+ */
+export function reviewingFrom(
+  events: readonly TadeEvent[],
+  project: string,
+  now: number,
+): Reviewing[] {
+  const branches = new Map<string, string>()
+  const open = new Map<string, Reviewing & { at: number }>()
+  const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
+  for (const event of events) {
+    const { detail } = event
+    if (event.type === 'tool_call') {
+      if (detail.tool !== 'review_open') continue
+      const input = (detail.input ?? {}) as Record<string, unknown>
+      const task = event.task ?? text(input.task)
+      const branch = text(input.branch) || branches.get(task)
+      open.delete(task)
+      if (task.startsWith(`${project}/`) && branch)
+        open.set(task, { task, branch, at: Date.parse(event.ts) })
+      continue
+    }
+    if (!event.task) continue
+    if (event.type === 'review_settled') open.delete(event.task)
+    else if (event.type === 'task_named' || detail.workspace !== 'checkout') {
+      const branch = text(detail.branch)
+      if (branch) branches.set(event.task, branch)
+    }
+  }
+  return [...open.values()]
+    .filter((one) => now - one.at < REVIEWING_MS)
+    .slice(-REVIEWING_MOST)
+    .map(({ task, branch }) => ({ task, branch }))
+}
+
+/** What `reviewingFrom` folds. */
+export const REVIEWING_READS = [
+  'task_created',
+  'task_named',
+  'tool_call',
+  'review_settled',
+] as const
+
 /**
  * Write down that a task's review settled — once: a look every ten minutes
  * finding the same closed review is not news, and a new line is only for a

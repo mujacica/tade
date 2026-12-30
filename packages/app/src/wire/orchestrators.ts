@@ -29,6 +29,9 @@ import { type TalkWith, talkingThrough } from './web-asking.ts'
 // knew only of one. What is told to one is routed here by the project it is about (`about`),
 // and what somebody says goes to the one in front (`front`).
 
+/** The to-do list's row in an orchestrator's menu: no task is called this. */
+const TODOS_ITEM = 'todos'
+
 export class Orchestrators implements Subject {
   private readonly wire: Wiring
   private readonly depsFor: (id: string) => OrchestratorDeps
@@ -44,6 +47,8 @@ export class Orchestrators implements Subject {
   threadWhose: () => string | undefined = () => undefined
   /** An agent's own menu, opened where the person was: what choosing one from `team` does. */
   agentMenu: (task: string) => void = () => {}
+  /** An orchestrator's to-do list, over the projects that are its. */
+  todos: (orchestrator: string) => void = () => {}
 
   constructor(
     wire: Wiring,
@@ -208,9 +213,13 @@ export class Orchestrators implements Subject {
       team: {
         title: ({ orchestrator }) =>
           `${orchestratorName(this.wire.opts.config, orchestrator)}’s agents`,
-        items: ({ orchestrator }) => teamItems(this.teamOf(orchestrator), this.wire.now()),
+        items: ({ orchestrator }) => [
+          { id: TODOS_ITEM, label: 'To-do list', note: 'what was asked of it' },
+          ...teamItems(this.teamOf(orchestrator), this.wire.now()),
+        ],
         // Its own menu, where it is: Open, Start or Stop, Remove and the rest, as its row's.
-        choose: (_subject, task) => this.agentMenu(task),
+        choose: ({ orchestrator }, item) =>
+          item === TODOS_ITEM ? this.todos(orchestrator) : this.agentMenu(item),
       },
     }
   }

@@ -801,6 +801,8 @@ export function webServer(opts: ServerOptions): WebServer {
         const body = await opts.lists(queryOf(req.url ?? '/').toString())
         return body === null ? answer(res, refuse('malformed')) : jsonText(res, body)
       }
+      case 'todos':
+        return json(res, (await opts.todos?.()) ?? { todos: [], left: 0, why: 'off' })
       case 'threads': {
         const wanted = threadsWanted(queryOf(req.url ?? '/'))
         if (wanted === null) return answer(res, refuse('malformed'))

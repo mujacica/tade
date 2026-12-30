@@ -19,6 +19,10 @@ import { taskOrigin } from './model.ts'
 // a green check, not an agent saying it finished — and it is taken back by the
 // work being started again, because what was confirmed is not what is there.
 //
+// **Work taken away before anything came of it is still asked for.** The list is
+// there so a request is not lost, and removing its task is the commonest way to
+// lose one: it stays open, said as removed and not built, until it is ticked.
+//
 // A proposal (`proposed`) is work a schedule or a watch *would* start, put to
 // the orchestrator; nobody asked for it, so it is an item only once it runs.
 //
@@ -28,6 +32,7 @@ import { taskOrigin } from './model.ts'
 export const TODO_READS = [
   'task_created',
   'run_started',
+  'run_exited',
   'task_done',
   'task_removed',
   'check_ran',
@@ -35,8 +40,11 @@ export const TODO_READS = [
   'todo_confirmed',
 ] as const
 
-/** How far a piece of work has got, by what Tade saw. Confirmation is beside it, never one of these. */
-export type TodoStage = 'asked' | 'working' | 'finished' | 'removed'
+/**
+ * How far a piece of work has got, by what Tade saw. Confirmation is beside it, never one of
+ * these. `stopped` is an agent that ended without saying it was done, and nothing merged.
+ */
+export type TodoStage = 'asked' | 'working' | 'stopped' | 'finished' | 'removed'
 
 export interface Todo {
   /** The task it is: `<project>/<name>`. */
@@ -58,6 +66,8 @@ export interface Todo {
   tested: 'passed' | 'failed' | null
   /** Its review, as its forge said: merged or closed, and where; null where none settled. */
   reviewed: { state: string; url: string } | null
+  /** Something came of it: it was once finished, or its review merged. Never taken back. */
+  built: boolean
   /** The person's tick, and when; null where they have not, or the work started again since. */
   confirmed: { at: string; by: string } | null
 }
@@ -91,6 +101,7 @@ export function todosFrom(events: readonly TadeEvent[]): Todo[] {
         finished: null,
         tested: null,
         reviewed: null,
+        built: false,
         confirmed: null,
       })
       continue
@@ -105,6 +116,10 @@ export function todosFrom(events: readonly TadeEvent[]): Todo[] {
         // What was confirmed is not what is there any more.
         item.confirmed = null
         break
+      case 'run_exited':
+        // One woken after its review merged and stopped again left the work where it was.
+        if (item.stage === 'working') item.stage = merged(item) ? 'finished' : 'stopped'
+        break
       case 'task_done':
         if (item.stage !== 'removed') item.stage = 'finished'
         item.finished = {
@@ -112,6 +127,7 @@ export function todosFrom(events: readonly TadeEvent[]): Todo[] {
           by: by || 'unknown',
           summary: text(event.detail.summary),
         }
+        item.built = true
         break
       case 'task_removed':
         item.stage = 'removed'
@@ -125,6 +141,11 @@ export function todosFrom(events: readonly TadeEvent[]): Todo[] {
       }
       case 'review_settled':
         item.reviewed = { state: text(event.detail.state), url: text(event.detail.url) }
+        // Merged is landed, whether or not its agent ever said so.
+        if (merged(item)) {
+          item.built = true
+          if (item.stage !== 'removed') item.stage = 'finished'
+        }
         break
       case 'todo_confirmed':
         item.confirmed = event.detail.confirmed === false ? null : { at: event.ts, by: by || 'you' }
@@ -138,6 +159,8 @@ export function todosFrom(events: readonly TadeEvent[]): Todo[] {
     .sort((a, b) => b.at.localeCompare(a.at) || a.task.localeCompare(b.task))
 }
 
+const merged = (item: Todo): boolean => item.reviewed?.state === 'merged'
+
 /** What a task's checks say by each one's latest run. */
 function testedOf(runs: ReadonlyMap<string, string>): Todo['tested'] {
   const states = [...runs.values()]
@@ -145,9 +168,14 @@ function testedOf(runs: ReadonlyMap<string, string>): Todo['tested'] {
   return states.some((state) => state === 'passed') ? 'passed' : null
 }
 
-/** Still somebody's to look at: not ticked, and not taken away. */
+/** Still somebody's to look at: not ticked, and not taken away once something had come of it. */
 export function todoOpen(item: Todo): boolean {
-  return item.confirmed === null && item.stage !== 'removed'
+  return item.confirmed === null && (item.stage !== 'removed' || !item.built)
+}
+
+/** The list as it is read down: what is open first, each half in the order it was in. */
+export function todosOpenFirst(items: readonly Todo[]): Todo[] {
+  return [...items.filter(todoOpen), ...items.filter((item) => !todoOpen(item))]
 }
 
 /** The items in these projects; every item where `projects` is null. */
@@ -176,6 +204,7 @@ export function todoAskedBy(item: Todo): string {
  */
 export function todoMarks(item: Todo): string[] {
   const marks: string[] = [item.stage]
+  if (item.stage === 'removed' && !item.built) marks.push('not built')
   if (item.tested) marks.push(item.tested === 'passed' ? 'tested' : 'checks red')
   if (item.reviewed) marks.push(item.reviewed.state === 'merged' ? 'merged' : 'review closed')
   if (item.confirmed) marks.push('confirmed')

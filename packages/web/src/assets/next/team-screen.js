@@ -8,6 +8,7 @@
 // menu, where Stop and Remove are, by the rules the sidebar's rows go by. The rules are `team.js`'s.
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
+import { icon } from '../icons.js'
 import { chatOf, talkOf } from '../store.js'
 import { leaving } from './agent-lifecycle.js'
 import { menuTrigger } from './agent-row-actions.js'
@@ -52,7 +53,10 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
   into(bar, barTile, barWord, barWords, barSaid)
   bar.hidden = true
   bar.addEventListener('click', () => shows(!showing))
-  slot?.append(bar)
+  // Beside them, what was asked of it: its own to-do list (`todos.js`).
+  const todos = el('a', { class: 'team-press team-todos', attrs: { 'aria-label': 'To-do list' } })
+  into(todos, icon('check'), el('span', { class: 'team-press-word', text: 'To-do' }))
+  slot?.append(bar, todos)
   node.hidden = true
   node.setAttribute('role', 'dialog')
   node.setAttribute('aria-label', 'Who is working')
@@ -319,6 +323,10 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
       const all = talk.here(store) ? talk.shown() : []
       const tades = tadesOf(all, rows)
       const tade = tades.find((one) => one.on) ?? tades[0]
+      const list = pathOf({ ...HOME, view: 'todos', at: tade.id ?? '' })
+      if (todos.getAttribute('href') !== list) todos.setAttribute('href', list)
+      // Another machine's is read on it.
+      todos.hidden = !talk.here(store)
       // One being removed is gone while its Undo is held, as it is from the sidebar.
       const here = rowsOfTalk(rows, all, tade.id).filter((row) => !leaving.has(row.key))
       draw({ tade, rows: here, store: talk.store(store), now })

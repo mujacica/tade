@@ -107,7 +107,13 @@ describe('the side', () => {
         one.group,
       )
     // CHANGES, FILES, NOTES, GIT: the window's sections, in its order (`view/sidebar.ts`).
-    expect(view?.links.map((one) => one.word)).toEqual(['Changes', 'Files', 'Notes', 'Git'])
+    expect(view?.links.map((one) => one.word)).toEqual([
+      'To-do',
+      'Changes',
+      'Files',
+      'Notes',
+      'Git',
+    ])
     expect(agentsView(store, rows, null, HOME, NOW)).toBeNull()
   })
 

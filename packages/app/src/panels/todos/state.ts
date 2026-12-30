@@ -1,4 +1,4 @@
-import { type Todo, todoMarks, todoOpen, todoTitle } from '@tade/core/pure'
+import { type Todo, todoMarks, todoOpen, todosOpenFirst, todoTitle } from '@tade/core/pure'
 import { close, type PanelOutcome, stay, typed } from '../outcome.ts'
 
 // The to-do list, in front of you: every piece of work that was asked for and
@@ -17,6 +17,8 @@ export type TodoScope = (typeof TODO_SCOPES)[number]['id']
 export interface TodosPanel {
   kind: 'todos'
   scope: TodoScope
+  /** Opened from one orchestrator's own menu: Everything is the projects that are its. */
+  orchestrator?: string
   /** Only what is not confirmed yet. */
   open: boolean
   query: string
@@ -39,10 +41,11 @@ export interface TodosView {
   reading: boolean
 }
 
-export function todosPanel(scope: TodoScope = 'project'): TodosPanel {
+export function todosPanel(scope: TodoScope = 'project', orchestrator?: string): TodosPanel {
   return {
     kind: 'todos',
     scope,
+    ...(orchestrator === undefined ? {} : { orchestrator }),
     open: false,
     query: '',
     index: 0,
@@ -56,7 +59,8 @@ export function todosPanel(scope: TodoScope = 'project'): TodosPanel {
 /** The items the panel lists for what is typed: every word somewhere in it. */
 export function todoChoices(items: readonly Todo[], panel: TodosPanel): Todo[] {
   const words = panel.query.toLowerCase().split(/\s+/).filter(Boolean)
-  return items
+  // Open first, so what is still yours is not under what you ticked.
+  return todosOpenFirst(items)
     .filter((item) => !panel.open || todoOpen(item))
     .filter((item) => {
       const text = `${item.task} ${todoTitle(item)} ${todoMarks(item).join(' ')}`.toLowerCase()

@@ -359,6 +359,8 @@ describe('the real folder', () => {
       'next/timeline-screen.js',
       // When each line was said and how long it took, read once the conversation is drawn (`talk.js`).
       'next/times.js',
+      // What was asked for, read when a list of it is first opened.
+      'next/todos.js',
       'next/tree-checks.js',
       'next/tree-edit.js',
       'next/tree-files.js',
@@ -434,6 +436,7 @@ describe('the real folder', () => {
         // The Threads place's, linked as it opens (`threads-screen.js`).
         'next/threads.css',
         // A tree's screens and a document's comments, linked as they open (`treeSheet`).
+        'next/todos.css',
         'next/tree.css',
         // The list over a box, linked by `trigger-list.js` when it is first opened.
         'next/trigger-list.css',

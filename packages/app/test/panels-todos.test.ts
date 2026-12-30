@@ -15,6 +15,7 @@ const item = (task: string, over: Partial<Todo> = {}): Todo => ({
   finished: null,
   tested: null,
   reviewed: null,
+  built: true,
   confirmed: null,
   ...over,
 })

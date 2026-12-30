@@ -599,6 +599,7 @@ function todo(task: string, asked: string, minutes: number, over: Partial<Todo> 
     finished: null,
     tested: null,
     reviewed: null,
+    built: false,
     confirmed: null,
     ...over,
   }

@@ -77,6 +77,9 @@ const ItemKey = z
   .max(400)
   .refine((key) => !/\p{Cc}/u.test(key))
 
+/** A to-do item, by its task: compared with what was asked for, never parsed. */
+const TodoBody = z.strictObject({ ...OnMachine, item: TaskId, confirmed: z.boolean() })
+
 const DismissBody = z.strictObject({ ...OnMachine, item: ItemKey })
 
 const LaterBody = z.strictObject({
@@ -356,6 +359,25 @@ export const DISMISS: Verb = verbOf({
 })
 
 /**
+ * Tick an item on the to-do list, or take the tick back, as the window's `/todos` does: `steer`,
+ * as `dismiss` is — it says the person looked, and changes nothing of the work.
+ */
+export const TODO: Verb = verbOf({
+  name: 'todo',
+  needs: 'steer',
+  about: 'tick an item on the to-do list, or take the tick back',
+  on: 'machine',
+  body: TodoBody,
+  target: onMachine,
+  fields: ({ item, confirmed }) => ({ item, confirmed }),
+  said: ({ confirmed }) => (confirmed ? 'ticked a to-do item' : 'took a to-do tick back'),
+  run:
+    ({ was, item, confirmed }): Asked['run'] =>
+    (acting, from) =>
+      acting.todo({ was, task: item, confirmed }, from),
+})
+
+/**
  * Hand an Inbox item to its orchestrator at once. This is a bounded press on
  * an item the machine offered, not a free message: the window makes the
  * person's line from the fold, so an app's unsent composer never crosses.
@@ -588,6 +610,7 @@ export const PRESS_VERBS: readonly Verb[] = [
   LATER,
   SEEN,
   DISMISS,
+  TODO,
   HAND,
   LEFTOVERS,
   FINISHED,

@@ -16,6 +16,7 @@ import { pressOn } from './work-acts.js'
 /** Read when they are opened. */
 const LATER = [
   'docs',
+  'todos',
   'project',
   'terminals',
   'machine',
@@ -63,6 +64,7 @@ const readDocs = async () => {
   const { docsScreen } = await import('./docs-screen.js')
   return (ctx, shell) => docsScreen(ctx, shell, filterBar(ctx))
 }
+const readTodos = async () => (await import('./todos.js')).todosScreen
 const readTree = async () => (await Promise.all(treeFiles()))[0].treeScreen
 const readPlain = async () =>
   (
@@ -110,6 +112,7 @@ export function screensOf(ctx) {
     projects: projectsScreen(ctx),
     project: later('project-screen', '', readProject, (place) => place.project),
     docs: laterScreen(ctx, shellOf('docs-screen', 'Documents'), readDocs, () => 'Documents'),
+    todos: later('todos-screen', 'To-do', readTodos, () => 'To-do'),
     terminals: later('terminals-screen', 'Terminals', readShells, () => 'Terminals'),
     machine: later('machine-screen', '', readMachine, () => 'This machine'),
     timeline: later('timeline-screen', 'Timeline', readTimeline, () => 'Timeline'),
