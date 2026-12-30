@@ -116,6 +116,8 @@ describe('closing agents', () => {
   it('takes one off the list at once, and a look taken mid-removal never puts it back', async () => {
     const one = windowWith(['refunds', 'search'])
     const closing = one.agents.closeAgent('app/refunds')
+    // The removal question reads the worktree before the removal starts.
+    while (one.asked().length === 0) await new Promise((go) => setImmediate(go))
     // Asked, and not yet removed: already gone from the list, and said to be going.
     expect(one.listed()).toEqual(['app/search'])
     expect(one.state().removing).toBe(1)
@@ -133,6 +135,7 @@ describe('closing agents', () => {
   it('brings back one that could not be removed, saying why', async () => {
     const one = windowWith(['refunds', 'search'])
     const closing = one.agents.closeAgent('app/refunds')
+    while (one.asked().length === 0) await new Promise((go) => setImmediate(go))
     expect(one.listed()).toEqual(['app/search'])
     await one.finish('app/refunds', 'its folder is busy')
     await closing

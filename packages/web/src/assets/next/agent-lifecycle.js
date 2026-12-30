@@ -1,7 +1,7 @@
 // The terminal Agents list's one filter. Like window.json's hidingDone it is
 // one preference for the view, saved at the press, and defaults to showing all.
 
-import { headActs, press, standing } from './acts.js'
+import { headActs, leaving, press, standing } from './acts.js'
 import { confirmAct } from './make.js'
 
 const DONE_FILTER = 'tade:agents:hide-finished'
@@ -27,8 +27,8 @@ export function keepFinishedFilter(hide, storage) {
   }
 }
 
-/** Agents being removed behind an Undo (`undo.js`): off the list while it is held. */
-export const leaving = new Set()
+/** Agents being removed, behind an Undo or until the next row list (`acts.js`). */
+export { leaving }
 
 /** The mark from the window, not a guess from the lane or review. */
 export const finishedAgent = (row) => row.task?.mark === 'done'

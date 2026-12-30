@@ -2213,6 +2213,9 @@ declare module '*/assets/next/agent-row-actions.js' {
 }
 
 declare module '*/assets/next/acts.js' {
+  export const leaving: Set<string>
+  export function removalSettled(key: string, ok: boolean): void
+  export function reconcileRemovals(rows: readonly { key: string }[]): void
   export function standing(
     row: unknown,
     verb: string,
@@ -2228,6 +2231,8 @@ declare module '*/assets/next/acts.js' {
       ask(method: string, path: string, body: Record<string, unknown>): Promise<unknown>
       revOf(): number
       sentence(answer: unknown): string
+      rows?(): readonly { key: string }[]
+      paint?(): void
     },
     row: unknown,
     verb: string,
