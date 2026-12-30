@@ -581,6 +581,7 @@ export interface Frame {
       | 'currentModel'
       | 'payers'
       | 'waits'
+      | 'todos'
       | 'saidView'
       | 'shares'
       | 'written'

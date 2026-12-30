@@ -102,6 +102,9 @@ export const SCOPE: Readonly<Record<string, Asks>> = {
     return scopes.length === 0 ? { machine: true } : { about: scopes.map(text) }
   },
   'memory/retire': NOTHING,
+  // Read through the scoped workbench, so one company's orchestrator folds its own lines alone.
+  'todos/read': NOTHING,
+  'todos/confirm': task(),
   'file/read': NOTHING,
   'task/create': (p) => ({
     about: [text(p.project), ...[text(p.thread)].filter(Boolean).map(threadAbout)],

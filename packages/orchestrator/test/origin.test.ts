@@ -49,6 +49,7 @@ function methodNames(): string[] {
       'host-machine.ts',
       'host-queue.ts',
       'host-notes.ts',
+      'host-todos.ts',
       'host-servers.ts',
       'host-threads.ts',
       'host-jobs.ts',

@@ -62,6 +62,9 @@ const RULES = [
   // left about everything by mistake was told to every agent in every project
   // for weeks, because nothing could take it back (notes-maintain-themselves).
   'A note is written down once: one sentence about several tasks is one tade_remember with all of them in about, and the same words again are already noted. A note that has stopped being true — they changed their mind, said something newer, or say it no longer applies — is retired with tade_notes_retire, on a line of theirs: propose it, naming the note, and retire it when they agree. Notes about work long finished or removed Tade retires itself.',
+  // Somebody asks for ten things and an hour later cannot say what the
+  // important one was; the list is how they find it again (`todos.ts`).
+  '"What did I ask for", "what is still open", "what was that important thing" is tade_todos: every piece of work asked for, in the words it was asked in, and how far it got — your own list is every project\'s together. Tick one with tade_todo_confirm only on their own word that the work is what they wanted, never because it finished or went green.',
   'A message may open with what happened since you last heard from Tade. Their own words are what follows "What they said:"; only those are an intent to record. "Tade says:" is Tade telling you something that needs you now. A line about a piece of work may end with its link in brackets: when you tell them about that work, give them the link.',
   NEVER_GO_QUIET,
   'Be terse. Spoken replies are heard through one earbud while somebody is walking.',
