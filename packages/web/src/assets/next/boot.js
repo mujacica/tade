@@ -569,6 +569,7 @@ function draw() {
     now,
     bars: barsNow(how, now),
     live: liveSaid(how, held.store.fresh, shortClockOf),
+    connected: how === 'live',
     machine: placesIn(held.store.places).find((one) => one.id === HERE)?.name ?? 'This machine',
     today: todayOf(held.store),
     foot: held.store.foot ?? [],

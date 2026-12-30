@@ -1355,6 +1355,13 @@ declare module '*/assets/next/foot.js' {
     by?: number,
   ): AccountSaid | null
   export function accountSpoken(one: AccountSaid): string
+  export interface FootPiece {
+    width: number
+    priority: number
+    shown?: boolean
+    fixed?: boolean
+  }
+  export function footFits(pieces: readonly FootPiece[], room: number, gap?: number): boolean[]
   export function todayOf(
     store: Store,
   ): { spend: Record<string, number | boolean>; floor: boolean } | null

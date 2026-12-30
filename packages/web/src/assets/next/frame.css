@@ -606,12 +606,12 @@ body.on-tades .top-inbox {
   white-space: nowrap;
   overflow: hidden;
   min-width: 0;
-  container-type: inline-size;
 }
 .fb-plan {
   display: flex;
   align-items: center;
   align-self: stretch;
+  flex: none;
   min-width: 0;
   margin-left: calc(-1 * var(--s2));
 }
@@ -623,6 +623,7 @@ body.on-tades .top-inbox {
   display: inline-flex;
   align-items: center;
   align-self: stretch;
+  flex: none;
   border-radius: var(--r);
   color: var(--dim);
 }
@@ -645,10 +646,8 @@ body.on-tades .top-inbox {
   background: var(--hover);
 }
 .m-name {
+  flex: none;
   color: var(--ink);
-  max-width: 160px;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .m-bars {
   display: inline-flex;
@@ -658,6 +657,7 @@ body.on-tades .top-inbox {
 .m-part {
   display: inline-flex;
   align-items: center;
+  flex: none;
   gap: var(--s1);
 }
 .m-track {
@@ -693,7 +693,8 @@ body.on-tades .top-inbox {
   color: var(--st-fail);
 }
 .fb-grow {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
 }
 /* What the extensions keep in the window's foot (Jev, the machine's share),
    then the whole machine: quiet figures, the tone only where one needs you. */
@@ -724,6 +725,10 @@ body.on-tades .top-inbox {
   flex: none;
   color: var(--ink);
 }
+.fb-list,
+.fb-billed {
+  flex: none;
+}
 .fb-billed {
   color: var(--dim);
 }
@@ -741,8 +746,8 @@ body.on-tades .top-inbox {
   border-radius: 50%;
   background: var(--st-need);
 }
-/* Extensions, then Settings, at the foot's end as on the desk's rail and
-   the native app's strip. Never given up as the line narrows. */
+/* Extensions, then Settings, at the foot's end. The connection warning
+   outranks them only when even they cannot both fit whole. */
 .fb-tools {
   flex: none;
   display: inline-flex;
@@ -766,21 +771,11 @@ body.on-tades .top-inbox {
 .fb-set.on {
   color: var(--main);
 }
-/* Given up as the line narrows: what the extensions keep here, then the billed
-   figure and the machine's own. */
-@container (max-width: 1240px) {
-  .fb-ext,
-  .fb-bg-stops {
-    display: none;
-  }
-}
-@container (max-width: 900px) {
-  /* If only billed was known, shedding it must not leave an empty link. */
-  .fb-money:has(> .fb-list[hidden]),
-  .fb-billed,
-  .fb-machine {
-    display: none;
-  }
+/* A disconnected page keeps no figure from its last snapshot: none can be
+   asked again until the stream returns. `footFits` puts `fb-cut` on whole pieces
+   that have no room; the fit never cuts a name or lets neighbours touch. */
+.fb-cut {
+  display: none !important;
 }
 
 /* Something new waits on you (`attention.js`): the Inbox pulses as it arrives —
