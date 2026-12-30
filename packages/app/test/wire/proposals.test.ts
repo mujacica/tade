@@ -474,7 +474,11 @@ describe('the window, and what a schedule or a watch puts to the orchestrator', 
     ])
   })
 
-  /** A proposal of the orchestrator's own, parked for a decision. */
+  /**
+   * A proposal of the orchestrator's own, parked for a decision — made parked, in one step: made
+   * startable and parked a moment later, the window's queue started it in between now and then on
+   * CI ("already settled: it has started" for both decisions), and the test read that as a race.
+   */
   const parked = async (name: string): Promise<string> => {
     const made = await client.createTask({
       project: 'app',
@@ -483,8 +487,8 @@ describe('the window, and what a schedule or a watch puts to the orchestrator', 
       by: 'orchestrator',
       start: { after: [], prompt: `Add a check for ${name}.`, touches: [] },
       proposed: { title: `check for ${name}` },
+      parked: true,
     })
-    await client.parkTask(made.id, true, { by: 'orchestrator' })
     return made.id
   }
 
