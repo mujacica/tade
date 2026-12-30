@@ -103,7 +103,16 @@ describe('starting an agent for the orchestrator', () => {
       size: 'large',
     })
     expect(answer.error).toBeUndefined()
-    expect(started).toEqual([{ task: 'app/new', cwd: '/src/app', prompt: 'fix the double charge' }])
+    // A first start: what the person said before it goes under the brief (`host-recent.ts`).
+    expect(started).toEqual([
+      {
+        task: 'app/new',
+        cwd: '/src/app',
+        prompt: expect.stringMatching(
+          /^fix the double charge\n\n---\n.*The person: Start refunds now, even past the limit$/s,
+        ),
+      },
+    ])
     expect((await readTaskFile(dirname(path), 'app/new'))?.size).toBe('large')
   })
 
