@@ -139,6 +139,9 @@ ${LONG}`,
   'icons.md': '# Icons\n\nThey are fine.\n',
 }
 
+/** What a test says a document of its own holds. */
+export const WORDS_MORE = new Map<string, string>()
+
 /** The window's half, over those words, a piece at a time. */
 export function documentsWorld(most = 1_200): WebDocuments & { written: Map<string, DocumentIn> } {
   const written = new Map([...UNDECIDED, ...DECIDED].map((one) => [`${one.task} ${one.name}`, one]))
@@ -163,7 +166,7 @@ export function documentsWorld(most = 1_200): WebDocuments & { written: Map<stri
       if (one.state !== 'written') return noDocument(one.state, row(one))
       const is = `f${one.at}`
       if (file !== '' && file !== is) return noDocument('moved', row(one))
-      const words = WORDS[name] ?? ''
+      const words = WORDS[name] ?? WORDS_MORE.get(name) ?? ''
       const cut = words.lastIndexOf('\n\n', from + most)
       const end = from + most >= words.length || cut <= from ? words.length : cut + 2
       return {
@@ -176,6 +179,7 @@ export function documentsWorld(most = 1_200): WebDocuments & { written: Map<stri
         why: null,
       }
     },
+    html: async ({ name }) => ({ html: WORDS[name] ?? '', why: null }),
     picture: async ({ src }) =>
       src === 'search-box.png' ? { type: 'image/png', data: PNG, why: null } : noPicture('gone'),
   }

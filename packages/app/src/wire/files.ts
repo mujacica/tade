@@ -418,6 +418,12 @@ export class Files implements Subject {
     this.wire.draw()
   }
 
+  /** A file only its app can show, by its name: a page an agent wrote, in the browser. */
+  showInApp(path: string): Promise<void> {
+    this.viewed.open(path, this.deps.skin)
+    return this.openInItsApp(path, null, false)
+  }
+
   /**
    * A file handed to the app that shows it. Where that could not happen the
    * viewer is what is left, with its button for your editor and the reason in it:

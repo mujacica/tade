@@ -309,6 +309,9 @@ export class Projects implements Subject {
   }
 
   /** What a project's menu does: its name here, where its tab sits, its settings, or closing it. */
+  /** The documents of a project, as `wire/documents.ts` lists them. */
+  documents: (of: string) => void = () => {}
+
   private async fromProjectMenu(project: string, item: string): Promise<void> {
     switch (item) {
       case 'rename':
@@ -317,6 +320,8 @@ export class Projects implements Subject {
         return this.move(project, -1)
       case 'move-right':
         return this.move(project, 1)
+      case 'documents':
+        return this.documents(`p:${project}`)
       case 'configure':
         // The Projects page, on this project: it is one page of that project's
         // own answers, behind a selector that says which. It used to be the

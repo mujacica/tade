@@ -2529,6 +2529,7 @@ export class Away implements Subject {
         home: this.wire.opts.home,
         events: () => this.wire.live?.queueFacts().events ?? null,
         known: () => this.lanes.keys(() => knownHere(this.wire, this.config())),
+        config: () => this.config(),
         places: (task) => this.placesOf(task),
         now: () => this.wire.now(),
         trouble: (task, err) =>

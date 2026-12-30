@@ -63,7 +63,7 @@ export function documentReads(half: () => WebDocuments | undefined): WebDocument
       const every: DocumentRow[] = []
       let waitingAll = 0
       for (let at = 0; ; ) {
-        const page = await documents.list({ from: at })
+        const page = await documents.list({ from: at, of: '' })
         if (page.why !== null) return JSON.stringify(none(from, whySaid(page.why)))
         if (at === 0) waitingAll = page.waiting
         every.push(...page.documents)
@@ -73,7 +73,8 @@ export function documentReads(half: () => WebDocuments | undefined): WebDocument
       const mine = every
         // The half sorts those waiting on the person first (`waitingDocuments`), and counts them.
         .map((row, at) => ({ row, waiting: at < waitingAll }))
-        .filter(({ row }) => row.task.startsWith(`${project}/`))
+        // A phone's list is of what was handed over: a file beside them has nothing to decide.
+        .filter(({ row }) => row.loose !== true && row.task.startsWith(`${project}/`))
       const page = mine.slice(from, from + DOCUMENTS_READ_PAGE)
       const out = (kept: typeof page): DocumentsSaid => ({
         documents: kept.map(({ row, waiting }) => documentSaid(row, waiting)),

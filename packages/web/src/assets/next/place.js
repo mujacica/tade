@@ -149,6 +149,7 @@ export function placeOf(search) {
       threads ||
       asked === 'server' ||
       asked === 'todos' ||
+      asked === 'docs' ||
       [...PLAIN_VIEWS, 'schedules', 'branches'].includes(asked)
         ? (query.get('at') ?? '')
         : '',
@@ -225,7 +226,7 @@ export function pathOf(place) {
     }
   }
   if (
-    (onPlain(place) || shells || ['server', 'threads', 'todos'].includes(place.view)) &&
+    (onPlain(place) || shells || ['server', 'threads', 'todos', 'docs'].includes(place.view)) &&
     place.at !== ''
   )
     query.set('at', place.at)

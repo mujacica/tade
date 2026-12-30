@@ -77,7 +77,10 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
   // Beside them, what was asked of the one in front: its own to-do list (`todos.js`).
   const todos = el('a', { class: 'team-todos', attrs: { 'aria-label': 'To-do list' } })
   into(todos, icon('check'), el('span', { text: 'To-do' }))
-  into(bar, switcher.node, otherPress, todos, menu)
+  // And what its agents wrote (`docs-screen.js`).
+  const docs = el('a', { class: 'team-todos', attrs: { 'aria-label': 'Documents' } })
+  into(docs, icon('file'), el('span', { text: 'Documents' }))
+  into(bar, switcher.node, otherPress, todos, docs, menu)
   bar.hidden = true
   if (slot) slot.hidden = true
   slot?.append(bar)
@@ -428,8 +431,12 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
       const tade = tades.find((one) => one.on) ?? tades[0]
       const its = pathOf({ ...HOME, view: 'todos', at: tade.id ?? '' })
       if (todos.getAttribute('href') !== its) todos.setAttribute('href', its)
-      // Another machine's list is read on it.
-      todos.hidden = !talk.here(store)
+      // Tade's own among several is `@tade` to the machine's list of them; alone, it is every project's.
+      const of = all.length < 2 ? '' : (tade.id ?? '@tade')
+      const wrote = pathOf({ ...HOME, view: 'docs', at: of })
+      if (docs.getAttribute('href') !== wrote) docs.setAttribute('href', wrote)
+      // Another machine's lists are read on it.
+      todos.hidden = docs.hidden = !talk.here(store)
       // One being removed is gone while its Undo is held, as it is from the sidebar.
       const here = rowsOfTalk(rows, all, tade.id).filter((row) => !leaving.has(row.key))
       draw({ tade, rows: here, store: talk.store(store), now })

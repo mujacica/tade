@@ -109,6 +109,7 @@ describe('the side', () => {
     // CHANGES, FILES, NOTES, GIT: the window's sections, in its order (`view/sidebar.ts`).
     expect(view?.links.map((one) => one.word)).toEqual([
       'To-do',
+      'Documents',
       'Changes',
       'Files',
       'Notes',

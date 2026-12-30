@@ -392,6 +392,7 @@ function go(asked, how) {
     next.view === 'project' ||
     next.view === 'machine' ||
     next.view === 'todos' ||
+    (next.view === 'docs' && next.at !== '') ||
     (next.view === 'threads' && next.of !== '') ||
     onTimeline(next) ||
     onTree(next) ||

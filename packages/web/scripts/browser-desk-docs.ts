@@ -83,6 +83,7 @@ async function serve(home: string) {
       list: (wanted) => documents.list(wanted),
       piece: (wanted) => documents.piece(wanted),
       picture: (wanted) => documents.picture(wanted),
+      html: (wanted) => documents.html(wanted),
     },
     readingFor: (reach: Reach) => {
       const made = held.get(reach.device) ?? projector(deleting(docsInput({ reach })), NOW)

@@ -3041,7 +3041,13 @@ declare module '*/assets/next/docs.js' {
     rows: readonly unknown[],
     place: unknown,
     now: number,
+    projects?: readonly string[] | null,
   ): { key: string; word: string; rows: any[] }[]
+  export function projectsUnder(
+    scopes: readonly { id: string; projects: string[] }[],
+    at: string,
+  ): string[] | null
+  export function drawnAs(name: string): 'page' | 'markdown' | 'plain'
   export function readerOf(
     ctx: {
       ask(method: string, path: string): Promise<{ status: number; body: unknown }>

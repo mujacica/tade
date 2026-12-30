@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { type GuestComment, SHARE_COMMENTS_MOST, type Share } from '@tade/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { WebActing } from '../src/acting.ts'
-import type { DocumentPiece, WebDocuments } from '../src/documents.ts'
+import { type DocumentPiece, noDocuments, type WebDocuments } from '../src/documents.ts'
 import { type Asking, allowed, type Guarding } from '../src/guard.ts'
 import { CSRF_HEADER, SHARE_HEADER } from '../src/request.ts'
 import { routeFor } from '../src/routes.ts'
@@ -40,7 +40,7 @@ const TASK = 'app/fix-login'
 
 /** The document, with a row whose words are the person's and never the reader's. */
 const documents: WebDocuments = {
-  list: async () => ({ documents: [], all: 0, waiting: 0, from: 0, why: null }),
+  list: async () => noDocuments(null),
   piece: async (wanted): Promise<DocumentPiece> => ({
     row: { asked: { words: 'private question' } } as unknown as DocumentPiece['row'],
     words: `# Plan for ${wanted.task}/${wanted.name}\n`,
@@ -50,6 +50,7 @@ const documents: WebDocuments = {
     file: 'f1',
     why: null,
   }),
+  html: async () => ({ html: '', why: 'none' }),
   picture: async () => ({ type: '', data: '', why: 'none' }),
 }
 

@@ -282,6 +282,8 @@ export const FROM_AWAY: Readonly<Record<string, string>> = {
   '/plans': 'Plans are here: open Find and choose Requests from outside. They are its Runs tab.',
   '/todos':
     'The to-do list is here: To-do beside this orchestrator’s agents, and in each project’s side.',
+  '/documents':
+    'The documents are here: Documents beside this orchestrator’s agents, and in each project’s side.',
   '/decisions':
     'What waits on you is the Inbox here, every machine’s: its first tile, with one item in front to answer.',
   '/threads': THREADS_ARE_HERE,
