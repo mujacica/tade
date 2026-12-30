@@ -111,6 +111,20 @@
   --del: light-dark(#bf2828, #ff8a80);
   --veil: light-dark(#17181c66, #000000a0);
   --shade: light-dark(#17181c29, #000000a0);
+  /* Code in the window's colours (`code-colour.css`): `SPAN_LOOKS`, light and dark. */
+  --tk-keyword: light-dark(#985f98, #d787d7);
+  --tk-built-in: light-dark(#a16547, #d7875f);
+  --tk-type: light-dark(#976850, #ffaf87);
+  --tk-number: light-dark(#8a703d, #d7af5f);
+  --tk-string: light-dark(#4f7e4f, #87d787);
+  --tk-regexp: light-dark(#896f56, #d7af87);
+  --tk-subst: light-dark(#38393c, #cbcbce);
+  --tk-title: light-dark(#387e7e, #5fd7d7);
+  --tk-comment: light-dark(#636467, #909093);
+  --tk-meta: light-dark(#5b7691, #87afd7);
+  --tk-tag: light-dark(#377c93, #5fd7ff);
+  --tk-link: light-dark(#4177ad, #5fafff);
+  --tk-deletion: light-dark(#c54949, #ff5f5f);
   /* A terminal: dark in both themes, as what runs in it chose its colours for one (`shell.css`). */
   --term-bg: #16171a;
   --term-ink: #d0d0d0;

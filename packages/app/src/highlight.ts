@@ -239,14 +239,20 @@ export function highlight(code: string, language: string | null, skin: Tints = C
   const lines = code.replace(/\r\n/g, '\n').split('\n').map(fileText)
   const colours = !skin.colour || !language ? null : hljs()
   if (!colours || !language || !colours.getLanguage(language)) return lines
+  const html = htmlOf(colours, lines.join('\n'), language)
+  return html === null ? lines : ansiLines(html, tokenCodes(skin))
+}
+
+/**
+ * highlight.js's HTML for a text, or null where it could not make sense of it — what both the
+ * terminal's colours and a device's spans are made from. Colour is decoration, never a reason to
+ * fail, so a text it throws on is drawn plain, which is what the person sees and all they need.
+ */
+function htmlOf(colours: Highlighter, code: string, language: string): string | null {
   try {
-    const html = colours.highlight(lines.join('\n'), {
-      language,
-      ignoreIllegals: true,
-    }).value
-    return ansiLines(html, tokenCodes(skin))
+    return colours.highlight(code, { language, ignoreIllegals: true }).value
   } catch {
-    return lines
+    return null
   }
 }
 
@@ -312,12 +318,8 @@ export type SpanRun = readonly [from: number, to: number, kind: string]
 export function spanRuns(code: string, language: string | null): SpanRun[][] | null {
   const colours = language ? hljs() : null
   if (!colours || !language || !colours.getLanguage(language)) return null
-  let html: string
-  try {
-    html = colours.highlight(code, { language, ignoreIllegals: true }).value
-  } catch {
-    return null
-  }
+  const html = htmlOf(colours, code, language)
+  if (html === null) return null
   const out: SpanRun[][] = []
   let line: SpanRun[] = []
   const open: string[] = []
