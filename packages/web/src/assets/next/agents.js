@@ -463,8 +463,10 @@ export function agentsSideOf(ctx, pane) {
           lists.replaceChildren(listed.node)
           if (last !== null) listed.update(last.project)
         })
-        .catch(() => {
+        .catch((err) => {
           listed = null
+          const why = err instanceof Error ? err.message : String(err)
+          lists.replaceChildren(el('p', { class: 'sb-none', text: `It did not load: ${why}` }))
         })
     } else if (listed !== 'reading') listed.update(project)
   }

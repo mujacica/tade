@@ -166,8 +166,15 @@ describe('a terminal on a page', () => {
       () => shown(stream).join('|'),
     )
     expect(says(stream, 'one')).toBe(true)
-    const last = stream.frames.at(-1) as ShellFrame
-    expect(last.cursor.line).toBeLessThan(last.all)
+    // Typing lands on the prompt's line. Between `two\n` and the prompt the shell has left the
+    // cursor on the empty row under the last line written (`cursor.back` of -1, the driver's
+    // conformance suite), and a loaded runner can read that frame first: wait for the prompt.
+    const last = () => stream.frames.at(-1) as ShellFrame
+    await until(
+      () => last().cursor.line < last().all,
+      () => JSON.stringify({ cursor: last().cursor, all: last().all }),
+    )
+    expect(last().cursor.line).toBeLessThan(last().all)
     stream.end()
 
     // Away, it is typed into; back, what changed since is all that is sent.
