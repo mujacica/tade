@@ -101,6 +101,27 @@ describe('a line about a company’s work, with Tade’s conversation in front',
     await theirs('the axolotl is asleep')
   })
 
+  it('is there for a schedule that came due and could not be told', async () => {
+    const { window, theirs } = await opened()
+    window.attachThinker(
+      {
+        ask: async () => 'ok',
+        tell: async () => {
+          throw new Error('the wombat is out')
+        },
+      },
+      'northwind',
+    )
+    await window.queueTools().schedule({
+      name: 'Weekly look',
+      project: 'app',
+      said: 'look at the refunds in a moment',
+      when: { at: new Date(Date.now() + 500).toISOString() },
+      ask: 'Look at the refunds.',
+    })
+    await theirs('came due (the wombat is out)')
+  })
+
   it('is there for a batch that could not run', async () => {
     const { wire, theirs } = await opened()
     const batches = new Batches(wire, () => {

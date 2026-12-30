@@ -815,7 +815,7 @@ export class Schedules implements Subject {
       said = `${one.name} ran: ${task ? `${agent} started in ${thread}` : `the orchestrator is asked to start ${agent} in ${thread}`}${missed}`
       if (!task)
         tellOrKeep(
-          this.wire,
+          wireAbout(this.wire, about),
           this.deps.orchestrator(about),
           `It is time for "${one.name}", a schedule ${madeByWords(one.by)} made to run ${describeWhen(one.when)} with no project. Its run is the thread ${thread}: start its agent there with tade_thread agent, thread ${thread}, prompt as follows — or post in the thread why not. ${one.does.prompt}`,
           `"${one.name}" came due`,
@@ -828,7 +828,7 @@ export class Schedules implements Subject {
     } else {
       said = `${one.name} ran: the orchestrator is asked${missed}`
       tellOrKeep(
-        this.wire,
+        wireAbout(this.wire, about),
         this.deps.orchestrator(about),
         `It is time for "${one.name}", a schedule ${madeByWords(one.by)} made to run ${describeWhen(one.when)}. ${one.does.kind === 'ask' ? one.does.prompt : ''}${postInto(runLanding(client.postsWhereItMay(one), due.due))}`,
         `"${one.name}" came due`,
@@ -1091,7 +1091,7 @@ export class Schedules implements Subject {
       }
       this.stillOpen()
       tellOrKeep(
-        this.wire,
+        wireAbout(this.wire, one.project),
         this.deps.orchestrator(one.project),
         foundMessage({
           name: one.name,
