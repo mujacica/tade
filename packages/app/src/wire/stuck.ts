@@ -91,7 +91,7 @@ export class Stucks {
       const said = `${task}: ${capSays(stuck.cap)}`
       this.say(said, false, task)
       tellOrKeep(
-        this.wire,
+        wireAbout(this.wire, task),
         this.deps.orchestrator(task),
         `${said} A fresh conversation would be stopped the same way, so do not start it over: ${stuck.cap.kind === 'calls' ? 'raise its cap if the person asks (tade_agent_calls), or' : ''} make a new task for what is left.`,
         `${task} is stopped at a cap`,
@@ -104,7 +104,7 @@ export class Stucks {
       const said = `${task}: ${says}, and a fresh start failed the same way, so Tade started nothing more. It needs a person: read its error, then start it fresh again or make a new task.`
       this.say(said, true, task)
       tellOrKeep(
-        this.wire,
+        wireAbout(this.wire, task),
         this.deps.orchestrator(task),
         `${said} Ask the person.`,
         `${task} needs a person`,
@@ -117,12 +117,17 @@ export class Stucks {
       await this.deps.startFresh(task, says)
       const said = `${task}: ${says}, so Tade started it fresh by itself, once — the same task and branch, its old conversation kept.`
       this.say(said, false, task)
-      tellOrKeep(this.wire, this.deps.orchestrator(task), said, `${task} was started fresh`)
+      tellOrKeep(
+        wireAbout(this.wire, task),
+        this.deps.orchestrator(task),
+        said,
+        `${task} was started fresh`,
+      )
     } catch (err) {
       const said = `${task}: ${says}, and starting it fresh failed: ${why(err)}. It needs a person.`
       this.say(said, true, task)
       tellOrKeep(
-        this.wire,
+        wireAbout(this.wire, task),
         this.deps.orchestrator(task),
         said,
         `${task} could not be started fresh`,

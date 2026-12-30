@@ -23,6 +23,7 @@ import { tadeDid } from '../transcript.ts'
 import { notify, type Wiring, why } from './context.ts'
 import { type Tellable, tellOrKeep } from './handed.ts'
 import { putToOrchestrator } from './proposals.ts'
+import { wireAbout } from './talk-wire.ts'
 
 // A harness fault, put to the orchestrator: one parked proposal per kind, however many agents hit
 // it and however often (`faults.ts` in core has the rule and the words).
@@ -99,9 +100,8 @@ export class Faults {
     this.said.add(`healed:${kind}`)
     const who = event.task ? ` of ${event.task}'s agent` : ''
     const said = `A tool call${who} hit ${HARNESS_FAULT_MEANS[kind]} (${kind}), and Tade healed it in place: nothing of yours was changed. It is reported as Tade's own trouble.`
-    this.wire.put(
-      withTranscript(this.wire.state, tadeDid(this.wire.state.transcript, said, this.wire.now())),
-    )
+    const on = wireAbout(this.wire, event.task)
+    on.put(withTranscript(on.state, tadeDid(on.state.transcript, said, on.now())))
     this.wire.draw()
   }
 
@@ -165,9 +165,8 @@ export class Faults {
       [task.id],
     )
     const said = `${faultFailed(facts.kind)} because of the harness, not their own commands (${facts.kind}): ${where}.`
-    this.wire.put(
-      withTranscript(this.wire.state, tadeDid(this.wire.state.transcript, said, this.wire.now())),
-    )
+    const on = wireAbout(this.wire, project)
+    on.put(withTranscript(on.state, tadeDid(on.state.transcript, said, on.now())))
     this.wire.draw()
   }
 }

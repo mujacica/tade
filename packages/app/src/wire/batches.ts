@@ -32,6 +32,7 @@ import {
 import { notify, type Wiring } from './context.ts'
 import type { Tellable } from './handed.ts'
 import { putToOrchestrator } from './proposals.ts'
+import { wireAbout } from './talk-wire.ts'
 
 // The full checks, once a batch, where a project batches them.
 //
@@ -110,7 +111,7 @@ export class Batches {
     if (this.said.get(project) === problem) return
     this.said.set(project, problem)
     notify(
-      this.wire,
+      wireAbout(this.wire, project),
       skipped
         ? `The full checks of ${project} are skipped here: ${problem}. They run again once it is.`
         : `The full checks of ${project} could not run as a batch: ${problem}`,

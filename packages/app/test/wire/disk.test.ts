@@ -1,6 +1,6 @@
 import { mkdirSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ConfigSchema, type TadeEvent } from '@tade/core'
+import { ConfigSchema, namesUnheard, TADE, type TadeEvent } from '@tade/core'
 import { Workbench } from '@tade/workbench'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo } from '../../../../test/fixtures/mkrepo.ts'
@@ -18,15 +18,24 @@ afterEach(async () => {
   for (const one of opened.splice(0)) await one.close().catch(() => {})
 })
 
-async function world(disk: { warn_below_gb: number }, lowShare = 0) {
+async function world(
+  disk: { warn_below_gb: number },
+  lowShare = 0,
+  over: { started?: boolean; config?: object } = {},
+) {
   const repo = mkrepo()
-  const config = ConfigSchema.parse({ projects: { shop: { root: repo.root } }, disk })
+  const config = ConfigSchema.parse({
+    projects: { shop: { root: repo.root } },
+    disk,
+    ...over.config,
+  })
   writeFileSync(join(repo.home, 'config.yaml'), `projects:\n  shop:\n    root: ${repo.root}\n`)
   const client = await Workbench.open({ home: repo.home })
   opened.push(client)
   let now = 1_000_000
   let state: AppState = initialState()
   const told: string[] = []
+  const noted: string[] = []
   const wire = {
     opts: { config, home: repo.home, client },
     get state() {
@@ -41,11 +50,13 @@ async function world(disk: { warn_below_gb: number }, lowShare = 0) {
   const watch = new DiskWatch(
     wire,
     () => ({
-      started: true,
+      started: over.started ?? true,
       tell: async (text: string) => {
         told.push(text)
       },
-      note: () => {},
+      note: (text: string) => {
+        noted.push(text)
+      },
     }),
     lowShare,
   )
@@ -54,6 +65,9 @@ async function world(disk: { warn_below_gb: number }, lowShare = 0) {
     repo,
     watch,
     told,
+    noted,
+    config,
+    said: () => JSON.stringify(state.transcript.entries),
     lines,
     later: (ms: number) => {
       now += ms
@@ -86,6 +100,47 @@ describe('the disk watch', () => {
     const w = await world({ warn_below_gb: 0.000001 }, 1)
     await w.watch.look()
     expect(w.told).toHaveLength(1)
+  })
+
+  it('tells Tade of all but the folders of a company kept from it, which it counts', async () => {
+    const w = await world({ warn_below_gb: 1e9 }, 0, {
+      config: {
+        orchestrator: { per_company: true },
+        groups: { northwind: { title: 'Northwind', company: true } },
+        projects: {
+          notebook: { root: '/made-up/notebook' },
+          ledger: { root: '/made-up/ledger', group: 'northwind' },
+        },
+      },
+    })
+    const documents = (project: string) => {
+      const dir = join(w.repo.home, 'projects', project, 'documents')
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, 'report.md'), 'x'.repeat(100_000))
+      return dir
+    }
+    const mine = documents('notebook')
+    const theirs = documents('ledger')
+    await w.watch.look()
+    const [said = ''] = w.told
+    expect(said).toContain(mine)
+    expect(said).not.toContain('ledger')
+    expect(said).toMatch(/Not named here: 1 more, .+ of projects you do not hear of/)
+    // Nothing in it that the orchestrator's own last check would keep all of it back for.
+    expect(namesUnheard(w.config, TADE, said)).toBe(false)
+    expect(w.said()).toContain('was told what is taking it, but for a folder')
+    expect(w.said()).not.toContain('ledger')
+    // The journal has all of it.
+    expect(JSON.stringify((await w.lines('disk_low'))[0]?.detail.top)).toContain(theirs)
+  })
+
+  it('never says the orchestrator was told where it is not running yet', async () => {
+    const w = await world({ warn_below_gb: 1e9 }, 0, { started: false })
+    await w.watch.look()
+    expect(w.told).toEqual([])
+    expect(w.noted).toHaveLength(1)
+    expect(w.said()).toContain('is told with the next thing you say')
+    expect(w.said()).not.toContain('was told')
   })
 
   it('says nothing about a disk with room', async () => {

@@ -19,6 +19,7 @@ import type { Live } from '../live.ts'
 import { withTranscript } from '../model.ts'
 import { tadeDid } from '../transcript.ts'
 import type { Wiring } from './context.ts'
+import { wireAbout } from './talk-wire.ts'
 
 // Work that stopped moving, said (core's `stalls.ts`): on the heart's beat, so
 // a Tade Server's held Tade — which nobody sits at — looks as a window does,
@@ -157,12 +158,8 @@ export class Stalls {
       if (this.written.get(stall.key) === 'said') continue
       await this.write(stallLine(stall))
       this.written.set(stall.key, 'said')
-      this.wire.put(
-        withTranscript(
-          this.wire.state,
-          tadeDid(this.wire.state.transcript, stall.says, this.wire.now()),
-        ),
-      )
+      const on = wireAbout(this.wire, stall.project)
+      on.put(withTranscript(on.state, tadeDid(on.state.transcript, stall.says, on.now())))
       said = true
     }
     if (said) this.wire.draw()
