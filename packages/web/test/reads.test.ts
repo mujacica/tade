@@ -4,12 +4,14 @@ import {
   fitPage,
   NO_COMMIT_READS,
   NO_DOCUMENT_READS,
+  NO_FILE_READS,
   NO_HUNK_READS,
   NO_SETTINGS_READS,
   READ_PIECE,
   readHere,
   type WebCommitReads,
   type WebDocumentReads,
+  type WebFileReads,
   type WebHunkReads,
   type WebSettingsReads,
 } from '../src/reads.ts'
@@ -292,11 +294,17 @@ describe('a read of one task’s commits', () => {
 
   it('refuses a query, and a task that is not one, and asks the half nothing', async () => {
     asked.length = 0
-    for (const one of [commits('shop/fix-cart', 'from=10'), commits('shop'), commits('../x/y')]) {
+    for (const one of [commits('shop/fix-cart', 'from=10'), commits('Shop'), commits('../x/y')]) {
       const read = await readHere(one, undefined, signal, MOST, undefined, half)
       expect(read.body).toBeNull()
     }
     expect(asked).toEqual([])
+  })
+
+  it('reads a project’s own checkout’s newest by its name alone, as GIT lists them (`sides`)', async () => {
+    asked.length = 0
+    await readHere(commits('shop'), undefined, signal, MOST, undefined, half)
+    expect(asked).toEqual(['shop'])
   })
 
   it('says why where this Tade reads no commits', async () => {
@@ -343,11 +351,18 @@ describe('a read of one file’s diff as hunks', () => {
       hunks('shop/fix-cart', 'path=a.ts&path=b.ts'),
       hunks('shop/fix-cart', ''),
       hunks('shop/fix-cart', 'path=a.ts&was='),
-      hunks('shop', 'path=a.ts'),
+      hunks('Shop', 'path=a.ts'),
+      hunks('shop/', 'path=a.ts'),
     ]) {
       expect((await read(one, half)).body).toBeNull()
     }
     expect(asked).toEqual([])
+  })
+
+  it('reads a project’s own checkout by its name alone, as CHANGES opens a file there (`sides`)', async () => {
+    asked.length = 0
+    await read(hunks('shop', 'path=src%2Fa.ts'), half)
+    expect(asked).toEqual([['shop', 'src/a.ts', null]])
   })
 
   it('says why where this Tade reads no file’s diff', async () => {
@@ -440,5 +455,67 @@ describe('a page cut to a frame', () => {
     const page = JSON.parse(fitPage(one, wanted(null), 500)) as WorkPageOut
     expect(page.events).toEqual([])
     expect(page.earlier).toBe(0)
+  })
+})
+
+describe('a read of one file from its top', () => {
+  const file = (task: string, query: string, n: number | null = null): PlaceReadAsk => ({
+    name: 'file',
+    task,
+    n,
+    query,
+  })
+  const asked: [string, string][] = []
+  const half: WebFileReads = {
+    top: async (task, path) => {
+      asked.push([task, path])
+      return '{"lines":[]}'
+    },
+  }
+  const read = (one: PlaceReadAsk, reads?: WebFileReads) =>
+    readHere(
+      one,
+      undefined,
+      signal,
+      MOST,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      reads,
+    )
+
+  it('is the file half’s, for a task’s tree or a project’s own checkout, and the file it names', async () => {
+    expect(await read(file('shop/fix-cart', 'path=src%2Fa.ts'), half)).toEqual({
+      body: '{"lines":[]}',
+      refused: null,
+    })
+    await read(file('shop', 'path=README.md'), half)
+    expect(asked).toEqual([
+      ['shop/fix-cart', 'src/a.ts'],
+      ['shop', 'README.md'],
+    ])
+  })
+
+  it('refuses anything else of the query, a second path, no path, an event and a name that is not one', async () => {
+    asked.length = 0
+    for (const one of [
+      file('shop', 'path=a.ts&from=10'),
+      file('shop', 'path=a.ts&path=b.ts'),
+      file('shop', ''),
+      file('shop', 'path=a.ts', 3),
+      file('Shop', 'path=a.ts'),
+    ]) {
+      expect((await read(one, half)).body).toBeNull()
+    }
+    expect(asked).toEqual([])
+  })
+
+  it('says why where this Tade opens no file', async () => {
+    expect(await read(file('shop', 'path=a.ts'))).toEqual({ body: null, refused: NO_FILE_READS })
   })
 })

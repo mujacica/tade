@@ -128,6 +128,7 @@ export class ScriptedBackend implements LinkBackend {
     threads: true,
     why: {
       cards: 'a scripted Tade keeps no accounts or projects of its own',
+      sides: 'a scripted Tade keeps no checkout of its own to open',
     },
   }
   /** The documents its own Tade holds, as a test sets them: what `documents` and `document piece` read. */

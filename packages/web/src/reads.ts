@@ -61,8 +61,22 @@ export interface WebCommitReads {
  * `hunks.ts`), bounded there.
  */
 export interface WebHunkReads {
+  /** `task` a task, or a project's own checkout by its name alone. */
   of(task: string, path: string, was: string | null): Promise<string>
 }
+
+/**
+ * One file in a checkout from its top, as a read asks it (`tade/1`'s `file`,
+ * `sides`): the window's half, out of the very read its own Desk opens a file
+ * with, cleaned there, its answer the protocol's own JSON (`@tade/protocol`'s
+ * `checkout.ts`), bounded there. `task` a task, or a project by its name.
+ */
+export interface WebFileReads {
+  top(task: string, path: string): Promise<string>
+}
+
+/** Why a file is not read here, in a page's words: this Tade reads none. */
+export const NO_FILE_READS = 'this Tade does not open a file for a device'
 
 /**
  * The few settings a device draws, as a read asks them (`tade/1`'s
@@ -170,6 +184,8 @@ export const NO_COMMIT_READS = 'this Tade does not read a task’s commits'
 const PROJECT = /^[a-z0-9][a-z0-9-]{0,199}$/
 /** A task's id, as a `document piece` read names one. */
 const TASK = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9._-]*$/
+/** A task, or a project's own checkout by its name alone: what `hunks`, `commits` and `file` name (`sides`). */
+const CHECKOUT = /^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9._-]*)?$/
 /** A whole number in a query, as `/api/documents` takes one. */
 const WHOLE = /^\d{1,12}$/
 
@@ -205,6 +221,7 @@ export async function readHere(
   threads?: WebThreadReads,
   attachments?: WebAttachmentReads,
   cards?: WebCardReads,
+  files?: WebFileReads,
 ): Promise<ReadHere> {
   const query = new URLSearchParams(ask.query)
   if (ask.name === 'accounts' || ask.name === 'projects') {
@@ -242,7 +259,7 @@ export async function readHere(
     const path = query.get('path') ?? ''
     const was = query.get('was')
     if (
-      !TASK.test(ask.task) ||
+      !CHECKOUT.test(ask.task) ||
       ask.task.length > 200 ||
       path === '' ||
       path.length > 1_000 ||
@@ -257,9 +274,25 @@ export async function readHere(
   }
   if (ask.name === 'commits') {
     // A task, and nothing of the query: the newest are the whole of what it answers.
-    if (!TASK.test(ask.task) || ask.task.length > 200 || ask.query !== '') return malformed
+    if (!CHECKOUT.test(ask.task) || ask.task.length > 200 || ask.query !== '') return malformed
     if (!commits) return { body: null, refused: NO_COMMIT_READS }
     return { body: await commits.newest(ask.task), refused: null }
+  }
+  if (ask.name === 'file') {
+    // A task or a project, and a path inside its tree: nothing else.
+    const path = query.get('path') ?? ''
+    if (
+      !CHECKOUT.test(ask.task) ||
+      ask.task.length > 200 ||
+      ask.n !== null ||
+      path === '' ||
+      path.length > 1_000 ||
+      [...query.keys()].some((key) => key !== 'path') ||
+      query.getAll('path').length > 1
+    )
+      return malformed
+    if (!files) return { body: null, refused: NO_FILE_READS }
+    return { body: await files.top(ask.task, path), refused: null }
   }
   if (ask.name === 'documents' || ask.name === 'document piece')
     return readDocuments(ask, query, documents, most)

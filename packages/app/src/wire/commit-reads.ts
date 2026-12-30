@@ -17,7 +17,12 @@ export function commitReads(half: () => WebTrees | undefined): WebCommitReads {
       const trees = half()
       if (trees === undefined) return JSON.stringify(none(TREE_WHYS.off))
       const project = task.split('/')[0] ?? ''
-      const page = await trees.read('commits', { project, task, from: 0 })
+      // A project named alone is its own checkout's newest (`sides`), as GIT's log reads them.
+      const page = await trees.read('commits', {
+        project,
+        task: task.includes('/') ? task : '',
+        from: 0,
+      })
       if (page.why !== null)
         return JSON.stringify(none(TREE_WHYS[page.why as keyof typeof TREE_WHYS] ?? page.why))
       const said: CommitsSaid = {

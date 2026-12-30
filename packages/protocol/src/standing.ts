@@ -106,6 +106,13 @@ export const ScheduleNow = z.strictObject({
    * than it, which is not said.
    */
   loud: z.boolean().optional(),
+  /**
+   * The thread its last run or finding posted in, by its key (`run:…`,
+   * `finding:…`, or the thread it posts into): what its Open goes to. Only to
+   * a device whose hello says `sides`, absent where it has posted nowhere yet
+   * and from a server older than it, which is not said.
+   */
+  thread: z.string().min(3).max(300).optional(),
 })
 export type ScheduleNow = z.infer<typeof ScheduleNow>
 

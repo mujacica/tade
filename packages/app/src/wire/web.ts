@@ -122,6 +122,7 @@ import { commitReads } from './commit-reads.ts'
 import { type Actions, notify, type Subject, type Submits, type Wiring, why } from './context.ts'
 import { documentReads } from './document-reads.ts'
 import { hooksFor } from './doorbell.ts'
+import { fileReads } from './file-reads.ts'
 import { FoundKept } from './found-loud.ts'
 import { hereOf } from './here.ts'
 import { hunkReads } from './hunk-reads.ts'
@@ -712,6 +713,7 @@ export class Away implements Subject {
         this.deps.threads?.reads,
         this.attachmentReads(),
         this.cards() ?? undefined,
+        fileReads(() => this.treesHalf().trees),
       )
       // A picture's bytes are base64, which carries no path and must not be read for one.
       if (read.body === null || ask.name === 'attachment') return read

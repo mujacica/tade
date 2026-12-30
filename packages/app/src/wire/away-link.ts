@@ -26,6 +26,7 @@ import {
   CARD_READS,
   COMMIT_READS,
   DOCUMENT_READS,
+  FILE_READS,
   HUNK_READS,
   type ReadAsk,
   type Readed,
@@ -168,6 +169,8 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     documents: deps.read !== undefined,
     commits: deps.read !== undefined,
     hunks: deps.read !== undefined,
+    // And the side's sections in place: a project's own checkout by its name, and a file (`file-reads.ts`).
+    sides: deps.read !== undefined,
     // And one of its own agents' work, as its Away page reads it (`readsHere`'s work half): what the
     // Mac app and a phone draw an agent's conversation from, where a laptop streams no agent's.
     work: deps.read !== undefined,
@@ -205,6 +208,7 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
             documents: NOT_DOCUMENTS,
             commits: NOT_COMMITS,
             hunks: NOT_HUNKS,
+            sides: NOT_SIDES,
             settings: NOT_SETTINGS,
             work: NOT_WORK,
           }
@@ -220,6 +224,7 @@ const NOT_WORK = 'this machine shows its agents’ work on its Away page'
 /** An agent's work, its words in pieces and a search of it (`reads.ts`): what a welcome's `work` says. */
 const WORK_READS: readonly ReadAsk['name'][] = ['work', 'work text', 'work find']
 const NOT_HUNKS = 'this machine shows a file’s diff on its Away page'
+const NOT_SIDES = 'this machine opens a file and its checkout’s diff only on its Away page'
 const NOT_SETTINGS = 'this machine shows its settings on its Away page'
 const NOT_THREADS = 'this machine shows no threads to a device'
 const NOT_THREAD_MODELS =
@@ -719,6 +724,7 @@ export class AwayBackend implements LinkBackend {
     const threads = THREAD_READS.includes(ask.name) || THREAD_MODEL_READS.includes(ask.name)
     const attachment = ATTACHMENT_READS.includes(ask.name)
     const cards = CARD_READS.includes(ask.name)
+    const files = FILE_READS.includes(ask.name)
     if (
       place !== 'here' ||
       !(
@@ -729,13 +735,14 @@ export class AwayBackend implements LinkBackend {
         threads ||
         attachment ||
         cards ||
+        files ||
         DOCUMENT_READS.includes(ask.name)
       )
     )
       return {
         body: null,
         refused:
-          'a laptop answers only a read of its own agents’ work, documents, a task’s commits, a file’s diff, its settings, its accounts and projects or its threads here',
+          'a laptop answers only a read of its own agents’ work, documents, a task’s commits, a file’s diff or a file, its settings, its accounts and projects or its threads here',
       }
     // Settings' card pages, where the window holds them for a device (`card-reads.ts`).
     if (cards && (this.deps.read === undefined || this.deps.cards !== true))
@@ -755,9 +762,11 @@ export class AwayBackend implements LinkBackend {
             ? NOT_COMMITS
             : hunks
               ? NOT_HUNKS
-              : settings
-                ? NOT_SETTINGS
-                : NOT_DOCUMENTS,
+              : files
+                ? NOT_SIDES
+                : settings
+                  ? NOT_SETTINGS
+                  : NOT_DOCUMENTS,
       }
     // The device that asked, as its pushes are kept: whose own choices a `settings` read says.
     return this.deps.read(ask, linkedId(asker.device))

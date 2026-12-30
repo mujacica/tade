@@ -1,4 +1,13 @@
-import { agentStarted, type Config, type QueueState, type TadeEvent } from '@tade/core'
+import {
+  agentStarted,
+  type Config,
+  findingLanding,
+  findingThread,
+  type QueueState,
+  runLanding,
+  type TadeEvent,
+  taskThread,
+} from '@tade/core'
 import { MAX_FRAME } from '@tade/protocol/frames'
 import {
   BECAUSE_MOST,
@@ -15,6 +24,7 @@ import { cleanText } from '@tade/web'
 import { clockRev } from '@tade/web/desk'
 import type { TaskRow } from '@tade/web/protocol'
 import { type ChecksPage, TREE_WHYS } from '@tade/web/trees'
+import type { ScheduleView } from '../model.ts'
 import { sizesForTask } from './start-size.ts'
 import type { StandingDoors } from './web.ts'
 import { queuedRev, timerRev } from './web-plain-work.ts'
@@ -94,6 +104,8 @@ export async function standingOf(
           ...(view === undefined ? {} : { prompt: view.prompt.slice(0, SCHEDULE_TOLD_MOST) }),
           // A watch says how loud it is, so another machine can offer the other.
           ...(view?.watch === undefined ? {} : { loud: view.watch.loud === true }),
+          // Where it last posted, so another machine's Open goes there (`sides`).
+          ...threadOf(one, view),
         }
       }),
     schedulesMore: 0,
@@ -115,6 +127,28 @@ export async function standingOf(
     ...(startSizes?.length ? { startSizes } : {}),
   }
   return fitStanding(standing, ROOM)
+}
+
+/**
+ * The thread a schedule last posted in, as its Open goes there in the TUI: a
+ * watch's newest finding where it says (`findingLanding`), else its own
+ * finding thread; else its newest run that ran — where it says it posts
+ * (`runLanding`), else its agent's own thread. Nothing where it has posted
+ * nowhere yet.
+ */
+export function threadOf(
+  one: Parameters<typeof runLanding>[0],
+  view: Pick<ScheduleView, 'runs' | 'watch'> | undefined,
+): { thread?: string } {
+  const found = view?.watch?.findings[0]
+  if (found !== undefined) {
+    const landed = findingLanding(one, found.key)?.thread ?? findingThread(one.id, found.key)
+    return { thread: landed.slice(0, 300) }
+  }
+  const ran = view?.runs.find((run) => run.ran)
+  if (ran === undefined) return {}
+  const landed = runLanding(one, ran.due)?.thread ?? (ran.task ? taskThread(ran.task) : null)
+  return landed === null ? {} : { thread: landed.slice(0, 300) }
 }
 
 /** First starts only: reopening keeps the conversation and model it already has. */

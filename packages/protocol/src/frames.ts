@@ -591,6 +591,17 @@ export const CAPABILITIES = [
    * for its own place (`here`); a device draws none of those pages where it does not.
    */
   'cards',
+  /**
+   * The side's sections opened in place, as the TUI's side opens them: a
+   * project's own checkout read by its name alone — the `hunks` read of a file
+   * it changed and the `commits` read of its newest commits, `task` the
+   * project — and the `file` read of a file in a checkout (`checkout.ts`),
+   * every one bounded and cleaned there; and the thread each schedule last
+   * posted in on a look (`ScheduleNow.thread`), so its Open goes there. Said
+   * by a server's welcome for the reads, read by a device whose hello says it
+   * for the field; an older device gets no `thread` on any schedule.
+   */
+  'sides',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 

@@ -17,7 +17,8 @@ import { measuredFrom, PLAIN, placesOnly, type TreesHeld, treeAt, within } from 
 // line its shell runs there, as a peek reads its checkout (`peek-said.ts`);
 // nothing of the box's tree is read here. A task in the project's shared
 // checkout has no changes of its own — what is not committed there is
-// nobody's — and says so, as the Desk does.
+// nobody's — and says so, as the Desk does. A project named alone is its own
+// checkout (`sides`): what it holds since its last commit, as CHANGES lists it.
 
 /** How long a line in a box that reads one file's diff may take. */
 const BOX_LINE_MS = 15_000
@@ -46,14 +47,16 @@ export function hunkReads(doors: HunkDoors): WebHunkReads {
       if (!TreePath.safeParse(path).success || (was !== null && !TreePath.safeParse(was).success))
         return said('that is not a file’s path inside its tree')
       const project = task.split('/')[0] ?? ''
-      if (doors.inBox !== undefined) {
+      // A project by its name alone is its own checkout (`sides`): what it holds uncommitted, never a box's.
+      const own = !task.includes('/')
+      if (doors.inBox !== undefined && !own) {
         const shell = await doors.inBox(task).catch((err: Error) => err)
         if (shell instanceof Error) return said(`its box could not be found: ${shell.message}`)
         if (shell !== null) return JSON.stringify(await inBox(shell, doors, task, path, was))
       }
       const held = doors.held()
       if (held === undefined) return said(TREE_WHYS.off)
-      const tree = await treeAt(held, { project, task })
+      const tree = await treeAt(held, { project, task: own ? '' : task })
       if (tree === null) return said(TREE_WHYS.none)
       if (tree.head.shared) return said(SHARED_HUNKS)
       const since = await measuredFrom(tree)
@@ -83,7 +86,7 @@ export function hunkReads(doors: HunkDoors): WebHunkReads {
         }
       }
       if (diff === null) return said(TREE_WHYS.unread)
-      const places = held.places(task)
+      const places = held.places(own ? '' : task)
       return JSON.stringify(
         hunksOf(diff, { path, was }, held.known(), (words) => placesOnly(words, tree.root, places)),
       )

@@ -11,6 +11,7 @@ import {
   THUMB_BYTES,
   THUMB_EDGE,
 } from './attachments.ts'
+import { FILE_LINES_MOST, FileSaid } from './checkout.ts'
 import {
   LinkClient,
   type LinkState,
@@ -242,6 +243,15 @@ export interface ServerUnderTest {
    * no file's diff, which must then say so in its welcome and refuse one in words.
    */
   hunking?(): Promise<{ task: string }>
+  /**
+   * Make the server's own Tade hold a project whose own checkout has
+   * `SIDED_PATH` uncommitted — `SIDED_SAID` on one line, `HUNKED_KEY` on
+   * another — and a file `SIDED_LONG_PATH` longer than one read carries, and
+   * one schedule that last ran (`SIDED_SCHEDULE`). What the project is, as the
+   * server names it. Absent on a server that opens no checkout in place, which
+   * must then say so in its welcome and refuse a `file` read in words.
+   */
+  siding?(): Promise<{ project: string }>
   /**
    * Make the server's own Tade hold a channel `#THREADED_CHANNEL` the person
    * made, and in it a topic titled `THREADED_TITLE` (a thread the person
@@ -488,6 +498,15 @@ export const HUNKED_LONG = 900
 export const HUNKED_SAID = 'export const refundDays = 5'
 /** A key's shape, on a line of the first file: never sent. */
 export const HUNKED_KEY = 'ghp_0123456789abcdefABCDEF0123456789abcd'
+
+/** The file a project's own checkout holds uncommitted (`siding`). */
+export const SIDED_PATH = 'src/side.ts'
+/** A line of it that says nothing secret. */
+export const SIDED_SAID = 'export const sideDays = 3'
+/** A file in it longer than one `file` read carries. */
+export const SIDED_LONG_PATH = 'src/long.ts'
+/** The schedule there that last ran, by its id. */
+export const SIDED_SCHEDULE = 'nightly-side'
 
 /** The channel a server under test holds (`threading`), by its name. */
 export const THREADED_CHANNEL = 'releases'
@@ -2556,6 +2575,72 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         expect(none.hunks).toEqual([])
         expect(none.why).toBeTruthy()
       } else expect(outside.refused).toBeTruthy()
+      expect(raw.closed).toBeNull()
+    })
+
+    it('opens a project’s checkout in place: a file, its diff and commits by the project’s name, and a schedule’s last thread', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device), { sides: true })
+      const read = (id: string, name: 'file' | 'hunks' | 'commits', task: string, query = '') => {
+        raw.send({ t: 'read', id, place: 'here', ask: { name, task, n: null, query } })
+        return raw.next('readed', (frame) => frame.id === id)
+      }
+      if (!server.siding) {
+        expect(welcome.caps.sides).not.toBe(true)
+        expect(welcome.why.sides).toBeTruthy()
+        const refused = await read('s0', 'file', 'demo', 'path=a.ts')
+        expect(refused.body).toBeNull()
+        expect(refused.refused).toBeTruthy()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      expect(welcome.caps.sides).toBe(true)
+      const { project } = await server.siding()
+      const path = (one: string) => `path=${encodeURIComponent(one)}`
+      // A file from its top, its key's line withheld: never the key.
+      const top = await read('s1', 'file', project, path(SIDED_PATH))
+      expect(top.refused).toBeNull()
+      const file = FileSaid.parse(JSON.parse(top.body ?? '{}'))
+      expect(file).toMatchObject({ path: SIDED_PATH, why: null, binary: false, more: false })
+      expect(file.lines).toContain(SIDED_SAID)
+      expect(top.body).not.toContain(HUNKED_KEY)
+      // A long file is cut and says there is more.
+      const long = FileSaid.parse(
+        JSON.parse((await read('s2', 'file', project, path(SIDED_LONG_PATH))).body ?? '{}'),
+      )
+      expect(long.more).toBe(true)
+      expect(long.lines.length).toBeLessThanOrEqual(FILE_LINES_MOST)
+      // A path out of its tree says why, and a query it does not take is refused.
+      const outside = await read('s3', 'file', project, path('../outside.ts'))
+      if (outside.body !== null) expect(FileSaid.parse(JSON.parse(outside.body)).why).toBeTruthy()
+      else expect(outside.refused).toBeTruthy()
+      const extra = await read('s4', 'file', project, `${path(SIDED_PATH)}&from=10`)
+      expect(extra.body).toBeNull()
+      expect(extra.refused).toBeTruthy()
+      // The project's own checkout's diff of that file, by its name alone, as CHANGES opens it.
+      const diff = HunksSaid.parse(
+        JSON.parse((await read('s5', 'hunks', project, path(SIDED_PATH))).body ?? '{}'),
+      )
+      expect(diff.why).toBeNull()
+      expect(diff.hunks.flatMap((one) => one.lines).some((one) => one.text === SIDED_SAID)).toBe(
+        true,
+      )
+      expect(diff.withheld).toBeGreaterThanOrEqual(1)
+      // Its newest commits, by its name alone, as GIT lists them.
+      const commits = CommitsSaid.parse(
+        JSON.parse((await read('s6', 'commits', project)).body ?? '{}'),
+      )
+      expect(commits.why).toBeNull()
+      expect(commits.commits.length).toBeGreaterThan(0)
+      // A schedule says where it last posted, to a device that said it reads it, and to no other.
+      raw.send({ t: 'look', id: 's7', project })
+      const looked = await raw.next('looked', (frame) => frame.id === 's7')
+      const ran = looked.standing.schedules.find((one) => one.id === SIDED_SCHEDULE)
+      expect(ran?.thread?.length ?? 0).toBeGreaterThan(2)
+      const older = await socket(await sessionOf(server, device))
+      older.raw.send({ t: 'look', id: 's8', project })
+      const before = await older.raw.next('looked', (frame) => frame.id === 's8')
+      for (const one of before.standing.schedules) expect(one).not.toHaveProperty('thread')
       expect(raw.closed).toBeNull()
     })
 

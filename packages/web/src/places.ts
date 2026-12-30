@@ -273,6 +273,7 @@ export interface PlaceReadAsk {
     | 'attachment'
     | 'accounts'
     | 'projects'
+    | 'file'
   task: string
   n: number | null
   query: string

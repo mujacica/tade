@@ -132,6 +132,8 @@ describe('a read of a place, by name', () => {
       // Settings' card pages, each the JSON its away route answers a look with (`cards`).
       'accounts',
       'projects',
+      // A file in a checkout from its top, by its path inside it (`sides`).
+      'file',
     ])
     const body = 'x'.repeat(READ_MOST)
     const answer = { t: 'readed', id: 'd1', body, refused: null }

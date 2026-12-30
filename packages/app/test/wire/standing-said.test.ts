@@ -1,7 +1,7 @@
 import { ProjectStanding } from '@tade/protocol/standing'
 import { describe, expect, it } from 'vitest'
 import type { ScheduleView } from '../../src/model.ts'
-import { standingOf } from '../../src/wire/standing-said.ts'
+import { standingOf, threadOf } from '../../src/wire/standing-said.ts'
 import type { StandingDoors } from '../../src/wire/web.ts'
 
 // What a look says of a project's schedules over `tade/1`: a watch says how
@@ -66,5 +66,46 @@ describe('a schedule in a look this Tade answers', () => {
       ['quiet', false],
       ['loud', true],
     ])
+  })
+})
+
+describe('where a schedule last posted, which its Open goes to (`sides`)', () => {
+  const finding = (key: string) => ({
+    at: 1,
+    key,
+    title: key,
+    task: null,
+    told: 'orchestrator',
+    problem: null,
+  })
+  const ran = (task: string | null, due = Date.parse('2026-12-29T03:00:00Z')) => ({
+    due,
+    ran: true,
+    missed: 0,
+    task,
+  })
+
+  it('is a watch’s newest finding’s thread, or where its schedule says it posts', () => {
+    const found = { ...watch(), findings: [finding('SHOP-1A'), finding('SHOP-0Z')] }
+    expect(threadOf({ id: 'errors', project: 'shop' }, { runs: [], watch: found })).toEqual({
+      thread: 'finding:errors:SHOP-1A',
+    })
+    const into = { id: 'errors', project: 'shop', posts: { thread: 'topic:triage' } }
+    expect(threadOf(into, { runs: [], watch: found })).toEqual({ thread: 'topic:triage' })
+  })
+
+  it('is a run’s own thread where it posts one each run, else its agent’s, and nothing before it ran', () => {
+    const each = {
+      id: 'notes',
+      project: 'shop',
+      posts: { place: 'channel:general', thread: 'new' },
+    }
+    expect(threadOf(each, { runs: [ran(null)] }).thread).toBe('run:notes:2026-12-29T03:00:00Z')
+    expect(threadOf({ id: 'fix', project: 'shop' }, { runs: [ran('shop/fix-1')] })).toEqual({
+      thread: 'task:shop/fix-1',
+    })
+    const skipped = { ...ran('shop/fix-1'), ran: false }
+    expect(threadOf({ id: 'fix', project: 'shop' }, { runs: [skipped] })).toEqual({})
+    expect(threadOf({ id: 'fix', project: 'shop' }, undefined)).toEqual({})
   })
 })

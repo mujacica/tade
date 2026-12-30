@@ -187,6 +187,10 @@ export const NO_SETTINGS_HERE =
 export const NO_CARDS_HERE =
   'that Tade is older than this device and shows its accounts and projects only on its Away page: update it'
 
+/** Why a project's checkout is not opened in place: the server's welcome does not say `sides`. */
+export const NO_SIDES_HERE =
+  'that Tade is older than this device and opens no file or project diff in place: update it'
+
 /** Why a server's threads are not read: its welcome does not say `threads`. */
 export const NO_THREADS_HERE =
   'that Tade is older than this device and keeps no threads it can show: update it'
@@ -814,12 +818,17 @@ export class LinkClient {
       own && (ask.name === 'places' || ask.name === 'threads' || ask.name === 'thread')
     if (welcome !== null && threads && welcome.caps.threads !== true)
       throw new Error(welcome.why.threads ?? NO_THREADS_HERE)
+    // `place.ts`'s `FILE_READS`, said again.
+    const files = own && ask.name === 'file'
+    if (welcome !== null && files && welcome.caps.sides !== true)
+      throw new Error(welcome.why.sides ?? NO_SIDES_HERE)
     // `place.ts`'s `CARD_READS`, said again.
     const cards = own && (ask.name === 'accounts' || ask.name === 'projects')
     if (welcome !== null && cards && welcome.caps.cards !== true)
       throw new Error(welcome.why.cards ?? NO_CARDS_HERE)
     if (
       welcome !== null &&
+      !files &&
       !cards &&
       !documents &&
       !commits &&
@@ -1217,6 +1226,8 @@ export class LinkClient {
           threadModels: true,
           // And the one line of what each of the orchestrator's tools answered (`toolPreview`).
           toolPreview: true,
+          // And each schedule's last thread on a look (`sides`).
+          sides: true,
           // It reads a `code` on `refused` and `closed` (`REASONS`).
           reasons: true,
           ...(this.opts.caps ?? { streams: true, says: true, acts: true, terminal: true }),

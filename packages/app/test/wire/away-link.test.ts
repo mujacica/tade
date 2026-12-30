@@ -26,6 +26,10 @@ import {
   HUNKED_SAID,
   SETTING_KEY,
   SETTING_QUIET,
+  SIDED_LONG_PATH,
+  SIDED_PATH,
+  SIDED_SAID,
+  SIDED_SCHEDULE,
   serverConformance,
   THREAD_FILE_ID,
   THREADED_CHANNEL,
@@ -766,6 +770,48 @@ serverConformance('a laptop’s Away', async () => {
       )
       one.worksIn(one.task, tree, null)
       return { task: one.task }
+    },
+    // The project's own checkout: a file uncommitted, a key on one line, a long file, a commit, and a schedule
+    // that ran once — what the side opens in place (`sides`).
+    siding: async () => {
+      mkdirSync(join(one.root, 'src'), { recursive: true })
+      execFileSync('git', ['-C', one.root, 'commit', '--allow-empty', '-q', '-m', 'side: begin'], {
+        env: gitEnv(),
+      })
+      writeFileSync(
+        join(one.root, SIDED_PATH),
+        `${SIDED_SAID}\nconst token = '${HUNKED_KEY}'\nexport const more = 1\n`,
+      )
+      writeFileSync(
+        join(one.root, SIDED_LONG_PATH),
+        `${Array.from({ length: 2_000 }, (_, n) => `export const n${n} = ${n}`).join('\n')}\n`,
+      )
+      // A watch that found something: its Open goes to that finding's thread.
+      await one.client.setSchedule(
+        {
+          id: SIDED_SCHEDULE,
+          name: 'Nightly side',
+          project: 'app',
+          said: 'every night, look around',
+          when: { every: '15m' },
+          does: ScheduleDoes.parse({ kind: 'watch', watch: 'sentry.new-errors', found: 'ask' }),
+          missed: 'once',
+          by: 'you',
+          created: new Date().toISOString(),
+        },
+        'you',
+      )
+      await one.refresh()
+      one.finds(SIDED_SCHEDULE, {
+        at: Date.now(),
+        key: 'SHOP-2B',
+        title: 'TypeError in refunds',
+        task: null,
+        told: 'orchestrator',
+        problem: null,
+      })
+      await one.refresh()
+      return { project: 'app' }
     },
     // Commits in the project's checkout carrying the first task's trailer, read as its Desk lists them.
     committing: async () => {

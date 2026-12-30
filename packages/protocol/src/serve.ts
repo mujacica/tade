@@ -32,6 +32,7 @@ import {
   NO_READS,
   NO_SETTINGS_HERE,
   NO_SHARES,
+  NO_SIDES_HERE,
   NO_SPEND,
   NO_TALKS,
   NO_TELLS,
@@ -106,6 +107,7 @@ import {
   CARD_READS,
   COMMIT_READS,
   DOCUMENT_READS,
+  FILE_READS,
   HUNK_READS,
   NotRelayed,
   type PickAsk,
@@ -363,6 +365,11 @@ export interface BackendCapabilities {
   threads?: boolean
   /** Whether it answers Settings' card pages of its own place (`CARD_READS`) and their verbs (`cards`). */
   cards?: boolean
+  /**
+   * Whether it opens the side's sections in place (`sides`): a project's own checkout's `hunks` and
+   * `commits` by its name, the `file` read (`FILE_READS`), and each schedule's last thread on a look.
+   */
+  sides?: boolean
   /**
    * Whether it says which machine each task on a glance is on, and the other
    * places' tasks (`GlanceTask.machine`, `Glance.elsewhere`).
@@ -1486,6 +1493,7 @@ export class LinkServer {
           threadModels: frame.caps.threadModels === true,
           notices: frame.caps.notices === true,
           toolPreview: frame.caps.toolPreview === true,
+          sides: frame.caps.sides === true,
         })
       }
       if (frame.t === 'hello') return peer.bye('malformed')
@@ -1585,6 +1593,8 @@ class Peer {
   /** Older clients read a `code` on a strict `refused` or `closed` frame as malformed (`reasons`). */
   private readsReasons = false
   private readsToolPreview = false
+  /** Older clients read a schedule's `thread` on a strict `looked` frame as malformed (`sides`). */
+  private readsSides = false
   /** Verbs relayed down to this socket's local Tade and not yet answered, by the frame's id. */
   private readonly relaying = new Map<
     string,
@@ -1720,6 +1730,7 @@ class Peer {
       threadModels?: boolean
       notices?: boolean
       toolPreview?: boolean
+      sides?: boolean
     } = {
       place: false,
       tells: false,
@@ -1752,6 +1763,7 @@ class Peer {
     this.readsThreadModels = offers.threadModels === true
     this.readsReasons = offers.reasons === true
     this.readsToolPreview = offers.toolPreview === true
+    this.readsSides = offers.sides === true
     this.offersNotices = offers.notices === true
     const caps = this.backend.capabilities
     this.expireAt(until)
@@ -1803,6 +1815,7 @@ class Peer {
         hunks: this.readsOwnHunks,
         settings: this.readsOwnSettings,
         cards: this.readsOwnCards,
+        sides: this.readsOwnSides,
         threads: this.readsOwnThreads,
         attachments: this.readsOwnAttachments,
         hands: this.takesHands,
@@ -1839,6 +1852,7 @@ class Peer {
         ...(this.readsOwnHunks ? {} : { hunks: caps.why.hunks ?? NO_HUNKS_HERE }),
         ...(this.readsOwnSettings ? {} : { settings: caps.why.settings ?? NO_SETTINGS_HERE }),
         ...(this.readsOwnCards ? {} : { cards: caps.why.cards ?? NO_CARDS_HERE }),
+        ...(this.readsOwnSides ? {} : { sides: caps.why.sides ?? NO_SIDES_HERE }),
         ...(this.readsOwnThreads ? {} : { threads: caps.why.threads ?? NO_THREADS_HERE }),
         ...(this.readsOwnAttachments
           ? {}
@@ -2109,6 +2123,13 @@ class Peer {
   private get readsOwnSettings(): boolean {
     return (
       this.backend.capabilities.settings === true && this.backend.read !== undefined && !this.isNode
+    )
+  }
+
+  /** Whether it opens the side's sections in place: a project's checkout by its name, and a file (`sides`). */
+  private get readsOwnSides(): boolean {
+    return (
+      this.backend.capabilities.sides === true && this.backend.read !== undefined && !this.isNode
     )
   }
 
@@ -2530,11 +2551,18 @@ class Peer {
         const looked = await this.backend.look(this.asker, frame.project)
         if (typeof looked === 'string')
           return this.out({ t: 'refused', id: frame.id, why: looked.slice(0, 300) || 'not said' })
-        const { startSizes: _sizes, ...legacy } = looked
+        // Each schedule's last thread only to a device that said it reads one (`sides`).
+        const said = this.readsSides
+          ? looked
+          : {
+              ...looked,
+              schedules: looked.schedules.map(({ thread: _thread, ...one }) => one),
+            }
+        const { startSizes: _sizes, ...legacy } = said
         return this.out({
           t: 'looked',
           id: frame.id,
-          standing: this.readsStartSizes ? looked : legacy,
+          standing: this.readsStartSizes ? said : legacy,
         })
       }
       case 'glance': {
@@ -2820,6 +2848,23 @@ class Peer {
                     threadModels: this.readsThreadModels && this.saysThreadModels,
                     attachments: this.readsAttachments && this.readsOwnAttachments,
                   }),
+            refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
+          })
+        }
+        // A file in a checkout, which its own Tade answers: from any device but a node.
+        if (frame.place === HERE_PLACE && FILE_READS.includes(frame.ask.name)) {
+          if (!this.readsOwnSides || !this.backend.read)
+            return this.out({
+              t: 'readed',
+              id: frame.id,
+              body: null,
+              refused: caps(this.backend).sides ?? NO_SIDES_HERE,
+            })
+          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          return this.out({
+            t: 'readed',
+            id: frame.id,
+            body: readed.body,
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }

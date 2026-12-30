@@ -455,6 +455,7 @@ export const READS = [
   'recent threads',
   'accounts',
   'projects',
+  'file',
 ] as const
 export type ReadName = (typeof READS)[number]
 
@@ -500,6 +501,14 @@ export const THREAD_MODEL_READS: readonly ReadName[] = ['thread search', 'recent
  * route answers a look with: what a welcome's `cards` says a server answers of its own.
  */
 export const CARD_READS: readonly ReadName[] = ['accounts', 'projects']
+
+/**
+ * A file in a checkout, from its top (`checkout.ts`): `task` a task or a
+ * project's own checkout by its name, the query `path=…`. What a welcome's
+ * `sides` says a server answers of its own, with `hunks` and `commits` of a
+ * project's checkout by its name.
+ */
+export const FILE_READS: readonly ReadName[] = ['file']
 
 /** A picture said with a message, made small or whole (`attachments.ts`): its own Tade answers it. */
 export const ATTACHMENT_READS: readonly ReadName[] = ['attachment']
