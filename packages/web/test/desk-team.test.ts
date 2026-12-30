@@ -409,6 +409,26 @@ describe('on the page', () => {
     expect(node.querySelectorAll('.team-agent')).toHaveLength(0)
   })
 
+  it('moves its top-bar slot before the flexible project row', () => {
+    const ctx = { session: () => ({}), paint: () => {}, now: () => NOW }
+    const dom = new StillDocument()
+    const top = dom.createElement('header') as unknown as StillElement
+    const projects = dom.createElement('div') as unknown as StillElement
+    projects.className = 'top-tabs'
+    const slot = dom.createElement('div') as unknown as StillElement
+    slot.className = 'top-team'
+    const find = dom.createElement('button') as unknown as StillElement
+    find.className = 'find-press'
+    top.append(projects, slot, find)
+    const node = dom.createElement('aside') as unknown as StillElement
+    const talk = { type: () => {}, here: () => true, shown: () => [], store: (one: unknown) => one }
+
+    teamOn(ctx, node, talk, slot)
+
+    expect(top.children.map((one) => one.className)).toEqual(['top-team', 'top-tabs', 'find-press'])
+    expect((slot as unknown as { hidden: boolean }).hidden).toBe(true)
+  })
+
   it('heads it in one line with no nought, and lets finished ones go to a count', () => {
     const ctx = { session: () => ({}), paint: () => {}, now: () => NOW }
     const node = new StillDocument().createElement('aside') as unknown as StillElement
