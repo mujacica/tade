@@ -44,6 +44,7 @@ const facts = (...lines: TadeEvent[]) =>
     asked: false,
     limited: false,
     wakeBy: 0,
+    told: null,
   }
 
 /** Everything clear, long enough after: what each case then takes away. */
@@ -227,6 +228,30 @@ describe('what an idle close waits on', () => {
     const before = [line('turn_started'), line('turn_done')]
     expect(idleWaitsOn(facts(...before, later({ back: true })), idle)).toBeNull()
     expect(idleWaitsOn(facts(...before, later({})), { ...idle, turn: 'idle' })).toBe('quiet')
+  })
+
+  it('leaves one that was told something and has not begun on it', () => {
+    // A machine asleep between a start and its first turn wakes to an agent hours quiet.
+    const started = facts(line('run_started', { told: true }))
+    expect(idleWaitsOn(started, { ...idle, turn: 'idle' })).toBe('what it was told')
+    const steered = facts(line('turn_started'), line('turn_done'), line('message_sent'))
+    expect(idleWaitsOn(steered, idle)).toBe('what it was told')
+    expect(
+      idleWaitsOn(
+        facts(
+          line('turn_started'),
+          line('turn_done'),
+          line('message_sent'),
+          line('message_delivered'),
+        ),
+        idle,
+      ),
+    ).toBeNull()
+    // Told in the middle of a turn that ended well, it read it in that one; one that failed did not.
+    const during = (status: string) =>
+      facts(line('turn_started'), line('message_sent'), line('turn_done', { status }))
+    expect(idleWaitsOn(during('ok'), idle)).toBeNull()
+    expect(idleWaitsOn(during('error'), idle)).toBe('what it was told')
   })
 
   it('leaves one waiting for an answer until a turn begins again', () => {

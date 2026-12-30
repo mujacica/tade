@@ -71,8 +71,8 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
 - **An agent that never says it is done closes for being idle** (`agents.close_idle_hours`, 2 unless
   said, 0 for never; `idleWaitsOn`). Only the lane goes and nothing calls the task finished:
   `agent_closed` has `idle_ms` and no `done_by`. **What holds it open is what it waits on** — an
-  answer, a wake, a rate limit (the fold), an approval, work it left running, an Inbox item asking
-  for it (`Heart.heldOpen`) — so something new an agent can wait for is added there. Chats, threads'
+  answer, a wake, a rate limit, words it has not read (the fold), an approval, work it left running,
+  queued work that comes after it, an Inbox item asking for it (`Heart.heldOpen`) — so something new an agent can wait for is added there. Chats, threads'
   agents and a server's boxes are not closed by it.
 - **A gate on finished work holds the task it judges, and only holds** (`core/src/gate.ts`): a
   watch that declares `gates` (the done-gate) writes `gate_checking`, `gate_judged` and

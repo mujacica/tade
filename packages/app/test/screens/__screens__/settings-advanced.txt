@@ -5,26 +5,26 @@
   ▀▀│ □ Changed only           5  │                                                                                │    
   ▄▄│                             │  push never · approvals bypass · checks before push · red hold · wakes 8 · …   │    
    #│▌ Agents                    ▕│                                                                                │    
-  ▀▀│▌   push never · approvals… ▕│▌Agent thinking                   high                                 ▾       ▕│    
-────│▌                           ▕│▌                                how hard new agents think; high when unset,   ▕│    
-▖ ▄▄│  Talking to Tade           ▕│▌                                or the nearest a model can do; each agent ca… ▕│    
+  ▀▀│▌   push never · approvals… ▕│▌Agent model                      the harness decides                  ▾       ▕│    
+────│▌                           ▕│▌                                the model new agents start on; the harness    ▕│    
+▖ ▄▄│  Talking to Tade           ▕│▌                                picks when unset                              ▕│    
 ▌  M│    Tade on its default · … ▕│▌                                                                              █│    
-▘ ▀▀│                            ▕│ SMALL TASKS                                                                   █│    
-    │  Away & notifications    ● ▕│ Model for small tasks            default — harness default for chang… ▾       ▕│    
-    │    away off · reach loopb… ▕│                                                                               ▕│    
-    │                            ▕│ Thinking for small tasks         high                                 ▾       ▕│    
+▘ ▀▀│                            ▕│ Agent thinking                   high                                 ▾       █│    
+    │  Away & notifications    ● ▕│                                                                               ▕│    
+    │    away off · reach loopb… ▕│ SMALL TASKS                                                                   ▕│    
+    │                            ▕│ Model for small tasks            default — harness default for chang… ▾       ▕│    
     │  Projects              ▲ 1 ▕│                                                                               ▕│    
-    │    2 differ from machine   ▕│ MEDIUM TASKS                                                                  ▕│    
-────│                            ▕│ Model for medium tasks           default — harness default for chang… ▾       ▕│    
-    │  Project groups            ▕│                                                                               ▕│╮   
-   ▦│    none yet                ▕│ Thinking for medium tasks        high                                 ▾       ▕││   
+    │    2 differ from machine   ▕│ Thinking for small tasks         high                                 ▾       ▕│    
+────│                            ▕│                                                                               ▕│    
+    │  Project groups            ▕│ MEDIUM TASKS                                                                  ▕│╮   
+   ▦│    none yet                ▕│ Model for medium tasks           default — harness default for chang… ▾       ▕││   
    ≡│                            ▕│                                                                               ▕││   
-   ○│  This machine            ● ▕│ LARGE TASKS                                                                   ▕│╯   
-    │    laptop · awake          ▕│ Model for large tasks            default — harness default for chang… ▾       ▕│    
-━   │                            ▕│                                                                               ▕│   ━
-    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Thinking for large tasks         high                                 ▾       ▕│    
+   ○│  This machine            ● ▕│ Thinking for medium tasks        high                                 ▾       ▕│╯   
+    │    laptop · awake          ▕│                                                                               ▕│    
+━   │                            ▕│ LARGE TASKS                                                                   ▕│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Model for large tasks            default — harness default for chang… ▾       ▕│    
     │  Tade itself               ▕│                                                                               ▕│   ▕
-    │    telemetry · extensions… ▕│ Use your own sign-in            ────████ on                                   ▕│   ▕
+    │    telemetry · extensions… ▕│ Thinking for large tasks         high                                 ▾       ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

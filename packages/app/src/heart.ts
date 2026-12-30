@@ -1882,6 +1882,10 @@ export class Heart {
     if (client.pendingApprovals(task).length > 0) return 'an approval'
     if (client.upInLaneOf(run) !== null) return 'a question in its lane'
     if ((client.backgroundOf(run)?.length ?? 0) > 0) return 'something it left running'
+    // Stopped before it finished, it would put what comes after it on hold (`readyToStart`).
+    const { live } = this.wire
+    const waited = live?.queued.some((one) => one.start.after.some((dep) => dep.task === task))
+    if (waited && !live?.queueFacts().finished.has(task)) return 'queued work that comes after it'
     const items = [...this.decisions.forThreads(), ...this.decisions.forOrchestrator()]
     return askedInInbox(task, items) ? 'an answer' : null
   }

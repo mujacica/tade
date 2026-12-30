@@ -42,6 +42,8 @@ export const CLOSE_READS = [
   'question_asked',
   'agent_waiting',
   'agent_woken',
+  'message_sent',
+  'message_delivered',
   'agent_closed',
 ] as const
 
@@ -104,6 +106,13 @@ export interface CloseFacts {
   limited: boolean
   /** When what it asked to be woken for (`tade_wait`) gives up, or 0 where it waits for nothing. */
   wakeBy: number
+  /**
+   * What it was told and has not got to: the work it was started on (`start`), until a turn
+   * begins, or a message, until it reads it or ends a turn well. A machine that slept in between
+   * would otherwise wake to an agent hours quiet that had never begun, and a turn that failed
+   * before it read a message would lose the message with the lane.
+   */
+  told: 'start' | 'message' | null
 }
 
 /** Take one line in. A line this does not read changes nothing, so anything may be handed to it. */
@@ -116,6 +125,7 @@ export function closeStep(facts: Map<string, CloseFacts>, event: TadeEvent): voi
     asked: false,
     limited: false,
     wakeBy: 0,
+    told: null,
   }
   facts.set(event.task, one)
   const at = Date.parse(event.ts)
@@ -128,11 +138,13 @@ export function closeStep(facts: Map<string, CloseFacts>, event: TadeEvent): voi
       break
     case 'turn_started':
       one.turn = 'running'
+      if (one.told === 'start') one.told = null
       one.asked = false
       one.limited = false
       break
     case 'turn_done':
       one.turn = 'idle'
+      if (event.detail.status === 'ok') one.told = null
       one.limited = endedOnLimit(event)
       one.quietSince = Math.max(one.quietSince, at)
       break
@@ -148,6 +160,7 @@ export function closeStep(facts: Map<string, CloseFacts>, event: TadeEvent): voi
         break
       }
       one.turn = 'unknown'
+      one.told = event.detail.told === true ? 'start' : null
       one.done = null
       one.quietSince = Math.max(one.quietSince, at)
       break
@@ -169,6 +182,12 @@ export function closeStep(facts: Map<string, CloseFacts>, event: TadeEvent): voi
     }
     case 'agent_woken':
       one.wakeBy = 0
+      break
+    case 'message_sent':
+      one.told = 'message'
+      break
+    case 'message_delivered':
+      one.told = null
       break
     default:
       one.done = null
@@ -241,6 +260,7 @@ function quietFor(facts: CloseFacts, seen: Pick<IdleNow, 'now' | 'after' | 'turn
  */
 export function idleWaitsOn(facts: CloseFacts, seen: IdleNow): string | null {
   if (!quietFor(facts, seen)) return 'quiet'
+  if (facts.told) return 'what it was told'
   if (facts.asked) return 'an answer'
   if (facts.limited && seen.now - facts.quietSince < LIMITED_STALE_MS) return 'its rate limit'
   if (seen.now < facts.wakeBy) return 'what it asked to be woken for'
