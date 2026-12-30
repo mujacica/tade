@@ -1,26 +1,23 @@
-import { realpath } from 'node:fs/promises'
-import { isAbsolute, join, relative, resolve } from 'node:path'
-import {
-  askedIn,
-  documentsDir,
-  expandHome,
-  LINES_LOOKED_BACK,
-  linksInUse,
-  THEIR_WORDS_TYPES,
-  taskDir,
-  theirWords,
-} from '@tade/core'
-import { readTaskFile, type Workbench } from '@tade/workbench'
+import { askedIn, linksInUse, namesKept, saysYes } from '@tade/core'
+import type { Workbench } from '@tade/workbench'
 
 // What the orchestrator may write to an agent once projects are linked to
 // accounts (`core/src/links.ts`).
 //
-// One orchestrator hears of every project, so what it writes may have any of
-// them in it, and no code can tell a reworded fact from an instruction. So an
-// agent that may not be told freely (`freelyTold`) is given two things from it
-// and no other: **the person's own words**, held against what they really said,
-// and **pointers** to its own project's files, documents and tasks. Anything
-// else is refused whole and handed back, never trimmed.
+// A company's orchestrator hears of its own projects alone, so it writes freely
+// to their agents (`freelyTold`). Tade's may hold more: the person can paste one
+// company's material into any conversation. So what it writes to an agent that
+// may not be told freely goes through **unless it names something of another
+// company's** (`namesKept`): a project, its folder, the company, or one of its
+// accounts or their folders. That is refused whole and handed back, never
+// trimmed, until **the person says yes** to the orchestrator's question quoting
+// it (`passedByThem`). A name may be an ordinary word, so it asks more often
+// than it must and never less; the person decides, never the orchestrator.
+//
+// It was stricter until 2026-12-30: the person's exact words and pointers to
+// the project's files alone. That left a linked project's agents briefed with
+// one line and nothing of what it was about, while the leak it was for — a
+// paste from another company — is what names that company.
 //
 // It stands in front of every method of the `ToolHost`, and each is listed here
 // with what it carries to an agent: one that is not listed is refused while
@@ -34,9 +31,9 @@ type Params = Record<string, unknown>
 /** Text on its way to an agent of `task`, or to every project's where that is null. */
 interface Told {
   task: string | null
-  /** Sentences: the person's, or pointers. */
+  /** Sentences an agent is told. */
   texts?: readonly unknown[]
-  /** Short names an agent sees, made of words the person used. */
+  /** Short names an agent sees: a task's, a schedule's, a document's. */
   names?: readonly unknown[]
 }
 
@@ -235,144 +232,104 @@ export const WORDS_CARRIED: Readonly<Record<string, Carries>> = {
   'said/search': NOTHING,
 }
 
-/** Throws why a call may not be made, where it would carry the orchestrator's own words to an agent that may not have them. */
-export async function wordsAllowed(tade: Workbench, method: string, p: Params): Promise<void> {
-  if (!linksInUse(tade.config)) return
+/** The lines the person's yes to a passage is read out of (`passedByThem`). */
+const ANSWER_TYPES = ['question_asked', 'question_answered', 'said'] as const
+
+/** How far back a yes to a passage is looked for. */
+const ANSWERS_LOOKED_BACK = 400
+
+/**
+ * Throws why a call may not be made, where it would carry to an agent something of
+ * another company's that the person has not said may go there. `whole` is the
+ * workbench unscoped: what is kept is asked of every project there is, never of the
+ * ones this orchestrator is told of.
+ */
+export async function wordsAllowed(
+  tade: Workbench,
+  method: string,
+  p: Params,
+  whole: Workbench = tade,
+): Promise<void> {
+  if (!linksInUse(whole.config)) return
   const carries = Object.hasOwn(WORDS_CARRIED, method) ? WORDS_CARRIED[method] : undefined
   if (!carries)
     throw new Error(
       `${method} is refused while projects are linked to accounts: what it tells an agent is not known`,
     )
-  let said: readonly string[] | null = null
+  let lines: readonly AnswerLine[] | null = null
   for (const { task, texts = [], names = [] } of await carries(p, tade)) {
-    const sentences = texts.map(text).filter(Boolean)
-    const called = names.map(text).filter(Boolean)
-    if (sentences.length + called.length === 0) continue
+    const words = [...texts, ...names].map(text).filter(Boolean)
+    if (words.length === 0) continue
     if (task !== null && (await tade.freelyTold(task))) continue
-    said ??= theirWords(
-      await tade.log.read({ types: [...THEIR_WORDS_TYPES], limit: LINES_LOOKED_BACK }),
-    ).said
     const project = task?.split('/')[0] ?? null
-    for (const one of sentences)
-      if (!(await sentenceAllowed(tade, project, said, one))) throw new Error(refusal(project, one))
-    for (const one of called)
-      if (!nameAllowed(project, said, one)) throw new Error(nameRefusal(project, one))
+    const kept = [...new Set(words.flatMap((one) => namesKept(whole.config, project, one)))]
+    if (kept.length === 0) continue
+    lines ??= (await whole.log.read({
+      types: [...ANSWER_TYPES],
+      limit: ANSWERS_LOOKED_BACK,
+    })) as readonly AnswerLine[]
+    if (!passedByThem(kept, lines)) throw new Error(refusal(project, kept.length))
   }
 }
 
 const who = (project: string | null): string =>
   project === null || project === 'here' || project === 'chats'
-    ? 'Projects here are linked to accounts, so what every agent is told'
-    : `Projects here are linked to accounts, so what an agent in ${project} is told by you`
+    ? 'every agent'
+    : `an agent in ${project}`
 
-const clip = (words: string): string => (words.length > 120 ? `${words.slice(0, 119)}…` : words)
-
-function refusal(project: string | null, one: string): string {
-  return `Not passed on, and nothing was started or changed. ${who(project)} can only be the person's own words, word for word, or a pointer: a path, document or task of that project, like "Read <path>". This is neither: "${clip(one)}". Pass a line of theirs as they said it, or ask them to say it; what they typed is kept.${project === null ? ' Where it is for one project alone, name that project.' : ''}`
+/**
+ * Why a passage was held, without naming what in it was: that may be what the
+ * orchestrator is not told of either (`failed`).
+ */
+function refusal(project: string | null, count: number): string {
+  const things = count === 1 ? 'something' : `${count} things`
+  return `Not passed on, and nothing was started or changed: this names ${things} of another company's, which ${who(project)} may not be told of unless the person says so. Ask them with tade_ask, quoting what you meant to pass on, whether it may go to ${who(project)} (yes, or no); once they say yes, make the same call again. If it is not needed, leave that part out and make the call without it.${project === null ? ' Where it is for one project alone, name that project.' : ''}`
 }
 
-function nameRefusal(project: string | null, one: string): string {
-  return `Not passed on, and nothing was started or changed. ${who(project)} is made of the person's own words, names too, and "${clip(one)}" has a word in it they have not used lately. Name it with words of theirs.`
+/** A journal line, as far as a yes to a passage is read out of one. */
+interface AnswerLine {
+  type: string
+  detail: Record<string, unknown>
 }
 
-const plain = (words: string): string => words.toLowerCase().replace(/\s+/g, ' ').trim()
-
-/** Each line the person's or a pointer; the whole of it theirs as well. */
-async function sentenceAllowed(
-  tade: Workbench,
-  project: string | null,
-  said: readonly string[],
-  words: string,
-): Promise<boolean> {
-  if (isTheirs(said, words)) return true
-  for (const line of words.split('\n').filter((one) => one.trim()))
-    if (!isTheirs(said, line) && !(await isPointer(tade, project, line))) return false
-  return true
-}
-
-/** How long a piece of one of their lines must be to be theirs without being the whole of it. */
-const PIECE_WORDS = 4
-
-function isTheirs(said: readonly string[], words: string): boolean {
-  const want = plain(words)
-  if (!want) return true
-  return said.some((line) => {
-    const whole = plain(line)
-    if (whole === want || line.split(/\n|(?<=[.!?])\s/).some((one) => plain(one) === want))
-      return true
-    return want.split(' ').length >= PIECE_WORDS && pieceOf(whole, want)
-  })
-}
-
-/** Whether `piece` is in `whole` at the ends of words, so no word of theirs is cut into another. */
-function pieceOf(whole: string, piece: string): boolean {
-  const inWord = (one: string | undefined) => one !== undefined && /[\p{L}\p{N}_-]/u.test(one)
-  for (let at = whole.indexOf(piece); at >= 0; at = whole.indexOf(piece, at + 1))
-    if (!inWord(whole[at - 1]) && !inWord(whole[at + piece.length])) return true
-  return false
-}
-
-/** The words a pointer may have around what it points at, and nothing else. */
-const GLUE: ReadonlySet<string> = new Set(
-  'read see open look at the a and then in your its this that file files document documents plan task context first do what it says there go on from carry continue with follow work start'.split(
-    ' ',
-  ),
-)
-
-/** A line of nothing but glue and things of this project that are really there. */
-async function isPointer(tade: Workbench, project: string | null, line: string): Promise<boolean> {
-  if (project === null) return false
-  for (const raw of line.trim().split(/\s+/)) {
-    const word = raw.replace(/^[-*"'`“‘(]+|["'`”’).,:;!?]+$/g, '')
-    if (!word || GLUE.has(word.toLowerCase())) continue
-    if (!(await ofProject(tade, project, word))) return false
+/**
+ * Whether the person said yes to the orchestrator's newest question that names
+ * every one of `kept`: an option they pressed or an answer they typed in the
+ * Inbox, in the window or on a device of theirs, or a line they said after it
+ * before it asked anything else. An answer the orchestrator wrote down for them
+ * is not theirs here: it is the one deciding.
+ */
+export function passedByThem(kept: readonly string[], lines: readonly AnswerLine[]): boolean {
+  const str = (value: unknown) => (typeof value === 'string' ? value : '')
+  const names = (detail: Record<string, unknown>) => {
+    const options = Array.isArray(detail.options) ? detail.options.map(str) : []
+    const words = [str(detail.question), ...options].join('\n').toLowerCase()
+    return kept.every((one) => words.includes(one.toLowerCase()))
   }
-  return true
-}
-
-async function ofProject(tade: Workbench, project: string, word: string): Promise<boolean> {
-  if (word.startsWith(`${project}/`) && (await readTaskFile(tade.home, word))) return true
-  const configured = tade.config.projects[project]
-  if (!configured) return false
-  const root = expandHome(configured.root)
-  const places = [
-    root,
-    documentsDir(tade.home, project),
-    join(taskDir(tade.home, `${project}/x`), '..'),
-  ]
-  const given = expandHome(word)
-  const real = await really(isAbsolute(given) ? given : resolve(root, given))
-  if (real === null) return false
-  for (const place of places) {
-    const at = await really(place)
-    const inside = at === null ? null : relative(at, real)
-    if (inside !== null && !inside.startsWith('..') && !isAbsolute(inside)) return true
+  let at = -1
+  for (let n = lines.length - 1; n >= 0 && at < 0; n--) {
+    const line = lines[n]
+    if (line?.type === 'question_asked' && line.detail.by === 'orchestrator' && names(line.detail))
+      at = n
+  }
+  const asked = lines[at]?.detail
+  if (!asked) return false
+  const id = str(asked.id)
+  const options = Array.isArray(asked.options) ? asked.options.map(str) : []
+  let typed = true
+  for (const line of lines.slice(at + 1)) {
+    const { detail } = line
+    if (line.type === 'question_answered' && detail.id === id) {
+      const by = str(detail.by)
+      if (!(by === 'you' || by.startsWith('device '))) continue
+      const option = typeof detail.picked === 'number' ? options[detail.picked] : undefined
+      return saysYes(option ?? str(detail.answer)) === true
+    }
+    if (line.type === 'question_asked' && detail.by === 'orchestrator') typed = false
+    if (line.type === 'said' && typed) {
+      const yes = saysYes(str(detail.text))
+      if (yes !== null) return yes
+    }
   }
   return false
-}
-
-/** Where a path really is, or null where nothing is there. */
-async function really(path: string): Promise<string | null> {
-  try {
-    return await realpath(path)
-  } catch (err) {
-    const { code } = err as NodeJS.ErrnoException
-    if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'ENAMETOOLONG') return null
-    throw err
-  }
-}
-
-/** Words any name may have: what is done, never what about. */
-const DOING: ReadonlySet<string> = new Set(
-  'add audit build change check clean fix improve investigate look md new plan research review small test tests try update work write'.split(
-    ' ',
-  ),
-)
-
-function nameAllowed(project: string | null, said: readonly string[], name: string): boolean {
-  const used = new Set(said.flatMap((line) => line.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []))
-  if (project) for (const word of project.split('-')) used.add(word)
-  return (name.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).every(
-    (word) => /^\d+$/.test(word) || DOING.has(word) || used.has(word) || used.has(`${word}s`),
-  )
 }
