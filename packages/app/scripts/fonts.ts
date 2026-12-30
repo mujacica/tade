@@ -149,6 +149,19 @@ function cmapOf(cmap: Uint8Array): Map<number, number> {
   throw new Error('the font has no Unicode cmap')
 }
 
+/**
+ * What a font file says about itself: every character it draws, and how many
+ * glyphs it has. For a test to read a cut back with: a subset that wrote a
+ * table wrong is a picture whose letters a browser silently will not draw.
+ */
+export function readBack(bytes: Uint8Array): { chars: Set<string>; glyphs: number } {
+  const font = parse(bytes)
+  return {
+    chars: new Set([...font.glyphOf.keys()].map((code) => String.fromCodePoint(code))),
+    glyphs: font.glyphs.length,
+  }
+}
+
 /** Whether `face` has a glyph for `char`. */
 export function draws(face: FaceName, char: string): boolean {
   const code = char.codePointAt(0)
