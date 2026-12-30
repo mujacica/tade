@@ -67,7 +67,7 @@ import {
   placesIn,
   railOf,
   railShown,
-  sheetOf,
+  sheetLater,
   tilesOf,
 } from './rail.js'
 import { offerReload } from './reload-offer.js'
@@ -321,7 +321,7 @@ const split = () =>
 /** The machine rail (`rail.js`): drawn only where there is more than one place. */
 const rail = railOf(ctx)
 const pill = pillOf(ctx)
-const sheet = sheetOf(ctx)
+const sheet = sheetLater(ctx)
 const drawer = phoneDrawerOf(ctx)
 const sheets = sheetsOf([drawer, frame.top.logo], [sheet, pill.node])
 drawer.screens(frame.drawerTabs.node)
@@ -637,7 +637,9 @@ function railIn(need, now, total) {
   // This machine's tile counts its own agents, whichever machine is drawn.
   const ownRows = held.store === held.own ? rows : everyRow(held.own)
   const ownAgents = hereAgentsOf(ownRows)
-  tades = tadesOf(talk.shown(), ownRows, talkOf(held.own)?.busy === true)
+  // Said in each one's name where it runs, so `Tade` is never read as a Tade Server named so.
+  const own = places.find((one) => one.id === HERE)?.name ?? 'this machine'
+  tades = tadesOf(talk.shown(), ownRows, talkOf(held.own)?.busy === true, own)
   const tiles = tilesOf(places, onInbox ? '' : chosen, need, now, ownAgents)
   // One machine has no wide rail, but the phone's drawer still names it above the screens.
   const drawerTiles =

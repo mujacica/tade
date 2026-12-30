@@ -944,7 +944,7 @@ async function judged(made: Engine, origin: string, state: object): Promise<void
  * The Inbox and a machine told apart, at a desk: the Inbox has no project
  * tabs, its pane fills the width beside its list, a machine's tile opens its
  * agents from the Inbox and has room around it to be pressed, and the strip
- * and the foot run the whole width under the rail, the foot saying what Jev
+ * starts at the rail's edge and the foot runs the whole width, saying what Jev
  * and the machine say.
  */
 /**
@@ -1229,6 +1229,7 @@ async function railed(made: Engine, origin: string, state: object): Promise<void
       gap: tiles.length < 2 ? null : tiles[1].top - tiles[0].bottom,
       card: card === null || pane === null ? null : card.width / pane.width,
       strip: box('.tade')?.left ?? null,
+      railRight: box('.rail')?.right ?? null,
       foot: box('.footbar')?.left ?? null,
       jev: document.querySelector('.fb-x')?.textContent ?? '',
       machine: document.querySelector('.fb-machine')?.textContent ?? '',
@@ -1250,6 +1251,7 @@ async function railed(made: Engine, origin: string, state: object): Promise<void
     gap: number | null
     card: number | null
     strip: number | null
+    railRight: number | null
     foot: number | null
     jev: string
     machine: string
@@ -1280,8 +1282,9 @@ async function railed(made: Engine, origin: string, state: object): Promise<void
   note(
     'strip wide',
     'desk',
-    inbox.strip === 0 && inbox.foot === 0,
-    `the strip starts at ${inbox.strip}, the foot at ${inbox.foot}`,
+    // The rail runs the window's height: the strip starts at its edge, the foot under both.
+    inbox.strip === inbox.railRight && inbox.foot === 0,
+    `the strip starts at ${inbox.strip}, the rail ends at ${inbox.railRight}, the foot at ${inbox.foot}`,
   )
   note(
     'foot says',

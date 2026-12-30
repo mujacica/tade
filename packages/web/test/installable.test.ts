@@ -308,6 +308,10 @@ describe('the real folder', () => {
       'next/question-sheet.js',
       'next/queue-graph.js',
       'next/queue-part.js',
+      // The phone's Machines sheet, read the first time the pill opens it (`sheetLater`).
+      'next/rail-sheet.js',
+      // ⌘K's acts on an agent at another machine, read with Find (`findable.js`).
+      'next/rail-there.js',
       'next/server-screen.js',
       // Changing a setting where it stands, with what opens it (`plain-screen.js`).
       'next/settings-edit.js',
@@ -545,6 +549,10 @@ describe('the real folder', () => {
     // The same bound held with main's bottom bar on a narrow page beside our screens in it, made
     // room for by a document's own pane leaving for the first one opened (`docs-pane.js`,
     // `hand-line.js`, 4.3 KiB): 134,204 bytes measured on 2026-12-29.
+    // The same bound held with the desk rail running the window's height, the orchestrators
+    // under the machines and folding, and Extensions and Settings in the foot (asked for by the
+    // person): ⌘K's acts on another machine (`rail-there.js`) and the phone's Machines sheet
+    // (`rail-sheet.js`) are read when first wanted: 137,860 bytes measured on 2026-12-30.
     // Amir's bound, and a hard failure: the later and type budgets below only warn.
     expect(wire).toBeLessThan(135 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and

@@ -1506,7 +1506,7 @@ declare module '*/assets/next/find.js' {
 declare module '*/assets/next/frame.js' {
   export function frameOf(ctx: unknown): {
     top: { node: any; slot: any; here: any; logo: any }
-    foot: { node: any; gear: any }
+    foot: { node: any; gear: any; plug: any }
     bars: any
     tabs: { node: any }
     drawerTabs: { node: any }
@@ -2039,7 +2039,13 @@ declare module '*/assets/next/talks.js' {
     shown: readonly any[],
     rows: readonly any[],
     busy?: boolean,
+    machine?: string,
   ): (Listed & { on: boolean; tip: string; tipTone: string; letter: string; said: string })[]
+  export function tadeTip(
+    counts: Record<string, number>,
+    whole: Record<string, number>,
+    busy: boolean,
+  ): { key: string | null; text: string }
 }
 
 declare module '*/assets/next/team.js' {
@@ -2984,9 +2990,7 @@ declare module '*/assets/next/rail.js' {
       talks?: { tades: readonly any[]; on: boolean },
     ): void
   }
-  export function sheetFace(ctx: unknown): ReturnType<typeof inboxFace>
-  export function sheetOnInbox(ctx: unknown): boolean
-  export function sheetOf(ctx: unknown): {
+  export function sheetLater(ctx: unknown): {
     node: any
     open(): void
     close(): void
@@ -3121,9 +3125,6 @@ declare module '*/assets/next/rail.js' {
     tiles: readonly Tile[],
     inbox: boolean,
   ): { mono: string; name: string; n: number; said: string } | null
-  export function pressesThere(
-    agent: PlaceAgentRow,
-  ): { verb: string; word: string; sure: boolean }[]
   export function bodyThere(
     verb: string,
     place: PlaceRow,
@@ -3131,6 +3132,27 @@ declare module '*/assets/next/rail.js' {
     key: string,
   ): Record<string, unknown> | null
   export function nthPlace(places: unknown, n: number): string | null
+  export function tadesFolded(): boolean
+  export function tadesMark(tades: readonly any[]): 'need' | 'work' | 'new' | null
+}
+
+declare module '*/assets/next/rail-sheet.js' {
+  import type { inboxFace } from '*/assets/next/rail.js'
+  export function sheetFace(ctx: unknown): ReturnType<typeof inboxFace>
+  export function sheetOnInbox(ctx: unknown): boolean
+  export function sheetOf(ctx: unknown): {
+    node: any
+    open(): void
+    close(): void
+    update(tiles: unknown, face?: unknown, onInbox?: boolean): void
+  }
+}
+
+declare module '*/assets/next/rail-there.js' {
+  import type { PlaceAgentRow, PlaceRow } from '*/assets/next/rail.js'
+  export function pressesThere(
+    agent: PlaceAgentRow,
+  ): { verb: string; word: string; sure: boolean }[]
   export function whereOn(machine: string, where: string | undefined): string
   export function actsThere(
     places: unknown,

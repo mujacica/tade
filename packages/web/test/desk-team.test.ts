@@ -231,9 +231,22 @@ describe('who there is to talk to', () => {
   it('is every orchestrator with its own agents counted, and a project of nobody’s is Tade’s', () => {
     expect(names(rowsOfTalk(rows, TALKS, 'northwind'))).toEqual(['a'])
     expect(names(rowsOfTalk(rows, TALKS, null))).toEqual(['b', 'c'])
-    const [tade, northwind] = tadesOf(TALKS, rows)
-    expect(tade?.said).toBe('Tade 2 running')
-    expect(northwind?.said).toBe('Northwind 1 waiting, answering')
+    const [tade, northwind] = tadesOf(TALKS, rows, false, 'laptop')
+    // Each says where it runs, so Tade is never read as a Tade Server named `tade`.
+    expect(tade?.said).toBe('Tade 2 running, orchestrator on laptop')
+    expect(northwind?.said).toBe('Northwind 1 waiting, orchestrator on laptop')
+  })
+
+  it('never says the machine’s count again under the orchestrator that has every agent', () => {
+    // On one machine every agent is Tade's too: `12 run` under laptop and under Tade said nothing.
+    const all = [row('notebook/a', 'work'), row('notebook/b', 'work'), row('stray/c', 'need')]
+    expect(tadesOf([], all).map((one) => [one.tip, one.tipTone])).toEqual([['waiting', 'waiting']])
+    expect(tadesOf([], [row('notebook/a', 'work')], true)[0]?.tip).toBe('thinking')
+    expect(tadesOf([], [row('notebook/a', 'work')])[0]?.tip).toBe('idle')
+    // A company's, with some of them, has a count of its own; never a nought.
+    const some = [row('ledger/a', 'work'), row('notebook/b', 'work'), row('notebook/c', 'work')]
+    const [tade, northwind] = tadesOf(TALKS, some)
+    expect([tade?.tip, northwind?.tip]).toEqual(['2 running', '1 running'])
   })
 
   it('is one, over every agent, where there is one', () => {
@@ -274,6 +287,9 @@ describe('on the page', () => {
     rail.update([], face, false, false, { tades: tadesOf(TALKS, rows), on: true })
     const tiles = (rail.node as StillElement).querySelectorAll('.rail-tade')
     expect(tiles.map((one) => one.getAttribute('aria-current'))).toEqual(['page', null])
+    // Under the machines, at the rail's foot.
+    const kids = (rail.node as StillElement).children
+    expect(kids.at(-1)?.getAttribute('class')).toBe('rail-tades')
     tiles[1]?.dispatchEvent(new StillEvent('click'))
     expect(chosen).toEqual(['northwind'])
     // On another screen all of them are still there, and none is the page.

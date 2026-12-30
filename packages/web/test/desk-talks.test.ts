@@ -194,9 +194,9 @@ describe('the list of them', () => {
     for (const nav of [frame.tabs.node, frame.drawerTabs.node] as StillElement[]) {
       const names = nav.querySelectorAll('.talk-tab')
       expect(names.map((each) => each.getAttribute('aria-label'))).toEqual([
-        'Tade idle',
-        'Northwind idle, something new',
-        'Bluefin idle, answering',
+        'Tade idle, orchestrator on this machine',
+        'Northwind idle, orchestrator on this machine, something new',
+        'Bluefin thinking, orchestrator on this machine',
       ])
       expect(names[0]?.getAttribute('aria-current')).toBe('page')
       const over = above(nav)

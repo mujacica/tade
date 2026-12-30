@@ -6,6 +6,7 @@
 // its own (`?o=`) while it is in front; Tade's is on the page's own, as it always was.
 
 import { classOn, el } from '../dom.js'
+import { MACHINE_SHOWN } from '../rail-said.js'
 import { emptyStore, talkOf } from '../store.js'
 import { talksList } from './frame.js'
 import { sayTo } from './hand.js'
@@ -25,20 +26,28 @@ export function talkOfProject(talks, project) {
 export const rowsOfTalk = (rows, talks, id) =>
   talks.length === 0 ? rows : rows.filter((row) => talkOfProject(talks, row.project) === id)
 
-/**
- * Every orchestrator as the navbar names it: its letter and tone, and what its agents add up to, as
- * a machine's tile says it. `shown` is `talksIn`'s; where the machine has the one, it is Tade's.
- */
-export function tadesOf(shown, rows, busy = false) {
+/** Under an orchestrator's name: its count where it is not the machine's, else its state. */
+export function tadeTip(counts, whole, busy) {
+  const part = statusOf(counts, TIP_ROOM).parts[0]
+  const same = MACHINE_SHOWN.every((key) => counts[key] === whole[key])
+  if (!same && MACHINE_SHOWN.includes(part.key)) return part
+  if (busy) return { key: 'running', text: 'thinking' }
+  if (counts.waiting > 0) return { key: 'waiting', text: 'waiting' }
+  return { key: null, text: 'idle' }
+}
+
+/** Every orchestrator as the navbar names it, and the machine it runs on. */
+export function tadesOf(shown, rows, busy = false, machine = 'this machine') {
   const all =
     shown.length > 0
       ? shown
       : [{ id: null, name: 'Tade', busy, on: true, fresh: false, projects: [] }]
   const badges = badgesOf(all.map((one) => ({ id: `talk:${one.id ?? ''}`, name: one.name })))
+  const whole = countsOf({ id: HERE }, hereAgentsOf(rows))
   return all.map((one, at) => {
-    const agents = hereAgentsOf(rowsOfTalk(rows, shown, one.id))
-    const tip = statusOf(countsOf({ id: HERE }, agents), TIP_ROOM).parts[0]
-    const said = `${one.name} ${tip.text}${one.busy ? ', answering' : one.fresh ? ', something new' : ''}`
+    const counts = countsOf({ id: HERE }, hereAgentsOf(rowsOfTalk(rows, shown, one.id)))
+    const tip = tadeTip(counts, whole, one.busy)
+    const said = `${one.name} ${tip.text}, orchestrator on ${machine}${one.fresh ? ', something new' : ''}`
     return { ...one, ...badges[at], mono: badges[at].letter, tip: tip.text, tipTone: tip.key, said }
   })
 }
