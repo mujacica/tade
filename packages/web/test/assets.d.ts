@@ -3358,3 +3358,10 @@ declare module '*/assets/next/groups-page.js' {
 declare module '*/assets/next/account-marks.js' {
   export function marksOf(names: readonly string[]): Map<string, { letter: string; tone: number }>
 }
+
+declare module '*/assets/next/side-lists.js' {
+  export function sideLists(
+    ctx: unknown,
+    fold: (word: string, open?: boolean) => { node: any; body: any; count(n: number): void },
+  ): { node: any; update(project: string | null): void }
+}

@@ -331,6 +331,8 @@ describe('the real folder', () => {
       'next/shell-grid.js',
       'next/shell-screen.js',
       'next/shells.js',
+      // The extensions' own sections down the side, read once a project is shown (`side-lists.js`).
+      'next/side-lists.js',
       // What the Agents side lists under a section once it opens, and an automation's menu.
       'next/side-sections.js',
       // Only loaded when Start needs the person's size choice.
@@ -414,6 +416,8 @@ describe('the real folder', () => {
         'next/shares.css',
         // The terminals, linked as they open (`screens.js`).
         'next/shell.css',
+        // The extensions' sections down the side, linked as a project is first shown (`agents.js`).
+        'next/side-lists.css',
         // The Agents side's sections' rows, linked as the first opens (`side-sections.js`).
         'next/side-sections.css',
         // The agents beside a conversation, linked as the Tade screen opens (`talks.js`).
