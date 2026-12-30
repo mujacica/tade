@@ -331,6 +331,33 @@ describe('one company’s account', () => {
     expect(one.sent()).toBe(0)
   })
 
+  it('is sent a thread of that company’s channel, and no other account is', async () => {
+    const own = await world({
+      yaml: COMPANIES,
+      account: 'spare',
+      sender: senderOfTask('here/n1', 'nw'),
+    })
+    expect((await own.say('hello')).status).toBe('done')
+    // Not one that may see every project either: it is nobody's company.
+    const every = COMPANIES.replace(
+      'groups:',
+      '  any: { harness: durable, every_project: true }\ngroups:',
+    )
+    for (const account of ['bluefin', 'any', null]) {
+      const one = await world({ yaml: every, account, sender: senderOfTask('here/n1', 'nw') })
+      expect((await one.say('hello')).detail, String(account)).toContain('Not sent')
+      expect(one.sent()).toBe(0)
+    }
+    // And one of a channel that is Tade's stays refused a company's account, as it was.
+    const tades = await world({
+      yaml: COMPANIES,
+      account: 'spare',
+      sender: senderOfTask('here/g1'),
+    })
+    expect((await tades.say('hello')).detail).toContain("carries only nw's projects")
+    expect(tades.sent()).toBe(0)
+  })
+
   it('and nothing at all while the file that says whose it is does not load', async () => {
     const one = await world({ yaml: 'groups: { nw: { company: true }\n', account: null })
     expect((await one.say('hello')).detail).toContain('does not load')

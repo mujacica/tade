@@ -457,7 +457,7 @@ function reported(report: Report): void {
 /** Asked before every request (`account-gate.ts`). */
 const gate = new AccountGate({
   launch,
-  sender: senderOfTask(process.env[WORKER_ENV.task] ?? ''),
+  sender: senderOfTask(process.env[WORKER_ENV.task] ?? '', process.env[WORKER_ENV.company]),
   env: process.env,
 })
 

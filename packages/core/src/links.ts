@@ -45,6 +45,12 @@ export interface Holds {
 export interface Sender extends Holds {
   /** The project it is an agent of. Absent for an orchestrator or a chat, which are nobody's. */
   agentOf?: string
+  /**
+   * The company it is one's conversation of, where it is about no project: a thread in a
+   * channel of that company's (`thread-owners.ts`). It goes to that company's accounts and
+   * to no other, whatever an account is marked as allowed to see.
+   */
+  of?: string
 }
 
 /**
@@ -67,10 +73,14 @@ export function isOwn(config: Linking, name: string): boolean {
   return name === 'default' || Object.values(config.workers.default_names).includes(name)
 }
 
-/** What a task's agent sends: its own project, or nothing's for a chat or a thread agent. */
-export function senderOfTask(task: string): Sender {
+/**
+ * What a task's agent sends: its own project, or nothing's for a chat or a thread agent. `of`
+ * is the company a thread agent's channel belongs to (`ownerCompany`), and says nothing of any other.
+ */
+export function senderOfTask(task: string, of?: string): Sender {
   const project = task.split('/')[0] ?? ''
-  return isChatTask(task) ? { projects: [] } : { projects: [project], agentOf: project }
+  if (!isChatTask(task)) return { projects: [project], agentOf: project }
+  return of ? { projects: [], of } : { projects: [] }
 }
 
 /** What work about a project sends, whoever it is done for: a new agent of it, or nothing's for none. */
@@ -233,10 +243,31 @@ function projectRefused(config: Linking, project: string, account: Carrier): str
 }
 
 /**
+ * Why a conversation of a company's may not go to `account`: it is not that company's own, or
+ * the group is no company any more, whose conversations go nowhere until that is put right.
+ */
+function companyRefused(config: Linking, company: string, account: Carrier): string | null {
+  const whose = groupTitle(config, company)
+  if (!companiesOf(config).includes(company))
+    return `This thread's channel belongs to ${whose}, which is not a company here any more, so nothing of it may be sent. Say whose the channel is now.`
+  if (companyOfCarrier(config, account) === company) return null
+  const own = accountsOfCompany(config, company).map((one) => accountSaid(config, one))
+  return `This thread is ${whose}'s, and ${accountSaid(config, account)} is not. ${
+    own.length === 0
+      ? `Give ${whose} an account with \`tade companies add ${company} <account>\`.`
+      : `Run it on ${list(own)}.`
+  }`
+}
+
+/**
  * Why `account` may not be sent what `sender` holds, with what to do, or null
  * where it may. Everything that sends or starts something asks this one.
  */
 export function sendRefused(config: Linking, sender: Sender, account: Carrier): string | null {
+  if (sender.of !== undefined) {
+    const not = companyRefused(config, sender.of, account)
+    if (not !== null) return not
+  }
   if (!linksInUse(config)) return null
   const name = accountSaid(config, account)
   if (sender.agentOf !== undefined && !mayRunOn(config, sender.agentOf, account))
@@ -265,7 +296,13 @@ export function sendRefused(config: Linking, sender: Sender, account: Carrier): 
     return `This conversation has ${list(sender.projects)} in it, and ${name} ${only}. Start a new conversation, or ${owner === null ? linkIt(config, first, account) : `run it on an account that may be sent ${list(not)}`}.`
   }
   // A chat about no project: a linked account carries its projects and nothing else.
-  if (sender.projects.length === 0 && !sender.every && !seesEveryProject(config, account)) {
+  // One of a company's was asked of that company's accounts above.
+  if (
+    sender.projects.length === 0 &&
+    !sender.every &&
+    sender.of === undefined &&
+    !seesEveryProject(config, account)
+  ) {
     if (companyOfCarrier(config, account) !== null || linkedBy(config, account).length > 0)
       return `${name} carries only ${carriesSaid(config, account)}, and this conversation is about none of them. Use an account that is no company’s and no project links, or one marked as allowed to see every project.`
   }

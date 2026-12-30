@@ -1,4 +1,4 @@
-import type { EventInput } from '@tade/core'
+import { type EventInput, isThreadAgent, perCompany } from '@tade/core'
 import { ASK, askedByAgent } from './asked.ts'
 import type { BoxedAgents } from './boxed.ts'
 import { readExecutiveSummary } from './document-summary.ts'
@@ -72,7 +72,7 @@ export async function answerAgentTool(
     /** The workbench, once it is made: whose journal a leftover's list is read from and written to. */
     tasks?: () => Pick<Workbench, 'log'>
     /** Where the threads' words are and their journal lines, for a thread agent's search (`search-threads.ts`). */
-    threads?: () => { home: string; events: Workbench['events'] }
+    threads?: () => Pick<Workbench, 'config' | 'events' | 'home'>
     /** The window's search of what agents said and did (`said.ts`), once a window gives one. */
     said?: () => SaidSearch | null
     /** Whatever holds the boxes, where agents work in them: what previews and keeps what they show. */
@@ -95,7 +95,12 @@ export async function answerAgentTool(
   // What it waits for instead of polling, woken by the window (`wait.ts`).
   if (call.tool === WAIT) return agentWaits(deps, call)
   // What agents in its project said and did, searched by the window (`said.ts`).
-  if (call.tool === SAID) return agentSearchesSaid(deps.said?.() ?? null, call)
+  if (call.tool === SAID) {
+    // A thread is no project's, so "its project's agents" would be every other thread's.
+    if (isThreadAgent(call.task) && deps.threads && perCompany(deps.threads().config))
+      throw new Error(`a thread's agent searches the threads with ${SEARCH_THREADS}`)
+    return agentSearchesSaid(deps.said?.() ?? null, call)
+  }
   // What the person said in their other threads, for a thread agent (`search-threads.ts`).
   if (call.tool === SEARCH_THREADS) {
     if (!deps.threads)

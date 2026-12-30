@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { type Config, orchestratorFor, perCompany } from '@tade/core'
+import { type Config, orchestratorAbout, orchestratorFor, perCompany } from '@tade/core'
 import { putBackAs, seenAs } from '../talks.ts'
 import type { Wiring } from './context.ts'
 
@@ -27,7 +27,7 @@ export function talkWire(wire: Wiring, id: string): Wiring {
  */
 export function wireAbout(wire: Wiring, about: string | null): Wiring {
   if (!perCompany(wire.opts.config)) return wire
-  return talkWire(wire, orchestratorFor(wire.opts.config, about?.split('/')[0] ?? null))
+  return talkWire(wire, orchestratorAbout(wire.opts.config, about, wire.opts.client.owners))
 }
 
 /** Things about projects, apart by whose each is: one list where there is one orchestrator. */

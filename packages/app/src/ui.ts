@@ -181,6 +181,11 @@ export class Row {
     return this.put(on ? this.skin.marker() : ' ', 1, target)
   }
 
+  /** Whose something is: its letter on its colour, three columns, or on grey (`tone` null). */
+  ownerMark(letter: string, tone: number | null): this {
+    return this.put(this.skin.machine(letter, tone), 3)
+  }
+
   badge(value: string | number): this {
     const text = ` ${value} `
     return this.put(this.skin.badge(text), text.length)

@@ -206,6 +206,10 @@ export const NO_HANDS_HERE = 'this machine keeps no files a device hands over'
 export const NO_THREAD_MODELS_HERE =
   'that Tade is older than this device and says no thread’s model, search or recent threads: update it'
 
+/** Why nothing says whose a channel is: the server's welcome does not say `threadOwners`. */
+export const NO_THREAD_OWNERS_HERE =
+  'that Tade is older than this device and does not say whose a channel is: update it'
+
 /** Why a tool line carries no preview: the server's welcome does not say `toolPreview`. */
 export const NO_TOOL_PREVIEW_HERE =
   'that Tade is older than this device and says no line of what a tool answered: update it'
@@ -1224,6 +1228,8 @@ export class LinkClient {
           attachments: true,
           // And threads' second shape: models, sort keys, search and recent (`threadModels`).
           threadModels: true,
+          // And whose each channel is, where there are several orchestrators (`threadOwners`).
+          threadOwners: true,
           // And the one line of what each of the orchestrator's tools answered (`toolPreview`).
           toolPreview: true,
           // And each schedule's last thread on a look (`sides`).

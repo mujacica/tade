@@ -1,3 +1,4 @@
+import { topicOfAgent } from './chat.ts'
 import { accountsOfCompany, companiesOf, companyOfAccount } from './companies.ts'
 import type { Config } from './config.ts'
 import type { TadeEvent } from './events.ts'
@@ -17,8 +18,10 @@ import {
 } from './links.ts'
 import { type Note, scopesOf } from './memory.ts'
 import { ownSignInOn } from './own-sign-in.ts'
+import { placeKey, projectOfPlace } from './places.ts'
 import { isOwnSignIn, orchestratorAccount } from './project.ts'
 import { TADE } from './tade-id.ts'
+import type { OwnerTold, Whose } from './thread-owners.ts'
 
 // Which orchestrators there are, and what each may hear of.
 //
@@ -67,6 +70,18 @@ export function orchestratorFor(config: Orchestrated, project: string | null): s
   return companyOf(config, project) ?? TADE
 }
 
+/**
+ * The orchestrator a channel's owner is, by id: Tade where there is one orchestrator, or where
+ * nobody else was named. A group that is no company any more keeps its own id, which no
+ * orchestrator has: what was said in its channels was said to it, never to Tade.
+ */
+export function ownerId(config: Orchestrated, owner: OwnerTold): string {
+  if (!perCompany(config) || owner === null) return TADE
+  if (!owner.startsWith('project:')) return owner
+  const project = owner.slice('project:'.length)
+  return Object.hasOwn(config.projects, project) ? orchestratorFor(config, project) : owner
+}
+
 /** Whether an orchestrator may hear of a project. One Tade does not have open is nobody's to hear of. */
 export function mayHear(config: Orchestrated, id: string, project: string): boolean {
   if (!perCompany(config)) return id === TADE
@@ -108,11 +123,14 @@ export function hearsAll(config: Orchestrated, id: string): boolean {
 export function writesFreely(
   config: Orchestrated,
   id: string,
-  agent: Pick<Sender, 'agentOf'>,
+  agent: Pick<Sender, 'agentOf' | 'of'>,
   account: Carrier,
 ): boolean {
   if (!linksInUse(config)) return true
-  const { agentOf } = agent
+  const { agentOf, of } = agent
+  // A thread's agent is its channel's owner's, and nobody else writes to it.
+  if (of !== undefined)
+    return of === id && sendRefused(config, { projects: [], of }, account) === null
   if (id !== TADE) return agentOf !== undefined && mayHear(config, id, agentOf)
   if (agentOf !== undefined && hasLinks(config, agentOf)) return false
   return perCompany(config)
@@ -126,7 +144,7 @@ export function writesFreely(
  */
 export function mayHaveHeard(config: Orchestrated, sender: Sender, account: Carrier): Holds | null {
   if (!linksInUse(config)) return null
-  const id = orchestratorFor(config, sender.agentOf ?? null)
+  const id = sender.of ?? orchestratorFor(config, sender.agentOf ?? null)
   return writesFreely(config, id, sender, account) ? holdsOf(config, id) : null
 }
 
@@ -402,13 +420,30 @@ export function accountsLinked(config: Orchestrated, id: string): ReadonlySet<st
 /** The project a task or a scope is of. */
 const projectOf = (task: string): string => task.split('/')[0] ?? ''
 
-/** Tasks that are no project's: a chat, a topic's agent. They are Tade's. */
+/** Tasks that are no project's: a chat, and what runs here for nobody. They are Tade's. */
 const NO_PROJECT: ReadonlySet<string> = new Set(['chats', 'here'])
 
-/** Whether an orchestrator may hear of a task. */
-export function mayHearTask(config: Orchestrated, id: string, task: string): boolean {
+/**
+ * Whether an orchestrator may hear of a task. **A thread's agent (`here/<topic>`) is its
+ * channel's owner's and nobody else's** (`whose`, as of a journal line where one is given),
+ * even Tade's where it may reach that company: its projects are what Tade reaches. Where
+ * whose it is was not handed in, nobody hears of it.
+ */
+export function mayHearTask(
+  config: Orchestrated,
+  id: string,
+  task: string,
+  whose?: Whose,
+  seq?: number,
+): boolean {
   if (!perCompany(config)) return id === TADE
+  if (task.startsWith('channel:')) return mayHearPlace(config, id, task, whose, seq)
   const project = projectOf(task)
+  const topic = Object.hasOwn(config.projects, project) ? null : topicOfAgent(task)
+  if (topic !== null) {
+    const owner = whose?.topic(topic, seq)
+    return owner !== undefined && ownerId(config, owner) === id
+  }
   if (NO_PROJECT.has(project) && !Object.hasOwn(config.projects, project)) return id === TADE
   return mayHear(config, id, project)
 }
@@ -459,13 +494,134 @@ export function namesUnheard(config: Orchestrated, id: string, text: string): bo
   )
 }
 
+/** A thread as whose it is is asked of it: its key, its project, and the place it is homed in. */
+export interface ThreadAsked {
+  key: string
+  project?: string | null
+  home?: string | null
+}
+
+/** Whose a project or a task is, by id; a thread's agent (`here/<topic>`) and a channel (`channel:<id>`) their owner's. */
+export function orchestratorAbout(
+  config: Orchestrated,
+  about: string | null,
+  whose?: Whose,
+): string {
+  if (about?.startsWith('channel:')) return ownerId(config, whose?.place(about) ?? null)
+  const project = about === null ? null : projectOf(about)
+  const topic =
+    about === null || Object.hasOwn(config.projects, project ?? '') ? null : topicOfAgent(about)
+  return topic === null
+    ? orchestratorFor(config, project)
+    : ownerId(config, whose?.topic(topic) ?? null)
+}
+
+/**
+ * Whose a thread is, by the orchestrator's id: a topic its channel's owner's, any other its
+ * project's, and one that is no project's its place's.
+ */
+export function orchestratorOfThread(
+  config: Orchestrated,
+  { key, project = null, home = null }: ThreadAsked,
+  whose?: Whose,
+): string {
+  if (key.startsWith('topic:'))
+    return ownerId(
+      config,
+      whose?.topic(key) ?? (home === null ? null : (whose?.place(home) ?? null)),
+    )
+  if (project !== null) return orchestratorFor(config, project)
+  return ownerId(config, home === null ? null : (whose?.place(home) ?? null))
+}
+
+/** Whether an orchestrator may hear of a thread: a topic or nobody's its owner alone, any other whoever hears of its project. */
+export function mayHearThread(
+  config: Orchestrated,
+  id: string,
+  thread: ThreadAsked,
+  whose?: Whose,
+): boolean {
+  if (!perCompany(config)) return id === TADE
+  const { project = null } = thread
+  return thread.key.startsWith('topic:') || project === null
+    ? orchestratorOfThread(config, thread, whose) === id
+    : mayHear(config, id, project) || (id === TADE && !Object.hasOwn(config.projects, project))
+}
+
+/** A schedule as whose it is is asked of it: its project, and where its runs are posted. */
+export interface ScheduleAsked {
+  project: string
+  posts?: { place?: string | undefined; thread?: string | undefined } | undefined
+}
+
+/** Where a schedule posts, as whose it is is asked (`orchestratorAbout`); null where it says nowhere. */
+function postsAt({ posts }: ScheduleAsked): string | null {
+  if (posts?.thread?.startsWith('topic:')) return `here/${posts.thread.slice('topic:'.length)}`
+  return posts?.place?.startsWith('channel:') ? posts.place : null
+}
+
+/**
+ * What a schedule is about, as whose it is is asked (`orchestratorAbout`, `mayHearTask`): its
+ * project, and one that is nobody's the channel or the topic it posts in.
+ */
+export function scheduleAbout(config: Orchestrated, one: ScheduleAsked): string {
+  return Object.hasOwn(config.projects, one.project) ? one.project : (postsAt(one) ?? one.project)
+}
+
+/**
+ * Whether a schedule would post what one orchestrator does into another's channel: a run of a
+ * project's there would tell its company's work to whoever answers in it.
+ */
+export function postsElsewhere(config: Orchestrated, one: ScheduleAsked, whose?: Whose): boolean {
+  if (!perCompany(config)) return false
+  const into = postsAt(one)
+  if (into === null) return false
+  const about = scheduleAbout(config, one)
+  return orchestratorAbout(config, into, whose) !== orchestratorAbout(config, about, whose)
+}
+
+/** Whether an orchestrator may hear of a channel (`channel:<id>`): its owner's alone, as of a line. */
+export function mayHearPlace(
+  config: Orchestrated,
+  id: string,
+  place: string,
+  whose?: Whose,
+  seq?: number,
+): boolean {
+  if (!perCompany(config)) return id === TADE
+  const key = placeKey(place)
+  if (key === null) return id === TADE
+  const project = projectOfPlace(key)
+  if (project !== null && Object.hasOwn(config.projects, project))
+    return mayHear(config, id, project)
+  const owner = whose?.place(key, seq)
+  return owner !== undefined && ownerId(config, owner) === id
+}
+
+/** A topic, or a topic's agent, as a text names one. */
+const TOPIC_NAMED = /(?<![\p{L}\p{N}_./-])(?:topic:|here\/)([a-z0-9]+)/giu
+
 /**
  * Whether a text points at something an orchestrator may not hear of beyond doubt: a task
- * of such a project, or a path in its folder. Asked of every answer it is handed, where a
- * project called `web` may not keep back each sentence with that word in it.
+ * of such a project, a path in its folder, or a thread of another's channel. Asked of every
+ * answer it is handed, where a project called `web` may not keep back each sentence with
+ * that word in it.
  */
-export function pointsUnheard(config: Orchestrated, id: string, text: string): boolean {
-  if (text === '' || hearsAll(config, id)) return false
+export function pointsUnheard(
+  config: Orchestrated,
+  id: string,
+  text: string,
+  whose?: Whose,
+): boolean {
+  if (text === '') return false
+  if (perCompany(config) && whose !== undefined && !Object.hasOwn(config.projects, 'here'))
+    for (const [, named] of text.matchAll(TOPIC_NAMED)) {
+      const topic = named?.toLowerCase() ?? ''
+      // One nobody started is only a word that reads like one.
+      if (whose.topic(`topic:${topic}`) === undefined) continue
+      if (!mayHearTask(config, id, `here/${topic}`, whose)) return true
+    }
+  if (hearsAll(config, id)) return false
   return Object.entries(config.projects).some(([name, { root }]) => {
     if (mayHear(config, id, name)) return false
     if (text.includes(root)) return true
@@ -477,11 +633,15 @@ export function pointsUnheard(config: Orchestrated, id: string, text: string): b
   })
 }
 
-/** Whose a thread is, by its key: its task's or its project's, and a topic's Tade's. */
+/**
+ * What a thread is about, by its key, as `mayHearTask` is asked of it: its task or project, a
+ * topic's agent whether or not it has one, and any other Tade's.
+ */
 export function threadIs(key: string): string {
   const at = key.indexOf(':')
   const kind = key.slice(0, at)
-  return kind === 'task' || kind === 'general' ? key.slice(at + 1) : 'here'
+  if (kind === 'topic') return `here/${key.slice(at + 1)}`
+  return ['task', 'general', 'review'].includes(kind) ? key.slice(at + 1) : 'here'
 }
 
 /** Which orchestrator a journal line was written for: absent on every line from before there were several. */
@@ -529,6 +689,7 @@ export function mayRead(
   id: string,
   event: TadeEvent,
   scheduled: (schedule: string) => string | null = () => null,
+  whose?: Whose,
 ): boolean {
   const by = writtenFor(event)
   if (HOW_IT_RUNS.has(event.type)) return by === (perCompany(config) ? id : null)
@@ -536,20 +697,27 @@ export function mayRead(
   // The person's alone: a path another project's folder is at names nobody it could be told by.
   if (event.detail.theirs === true && !hearsAll(config, id)) return false
   const { project, schedule, thread } = event.detail
+  // A channel's line is its owner's as it was written: made, named, given on.
+  const places = [event.detail.place, event.detail.into, event.detail.home].filter(
+    (place): place is string => typeof place === 'string' && place.startsWith('channel:'),
+  )
+  if (places.some((place) => !mayHearPlace(config, id, place, whose, event.seq))) return false
   const about = [
     ...(event.task === null ? [] : [event.task]),
     ...(typeof project === 'string' && project !== '' ? [project] : []),
     ...(typeof schedule === 'string' ? [scheduled(schedule) ?? '?'] : []),
-    // A topic is whoever's it was said to; one from before that was written is Tade's.
+    // A topic's line is whoever's it was said to; one that does not say is its channel's owner's.
     ...(event.task === null &&
     typeof thread === 'string' &&
-    (by === null || threadIs(thread) !== 'here')
+    (by === null || !/^(here$|here\/)/.test(threadIs(thread)))
       ? [threadIs(thread)]
       : []),
   ]
-  if (about.some((one) => !mayHearTask(config, id, one))) return false
+  if (about.some((one) => !mayHearTask(config, id, one, whose, event.seq))) return false
   if (about.length === 0) {
     if (by !== null) return by === id
+    // A channel's own line, heard above: whoever's the channel is.
+    if (places.length > 0) return true
     if (id !== TADE || ITS_WORDS.has(event.type)) return false
   } else if (event.type === 'said' && by !== null && by !== id) return false
   return !namesUnheard(config, id, JSON.stringify(event.detail))
@@ -560,13 +728,18 @@ export function mayRead(
  * everything. A company's is told no headline: the note is the person's words, and the
  * headline may be Tade's, which has heard of more.
  */
-export function notesFor(config: Orchestrated, id: string, notes: readonly Note[]): Note[] {
+export function notesFor(
+  config: Orchestrated,
+  id: string,
+  notes: readonly Note[],
+  whose?: Whose,
+): Note[] {
   if (hearsAll(config, id)) return [...notes]
   return notes
     .filter((note) =>
       note.scope === null
         ? id === TADE
-        : scopesOf(note).every((scope) => scope !== null && mayHearTask(config, id, scope)),
+        : scopesOf(note).every((scope) => scope !== null && mayHearTask(config, id, scope, whose)),
     )
     .map((note) => {
       if (id === TADE || !note.summary) return note
@@ -585,8 +758,9 @@ export function readAs(
   id: string,
   event: TadeEvent,
   scheduled?: (schedule: string) => string | null,
+  whose?: Whose,
 ): TadeEvent | null {
-  if (!mayRead(config, id, event, scheduled)) return null
+  if (!mayRead(config, id, event, scheduled, whose)) return null
   const by = writtenFor(event)
   if (by === null || by === id || !perCompany(config)) return event
   return { ...event, detail: wordless(event.detail) as TadeEvent['detail'] }

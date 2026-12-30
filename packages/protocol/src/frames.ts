@@ -574,6 +574,13 @@ export const CAPABILITIES = [
    */
   'threadModels',
   /**
+   * Whose each channel is, where the machine has several orchestrators: `PlacesSaid.owners`,
+   * the `owner` of a channel, a thread and an orchestrator's line, and the `channel` verb's
+   * `owner` change and a `make` naming one. Said by a server's welcome where it says `threads`,
+   * read by a device whose hello says it; an older device is told of channels as before.
+   */
+  'threadOwners',
+  /**
    * What a tool answered, in one cleaned line (`TOOL_PREVIEW_MOST`): the
    * `preview` on the orchestrator's tool line (`TOOL_TYPE`), as the away page
    * draws it under the call. Said by a server's welcome, read by a device whose

@@ -37,6 +37,7 @@ import {
   NO_TALKS,
   NO_TELLS,
   NO_THREAD_MODELS_HERE,
+  NO_THREAD_OWNERS_HERE,
   NO_THREADS_HERE,
   NO_TOOL_PREVIEW_HERE,
   NO_TOOLS,
@@ -411,6 +412,8 @@ export interface BackendCapabilities {
    * fields) and answer `thread search` and `recent threads`: only with `threads`.
    */
   threadModels?: boolean
+  /** Whether its threads say whose each channel is (`threads.ts`'s `owners`) and take an `owner` change: only with `threads`. */
+  threadOwners?: boolean
   /**
    * Whether its orchestrator's tool lines carry the one cleaned line of what
    * each answered (`TOOL_TYPE`'s `preview`).
@@ -1491,6 +1494,7 @@ export class LinkServer {
           figures: frame.caps.figures === true,
           attachments: frame.caps.attachments === true,
           threadModels: frame.caps.threadModels === true,
+          threadOwners: frame.caps.threadOwners === true,
           notices: frame.caps.notices === true,
           toolPreview: frame.caps.toolPreview === true,
           sides: frame.caps.sides === true,
@@ -1590,6 +1594,8 @@ class Peer {
   private readsAttachments = false
   /** Whether its device reads threads' second shape (`threadModels`), which no other is sent. */
   private readsThreadModels = false
+  /** Whether its device reads whose a channel is (`threadOwners`), which no other is sent. */
+  private readsThreadOwners = false
   /** Older clients read a `code` on a strict `refused` or `closed` frame as malformed (`reasons`). */
   private readsReasons = false
   private readsToolPreview = false
@@ -1728,6 +1734,7 @@ class Peer {
       figures?: boolean
       attachments?: boolean
       threadModels?: boolean
+      threadOwners?: boolean
       notices?: boolean
       toolPreview?: boolean
       sides?: boolean
@@ -1761,6 +1768,7 @@ class Peer {
     this.readsFigures = offers.figures === true
     this.readsAttachments = offers.attachments === true
     this.readsThreadModels = offers.threadModels === true
+    this.readsThreadOwners = offers.threadOwners === true
     this.readsReasons = offers.reasons === true
     this.readsToolPreview = offers.toolPreview === true
     this.readsSides = offers.sides === true
@@ -1820,6 +1828,7 @@ class Peer {
         attachments: this.readsOwnAttachments,
         hands: this.takesHands,
         threadModels: this.saysThreadModels,
+        threadOwners: this.saysThreadOwners,
         toolPreview: this.saysToolPreview,
         always: caps.always === true && caps.acts,
         holds: true,
@@ -1860,6 +1869,9 @@ class Peer {
         ...(this.saysThreadModels
           ? {}
           : { threadModels: caps.why.threadModels ?? NO_THREAD_MODELS_HERE }),
+        ...(this.saysThreadOwners
+          ? {}
+          : { threadOwners: caps.why.threadOwners ?? NO_THREAD_OWNERS_HERE }),
         ...(this.takesHands ? {} : { hands: caps.why.hands ?? NO_HANDS_HERE }),
         ...(this.saysToolPreview
           ? {}
@@ -2185,6 +2197,21 @@ class Peer {
   /** Whether its threads say their second shape and answer search and recent (`threadModels`). */
   private get saysThreadModels(): boolean {
     return this.readsOwnThreads && this.backend.capabilities.threadModels === true
+  }
+
+  /** Whether its threads say whose each channel is (`threadOwners`). */
+  private get saysThreadOwners(): boolean {
+    return this.readsOwnThreads && this.backend.capabilities.threadOwners === true
+  }
+
+  /** What of a threads read this device's hello said it reads (`threadsToldTo`). */
+  private threadsTold(name: string, body: string | null): string | null {
+    if (body === null) return null
+    return threadsToldTo(name, body, {
+      threadModels: this.readsThreadModels && this.saysThreadModels,
+      threadOwners: this.readsThreadOwners && this.saysThreadOwners,
+      attachments: this.readsAttachments && this.readsOwnAttachments,
+    })
   }
 
   /** Whether it answers the threads' reads of its own place (`threads`). */
@@ -2824,7 +2851,7 @@ class Peer {
           return this.out({
             t: 'readed',
             id: frame.id,
-            body: readed.body,
+            body: this.threadsTold(frame.ask.name, readed.body),
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }
@@ -2841,13 +2868,7 @@ class Peer {
             t: 'readed',
             id: frame.id,
             // Each field an older device would read as malformed goes only to one whose hello reads it.
-            body:
-              readed.body === null
-                ? null
-                : threadsToldTo(frame.ask.name, readed.body, {
-                    threadModels: this.readsThreadModels && this.saysThreadModels,
-                    attachments: this.readsAttachments && this.readsOwnAttachments,
-                  }),
+            body: this.threadsTold(frame.ask.name, readed.body),
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }

@@ -1412,6 +1412,7 @@ declare module '*/assets/next/agents.js' {
 }
 
 declare module '*/assets/next/agent-lifecycle.js' {
+  export const leaving: Set<string>
   export function hidesFinished(storage?: Pick<Storage, 'getItem'>): boolean
   export function keepFinishedFilter(
     hide: boolean,
@@ -1753,8 +1754,18 @@ declare module '*/assets/next/threads.js' {
     clock: string
     reply: boolean
     words: { kind: string; says: string }[]
+    owner?: OwnerMarked
     card?: { waiting: string; rev: string }
   }
+  type OwnerMarked = { id: string; name: string; letter: string; tone: number; gone?: true }
+  type Owners = ReadonlyMap<string, OwnerMarked>
+  export function ownersOf(places: Said | null): Owners | null
+  export function ownerNamed(owners: Owners, name: string): string
+  export function answersIn(
+    thread: Said | null,
+    channel: Said | null | undefined,
+    owners: Owners | null,
+  ): { owner: OwnerMarked; said: string; box: string } | null
   export function threadsPath(of: string, query?: Record<string, string | null | undefined>): string
   export function smallCount(n: number): string
   export function enterSends(box: unknown, send: () => unknown, list?: unknown): void
@@ -1770,12 +1781,19 @@ declare module '*/assets/next/threads.js' {
   export function railOf(places: Said | null): {
     unread: number
     pinned: { kind: string; key: string; glyph: string; name: string; n: number }[]
-    channels: { key: string; glyph: string; name: string; n: number; muted: boolean }[]
+    channels: {
+      key: string
+      glyph: string
+      name: string
+      n: number
+      muted: boolean
+      owner?: string
+    }[]
   }
   export function markOf(thread: Said, done?: boolean): { glyph: string; tone: string }
   export function agoOf(at: string | null | undefined, now: number): string
   export function ageSaid(at: string | null | undefined, now: number): string
-  export function authorOf(line: Said, thread: Said | null): string
+  export function authorOf(line: Said, thread: Said | null, owners?: Owners | null): string
   export const SORTS: readonly { key: string; said: string }[]
   export function sortedBy<T extends Said>(threads: readonly T[], by?: string): T[]
   export function agentSaid(thread: Said): { mark: string; said: string; tone: string } | null
@@ -1788,13 +1806,14 @@ declare module '*/assets/next/threads.js' {
     rail: ReturnType<typeof railOf>,
     recent: Said | null,
     listed: (channel: string) => Said | null | undefined,
-    how: { one: boolean; now: number; most?: number },
+    how: { one: boolean; now: number; most?: number; owners?: Owners | null },
   ): {
     key: string
     name: string
     threads: Said[]
     fold: boolean
     channel?: Said
+    owner?: OwnerMarked
     more?: number
     under?: string
   }[]
@@ -1809,10 +1828,11 @@ declare module '*/assets/next/threads.js' {
   ): { said: string; told: boolean; pending: boolean } | null
   export function clockOf(at: string): string
   export function isReply(line: Said, thread: Said | null): boolean
-  export function messagesOf(view: Said | null): Message[]
+  export function messagesOf(view: Said | null, owners?: Owners | null): Message[]
   export function headOf(
     thread: Said | null,
     channels: readonly Said[] | undefined,
+    owners?: Owners | null,
   ): { chips: { said: string; tone: string }[]; where: string }
   export function dayOf(at: string, now: number): string
   export function cardRow<T extends Said>(card: { waiting: string }, rows: readonly T[]): T | null
@@ -2035,6 +2055,8 @@ declare module '*/assets/next/team-screen.js' {
     ctx: any,
     node: any,
     talk: any,
+    slot?: any,
+    pane?: any,
   ): { look(view: { on: boolean; rows: readonly any[]; store: any; now: number }): void }
 }
 
@@ -3228,7 +3250,12 @@ declare module '*/assets/next/keys.js' {
 
 declare module '*/assets/next/project-cards.js' {
   export function projectCardsPage(
-    answer: { projects: readonly unknown[]; accounts?: readonly string[]; own?: string },
+    answer: {
+      projects: readonly unknown[]
+      accounts?: readonly string[]
+      own?: string
+      levels?: readonly string[]
+    },
     at: string,
     asking?: unknown,
   ): any

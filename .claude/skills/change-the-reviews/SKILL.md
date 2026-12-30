@@ -83,7 +83,7 @@ by what the code cannot express, not by being careful at the call site.
    other people's work: a check still running reported as passed, a question that cannot be answered
    coming back as "no" rather than as a problem, and a write that happens on an account that may
    only read.
-9. `pnpm check`, on its own.
+9. `pnpm check`.
 
 ## Adding or changing a watch
 
@@ -435,8 +435,8 @@ anything that writes, call `forget()` so the next reader polls. `for: ['orchestr
 
 ## What to run
 
-`pnpm check`, on its own — the suite spawns real git and PTYs and starves under anything CPU-heavy
-beside it. Then, in order of how likely each is to have moved:
+`pnpm check`: format, types and the tests the branch touches. The whole suite is CI's, never this
+machine's. By name, in order of how likely each is to have moved:
 
 - `pnpm vitest run packages/forges` — the conformance suite for both implementations, plus GitHub
   against `githubReplay`. Nothing there may reach the network: the GitHub test takes

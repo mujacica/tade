@@ -125,6 +125,18 @@ function threadActions(state: AppState, topic: string | null): Action[] {
       about: 'a new channel, a place that is no project’s: /channel releases',
       ready: true,
     },
+    // Only where there is somebody to give it to: with one orchestrator every channel is Tade's.
+    ...(state.threads.owned
+      ? [
+          {
+            name: '/owner',
+            about: onEither
+              ? 'whose this channel is, and so who answers in it: /owner northwind'
+              : nothing,
+            ready: onEither,
+          },
+        ]
+      : []),
     {
       name: '/every',
       about: onEither

@@ -43,6 +43,7 @@ import {
   finishedFrom,
   foldersHeldOn,
   folderTrouble,
+  forOrchestrator,
   GIVE_UP,
   goneChannels,
   groupTitle,
@@ -56,6 +57,7 @@ import {
   isCapped,
   isChatLane,
   isChatTask,
+  isThreadAgent,
   type LaneId,
   type LookTrouble,
   leftOnOwn,
@@ -79,13 +81,19 @@ import {
   noAttributionFor,
   noRoomSays,
   noSpend,
+  notesFor,
   notesGiven,
   OWN_SIGN_IN,
+  OWNER_LINES,
+  type Owners,
   onOwnSignIn,
   orchestratorAccount,
   orchestratorSettings,
   otherFolders,
   ownAnswers,
+  ownerCompany,
+  ownerId,
+  ownersFrom,
   ownOffSays,
   ownSignInLabel,
   ownSignInName,
@@ -105,6 +113,7 @@ import {
   planLabel,
   planStandings,
   plansSaidFrom,
+  postsElsewhere,
   producesPath,
   producesProblem,
   providerInDoubt,
@@ -129,6 +138,7 @@ import {
   rowModel,
   runtimeDir,
   type Schedule,
+  type ScheduleAsked,
   type Scopes,
   type Sender,
   type SetupEnded,
@@ -208,6 +218,7 @@ import {
   type Support,
   skillOwner,
   steeredWords,
+  WORKER_ENV,
   type WorkerAdapter,
   type WorkerCapabilities,
   type WorkerExtras,
@@ -671,6 +682,10 @@ export interface RemoveTaskRequest {
   why?: string
 }
 
+/** Whether a journal line is this workbench's: every one, or its person's where a server holds it. */
+const forScope = (line: Pick<TadeEvent, 'for'>, user: string | undefined): boolean =>
+  user === undefined || line.for == null || line.for === user
+
 export class Workbench {
   readonly home: string
   readonly log: EventStore
@@ -712,6 +727,9 @@ export class Workbench {
   private readonly stopBumpWakes: Unsubscribe | null
   /** Stops stopping a scheduled run's thread agent at its turn's end (`runAgentDone`). */
   private readonly stopRunAgents: Unsubscribe | null
+  /** Whose each channel and topic is and was (`thread-owners.ts`), kept as each line is written. */
+  readonly owners: Owners
+  private readonly stopOwners: Unsubscribe
   /** Naming and summarising threads on the small route (`thread-titles.ts`); null where nothing reaches a model. */
   readonly titles: ThreadTitles | null
   private readonly stoppingAgents = new Set<string>()
@@ -819,6 +837,7 @@ export class Workbench {
   private readonly answerTool: ((call: ExtensionCall) => Promise<string>) | null
 
   private constructor(opts: {
+    owners: Owners
     home: string
     version: string
     driver: WorkspaceDriver
@@ -913,6 +932,13 @@ export class Workbench {
           },
           { types: [RUN_AGENT_LINES[0]] },
         )
+    this.owners = opts.owners
+    this.stopOwners = this.log.subscribe(
+      (event) => {
+        if (forScope(event, opts.scope?.user)) this.owners.add(event)
+      },
+      { types: [...OWNER_LINES] },
+    )
     this.lock = opts.lock
     this.memory = Memory.open(opts.home)
     this.kept = Schedules.open(opts.home, opts.scope ?? null)
@@ -1113,8 +1139,9 @@ export class Workbench {
         // A thread agent's last words in a turn are a line of its thread (design §4.3), so they
         // count as unread, notify and show as its last line like an orchestrator's reply.
         onThreadReply: (task, text) => {
-          agentReplied(opts.home, log, task, text).catch((error: unknown) =>
-            opts.report?.trouble({ error, where: 'a thread agent’s reply', task }),
+          agentReplied(opts.home, log, task, text, workbench.whoseThread(task)).catch(
+            (error: unknown) =>
+              opts.report?.trouble({ error, where: 'a thread agent’s reply', task }),
           )
         },
         // A tool an agent calls runs in this process: Tade's own, or an extension's.
@@ -1140,7 +1167,11 @@ export class Workbench {
           : {}),
       })
 
+      // Whose each channel and thread is, before anything can be asked of one: every line that
+      // changes it from here on is heard by the workbench itself (`thread-owners.ts`).
+      const owned = await log.read({ types: [...OWNER_LINES] })
       const workbench = new Workbench({
+        owners: ownersFrom(owned.filter((line) => forScope(line, opts.held?.user?.user))),
         home: opts.home,
         version: opts.version ?? '0.0.0',
         driver,
@@ -2183,6 +2214,7 @@ export class Workbench {
         harness: signIn,
         account: lane.account ?? null,
         idle: this.workers.turnOf(handle.run) === 'idle' && (background?.length ?? 0) === 0,
+        sender: this.senderOf(handle.task),
       })
     }
     await balanceAccounts({
@@ -2889,7 +2921,7 @@ export class Workbench {
       ((req.change === 'pause' && req.by === PAUSED_BY_CAP) ||
         (req.change === 'resume' && isCapped(was)))
         ? {
-            ...capThread(was),
+            ...capThread(this.postsWhereItMay(was)),
             says:
               req.change === 'pause'
                 ? cappedSays(was.name, watchCapOf(was.does), req.arrived)
@@ -2915,6 +2947,14 @@ export class Workbench {
   }
 
   /**
+   * A schedule as its runs land: as it says, and in no channel where the one it says is another
+   * orchestrator's by now (`postsElsewhere`), which would be told of this one's work there.
+   */
+  postsWhereItMay<T extends ScheduleAsked>(one: T): T {
+    return postsElsewhere(this.config, one, this.owners) ? { ...one, posts: undefined } : one
+  }
+
+  /**
    * A schedule came due: written down first — so a window that stops half way
    * never runs it twice — and then, for one that starts agents, its agent's task
    * made as queued work (`fireAgentSchedule`): started by the queue, or made
@@ -2926,8 +2966,9 @@ export class Workbench {
     now = Date.now(),
     proposed = false,
   ): Promise<{ task: string | null; agent?: string; thread?: string }> {
-    const schedule = this.kept.get(id)
-    if (!schedule) throw new Error(`there is no schedule called ${id}`)
+    const kept = this.kept.get(id)
+    if (!kept) throw new Error(`there is no schedule called ${id}`)
+    const schedule = this.postsWhereItMay(kept)
     const does = schedule.does
     if (!due.run || does.kind !== 'agent') {
       await this.log.append({
@@ -3010,8 +3051,9 @@ export class Workbench {
        */
       | { resumed: string },
   ): Promise<{ task: string | null; said?: string; outcome?: Taken['outcome'] }> {
-    const schedule = this.kept.get(id)
-    if (!schedule) throw new Error(`there is no schedule called ${id}`)
+    const kept = this.kept.get(id)
+    if (!kept) throw new Error(`there is no schedule called ${id}`)
+    const schedule = this.postsWhereItMay(kept)
     const watch = schedule.does.kind === 'watch' ? schedule.does.watch : null
     const found = {
       schedule: id,
@@ -3543,7 +3585,7 @@ export class Workbench {
     const meant = req.account
       ? (named ?? undefined)
       : await this.accountOf(req.task, harness, req.cwd)
-    let account = req.account ? meant : this.swappedFor(harness, meant, senderOfTask(req.task))
+    let account = req.account ? meant : this.swappedFor(harness, meant, this.senderOf(req.task))
     // A swap takes a conversation only where its project links the model it is on.
     if (account !== meant && (await this.modelNotLinked(req.task, harness, account)))
       account = meant
@@ -3582,9 +3624,29 @@ export class Workbench {
     return trouble ? `${task} runs as ${name}, and nothing was started: ${trouble}` : null
   }
 
+  /**
+   * What a task's agent sends, by whose it is: its project's, or for a thread's agent the
+   * company its channel belongs to (`Sender.of`), which only that company's accounts carry.
+   */
+  senderOf(task: string): Sender {
+    const topic = topicOfAgent(task)
+    return senderOfTask(
+      task,
+      topic === null ? undefined : ownerCompany(this.config, this.owners.topic(topic) ?? null),
+    )
+  }
+
+  /** Whose a thread's agent is, as every line it writes says it; nothing with one orchestrator. */
+  whoseThread(task: string): { with?: string } {
+    const topic = topicOfAgent(task)
+    return topic === null
+      ? {}
+      : forOrchestrator(this.config, ownerId(this.config, this.owners.topic(topic) ?? null))
+  }
+
   /** Why a task's agent may not be sent where it would go, and nothing was started; null where it may. */
   private notLinked(task: string, carrier: Carrier): string | null {
-    const why = sendRefused(this.config, senderOfTask(task), carrier)
+    const why = sendRefused(this.config, this.senderOf(task), carrier)
     return why ? `${task} was not started. ${why}` : null
   }
 
@@ -3598,7 +3660,7 @@ export class Workbench {
     const carrier = lane?.alive
       ? await this.carrierOf(lane)
       : (await this.agentHarness(task)).account
-    return writesFreely(this.config, id, senderOfTask(task), carrier)
+    return writesFreely(this.config, id, this.senderOf(task), carrier)
   }
 
   /** Who receives what a lane's agent sends: its account, or a provider's own sign-in here. */
@@ -3788,6 +3850,7 @@ export class Workbench {
     // it moves on a content-policy refusal; a wish nothing reads is not handed.
     const fallback = await this.fallbackFor(req.task, harness, adapter, account)
     const port = await worktreePortEnv(this.home, req.task)
+    const sender = this.senderOf(req.task)
     // What its `bash` may not search the whole of: Tade's declaration, never the harness's guess.
     const fence = await fenceEnv(this.config, req.task, req.cwd)
     // Where its project's builds go, and the lock they wait for (`builds.ts`): declared, never sniffed.
@@ -3808,7 +3871,14 @@ export class Workbench {
         ? { fallback }
         : {}),
       ...(thinking ? { thinking } : {}),
-      env: { ...port, ...fence, ...builds },
+      env: {
+        ...port,
+        ...fence,
+        ...builds,
+        // The company a thread's agent is one of, which the harness holds every request to.
+        // Said as none for any other thread, so one inherited is never taken for its own.
+        ...(isThreadAgent(req.task) ? { [WORKER_ENV.company]: sender.of ?? '' } : {}),
+      },
       // Nothing in its commits may say whose they are, so its host writes it down.
       ...(this.plainFor(req.task) && !isChatTask(req.task)
         ? { recordCommits: { home: this.home } }
@@ -4482,18 +4552,26 @@ export class Workbench {
     const topic = topicOfAgent(task)
     const places = topic ? placesFrom(await this.log.read({ types: PLACE_LINES })) : null
     const thread = topic && places ? threadNamed(places, topic) : null
+    const owner = this.whoseThread(task).with
     // And what its channel's other threads were about, by their summaries (design §9.1).
     const channelSummaries =
       topic && places
-        ? await channelSummariesFor(this.home, places, topic, CHANNEL_SUMMARIES, (thread, err) => {
-            void this.log.append({
-              type: 'warning',
-              task,
-              detail: {
-                message: `${task} was not told ${thread}'s summary: ${err instanceof Error ? err.message : String(err)}`,
-              },
-            })
-          })
+        ? await channelSummariesFor(
+            this.home,
+            places,
+            topic,
+            CHANNEL_SUMMARIES,
+            (thread, err) => {
+              void this.log.append({
+                type: 'warning',
+                task,
+                detail: {
+                  message: `${task} was not told ${thread}'s summary: ${err instanceof Error ? err.message : String(err)}`,
+                },
+              })
+            },
+            owner,
+          )
         : []
     return composeAgentPrompt({
       task,
@@ -4506,7 +4584,11 @@ export class Workbench {
       root: inBox ? null : configured ? expandHome(configured.root) : null,
       intent,
       branch: inBox?.branch ?? (head.ok ? head.stdout.trim() : ''),
-      notes: notesGiven(this.config, project, this.memory.recall(task)).told,
+      // A company's thread is told what its orchestrator is, never the notes about everything.
+      notes:
+        owner === undefined
+          ? notesGiven(this.config, project, this.memory.recall(task)).told
+          : notesFor(this.config, owner, this.memory.recall(task), this.owners),
       ...(hasLinks(this.config, project) ? { linked: true } : {}),
       ...(!inBox &&
       foldersHeldOn(process.platform) &&
@@ -4777,7 +4859,7 @@ export class Workbench {
     // Where it would start, which is what a start's plan is read for: one
     // running is where it is until the swap moves it.
     const running = this.registry.get(`${task}/agent` as LaneId)?.alive === true
-    const account = running ? at : this.swappedFor(harness, at, senderOfTask(task))
+    const account = running ? at : this.swappedFor(harness, at, this.senderOf(task))
     return {
       harness,
       account: account ?? null,
@@ -4926,13 +5008,14 @@ export class Workbench {
   }
 
   /**
-   * The models an added account last said it has, by name, as its list file
-   * holds them; never a built-in list, and empty where it was never read.
+   * The models an account last said it has, by name — null for the own
+   * sign-in — as its list file holds them; never a built-in list, and empty
+   * where it was never read.
    */
-  modelsOf(name: string): AccountModels | null {
-    const account = this.config.accounts[name]
-    if (!account) return null
-    return this.lister(account.harness, name).modelList?.() ?? null
+  modelsOf(name: string | null): AccountModels | null {
+    const harness = name === null ? 'durable' : this.config.accounts[name]?.harness
+    if (harness === undefined) return null
+    return this.lister(harness, name).modelList?.() ?? null
   }
 
   /** What a sign-in said it is, kept for `paysFor`: what it no longer says is forgotten. */
@@ -5331,6 +5414,7 @@ export class Workbench {
     return {
       config: this.config,
       working: async () => (this.boxed ? [] : (await this.workingAgents()).lanes),
+      sender: (task) => this.senderOf(task),
       carrier: (lane) => this.carrierOf(lane),
       model: async (lane) => (await this.lastModelOf(lane.task, lane.harness ?? 'durable'))?.id,
       lacks: async (account, said, thinking) => {
@@ -5401,6 +5485,7 @@ export class Workbench {
       },
       lanes: () => this.registry.list(),
       working: async () => (this.boxed ? [] : (await this.workingAgents()).lanes),
+      sender: (task) => this.senderOf(task),
       idle: (lane) =>
         this.workers.turnOf(lane.id) === 'idle' &&
         (this.workers.backgroundOf(lane.id)?.length ?? 0) === 0,
@@ -5536,7 +5621,7 @@ export class Workbench {
       )
     // Its conversation goes along, and with it whatever it could be told where it was.
     const stays =
-      kept && moveRefused(this.config, senderOfTask(req.task), kept.account ?? null, req.account)
+      kept && moveRefused(this.config, this.senderOf(req.task), kept.account ?? null, req.account)
     if (stays) throw new Error(`${req.task} stays where it is. ${stays}`)
     const unlinked = await this.modelNotLinked(req.task, harness, req.account ?? undefined)
     if (kept && unlinked) throw new ModelNotThere(`${req.task} stays where it is: ${unlinked}`)
@@ -6000,7 +6085,7 @@ export class Workbench {
     const model = await this.modelSaid(task.split('/')[0] ?? '', said, adapter, at)
     const why = sendRefused(
       this.config,
-      senderOfTask(task),
+      this.senderOf(task),
       adapter.carriedElsewhere?.(model) ?? at,
     )
     if (why) throw new Error(`${task} stays on the model it has. ${why}`)
@@ -6076,7 +6161,7 @@ export class Workbench {
     const account = this.swappedFor(
       harness,
       await this.accountOf(task, harness),
-      senderOfTask(task),
+      this.senderOf(task),
     )
     // One that has run goes on where it is; a new one may start on any of its project's links.
     const ran = this.registry.get(`${task}/agent` as LaneId) !== undefined
@@ -6746,6 +6831,7 @@ export class Workbench {
     const step = (what: () => Promise<unknown>) => what().catch((err) => void trouble.push(err))
     this.stopBumpWakes?.()
     this.stopRunAgents?.()
+    this.stopOwners()
     this.titles?.stop()
     await step(() => this.bumps.close())
     await step(() => this.log.append({ type: 'tade_closing', detail: { pid: process.pid } }))

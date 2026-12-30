@@ -26,7 +26,7 @@ export function positionOf(anchor, width, height, viewport) {
 }
 
 /** One of several choices says whether it is the one (`on`); a disabled item is still readable with the arrow keys, including why it is off. */
-function actionRow({ label, glyph, value, on, off, danger, href, out, pick }, close) {
+function actionRow({ label, glyph, face, value, on, off, danger, href, out, pick }, close) {
   const note = [value, off].filter(Boolean).join(' · ')
   const line = el(href && !off ? 'a' : 'button', {
     class: `action-row${danger ? ' is-danger' : ''}`,
@@ -40,7 +40,7 @@ function actionRow({ label, glyph, value, on, off, danger, href, out, pick }, cl
       title: note || undefined,
     },
   })
-  into(line, icon(glyph), el('span', { class: 'action-label', text: label }))
+  into(line, face ?? icon(glyph), el('span', { class: 'action-label', text: label }))
   if (note) into(line, el('span', { class: 'action-value', text: note }))
   line.addEventListener('click', () => {
     if (off) return

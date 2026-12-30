@@ -163,7 +163,7 @@ It is the only thing that proves the package works, and it is the whole release 
 - **then it installs that tarball into a directory of its own and runs the `tade` inside it** —
   `--version`, `--help`, `status --json`
 
-That last part is the point. `pnpm check` runs against this checkout, where every `@tade/…`
+That last part is the point. The suite runs against this checkout, where every `@tade/…`
 specifier resolves through pnpm's workspace links; it says nothing at all about whether a package a
 stranger installs can find its own files. Answering `--version` at all means every one of the
 packages resolved through the generated `exports` map, because the CLI builds its whole command tree
@@ -224,8 +224,8 @@ and a test never uses a real key or subscription.
 
 `.github/workflows/release.yml`, in order, and each waits for the one before it:
 
-1. **gate** — calls `.github/workflows/ci.yml`, which is `pnpm check` on ubuntu and macOS with the
-   suite alone on the machine. Not a copy of the gate: the same file every pull request gets, which
+1. **gate** — calls `.github/workflows/ci.yml`, which is format, types and the whole suite on
+   ubuntu and macOS, each alone on its machine. Not a copy of the gate: the same file every pull request gets, which
    is why `ci.yml` offers `workflow_call`.
 2. **pack** — checks the tag against `package.json`, writes the notes, stages and packs. No
    `pnpm install`: staging reads the workspace off disk and runs `git ls-files`, and if this job

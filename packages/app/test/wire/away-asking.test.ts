@@ -135,7 +135,11 @@ describe('the window’s slash commands typed on the away view’s line', () => 
   })
 
   it('has an answer for every command the window has, so a new one cannot become a sentence', () => {
-    const names = actions(initialState()).map((action) => action.name)
+    // Every one there can be: `/owner` is offered only where there are several orchestrators.
+    const state = initialState()
+    const names = actions({ ...state, threads: { ...state.threads, owned: true } }).map(
+      (action) => action.name,
+    )
     expect(Object.keys(FROM_AWAY).sort()).toEqual([...names].sort())
   })
 

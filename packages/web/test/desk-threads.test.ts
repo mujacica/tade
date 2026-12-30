@@ -6,6 +6,7 @@ import { HOME, pathOf, placeOf } from '../src/assets/next/place.js'
 import {
   ageSaid,
   agoOf,
+  answersIn,
   authorOf,
   automationRows,
   bellOf,
@@ -18,6 +19,8 @@ import {
   knowsOf,
   markOf,
   messagesOf,
+  ownerNamed,
+  ownersOf,
   pressesOf,
   railOf,
   sectionsOf,
@@ -928,5 +931,172 @@ describe('the screen', () => {
     box.dispatchEvent(Object.assign(new StillEvent('keydown'), { key: 'Enter' }))
     expect(box.value).toBe('/deploy ')
     expect(m.asked.some((one) => one.path === '/api/ask/thread')).toBe(false)
+  })
+})
+
+// Several orchestrators: each channel is one's own (`PlacesOut.owners`), so the list is kept by
+// whose it is, a new channel says whose, and an open thread says who answers there.
+describe('whose a channel is', () => {
+  const OWNED = {
+    channels: [
+      place('general', { owner: '@tade' }),
+      place('northwind', { owner: 'northwind', rev: 'nw1' }),
+      place('harbor', { owner: 'harbor' }),
+    ],
+    archived: [],
+    pinned: [],
+    accounts: ['personal', 'nw-team'],
+    why: null,
+    owners: [
+      { id: '@tade', name: 'Tade', accounts: ['personal'] },
+      { id: 'northwind', name: 'Northwind', accounts: ['nw-team'] },
+      { id: 'bluefin', name: 'Bluefin', accounts: [] },
+      { id: 'harbor', name: 'Harbor', gone: true, accounts: [] },
+    ],
+  }
+  const LIVE = thread('topic:live', { home: 'channel:northwind', owner: 'northwind' })
+  const settle = async (m: ReturnType<typeof machine>, next: Record<string, string>) => {
+    for (let i = 0; i < 3; i += 1) {
+      m.at(next)
+      await settled()
+    }
+  }
+  const owned = () => {
+    const m = machine()
+    m.answers.places = OWNED
+    m.answers.threads = {
+      channel: 'channel:northwind',
+      threads: [LIVE],
+      left: 0,
+      automations: [],
+      why: null,
+    }
+    m.answers['recent threads'] = {
+      threads: [{ thread: LIVE, at: ago(2), how: 'wrote' }],
+      why: null,
+    }
+    m.answers.thread = {
+      thread: LIVE,
+      lines: [
+        { seq: 1, at: ago(3), by: 'you', kind: 'said', says: 'where do you live' },
+        {
+          seq: 2,
+          at: ago(2),
+          by: 'orchestrator',
+          owner: 'northwind',
+          kind: 'said',
+          says: 'With Northwind.',
+        },
+      ],
+      left: 0,
+      agentWords: 'none',
+      why: null,
+    }
+    return m
+  }
+  const picked = (node: StillElement) =>
+    [...node.querySelectorAll('.th-owners button')]
+      .filter((one) => one.getAttribute('aria-checked') === 'true')
+      .map((one) => one.textContent)
+
+  it('is nothing at all with one orchestrator', () => {
+    expect(ownersOf(PLACES)).toBeNull()
+    expect(answersIn(LIVE, OWNED.channels[1], null)).toBeNull()
+    const rail = railOf(PLACES)
+    expect(
+      sectionsOf(rail, null, () => null, { one: false, now: NOW, owners: ownersOf(PLACES) }),
+    ).toEqual(sectionsOf(rail, null, () => null, { one: false, now: NOW }))
+  })
+
+  it('lists each orchestrator over the channels that are its, one with none too, one gone only over its own', () => {
+    const keys = (places: typeof OWNED) =>
+      sectionsOf(railOf(places), null, () => null, {
+        one: false,
+        now: NOW,
+        owners: ownersOf(places),
+      }).map((one) => one.key)
+    expect(keys(OWNED)).toEqual([
+      'owner:@tade',
+      'channel:general',
+      'owner:northwind',
+      'channel:northwind',
+      'owner:bluefin',
+      'owner:harbor',
+      'channel:harbor',
+    ])
+    expect(keys({ ...OWNED, channels: OWNED.channels.slice(0, 2) })).not.toContain('owner:harbor')
+  })
+
+  it('reads an owner out of a name, never a gone one', () => {
+    const owners = ownersOf(OWNED)
+    if (owners === null) throw new Error('there are several')
+    expect(ownerNamed(owners, '#Northwind')).toBe('northwind')
+    expect(ownerNamed(owners, 'northwind-refunds')).toBe('northwind')
+    expect(ownerNamed(owners, 'northwinds')).toBe('@tade')
+    expect(ownerNamed(owners, 'harbor')).toBe('@tade')
+    expect(ownerNamed(owners, '')).toBe('@tade')
+  })
+
+  it('says who answers: the company, its own agent where there is one, nobody where it is gone', () => {
+    const owners = ownersOf(OWNED)
+    expect(answersIn(LIVE, OWNED.channels[1], owners)).toMatchObject({
+      owner: { id: 'northwind', letter: 'N' },
+      said: 'Northwind › # northwind',
+      box: 'Message Northwind… / commands',
+    })
+    expect(answersIn({ ...LIVE, agent: { id: 'here/live' } }, null, owners)?.box).toBe(
+      'Message its agent… @tade asks Northwind · / commands',
+    )
+    expect(answersIn(null, OWNED.channels[2], owners)?.box).toContain('Nobody answers here')
+  })
+
+  it('names the company on what its orchestrator said, and marks the open thread with it', async () => {
+    const m = owned()
+    await settle(m, { of: 'channel:northwind', at: LIVE.key })
+    const node = m.shell.node
+    const said = messagesOf(m.answers.thread as Record<string, unknown>, ownersOf(OWNED)).at(-1)
+    expect(said).toMatchObject({ author: 'Northwind', owner: { id: 'northwind' } })
+    expect(node.querySelector('.th-owner .btn-words')?.textContent).toBe('Northwind › # northwind')
+    expect(node.querySelector('.th-box textarea')?.getAttribute('placeholder')).toBe(
+      'Message Northwind… / commands',
+    )
+  })
+
+  it('makes a channel for the company its name says, until another is pressed', async () => {
+    const m = owned()
+    await settle(m, { of: 'channel:general' })
+    const node = m.shell.node
+    node
+      .querySelector('.th-side-hd button[aria-label="New channel"]')
+      ?.dispatchEvent(new StillEvent('click'))
+    const form = node.querySelector('.th-make') as StillElement
+    expect(picked(form)).toEqual(['TTade'])
+    const name = form.querySelector('input') as StillElement
+    name.value = 'northwind-refunds'
+    name.dispatchEvent(new StillEvent('input'))
+    expect(picked(form)).toEqual(['NNorthwind'])
+    const bluefin = [...form.querySelectorAll('.th-owners button')].find((one) =>
+      one.textContent.includes('Bluefin'),
+    )
+    bluefin?.dispatchEvent(new StillEvent('click'))
+    name.value = 'northwind-refund'
+    name.dispatchEvent(new StillEvent('input'))
+    expect(picked(form)).toEqual(['BBluefin'])
+    form.dispatchEvent(new StillEvent('submit'))
+    await settled()
+    expect(m.asked.find((one) => one.path === '/api/act/channel')?.body).toMatchObject({
+      change: 'make',
+      name: 'northwind-refund',
+      owner: 'bluefin',
+    })
+  })
+
+  it('opens the form for a company from its own +', async () => {
+    const m = owned()
+    await settle(m, { of: 'channel:general' })
+    m.shell.node
+      .querySelector('button[aria-label="New channel for Bluefin"]')
+      ?.dispatchEvent(new StillEvent('click'))
+    expect(picked(m.shell.node.querySelector('.th-make') as StillElement)).toEqual(['BBluefin'])
   })
 })

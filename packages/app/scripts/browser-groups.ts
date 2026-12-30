@@ -7,6 +7,7 @@ import {
   groupWrites,
   orchestratorsOf,
   parseSetting,
+  senderOfTask,
   settingsOf,
   TADE,
 } from '@tade/core'
@@ -98,6 +99,7 @@ const write = (path: string, value: unknown) => {
 const host = (): LinkHost => ({
   config,
   working: async () => [],
+  sender: (task) => senderOfTask(task),
   carrier: async () => null,
   model: async () => undefined,
   lacks: async () => null,
@@ -117,7 +119,24 @@ const client = {
   },
   linkingSays: (change: LinkChange) => linkingSays(host(), change),
   link: (change: LinkChange, seen: string) => linkNow(host(), change, seen),
-  modelsOf: () => null,
+  modelsOf: (account: string | null) =>
+    account === 'studio' || account === 'spare'
+      ? {
+          readAt: NOW,
+          models: [
+            {
+              id: 'claude-code/claude-opus-5-6',
+              name: 'Claude Opus 5.6',
+              thinkingLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
+            },
+            {
+              id: 'claude-code/claude-haiku-5-5',
+              name: 'Claude Haiku 5.5',
+              thinkingLevels: ['off', 'low', 'medium', 'high'],
+            },
+          ],
+        }
+      : null,
   log: { append: async () => {} },
 }
 const projects = new ProjectsHere({ opts: { client }, note: () => {} } as unknown as Wiring, {
@@ -277,6 +296,32 @@ async function played(made: Engine, origin: string, state: object): Promise<void
   const mark = await page.evaluate(MARK)
   await at('?v=links&at=kestrel-etl', 'Add an account')
   await is('one mark an account', MARK, mark)
+
+  // A link's model and how hard it thinks, changed where it stands: only levels its model has.
+  await page.evaluate(PRESS('Change', 'studio'))
+  await until(page, `document.querySelector('.plain-form') !== null`)
+  await page.selectOption('.plain-form [name="model"]', 'claude-haiku-5-5')
+  await is(
+    'levels it has',
+    `[...document.querySelector('.plain-form [name="thinking"]').options].filter((one) => !one.hidden).map((one) => one.value).join(' ')`,
+    ' off low medium high',
+  )
+  await page.selectOption('.plain-form [name="thinking"]', 'low')
+  await shot(page, 'flow-0-changing')
+  await page.evaluate(PRESS('See what it changes'))
+  await until(page, HAS('What it changes'))
+  await shot(page, 'flow-0-changed')
+  await page.evaluate(PRESS('Save it'))
+  await until(page, HAS('claude-haiku-5-5 · thinking low'))
+  const [changed] = config.projects['kestrel-etl']?.links ?? []
+  note(
+    'changed',
+    'flow',
+    changed?.model === 'claude-haiku-5-5' &&
+      changed.thinking === 'low' &&
+      changed.for?.join() === 'large',
+    JSON.stringify(changed),
+  )
 
   await page.evaluate(PRESS('Add', 'spare'))
   await until(page, `document.querySelector('.plain-form') !== null`)

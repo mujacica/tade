@@ -407,8 +407,7 @@ export class App {
     })
     // The `/` menu's skills: the orchestrator's for its line, an agent's for a line that goes to it.
     this.skills = new SlashSkills(this.wire, {
-      at: (state) =>
-        skillsAt(state, (thread) => this.orchestrators.idFor(this.heart.threads.about(thread))),
+      at: (state) => skillsAt(state, (thread) => this.heart.threads.whose(thread)),
       read: (at, taken) =>
         at.to === 'agent'
           ? this.opts.client.agentSkills(at.task)

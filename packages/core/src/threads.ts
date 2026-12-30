@@ -156,6 +156,8 @@ export interface ThreadLine {
   asked?: string
   /** The task it is about, where that is not the thread's own (a line in an effort or a topic). */
   task?: string | null
+  /** Which orchestrator said it (`detail.with`), where it is a company's and not Tade's own. */
+  owner?: string
   /**
    * The pictures and files said with it, by the id each was handed over as
    * (`/api/ask/file`, 24 hex) — never a path. Absent where none went.
@@ -629,6 +631,7 @@ export function threadOf(
       memory.taskHome.set(event.task, thread as ThreadKey)
       return routed(thread as ThreadKey)
     }
+    case 'thread_trouble':
     case 'thread_summary': {
       const thread = text(detail.thread)
       return threadKind(thread) === null ? null : routed(thread as ThreadKey)
@@ -685,6 +688,7 @@ export const THREAD_READS = [
   'message_sent',
   'failed',
   'thread_message',
+  'thread_trouble',
 ] as const
 
 /** How many lines of one thread are kept in the fold: the newest, with how many went before. */
@@ -808,11 +812,16 @@ function byOf(event: TadeEvent): ThreadBy {
 /** A line's words as a thread draws them: somebody's own where it carries them, else Tade's. */
 function lineOf(event: TadeEvent): Omit<ThreadLine, 'seq' | 'at' | 'type'> {
   const words = wordsOf(event)
-  const n = event.detail.n
-  const line =
-    typeof n === 'number' && Number.isInteger(n) && n > 0 && 'thread' in event.detail
-      ? { ...words, n }
-      : words
+  const { n, with: whose } = event.detail
+  const line = {
+    ...words,
+    ...(typeof n === 'number' && Number.isInteger(n) && n > 0 && 'thread' in event.detail
+      ? { n }
+      : {}),
+    ...(words.by === 'orchestrator' && typeof whose === 'string' && whose !== ''
+      ? { owner: whose }
+      : {}),
+  }
   // What went with the person's words, by id (`said`, a topic begun with them).
   if (event.type !== 'said' && event.type !== 'thread_started') return line
   const files = threadFilesOf(event.detail.files)
@@ -916,6 +925,8 @@ function wordsOf(event: TadeEvent): Omit<ThreadLine, 'seq' | 'at' | 'type'> {
       return of('notice', d.state === 'passed' ? 'CI passed' : 'CI failed', { by: 'tade' })
     case 'message_sent':
       return of('said', text(d.said), { by: 'tade' })
+    case 'thread_trouble':
+      return of('notice', text(d.says) || text(d.why) || 'nobody could answer', { by: 'tade' })
     case 'failed':
       return of('notice', text(d.reason) || text(d.error) || 'failed', { by: 'tade' })
     case 'thread_message':
@@ -1302,6 +1313,8 @@ export interface PlaceView {
   muted: boolean
   archived: boolean
   pinned: boolean
+  /** The group it belongs to (`PlaceChannel.owner`); absent for Tade's own. */
+  owner?: string
   /** A channel's follow rules, as told. */
   follows: readonly { kind: string; projects: readonly string[]; match: string | null }[]
   /** The projects its threads are of, in the order first met: what its list can be filtered by. */
@@ -1350,6 +1363,7 @@ export function threadArea(fold: ThreadFold, places: Places): ThreadArea {
       muted: one.muted,
       archived: one.archived,
       pinned: pins.has(one.key),
+      ...(one.owner === null ? {} : { owner: one.owner }),
       follows: one.follows,
       projects,
     }

@@ -1,4 +1,10 @@
-import { KEY_BINDINGS, NUMBER_MODIFIERS } from '@tade/core/pure'
+import {
+  type ChannelOwner,
+  KEY_BINDINGS,
+  NUMBER_MODIFIERS,
+  ownerNamed,
+  TADE,
+} from '@tade/core/pure'
 import { pageBy } from '../frame.ts'
 import { close, type PanelOutcome, scrolled, stay, typed } from '../outcome.ts'
 
@@ -242,8 +248,17 @@ export interface PromptPanel {
   text: string
   /** A note that is about every project, not the one you are in. */
   everywhere: boolean
+  /** For a new channel, where there are several orchestrators: those it may belong to. */
+  owners?: readonly ChannelOwner[]
+  /** Whose the new channel is, once somebody chose: until then, as its name says. */
+  owner?: string
   busy: boolean
   error: string | null
+}
+
+/** Whose a channel being made is: the one chosen, else the one its name says, else Tade's. */
+export function ownerPicked(panel: Pick<PromptPanel, 'owners' | 'owner' | 'text'>): string {
+  return panel.owner ?? ownerNamed(panel.owners ?? [], panel.text) ?? TADE
 }
 
 /** Finding text in a terminal's scrollback, from the bottom up. */
@@ -595,6 +610,12 @@ export function promptKey(panel: PromptPanel, key: string | undefined, data: str
   if (key === 'enter') return savePrompt(panel)
   if (key === 'tab' && panel.purpose === 'note')
     return stay({ ...panel, everywhere: !panel.everywhere })
+  if (panel.owners && (key === 'tab' || key === 'shift+tab' || key === 'down' || key === 'up')) {
+    const ids = panel.owners.map((one) => one.id)
+    const by = key === 'tab' || key === 'down' ? 1 : -1
+    const at = (ids.indexOf(ownerPicked(panel)) + by + ids.length) % ids.length
+    return stay({ ...panel, owner: ids[at] ?? TADE })
+  }
   if (key === 'backspace') return stay({ ...panel, text: [...panel.text].slice(0, -1).join('') })
   if (key === 'ctrl+u') return stay({ ...panel, text: '' })
   if (key === 'space') return stay({ ...panel, text: `${panel.text} `, error: null })
@@ -757,6 +778,8 @@ export function promptClick(panel: PromptPanel, control: string): PanelOutcome {
   if (control === 'cancel') return close
   if (control === 'save') return savePrompt(panel)
   if (control === 'everywhere') return stay({ ...panel, everywhere: !panel.everywhere })
+  if (control.startsWith('owner:') && panel.owners)
+    return stay({ ...panel, owner: control.slice('owner:'.length) })
   // A note's own page does what its menu does: have its words, take it back,
   // or write the headline it is read by.
   if (panel.note && (control === 'copy' || control === 'forget' || control === 'headline'))

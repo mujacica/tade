@@ -58,6 +58,7 @@ export interface Page {
   waitForTimeout(ms: number): Promise<void>
   evaluate(body: string): Promise<unknown>
   fill(selector: string, value: string): Promise<void>
+  selectOption(selector: string, value: string): Promise<unknown>
   click(selector: string): Promise<void>
   dragAndDrop(from: string, to: string, opts?: object): Promise<void>
   screenshot(opts: object): Promise<unknown>

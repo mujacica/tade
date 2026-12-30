@@ -118,9 +118,12 @@ export class Faults {
     const now = this.wire.now()
     const project = await this.ownProject()
     if (!project) {
-      const { config } = this.wire.opts
+      const { config, client } = this.wire.opts
       const all = faultsIn(events, kind)
-      const facts = { ...all, tasks: all.tasks.filter((task) => mayHearTask(config, TADE, task)) }
+      const facts = {
+        ...all,
+        tasks: all.tasks.filter((task) => mayHearTask(config, TADE, task, client.owners)),
+      }
       if (facts.count === 0 || this.said.has(`nowhere:${kind}`)) return
       this.said.add(`nowhere:${kind}`)
       tellOrKeep(this.wire, this.orchestrator(), faultToldNowhere(facts), 'a harness fault')
@@ -135,10 +138,13 @@ export class Faults {
     }
     if (making && !events.some((event) => event.task === making)) return
     // Whoever looks into it is told of the agents their orchestrator hears of, and no others.
-    const { config } = this.wire.opts
+    const { config, client } = this.wire.opts
     const id = orchestratorFor(config, project)
     const all = faultsIn(events, kind, work.since)
-    const facts = { ...all, tasks: all.tasks.filter((task) => mayHearTask(config, id, task)) }
+    const facts = {
+      ...all,
+      tasks: all.tasks.filter((task) => mayHearTask(config, id, task, client.owners)),
+    }
     if (facts.unhealed === 0) return
     await this.make(project, facts, events)
   }

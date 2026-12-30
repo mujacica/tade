@@ -5,6 +5,7 @@ import {
   ConfigSchema,
   documentsDir,
   orchestratorFolder,
+  ownersFrom,
   TADE,
   type TadeEvent,
 } from '@tade/core'
@@ -49,13 +50,29 @@ function config(roots: Partial<Record<string, string>> = {}, per_company = true)
   })
 }
 
+/** Whose the channels are: #refunds Northwind's, #tidal Bluefin's, #releases Tade's, with a topic in each. */
+const OWNERS = ownersFrom([
+  { seq: 1, type: 'place_made', detail: { place: 'channel:refunds', owner: 'northwind' } },
+  { seq: 2, type: 'place_made', detail: { place: 'channel:tidal', owner: 'bluefin' } },
+  { seq: 3, type: 'place_made', detail: { place: 'channel:releases' } },
+  { seq: 4, type: 'thread_started', detail: { thread: 'topic:n1', home: 'channel:refunds' } },
+  { seq: 5, type: 'thread_started', detail: { thread: 'topic:b1', home: 'channel:tidal' } },
+  { seq: 6, type: 'thread_started', detail: { thread: 'topic:g1', home: 'channel:general' } },
+])
+
 const SCHEDULES = [
   { id: 's1', name: 'nightly', project: 'ledger' },
   { id: 's2', name: 'tide-times', project: 'tides' },
 ]
 
 const tadeOf = (over: object = {}): Workbench =>
-  ({ config: config(), home: '/home', schedules: () => SCHEDULES, ...over }) as unknown as Workbench
+  ({
+    config: config(),
+    home: '/home',
+    owners: OWNERS,
+    schedules: () => SCHEDULES,
+    ...over,
+  }) as unknown as Workbench
 
 describe('which calls an orchestrator may make', () => {
   const may = (id: string, method: string, params: Record<string, unknown>) =>
@@ -75,6 +92,15 @@ describe('which calls an orchestrator may make', () => {
     ['config/change', { path: 'groups.northwind.budget', value: '5' }],
     ['threads/act', { act: 'post', thread: 'task:ledger/fix' }],
     ['threads/act', { act: 'start', place: 'project:ledger' }],
+    ['threads/act', { act: 'start', place: '#refunds' }],
+    // Naming no channel, it is started in the first of its own (`ThreadTalk`).
+    ['threads/act', { act: 'start' }],
+    ['threads/act', { act: 'post', thread: 'topic:n1' }],
+    ['threads/act', { act: 'post', thread: 'run:s1:123' }],
+    ['threads/act', { act: 'file', task: 'ledger/fix', into: 'topic:n1' }],
+    ['task/create', { project: 'ledger', thread: 'topic:n1' }],
+    ['thread/agent', { thread: 'topic:n1' }],
+    ['worker/steer', { task: 'here/n1' }],
     ['said/search', { text: 'x' }],
   ])('lets a company’s do %s to its own work', (method, params) => {
     expect(may('northwind', method, params)).toEqual(params)
@@ -98,7 +124,17 @@ describe('which calls an orchestrator may make', () => {
     ['threads/act', { act: 'post', thread: 'task:tides/fix' }],
     ['threads/act', { act: 'start', place: 'project:tides' }],
     ['threads/act', { act: 'start', place: '#releases' }],
-    ['threads/act', { act: 'start' }],
+    ['threads/act', { act: 'start', place: '#general' }],
+    ['threads/act', { act: 'start', place: '#tidal' }],
+    ['threads/act', { act: 'post', thread: 'topic:b1' }],
+    ['threads/act', { act: 'post', thread: 'topic:g1' }],
+    ['threads/act', { act: 'post', thread: 'topic:never' }],
+    ['threads/act', { act: 'post', thread: 'run:s2:123' }],
+    ['threads/act', { act: 'file', task: 'ledger/fix', into: 'topic:b1' }],
+    ['task/create', { project: 'ledger', thread: 'topic:g1' }],
+    ['thread/agent', { thread: 'topic:b1' }],
+    ['thread/stop', { thread: 'topic:g1' }],
+    ['worker/steer', { task: 'here/b1' }],
     ['said/search', { text: 'x', project: 'tides' }],
     ['worker/steer', { task: 'gone/fix' }],
   ])(
@@ -107,6 +143,26 @@ describe('which calls an orchestrator may make', () => {
       expect(() => may('northwind', method, params)).toThrow(NOT_HEARD)
     },
   )
+
+  it('keeps a company’s threads from Tade, even where it reaches every project', () => {
+    const { groups, ...rest } = config()
+    const reached = {
+      ...rest,
+      groups: Object.fromEntries(
+        Object.entries(groups).map(([id, one]) => [id, { ...one, tade_reaches: true }]),
+      ),
+    }
+    const tade = tadeOf({ config: reached })
+    expect(callAllowed(tade, TADE, 'worker/steer', { task: 'ledger/fix' })).toBeTruthy()
+    for (const [method, params] of [
+      ['threads/act', { act: 'post', thread: 'topic:n1' }],
+      ['thread/agent', { thread: 'topic:n1' }],
+      ['worker/steer', { task: 'here/b1' }],
+    ] as const)
+      expect(() => callAllowed(tade, TADE, method, params), method).toThrow(NOT_HEARD)
+    expect(callAllowed(tade, TADE, 'thread/stop', { thread: 'topic:g1' })).toBeTruthy()
+    expect(() => answered(tade, TADE, 'status/read', { at: 'topic:n1' })).toThrow('held back')
+  })
 
   it('keeps the machine for Tade, and a shell from any that has something kept from it', () => {
     for (const [method, params] of [

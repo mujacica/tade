@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
+  MOST_FILES,
   STANDS_ASIDE,
   standsAside,
   timeShare,
@@ -35,9 +36,18 @@ describe('the related tests stand aside', () => {
   it('for a change that reaches more than half the suite, and not for half', () => {
     const named = ['packages/core/src/index.ts']
     expect(standsAside({ all: undefined, related: tests(51), named, tests: tests(100) })).toBe(
-      '51 of 100 test files are reached through what changed, more than half the suite: the related tests stand aside, and the full checks judge this change (pnpm check).',
+      '51 of 100 test files are reached through what changed, more than half the suite: the related tests stand aside, and the full checks judge this change (CI runs them).',
     )
     expect(standsAside({ all: undefined, related: tests(50), named, tests: tests(100) })).toBeNull()
+  })
+
+  it('for more files than run here without a person asking, however small a share', () => {
+    const named = ['packages/core/src/index.ts']
+    const suite = tests(MOST_FILES * 10)
+    const reach = (n: number) =>
+      standsAside({ all: undefined, related: tests(n), named, tests: suite })
+    expect(reach(MOST_FILES)).toBeNull()
+    expect(reach(MOST_FILES + 1)).toContain(`more than the ${MOST_FILES} run here`)
   })
 
   it('never for the tests somebody named, which is how a red batch is narrowed', () => {
@@ -55,7 +65,7 @@ describe('the related tests stand aside', () => {
     const took = new Map(suite.map((test) => [test, heavy.includes(test) ? 9_000 : 500]))
     const named = ['packages/checks/core/src/read.ts']
     expect(standsAside({ all: undefined, related: heavy, named, tests: suite, took })).toBe(
-      "30 of 90 test files are reached through what changed, and they took 90% of the suite's time when they last ran, more than half of it: the related tests stand aside, and the full checks judge this change (pnpm check).",
+      "30 of 90 test files are reached through what changed, and they took 90% of the suite's time when they last ran, more than a fifth of it: the related tests stand aside, and the full checks judge this change (CI runs them).",
     )
     // The same third, when it is the quick end, runs.
     const light = suite.slice(30, 60)
@@ -178,6 +188,23 @@ describe('pnpm test:related here', () => {
     const lines = ran.stdout.trim().split('\n')
     expect(lines.at(-1)).toMatch(/^pnpm-lock\.yaml is something every test runs under/)
     // Nothing ran: no vitest output at all.
+    expect(ran.stdout).not.toMatch(/Test Files/)
+  })
+
+  it('is no failure before a push, where CI judges it, and says no test ran', () => {
+    const ran = spawnSync(
+      process.execPath,
+      ['scripts/related.ts', '--before-push', 'pnpm-lock.yaml'],
+      {
+        cwd: ROOT,
+        encoding: 'utf8',
+        env: { ...process.env, INIT_CWD: ROOT },
+        timeout: 60_000,
+      },
+    )
+    expect(ran.status).toBe(0)
+    expect(ran.stdout).toContain('is something every test runs under')
+    expect(ran.stdout).toContain('No test ran here')
     expect(ran.stdout).not.toMatch(/Test Files/)
   })
 })

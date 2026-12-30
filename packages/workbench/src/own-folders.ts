@@ -17,8 +17,8 @@ import {
   ownUsesSaid,
   projectDir,
   realFolder,
+  type Sender,
   seesEveryProject,
-  senderOfTask,
   sendRefused,
   typedHome,
 } from '@tade/core'
@@ -51,6 +51,8 @@ export interface FolderHost {
   lanes(): LaneRecord[]
   /** The agents working now, whether or not this window supervises them. */
   working(): Promise<LaneRecord[]>
+  /** What a task's agent sends, by whose it is (`Workbench.senderOf`). */
+  sender(task: string): Sender
   /** Whether one is between turns, with nothing left running past its last. */
   idle(lane: LaneRecord): boolean
   stop(task: string): Promise<void>
@@ -222,7 +224,7 @@ async function moveAgents(
   const left = working.filter((lane) => !on.idle(lane)).map((lane) => lane.task)
   // Before any is touched: one that may not go there would be stopped for nothing (`links.ts`).
   for (const task of [...saved, ...working.map((lane) => lane.task)]) {
-    const why = sendRefused(on.config, senderOfTask(task), name)
+    const why = sendRefused(on.config, on.sender(task), name)
     if (why) throw new Error(`${task} cannot go on as ${name}, so nothing was moved. ${why}`)
   }
   const lanes = new Map(on.lanes().map((lane) => [lane.task, lane] as const))

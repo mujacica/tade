@@ -122,6 +122,7 @@ export class ScriptedBackend implements LinkBackend {
     attachments: true,
     hands: true,
     threadModels: true,
+    threadOwners: true,
     toolPreview: true,
     hunks: true,
     settings: true,

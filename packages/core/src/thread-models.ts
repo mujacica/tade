@@ -1,8 +1,11 @@
 import { OWN_SIGN_IN, signsInAs } from './borrows.ts'
+import { accountsOfCompany } from './companies.ts'
 import { type ChannelConfig, type Config, THREAD_ARCHIVE_DAYS } from './config.ts'
+import { sendRefused } from './links.ts'
 import type { PlaceChannel, ThreadModelTold, ThreadNotify } from './places.ts'
-import { accountFor, isAccountOf, isOwnSignIn } from './project.ts'
+import { accountFor, isAccountOf, isOwnSignIn, orchestratorAccount } from './project.ts'
 import { type ResolvedRoute, resolveRoute, sizeModel } from './routes.ts'
+import { TADE } from './tade-id.ts'
 import { TASK_SIZES, type TaskSize } from './task-size.ts'
 import { THINKING_LEVELS, type ThinkingLevel } from './thinking.ts'
 
@@ -109,12 +112,15 @@ const levelOf = (said: string | undefined): ThinkingLevel | undefined =>
 /**
  * What a thread's own agent runs on (design §5.1): its own choice, its
  * channel's, every thread's, else the `medium` size. `channel` is the
- * thread's home, `told` what was told for it (`Thread.model`).
+ * thread's home, `told` what was told for it (`Thread.model`), and `owner` the
+ * orchestrator that channel is of where there are several (`ownerId`): its
+ * account is then one that may carry that one's threads (`accountOfOwner`).
  */
 export function threadModelOf(
   config: Config,
   channel: string | null | undefined,
   told?: ThreadModelTold,
+  owner?: string,
 ): ThreadModel {
   const read = layers(config, channel, told)
   const modelAt = read.find((one) => one.said.model)
@@ -130,7 +136,10 @@ export function threadModelOf(
     route.thinking ??
     sized.thinking ??
     null
-  const account = accountOf(config, read, harness, size)
+  const account =
+    owner === undefined
+      ? accountOf(config, read, harness, size)
+      : accountOfOwner(config, read, harness, size, owner)
   return {
     asked,
     from: modelAt?.from ?? 'default',
@@ -161,6 +170,38 @@ function accountOf(
     if (isAccountOf(config, name, harness)) return name
   }
   return accountFor(config, null, harness, config.workers.sizes[size]?.account)
+}
+
+/**
+ * Who an owner's thread runs as: the first that may carry it of what the layers name, what
+ * new agents run as, the owner's orchestrator's own account and its company's others. A
+ * company's thread never leaves its company's accounts, whatever a layer names (`Sender.of`).
+ * Where none may, the first answers and the start is refused in words, as any other is.
+ */
+function accountOfOwner(
+  config: Config,
+  read: ReturnType<typeof layers>,
+  harness: string,
+  size: TaskSize,
+  owner: string,
+): string | null {
+  const own =
+    owner === TADE
+      ? orchestratorAccount(config)
+      : (config.groups[owner]?.orchestrator?.account ?? undefined)
+  const all = [
+    ...read.map(({ said }) => said.account || undefined),
+    accountFor(config, null, harness, config.workers.sizes[size]?.account),
+    own,
+    ...(owner === TADE ? [] : accountsOfCompany(config, owner)),
+  ].flatMap((name): (string | null)[] => {
+    if (name === undefined) return []
+    if (name === null || name === OWN_SIGN_IN || isOwnSignIn(config, signsInAs(harness), name))
+      return [null]
+    return isAccountOf(config, name, harness) ? [name] : []
+  })
+  const sender = owner === TADE ? { projects: [] } : { projects: [], of: owner }
+  return all.find((name) => sendRefused(config, sender, name) === null) ?? all[0] ?? null
 }
 
 /**

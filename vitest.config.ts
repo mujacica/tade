@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os'
 import { defineConfig } from 'vitest/config'
 
 // Every test reads the clock in UTC, whatever the machine's zone. A lane draws
@@ -50,14 +51,17 @@ export default defineConfig({
     globalSetup: ['./test/one-suite.ts'],
     // Tests build real git repos in tmp dirs; keep them isolated per file.
     pool: 'forks',
-    // Half the cores, where vitest's default is all of them but one: a worker
-    // per core is one suite taking the whole machine, with the window, the
-    // agents and every git and PTY process the tests themselves spawn left to
-    // fight over what is left — which is what makes a short timeout fire and
-    // read like a regression. `VITEST_MAX_WORKERS` or `--maxWorkers` overrides
-    // it for one run. On CI the runner is the step's own, three or four cores,
+    // Four, and never more than half the cores, where vitest's default is all of
+    // them but one. A worker is not one process: the tests spawn git, PTYs and
+    // the CLI, so half of 18 cores was nine workers and a machine nobody could
+    // work on (29 December), and a machine that is short is what makes a short
+    // timeout fire and read like a regression. A run also gives way to whoever
+    // is at the machine (`scripts/gently.ts`, `test/one-suite.ts`).
+    // `VITEST_MAX_WORKERS` or `--maxWorkers` overrides it for one run. On CI the runner is the step's own, three or four cores,
     // and halving those would only make the gate slower.
-    maxWorkers: process.env.CI ? undefined : '50%',
+    maxWorkers: process.env.CI
+      ? undefined
+      : Math.max(1, Math.min(4, Math.floor(availableParallelism() / 2))),
     coverage: {
       // Off unless asked for, because a partial run measured against whole-repo
       // floors is red for reasons that have nothing to do with the change.

@@ -6,8 +6,8 @@
 # `--no-verify` to, and because several agents commit in this checkout at once:
 # types and the smoke tests in here were tsc over the whole repository and
 # vitest on ~150 files for every commit, side by side, and that was a large
-# share of the machine. Types and tests are the full run's — `pnpm check`,
-# once before a push, and CI.
+# share of the machine. Types and the tests a branch touches are `pnpm check`'s,
+# before a push, and the whole suite is CI's.
 #
 # In a commit it reads what is being committed, written out of the index, and
 # never the working tree: several agents share one checkout, and nobody's

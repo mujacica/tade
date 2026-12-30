@@ -58,6 +58,7 @@ export const THREAD_CHANGES = [
 export const CHANNEL_CHANGES = [
   'make',
   'rename',
+  'owner',
   'archive',
   'restore',
   'pin',
@@ -155,10 +156,20 @@ const ChannelBody = z
       .default(''),
     /** `follow`, `unfollow`: the rule. */
     rule: Rule.optional(),
+    /** `make`, `owner`: the orchestrator it belongs to, `@tade` or a company's group. Left out of a `make`, Tade's. */
+    owner: z
+      .string()
+      .regex(/^[^\p{Cc}]{1,64}$/u)
+      .optional(),
   })
   .refine((body) => (body.change === 'make') === (body.channel === ''))
   .refine((body) => !['make', 'rename'].includes(body.change) || body.name.trim() !== '')
   .refine((body) => ['follow', 'unfollow'].includes(body.change) === (body.rule !== undefined))
+  .refine((body) =>
+    body.change === 'owner'
+      ? body.owner !== undefined
+      : body.change === 'make' || body.owner === undefined,
+  )
 
 const ThreadAgentBody = z.strictObject({
   ...Common,
@@ -298,6 +309,7 @@ export const THREAD: Verb = verbOf({
 const CHANNEL_SAID: Record<(typeof CHANNEL_CHANGES)[number], string> = {
   make: 'made a channel',
   rename: 'renamed a channel',
+  owner: 'said whose a channel is',
   archive: 'archived a channel',
   restore: 'brought a channel back',
   pin: 'pinned a channel',
@@ -315,14 +327,31 @@ const CHANNEL_SAID: Record<(typeof CHANNEL_CHANGES)[number], string> = {
 export const CHANNEL: Verb = verbOf({
   name: 'channel',
   needs: 'steer',
-  about: 'make, rename, archive, pin or mute a channel, or say which threads it follows',
+  about:
+    'make, rename, archive, pin or mute a channel, or say whose it is and which threads it follows',
   body: ChannelBody,
-  fields: ({ change, channel, name, rule }) => ({ change, channel, name, rule: rule ?? null }),
+  fields: ({ change, channel, name, rule, owner }) => ({
+    change,
+    channel,
+    name,
+    rule: rule ?? null,
+    owner: owner ?? null,
+  }),
   said: ({ change }) => CHANNEL_SAID[change],
   run:
-    ({ was, change, channel, name, rule }): Asked['run'] =>
+    ({ was, change, channel, name, rule, owner }): Asked['run'] =>
     (acting, from) =>
-      reach(acting, 'channel')({ was, change, channel, name, ...(rule ? { rule } : {}) }, from),
+      reach(acting, 'channel')(
+        {
+          was,
+          change,
+          channel,
+          name,
+          ...(rule ? { rule } : {}),
+          ...(owner === undefined ? {} : { owner }),
+        },
+        from,
+      ),
 })
 
 /**

@@ -40,7 +40,9 @@ import { answersFor, companyOf, projectsTold } from '../src/groups.ts'
 import { plansSaidFrom } from '../src/limits.ts'
 import {
   bareModel,
+  linesIn,
   linkRows,
+  linksEdited,
   linksWith,
   linksWithout,
   modelLinked,
@@ -763,6 +765,28 @@ describe('links between projects and accounts', () => {
       expect(models(whole)).toEqual([undefined, 'claude-sonnet-5-6'])
       expect(linksWithout(c, 'tides', 'bluefin-team')).toHaveLength(1)
       expect(linksWithout(c, 'tides', 'bluefin-team', 'opus-5.6')).toHaveLength(2)
+    })
+
+    it('are changed one at a time where they stand, what is left out taken off', () => {
+      const [first] = LINKS
+      const was = { row: 1, account: first?.account ?? '', was: first?.model }
+      const edited = linksEdited(c, 'tides', { ...was, model: 'claude-haiku-5-5', thinking: 'low' })
+      expect(edited[0]).toEqual({ ...first, model: 'claude-haiku-5-5', thinking: 'low' })
+      expect(edited.slice(1)).toEqual(LINKS.slice(1))
+      // Neither said is every model the account has, thinking as nothing set does.
+      const { model: _model, thinking: _thinking, ...bare } = first ?? {}
+      expect(linksEdited(c, 'tides', was)[0]).toEqual(bare)
+      const refused = (over: object) => () => linksEdited(c, 'tides', { ...was, ...over })
+      expect(refused({ was: 'claude-haiku-5-5' })).toThrow('have changed since you looked')
+      expect(refused({ row: 9 })).toThrow('have changed since you looked')
+      expect(refused({ model: first?.model, thinking: first?.thinking })).toThrow('already')
+      const twin = LINKS.find((one, at) => at > 0 && one.account === first?.account)
+      expect(refused({ model: twin?.model })).toThrow('change that link, or remove it first')
+    })
+
+    it('are offered each line there is, once', () => {
+      const ids = ['claude-code/claude-opus-5-6', 'claude-opus-5-5', 'claude-haiku-5-5', 'gpt-5']
+      expect(linesIn(ids)).toEqual(['opus', 'haiku'])
     })
 
     it('hold queued work while none can run it, and only then', () => {
@@ -1808,7 +1832,9 @@ describe('what the Projects page says, from the rules', () => {
   it('lists a project’s links by kind of work, heaviest first', () => {
     const rows = linksByWork(P, 'atlas')
     expect(rows.map((one) => one.work)).toEqual(['heavy', 'normal', 'easy'])
-    expect(rows[0]?.rows).toEqual([{ at: 1, account: 'work', model: 'opus', off: '' }])
+    expect(rows[0]?.rows).toEqual([
+      { at: 1, row: 1, account: 'work', model: 'opus', thinking: '', off: '' },
+    ])
     expect(rows[2]?.rows).toEqual([])
   })
 

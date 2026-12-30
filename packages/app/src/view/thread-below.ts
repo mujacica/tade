@@ -205,7 +205,10 @@ export function threadBelow(
         .text(`${thread.left} earlier lines`, skin.hint)
         .build(),
     )
-  for (const line of lines) body.push(...lineRows(line, thread, inner, skin, pointer, clock, cards))
+  for (const line of lines)
+    body.push(
+      ...lineRows(line, thread, inner, skin, pointer, clock, cards, false, facts.owners?.all),
+    )
   if (lines.length === 0)
     body.push(
       new Row(inner, skin, pointer).space(1).text('Nothing said here yet.', skin.hint).build(),

@@ -3,6 +3,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gate, REPORT_NAME } from './coverage-report.ts'
+import { gently } from './gently.ts'
 import { TOOK_RECORD, tookRecord } from './related-aside.ts'
 import {
   BLOBS,
@@ -35,7 +36,8 @@ import {
 //                            `--took` writes the record from the merge)
 //
 // This is what the `tests` check runs, so coverage is measured wherever the
-// gate is: on your machine, in `pnpm check`, and in CI. It costs nothing —
+// gate is: in CI, and here in a run Tade starts or one a person asks for
+// (`FULL_ENV`, `test/one-suite.ts`; typed bare it is refused). It costs nothing —
 // 111.6s with coverage against 111.8s without, which is noise — so there is no
 // version of the suite that is "the one where we also look".
 //
@@ -58,7 +60,8 @@ const report = fileURLToPath(new URL(`../${REPORT}`, import.meta.url))
 
 /** Run vitest with these arguments, then this with its exit code (1 where a signal ended it). */
 function suite(vitestArgs: string[], then: (code: number) => void): void {
-  const child = spawn(process.execPath, [vitest, ...vitestArgs], { cwd: ROOT, stdio: 'inherit' })
+  const run = gently({ command: process.execPath, args: [vitest, ...vitestArgs] })
+  const child = spawn(run.command, run.args, { cwd: ROOT, stdio: 'inherit' })
   child.on('exit', (code, signal) => then(signal === null ? (code ?? 1) : 1))
 }
 

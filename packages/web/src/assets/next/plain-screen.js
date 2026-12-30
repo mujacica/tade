@@ -303,6 +303,7 @@ export function plainScreen(ctx, shell) {
       else sent.for = [sent.for]
     }
     if (sent.model === '') delete sent.model
+    if (sent.thinking === '') delete sent.thinking
     const answer = await ctx.ask('POST', path, sent)
     if (mine !== asked) return
     if (answer.status !== 200 || unheard(answer)) return failed(answer)
@@ -315,7 +316,10 @@ export function plainScreen(ctx, shell) {
       ? {
           account: body.account,
           change: body.change,
+          row: body.row,
+          was: body.was,
           model: filled.model || undefined,
+          thinking: filled.thinking || undefined,
           for: filled.for ? [filled.for] : undefined,
           said: words,
           seen: answer.body.seen,

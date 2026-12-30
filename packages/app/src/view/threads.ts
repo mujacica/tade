@@ -1,8 +1,10 @@
 import {
+  type ChannelOwner,
   channelOf,
   DEFAULT_PLACE,
   type PlaceView,
   printable,
+  TADE,
   type Thread,
   type ThreadBy,
   type ThreadLine,
@@ -16,6 +18,7 @@ import type { Band, Skin } from '../skin.ts'
 import { blank, type Drawn, type Pointer, Row, stack } from '../ui.ts'
 import { widthOf } from '../width.ts'
 import { AUTOMATIONS_ACTIONS, automationsShown } from './automations.ts'
+import { markOwner, type OwnerShown, ownerName, ownerShown, ownersShown } from './owner-marks.ts'
 import {
   barBeside,
   type ListItem,
@@ -77,6 +80,10 @@ export const THREADS_ACTIONS = {
   follow: 'threads-follow:',
   archive: 'threads-archive:',
   newChannel: 'threads-new-channel',
+  /** Followed by an orchestrator's id: a channel of its own (its section's `+`). */
+  newChannelFor: 'threads-new-channel-for:',
+  /** Followed by a channel's key, or nothing for the one open: the menu that gives it to another. */
+  owner: 'threads-owner:',
   newThread: 'threads-new-thread',
   rename: 'threads-rename',
   link: 'threads-link',
@@ -200,7 +207,7 @@ function threadRow(
     if (age) r.text(age, skin.hint, target).space()
   })
   const rows = [tabbed(width, skin, band, inner.build(), target)]
-  const said = lastWords(thread)
+  const said = lastWords(thread, facts.owners?.all)
   if (said !== '') rows.push(secondRow(width, skin, pointer, band, said, target, 2))
   const told = factsOf(thread, agent, facts.models?.get(thread.key))
   const under = [told.glyph && `${told.glyph} ${told.agent}`, told.rest].filter(Boolean).join(' · ')
@@ -219,6 +226,7 @@ function sideThreadRow(
   now: number,
   date: (at: number) => string,
   glyph?: string,
+  owner: OwnerShown | null = null,
 ): { text: string; hits: Hit[] } {
   const target: Target = { kind: 'action', name: `${THREADS_ACTIONS.thread}${thread.key}` }
   const on = state.threads.thread === thread.key
@@ -228,6 +236,7 @@ function sideThreadRow(
     ? [glyph, skin.signal]
     : dotOf(thread, agentWordOf(thread, facts.agents), now, skin)
   row.text(dot, tone, target).space()
+  if (owner !== null) markOwner(row, owner).space()
   const age = ageOf(thread.last, now, date)
   row.text(
     shortened(
@@ -314,6 +323,14 @@ export const groupId = (channel: string): string => `threads-group:${channel}`
 /** The fold of a channel's Archived row, closed until opened (`state.opened`). */
 export const archivedId = (channel: string): string => `threads-archived:${channel}`
 
+/** The live channels in the order they are drawn: each orchestrator's own together, where there are several. */
+export function channelsInOrder(facts: ThreadsFacts): readonly PlaceView[] {
+  const { channels } = facts.area
+  const all = facts.owners?.all
+  if (all === undefined) return channels
+  return all.flatMap(({ id }) => channels.filter((one) => (one.owner ?? TADE) === id))
+}
+
 /**
  * Every thread down the side, in the order it is drawn: each live channel's
  * group as it is sorted, a thread linked into two counted once, where it is
@@ -322,7 +339,7 @@ export const archivedId = (channel: string): string => `threads-archived:${chann
 export function sideOrder(state: AppState, facts: ThreadsFacts): Thread[] {
   const seen = new Set<string>()
   const out: Thread[] = []
-  for (const place of facts.area.channels) {
+  for (const place of channelsInOrder(facts)) {
     for (const one of placeThreads(place, sortOf(state, place.key)).shown) {
       if (seen.has(one.key)) continue
       seen.add(one.key)
@@ -366,7 +383,10 @@ export function threadsStep(
  * Down the side (design §10 and its addendum): RECENT, the threads you were
  * last in; PINNED; then each channel as a group — `# name`, its unread, its
  * order and `+` — listing its newest threads, a draft at the top, `+ N more`
- * to its page and a folded Archived under it; archived channels last.
+ * to its page and a folded Archived under it; archived channels last. Where
+ * there are several orchestrators each heads the channels that are its, one
+ * with none too, its `+` making one there; and RECENT and PINNED, which mix
+ * them, say whose each thread is.
  */
 export function threadSections(
   state: AppState,
@@ -390,8 +410,9 @@ export function threadSections(
   const { area } = facts
   const now = frame.now ?? 0
   const date = frame.date ?? clockOf(frame)
-  const side = (thread: Thread, glyph?: string) =>
-    sideThreadRow(width, skin, pointer, thread, state, facts, now, date, glyph)
+  const side = (thread: Thread, glyph?: string, owner: OwnerShown | null = null) =>
+    sideThreadRow(width, skin, pointer, thread, state, facts, now, date, glyph, owner)
+  const whose = (thread: Thread) => ownerShown(facts, facts.owners?.of.get(thread.key))
   const sections: Section[] = []
   const recent = recentThreads(facts)
   if (recent.length > 0) {
@@ -399,7 +420,7 @@ export function threadSections(
       id: 'threads-recent',
       label: 'RECENT',
       count: null,
-      rows: () => recent.map((one) => side(one.thread)),
+      rows: () => recent.map((one) => side(one.thread, undefined, whose(one.thread))),
     })
   }
   if (area.pinned.length > 0) {
@@ -410,12 +431,47 @@ export function threadSections(
       rows: () =>
         area.pinned.map((one) =>
           one.kind === 'thread'
-            ? side(one.thread, '★')
+            ? side(one.thread, '★', whose(one.thread))
             : placeRow(width, skin, pointer, one.place, state),
         ),
     })
   }
-  for (const place of area.channels) {
+  const heads = ownersShown(facts)
+  let head = 0
+  const headed = (owner: string | null) => {
+    for (; head < heads.length; head++) {
+      const one = heads[head] as OwnerShown
+      // One that is gone is there only for the channels still naming it.
+      if (one.gone && one.id !== owner) continue
+      sections.push({
+        id: `threads-owner:${one.id}`,
+        label: ownerName(one),
+        count: null,
+        owner: one,
+        rows: () => [],
+        ...(one.gone
+          ? {}
+          : {
+              actions: [
+                {
+                  label: '+',
+                  target: { kind: 'action', name: `${THREADS_ACTIONS.newChannelFor}${one.id}` },
+                  look: 'add' as const,
+                },
+              ],
+            }),
+      })
+      if (one.id === owner) {
+        head++
+        return
+      }
+    }
+  }
+  let under: string | null = null
+  for (const place of channelsInOrder(facts)) {
+    const theirs = place.owner ?? TADE
+    if (theirs !== under) headed(theirs)
+    under = theirs
     const sort = sortOf(state, place.key)
     const { shown } = placeThreads(place, sort)
     const archived = archivedIn(facts, place.key)
@@ -470,13 +526,18 @@ export function threadSections(
       },
     })
   }
+  headed(null)
+  // Each orchestrator's own `+` makes one, so with none archived there is nothing to say here.
+  if (facts.owners !== undefined && area.archived.length === 0) return sections
   const newChannel: Target = { kind: 'action', name: THREADS_ACTIONS.newChannel }
   sections.push({
     id: 'threads-archived',
     label: 'ARCHIVED CHANNELS',
     count: area.archived.length > 0 ? area.archived.length : null,
     quiet: true,
-    actions: [{ label: '+', target: newChannel, look: 'add' }],
+    ...(facts.owners === undefined
+      ? { actions: [{ label: '+', target: newChannel, look: 'add' }] }
+      : {}),
     rows: (row) =>
       area.archived.length === 0
         ? [row().space(3).text('none — + makes a channel', skin.hint).build()]
@@ -544,8 +605,10 @@ export function lineRows(
   clock: (at: number) => string,
   cards: ReadonlyMap<string, Waiting>,
   reply = false,
+  owners: readonly ChannelOwner[] = [],
 ): { text: string; hits: Hit[] }[] {
-  const by = BY_WORDS[line.by]
+  const theirs = line.owner ? owners.find((one) => one.id === line.owner) : undefined
+  const by = theirs ? shortened(printable(theirs.name), 16) : BY_WORDS[line.by]
   const indent = reply ? 4 : 0
   const lead = `${by.padEnd(6)} ${clock(line.at)}  `
   const room = Math.max(8, width - indent - widthOf(lead) - 2)
@@ -686,7 +749,7 @@ export function filedReply(line: Pick<ThreadLine, 'type' | 'by' | 'says'>): bool
 
 /** The keys under the channel page and a thread, as §10 says them. */
 const LIST_KEYS = 'j/k move · J/K unread · n new · s sort · / search · a autos'
-const THREAD_KEYS = 'M model · p pin · m mute · f follow · r rename · ⌫ archive · @tade asks Tade'
+const THREAD_KEYS = 'M model · p pin · m mute · f follow · r rename · ⌫ archive · @tade asks '
 
 /**
  * The Threads place's pane (design §10): the two columns are the side and
@@ -793,17 +856,28 @@ function renderChannel(
   })
   top.push(head.build())
   const model = facts.models?.get(key)
+  const owner = ownerShown(facts, place?.owner)
   const about = [
-    key === DEFAULT_PLACE ? 'everything nobody’s project' : 'yours',
+    ...(owner === null ? [key === DEFAULT_PLACE ? 'everything nobody’s project' : 'yours'] : []),
     ...(model ? [`default model ${model.label}${model.account ? ` · ${model.account}` : ''}`] : []),
     ...(place && place.projects.length > 0 ? [`links ${place.projects.join(', ')}`] : []),
   ].join(' · ')
-  top.push(
-    new Row(width, skin, pointer)
-      .space()
-      .text(shortened(about, width - 2), skin.hint)
-      .build(),
-  )
+  const second = new Row(width, skin, pointer).space()
+  if (owner !== null) {
+    // Whose it is, and so who answers in it: pressed to give it to another, but #general never is.
+    markOwner(second, owner).space()
+    const change: Target = { kind: 'action', name: `${THREADS_ACTIONS.owner}${key}` }
+    if (key === DEFAULT_PLACE) second.text(ownerName(owner), skin.where)
+    else
+      second.text(
+        `${ownerName(owner)} ▾`,
+        pointingIn(pointer.hover, [change]) ? skin.link : skin.where,
+        change,
+      )
+    if (about !== '') second.text(' · ', skin.hint)
+  }
+  second.text(shortened(about, Math.max(0, width - second.used - 1)), skin.hint)
+  top.push(second.build())
   const foot: { text: string; hits: Hit[] }[] = []
   for (const rule of place?.follows ?? [])
     foot.push(
@@ -920,9 +994,17 @@ export function renderThread(
     shortened(printable(thread.title) || thread.key, Math.max(8, Math.floor(width / 2))),
     skin.you,
   )
+  const owners = facts.owners?.all
+  const owner = ownerShown(facts, facts.owners?.of.get(thread.key))
+  if (owner !== null && room() > 12) {
+    markOwner(head.space(2), owner).space()
+    head.text(shortened(`${ownerName(owner)} ›`, room()), skin.where)
+  }
   const home = thread.channels[0]
   if (home && room() > 8)
-    head.space(2).text(shortened(placeLabel(home, facts.area), room()), skin.where)
+    head
+      .space(owner === null ? 2 : 1)
+      .text(shortened(placeLabel(home, facts.area), room()), skin.where)
   if (agent !== null && room() > 6) {
     const word =
       agent === 'working'
@@ -964,7 +1046,10 @@ export function renderThread(
   const keys = [
     new Row(width, skin, pointer)
       .space()
-      .text(shortened(THREAD_KEYS, width - 2), skin.hint)
+      .text(
+        shortened(`${THREAD_KEYS}${owner === null ? 'Tade' : ownerName(owner)}`, width - 2),
+        skin.hint,
+      )
       .build(),
   ]
   const said = facts.said?.thread === thread.key ? facts.said : null
@@ -995,7 +1080,9 @@ export function renderThread(
       )
         // A card stands apart, with a row of room either side; a pause of an hour is a new stretch.
         rows.push(blank(w))
-      rows.push(...lineRows(line, thread, w, skin, pointer, clock, cards, isReply(line, thread)))
+      rows.push(
+        ...lineRows(line, thread, w, skin, pointer, clock, cards, isReply(line, thread), owners),
+      )
       previous = line
     }
     if (said !== null && said.words === null)

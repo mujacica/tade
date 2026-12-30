@@ -10,6 +10,7 @@ import {
   forOrchestrator,
   hearsAll,
   mayHear,
+  mayHearPlace,
   mayHearTask,
   namesUnheard,
   notesFor,
@@ -18,9 +19,13 @@ import {
   perCompany,
   pointsUnheard,
   readAs,
+  type ScheduleAsked,
+  scheduleAbout,
   TADE,
   type TadeEvent,
   threadIs,
+  threadKind,
+  topicOfAgent,
 } from '@tade/core'
 import { keptPicture, readKeptPicture } from '@tade/harnesses-core'
 import { pictureForModel } from '@tade/harnesses-core/fit'
@@ -80,6 +85,12 @@ const setting: Asks = (p) => {
   return { machine: true, lines: true }
 }
 
+/** What a thread is about: a run's and a finding's is its schedule. */
+const threadAbout = (key: string): string => {
+  const [, schedule] = /^(?:run|finding):([^:]+)/.exec(key) ?? []
+  return schedule ? `schedule:${schedule}` : threadIs(key)
+}
+
 /** What each method of the host is about. One that is not here is refused where anything is kept from anybody. */
 export const SCOPE: Readonly<Record<string, Asks>> = {
   'origin/allow': NOTHING,
@@ -92,7 +103,9 @@ export const SCOPE: Readonly<Record<string, Asks>> = {
   },
   'memory/retire': NOTHING,
   'file/read': NOTHING,
-  'task/create': project(),
+  'task/create': (p) => ({
+    about: [text(p.project), ...[text(p.thread)].filter(Boolean).map(threadAbout)],
+  }),
   'task/done': task(),
   'task/park': task(),
   'task/rename': task(),
@@ -174,17 +187,18 @@ export const SCOPE: Readonly<Record<string, Asks>> = {
   'servers/act': MACHINE,
   'servers/say': MACHINE,
   'threads/list': NOTHING,
+  // Whose a channel is, by the name it is called, is known where the channels are: a place that
+  // is not this orchestrator's is answered there as one that is not there (`ThreadTalk.act`).
   'threads/act': (p) => ({
     about: [
-      ...[p.thread, p.into].map(text).filter(Boolean).map(threadIs),
+      ...[text(p.thread)].filter(Boolean).map(threadAbout),
+      ...[text(p.into)].filter((into) => threadKind(into) !== null).map(threadAbout),
       ...[text(p.task)].filter(Boolean),
-      // A place is a project's section, or a channel, which is Tade's.
       ...[text(p.place)].filter(Boolean).map((one) => `place:${one}`),
-      ...(text(p.thread) || text(p.task) || text(p.place) ? [] : ['here']),
     ],
   }),
-  'thread/agent': (p) => ({ about: [threadIs(text(p.thread))] }),
-  'thread/stop': (p) => ({ about: [threadIs(text(p.thread))] }),
+  'thread/agent': (p) => ({ about: [threadAbout(text(p.thread))] }),
+  'thread/stop': (p) => ({ about: [threadAbout(text(p.thread))] }),
   'chat/list': MACHINE,
   'chat/open': (p) => (text(p.cwd) ? { shell: true } : { machine: true }),
   'chat/reopen': MACHINE,
@@ -215,8 +229,13 @@ const unscoped = (tade: Workbench, id: string): boolean => hearsAll(tade.config,
  * never the view: what is refused has to be known to be refused.
  */
 export function callAllowed(tade: Workbench, id: string, method: string, p: Params): Params {
-  if (unscoped(tade, id)) return p
   const asks = Object.hasOwn(SCOPE, method) ? SCOPE[method] : undefined
+  if (unscoped(tade, id)) {
+    // Every project is Tade's to hear of there, and still no company's thread is.
+    const threads = asks?.(p).about?.filter((one) => topicOfAgent(one) !== null) ?? []
+    if (threads.some((one) => !isHeard(tade, id, one))) throw new Error(NOT_HEARD)
+    return p
+  }
   if (!asks) throw new Error(`${method} is refused here: whose it is about is not known`)
   const { about = [], machine, shell } = asks(p)
   const name = orchestratorName(tade.config, id)
@@ -234,12 +253,16 @@ export function callAllowed(tade: Workbench, id: string, method: string, p: Para
   return method === 'project/open' ? p : rest
 }
 
+/** Whether a schedule is one an orchestrator may hear of: its project's, or nobody's that posts in its channel. */
+const hearsSchedule = (tade: Workbench, id: string, one: ScheduleAsked): boolean =>
+  mayHearTask(tade.config, id, scheduleAbout(tade.config, one), tade.owners)
+
 function isHeard(tade: Workbench, id: string, one: string): boolean {
   const { config } = tade
   if (one.startsWith('schedule:')) {
     const wanted = one.slice('schedule:'.length)
     const found = tade.schedules().find((each) => each.id === wanted || each.name === wanted)
-    return found !== undefined && mayHearTask(config, id, found.project)
+    return found !== undefined && hearsSchedule(tade, id, found)
   }
   if (one.startsWith('group:')) {
     const group = one.slice('group:'.length)
@@ -250,9 +273,15 @@ function isHeard(tade: Workbench, id: string, one: string): boolean {
     const said = one.slice(one.indexOf(':') + 1)
     const word = said.replace(/^(?:project|channel):/, '').replace(/^#/, '')
     if (Object.hasOwn(config.projects, word)) return mayHear(config, id, word)
-    return one.startsWith('word:') || id === TADE
+    // By its id; one it names by what it is called is looked for among its own (`ThreadTalk`).
+    const place = `channel:${word}`
+    return (
+      one.startsWith('word:') ||
+      tade.owners.place(place) === undefined ||
+      mayHearPlace(config, id, place, tade.owners)
+    )
   }
-  return mayHearTask(config, id, one)
+  return mayHearTask(config, id, one, tade.owners)
 }
 
 /** An answer as an orchestrator is given it, or throws where it points at what it may not hear of. */
@@ -263,10 +292,15 @@ export function answered(
   result: unknown,
   p: Params = {},
 ): unknown {
-  if (unscoped(tade, id)) return result
+  if (unscoped(tade, id) && !perCompany(tade.config)) return result
   // A picture the person sent it has no names to look for, and its bytes would spell some by chance.
   if (method === 'file/read' && isPicture(result)) return result
   const { config } = tade
+  const HELD = 'The answer has something in it that is not yours to hear of, so it was held back.'
+  if (unscoped(tade, id)) {
+    if (pointsUnheard(config, id, JSON.stringify(result) ?? '', tade.owners)) throw new Error(HELD)
+    return result
+  }
   const { lines } = SCOPE[method]?.({}) ?? {}
   const said =
     typeof result === 'string' && lines
@@ -274,7 +308,9 @@ export function answered(
           .split('\n')
           .filter(
             (line) =>
-              !namesUnheard(config, id, line) && (id === TADE || itsOwn(config, id, method, line)),
+              !namesUnheard(config, id, line) &&
+              !pointsUnheard(config, id, line, tade.owners) &&
+              (id === TADE || itsOwn(config, id, method, line)),
           )
           .join('\n')
       : result
@@ -282,10 +318,8 @@ export function answered(
   // An extension's tool about no project answers for the machine: a name alone is too much.
   const input = (p.input ?? {}) as Params
   const strict = method === 'extension/call' && !text(input.project) && !text(input.task)
-  if (strict ? namesUnheard(config, id, whole) : pointsUnheard(config, id, whole))
-    throw new Error(
-      'The answer has something in it that is not yours to hear of, so it was held back.',
-    )
+  if ((strict && namesUnheard(config, id, whole)) || pointsUnheard(config, id, whole, tade.owners))
+    throw new Error(HELD)
   return said
 }
 
@@ -298,7 +332,7 @@ function itsOwn(config: Workbench['config'], id: string, method: string, line: s
 
 /** What a call that failed says to an orchestrator: an error often lists what there is instead. */
 export function failed(tade: Workbench, id: string, why: string): string {
-  return unscoped(tade, id) || !namesUnheard(tade.config, id, why)
+  return !namesUnheard(tade.config, id, why) && !pointsUnheard(tade.config, id, why, tade.owners)
     ? why
     : 'That could not be done, and why names something that is not yours to hear of.'
 }
@@ -309,11 +343,14 @@ export function failed(tade: Workbench, id: string, why: string): string {
  * is written through it says whose it was.
  */
 export function scopedTade(tade: Workbench, id: string): Workbench {
-  const hears = (one: string) => mayHearTask(tade.config, id, one)
+  const hears = (one: string) => mayHearTask(tade.config, id, one, tade.owners)
   const read = async (filter: EventFilter = {}): Promise<TadeEvent[]> => {
-    const scheduled = new Map(tade.schedules?.().map((one) => [one.id, one.project]) ?? [])
+    const scheduled = new Map(
+      tade.schedules?.().map((one) => [one.id, scheduleAbout(tade.config, one)]) ?? [],
+    )
     const may = (event: TadeEvent) =>
-      readAs(tade.config, id, event, (schedule) => scheduled.get(schedule) ?? null) ?? []
+      readAs(tade.config, id, event, (schedule) => scheduled.get(schedule) ?? null, tade.owners) ??
+      []
     const { limit } = filter
     if (!limit) return (await tade.log.read(filter)).flatMap(may)
     // The newest `limit` it may read, however many of the others' are between them.
@@ -341,17 +378,19 @@ export function scopedTade(tade: Workbench, id: string): Workbench {
     events: read,
     eventsAway: read,
     freelyTold: (one: string) => tade.freelyTold(one, id),
-    recallAll: () => notesFor(tade.config, id, tade.recallAll()),
-    recall: (scope: string | null) => notesFor(tade.config, id, tade.recall(scope)),
+    recallAll: () => notesFor(tade.config, id, tade.recallAll(), tade.owners),
+    recall: (scope: string | null) => notesFor(tade.config, id, tade.recall(scope), tade.owners),
     retireNote: async (req: Parameters<Workbench['retireNote']>[0]) => {
-      if (!notesFor(tade.config, id, tade.recallAll()).some((one) => one.at === req.at))
+      if (
+        !notesFor(tade.config, id, tade.recallAll(), tade.owners).some((one) => one.at === req.at)
+      )
         throw new Error(`no note was taken at ${req.at}: tade_notes lists them`)
       return tade.retireNote(req)
     },
     lanes: () => tade.lanes().filter((lane) => hears(lane.task)),
     runs: () => tade.runs().filter((run) => hears(run.task)),
     pendingApprovals: (one?: string) => tade.pendingApprovals(one).filter((p) => hears(p.task)),
-    schedules: () => tade.schedules().filter((one) => hears(one.project)),
+    schedules: () => tade.schedules().filter((one) => hearsSchedule(tade, id, one)),
     planUsage: (...args: Parameters<Workbench['planUsage']>) =>
       tade
         .planUsage(...args)
@@ -390,7 +429,11 @@ function knowsAccount(tade: Workbench, id: string, account: string | null): bool
 async function saidIn(tade: Workbench, id: string, ask: SaidAsk) {
   const search = tade.said
   if (!search) throw new Error('Tade cannot read agents’ records here')
-  if (hearsAll(tade.config, id) || ask.project !== null) return search(ask)
+  const hears = (one: { task: string }) => mayHearTask(tade.config, id, one.task, tade.owners)
+  if (hearsAll(tade.config, id) || ask.project !== null) {
+    const all = await search(ask)
+    return { ...all, found: all.found.filter(hears) }
+  }
   const projects = Object.keys(configFor(tade.config, id).projects)
   const all = await Promise.all(projects.map((one) => search({ ...ask, project: one })))
   return {

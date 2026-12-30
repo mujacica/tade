@@ -13,6 +13,10 @@ import { draftStore, reasonFor } from '../talk.js'
 import { isPicture, readFile, refusedFor } from './attach.js'
 import { button } from './make.js'
 import { micOf } from './mic.js'
+
+/** The press beside every box, an agent's too (`pane.js`), which reads it from here. */
+export { micOf }
+
 import { lostSaid } from './outbox.js'
 import { saidKeysOf } from './said-keys.js'
 import { triggerOn } from './trigger.js'

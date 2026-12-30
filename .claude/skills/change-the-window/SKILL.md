@@ -1292,6 +1292,19 @@ the window's.
   wrapped rather than cut, and the lines that join them are the queue's own, because two drawings of
   one relationship drift apart.
 
+## Whose a channel is
+
+- **A channel is one orchestrator's, and only the drawing knows how that looks.** Whose it is, was, and
+  who may hear it is `@tade/core`'s `thread-owners.ts` and `orchestrators.ts`, asked through
+  `client.owners`; the window hands the drawing `ThreadsFacts.owners` and nothing else, absent with one
+  orchestrator, so every row of it is behind that one field and the other goldens stay as they were.
+- **What is walked is what is drawn**: `j`/`k` go by `channelsInOrder`, which the sections are drawn by.
+- **A mark is never alone**: `markOwner` beside the name, in the letters and colours the page's list of
+  orchestrators gives (`owner-marks.ts`, `talks.js`), and one that is gone is `?` and says nobody answers.
+- **Asking whose is part of making one** (`PromptPanel.owners`), the name's company picked until somebody
+  chooses. Giving one on is `place_owned`, through `told`, which stops the thread's agent first: what it
+  heard from one company never goes along to the next.
+
 ## Search, and asking what a sentence meant
 
 - **Search matches letters; asking is what happens when the letters are not enough.** `ctrl+k` is a
@@ -1572,5 +1585,5 @@ accepted on a story is a perf change nobody can undo later.
   shifts both as it appends (`shiftRegions` beside the hits) — never afterwards from a remembered
   offset, and never twice.
 - Constructor parameter properties are not erasable syntax: declare the field, then assign it.
-- Run the suite on its own. A monorepo `tsc` alongside it starves the tests that spawn real git and
-  PTY processes, and they time out looking exactly like a regression.
+- Run the closest tests by name and leave the suite to CI. A `tsc` alongside the ones that spawn real
+  git and PTY processes starves them, and they time out looking exactly like a regression.

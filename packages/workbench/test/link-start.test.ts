@@ -355,6 +355,33 @@ describe('linking a model', () => {
     expect(links()).toHaveLength(3)
   }, 60_000)
 
+  it('changes one link’s model and thinking where it stands, once it was read', async () => {
+    await open()
+    const [was] = links() as { account: string; model: string; thinking?: string }[]
+    if (!was) throw new Error('no link')
+    const row = {
+      do: 'relink',
+      project: 'tides',
+      row: 1,
+      account: was.account,
+      was: was.model,
+      model: was.model,
+      thinking: was.thinking === 'low' ? 'high' : 'low',
+    } satisfies LinkChange
+    const says = await client.linkingSays(row)
+    expect(says).toContain(`will run ${was.model}, thinking ${row.thinking}`)
+    expect(links()[0]).toEqual(was)
+    await expect(client.link(row, 'something else')).rejects.toThrow('nothing was saved')
+    expect(await client.link(row, says)).toContain(`thinking ${row.thinking} on ${was.account}`)
+    expect(links()[0]).toEqual({ ...was, thinking: row.thinking })
+    expect(links()).toHaveLength(3)
+    // Its account has to have the model, and the model the level.
+    await expect(client.linkingSays({ ...row, thinking: 'max' })).rejects.toThrow('not max')
+    await expect(client.linkingSays({ ...row, was: 'claude-nought-1' })).rejects.toThrow(
+      'have changed since you looked',
+    )
+  }, 60_000)
+
   it('says a size that would be left with nothing', async () => {
     await open()
     expect(

@@ -92,6 +92,7 @@ const chats = new Map<string, ChatIn[]>()
 const streams = new Streams()
 const held = new Map<string, { reach: Reach; made: ReturnType<typeof projector> }>()
 const told: { task: string; said: string }[] = []
+const stopped: string[] = []
 
 const inputOf = (reach: Reach) =>
   deskInput({
@@ -139,6 +140,10 @@ const acting = {
   steer: (call: { task: string; said: string; was: string }) => {
     told.push({ task: call.task, said: call.said })
     return Promise.resolve({ did: true, rev: call.was, said: 'Told it.' })
+  },
+  stop: (call: { task: string; was: string }) => {
+    stopped.push(call.task)
+    return Promise.resolve({ did: true, rev: call.was, said: 'Stopped it.' })
   },
 } as unknown as WebActing
 
@@ -259,6 +264,15 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
         )) === true,
         'the overview is on the screen',
       )
+      if (size.touch) {
+        // Each box's presses, open, are at least 44 by 44 on a touch screen (`team.css`).
+        const small = String(
+          await page.evaluate(
+            `[...document.querySelectorAll('.team-acts .btn')].filter((one) => one.checkVisibility()).filter((one) => { const r = one.getBoundingClientRect(); return r.width < 44 || r.height < 44 }).map((one) => one.getAttribute('aria-label')).join(', ')`,
+          ),
+        )
+        note('box presses', where, small === '', small || 'every one is 44 by 44 or more')
+      }
       await page.keyboard.press('Escape')
       await until(page, `document.querySelector('.team').hidden`)
       if (size.height > 480) await measured(page, size, where, 0)
@@ -384,6 +398,37 @@ async function played(made: Engine, origin: string, state: object): Promise<void
     `[...document.querySelectorAll('.team-agent')].some((one) => one.textContent.includes('checkout-form'))`,
   )
   await shot(page, 'flow-7-brought-back')
+
+  // What its row in the sidebar offers is on its box too: stopped there, and opened whole.
+  const ON = (task: string, press: string) =>
+    `[...document.querySelectorAll('.team-agent')].find((one) => one.textContent.includes('${task}')).querySelector('.team-acts [aria-label="${press} ${task}"]')`
+  await page.evaluate(`${ON('refill-limiter', 'Stop')}.click()`)
+  await page.waitForTimeout(400)
+  note('stopped', 'flow', stopped.join() === 'parcel-api/refill-limiter', stopped.join())
+  await page.evaluate(`${ON('refill-limiter', 'More about')}.click()`)
+  await page.waitForTimeout(400)
+  await shot(page, 'flow-8-menu')
+  // The menu is a dialog over the overview: Escape closes the menu, and the overview stays.
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(200)
+  note(
+    'menu over it',
+    'flow',
+    (await page.evaluate(
+      `!document.querySelector('.team').hidden && !document.querySelector('dialog.wmenu[open]')`,
+    )) === true,
+    'Escape closed the menu and kept the overview',
+  )
+  const target = String(
+    await page.evaluate(
+      `(() => { const r = ${ON('refill-limiter', 'Open')}.getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height) })()`,
+    ),
+  )
+  note('its presses', 'flow', true, `Open is ${target}`)
+  await page.evaluate(`${ON('refill-limiter', 'Open')}.click()`)
+  await until(page, `location.search.includes('refill-limiter')`)
+  await page.waitForTimeout(400)
+  await shot(page, 'flow-9-opened')
 
   // Another project opened moves no name out of the navbar.
   await page.goto(`${origin}/?v=agents&j=kestrel-etl`)
