@@ -110,6 +110,9 @@ function shownWords(node) {
   return words.replace(/\s+/g, ' ').trim()
 }
 
+/** A drawn time (`times.js`'s `timeShown`), whose tip is its whole moment rather than a press's name. */
+const isTime = (node) => node?.matches?.('time') === true
+
 /** A control's label where its words are not drawn: one rule for every icon press. */
 function iconLabel(node) {
   if (node?.matches?.('time')) return node.dataset?.exact || null
@@ -151,8 +154,9 @@ function placeTooltip(tip, node) {
  * Every icon-only press says what it does, read from its `aria-label` when shown.
  * One delegated listener covers presses made later and labels changed by a paint:
  * hover or keyboard focus after a short wait, a pen held a little longer, and
- * gone on scroll, Escape or a press. Never under a finger, and never on focus a
- * script moved after a touch: on a touch screen nothing pops up over the page.
+ * gone on scroll, Escape or a press. Never under a finger on a press, and never on
+ * focus a script moved after a touch: on a touch screen nothing pops up over the
+ * page unasked. A time held under a finger is asked, and says its moment.
  */
 export function tooltipsOn(root = document) {
   let waiting = null
@@ -270,14 +274,11 @@ export function tooltipsOn(root = document) {
     hide()
     const node = candidate(event.target)
     if (node !== null) quietTitle(node)
-    // Nothing pops up under a finger (the person's rule): a touch only presses.
-    if (
-      node === null ||
-      event.pointerType !== 'pen' ||
-      event.isPrimary === false ||
-      (event.button ?? 0) !== 0
-    )
-      return
+    // Nothing pops up under a finger (the person's rule): a touch on a press only
+    // presses. A time is no press, and on a phone a held touch is the only way to
+    // read its whole moment (`times.js`'s `timeShown`), so it is asked for there.
+    const held = event.pointerType === 'pen' || (event.pointerType === 'touch' && isTime(node))
+    if (node === null || !held || event.isPrimary === false || (event.button ?? 0) !== 0) return
     const id = event.pointerId ?? 1
     press = {
       node,

@@ -32,20 +32,20 @@ describe('Usage and money', () => {
     expect(col).toMatch(/max-width: 112rem/)
   })
 
+  // Since c08e02a3a every screen with a way back keeps one rule for its head
+  // (`pane.css`'s `is-top`): on a phone it is the top bar, ‹ beside the name, and
+  // wider the top bar names the page, so the head's own title is a screen reader's.
   it('says its name once: the top bar’s, its own title kept only for a screen reader', () => {
-    // By the one rule every head with a way back keeps (`is-top`), and only where the top bar is drawn.
-    const title = ruled('next/pane.css', '.plain-screen > .mh.is-top > h2')
-    expect(title).toContain('clip-path: inset(50%)')
-    expect(title).toContain('position: absolute')
+    expect(read('next/screens.js')).toMatch(/plain: later\('plain-screen', ''/)
+    expect(read('next/pane.css')).toMatch(
+      /@media \(min-width: 721px\) \{\s*\.plain-screen > \.mh\.is-top > h2 \{[^}]*position: absolute;[^}]*clip-path: inset\(50%\);/,
+    )
     expect(ruled('next/settings.css', '.plain-screen.is-usage .mh')).toContain('border-bottom: 0')
   })
 
-  it('is the top bar on a phone, the range under it scrolling sideways rather than off the page', () => {
-    expect(read('next/pane.css')).toMatch(
-      /@media \(max-width: 720px\) \{\s*body:has\([^{]*> \.mh\.is-top\) > \.top \{\s*display: none;/,
-    )
+  it('keeps its name beside the way back on a phone, with the range on a line under it', () => {
     expect(read('next/settings.css')).toMatch(
-      /@media \(max-width: 720px\) \{[^}]*?\.plain-screen\.is-usage \.mh \.acts \{[^}]*overflow-x: auto;/,
+      /@media \(max-width: 720px\) \{\s*\.plain-screen\.is-usage \.mh \.acts \{[^}]*margin-left: 0;[^}]*overflow-x: auto;/,
     )
   })
 })
