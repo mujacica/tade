@@ -558,6 +558,38 @@
   top: 0;
 }
 
+/* A phone's and a Duo's box is as tall as what is in it, each part with a cap of its own: a cap on
+   the dock under that cut the box's foot off, with the keys up and a picture in it. */
+:root.pocket :is(.tade .talk-dock, .pane > .dock) {
+  max-height: calc(var(--room, 100dvh) - 56px);
+}
+
+/* The keys up beside a closed Duo's rail: its status pill has the top 158px of the strip, which the
+   page is not told (every inset is 0), and the 148px under it hold three screens and not four. The
+   one being typed in is given up, and the others are their marks, a thumb high. */
+:root.rail-right.keyboard-up body > .tabs {
+  container: rail / size;
+  padding-bottom: var(--s1);
+}
+@media (max-width: 720px) {
+  @container rail (max-height: 410px) {
+    .tab {
+      min-height: 44px;
+    }
+    .tab.on {
+      display: none;
+    }
+    .tab > span:not(.n) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+}
+
 @keyframes phone-drawer-in {
   from {
     transform: translateX(-100%);

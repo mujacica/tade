@@ -13,7 +13,7 @@
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { deliver, press, standing } from './acts.js'
-import { SPLIT } from './aside.js'
+import { onPocket, SPLIT } from './aside.js'
 import { channelStream } from './channel-stream.js'
 import { askInTime, readSaid } from './in-time.js'
 import { cardActsOf } from './inbox-press.js'
@@ -584,13 +584,18 @@ export function threadsScreen(ctx, shell) {
   /** ⋯: pin, who answers, the bell, another channel, its agent, and what it knows. */
   async function threadMenu() {
     const view_ = held.thread.body
-    const row = taskRow(view_?.thread)
+    const thread = view_?.thread
+    const row = taskRow(thread)
+    const own = thread?.with?.who === 'agent' || !thread?.with
     ;(await restOf()).threadMenu(more, view_, {
       act,
       agentAct,
       pin: () => pinIt(),
       link: pressesOf(view_?.thread, held.places.body?.channels).link,
       agent: row === null ? null : pathOf({ ...HOME, task: row.id }),
+      // Its box has no model press on a phone and a Duo: this row is the way to it there.
+      runs: own && onPocket() ? chipOf(thread, channelAt(thread?.home), held.places.body) : null,
+      model: () => void threadModel(more),
       owners,
       open: (task) => ctx.go({ ...HOME, task, machine: ctx.place().machine }, 'push'),
     })
@@ -813,7 +818,7 @@ export function threadsScreen(ctx, shell) {
       hint: '@ asks somebody · / skills',
       who: who === null ? '' : answersSaid({ who, name: called }, true),
       model:
-        who !== 'agent' || base === null
+        who !== 'agent' || base === null || onPocket()
           ? null
           : mine
             ? { said: chosen.label ?? chosen.model ?? base.said, told: true }
@@ -1006,7 +1011,7 @@ export function threadsScreen(ctx, shell) {
         : thread.with.who === 'nobody'
           ? 'Just notes'
           : `To ${thread.with.who === 'agent' ? 'its agent' : name}`,
-      model: own ? chipOf(thread, channelAt(thread?.home), held.places.body) : null,
+      model: own && !onPocket() ? chipOf(thread, channelAt(thread?.home), held.places.body) : null,
     })
     return { name: thread?.title ?? '', sub: head.where, state: head.state }
   }

@@ -18,7 +18,7 @@ import { menuTrigger } from './agent-row-actions.js'
 import { agentWork } from './agent-work.js'
 import { askFormOf, commandIn, isOne, pressable } from './asking.js'
 import { boxClipOf } from './box-clip.js'
-import { micOf, NOT_KEPT } from './composer.js'
+import { fitWords, micOf, NOT_KEPT } from './composer.js'
 import { GROUPS, MARK_WORDS, rowMark } from './folds.js'
 import { handedFrom, handing, handSaid, handTo, wantSaid } from './hand.js'
 import { handButtonOf, handLineOf } from './hand-line.js'
@@ -459,11 +459,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     into(box, field, said.node, long, came, loosely, why, foot)
     dockRoomOn(box)
     const draftOf = (key) => boxes.words(boxName(key))
-    const fit = () => {
-      // Empty, it is one line by its own rule: nothing hidden has a height to read.
-      input.style.height = ''
-      if (input.value !== '') input.style.height = `${Math.min(input.scrollHeight, 200)}px`
-    }
+    const fit = () => fitWords(field, input)
     /** Why it takes no message from here, where Tade can take it instead; null where it does. */
     const asleep = () => {
       if (row === null || row.kind !== 'task' || !handing()) return null

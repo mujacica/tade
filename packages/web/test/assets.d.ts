@@ -1564,6 +1564,11 @@ declare module '*/assets/next/frame.js' {
     screen?: { width?: number; height?: number },
   ): boolean
   export function foldScreen(screen?: { width?: number; height?: number }): boolean
+  export function pocketScreen(at?: {
+    coarse?: boolean
+    right?: boolean
+    screen?: { width?: number; height?: number }
+  }): boolean
 }
 
 declare module '*/assets/next/agents-at.js' {
@@ -3001,6 +3006,7 @@ declare module '*/assets/next/talk-model.js' {
 
 declare module '*/assets/next/composer.js' {
   export const WORDS_MOST: number
+  export function fitWords(field: unknown, input: unknown): void
   export function sendSaid(words: string, files: number): { goes: boolean; said: string }
   export function composerOf(
     ctx: unknown,
@@ -3032,6 +3038,7 @@ declare module '*/assets/next/mic.js' {
 
 declare module '*/assets/next/aside.js' {
   export const TERMINAL_ROW: string
+  export function onPocket(): boolean
   export function asideOn(root?: unknown, changed?: () => void): void
   export function terminalRowShape(root?: unknown): boolean
 }
@@ -3643,4 +3650,11 @@ declare module '*/assets/next/side-lists.js' {
     ctx: unknown,
     fold: (word: string, open?: boolean) => { node: any; body: any; count(n: number): void },
   ): { node: any; update(project: string | null): void }
+}
+
+declare module '*/assets/next/threads-find.js' {
+  export function threadsFind(
+    ctx: unknown,
+    parts: unknown,
+  ): { threadMenu(from: unknown, view: unknown, does: object): Promise<void> }
 }

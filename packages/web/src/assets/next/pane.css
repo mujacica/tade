@@ -228,6 +228,28 @@
 .send:hover {
   background: var(--main);
 }
+/* Words past their first line where there is little width (`fitWords`): the box's whole width is
+   theirs and the presses have the row under it, each where it was. The air over and under them is
+   a border, so what scrolls stops short of the pictures above; and the cap is whole lines, five or
+   what the room over the keys has, so none is cut in half. */
+.composer.is-tall .talk-row {
+  flex-wrap: wrap;
+}
+.composer.is-tall .talk-row > textarea {
+  order: -1;
+  flex: 1 0 100%;
+  min-height: 0;
+  padding: 0 var(--s2);
+  border: solid transparent;
+  border-width: 7px 0;
+  max-height: calc(
+    max(2 * 1.45em, min(5 * 1.45em, round(down, var(--room, 100dvh) - 330px, 1.45em))) +
+    14px
+  );
+}
+.composer.is-tall .talk-clip {
+  margin-right: auto;
+}
 /* Dictation beside a box (`mic.js`): quiet until it listens, then lit while it does. */
 .talk-mic {
   color: var(--dim);

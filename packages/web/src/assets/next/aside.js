@@ -4,7 +4,7 @@
 // what the stylesheets lay the page out by changes (`LAYOUT_QUERIES`), so a page
 // turned into a shape is drawn exactly as one that opened in it.
 
-import { ASIDE_PX, asideOf, foldScreen, railRight } from './frame.js'
+import { ASIDE_PX, asideOf, foldScreen, pocketScreen, railRight } from './frame.js'
 
 /** The insets as the page's own CSS has them (`--sal`, `--sar`), in pixels. */
 function insetsOf(probe) {
@@ -58,7 +58,11 @@ export const TERMINAL_ROW = '(min-width: 721px) and (min-height: 521px) and (poi
 export const terminalRowShape = (root = document.documentElement) =>
   globalThis.matchMedia?.(TERMINAL_ROW)?.matches === true && !root.classList.contains('rail-right')
 
-/** `has-aside`, `rail-right`, `has-brow`, `nav-tade`, `terminal-row` and `--aside` on the root, now and whenever the screen changes; `changed` hears each change. */
+/** A phone or a Duo, as the root last said (`pocketScreen`): its boxes have no model press in them. */
+export const onPocket = () =>
+  globalThis.document?.documentElement?.classList?.contains('pocket') === true
+
+/** `has-aside`, `rail-right`, `pocket`, `has-brow`, `nav-tade`, `terminal-row` and `--aside` on the root, now and whenever the screen changes; `changed` hears each change. */
 export function asideOn(root = document.documentElement, changed = () => {}) {
   if (typeof getComputedStyle !== 'function') return
   const probe = document.createElement('div')
@@ -81,17 +85,23 @@ export function asideOn(root = document.documentElement, changed = () => {}) {
     const insets = insetsOf(probe)
     const width = asideOf({ ...insets, segments })
     const right = railRight(width, segments, globalThis.screen)
+    const pocket = pocketScreen({
+      coarse: globalThis.matchMedia?.('(pointer: coarse)')?.matches === true,
+      right,
+      screen: globalThis.screen,
+    })
     // A Duo's strip along the top: the status pill at its right, the rest the page's to draw in.
     const brow = insets.top >= ASIDE_PX && foldScreen(globalThis.screen)
     // Phones, Duo and narrow windows already have a Tade button in their navigation. The
     // terminal-row shape is the exception: its navigation keeps the row beside the work.
     const terminalRow = globalThis.matchMedia?.(TERMINAL_ROW)?.matches === true && !right
     const navTade = globalThis.matchMedia?.(NAV_TADE)?.matches === true
-    const shape = `${width} ${right} ${navTade} ${brow} ${terminalRow}`
+    const shape = `${width} ${right} ${navTade} ${brow} ${terminalRow} ${pocket}`
     if (shape === was) return
     was = shape
     root.classList.toggle('has-aside', width > 0)
     root.classList.toggle('rail-right', right)
+    root.classList.toggle('pocket', pocket)
     root.classList.toggle('has-brow', brow)
     root.classList.toggle('nav-tade', navTade)
     root.classList.toggle('terminal-row', terminalRow)

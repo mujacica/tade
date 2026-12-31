@@ -636,8 +636,8 @@
     flex: 1 0 100%;
     padding-left: var(--s2);
   }
-  .run-pick ~ .agent-dock-stop:not([hidden]),
-  .run-pick ~ .agent-dock-stop[hidden] ~ .send {
+  .run-pick:not([hidden]) ~ .agent-dock-stop:not([hidden]),
+  .run-pick:not([hidden]) ~ .agent-dock-stop[hidden] ~ .send {
     margin-left: auto;
   }
 }

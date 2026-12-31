@@ -8,6 +8,7 @@ import { kindOf, runSummary, standsAlone, tokensSaid, took } from '../call-words
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { agentCost, agentTokens } from '../figures.js'
 import { foldedIn, stepIn, stepOf, stepSaid } from './agent-row.js'
+import { onPocket } from './aside.js'
 import { button } from './make.js'
 import { doingSaid } from './words.js'
 
@@ -244,8 +245,9 @@ export function runsOf(on) {
       }
       set(model, said.model, 'model')
       set(thinking, said.thinking ?? '', 'thinking')
-      set(box[0], said.model, 'model')
-      set(box[1], said.thinking ?? '', 'thinking')
+      // A phone's and a Duo's box is for words: there both are in its ⋯.
+      set(box[0], onPocket() ? '' : said.model, 'model')
+      set(box[1], onPocket() ? '' : (said.thinking ?? ''), 'thinking')
       context.hidden = said.context === null
       if (said.context !== null) {
         context.className = `ctx is-${said.context.tone}`
