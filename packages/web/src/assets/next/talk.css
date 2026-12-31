@@ -149,10 +149,15 @@ body {
   display: flex;
   min-width: 0;
 }
-/* No percentage cap: a docked row can be wide while this flex item is narrow. The terminals
-   give way and scroll when the row itself is full; the chosen name stays whole until then. */
+/* No percentage cap: a docked row can be wide while this flex item is narrow. The terminal
+   strip's larger shrink factor makes it yield and scroll first; its 20px floor keeps `+` in view.
+   Only after that does the chosen name shrink and scroll, rather than clipping the row. */
 .talk-tabs:has(+ .talk-terms) {
-  flex: none;
+  flex: 0 1 auto;
+}
+.talk-terms {
+  flex: 0 1000 auto;
+  min-width: 20px;
 }
 .talk-terms-in {
   overflow-x: auto;

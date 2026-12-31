@@ -685,12 +685,22 @@ async function besideTade(page: Page, where: string): Promise<void> {
   )
 }
 
-/** The terminal is in the conversation's place, and the orchestrator's tab reads whole beside it. */
+/** The terminal is in the conversation's place, the orchestrator's tab reads whole beside it,
+ * and a full row still keeps its `+` inside the head rather than overflowing it. */
 async function stillInFront(page: Page, where: string): Promise<void> {
   if (!onDesk(where)) return
   const seen = (await page.evaluate(`(() => {
     const tab = document.querySelector('.talk-tabs')
-    return [document.querySelector('.tade.on-shell .term-box')?.checkVisibility() === true, tab.scrollWidth <= tab.clientWidth]
+    const head = document.querySelector('.tade > .mh')
+    const add = document.querySelector('.term-add')
+    const edge = head.getBoundingClientRect()
+    const plus = add.getBoundingClientRect()
+    return [
+      document.querySelector('.tade.on-shell .term-box')?.checkVisibility() === true,
+      tab.scrollWidth <= tab.clientWidth,
+      head.scrollWidth <= head.clientWidth,
+      add.checkVisibility() && plus.left >= edge.left && plus.right <= edge.right,
+    ]
   })()`)) as boolean[]
   note('terminal stays in front', where, seen.every(Boolean), JSON.stringify(seen))
 }

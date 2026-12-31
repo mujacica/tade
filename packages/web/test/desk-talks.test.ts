@@ -314,11 +314,16 @@ describe('the tabs of them', () => {
     expect(tabs.map((each) => each.textContent)).toEqual(['●idleorchestrator'])
   })
 
-  it('does not cap the chosen name to a fraction of the row before the row is full', () => {
+  it('lets terminals yield before the chosen name, without a fraction cap or losing `+`', () => {
     const css = readFileSync(new URL('../src/assets/next/talk.css', import.meta.url), 'utf8')
     const rule = css.match(/\.talk-tabs:has\(\+ \.talk-terms\)\s*\{([^}]*)\}/)?.[1] ?? ''
-    expect(rule).toContain('flex: none')
+    const terms = css.match(/^\.talk-terms\s*\{([^}]*)\}/m)?.[1] ?? ''
+    const shrink = (declarations: string) =>
+      Number(declarations.match(/flex:\s*0\s+(\d+)/)?.[1] ?? 0)
     expect(rule).not.toContain('max-width')
+    expect(shrink(rule)).toBeGreaterThan(0)
+    expect(shrink(terms)).toBeGreaterThan(shrink(rule))
+    expect(terms).toContain('min-width: 20px')
   })
 })
 
