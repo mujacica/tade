@@ -1024,7 +1024,7 @@ describe('the real folder', () => {
     // 8,396 under. The Threads rebase and Terminals Back rule: 517,000 bytes, 7,288 under.
     // The shared pocket rule and tablet terminal fit: 517,713 bytes, 6,575 under.
     // To-dos by instruction and the documents' gallery, about 15 KiB, with every file compressed
-    // as small as brotli makes it (`BROTLI_QUALITY`): 519,019 bytes, 5,269 under.
+    // as small as brotli makes it (`BROTLI_QUALITY`): 519,112 bytes, 5,176 under.
     expect(wire).toBeLessThan(512 * 1024)
   })
 })
