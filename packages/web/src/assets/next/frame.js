@@ -325,22 +325,15 @@ export function railRight(aside, segments = [], screen = {}) {
 
 /**
  * Whether Terminals belongs in the drawer rather than beside the orchestrator.
- * `right` is `asideOn`'s `rail-right`, read from the same insets and viewport
- * segments as the screens' rail. A short edge no wider than the Duo's 720px is
- * a pocket screen whatever its pointer (a still page or a narrow window may
- * report no coarse pointer). Above that, a coarse pointer's fold geometry says
- * pocket; without it the large touch screen is a tablet. A fine-pointer window
- * no wider than COMPACT's 1100px also gets the drawer, rather than a collapsed
- * orchestrator with tabs beside it. An open fold's segments distinguish it from
- * an iPad of the same size. A tablet whose short edge is 720px or less is
- * indistinguishable from a closed Duo here and gets the drawer.
+ * A phone or a Duo is `pocketScreen`'s one answer, from the same pointer, rail
+ * and screen shape as the rest of the page. A fine-pointer window no wider than
+ * COMPACT's 1100px also gets the drawer, rather than a collapsed orchestrator
+ * with tabs beside it; a wide fine window is not a pocket just for its short edge.
  */
 export function terminalsInDrawer({ coarse = false, right = false, screen = {} } = {}) {
-  const { width = 0, height = 0 } = screen
-  const short = Math.min(width, height)
-  if (short > 0 && short <= 720) return true
-  if (coarse) return right
-  return width > 0 && width <= 1100
+  if (pocketScreen({ coarse, right, screen })) return true
+  const { width = 0 } = screen
+  return !coarse && width > 0 && width <= 1100
 }
 
 /**

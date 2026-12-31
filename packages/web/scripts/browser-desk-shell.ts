@@ -487,7 +487,7 @@ const LOOKS: {
     path: `?v=terminals&j=${PROJECT}`,
     does: async (page) => {
       await page.evaluate(`document.querySelector('.term-type').focus()`)
-      await press(page, 'more')
+      await press(page, 'more', '.term-keys button.term-key')
     },
   },
   {
@@ -695,9 +695,9 @@ async function stillInFront(page: Page, where: string): Promise<void> {
   note('terminal stays in front', where, seen.every(Boolean), JSON.stringify(seen))
 }
 
-async function press(page: Page, starts: string): Promise<void> {
+async function press(page: Page, starts: string, selector = 'button'): Promise<void> {
   await page.evaluate(
-    `[...document.querySelectorAll('button')].find((one) => one.checkVisibility() && one.textContent.trim().startsWith(${JSON.stringify(starts)}))?.click()`,
+    `[...document.querySelectorAll(${JSON.stringify(selector)})].find((one) => one.checkVisibility() && one.textContent.trim().startsWith(${JSON.stringify(starts)}))?.click()`,
   )
   await page.waitForTimeout(300)
 }
@@ -790,8 +790,15 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   const page = await context.newPage()
   await go(page, origin, `?t=${TASK}`)
   await page.evaluate(`document.querySelector('.pane .mtabs a.to-shells').click()`)
-  await page.waitForTimeout(900)
+  await until(
+    page,
+    `location.search.includes('v=terminals') && document.querySelector('.term-box')?.checkVisibility() === true`,
+    8_000,
+  ).catch(() => {})
   note('from the agent', 'used', page.url().includes('v=terminals'), page.url())
+  const deadline = Date.now() + 8_000
+  while (!acted.some((one) => one.do === 'resize') && Date.now() < deadline)
+    await page.waitForTimeout(50)
   const sized = acted.find((one) => one.do === 'resize')
   note(
     'fits the box',
@@ -1190,6 +1197,12 @@ async function reachable(made: Engine, origin: string, state: object): Promise<v
       } catch {
         opened = false
       }
+      if (opened)
+        await until(
+          page,
+          `(document.querySelector('.terminals-screen .term-rows')?.textContent.length ?? 0) > 0`,
+          8_000,
+        ).catch(() => {})
       const content = (await page.evaluate(
         `document.querySelector('.terminals-screen .term-rows')?.textContent.length ?? 0`,
       )) as number

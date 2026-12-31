@@ -203,6 +203,11 @@
 .term-beside > .acts:has(> form:not([hidden])) {
   padding: var(--s1) var(--s4);
 }
+/* More keys on a short tablet scroll inside the terminal: its screen keeps 72px
+   and the conversation keeps its row, rather than the keys covering the foot. */
+:root.terminals-tablet .term-beside > .term {
+  overflow-y: auto;
+}
 @media (pointer: coarse) {
   .term-keys:not([hidden]) {
     display: flex;

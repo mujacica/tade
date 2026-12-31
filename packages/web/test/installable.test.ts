@@ -618,8 +618,9 @@ describe('the real folder', () => {
     // the Desk: what is not needed to draw it goes to `after`, never into this.
     // Terminals after Tade in a pocket screen's drawer, and beside the orchestrator on a desk or
     // tablet: 141,384 bytes measured on 2026-12-31, 12,216 under this bound. After the one-
-    // switcher rebase and the shared square tiles: 141,899 bytes, 11,701 under. The latest
-    // Threads rebase and Terminals Back rule: 142,044 bytes, 11,556 under.
+    // switcher rebase and the shared square tiles: 141,899 bytes, 11,701 under. The
+    // Threads rebase and Terminals Back rule: 142,044 bytes, 11,556 under. The shared
+    // pocket rule and tablet terminal fit: 142,675 bytes, 10,925 under.
     expect(wire).toBeLessThan(150 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
@@ -997,7 +998,8 @@ describe('the real folder', () => {
     // Amir's bound, and a hard failure, as the first visit's 150 KiB is.
     // The same navigation in the whole install: 513,145 bytes measured on 2026-12-31, 11,143
     // under this bound. After the one-switcher rebase and the shared square tiles: 515,892 bytes,
-    // 8,396 under. The latest Threads rebase and Terminals Back rule: 517,000 bytes, 7,288 under.
+    // 8,396 under. The Threads rebase and Terminals Back rule: 517,000 bytes, 7,288 under.
+    // The shared pocket rule and tablet terminal fit: 517,713 bytes, 6,575 under.
     expect(wire).toBeLessThan(512 * 1024)
   })
 })

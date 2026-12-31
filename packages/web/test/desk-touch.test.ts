@@ -42,6 +42,8 @@ const HAS = new Set([
   '.grip',
   '.grip-orch',
   '.term-name',
+  '.term-beside',
+  '.term-screen',
   '.term-keys',
   '.talk-field',
   '.todo-list',
@@ -127,7 +129,7 @@ describe('a touch screen', () => {
     for (const [width, height] of [
       [820, 1180],
       [1180, 820],
-    ]) {
+    ] as const) {
       const sheet = sheetFor({ width, height, pointer: 'coarse', scope: 'f' }, HAS)
       expect(
         lastOf(sheet, '.still-body:not(.on-talk)', 'grid-template-rows', '.terminals-tablet'),
@@ -141,6 +143,8 @@ describe('a touch screen', () => {
       // The foot owns the home indicator; a wide landscape tablet must not add
       // it to the terminal keys a second time and overflow into the foot.
       expect(lastOf(sheet, '.term-keys', 'padding-bottom')).toBe('var(--s2)')
+      expect(lastOf(sheet, '.term-beside > .term', 'overflow-y', '.terminals-tablet')).toBe('auto')
+      expect(lastOf(sheet, '.term-screen', 'min-height')).toBe('72px')
     }
   })
 

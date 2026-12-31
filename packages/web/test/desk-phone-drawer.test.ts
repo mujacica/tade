@@ -621,6 +621,12 @@ describe('where Terminals lives', () => {
       expect(terminalsInDrawer({ coarse: false, right: false, screen })).toBe(true)
   })
 
+  it('does not make a wide fine-pointer window a pocket just for its short edge', () => {
+    const screen = { width: 1180, height: 670 }
+    expect(terminalsInDrawer({ coarse: false, right: false, screen })).toBe(false)
+    expect(terminalsInDrawer({ coarse: false, right: true, screen })).toBe(false)
+  })
+
   it('uses the open fold’s own geometry where its short edge cannot distinguish it from a tablet', () => {
     const screen = { width: 1180, height: 820 }
     expect(terminalsInDrawer({ coarse: true, right: true, screen })).toBe(true)
