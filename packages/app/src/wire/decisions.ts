@@ -14,6 +14,7 @@ import {
   dismissable,
   documentOf,
   followedOf,
+  followUpQuestion,
   GUEST_KEY,
   type InboxAttention,
   type InboxAttentionLevel,
@@ -34,6 +35,7 @@ import {
   openLeftovers,
   orchestratorName,
   overridesFrom,
+  overrunQuestion,
   proposalsIn,
   type SetChange,
   seenMark,
@@ -2004,6 +2006,22 @@ export class Decisions implements Subject {
     // Their Tade Server's own question: the server links the account or takes the request on
     // as it hears this line, so the orchestrator is not handed it to act on a second time.
     if (surfaceQuestion(id)) return `Tade Server: ${answer}`
+    // Tade's own about work that runs long: carried out as this line is heard (`overrun.ts`).
+    if (overrunQuestion(id)) return `${item.task ?? 'Tade'}: ${answer}`
+    // What an agent left, past how deep follow-ups go: their press decides the list itself.
+    if (followUpQuestion(id) && n !== null && item.task) {
+      const list = leftoverListsIn(this.events()).find((one) => one.from === item.task)
+      const open = list ? openLeftovers(list) : []
+      if (open.length === 0) return `nothing ${item.task} left is waiting any more`
+      const decide = this.deps.decideLeftovers
+      if (decide === undefined) throw new Error('nothing here holds the queue')
+      return decide({
+        task: item.task,
+        ...(n === 0 ? { start: open.map((one) => ({ items: [one.n] })) } : {}),
+        because: n === 0 ? 'started from the Inbox' : 'left from the Inbox',
+        by: 'you',
+      })
+    }
     const said = `The person answered "${item.says}" from the Inbox: ${answer}.${applied ? ` Their press applied it, as theirs — do not change it again: ${applied}` : ''}`
     const to = this.whose({
       project: '',

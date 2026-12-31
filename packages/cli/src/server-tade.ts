@@ -456,6 +456,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
           }),
         steer: (task, message, opts) => server.nodes.steer(task, message, opts),
         hurry: (task) => server.nodes.hurry(task),
+        pause: (task) => server.nodes.pause(task),
         budget: (task, budgetUsd) => server.nodes.budget(task, budgetUsd),
         calls: (task, calls) => server.nodes.calls(task, calls),
         doingOf: (task) => {

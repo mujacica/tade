@@ -144,7 +144,8 @@ export function cardActsOf(ctx, row) {
       add(word, () => import('./shares.js').then((m) => m.guestPress(ctx, row, at)), !at)
   } else if (question !== null && !documentButtons) {
     if (steers) {
-      const main = question.recommended ?? 0
+      // Starred only where one is recommended: a guess of the page's is nobody's advice.
+      const main = question.recommended ?? (question.options.length === 1 ? 0 : -1)
       for (const [at, word] of question.options.entries()) {
         const sets = question.sets?.[at]
         add(

@@ -3,6 +3,7 @@ import type { TadeEvent } from './events.ts'
 import { type SetChange, setsOf } from './inbox-sets.ts'
 import { type LeftoverList, openLeftovers } from './leftovers.ts'
 import type { AgentMark } from './mark.ts'
+import { overrunQuestion } from './overrun.ts'
 import { type Document, waitingDocuments } from './produces.ts'
 import type { ProposalStanding } from './proposals.ts'
 import { GUEST_ANSWERS, GUEST_KEY, type GuestComment, guestSays, type Share } from './shares.ts'
@@ -304,6 +305,9 @@ export function askedIn(events: readonly TadeEvent[]): Asked[] {
       was.why = text(event.detail.passing) || was.why
       was.about = text(event.detail.about) || was.about
       if (executive) was.executive = { words: executive, at }
+      // Tade's own about work that runs long says how it stands now, in the same item.
+      if (event.detail.updated === true && overrunQuestion(id))
+        was.question = text(event.detail.question) || was.question
       continue
     }
     const options = Array.isArray(event.detail.options)
@@ -362,7 +366,10 @@ function laneAnswered<T extends Pick<Asked, 'id' | 'task' | 'about' | 'answered'
     }
     return one.task
   }
-  return all.reverse().find((one) => askedOpen(one) && taskOf(one) === event.task)
+  // Never Tade's own about work that runs long: words to its agent say neither keep going nor stop.
+  return all
+    .reverse()
+    .find((one) => askedOpen(one) && !overrunQuestion(one.id) && taskOf(one) === event.task)
 }
 
 /**
@@ -806,7 +813,7 @@ export function waitingItems(input: {
     // person, so the question does too: passing it on only says why.
     const key = `asked:${asked.id}`
     let owner = asked.to
-    if (asked.by === 'agent' && asked.task) {
+    if ((asked.by === 'agent' || overrunQuestion(asked.id)) && asked.task) {
       const stop = items.findIndex((one) => one.key === `blocked:${asked.task}`)
       if (stop >= 0) {
         items.splice(stop, 1)

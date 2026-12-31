@@ -144,4 +144,75 @@ describe('Tade’s own agent beside a box', () => {
       await node.close()
     }
   }, 150_000)
+
+  it('is paused between two calls: the one it is in ends, its model is asked no more, and words carry it on', async () => {
+    // Its call says it has begun, waits to be let go of, and works on a while after that, so the
+    // pause, sent before it is let go of, is there well before the call ends.
+    const command =
+      'touch began; while [ ! -e go ]; do sleep 0.1; done; sleep 2; echo whole > ended.txt'
+    const paused = await startFakeAnthropic({
+      tool: { name: 'bash', input: { command, description: 'Work a while' } },
+      finalText: 'Carried on.',
+    })
+    const node = await NodeAgent.open({
+      home: join(dir, 'pausing'),
+      name: 'pausing',
+      provider: 'none',
+      secret: (name) => (name === 'anthropic' ? KEY : undefined),
+      routes: withUpstreams(ROUTES, { anthropic: paused.url }),
+      makeIndex: makeScriptedIndex,
+      relayPort: await freePort(),
+    })
+    const id = `pausing-${process.pid}`
+    const lane = 'tade/pausing/agent'
+    /** What its own conversation asked the model, without what is asked on the side. */
+    const asked = () =>
+      paused.requests.filter((one) => Array.isArray(one.tools) && one.tools.length > 0)
+    const turns = async () => (await node.read(['turn_done'])).length
+    try {
+      const ask = nodeHandler(node).ask
+      await expect(ask('pause', { lane })).rejects.toThrow(`no agent running on ${lane}`)
+      await ask('start', {
+        box: id,
+        task: 'tade/pausing',
+        person: null,
+        harness: 'durable',
+        route: 'anthropic',
+        approvals: 'bypass',
+      })
+      await ask('launch', {
+        box: id,
+        lane,
+        prompt: 'do the work',
+        model: 'family/default',
+        cols: 120,
+        rows: 40,
+      })
+      const box = await node.provider.reopen(id)
+      if (!box) throw new Error('its box is gone')
+      const has = async (file: string) => (await box.exec(['test', '-e', file])).code === 0
+      await until(() => has('began'), 'its call to begin', 90_000)
+
+      await ask('pause', { lane })
+      // Paused in the middle of it, the call goes on.
+      expect(await turns()).toBe(0)
+      await box.exec(['touch', 'go'])
+      await until(async () => (await turns()) === 1, 'its turn to end', 30_000)
+      expect(new TextDecoder().decode(await box.read('ended.txt'))).toBe('whole\n')
+      expect(asked()).toHaveLength(1)
+
+      await ask('steer', { lane, message: 'keep going' })
+      await until(async () => (await turns()) === 2, 'it to carry on', 30_000)
+      // The same conversation, with what the call gave back and the words after it.
+      expect(asked()).toHaveLength(2)
+      const carried = JSON.stringify(asked()[1]?.messages)
+      expect(carried).toContain('do the work')
+      expect(carried).toContain('tool_result')
+      expect(carried).toContain('keep going')
+    } finally {
+      for (const one of node.held()) await node.stop(one.box)
+      await node.close()
+      await paused.close()
+    }
+  }, 180_000)
 })

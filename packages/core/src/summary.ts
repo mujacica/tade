@@ -241,6 +241,9 @@ export function summariseWork(
         // A folder kept says where what was saved is, so the last one is all of it.
         summary.scratch = scratchSaid(event)
         break
+      case 'agent_paused':
+        summary.notable.push('It was paused at its time limit, and waits for the person.')
+        break
       case 'agent_continued':
         // The last one wins: two naps in an afternoon is one gap worth
         // explaining, and it is the one somebody is looking at.

@@ -440,6 +440,7 @@ import {
 } from './terminals.ts'
 import { ThreadAsks } from './thread-asks.ts'
 import { type ThreadDrafters, ThreadTitles } from './thread-titles.ts'
+import { TurnWhyFacts } from './turn-whys.ts'
 import { keyOf, stillUnheard, unheardLanes, unheardSaid } from './unheard.ts'
 import {
   type ExtensionCall,
@@ -740,6 +741,8 @@ export class Workbench {
   private readonly openWaits = new OpenWaits()
   /** Where each task's agent stands against Tade's caps and its own conversation (`stucks.ts`). */
   private readonly stuckFacts = new Stucks()
+  /** Why each agent's last turn failed or was paused (`turn-whys.ts`). */
+  private readonly turnWhys = new TurnWhyFacts()
   private readonly stoppedAgents = new StoppedAgents()
   private readonly bumps: TaskBumps
   private readonly stopBumpWakes: Unsubscribe | null
@@ -2080,11 +2083,17 @@ export class Workbench {
   /** Read back which agents were stopped on purpose, and keep each stop from now on (`stops.ts`). */
   async rememberStops(): Promise<void> {
     await this.stoppedAgents.open(this.log)
+    await this.turnWhys.open(this.log)
   }
 
   /** Every task whose agent was stopped on purpose and has not been started since. */
   stopped(): ReadonlySet<string> {
     return this.stoppedAgents.tasks()
+  }
+
+  /** Why a task's last turn ended other than by itself (`turn-why.ts`); undefined where it did not. */
+  turnWhyOf(task: string): string | undefined {
+    return this.turnWhys.of(task)
   }
 
   /** Every task whose agent cannot get on though its lane looks fine, and why (`stuckFrom`). */
@@ -5864,6 +5873,21 @@ export class Workbench {
   }
 
   /**
+   * A running agent's turn ended once every tool call it is in has ended,
+   * never by stopping one: its conversation and files stay as they are, and the
+   * next thing it is told carries on from there (`overrun.ts`).
+   */
+  async pauseAgent(task: string): Promise<void> {
+    if (this.boxed) {
+      if (!this.boxed.pause) throw new Error(`pausing ${task}'s agent in its box ${NOT_FROM_HERE}`)
+      return this.boxed.pause(task)
+    }
+    const lane = `${task}/agent` as LaneId
+    if (!this.registry.get(lane)?.alive) throw new Error(`no agent running on ${task}`)
+    await this.workers.pause(lane as RunId)
+  }
+
+  /**
    * Say something to a running agent without stopping it.
    *
    * Over the channel when there is one, which delivers it as a message into
@@ -6972,6 +6996,7 @@ export class Workbench {
     this.stopRemembering?.()
     this.stuckFacts.close()
     this.stoppedAgents.close()
+    this.turnWhys.close()
     this.openWaits.close()
     await step(() => this.sayViewsLost())
     await step(() => this.log.close())

@@ -37,6 +37,7 @@ export const NODE_VERBS = [
   'decide',
   'steer',
   'hurry',
+  'pause',
   'answer',
   'sign-in',
   'sign-in-code',
@@ -791,6 +792,7 @@ export const NODE_BODIES = {
   decide: Decide,
   steer: Steer,
   hurry: z.strictObject({ lane: LaneName }),
+  pause: z.strictObject({ lane: LaneName }),
   answer: AnswerInLane,
   'sign-in': SignIn,
   'sign-in-code': SignInCode,
@@ -837,6 +839,7 @@ export const NODE_ANSWERS = {
   decide: z.strictObject({ lane: LaneName, request: z.string() }),
   steer: z.strictObject({ lane: LaneName }),
   hurry: z.strictObject({ lane: LaneName }),
+  pause: z.strictObject({ lane: LaneName }),
   answer: z.strictObject({ lane: LaneName }),
   'sign-in': z.strictObject({
     id: BoxId,

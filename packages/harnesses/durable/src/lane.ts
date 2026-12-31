@@ -53,6 +53,7 @@ import {
   refName,
   wanted,
 } from './models.ts'
+import { pauseExtension } from './pause.ts'
 import { folderTold, promptExtension, promptParts, withFolder } from './prompt.ts'
 import { openLaunchRoot } from './resume.ts'
 import type { Drawn, Said } from './said.ts'
@@ -296,17 +297,25 @@ const inbox = new Inbox(
   (submission) => requestOf(harness, submission),
 )
 
+/** Told to end its turn once the calls it is in have ended (`pause.ts`). */
+let pausing = false
+
 function obey(command: WorkerCommand): void {
   switch (command.type) {
     case 'steer':
+      pausing = false
       if (command.now) inbox.now(command.message, command.id)
       else inbox.say(command.message, 'steer', command.id)
       return
     case 'queue':
+      pausing = false
       inbox.say(command.message, 'followUp', command.id)
       return
     case 'hurry':
       inbox.hurry()
+      return
+    case 'pause':
+      pausing = watcher.working
       return
     case 'abort':
       void root?.abort(context).catch((err: Error) => trouble('could not stop the turn', err))
@@ -601,6 +610,13 @@ async function open(): Promise<void> {
       tadeSpecs(listed(process.env[WORKER_ENV.tools]), process.env[WORKER_ENV.task] ?? ''),
       door,
     ),
+  )
+  registry.install(
+    pauseExtension((conversation) => {
+      if (!pausing || conversation !== root?.id) return false
+      pausing = false
+      return true
+    }),
   )
   registry.install(
     gateExtension({

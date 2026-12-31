@@ -717,6 +717,15 @@ export class WorkerSupervisor {
     await adapter.hurry(run)
   }
 
+  /** Its turn ended once the calls it is in have ended (`WorkerAdapter.pause`). */
+  async pause(run: RunId): Promise<void> {
+    this.require(run)
+    const adapter = this.adapterOf(run)
+    if (!adapter.pause)
+      throw new WorkerRefusedError('its harness cannot end a turn between two tool calls')
+    await adapter.pause(run)
+  }
+
   async queue(run: RunId, message: string): Promise<void> {
     this.require(run)
     await this.withHeld(run, 'queue', message, (words) => this.adapterOf(run).queue(run, words))

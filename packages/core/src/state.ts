@@ -84,6 +84,13 @@ function mostRecent(agents: AgentSignal[]): AgentSignal | undefined {
  */
 export const IDLE_REASON = 'agent idle, waiting for input'
 
+/** How the reason begins where a plan's rate limit ended the turn: Tade has it carry on by itself. */
+export const LIMITED_REASON = 'turn failed at its plan’s rate limit'
+
+/** Whether that is all there is to it, with nothing uncommitted left to look at. */
+export const onlyLimited = (reason: string | null | undefined): boolean =>
+  reason?.startsWith(LIMITED_REASON) === true && !reason.endsWith(' uncommitted files')
+
 /** A task whose worktree the disk sweep took, done and merged, its branch kept. */
 export const SWEPT_REASON = 'merged; worktree cleaned up'
 
@@ -208,7 +215,10 @@ export function deriveState(b: ProbeBundle): Derived {
     // The agent's turn ended: it is waiting on a human either way.
     if (b.tests === 'fail') return d('blocked', 'turn ended with failing tests')
     if (hasCleanWork) return d('review', reviewReason(ahead, b.tests))
-    if (dirty > 0) return d('blocked', `turn ended with ${dirty} uncommitted files`)
+    const left = `${dirty} uncommitted files`
+    if (primary.turnWhy)
+      return d('blocked', dirty > 0 ? `${primary.turnWhy}, with ${left}` : primary.turnWhy)
+    if (dirty > 0) return d('blocked', `turn ended with ${left}`)
     return d('blocked', IDLE_REASON)
   }
 
@@ -267,7 +277,7 @@ function byAgents(b: ProbeBundle, stopped: string): Derived {
     const away = backgroundReason(primary, b.now) ?? waitReason(primary, b.now)
     if (away) return d('working', away)
     if (b.tests === 'fail') return d('blocked', 'turn ended with failing tests')
-    return d('blocked', IDLE_REASON)
+    return d('blocked', primary.turnWhy ?? IDLE_REASON)
   }
   const dead = mostRecent(b.agents)
   // One stopped on purpose exits with whatever its stop gave it.

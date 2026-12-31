@@ -35,6 +35,7 @@ import {
   NO_ATTRIBUTION_SAID,
   NO_ATTRIBUTION_WORDS,
 } from './no-attribution.ts'
+import { OVERRUN_ROWS, OVERRUN_WORDS } from './overrun.ts'
 import { accountsOffered, ownSignInOn } from './own-sign-in.ts'
 import { PREPARE_DEADLINE_MINUTES } from './prepare.ts'
 import {
@@ -208,7 +209,7 @@ function groupPlace(config: Config, name: string, boxed: boolean): Place {
 
 /** The settings with a machine-wide answer under a project's and its group's. */
 const MACHINE_ANSWERS =
-  /^(?:workspace|push|worker|close_when_done|no_attribution|checks\..+|accounts\..+)$/
+  /^(?:workspace|push|worker|close_when_done|report_after_hours|pause_after_hours|follow_up_depth|no_attribution|checks\..+|accounts\..+)$/
 
 /**
  * A project's own answers, each with who answers it now and who would if the project
@@ -392,6 +393,18 @@ function answerRows(config: Config, place: Place, boxed: boolean): Setting[] {
       keywords: [name, ...CLOSE_WHEN_DONE_WORDS],
       scope: name,
     },
+    ...OVERRUN_ROWS.map((one) => ({
+      path: `${at}.${one.key}`,
+      saidAs: [...one.saidAs],
+      title: SHARED_TITLES[`agents.${one.key}`],
+      means: `for ${who}, over the Agents setting: ${one.means}`,
+      value: own[one.key] === undefined ? '' : String(own[one.key]),
+      fallback: String(config.agents[one.key]),
+      type: { kind: 'number', unit: one.unit, from: 0 } as const,
+      live: true,
+      keywords: [name, ...OVERRUN_WORDS],
+      scope: name,
+    })),
     {
       path: `${at}.no_attribution`,
       saidAs: NO_ATTRIBUTION_SAID,

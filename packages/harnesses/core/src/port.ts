@@ -541,6 +541,8 @@ export const WorkerCommand = z.discriminatedUnion('type', [
   z.object({ type: z.literal('queue'), message: z.string(), id: z.string().optional() }),
   /** What was steered and is still waiting for the turn's next boundary, read now (`hurry`). */
   z.object({ type: z.literal('hurry') }),
+  /** End the turn once every tool call it is in has ended (`pause`). */
+  z.object({ type: z.literal('pause') }),
   z.object({ type: z.literal('abort') }),
   z.object({ type: z.literal('shutdown') }),
   /** A name for the work, chosen by a person: the agent's session takes it too. */
@@ -1372,6 +1374,14 @@ export interface WorkerAdapter {
    * where it cannot.
    */
   hurry?(run: RunId): Promise<void>
+  /**
+   * End the turn at its next boundary: once every tool call it is in has ended
+   * and before the model is asked again, never by stopping one. The
+   * conversation is kept, and anything said to it next carries on from there;
+   * said before the boundary, it calls the pause off. Between turns, nothing
+   * happens. Absent where a harness has no such boundary.
+   */
+  pause?(run: RunId): Promise<void>
   /** Deliver a message after the current turn finishes. */
   queue(run: RunId, message: string): Promise<void>
   /**

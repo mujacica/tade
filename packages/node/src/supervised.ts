@@ -495,6 +495,11 @@ export class Supervision {
     return this.supervisor.hurry(run)
   }
 
+  /** A run's turn ended once the calls it is in have ended (`WorkerAdapter.pause`). */
+  pause(run: RunId): Promise<void> {
+    return this.supervisor.pause(run)
+  }
+
   /** What a run is doing now, or null where it is not supervised here. */
   reading(run: RunId): RunReading | null {
     const handle = this.supervisor.list().find((one) => one.run === run)

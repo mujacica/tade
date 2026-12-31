@@ -1,5 +1,5 @@
 import type { TaskState } from './model.ts'
-import { IDLE_REASON, STOPPED_REASON } from './state.ts'
+import { IDLE_REASON, onlyLimited, STOPPED_REASON } from './state.ts'
 
 /**
  * What an agent is doing, as its mark says at a glance: working right now,
@@ -66,7 +66,7 @@ export function markOf(pane: Marked): AgentMark {
       return pane.lane ? 'idle' : 'stopped'
     // Its turn is over. Only waiting to be told something is not a decision to make.
     case 'blocked':
-      return pane.reason === IDLE_REASON ? 'idle' : 'needs-you'
+      return pane.reason === IDLE_REASON || onlyLimited(pane.reason) ? 'idle' : 'needs-you'
     default:
       return 'stopped'
   }

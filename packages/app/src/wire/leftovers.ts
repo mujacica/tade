@@ -1,6 +1,13 @@
 import {
+  askedIn,
+  askedOpen,
   describeLeftoverList,
+  followUpDepth,
+  followUpDepthFor,
+  followUpId,
+  followUpQuestion,
   joined,
+  LEFTOVERS_KEY,
   type LeftoverList,
   type ListedLeftover,
   leftoverContext,
@@ -167,6 +174,7 @@ async function decideAlone(
     by === 'orchestrator' && req.said?.trim()
       ? await theirLine({ log: client.log }, req.said, 'decision')
       : null
+  if (by === 'orchestrator' && theirs === null && toStart.length > 0) await notTooDeep(wire, list)
   const started: { item: number; task: string }[] = []
   const folded: { item: number; into: string }[] = []
   const said: string[] = []
@@ -217,6 +225,7 @@ async function decideAlone(
         },
       })
     }
+    if (done.size > 0 || leave.length > 0) await unasked(wire, list)
     if (leave.length > 0) said.push(`${leave.map((n) => `#${n}`).join(', ')} left`)
   }
   // Queued either way: a pass that cannot run now starts it on the next beat, and says why here.
@@ -246,6 +255,61 @@ function numbers(items: readonly ListedLeftover[]): string {
  * report in its context file, and queued — never parked, since this is the
  * decision a park would wait for.
  */
+/**
+ * Work an agent found starts an agent, whose finds start another, and nothing in that ends by
+ * itself: past the project's depth (`followUpDepthFor`) the person is asked, on the list's own
+ * Inbox item, and the start is refused until they say. Theirs is never counted against it.
+ */
+async function notTooDeep(wire: Wiring, list: LeftoverList): Promise<void> {
+  const client = wire.opts.client
+  const most = followUpDepthFor(wire.opts.config, list.project)
+  if (most === null) return
+  const deep = followUpDepth(await client.events({ types: ['task_created'] }), list.from)
+  if (deep < most) return
+  const id = followUpId(list.seq)
+  const asked = askedIn(await questionsOn(wire, list)).find((one) => one.id === id)
+  if (asked?.answered) {
+    throw new Error(
+      `nothing was started: the person was asked about this list and answered "${asked.answered.answer}". Pass their words in said where they say to start it`,
+    )
+  }
+  if (!asked) {
+    await client.log.append({
+      type: 'question_asked',
+      task: list.from,
+      detail: {
+        id,
+        question: `${list.from} is ${deep} follow-up${deep === 1 ? '' : 's'} deep: work one agent found started the next. It found ${openLeftovers(list).length} more, and your limit is ${most}. Start an agent on each, or leave them?`,
+        options: ['Start each', 'Leave all'],
+        to: 'person',
+        by: 'tade',
+        about: `${LEFTOVERS_KEY}${list.from}`,
+      },
+    })
+  }
+  throw new Error(
+    `nothing was started: ${list.from} is ${deep} follow-ups deep and the limit is ${most}, so the person has been asked in their Inbox. Their press starts or leaves it; do not start it another way. Folding an item into a task already here, or leaving it, is still yours`,
+  )
+}
+
+const questionsOn = (wire: Wiring, list: LeftoverList) =>
+  wire.opts.client.events({
+    task: list.from,
+    types: ['question_asked', 'question_answered', 'question_withdrawn'],
+  })
+
+/** The list was decided, so what the person was asked about it is over. */
+async function unasked(wire: Wiring, list: LeftoverList): Promise<void> {
+  for (const one of askedIn(await questionsOn(wire, list))) {
+    if (!followUpQuestion(one.id) || !askedOpen(one)) continue
+    await wire.opts.client.log.append({
+      type: 'question_withdrawn',
+      task: list.from,
+      detail: { id: one.id, withdrawing: 'the list was decided', by: 'tade' },
+    })
+  }
+}
+
 async function makeWork(
   wire: Wiring,
   list: LeftoverList,

@@ -11,7 +11,7 @@
 ▌  M│    Tade on its default · … ▕│ PROJECTS IN IT                                                                █│    
 ▘ ▀▀│                            ▕│ checkout                          ────████ on                                 █│    
     │  Away & notifications      ▕│                                                                               █│    
-    │    away off · reach loopb… ▕│ search                            ────████ on                                 █│    
+    │    away off · reach loopb… ▕│ search                            ────████ on                                 ▕│    
     │                            ▕│                                                                               ▕│    
     │  Projects              ● 2 ▕│▌infra                             ████──── off                                ▕│    
     │    2 differ from machine   ▕│▌                                  whether infra is in this group; its own     ▕│    

@@ -106,6 +106,7 @@ import { LimitedWire } from './wire/limited.ts'
 import { Links } from './wire/links.ts'
 import type { Orchestrator, OrchestratorDeps } from './wire/orchestrator.ts'
 import { Orchestrators } from './wire/orchestrators.ts'
+import { OverrunWire } from './wire/overrun.ts'
 import { OwnCode } from './wire/own-code.ts'
 import { nodeGoneSays, OwnNode } from './wire/own-node.ts'
 import { OwnVersion } from './wire/own-version.ts'
@@ -680,6 +681,7 @@ export class Heart {
   readonly waits: AgentWaitsWire
   /** Agents a rate limit cut off, told to carry on once it has had time to lift. */
   private readonly limited: LimitedWire
+  private readonly overruns: OverrunWire
   /**
    * What agents said and did, searched on the thread their records are read on (`wire/said.ts`):
    * `ctrl+k`, an agent's `tade_search_said` and the orchestrator's. Null with no such thread.
@@ -906,6 +908,10 @@ export class Heart {
     })
     this.waits = new AgentWaitsWire(this.wire, (project) => this.gated()(project))
     this.limited = new LimitedWire(this.wire)
+    this.overruns = new OverrunWire(this.wire, {
+      orchestrator: this.orchestrators.about,
+      stop: (task) => this.agents.stopExactly(task, 'you'),
+    })
     this.saidReading = opts.said ?? saidThrough(this.wire, opts.work)
     // The workbench answers agents' tools and the orchestrator's: it searches through this.
     opts.client.useSaid?.(this.saidReading?.search ?? null)
@@ -1714,6 +1720,7 @@ export class Heart {
         this.steersUnread.beat(this.now())
         this.waits.beat(this.now())
         this.limited.beat(this.now())
+        this.overruns.beat(this.now())
         this.swaps.beat(this.now())
         this.modelLists.beat(this.now())
         this.disk.beat()
@@ -1794,6 +1801,7 @@ export class Heart {
     this.stucks.heard(event)
     this.waits.heard(event)
     this.limited.heard(event)
+    this.overruns.heard(event)
     this.faults.heard(event)
     const id = this.whoseEvent(event)
     const told = this.orchestrators.tellable(id)
@@ -1889,6 +1897,7 @@ export class Heart {
   }
 
   look(): void {
+    this.overruns.awake(this.now())
     this.intake.look()
     void this.looked?.lookAgain()
   }

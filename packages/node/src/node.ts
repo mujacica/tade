@@ -1917,6 +1917,13 @@ export class NodeAgent {
     await held.supervision.hurry(run)
   }
 
+  /** A lane's agent's turn ended once the calls it is in have ended, by its harness's own adapter. */
+  async pause(lane: string): Promise<void> {
+    const { run, held } = this.runOn(lane)
+    await this.awake(held.start.id, 'pause')
+    await held.supervision.pause(run)
+  }
+
   /**
    * A line run to its end in a box's checkout, inside the box as its user
    * (`tade/1`'s `run`): how its server runs a project's own checks where its

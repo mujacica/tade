@@ -23,7 +23,7 @@
     │    laptop · awake          ▕│                                                                               ▕│    
 ━   │                            ▕│ Close idle agents after           ‹   2   ›                                   ▕│   ━
     │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
-    │  Tade itself               ▕│ No attribution                  ████──── off                                  ▕│   ▕
+    │  Tade itself               ▕│ Tell me when work runs past       ‹   2   ›                                   ▕│   ▕
     │    telemetry · extensions… ▕│                                                                               ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕

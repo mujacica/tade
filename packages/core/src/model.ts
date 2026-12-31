@@ -536,6 +536,8 @@ export const AgentSignal = z.object({
   exitCode: z.number().int().nullable().default(null),
   /** Somebody stopped it on purpose (`stoppedFrom`), so its being gone is no failure. */
   stopped: z.boolean().optional(),
+  /** Why its last turn ended other than by itself (`turn-why.ts`): it failed, or was paused. */
+  turnWhy: z.string().optional(),
   /**
    * For an agent Tade is running: the conversation its harness keeps, by the
    * harness's own id. An adopted session with this id is the same agent, seen

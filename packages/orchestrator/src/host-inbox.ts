@@ -8,6 +8,7 @@ import {
   documentOf,
   documentsIn,
   EXECUTIVE_SUMMARY_MOST,
+  overrunQuestion,
   proposalsIn,
   resolveAbout,
   type TadeEvent,
@@ -319,6 +320,10 @@ export function inboxMethods(
       if (surfaceQuestion(id))
         throw new Error(
           'Only the person can answer this in their Inbox: it is their Tade Server asking them.',
+        )
+      if (overrunQuestion(id))
+        throw new Error(
+          'Tade asks this and takes it back itself: work running long is the person’s to keep going or stop.',
         )
       if (one.answered) {
         throw new Error(`${id} was answered already, by ${one.answered.by}: ${one.answered.answer}`)

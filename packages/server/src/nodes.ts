@@ -1516,6 +1516,13 @@ export class Nodes implements Lanes {
     await node.ask('hurry', { lane: agentLane(task) })
   }
 
+  /** A task's agent in its box, its turn ended once the calls it is in have ended (`pause`). */
+  async pause(task: string): Promise<void> {
+    const node = await this.holding(task)
+    if (!node) throw new Error(`no node holds ${task}'s agent`)
+    await node.ask('pause', { lane: agentLane(task) })
+  }
+
   /**
    * A task's agent stopped and its box gone, on whichever node holds it, and
    * `box_stopped` written as `person`'s — null for the owner — as its

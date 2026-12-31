@@ -42,6 +42,7 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
 | `packages/app/src/wire/leftovers.ts` | what an agent left, told to the orchestrator the moment it is written down (`offerLeftovers`, from `tellNow`), and a whole list decided in one call: `decideLeftovers` |
 | `packages/app/src/wire/batches.ts`, `core/src/batches.ts` | the full checks once a batch, and a red batch made one proposal (`change-the-checks`) |
 | `packages/core/src/stalls.ts`, `packages/app/src/wire/stalls.ts` | work that stopped moving — a quiet queue, every slot held by idle agents, a wait that can never end, finished work on no remote — found by `stallsOf`, written once per occurrence as `stall_found` (`stallsToTell`), which tells the orchestrator here and, from a server, on the person's own machine (`Servers.tellStalls`) |
+| `packages/core/src/overrun.ts`, `packages/app/src/wire/overrun.ts` | work that runs too long or goes nowhere: a task's working time, the two limits, the signs, how deep follow-ups go — one Inbox item a task (`overrun:<id>`), and its agent paused (`WorkerAdapter.pause`) |
 | `packages/app/src/queue.ts` | what is said: the schedule card's facts, what the orchestrator is told, why an empty list is empty (`queueEmptySays`) |
 | `packages/app/src/queue-view.ts` | what the SMART QUEUE shows: the scope, `shownBy` |
 | `packages/app/src/schedules-view.ts` | a watch's trouble and when it may stop being drawn: `hush`, `unhush`, `wasHushed` |
@@ -515,6 +516,16 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
 - **An agent a rate limit cut off is told to carry on** (`core/src/rate-limited.ts`,
   `app/src/wire/limited.ts`): minutes on, longer each time, one agent at a time because they share
   the account, and left alone after `LIMITED_WAITS`. Any turn beginning takes it off the list.
+- **No agent works on without end unseen** (`overrun.ts`). `agents.report_after_hours` (2) tells the
+  person, `agents.pause_after_hours` (4) pauses its agent, a project's or group's own first. Only work
+  counts: a turn under way with no question or approval of its agent's open and the machine awake, over
+  every run of the task. A wait, failed turns, CI red in a row and one call failing again are signs, said
+  as what they are. **A pause ends the turn between two rounds** (`durable/src/pause.ts`), never a call in
+  it. **The item is written again under its id (`updated`), and the answer is the journal's line**: what
+  is owed (`resume`, `stop`) is folded, so a restart neither asks twice nor forgets to act.
+- **Follow-ups go `agents.follow_up_depth` (3) deep by themselves** (`followUpDepth`, over `task_created`'s
+  `by: agent:<task>`): past it `decideLeftovers` refuses the orchestrator's start and asks the person on
+  the list's own item. Their press is never counted against it.
 - **An agent waits instead of polling, and is woken by what the watches already write**
   (`tade_wait`, `core/src/waits.ts`, `workbench/src/wait.ts`, `app/src/wire/waits.ts`). Looking at
   CI again and again reads the whole conversation over each time. So the agent writes

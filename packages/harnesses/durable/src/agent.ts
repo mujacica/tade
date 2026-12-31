@@ -63,6 +63,7 @@ import {
   refusalMove,
   wanted,
 } from './models.ts'
+import { pauseExtension } from './pause.ts'
 import { PlainRequests, plainModels } from './plain.ts'
 import { folderTold, promptExtension, promptParts, withFolder } from './prompt.ts'
 import { openLaunchRoot } from './resume.ts'
@@ -368,6 +369,9 @@ export class Agent {
     else this.inbox.say(words, how, id)
   }
 
+  /** Told to end its turn once the calls it is in have ended (`pause.ts`). */
+  private pausing = false
+
   /** ctrl+enter on a lane's empty line: what it was sent and has not read yet, read now. */
   hurry(): void {
     if (this.inbox.hurry()) this.routeEpoch++
@@ -484,13 +488,18 @@ export class Agent {
   private obey(command: WorkerCommand): void {
     switch (command.type) {
       case 'steer':
+        this.pausing = false
         void this.said(command.message, command.now ? 'now' : 'steer', command.id, command.aside)
         return
       case 'queue':
+        this.pausing = false
         void this.said(command.message, 'followUp', command.id)
         return
       case 'hurry':
         this.hurry()
+        return
+      case 'pause':
+        this.pausing = this.watcher.working
         return
       case 'abort':
         this.stop()
@@ -726,6 +735,8 @@ export class Agent {
       this.plan = step.limits.windows
     }
     for (const said of step.said) this.say(said)
+    // A turn that ended by itself leaves nothing to pause: the next one is somebody's.
+    if (!this.watcher.working) this.pausing = false
     // A content-policy refusal answers the route's fallback model, from the
     // next turn; anything else said above and nothing moves.
     if (step.refusal) void this.refused()
@@ -976,6 +987,14 @@ export class Agent {
     const asked = this.launch.plain
       ? plainModels(new PlainRequests(specs, { skills: this.launch.skills, cwd }))
       : (models: Models) => models
+    registry.install(
+      pauseExtension((conversation) => {
+        // Its own turn, never a helper's: that one's end is a call this is in.
+        if (!this.pausing || conversation !== this.root?.id) return false
+        this.pausing = false
+        return true
+      }),
+    )
     registry.install(
       gateExtension({
         gated: this.gated,

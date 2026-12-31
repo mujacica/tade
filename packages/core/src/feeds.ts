@@ -100,6 +100,7 @@ export const FEED_TYPES: readonly EventType[] = [
   'agent_compacted',
   'failed',
   'agent_continued',
+  'agent_paused',
   'agent_unheard',
   // A tool call the harness failed: a server's agents' faults are Tade's trouble the person hears of.
   'harness_fault',
@@ -149,6 +150,7 @@ export const FEED_TYPES: readonly EventType[] = [
 
 /** Every kind of line that is never given to another machine, and why. */
 export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
+  machine_slept: 'when this machine was asleep, which only the clocks kept here are read against',
   plan_checked:
     'what a judge read in a plan, kept as evidence here: its record is this machine’s plans, and nothing elsewhere folds it',
   persona_proposed:

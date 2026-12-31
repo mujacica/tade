@@ -299,6 +299,9 @@ describe('what the card offers to press', () => {
       ['A tile', false],
       ['A page', true],
     ])
+    // Nobody recommends one: none is starred, as in the window.
+    const open = { ...asked, id: null, waiting: { ...asked.waiting, recommended: null } }
+    expect(cardActsOf(ctx, open as Row).answers.map((one) => one.main)).toEqual([false, false])
     expect(acts.words?.word).toBe('Or answer in your own words')
     // Put by Tade about nobody's task: no agent to open.
     expect(acts.open).toBeNull()

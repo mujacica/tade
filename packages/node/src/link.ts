@@ -197,6 +197,11 @@ export function nodeHandler(node: NodeAgent): NodeHandler {
           await node.hurry(lane)
           return { lane }
         }
+        case 'pause': {
+          const { lane } = NODE_BODIES.pause.parse(body)
+          await node.pause(lane)
+          return { lane }
+        }
         case 'answer':
           // An older server's: no harness puts anything up in a lane to be answered by its options.
           throw new Error(ANSWER_RETIRED)

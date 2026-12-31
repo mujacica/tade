@@ -25,6 +25,16 @@ describe('a steer asked of a node', () => {
     )
   })
 
+  it('carries a pause to the lane’s agent', async () => {
+    const paused: string[] = []
+    const node = {
+      pause: async (lane: string) => void paused.push(lane),
+    } as unknown as NodeAgent
+    const ask = nodeHandler(node).ask
+    expect(await ask('pause', { lane: 'a/b/agent' })).toEqual({ lane: 'a/b/agent' })
+    expect(paused).toEqual(['a/b/agent'])
+  })
+
   it('carries a hurry to the lane’s agent, and refuses one with words in it', async () => {
     const hurried: unknown[][] = []
     const node = {
