@@ -188,9 +188,9 @@ const THREAD_SAID_MS = 5_000
  * comes on the thread's stream after — or why not, in words.
  */
 export function saidInThread(
-  server: { journal: { subscribe: Server['journal']['subscribe'] } },
+  server: { journal: Pick<Server['journal'], 'subscribe' | 'read'> },
   heart: { threadTalk: Pick<ThreadTalk, 'typed'> },
-  said: { thread: string; text: string; key: string; device: string },
+  said: { thread: string; text: string; key: string; device: string; to?: readonly string[] },
 ): Promise<{ seq: number; again: boolean } | string> {
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
@@ -207,7 +207,26 @@ export function saidInThread(
       { types: ['said'] },
     )
     heart.threadTalk
-      .typed(said.thread, said.text, { device: said.device, key: said.key })
+      .typed(
+        said.thread,
+        said.text,
+        { device: said.device, key: said.key },
+        undefined,
+        undefined,
+        said.to,
+      )
+      // The same key again writes no new line (`ThreadWords.say`): the one it wrote first is the
+      // answer, so a phone that asks twice is told it was said rather than that nothing wrote it.
+      .then(() => server.journal.read({ types: ['said'] }))
+      .then((lines) => {
+        const first = lines.find(
+          (event) => event.detail.thread === said.thread && event.detail.key === said.key,
+        )
+        if (first === undefined) return
+        clearTimeout(timer)
+        unsubscribe()
+        resolve({ seq: first.seq, again: true })
+      })
       .catch((err: unknown) => {
         clearTimeout(timer)
         unsubscribe()
@@ -858,8 +877,8 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     // (`ThreadTalk.typed`), as on a laptop's Away; the thread verbs are its
     // acting half's already (`serverActing`). One model on every surface.
     const unthreaded = server.holdThreads(user, {
-      say: (thread, text, key, device) =>
-        saidInThread(server, heart, { thread, text, key, device }),
+      say: (thread, text, key, device, to) =>
+        saidInThread(server, heart, { thread, text, key, device, ...(to ? { to } : {}) }),
     })
     // **Its Away, at the server's own address** (Away replaces the desk at `/`,
     // 23 Dec): this Tade's own page, drawn by the same parts as a laptop's,

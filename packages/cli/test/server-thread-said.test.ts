@@ -36,9 +36,18 @@ describe('a device’s words in a thread, said through its person’s Tade on th
       return event
     }
     const words = new ThreadWords(home, append)
+    const asked: (readonly string[] | undefined)[] = []
     const heart = {
       threadTalk: {
-        typed: async (thread: string, text: string, from?: { device: string; key: string }) => {
+        typed: async (
+          thread: string,
+          text: string,
+          from?: { device: string; key: string },
+          _skill?: unknown,
+          _files?: unknown,
+          to?: readonly string[],
+        ) => {
+          asked.push(to)
           if (thread === 'topic:gone') throw new Error('topic:gone is not a thread here')
           await words.say(thread, text, { key: from?.key ?? 'x', surface: 'device' })
           return { to: 'tade' }
@@ -51,6 +60,7 @@ describe('a device’s words in a thread, said through its person’s Tade on th
           listeners.add(fn)
           return () => listeners.delete(fn)
         },
+        read: async () => lines,
       },
     } as never
     expect(
@@ -59,9 +69,16 @@ describe('a device’s words in a thread, said through its person’s Tade on th
         text: 'hello',
         key: 'k4',
         device: 'd_1',
+        to: ['tade/ci-cache'],
       }),
     ).toEqual({ seq: 1, again: false })
+    // Whom the device's picker chose goes with the words, for that Tade to check.
+    expect(asked).toEqual([['tade/ci-cache']])
     expect(lines[0]?.detail).toMatchObject({ thread: 'topic:k7f2', key: 'k4', text: 'hello' })
+    // The same words with the same key: said once, and told where, never `nothing wrote it down`.
+    const again = { thread: 'topic:k7f2', text: 'hello', key: 'k4', device: 'd_1' }
+    expect(await saidInThread(server, heart, again)).toEqual({ seq: 1, again: true })
+    expect(lines).toHaveLength(1)
     expect(
       await saidInThread(server, heart, {
         thread: 'topic:gone',
