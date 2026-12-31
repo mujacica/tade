@@ -2,7 +2,7 @@ import { printable } from '@tade/core/pure'
 import { isAction } from '../commands.ts'
 import type { Frame } from '../frame.ts'
 import { type Hit, rowHit, sameTarget, shift } from '../hits.ts'
-import { type AppState, activeTerminal, THREAD_TAB, threadDraft } from '../model.ts'
+import { type AppState, activeTerminal } from '../model.ts'
 import { BAR } from '../scrollbar.ts'
 import type { Regions } from '../selection.ts'
 import type { Skin } from '../skin.ts'
@@ -18,7 +18,6 @@ import { barBeside } from './rows.ts'
 import { lineMenu } from './slash-menu.ts'
 import { splitView } from './split.ts'
 import { clockOf, wrapWords } from './text.ts'
-import { threadBelow } from './thread-below.ts'
 
 // The orchestrator's line: what it is thinking, what it last said, and the
 // box you talk to it in.
@@ -47,7 +46,6 @@ export function renderStrip(
     machineViews(state, frame),
     terminal ? (frame.terminal?.view ?? null) : null,
     frame.now ?? 0,
-    frame.threads,
     frame.orchestrators,
   )
   const rows = [fit(tabs.text, width)]
@@ -118,52 +116,6 @@ export function renderStrip(
       rows: [...rows, ...drawn.rows],
       hits: [...hits, ...shift(drawn.hits, 2)],
       regions: shiftRegions(drawn.regions, 2),
-    }
-  }
-
-  if (state.bottom === THREAD_TAB && (state.bottomThread !== null || threadDraft(state) !== null)) {
-    const split = terminalSplitShown(state)
-    // The thread's own lines, for selecting in: its half starts at the panel's
-    // left and top either way, so its rows are where they were drawn.
-    let threadRegions: Regions | undefined
-    // A terminal beside the thread: the thread and its line on the left, the
-    // terminal on the right, as two terminals split (THREADS-FLOW.md §6).
-    const drawn: Drawn = split
-      ? splitView({
-          width,
-          height: room,
-          split,
-          edge: 'terminal-split',
-          lit:
-            state.resizing === 'terminal-split' ||
-            sameTarget(state.hover, { kind: 'divider', edge: 'terminal-split' }),
-          focus: state.splitFocus && state.dictation === null,
-          label: state.terminals.find((one) => one.id === split.lane)?.name ?? 'terminal',
-          actions: 'terminal-split',
-          swappable: false,
-          skin,
-          pointer,
-          first: (w, h) => {
-            const half = threadTab(state, frame, w, h, skin, pointer)
-            threadRegions = half.regions
-            return half
-          },
-          second: (w, h) =>
-            terminalBody({
-              terminal: frame.splitTerminal,
-              width: w,
-              room: h,
-              skin,
-              pointer,
-              side: 'split',
-              linkers: frame.linkers,
-            }),
-        })
-      : threadTab(state, frame, width, room, skin, pointer)
-    return {
-      rows: [...rows, ...drawn.rows],
-      hits: [...hits, ...shift(drawn.hits, 2)],
-      regions: shiftRegions(threadRegions ?? drawn.regions, 2),
     }
   }
 
@@ -280,49 +232,6 @@ export function renderStrip(
   hits.push(...shift(box.hits, rows.length))
   rows.push(...box.rows)
   return { rows: rows.slice(0, height), hits, regions: region }
-}
-
-/**
- * The Threads tab in front: the thread above (`threadBelow`), and under it the
- * same line every conversation here is typed on, which sends into this thread
- * (`threadTypedInto`). While a command is being chosen, the commands that fit
- * stand where the thread was, as they do over the conversation.
- */
-function threadTab(
-  state: AppState,
-  frame: Frame,
-  width: number,
-  room: number,
-  skin: Skin,
-  pointer: Pointer,
-): Drawn {
-  const inputHeight = Math.min(Math.max(2, room - 1), inputRows(state, frame).length + 1)
-  const bodyRoom = Math.max(0, room - inputHeight)
-  const rows: string[] = []
-  const hits: Hit[] = []
-  let regions: Regions = {}
-  if (listing(state, frame)) {
-    for (const row of lineMenu(state, frame, width, bodyRoom, skin, pointer)) {
-      hits.push(rowHit(rows.length, width, { kind: 'scroll', area: 'menu' }))
-      hits.push(...shift(row.hits, rows.length))
-      rows.push(row.text)
-    }
-  } else {
-    const drawn = threadBelow(state, frame, width, bodyRoom, skin, pointer)
-    for (const row of drawn.rows.slice(0, bodyRoom)) {
-      hits.push(...shift(row.hits, rows.length))
-      rows.push(fit(row.text, width))
-    }
-    regions = drawn.regions
-    while (rows.length < bodyRoom) rows.push(' '.repeat(width))
-  }
-  const box = inputBox(state, frame, width, inputHeight, skin, pointer, 0)
-  for (let i = 0; i < box.rows.length; i++) {
-    hits.push(rowHit(rows.length + i, width, { kind: 'orchestrator' }))
-  }
-  hits.push(...shift(box.hits, rows.length))
-  rows.push(...box.rows)
-  return { rows: rows.slice(0, room), hits, regions }
 }
 
 /**

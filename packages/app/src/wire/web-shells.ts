@@ -24,7 +24,7 @@ import {
   withoutCredentials,
 } from '@tade/web'
 import type { Workbench } from '@tade/workbench'
-import { shellBeside, typeableOf } from './shell-lane.ts'
+import { typeableOf } from './shell-lane.ts'
 
 // This machine's terminals, for the Desk: what they show, and the one act on them.
 // An agent's own lane is one too, for following and typing into (its Screen tab),
@@ -70,7 +70,6 @@ export interface ShellDoors {
     Workbench,
     | 'lanes'
     | 'lane'
-    | 'spawn'
     | 'openTerminal'
     | 'closeLane'
     | 'setTitle'
@@ -459,17 +458,16 @@ export class Shells implements WebShells, WebShellActing {
     const { client } = this.doors
     const { project, task, cols, rows } = call
     if (!this.doors.projects().has(project)) throw new NotThere(`${project} is not open here`)
-    let id: string
-    if (task === '') {
-      id = (await client.openTerminal({ project, cols, rows })).id
-    } else {
+    // One door, whichever page asked: a terminal of the project's, which the window has along its
+    // bottom and the orchestrator's tools list. Asked for from an agent, it starts where that works.
+    let at: { cwd: string; name: string } | null = null
+    if (task !== '') {
       if (!task.startsWith(`${project}/`)) throw new NotOffered(`${task} is not in ${project}`)
       const cwd = this.doors.worktreeOf(task)
       if (cwd === null) throw new NotThere(`${task} does not work here`)
-      const taken = client.lanes(task).flatMap((lane) => (lane.alive ? [lane.id] : []))
-      const title = `${this.doors.nameOf(task)} shell`
-      id = await shellBeside(client, { task, taken, cwd, title, cols, rows })
+      at = { cwd, name: `${this.doors.nameOf(task)} shell` }
     }
+    const { id } = await client.openTerminal({ project, cols, rows, ...at })
     this.doors.moved()
     const since = client.lane(id as LaneId)?.startedAt ?? 0
     // Its name and when it started, for the page to follow it by.

@@ -308,12 +308,12 @@ export function awayPictureVisits(theme: 'dark' | 'light'): {
               ...FOOT_AT.bounds,
               // The anchor's desk position and the menu's width in Chromium at 1280 × 800.
               '[aria-label="More about Refund flow on the ledger"]': {
-                x: 307,
-                y: 404.6875,
+                x: 309,
+                y: 303.875,
                 width: 28,
                 height: 36,
               },
-              '.agent-actions': { x: 15, y: 444.6875, width: 320, height: 307, scrollHeight: 305 },
+              '.agent-actions': { x: 17, y: 343.875, width: 320, height: 307, scrollHeight: 305 },
             },
           },
     phones: [

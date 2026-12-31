@@ -94,7 +94,7 @@ export function talkScreen(ctx, of = { id: null }) {
     does: () => {
       if (view?.on !== true) {
         wentFull = true
-        return ctx.screen('tade')
+        return ctx.screen('tade', true)
       }
       if (wentFull) history.back()
       else ctx.screen('you')

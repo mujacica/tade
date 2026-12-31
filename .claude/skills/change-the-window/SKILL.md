@@ -455,7 +455,7 @@ regions in a cycle now.
   holds, so the two can never disagree about where the selection reaches — and it is laid over what the
   viewer drew, in its cells (`onLine`, `laidOver`), never in a second reading of how the body slid.
 
-## The lower pane: the orchestrator, terminals, and chats
+## The lower pane: the orchestrator and terminals, never a thread
 
 **There may be several orchestrators** (`core/src/orchestrators.ts`). The conversation in front is in
 the fields the state always had, the others are in `AppState.talks`, and `talkingWith` swaps two and
@@ -463,41 +463,23 @@ loses neither (`talks.ts`). Something about a project is told with `orchestrator
 drawn with `wireAbout(wire, project)`, never by writing to `wire.state.transcript`, which is whichever
 conversation happens to be in front. Opening a project puts its company's in front (`Heart.put`).
 
-Three kinds of thing share one row of tabs, and only the first has no lane: the orchestrator runs
-headlessly in another process, a terminal is a shell, and a **chat** is an agent with no task
-(`core/src/chat.ts`, `workbench/src/chats.ts`). Everything the pane already does — the lane the
-keyboard is on, the capture and its scrollback, the bar, a selection dragged over it, find, the split
-— works on whichever is in front, because all of it is keyed on the lane id in `state.bottom` and
-nothing else. **Add a kind here by making it a tab, not by making a second pane.**
+Two kinds of thing share one row of tabs: the orchestrator, which runs headlessly in another process
+and has no lane, and a terminal, which is a shell. Everything the pane does — the lane the keyboard is
+on, the capture and its scrollback, the bar, a selection dragged over it, find, the split — is keyed on
+the lane id in `state.bottom` and nothing else. **Add a kind here by making it a tab, not by making a
+second pane.**
 
-- **A chat's tab is in `state.terminals` like a terminal's, and what makes it a chat is its id.**
-  `isChatLane` reads that; `terminalsOf` keeps it under every project because its `project` is `''`,
-  which is a chat *having* no project rather than being filed under one. A second state field for a
-  second kind of tab would be a second answer to "what is in front".
-- **The `+` is a menu** (`bottom-new`, `bottomNewItems`), because one button cannot mean two things.
-  **ctrl+t still opens a terminal without asking**, and the menu says so on that item — a key that
-  used to do something must not become a key that asks. A menu is the only way to *choose* a
-  harness, so the `new-chat` action and its `run:new-chat` row in the search box are the typed path
-  to one in the default harness: a click here still has to be something you could have typed.
-- **A chat's own `≡` offers less, and what it leaves out is the point** (`chatMenuItems`): nothing
-  runs a command in it, nothing clears it, and nothing renames it, because its name is its harness
-  and its number and the number is what the orchestrator steers it by. Its Close says *the
-  conversation stays* — Tade never held the conversation, so closing is `stopAgent` and nothing else.
-- **A chat needs no working mark on its tab, and the orchestrator does.** The orchestrator has no
-  lane, so `onATurn` is the only way to see it is thinking; a chat's screen is right there under its
-  tab. A mark would be a second vocabulary for what the pane already shows.
-- **Nothing in the window decides where a chat stands or what it is told.** Both are `openChat`'s,
-  which is the one door, so the orchestrator's tool and the `+` make the same decisions.
-- **A closed chat comes back on its own number, from a list** (`Bring a chat back…` on the `+`, the
-  `reopen-chat` action, the `chats` panel, `wire/chat-picker.ts`): the closed chats whose harness
-  kept the conversation, then the other conversations a harness keeps in your home, each named by
-  the first thing said in it. All of it is asked of each harness's adapter through the workbench
-  (`chatSessions`) and brought back through the door `tade_chat_reopen` uses (`reopenClosedChat`),
-  with its tab back where it was first opened (`LaneRecord.openedAt`, which `chatsFrom` orders by —
-  never the last start, which for chats the window reopens at once is a race). What it ran in the
-  background did not come back, and the window says so; a harness that could not be read is named
-  in the panel rather than drawn as an empty list.
-- **A linked server's orchestrator is a fourth kind, and has no lane either** (`talk-tab.ts`):
+- **A thread is never drawn here, nor beside the orchestrator anywhere** (the person, 31 Dec: "Threads
+  live in threads"). Every door to one — ctrl+shift+t, ctrl+j, Search, an Inbox `↳`, a thread's own
+  agent the orchestrator opened — goes to the Threads place (`wire/new-threads.ts`, `threadOfLane` in
+  `wire/lanes.ts`). A chat from before threads is a thread too: `terminalsOf` keeps its lane off the row.
+- **The `+` opens a terminal, as ctrl+t does**: the one thing opened down here, so it asks nothing.
+- **There is one set of terminals a machine** (`shellsFrom`, `workbench/src/terminals.ts`): these tabs,
+  the away view's (`web-shells.ts`) and the orchestrator's `tade_terminal_*` are the same lanes, so a
+  terminal opened, renamed or closed through one is so in all. A door that opens a shell opens it with
+  `Workbench.openTerminal`; `packages/cli/test/one-set-of-terminals.test.ts` holds all three together.
+  A shell opened beside an agent here (`<task>/shell`) is in the set and drawn as a tab of its pane.
+- **A linked server's orchestrator is a third kind, and has no lane either** (`talk-tab.ts`):
   `talk:<machine>`, which no lane id can be, drawing your conversation there in the strip where this
   one's goes, with the same line. **The lower pane draws one orchestrator, the one of the machine you
   stand on** (`orchestratorTabOf(state.machine)`), called *orchestrator*; another machine's is drawn

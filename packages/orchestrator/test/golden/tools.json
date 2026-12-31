@@ -1956,7 +1956,7 @@
   },
   {
     "name": "tade_terminal_list",
-    "description": "The terminals open along the bottom of the window, with their names, projects and folders.",
+    "description": "The terminals open on this machine, with their names, projects and folders: every shell the person has, whether they opened it in the window or from another device.",
     "parameters": {
       "type": "object",
       "properties": {

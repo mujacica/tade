@@ -37,6 +37,43 @@ export function terminalsFrom(lanes: readonly LaneRecord[], project?: string): T
     .sort((a, b) => a.startedAt - b.startedAt || a.id.localeCompare(b.id))
 }
 
+/** The task a shell opened beside an agent is beside, by its id (`<task>/shell-2`), or null. */
+export function shellBesideOf(id: string): string | null {
+  const [project = '', task = '', name = '', more] = id.split('/')
+  if (more !== undefined || task === '' || !/^shell(-\d+)?$/.test(name)) return null
+  return `${project}/${task}`
+}
+
+/**
+ * Every shell a person has open on this machine: the terminals, and those opened beside an
+ * agent. The one set the orchestrator's terminal tools and the away view work on; the window
+ * draws the first as tabs below and the rest as tabs of their agent's pane. A sign-in runs in
+ * a lane named as a shell is, so what runs in it is asked too.
+ */
+export function shellsFrom(lanes: readonly LaneRecord[], project?: string): TerminalInfo[] {
+  const beside = lanes
+    .filter(
+      (lane) =>
+        lane.kind === 'shell' &&
+        lane.alive &&
+        !isAttachedLane(lane.id) &&
+        shellBesideOf(lane.id) !== null &&
+        lane.spec.args?.length === 1 &&
+        lane.spec.args[0] === '-l',
+    )
+    .map((lane) => ({
+      id: lane.id as string,
+      project: lane.id.split('/')[0] ?? '',
+      name: lane.title || lane.id.split('/').slice(1).join(' '),
+      cwd: lane.spec.cwd,
+      startedAt: lane.startedAt,
+    }))
+    .filter((shell) => project === undefined || shell.project === project)
+  return [...terminalsFrom(lanes, project), ...beside].sort(
+    (a, b) => a.startedAt - b.startedAt || a.id.localeCompare(b.id),
+  )
+}
+
 /** The next free lane id for a project's terminal, and the name it starts with. */
 export function nextTerminal(
   project: string,

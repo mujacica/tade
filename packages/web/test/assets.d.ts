@@ -2900,15 +2900,46 @@ declare module '*/assets/next/shells.js' {
 
 declare module '*/assets/next/terminal-count.js' {
   export const TERMINAL_LIST_MS: number
-  export function terminalCounter(opts: {
-    ask(
-      method: string,
-      path: string,
-    ): Promise<{ status: number; body: { shells: unknown[] } | null }>
+  interface Held {
+    shells: readonly any[]
+    acts: boolean
+    opens: boolean
+    read: boolean
+  }
+  type Listed = {
+    status: number
+    body: { shells: unknown[]; acts?: boolean; opens?: boolean } | null
+  }
+  export function terminalsHeld(opts: {
+    ask(method: string, path: string): Promise<Listed>
     place(): string
     paint(): void
     every?: number
-  }): (now: number) => number
+  }): {
+    now(now: number): Held
+    reads(): number
+    again(): number
+    took(answer: Listed, machine: string): void
+  }
+}
+
+declare module '*/assets/next/shell-beside.js' {
+  export function besideIn<T extends { id: string; since: number; project: string }>(
+    shells: readonly T[],
+    project: string | null,
+    at: string,
+  ): T[]
+  export function besideOf(
+    ctx: unknown,
+    deps: { talk: any; terminals: any; read(): Promise<any> },
+  ): {
+    on(): boolean
+    leave(): void
+    type(): void
+    to(place: any): void
+    update(view: { project: string | null; now: number }): void
+    rest(): void
+  }
 }
 
 declare module '*/assets/next/shell-screen.js' {
@@ -2917,7 +2948,16 @@ declare module '*/assets/next/shell-screen.js' {
   export function shellScreen(
     ctx: unknown,
     shell: unknown,
-  ): { node: any; title: any; type(): void; update(view: any): void; close(): void }
+  ): {
+    node: any
+    title: any
+    type(): void
+    make(project: string | null): Promise<void> | void
+    shut(row: any): Promise<void>
+    menu(row: any): any[]
+    update(view: any): void
+    close(): void
+  }
 }
 
 declare module '*/assets/next/talk-model.js' {

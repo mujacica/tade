@@ -82,10 +82,11 @@ import {
 } from './rail.js'
 import { offerReload } from './reload-offer.js'
 import { keepRestartHidden, restartHiddenKept, restartPutAway } from './restart-hidden.js'
-import { PANE_VIEWS, screensOf } from './screens.js'
+import { PANE_VIEWS, readShells, screensOf } from './screens.js'
 import { sizesOn } from './sizes.js'
+import { COMPACT } from './talk.js'
 import { machineTades, tadesOf, talksIn, teamBeside } from './talks.js'
-import { terminalCounter } from './terminal-count.js'
+import { TERMINAL_LIST_MS, terminalsHeld } from './terminal-count.js'
 import { themeKept, themeOn } from './theme.js'
 
 /** Everything this page holds: the chosen machine's store, and each kept (`machine-at.js`). */
@@ -149,11 +150,12 @@ const ctx = {
   go: (next, how) => go(next, how),
   filter: (part) => go({ ...place, ...part, task: null }, 'replace'),
   byProject: () => go({ ...place, byProject: !place.byProject }, 'replace'),
-  screen: (view) => {
+  /** `keeps`: the pane grown by its own press, with the terminal that is in front of it. */
+  screen: (view, keeps = false) => {
     // Terminals always opens the machine's one list; the project stays only as New terminal's default.
     const next =
       view === 'terminals' ? shellList(place) : { ...place, view, task: null, item: null }
-    go(view === 'agents' ? agentsAt.back(next, place) : next, 'push')
+    go(view === 'agents' ? agentsAt.back(next, place) : next, 'push', keeps)
   },
   talkWith: (id) => {
     // They are this machine's, and named while another's is drawn.
@@ -390,8 +392,11 @@ const follow = () =>
 // ── where we are ────────────────────────────────────────────────────────────
 
 /** Go somewhere: a screen or an agent opened is a step back can undo, a filter is not. */
-function go(asked, how) {
+function go(asked, how, keeps = false) {
   const next = onMachine(asked, place)
+  // On a desk the terminals are beside the orchestrator, and where you are stays.
+  if (besideDesk(next) && shellsBeside !== null) return shellsBeside.to(next)
+  if (next.view === 'tade' && !keeps) shellsBeside?.leave()
   const path = pathOf(next)
   place = next
   follow()
@@ -518,7 +523,32 @@ function paint() {
   })
 }
 
-const terminalsNow = terminalCounter({ ask, place: () => held.place(), paint: () => paint() })
+const terminals = terminalsHeld({ ask, place: () => held.place(), paint: () => paint() })
+/** The terminals beside the orchestrator (`shell-beside.js`), read where it has a pane of its own. */
+let shellsBeside = null
+let besideDue = 0
+const wide = () => globalThis.matchMedia?.(COMPACT).matches === false
+/** A terminal's address, or their list's, where they are beside the orchestrator: never an agent's own. */
+const besideDesk = (one) => onShells(one) && one.of === '' && wide()
+function besideRead() {
+  if (shellsBeside !== null || Date.now() < besideDue) return
+  besideDue = Number.POSITIVE_INFINITY
+  import('./shell-beside.js').then(
+    ({ besideOf }) => {
+      shellsBeside = besideOf(ctx, { talk, terminals, read: readShells })
+      talk.beside(shellsBeside)
+      // The window and the orchestrator open and close them too: looked at while somebody can see it.
+      setInterval(() => {
+        if (wide() && document.visibilityState === 'visible') terminals.now(Date.now())
+      }, TERMINAL_LIST_MS)
+      paint()
+    },
+    (err) => {
+      besideDue = Date.now() + 30_000
+      ctx.announce(`The terminals could not be read (${err?.message ?? err}).`)
+    },
+  )
+}
 
 /** The open projects the tabs are of: the machine's list, else whatever its rows are in. */
 function projectNames(projects) {
@@ -528,7 +558,15 @@ function projectNames(projects) {
 
 function draw() {
   const now = Date.now()
-  const terminalCount = terminalsNow(now)
+  const terminalCount = terminals.now(now).shells.length
+  if (wide() && held.store.had) besideRead()
+  // Opened by its address, or on a window made wide: beside the orchestrator, over its project.
+  if (shellsBeside !== null && besideDesk(place)) {
+    const asked = place
+    place = { ...HOME, view: 'agents', project: asked.project, machine: asked.machine }
+    history.replaceState(history.state, '', pathOf(place))
+    shellsBeside.to(asked)
+  }
   // Grouped by the machine's own fold where it sends one (`foldedRows`).
   offered.due(now)
   const own = everyRow(held.store)
@@ -665,6 +703,9 @@ function draw() {
     pane.update({ row: open, now, none: noPaneSaid(), alone: (alone && !split()) || overInbox() })
   if (pane.node.hidden) pane.rest()
   docs.update({ row: held.store.had ? read : null, rows, place, now, alone })
+  // Before the conversation's own tabs are drawn: which of them is lit is told by it.
+  if (wide()) shellsBeside?.update({ project: cross ? null : project, now })
+  else shellsBeside?.rest()
   talk.update({ store: held.store, rows, now, on: onTalk(), alone, open })
   team.update({ store: held.store, rows, now, on: onTalk() })
   // The title, badge, pulse and notification over what waits (`inbox-held.js`).

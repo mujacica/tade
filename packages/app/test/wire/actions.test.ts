@@ -18,7 +18,7 @@ function routed() {
     })
   const actions: Actions = { slow, quick: () => {}, other: slow }
   const menus: Menus = {
-    'bottom-new': { title: () => 'Open below', items: () => [], choose: slow },
+    branch: { title: () => 'Branch', items: () => [], choose: slow },
   }
   const wire = {
     get state() {
@@ -87,8 +87,8 @@ describe('a control whose action has not answered', () => {
 
   it('holds down the control that opened a menu while what was chosen from it runs', async () => {
     const world = routed()
-    const running = world.router.submitPanel(menuPanel({ kind: 'bottom-new' }, 'Open below', null))
-    expect(world.state().busy).toEqual({ kind: 'menu', subject: { kind: 'bottom-new' } })
+    const running = world.router.submitPanel(menuPanel({ kind: 'branch' }, 'Branch', null))
+    expect(world.state().busy).toEqual({ kind: 'menu', subject: { kind: 'branch' } })
     world.finish()
     await running
     expect(world.state().busy).toBeNull()

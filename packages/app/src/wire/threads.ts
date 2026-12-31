@@ -43,13 +43,12 @@ import type { SkillSaid } from '@tade/harnesses-core'
 import { automationName, everyOf, parseCommand } from '../commands.ts'
 import type { AgentWord, ChannelAnswersShown, Frame, ThreadsFacts } from '../frame.ts'
 import {
+  type AppState,
   channelTypedInto,
   nextThreadSort,
   ORCHESTRATOR_TAB,
-  openedThread,
   openLine,
   projects,
-  THREAD_TAB,
   threadTypedInto,
 } from '../model.ts'
 import {
@@ -610,10 +609,8 @@ export class Threads implements Subject {
 
   facts(): Partial<Frame> {
     const state = this.wire.state
-    // Asked only while the place is open, the Inbox draws its links, or the
-    // lower pane's Threads tab shows a thread: never for nobody.
-    if (state.side !== 'threads' && state.side !== 'decisions' && state.bottomThread === null)
-      return {}
+    // Asked only while the place is open or the Inbox draws its links: never for nobody.
+    if (state.side !== 'threads' && state.side !== 'decisions') return {}
     const shown = this.shown()
     if (shown === null) return { threads: { loading: this.failed ?? 'reading the threads…' } }
     const said = this.saidIn(shown)
@@ -840,9 +837,8 @@ export class Threads implements Subject {
     }
     if (!opening && since === undefined && state.threads.since !== undefined && !moved)
       threads.since = state.threads.since
-    // The lower pane's Threads tab is a view of the thread opened last (`openedThread`).
     this.wire.put({
-      ...openedThread(state, threads.thread),
+      ...state,
       side: 'threads',
       threads,
       scroll: next.place !== undefined ? 0 : state.scroll,
@@ -864,37 +860,24 @@ export class Threads implements Subject {
 
   /**
    * The line on a channel, whose every message begins a thread: `n`, `N`, New thread. The thread
-   * open there stays beside it. `below` puts an empty page in the lower pane's Threads tab
-   * instead, with no thread key until the first send. Nothing is written until then.
+   * open there stays beside it. Nothing is written until the first send.
    */
-  newDraft(place?: string, below = false): void {
+  newDraft(place?: string): void {
     // A project is no channel: from its page a new thread goes in the one that project is drawn in.
     const into = place && place !== '' ? channelOf(place as PlaceKey) : placeOpen(this.wire.state)
     const state = this.wire.state
     const { automations: _a, since: _s, draft, ...kept } = state.threads
-    const stays = !below && into === placeOpen(state)
+    const stays = into === placeOpen(state)
     this.wire.put(
       openLine({
-        ...state,
+        ...lineInFront(state),
         side: 'threads',
-        ...(below
-          ? {
-              bottom: THREAD_TAB,
-              bottomThread: null,
-              threadScroll: 0,
-              keyboard: 'pane' as const,
-              bottomMode: state.bottomMode === 'min' ? ('open' as const) : state.bottomMode,
-            }
-          : // A thread in the lower pane would take the line: it is the channel's now.
-            state.bottom === THREAD_TAB
-            ? { bottom: ORCHESTRATOR_TAB }
-            : {}),
         ...(stays ? {} : { listScroll: 0 }),
         threads: {
           ...kept,
           place: into,
           thread: stays ? kept.thread : null,
-          ...(below ? {} : { line: 'channel' as const }),
+          line: 'channel',
           draft: draft?.place === into ? draft : { place: into },
         },
       }),
@@ -942,6 +925,13 @@ export class Threads implements Subject {
       ...state,
       threads: { ...state.threads, draft: { ...rest, ...(model ? { model } : {}) } },
     })
+    this.wire.draw()
+  }
+
+  /** A thread just begun, open in its channel with the line on it: what is typed next is said there. */
+  begun(place: string, thread: string): void {
+    this.open({ place, thread })
+    this.wire.put(openLine(lineInFront(this.wire.state)))
     this.wire.draw()
   }
 
@@ -1112,7 +1102,7 @@ export class Threads implements Subject {
       },
       // `/`: Find, narrowed to threads — titles and words, archived ones included (`is:thread`).
       [THREADS_ACTIONS.search]: () => this.run?.('search:is:thread '),
-      // `M` and the chip: what its agent runs on (`thread-tab.ts`'s `thread-model` menu).
+      // `M` and the chip: what its agent runs on (`new-threads.ts`'s `thread-model` menu).
       [THREADS_ACTIONS.model]: (key, from) => {
         const { thread, draft } = this.wire.state.threads
         const target =
@@ -1152,7 +1142,7 @@ export class Threads implements Subject {
         if (target === null) return
         this.ask('thread-link', 'Show this thread in', '#CHANNEL', '', target)
       },
-      // `/move`, asked for a place: what the Threads tab's Move… presses, about its thread.
+      // `/move`, asked for a place: about the thread named, or the open one.
       [THREADS_ACTIONS.move]: (key) => {
         const target = key || threadTypedInto(this.wire.state)
         if (!target?.startsWith('topic:')) return
@@ -1840,16 +1830,20 @@ export function oldChatOfThread(key: string | null): string | null {
 }
 
 /**
- * The thread drawn now, whose agent's words are worth reading: the lower pane's
- * Threads tab's while it is in front, else the one open in the Threads place.
+ * This machine's line drawn below: a terminal in front, a folded panel or a server's
+ * orchestrator would leave what is typed for a thread out of sight, or send it elsewhere.
  */
-function drawnThread(state: {
-  side: string
-  threads: { thread: string | null }
-  bottom: string
-  bottomThread: string | null
-}): string | null {
-  if (state.bottom === THREAD_TAB && state.bottomThread !== null) return state.bottomThread
+function lineInFront(state: AppState): AppState {
+  return {
+    ...state,
+    bottom: ORCHESTRATOR_TAB,
+    keyboard: 'pane',
+    bottomMode: state.bottomMode === 'min' ? 'open' : state.bottomMode,
+  }
+}
+
+/** The thread drawn now, whose agent's words are worth reading: the one open in the Threads place. */
+function drawnThread(state: { side: string; threads: { thread: string | null } }): string | null {
   return state.side === 'threads' ? state.threads.thread : null
 }
 

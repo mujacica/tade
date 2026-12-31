@@ -218,7 +218,7 @@ describe('the ones there are, on screen', () => {
       ['Northwind', false, true],
       ['Bluefin', false, false],
     ])
-    const row = bottomTabs(one.state(), 120, PLAIN, NO_POINTER, [], null, 0, undefined, shown)
+    const row = bottomTabs(one.state(), 120, PLAIN, NO_POINTER, [], null, 0, shown)
     expect(row.text).toMatch(/Tade.*Northwind •.*Bluefin/)
     expect(row.hits.map((hit) => hit.target)).toContainEqual({
       kind: 'action',
@@ -243,17 +243,7 @@ describe('the ones there are, on screen', () => {
         { task: 'notebook/ideas', state: 'blocked', waiting: true },
       ]),
     )
-    const row = bottomTabs(
-      one.state(),
-      120,
-      PLAIN,
-      NO_POINTER,
-      [],
-      null,
-      0,
-      undefined,
-      one.all.shown(),
-    )
+    const row = bottomTabs(one.state(), 120, PLAIN, NO_POINTER, [], null, 0, one.all.shown())
     expect(row.hits.map((hit) => hit.target)).toContainEqual({
       kind: 'menu',
       subject: { kind: 'team', orchestrator: 'northwind' },

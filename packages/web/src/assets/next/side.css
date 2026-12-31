@@ -33,7 +33,7 @@
   color: var(--ink);
   background: var(--hover);
 }
-/* Terminals belongs to this project's side, directly under its name and above AGENTS. */
+/* Terminals, on a phone and a Duo: on this project's side, directly under its name and above AGENTS. */
 .side-terminals {
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr) auto;
@@ -591,6 +591,10 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
   }
   .rail-rule {
     display: block;
+  }
+  /* A desk has them beside the orchestrator (`shell-beside.js`). */
+  .side-terminals {
+    display: none;
   }
   /* The tab says the project. */
   .side-title {

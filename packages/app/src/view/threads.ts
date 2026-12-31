@@ -704,7 +704,7 @@ export function lineRows(
 }
 
 /**
- * A thread's lines as rows (the Threads place and the lower pane's tab alike): each by
+ * A thread's lines as rows (the Threads place): each by
  * `lineRows`, with a row of room between one message and the next, and the same author's run
  * under one head. `before` is said before a line — the New rule — and stands for the gap.
  */

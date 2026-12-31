@@ -43,6 +43,11 @@ body {
   border-bottom: 0;
   overflow: hidden;
 }
+/* Its head and what is under it are two things: the page's own line between them, which the lit
+   tab's underline sits on. Folded, the head is all there is. */
+.tade:not(.is-line) > .mh {
+  border-bottom: 1px solid var(--line);
+}
 /* The name is the tab's: the heading stays for whoever reads the page by its headings. */
 .tade .mh h2 {
   position: absolute;
@@ -137,6 +142,46 @@ body {
 .tade .mh > .btn .btn-words:empty {
   display: none;
 }
+/* The terminals beside it (`shell-beside.js`), a tab each with its menu and its close, then `+`:
+   the window's own row. One in front has the conversation's place. */
+.talk-terms,
+.talk-terms-in {
+  display: flex;
+  min-width: 0;
+}
+/* Docked narrow, the terminals' tabs give way and scroll; the orchestrator's keeps its name. */
+.talk-tabs:has(+ .talk-terms) {
+  flex: none;
+  max-width: 60%;
+}
+.talk-terms-in {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.talk-term {
+  display: flex;
+  flex: none;
+}
+.talk-terms .btn.bare {
+  flex: none;
+  align-self: center;
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  padding: 0;
+  justify-content: center;
+  color: var(--dim);
+}
+.talk-terms .btn.bare:hover {
+  color: var(--ink);
+}
+.talk-terms .btn.bare .ic {
+  width: 12px;
+  height: 12px;
+}
+.tade.on-shell > :not(.mh, .term-beside) {
+  display: none;
+}
 /* The newest line is the room between the tabs and the presses, and said only where it is one line:
    the conversation is in view otherwise. */
 .tade:not(.is-line) .talk-newest {
@@ -198,9 +243,6 @@ body {
   }
   /* Tade's own page is the whole of the content, at every size and either way
      up: never a sidebar beside it (`side.css`'s compact rules). */
-  body.on-talk .tade .mh {
-    border-bottom: 1px solid var(--line);
-  }
 }
 /* Folded by ⌘J or ▾ (`dock.js`): its head alone, one 28px line along the bottom — the tabs, the
    newest line said and the presses — pressed anywhere but a press to bring it back. At a side the

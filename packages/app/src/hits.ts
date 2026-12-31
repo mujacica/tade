@@ -142,8 +142,6 @@ export type ScrollArea =
   | 'transcript'
   /** The `/` menu over the conversation or a thread (`view/strip.ts`). */
   | 'menu'
-  /** The thread in the lower pane's Threads tab (`view/thread-below.ts`). */
-  | 'thread'
   | 'pane'
   | 'terminal'
   | 'plan'

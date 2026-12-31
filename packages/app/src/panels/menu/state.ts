@@ -28,10 +28,6 @@ export type MenuSubject =
   | { kind: 'branch' }
   /** A terminal's tab. */
   | { kind: 'terminal'; id: string }
-  /** The `+` at the end of the lower pane's tabs: what to open there. */
-  | { kind: 'bottom-new' }
-  /** The lower pane's Threads tab, on the thread it shows. */
-  | { kind: 'thread-tab'; thread: string }
   /** What a thread's own agent runs on, or a draft's (`draft`): the model chip's menu (design §5.3). */
   | { kind: 'thread-model'; thread: string }
   /** Who answers in a thread from now on. */
@@ -167,38 +163,6 @@ export interface MenuItem {
   divider?: boolean
 }
 
-/**
- * What the `+` at the end of the lower pane's tabs offers: a thread, a thread
- * with an agent of its own in it, or a shell (THREADS-FLOW.md §6).
- *
- * A menu rather than a button each, because they are the same act — open
- * something in the lower pane. What a chat was is a thread with an agent in
- * it and no project, given a home and a title. Which harness
- * the agent runs on is Tade's business, as it was a chat's; there is one.
- * The keys are said beside the two that have one, read from the bindings.
- */
-export function bottomNewItems(
-  keys: { thread?: string; terminal?: string } = {
-    thread: 'ctrl+shift+t',
-    terminal: 'ctrl+t',
-  },
-): MenuItem[] {
-  return [
-    {
-      id: 'terminal',
-      label: 'Terminal',
-      ...(keys.terminal ? { note: keys.terminal } : {}),
-    },
-    {
-      id: 'thread',
-      label: 'New thread',
-      divider: true,
-      ...(keys.thread ? { note: keys.thread } : {}),
-    },
-    { id: 'thread-agent', label: 'New thread with an agent' },
-  ]
-}
-
 /** The model chip's first item: nothing told, so as the thread's channel. */
 export const AS_CHANNEL = 'as-channel'
 
@@ -243,50 +207,6 @@ export function channelOwnerItems(owners: readonly ChannelOwner[], now: string):
   return owners.flatMap((one) =>
     one.gone ? [] : [{ id: one.id, label: one.name, ...(one.id === now ? { note: '✓' } : {}) }],
   )
-}
-
-/**
- * What can be done with the thread in the Threads tab, from its tab.
- *
- * Stopping its agent says what stopping does: the thread stays, and so does
- * the conversation its harness keeps, so typing in it brings the agent back.
- * Closing the tab is not on it: the tab is a view, and the orchestrator's tab
- * beside it is where you go instead. `agent` is how a topic's own agent
- * stands — running, stopped, or never started — and null for a thread that
- * cannot have one (a task's agent is its task's, steered from its own pane).
- * A terminal opens beside the thread as one opens beside a terminal, and while
- * one is there (`split`) the same place closes it again.
- */
-export function threadTabMenuItems(
-  agent: 'running' | 'stopped' | 'none' | null,
-  pinned = false,
-  muted = false,
-  split = false,
-): MenuItem[] {
-  return [
-    { id: 'open', label: 'Open in Threads', note: '⏎' },
-    { id: 'pin', label: pinned ? 'Unpin' : 'Pin', divider: true },
-    { id: 'mute', label: muted ? 'Unmute' : 'Mute' },
-    { id: 'move', label: 'Move…' },
-    ...(agent === 'running'
-      ? [
-          {
-            id: 'stop-agent',
-            label: 'Stop agent',
-            note: 'the thread and its conversation stay',
-            divider: true,
-          },
-        ]
-      : agent === 'stopped'
-        ? [{ id: 'start-agent', label: 'Start agent', note: 'on its conversation', divider: true }]
-        : agent === 'none'
-          ? [{ id: 'start-agent', label: 'Start an agent here', divider: true }]
-          : []),
-    split
-      ? { id: 'unsplit', label: 'Unsplit', divider: true }
-      : { id: 'split-beside', label: 'Split: a terminal beside', divider: true },
-    { id: 'archive', label: 'Archive', danger: true, divider: true },
-  ]
 }
 
 /**

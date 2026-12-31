@@ -181,6 +181,27 @@
   color: inherit;
   font: inherit;
 }
+/* Beside the orchestrator its tabs are the head's, with New terminal and Close in them: here is the
+   terminal alone, and the name while it is changed. */
+.term-beside:not([hidden]) {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.term-beside > header,
+.term-beside > .term-tabs,
+.term-beside > .acts > .btn,
+.term-beside .term-hint {
+  display: none;
+}
+/* The line under the tabs is the head's: the cursor says where typing goes. */
+.term-beside .term.is-typing .term-screen {
+  box-shadow: none;
+}
+.term-beside > .acts:has(> form:not([hidden])) {
+  padding: var(--s1) var(--s4);
+}
 @media (pointer: coarse) {
   .term-keys:not([hidden]) {
     display: flex;

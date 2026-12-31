@@ -201,7 +201,7 @@ const NOT_HERS = 'there is no such thing here'
 
 /**
  * What a thread the person started from the lower pane is called until its
- * first line names it (`wire/thread-tab.ts`).
+ * first line names it (`wire/new-threads.ts`).
  */
 export const UNNAMED_THREAD = 'New thread'
 

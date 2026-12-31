@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type AppState, initialState, showThreadTab } from '../../src/model.ts'
+import { type AppState, initialState } from '../../src/model.ts'
 import { Router } from '../../src/wire/actions.ts'
 import { Agents, type AgentsDeps } from '../../src/wire/agents.ts'
 import type { Wiring } from '../../src/wire/context.ts'
@@ -89,8 +89,8 @@ describe('the thread agent slash commands', () => {
     expect(window.state().notice).toContain('thread and its conversation stay')
   })
 
-  it('uses the topic open in the lower pane too, and says when an old conversation comes back', async () => {
-    const window = commandWindow(showThreadTab(initialState(), 'topic:t1'), { back: true })
+  it('says when an old conversation comes back', async () => {
+    const window = commandWindow(inTopic(), { back: true })
     await window.router.act('/agent carry on')
     expect(window.calls).toEqual([{ op: 'agent', thread: 'topic:t1', prompt: 'carry on' }])
     expect(window.state().notice).toContain('what was running in the background ended')

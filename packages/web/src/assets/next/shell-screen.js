@@ -90,7 +90,8 @@ export function shellScreen(ctx, shell) {
   picker.addEventListener('close', () => {
     picker.hidden = true
   })
-  into(node, picker)
+  // Beside the orchestrator the terminal is put away while another tab is in front: the page has it.
+  into(shell.over ?? node, picker)
   let pickerFrom = null
   function closePicker() {
     if (picker.open) picker.close()
@@ -365,6 +366,7 @@ export function shellScreen(ctx, shell) {
   function start(next) {
     stop()
     one = next
+    naming.hidden = true
     over = ''
     say('')
     held.forget()
@@ -466,7 +468,11 @@ export function shellScreen(ctx, shell) {
     say('Opening…')
     const box = panel.hidden ? scroll : grid.node
     const cell = panel.hidden ? { width: 8, height: 18 } : grid.measure()
-    const size = sizeIn(box.clientWidth - 16, box.clientHeight - 12, cell)
+    // Not drawn yet, it has no size to be: a usual one, until it is (`fit`).
+    const size =
+      box.clientWidth > 0
+        ? sizeIn(box.clientWidth - 16, box.clientHeight - 12, cell)
+        : { cols: 100, rows: 30 }
     const answer = await typing.send({ do: 'open', project, task, ...size })
     if (answer.status !== 200) {
       say(refusalSaid(answer, ctx.sentence), true)
@@ -474,15 +480,15 @@ export function shellScreen(ctx, shell) {
     }
     say('')
     await look()
+    // Its project's, wherever it starts: the window has it along its bottom with the others.
     ctx.go(
-      shellPlace(project, task, answer.body.rev, place?.machine),
-      place?.project === project ? 'replace' : 'push',
+      shellPlace(project, '', answer.body.rev, place?.machine),
+      place?.project === project && place.of === '' ? 'replace' : 'push',
     )
     focus()
   }
 
-  async function close() {
-    const mine = one
+  async function close(mine = one) {
     if (mine === null) return
     const answer = await typing.send({ do: 'close', id: mine.id, since: mine.since })
     if (answer.status !== 200) {
@@ -490,7 +496,7 @@ export function shellScreen(ctx, shell) {
       return
     }
     await look()
-    if (one !== mine) return
+    if (one === null || shellAt(one) !== shellAt(mine)) return
     stop()
     ctx.go(shellPlace(place.project, place.of, '', place.machine), 'replace')
   }
@@ -565,15 +571,14 @@ export function shellScreen(ctx, shell) {
 
   // The window's own words for a terminal's acts (`terminalMenuItems`, the `+` menu's New terminal).
   const another = button('New terminal', { does: () => askOpen() })
-  const renamed = button('Rename…', {
-    does: () => {
-      naming.hidden = !naming.hidden
-      if (!naming.hidden) {
-        nameBox.value = one?.name ?? ''
-        nameBox.focus()
-      }
-    },
-  })
+  function askName() {
+    naming.hidden = !naming.hidden
+    if (!naming.hidden) {
+      nameBox.value = (one === null ? null : listed(one))?.name ?? one?.name ?? ''
+      nameBox.focus()
+    }
+  }
+  const renamed = button('Rename…', { does: askName })
   // As the window's Clear: the shell's own `clear`, typed as the window types it.
   const cleared = button('Clear', { does: () => send('clear\r') })
   const take = button('Take the keyboard', { does: () => void keyboard(true) })
@@ -727,6 +732,17 @@ export function shellScreen(ctx, shell) {
     title,
     type: () => {
       if (!panel.hidden) focus()
+    },
+    /** For the tabs beside the orchestrator (`shell-beside.js`): a new one, one closed, and a tab's menu. */
+    make: (project) => (project === null ? askOpen() : open(project, '')),
+    shut: (row) => close(row),
+    menu(row) {
+      const off = whyNot()
+      return [
+        { label: 'Rename…', glyph: 'edit', off, pick: askName },
+        { label: 'Clear', glyph: 'terminal', off, pick: () => send('clear\r') },
+        { label: 'Close', glyph: 'close', danger: true, pick: () => void close(row) },
+      ]
     },
     update(view) {
       on = true

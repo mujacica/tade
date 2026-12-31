@@ -47,7 +47,10 @@ export const ShellAct = z.discriminatedUnion('do', [
   z.strictObject({
     do: z.literal('open'),
     project: z.string().min(1).max(200),
-    /** The task whose work it is opened in; empty is the project's own folder. */
+    /**
+     * The task whose work it is opened in; empty is the project's own folder. Either way it is one
+     * of the project's terminals (`<project>/terminals/<n>`), as the window's and its orchestrator's.
+     */
     task: z.string().max(300),
     cols: Cols,
     rows: Rows,

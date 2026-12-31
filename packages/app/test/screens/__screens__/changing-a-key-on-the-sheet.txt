@@ -12,10 +12,10 @@
 ▘ ▀▀▀ │ ▸ AUTO│▌Next waiting │ ✓ Nothing in pi or your shell uses this.                   │             █│              
       ┃ ▾ CHAN│ New agent    │                                                            │re in        █│changed,      
       │  M pac│ New terminal │ Suggested:    ctrl   +   space      F5      ctrl   +   t   │             █│nature.       
-      │  A src│ New thread   │ Not a key that types a character.                          │ttom panel   █│              
-      │  M src│ Threads tab  │                                                            │low          █│              
-      │       │ Previous unre│                               Try another     Use ctrl+g   │ove with so… █│              
-──────│ ▾ FILE│ Next unread t╰────────────────────────────────────────────────────────────╯below with … █│              
+      │  A src│ New thread   │ Not a key that types a character.                          │ads          █│              
+      │  M src│ Threads      │                                                            │eft it       █│              
+      │       │ Previous unre│                               Try another     Use ctrl+g   │ds           █│              
+──────│ ▾ FILE│ Next unread t╰────────────────────────────────────────────────────────────╯eads         █│              
       │   ▾ sr│ Open project                 ctrl   +   o    add or go to a repository                  █│──────────╮   
    ▦  │       │ Extensions                   ctrl   +   shift   +   e    turn them on and off           █│          │   
    ≡  │       │ Settings                     ctrl   +   ,    this panel                                 ▕│          │   

@@ -324,6 +324,9 @@ describe('a terminal, over a real listener', () => {
       acts: false,
       opens: false,
     })
+    // Asked about another machine it lists none, rather than this one's under that one's name.
+    const there = said(await ask(one, '/api/shells?m=build-box', { headers }))
+    expect(there).toMatchObject({ shells: [], acts: false, opens: false })
     const lines = await ask(one, `/api/shell/lines?id=${ROW.id}&since=5&before=9`, { headers })
     expect(said(lines)).toEqual({ why: null, from: 8, lines: ['x'] })
     const whole = await read(one, STREAM, headers)

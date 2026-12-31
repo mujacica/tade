@@ -106,6 +106,9 @@ export { knownTasks, snapshotsFrom } from './reality.ts'
 // world, and the journal it accumulates is what lets the resolver answer
 // "which one did you mean".
 
+/** What puts a lane on the lower pane's tabs, or takes it off them. */
+const LANE_MOVED: ReadonlySet<string> = new Set(['lane_opened', 'lane_closed', 'lane_exited'])
+
 /**
  * How often commits and check runs that have landed since are written down.
  *
@@ -1691,6 +1694,8 @@ export class Live {
     if (inboxReads(event)) this.inbox.push(event)
     if (overrideLine(event)) this.overrides.push(event)
     if (this.journal.length > JOURNAL) this.journal.splice(0, this.journal.length - JOURNAL)
+    // Whoever opened or closed it — the window, a device, the orchestrator — the tabs say so now.
+    if (LANE_MOVED.has(event.type)) this.tabsNow()
     if (LOOKS_AT.has(event.type)) this.soon()
     this.opts.onEvent?.(event)
   }

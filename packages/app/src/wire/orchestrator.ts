@@ -55,7 +55,6 @@ import {
   setQuestion,
   shownName,
   type TaskSnapshot,
-  THREAD_TAB,
   withTranscript,
 } from '../model.ts'
 import { ownTalkInFront } from '../talk-tab.ts'
@@ -840,9 +839,7 @@ export class Orchestrator implements Subject {
     attached: readonly string[] = [],
   ): void {
     if (said === '') return
-    // Typed in the lower pane's Threads tab, it stays in front: the line is drawn there.
-    const front =
-      this.wire.state.bottom === THREAD_TAB ? this.wire.state : ownTalkInFront(this.wire.state)
+    const front = ownTalkInFront(this.wire.state)
     this.wire.put(
       withTranscript(front, youSaid(this.wire.state.transcript, said, this.wire.now(), attached)),
     )

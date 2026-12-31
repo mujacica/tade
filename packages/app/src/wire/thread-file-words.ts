@@ -1,7 +1,6 @@
 import { readThreadWords } from '@tade/workbench/thread-words'
 
-// The words of a thread's replies, for the window's thread (the Threads place and the lower pane's
-// tab): Tade's and its agent's replies are `said_back` lines in the journal carrying only their
+// The words of a thread's replies, for the window's thread (the Threads place): Tade's and its agent's replies are `said_back` lines in the journal carrying only their
 // line `n` in the thread's own file (design §4.3), so the window read them as "…" — a reply cut to
 // nothing, which is one of Kenan's three (30 Dec). The away view reads them from that file
 // (`ThreadMore.words`); this is the window's look at the same file, for the thread drawn now.

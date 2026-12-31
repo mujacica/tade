@@ -1,6 +1,7 @@
 import type { LaneId } from '@tade/core'
 import type { LaneRecord, Workbench } from '@tade/workbench'
 import { isAttachedLane } from '@tade/workbench/attached'
+import { shellBesideOf } from '@tade/workbench/terminals'
 
 // A shell beside an agent: how one is opened, and which lanes are somebody's
 // own shell at all. The window's tab and the Desk's terminal are the same ones.
@@ -60,7 +61,7 @@ export function shellOf(
   if (task === 'terminals' && lane.kind === 'terminal' && /^\d+$/.test(name)) {
     return { project, task: '' }
   }
-  if (lane.kind === 'shell' && /^shell(-\d+)?$/.test(name)) {
+  if (lane.kind === 'shell' && shellBesideOf(lane.id) !== null) {
     return { project, task: `${project}/${task}` }
   }
   return null

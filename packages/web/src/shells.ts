@@ -49,7 +49,7 @@ const ShellAct = z.discriminatedUnion('do', [
   z.strictObject({
     do: z.literal('open'),
     project: z.string().min(1).max(200),
-    /** The task whose work it is opened in; empty is the project's own folder. */
+    /** The task whose work it starts in; empty is the project's own folder. The project's terminal either way. */
     task: z.string().max(300),
     cols: COLS,
     rows: ROWS,

@@ -311,6 +311,7 @@ const LOOKS: {
     name: 'shell-list',
     path: '?v=terminals&list=1',
     check: async (page: Page, where: string) => {
+      if (onDesk(where)) return besideTade(page, where)
       const rows = (await page.evaluate(
         `[...document.querySelectorAll('.terminals-screen .plain-name')].map((one) => one.textContent)`,
       )) as string[]
@@ -333,6 +334,7 @@ const LOOKS: {
             opened(PROJECT, TASK, 'camera crash', true)
           },
           check: async (page: Page, where: string) => {
+            if (onDesk(where)) return
             const seen = (await page.evaluate(`({
               groups: document.querySelectorAll('.terminals-screen .term-group').length,
               rows: [...document.querySelectorAll('.terminals-screen .plain-name')].map((one) => one.textContent),
@@ -352,6 +354,7 @@ const LOOKS: {
     name: 'shell-nav',
     path: `?v=agents&j=${PROJECT}`,
     check: async (page, where) => {
+      if (onDesk(where)) return besideTade(page, where)
       const seen = (await page.evaluate(`({
         side: document.querySelector('.side-terminals')?.checkVisibility() === true,
         label: document.querySelector('.side-terminals')?.getAttribute('aria-label') ?? '',
@@ -435,6 +438,29 @@ const LOOKS: {
       await page.waitForTimeout(400)
     },
   },
+  // Grown to the whole page and docked at the side, the terminal stays the one in front.
+  {
+    name: 'shell-beside-full',
+    path: `?v=terminals&j=${PROJECT}`,
+    does: async (page) => {
+      await page.evaluate(`document.querySelector('.tade .talk-full')?.click()`)
+      await page.waitForTimeout(800)
+    },
+    check: (page, where) => stillInFront(page, where),
+  },
+  {
+    name: 'shell-beside-docked',
+    path: `?v=terminals&j=${PROJECT}`,
+    does: async (page) => {
+      await page.evaluate(`document.querySelector('.dock-press')?.click()`)
+      await page.waitForTimeout(500)
+      await page.evaluate(
+        `[...document.querySelectorAll('.agent-actions .action-row')].find((one) => one.textContent.includes('right'))?.click()`,
+      )
+      await page.waitForTimeout(900)
+    },
+    check: (page, where) => stillInFront(page, where),
+  },
   { name: 'shell-none', path: '?v=terminals&j=parcel-api' },
   // Called something else, as the window's own Rename… does (the Away spike's piece 4).
   {
@@ -452,6 +478,47 @@ const LOOKS: {
   { name: 'shell-project', path: `?v=project&j=${PROJECT}` },
   { name: 'shell-from-agent', path: `?t=${TASK}` },
 ]
+
+/** A desk has them beside the orchestrator; every other size, the Terminals screen. */
+const onDesk = (where: string) => /@ (desk|wide) /.test(where)
+
+/** On a desk: no entry down the side, a tab each beside the orchestrator's, and a line under them. */
+async function besideTade(page: Page, where: string): Promise<void> {
+  const seen = (await page.evaluate(`(() => {
+    const head = document.querySelector('.tade > .mh')
+    const lit = head.querySelector('.talk-tab-h.on')
+    const line = getComputedStyle(head)
+    return {
+      side: document.querySelector('.side-terminals')?.checkVisibility() === true,
+      tabs: [...document.querySelectorAll('.talk-term .talk-tab-h')].map((one) => one.textContent),
+      add: document.querySelector('.term-add')?.checkVisibility() === true,
+      rule: line.borderBottomWidth + ' ' + line.borderBottomStyle,
+      sits: Math.round(head.getBoundingClientRect().bottom - 1 - lit.getBoundingClientRect().bottom),
+    }
+  })()`)) as { side: boolean; tabs: string[]; add: boolean; rule: string; sits: number }
+  const own = userTerminals().filter((one) => one.row.project === PROJECT)
+  const all = [own.length, userTerminals().length]
+  note(
+    'terminals beside the orchestrator',
+    where,
+    !seen.side &&
+      all.includes(seen.tabs.length) &&
+      seen.add &&
+      seen.rule === '1px solid' &&
+      seen.sits === 0,
+    JSON.stringify(seen),
+  )
+}
+
+/** The terminal is in the conversation's place, and the orchestrator's tab reads whole beside it. */
+async function stillInFront(page: Page, where: string): Promise<void> {
+  if (!onDesk(where)) return
+  const seen = (await page.evaluate(`(() => {
+    const tab = document.querySelector('.talk-tabs')
+    return [document.querySelector('.tade.on-shell .term-box')?.checkVisibility() === true, tab.scrollWidth <= tab.clientWidth]
+  })()`)) as boolean[]
+  note('terminal stays in front', where, seen.every(Boolean), JSON.stringify(seen))
+}
 
 async function press(page: Page, starts: string): Promise<void> {
   await page.evaluate(
@@ -592,8 +659,19 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
     acted.some((one) => one.do === 'open' && one.task === TASK),
     page.url(),
   )
-  await press(page, 'Rename')
-  await page.fill('.term-name input', 'build watcher')
+  // Opened from an agent's page it is the project's, so it is a tab beside the orchestrator.
+  const front = await page.evaluate(
+    `document.querySelector('.tade.on-shell .talk-term .talk-tab-h.on')?.textContent ?? ''`,
+  )
+  note('beside the orchestrator', 'used', front !== '', String(front))
+  await page.evaluate(
+    `document.querySelector('.talk-term:has(.talk-tab-h.on) [aria-label^="More about"]').click()`,
+  )
+  await page.waitForTimeout(500)
+  await page.evaluate(
+    `[...document.querySelectorAll('.agent-actions .action-row')].find((one) => one.textContent.startsWith('Rename')).click()`,
+  )
+  await page.fill('.term-beside .term-name input', 'build watcher')
   await press(page, 'Save')
   await page.waitForTimeout(400)
   const named = acted.findLast((one) => one.do === 'rename')
@@ -604,7 +682,9 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
     JSON.stringify(named ?? null),
   )
   // One press, as the window's own Close on a terminal's tab: no question in between.
-  await press(page, 'Close')
+  await page.evaluate(
+    `document.querySelector('.talk-term:has(.talk-tab-h.on) [aria-label^="Close"]').click()`,
+  )
   await page.waitForTimeout(500)
   note(
     'closed',
@@ -612,7 +692,8 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
     acted.some((one) => one.do === 'close'),
     page.url(),
   )
-  // It ends by itself while somebody looks at it: it stays, and no other is typed into.
+  // It ends by itself while somebody looks at it: its tab goes and the conversation is back, as in
+  // the window, and nothing typed then reaches another terminal.
   fresh()
   acted.length = 0
   await go(page, origin, `?v=terminals&j=${PROJECT}`)
@@ -623,11 +704,12 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   await page.keyboard.type('ls')
   await page.waitForTimeout(500)
   note(
-    'ended stays',
+    'ended goes back to the orchestrator',
     'used',
     !acted.some((one) => one.do === 'type') &&
-      (await page.evaluate(`document.querySelector('.term-lost').textContent`)) !== '' &&
-      (await page.evaluate(`document.querySelector('.term-type').hidden`)) === true,
+      (await page.evaluate(
+        `document.querySelector('.tade.on-shell') === null && document.querySelector('.talk-scroll').checkVisibility()`,
+      )) === true,
     'nothing is typed into the next one',
   )
   await context.close()
@@ -685,31 +767,28 @@ async function reachable(made: Engine, origin: string, state: object): Promise<v
       // or two through Tade's mark and its drawer.
       let presses = 1
       let listed = false
+      // On a desk they are beside the orchestrator on every page that has its pane.
+      if (size.name === 'desk') {
+        await until(page, `document.querySelectorAll('.talk-term').length > 0`, 8_000)
+        await besideTade(page, `reach ${path} @ desk light`)
+        continue
+      }
       try {
-        if (size.name === 'desk') {
+        const direct = (await page.evaluate(`(() => {
+          const one = [...document.querySelectorAll('body > .tabs a.tab')]
+            .find((each) => each.textContent.trim().startsWith('Agents'))
+          if (one?.checkVisibility() !== true) return false
+          one.click()
+          return true
+        })()`)) as boolean
+        if (direct) presses += 1
+        else {
           presses += 2
           await page.evaluate(`document.querySelector('.phone-brand')?.click()`)
           await page.waitForTimeout(200)
           await page.evaluate(
             `[...document.querySelectorAll('.phone-drawer .drawer-nav a.tab')].find((one) => one.textContent.trim().startsWith('Agents'))?.click()`,
           )
-        } else {
-          const direct = (await page.evaluate(`(() => {
-            const one = [...document.querySelectorAll('body > .tabs a.tab')]
-              .find((each) => each.textContent.trim().startsWith('Agents'))
-            if (one?.checkVisibility() !== true) return false
-            one.click()
-            return true
-          })()`)) as boolean
-          if (direct) presses += 1
-          else {
-            presses += 2
-            await page.evaluate(`document.querySelector('.phone-brand')?.click()`)
-            await page.waitForTimeout(200)
-            await page.evaluate(
-              `[...document.querySelectorAll('.phone-drawer .drawer-nav a.tab')].find((one) => one.textContent.trim().startsWith('Agents'))?.click()`,
-            )
-          }
         }
         await until(
           page,

@@ -17,9 +17,7 @@ import {
   activeTerminal,
   markGlyph,
   ORCHESTRATOR_TAB,
-  THREAD_TAB,
   terminalsOf,
-  threadDraft,
 } from '../model.ts'
 import type { HeldLines } from '../scroll.ts'
 import { BAR } from '../scrollbar.ts'
@@ -40,7 +38,6 @@ import {
 import { chosenView, type MachineView, UNREAD } from './machine-view.ts'
 import { gutterBeside } from './rows.ts'
 import { dollars, shortened, shortModel, tokens } from './text.ts'
-import { threadTabLabel } from './thread-below.ts'
 
 // Along the bottom: the orchestrator and the terminals on tabs, the few
 // buttons that are not about an agent, and what the whole thing has cost.
@@ -206,8 +203,7 @@ export function updatesChip(
 
 /**
  * The bottom panel's row of tabs, drawn on its top edge: the orchestrator of
- * the machine you stand on (`MachineView.talk`), the Threads tab on the thread
- * opened last, each terminal of the project you are in, `+` for another, and on the right find, fill the window and fold away. The
+ * the machine you stand on (`MachineView.talk`), each terminal of the project you are in, `+` for another, and on the right find, fill the window and fold away. The
  * rule around them is the handle that resizes the panel.
  */
 export function bottomTabs(
@@ -219,8 +215,6 @@ export function bottomTabs(
   /** The terminal in front's screen, as read, and the moment drawn for: what its tab's mark turns by. */
   terminalView: LaneView | null = null,
   now = 0,
-  /** The threads, for the Threads tab's title and its dot. */
-  threads?: Frame['threads'],
   /** This machine's orchestrators, a tab each by name where there are several (`talks.ts`). */
   orchestrators: Frame['orchestrators'] = undefined,
 ): { text: string; hits: Hit[] } {
@@ -279,36 +273,6 @@ export function bottomTabs(
     first = false
     row.tab(label, { kind: 'bottom-tab', tab: talk.tab }, talk.tab === state.bottom)
   }
-  // The one Threads tab, on the thread opened last (THREADS-FLOW.md §6): its
-  // title and home, and beside it the dot a thread wears in the list — `!`
-  // while a card in it waits on you, `●` while something in it is unread. An
-  // unsent New thread is a draft tab, with no key or thread menu yet.
-  const key = state.bottomThread
-  const draft = key === null ? threadDraft(state) : null
-  if (key !== null || draft !== null) {
-    const facts = threads === undefined || 'loading' in threads ? null : threads
-    const thread = key === null ? null : (facts?.fold.byKey.get(key) ?? null)
-    const target: Target = { kind: 'bottom-tab', tab: THREAD_TAB }
-    const menu: Target | null =
-      key === null ? null : { kind: 'menu', subject: { kind: 'thread-tab', thread: key } }
-    const room = Math.max(12, Math.floor(width / 4))
-    const label =
-      key === null
-        ? shortened('✎ New thread', room)
-        : threadTabLabel(thread, key, facts?.area ?? null, room)
-    row
-      .space()
-      .tab(
-        label,
-        target,
-        state.bottom === THREAD_TAB,
-        pointingIn(state.hover, menu === null ? [target] : [target, menu]),
-      )
-    if (thread !== null && thread.waiting > 0) row.text('!', skin.waiting)
-    else if (thread !== null && thread.unread > 0 && !thread.muted) row.text('●', skin.signal)
-    else row.space()
-    if (menu !== null) row.icon('≡', menu)
-  }
   for (const terminal of terminalsOf(state)) {
     const on = terminal.id === state.bottom
     const target: Target = { kind: 'bottom-tab', tab: terminal.id }
@@ -344,14 +308,9 @@ export function bottomTabs(
       )
     row.icon('×', close, 'danger').icon('≡', menu)
   }
-  // A menu rather than the act it used to be: the lower pane holds two kinds
-  // of thing now — a shell, and an agent with no task to talk to — and one
-  // button cannot mean both. ctrl+t still opens a terminal without asking,
-  // which is why the menu says so beside it.
-  row
-    .space()
-    .button('+', { kind: 'menu', subject: { kind: 'bottom-new' } }, 'add')
-    .space()
+  // A terminal in the project in front, as ctrl+t: the one thing opened down here.
+  // Threads live in the Threads place, so nothing else is offered.
+  row.space().button('+', { kind: 'action', name: 'new-terminal' }, 'add').space()
 
   const controls = (r: Row) => {
     if (activeTerminal(state)) {

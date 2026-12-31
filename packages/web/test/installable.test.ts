@@ -333,6 +333,8 @@ describe('the real folder', () => {
       // What Share made, read on its press or an Inbox card's (`shares.js`).
       'next/shares.js',
       // A full terminal's follow, read with the terminals; its VT is `full-vt.js`, read on the first.
+      // The terminals beside the orchestrator, read on a desk alone once it is drawn (`boot.js`).
+      'next/shell-beside.js',
       'next/shell-full.js',
       'next/shell-grid.js',
       'next/shell-screen.js',

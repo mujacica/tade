@@ -4,7 +4,13 @@ import { until } from '@tade/drivers-core/conformance'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import type { LaneRecord } from '../src/registry.ts'
-import { findTerminal, matchingLines, nextTerminal, terminalsFrom } from '../src/terminals.ts'
+import {
+  findTerminal,
+  matchingLines,
+  nextTerminal,
+  shellsFrom,
+  terminalsFrom,
+} from '../src/terminals.ts'
 import { Workbench } from '../src/workbench.ts'
 
 // Terminals, from the registry's lanes and against real shells.
@@ -36,6 +42,24 @@ describe('terminals in the registry', () => {
     expect(terminalsFrom(lanes, 'app').map((t) => [t.id, t.name])).toEqual([
       ['app/terminals/1', 'tests'],
       ['app/terminals/2', 'server'],
+    ])
+  })
+
+  it('are every shell somebody has open, one beside an agent too, and never an agent or a sign-in', () => {
+    const shell = { kind: 'shell' as const, startedAt: 9 }
+    const login = (id: string, args: string[]) => ({ id, cwd: '/src/app', command: 'zsh', args })
+    const beside = lane('app/refunds/shell', 'refunds shell', {
+      ...shell,
+      spec: login('app/refunds/shell', ['-l']),
+    })
+    const signIn = lane('app/refunds/shell-2', 'sign in', {
+      ...shell,
+      spec: login('app/refunds/shell-2', ['-lc', 'login']),
+    })
+    expect(shellsFrom([...lanes, beside, signIn], 'app').map((one) => one.id)).toEqual([
+      'app/terminals/1',
+      'app/terminals/2',
+      'app/refunds/shell',
     ])
   })
 

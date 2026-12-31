@@ -712,7 +712,7 @@ export function orchestratorTools(
 
   tool(
     'tade_terminal_list',
-    'The terminals open along the bottom of the window, with their names, projects and folders.',
+    'The terminals open on this machine, with their names, projects and folders: every shell the person has, whether they opened it in the window or from another device.',
     object({ project: inProject }),
     (p) => rpc('terminal/list', p.project ? { project: String(p.project) } : {}),
   )

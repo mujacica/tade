@@ -168,6 +168,9 @@ const STREAMS = new Set(['stream', 'agent work stream', 'shell stream'])
 const taskIn = (params: Record<string, string>): string =>
   `${params.project ?? ''}/${params.task ?? ''}`
 
+/** Said for the terminals of another machine on the rail: only its own away view shows them. */
+const SHELLS_THERE = 'Another machine’s terminals are shown by its own away view.'
+
 /** The routes of an agent's work that another place answers itself (`PlaceSource.read`). */
 const WORK_ROUTES = new Set(['agent work', 'agent work text', 'agent work find'])
 
@@ -762,6 +765,9 @@ export function webServer(opts: ServerOptions): WebServer {
       case 'shells':
         // The page also looks up an agent's own Screen by id; its Terminals list and count
         // filter agent rows on the device. A `tade/1` read gets the same rows (`linkShells`).
+        // Another place's are never read here, and this machine's never listed under its name.
+        if (placeAsked(req.url ?? '/') !== HERE)
+          return json(res, { shells: [], why: SHELLS_THERE, acts: false, opens: false })
         return json(res, shellsOut(device, thisMachine(at.origin)))
       case 'shell stream':
         return shellStream(req, res, device)

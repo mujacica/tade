@@ -12,10 +12,10 @@
 ▘ ▀▀▀ │ ▸ AUTO│ Next waiting agent           ctrl   +   q    the agent waiting on you                   █│              
       ┃ ▾ CHAN│ New agent                    ctrl   +   n    start one in the project you are in        █│changed,      
       │  M pac│ New terminal                 ctrl   +   t    a terminal in the bottom panel             █│nature.       
-      │  A src│ New thread                   ctrl   +   shift   +   t    a thread in the bottom panel   █│              
-      │  M src│ Threads tab                  ctrl   +   j    the thread you opened last, below          █│              
-      │       │ Previous unread thread       alt   +   up    in the Threads tab, the one above with so… █│              
-──────│ ▾ FILE│ Next unread thread           alt   +   down    in the Threads tab, the one below with … █│              
+      │  A src│ New thread                   ctrl   +   shift   +   t    a new one, in Threads          █│              
+      │  M src│ Threads                      ctrl   +   j    the Threads place, where you left it       █│              
+      │       │ Previous unread thread       alt   +   up    the unread one above, in Threads           █│              
+──────│ ▾ FILE│ Next unread thread           alt   +   down    the unread one below, in Threads         █│              
       │   ▾ sr│ Open project                 ctrl   +   o    add or go to a repository                  █│──────────╮   
    ▦  │       │ Extensions                   ctrl   +   shift   +   e    turn them on and off           █│          │   
    ≡  │       │ Settings                     ctrl   +   ,    this panel                                 ▕│          │   

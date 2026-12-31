@@ -572,11 +572,7 @@ describe('the window, and the lanes in it', () => {
     const tabRow = rows.findIndex((line) => line.includes('orchestrator') && line.includes('━'))
     const row = rows[tabRow] ?? ''
     click(row.indexOf('+', row.indexOf('orchestrator')), tabRow)
-    // The `+` offers a terminal first, where the menu opens, then a thread and one with an agent.
-    await until('the menu', () =>
-      screenOf(terminal.written).some((line) => line.includes('Terminal')),
-    )
-    terminal.press('\r')
+    // One press: a terminal is the one thing opened down here.
     await until('a terminal', () => client.terminals('app').length === 1)
     await until('its tab', () => terminal.written.includes('terminal 1'))
     // The keyboard is in it now: typed keys are the shell's.

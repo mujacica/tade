@@ -61,7 +61,6 @@ import {
   setDictation,
   somethingTyped,
   startHistorySearch,
-  THREAD_TAB,
 } from '../model.ts'
 import type { PanelOutcome } from '../panels/outcome.ts'
 import { type PanelInputs, panelKey } from '../panels.ts'
@@ -1021,10 +1020,7 @@ export class Keyboard implements Subject {
    * characters typed are off the right edge.
    */
   private lineWidth(terminal: number): number {
-    const whole = resolveLayout(this.wire.layout(), { width: terminal, height: 0 }).stripWidth
-    // The Threads tab with a terminal beside it: the line is the thread's half.
-    const split = this.wire.state.bottom === THREAD_TAB ? terminalSplitShown(this.wire.state) : null
-    return split?.direction === 'beside' && whole >= 24 ? besideFirst(whole, split.ratio) : whole
+    return resolveLayout(this.wire.layout(), { width: terminal, height: 0 }).stripWidth
   }
 
   input(width: number): Pick<Frame, 'input'> {

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import type { EventInput, TadeEvent, Waiting } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import type { ThreadsFacts } from '../../src/frame.ts'
-import { type AppState, initialState, THREAD_TAB, withProjects } from '../../src/model.ts'
+import { type AppState, initialState, withProjects } from '../../src/model.ts'
 import { AUTOMATIONS_ACTIONS } from '../../src/view/automations.ts'
 import { factsOf } from '../../src/view/thread-list.ts'
 import { THREADS_ACTIONS } from '../../src/view/threads.ts'
@@ -324,32 +324,30 @@ describe('the Threads subject', () => {
     ])
   })
 
-  it('keeps a lower-pane draft there until its first send makes the thread', async () => {
+  it('starts a thread in Threads wherever it is asked for, with this machine’s line under it', async () => {
     const window = windowWith(lines(), [], { begin: async () => 'topic:begun2' })
     await read(window)
     window.set({
       side: 'agents',
-      bottom: 'orchestrator',
-      bottomThread: null,
+      bottom: 'tade/terminals/1',
+      bottomMode: 'min',
       threads: { place: null, thread: null },
     })
     const before = window.appended.length
 
-    window.threads.newDraft('channel:releases', true)
+    window.threads.newDraft('channel:releases')
 
-    expect(window.state.bottom).toBe(THREAD_TAB)
-    expect(window.state.bottomThread).toBeNull()
+    expect(window.state.side).toBe('threads')
+    expect(window.state.bottom).toBe('orchestrator')
+    expect(window.state.bottomMode).toBe('open')
     expect(window.state.threads.draft).toEqual({ place: 'channel:releases' })
     expect(window.state.dictation).not.toBeNull()
     expect(window.appended.length).toBe(before)
 
-    const key = await window.threads.sendDraft('the first line')
-
-    expect(key).toBe('topic:begun2')
-    expect(window.state.bottom).toBe(THREAD_TAB)
-    expect(window.state.bottomThread).toBe(key)
-    expect(window.state.threads.thread).toBe(key)
-    expect(window.state.threads.draft).toBeUndefined()
+    expect(await window.threads.sendDraft('the first line')).toBe('topic:begun2')
+    expect(window.state.side).toBe('threads')
+    expect(window.state.bottom).toBe('orchestrator')
+    expect(window.state.threads.thread).toBe('topic:begun2')
   })
 
   it('drops what the box chose where the channel is left, and never sends a command as a message', async () => {

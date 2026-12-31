@@ -433,8 +433,8 @@ import {
   findTerminal,
   matchingLines,
   nextTerminal,
+  shellsFrom,
   type TerminalInfo,
-  terminalsFrom,
 } from './terminals.ts'
 import { ThreadAsks } from './thread-asks.ts'
 import { type ThreadDrafters, ThreadTitles } from './thread-titles.ts'
@@ -2445,9 +2445,9 @@ export class Workbench {
 
   // --- terminals
 
-  /** The terminals open now, in one project or all of them. */
+  /** The terminals open now, those beside an agent among them, in one project or all of them. */
   terminals(project?: string): TerminalInfo[] {
-    return terminalsFrom(this.registry.list(), project)
+    return shellsFrom(this.registry.list(), project)
   }
 
   /**

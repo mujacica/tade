@@ -1,12 +1,4 @@
-import {
-  type AgentPane,
-  type AppState,
-  laneShown,
-  ORCHESTRATOR_TAB,
-  openLine,
-  type Split,
-  THREAD_TAB,
-} from './model.ts'
+import { type AgentPane, type AppState, laneShown, ORCHESTRATOR_TAB, type Split } from './model.ts'
 
 // A pane cut in two: which lane the second half draws, how it is turned, and
 // which half the keyboard is on.
@@ -94,30 +86,12 @@ export function splitTerminal(
 }
 
 /**
- * The Threads tab in front with a terminal beside it. The line stays the
- * thread's, so the keyboard is not moved to the terminal: a click puts it there.
- */
-export function splitThread(state: AppState, id: string): AppState {
-  if (state.bottomThread === null || !state.terminals.some((one) => one.id === id)) return state
-  return {
-    ...openLine(state),
-    bottom: THREAD_TAB,
-    keyboard: 'pane',
-    terminalSplit: { lane: id, direction: 'beside', ratio: 0.5, of: 'thread' },
-    splitFocus: false,
-  }
-}
-
-/**
  * The second terminal in the bottom panel, while both are open and the first
- * is in front — or the terminal beside the thread, while the Threads tab is.
+ * is in front.
  */
 export function terminalSplitShown(state: AppState): Split | null {
   const split = state.terminalSplit
   if (!split || state.bottom === ORCHESTRATOR_TAB || split.lane === state.bottom) return null
-  // A terminal beside a thread only beside the Threads tab, and two terminals never there.
-  if ((split.of === 'thread') !== (state.bottom === THREAD_TAB)) return null
-  if (split.of === 'thread' && state.bottomThread === null) return null
   return state.terminals.some((one) => one.id === split.lane) ? split : null
 }
 
@@ -142,9 +116,6 @@ export function terminalSplitActed(state: AppState, verb: string): AppState {
   // One answer for closing it and for a verb about a split there is not.
   const one = { ...state, terminalSplit: null, splitFocus: false }
   if (!split) return one
-  // A thread and a terminal do not change places: the thread is not a tab a
-  // terminal's half can hold, so the bar offers no swap for one (`swappable`).
-  if (verb === 'swap' && split.of === 'thread') return state
   // Swapping puts the half behind in front, which for the bottom panel means
   // changing which tab is lit: there is no "the pane's lane" to fall back on.
   if (verb === 'swap' && state.bottom !== ORCHESTRATOR_TAB) {

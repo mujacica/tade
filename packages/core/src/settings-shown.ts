@@ -88,25 +88,25 @@ export const KEY_BINDINGS: readonly {
   {
     key: 'new_thread',
     title: 'New thread',
-    means: 'a thread in the bottom panel',
+    means: 'a new one, in Threads',
     fallback: 'ctrl+shift+t',
   },
   {
     key: 'threads_tab',
-    title: 'Threads tab',
-    means: 'the thread you opened last, below',
+    title: 'Threads',
+    means: 'the Threads place, where you left it',
     fallback: 'ctrl+j',
   },
   {
     key: 'previous_unread_thread',
     title: 'Previous unread thread',
-    means: 'in the Threads tab, the one above with something unread',
+    means: 'the unread one above, in Threads',
     fallback: 'alt+up',
   },
   {
     key: 'next_unread_thread',
     title: 'Next unread thread',
-    means: 'in the Threads tab, the one below with something unread',
+    means: 'the unread one below, in Threads',
     fallback: 'alt+down',
   },
   {

@@ -54,8 +54,6 @@ export const FACE_OWN = [
   'side',
   'decision',
   'threads',
-  'bottomThread',
-  'threadScroll',
   'listScroll',
   'ticked',
   'inboxWords',

@@ -248,7 +248,7 @@ export interface PromptPanel {
     | 'thread-rename'
     /** A place to show a thread in as well: `target` is the thread's key. */
     | 'thread-link'
-    /** A topic's new home, from the Threads tab's Move…: `target` is its key. */
+    /** A topic's new home, from its Move…: `target` is its key. */
     | 'thread-move'
     /** An automation posting into a place or thread, as `/every` says it: `target` is where. */
     | 'automation-every'

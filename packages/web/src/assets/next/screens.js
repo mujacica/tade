@@ -86,7 +86,7 @@ const readPlain = async () =>
       sheetRead('plain-sheet', 'plain.css'),
     ])
   )[0].plainScreen
-const readShells = async () =>
+export const readShells = async () =>
   (
     await Promise.all([
       import('./shell-screen.js'),

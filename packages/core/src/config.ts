@@ -958,11 +958,11 @@ export const ConfigSchema = z
                 next_waiting: z.string().min(1).default('ctrl+q'),
                 new_agent: z.string().min(1).default('ctrl+n'),
                 new_terminal: z.string().min(1).default('ctrl+t'),
-                /** A new thread, in the lower pane's Threads tab. */
+                /** A new thread, in the Threads place. */
                 new_thread: z.string().min(1).default('ctrl+shift+t'),
-                /** The lower pane's Threads tab; pi's newline while something is on the line. */
+                /** The Threads place; pi's newline while something is on the line. */
                 threads_tab: z.string().min(1).default('ctrl+j'),
-                /** In the Threads tab, the thread before and after it with something unread. */
+                /** In Threads, the thread before and after it with something unread. */
                 previous_unread_thread: z.string().min(1).default('alt+up'),
                 next_unread_thread: z.string().min(1).default('alt+down'),
                 open_project: z.string().min(1).default('ctrl+o'),

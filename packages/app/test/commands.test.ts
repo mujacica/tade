@@ -8,7 +8,7 @@ import {
   matchActions,
   parseCommand,
 } from '../src/commands.ts'
-import { type AppState, initialState, showThreadTab } from '../src/model.ts'
+import { type AppState, initialState } from '../src/model.ts'
 
 // What you can ask the window for, and what a typed line is.
 //
@@ -114,7 +114,7 @@ describe('the commands about a thread', () => {
       expect(ready(onPlace, name), name).toBe(false)
   })
 
-  it('offers /agent and a context-sensitive /stop for a topic, in either thread view', () => {
+  it('offers /agent and a context-sensitive /stop for a topic', () => {
     const onTask: AppState = {
       ...inThread(),
       threads: { place: 'project:tade', thread: 'task:tade/apns-push-sender' },
@@ -122,7 +122,7 @@ describe('the commands about a thread', () => {
     expect(ready(onTask, '/agent')).toBe(false)
     expect(ready(onTask, '/stop')).toBe(false)
 
-    const below = showThreadTab(initialState(), 'topic:t1')
+    const below = inThread()
     expect(ready(below, '/agent')).toBe(true)
     expect(ready(below, '/stop')).toBe(true)
     expect(actions(below).filter((one) => one.name === '/stop')).toHaveLength(1)

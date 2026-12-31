@@ -18,10 +18,7 @@ import { shortened } from './text.ts'
 
 /** The `@name` being typed at the end of the line, or null where there is none. */
 export function mentionTyped(
-  state: Pick<
-    AppState,
-    'dictation' | 'side' | 'threads' | 'bottom' | 'bottomThread' | 'historySearch'
-  >,
+  state: Pick<AppState, 'dictation' | 'side' | 'threads' | 'bottom' | 'historySearch'>,
 ): { q: string; from: number } | null {
   const said = state.dictation
   if (said === null || state.historySearch || isAction(said) || talkingTo(state) !== null)

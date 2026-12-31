@@ -11,7 +11,7 @@ import { withoutHidden } from './machines.ts'
 import { type AppState, addTurn, focusTask, setQuestion } from './model.ts'
 import { FRAME_MS } from './pace.ts'
 import { following, pointerSequence, pointerShapes, type Skin, skinFor } from './skin.ts'
-import { BESIDE } from './view/threads.ts'
+import { BESIDE, THREADS_ACTIONS } from './view/threads.ts'
 import { Router } from './wire/actions.ts'
 import type { Agents } from './wire/agents.ts'
 import { Awake, caffeineHold } from './wire/awake.ts'
@@ -42,11 +42,12 @@ import type { InventoryTools } from './wire/inventory.ts'
 import type { BackgroundTools } from './wire/jobs.ts'
 import { Keyboard } from './wire/keyboard.ts'
 import { Lag, stalled } from './wire/lag.ts'
-import { Lanes } from './wire/lanes.ts'
+import { Lanes, threadOfLane } from './wire/lanes.ts'
 import { Looks, slowLook } from './wire/looks.ts'
 import { Machine } from './wire/machine.ts'
 import { Mentions } from './wire/mentions.ts'
 import { Mouse } from './wire/mouse.ts'
+import { NewThreads } from './wire/new-threads.ts'
 import { newWhereFor } from './wire/new-where.ts'
 import { Notes } from './wire/notes.ts'
 import { inboxRing, Notices, notifies } from './wire/notify.ts'
@@ -66,7 +67,6 @@ import type { Settings, SettingTools } from './wire/settings.ts'
 import { SlashSkills, skillsAt } from './wire/slash-skills.ts'
 import { Spend } from './wire/spend.ts'
 import { talkWire } from './wire/talk-wire.ts'
-import { ThreadTab } from './wire/thread-tab.ts'
 import type { ThreadTools } from './wire/thread-talk.ts'
 import { Todos } from './wire/todos.ts'
 import { unseenTerminal } from './wire/unseen.ts'
@@ -318,7 +318,7 @@ export class App {
                   },
                 }
               : {}),
-            showChat: (id) => this.lanes.showTerminal(id),
+            showChat: (id) => this.showTerminal(id),
           },
         },
         servers: { files: () => this.files },
@@ -494,6 +494,7 @@ export class App {
       soonTick: () => this.looks.soonTick(),
       printed: () => this.looks.printed(),
       say: (said) => this.front.say(said),
+      openThread: (thread) => this.router.run(`${THREADS_ACTIONS.thread}${thread}`),
     })
     this.extensions = new Extensions(this.wire, {
       size: () => this.faceRoom(),
@@ -627,10 +628,9 @@ export class App {
       this.heart.decisions,
       this.heart.threads,
       this.heart.background,
-      new ThreadTab(this.wire, {
+      new NewThreads(this.wire, {
         threads: this.heart.threads,
         run: (action) => this.router.run(action),
-        bringBackChat: (thread) => this.heart.threadTalk.bringBackChat(thread),
         models: this.heart.threadModelDoors(),
       }),
       this.heart.links,
@@ -744,9 +744,12 @@ export class App {
     this.heart.useExtensionWorkbench(workbench)
   }
 
-  /** Put a terminal in front, once the window knows about it. For whoever opened it elsewhere. */
-  showTerminal(id: string): Promise<void> {
-    return this.lanes.showTerminal(id)
+  /**
+   * Put a terminal in front, once the window knows about it. For whoever opened it elsewhere.
+   * An agent in a thread is not one: it is read in Threads, and nothing takes you there unasked.
+   */
+  async showTerminal(id: string): Promise<void> {
+    if (threadOfLane(id) === null) return this.lanes.showTerminal(id)
   }
 
   /** Put an agent in front of you: one an extension just started, say. */

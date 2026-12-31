@@ -156,6 +156,8 @@ export function talksIn(ctx, deps) {
   let chosen = null
   let project
   const seen = new Map()
+  /** The terminals beside it, on a desk (`shell-beside.js`): one of them may be in front. */
+  let beside = null
 
   /** The tabs at its head and in the top bar: pressed, that one is in front, and where the panel
    * is only its line, opened. */
@@ -217,10 +219,14 @@ export function talksIn(ctx, deps) {
   const api = {
     /** Pressed by name: it stays in front until another project is opened. */
     choose(id) {
+      beside?.leave()
       project = ctx.place().project ?? project
       choose(id)
     },
     pick,
+    beside(one) {
+      beside = one
+    },
     chosen: () => chosen,
     front,
     /** What the panel is moved by, and what moves it (`dock.js`): the one in front's. */
@@ -273,11 +279,13 @@ export function talksIn(ctx, deps) {
       const one = shown.length === 0
       tabs.update(
         tadesOf(shown, view.rows, busy, '').map((each) =>
-          one ? { ...each, name: 'orchestrator' } : each,
+          one
+            ? { ...each, name: 'orchestrator', on: !beside?.on() }
+            : { ...each, on: each.on && !beside?.on() },
         ),
       )
       const at = front().tabsAt
-      if (tabs.node.parentNode !== at) at.append(tabs.node)
+      if (tabs.node.parentNode !== at) at.prepend(tabs.node)
     },
     restore: () => own.restore(),
     back() {
@@ -285,7 +293,7 @@ export function talksIn(ctx, deps) {
       for (const one of others.values()) one.screen.back()
       others.get(chosen)?.link?.now()
     },
-    type: () => front().type(),
+    type: () => (beside?.on() ? beside.type() : front().type()),
     say: (words) => front().say(words),
     findable: (does) => front().findable(does),
     reveal: (id) => front().reveal(id),

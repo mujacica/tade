@@ -235,11 +235,12 @@ describe('a terminal on a page', () => {
     expect(JSON.stringify(await one.client.events({}))).not.toContain('once-only')
   })
 
-  it('opens beside an agent, pastes as the program asked, and shows no key', async () => {
+  it('opens where an agent works as one of its project’s terminals, pastes as the program asked, and shows no key', async () => {
     const one = await ready()
     const shell = await opened(one, one.task)
-    expect(shell.id).toBe(`${one.task}/shell`)
-    expect((await opened(one, one.task)).id).toBe(`${one.task}/shell-2`)
+    expect(shell.id).toBe('app/terminals/1')
+    expect((await opened(one, one.task)).id).toBe('app/terminals/2')
+    expect(one.client.terminals('app')[0]?.name).toContain('shell')
     const stream = await follow(one, shell.id, shell.since)
     await type(
       one,

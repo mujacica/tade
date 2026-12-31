@@ -5,7 +5,7 @@ import { TADE } from '@tade/core'
 import type { Invocable, SkillSaid, SkillsHere } from '@tade/harnesses-core'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { chosenAction, couldHaveBeen, matchActions } from '../../src/commands.ts'
-import { type AppState, initialState, showThreadTab } from '../../src/model.ts'
+import { type AppState, initialState } from '../../src/model.ts'
 import { talkTab } from '../../src/talk-tab.ts'
 import { Router } from '../../src/wire/actions.ts'
 import { type SkillsAt, SlashSkills, skillRows, skillsAt } from '../../src/wire/slash-skills.ts'
@@ -122,12 +122,18 @@ describe('the menu’s rows for skills', () => {
 })
 
 describe('where a line’s skills come from', () => {
+  const opened = (thread: string): AppState => ({
+    ...typing('/'),
+    side: 'threads',
+    threads: { place: null, thread },
+  })
+
   it('is the orchestrator in front, for its own line', () => {
     expect(skillsAt(typing('/'), () => 'nobody')).toEqual(TALK)
   })
 
   it('is the task’s agent, in a task’s thread, and a topic’s own agent, in a topic', () => {
-    const inThread = (thread: string) => showThreadTab(typing('/'), thread)
+    const inThread = (thread: string) => opened(thread)
     expect(skillsAt(inThread('task:harbor/berths'), () => TADE)).toEqual({
       to: 'agent',
       task: 'harbor/berths',
@@ -140,7 +146,7 @@ describe('where a line’s skills come from', () => {
   })
 
   it('is whoever’s the thread is, in a channel', () => {
-    const state = showThreadTab(typing('/'), 'channel:releases')
+    const state = opened('channel:releases')
     expect(skillsAt(state, () => 'acme')).toEqual({
       to: 'talk',
       id: 'acme',

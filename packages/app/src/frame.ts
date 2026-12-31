@@ -26,7 +26,6 @@ import type { ApiKeyRow, SpendView } from './spend.ts'
 import type { TalkShown, TalkTab } from './talk-tab.ts'
 import type { OrchestratorShown } from './talks.ts'
 import type { CardRead } from './view/approval.ts'
-import type { ThreadAgentShown } from './view/thread-below.ts'
 
 // What the window is handed, as data.
 //
@@ -730,12 +729,6 @@ export interface Frame {
   threads?: ThreadsFacts | { loading: string }
   /** What is still open of what was asked for in the project in front (`wire/todos.ts`); null until read. */
   todos?: readonly Todo[] | null
-  /**
-   * The lower pane's Threads tab: the thread it shows, and how that thread's
-   * own agent stands (`wire/thread-tab.ts`). Absent where the tab shows no
-   * thread, or the thread can have no agent of its own.
-   */
-  threadTab?: { thread: string; agent: ThreadAgentShown | null }
   /**
    * Every plan, for the Plans screen (`wire/plans.ts`): asked only while it is
    * open, and null before the first look at the tasks, which is not *no plans*.

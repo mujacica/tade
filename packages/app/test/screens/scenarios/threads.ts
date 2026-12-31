@@ -10,8 +10,8 @@ import {
   waitingThreads,
 } from '@tade/core/pure'
 import type { Frame, ThreadModelShown, ThreadsFacts } from '../../../src/frame.ts'
-import { type AppState, type ScheduleView, showThreadTab } from '../../../src/model.ts'
-import { bottomNewItems, menuPanel } from '../../../src/panels/menu/state.ts'
+import type { AppState, ScheduleView } from '../../../src/model.ts'
+import { menuPanel } from '../../../src/panels/menu/state.ts'
 import { promptPanel } from '../../../src/panels/small/state.ts'
 import { frame, NOW, type Scenario } from './fixtures.ts'
 import { INBOX, onThisMac } from './machines.ts'
@@ -517,7 +517,7 @@ const inThreads = (place: string | null, thread: string | null): AppState => ({
   threads: { place, thread },
 })
 
-/** The fan topic in the lower pane's Threads tab, its agent running in `~` and what it said. */
+/** The fan topic, and what its agent said. */
 const fanFacts = (): ThreadsFacts => ({
   ...threadsFacts([...THREAD_LINES, ...FAN_LINES], PROJECTS, RELEASE_WAITS),
   said: {
@@ -576,20 +576,6 @@ const figures = (): Pick<ThreadsFacts, 'models' | 'agents' | 'doing'> => ({
 })
 /** Every thread, with the fan thread's agent reply and the figures beside the fold. */
 const generalFacts = (): ThreadsFacts => ({ ...fanFacts(), ...figures() })
-const fanTab = (): Partial<Frame> => ({
-  threads: fanFacts(),
-  waiting: INBOX,
-  threadTab: {
-    thread: 'topic:k7f2',
-    agent: { agent: 'here/k7f2', state: 'running', since: NOW - 3 * MINUTE, cwd: '~' },
-  },
-})
-const inFanTab = (): AppState => ({
-  ...showThreadTab({ ...onThisMac(), project: 'tade' }, 'topic:k7f2'),
-  dictation: null,
-  bottomMode: 'max',
-})
-
 export const THREAD_SCREENS: Scenario[] = [
   {
     name: 'a-channel-as-its-messages',
@@ -662,40 +648,6 @@ export const THREAD_SCREENS: Scenario[] = [
         called: new Map([['tade/speed-up-heart-tests', 'working']]),
       },
       waiting: RELEASE_WAITS,
-    }),
-  },
-  {
-    name: 'a-thread-in-the-lower-pane',
-    about:
-      'One Threads tab beside the orchestrator and the terminals, in place of a tab per chat: ' +
-      'a generic question became a topic in #tade-here with a thread agent in it. Its head says ' +
-      'the agent has no task, how long it has run and where, with Stop; its approval is a card ' +
-      'in the thread, and a bare line steers the agent while @tade asks Tade.',
-    state: inFanTab(),
-    frame: wide(fanTab()),
-  },
-  {
-    name: 'the-plus-under-the-tabs',
-    about:
-      'The `+` at the end of the lower pane’s tabs: New thread, New thread with an agent — what ' +
-      '“open me a claude” is now — and a terminal. No chat per harness, and no picker to bring ' +
-      'one back: a stopped agent’s thread is still in the list, and typing in it brings it back.',
-    state: {
-      ...inFanTab(),
-      bottomMode: 'open',
-      panel: menuPanel({ kind: 'bottom-new' }, 'Open below', { row: 23, col: 52 }),
-    },
-    frame: wide({ ...fanTab(), panel: { items: bottomNewItems() } }),
-  },
-  {
-    name: 'a-stopped-agents-thread',
-    about:
-      'A thread whose agent stopped: the thread and its conversation stay, its head says typing ' +
-      'brings the agent back, and Start agent does the same from its button.',
-    state: inFanTab(),
-    frame: wide({
-      ...fanTab(),
-      threadTab: { thread: 'topic:k7f2', agent: { agent: 'here/k7f2', state: 'stopped' } },
     }),
   },
   {

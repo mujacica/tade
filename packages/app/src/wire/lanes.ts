@@ -1,5 +1,6 @@
-import { chatTaskOf, isChatLane, type LaneId } from '@tade/core'
+import { chatTaskOf, isChatLane, type LaneId, topicOfAgent } from '@tade/core'
 import { isAttachedLane } from '@tade/workbench/attached'
+import { shellBesideOf } from '@tade/workbench/terminals'
 import { acknowledge } from '../flash.ts'
 import type { Frame, LaneView } from '../frame.ts'
 import { halvesOf } from '../layout.ts'
@@ -11,6 +12,7 @@ import {
   paneLane,
   setHeld,
   showTerminal,
+  viewLane,
 } from '../model.ts'
 import { attachedMenuItems, laneMenuItems, terminalMenuItems } from '../panels/menu/state.ts'
 import { findPanel, promptPanel } from '../panels/small/state.ts'
@@ -66,6 +68,11 @@ function same(a: LaneView | null, b: LaneView | null): boolean {
   )
 }
 
+/** The thread an agent's lane answers in — a topic's own, or a chat from before threads — or null. */
+export function threadOfLane(id: string): string | null {
+  return isChatLane(id) ? `task:${chatTaskOf(id)}` : topicOfAgent(id)
+}
+
 /** What this subject needs from the rest of the window. */
 export interface LanesDeps {
   /** How big the terminal is: every lane is sized from it. */
@@ -78,6 +85,8 @@ export interface LanesDeps {
   printed(): void
   /** A line addressed to Tade rather than to the agent it was typed at. */
   say(said: string): void
+  /** A thread in the Threads place, by its key. */
+  openThread(thread: string): Promise<void> | void
 }
 
 /** The pane's lanes as this look found them: what is in front, and how much of it fits. */
@@ -591,15 +600,6 @@ export class Lanes implements Subject {
    */
   async captureTerminal(): Promise<boolean> {
     const terminal = activeTerminal(this.wire.state)
-    // The Threads tab with a terminal beside it: only that half is a lane to read.
-    const besideThread = terminal ? null : terminalSplitShown(this.wire.state)
-    if (besideThread && this.wire.state.bottomMode !== 'min') {
-      this.watch(null, 'terminal')
-      const half = { lane: besideThread.lane, rows: this.fitting.terminalHalves().second.rows }
-      this.watch(half.lane, 'splitTerminal')
-      await this.fitting.fit(half.lane, this.fitting.terminalHalves().second, true)
-      return this.readHalf('splitTerminal', half)
-    }
     if (!terminal || this.wire.state.bottomMode === 'min') {
       this.watch(null, 'terminal')
       this.watch(null, 'splitTerminal')
@@ -642,8 +642,17 @@ export class Lanes implements Subject {
    * tenth of a second apart.
    */
   async showTerminal(id: string): Promise<void> {
+    // An agent in a thread is no terminal below: its thread is where it is read.
+    const thread = threadOfLane(id)
+    if (thread !== null) return this.deps.openThread(thread)
     this.wire.live?.tabsNow()
-    this.wire.put(showTerminal(this.wire.state, id))
+    const beside = shellBesideOf(id)
+    if (beside === null) this.wire.put(showTerminal(this.wire.state, id))
+    else {
+      // A shell beside an agent is a tab of that agent's pane, known once its task was looked at.
+      await this.wire.live?.refresh()
+      this.wire.put(viewLane(this.wire.state, beside, id))
+    }
     this.deps.soonTick()
     this.wire.draw()
   }
