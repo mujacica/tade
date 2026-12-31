@@ -14,7 +14,7 @@ import { Tickets } from '../src/tickets.ts'
 import { exitFor, sayReport, said as words, worstOf } from '../test/browser-plan.ts'
 import { said, used } from '../test/desk-talk-world.ts'
 import { deskInput, deskTasks } from '../test/desk-world.ts'
-import { task as made, NOW } from '../test/fixtures.ts'
+import { task as made, NOW, task as taskMade } from '../test/fixtures.ts'
 import { until } from './browser-until.ts'
 import {
   contextOf,
@@ -720,6 +720,144 @@ async function panel(made: Engine, origin: string, state: object): Promise<void>
   await Promise.all([some(), some(), some()])
 }
 
+/** The graph over the conversation with none, four and many agents, and a message sent from it. */
+async function graph(made: Engine, origin: string, state: object): Promise<void> {
+  const at = (n: number, over: Partial<TaskIn> = {}): TaskIn => {
+    const names = [
+      'webhook-retries',
+      'refill-limiter',
+      'checkout-form',
+      'refund-emails',
+      'invoice-totals',
+      'cart-badge',
+      'address-lookup',
+      'rate-headers',
+      'tax-rounding',
+      'coupon-field',
+      'retry-budget',
+      'receipt-pdf',
+      'stock-levels',
+      'search-filters',
+    ]
+    const project = ['parcel-api', 'harbor-web', 'tally-billing'][n % 3]
+    const model = deskTasks().find((one) => one.id === 'harbor-web/checkout-form') as TaskIn
+    const { mark: _was, ...rest } = model
+    const id = `${project}/${names[n]}`
+    return taskMade({ ...rest, id, project, title: names[n], createdAt: ago(90 - n), ...over })
+  }
+  const four = [
+    at(0),
+    at(1, { state: 'blocked', question: true, reason: { kind: 'clause', said: 'v1 or v2?' } }),
+    at(2, { origin: { kind: 'agent', name: 'parcel-api/webhook-retries' } }),
+    at(3, {
+      state: 'merged',
+      finished: true,
+      since: ago(2),
+      finishSaid: 'Refund emails now carry the order number, with a test for each currency.',
+    }),
+  ]
+  const many = [
+    ...four,
+    ...Array.from({ length: 10 }, (_, n) =>
+      at(n + 4, n % 4 === 0 ? { origin: { kind: 'agent', name: four[2]?.id ?? '' } } : {}),
+    ),
+  ]
+  for (const size of [SIZES[0], DESK, SIZES[8], SIZES[2]] as Size[]) {
+    for (const [name, all] of [
+      ['none', []],
+      ['four', four],
+      ['many', many],
+    ] as const) {
+      world()
+      talks = []
+      tasks = [...all]
+      chats.set('own', northwind())
+      beat()
+      const where = `${size.name} ${name}`
+      const { context, page, noise } = await opened(made, origin, state, size, '/?v=tade')
+      await until(page, `document.querySelector('.tg')?.checkVisibility() === true`)
+      await page.waitForTimeout(500)
+      const got = (await page.evaluate(`(() => {
+        const tg = document.querySelector('.tg').getBoundingClientRect()
+        const words = document.querySelector('.tade .talk-scroll').getBoundingClientRect()
+        return { tg: Math.round(tg.height), words: Math.round(words.height),
+          cells: document.querySelectorAll('.tg-agent').length,
+          wide: document.querySelector('.tg-body').scrollWidth <= document.querySelector('.tg-body').clientWidth }
+      })()`)) as { tg: number; words: number; cells: number; wide: boolean }
+      note('one circle an agent', where, got.cells === all.length, `${got.cells} of ${all.length}`)
+      note(
+        'the conversation keeps the page',
+        where,
+        got.words > got.tg || size.height < 480,
+        `graph ${got.tg}px, words ${got.words}px`,
+      )
+      note(
+        'nothing off its side',
+        where,
+        got.wide,
+        got.wide ? 'fits across' : 'wider than its room',
+      )
+      await shot(page, `graph-${size.name}-${name}`)
+      if (name === 'four') {
+        await page.click('.tg-agent.is-need .tg-press')
+        await page.waitForSelector('.tg-say')
+        await page.waitForTimeout(200)
+        await shot(page, `graph-${size.name}-box`)
+        await page.fill('.tg-field textarea', 'Use v2.')
+        await page.click('.tg-field .btn')
+        await until(page, `document.querySelector('.tg-field textarea').value === ''`)
+        note(
+          'the message went to it',
+          where,
+          told.at(-1)?.task === 'harbor-web/refill-limiter' && told.at(-1)?.said === 'Use v2.',
+          JSON.stringify(told.at(-1) ?? null),
+        )
+        // On a low screen the box stands where the graph was, so it is closed first.
+        await page.click('.tg-head [aria-label="Close"]')
+        await page.click('.tg-agent.is-done .tg-press')
+        await page.waitForTimeout(200)
+        await shot(page, `graph-${size.name}-said`)
+        await page.click('.tg-head [aria-label="Close"]')
+        await page.emulateMedia({ reducedMotion: 'no-preference' })
+        chats.set('own', [
+          ...(chats.get('own') ?? []),
+          used('tade_steer', 0, { task: 'parcel-api/webhook-retries', message: 'Go on.' }),
+        ])
+        beat()
+        await until(page, `document.querySelector('.tg-dot') !== null`)
+        note('a dot goes to the one told', where, true, 'on its line')
+        await shot(page, `graph-${size.name}-dot`)
+      }
+      note('quiet', where, noise.length === 0, noise.join('; ') || 'nothing thrown')
+      await context.close()
+    }
+  }
+}
+
+/** The same graph where the conversation is docked at a side, beside an agent's page. */
+async function docked(made: Engine, origin: string, state: object): Promise<void> {
+  world()
+  talks = []
+  chats.set('own', northwind())
+  beat()
+  const { context, page, noise } = await opened(made, origin, state, DESK, '/?v=agents')
+  await page.evaluate(`localStorage.setItem('tade.next.sizes', '{"dock":"right"}')`)
+  await page.reload()
+  await until(page, `document.querySelector('.tg')?.checkVisibility() === true`)
+  await page.waitForTimeout(500)
+  const inside = (await page.evaluate(`(() => {
+    const body = document.querySelector('.tg-body').getBoundingClientRect()
+    return [...document.querySelectorAll('.tg-agent')].every((one) => {
+      const at = one.getBoundingClientRect()
+      return at.left >= body.left && at.right <= body.right
+    })
+  })()`)) as boolean
+  note('every circle is inside its room', 'desk docked', inside, 'at a side')
+  note('quiet', 'desk docked', noise.length === 0, noise.join('; ') || 'nothing thrown')
+  await shot(page, 'graph-desk-docked')
+  await context.close()
+}
+
 async function main(): Promise<void> {
   const made = await engine()
   if (made === null) return
@@ -729,7 +867,11 @@ async function main(): Promise<void> {
   const { server, origin, tickets } = await serve(home)
   try {
     const state = await paired(made, origin, tickets)
-    // One flow alone, for its pictures: `--panel`, `--switch`.
+    // One flow alone, for its pictures: `--graph`, `--panel`, `--switch`.
+    if (process.argv.includes('--graph')) {
+      await graph(made, origin, state)
+      return await docked(made, origin, state)
+    }
     if (process.argv.includes('--panel')) return await panel(made, origin, state)
     if (process.argv.includes('--switch')) return await switched(made, origin, state)
     // Either alone, so the flows and sizes may run beside each other: `--flow`, `--sizes`.

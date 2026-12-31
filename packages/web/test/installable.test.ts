@@ -349,6 +349,7 @@ describe('the real folder', () => {
       // The model chip in an orchestrator's box, read on its first press.
       'next/talk-model.js',
       // The agents beside a conversation, read when the Tade screen is first opened (`talks.js`).
+      'next/team-graph.js',
       'next/team-kept.js',
       'next/team-screen.js',
       'next/team.js',

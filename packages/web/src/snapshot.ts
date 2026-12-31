@@ -50,6 +50,7 @@ import {
   CONFLICT_FILES_MOST,
   CONFLICTS_MOST,
   type ConflictOut,
+  FINISH_SAID_MOST,
   PROTOCOL_VERSION,
 } from './protocol.ts'
 
@@ -214,6 +215,7 @@ function taskRow(task: TaskIn, budget: Budget): TaskRow {
             at: ISO(task.doing.at),
             ok: task.doing.ok,
           },
+    finishSaid: textOf(task.finishSaid, FINISH_SAID_MOST),
     title: said(task.title),
     intent: said(task.intent),
     branch: SOME(task.branch),

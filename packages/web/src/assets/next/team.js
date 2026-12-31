@@ -1,5 +1,5 @@
-// Who works for one orchestrator, beside its conversation (`team-screen.js`): a box for each agent,
-// what each was last told, and what has just been said between them. Pure: rows and lines in, boxes
+// Who works for one orchestrator, over its conversation (`team-graph.js`) and in full from the top
+// bar (`team-screen.js`): where each agent stands under it, what each was last told, and what has just been said between them. Pure: rows and lines in, boxes
 // and flights out (`test/desk-team.test.ts`). What state work is in is the machine's (`folds.js`).
 
 import { agentCost, agentTokens, workedElapsed } from '../figures.js'
@@ -101,6 +101,136 @@ export function headMarks(team) {
     { key: 'fail', n: team.failed },
     { key: 'done', n: team.done },
   ].filter((one) => one.n > 0)
+}
+
+/** The groups a graph is drawn for: work that runs, asks or failed, and what has just finished. */
+const DRAWN = new Set(['need', 'fail', 'work', 'done'])
+
+/** Whether there is anything to draw it for. Agents that only rest leave it one line. */
+export const isActive = (team) => team.boxes.some((row) => DRAWN.has(row.group))
+
+/**
+ * The agent another came from, where the machine recorded one and it is here too: `origin` names
+ * the task whose agent found the work. Null is the orchestrator's own; nothing is ever guessed.
+ */
+export function parentOf(row, byId) {
+  const from = row.task?.origin
+  if (from?.kind !== 'agent') return null
+  const parent = byId.get(from.name)
+  return parent === undefined || parent.key === row.key ? null : parent
+}
+
+/** One agent's place in the graph: its circle and its name under it, and the room between rows. */
+export const CELL = { circle: 30, high: 50, gap: 20, bus: 9, gutter: 12, least: 84, most: 136 }
+
+/**
+ * The graph under an orchestrator, laid out in `room` pixels: `cells` (`{ row, x, y }`, the middle of
+ * a circle's top), the `lines` between them as rectangles (`{ x, y, w, h }`), the way a message goes
+ * down to each (`ways`, by key) and how `high` it all is. Rows wrap where the room runs out: the
+ * later ones hang from a line down the left, so no line crosses a name.
+ */
+export function graphOf(rows, room) {
+  const byId = new Map(rows.map((row) => [row.id, row]))
+  const kids = new Map()
+  const tops = []
+  for (const row of rows) {
+    // Two that name each other would hang from nowhere: walked up, each has to reach the top.
+    const met = new Set([row.key])
+    let above = parentOf(row, byId)
+    while (above !== null && !met.has(above.key)) {
+      met.add(above.key)
+      above = parentOf(above, byId)
+    }
+    const parent = above === null ? parentOf(row, byId) : null
+    if (parent === null) tops.push(row)
+    else kids.set(parent.key, [...(kids.get(parent.key) ?? []), row])
+  }
+  const across = Math.max(1, Math.floor((room - CELL.gutter) / CELL.least))
+  const wide = Math.min(CELL.most, Math.floor((room - CELL.gutter) / Math.min(across, 4)))
+
+  function sized(some, within) {
+    const blocks = some.map((row) => {
+      const its = kids.get(row.key)
+      const under = its === undefined ? null : sized(its, Math.max(wide, within - CELL.gutter))
+      return {
+        row,
+        under,
+        w: Math.max(wide, under?.w ?? 0),
+        h: CELL.high + (under?.h ?? 0),
+      }
+    })
+    const all = blocks.reduce((sum, one) => sum + one.w, 0)
+    const most = all <= within ? within : within - CELL.gutter
+    const lines = []
+    for (const one of blocks) {
+      const last = lines.at(-1)
+      if (last !== undefined && last.w + one.w <= most) {
+        last.blocks.push(one)
+        last.w += one.w
+        last.h = Math.max(last.h, one.h)
+      } else lines.push({ blocks: [one], w: one.w, h: one.h })
+    }
+    const gutter = lines.length > 1 ? CELL.gutter : 0
+    return {
+      lines,
+      gutter,
+      w: Math.max(...lines.map((one) => one.w)) + gutter,
+      h: lines.reduce((sum, one) => sum + CELL.gap + one.h, 0),
+    }
+  }
+
+  const out = { cells: [], lines: [], ways: new Map(), high: 0, wide }
+  const flat = (from, to, y) =>
+    out.lines.push({ x: Math.min(from, to) - 1, y: y - 1, w: Math.abs(to - from) + 2, h: 2 })
+  const down = (x, from, to) => out.lines.push({ x: x - 1, y: from, w: 2, h: to - from })
+
+  function placed(block, left, top, way) {
+    const stem = left + block.w / 2
+    const side = left + block.gutter / 2
+    const first = top + CELL.bus
+    let y = top
+    down(stem, top, first)
+    for (const [n, line] of block.lines.entries()) {
+      const bus = y + CELL.bus
+      const inner = left + block.gutter + (block.w - block.gutter - line.w) / 2
+      const mids = []
+      let x = inner
+      for (const one of line.blocks) {
+        const mid = x + one.w / 2
+        const at = y + CELL.gap
+        const turn = [
+          [stem, first],
+          ...(n === 0
+            ? []
+            : [
+                [side, first],
+                [side, bus],
+              ]),
+          [mid, bus],
+          [mid, at],
+        ]
+        const its = [...way, [stem, top], ...turn]
+        mids.push(mid)
+        down(mid, bus, at)
+        out.cells.push({ row: one.row, x: mid, y: at })
+        out.ways.set(one.row.key, its)
+        if (one.under !== null) {
+          placed(one.under, mid - one.under.w / 2, at + CELL.high, its)
+        }
+        x += one.w
+      }
+      const ends = n === 0 ? [stem, ...(block.gutter > 0 ? [side] : [])] : [side]
+      flat(Math.min(...mids, ...ends), Math.max(...mids, ...ends), bus)
+      if (n > 0) down(side, y - block.lines[n - 1].h - CELL.gap + CELL.bus, bus)
+      y += CELL.gap + line.h
+    }
+  }
+
+  if (tops.length === 0) return out
+  const whole = sized(tops, room)
+  placed(whole, (room - whole.w) / 2, 0, [])
+  out.high = whole.h
+  return out
 }
 
 const momentIn = (at) => {

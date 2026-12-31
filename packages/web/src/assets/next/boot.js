@@ -288,8 +288,8 @@ const filter = filterOf(ctx)
 /** The conversations, with one of them in front (`talks.js`). */
 const talk = talksIn(ctx, { held, follow: (store, on) => following(store, on) })
 /**
- * Who works for the one in front: a press in the top bar that opens it (`team-screen.js`), its
- * boxes pressed through the sidebar's own row acts (`pane`).
+ * Who works for the one in front: a graph over its conversation (`team-graph.js`), and a press in
+ * the top bar that opens all of it (`team-screen.js`), its boxes pressed through the sidebar's own row acts (`pane`).
  */
 const teamSlot = el('div', { class: 'top-team' })
 frame.top.node.insertBefore(teamSlot, frame.top.node.lastChild)
@@ -707,7 +707,8 @@ function draw() {
   if (wide()) shellsBeside?.update({ project: cross ? null : project, now })
   else shellsBeside?.rest()
   talk.update({ store: held.store, rows, now, on: onTalk(), alone, open })
-  team.update({ store: held.store, rows, now, on: onTalk() })
+  const docked = document.body.classList.contains('tade-side')
+  team.update({ store: held.store, rows, now, on: onTalk(), side: docked })
   // The title, badge, pulse and notification over what waits (`inbox-held.js`).
   const crossedSaid = inbox.heed(
     held.store.had,
