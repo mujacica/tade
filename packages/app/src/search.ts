@@ -1052,7 +1052,7 @@ function linesOf(one: SearchThread): ThreadSaid[] {
   const out: ThreadSaid[] = []
   for (const line of thread.lines) {
     if (line.says === '') continue
-    const task = line.task ?? thread.task
+    const task = (line.by === 'agent' ? line.from : undefined) ?? line.task ?? thread.task
     out.push({ by: namesOfBy(line.by, task), at: line.at, text: line.says, who: line.by })
   }
   for (const word of one.words) {

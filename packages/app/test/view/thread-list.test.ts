@@ -127,6 +127,13 @@ describe('the facts under a title', () => {
     expect(
       lastWords(thread('task:tade/fix', { task: 'tade/fix', lines: [said(4, 'agent', 'done')] })),
     ).toBe('fix: done')
+    // Another agent called there is named itself, and a thread's own is never an id.
+    const from = (id: string) =>
+      lastWords(
+        thread('topic:l', { task: 'tade/fix', lines: [{ ...said(5, 'agent', 'ok'), from: id }] }),
+      )
+    expect(from('tade/other')).toBe('other: ok')
+    expect(from('here/l')).toBe('agent: ok')
   })
 })
 

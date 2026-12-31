@@ -800,16 +800,16 @@ function archivedIn(
 
 /**
  * The Inbox item a card line is, as the Inbox draws it: the question it puts,
- * else what of its kind waits on this thread's task — so answering it in the
+ * else what of its kind waits on the task whose agent it is from — so answering it in the
  * thread settles the Inbox row, one act line (THREADS.md §3.2, "one card, many places").
  */
 export function cardOf(
-  line: Pick<ThreadLine, 'kind' | 'type' | 'asked' | 'task'>,
+  line: Pick<ThreadLine, 'kind' | 'type' | 'asked' | 'task' | 'from'>,
   thread: Pick<Thread, 'task'>,
   waiting: readonly Waiting[],
 ): { waiting: string; rev: string } | null {
   if (line.kind !== 'card') return null
-  const task = line.task ?? thread.task
+  const task = line.from ?? line.task ?? thread.task
   const kind =
     line.type === 'permission_request'
       ? 'approval'

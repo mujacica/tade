@@ -185,7 +185,7 @@ export interface ThreadLine {
    * this line. Absent where the wait was not read — never a wait of nothing.
    */
   waited?: number
-  /** Who said it, by id, where somebody answered: an orchestrator's, or an agent's (`tade/fix`). */
+  /** Who said it, by id, where somebody answered or an agent reported: an orchestrator's, or an agent's (`tade/fix`). */
   from?: string
   /** Whom it asked, by id; empty where it asked nobody. Absent on a line from before that was written. */
   to?: string[]
@@ -941,6 +941,19 @@ function byOf(event: TadeEvent): ThreadBy {
   return 'tade'
 }
 
+/**
+ * The lines a task's own agent writes about its work: said by that agent, never by the thread's
+ * first task — a thread of four agents drew one's report under another's name (31 Dec).
+ */
+const ITS_AGENTS: ReadonlySet<string> = new Set([
+  'question_asked',
+  'question_withdrawn',
+  'leftovers_reported',
+  'task_done',
+  'document_ready',
+  'permission_request',
+])
+
 /** A line's words as a thread draws them: somebody's own where it carries them, else Tade's. */
 function lineOf(event: TadeEvent): Omit<ThreadLine, 'seq' | 'at' | 'type'> {
   const words = wordsOf(event)
@@ -963,6 +976,7 @@ function lineOf(event: TadeEvent): Omit<ThreadLine, 'seq' | 'at' | 'type'> {
       ...(typeof instead === 'string' ? { instead } : {}),
     }
   }
+  if (words.by === 'agent' && event.task && ITS_AGENTS.has(event.type)) line.from = event.task
   // What went with the person's words, by id (`said`, a topic begun with them).
   if (event.type !== 'said' && event.type !== 'thread_started') return line
   const to = askedOf(event)

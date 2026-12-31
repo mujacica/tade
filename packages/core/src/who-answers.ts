@@ -158,6 +158,9 @@ const TOLD_LINES = 40
 const TOLD_CHARS = 12_000
 const TOLD_LINE = 2_000
 
+/** What an agent reported of its work: a notice, and what the person may be answering all the same. */
+const REPORTS: ReadonlySet<string> = new Set(['task_done', 'leftovers_reported'])
+
 /**
  * A thread as whoever is asked in it is told it: the message it hangs from and what was said since
  * they last answered, newest kept, what is left out counted. Material, said as that. Null where
@@ -181,9 +184,14 @@ export function threadTold(
   },
 ): string | null {
   const { root } = thread
-  const own = thread.lines.findLast((line) => line.from === told.who)?.seq ?? 0
+  // Where they last spoke here: a report or a card of theirs is no sign they read what came before.
+  const own =
+    thread.lines.findLast((line) => line.from === told.who && line.kind === 'said')?.seq ?? 0
   const allowed = (line: ThreadLine) =>
-    (line.kind === 'said' || line.kind === 'summary' || line.kind === 'card') &&
+    (line.kind === 'said' ||
+      line.kind === 'summary' ||
+      line.kind === 'card' ||
+      REPORTS.has(line.type)) &&
     line.seq >= (told.since ?? 0) &&
     (told.asking === null || line.seq < told.asking) &&
     told.may?.(line) !== false
