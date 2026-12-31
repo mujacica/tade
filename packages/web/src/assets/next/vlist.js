@@ -108,18 +108,23 @@ export function vlistOf(opts) {
   /** How much there is under the screen, in pixels. */
   const below = () => scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight
 
+  /** Whether the foot was let go of, or reached, by a move not looked at yet. */
+  function heed() {
+    const top = scroll.scrollTop
+    const byHand =
+      performance.now() - theirs < THEIRS_MS ||
+      (scroll.scrollHeight === lastAll && scroll.clientHeight === lastRoom)
+    if (top < lastTop - 0.5 && byHand) pinned = false
+    else if (top > lastTop && below() < FOOT && opts.follows?.() !== false) pinned = true
+    lastTop = top
+  }
+
   function later() {
     if (scrollDue !== null) clearTimeout(scrollDue)
     scrollDue = setTimeout(() => {
       scrollDue = null
-      const top = scroll.scrollTop
       const was = pinned
-      const byHand =
-        performance.now() - theirs < THEIRS_MS ||
-        (scroll.scrollHeight === lastAll && scroll.clientHeight === lastRoom)
-      if (top < lastTop - 0.5 && byHand) pinned = false
-      else if (top > lastTop && below() < FOOT && opts.follows?.() !== false) pinned = true
-      lastTop = top
+      heed()
       if (was !== pinned) opts.moved?.()
       paint()
     }, SCROLL_MS)
@@ -244,6 +249,8 @@ export function vlistOf(opts) {
   return {
     /** The items now, oldest first. */
     update(next) {
+      // A move still settling is the reader's already: painted without it, they are put back at the foot.
+      if (scrollDue !== null) heed()
       const anchor = anchorNow()
       const was = keys
       items = next
@@ -257,6 +264,7 @@ export function vlistOf(opts) {
     soon,
     /** Do what gives it other room, with the line being read left where it was. */
     through(does) {
+      if (scrollDue !== null) heed()
       const anchor = anchorNow()
       does()
       paint(anchor)

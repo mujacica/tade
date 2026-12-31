@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { backTo, itemAt, rangeOf, spansOf } from '../src/assets/next/vlist.js'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { StillDocument, StillEvent } from '../scripts/still-dom.ts'
+import { backTo, itemAt, rangeOf, spansOf, vlistOf } from '../src/assets/next/vlist.js'
 
 // The arithmetic of the list that keeps only what is near the screen. What it
 // does in a browser is `scripts/browser-desk-talk.ts`.
@@ -44,5 +45,71 @@ describe('a long list', () => {
       return performance.now() - began
     }).sort((a, b) => a - b)
     expect(took[7]).toBeLessThan(8)
+  })
+})
+
+describe('a wheel up from the foot', () => {
+  let doc: StillDocument
+  beforeEach(() => {
+    vi.useFakeTimers()
+    doc = new StillDocument()
+    doc.bounds = { '.row': { x: 0, y: 0, width: 300, height: 20 } }
+    vi.stubGlobal('document', doc)
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+
+  /** Three hundred lines of 20px in a box of 200, at its foot. */
+  const list = () => {
+    const scroll = doc.createElement('div')
+    const node = doc.createElement('div')
+    let many = 300
+    Object.defineProperty(scroll, 'clientHeight', { value: 200 })
+    Object.defineProperty(scroll, 'scrollHeight', { get: () => many * 20 })
+    const rows = vlistOf({
+      scroll,
+      node,
+      create: () => Object.assign(doc.createElement('div'), { className: 'row' }),
+      fill: () => {},
+      guess: () => 20,
+      keeps: () => false,
+    })
+    const say = (n: number) => {
+      many = n
+      rows.update(Array.from({ length: n }, (_, at) => ({ key: String(at) })))
+    }
+    say(300)
+    vi.advanceTimersByTime(2_000)
+    const wheel = (top: number) => {
+      scroll.dispatchEvent(new StillEvent('wheel'))
+      scroll.scrollTop = top
+      scroll.dispatchEvent(new StillEvent('scroll'))
+    }
+    return { scroll, rows, say, wheel }
+  }
+
+  it('is not undone by the page being drawn again before the scroll has settled', () => {
+    const { scroll, rows, say, wheel } = list()
+    expect(scroll.scrollTop).toBe(5_800)
+    wheel(3_300)
+    say(301)
+    expect(scroll.scrollTop).toBe(3_300)
+    vi.advanceTimersByTime(100)
+    expect([scroll.scrollTop, rows.pinned()]).toEqual([3_300, false])
+  })
+
+  it('is not undone by its box being given other room meanwhile', () => {
+    const { scroll, rows, wheel } = list()
+    wheel(3_300)
+    rows.through(() => {})
+    expect(scroll.scrollTop).toBe(3_300)
+  })
+
+  it('still follows the foot where nobody moved', () => {
+    const { scroll, rows, say } = list()
+    say(310)
+    expect([scroll.scrollTop, rows.pinned()]).toEqual([6_000, true])
   })
 })
