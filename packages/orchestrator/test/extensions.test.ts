@@ -262,12 +262,47 @@ describe('an agent an extension starts', () => {
     await expect(window.sendBack?.('shop/never-was', 'x')).rejects.toThrow(/no record/)
   }, 60_000)
 
+  it('says the sign-in a task, a project or the orchestrator runs as', async () => {
+    const home = tmp('wx-home-')
+    const theirs = tmp('wx-account-')
+    const write = (more = '') =>
+      writeFileSync(
+        join(home, 'config.yaml'),
+        `accounts:
+  team: { harness: durable }
+  theirs: { harness: durable, folder: ${theirs} }
+  lost: { harness: durable, folder: ${home}/gone }
+orchestrator: { account: team }
+projects:
+  shop: { root: ${home}, accounts: { durable: theirs } }
+  plain: { root: ${theirs} }
+  broken: { root: ${home}/x, accounts: { durable: lost } }
+${more}`,
+      )
+    write()
+    tade = await Workbench.open({ home })
+    const { signIn } = extensionWorkbench(tade)
+    expect(await signIn?.({})).toEqual({ account: 'team', folder: join(home, 'accounts', 'team') })
+    expect(await signIn?.({ project: 'shop' })).toEqual({ account: 'theirs', folder: theirs })
+    // An agent whose lane says nothing of it runs as its project's do.
+    expect(await signIn?.({ project: 'shop', task: 'shop/a' })).toMatchObject({ account: 'theirs' })
+    expect(await signIn?.({ project: 'plain' })).toEqual({ account: null, folder: null })
+    await expect(signIn?.({ project: 'broken' })).rejects.toThrow('gone')
+    await tade.close()
+    write('workers: { own_sign_in: false }\n')
+    tade = await Workbench.open({ home })
+    await expect(extensionWorkbench(tade).signIn?.({ project: 'plain' })).rejects.toThrow(
+      'tade accounts own on',
+    )
+  }, 60_000)
+
   it('ships the built-in extensions and says which still need setup', async () => {
     // Intake is a Tade Server's (design §16): no local Tade loads it.
     expect(BUILTIN_EXTENSIONS.map((one) => one.name)).toEqual([
       'checks',
       'deps',
       'done-gate',
+      'connectors',
       'jev',
       'models',
       'review',
@@ -288,6 +323,8 @@ describe('an agent an extension starts', () => {
       ['deps', 'ready'],
       // Off until somebody turns it on: every run spends their plan.
       ['done-gate', 'off'],
+      // Off too: it reaches whatever their claude.ai account does.
+      ['connectors', 'off'],
       ['jev', 'needs setup'],
       ['models', 'ready'],
       // No `gh` and no token in this environment: it says what to do and

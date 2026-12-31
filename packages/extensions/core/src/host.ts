@@ -1242,6 +1242,7 @@ export class ExtensionHost {
     const names = this.ready().flatMap((entry) => [
       connectionOf(entry),
       ...(entry.extension.tools ?? []).map((tool) => connectionOf(entry, tool)),
+      ...safely(() => entry.extension.connections?.(entry.ctx) ?? [], []),
     ])
     return [...new Set(names.filter((one) => one !== null))].sort()
   }
@@ -1860,6 +1861,7 @@ function asExtension(tade: ExtensionWorkbench, name: string): ExtensionWorkbench
     ...(tade.ciSettled ? { ciSettled: tade.ciSettled.bind(tade) } : {}),
     ...(tade.inBox ? { inBox: tade.inBox.bind(tade) } : {}),
     ...(tade.tell ? { tell: tade.tell.bind(tade) } : {}),
+    ...(tade.signIn ? { signIn: tade.signIn.bind(tade) } : {}),
     ...(tade.wrote ? { wrote: tade.wrote.bind(tade) } : {}),
     ...(tade.letThrough ? { letThrough: tade.letThrough.bind(tade) } : {}),
     ...(tade.ask ? { ask: tade.ask.bind(tade) } : {}),

@@ -10,6 +10,7 @@
   "dependencies": {
     "@tade/core": "workspace:*",
     "@tade/extension-checks": "workspace:*",
+    "@tade/extension-connectors": "workspace:*",
     "@tade/extension-deps": "workspace:*",
     "@tade/extension-done-gate": "workspace:*",
     "@tade/extension-jev": "workspace:*",

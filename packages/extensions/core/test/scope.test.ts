@@ -185,3 +185,55 @@ describe('what everybody else’s call is handed', () => {
     expect((await call('looking_start', { into: 'ledger' }, caller)).text).toBe('ledger/x')
   })
 })
+
+describe('whose sign-in a tool is told', () => {
+  const asked: object[] = []
+  const signing: TadeExtension = {
+    name: 'signing',
+    title: 'Signing',
+    description: 'Acts as whoever asked.',
+    connections: () => ['Tickets'],
+    tools: [
+      {
+        name: 'signing_as',
+        description: 'Who it is.',
+        parameters: object({ about: string('whose') }),
+        for: ['agent', 'orchestrator'],
+        run: async (input, ctx) => {
+          const [kind, name] = String(input.about ?? '').split(':')
+          const as = await ctx.tade?.signIn?.(kind && name ? { [kind]: name } : {})
+          return { text: String(as?.account) }
+        },
+      },
+    ],
+  }
+  const signed: ExtensionWorkbench = {
+    ...window,
+    signIn: async (about) => {
+      asked.push(about)
+      return { account: 'team', folder: '/team' }
+    },
+  }
+  const as = async (caller: Caller, about = '') => {
+    const host = await ExtensionHost.load({
+      builtin: [signing],
+      config: { extensions: {}, projects: { shop: { root: '/src/shop' } } },
+      home: '/home',
+      env: {},
+    })
+    expect(host.connections()).toEqual(['Tickets'])
+    asked.length = 0
+    return (await host.call('signing_as', { about }, { caller, tade: signed })).text
+  }
+
+  it('is its own project’s for an agent, and never the orchestrator’s', async () => {
+    expect(await as(byAgent)).toBe('team')
+    expect(asked).toEqual([{ project: 'shop' }])
+    await as(byAgent, 'task:shop/a')
+    expect(asked).toEqual([{ project: 'shop', task: 'shop/a' }])
+    await expect(as(byAgent, 'task:ledger/b')).rejects.toThrow(NO_SUCH_TASK)
+    await expect(as(byAgent, 'project:ledger')).rejects.toThrow(NO_SUCH_PROJECT)
+    await as({ kind: 'orchestrator' })
+    expect(asked).toEqual([{}])
+  })
+})

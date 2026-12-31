@@ -377,6 +377,13 @@ export interface AgentDoing {
   ends: readonly { at: number; status: 'ok' | 'error' | 'aborted'; moved?: boolean }[]
 }
 
+/** A sign-in something is run as: `account` null for the harness's own, `folder` where it is kept. */
+export interface SignIn {
+  account: string | null
+  /** Null for the harness's own, which is wherever Tade's environment says. */
+  folder: string | null
+}
+
 export interface ExtensionWorkbench {
   /**
    * Put an agent to work on something — in the project's checkout or a
@@ -472,6 +479,13 @@ export interface ExtensionWorkbench {
    * for the agent, never an order; a window with no agents may leave it out.
    */
   tell?(task: string, words: string): Promise<boolean>
+  /**
+   * The sign-in a task's agent runs as; with no task, the one a project's new
+   * agents would; with neither, the orchestrator's. For a tool that does
+   * something as whoever asked. Throws, in words that say what to do, where it
+   * cannot be used from here. A window with no accounts may leave it out.
+   */
+  signIn?(about: { task?: string; project?: string }): Promise<SignIn>
   /**
    * The files each agent's harness said it wrote while this window watched, by
    * task, as whole paths or paths from where it works: what names whose an
@@ -965,6 +979,13 @@ export interface TadeExtension {
    * missing is not something a command fixes. Files looked at, never the network.
    */
   install?(ctx: ExtensionContext): ExtensionInstall | null
+  /**
+   * The connections its tools reach, by name, for one that holds each call to
+   * those a project allows (`ctx.linked.connection`) instead of being a single
+   * `connection` itself: what a person may then allow by name. What is known
+   * now, read from its own files and never the network.
+   */
+  connections?(ctx: ExtensionContext): readonly string[]
   tools?: readonly ExtensionTool[]
   actions?: readonly ExtensionAction[]
   /** Work it can watch for, on a clock. Offered; nothing is watched until someone turns one on. */

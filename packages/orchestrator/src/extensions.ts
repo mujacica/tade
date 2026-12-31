@@ -9,13 +9,20 @@ import {
 } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import {
+  accountDir,
+  accountFor,
   type Config,
   expandHome,
   extensionEnabled,
   extensionsRoot,
+  folderTrouble,
   loadable,
   loadConfig,
   noAttributionFor,
+  onOwnSignIn,
+  orchestratorAccount,
+  ownOffSays,
+  ownSignInOn,
   projectsTold,
   routingOf,
   runProgram,
@@ -23,6 +30,7 @@ import {
   writeSetting,
 } from '@tade/core'
 import { checksExtension } from '@tade/extension-checks'
+import { connectorsExtension } from '@tade/extension-connectors'
 import { depsExtension } from '@tade/extension-deps'
 import { doneGateExtension } from '@tade/extension-done-gate'
 import { jevExtension } from '@tade/extension-jev'
@@ -218,6 +226,8 @@ export const BUILTIN_EXTENSIONS: readonly TadeExtension[] = [
   depsExtension,
   // Off until somebody turns it on (`offByDefault`): every run spends their plan.
   doneGateExtension,
+  // Off until somebody turns it on: it reaches whatever their claude.ai account does.
+  connectorsExtension(),
   jevExtension,
   modelAdvisor(),
   reviewExtension,
@@ -447,6 +457,27 @@ export function extensionWorkbench(
       if (!tade.lanes().some((lane) => lane.id === `${task}/agent` && lane.alive)) return false
       await tade.steerAgent(task, words)
       return true
+    },
+    signIn: async ({ task, project }) => {
+      if (task && (await tade.inBox(task)))
+        throw new Error('this agent is in a box, whose sign-in is not on this machine')
+      const { config, home } = tade
+      // Its own lane says what it runs as: the project's answer may have changed under it.
+      const lane = task ? tade.lanes().find((one) => one.id === `${task}/agent`) : undefined
+      const account = lane
+        ? (lane.account ?? null)
+        : project
+          ? accountFor(config, project, 'durable')
+          : orchestratorAccount(config)
+      if (onOwnSignIn(config, account)) {
+        if (!ownSignInOn(config))
+          throw new Error(ownOffSays('this', account, 'choose an account for it'))
+        return { account: null, folder: null }
+      }
+      const name = account as string
+      const trouble = folderTrouble(config, home, name)
+      if (trouble) throw new Error(trouble)
+      return { account: name, folder: accountDir(home, name, config.accounts[name]) }
     },
     wrote: () => tade.workers.wrote(),
     async letThrough(task, said) {
