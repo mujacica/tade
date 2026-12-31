@@ -262,6 +262,7 @@ export interface PlaceReadAsk {
     | 'work find'
     | 'documents'
     | 'document piece'
+    | 'todos'
     | 'commits'
     | 'hunks'
     | 'settings'

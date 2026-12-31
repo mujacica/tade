@@ -199,7 +199,7 @@ import { Shells } from './web-shells.ts'
 import { OrchestratorSignIn } from './web-sign-in.ts'
 import { webSkills } from './web-skills.ts'
 import { thumbOf } from './web-thumbs.ts'
-import { todosOut } from './web-todos.ts'
+import { todoReads, todosOut } from './web-todos.ts'
 import { heard, toldTo } from './web-told.ts'
 import { type TreesWired, treesWired } from './web-trees-half.ts'
 import { workFor } from './web-work.ts'
@@ -786,6 +786,10 @@ export class Away implements Subject {
         usageReads((window, by) => usageNow(this.wire, window, by)),
         // The rest a device reads of this machine, out of the halves the page's routes answer with.
         this.pageReads(gone),
+        // One machine's to-do list only: a server's held Tade shares its journal between people.
+        this.wire.opts.client.scope === null
+          ? todoReads(this.wire, () => this.lanes.keys(() => knownHere(this.wire, this.config())))
+          : undefined,
       )
       // A picture's bytes are base64, which carries no path and must not be read for one.
       if (read.body === null || ask.name === 'attachment') return read

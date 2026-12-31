@@ -7,6 +7,7 @@ import {
   todosOpenFirst,
   todoTitle,
 } from '@tade/core'
+import { fitTodosSaid, TODOS_READ_PAGE, type TodosSaid } from '@tade/protocol/todos'
 import {
   cleanText,
   Moved,
@@ -15,9 +16,11 @@ import {
   TODO_WORDS,
   TODOS_MOST,
   type TodoCall,
+  type TodoOut,
   type TodosOut,
   todoRev,
 } from '@tade/web'
+import type { WebTodoReads } from '@tade/web/reads'
 import { confirmTodo } from '@tade/workbench'
 import type { Wiring } from './context.ts'
 
@@ -27,9 +30,8 @@ import type { Wiring } from './context.ts'
 const read = async (wire: Wiring): Promise<Todo[]> =>
   todosFrom(await wire.opts.client.eventsAway({ types: [...TODO_READS] }))
 
-export async function todosOut(wire: Wiring, known: readonly string[]): Promise<TodosOut> {
-  const all = todosOpenFirst(await read(wire))
-  const todos = all.slice(0, TODOS_MOST).map((item) => ({
+const rows = async (wire: Wiring, known: readonly string[]): Promise<TodoOut[]> =>
+  todosOpenFirst(await read(wire)).map((item) => ({
     task: item.task,
     project: item.project,
     asked: cut(cleanText(item.asked || todoTitle(item), known).text.trim()),
@@ -39,7 +41,29 @@ export async function todosOut(wire: Wiring, known: readonly string[]): Promise<
     confirmed: item.confirmed !== null,
     rev: todoRev(item),
   }))
+
+export async function todosOut(wire: Wiring, known: readonly string[]): Promise<TodosOut> {
+  const all = await rows(wire, known)
+  const todos = all.slice(0, TODOS_MOST)
   return { todos, left: all.length - todos.length, why: null }
+}
+
+/** The same cleaned rows as a frame-bounded `tade/1` read, a page at a time. */
+export function todoReads(wire: Wiring, known: () => readonly string[]): WebTodoReads {
+  return {
+    async list(from, most) {
+      const all = await rows(wire, known())
+      const todos = all.slice(from, from + TODOS_READ_PAGE)
+      const page: TodosSaid = {
+        todos,
+        all: all.length,
+        from,
+        next: from + todos.length < all.length ? from + todos.length : null,
+        why: null,
+      }
+      return JSON.stringify(fitTodosSaid(page, most))
+    },
+  }
 }
 
 const cut = (text: string): string =>

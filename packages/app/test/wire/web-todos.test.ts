@@ -1,9 +1,11 @@
+import { READ_MOST } from '@tade/protocol/place'
+import { TODOS_READ_PAGE, TodosSaid } from '@tade/protocol/todos'
 import { byOf, Moved, NotThere } from '@tade/web'
 import { Workbench } from '@tade/workbench'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import type { Wiring } from '../../src/wire/context.ts'
-import { tickTodo, todosOut } from '../../src/wire/web-todos.ts'
+import { tickTodo, todoReads, todosOut } from '../../src/wire/web-todos.ts'
 
 // The to-do list a page reads, and the tick from a person's own device: over a real journal.
 
@@ -32,6 +34,12 @@ describe('the to-do list for a page', () => {
     expect(item).toMatchObject({ task: 'app/login', marks: ['finished'], open: true })
     expect(item?.asked).toMatch(/^Fix the login with/)
     expect(item?.asked).not.toContain('sekret')
+    // The protocol read is the very same cleaned row, with its page's cursors beside it.
+    const said = TodosSaid.parse(
+      JSON.parse(await todoReads(wire, () => ['sekret-key-123456']).list(0, READ_MOST)),
+    )
+    expect(said).toMatchObject({ all: 1, from: 0, next: null, why: null })
+    expect(said.todos[0]).toEqual(item)
     const by = byOf({ how: 'remote', device: 'd1' })
     const call = { item: 'app/login', was: item?.rev ?? '', confirmed: true }
     expect((await tickTodo(wire, call, by)).did).toBe(true)
@@ -40,6 +48,40 @@ describe('the to-do list for a page', () => {
     const lines = await client?.events({ types: ['todo_confirmed'] })
     expect(lines?.map((one) => one.detail)).toEqual([{ confirmed: true, by: 'device d1' }])
     expect((await todosOut(wire, [])).todos[0]).toMatchObject({ open: false, confirmed: true })
+  })
+
+  it('pages every row once and shortens a page to fit a frame', async () => {
+    const wire = await opened()
+    for (let n = 0; n < TODOS_READ_PAGE + 2; n++) {
+      await client?.log.append({
+        type: 'task_created',
+        task: `app/todo-${n}`,
+        detail: { intent_spoken: `Do row ${n}` },
+      })
+    }
+    const reads = todoReads(wire, () => [])
+    const first = TodosSaid.parse(JSON.parse(await reads.list(0, READ_MOST)))
+    expect(first.all).toBeGreaterThan(TODOS_READ_PAGE)
+    expect(first.todos).toHaveLength(TODOS_READ_PAGE)
+    expect(first.next).toBe(TODOS_READ_PAGE)
+    const seen = first.todos.map((row) => row.task)
+    let from = first.next
+    while (from !== null) {
+      const page = TodosSaid.parse(JSON.parse(await reads.list(from, READ_MOST)))
+      expect(page.from).toBe(from)
+      expect(page.all).toBe(first.all)
+      seen.push(...page.todos.map((row) => row.task))
+      from = page.next
+    }
+    expect(seen).toHaveLength(first.all)
+    expect(new Set(seen).size).toBe(first.all)
+
+    const body = await reads.list(0, 1_000)
+    const fitted = TodosSaid.parse(JSON.parse(body))
+    expect(fitted.todos.length).toBeLessThan(first.todos.length)
+    expect(fitted.todos.length).toBeGreaterThan(0)
+    expect(fitted.next).toBe(fitted.todos.length)
+    expect(new TextEncoder().encode(JSON.stringify(body)).length).toBeLessThanOrEqual(1_000)
   })
 
   it('refuses work nobody asked for', async () => {

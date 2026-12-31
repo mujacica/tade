@@ -433,6 +433,13 @@ export const CAPABILITIES = [
    */
   'documents',
   /**
+   * The machine's to-do list (`place.ts`'s `todos` read, `todos.ts`): a
+   * server that says it in its welcome answers it for its own place (`here`),
+   * a page at a time, out of the rows its own Away's `/api/todos` answers
+   * with. Only a device whose hello says `todos` is offered it or answered.
+   */
+  'todos',
+  /**
    * A device that says it in its hello reads an agent's vitals on a glance's
    * task (`GlanceTask.vitals`): a server sends them to no other.
    */

@@ -39,6 +39,7 @@ import { askToLink, pollOnce } from '../src/linking.ts'
 import { diffAdding, SCRIPTED_LANE, ScriptedServer } from '../src/scripted.ts'
 import { SCRIPTED_AGENT, ScriptedThreads } from '../src/scripted-threads.ts'
 import { ThreadsSaid } from '../src/threads.ts'
+import { TODOS_READ_PAGE } from '../src/todos.ts'
 
 /** A glance with nothing on it, for a test to add to. */
 const emptyGlance = () => ({
@@ -411,6 +412,23 @@ serverConformance('scripted', async () => {
         },
         agent: 'demo/run',
       }
+    },
+    // More than one page of to-do rows, read from `here` a frame at a time.
+    todoing: async () => {
+      const all = TODOS_READ_PAGE + 3
+      server.backend.todos.push(
+        ...Array.from({ length: all }, (_, n) => ({
+          task: `demo/todo-${n}`,
+          project: 'demo',
+          asked: `Do row ${n}`,
+          at: '2026-12-31T09:00:00.000Z',
+          marks: ['asked'],
+          open: true,
+          confirmed: false,
+          rev: `t${n}.asked`,
+        })),
+      )
+      return { all }
     },
     // What its strip says: Scripted holds no window, so the foot a real one's glance carries.
     footing: async () => {

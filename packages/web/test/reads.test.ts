@@ -7,6 +7,7 @@ import {
   NO_FILE_READS,
   NO_HUNK_READS,
   NO_SETTINGS_READS,
+  NO_TODO_READS,
   READ_PIECE,
   readHere,
   type WebCommitReads,
@@ -14,6 +15,7 @@ import {
   type WebFileReads,
   type WebHunkReads,
   type WebSettingsReads,
+  type WebTodoReads,
 } from '../src/reads.ts'
 import { noWork, type WorkOut, type WorkPageOut, type WorkWanted } from '../src/work.ts'
 import type { WebWorkFinding } from '../src/work-find.ts'
@@ -267,6 +269,75 @@ describe('a read of the documents agents wrote', () => {
     expect(await readHere(doc('documents', 'shop', ''), undefined, signal, MOST)).toEqual({
       body: null,
       refused: NO_DOCUMENT_READS,
+    })
+  })
+})
+
+describe('a read of the machine’s to-do list', () => {
+  const todo = (task: string, query: string, n: number | null = null): PlaceReadAsk => ({
+    name: 'todos',
+    task,
+    n,
+    query,
+  })
+  const asked: { from: number; most: number }[] = []
+  const half: WebTodoReads = {
+    list: async (from, most) => {
+      asked.push({ from, most })
+      return JSON.stringify({ todos: [], all: 0, from, next: null, why: null })
+    },
+  }
+  const read = (one: PlaceReadAsk, reads?: WebTodoReads) =>
+    readHere(
+      one,
+      undefined,
+      signal,
+      MOST,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      reads,
+    )
+
+  it('is the to-do half’s page, for `here` and the `from` its query names', async () => {
+    expect(await read(todo('here', 'from=40'), half)).toEqual({
+      body: JSON.stringify({ todos: [], all: 0, from: 40, next: null, why: null }),
+      refused: null,
+    })
+    expect(asked).toEqual([{ from: 40, most: MOST }])
+  })
+
+  it('refuses another task, a bad or repeated cursor, an event and another query', async () => {
+    asked.length = 0
+    for (const one of [
+      todo('shop', 'from=0'),
+      todo('here', 'from=-1'),
+      todo('here', 'from=0&from=1'),
+      todo('here', 'from=0&project=shop'),
+      todo('here', 'from=0', 2),
+    ]) {
+      expect(await read(one, half)).toEqual({
+        body: null,
+        refused: 'that read was not one this machine answers',
+      })
+    }
+    expect(asked).toEqual([])
+  })
+
+  it('says why where this Tade reads no to-do list', async () => {
+    expect(await read(todo('here', 'from=0'))).toEqual({
+      body: null,
+      refused: NO_TODO_READS,
     })
   })
 })

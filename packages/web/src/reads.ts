@@ -45,6 +45,16 @@ export interface WebDocumentReads {
 }
 
 /**
+ * The machine's to-do list, as a read asks it (`tade/1`'s `todos`): the same
+ * cleaned rows its Away's `/api/todos` answers with, said in the protocol's
+ * JSON (`@tade/protocol`'s `todos.ts`) and fitted to `most` bytes there.
+ */
+export interface WebTodoReads {
+  /** One page of the whole machine's list, open first. */
+  list(from: number, most: number): Promise<string>
+}
+
+/**
  * One task's newest commits, as a read asks them (`tade/1`'s `commits`): the
  * window's half, out of the very read its own Desk lists a task's commits
  * with, cleaned there, its answer the protocol's own JSON
@@ -262,11 +272,14 @@ const PROJECT = /^[a-z0-9][a-z0-9-]{0,199}$/
 const TASK = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9._-]*$/
 /** A task, or a project's own checkout by its name alone: what `hunks`, `commits` and `file` name (`sides`). */
 const CHECKOUT = /^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9._-]*)?$/
-/** A whole number in a query, as `/api/documents` takes one. */
+/** A whole number in a query, as `/api/documents` and the `todos` read take one. */
 const WHOLE = /^\d{1,12}$/
 
 /** Why the documents are not read here, in a page's words: this Tade reads none. */
 export const NO_DOCUMENT_READS = 'this Tade does not read documents'
+
+/** Why the to-do list is not read here: this Tade reads none, or keeps one journal for several people. */
+export const NO_TODO_READS = 'this Tade does not read its to-do list to a device'
 
 /** What a read came to here: the route's JSON, or why it was not one. */
 export type ReadHere = { body: string; refused: null } | { body: null; refused: string }
@@ -302,6 +315,7 @@ export async function readHere(
   trees?: WebTreeReads,
   usage?: WebUsageReads,
   pages?: WebPageReads,
+  todos?: WebTodoReads,
 ): Promise<ReadHere> {
   const query = new URLSearchParams(ask.query)
   if (PAGE_READ_NAMES.has(ask.name)) {
@@ -409,6 +423,20 @@ export async function readHere(
       return malformed
     if (!files) return { body: null, refused: NO_FILE_READS }
     return { body: await files.top(ask.task, path), refused: null }
+  }
+  if (ask.name === 'todos') {
+    // The machine's whole list, a page from `from`: nothing else of the query.
+    const from = query.get('from') ?? '0'
+    if (
+      ask.task !== 'here' ||
+      ask.n !== null ||
+      !WHOLE.test(from) ||
+      [...query.keys()].some((key) => key !== 'from') ||
+      query.getAll('from').length > 1
+    )
+      return malformed
+    if (!todos) return { body: null, refused: NO_TODO_READS }
+    return { body: await todos.list(Number(from), most), refused: null }
   }
   if (ask.name === 'documents' || ask.name === 'document piece')
     return readDocuments(ask, query, documents, most)

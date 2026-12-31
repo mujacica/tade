@@ -348,6 +348,10 @@ export const NO_ASKS_SETS =
 export const NO_DOCUMENTS_HERE =
   'that Tade is older than this device and sends none of its documents: update it'
 
+/** Why a server's own to-do list is not read: its welcome does not say `todos`. */
+export const NO_TODOS_HERE =
+  'that Tade is older than this device and sends none of its to-do list: update it'
+
 /** Why a glance carries no places: that Tade's welcome does not say `places`. */
 export const NO_PLACES = 'that Tade does not say which places you talk to it at: update it'
 
@@ -919,6 +923,10 @@ export class LinkClient {
     const documents = own && (ask.name === 'documents' || ask.name === 'document piece')
     if (welcome !== null && documents && welcome.caps.documents !== true)
       throw new Error(welcome.why.documents ?? NO_DOCUMENTS_HERE)
+    // `place.ts`'s `TODOS_READS`, said again.
+    const todos = own && ask.name === 'todos'
+    if (welcome !== null && todos && welcome.caps.todos !== true)
+      throw new Error(welcome.why.todos ?? NO_TODOS_HERE)
     // `place.ts`'s `COMMIT_READS`, said again.
     const commits = own && ask.name === 'commits'
     if (welcome !== null && commits && welcome.caps.commits !== true)
@@ -974,6 +982,7 @@ export class LinkClient {
       !tree &&
       !usage &&
       !documents &&
+      !todos &&
       !commits &&
       !hunks &&
       !settings &&
@@ -1345,6 +1354,8 @@ export class LinkClient {
           // And the documents waiting on the person, and each task's vitals, on a glance.
           documents: true,
           vitals: true,
+          // And the machine's to-do list, a page at a time (`todos`).
+          todos: true,
           // And the places, the plan limits and today's spend on a glance.
           places: true,
           limits: true,

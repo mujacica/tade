@@ -8,8 +8,10 @@ import {
   noSpend,
   ScheduleDoes,
   TADE,
+  TODO_READS,
   taskDocumentsDir,
   threadAgentOf,
+  todosFrom,
   writeSetting,
 } from '@tade/core'
 import { objectIn, textOf, workIn } from '@tade/harnesses-core'
@@ -52,6 +54,7 @@ import { type Item, LINK_PATH, PROTOCOL, sessionProof } from '@tade/protocol/fra
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { askToLink, pollOnce } from '@tade/protocol/linking'
 import type { Asker } from '@tade/protocol/serve'
+import { TODOS_READ_PAGE } from '@tade/protocol/todos'
 import { WorkKept } from '@tade/web'
 import { postedOf } from '@tade/web/noticed'
 import type { WorkSource } from '@tade/workbench'
@@ -1046,6 +1049,19 @@ serverConformance('a laptop’s Away', async () => {
         document: { task, project: 'app', name: 'plan.md', title: 'The refunds plan', repeats },
         agent: one.task,
       }
+    },
+    // More than one page of asked work in this laptop's own journal.
+    todoing: async () => {
+      for (let n = 0; n < TODOS_READ_PAGE + 3; n++) {
+        await one.client.log.append({
+          type: 'task_created',
+          task: `app/todo-${n}`,
+          detail: { intent_spoken: `Do row ${n}` },
+        })
+      }
+      await one.refresh()
+      const items = todosFrom(await one.client.eventsAway({ types: [...TODO_READS] }))
+      return { all: items.length }
     },
     // This laptop's rail with a Tade Server it is linked to, and what its foot draws:
     // a plan read, one nobody could read, and what a key billed today.

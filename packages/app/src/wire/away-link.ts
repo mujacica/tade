@@ -42,6 +42,7 @@ import {
   SHELL_READS,
   THREAD_MODEL_READS,
   THREAD_READS,
+  TODOS_READS,
   TREE_READS,
   USAGE_READS,
 } from '@tade/protocol/place'
@@ -207,6 +208,7 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     // this Mac — decided on the window's beat beside its pushes (`web-push.ts`).
     notices: deps.push !== undefined,
     documents: deps.read !== undefined,
+    todos: deps.read !== undefined,
     commits: deps.read !== undefined,
     hunks: deps.read !== undefined,
     // And the side's sections in place: a project's own checkout by its name, and a file (`file-reads.ts`).
@@ -288,6 +290,7 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
       ...(deps.read === undefined
         ? {
             documents: NOT_DOCUMENTS,
+            todos: NOT_TODOS,
             commits: NOT_COMMITS,
             hunks: NOT_HUNKS,
             trees: NOT_TREES,
@@ -305,6 +308,7 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
 
 const NOT_CHANNELS = 'this machine shows no channel’s messages to a device'
 const NOT_DOCUMENTS = 'this machine shows the documents its agents wrote on its Away page'
+const NOT_TODOS = 'this machine shows its to-do list on its Away page'
 const NOT_COMMITS = 'this machine shows a task’s commits on its Away page'
 const NOT_WORK = 'this machine shows its agents’ work on its Away page'
 const NOT_TREES = 'this machine shows its reviews, checks and findings on its Away page'
@@ -893,6 +897,7 @@ export class AwayBackend implements LinkBackend {
     const commits = COMMIT_READS.includes(ask.name)
     const hunks = HUNK_READS.includes(ask.name)
     const settings = SETTINGS_READS.includes(ask.name)
+    const todos = TODOS_READS.includes(ask.name)
     const work = WORK_READS.includes(ask.name)
     const threads =
       THREAD_READS.includes(ask.name) ||
@@ -917,6 +922,7 @@ export class AwayBackend implements LinkBackend {
         commits ||
         hunks ||
         settings ||
+        todos ||
         work ||
         threads ||
         attachment ||
@@ -931,7 +937,7 @@ export class AwayBackend implements LinkBackend {
       return {
         body: null,
         refused:
-          'a laptop answers only a read of its own agents’ work, documents, a task’s commits, a file’s diff or a file, its reviews, checks and findings, its usage, its settings and pages, its accounts and projects or its threads here',
+          'a laptop answers only a read of its own agents’ work, documents, to-do list, a task’s commits, a file’s diff or a file, its reviews, checks and findings, its usage, its settings and pages, its accounts and projects or its threads here',
       }
     if (isPageRead(ask.name)) {
       const cap = PAGE_READS[ask.name]
@@ -950,21 +956,23 @@ export class AwayBackend implements LinkBackend {
     if (this.deps.read === undefined)
       return {
         body: null,
-        refused: work
-          ? NOT_WORK
-          : commits
-            ? NOT_COMMITS
-            : hunks
-              ? NOT_HUNKS
-              : files
-                ? NOT_SIDES
-                : trees
-                  ? NOT_TREES
-                  : usage
-                    ? NOT_USAGE
-                    : settings
-                      ? NOT_SETTINGS
-                      : NOT_DOCUMENTS,
+        refused: todos
+          ? NOT_TODOS
+          : work
+            ? NOT_WORK
+            : commits
+              ? NOT_COMMITS
+              : hunks
+                ? NOT_HUNKS
+                : files
+                  ? NOT_SIDES
+                  : trees
+                    ? NOT_TREES
+                    : usage
+                      ? NOT_USAGE
+                      : settings
+                        ? NOT_SETTINGS
+                        : NOT_DOCUMENTS,
       }
     // The device that asked, as its pushes are kept: whose own choices a `settings` read says.
     return this.deps.read(ask, linkedId(asker.device))

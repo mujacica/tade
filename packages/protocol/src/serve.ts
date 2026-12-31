@@ -52,6 +52,7 @@ import {
   NO_THREAD_MODELS_HERE,
   NO_THREAD_OWNERS_HERE,
   NO_THREADS_HERE,
+  NO_TODOS_HERE,
   NO_TOOL_PREVIEW_HERE,
   NO_TOOLS,
   NO_TREES_HERE,
@@ -151,6 +152,7 @@ import {
   type ShareAsk,
   THREAD_MODEL_READS,
   THREAD_READS,
+  TODOS_READS,
   TREE_READS,
   USAGE_READS,
   VIEW_MS,
@@ -202,6 +204,9 @@ import { threadsToldTo } from './threads.ts'
 
 /** The place a read names to mean this server's own (`@tade/web`'s `HERE`). */
 const HERE_PLACE = 'here'
+
+/** Why a device that did not declare `todos` is offered or sent no to-do list. */
+const NO_TODOS_DEVICE = 'this device did not say it reads the to-do list (todos)'
 
 /** A device as the server knows it. */
 
@@ -394,6 +399,8 @@ export interface BackendCapabilities {
    * the person on a glance (`Glance.documents`).
    */
   documents?: boolean
+  /** Whether it answers its own place's to-do list (`TODOS_READS`) to a device whose hello says `todos`. */
+  todos?: boolean
   /** Whether it answers a `read` naming its own place of one task's newest commits (`COMMIT_READS`). */
   commits?: boolean
   /** Whether it answers a `read` naming its own place of one file's diff as hunks (`HUNK_READS`). */
@@ -1647,6 +1654,7 @@ export class LinkServer {
           asks: frame.caps.asks === true,
           reasons: frame.caps.reasons === true,
           documents: frame.caps.documents === true,
+          todos: frame.caps.todos === true,
           vitals: frame.caps.vitals === true,
           places: frame.caps.places === true,
           limits: frame.caps.limits === true,
@@ -1761,6 +1769,8 @@ class Peer {
   private readsAsks = false
   /** Older clients read the documents on a strict `glanced` frame as malformed (`documents`). */
   private readsDocuments = false
+  /** Whether its device reads the machine's to-do list (`todos`), which no other is sent. */
+  private readsTodos = false
   /** Older clients read an agent's vitals on a strict `glanced` frame's task as malformed (`vitals`). */
   private readsVitals = false
   /** Older clients read the places, plan limits and spend on a strict `glanced` frame as malformed. */
@@ -1917,6 +1927,7 @@ class Peer {
       asks?: boolean
       reasons?: boolean
       documents?: boolean
+      todos?: boolean
       vitals?: boolean
       places?: boolean
       limits?: boolean
@@ -1960,6 +1971,7 @@ class Peer {
     this.readsStartSizes = offers.startSizes === true
     this.readsAsks = offers.asks === true
     this.readsDocuments = offers.documents === true
+    this.readsTodos = offers.todos === true
     this.readsVitals = offers.vitals === true
     this.readsPlaces = offers.places === true
     this.readsLimits = offers.limits === true
@@ -2047,6 +2059,7 @@ class Peer {
         picks: this.takesPicks,
         work: this.readsOwnWork,
         documents: this.readsOwnDocuments,
+        todos: this.saysTodos,
         commits: this.readsOwnCommits,
         hunks: this.readsOwnHunks,
         settings: this.readsOwnSettings,
@@ -2090,6 +2103,11 @@ class Peer {
         ...(this.takesPicks ? {} : { picks: caps.why.picks ?? NO_PICKS }),
         ...(this.readsOwnWork ? {} : { work: NO_WORK_HERE }),
         ...(this.readsOwnDocuments ? {} : { documents: caps.why.documents ?? NO_DOCUMENTS_HERE }),
+        ...(this.saysTodos
+          ? {}
+          : {
+              todos: this.readsOwnTodos ? NO_TODOS_DEVICE : (caps.why.todos ?? NO_TODOS_HERE),
+            }),
         ...(this.readsOwnCommits ? {} : { commits: caps.why.commits ?? NO_COMMITS_HERE }),
         ...(this.readsOwnHunks ? {} : { hunks: caps.why.hunks ?? NO_HUNKS_HERE }),
         ...(this.readsOwnSettings ? {} : { settings: caps.why.settings ?? NO_SETTINGS_HERE }),
@@ -2389,6 +2407,18 @@ class Peer {
       this.backend.read !== undefined &&
       !this.isNode
     )
+  }
+
+  /** Whether its own to-do list can be read (`todos`), before its device's hello is counted. */
+  private get readsOwnTodos(): boolean {
+    return (
+      this.backend.capabilities.todos === true && this.backend.read !== undefined && !this.isNode
+    )
+  }
+
+  /** Whether this device is offered and answered its own to-do list (`todos`). */
+  private get saysTodos(): boolean {
+    return this.readsOwnTodos && this.readsTodos
   }
 
   /** Whether it answers a read of its own task's newest commits (`commits`). */
@@ -3204,6 +3234,25 @@ class Peer {
         })
       }
       case 'read': {
+        // The machine's own to-do list, only to a device whose hello said `todos`.
+        if (frame.place === HERE_PLACE && TODOS_READS.includes(frame.ask.name)) {
+          if (!this.saysTodos || !this.backend.read)
+            return this.out({
+              t: 'readed',
+              id: frame.id,
+              body: null,
+              refused: this.readsOwnTodos
+                ? NO_TODOS_DEVICE
+                : (caps(this.backend).todos ?? NO_TODOS_HERE),
+            })
+          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          return this.out({
+            t: 'readed',
+            id: frame.id,
+            body: readed.body,
+            refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
+          })
+        }
         // The server's own documents, which its own Tade answers: from any device but a node.
         if (frame.place === HERE_PLACE && DOCUMENT_READS.includes(frame.ask.name)) {
           if (!this.readsOwnDocuments || !this.backend.read)
@@ -3481,12 +3530,20 @@ class Peer {
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }
-        if (!this.relaysReads || this.device?.kind === 'local' || !this.backend.read)
+        if (
+          (frame.ask.name === 'todos' && !this.readsTodos) ||
+          !this.relaysReads ||
+          this.device?.kind === 'local' ||
+          !this.backend.read
+        )
           return this.out({
             t: 'readed',
             id: frame.id,
             body: null,
-            refused: caps(this.backend).reads ?? NO_READS,
+            refused:
+              frame.ask.name === 'todos' && !this.readsTodos
+                ? NO_TODOS_DEVICE
+                : (caps(this.backend).reads ?? NO_READS),
           })
         const readed = await this.backend.read(this.asker, frame.place, frame.ask)
         return this.out({

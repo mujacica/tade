@@ -353,6 +353,9 @@ export class ServerBackend implements LinkBackend {
       work: true,
       // And the documents its agents wrote, which its own Tade answers too, in projects the person may read.
       documents: true,
+      // A to-do list belongs to one machine, never this server's shared journal. A linked
+      // laptop answers its own through the relay above; the server's own place says none.
+      todos: false,
       // And a task's newest commits, which its own Tade reads, in projects the person may read.
       commits: true,
       // And one file's diff in a task's work as hunks, read in its box, in projects the person may read.
@@ -389,6 +392,7 @@ export class ServerBackend implements LinkBackend {
       changed: this.opts.glances !== undefined,
       why: {
         talks: NO_COMPANY_TALKS,
+        todos: 'a Tade Server’s people share one journal, so each machine keeps its own to-do list',
         roots: 'a Tade Server opens no project from a device: its owner adds one on its desk',
         ...(this.opts.devicesOf ? {} : { devices: 'this server lists no devices to a device' }),
         ...(this.opts.shells ? {} : { shells: 'this server shows its terminals to no device' }),

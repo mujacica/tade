@@ -426,7 +426,9 @@ export function fitPlaceView(view: PlaceView, most: number): PlaceView {
  * documents agents wrote (`documents.ts`): which there are, `task` naming
  * one project and the query `from=N` (`documents`), and one's
  * words a piece at a time, `task` its task and the query `name=…&from=N&file=…`
- * as `/api/documents/piece` takes it (`document piece`); one task's
+ * as `/api/documents/piece` takes it (`document piece`); and the machine's
+ * to-do list (`todos.ts`), `task` `here` and the query `from=N` (`todos`),
+ * to a device whose hello says `todos`; one task's
  * newest commits, `task` its task and nothing in the query (`commits`);
  * one file's diff in a task's work as hunks, `task` its task and the query
  * `path=…`, with `&was=…` for what a renamed file was called (`hunks`); and
@@ -447,6 +449,7 @@ export const READS = [
   'work find',
   'documents',
   'document piece',
+  'todos',
   'commits',
   'hunks',
   'settings',
@@ -512,6 +515,9 @@ export const isPageRead = (name: string): name is PageRead => Object.hasOwn(PAGE
 
 /** The reads of the documents agents wrote, which a welcome's `documents` says a server answers of its own. */
 export const DOCUMENT_READS: readonly ReadName[] = ['documents', 'document piece']
+
+/** The machine's to-do list (`todos.ts`), which a welcome's `todos` says a server answers of its own. */
+export const TODOS_READS: readonly ReadName[] = ['todos']
 
 /**
  * One task's newest commits (`commits.ts`), `task` its task and an empty

@@ -52,7 +52,7 @@ import type {
   Readed,
   Viewed,
 } from './place.ts'
-import { CHANNEL_READS, THREAD_MODEL_READS, THREAD_READS } from './place.ts'
+import { CHANNEL_READS, READ_MOST, THREAD_MODEL_READS, THREAD_READS } from './place.ts'
 import type { PushAsk } from './push-tokens.ts'
 import { ScriptedThreads } from './scripted-threads.ts'
 import {
@@ -65,6 +65,7 @@ import {
 } from './serve.ts'
 import { settingsAsked, settingsSaid } from './settings.ts'
 import type { ProjectStanding } from './standing.ts'
+import { fitTodosSaid, TODOS_READ_PAGE, type TodoSaid, type TodosSaid } from './todos.ts'
 import { treeAsked } from './trees.ts'
 import { USAGE_BY, USAGE_WINDOWS, usageAsked } from './usage.ts'
 
@@ -130,6 +131,7 @@ export class ScriptedBackend implements LinkBackend {
     shares: true,
     picks: true,
     documents: true,
+    todos: true,
     machine: true,
     checkRows: true,
     inboxSays: true,
@@ -176,6 +178,8 @@ export class ScriptedBackend implements LinkBackend {
   }
   /** The documents its own Tade holds, as a test sets them: what `documents` and `document piece` read. */
   readonly documents = new Map<string, { said: DocumentSaid; words: string }>()
+  /** The to-do rows its own Tade holds, as a test sets them: what `todos` reads. */
+  readonly todos: TodoSaid[] = []
   /** Where each project stands past its tasks, as a test sets it: what `look` answers. */
   readonly standings = new Map<string, ProjectStanding>()
   /** What waits on the person, as a test sets it: what `glance` answers. Null is a Tade not running. */
@@ -897,8 +901,9 @@ export class ScriptedBackend implements LinkBackend {
     return { body: JSON.stringify(said), refused: null }
   }
 
-  /** Its own place's reads: the documents a test set, listed by project and read in pieces at line ends. */
+  /** Its own place's reads: the documents and to-do rows a test set, and the other scripted halves. */
   private readHere(ask: ReadAsk, by: string): Readed {
+    if (ask.name === 'todos') return readTodosOf(this.todos, ask)
     if (ask.name === 'hunks') return readHunksOf(this.diffs, ask)
     if (ask.name === 'attachment') return this.readAttachment(ask)
     if ([...THREAD_READS, ...THREAD_MODEL_READS, ...CHANNEL_READS].includes(ask.name))
@@ -1078,6 +1083,35 @@ export class ScriptedServer {
     await this.server?.close()
     this.server = null
   }
+}
+
+/**
+ * A read of the to-do rows a test holds: `task` `here`, the query `from=N`,
+ * one frame-bounded page at a time. What a stand-in for that Tade answers with
+ * in any server's suite.
+ */
+export function readTodosOf(todos: readonly TodoSaid[], ask: ReadAsk): Readed {
+  const query = new URLSearchParams(ask.query)
+  const from = query.get('from') ?? '0'
+  if (
+    ask.name !== 'todos' ||
+    ask.task !== 'here' ||
+    ask.n !== null ||
+    !/^\d{1,12}$/.test(from) ||
+    [...query.keys()].some((key) => key !== 'from') ||
+    query.getAll('from').length > 1
+  )
+    return { body: null, refused: 'that read was not one this machine answers' }
+  const at = Number(from)
+  const kept = todos.slice(at, at + TODOS_READ_PAGE)
+  const page: TodosSaid = {
+    todos: kept,
+    all: todos.length,
+    from: at,
+    next: at + kept.length < todos.length ? at + kept.length : null,
+    why: null,
+  }
+  return { body: JSON.stringify(fitTodosSaid(page, READ_MOST)), refused: null }
 }
 
 /**

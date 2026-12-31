@@ -95,6 +95,7 @@ import {
   ThreadsSaid,
   ThreadViewSaid,
 } from './threads.ts'
+import { TODOS_READ_PAGE, TodosSaid } from './todos.ts'
 import { TREE_SAID, TreeSourceSaid } from './trees.ts'
 import { USAGE_BY, USAGE_WINDOWS, UsageSaid } from './usage.ts'
 
@@ -235,6 +236,13 @@ export interface ServerUnderTest {
     document: { task: string; project: string; name: string; title: string; repeats: number }
     agent: string
   }>
+  /**
+   * Make the server's own Tade hold more than one page of to-do rows: how many
+   * there are. Absent on a server whose own list is not read (a Tade Server's
+   * people share one journal), which must say so in its welcome and refuse the
+   * read in words.
+   */
+  todoing?(): Promise<{ all: number }>
   /**
    * Make the server's own Tade hold a task with `COMMITTED_MOST` commits of
    * its own — subjects `COMMIT_SUBJECT_SAID` and a number, newest the highest —
@@ -3035,6 +3043,87 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(climbed.body).toBeNull()
       expect(climbed.refused).toBeTruthy()
       expect(raw.closed).toBeNull()
+    })
+
+    it('reads its own to-do list a frame-bounded page at a time, only to a device whose hello says todos', async () => {
+      const device = await linkDevice(server)
+      const token = await sessionOf(server, device)
+      const newer = await socket(token, { todos: true })
+      const read = (raw: Raw, id: string, task = 'here', query = 'from=0') => {
+        raw.send({
+          t: 'read',
+          id,
+          place: 'here',
+          ask: { name: 'todos', task, n: null, query },
+        })
+        return raw.next('readed', (frame) => frame.id === id)
+      }
+      if (!server.todoing) {
+        expect(newer.welcome.caps.todos).not.toBe(true)
+        expect(newer.welcome.why.todos).toBeTruthy()
+        const said = await read(newer.raw, 't0')
+        expect(said.body).toBeNull()
+        expect(said.refused).toBeTruthy()
+        expect(newer.raw.closed).toBeNull()
+        return
+      }
+      expect(newer.welcome.caps.todos).toBe(true)
+      // A device that did not declare the capability is offered nothing and answered nothing.
+      const older = await socket(token)
+      expect(older.welcome.caps.todos).not.toBe(true)
+      const refused = await read(older.raw, 't-old')
+      expect(refused.body).toBeNull()
+      expect(refused.refused).toBeTruthy()
+      expect(older.raw.closed).toBeNull()
+
+      const { all } = await server.todoing()
+      expect(all).toBeGreaterThan(TODOS_READ_PAGE)
+      let from: number | null = 0
+      let pages = 0
+      const seen: string[] = []
+      while (from !== null) {
+        const id = `t${++pages}`
+        const readed = await read(newer.raw, id, 'here', `from=${from}`)
+        expect(readed.refused).toBeNull()
+        expect(new TextEncoder().encode(JSON.stringify(readed.body)).length).toBeLessThanOrEqual(
+          READ_MOST,
+        )
+        const page = TodosSaid.parse(JSON.parse(readed.body ?? '{}'))
+        expect(Object.keys(page).sort()).toEqual(['all', 'from', 'next', 'todos', 'why'])
+        expect(page).toMatchObject({ all, from, why: null })
+        expect(page.todos.length).toBeGreaterThan(0)
+        expect(page.todos.length).toBeLessThanOrEqual(TODOS_READ_PAGE)
+        for (const row of page.todos) {
+          expect(Object.keys(row).sort()).toEqual([
+            'asked',
+            'at',
+            'confirmed',
+            'marks',
+            'open',
+            'project',
+            'rev',
+            'task',
+          ])
+        }
+        seen.push(...page.todos.map((row) => row.task))
+        from = page.next
+        if (pages > 20) throw new Error('a to-do list never came to its end')
+      }
+      expect(pages).toBeGreaterThan(1)
+      expect(seen).toHaveLength(all)
+      expect(new Set(seen).size).toBe(all)
+
+      // Only `task` `here` and one whole `from` are a read; a bad ask never ends the socket.
+      for (const [n, task, query] of [
+        [1, 'demo', 'from=0'],
+        [2, 'here', 'from=-1'],
+        [3, 'here', 'from=0&from=1'],
+      ] as const) {
+        const bad = await read(newer.raw, `t-bad-${n}`, task, query)
+        expect(bad.body).toBeNull()
+        expect(bad.refused).toBeTruthy()
+      }
+      expect(newer.raw.closed).toBeNull()
     })
 
     it('says which machine each task is on and each task’s checks as rows, only to a device whose hello reads them', async () => {
@@ -6243,6 +6332,35 @@ export function clientConformance(name: string, make: ClientMaker): void {
       expect(DocumentPieceSaid.parse(JSON.parse(readed.body ?? '{}'))).toMatchObject({
         words: 'First line.\n',
         next: null,
+      })
+    })
+
+    it('reads a server’s own to-do list under the todos capability', async () => {
+      await linked()
+      const row = {
+        task: 'demo/todo-1',
+        project: 'demo',
+        asked: 'Fix the refunds',
+        at: '2026-12-31T09:00:00.000Z',
+        marks: ['asked'],
+        open: true,
+        confirmed: false,
+        rev: 't0.asked',
+      }
+      server.backend.todos.push(row)
+      const readed = await client.read('here', {
+        name: 'todos',
+        task: 'here',
+        n: null,
+        query: 'from=0',
+      })
+      expect(readed.refused).toBeNull()
+      expect(TodosSaid.parse(JSON.parse(readed.body ?? '{}'))).toEqual({
+        todos: [row],
+        all: 1,
+        from: 0,
+        next: null,
+        why: null,
       })
     })
 
