@@ -511,6 +511,9 @@ const LIVE: ThreadLineOut[] = [
   },
 ]
 
+/** What a thread's start waits for before it is answered: nothing, unless a look holds it. */
+let answering: Promise<void> = Promise.resolve()
+
 /** What the page asked of the machine, as it asked it. */
 const asked: { verb: string; [field: string]: unknown }[] = []
 const acting = Object.fromEntries([
@@ -535,8 +538,8 @@ const acting = Object.fromEntries([
           thread(rev, says, 0, { with: { who: 'orchestrator', name: 'Tade' }, unread: 0 }),
         )
       }
-      // As far away as a phone's machine is: what is on the screen before this is the page's own.
-      return new Promise((done) => setTimeout(done, begun ? 300 : 0)).then(() => ({
+      // Held while `answering` is: what is on the screen meanwhile is the page's own.
+      return (begun ? answering : Promise.resolve()).then(() => ({
         did: true,
         rev,
         said: `${name}: done`,
@@ -875,6 +878,24 @@ async function atNewest(page: Page, where: string): Promise<void> {
     )
 }
 
+/**
+ * What `read` comes to once it is `good`, or as it last was after `ms`: a press's outcome is waited
+ * for and never slept for, because a busy machine draws it later and is not wrong for it.
+ */
+async function soon<T>(
+  page: Page,
+  read: () => Promise<T>,
+  good: (now: T) => boolean,
+  ms = 5_000,
+): Promise<T> {
+  const stop = Date.now() + ms
+  for (;;) {
+    const now = await read()
+    if (good(now) || Date.now() > stop) return now
+    await page.waitForTimeout(50)
+  }
+}
+
 async function placeholderFits(page: Page, where: string): Promise<void> {
   const fit = (await page.evaluate(`(() => {
     const input = [...document.querySelectorAll('.th-box textarea')].find((one) => one.checkVisibility())
@@ -1071,13 +1092,20 @@ async function owned(made: Engine, origin: string, state: object): Promise<void>
           note('its name', at, (await ask(chosen)) === 'Tade', `${await ask(chosen)} is picked`)
         } else await page.click('[aria-label="New channel for Northwind"]')
         await page.keyboard.type('northwind-refunds')
-        await page.waitForTimeout(100)
+        await soon(
+          page,
+          () => ask(chosen),
+          (now) => now === 'Northwind',
+        )
         note('its name', at, (await ask(chosen)) === 'Northwind', `${await ask(chosen)} is picked`)
         await shot('owned-making')
         asked.length = 0
         await page.click('.th-make .btn.main')
-        await page.waitForTimeout(200)
-        const sent = asked.find((one) => one.verb === 'channel')
+        const sent = await soon(
+          page,
+          async () => asked.find((one) => one.verb === 'channel'),
+          (now) => now !== undefined,
+        )
         note('made', at, sent?.owner === 'northwind', JSON.stringify(sent))
         await page.goto(`${origin}/?v=threads&w=channel:releases`)
         await page.waitForSelector('.th-chan .th-owner')
@@ -1087,8 +1115,11 @@ async function owned(made: Engine, origin: string, state: object): Promise<void>
         await page.waitForTimeout(200)
         await shot('owned-menu')
         await page.click('.agent-actions .action-row:has-text("Bluefin")')
-        await page.waitForTimeout(200)
-        const given = asked.find((one) => one.change === 'owner')
+        const given = await soon(
+          page,
+          async () => asked.find((one) => one.change === 'owner'),
+          (now) => now !== undefined,
+        )
         note('given', at, given?.owner === 'bluefin', JSON.stringify(given))
       } catch (problem) {
         await shot('owned-failed').catch(() => {})
@@ -1124,17 +1155,26 @@ async function pressed(made: Engine, origin: string, state: object): Promise<voi
     note('new thread', 'its box', focused === true, `the channel's box is focused: ${focused}`)
     // Three typed quickly: on the screen at once, each its own thread, in order.
     asked.length = 0
+    let answer = () => {}
+    answering = new Promise((done) => {
+      answer = done
+    })
     for (const words of ['find a cheaper flight', 'what is due on Friday?', 'and the hotel?']) {
       await page.keyboard.type(words)
       await page.keyboard.press('Enter')
     }
-    await page.waitForTimeout(120)
     const last3 = `[...document.querySelectorAll('.th-root .th-says')].slice(-3).map((one) => one.textContent).join('|')`
     const wanted = 'find a cheaper flight|what is due on Friday?|and the hotel?'
-    note('sent', 'at once', (await ask(last3)) === wanted, `${await ask(last3)}`)
+    const drawn = await soon(
+      page,
+      () => ask(last3),
+      (now) => now === wanted,
+    )
+    note('sent', 'before it is answered', drawn === wanted, `${drawn}`)
+    answer()
     await until(page, `location.search.includes('at=topic')`)
-    await page.waitForTimeout(500)
-    const starts = asked.filter((one) => one.verb === 'thread' && one.change === 'start')
+    const begun = async () => asked.filter((one) => one.verb === 'thread' && one.change === 'start')
+    const starts = await soon(page, begun, (now) => now.length === 3)
     note(
       'sent',
       'three threads',
@@ -1144,7 +1184,11 @@ async function pressed(made: Engine, origin: string, state: object): Promise<voi
     note(
       'sent',
       'beside it',
-      (await wide('.th-chan')) > 300 && (await wide('.th-main')) > 300,
+      (await soon(
+        page,
+        () => wide('.th-main'),
+        (now) => now > 300,
+      )) > 300 && (await wide('.th-chan')) > 300,
       `the channel is ${await wide('.th-chan')}px and its thread ${await wide('.th-main')}px`,
     )
     await shot('pressed-sent')
@@ -1174,22 +1218,33 @@ async function pressed(made: Engine, origin: string, state: object): Promise<voi
     note('picker', 'groups', heads === 'In this thread,Orchestrators,Agents', String(heads))
     await page.keyboard.type('ci')
     await page.keyboard.press('Enter')
-    const to = await ask(
-      `document.querySelector('.th-main .th-chip-who').textContent + ' ' + document.querySelector('.th-main textarea').value`,
+    const picked = 'To ci-cache ▾ is this right, @ci-cache '
+    const to = await soon(
+      page,
+      () =>
+        ask(
+          `document.querySelector('.th-main .th-chip-who').textContent + ' ' + document.querySelector('.th-main textarea').value`,
+        ),
+      (now) => now === picked,
     )
-    note('picker', 'chosen', to === 'To ci-cache ▾ is this right, @ci-cache ', String(to))
+    note('picker', 'chosen', to === picked, String(to))
     await page.keyboard.type('and @nobody?')
-    const trouble = await ask(
-      `document.querySelector('.th-main .th-box > p:last-child').textContent`,
+    const trouble = await soon(
+      page,
+      () => ask(`document.querySelector('.th-main .th-box > p:last-child').textContent`),
+      (now) => now !== '',
     )
     note('picker', 'a slip', trouble === '@nobody is nobody here', String(trouble))
     // What is left unsent waits in the thread it was typed in.
     await page.click('.th-root:last-child')
-    await page.waitForTimeout(200)
     note(
       'unsent',
       'elsewhere',
-      (await ask(`document.querySelector('.th-main textarea').value`)) === '',
+      (await soon(
+        page,
+        () => ask(`document.querySelector('.th-main textarea').value`),
+        (now) => now === '',
+      )) === '',
       'empty in another thread',
     )
     await page.goBack()
@@ -1198,42 +1253,71 @@ async function pressed(made: Engine, origin: string, state: object): Promise<voi
     await page.waitForTimeout(300)
     asked.length = 0
     await page.click('.th-ask.is-failed .btn')
-    await page.waitForTimeout(200)
-    const again = asked.find((one) => one.change === 'retry')
+    const again = await soon(
+      page,
+      async () => asked.find((one) => one.change === 'retry'),
+      (now) => now !== undefined,
+    )
     note('try again', 'the line', again?.answers === 8, JSON.stringify(again))
 
     const half = await wide('.th-main')
     await page.click('.th-full')
-    await page.waitForTimeout(150)
     note(
       'full width',
       '⤢',
-      (await wide('.th-main')) > half + 200,
+      (await soon(
+        page,
+        () => wide('.th-main'),
+        (now) => now > half + 200,
+      )) >
+        half + 200,
       `${half}px, then ${await wide('.th-main')}px`,
     )
     await shot('pressed-full')
     await page.click('.th-to-chan')
-    await page.waitForTimeout(150)
     note(
       'back',
       'to the channel',
-      (await wide('.th-main')) === 0 && (await wide('.th-chan')) > 600,
+      (await soon(
+        page,
+        () => wide('.th-main'),
+        (now) => now === 0,
+      )) === 0 && (await wide('.th-chan')) > 600,
       `the channel is ${await wide('.th-chan')}px`,
     )
     await page.keyboard.press('Meta+.')
-    await page.waitForTimeout(200)
-    note('fold', '⌘.', (await wide('.th-side')) === 0, 'the channels are put away')
+    note(
+      'fold',
+      '⌘.',
+      (await soon(
+        page,
+        () => wide('.th-side'),
+        (now) => now === 0,
+      )) === 0,
+      'the channels are put away',
+    )
     await page.reload()
     await page.waitForSelector('.th-root')
     await page.waitForTimeout(300)
     note('fold', 'kept', (await wide('.th-side')) === 0, 'still put away after a reload')
     await page.click('.th-unfold')
-    await page.waitForTimeout(150)
-    note('fold', 'back', (await wide('.th-side')) > 200, 'its press brings them back')
+    note(
+      'fold',
+      'back',
+      (await soon(
+        page,
+        () => wide('.th-side'),
+        (now) => now > 200,
+      )) > 200,
+      'its press brings them back',
+    )
     const tall = (await box(page, '.tade'))?.top
     await page.keyboard.press('Meta+j')
-    await page.waitForTimeout(200)
-    const bar = await box(page, '.tade')
+    const bar = await soon(
+      page,
+      () => box(page, '.tade'),
+      (now) => now !== null && now.bottom - now.top <= 30,
+    )
     note(
       'fold',
       '⌘J',
@@ -1242,8 +1326,11 @@ async function pressed(made: Engine, origin: string, state: object): Promise<voi
     )
     await page.keyboard.press('Meta+j')
     await page.click('.th-earlier')
-    await page.waitForTimeout(400)
-    const count = await ask(`document.querySelectorAll('.th-root').length`)
+    const count = await soon(
+      page,
+      () => ask(`document.querySelectorAll('.th-root').length`),
+      (now) => Number(now) > 9,
+    )
     note('earlier', 'messages', Number(count) > 9, `${count} messages after one press`)
     // Read as a list, kept for this channel.
     await page.click('[aria-label="More for this channel"]')
@@ -1251,7 +1338,7 @@ async function pressed(made: Engine, origin: string, state: object): Promise<voi
     await page.waitForTimeout(150)
     await shot('pressed-channel-menu')
     await page.click('.agent-actions .action-row:has-text("Name")')
-    await page.waitForTimeout(200)
+    await page.waitForSelector('.th-page .th-rows li')
     await page.reload()
     await page.waitForSelector('.th-page .th-rows li')
     await page.waitForTimeout(300)
@@ -1264,15 +1351,18 @@ async function pressed(made: Engine, origin: string, state: object): Promise<voi
     )
     await shot('pressed-list')
     await page.fill('.th-find input', 'mds_stores')
-    await page.waitForTimeout(600)
-    const marked = await ask(`document.querySelectorAll('.th-hits mark').length`)
+    const marked = await soon(
+      page,
+      () => ask(`document.querySelectorAll('.th-hits mark').length`),
+      (now) => Number(now) > 0,
+    )
     note('search', 'what was said', Number(marked) > 0, `${marked} matches marked`)
     await shot('pressed-search')
     await page.keyboard.press('Escape')
     await page.keyboard.press('Meta+k')
     await page.waitForSelector('.find[open] input')
     await page.keyboard.type('Regal')
-    await page.waitForTimeout(500)
+    await page.waitForSelector('.find[open] .hit:has-text("Regal")')
     await page.keyboard.press('Enter')
     await until(page, `location.search.includes('topic:regal')`)
     note('find', '⌘K', true, 'went to the thread by its name')
@@ -1288,8 +1378,10 @@ async function pressed(made: Engine, origin: string, state: object): Promise<voi
 /** On a phone a message sent leaves you in the channel, and back goes up one level at a time. */
 async function onPhone(made: Engine, origin: string, state: object): Promise<void> {
   const { context, page } = await opened(made, state, SIZES[0] as Size, true)
-  const where = async () =>
+  const show = async () =>
     `${await page.evaluate(`document.querySelector('.th-grid').dataset.show`)}`
+  /** Where it is, once that is `wanted`. */
+  const where = (wanted: string) => soon(page, show, (now) => now === wanted)
   try {
     await page.goto(`${origin}/?v=threads`)
     await page.waitForSelector('a.th-group-hd')
@@ -1299,15 +1391,17 @@ async function onPhone(made: Engine, origin: string, state: object): Promise<voi
     await page.click('.th-chan .th-box textarea')
     await page.keyboard.type('from my phone')
     await page.click('.th-chan .th-box .btn.main')
-    await page.waitForTimeout(500)
+    await page.waitForSelector(
+      '.th-root:last-child:not(.is-sending) .th-says:has-text("from my phone")',
+    )
     const last = await page.evaluate(
       `[...document.querySelectorAll('.th-root .th-says')].at(-1)?.textContent`,
     )
     note(
       'phone',
       'sent',
-      last === 'from my phone' && (await where()) === 'chan',
-      `${last}, in ${await where()}`,
+      last === 'from my phone' && (await show()) === 'chan',
+      `${last}, in ${await show()}`,
     )
     await page.click('.th-chan .th-box textarea')
     await page.keyboard.type('@')
@@ -1325,14 +1419,11 @@ async function onPhone(made: Engine, origin: string, state: object): Promise<voi
     if (shots !== null) await page.screenshot({ path: join(shots, 'pressed-phone-at.png') })
     await page.keyboard.press('Escape')
     await page.click('.th-root:last-child .th-says')
-    await page.waitForTimeout(300)
-    note('phone', 'a message', (await where()) === 'main', `opened to ${await where()}`)
+    note('phone', 'a message', (await where('main')) === 'main', `opened to ${await show()}`)
     await page.click('.threads-screen > .mh .back')
-    await page.waitForTimeout(300)
-    note('phone', 'back', (await where()) === 'chan', `back to ${await where()}`)
+    note('phone', 'back', (await where('chan')) === 'chan', `back to ${await show()}`)
     await page.click('.threads-screen > .mh .back')
-    await page.waitForTimeout(300)
-    note('phone', 'back again', (await where()) === 'side', `back to ${await where()}`)
+    note('phone', 'back again', (await where('side')) === 'side', `back to ${await show()}`)
   } catch (problem) {
     if (shots !== null)
       await page.screenshot({ path: join(shots, 'pressed-phone-failed.png') }).catch(() => {})
