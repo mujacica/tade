@@ -38,10 +38,18 @@ export const READ_PIECE = 12 * 1024
  * JSON (`@tade/protocol`'s `documents.ts`) and fitted to `most` bytes there.
  */
 export interface WebDocumentReads {
-  /** One page of one project's, those waiting on the person first. */
-  list(project: string, from: number, most: number): Promise<string>
+  /** One page of one project's, those waiting on the person first; `loose`, the files beside them after. */
+  list(project: string, from: number, most: number, loose: boolean): Promise<string>
   /** One piece of one document's words, from `from` of its file, of the writing `file` names. */
-  piece(task: string, name: string, from: number, file: string, most: number): Promise<string>
+  piece(
+    task: string,
+    name: string,
+    from: number,
+    file: string,
+    most: number,
+    /** Whether a file beside the documents is marked as one: an older device reads no such mark. */
+    loose: boolean,
+  ): Promise<string>
 }
 
 /**
@@ -554,10 +562,13 @@ async function readDocuments(
   const given = new Set(query.keys())
   const from = query.get('from') ?? '0'
   if (!WHOLE.test(from)) return malformed
+  // The socket's word for a device that reads their mark (`documentsAskOf`), never a device's own.
+  const loose = query.get('loose') === '1'
+  given.delete('loose')
   if (ask.name === 'documents') {
     if (!PROJECT.test(ask.task) || [...given].some((key) => key !== 'from')) return malformed
     if (!documents) return { body: null, refused: NO_DOCUMENT_READS }
-    return { body: await documents.list(ask.task, Number(from), most), refused: null }
+    return { body: await documents.list(ask.task, Number(from), most, loose), refused: null }
   }
   const name = query.get('name') ?? ''
   const file = query.get('file') ?? ''
@@ -574,7 +585,10 @@ async function readDocuments(
   )
     return malformed
   if (!documents) return { body: null, refused: NO_DOCUMENT_READS }
-  return { body: await documents.piece(ask.task, name, Number(from), file, most), refused: null }
+  return {
+    body: await documents.piece(ask.task, name, Number(from), file, most, loose),
+    refused: null,
+  }
 }
 
 /**

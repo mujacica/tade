@@ -1022,6 +1022,8 @@ serverConformance('a laptop’s Away', async () => {
       mkdirSync(join(path, '..'), { recursive: true })
       const words = `${DOCUMENT_WORDS_SAID}\n`.repeat(repeats)
       writeFileSync(path, words)
+      // A file beside it that nobody handed over.
+      writeFileSync(join(path, '..', 'fix.patch'), '+a\n')
       await one.client.log.append({
         type: 'document_ready',
         task,
@@ -1047,6 +1049,7 @@ serverConformance('a laptop’s Away', async () => {
       await one.refresh()
       return {
         document: { task, project: 'app', name: 'plan.md', title: 'The refunds plan', repeats },
+        beside: 'fix.patch',
         agent: one.task,
       }
     },

@@ -197,12 +197,12 @@ describe('a read of the documents agents wrote', () => {
   function documentsOf() {
     const asked: unknown[] = []
     const documents: WebDocumentReads = {
-      list: async (project, from, most) => {
-        asked.push({ kind: 'list', project, from, most })
+      list: async (project, from, most, loose) => {
+        asked.push({ kind: 'list', project, from, most, loose })
         return JSON.stringify({ project, from })
       },
-      piece: async (task, name, from, file, most) => {
-        asked.push({ kind: 'piece', task, name, from, file, most })
+      piece: async (task, name, from, file, most, loose) => {
+        asked.push({ kind: 'piece', task, name, from, file, most, loose })
         return JSON.stringify({ task, name, from, file })
       },
     }
@@ -225,7 +225,8 @@ describe('a read of the documents agents wrote', () => {
       documents,
     )
     expect(list).toEqual({ body: JSON.stringify({ project: 'shop', from: 40 }), refused: null })
-    const query = 'name=notes%2Fplan.md&from=12&file=1.2.3'
+    // As the socket asks it for a device that reads the files beside them (`documentsAskOf`).
+    const query = 'name=notes%2Fplan.md&from=12&file=1.2.3&loose=1'
     const piece = await readHere(
       doc('document piece', 'shop/plan', query),
       undefined,
@@ -235,7 +236,7 @@ describe('a read of the documents agents wrote', () => {
     )
     expect(piece.refused).toBeNull()
     expect(asked).toEqual([
-      { kind: 'list', project: 'shop', from: 40, most: MOST },
+      { kind: 'list', project: 'shop', from: 40, most: MOST, loose: false },
       {
         kind: 'piece',
         task: 'shop/plan',
@@ -243,6 +244,7 @@ describe('a read of the documents agents wrote', () => {
         from: 12,
         file: '1.2.3',
         most: MOST,
+        loose: true,
       },
     ])
   })

@@ -358,6 +358,23 @@ serverConformance('scripted', async () => {
           rev: 'd1.u',
         },
       })
+      server.backend.documents.set('demo/plan\nfix.patch', {
+        words: '+a\n',
+        said: {
+          task: 'demo/plan',
+          name: 'fix.patch',
+          title: null,
+          at: '2026-12-27T08:00:00.000Z',
+          state: 'written',
+          bytes: 3,
+          waiting: false,
+          decided: null,
+          asked: null,
+          summary: null,
+          rev: 'd0.u',
+          loose: true,
+        },
+      })
       server.backend.glanced = {
         projects: [],
         projectsMore: 0,
@@ -410,6 +427,7 @@ serverConformance('scripted', async () => {
           title: 'The refunds plan',
           repeats,
         },
+        beside: 'fix.patch',
         agent: 'demo/run',
       }
     },

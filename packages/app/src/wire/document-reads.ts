@@ -24,8 +24,8 @@ import type { WebDocumentReads } from '@tade/web/reads'
 
 const cut = (text: string, most: number) => (text.length > most ? text.slice(0, most) : text)
 
-/** A row of the page's, said as the protocol says one. */
-export function documentSaid(row: DocumentRow, waiting: boolean): DocumentSaid {
+/** A row of the page's, said as the protocol says one; `loose`, with the mark of a file beside them. */
+export function documentSaid(row: DocumentRow, waiting: boolean, loose: boolean): DocumentSaid {
   const words = (said: DocumentRow['asked']) =>
     said === null || said === undefined ? null : cut(said.words, DOCUMENT_WORDS)
   return {
@@ -43,6 +43,7 @@ export function documentSaid(row: DocumentRow, waiting: boolean): DocumentSaid {
     asked: words(row.asked),
     summary: words(row.summary),
     rev: cut(row.rev, 64),
+    ...(loose && row.loose === true ? { loose: true as const } : {}),
   }
 }
 
@@ -56,7 +57,7 @@ const bytes = (body: string) => new TextEncoder().encode(JSON.stringify(body)).l
 /** The protocol's reads over this machine's own documents half. */
 export function documentReads(half: () => WebDocuments | undefined): WebDocumentReads {
   return {
-    async list(project, from, most) {
+    async list(project, from, most, loose) {
       const documents = half()
       if (documents === undefined) return JSON.stringify(none(from, DOCUMENT_WHYS.off))
       // The half lists every project's, undecided first; one project's is a filter of it.
@@ -73,11 +74,11 @@ export function documentReads(half: () => WebDocuments | undefined): WebDocument
       const mine = every
         // The half sorts those waiting on the person first (`waitingDocuments`), and counts them.
         .map((row, at) => ({ row, waiting: at < waitingAll }))
-        // A phone's list is of what was handed over: a file beside them has nothing to decide.
-        .filter(({ row }) => row.loose !== true && row.task.startsWith(`${project}/`))
+        // The files beside them, last as the half sorts them, only to a device that reads their mark.
+        .filter(({ row }) => (loose || row.loose !== true) && row.task.startsWith(`${project}/`))
       const page = mine.slice(from, from + DOCUMENTS_READ_PAGE)
       const out = (kept: typeof page): DocumentsSaid => ({
-        documents: kept.map(({ row, waiting }) => documentSaid(row, waiting)),
+        documents: kept.map(({ row, waiting }) => documentSaid(row, waiting, loose)),
         all: mine.length,
         waiting: mine.filter((one) => one.waiting).length,
         from,
@@ -90,7 +91,7 @@ export function documentReads(half: () => WebDocuments | undefined): WebDocument
       return JSON.stringify(out(kept))
     },
 
-    async piece(task, name, from, file, most) {
+    async piece(task, name, from, file, most, loose) {
       const documents = half()
       if (documents === undefined) return JSON.stringify(nothing(from, DOCUMENT_WHYS.off))
       for (let size = DOCUMENT_READ_PIECE; ; size = Math.floor(size / 2)) {
@@ -98,7 +99,7 @@ export function documentReads(half: () => WebDocuments | undefined): WebDocument
         const row = got.row
         const said: DocumentPieceSaid = {
           // Waiting is the list's to say; a piece says how it stands, and what was decided.
-          document: row === null ? null : documentSaid(row, false),
+          document: row === null ? null : documentSaid(row, false, loose),
           words: got.words,
           from: got.from,
           next: got.next,

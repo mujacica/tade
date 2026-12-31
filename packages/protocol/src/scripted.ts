@@ -131,6 +131,7 @@ export class ScriptedBackend implements LinkBackend {
     shares: true,
     picks: true,
     documents: true,
+    looseDocuments: true,
     todos: true,
     machine: true,
     checkRows: true,
@@ -1124,9 +1125,12 @@ export function readDocumentsOf(
   ask: ReadAsk,
 ): Readed {
   const query = new URLSearchParams(ask.query)
+  // The files beside them are asked for (`documentsAskOf`), and never there otherwise.
+  const loose = query.get('loose') === '1'
   if (ask.name === 'documents') {
     const all = [...documents.values()]
       .map((one) => one.said)
+      .filter((one) => loose || one.loose !== true)
       .filter((one) => one.task.startsWith(`${ask.task}/`))
     const page: DocumentsSaid = {
       documents: all,
@@ -1142,7 +1146,9 @@ export function readDocumentsOf(
     const name = query.get('name') ?? ''
     if (name.split('/').some((part) => part === '..' || part === ''))
       return { body: null, refused: 'that read was not one this machine answers' }
-    const one = documents.get(`${ask.task}\n${name}`)
+    const held = documents.get(`${ask.task}\n${name}`)
+    const { loose: mark, ...plain } = held?.said ?? {}
+    const one = held && mark && !loose ? { ...held, said: plain as DocumentSaid } : held
     const from = Number(query.get('from') ?? '0')
     if (one === undefined) {
       const none: DocumentPieceSaid = {

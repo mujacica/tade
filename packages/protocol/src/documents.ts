@@ -59,12 +59,20 @@ export const DocumentSaid = z.strictObject({
   summary: z.string().max(DOCUMENT_WORDS).nullable(),
   /** What `decide` echoes as `was`: which writing was read, and what was decided of it. */
   rev: Rev,
+  /**
+   * A file beside the documents that no agent handed over — a second page, a
+   * script, a patch — listed after them: read only, never decided about or
+   * deleted from a device. Absent for one that was. Only to a device whose
+   * hello says `looseDocuments`: any other is listed none (`documentsAskOf`).
+   */
+  loose: z.literal(true).optional(),
 })
 export type DocumentSaid = z.infer<typeof DocumentSaid>
 
 /**
  * A `documents` read's answer: one page of one project's, those waiting on
- * the person first and the newest first in each half, with how many there are
+ * the person first and the newest first in each half, then the files beside
+ * them (`loose`) for a device that reads those, with how many there are
  * and how many wait. One project, never every one, so a server answers only
  * for a project the person may read; a glance lists what waits everywhere. `why` says why there are none — not read yet, not read here — and
  * is null where the list is the answer, empty or not.
@@ -102,3 +110,20 @@ export const DocumentPieceSaid = z.strictObject({
   why: z.string().max(300).nullable(),
 })
 export type DocumentPieceSaid = z.infer<typeof DocumentPieceSaid>
+
+/**
+ * A documents read's query as its own Tade is asked it: with `loose=1` for a
+ * device whose hello said `looseDocuments`, so the files beside the documents
+ * are listed, paged, counted and marked for that device alone. A device never says it
+ * itself: what it wrote there is taken out, so an older one is answered as ever.
+ */
+export function documentsAskOf<Ask extends { name: string; query: string }>(
+  ask: Ask,
+  reads: boolean,
+): Ask {
+  const query = new URLSearchParams(ask.query)
+  if (!reads && !query.has('loose')) return ask
+  query.delete('loose')
+  if (reads) query.set('loose', '1')
+  return { ...ask, query: query.toString() }
+}

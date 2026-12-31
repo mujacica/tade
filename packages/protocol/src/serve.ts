@@ -28,6 +28,7 @@ import {
   NO_LIMITS,
   NO_LINK_EDITS_HERE,
   NO_LOOKS,
+  NO_LOOSE_DOCUMENTS,
   NO_MACHINE,
   NO_MACHINES,
   NO_MENUS_HERE,
@@ -65,6 +66,7 @@ import {
   PUSHED_KINDS,
   SESSION_REFUSED,
 } from './client.ts'
+import { documentsAskOf } from './documents.ts'
 import {
   ACT_PATH,
   type ActedOnce,
@@ -399,6 +401,8 @@ export interface BackendCapabilities {
    * the person on a glance (`Glance.documents`).
    */
   documents?: boolean
+  /** Whether its `documents` read lists the files beside them too, marked (`DocumentSaid.loose`). */
+  looseDocuments?: boolean
   /** Whether it answers its own place's to-do list (`TODOS_READS`) to a device whose hello says `todos`. */
   todos?: boolean
   /** Whether it answers a `read` naming its own place of one task's newest commits (`COMMIT_READS`). */
@@ -1654,6 +1658,7 @@ export class LinkServer {
           asks: frame.caps.asks === true,
           reasons: frame.caps.reasons === true,
           documents: frame.caps.documents === true,
+          looseDocuments: frame.caps.looseDocuments === true,
           todos: frame.caps.todos === true,
           vitals: frame.caps.vitals === true,
           places: frame.caps.places === true,
@@ -1769,6 +1774,8 @@ class Peer {
   private readsAsks = false
   /** Older clients read the documents on a strict `glanced` frame as malformed (`documents`). */
   private readsDocuments = false
+  /** Whether its device reads the files beside the documents (`looseDocuments`), which no other is told of. */
+  private readsLooseDocuments = false
   /** Whether its device reads the machine's to-do list (`todos`), which no other is sent. */
   private readsTodos = false
   /** Older clients read an agent's vitals on a strict `glanced` frame's task as malformed (`vitals`). */
@@ -1927,6 +1934,7 @@ class Peer {
       asks?: boolean
       reasons?: boolean
       documents?: boolean
+      looseDocuments?: boolean
       todos?: boolean
       vitals?: boolean
       places?: boolean
@@ -1971,6 +1979,7 @@ class Peer {
     this.readsStartSizes = offers.startSizes === true
     this.readsAsks = offers.asks === true
     this.readsDocuments = offers.documents === true
+    this.readsLooseDocuments = offers.looseDocuments === true
     this.readsTodos = offers.todos === true
     this.readsVitals = offers.vitals === true
     this.readsPlaces = offers.places === true
@@ -2059,6 +2068,7 @@ class Peer {
         picks: this.takesPicks,
         work: this.readsOwnWork,
         documents: this.readsOwnDocuments,
+        looseDocuments: this.listsLooseDocuments,
         todos: this.saysTodos,
         commits: this.readsOwnCommits,
         hunks: this.readsOwnHunks,
@@ -2103,6 +2113,9 @@ class Peer {
         ...(this.takesPicks ? {} : { picks: caps.why.picks ?? NO_PICKS }),
         ...(this.readsOwnWork ? {} : { work: NO_WORK_HERE }),
         ...(this.readsOwnDocuments ? {} : { documents: caps.why.documents ?? NO_DOCUMENTS_HERE }),
+        ...(this.listsLooseDocuments
+          ? {}
+          : { looseDocuments: caps.why.looseDocuments ?? NO_LOOSE_DOCUMENTS }),
         ...(this.saysTodos
           ? {}
           : {
@@ -2407,6 +2420,11 @@ class Peer {
       this.backend.read !== undefined &&
       !this.isNode
     )
+  }
+
+  /** Whether its `documents` read lists the files beside them (`looseDocuments`), before a hello is counted. */
+  private get listsLooseDocuments(): boolean {
+    return this.readsOwnDocuments && this.backend.capabilities.looseDocuments === true
   }
 
   /** Whether its own to-do list can be read (`todos`), before its device's hello is counted. */
@@ -3262,7 +3280,12 @@ class Peer {
               body: null,
               refused: caps(this.backend).documents ?? NO_DOCUMENTS_HERE,
             })
-          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          // The files beside them only for a device that reads their mark (`looseDocuments`).
+          const ask = documentsAskOf(
+            frame.ask,
+            this.readsLooseDocuments && this.listsLooseDocuments,
+          )
+          const readed = await this.backend.read(this.asker, frame.place, ask)
           return this.out({
             t: 'readed',
             id: frame.id,
