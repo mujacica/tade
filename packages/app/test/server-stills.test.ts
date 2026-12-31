@@ -77,8 +77,8 @@ describe('the server desk’s stills', async () => {
     expect(said).toContain('asks which of two changelogs to start from')
     expect(said).toContain('Requests from outside')
     expect(said).toContain('@octocat · mobile · waiting for you')
-    expect(said).toContain('build-box up, 2 waiting')
-    expect(said).toContain('Mac Studio up, 2 waiting')
+    expect(said).toContain('build-box up · 2 waiting')
+    expect(said).toContain('Mac Studio up · 2 waiting')
     expect(words(phone)).toContain('Draft the 4.2 release notes')
   })
 

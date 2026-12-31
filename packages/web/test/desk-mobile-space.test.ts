@@ -158,7 +158,10 @@ describe('the Machines sheet', () => {
     sheet.update(tilesOf(places(), HERE, 1, NOW, []))
     const row = sheet.node.querySelector('.inbox-row') as StillElement
     expect(row.hidden).toBe(false)
-    expect(row.getAttribute('aria-label')).toContain('2 waiting')
+    // Named by its visible words, as every machine's row is, and titled with all of it.
+    expect(row.getAttribute('aria-label')).toBeNull()
+    expect(row.querySelector('.m-words')?.textContent).toBe('Inbox2 questions')
+    expect(row.title).toContain('2 waiting')
     expect(row.querySelector('.rail-letter')?.getAttribute('data-drawn')).toBe('2')
     expect(sheet.node.querySelectorAll('.m-row')[0]).toBe(row)
     expect(sheet.node.querySelector('.sheet-close')).toBeNull()

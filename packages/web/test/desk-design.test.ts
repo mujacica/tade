@@ -173,10 +173,14 @@ describe('how a pane and a list are laid out', () => {
     expect(ruled('next/frame.css', '.rail-tiles')).toContain('gap: var(--s3)')
   })
 
-  it('stretches a machine row’s tile and edge with its words', () => {
-    expect(ruled('next/rail.css', '.m-row')).toContain('align-items: stretch')
+  it('keeps a machine row’s tile square whatever its words, and its line one row', () => {
+    expect(ruled('next/rail.css', '.m-row')).toContain('align-items: center')
+    const line = ruled('next/rail.css', '.m-words .sub')
+    for (const rule of ['flex-wrap: wrap', 'height: 1.5em', 'line-height: 1.5', 'overflow: clip'])
+      expect(line).toContain(rule)
     const tile = ruled('next/rail.css', '.m-row .rail-tile')
-    expect(tile).toContain('height: auto')
+    expect(tile).toContain('width: 44px')
+    expect(tile).toContain('height: 44px')
     expect(tile).toContain('margin-bottom: 0')
     const edge = ruled('next/rail.css', '.m-row .rail-tile::before')
     expect(edge).toContain('top: 0')
@@ -184,7 +188,9 @@ describe('how a pane and a list are laid out', () => {
     expect(edge).toContain('height: auto')
     expect(edge).toContain('transform: none')
     expect(ruled('next/rail.css', '.m-row:hover')).toContain('background: var(--hover)')
-    expect(ruled('next/phone.css', '.phone-drawer .rail-tile')).toContain('height: auto')
+    const drawn = ruled('next/phone.css', '.phone-drawer .rail-tile')
+    expect(drawn).toContain('width: 40px')
+    expect(drawn).toContain('height: 40px')
   })
 
   it('rings a selected rail tile without moving the tile or its labels', () => {

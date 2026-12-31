@@ -91,13 +91,17 @@
 .m-row {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr);
-  align-items: stretch;
+  align-items: center;
   gap: var(--s3);
   min-height: 56px;
   padding: var(--s2);
   border-radius: 10px;
   color: var(--ink);
   text-decoration: none;
+}
+/* The Inbox's tile is a desk's rail's alone (`side.css`): its words have the row. */
+.m-row.inbox-row {
+  grid-template-columns: minmax(0, 1fr);
 }
 .m-row:hover {
   background: var(--hover);
@@ -107,12 +111,11 @@
 }
 .m-row .rail-tile {
   width: 44px;
-  height: auto;
-  min-height: 44px;
+  height: 44px;
   margin-bottom: 0;
 }
-/* The row owns the selection and hover: the tile and its edge stretch with
-   the words, inside the row's even padding, rather than centring separately. */
+/* The row owns the selection and hover: the tile is square
+   whatever the words beside it, and its edge is as tall as it is. */
 .m-row .rail-tile.on {
   box-shadow: none;
 }
@@ -128,10 +131,29 @@
 }
 .m-words {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   min-width: 0;
 }
+.m-words > b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* One row whatever the width: each part is a node, and the ones past the first row wrap under it,
+   out of sight and whole. An ellipsis only where the first alone is too long. */
 .m-words .sub {
+  display: flex;
+  flex-wrap: wrap;
+  height: 1.5em;
+  overflow: clip;
   color: var(--dim);
   font-size: var(--fs2);
+  line-height: 1.5;
+}
+.line-part {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
 }
