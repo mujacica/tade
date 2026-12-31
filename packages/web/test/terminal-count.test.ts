@@ -32,7 +32,7 @@ describe('the Agents side’s open-terminal count', () => {
     })
     expect(counter(10_000)).toBe(0)
     expect(asks).toHaveLength(1)
-    asks[0]?.resolve({ status: 200, body: { shells: [{}, {}] } })
+    asks[0]?.resolve({ status: 200, body: { shells: [{}, { agent: true }, {}] } })
     await settled()
     expect(counter(10_001)).toBe(2)
     expect(painted).toBe(1)

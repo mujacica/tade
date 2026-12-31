@@ -585,8 +585,8 @@ export function shellScreen(ctx, shell) {
 
   function listIn() {
     title.textContent !== 'Terminals' && textIn(title, 'Terminals')
-    // Project shells and agents' own screens together, in one list grouped by project.
-    const shells = list?.shells ?? []
+    // Only terminals a person opened. An agent's Screen stays reachable from its own page.
+    const shells = (list?.shells ?? []).filter((one) => one.agent !== true)
     // No nought: an empty list says nothing in the count, and the quiet word for how they are shown.
     const count =
       shells.length === 0 ? '' : shells.length === 1 ? '1 open' : `${shells.length} open`

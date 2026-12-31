@@ -219,6 +219,8 @@ describe('tabsFrom', () => {
         startedAt: 1,
       }),
       lane({ id: 'chats/1/agent', task: 'chats/1', kind: 'agent', title: 'pi', startedAt: 2 }),
+      // A task's agent has its own pane, never a terminal tab below.
+      lane({ id: 'checkout/fix/agent', task: 'checkout/fix', kind: 'agent', startedAt: 3 }),
       lane({
         id: 'checkout/terminals/2',
         task: 'checkout/terminals',

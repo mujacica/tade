@@ -166,6 +166,10 @@ function fresh() {
   opened('parcel-api', '', 'parcel logs')
 }
 
+/** The terminals a person opened: an agent's own Screen is not one of them. */
+const userTerminals = () =>
+  [...terminals.values()].filter((one) => !one.over && one.row.agent !== true)
+
 /** A full-screen program, as htop draws itself: what a full terminal shows exactly. */
 const TOP = [
   '\x1b[?1049h\x1b[H\x1b[2J',
@@ -303,7 +307,21 @@ const LOOKS: {
   does?(page: Page): Promise<void>
   check?(page: Page, where: string): Promise<void>
 }[] = [
-  { name: 'shell-list', path: '?v=terminals&list=1' },
+  {
+    name: 'shell-list',
+    path: '?v=terminals&list=1',
+    check: async (page: Page, where: string) => {
+      const rows = (await page.evaluate(
+        `[...document.querySelectorAll('.terminals-screen .plain-name')].map((one) => one.textContent)`,
+      )) as string[]
+      note(
+        'person-opened terminals only',
+        where,
+        rows.length === userTerminals().length && rows.every((one) => !one.startsWith('Screen ·')),
+        JSON.stringify(rows),
+      )
+    },
+  },
   ...(CLEANED
     ? [
         {
@@ -323,10 +341,7 @@ const LOOKS: {
             note(
               'server list',
               where,
-              seen.groups === 1 &&
-                seen.rows.length === 1 &&
-                seen.rows[0]?.startsWith('Screen ·') === true &&
-                !seen.newTerminal,
+              seen.groups === 0 && seen.rows.length === 0 && !seen.newTerminal,
               JSON.stringify(seen),
             )
           },
@@ -349,8 +364,8 @@ const LOOKS: {
         'Agents side entry',
         where,
         seen.side &&
-          seen.label === `Terminals ${terminals.size}` &&
-          seen.count === String(terminals.size) &&
+          seen.label === `Terminals ${userTerminals().length}` &&
+          seen.count === String(userTerminals().length) &&
           !seen.main &&
           !seen.rail,
         JSON.stringify(seen),
@@ -724,7 +739,7 @@ async function reachable(made: Engine, origin: string, state: object): Promise<v
           listed === true,
         `${presses} ${presses === 1 ? 'press' : 'presses'} · ${page.url()}`,
       )
-      const expected = JSON.stringify(String(terminals.size))
+      const expected = JSON.stringify(String(userTerminals().length))
       try {
         await until(
           page,
@@ -740,8 +755,8 @@ async function reachable(made: Engine, origin: string, state: object): Promise<v
       note(
         'open count on Agents side',
         where,
-        count === String(terminals.size),
-        `${count} of ${terminals.size}`,
+        count === String(userTerminals().length),
+        `${count} of ${userTerminals().length}`,
       )
       const main = (await page.evaluate(
         `[...document.querySelectorAll('body > .tabs a.tab, .phone-drawer .drawer-nav a.tab, .rail-terminals')].some((one) => one.textContent.trim().startsWith('Terminals'))`,

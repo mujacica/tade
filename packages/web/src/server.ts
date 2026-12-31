@@ -760,7 +760,9 @@ export function webServer(opts: ServerOptions): WebServer {
       case 'plain':
         return plainPage(req, res, found.params, device.id)
       case 'shells':
-        return json(res, shellsOut(device, thisMachine(at.origin)))
+        // The page also looks up an agent's own Screen by id; its Terminals list and count
+        // filter those rows out. A `tade/1` read never asks for them (`linkShells` below).
+        return json(res, shellsOut(device, thisMachine(at.origin), true))
       case 'shell stream':
         return shellStream(req, res, device)
       case 'shell raw':
@@ -1270,9 +1272,9 @@ export function webServer(opts: ServerOptions): WebServer {
    * the socket, never a header or a device's word): a lane's own bytes are drawn
    * by a VT on the device. Anywhere else they are cleaned rows.
    */
-  function shellsOut(device: Device, here: boolean) {
+  function shellsOut(device: Device, here: boolean, includeAgents = false) {
     return {
-      shells: opts.shells?.list(device.id) ?? [],
+      shells: opts.shells?.list(device.id, includeAgents) ?? [],
       why: opts.shells === undefined ? ('off' as const) : null,
       acts: opts.surface.acting && (opts.shellActs?.unlocked() ?? false),
       opens: opts.shells !== undefined && (opts.shellActs?.opens() ?? false),
@@ -1373,9 +1375,14 @@ export function webServer(opts: ServerOptions): WebServer {
     return linkSaid(answered)
   }
 
-  /** The terminals as a `tade/1` device's `shells` read lists them, at the door it came in at. */
+  /**
+   * The person-opened terminals as a `tade/1` device's `shells` read lists them, at the door it
+   * came in at. Agent screens stay on the agent's own page, never in this read.
+   */
   function linkShells(device: Device, door: LinkAt) {
-    return shellsOut(device, thisMachine(door.origin))
+    const said = shellsOut(device, thisMachine(door.origin))
+    // Keep the protocol boundary true even for a WebShells double that ignores the option.
+    return { ...said, shells: said.shells.filter((one) => one.agent !== true) }
   }
 
   /** Files opened from a path: only where the paths themselves are shown. */

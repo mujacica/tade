@@ -369,20 +369,14 @@ describe('the list of them', () => {
     name: 'parcel logs',
   }
 
-  it('has every project with a terminal, its terminals and its agents’ screens under it', async () => {
+  it('lists only terminals a person opened, never an agent’s screen', async () => {
     const on = screen({ shells: [FIRST, SECOND, AGENT, OTHER] })
     await on.open({ ...HOME, view: 'terminals' })
     expect(FakeSource.all).toEqual([])
     const rows = on.node.querySelectorAll('.plain-name')
-    expect(rows.map((row) => row.textContent)).toEqual([
-      FIRST.name,
-      SECOND.name,
-      'Screen · camera crash',
-      OTHER.name,
-    ])
+    expect(rows.map((row) => row.textContent)).toEqual([FIRST.name, SECOND.name, OTHER.name])
     expect(rows[0]?.getAttribute('href')).toContain('v=terminals')
-    expect(rows[2]?.textContent).toContain('Screen')
-    expect(on.sub()).toBe('4 open · cleaned')
+    expect(on.sub()).toBe('3 open · cleaned')
     expect(on.node.querySelectorAll('.term-group')).toHaveLength(2)
   })
 
@@ -404,12 +398,14 @@ describe('the list of them', () => {
     expect(on.went[0]).toMatchObject({ place: { machine: 'build-box' } })
   })
 
-  it('shows only the agents’ lanes and no New terminal where the machine opens none', async () => {
+  it('does not list or count an agent’s lane where the machine opens no terminal', async () => {
     const on = screen({ shells: [AGENT], opens: false })
     await on.open({ ...HOME, view: 'terminals' })
-    expect(on.node.querySelectorAll('.term-group')).toHaveLength(1)
-    expect(on.node.querySelector('.plain-name')?.textContent).toBe('Screen · camera crash')
-    expect(on.sub()).toBe('1 open · cleaned')
+    expect(on.node.querySelectorAll('.term-group')).toHaveLength(0)
+    expect(on.node.querySelector('.plain-name')?.textContent).toBeUndefined()
+    expect(on.find('.empty').textContent).toBe('No terminal is open.')
+    expect(on.sub()).toBe('cleaned')
+    expect(on.sub()).not.toContain('0')
     const offered = on.node
       .querySelectorAll('button')
       .filter(

@@ -181,12 +181,16 @@ export class Shells implements WebShells, WebShellActing {
     return this.doors.acting()
   }
 
-  list(device?: string): readonly ShellRow[] {
+  /**
+   * Person-opened terminals by default. `includeAgents` is only for an agent's own Screen page;
+   * Terminals lists, their counts and `tade/1` reads leave it false.
+   */
+  list(device?: string, includeAgents = false): readonly ShellRow[] {
     this.actingChanged()
     const projects = this.doors.projects()
     return this.doors.client.lanes().flatMap((lane) => {
       const place = typeableOf(lane, projects)
-      if (place === null) return []
+      if (place === null || (!includeAgents && place.agent)) return []
       const name = lane.title || lane.id.split('/').slice(1).join(' ')
       const taken =
         place.agent && device !== undefined

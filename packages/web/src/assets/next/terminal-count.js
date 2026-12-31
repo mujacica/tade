@@ -12,7 +12,9 @@ export function terminalCounter({ ask, place, paint, every = TERMINAL_LIST_MS })
   async function look(forMachine, forEra) {
     const answer = await ask('GET', '/api/shells')
     if (forEra !== era || place() !== forMachine || answer.status !== 200) return
-    const next = Array.isArray(answer.body?.shells) ? answer.body.shells.length : null
+    const next = Array.isArray(answer.body?.shells)
+      ? answer.body.shells.filter((one) => one.agent !== true).length
+      : null
     if (next === null || next === count) return
     count = next
     paint()
