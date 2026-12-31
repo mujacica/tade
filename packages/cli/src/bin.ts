@@ -17,6 +17,9 @@ if (tooOld !== null) {
   process.exit(1)
 }
 
+// A `tade serve` that reloaded, tried again until it is up (`serve-again.ts`).
+if (process.env.TADE_SERVE_TRY) (await import('./serve-again.ts')).retryUntilUp()
+
 // The window may be profiled; what it starts never is (`node-options.ts`).
 stopProfilingLeaking()
 

@@ -438,6 +438,13 @@ projects:
     expect(hourly.issues[0]?.path).toBe('surfaces.window.check_updates')
   })
 
+  it('reloads a serve run from the repository on a new commit unless told not to', () => {
+    const none = parseConfig('')
+    expect(none.ok && none.config.surfaces.window.reload_on_commit).toBe(true)
+    const off = parseConfig('surfaces:\n  window:\n    reload_on_commit: false\n')
+    expect(off.ok && off.config.surfaces.window.reload_on_commit).toBe(false)
+  })
+
   it('lets things move unless somebody asked for less motion', () => {
     const none = parseConfig('')
     expect(none.ok && none.config.surfaces.window.reduce_motion).toBe(false)

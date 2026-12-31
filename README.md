@@ -195,6 +195,16 @@ your plan), `gh`. Any modern terminal runs it; it works best in
 </details>
 
 <details>
+<summary>From a checkout of this repository</summary>
+
+`pnpm install`, then `pnpm run tade` is `tade`, and `pnpm run tade serve` is `tade serve`: the same
+Tade with no screen. Run from here, `serve` reloads itself when the commit checked out changes
+Tade's code, installing first where the lockfile changed; Settings › Reload on a new commit turns
+that off.
+
+</details>
+
+<details>
 <summary>On a VPS</summary>
 
 Any Debian or Ubuntu box you can reach over SSH, as an ordinary user with sudo:

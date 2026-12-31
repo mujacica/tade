@@ -12,10 +12,10 @@ import { reloadStopsOf } from './window.ts'
 // they would stop, the window asks at its screen and the phone is answered the
 // number, so the press that ends them is one made on it (`Window.reloadStops`,
 // which a face hands in). With no face (`tade serve`) the count is the same
-// fold over the lanes (`reloadStopsOf`), and starting again is its service's:
-// under the unit `tade host service` wrote, `serve.ts` hands in a reload that
-// asks systemd to restart it. A `tade serve` nothing keeps has nobody to start
-// it again, and that is said rather than offered.
+// fold over the lanes (`reloadStopsOf`). Under the unit `tade host service`
+// wrote, `serve.ts` hands in a reload that asks systemd to restart it; started
+// by hand, one that starts it again in place (`cli/src/serve-again.ts`). Where
+// the machine can do neither, that is said rather than offered.
 //
 // Written down as the device's (`web_did`, `verb: restart`) before the window
 // goes, and started a moment after the answer, so the phone is told.
@@ -23,9 +23,9 @@ import { reloadStopsOf } from './window.ts'
 /** How long the answer is given to reach the phone before the window ends. */
 const ANSWERED_MS = 500
 
-/** Said where nothing could start this Tade again: a `tade serve` no service keeps. */
+/** Said where nothing could start this Tade again: no service, and a Node that cannot replace itself. */
 export const NO_WINDOW =
-  'Tade here runs with no window and no service keeping it (`tade serve`, started by hand), so nothing would start it again: restart it where it was started, or run it as the service (`tade host service`).'
+  'Tade here cannot start itself again: this machine’s Node cannot replace a running process, and no service keeps it. Restart it where it was started.'
 
 export function restartingFrom(
   wire: Wiring,

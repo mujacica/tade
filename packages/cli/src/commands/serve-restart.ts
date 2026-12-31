@@ -3,7 +3,7 @@ import { type RunResult, restartUnit, runProgram, SERVICE } from '@tade/core'
 
 // `tade serve` started again from the person's own phone: the away view's
 // restart bar and `tade_reload` end in `AppOptions.reloadWindow`, which a
-// window answers by re-execing itself — and a Tade with no screen answers by
+// window answers by re-execing itself — and a Tade a service keeps answers by
 // asking the service that keeps it to restart it, as `tade host upgrade` does
 // from a shell.
 //
@@ -11,7 +11,7 @@ import { type RunResult, restartUnit, runProgram, SERVICE } from '@tade/core'
 // cgroup, never `INVOCATION_ID` alone: that says some unit started it, and a
 // restart asked of `tade.service` from inside another would start a second
 // Tade on the same home. Anything else — started by hand, under a unit of
-// somebody's own — has nobody to start it again, and the bar says so.
+// somebody's own — starts itself again in place (`serve-again.ts`).
 //
 // **And only the process systemd started for it**, never one started from
 // inside it. Everything a service starts is in its cgroup: a `tade serve` a
@@ -84,7 +84,7 @@ export async function isServiceItself(proc: ServiceProcess): Promise<boolean> {
 }
 
 /**
- * What starts this `tade serve` again, or undefined where nothing would: the
+ * What starts this `tade serve` again, or undefined where no service would: the
  * service's restart, under the unit Tade wrote, asked only by the process
  * systemd started for it.
  */

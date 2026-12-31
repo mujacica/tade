@@ -720,7 +720,7 @@ function terminalsWould(stops: number): string {
 }
 
 /** Everything a reload would stop, as clauses joined for an answer. */
-function reloadCost(stops: number, jobs: readonly ReloadJob[]): string {
+export function reloadCost(stops: number, jobs: readonly ReloadJob[]): string {
   return [stops > 0 ? `${terminalsWould(stops)} close` : '', reloadingStopsJobs(jobs)]
     .filter(Boolean)
     .join('. ')

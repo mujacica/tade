@@ -95,6 +95,7 @@ import { Decisions } from './wire/decisions.ts'
 import { DiskWatch } from './wire/disk.ts'
 import { Faults } from './wire/faults.ts'
 import { heldFindings } from './wire/findings.ts'
+import { FollowCommit } from './wire/follow-commit.ts'
 import { type Tellable, tellNow, tellOrKeep } from './wire/handed.ts'
 import { requireHighlighter } from './wire/highlighter.ts'
 import { type HereFigures, hereFiguresFor } from './wire/host-figures.ts'
@@ -142,7 +143,13 @@ import {
 import { Threads } from './wire/threads.ts'
 import { TurnsEnded } from './wire/turns-ended.ts'
 import { Undecided } from './wire/undecided.ts'
-import { laneForUpdates, type ServerUpdating, Updates, type UpdateTools } from './wire/updates.ts'
+import {
+  laneForUpdates,
+  reloadCost,
+  type ServerUpdating,
+  Updates,
+  type UpdateTools,
+} from './wire/updates.ts'
 import { AgentWaitsWire } from './wire/waits.ts'
 import { Away, type AwayDeps } from './wire/web.ts'
 import { talkingThrough, talkSkills } from './wire/web-asking.ts'
@@ -738,6 +745,8 @@ export class Heart {
   readonly sharing: WebSharing
   /** Whether Tade's own checkout moved under it since it started, where it runs from one (`own-code.ts`). */
   readonly ownCode: OwnCode
+  /** Reloads onto a commit of Tade's own, where whoever started it can (`follow-commit.ts`). */
+  private readonly commits: FollowCommit | null
   /** Whether the Node Tade runs on is still on disk, or was upgraded under it (`own-node.ts`). */
   readonly ownNode = new OwnNode()
   /** Whether the version of Tade on disk moved past the one it started as (`own-version.ts`): the away view's restart bar. */
@@ -971,6 +980,7 @@ export class Heart {
       news: (words) => this.orchestrators.about().note(words),
     })
     this.ownCode = new OwnCode(this.opts.checkout ?? null)
+    this.commits = this.followCommits()
     const shares = shareStoreFor({
       home: this.wire.opts.home,
       now: () => this.wire.now(),
@@ -1652,6 +1662,7 @@ export class Heart {
     const config = this.opts.config
     this.put(withProjects(this.current, Object.keys(config.projects), titlesOf(config)))
     this.settings.sayHeld(config)
+    if (this.opts.startTrouble) this.wire.note(new Error(this.opts.startTrouble))
     // What the window before left running: carried on, or said lost.
     void this.background.jobs.open().catch((err: unknown) => this.wire.note(err))
     // What was asked in a thread and not answered before the window closed: said where it was asked.
@@ -1717,6 +1728,7 @@ export class Heart {
         // to Tade's own checkout all the time, and a bar up all the time is
         // one nobody reads.
         this.ownCode.beat(this.now(), () => this.draw())
+        this.commits?.beat(this.now())
         // Once a minute at most: a new version of Tade on disk, once each,
         // is what the away view's restart bar says (`own-version.ts`).
         this.ownVersion.beat(this.now(), (version) => {
@@ -2130,6 +2142,29 @@ export class Heart {
    */
   updateTools(): UpdateTools {
     return this.facelessUpdates().tools()
+  }
+
+  /** What reloads onto a new commit; null where nobody handed over how. */
+  private followCommits(): FollowCommit | null {
+    const { checkout, followCommits } = this.opts
+    if (!checkout || !followCommits) return null
+    return new FollowCommit({
+      root: checkout,
+      ready: () => followCommits.ready(),
+      go: () => followCommits.go(),
+      startedOn: () => this.ownCode.startedOn(),
+      on: () => this.wire.opts.config.surfaces.window.reload_on_commit,
+      busy: () => this.orchestrators.all().some((one) => one.busy()),
+      cost: () => reloadCost(reloadStopsOf(this.wire), this.background.running()),
+      say: (text) => {
+        this.put(withTranscript(this.current, tadeDid(this.current.transcript, text, this.now())))
+        this.draw()
+      },
+      trouble: (err) => {
+        this.wire.note(err)
+        this.draw()
+      },
+    })
   }
 
   /** The server this Tade runs in, where it updates itself (`holdServerUpdates`); null elsewhere. */

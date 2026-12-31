@@ -921,6 +921,12 @@ export const ConfigSchema = z
              */
             check_updates: z.enum(UPDATE_CHECKS).default('daily'),
             /**
+             * A `tade serve` run from Tade's repository reloads onto a commit
+             * checked out there that changes its code (`follow-commit.ts`). An
+             * installed Tade, and a window with a screen, never do.
+             */
+            reload_on_commit: z.boolean().default(true),
+            /**
              * A desktop notification when an agent starts wanting you while
              * the window is behind something else — once per wait, and only
              * where the terminal is known to show one (`notifies`, Ghostty).

@@ -9,6 +9,7 @@ import {
   keptByService,
   loadConfig,
   OutsideDoor,
+  runProgram,
   tadeHome,
   type Unclosed,
   writeSetting,
@@ -28,15 +29,17 @@ import { watchProcess } from '@tade/telemetry'
 import { HomeBusyError, Workbench } from '@tade/workbench'
 import { lookAtCertificate } from '@tade/workbench/certificate'
 import { changeOf, heldIn, recordConfigChanges } from '@tade/workbench/config-changes'
-import type { Command } from 'commander'
+import { type Command, Option } from 'commander'
 import { agentsWork } from '../agents-work.ts'
 import { configExit, Exit, type Io } from '../io.ts'
 import { lentExtension } from '../lent-extension.ts'
 import { linkedServers } from '../linked-servers.ts'
 import { notifier, takeNotifySocket } from '../notify.ts'
 import { type Orchestrating, orchestrating } from '../orchestrating.ts'
-import { closeAll, endSoon, hangingUp, leftBehind, onSignals } from '../quitting.ts'
+import { closeAll, endSoon, hangingUp, leftBehind, mastersLeft, onSignals } from '../quitting.ts'
 import { callAnswers, historyThrough, recordSearch } from '../record-search.ts'
+import { startAgain } from '../reloading.ts'
+import { lockfileOf, readyToStart, reloadedStart, TRY, triedSays } from '../serve-again.ts'
 import { reporterLater, reportJournal } from '../telemetry.ts'
 import { threadDrafters } from '../thread-drafter.ts'
 import { serverHomeRefused } from '../with-workbench.ts'
@@ -65,7 +68,11 @@ import { ownUnit, restartAsService } from './serve-restart.ts'
 // moment the unit is active — and that it is stopping when it closes. Under that
 // unit the person's phone can restart it, and so can the orchestrator's
 // `tade_reload` (`App.updateTools`, answered as the heart's), as systemd's restart
-// (`serve-restart.ts`), where a window would have re-execed itself.
+// (`serve-restart.ts`). Started by hand it re-execs itself as a window does, in
+// the same terminal, and is tried again if it does not come up
+// (`serve-again.ts`). Either way the new code is asked whether it starts before
+// this one ends. Run from its repository, it does the same by itself when the
+// commit checked out there changes its code (`app/src/wire/follow-commit.ts`).
 
 /** What runs here with no screen, said first. */
 export const SERVES =
@@ -93,7 +100,11 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
       'The window with no screen: the beat, the queue, and schedules and watches, for a machine nobody sits at. Holds the home as `tade app` does, writes what it says to standard error, and stops on a signal',
     )
     .option('-c, --config <path>', 'config file path', defaultConfigPath())
-    .action(async (opts: { config: string }) => {
+    // Asked by a reload of the code it is about to become (`readyToStart`): load
+    // everything, read the config, open nothing.
+    .addOption(new Option('--starts', 'say whether it would start, and open nothing').hideHelp())
+    .action(async (opts: { config: string; starts?: true }) => {
+      const starting = reloadedStart()
       // First, before anything is started that would inherit it.
       const told = takeNotifySocket()
       // Loaded when it runs, as `app.ts` loads the window: `tade --help` lists
@@ -106,6 +117,7 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
       const cfg = await loadConfig(opts.config)
       if (!cfg.ok) {
         io.err(configRefused(cfg))
+        starting?.failed(configRefused(cfg))
         setExit(configExit(cfg))
         return
       }
@@ -115,9 +127,15 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
       const refused = await serverHomeRefused(home)
       if (refused !== null) {
         io.err(refused)
+        // The home is a server's now: no later try would open it.
+        starting?.settled()
         setExit(Exit.error)
         return
       }
+      if (opts.starts) return
+      const own = ownCheckoutOption()
+      const checkout = own.checkout ?? null
+      const lockfile = checkout === null ? null : await lockfileOf(checkout)
       const safe = program.opts().safe === true
       // Its own trouble goes where the window's does, and only once a DSN is set.
       const { reporter: report, open: openReporting } = reporterLater(cfg.config)
@@ -226,6 +244,9 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
         const opened = client
         configNow = () => opened.config
       } catch (err) {
+        // Another Tade holds the home, and answers the phone: this one is not wanted.
+        if (err instanceof HomeBusyError) starting?.settled()
+        starting?.failed(why(err))
         io.err(
           err instanceof HomeBusyError
             ? `${err.message}. Only one window at a time, and \`tade serve\` is one with no screen.`
@@ -276,6 +297,14 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
       const stopped = new Promise<void>((resolve) => {
         stop = resolve
       })
+      // Set by a reload, and taken back by a signal: ctrl+c while it closes still stops it.
+      let reloading = false
+      let asked = false
+      const forGood = () => {
+        asked = true
+        reloading = false
+        stop()
+      }
       let app: App | null = null
       const record = recordSearch(home, () => client.config)
       const work = agentsWork()
@@ -292,7 +321,15 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
           without: WITHOUT,
         })
         thinking = tools
-        const restart = await restartAsService(ownUnit())
+        const byService = await restartAsService(ownUnit())
+        const inPlace = async () => {
+          // Asked to stop while the next one was made ready: stopping is what it does.
+          reloading = !asked
+          stop()
+        }
+        const go = byService ?? (process.execve ? inPlace : undefined)
+        const ready = readyToStart({ checkout, lockfile, run: runProgram })
+        const trouble = triedSays(starting?.tried ?? null)
         app = await App.start(
           {
             client,
@@ -300,15 +337,22 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
             home,
             cwd: process.cwd(),
             // Run from its repository, its away pages are told when Tade's own code moved.
-            ...ownCheckoutOption(),
+            ...own,
             keptBy: keptByService(process.env, process.platform),
             status: looking,
             extensions,
             extensionWorkbench: forExtensions,
             report,
-            // Started again from the person's own phone, where the unit Tade
-            // wrote keeps it: systemd's restart (`serve-restart.ts`).
-            ...(restart && { reloadWindow: restart }),
+            // Started again from the person's own phone: systemd's restart where
+            // the unit Tade wrote keeps it (`serve-restart.ts`), in place elsewhere.
+            ...(go && {
+              reloadWindow: async () => {
+                await ready()
+                await go()
+              },
+              followCommits: { ready, go },
+            }),
+            ...(trouble && { startTrouble: trouble }),
             // Its conversation, kept short and told what it is told now, as
             // the window keeps it (`Keeping`).
             restartThinker: (id) => tools.restart(id),
@@ -408,15 +452,18 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
         tools.start()
         onSignals(
           process,
-          stop,
+          forGood,
           () => process.exit(130),
           () => false,
-          hangingUp(process, stop),
+          hangingUp(process, forGood),
         )
+        // Up, and a signal closes it: from here on its end is its end.
+        starting?.settled()
         void notify.ready(`holding ${home} with no screen`)
         await stopped
       } catch (err) {
-        io.err(err instanceof Error ? err.message : String(err))
+        io.err(why(err))
+        starting?.failed(why(err))
         setExit(Exit.error)
       } finally {
         stopReporting()
@@ -441,11 +488,28 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
             last: { name: 'the workbench', close: () => client.close() },
             meanwhile: [
               { name: 'the reporter', close: () => report.close() },
-              { name: 'telling systemd it is stopping', close: () => notify.stopping() },
+              {
+                name: 'telling systemd it is stopping',
+                // Not when it starts again in this same process: a unit of
+                // somebody's own would take it for the end.
+                close: async () => {
+                  if (!reloading) await notify.stopping()
+                },
+              },
             ],
           })),
         )
         for (const line of leftBehind(late)) io.err(line)
+        if (reloading) {
+          // A window refuses here and leaves the shell; this one may have only
+          // a phone to be reached by, so it is said and gone on with.
+          const held = mastersLeft()
+          if (held !== null) io.err(`Reloading, though ${held}.`)
+          io.err(`tade serve on ${home} is reloading.`)
+          process.env[TRY] = '0'
+          if (told !== null) process.env.NOTIFY_SOCKET = told
+          startAgain()
+        }
         io.err(`tade serve on ${home} stopped.`)
         endSoon()
       }
