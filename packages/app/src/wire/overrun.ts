@@ -17,6 +17,7 @@ import {
   overrunOptions,
   overrunSays,
   overrunStep,
+  PAUSED_REASON,
   type TadeEvent,
   toPause,
   type Waking,
@@ -68,6 +69,8 @@ export class OverrunWire {
   private readonly acting = new Map<string, Promise<void>>()
   /** By task: when pausing its agent last failed, and why. */
   private readonly unpaused = new Map<string, { at: number; why: string }>()
+  /** By task: the last call its agent was seen in, for what a paused one was doing. */
+  private readonly last = new Map<string, string>()
 
   private readonly wire: Wiring
   private readonly deps: OverrunDeps
@@ -310,7 +313,10 @@ export class OverrunWire {
 
   private doing(task: string): string {
     const now = doingNow(this.wire.opts.client, `${task}/agent`)
-    const state = this.wire.live?.tasks.find((each) => each.task === task)
-    return now ?? (state?.reason?.trim() || 'between turns')
+    if (now && now !== 'Thinking') this.last.set(task, now)
+    const reason = this.wire.live?.tasks.find((each) => each.task === task)?.reason?.trim()
+    // Paused is what the item says already: here, what it was doing before.
+    if (!now && reason === PAUSED_REASON) return this.last.get(task) ?? 'between turns'
+    return now ?? (reason || 'between turns')
   }
 }

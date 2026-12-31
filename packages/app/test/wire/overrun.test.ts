@@ -16,7 +16,14 @@ function machine() {
   const did: string[] = []
   const told: string[] = []
   const at = { now: T }
-  const world = { running: true, stopped: new Set<string>(), refuse: '' }
+  const world = {
+    running: true,
+    turn: 'running',
+    stopped: new Set<string>(),
+    refuse: '',
+    tasks: [] as { task: string; reason: string }[],
+    calls: [] as unknown[],
+  }
   let open: OverrunWire | null = null
   const write = (input: EventInput) => {
     const event = {
@@ -33,7 +40,7 @@ function machine() {
     open?.heard(event)
   }
   const wire = {
-    live: { worktreeOf: () => '/w/refunds', tasks: [] },
+    live: { worktreeOf: () => '/w/refunds', tasks: world.tasks },
     state: { transcript: [] },
     now: () => at.now,
     note: (err: unknown) => {
@@ -54,7 +61,8 @@ function machine() {
         log: { append: async (input: EventInput) => write(input) },
         runs: () => (world.running ? [{ task: TASK }] : []),
         stopped: () => world.stopped,
-        turnOf: () => 'running',
+        turnOf: () => world.turn,
+        workers: { doingByTask: () => world.calls },
         pauseAgent: async () => {
           if (world.refuse) throw new Error(world.refuse)
           did.push('pause')
@@ -143,6 +151,22 @@ describe('work that runs long', () => {
     const last = m.lines('question_asked').at(-1)
     expect(last?.detail).toMatchObject({ stage: 'pause' })
     expect(last?.detail.question).toContain('is being paused')
+  })
+
+  it('says what its agent was doing before, once it is paused', async () => {
+    const m = begun()
+    const call = { at: 1, tool: 'bash', about: 'pnpm test refunds', ok: null }
+    m.world.calls.push({ task: TASK, did: [call], ends: [] })
+    await m.beat(121)
+    await m.beat(240)
+    m.world.turn = 'idle'
+    m.world.tasks.push({ task: TASK, reason: 'paused at its time limit' })
+    m.write({ type: 'turn_done', task: TASK, detail: { status: 'ok' } })
+    await m.beat(275)
+    const last = String(m.lines('question_asked').at(-1)?.detail.question)
+    expect(last).toContain('is paused:')
+    expect(last).toContain('Last seen: Running the tests')
+    expect(last).not.toContain('paused at its time limit')
   })
 
   it('says it is still working where it could not be paused', async () => {
