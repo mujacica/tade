@@ -34,6 +34,8 @@ export interface DocumentIn {
   /** Work made since that waits on its task: somebody acted on it. */
   followed: readonly string[]
   decided: { by: string; words: string; at: number; approved: boolean } | null
+  /** In its task's documents folder and never handed over: read here, and nothing to decide. */
+  loose?: boolean
 }
 
 export const DocumentRowSchema = z.strictObject({
@@ -56,6 +58,8 @@ export const DocumentRowSchema = z.strictObject({
       approved: z.boolean(),
     })
     .nullable(),
+  /** A file beside the documents that nobody handed over. Absent for one that was. */
+  loose: z.boolean().optional(),
   /** What deciding about it must still find true. Opaque, like a task's. */
   rev: z.string(),
 })
@@ -79,6 +83,8 @@ export const DOCUMENT_PIECE = 48 * 1024
 export const DOCUMENT_ASIDE = 16 * 1024
 /** The most of a picture that is sent: base64 of it is still one answer a machine's link carries. */
 export const DOCUMENT_PICTURE = 2_500_000
+/** The longest `.html` document drawn as the page it is. */
+export const DOCUMENT_HTML = 2_000_000
 
 /** What an act on a document assumes: which writing of it was read, and what was decided of it. */
 export function documentRev(one: { at: number; decided: { approved: boolean } | null }): string {
@@ -108,6 +114,7 @@ export function documentRow(one: DocumentIn, budget: Pick<Budget, 'text'>): Docu
             at: new Date(one.decided.at).toISOString(),
             approved: one.decided.approved,
           },
+    ...(one.loose === true ? { loose: true } : {}),
     rev: documentRev(one),
   }
 }
@@ -127,6 +134,7 @@ export const DOCUMENT_WHYS = {
   'not text': 'it is not text',
   'long line': 'one line of it is too long to read here',
   'too big': 'the picture is too big to send',
+  'too long': 'it is too long to draw as a page',
   unread: 'it could not be read',
   busy: 'too much is being read at once',
 } as const
@@ -139,7 +147,16 @@ export interface DocumentsPage {
   all: number
   waiting: number
   from: number
+  /** The orchestrators and groups whose documents can be listed apart. */
+  scopes: DocumentScope[]
   why: DocumentWhy | string | null
+}
+
+/** An orchestrator's projects, or a group's, by its id. */
+export interface DocumentScope {
+  id: string
+  name: string
+  projects: string[]
 }
 
 /** One piece of a document. `from`, `next` and `bytes` count bytes of its file. */
@@ -162,11 +179,18 @@ export interface DocumentPicture {
   why: DocumentWhy | string | null
 }
 
+/** An `.html` document, whole and cleaned, for the frame it is drawn in (`headers.ts`'s `FRAMED_CSP`). */
+export interface DocumentHtml {
+  html: string
+  why: DocumentWhy | string | null
+}
+
 export const noDocuments = (why: DocumentsPage['why']): DocumentsPage => ({
   documents: [],
   all: 0,
   waiting: 0,
   from: 0,
+  scopes: [],
   why,
 })
 export const noDocument = (
@@ -195,7 +219,10 @@ const Whole = z.string().regex(/^\d{1,12}$/)
 export const DocumentAsked = z.strictObject({ task: ID, name: Name })
 export type DocumentAsked = z.infer<typeof DocumentAsked>
 
-const ListWanted = z.strictObject({ from: Whole.default('0') })
+/** Whose: a scope's id, `p:` and one project's name, or nothing for every one. */
+const Of = z.string().max(200).default('')
+
+const ListWanted = z.strictObject({ from: Whole.default('0'), of: Of })
 const PieceWanted = z.strictObject({
   task: ID,
   name: Name,
@@ -204,9 +231,9 @@ const PieceWanted = z.strictObject({
 })
 const PictureWanted = z.strictObject({ task: ID, name: Name, src: z.string().min(1).max(500) })
 
-export type DocumentsKind = 'list' | 'piece' | 'picture'
+export type DocumentsKind = 'list' | 'piece' | 'picture' | 'html'
 export interface DocumentsWanted {
-  list: { from: number }
+  list: { from: number; of: string }
   /**
    * `most`, where set, is the bytes of the file one piece takes in place of
    * `DOCUMENT_PIECE`: what a read that must fit a frame asks (`tade/1`'s
@@ -214,6 +241,7 @@ export interface DocumentsWanted {
    */
   piece: { task: string; name: string; from: number; file: string; most?: number }
   picture: { task: string; name: string; src: string }
+  html: { task: string; name: string }
 }
 
 /** What a request's query asks for, or null where it asks for nothing there is. */
@@ -222,9 +250,12 @@ export function documentsWanted<K extends DocumentsKind>(
   query: URLSearchParams,
 ): DocumentsWanted[K] | null {
   const given = Object.fromEntries(query)
-  const read = { list: ListWanted, piece: PieceWanted, picture: PictureWanted }[kind].safeParse(
-    given,
-  )
+  const read = {
+    list: ListWanted,
+    piece: PieceWanted,
+    picture: PictureWanted,
+    html: DocumentAsked,
+  }[kind].safeParse(given)
   if (!read.success) return null
   const { from, ...rest } = read.data as { from?: string }
   return (from === undefined ? rest : { ...rest, from: Number(from) }) as DocumentsWanted[K]
@@ -235,6 +266,7 @@ export interface WebDocuments {
   list(wanted: DocumentsWanted['list']): Promise<DocumentsPage>
   piece(wanted: DocumentsWanted['piece']): Promise<DocumentPiece>
   picture(wanted: DocumentsWanted['picture']): Promise<DocumentPicture>
+  html(wanted: DocumentsWanted['html']): Promise<DocumentHtml>
 }
 
 /**

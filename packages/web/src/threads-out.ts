@@ -63,7 +63,10 @@ export const THREADS_OUT_MOST = {
 /** A topic's own agent, as the workbench knows it (`threadAgentsKnown`). */
 export interface ThreadAgentIn {
   id: string
+  /** Its lane is alive: it can be told something, and stopped. Never that it is doing anything. */
   running: boolean
+  /** It is in the middle of a turn now, as its harness last said: what `working` is said of. */
+  turning: boolean
   /** Its harness no longer keeps its conversation: it cannot be brought back. */
   gone?: boolean
   harness: string
@@ -588,7 +591,7 @@ export function threadOut(
     ? 'archived'
     : thread.waiting > 0
       ? 'waiting'
-      : agent?.running === true
+      : agent?.running === true && agent.turning
         ? 'working'
         : thread.older
           ? 'older'

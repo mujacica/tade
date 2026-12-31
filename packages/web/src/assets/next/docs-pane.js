@@ -5,7 +5,7 @@
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { markdownIn } from '../markdown.js'
-import { CLOSE_WORD, decidedSaid, docPath, readerOf, startsOf, wroteSaid } from './docs.js'
+import { CLOSE_WORD, decidedSaid, docPath, drawnAs, readerOf, startsOf, wroteSaid } from './docs.js'
 import { nameOf } from './folds.js'
 import { handedFrom } from './hand.js'
 import { handLineOf } from './hand-line.js'
@@ -83,7 +83,8 @@ export function docsPaneOf(
       .catch((err) => {
         unnoted = `comments could not be read here (${err?.message ?? err})`
       })
-    void notes.then((one) => one?.update(row, view, row && doc()))
+    // A file nobody handed over is only read: no comments on it, and no share.
+    void notes.then((one) => one?.update(row, view, doc()?.loose ? null : row && doc()))
   }
   const reader = readerOf(ctx, () => {
     if (row === null) return
@@ -95,7 +96,7 @@ export function docsPaneOf(
   scroll.addEventListener('scroll', () => near(), { passive: true })
 
   function near() {
-    if (row === null || node.hidden) return
+    if (row === null || node.hidden || drawnAs(row.of.name) === 'page') return
     if (scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < NEAR) reader.more()
   }
 
@@ -104,16 +105,45 @@ export function docsPaneOf(
 
   // ── its words ─────────────────────────────────────────────────────────────
 
-  function wordsIn() {
-    const held = reader.held()
+  /**
+   * An `.html` document as the page it is, in a frame that runs no script, sends no form and loads
+   * nothing from anywhere (`headers.ts`'s `FRAMED_CSP`): made again where it was written again.
+   */
+  function pageIn(held) {
+    const { task, name } = row.of
+    const is = held.row?.state === 'written' ? [{ key: `${task} ${name} ${held.row.at}` }] : []
     keyed(
       pages,
-      held.pieces,
+      is,
       (one) => one.key,
-      () => el('div', { class: 'ui-md' }),
+      () =>
+        el('iframe', {
+          class: 'doc-page',
+          attrs: { sandbox: '', title: name, src: docPath('page', { task, name }) },
+        }),
+      () => {},
+    )
+    return is.length > 0
+  }
+
+  function wordsIn() {
+    const held = reader.held()
+    const as = drawnAs(row.of.name)
+    classOn(node, 'is-page', as === 'page')
+    if (as === 'page' && pageIn(held)) {
+      again.hidden = !written()
+      foot.hidden = true
+      return
+    }
+    keyed(
+      pages,
+      as === 'page' ? [] : held.pieces,
+      (one) => one.key,
+      () => (as === 'plain' ? el('pre', { class: 'doc-plain' }) : el('div', { class: 'ui-md' })),
       (page, one) => {
         if (page.tadeWords === one.words) return
         page.tadeWords = one.words
+        if (as === 'plain') return textIn(page, one.words)
         markdownIn(page, one.words)
         for (const said of page.querySelectorAll('[data-picture]')) pictureOf(said)
       },
@@ -320,7 +350,7 @@ export function docsPaneOf(
 
     function update() {
       const is = doc()
-      box.hidden = row === null || is === null
+      box.hidden = row === null || is === null || is.loose === true
       if (box.hidden) return
       const decided = is.decided
       const host = hostOf()
@@ -435,8 +465,18 @@ export function docsPaneOf(
     const known = view.rows.some((one) => one.kind === 'task' && one.id === row.of.task)
     agent.hidden = !known
     agent.setAttribute('href', pathOf({ ...view.place, task: row.of.task }))
-    all.setAttribute('href', pathOf({ ...HOME, view: 'docs' }))
-    textIn(meta, is === null ? '' : parts([wroteSaid(is, view.now), unnoted]))
+    const from = view.place.view === 'docs' ? view.place.at : ''
+    all.setAttribute('href', pathOf({ ...HOME, view: 'docs', at: from }))
+    textIn(
+      meta,
+      is === null
+        ? ''
+        : parts([
+            wroteSaid(is, view.now),
+            drawnAs(row.of.name) === 'page' ? 'Its scripts do not run here' : '',
+            unnoted,
+          ]),
+    )
     meta.hidden = is === null
     wordsIn()
     decide.update()

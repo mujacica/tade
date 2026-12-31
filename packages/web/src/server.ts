@@ -25,7 +25,9 @@ import {
   readDevices,
 } from './devices.ts'
 import {
+  DOCUMENT_WHYS,
   type DocumentsKind,
+  type DocumentWhy,
   documentsWanted,
   noDocument,
   noDocuments,
@@ -49,7 +51,7 @@ import {
   Window,
 } from './guard.ts'
 import { carryFile, pictureHere, type SaidPicture } from './handed.ts'
-import { headersFor } from './headers.ts'
+import { framedHeaders, framedHtml, headersFor } from './headers.ts'
 import { keepingOf } from './installable.ts'
 import { LINK_PATHS, linkDoor } from './link-door.ts'
 import {
@@ -738,6 +740,8 @@ export function webServer(opts: ServerOptions): WebServer {
         return documents('piece', req, res)
       case 'document picture':
         return documents('picture', req, res)
+      case 'document page':
+        return documentPage(req, res)
       case 'open roots':
         return json(res, opened() === null ? { roots: [] } : (opened()?.roots() ?? { roots: [] }))
       case 'open piece': {
@@ -801,6 +805,8 @@ export function webServer(opts: ServerOptions): WebServer {
         const body = await opts.lists(queryOf(req.url ?? '/').toString())
         return body === null ? answer(res, refuse('malformed')) : jsonText(res, body)
       }
+      case 'todos':
+        return json(res, (await opts.todos?.()) ?? { todos: [], left: 0, why: 'off' })
       case 'threads': {
         const wanted = threadsWanted(queryOf(req.url ?? '/'))
         if (wanted === null) return answer(res, refuse('malformed'))
@@ -1378,7 +1384,11 @@ export function webServer(opts: ServerOptions): WebServer {
   }
 
   /** The documents of this machine's work (`documents.ts`). */
-  async function documents(kind: DocumentsKind, req: IncomingMessage, res: Res): Promise<void> {
+  async function documents(
+    kind: Exclude<DocumentsKind, 'html'>,
+    req: IncomingMessage,
+    res: Res,
+  ): Promise<void> {
     const query = queryOf(req.url ?? '/')
     const half = opts.documents
     const read = {
@@ -1397,6 +1407,16 @@ export function webServer(opts: ServerOptions): WebServer {
     }
     const got = await read[kind]()
     return got === null ? answer(res, refuse('malformed')) : json(res, got)
+  }
+
+  /** An `.html` document as the page it is, for the Desk's frame: why not, said in it, where there is none. */
+  async function documentPage(req: IncomingMessage, res: Res): Promise<void> {
+    const wanted = documentsWanted('html', queryOf(req.url ?? '/'))
+    if (wanted === null) return answer(res, refuse('malformed'))
+    const got = (await opts.documents?.html(wanted)) ?? { html: '', why: 'off' as const }
+    const why = got.why === null ? null : (DOCUMENT_WHYS[got.why as DocumentWhy] ?? 'unread')
+    res.writeHead(200, framedHeaders())
+    res.end(why === null ? framedHtml(got.html) : `<p>There is nothing to show here: ${why}.</p>`)
   }
 
   /** The picture made small where `?thumb=1` asks (`Serving.thumb`), and as it is where nothing makes one. */

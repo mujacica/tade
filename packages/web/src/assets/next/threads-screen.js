@@ -28,7 +28,9 @@ import {
   chipOf,
   dayOf,
   factsOf,
+  foldBefore,
   headOf,
+  inTurn,
   jobOf,
   keepThreads,
   messagesOf,
@@ -308,6 +310,8 @@ export function threadsScreen(ctx, shell) {
   const seen = new Set()
   /** The first new message of the open thread, under its New rule until the thread is left. */
   let newFrom = null
+  /** Where the open thread is folded (`foldBefore`), settled as it opens, and whether it was opened out. */
+  let folded = { of: null, before: null, open: false }
 
   const channelAt = (key = shownOpen) =>
     held.places.body?.channels?.find((one) => one.key === key) ?? null
@@ -824,9 +828,18 @@ export function threadsScreen(ctx, shell) {
       const first = thread.unread > 0 ? Math.max(0, said.length - thread.unread) : 0
       newFrom = { thread: thread.key, key: first > 0 ? said[first]?.key : null }
     }
+    if (thread && folded.of !== thread.key) {
+      const first = said.findIndex((one) => one.key === newFrom?.key)
+      const asks = (card) => cardRow(card, ctx.rows()) !== null
+      folded = { of: thread.key, before: foldBefore(said, first, asks), open: false }
+    }
+    const middle = (one, n) => n > 0 && folded.before !== null && one.at < folded.before
+    const folds = said.filter(middle).length
     const out = []
     let last = dayOf(said[0]?.at, now)
-    for (const one of said) {
+    for (const [n, one] of said.entries()) {
+      if (n === 1 && folds > 0) out.push({ key: 'fold', folds })
+      if (!folded.open && middle(one, n)) continue
       const day = dayOf(one.at, now)
       if (day !== last) out.push({ key: `day:${day}`, day })
       last = day
@@ -834,13 +847,29 @@ export function threadsScreen(ctx, shell) {
       out.push(one)
     }
     // While its own agent works: a row under the last message, in its state word.
-    if (thread?.state === 'working')
+    if (inTurn(thread))
       out.push({ key: 'ask:doing', ask: { failed: false, said: typingOf(thread) } })
     out.push(...asksOf(answer).map((ask) => ({ key: `ask:${ask.line}`, ask })))
     return { out, keys: said.map((one) => one.key) }
   }
 
+  /** What stands for a long thread's middle: pressed, every message of it, and again, folded. */
+  const foldRow = () =>
+    into(
+      el('li', { class: 'th-day th-fold-row' }),
+      button('', {
+        kind: 'quiet th-fold',
+        does: () => {
+          folded.open = !folded.open
+          // It stays where the reader pressed rather than going to the newest line.
+          end.leave()
+          ctx.paint()
+        },
+      }),
+    )
+
   function lineRow(one) {
+    if (one.folds !== undefined) return foldRow()
     if (one.day !== undefined)
       return el('li', { class: `th-day${one.fresh ? ' is-new' : ''}`, text: one.day })
     if (one.ask !== undefined)
@@ -875,6 +904,12 @@ export function threadsScreen(ctx, shell) {
   }
 
   function lineFill(item, one, now) {
+    if (one.folds !== undefined) {
+      const fold_ = item.firstChild
+      fold_.setAttribute('aria-expanded', String(folded.open))
+      const said = folded.open ? `Fold ${one.folds} messages` : `Show ${one.folds} more messages`
+      return void textIn(fold_.querySelector('.btn-words'), said)
+    }
     if (one.day !== undefined) return
     if (one.ask !== undefined) {
       const [words, again] = item.children

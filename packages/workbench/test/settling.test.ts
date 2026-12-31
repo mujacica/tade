@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import type { BoxedAgents, BoxedStart } from '../src/boxed.ts'
 import { EventLog } from '../src/events.ts'
+import { reviewingFrom } from '../src/settling.ts'
 import { readTaskFile } from '../src/tasks.ts'
 import { Workbench } from '../src/workbench.ts'
 
@@ -158,5 +159,45 @@ describe('a task that finishes when its review settles', () => {
       { state: 'closed', url: closed.url, number: 12 },
       { state: 'merged', url: closed.url },
     ])
+  })
+})
+
+describe('the tasks whose review a forge is asked about', () => {
+  let seq = 0
+  const NOW = Date.parse('2026-12-30T12:00:00Z')
+  const line = (type: string, task: string | null, detail = {}, minutesAgo = 60) =>
+    ({
+      seq: ++seq,
+      ts: new Date(NOW - minutesAgo * 60_000).toISOString(),
+      type,
+      task,
+      detail,
+    }) as never
+  const opened = (task: string | null, input = {}, ago = 60) =>
+    line('tool_call', task, { tool: 'review_open', input }, ago)
+  const made = (task: string, branch: string, workspace = 'worktree') =>
+    line('task_created', task, { branch, workspace })
+  const of = (...lines: never[]) => reviewingFrom(lines, 'demo', NOW)
+
+  it('is each that opened one, on its own branch, removed since or not, until it settles', () => {
+    const lines = [made('demo/fix', 'fix'), opened('demo/fix'), line('task_removed', 'demo/fix')]
+    expect(of(...lines)).toEqual([{ task: 'demo/fix', branch: 'fix' }])
+    expect(of(...lines, line('review_settled', 'demo/fix', { state: 'merged' }))).toEqual([])
+    expect(of(made('demo/no', 'no'), line('tool_call', 'demo/no', { tool: 'checks_run' }))).toEqual(
+      [],
+    )
+    expect(of(made('other/fix', 'fix'), opened('other/fix'))).toEqual([])
+  })
+
+  it('reads the branch it named, and never takes a shared checkout’s for a task’s own', () => {
+    expect(of(made('demo/a', 'main', 'checkout'), opened('demo/a'))).toEqual([])
+    expect(of(made('demo/a', 'main', 'checkout'), opened('demo/a', { branch: 'a' }))).toEqual([
+      { task: 'demo/a', branch: 'a' },
+    ])
+    expect(of(made('demo/b', 'b'), opened(null, { task: 'demo/b' }))).toHaveLength(1)
+  })
+
+  it('stops asking about one opened a month ago', () => {
+    expect(of(made('demo/a', 'a'), opened('demo/a', {}, 31 * 24 * 60))).toEqual([])
   })
 })

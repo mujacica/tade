@@ -8,10 +8,10 @@
   ▀▀▀│    checkout/stripe-v15 · asked by you · 2m ago                                                            ▕│     
 ─────│▌ □ Refunds go through the ledger                                                        finished · tested ▕│     
 ▖ ▄▄▄│▌   checkout/refunds · asked by orchestrator · 50m ago                                                     ▕│     
-▌  M │  ■ Paginate the search results                                     finished · tested · merged · confirmed ▕│     
-▘ ▀▀▀│    search/pagination · asked by you · 2h ago                                                              ▕│     
-     │  □ The webhook retries twice                                                        finished · checks red ▕│     
-     │    checkout/webhook-retries · asked by agent checkout/refunds · 3h ago                                    ▕│     
+▌  M │  □ The webhook retries twice                                                        finished · checks red ▕│     
+▘ ▀▀▀│    checkout/webhook-retries · asked by agent checkout/refunds · 3h ago                                    ▕│     
+     │  ■ Paginate the search results                                     finished · tested · merged · confirmed ▕│     
+     │    search/pagination · asked by you · 2h ago                                                              ▕│     
      │                                                                                                           ▕│     
      │                                                                                                           ▕│     
      │                                                                                                           ▕│     

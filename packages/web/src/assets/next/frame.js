@@ -136,6 +136,7 @@ const CROSS_WORDS = {
   threads: 'Threads',
   tade: 'Tade',
   docs: 'Documents',
+  todos: 'To-do',
   machine: 'This machine',
   projects: 'Projects',
   terminals: 'Terminals',

@@ -378,7 +378,14 @@ import {
 } from './scheduled-route.ts'
 import { type KeptSchedule, type ScheduleScope, Schedules } from './schedules.ts'
 import { type Scratch, Scratches, scratchOf, type Untold } from './scratch.ts'
-import { recordSettled, type SettledReview, settlingIn } from './settling.ts'
+import {
+  REVIEWING_READS,
+  type Reviewing,
+  recordSettled,
+  reviewingFrom,
+  type SettledReview,
+  settlingIn,
+} from './settling.ts'
 import { PREVIEW_FROM_BOX, RECORD_FROM_BOX } from './shown-from-box.ts'
 import { continueRun as continueAgent } from './sleep.ts'
 import { StoppedAgents } from './stops.ts'
@@ -6332,6 +6339,13 @@ export class Workbench {
   /** The tasks in a project waiting on their review to be merged or closed (`settled`), unfinished. */
   settling(project: string): Promise<string[]> {
     return settlingIn(this.home, this.log, project, this.scope)
+  }
+
+  /** The tasks in a project that opened a review nobody has said settled yet (`reviewingFrom`). */
+  async reviewing(project: string): Promise<Reviewing[]> {
+    // Off the window's thread: every tool call is in it.
+    const lines = await this.eventsAway({ types: [...REVIEWING_READS] })
+    return reviewingFrom(lines, project, Date.now())
   }
 
   /** Write down that a task's review was merged or closed, once (`recordSettled`). */

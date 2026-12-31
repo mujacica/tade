@@ -161,7 +161,10 @@ export const ASKED_MOST = 4
 /** Whom a picker chose, by the ids `mentions` gave: checked again where the words arrive. */
 export const AskedTo = z.array(Somebody).min(1).max(ASKED_MOST)
 
-/** How a thread stands, derived there: something in it waits on you, its agent works, or neither. */
+/**
+ * How a thread stands, derived there: something in it waits on you, its agent works, or neither.
+ * `working` is an agent in a turn now; one alive between turns is `open`, its `agent` `running`.
+ */
 export const THREAD_STATES = ['waiting', 'working', 'open', 'older', 'archived'] as const
 
 /** An orchestrator's id: `tade`, or a company's group. */

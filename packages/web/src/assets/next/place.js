@@ -18,6 +18,7 @@ export const VIEWS = [
   'projects',
   'project',
   'docs',
+  'todos',
   'terminals',
   'machine',
   'timeline',
@@ -80,7 +81,7 @@ export function moved(place) {
 }
 
 /** Whether a place is cross-project, so its head names the place alone instead of the project tabs. */
-const CROSS_VIEWS = ['you', 'threads', 'tade', 'docs', 'machine', 'projects']
+const CROSS_VIEWS = ['you', 'threads', 'tade', 'docs', 'todos', 'machine', 'projects']
 export function crossPlace(place) {
   return (
     place.task === null &&
@@ -147,6 +148,8 @@ export function placeOf(search) {
       shells ||
       threads ||
       asked === 'server' ||
+      asked === 'todos' ||
+      asked === 'docs' ||
       [...PLAIN_VIEWS, 'schedules', 'branches'].includes(asked)
         ? (query.get('at') ?? '')
         : '',
@@ -223,7 +226,7 @@ export function pathOf(place) {
     }
   }
   if (
-    (onPlain(place) || shells || place.view === 'server' || place.view === 'threads') &&
+    (onPlain(place) || shells || ['server', 'threads', 'todos', 'docs'].includes(place.view)) &&
     place.at !== ''
   )
     query.set('at', place.at)

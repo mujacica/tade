@@ -245,7 +245,9 @@ describe('what the page works out', () => {
     }
     // A tree with no project is no tree, and what was open in one is nowhere else.
     expect(placeOf('?v=changes').view).toBe('projects')
-    expect(placeOf('?v=docs&j=app&w=app/fix&at=x')).toEqual({ ...HOME, view: 'docs' })
+    expect(placeOf('?v=machine&j=app&w=app/fix&at=x')).toEqual({ ...HOME, view: 'machine' })
+    // Documents keep an `at` of their own, whose they are, and nothing else of a tree's.
+    expect(placeOf('?v=docs&j=app&w=app/fix&at=x')).toEqual({ ...HOME, view: 'docs', at: 'x' })
     expect(treeOf(HOME)).toBeNull()
     expect(treeOf(treePlace(HOME, TREE, 'files'))).toEqual(TREE)
     expect(sameTree(TREE, { ...TREE })).toBe(true)

@@ -1,7 +1,7 @@
 import type { Share } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
-import type { DocumentPiece, WebDocuments } from '../src/documents.ts'
+import { type DocumentPiece, noDocuments, type WebDocuments } from '../src/documents.ts'
 import { ShareStore, shareDigest } from '../src/share-store.ts'
 import { carrySharedThere, type SharedThereAsk, sharesPut } from '../src/shared.ts'
 import { NOTHING, type WebTrees } from '../src/trees.ts'
@@ -15,7 +15,7 @@ const TASK = 'app/fix-login'
 const NOW = Date.parse('2026-12-24T10:00:00Z')
 
 const documents: WebDocuments = {
-  list: async () => ({ documents: [], all: 0, waiting: 0, from: 0, why: null }),
+  list: async () => noDocuments(null),
   piece: async (wanted): Promise<DocumentPiece> => ({
     row: { asked: { words: 'private question' } } as unknown as DocumentPiece['row'],
     words: `# Plan for ${wanted.task}/${wanted.name}\n`,
@@ -25,6 +25,7 @@ const documents: WebDocuments = {
     file: 'f1',
     why: null,
   }),
+  html: async () => ({ html: '', why: 'none' }),
   picture: async () => ({ type: '', data: '', why: 'none' }),
 }
 

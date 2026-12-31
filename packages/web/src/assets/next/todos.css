@@ -1,0 +1,61 @@
+/* The to-do list (`todos.js`): a box that is the person's, the words asked, and how far it got. */
+.todos {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.todo {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: start;
+  padding: var(--s1) var(--s2) var(--s1) 0;
+}
+.todo + .todo {
+  border-top: 1px solid var(--line);
+}
+.todo-box {
+  display: grid;
+  place-items: center;
+  min-height: 28px;
+}
+.todo-box input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--amber);
+}
+.todo-w {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--s1) 0;
+  border-radius: var(--r);
+  color: var(--ink);
+  font-size: var(--fs2);
+  line-height: 1.4;
+  text-decoration: none;
+}
+a.todo-w[href]:hover {
+  background: var(--hover);
+}
+.todo-w > :first-child {
+  overflow-wrap: anywhere;
+}
+.todo-s {
+  color: var(--dim);
+  font-size: var(--fs1);
+}
+.todo.is-over .todo-w > :first-child {
+  color: var(--dim);
+}
+@media (pointer: coarse) {
+  .todo {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+  .todo-box,
+  .todo-w,
+  .todos-more {
+    min-height: 44px;
+  }
+}

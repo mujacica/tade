@@ -130,9 +130,15 @@ describe('parked work in the window', () => {
       screenOf(terminal.written).some((row) => row.includes('check-for-error-swallowed')),
     )
     const row = find('check-for-error-swallowed')
-    terminal.written = ''
     click(row.col + 1, row.row)
-    await until('its card', () => terminal.written.includes('Add a check for error-swallowed.'))
+    // Asked of the whole screen, never of what was written since the click: only rows that
+    // changed are written again, and the side's TO-DO count changes one the card's words are on.
+    await until('its card', () => {
+      const rows = screenOf(terminal.written)
+      return ['Add a check for error-swallowed.', 'Start now'].every((words) =>
+        rows.some((one) => one.includes(words)),
+      )
+    })
     const button = find('Start now')
     click(button.col + 2, button.row)
     await until('the size picker', () => terminal.written.includes('Start on which size?'))

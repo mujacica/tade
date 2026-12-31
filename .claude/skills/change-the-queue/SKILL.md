@@ -51,7 +51,7 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
 | `packages/cli/src/commands/queue.ts` | `tade queue` start, wait, pause, resume, order, after, retell: `changeQueued` as yours, refused while a window holds the home |
 | `packages/extensions/core/src/port.ts`, `host.ts` | `ExtensionWatch`, and the host that looks with one |
 | `packages/extensions/deps/src/updates.ts` | the worked example of a watch that edits a project |
-| `packages/core/src/todos.ts`, `workbench/src/todos.ts`, `app/src/wire/todos.ts`, `panels/todos/`, `orchestrator/src/tools-todos.ts`, `cli/src/commands/todos.ts` | the to-do list: `todosFrom` folds every `task_created` into an item and every stage after it from lines already written (`TODO_READS`); the person's tick is the one line written (`todo_confirmed`, `confirmTodo`), the orchestrator's only on their line, and a `run_started` takes it back |
+| `packages/core/src/todos.ts`, `workbench/src/todos.ts`, `app/src/wire/todos.ts`, `wire/web-todos.ts` and the Desk's `todos.js`, `panels/todos/`, `orchestrator/src/tools-todos.ts`, `cli/src/commands/todos.ts` | the to-do list: `todosFrom` folds every `task_created` into an item and every stage after it from lines already written (`TODO_READS`); the person's tick is the one line written (`todo_confirmed`, `confirmTodo`), the orchestrator's only on their line, and a `run_started` takes it back |
 
 ## Rules
 

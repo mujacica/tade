@@ -1,6 +1,6 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS  2                     / search  ▕│ # general                             Tade answers ▾ │ Safari login fails                            ☆   ×  
+▖ ▄▄▄ │ THREADS  2                     / search  ▕│ # general                             Tade answers ▾ │ Safari login fails                     ☆   wide   ×  
 ▌  1  │                                          ▕│──────────────────────────────────────────────────────│ Tade answers ▾ · 4 msgs · started Sun 13 Sep 13:00 … 
 ▘ ▀▀▀ │  # general                             1 ▕│                                                      │──────────────────────────────────────────────────────
   ▄▄▄ │  # releases                            1 ▕│                                                      │                                                      
@@ -32,7 +32,7 @@
    ▦  │                                          ▕│ ▌ you  13:20                                         │   ok, do that                                        
    ≡  │                                          ▕│   @ci-cache how far is the cache work?               │                                                      
    ○  │                                          ▕│   └ ci-cache · 1 reply · 39m                         │ ⠋ Tade is thinking                                   
-      │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ b close · n message the channel · i who · p pin · m… 
+      │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ b close · w wide · n message the channel · i who · … 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                 

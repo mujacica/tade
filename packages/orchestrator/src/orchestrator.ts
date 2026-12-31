@@ -257,6 +257,27 @@ export type OrchestratorEvent =
   | { type: 'problem'; text: string }
   | { type: 'exited'; code: number | null }
 
+/** The skills a harness finds for these projects, its account and Tade, or why there are none. */
+async function skillsOn(
+  adapter: WorkerAdapter,
+  projects: Readonly<Record<string, string>>,
+  taken: Iterable<string>,
+  account: string | null,
+  /** What one not started yet would be handed; absent, what this one was launched with. */
+  handed?: readonly string[],
+): Promise<SkillsHere> {
+  if (!adapter.skills) return { skills: [], why: `${adapter.id} takes no skill by name` }
+  const names = new Map(Object.entries(projects).map(([name, root]) => [root, name]))
+  const found = await adapter.skills(ORCHESTRATOR_RUN, [...names.keys()], handed)
+  const owner = (one: (typeof found)[number]) =>
+    skillOwner(one, (cwd) => names.get(cwd) ?? cwd, account)
+  if (found.length > 0) return { skills: invocable(found, owner, taken), why: null }
+  const of = [...names.values()]
+  const looked =
+    of.length === 0 ? 'it has no projects, and neither' : `none in ${of.join(', ')}, and neither`
+  return { skills: [], why: `${looked} its account nor Tade has one` }
+}
+
 /**
  * The adapter of the harness the orchestrator talks through, on `account` —
  * the one the config names (`orchestratorAccount`) unless another is asked
@@ -1887,13 +1908,25 @@ export class Orchestrator {
     projects: Readonly<Record<string, string>>,
     taken: Iterable<string>,
   ): Promise<SkillsHere> {
-    if (!this.adapter.skills)
-      return { skills: [], why: `${this.adapter.id} takes no skill by name` }
-    const names = new Map(Object.entries(projects).map(([name, root]) => [root, name]))
-    const found = await this.adapter.skills(ORCHESTRATOR_RUN, [...names.keys()])
-    const owner = (one: (typeof found)[number]) =>
-      skillOwner(one, (cwd) => names.get(cwd) ?? cwd, this.runningAs)
-    return { skills: invocable(found, owner, taken), why: null }
+    return skillsOn(this.adapter, projects, taken, this.runningAs)
+  }
+
+  /**
+   * The same before it has started, starting nothing: they are files its harness reads, so
+   * opening a list costs no process and no turn. `opts` is what it would start on.
+   */
+  static async skillsBefore(
+    opts: Pick<
+      OrchestratorOptions,
+      'config' | 'home' | 'runDir' | 'env' | 'adapter' | 'account' | 'extensions'
+    >,
+    projects: Readonly<Record<string, string>>,
+    taken: Iterable<string>,
+  ): Promise<SkillsHere> {
+    const adapter = adapterFor(opts)
+    if (!adapter) return { skills: [], why: 'Tade has no harness of the name it is set to run on' }
+    const handed = opts.extensions?.extras.skills ?? []
+    return skillsOn(adapter, projects, taken, runsAs(opts), handed)
   }
 
   /** A model said the way people say it, among its harness's. Throws what to ask. */

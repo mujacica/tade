@@ -75,7 +75,7 @@ import { offerReload } from './reload-offer.js'
 import { keepRestartHidden, restartHiddenKept, restartPutAway } from './restart-hidden.js'
 import { PANE_VIEWS, screensOf } from './screens.js'
 import { sizesOn } from './sizes.js'
-import { tadesOf, talksIn, teamBeside } from './talks.js'
+import { machineTades, tadesOf, talksIn, teamBeside } from './talks.js'
 import { terminalCounter } from './terminal-count.js'
 import { themeKept, themeOn } from './theme.js'
 
@@ -153,6 +153,13 @@ const ctx = {
     ctx.screen('tade')
     talk.toFoot()
   },
+  /** An orchestrator's tile on the rail or in the drawer: its conversation, on the machine it runs on. */
+  talkOn: (machine, id) => {
+    if (machine === HERE) return ctx.talkWith(id)
+    if (chosen !== machine) choose(machine)
+    ctx.screen('tade')
+    talk.toFoot()
+  },
   /** The Inbox's tile on the rail: every machine's Inbox, on this machine's page. */
   inbox: () => go({ ...HOME, projects: place.projects, byProject: place.byProject }, 'push'),
   back: () => {
@@ -165,6 +172,7 @@ const ctx = {
     // A screen of Settings goes back to Settings, and Settings to the Inbox.
     else if (onPlain(place))
       go(place.view === 'settings' ? HOME : { ...HOME, view: 'settings' }, 'replace')
+    else if (place.view === 'todos') ctx.screen('tade')
     else if (place.view === 'machine') go(HOME, 'replace')
     // A thread goes back to its channel, a channel to the Threads place.
     else if (place.view === 'threads' && (place.at !== '' || place.of !== ''))
@@ -383,6 +391,8 @@ function go(asked, how) {
     onCard(next) ||
     next.view === 'project' ||
     next.view === 'machine' ||
+    next.view === 'todos' ||
+    (next.view === 'docs' && next.at !== '') ||
     (next.view === 'threads' && next.of !== '') ||
     onTimeline(next) ||
     onTree(next) ||
@@ -676,10 +686,15 @@ function railIn(need, now, total) {
   // Said in each one's name where it runs, so `Tade` is never read as a Tade Server named so.
   const own = places.find((one) => one.id === HERE)?.name ?? 'this machine'
   tades = tadesOf(talk.shown(), ownRows, talkOf(held.own)?.busy === true, own)
-  const tiles = tilesOf(places, onInbox ? '' : chosen, need, now, ownAgents)
-  // One machine has no wide rail, but the phone's drawer still names it above the screens.
+  const talking = onTalk()
+  const grouped = (all) => machineTades(all, tades, chosen, talking)
+  const tiles = grouped(tilesOf(places, onInbox ? '' : chosen, need, now, ownAgents))
+  // One machine alone is still named above the screens in the phone's drawer, and on the rail where
+  // it has several orchestrators to stand under it.
   const drawerTiles =
-    tiles.length > 0 ? tiles : tilesOf([alone(need)], onInbox ? '' : chosen, need, now, ownAgents)
+    tiles.length > 0
+      ? tiles
+      : grouped(tilesOf([alone(need)], onInbox ? '' : chosen, need, now, ownAgents))
   document.body.classList.toggle('has-rail', shown)
   // What waits on you on every machine, the window's tile's own face (`inboxFace`).
   const waiting = held.own.inbox?.waiting ?? null
@@ -692,7 +707,7 @@ function railIn(need, now, total) {
   // What is in it, by kind, as the window's tile says it: every machine's rows (`inboxGroupOf`).
   const groups = inbox.groups()
   const face = inboxFace({ total, unseen: Math.min(total, unseen), tade }, groups)
-  rail.update(tiles, face, onInbox, view === 'threads')
+  rail.update(tades.length > 1 ? drawerTiles : tiles, face, onInbox, view === 'threads')
   // On this machine's Inbox the pill says every machine, as the Inbox is.
   pill.update(tiles, place.view === 'you' && place.task === null)
   sheet.update(tiles, face, onInbox)

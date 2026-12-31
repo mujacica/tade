@@ -16,6 +16,7 @@ import {
   chipOf,
   dayOf,
   factsOf,
+  foldBefore,
   headOf,
   isLong,
   jobOf,
@@ -1278,6 +1279,63 @@ describe('the screen', () => {
       ?.dispatchEvent(new StillEvent('click'))
     await settled()
     expect(acts().map((one) => one.body.change)).toEqual(['seen', 'pin'])
+  })
+
+  it('folds the middle of a long thread behind one press, and folds it again', async () => {
+    const m = machine()
+    const said = (n: number) => ({
+      seq: n,
+      at: ago(400 - n * 10),
+      by: n % 2 ? 'agent' : 'you',
+      kind: 'said',
+      says: `message ${n}`,
+    })
+    const lines = Array.from({ length: 20 }, (_, n) => said(n))
+    const quiet = { ...APNS, unread: 0 }
+    m.answers.thread = { thread: quiet, lines, left: 0, agentWords: 'read', why: null }
+    const at = { of: 'channel:general', at: APNS.key }
+    await settle(m, at)
+    const shown = () => texts(m.shell.node.querySelectorAll('.th-lines .th-says'))
+    const fold = () => m.shell.node.querySelector('.th-fold')
+    expect(shown()).toEqual(['message 0', ...[15, 16, 17, 18, 19].map((n) => `message ${n}`)])
+    expect(fold()?.textContent).toBe('Show 14 more messages')
+    fold()?.click()
+    m.at(at)
+    expect(shown()).toHaveLength(20)
+    expect(fold()?.textContent).toBe('Fold 14 messages')
+    // What is said next is drawn under it, and the fold stays where it was.
+    m.answers.thread = { thread: quiet, lines: [...lines, said(20)], left: 0, why: null }
+    fold()?.click()
+    m.at(at)
+    expect(shown()).toHaveLength(6)
+  })
+
+  it('never folds away what is unread or a question still open', () => {
+    const all = Array.from({ length: 20 }, (_, n) => ({ at: ago(400 - n * 10), n }))
+    const open = (over: number) => all.map((one) => (one.n === over ? { ...one, card: {} } : one))
+    expect(foldBefore(all, -1, () => true)).toBe(all[15]?.at)
+    expect(foldBefore(all, 9, () => true)).toBe(all[9]?.at)
+    expect(foldBefore(open(6), 9, () => true)).toBe(all[6]?.at)
+    expect(foldBefore(open(6), 9, () => false)).toBe(all[9]?.at)
+    // Nothing worth folding: a short thread, or one with all of it unread.
+    expect(foldBefore(all.slice(0, 12), -1, () => true)).toBeNull()
+    expect(foldBefore(all, 1, () => true)).toBeNull()
+  })
+
+  it('draws its agent at work while it is in a turn, and nothing between turns', async () => {
+    const foot = async (over: Partial<Thread>) => {
+      const m = machine()
+      const given = m.answers.thread as { thread: Thread }
+      m.answers.thread = { ...given, thread: { ...given.thread, waiting: 0, ...over } }
+      await settle(m, { of: 'channel:releases', at: 'task:tade/apns-push-sender' })
+      return texts(m.shell.node.querySelectorAll('.th-ask')).join()
+    }
+    expect(await foot({ state: 'working', doing: 'Running the tests' })).toContain(
+      'running the tests…',
+    )
+    expect(await foot({ state: 'open', doing: 'Idle' })).toBe('')
+    // A Tade from before the fix calls every live agent `working`, and its word says otherwise.
+    expect(await foot({ state: 'working', doing: 'Idle' })).toBe('')
   })
 
   it('says Reply in the box, who it goes to, and what it can be asked for only while it is focused', async () => {

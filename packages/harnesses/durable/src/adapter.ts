@@ -1149,18 +1149,27 @@ export class DurableAdapter implements WorkerAdapter {
   }
 
   /** Its projects' skills, those its launch file handed it, and those in its account's folder. */
-  async skills(run: RunId, cwds: readonly string[]): Promise<SkillFound[]> {
-    let tade: string[] = []
+  async skills(
+    run: RunId,
+    cwds: readonly string[],
+    handed?: readonly string[],
+  ): Promise<SkillFound[]> {
+    const tade = handed ?? (await this.launchedWith(run))
+    const account = join(this.claude.configDir, 'skills')
+    return skillsToCall({ cwds, tade, account, trouble: this.opts.onWarning })
+  }
+
+  /** The skills its launch file handed it. */
+  private async launchedWith(run: RunId): Promise<readonly string[]> {
     try {
       const said: unknown = JSON.parse(await readFile(this.launchFile(run), 'utf8'))
-      tade = DurableLaunch.parse(said).skills
+      return DurableLaunch.parse(said).skills
     } catch (err) {
       // No launch file is a run that was handed none; one that cannot be read is said.
       if ((err as NodeJS.ErrnoException).code !== 'ENOENT')
         this.opts.onWarning(`could not read what ${run} was launched with: ${String(err)}`)
+      return []
     }
-    const account = join(this.claude.configDir, 'skills')
-    return skillsToCall({ cwds, tade, account, trouble: this.opts.onWarning })
   }
 
   async queue(run: RunId, message: string): Promise<void> {

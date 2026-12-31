@@ -10,6 +10,10 @@ export const AGAIN_MS = 10 * 60_000
 // destroyed"), and a task on a server has that rule unless it was made with
 // another.
 //
+// **And any other task that opened a review**, whatever finishes it: that its
+// work landed is what the person's to-do list says of it (`todosFrom`), and
+// nothing else here ever hears of a merge somebody pressed on the forge.
+//
 // **It finishes nothing.** A watch may only add work, and what it adds here is
 // a fact: a `review_settled` line, written once through the window
 // (`ExtensionWorkbench.settled`). The task's own rule reads it in the window and
@@ -24,7 +28,7 @@ export const settled: ExtensionWatch = {
   id: 'settled',
   title: 'Reviews merged or closed',
   means:
-    'looks at the reviews of tasks that finish when their review is merged or closed, and writes down when one is, so the task finishes',
+    'looks at the reviews tasks opened and writes down when one is merged or closed, so the to-do list says so and a task waiting on that finishes',
   // Woken by a review opened or merged through Tade and by a commit landing,
   // and by itself while a task waits on its review (`again`), as the clock
   // used to every ten minutes; the hour is the sweep.
@@ -47,16 +51,21 @@ export const settled: ExtensionWatch = {
     if (!tade?.settling || !tade.settled) {
       return { found: [], since, said: 'this window cannot say which tasks wait on a review' }
     }
-    const waiting = await tade.settling(ctx.watching.name)
-    if (waiting.length === 0) return { found: [], since }
+    const project = ctx.watching.name
+    const waiting = new Map<string, string>()
+    for (const { task, branch } of (await tade.reviewing?.(project)) ?? [])
+      waiting.set(task, branch)
+    for (const task of await tade.settling(project))
+      waiting.set(task, await branchOfTask(ctx.home, task))
+    if (waiting.size === 0) return { found: [], since }
     // A merge on the forge says nothing here, so while one waits it is asked again soon.
     const again = AGAIN_MS
     const where = await whereOf(ctx, ctx.watching)
     if ('problem' in where) throw new Error(where.problem)
-    for (const task of waiting) {
+    for (const [task, branch] of waiting) {
       // A forge that did not answer is a look that failed, never "still open".
       const review = await where.forge
-        .reviewOf(where.repo, await branchOfTask(ctx.home, task))
+        .reviewOf(where.repo, branch)
         .catch((err: unknown) => Promise.reject(asLookFailed(err, where)))
       if (!review || (review.state !== 'merged' && review.state !== 'closed')) continue
       // A review on its branch naming another task is not this task's.

@@ -1,5 +1,6 @@
 import type { TaskSize } from '@tade/core'
 import type { From, Outcome } from './acting.ts'
+import type { TodoCall } from './todos.ts'
 
 // The presses a paired device was missing (the Away spike's piece 4): each a
 // verb the window, the CLI or the orchestrator already had and a phone did
@@ -248,5 +249,6 @@ export interface PressActing {
   hand(call: HandCall, from: From): Promise<Outcome>
   seen(call: SeenCall, from: From): Promise<Outcome>
   dismiss(call: DismissCall, from: From): Promise<Outcome>
+  todo(call: TodoCall, from: From): Promise<Outcome>
   leftovers(call: LeftoversCall, from: From): Promise<Outcome>
 }

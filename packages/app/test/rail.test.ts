@@ -414,6 +414,58 @@ describe('each machine’s orchestrator', () => {
   })
 })
 
+describe('the orchestrators under the machine they run on', () => {
+  const several = {
+    orchestrators: [
+      { id: 'tade', name: 'Tade', on: true, busy: false, fresh: false },
+      { id: 'northwind', name: 'Northwind', on: false, busy: false, fresh: true },
+    ],
+  }
+  const vps = linked(server('vps', { projects: [] }))
+
+  it('are a row each: this machine’s under it, and a server’s one under the server', () => {
+    const rows = railOf(world(), { ...several, ...vps }, RAIL.most).map((row) => row.trimEnd())
+    expect(rows.slice(7)).toEqual([
+      '',
+      '  [M] this Mac',
+      '      idle',
+      '  [T] Tade',
+      '  [N]•Northwind',
+      '',
+      '  [V] vps',
+      '      idle',
+      '  [T] Tade',
+    ])
+    // Folded to the boxes, the letters stay in the boxes' columns.
+    expect(railOf(world(), { ...several, ...vps }, RAIL.boxes)[11]).toBe('  [N]•')
+  })
+
+  it('open that conversation from anywhere along the row', () => {
+    const { hits } = renderRail(
+      world(),
+      frame({ ...several, ...vps }),
+      RAIL.most,
+      20,
+      PLAIN,
+      NO_POINTER,
+    )
+    const at = (row: number) =>
+      hits.find((hit) => hit.row === row && hit.target.kind !== 'scroll')?.target
+    expect(at(11)).toEqual({ kind: 'action', name: 'talk-with:northwind' })
+    expect(at(15)).toEqual({ kind: 'bottom-tab', tab: talkTab('vps') })
+  })
+
+  it('draw the rail with one machine and nothing waiting, and none is listed where there is one', () => {
+    expect(railShown(0, 0, false, true)).toBe(true)
+    expect(
+      draw(world(), frame({ ...several, height: 40 }))
+        .rows.map(stripTerminalSequences)
+        .join('\n'),
+    ).toContain('[N]•')
+    expect(railOf(world(), vps, RAIL.most).join('\n')).not.toContain('Tade')
+  })
+})
+
 describe('the rail opened', () => {
   it('names each tile from `named` beside its box, and says under it what is going on there', () => {
     const named = railOf(world(), linked(server('vps')), RAIL.named)

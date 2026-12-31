@@ -1,6 +1,6 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS  3                     / search  ▕│ # general                             Tade answers ▾ │ Fan noise on the laptop  ⠋ wo…   Opus 5.5 ▾   ☆   ×  
+▖ ▄▄▄ │ THREADS  3                     / search  ▕│ # general                             Tade answers ▾ │ Fan noise on the laptop   Opus 5.5 ▾   ☆   wide   ×  
 ▌  1  │                                          ▕│──────────────────────────────────────────────────────│ its agent answers ▾ · 2 msgs · started Sun 13 Sep 1… 
 ▘ ▀▀▀ │  # general                             2 ▕│                                                      │──────────────────────────────────────────────────────
   ▄▄▄ │  # releases                            1 ▕│                                                      │                                                      
@@ -32,7 +32,7 @@
    ▦  │                                          ▕│ ▌ you  13:48                                         │ k7f2 13:50  asked you in the Inbox: Wants to run     
    ≡  │                                          ▕│   why is my laptop’s fan going?                      │             sudo mdutil -i off ~/Library/Developer   
    ○  │                                          ▕│ ● └ Tade · 1 reply · 12m · ⠋ its agent working       │ ⠋ reading mds_stores.log…                            
-      │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ b close · n message the channel · i who · p pin · m… 
+      │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ b close · w wide · n message the channel · i who · … 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

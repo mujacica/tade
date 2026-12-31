@@ -18,8 +18,20 @@ export function docPath(kind, asked) {
     list: '/api/documents',
     piece: '/api/document/read',
     picture: '/api/document/picture',
+    page: '/api/document/page',
   }[kind]
   return `${path}?${new URLSearchParams(asked)}`
+}
+
+/** How one is drawn, by its name: a page as itself, markdown as it reads, anything else as typed. */
+export const drawnAs = (name) =>
+  /\.html?$/i.test(name) ? 'page' : /\.(md|markdown|mdx)$/i.test(name) ? 'markdown' : 'plain'
+
+/** The projects a list is over by its address: a scope's, `p:` and one project's, or null for every one. */
+export function projectsUnder(scopes, at) {
+  if (at === '') return null
+  if (at.startsWith('p:')) return [at.slice(2)]
+  return scopes.find((one) => one.id === at)?.projects ?? []
 }
 
 /** What was decided of one, or an empty line where nobody has. */
@@ -61,26 +73,36 @@ export function startsOf(rows, doc) {
  * The list, undecided first. `documents` is what the machine's list said; `rows`
  * has the undecided ones as they are now, so one that came since is in it already.
  */
-export function docSections(documents, rows, place, now) {
+export function docSections(documents, rows, place, now, projects = null) {
   const all = new Map()
   for (const doc of documents) {
     const row = rowOf(doc, now)
     all.set(row.key, row)
   }
   for (const row of rows) if (row.kind === 'doc') all.set(row.key, row)
-  const shown = [...all.values()].filter((row) => inFilter(place, row))
+  const shown = [...all.values()].filter(
+    (row) => inFilter(place, row) && (projects === null || projects.includes(row.project)),
+  )
   const newest = (a, b) => (b.at ?? 0) - (a.at ?? 0) || (a.key < b.key ? -1 : 1)
-  const open = shown.filter((row) => row.doc.decided === null).sort(newest)
+  const open = shown.filter((row) => row.doc.decided === null && !row.doc.loose).sort(newest)
   const over = shown.filter((row) => row.doc.decided !== null).sort(newest)
   return [
     { key: 'open', word: 'To decide', open: true, rows: open },
     { key: 'over', word: 'Decided', open: true, rows: over },
+    {
+      key: 'loose',
+      word: 'Files beside them',
+      open: true,
+      rows: shown.filter((row) => row.doc.loose).sort(newest),
+    },
   ].filter((section) => section.rows.length > 0)
 }
 
 /** A document's row in the list, said as it was decided where it was. */
 function rowOf(doc, now) {
   const row = docRow(doc)
+  // Nobody handed it over, so nothing is asked about it.
+  if (doc.loose) return { ...row, group: 'off', what: `Written by ${nameOf(doc.task)}` }
   if (doc.decided === null) return row
   return { ...row, group: 'done', what: decidedSaid(doc, now) }
 }

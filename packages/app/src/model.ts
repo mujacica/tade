@@ -390,6 +390,12 @@ export interface AppState {
     owned?: true
     /** The open thread's info shown under its head (`i`): who answers in it, and the agents it called. */
     info?: true
+    /** The open thread on the pane's whole width (`w`) rather than beside its channel. */
+    wide?: true
+    /** When the open thread was opened: what is said after it is never folded away. */
+    opened?: number
+    /** The middle of a long open thread shown (`o`) rather than folded to a row. */
+    unfolded?: true
   }
   /**
    * The thread the lower pane's Threads tab shows (`THREAD_TAB`), by its key:

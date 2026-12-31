@@ -192,6 +192,11 @@ export function composerOf(ctx, on) {
       void signing.open(send)
       return
     }
+    if (on.todos !== undefined && /^\s*\/todos\s*$/i.test(words)) {
+      put('')
+      on.todos()
+      return
+    }
     if (files.some((one) => one.reading)) {
       say('A picture is still being read. Press Send again in a moment.')
       return

@@ -36,6 +36,7 @@ import type { WebSkills } from './skills.ts'
 import type { Listener, Origin, Surface } from './surface.ts'
 import type { TalkListed } from './talks.ts'
 import type { Tickets } from './tickets.ts'
+import type { TodosOut } from './todos.ts'
 import type { WebTrees } from './trees.ts'
 import type { WebWorkFinding } from './work-find.ts'
 
@@ -286,6 +287,8 @@ export interface ServerOptions {
    * same half. Absent, the page's side draws none.
    */
   lists?: (query: string) => Promise<string | null>
+  /** Everything asked for on this machine and how far it got (`todos.ts`). Absent, none is read. */
+  todos?: () => Promise<TodosOut>
   /**
    * One agent's own words and work, read out of its record on a thread of its
    * own (`work.ts`). Absent, every answer says this Tade does not read them.

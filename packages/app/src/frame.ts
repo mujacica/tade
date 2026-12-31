@@ -6,6 +6,7 @@ import type {
   InboxPulse,
   ThreadArea,
   ThreadFold,
+  Todo,
   Waiting,
   WaitingInThread,
 } from '@tade/core/pure'
@@ -727,6 +728,8 @@ export interface Frame {
    * Asked only while the place or the Inbox is open.
    */
   threads?: ThreadsFacts | { loading: string }
+  /** What is still open of what was asked for in the project in front (`wire/todos.ts`); null until read. */
+  todos?: readonly Todo[] | null
   /**
    * The lower pane's Threads tab: the thread it shows, and how that thread's
    * own agent stands (`wire/thread-tab.ts`). Absent where the tab shows no

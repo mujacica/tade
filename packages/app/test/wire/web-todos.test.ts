@@ -1,0 +1,50 @@
+import { byOf, Moved, NotThere } from '@tade/web'
+import { Workbench } from '@tade/workbench'
+import { afterEach, describe, expect, it } from 'vitest'
+import { tmp } from '../../../../test/fixtures/mkrepo.ts'
+import type { Wiring } from '../../src/wire/context.ts'
+import { tickTodo, todosOut } from '../../src/wire/web-todos.ts'
+
+// The to-do list a page reads, and the tick from a person's own device: over a real journal.
+
+let client: Workbench | null = null
+afterEach(async () => {
+  await client?.close()
+  client = null
+})
+
+async function opened() {
+  client = await Workbench.open({ home: tmp('tade-web-todos-') })
+  const { log } = client
+  await log.append({
+    type: 'task_created',
+    task: 'app/login',
+    detail: { intent_spoken: 'Fix the login with sekret-key-123456' },
+  })
+  await log.append({ type: 'task_done', task: 'app/login', detail: { by: 'agent' } })
+  return { opts: { client } } as unknown as Wiring
+}
+
+describe('the to-do list for a page', () => {
+  it('says each item in the words it was asked in, keys out, and ticks it once as that device', async () => {
+    const wire = await opened()
+    const [item] = (await todosOut(wire, ['sekret-key-123456'])).todos
+    expect(item).toMatchObject({ task: 'app/login', marks: ['finished'], open: true })
+    expect(item?.asked).toMatch(/^Fix the login with/)
+    expect(item?.asked).not.toContain('sekret')
+    const by = byOf({ how: 'remote', device: 'd1' })
+    const call = { item: 'app/login', was: item?.rev ?? '', confirmed: true }
+    expect((await tickTodo(wire, call, by)).did).toBe(true)
+    // The same press on the screen it was drawn from: it has moved, and nothing is written twice.
+    await expect(tickTodo(wire, call, by)).rejects.toBeInstanceOf(Moved)
+    const lines = await client?.events({ types: ['todo_confirmed'] })
+    expect(lines?.map((one) => one.detail)).toEqual([{ confirmed: true, by: 'device d1' }])
+    expect((await todosOut(wire, [])).todos[0]).toMatchObject({ open: false, confirmed: true })
+  })
+
+  it('refuses work nobody asked for', async () => {
+    const wire = await opened()
+    const call = { item: 'app/none', was: 'x', confirmed: true }
+    await expect(tickTodo(wire, call, 'you')).rejects.toBeInstanceOf(NotThere)
+  })
+})

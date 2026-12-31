@@ -1,6 +1,6 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS  4                     / search  ▕│ # general                             Tade answers ▾ │ Which tests are slow                          ☆   ×  
+▖ ▄▄▄ │ THREADS  4                     / search  ▕│ # general                             Tade answers ▾ │ Which tests are slow                   ☆   wide   ×  
 ▌  1  │                                          ▕│──────────────────────────────────────────────────────│ its agent answers ▾ · 3 msgs · started Sun 13 Sep 1… 
 ▘ ▀▀▀ │  # general                             3 ▕│                                                      │──────────────────────────────────────────────────────
   ▄▄▄ │  # releases                            1 ▕│                                                      │                                                      
@@ -32,7 +32,7 @@
    ▦  │                                          ▕│ ▌ you  13:48                                         │ ▌ you  13:46                                         
    ≡  │                                          ▕│   why is my laptop’s fan going?                      │   @speed-up-heart-tests can you look at the first    
    ○  │                                          ▕│ ● └ Tade · 1 reply · 12m · ⠋ its agent working       │   one?                                               
-      │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ b close · n message the channel · i who · p pin · m… 
+      │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ b close · w wide · n message the channel · i who · … 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

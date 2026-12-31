@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { perCompany } from '@tade/core'
 import { isChatLane, type ReloadJob } from '@tade/core/pure'
 import { conversationShown, flashing, unreadSince } from '../flash.ts'
 import type { Frame } from '../frame.ts'
@@ -420,6 +421,7 @@ export class Window implements Subject {
       this.wire.opts.linkedServers?.held().length ?? 0,
       this.deps.waiting?.() ?? 0,
       this.wire.state.side === 'decisions' || this.wire.state.side === 'threads',
+      perCompany(this.wire.opts.config),
     )
     return {
       ...(sidebarWidth ? { sidebarWidth } : {}),

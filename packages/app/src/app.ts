@@ -28,6 +28,7 @@ import {
   type Wiring,
   type WorkerImageFile,
 } from './wire/context.ts'
+import { Documents } from './wire/documents.ts'
 import type { Earlier } from './wire/earlier.ts'
 import { Extensions } from './wire/extensions.ts'
 import { FaceScreen } from './wire/face-screen.ts'
@@ -598,6 +599,10 @@ export class App {
       this.checks,
       new Spend(this.wire),
       new Todos(this.wire),
+      new Documents(this.wire, {
+        read: (path) => this.files.openFile(path),
+        show: (path) => void this.files.showInApp(path),
+      }),
       this.plans,
       this.notes,
       this.schedules,
@@ -645,6 +650,10 @@ export class App {
       sendSkill: (said) => this.skills.send(said),
     })
     // An agent chosen from an orchestrator's `≡` opens its own menu there, as its row's would.
+    this.orchestrators.todos = (id) => void this.router.run(`todos-of:${id}`)
+    const documents = (of: string) => void this.router.run(`documents-of:${of}`)
+    this.orchestrators.documents = documents
+    this.projects.documents = documents
     this.orchestrators.agentMenu = (task) => {
       const at = this.wire.state.panel?.kind === 'menu' ? this.wire.state.panel.anchor : null
       this.router.openMenu(

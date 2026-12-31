@@ -10,6 +10,7 @@ import {
   pieceEnd,
   type WebDocuments,
 } from '../src/documents.ts'
+import { CSP, framedHtml } from '../src/headers.ts'
 import { cleanPiece } from '../src/screen.ts'
 import { type Answer, ask, closeAll, pair, start } from './harness.ts'
 
@@ -48,7 +49,7 @@ describe('what may be asked', () => {
       from: 9,
       file: '1.2.3',
     })
-    expect(documentsWanted('list', query(''))).toEqual({ from: 0 })
+    expect(documentsWanted('list', query(''))).toEqual({ from: 0, of: '' })
     expect(documentsWanted('picture', query('task=app/plan&name=p.md&src=x.png'))).toEqual({
       task: 'app/plan',
       name: 'p.md',
@@ -163,6 +164,10 @@ function windowOf(asked: unknown[]): WebDocuments {
       asked.push(wanted)
       return { type: 'image/png', data: 'AAAA', why: null }
     },
+    html: async (wanted) => {
+      asked.push(wanted)
+      return { html: '<h1>Plan</h1><script>steal()</script>', why: null }
+    },
   }
 }
 
@@ -197,6 +202,38 @@ describe('the routes', () => {
       expect((await ask(one, path, { headers })).status, path).toBe(400)
     }
     expect(asked).toHaveLength(3)
+  })
+
+  it('draws an .html one in a frame of its own: no script, nothing loaded, and only the Desk frames it', async () => {
+    const one = await start({}, { documents: windowOf([]) })
+    const path = '/api/document/page?task=app/plan&name=plan.html'
+    expect((await ask(one, path)).status).toBe(401)
+    const { cookie } = await pair(one)
+    const got = await ask(one, path, { headers: { cookie } })
+    expect(got.status).toBe(200)
+    expect(got.headers['content-type']).toBe('text/html; charset=utf-8')
+    expect(got.text).toContain('<h1>Plan</h1>')
+    const rules = String(got.headers['content-security-policy']).split('; ')
+    // `sandbox` with nothing allowed back: no script, no form, an origin that is nobody's.
+    expect(rules).toEqual(
+      expect.arrayContaining(["default-src 'none'", "form-action 'none'", 'sandbox']),
+    )
+    expect(rules.filter((rule) => /script|connect|https?:|\*/.test(rule))).toEqual([])
+    expect(rules).toContain("frame-ancestors 'self'")
+    expect(got.headers['x-frame-options']).toBe('SAMEORIGIN')
+    expect(got.headers['cache-control']).toBe('no-store')
+    // The Desk itself is framed by nobody, and frames this machine alone.
+    expect(CSP).toContain("frame-ancestors 'none'")
+    expect(CSP).toContain("frame-src 'self'")
+    expect((await ask(one, '/api/document/page', { headers: { cookie } })).status).toBe(400)
+  })
+
+  it('make a link out of a framed page ask for a window it is refused, and leave one inside it alone', () => {
+    expect(framedHtml('<a class=x href="https://a.example" target="_top">a</a>')).toBe(
+      '<a target="_blank" class=x href="https://a.example" target="_top">a</a>',
+    )
+    for (const same of ['<a href="#two">2</a>', "<a class=x href='#two'>2</a>", '<abbr>a</abbr>'])
+      expect(framedHtml(same)).toBe(same)
   })
 
   it('say it where this window reads no documents', async () => {

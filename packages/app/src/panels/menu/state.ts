@@ -46,6 +46,8 @@ export type MenuSubject =
    * draws beside the conversation (`team-screen.js`), as a list.
    */
   | { kind: 'team'; orchestrator: string }
+  /** The documents agents wrote (`wire/documents.ts`), over whose: a scope's id, `p:` and a project, or ''. */
+  | { kind: 'documents'; of: string }
   /**
    * A project's link being made or changed on Settings › Projects, one choice at a time
    * (`wire/project-links.ts`): `step` is what this menu asks, `chosen` what was asked before.
@@ -350,7 +352,8 @@ export function projectMenuItems(opts: {
       ...(opts.first ? { off: ends ?? 'it is first' } : {}),
     },
     { id: 'move-right', label: 'Move right', ...(opts.last ? { off: ends ?? 'it is last' } : {}) },
-    { id: 'configure', label: 'Configure…', divider: true, note: 'settings for this project' },
+    { id: 'documents', label: 'Documents', divider: true, note: 'what its agents wrote' },
+    { id: 'configure', label: 'Configure…', note: 'settings for this project' },
     {
       id: 'close',
       label: 'Close',

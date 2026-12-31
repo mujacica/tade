@@ -1,4 +1,4 @@
-import { devServerUrl, duration, printable } from '@tade/core/pure'
+import { devServerUrl, duration, printable, type Todo, todoMarks, todoTitle } from '@tade/core/pure'
 import { type FileEntry, folderMark } from '../files.ts'
 import type { Change, Frame, ListSectionView, NoteShown } from '../frame.ts'
 import { type Hit, pointingIn, rowHit, sameTarget, type Target } from '../hits.ts'
@@ -177,6 +177,7 @@ export function renderSidebar(
                       ),
                     ]),
             },
+            ...(frame.todos === undefined ? [] : [todoSection(frame.todos, width, skin)]),
             // Always, so the queue is somewhere you can look rather than something
             // that appears: with nothing in it, its heading is all it costs the side.
             queueSection(state, frame, width, skin, pointer, tree, waiting, queueOpen),
@@ -657,6 +658,43 @@ function listSections(
       ]
     },
   }))
+}
+
+/** How many of what was asked for the side lists: the rest is the panel's. */
+const TODOS_SHOWN = 5
+
+/**
+ * TO-DO: what is still open of what was asked for in this project, newest first — the person's
+ * own box, the words asked and how far it got — folded until opened, the whole list a press away.
+ */
+function todoSection(todos: readonly Todo[] | null, width: number, skin: Skin): Section {
+  const all: Target = { kind: 'action', name: 'todos' }
+  return {
+    id: 'todos',
+    label: 'TO-DO',
+    count: todos?.length ?? null,
+    quiet: true,
+    actions: [{ label: 'all', target: all, small: true }],
+    rows: (row) => {
+      if (todos === null) return [row().space(3).text('reading…', skin.hint).build()]
+      if (todos.length === 0) return [row().space(3).text('nothing open', skin.hint).build()]
+      const shown = todos.slice(0, TODOS_SHOWN).map((one) => {
+        const stage = todoMarks(one).at(-1) ?? ''
+        const room = Math.max(4, width - 7 - widthOf(stage))
+        return row()
+          .space(2)
+          .check(false, shortened(printable(todoTitle(one)), room), {
+            kind: 'action',
+            name: `todo-tick:${one.task}`,
+          })
+          .right((r) => r.text(stage, skin.hint).space())
+          .build()
+      })
+      const more = todos.length - TODOS_SHOWN
+      if (more > 0) shown.push(row().space(4).text(`+ ${more} more`, skin.hint, all).build())
+      return shown
+    },
+  }
 }
 
 /** The least a note's own words are worth a row: less than this, and what it is about goes. */

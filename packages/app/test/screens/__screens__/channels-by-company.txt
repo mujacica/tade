@@ -1,6 +1,6 @@
  ▄▀   T A D E    Threads  # northwind                                                      ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS  4                     / search  ▕│ # northwind      N  Northwind ▾  Northwind answers ▾ │ Where do you live   N                         ☆   ×  
+▖ ▄▄▄ │ THREADS  4                     / search  ▕│ # northwind      N  Northwind ▾  Northwind answers ▾ │ Where do you live   N                  ☆   wide   ×  
 ▌  1  │                                          ▕│──────────────────────────────────────────────────────│ Northwind answers ▾ · 2 msgs · started Sun 13 Sep 1… 
 ▘ ▀▀▀ │  T  Tade                             +   ▕│                                                      │──────────────────────────────────────────────────────
   ▄▄▄ │  # general                             2 ▕│                                                      │                                                      
@@ -32,7 +32,7 @@
    ▦  │                                          ▕│ ▌ you  13:53                                         │ ▌ Northwind  13:55                                   
    ≡  │                                          ▕│   where do you live                                  │   With Northwind: I look after ledger, and hear of   
    ○  │                                          ▕│ ● └ Northwind · 1 reply · 5m                         │   nothing else.                                      
-      │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ b close · n message the channel · i who · p pin · m… 
+      │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ b close · w wide · n message the channel · i who · … 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

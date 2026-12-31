@@ -123,6 +123,10 @@ export const THREADS_ACTIONS = {
   retry: 'threads-retry:',
   /** The open thread's info, shown or put away (`i`): whose it is and the agents it called. */
   info: 'threads-info',
+  /** The open thread across the whole pane, or beside its channel again (`w`). */
+  wide: 'threads-wide',
+  /** The middle of a long thread, opened out or folded (`o`). */
+  unfold: 'threads-unfold',
 } as const
 
 /** A place's name as the list says it: `# releases`, as the mockup draws a channel. */
@@ -946,10 +950,40 @@ const LIST_KEYS =
 /** The same, in half the room. */
 const HALF_KEYS = 'j/k · enter · J/K unread · n message · s sort · / search'
 const THREAD_KEYS =
-  'b close · n message the channel · i who · p pin · m mute · f follow · r rename · ⌫ archive'
+  'b close · w wide · n message the channel · i who · p pin · m mute · f follow · r rename · ⌫ archive'
 
 /** How wide the window is where a thread is drawn beside its channel rather than in its place. */
 export const BESIDE = 140
+
+/** A thread of more lines than this opens with its middle folded: its first, then its newest few. */
+export const FOLD_OVER = 12
+export const FOLD_KEEPS = 5
+
+/**
+ * How many of a thread's lines, after its first, are folded: none of a short one, and never a
+ * line not yet seen, a question still open, or anything said since it was opened.
+ */
+export function foldedLines(
+  lines: readonly ThreadLine[],
+  threads: Pick<AppState['threads'], 'since' | 'opened'>,
+  cards: ReadonlyMap<string, Waiting>,
+): number {
+  const { since, opened } = threads
+  const there = opened === undefined ? lines : lines.filter((line) => line.at <= opened)
+  if (there.length <= FOLD_OVER) return 0
+  const kept = lines.findIndex(
+    (line, n) =>
+      n > 0 &&
+      ((since !== undefined && line.at >= since) ||
+        (line.kind === 'card' && cards.has(`asked:${line.asked}`))),
+  )
+  const to = Math.min(there.length - FOLD_KEEPS, kept === -1 ? lines.length : kept)
+  return to > 2 ? to - 1 : 0
+}
+
+/** Whether a window this wide draws the open thread beside its channel: not where it was widened (`w`). */
+export const besideIn = (width: number, threads: Pick<AppState['threads'], 'wide'>): boolean =>
+  width >= BESIDE && threads.wide !== true
 
 /**
  * The Threads place's pane: the open channel, its Automations (`a`), or a thread — beside its
@@ -970,7 +1004,7 @@ export function renderThreadsPane(
   if (state.threads.automations === true) return right(width, height)
   const channel = (w: number) => renderChannel(state, frame, w, height, skin, pointer)
   if (state.threads.thread === null) return channel(width)
-  if (frame.width < BESIDE)
+  if (!besideIn(frame.width, state.threads))
     return state.threads.line === 'channel' ? channel(width) : right(width, height)
   const first = Math.floor((width - 1) / 2)
   const [a, b] = [channel(first), right(width - first - 1, height)]
@@ -1183,7 +1217,7 @@ export function renderThread(
   if (thread === null) return null
   const now = frame.now ?? 0
   // Beside its channel it is closed; in its place it goes back to it.
-  const beside = frame.width >= BESIDE
+  const beside = besideIn(frame.width, state.threads)
   const clock = clockOf(frame)
   const cards = new Map((frame.waiting ?? []).map((one) => [one.key, one]))
   const agent = agentWordOf(thread, facts.agents)
@@ -1200,6 +1234,9 @@ export function renderThread(
       kind: 'action',
       name: `${THREADS_ACTIONS.pin}${thread.key}`,
     }).space()
+    // A word: no font Tade can count on has `⤢` (`foot.ts`).
+    if (frame.width >= BESIDE)
+      r.chip(beside ? 'wide' : 'beside', { kind: 'action', name: THREADS_ACTIONS.wide }).space()
     if (beside) r.icon('×', { kind: 'action', name: THREADS_ACTIONS.back }).space()
   }
   const probe = new Row(width, skin)
@@ -1296,9 +1333,9 @@ export function renderThread(
     if (lines.length === 0)
       rows.push(new Row(w, skin, pointer).space().text('Nothing said here yet.', skin.hint).build())
     let ruled = false
-    rows.push(
-      ...messageRows(
-        lines,
+    const messages = (some: readonly ThreadLine[]) =>
+      messageRows(
+        some,
         thread,
         w,
         skin,
@@ -1319,8 +1356,28 @@ export function renderThread(
           }
         },
         { facts, now },
-      ),
-    )
+      )
+    // A long one's middle is a row, pressed or `o`: every line of it, and folded again.
+    const folds = foldedLines(lines, state.threads, cards)
+    if (folds === 0) rows.push(...messages(lines))
+    else {
+      const open = state.threads.unfolded === true
+      const press: Target = { kind: 'action', name: THREADS_ACTIONS.unfold }
+      rows.push(...messages(lines.slice(0, 1)), blank(w))
+      rows.push(
+        new Row(w, skin, pointer)
+          .space()
+          .text(
+            `${open ? '▾ fold' : '▸'} ${folds} ${open ? '' : 'more '}messages`,
+            skin.link,
+            press,
+          )
+          .text('  o', skin.hint)
+          .build(),
+        blank(w),
+        ...messages(lines.slice(open ? 1 : folds + 1)),
+      )
+    }
     if (said !== null && said.words === null)
       rows.push(
         new Row(w, skin, pointer).space().text('reading what its agent said…', skin.hint).build(),
