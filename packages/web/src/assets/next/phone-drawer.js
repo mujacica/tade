@@ -11,6 +11,7 @@ import { icon } from '../icons.js'
 import { button, sheetGestures } from './make.js'
 import { HOME, pathOf, shellList } from './place.js'
 import { PLAIN_VIEWS } from './plain.js'
+import { partsIn } from './rail.js'
 
 /** The screens that are not settings, here rather than in Settings: Usage, at the foot. */
 export const MORE = ['usage']
@@ -184,6 +185,7 @@ function tadeRowIn(row, one) {
   tile.className = `rail-tile rail-tade tone-${one.tone}`
   tile.firstChild.dataset.drawn = one.mono
   textIn(words, one.name)
+  if (row.title !== one.name) row.title = one.name
   classOn(row, 'on', one.on)
   if (row.getAttribute('href') !== one.href) row.setAttribute('href', one.href)
   if (one.on) row.setAttribute('aria-current', 'page')
@@ -313,10 +315,11 @@ export function phoneDrawerOf(ctx) {
           classOn(badge, 'is-dot', count === '' && (one.need ?? 0) > 0)
           // Named by its visible words alone, the name then its line, disk included: no `aria-label`
           // over them, which axe's label-content-name-mismatch flagged however it was worded.
-          const line = one.id === 'here' && disk ? `${one.line} · ${disk}` : one.line
-          const said = `${one.name} · ${line}`
+          const free = one.id === 'here' && disk ? [disk] : []
+          const line = [...one.parts, ...free, ...one.rest]
+          const said = [one.name, ...line].join(' · ')
           textIn(words.firstChild, one.name)
-          textIn(words.lastChild, line)
+          partsIn(words.lastChild, line)
           classOn(row, 'on', one.on)
           if (row.getAttribute('href') !== one.href) row.setAttribute('href', one.href)
           row.removeAttribute('aria-label')

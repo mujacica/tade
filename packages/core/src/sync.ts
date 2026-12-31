@@ -23,7 +23,9 @@ import { answersFor, type Grouped } from './groups.ts'
 //   5. no checks run on the tree: the run lock is held across the move (the
 //      window's, `wire/project-sync.ts`);
 //   6. `git merge --ff-only` to the commit, never `git pull`, written down as
-//      `project_synced`, and every agent working in that checkout told.
+//      `project_synced`, and every agent in that checkout told: at once where it
+//      is in a turn, and otherwise with the next thing it is told, so that a
+//      push wakes nobody (`HeadMove`).
 //
 // A branch no worktree has checked out moves by its ref alone, which
 // disturbs nobody: rules 1 and 2 are the whole of it. Nothing is ever rebased,
@@ -231,17 +233,30 @@ export function shortSha(sha: string): string {
   return sha.slice(0, 7)
 }
 
+/** A checkout's HEAD moved under its agents: between which commits, and every file that changed. */
+export interface HeadMove {
+  branch: string
+  was: string
+  now: string
+  files: readonly string[]
+}
+
+/** Two moves an agent was told neither of, as one: first HEAD to last, each file once. */
+export function movesAsOne(first: HeadMove, then: HeadMove): HeadMove {
+  return {
+    branch: then.branch,
+    was: first.was,
+    now: then.now,
+    files: [...new Set([...first.files, ...then.files])],
+  }
+}
+
 /**
  * What every agent working in the checkout is told when its HEAD moved under
  * it: the same class of news as another agent's commit, said so it reads
  * again before it edits.
  */
-export function syncToldSays(req: {
-  branch: string
-  was: string
-  now: string
-  files: readonly string[]
-}): string {
+export function syncToldSays(req: HeadMove): string {
   const shown = req.files.slice(0, FILES_TOLD)
   const more = req.files.length - shown.length
   const changed =
@@ -251,7 +266,29 @@ export function syncToldSays(req: {
   return `HEAD moved from ${shortSha(req.was)} to ${shortSha(req.now)}: Tade fast-forwarded ${req.branch} in this checkout to ${originSays(req.branch)}. ${changed} Read a file again before you edit it — what you read before this may be out of date. Your own uncommitted changes were not touched.`
 }
 
-/** What the orchestrator hears of a move: the news, with who was told. */
+/** How a move held for an agent opens, and what parts it from the words it goes before. */
+const HELD_FIRST = 'First, from Tade: '
+const HELD_THEN = '\n\nWhat you are told now:\n\n'
+
+/**
+ * Words for an agent, under a move that was held for it. Parted by name: the
+ * words may be a bare "B", answering what it asked.
+ */
+export function withMove(move: HeadMove, words: string): string {
+  return `${HELD_FIRST}${syncToldSays(move)}${HELD_THEN}${words}`
+}
+
+/** What was said, without the move `withMove` put above it. */
+export function withoutMove(words: string): string {
+  if (!words.startsWith(HELD_FIRST)) return words
+  const at = words.indexOf(HELD_THEN)
+  return at < 0 ? words : words.slice(at + HELD_THEN.length)
+}
+
+/** How many of the agents that hear later the news names before the rest are counted. */
+const LATER_NAMED = 5
+
+/** What the orchestrator hears of a move: the news, with who was told and who hears later. */
 export function syncedNews(req: {
   project: string
   branch: string
@@ -259,6 +296,8 @@ export function syncedNews(req: {
   now: string
   files: number
   told: readonly string[]
+  /** Not at work, so not woken: each hears with the next thing it is told. */
+  later: readonly string[]
   byRef: boolean
 }): string {
   const told = req.byRef
@@ -266,7 +305,18 @@ export function syncedNews(req: {
     : req.told.length === 0
       ? 'no agent was working in that checkout'
       : `${namesSaid(req.told)} ${req.told.length === 1 ? 'was' : 'were'} told to read again before editing`
-  return `${req.project}'s ${req.branch} was fast-forwarded from ${shortSha(req.was)} to ${shortSha(req.now)}, to ${originSays(req.branch)} (${files(req.files)} changed); ${told}.`
+  const later =
+    req.later.length === 0
+      ? ''
+      : `; ${laterSaid(req.later)} not woken, and ${req.later.length === 1 ? 'hears' : 'hear'} it with the next thing ${req.later.length === 1 ? 'it is' : 'they are'} told`
+  return `${req.project}'s ${req.branch} was fast-forwarded from ${shortSha(req.was)} to ${shortSha(req.now)}, to ${originSays(req.branch)} (${files(req.files)} changed); ${told}${later}.`
+}
+
+/** Who hears later, with its verb: a checkout may have dozens of finished agents. */
+function laterSaid(tasks: readonly string[]): string {
+  const more = tasks.length - LATER_NAMED
+  if (more > 0) return `${tasks.slice(0, LATER_NAMED).join(', ')} and ${more} more were`
+  return `${namesSaid(tasks)} ${tasks.length === 1 ? 'was' : 'were'}`
 }
 
 /** Names as one: `a`, `a and b`, `a, b and c`. */

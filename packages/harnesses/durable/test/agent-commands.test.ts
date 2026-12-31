@@ -101,6 +101,23 @@ describe('what a durable agent’s commands run under', () => {
 })
 
 describe('the commands a durable agent obeys', () => {
+  it('looks for a question the words may answer, and never for news that answers nothing', async () => {
+    const { controls } = commandAgent()
+    let asked = 0
+    // Any reach into the harness here is the look for a waiting question.
+    controls.harness = new Proxy({} as Harness, {
+      get: () => {
+        asked++
+        throw new Error('no store here')
+      },
+    })
+    controls.root = { id: 'root' } as unknown as Conversation
+    controls.obey({ type: 'steer', message: 'HEAD moved', aside: true })
+    expect(asked).toBe(0)
+    controls.obey({ type: 'steer', message: 'B' })
+    await until(() => asked > 0)
+  })
+
   it('hands a decision to the call parked under its request id', async () => {
     const { controls, viewed } = commandAgent()
     const taskId = 1 as TaskId

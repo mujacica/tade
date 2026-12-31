@@ -61,7 +61,8 @@ export function badgeOf(n) {
 /**
  * Each tile as it is drawn: this server's badge is the page's own Inbox
  * count (`here`), another's is what it reported. Its accessible name says
- * the place, how it stands and what waits there.
+ * the place, how it stands and what waits there; `parts` are the same under
+ * its name in the sheet, one row of them (`desk.html`'s `.line-part`).
  */
 export function tilesOf(places, chosen, here, now = Date.now()) {
   return places.map((place) => {
@@ -72,8 +73,12 @@ export function tilesOf(places, chosen, here, now = Date.now()) {
         : place.state === 'stale'
           ? `last heard ${heardAt(place.asOf, now)}`
           : 'not linked'
-    const waits = inbox === null || inbox === undefined ? 'not counted' : `${inbox} waiting`
+    const waits =
+      inbox === null || inbox === undefined ? 'not counted' : inbox > 0 ? `${inbox} waiting` : null
     const left = leftOutOf(place)
+    const parts = [stands, waits, left.length > 0 ? `${left.join(', ')} not sent` : null].filter(
+      (one) => one !== null,
+    )
     return {
       id: place.id,
       name: place.name,
@@ -81,7 +86,8 @@ export function tilesOf(places, chosen, here, now = Date.now()) {
       state: place.state,
       on: place.id === chosen,
       badge: badgeOf(inbox),
-      label: `${place.name}, ${stands}, ${waits}${left.length > 0 ? `, ${left.join(', ')} not sent` : ''}`,
+      label: [place.name, ...parts].join(', '),
+      parts,
     }
   })
 }

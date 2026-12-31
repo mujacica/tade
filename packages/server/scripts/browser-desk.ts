@@ -1504,8 +1504,16 @@ async function main(): Promise<void> {
       await page.waitForSelector('.settings h1:has-text("Settings")', { timeout: WAIT })
       // No Tade of the owner's holds the server yet: read, and said why nothing can be changed.
       await shows('its settings are read off config.yaml and nothing can be changed')
-      // The five questions and Server, as every surface groups them; Server open first.
-      for (const page_ of ['how-agents-work', 'models-and-money', 'server', 'tade-itself'])
+      // The five questions, Project groups and Server, as every surface groups them; Server open first.
+      for (const page_ of [
+        'agents',
+        'talking-to-tade',
+        'away-and-notifications',
+        'project-groups',
+        'this-machine',
+        'server',
+        'tade-itself',
+      ])
         await page.waitForSelector(`.settings .row.page[data-page="${page_}"]`, { timeout: WAIT })
       await page.waitForSelector('[data-page="server"] .sum button.safe', { timeout: WAIT })
       // Intake, Grants and People are pages of their own, linked from Server.

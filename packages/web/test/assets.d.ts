@@ -3363,6 +3363,9 @@ declare module '*/assets/next/rail.js' {
     need: number | null
     on: boolean
     line: string
+    /** The same, part by part: the first to keep first, then what goes sooner. */
+    parts: string[]
+    rest: string[]
     /** What is going on there (`machineParts`), or null where nothing was heard. */
     status: { parts: { key: string | null; text: string }[]; sep: string } | null
     /** The one count under its tile, and the tone it is drawn in. */
@@ -3387,6 +3390,13 @@ declare module '*/assets/next/rail.js' {
     counts: ReturnType<typeof import('@tade/core/rail-said').machineCounts>,
     room?: number,
   ): Line
+  export function placeParts(
+    place: PlaceRow,
+    need: number | null,
+    now: number,
+    status?: Line | null,
+  ): { parts: string[]; rest: string[] }
+  export function partsIn(node: unknown, parts: readonly string[]): void
   export function placeLine(
     place: PlaceRow,
     need: number | null,

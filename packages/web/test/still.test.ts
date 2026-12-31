@@ -183,7 +183,7 @@ describe("the page's stylesheets, pinned to one size", () => {
     const sheet = sheetFor(desk, new Set(['.side', '.row', '.spin']))
     expect(sheet).toContain('.still-html.still-desk{')
     expect(sheet).toContain('.still-desk .still-body{')
-    expect(sheet).toContain('--tall: calc(800px + var(--short))')
+    expect(sheet).toContain('--tall: var(--glass, 800px)')
     expect(sheet).not.toMatch(/\d(dvh|vh|vw)\b/)
     expect(sheet).not.toMatch(/(^|[{;])\s*(animation|transition)[\w-]*:/)
     expect(sheet).not.toContain('@starting-style')

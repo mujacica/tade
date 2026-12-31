@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { takeRunLock } from '@tade/checks-core'
 import {
+  type HeadMove,
   mergesKnown,
   recordsDir,
   type ProjectSync as SyncMode,
@@ -56,7 +57,7 @@ function syncing(
   let now = Date.parse('2026-11-22T09:00:00Z')
   const journal: { type: string; detail: Record<string, unknown> }[] = []
   const created: TadeEvent[] = []
-  const steered: { task: string; message: string }[] = []
+  const steered: { task: string; move: HeadMove }[] = []
   const proposed: {
     slug: string
     base: string
@@ -70,7 +71,7 @@ function syncing(
   const noticed: string[] = []
   // The window's ledger, drawn the way `projectSyncFor` draws it: trouble a ✗, news a notice.
   let ledger: Transcript = emptyTranscript()
-  const running = new Set(['app/one', 'app/two'])
+  const working = new Set(['app/one', 'app/two'])
   const deps: ProjectSyncDeps = {
     home: here.home,
     projects: () => [
@@ -81,6 +82,7 @@ function syncing(
           { id: 'app/one', dir: here.root },
           { id: 'app/two', dir: here.root },
           { id: 'app/idle', dir: here.root },
+          { id: 'app/never', dir: here.root },
           { id: 'app/apart', dir: '/elsewhere/worktree' },
         ],
       },
@@ -90,9 +92,11 @@ function syncing(
     append: async (line) => {
       journal.push(line)
     },
-    steer: async (task, message) => {
-      if (!running.has(task)) throw new Error(`no agent running on ${task}`)
-      steered.push({ task, message })
+    moved: async (task, move) => {
+      if (task === 'app/never') throw new Error(`no agent has worked on ${task}`)
+      if (!working.has(task)) return 'later'
+      steered.push({ task, move })
+      return 'told'
     },
     known: async (of) => mergesKnown([...created, ...(journal as unknown as TadeEvent[])], of),
     pushes: () => over.pushes ?? true,
@@ -207,18 +211,24 @@ describe('keeping a project in step with origin', () => {
           now: theirs,
           files: ['README.md', 'added.ts'],
           told: ['app/one', 'app/two'],
-          // Not running, so not told — and that is written down rather than dropped.
-          untold: ['app/idle: no agent running on app/idle'],
+          // Not at work, so not woken: it hears with the next thing it is told.
+          later: ['app/idle'],
+          // Never had an agent, so nobody to tell — written down rather than dropped.
+          untold: ['app/never: no agent has worked on app/never'],
           byRef: false,
         },
       },
     ])
-    // Every running agent in the checkout, and none elsewhere or not running.
+    // Every agent at work in the checkout, and none elsewhere.
     expect(one.steered.map((s) => s.task)).toEqual(['app/one', 'app/two'])
-    const message = one.steered[0]?.message ?? ''
-    expect(message).toContain(`HEAD moved from ${was.slice(0, 7)} to ${theirs.slice(0, 7)}`)
-    expect(message).toContain('README.md, added.ts')
+    expect(one.steered[0]?.move).toEqual({
+      branch: 'main',
+      was,
+      now: theirs,
+      files: ['README.md', 'added.ts'],
+    })
     expect(one.news[0]).toContain('app/one and app/two were told')
+    expect(one.news[0]).toContain('app/idle was not woken')
     expect(one.said).toEqual([])
   })
 

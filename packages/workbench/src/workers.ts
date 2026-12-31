@@ -6,10 +6,12 @@ import {
   type BackgroundWork,
   type Caution,
   decideApproval,
+  type HeadMove,
   type InLaneKind,
   modelDetail,
   modelIdentity,
   type PastLimit,
+  syncToldSays,
   type TadeEvent,
   type TaskId,
   type ThinkingLevel,
@@ -20,8 +22,11 @@ import {
   usageMerged,
   type Wrote,
   withCaution,
+  withMove,
+  withoutMove,
 } from '@tade/core'
 import {
+  commandIn,
   type PermissionDecision,
   PermissionNotPendingError,
   type RunId,
@@ -42,6 +47,7 @@ import { type Doing, Doings, type TurnEnd } from './doing.ts'
 import { finishedAlready } from './done-once.ts'
 import type { EventStore } from './events.ts'
 import { adapterParts } from './harnesses.ts'
+import { HeldMoves, heldMoveError } from './held-moves.ts'
 import { PERSON_ANSWERED, personAnswered, plainWords, sameWords } from './person-answered.ts'
 import { producedDetail } from './tasks.ts'
 import type { ThreadTurns } from './thread-asks.ts'
@@ -445,6 +451,9 @@ export class WorkerSupervisor {
    */
   private readonly toldBy = new Map<string, { words: string; at: number }[]>()
 
+  /** By task: that its checkout moved while its agent was not at work (`held-moves.ts`). */
+  private readonly moves: HeldMoves
+
   /** Each agent's turn while it is in it, as the work of a model. */
   private readonly timing: AgentTurns
   /**
@@ -455,6 +464,7 @@ export class WorkerSupervisor {
 
   constructor(opts: WorkerSupervisorOptions) {
     this.home = opts.home
+    this.moves = new HeldMoves(opts.home)
     this.adapter = opts.adapter
     this.adapters = { [opts.adapter.id]: opts.adapter, ...opts.adapters }
     this.log = opts.log
@@ -637,18 +647,18 @@ export class WorkerSupervisor {
     opts: { now?: boolean; skill?: SkillSaid; images?: readonly WorkerImage[] } = {},
   ): Promise<SteerWaits | null> {
     this.require(run)
-    this.told(run, message)
     const how = {
       ...(opts.now ? { now: true } : {}),
       ...(opts.skill ? { skill: opts.skill } : {}),
       ...(opts.images?.length ? { images: opts.images } : {}),
     }
-    await this.adapterOf(run).steer(
-      run,
-      message,
-      opts.now || opts.skill || opts.images?.length ? how : undefined,
+    await this.withHeld(run, 'steer', message, (words) =>
+      this.adapterOf(run).steer(
+        run,
+        words,
+        opts.now || opts.skill || opts.images?.length ? how : undefined,
+      ),
     )
-    await this.sent(run, 'steer', message)
     // Read now stops the turn: nothing is waited behind, and nothing is left unread.
     if (opts.now) {
       this.unreadSteers.delete(run)
@@ -709,9 +719,108 @@ export class WorkerSupervisor {
 
   async queue(run: RunId, message: string): Promise<void> {
     this.require(run)
-    this.told(run, message)
-    await this.adapterOf(run).queue(run, message)
-    await this.sent(run, 'queue', message)
+    await this.withHeld(run, 'queue', message, (words) => this.adapterOf(run).queue(run, words))
+  }
+
+  /**
+   * Say something to a run, under what was held for it (`HeldMoves`), and write it down. The
+   * record keeps the words as they were given, with what was put above them beside: what
+   * compares a message with what was sent never meets a file name in it. One of its harness's
+   * own commands goes as itself, and what is held waits for words.
+   */
+  private async withHeld(
+    run: RunId,
+    how: 'steer' | 'queue' | 'prompt',
+    message: string,
+    say: (words: string) => Promise<void>,
+  ): Promise<void> {
+    const task = this.runs.get(run)?.task
+    const command = commandIn(message, this.adapterOf(run).capabilities.commands) !== null
+    const move = task && !command ? await this.moves.take(task) : null
+    const words = move ? withMove(move, message) : message
+    this.told(run, words)
+    try {
+      await say(words)
+    } catch (err) {
+      if (task && move)
+        await this.moves.giveBack(task, move).catch((also: unknown) => {
+          throw heldMoveError(err, also)
+        })
+      throw err
+    }
+    if (task && move) await this.moves.save(task)
+    await this.sent(run, how, message, null, move ? syncToldSays(move) : undefined)
+  }
+
+  /**
+   * A task's checkout moved. An agent in a turn is told now; any other is not woken for it, and
+   * hears with the next thing it is told — or in the next turn it starts, whatever starts it.
+   * Held first either way, so a turn that starts between the look and the hold finds it here.
+   */
+  async checkoutMoved(task: TaskId, run: RunId, move: HeadMove): Promise<'told' | 'later'> {
+    await this.moves.add(task, move)
+    if (await this.sayMoved(run)) return 'told'
+    await this.moves.save(task)
+    return 'later'
+  }
+
+  /** What was held for a run, said into the turn it is in; false where it is in none, or it was not taken. */
+  private async sayMoved(run: RunId): Promise<boolean> {
+    const state = this.runs.get(run)
+    // A question it waits on is an open turn, and nothing in it is read before the answer.
+    const atWork = () => this.inTurn.has(run) && !this.upInLane.has(run)
+    if (!state || !atWork()) return false
+    const move = await this.moves.take(state.task)
+    if (!move) return false
+    if (!atWork()) {
+      await this.moves.giveBack(state.task, move)
+      return false
+    }
+    const words = syncToldSays(move)
+    this.told(run, words)
+    try {
+      await state.adapter.steer(run, words, { aside: true })
+    } catch (err) {
+      // Held again, so it is said with the next words or in the next turn.
+      await this.moves.giveBack(state.task, move).catch((also: unknown) => {
+        throw heldMoveError(err, also)
+      })
+      return false
+    }
+    await this.moves.save(state.task)
+    await this.sent(run, 'steer', words, state.task)
+    return true
+  }
+
+  /** `sayMoved` where nobody waits on it: what goes wrong is written down, and closing waits for it. */
+  private sayMovedSoon(run: RunId, task: TaskId | null): void {
+    const saying = this.sayMoved(run)
+      .then(() => {})
+      .catch(async (err: unknown) => {
+        const message = `could not keep that its checkout moved, which its agent is to be told: ${String(err)}`
+        await this.log.append({ type: 'warning', task, run, detail: { message } })
+      })
+    this.ending.add(saying)
+    void saying.finally(() => this.ending.delete(saying))
+  }
+
+  /**
+   * An agent's instruction as it is started again, under what was held for it. A new conversation
+   * has read nothing that could be out of date, so there it is let go of. `unsent` where the
+   * start failed.
+   */
+  async opening(
+    task: TaskId,
+    prompt: string,
+    resuming: boolean,
+  ): Promise<{ prompt: string; unsent: () => Promise<void> }> {
+    const move = prompt === '' ? null : await this.moves.take(task)
+    if (!move) return { prompt, unsent: async () => {} }
+    await this.moves.save(task)
+    return {
+      prompt: resuming ? withMove(move, prompt) : prompt,
+      unsent: () => this.moves.giveBack(task, move),
+    }
   }
 
   /**
@@ -725,9 +834,11 @@ export class WorkerSupervisor {
     how: 'steer' | 'queue' | 'prompt' | 'typed',
     words: string,
     of: TaskId | null = null,
+    above?: string,
   ): Promise<void> {
     const task = this.runs.get(run)?.task ?? of
-    await this.log.append({ type: 'message_sent', task, run, detail: { how, said: words } })
+    const detail = { how, said: words, ...(above ? { above } : {}) }
+    await this.log.append({ type: 'message_sent', task, run, detail })
   }
 
   /**
@@ -772,9 +883,7 @@ export class WorkerSupervisor {
 
   async prompt(run: RunId, message: string): Promise<void> {
     this.require(run)
-    this.told(run, message)
-    await this.adapterOf(run).prompt(run, message)
-    await this.sent(run, 'prompt', message)
+    await this.withHeld(run, 'prompt', message, (words) => this.adapterOf(run).prompt(run, words))
   }
 
   /** Answer an approval a human was asked for. */
@@ -922,7 +1031,7 @@ export class WorkerSupervisor {
     why: string,
   ): Promise<void> {
     for (const { words, typed } of unsent) {
-      const detail = { stands: typed ? 'unsure' : 'lost', why, said: words }
+      const detail = { stands: typed ? 'unsure' : 'lost', why, said: withoutMove(words) }
       await this.log.append({ type: 'message_unsent', task, run, detail })
     }
   }
@@ -1157,6 +1266,8 @@ export class WorkerSupervisor {
             at: signal.at,
           })
         }
+        // Started by words that did not carry what was held: typed in its lane, a nudge, a wake.
+        if (began) this.sayMovedSoon(run, task)
         // When a model started working, which `runtimeFrom` folds against
         // `turn_done` — the only thing that can say how long it worked.
         if (began)
@@ -1190,20 +1301,18 @@ export class WorkerSupervisor {
       }
       case 'unsent': {
         const { stands, why, words } = signal
-        const detail = { stands, why, said: words }
+        const detail = { stands, why, said: withoutMove(words) }
         await this.log.append({ type: 'message_unsent', task, run, detail })
         return
       }
-      case 'delivered':
-        this.steerRead(run, signal.words)
-        if (task) this.threadAsks?.read(task, signal.words)
-        await this.log.append({
-          type: 'message_delivered',
-          task,
-          run,
-          detail: { said: signal.words },
-        })
+      case 'delivered': {
+        // As it was given, and as `message_sent` has it: without what was held for the agent.
+        const said = withoutMove(signal.words)
+        this.steerRead(run, said)
+        if (task) this.threadAsks?.read(task, said)
+        await this.log.append({ type: 'message_delivered', task, run, detail: { said } })
         return
+      }
       case 'typed_in_lane':
         // Declared, never sniffed: only a harness that says it can tell is heard.
         if (!state?.adapter.capabilities.typed) return
@@ -1354,6 +1463,8 @@ export class WorkerSupervisor {
         return
       case 'tool_result':
         if (this.upInLane.get(run)?.call === signal.callId) this.upInLane.delete(run)
+        // Its question was answered in its own lane, or what was held could not be said before.
+        this.sayMovedSoon(run, task)
         this.timing.toolDone(run, { callId: signal.callId, ok: signal.ok, at: signal.at })
         this.doing.answered(run, signal)
         // A call that failed because of the harness or Tade, as the harness declared it: written

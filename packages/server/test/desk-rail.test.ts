@@ -99,6 +99,9 @@ describe('the desk’s machine rail', () => {
       ['AM', false, '2'],
     ])
     expect(tiles[1]?.label).toBe('Amirs-MacBook, up, 2 waiting')
+    expect(tiles[1]?.parts).toEqual(['up', '2 waiting'])
+    // Nothing waiting is not said as a 0.
+    expect(tilesOf([laptop({ inbox: 0 })], HERE, 0)[0]?.label).toBe('Amirs-MacBook, up')
     // Not counted is never drawn as nought.
     expect(tilesOf([laptop({ inbox: null })], HERE, 0)[0]?.badge).toBeNull()
     expect(tilesOf([laptop({ inbox: 120 })], HERE, 0)[0]?.badge).toEqual({ dot: true, text: '' })

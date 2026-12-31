@@ -339,12 +339,18 @@ export class Agent {
   /**
    * Words for the agent: the answer to the question it waits on, where one waits (`ask.ts`) —
    * words said to a conversation parked on a question would otherwise wait behind it for ever —
-   * else said to its conversation. Tade is told the words landed either way.
+   * else said to its conversation. Tade is told the words landed either way. `aside` is news and
+   * no answer: it does wait behind the question, and is read once that is answered.
    */
-  private async said(words: string, how: 'steer' | 'followUp' | 'now', id?: string): Promise<void> {
+  private async said(
+    words: string,
+    how: 'steer' | 'followUp' | 'now',
+    id?: string,
+    aside = false,
+  ): Promise<void> {
     this.routeEpoch++
     if (words.trim()) this.retuneStopped = false
-    if (this.harness && this.root && words.trim()) {
+    if (this.harness && this.root && words.trim() && !aside) {
       try {
         if (await answerWaiting(this.harness, this.root.id, words, context)) {
           if (id) {
@@ -478,7 +484,7 @@ export class Agent {
   private obey(command: WorkerCommand): void {
     switch (command.type) {
       case 'steer':
-        void this.said(command.message, command.now ? 'now' : 'steer', command.id)
+        void this.said(command.message, command.now ? 'now' : 'steer', command.id, command.aside)
         return
       case 'queue':
         void this.said(command.message, 'followUp', command.id)

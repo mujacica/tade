@@ -249,6 +249,18 @@ describe('the durable adapter steering a lane', () => {
     await Promise.all([plain, now])
   })
 
+  it('says news that answers nothing as such, so a question goes on waiting', async () => {
+    const { adapter, path } = await supervised()
+    const end = await lane(path)
+    end.say({ type: 'received', id: null })
+    const news = adapter.steer('t/agent', 'HEAD moved', { aside: true })
+    await until(() => end.heard.length === 1)
+    const sent = end.heard[0] as Extract<WorkerCommand, { type: 'steer' }>
+    expect(sent).toMatchObject({ type: 'steer', message: 'HEAD moved', aside: true })
+    end.say({ type: 'received', id: sent.id })
+    await news
+  })
+
   it('tells its lane to hurry, and a steer it still holds goes as one to be read now', async () => {
     const { adapter, path } = await supervised()
     const held = adapter.steer('t/agent', 'when you get to it')
