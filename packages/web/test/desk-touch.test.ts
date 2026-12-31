@@ -381,6 +381,12 @@ describe('a touch screen', () => {
       expect(lastOf(sheet, '.footbar', 'padding-bottom', root)).toBe('0')
       expect(lastOf(sheet, '.still-body > .tabs', 'padding-bottom', root)).toBe('0')
     }
+    // The closed-Duo phone rule also matches an open strip; the open foot's
+    // more specific rule must keep its rail on the keyboard edge.
+    const strip = sheetFor({ width: 951, height: 669, pointer: 'coarse', scope: 'f' }, HAS)
+    expect(
+      lastOf(strip, '.still-body > .tabs', 'padding-bottom', '.has-aside.rail-right.keyboard-up'),
+    ).toBe('0')
   })
 })
 

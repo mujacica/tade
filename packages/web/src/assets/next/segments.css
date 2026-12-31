@@ -94,6 +94,11 @@
     .keyboard-up body > .tabs {
       padding-bottom: 0;
     }
+    /* The closed-Duo rule in phone.css has this specificity too; the later
+       segment rule keeps an open Duo's last tab on the keyboard edge. */
+    :root.rail-right.keyboard-up body > .tabs {
+      padding-bottom: 0;
+    }
     :root:not(.has-aside) body:has(> .top) {
       padding-block-end: 0;
     }
@@ -187,6 +192,9 @@
     }
     .keyboard-up body > .tabs,
     .keyboard-up body > .footbar {
+      padding-bottom: 0;
+    }
+    :root.rail-right.keyboard-up body > .tabs {
       padding-bottom: 0;
     }
     :root:not(.keyboard-up) body:has(> .top) {

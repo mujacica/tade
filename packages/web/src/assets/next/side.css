@@ -755,6 +755,11 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
   :root.has-aside.keyboard-up body > .tabs {
     padding-bottom: 0;
   }
+  /* phone.css's closed-Duo keyboard rail rule also matches an open strip.
+     This more specific open-foot rule keeps its edge at the keyboard. */
+  :root.has-aside.rail-right.keyboard-up body > .tabs {
+    padding-bottom: 0;
+  }
 }
 /* The keys are up: the page is the room above them (`room.js`). */
 .keyboard-up body {

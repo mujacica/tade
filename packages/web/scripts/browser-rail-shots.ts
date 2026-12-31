@@ -330,6 +330,7 @@ async function foot(made: Engine, origin: string, state: object, tag: string): P
         const bottom = keyboard ? seen.room : seen.viewport
         const noFoot = shape.name === 'duo-open-up' || shape.name === 'duo-closed-up'
         const legacy = shape.name === 'phone-side' || shape.name === 'duo-closed'
+        const closedKeyboard = shape.name === 'duo-closed' && keyboard
         const desktop = shape.name === 'desk'
         const clearance = legacy ? size.insets[2] : keyboard ? 0 : Math.min(size.insets[2], 13)
         const rowBottom = seen.row?.bottom ?? Number.NaN
@@ -344,7 +345,9 @@ async function foot(made: Engine, origin: string, state: object, tag: string): P
           seen.presses.length > 0 &&
           seen.presses.every((press) => press.centerHit && press.lowerHit)
         // Upright narrow Duos have no foot; landscape phones and the no-hinge
-        // Duo keep their old band and 8px rail gap; a desk keeps its 34px foot.
+        // Duo keep their old band and 8px rail gap. The closed Duo's newer
+        // keyboard rail keeps its own 4px (`--s1`); a desk keeps its 34px foot.
+        const expectedRailBottom = closedKeyboard ? bottom - 4 : rowBottom - (legacy ? 8 : 0)
         const okay = noFoot
           ? footBox === null
           : desktop
@@ -353,7 +356,7 @@ async function foot(made: Engine, origin: string, state: object, tag: string): P
               hits &&
               seen.presses.every((press) => press.height >= 44 && near(press.bottom, rowBottom)) &&
               seen.lastTab !== null &&
-              near(seen.lastTab.bottom, rowBottom - (legacy ? 8 : 0))
+              near(seen.lastTab.bottom, expectedRailBottom)
         note('foot geometry', where, okay, JSON.stringify(seen))
         await uncut(page, where)
         await fold()
