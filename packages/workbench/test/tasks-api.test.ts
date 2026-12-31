@@ -817,6 +817,15 @@ describe('task and run RPC', () => {
     ).rejects.toThrow(/max_parallel is 2/)
   }, 90_000)
 
+  it('writes down that Tade brought an agent back, and nothing of the kind for any other start', async () => {
+    const task = await client.createTask({ project: 'app', slug: 'back', intent: INTENT })
+    await client.startAgent({ task: task.id, cwd: task.worktree, prompt: '' })
+    await client.stopAgent(task.id)
+    await client.startAgent({ task: task.id, cwd: task.worktree, prompt: '', back: true })
+    const starts = await client.events({ types: ['run_started'], task: task.id })
+    expect(starts.map((one) => one.detail.back)).toEqual([undefined, true])
+  }, 90_000)
+
   it('starts past the limit when a person asked for it, and writes by how much', async () => {
     for (const slug of ['one', 'two']) {
       const task = await client.createTask({ project: 'app', slug, intent: INTENT })

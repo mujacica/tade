@@ -1,4 +1,13 @@
-import { answeredAt, closeWaitsOn, closeWhenDoneFor, type TadeEvent } from '@tade/core'
+import {
+  answeredAt,
+  type CloseFacts,
+  closeWaitsOn,
+  closeWhenDoneFor,
+  idleWaitsOn,
+  isChatTask,
+  isThreadAgent,
+  type TadeEvent,
+} from '@tade/core'
 import { eventNews, eventTell } from '../inbox.ts'
 import { withTranscript } from '../model.ts'
 import { problem, tadeDid } from '../transcript.ts'
@@ -21,6 +30,12 @@ import { byOrchestrator, wireAbout } from './talk-wire.ts'
 // conversation and its documents, and takes the `lost` mark off the lane, so the
 // next window has nothing to bring back and a press of Open carries on.
 //
+// **An agent that has done nothing for `close_idle_hours` closes the same way**,
+// finished or not, unless something is holding it (`idleWaitsOn`, `Heart.heldOpen`).
+// Nothing is told first, since nothing was reported: its last words reached the
+// orchestrator when that turn ended (`turns-ended.ts`). A chat or a thread's own
+// agent is a conversation somebody comes back to, and is left alone.
+//
 // **On a server a finished agent's box goes whatever the setting says** (design
 // §8.3): a box is a machine's worth of somebody's money, and nothing is in it
 // that `stopAgent` does not bring back first. There is no lane here to ask
@@ -36,7 +51,11 @@ export interface CloseWhenDoneDeps {
   close(task: string): Promise<void>
   /** Whether a person has this agent in front of them. */
   looking(task: string): boolean
+  /** What a quiet agent is still waiting on or running, or null (`Heart.heldOpen`). */
+  held(task: string): string | null
 }
+
+const HOUR_MS = 3_600_000
 
 const laneOf = (task: string) => `${task}/agent` as never
 
@@ -62,7 +81,24 @@ export class CloseWhenDone {
 
   /** Whether this task's agent is owed closing, whatever state its lane is in. */
   owes(task: string): boolean {
-    return Boolean(this.wire.live?.closesOwed.get(task)?.done) && this.on(task)
+    const facts = this.wire.live?.closesOwed.get(task)
+    if (!facts) return false
+    return (Boolean(facts.done) && this.on(task)) || this.idle(task, facts)
+  }
+
+  /** Whether it has done nothing for long enough, with nothing holding it open. */
+  private idle(task: string, facts: CloseFacts): boolean {
+    const client = this.wire.opts.client
+    // A server's boxes are its nodes' to hold, and a chat is closed by whoever has it.
+    if (client.boxes || isChatTask(task) || isThreadAgent(task)) return false
+    const waits = idleWaitsOn(facts, {
+      now: this.wire.now(),
+      after: this.wire.opts.config.agents.close_idle_hours * HOUR_MS,
+      turn: client.turnOf(`${task}/agent`),
+      looking: this.deps.looking(task),
+      held: () => this.deps.held(task),
+    })
+    return waits === null
   }
 
   /**
@@ -108,9 +144,11 @@ export class CloseWhenDone {
         looking: this.deps.looking(task),
       })
       if (waits || !this.due(`close:${task}`)) continue
-      if (await this.close(task, facts.done)) closed.push({ task, project: projectOf(task) })
+      if (await this.close(task, this.doneDetail(task, facts.done)))
+        closed.push({ task, project: projectOf(task) })
     }
-    if (closed.length === 0) return
+    const quiet = await this.closeIdle(live.closesOwed)
+    if (closed.length === 0 && quiet.length === 0) return
     await live.refresh()
     // A line for each orchestrator whose agents they were: never one company's work in another's.
     for (const mine of byOrchestrator(this.wire.opts.config, closed)) {
@@ -119,10 +157,46 @@ export class CloseWhenDone {
       const on = wireAbout(this.wire, mine[0]?.project ?? null)
       on.put(withTranscript(on.state, tadeDid(on.state.transcript, line, on.now())))
     }
+    for (const mine of byOrchestrator(this.wire.opts.config, quiet)) {
+      const names = mine.map((one) => one.task).join(', ')
+      const line = `Closed the agent on ${names}: idle for too long, and its work all stays.`
+      const on = wireAbout(this.wire, mine[0]?.project ?? null)
+      on.put(withTranscript(on.state, tadeDid(on.state.transcript, line, on.now())))
+    }
     this.wire.draw()
   }
 
-  private async close(task: string, done: TadeEvent): Promise<boolean> {
+  /** Close every agent with a lane that has been idle too long and is owed no close for finishing. */
+  private async closeIdle(
+    owed: ReadonlyMap<string, CloseFacts>,
+  ): Promise<{ task: string; project: string }[]> {
+    const closed: { task: string; project: string }[] = []
+    const client = this.wire.opts.client
+    for (const [task, facts] of owed) {
+      const lane = client.lane(laneOf(task))
+      if (lane?.alive !== true && lane?.lost !== true) continue
+      // Finished and owed its own close: that one waits for its report to be told.
+      if (facts.done && this.on(task)) continue
+      if (!this.due(`close:${task}`) || !this.idle(task, facts)) continue
+      const idle = {
+        idle_ms: this.wire.now() - facts.quietSince,
+        setting: 'agents.close_idle_hours',
+      }
+      if (await this.close(task, idle)) closed.push({ task, project: projectOf(task) })
+    }
+    return closed
+  }
+
+  /** What a finished agent's close says of itself in the journal. */
+  private doneDetail(task: string, done: TadeEvent): Record<string, unknown> {
+    const setting = closeWhenDoneFor(this.wire.opts.config, projectOf(task))
+      ? (answeredAt(this.wire.opts.config, projectOf(task), 'close_when_done') ??
+        'agents.close_when_done')
+      : 'boxed'
+    return { done_by: String(done.detail.by ?? 'unknown'), setting }
+  }
+
+  private async close(task: string, says: Record<string, unknown>): Promise<boolean> {
     const client = this.wire.opts.client
     const lost = client.lane(laneOf(task))?.lost === true
     try {
@@ -145,20 +219,8 @@ export class CloseWhenDone {
     this.notBefore.delete(`close:${task}`)
     this.said.delete(`close:${task}`)
     // After it happened: a line for a close that then failed is worse than none.
-    const setting = closeWhenDoneFor(this.wire.opts.config, projectOf(task))
-      ? (answeredAt(this.wire.opts.config, projectOf(task), 'close_when_done') ??
-        'agents.close_when_done')
-      : 'boxed'
     await client.log
-      .append({
-        type: 'agent_closed',
-        task,
-        detail: {
-          done_by: String(done.detail.by ?? 'unknown'),
-          setting,
-          lost,
-        },
-      })
+      .append({ type: 'agent_closed', task, detail: { ...says, lost } })
       .catch((err: unknown) => this.wire.note(err))
     return true
   }

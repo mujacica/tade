@@ -64,8 +64,13 @@ function windowWith(
       asked.push(`remove ${req.task}`)
       return { removed: true, branchDeleted: true }
     },
-    reopenAgent: async (req: { task: string; cwd: string; pastLimit?: boolean }) => {
-      asked.push(`reopen ${req.task} in ${req.cwd}`)
+    reopenAgent: async (req: {
+      task: string
+      cwd: string
+      pastLimit?: boolean
+      back?: boolean
+    }) => {
+      asked.push(`reopen ${req.task} in ${req.cwd}${req.back ? ', as Tade itself' : ''}`)
       if (req.pastLimit !== true) throw new Error('refused')
       if (reopenFails) throw new Error('the harness would not start')
       return {}
@@ -203,6 +208,19 @@ describe('opening an agent again by itself', () => {
     agents.reopenStopped()
     await settled()
     expect(asked).toEqual([])
+  })
+
+  it('says it was Tade that brought one back, and never says so of a press', async () => {
+    // `back` on the start is what keeps a finish standing across a restart: read as
+    // somebody opening it again, a finished agent was never owed a close after.
+    const lost = windowWith({ lost: true })
+    lost.agents.reopenLost()
+    await settled()
+    expect(lost.asked).toEqual([`reopen ${TASK} in /worktrees/app-refunds, as Tade itself`])
+
+    const pressed = windowWith()
+    await pressed.agents.openAgent(TASK)
+    expect(pressed.asked).toEqual([`reopen ${TASK} in /worktrees/app-refunds`])
   })
 
   it('does not bring back one that is owed closing because it finished', async () => {

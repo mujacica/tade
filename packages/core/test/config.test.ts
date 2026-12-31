@@ -554,6 +554,17 @@ projects:
     }
   })
 
+  it('closes an idle agent after two hours unless told otherwise, and 0 is never', () => {
+    const hours = (text: string) => {
+      const read = parseConfig(text)
+      return read.ok ? read.config.agents.close_idle_hours : read.issues[0]?.path
+    }
+    expect(hours('')).toBe(2)
+    expect(hours('agents:\n  close_idle_hours: 0\n')).toBe(0)
+    expect(hours('agents:\n  close_idle_hours: 0.5\n')).toBe(0.5)
+    expect(hours('agents:\n  close_idle_hours: -1\n')).toBe('agents.close_idle_hours')
+  })
+
   it('closes finished agents only where somebody said so', () => {
     const none = parseConfig('')
     expect(none.ok && none.config.agents.close_when_done).toBe(false)

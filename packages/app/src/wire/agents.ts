@@ -124,7 +124,7 @@ const REMOVED_HERE: Removing = { by: 'you', why: 'removed in the window' }
 export interface AgentsDeps {
   /** The config was written by somebody else's hand: read it back. */
   useConfig(config: Config): void
-  /** Whether this finished agent is owed closing, which is not coming back (`close-when-done.ts`). */
+  /** Whether this agent is owed closing, finished or idle too long, so is not coming back (`close-when-done.ts`). */
   closesWhenDone(task: string): boolean
   /** Put a half-written command back on the line, ready to be finished. */
   prefill(line: string): void
@@ -1088,7 +1088,7 @@ export class Agents implements Subject {
     this.lostSentFor = true
     const opened = this.lostToOpen(lanes).map((task) => {
       this.reopened.add(task)
-      return this.openAgent(task, false)
+      return this.openAgent(task, false, undefined, true)
     })
     void Promise.all(opened)
       .then((pasts) => {
@@ -1214,6 +1214,8 @@ export class Agents implements Subject {
     task: string | null = this.wire.state.focused,
     focus = true,
     size?: TaskSize,
+    /** Tade bringing back what was working, which nobody asked for (`run_started`'s `back`). */
+    back = false,
   ): Promise<LaneWentPast | null> {
     if (!task) return null
     const worktree = this.wire.live?.worktreeOf(task)
@@ -1243,6 +1245,7 @@ export class Agents implements Subject {
         task: task as never,
         cwd: worktree,
         pastLimit: true,
+        ...(back ? { back: true } : {}),
       })
       const project = projectOf(task)
       if (lane.over) wentPast = { project, over: lane.over }

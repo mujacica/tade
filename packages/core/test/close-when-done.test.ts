@@ -3,10 +3,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
+  askedInInbox,
   CLOSE_SETTLE_MS,
   type CloseNow,
   closeFactsFrom,
   closeWaitsOn,
+  type IdleNow,
+  idleWaitsOn,
 } from '../src/close-when-done.ts'
 import { type Config, ConfigSchema } from '../src/config.ts'
 import { parseConfig, writeSetting } from '../src/config-file.ts'
@@ -34,7 +37,15 @@ const line = (type: string, detail: Record<string, unknown> = {}, task = T): Tad
   }) as unknown as TadeEvent
 
 const facts = (...lines: TadeEvent[]) =>
-  closeFactsFrom(lines).get(T) ?? { done: null, turn: 'unknown' as const, quietSince: 0 }
+  closeFactsFrom(lines).get(T) ?? {
+    done: null,
+    turn: 'unknown' as const,
+    quietSince: 0,
+    asked: false,
+    limited: false,
+    wakeBy: 0,
+    told: null,
+  }
 
 /** Everything clear, long enough after: what each case then takes away. */
 const clear: CloseNow = {
@@ -128,6 +139,24 @@ describe('what a close waits on', () => {
     expect(closeWaitsOn(facts(line('task_done'), line('task_removed')), clear)).toBe('finished')
   })
 
+  it('still owes one to an agent Tade itself brought back', () => {
+    // Finished with the setting off, brought back by every restart, and then the setting
+    // turned on: thirteen of them sat open for a day (30 December 2026).
+    const back = facts(
+      line('turn_started'),
+      line('task_done'),
+      line('turn_done'),
+      line('run_started', { back: true }),
+      line('run_started', { back: true }),
+    )
+    expect(back.done?.type).toBe('task_done')
+    expect(closeWaitsOn(back, clear)).toBeNull()
+    // A turn the window went in the middle of is one nobody saw the end of.
+    const cut = facts(line('turn_started'), line('task_done'), line('run_started', { back: true }))
+    expect(closeWaitsOn(cut, clear)).toBe('turn')
+    expect(closeWaitsOn(cut, { ...clear, turn: 'idle' })).toBeNull()
+  })
+
   it('owes no close to a boxed agent started or come back to after its close', () => {
     // A server writes `box_reopened` and `box_started`, never `run_started`: reading only that, a
     // reopened agent stayed finished and owed a close, and was told closed while it worked (ipax, 24 Dec).
@@ -158,6 +187,133 @@ describe('what a close waits on', () => {
     const other = closeFactsFrom([line('task_done', {}, 'app/other'), line('said', {})])
     expect(other.has(T)).toBe(false)
     expect(other.get('app/other')?.done?.type).toBe('task_done')
+  })
+})
+
+describe('what an idle close waits on', () => {
+  const HOUR = 3_600_000
+  const idle: IdleNow = {
+    now: AT + 3 * HOUR,
+    after: 2 * HOUR,
+    turn: 'unknown',
+    held: () => null,
+    looking: false,
+  }
+  const quiet = () => facts(line('run_started'), line('turn_started'), line('turn_done'))
+
+  it('closes one that has done nothing for long enough, finished or not', () => {
+    expect(idleWaitsOn(quiet(), idle)).toBeNull()
+    expect(idleWaitsOn(quiet(), { ...idle, now: AT + HOUR })).toBe('quiet')
+    const finished = facts(line('turn_started'), line('task_done'), line('turn_done'))
+    expect(idleWaitsOn(finished, idle)).toBeNull()
+  })
+
+  it('never closes one where the limit is 0', () => {
+    expect(idleWaitsOn(quiet(), { ...idle, after: 0 })).toBe('quiet')
+  })
+
+  it('never closes one at work, or whose turn nothing can say has ended', () => {
+    expect(idleWaitsOn(facts(line('turn_started')), idle)).toBe('quiet')
+    expect(idleWaitsOn(quiet(), { ...idle, turn: 'running' })).toBe('quiet')
+    expect(idleWaitsOn(facts(line('run_started')), idle)).toBe('quiet')
+    expect(idleWaitsOn(facts(line('run_started')), { ...idle, turn: 'idle' })).toBeNull()
+  })
+
+  it('counts from when somebody opened it, and not from when Tade brought it back', () => {
+    const later = (detail: Record<string, unknown>) =>
+      ({
+        ...line('run_started', detail),
+        ts: new Date(AT + 2.5 * HOUR).toISOString(),
+      }) as TadeEvent
+    const before = [line('turn_started'), line('turn_done')]
+    expect(idleWaitsOn(facts(...before, later({ back: true })), idle)).toBeNull()
+    expect(idleWaitsOn(facts(...before, later({})), { ...idle, turn: 'idle' })).toBe('quiet')
+  })
+
+  it('leaves one that was told something and has not begun on it', () => {
+    // A machine asleep between a start and its first turn wakes to an agent hours quiet.
+    const started = facts(line('run_started', { told: true }))
+    expect(idleWaitsOn(started, { ...idle, turn: 'idle' })).toBe('what it was told')
+    const steered = facts(line('turn_started'), line('turn_done'), line('message_sent'))
+    expect(idleWaitsOn(steered, idle)).toBe('what it was told')
+    expect(
+      idleWaitsOn(
+        facts(
+          line('turn_started'),
+          line('turn_done'),
+          line('message_sent'),
+          line('message_delivered'),
+        ),
+        idle,
+      ),
+    ).toBeNull()
+    // Told in the middle of a turn that ended well, it read it in that one; one that failed did not.
+    const during = (status: string) =>
+      facts(line('turn_started'), line('message_sent'), line('turn_done', { status }))
+    expect(idleWaitsOn(during('ok'), idle)).toBeNull()
+    expect(idleWaitsOn(during('error'), idle)).toBe('what it was told')
+  })
+
+  it('leaves one waiting for an answer until a turn begins again', () => {
+    for (const asks of [
+      line('question_asked', { by: 'agent' }),
+      line('document_ready', { asked: 'A or B?' }),
+    ]) {
+      expect(idleWaitsOn(facts(line('turn_started'), asks, line('turn_done')), idle)).toBe(
+        'an answer',
+      )
+      expect(
+        idleWaitsOn(
+          facts(
+            line('turn_started'),
+            asks,
+            line('turn_done'),
+            line('turn_started'),
+            line('turn_done'),
+          ),
+          idle,
+        ),
+      ).toBeNull()
+    }
+    // The orchestrator asking the person about it is not the agent asking.
+    const about = facts(line('turn_done'), line('question_asked', { by: 'orchestrator' }))
+    expect(idleWaitsOn(about, idle)).toBeNull()
+  })
+
+  it('leaves one that asked to be woken, until it is or the wait gives up', () => {
+    const waits = line('agent_waiting', { for: 'ci', until: AT + 5 * HOUR })
+    const waiting = facts(line('turn_started'), waits, line('turn_done'))
+    expect(idleWaitsOn(waiting, idle)).toBe('what it asked to be woken for')
+    expect(idleWaitsOn(waiting, { ...idle, now: AT + 6 * HOUR })).toBeNull()
+    const woken = facts(line('turn_started'), waits, line('turn_done'), line('agent_woken'))
+    expect(idleWaitsOn(woken, idle)).toBeNull()
+  })
+
+  it('leaves one a rate limit cut off while it may still be told to carry on', () => {
+    const cut = facts(
+      line('turn_started'),
+      line('turn_done', { status: 'error', why: '429 too many requests' }),
+    )
+    expect(idleWaitsOn(cut, idle)).toBe('its rate limit')
+    expect(idleWaitsOn(cut, { ...idle, now: AT + 7 * HOUR })).toBeNull()
+  })
+
+  it('leaves the one being looked at, and asks what else holds it only once it is quiet', () => {
+    expect(idleWaitsOn(quiet(), { ...idle, looking: true })).toBe('looking')
+    expect(idleWaitsOn(quiet(), { ...idle, held: () => 'an approval' })).toBe('an approval')
+    const asked: string[] = []
+    const held = () => {
+      asked.push('asked')
+      return null
+    }
+    idleWaitsOn(quiet(), { ...idle, now: AT + HOUR, held })
+    expect(asked).toEqual([])
+  })
+
+  it('is held by an Inbox item its agent waits on, and not by one only about its work', () => {
+    expect(askedInInbox(T, [{ task: T, kind: 'asked' }])).toBe(true)
+    expect(askedInInbox(T, [{ task: 'app/other', kind: 'asked' }])).toBe(false)
+    expect(askedInInbox(T, [{ task: T, kind: 'document' }])).toBe(false)
   })
 })
 

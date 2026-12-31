@@ -6,6 +6,7 @@ import { OWN_SIGN_IN } from './borrows.ts'
 import { BoxesConfigSchema } from './boxes.ts'
 import { BudgetSchema } from './budget.ts'
 import { BumpConfig } from './bump-config.ts'
+import { CLOSE_IDLE_HOURS_DEFAULT } from './close-when-done.ts'
 import {
   CONVERSATIONS_KEPT_BY_DEFAULT,
   CONVERSATIONS_KEPT_SAID,
@@ -1022,6 +1023,13 @@ export const ConfigSchema = z
          * what the agent reported has to reach it before the lane goes.
          */
         close_when_done: z.boolean().default(false),
+        /**
+         * Hours an agent may do nothing before its lane closes, whether or not
+         * it ever said it was done: 0 is never. On by default, because an agent
+         * nobody finishes has no other end and each holds its processes for
+         * good. What holds one open is `idleWaitsOn` (`close-when-done.ts`).
+         */
+        close_idle_hours: z.number().min(0).max(720).default(CLOSE_IDLE_HOURS_DEFAULT),
         /**
          * Keep Tade's name out of what reaches a repository, a forge or a model
          * (`own-words.ts`, the durable harness's `plain.ts`), for a project that
