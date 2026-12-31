@@ -380,7 +380,7 @@ export interface AppState {
     reveal?: true
     /**
      * When the first line the person had not seen was said, as the thread was
-     * opened: the `─ New ─` rule sits above it until they leave the thread,
+     * opened: the `NEW` rule sits above it until they leave the thread,
      * though opening it is what settles its unread.
      */
     since?: number

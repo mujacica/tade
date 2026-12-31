@@ -74,6 +74,8 @@ describe('the Threads place’s keys', () => {
     // A thread across the whole pane, and a long one opened out.
     expect(threadsKeyOf('w')).toBe('wide')
     expect(threadsKeyOf('o')).toBe('unfold')
+    // Its newest message, once scrolled off it.
+    expect(threadsKeyOf('shift+g')).toBe('newest')
     // Slack's shape: a channel at a time with [ and ], and back from a thread to its list.
     expect(threadsKeyOf('[')).toBe('previousChannel')
     expect(threadsKeyOf(']')).toBe('nextChannel')

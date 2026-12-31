@@ -42,7 +42,7 @@ describe('where the line goes', () => {
   it('names the open thread and its channel on its rule, and who answers there', () => {
     const [rule, line] = drawn(inThread('topic:r060'))
     expect(rule).toContain('↳ # releases › Release 0.6.0 ─ To Tade ▾')
-    expect(line).toContain('Reply · @ asks somebody else')
+    expect(line).toContain('Add a reply · @ asks somebody else')
   })
 
   it('names the thread by its key while its title is not read yet', () => {

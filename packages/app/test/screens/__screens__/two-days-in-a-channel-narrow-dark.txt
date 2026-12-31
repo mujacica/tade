@@ -1,0 +1,48 @@
+ ▄▀   T A D E    Threads  # general            ! 1  ⠋ 1   in checkout      ctrl   +   k   search    
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+▖ ▄▄▄ │ THREADS  2                     / search  ▕│ ‹ Thread  # general                           ⋯ 
+▌  1  │                                          ▕│─────────────────────────────────────────────────
+▘ ▀▀▀ │  # general                             1 ▕│ login fails on Safari since this morning, can  ▕
+  ▄▄▄ │  # releases                            1 ▕│ you get it fixed? https://status.example/login █
+   #  │  # incidents                             ▕│────────────────────────────────────────────────█
+  ▀▀▀ │                                          ▕│ 3 replies                            ☆   mute  █
+──────│  + Add channel                           ▕│────────────────────────────────────────────────█
+▖ ▄▄▄ │                                          ▕│                                                █
+▌  M  │                                          ▕│     ┌ login-safari ────────────────────────┐   █
+▘ ▀▀▀ │                                          ▕│     │ ✓ done · 23h 30m                     │   █
+      │                                          ▕│     └──────────────────────────────────────┘   █
+      │                                          ▕│                                                █
+      │                                          ▕│  T  Tade  14:40                                █
+      │                                          ▕│     @login-safari has it. The browser says:    █
+      │                                          ▕│                                                █
+      │                                          ▕│     │ This Set-Cookie was blocked: it has no   █
+      │                                          ▕│     │ SameSite.                                █
+      ┃                                          ▕│                                                █
+      │                                          ▕│     See the run (https://ci.example/run/41),   █
+      │                                          ▕│     then cookies.ts.                           █
+      │                                          ▕│                                                █
+      │                                          ▕│ Today                                          █
+      │                                          ▕│ ────────────────────────────────────────────── █
+      │                                          ▕│     ▌ Tade 12:20  tests failed                 █
+      │                                          ▕│                                                █
+      │                                          ▕│     ▌ Tade 12:40  CI passed                    █
+      │                                          ▕│                                                █
+      │                                          ▕│  Y  You  12:50                                 █
+      │                                          ▕│     @login-safari is it in the release?        █
+──────│                                          ▕│                                                █
+      │                                          ▕│ ────────────────────────────────────────── NEW █
+   ▦  │                                          ▕│  L  login-safari  AGENT   12:52                █
+   ≡  │                                          ▕│     Yes: it is on main, and goes out with      █
+   ○  │                                          ▕│     0.6.0.                                     █
+      │                                          ▕│ b close · w wide · n message the channel · i a… 
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                                    
+                                                                                                   ▕
+                                                                                                   ▕
+                                                                                                   ▕
+                                                                                                   ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                              ▕
+─ ↳ # general › Safari login fails ─ To Tade ▾ ─────────────────────────────────────────────────────
+ Add a reply · @ asks somebody else · / commands                                                    
+────────────────────────────────────────────────────────────────────────────────────────────────────
+        claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

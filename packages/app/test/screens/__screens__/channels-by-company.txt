@@ -1,20 +1,20 @@
  ▄▀   T A D E    Threads  # northwind                                                      ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS  4                     / search  ▕│ # northwind      N  Northwind ▾  Northwind answers ▾ │ Where do you live   N                  ☆   wide   ×  
-▌  1  │                                          ▕│──────────────────────────────────────────────────────│ Northwind answers ▾ · 2 msgs · started Sun 13 Sep 1… 
-▘ ▀▀▀ │  T  Tade                             +   ▕│                                                      │──────────────────────────────────────────────────────
-  ▄▄▄ │  # general                             2 ▕│                                                      │                                                      
-   #  │  # releases                            1 ▕│                                                      │                                                      
-  ▀▀▀ │  # incidents                             ▕│                                                      │                                                      
-──────│                                          ▕│                                                      │                                                      
+▖ ▄▄▄ │ THREADS  4                     / search  ▕│ # northwind  Northwind answers ▾      N  Northwind ▾ │ Thread  # northwind   N                 ⋯   wide   × 
+▌  1  │                                          ▕│──────────────────────────────────────────────────────│──────────────────────────────────────────────────────
+▘ ▀▀▀ │  T  Tade                             +   ▕│                                                      │  Y  You  Today at 13:53                              
+  ▄▄▄ │  # general                             2 ▕│                                                      │ where do you live                                    
+   #  │  # releases                            1 ▕│                                                      │──────────────────────────────────────────────────────
+  ▀▀▀ │  # incidents                             ▕│                                                      │ 1 reply                                    ☆   mute  
+──────│                                          ▕│                                                      │──────────────────────────────────────────────────────
 ▖ ▄▄▄ │  N  Northwind                        +   ▕│                                                      │                                                      
-▌  M  │  # northwind                           1 ▕│                                                      │                                                      
-▘ ▀▀▀ │                                          ▕│                                                      │                                                      
-      │  B  Bluefin                          +   ▕│                                                      │                                                      
+▌  M  │  # northwind                           1 ▕│                                                      │     ▌ Tade 13:54  This thread’s own agent could not  
+▘ ▀▀▀ │                                          ▕│                                                      │     ▌             start: nw-team is signed out.      
+      │  B  Bluefin                          +   ▕│                                                      │     ▌             Northwind is answering instead.    
       │                                          ▕│                                                      │                                                      
-      │  ?  Harbor · nobody answers              ▕│                                                      │                                                      
-      │  # harbor                                ▕│                                                      │                                                      
-      │                                          ▕│                                                      │                                                      
+      │  ?  Harbor · nobody answers              ▕│                                                      │  N  Northwind  ORCHESTRATOR   13:55                  
+      │  # harbor                                ▕│                                                      │     With Northwind: I look after ledger, and hear of 
+      │                                          ▕│                                                      │     nothing else.                                    
       │                                          ▕│                                                      │                                                      
       ┃                                          ▕│                                                      │                                                      
       │                                          ▕│                                                      │                                                      
@@ -22,17 +22,17 @@
       │                                          ▕│                                                      │                                                      
       │                                          ▕│                                                      │                                                      
       │                                          ▕│                                                      │                                                      
-      │                                          ▕│                                                      │ ▌ you  13:53                                         
-      │                                          ▕│                                                      │   where do you live                                  
       │                                          ▕│                                                      │                                                      
-      │                                          ▕│                                                      │ Tade 13:54  This thread’s own agent could not        
-      │                                          ▕│                                                      │             start: nw-team is signed out. Northwind  
-──────│                                          ▕│ ────────────────────── Today ─────────────────────── │             is answering instead.                    
       │                                          ▕│                                                      │                                                      
-   ▦  │                                          ▕│ ▌ you  13:53                                         │ ▌ Northwind  13:55                                   
-   ≡  │                                          ▕│   where do you live                                  │   With Northwind: I look after ledger, and hear of   
-   ○  │                                          ▕│ ● └ Northwind · 1 reply · 5m                         │   nothing else.                                      
-      │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ b close · w wide · n message the channel · i who · … 
+      │                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │                                                      
+──────│                                          ▕│ Today                                                │                                                      
+      │                                          ▕│ ──────────────────────────────────────────────────── │                                                      
+   ▦  │                                          ▕│  Y  You  13:53                                       │                                                      
+   ≡  │                                          ▕│     where do you live                                │                                                      
+   ○  │                                          ▕│   ●  N  1 reply  Today at 13:55                      │                                                      
+      │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ b close · w wide · n message the channel · i about … 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕
@@ -41,6 +41,6 @@
                                                                                                                                                                ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
 ─ ↳ # northwind › Where do you live ─ To Northwind ▾ ───────────────────────────────────────────────────────────────────────────────────────────────────────────
- Reply · @ asks somebody else · / commands                                                                                                                      
+ Add a reply · @ asks somebody else · / commands                                                                                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

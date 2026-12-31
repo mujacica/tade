@@ -282,6 +282,8 @@ export const THREADS_KEYS = {
   wide: 'w',
   /** The middle of a long open thread, opened out and folded again. */
   unfold: 'o',
+  /** The newest message of the open thread, else of the channel, once scrolled off it. */
+  newest: 'G',
 } as const
 export type ThreadsKey = keyof typeof THREADS_KEYS
 

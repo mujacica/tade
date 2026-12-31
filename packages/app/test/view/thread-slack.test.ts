@@ -45,7 +45,7 @@ describe('a thread’s line in the window', () => {
   it('keeps who said it and when on its head row, and its words under them', () => {
     const rows = drawn('one\ntwo')
     // A topic's own agent, by its id off the key.
-    expect(rows[0]).toMatch(/^ ▌ t +15:42 *$/)
+    expect(rows[0]).toMatch(/^ \[A\] t \(AGENT\) {2}15:42 *$/)
     expect(rows.slice(1).map((row) => row.trim())).toEqual(['one', 'two'])
   })
 

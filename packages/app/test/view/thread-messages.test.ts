@@ -46,7 +46,6 @@ const drawn = (lines: ThreadLine[], replies?: ReadonlyMap<number, string> | null
     new Map(),
     [],
     replies,
-    (one) => one.by === 'agent',
   )
   for (const row of rows) expect(widthOf(row.text)).toBe(90)
   return rows.map((row) => stripTerminalSequences(row.text).trimEnd())
@@ -86,11 +85,11 @@ describe('a thread’s messages', () => {
       line({ seq: 1, by: 'you', says: 'who runs this thread, what orchestrator?' }),
       line({ seq: 2, at: AT + 1_000, by: 'agent', says: ANSWER }),
     ])
-    expect(rows[0]).toMatch(/^ ▌ you {2}15:47$/)
-    expect(rows[1]).toBe('   who runs this thread, what orchestrator?')
+    expect(rows[0]).toBe(' [Y] You  15:47')
+    expect(rows[1]).toBe('     who runs this thread, what orchestrator?')
     expect(rows[2]?.trim()).toBe('')
     // Said by its agent's name, never a bare `agent` (who answered, PR #108).
-    expect(rows[3]).toMatch(/^ {5}▌ c10dd852 {2}15:47$/)
+    expect(rows[3]).toBe(' [A] c10dd852 (AGENT)  15:47')
     expect(rows[4]).toContain('This thread runs inside your control room.')
   })
 
@@ -100,12 +99,12 @@ describe('a thread’s messages', () => {
       line({ seq: 2, at: AT + 60_000, by: 'you', says: 'second' }),
       line({ seq: 3, at: AT + 10 * 60_000, by: 'you', says: 'much later' }),
     ])
-    expect(rows.filter((row) => row.includes('▌ you'))).toHaveLength(2)
-    expect(rows.slice(0, 3)).toEqual([' ▌ you  15:47', '   first', '   second'])
+    expect(rows.filter((row) => row.includes('[Y] You'))).toHaveLength(2)
+    expect(rows.slice(0, 3)).toEqual([' [Y] You  15:47', '     first', '     second'])
   })
 
   it('keeps the person’s own line breaks, and their asterisks as they typed them', () => {
     const rows = drawn([line({ says: 'two things:\n1. *this*\n2. that' })])
-    expect(rows.slice(1)).toEqual(['   two things:', '   1. *this*', '   2. that'])
+    expect(rows.slice(1)).toEqual(['     two things:', '     1. *this*', '     2. that'])
   })
 })

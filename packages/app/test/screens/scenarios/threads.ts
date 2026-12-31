@@ -11,8 +11,8 @@ import {
 } from '@tade/core/pure'
 import type { Frame, ThreadModelShown, ThreadsFacts } from '../../../src/frame.ts'
 import type { AppState, ScheduleView } from '../../../src/model.ts'
-import { menuPanel } from '../../../src/panels/menu/state.ts'
 import { promptPanel } from '../../../src/panels/small/state.ts'
+import { skinFor } from '../../../src/skin.ts'
 import { frame, NOW, type Scenario } from './fixtures.ts'
 import { INBOX, onThisMac } from './machines.ts'
 
@@ -215,6 +215,7 @@ export const SLACK_LINES: TadeEvent[] = [
   line(106, 'said', null, {
     text: '@speed-up-heart-tests can you look at the first one?',
     thread: 'topic:s1ak',
+    to: ['tade/speed-up-heart-tests'],
   }),
   line(106, 'task_created', 'tade/speed-up-heart-tests', {
     intent_spoken: 'Make heart.test.ts faster',
@@ -576,7 +577,105 @@ const figures = (): Pick<ThreadsFacts, 'models' | 'agents' | 'doing'> => ({
 })
 /** Every thread, with the fan thread's agent reply and the figures beside the fold. */
 const generalFacts = (): ThreadsFacts => ({ ...fanFacts(), ...figures() })
+/**
+ * Two days in #general as a chat client draws them: a question from yesterday, what an agent said
+ * since you looked (NEW), and the thread under the question — an answer with a quote, a link and a
+ * name in it, a check that failed, the CI that passed, and the work finished.
+ */
+export const DAYS_LINES: TadeEvent[] = [
+  line(-1300, 'thread_started', null, {
+    thread: 'topic:cook1e',
+    home: 'channel:general',
+    title: 'Safari login fails',
+    said: 'login fails on Safari since this morning, can you get it fixed? https://status.example/login',
+    by: 'you',
+    answerer: 'orchestrator',
+    to: [TADE],
+  }),
+  line(-1290, 'conversation_attached', 'tade/login-safari', {
+    integration: 'tade',
+    thread: 'topic:cook1e',
+    place: 'channel:general',
+    by: 'orchestrator',
+  }),
+  line(-1280, 'said_back', null, {
+    text: '@login-safari has it. The browser says:\n\n> This Set-Cookie was blocked: it has no SameSite.\n\nSee [the run](https://ci.example/run/41), then `cookies.ts`.',
+    thread: 'topic:cook1e',
+    from: TADE,
+  }),
+  line(20, 'check_ran', 'tade/login-safari', {
+    check: 'tests',
+    state: 'failed',
+    by: 'tade/login-safari',
+  }),
+  line(40, 'ci_settled', 'tade/login-safari', { state: 'passed' }),
+  line(50, 'said', null, {
+    text: '@login-safari is it in the release?',
+    thread: 'topic:cook1e',
+    to: ['tade/login-safari'],
+  }),
+  line(52, 'said_back', null, {
+    text: 'Yes: it is on main, and goes out with 0.6.0.',
+    thread: 'topic:cook1e',
+    author: 'agent',
+    from: 'tade/login-safari',
+  }),
+  line(60, 'thread_seen', null, { thread: 'topic:cook1e', upTo: NOW - 75 * MINUTE }),
+  line(90, 'thread_started', null, {
+    thread: 'topic:n0tes',
+    home: 'channel:general',
+    title: 'Release notes',
+    said: 'Release notes for the week, from **14 merged PRs**: https://notes.example/0-6-0',
+    by: 'agent',
+  }),
+  line(91, 'said_back', null, {
+    text: 'Read them; the login fix is missing.',
+    thread: 'topic:n0tes',
+    from: TADE,
+  }),
+]
+/** A white terminal that says so, as Terminal's light profiles do. */
+const LIGHT = skinFor({ TERM: 'xterm-ghostty', COLORTERM: 'truecolor' }, true, {
+  ground: { r: 255, g: 255, b: 255 },
+  text: { r: 28, g: 28, b: 28 },
+})
+const WIDTHS = [
+  ['narrow', 100],
+  ['usual', 150],
+  ['wide', 210],
+] as const
+/** That channel and that thread at the three widths, on a dark ground and on a white one. */
+const DAYS: Scenario[] = WIDTHS.flatMap(([size, width]) =>
+  (['dark', 'light'] as const).map((ground) => ({
+    name: `two-days-in-a-channel-${size}-${ground}`,
+    about:
+      'A channel over two days with NEW where what you have not seen begins, and its thread: the ' +
+      'first message, its replies row, a quote, a failed check and a pass behind their bars, ' +
+      `links and names coloured. ${width} columns, ${ground}${size === 'narrow' ? ', the thread in its channel’s place' : ''}.`,
+    state: {
+      ...inThreads('channel:general', 'topic:cook1e'),
+      threads: {
+        place: 'channel:general',
+        thread: 'topic:cook1e',
+        since: NOW - 75 * MINUTE,
+        ...(size === 'narrow' ? {} : { line: 'channel' as const }),
+      },
+    },
+    frame: frame({
+      width,
+      height: 48,
+      threads: {
+        ...threadsFacts([...THREAD_LINES, ...DAYS_LINES], PROJECTS, RELEASE_WAITS),
+        ...figures(),
+        called: new Map([['tade/login-safari', 'done']]),
+      },
+      waiting: RELEASE_WAITS,
+      ...(ground === 'light' ? { skin: LIGHT } : {}),
+    }),
+  })),
+)
 export const THREAD_SCREENS: Scenario[] = [
+  ...DAYS,
   {
     name: 'a-channel-as-its-messages',
     about:
@@ -612,7 +711,7 @@ export const THREAD_SCREENS: Scenario[] = [
   {
     name: 'a-narrow-window-in-a-thread',
     about:
-      'Under 140 columns a thread takes its channel’s place: ‹ # general goes back, and its line ' +
+      'Under 140 columns a thread takes its channel’s place: ‹ goes back, and its line ' +
       'says it goes to Tade in this thread.',
     state: inThreads('channel:general', 'topic:l0gin'),
     frame: frame({ width: 110, height: 40, threads: streamFacts(), waiting: RELEASE_WAITS }),
@@ -638,8 +737,8 @@ export const THREAD_SCREENS: Scenario[] = [
     name: 'a-thread-read-as-slack',
     about:
       'A thread’s agent wrote as Slack does (#106): *bold* is bold, a link reads by its words, ' +
-      'bullets are a list and a Markdown table is laid out as one. Who answers is said in its head ' +
-      '(#108), the person’s @ line is drawn once, and the task it called is counted — i shows it.',
+      'bullets are a list and a Markdown table is laid out as one. The person’s @ line is drawn ' +
+      'once, the name in it coloured.',
     state: inThreads('channel:general', 'topic:s1ak'),
     frame: tall({
       threads: {
@@ -682,9 +781,8 @@ export const THREAD_SCREENS: Scenario[] = [
     name: 'a-thread-agent-replying',
     about:
       'A thread open: the side still the channels, # general lit. The thread takes the main ' +
-      'area — ‹ # general to go back, its title, its agent working and the model chip; who ' +
-      'answers, its messages and when it began; the ' +
-      'conversation with a ─ New ─ rule above what came since you looked, and what its agent is ' +
+      'area — ‹ goes back — its first message, how many replies, its agent working and the model ' +
+      'chip, then the replies with NEW above what came since you looked, and what its agent is ' +
       'doing now, in the agent rows’ words.',
     state: {
       ...inThreads('channel:general', 'topic:k7f2'),
@@ -719,7 +817,7 @@ export const THREAD_SCREENS: Scenario[] = [
   {
     name: 'who-is-in-a-thread',
     about:
-      'i on an open thread: who answers in it — its channel’s orchestrator, Tade’s own here — and ' +
+      'i, or ⋯, on an open thread: what it is called, who answers in it, when it began, and ' +
       'every agent called from it, first seen first, each with how it stands now in the agent ' +
       'rows’ words: the release task made here, asking you. Each reply is said by its agent’s ' +
       'name, never a bare agent.',

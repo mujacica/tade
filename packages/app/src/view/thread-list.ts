@@ -152,7 +152,7 @@ export function factsOf(
 }
 
 /**
- * The time the `─ New ─` rule goes above in a thread just opened: its first
+ * The time the `NEW` rule goes above in a thread just opened: its first
  * line the person had not seen that counts as unread (an agent's or Tade's
  * words), or null where there is none. Read when the thread is opened, before
  * opening it settles what is unread.

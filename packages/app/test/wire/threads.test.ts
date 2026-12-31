@@ -481,6 +481,20 @@ describe('the Threads subject', () => {
     expect(window.state.threads.wide).toBeUndefined()
   })
 
+  it('goes back to the newest message of what is asked, and leaves the other where it was', async () => {
+    const window = windowWith(lines(), [])
+    await read(window)
+    const press = (name: string, on = '') => window.threads.actions()[name]?.(on)
+    press(THREADS_ACTIONS.thread, 'topic:t1')
+    const back = { ...window.state, page: { of: 'topic:t1', offset: 9 }, listScroll: 7 }
+    window.set(back)
+    press(THREADS_ACTIONS.newest, 'channel')
+    expect(window.state).toMatchObject({ listScroll: 0, page: { of: 'topic:t1', offset: 9 } })
+    window.set(back)
+    press(THREADS_ACTIONS.newest, 'thread')
+    expect(window.state).toMatchObject({ listScroll: 7, page: { of: '', offset: 0 } })
+  })
+
   it('writes what was seen once a look, and only while something is unread', async () => {
     const window = windowWith()
     await read(window)

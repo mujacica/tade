@@ -555,6 +555,7 @@ export class Keyboard implements Subject {
       info: THREADS_ACTIONS.info,
       wide: THREADS_ACTIONS.wide,
       unfold: THREADS_ACTIONS.unfold,
+      newest: THREADS_ACTIONS.newest,
       back: THREADS_ACTIONS.back,
     }
     const channel = (by: -1 | 1) => {

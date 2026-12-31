@@ -1,6 +1,6 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS  3                     / search  ▕│ # general                                                                                    Tade answers ▾ 
+▖ ▄▄▄ │ THREADS  3                     / search  ▕│ # general  Tade answers ▾                                                                                   
 ▌  1  │                                          ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ▘ ▀▀▀ │  # general                             2 ▕│                                                                                                             
   ▄▄▄ │  # releases                            1 ▕│                                                                                                             
@@ -19,19 +19,19 @@
       ┃                                          ▕│                                                                                                             
       │                                          ▕│  ▸ Archived · 1                                                                                             
       │                                          ▕│                                                                                                             
-      │                                          ▕│ ────────────────────────────────────────────────── Today ────────────────────────────────────────────────── 
+      │                                          ▕│ Today                                                                                                       
+      │                                          ▕│ ─────────────────────────────────────────────────────────────────────────────────────────────────────────── 
+      │                                          ▕│  Y  You  12:20                                                                                              
+      │                                          ▕│     read the Regal plan and tell me what is weak in it                                                      
+      │                                          ▕│     1 reply  Today at 12:22                                                                                 
       │                                          ▕│                                                                                                             
-      │                                          ▕│ ▌ you  12:20                                                                                                
-      │                                          ▕│   read the Regal plan and tell me what is weak in it                                                        
-      │                                          ▕│   └ 1 reply · 12:22                                                                                         
+      │                                          ▕│  Y  You  13:10                                                                                              
+      │                                          ▕│     what is taking all the space in Downloads?                                                              
+──────│                                          ▕│   ●  A  1 reply  Today at 13:11                                                                             
       │                                          ▕│                                                                                                             
-      │                                          ▕│ ▌ you  13:10                                                                                                
-      │                                          ▕│   what is taking all the space in Downloads?                                                                
-──────│                                          ▕│ ● └ its agent · 1 reply · 49m                                                                               
-      │                                          ▕│                                                                                                             
-   ▦  │                                          ▕│ ▌ you  13:48                                                                                                
-   ≡  │                                          ▕│   why is my laptop’s fan going?                                                                             
-   ○  │                                          ▕│ ● └ Tade · 1 reply · 12m · ⠋ its agent working                                                              
+   ▦  │                                          ▕│  Y  You  13:48                                                                                              
+   ≡  │                                          ▕│     why is my laptop’s fan going?                                                                           
+   ○  │                                          ▕│   ●  T  1 reply  ⠋ its agent working                                                                        
       │                                          ▕│ j/k move · enter open · J/K unread · [ ] channel · n message · s sort · a automations · / search            
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
