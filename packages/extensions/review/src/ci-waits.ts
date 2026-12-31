@@ -1,5 +1,5 @@
 import type { ExtensionWatch } from '@tade/extensions-core'
-import { ciOn, type Standing, standingAt, standingOn } from './commit.ts'
+import { ciOn, pushedAt, type Standing, standingOn } from './commit.ts'
 import { RINGS } from './forge.ts'
 
 /** How soon it looks again while a task's wait on CI is unsettled: the old clock's five minutes. */
@@ -23,6 +23,8 @@ export const AGAIN_MS = 5 * 60_000
 // an older ancestor's (`fallback` with no `ref`) is about other work and wakes
 // nobody. Dropping the upstream's too slept tade/land-kenan-prs-98-100 to its
 // deadline on 2026-12-30: another agent's unpushed commit sat on main's HEAD.
+// A named branch is read at `origin/<branch>` for the same reason (`pushedAt`):
+// a push from a detached HEAD leaves the local branch on the commit before it.
 // And with no task waiting it asks the forge nothing at all.
 
 export const ciWaits: ExtensionWatch = {
@@ -59,7 +61,7 @@ export const ciWaits: ExtensionWatch = {
     for (const one of waiting) {
       const root = ctx.watching.root
       const here: Standing | null = one.branch
-        ? await standingAt(ctx, root, one.branch)
+        ? await pushedAt(ctx, root, one.branch)
         : await standingOn(ctx, root)
       unsettled += 1
       if (!here) continue
