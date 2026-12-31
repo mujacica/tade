@@ -174,7 +174,7 @@ export const SHARED_TITLES = {
   'agents.close_when_done': 'Close agents when done',
   'agents.report_after_hours': 'Tell me when work runs past',
   'agents.pause_after_hours': 'Pause work that runs past',
-  'agents.follow_up_depth': 'Follow-ups in a row before I am asked',
+  'agents.follow_up_depth': 'Follow-ups before asking me',
   'agents.no_attribution': 'No attribution',
   'budget.usd_per_day': 'Budget a day',
   'budget.tokens_per_day': 'Tokens a day',

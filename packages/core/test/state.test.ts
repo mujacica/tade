@@ -708,7 +708,7 @@ describe('deriveState', () => {
         git: git({ dirty }),
         agents,
         tests: 'unknown',
-        ...(shared ? { workspace: 'checkout' } : {}),
+        ...(shared ? { shared } : {}),
       } as ProbeBundle).reason
     expect(at(files(3))).toBe('turn failed: 429 rate limit, with 3 uncommitted files')
     expect(at([])).toBe('turn failed: 429 rate limit')

@@ -5,26 +5,26 @@
   ▀▀│ □ Changed only           5  │                                                                                │    
   ▄▄│                             │  push never · approvals bypass · checks before push · red hold · wakes 8 · …   │    
    #│▌ Agents                    ▕│                                                                                │    
-  ▀▀│▌   push never · approvals… ▕│▌Agent model                      the harness decides                  ▾       ▕│    
-────│▌                           ▕│▌                                the model new agents start on; the harness    ▕│    
-▖ ▄▄│  Talking to Tade           ▕│▌                                picks when unset                              ▕│    
+  ▀▀│▌   push never · approvals… ▕│▌No attribution                  ████──── off                                  ▕│    
+────│▌                           ▕│▌                                keep Tade’s name, and any AI’s, out of        ▕│    
+▖ ▄▄│  Talking to Tade           ▕│▌                                commits, branches, reviews and model request… ▕│    
 ▌  M│    Tade on its default · … ▕│▌                                                                              █│    
-▘ ▀▀│                            ▕│ Agent thinking                   high                                 ▾       █│    
+▘ ▀▀│                            ▕│ Budget a day                      ‹   no budget   ›           ● checkout: 5 › █│    
     │  Away & notifications    ● ▕│                                                                               ▕│    
-    │    away off · reach loopb… ▕│ SMALL TASKS                                                                   ▕│    
-    │                            ▕│ Model for small tasks            default — harness default for chang… ▾       ▕│    
+    │    away off · reach loopb… ▕│ Tokens a day                      ‹   no budget   ›                           ▕│    
+    │                            ▕│                                                                               ▕│    
     │  Projects              ▲ 1 ▕│                                                                               ▕│    
-    │    2 differ from machine   ▕│ Thinking for small tasks         high                                 ▾       ▕│    
-────│                            ▕│                                                                               ▕│    
-    │  Project groups            ▕│ MEDIUM TASKS                                                                  ▕│╮   
-   ▦│    none yet                ▕│ Model for medium tasks           default — harness default for chang… ▾       ▕││   
+    │    2 differ from machine   ▕│ MODELS                                                                        ▕│    
+────│                            ▕│ Agent model                      the harness decides                  ▾       ▕│    
+    │  Project groups            ▕│                                                                               ▕│╮   
+   ▦│    none yet                ▕│ Agent thinking                   high                                 ▾       ▕││   
    ≡│                            ▕│                                                                               ▕││   
-   ○│  This machine            ● ▕│ Thinking for medium tasks        high                                 ▾       ▕│╯   
-    │    laptop · awake          ▕│                                                                               ▕│    
-━   │                            ▕│ LARGE TASKS                                                                   ▕│   ━
-    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Model for large tasks            default — harness default for chang… ▾       ▕│    
+   ○│  This machine            ● ▕│ SMALL TASKS                                                                   ▕│╯   
+    │    laptop · awake          ▕│ Model for small tasks            default — harness default for chang… ▾       ▕│    
+━   │                            ▕│                                                                               ▕│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Thinking for small tasks         high                                 ▾       ▕│    
     │  Tade itself               ▕│                                                                               ▕│   ▕
-    │    telemetry · extensions… ▕│ Thinking for large tasks         high                                 ▾       ▕│   ▕
+    │    telemetry · extensions… ▕│ MEDIUM TASKS                                                                  ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

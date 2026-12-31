@@ -4,27 +4,27 @@
    ✓│  find a setting…            │ Projects                                what is different about this project?  │────
   ▀▀│ □ Changed only           0  │ for   checkout    search                                                       │    
   ▄▄│                             │                                                                                │    
-   #│  Agents                    ▕│     ◉ as all projects do (in-order)                                           ▕│    
-  ▀▀│    push never · approvals… ▕│     ○ in-order                                                                ▕│    
-────│                            ▕│     ○ evenly                                                                  ▕│    
-▖ ▄▄│  Talking to Tade           ▕│                                                                               ▕│    
-▌  M│    Tade on its default · … ▕│ Variables allowed              none                                           ▕│    
-▘ ▀▀│                            ▕│                                                                               ▕│    
-    │  Away & notifications      ▕│ Connections allowed            none                                           ▕│    
+   #│  Agents                    ▕│                                                                               ▕│    
+  ▀▀│    push never · approvals… ▕│ Only these checks              every check                                    ▕│    
+────│                            ▕│                                                                               ▕│    
+▖ ▄▄│  Talking to Tade           ▕│ When several links could run                                                  ▕│    
+▌  M│    Tade on its default · … ▕│     ◉ as all projects do (in-order)                                           ▕│    
+▘ ▀▀│                            ▕│     ○ in-order                                                                ▕│    
+    │  Away & notifications      ▕│     ○ evenly                                                                  ▕│    
     │    away off · reach loopb… ▕│                                                                               ▕│    
-    │                            ▕│ Folders allowed                none                                           ▕│    
+    │                            ▕│ Variables allowed              none                                           ▕│    
     │▌ Projects              ▲ 1 ▕│                                                                               ▕│    
-    │▌   2 open                  ▕│ Other folders                  report                               ▾         ▕│    
+    │▌   2 open                  ▕│ Connections allowed            none                                           ▕│    
 ────│▌                           ▕│                                                                               ▕│    
-    │  Project groups            ▕│ Reached outside                                                       Block   ▕│╮   
-   ▦│    none yet                ▕│   search, by rg (reported, not stopped)                               Allow   ▕││   
-   ≡│                            ▕│     /Users/you/src/search/src/index.ts                                        █││   
-   ○│  This machine              ▕│   Tade's own files, by cat (reported, not stopped)                    Allow   █│╯   
-    │    laptop · may sleep      ▕│     /Users/you/.tade/config.yaml                                              █│    
-━   │                            ▕│                                                                               █│   ━
-    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               █│    
-    │  Tade itself               ▕│ ▸ Advanced · 4   setup deadline, full run, show what ci says, checks at once  █│   ▕
-    │    telemetry · extensions… ▕│                                                                               █│   ▕
+    │  Project groups            ▕│ Folders allowed                none                                           ▕│╮   
+   ▦│    none yet                ▕│                                                                               ▕││   
+   ≡│                            ▕│ Other folders                  report                               ▾         █││   
+   ○│  This machine              ▕│                                                                               █│╯   
+    │    laptop · may sleep      ▕│ Reached outside                                                       Block   █│    
+━   │                            ▕│   search, by rg (reported, not stopped)                               Allow   █│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│     /Users/you/src/search/src/index.ts                                        █│    
+    │  Tade itself               ▕│   Tade's own files, by cat (reported, not stopped)                    Allow   █│   ▕
+    │    telemetry · extensions… ▕│     /Users/you/.tade/config.yaml                                              ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

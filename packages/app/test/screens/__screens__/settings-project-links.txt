@@ -10,7 +10,7 @@
 ▖ ▄▄│  Talking to Tade           ▕│▌                              what to call checkout on screen; its task ids,  █│    
 ▌  M│    Tade on its default · … ▕│▌                              its commits and its journal keep the name chec… █│    
 ▘ ▀▀│                            ▕│▌                                                                              █│    
-    │  Away & notifications      ▕│ Links                                                                         █│    
+    │  Away & notifications      ▕│ Links                                                                         ▕│    
     │    away off · reach loopb… ▕│   northwind         claude-opus-5-6 · thinking high …     Change     Remove   ▕│    
     │                            ▕│   your own sign-in  any model · every kind of work        Change     Remove   ▕│    
     │▌ Projects              ▲ 1 ▕│ Add an account                                                                ▕│    
