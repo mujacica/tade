@@ -39,6 +39,7 @@ const HAS = new Set([
   '.term-name',
   '.talk-field',
   '.todo-list',
+  '.todo-more',
   '.wtop',
   '.is-line',
   '.about-body',
@@ -276,6 +277,18 @@ describe('a touch screen', () => {
     expect(px(lastOf(phone, '.todo-list', 'max-height'))).toBeLessThanOrEqual(0.22 * 844)
     const desk = sheetFor({ width: 1440, height: 900, pointer: 'fine', scope: 'f' }, HAS)
     expect(px(lastOf(desk, '.todo-list', 'max-height'))).toBeLessThanOrEqual(0.26 * 900)
+  })
+
+  // The open list left 35px of the conversation in a small Duo's tab; its side keeps its room.
+  it('limits an open to-do list in a small Duo tab without changing its side', () => {
+    const tab = sheetFor({ width: 594, height: 368, pointer: 'coarse', scope: 'f' }, HAS)
+    expect(lastOf(tab, '.todo-list', 'overflow')).toBe('auto')
+    expect(px(lastOf(tab, '.todo-list', 'max-height'))).toBeLessThanOrEqual(0.22 * 368)
+    expect(lastOf(tab, '.todo-more', 'display')).toBe('none')
+    expect(lastOf(tab, '.todo-more:not([hidden])', 'display')).toBe('block')
+    const side = sheetFor({ width: 678, height: 466, pointer: 'coarse', scope: 'f' }, HAS)
+    expect(px(lastOf(side, '.todo-list', 'max-height'))).toBe(0.4 * 466)
+    expect(lastOf(side, '.todo-more:not([hidden])', 'display')).toBeNull()
   })
 
   it('takes only the indicator clearance into a wide foot, not a second band', () => {
