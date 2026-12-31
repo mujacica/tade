@@ -152,8 +152,11 @@ describe('a line in a company’s channel', () => {
       { text: 'a new one', from: 'you', thread: { channel: '#northwind', fresh: true } },
     ])
     expect(JSON.stringify(entries('northwind'))).not.toContain('secret-launch')
-    expect(entries(TADE)).toEqual([])
-    expect(entries('bluefin')).toEqual([])
+    // The others' hold that they are there to ask, and nothing else at all.
+    const whole = (id: string) =>
+      entries(id).map((one) => [one.kind, 'text' in one ? one.text : null])
+    expect(whole(TADE)).toEqual([['tade', 'orchestrator ready']])
+    expect(whole('bluefin')).toEqual([['tade', "Bluefin's orchestrator is ready"]])
 
     // Read back, from the journal: the same, and nothing of it for another company.
     const lines = await heart.threads.asked('northwind')

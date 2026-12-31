@@ -61,11 +61,13 @@ describe('a line typed in a thread, in the main conversation', () => {
       ),
     }))
     await t.settled()
-    expect(t.lines()).toEqual([])
+    // Only that it is there to ask: the question waits for its turn.
+    expect(t.lines()).toEqual([['tade', 'orchestrator ready']])
     begins()
     answers('Yes.')
     await t.settled()
     expect(t.entries()).toEqual([
+      expect.objectContaining({ kind: 'tade', text: 'orchestrator ready' }),
       expect.objectContaining({ kind: 'you', text: 'is it time?', from: 'you', thread }),
     ])
   })

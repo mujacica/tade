@@ -114,7 +114,12 @@ describe('the conversation, when the window opens again', () => {
 
 describe('reading back past what fell off the top', () => {
   /** Just enough of a window for `Earlier`: the conversation, and what puts it. */
-  function windowOf(entries: Entry[], earlier: Transcript['earlier'], history: History) {
+  function windowOf(
+    entries: Entry[],
+    earlier: Transcript['earlier'],
+    history: History,
+    inThreads?: () => Promise<never>,
+  ) {
     let state = { transcript: { ...emptyTranscript(), entries, earlier } } as AppState
     const wire = {
       get state() {
@@ -127,7 +132,10 @@ describe('reading back past what fell off the top', () => {
       now: () => 0,
       opts: { history, client: { events: async () => [] } },
     }
-    return { earlier: new Earlier(wire as never), now: () => state.transcript }
+    return {
+      earlier: new Earlier(wire as never, undefined, inThreads),
+      now: () => state.transcript,
+    }
   }
   const reply = (at: number): HistoryItem => ({ kind: 'reply', text: `r${at}`, at })
   const shown = (at: number): Entry => ({
@@ -181,5 +189,20 @@ describe('reading back past what fell off the top', () => {
     expect([one, two]).toEqual([false, false])
     expect(reads).toBe(1)
     expect(held.now().earlier).toEqual({ cursor: '4', asking: false })
+  })
+
+  it('says that the threads could not be read, and still shows what was asked in one', async () => {
+    const text = 'Said in the thread (topic:t1).\n\nWhat they said:\nis it time?'
+    const history: History = async () => ({
+      items: [{ kind: 'sent', text, images: [], at: 1 }],
+      earlier: null,
+    })
+    const held = windowOf([shown(9)], { cursor: '4', asking: false }, history, async () => {
+      throw new Error('EACCES')
+    })
+    expect(await held.earlier.more()).toBe(true)
+    const said = held.now().entries.map((one) => ('text' in one ? one.text : ''))
+    expect(said).toContain('is it time?')
+    expect(said).toContain('could not tell which questions were asked in threads: EACCES')
   })
 })

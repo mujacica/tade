@@ -146,9 +146,15 @@ export class Earlier implements Subject {
     this.wire.draw()
   }
 
-  /** What was said in threads; none where they cannot be read, and its lines are then drawn as any other. */
-  asked(): Promise<readonly AskedLine[]> {
-    return this.inThreads().catch(() => [])
+  /** What was said in threads. Where they cannot be read, that is said, and its lines are drawn as any other. */
+  async asked(): Promise<readonly AskedLine[]> {
+    try {
+      return await this.inThreads()
+    } catch (err) {
+      notify(this.wire, `could not tell which questions were asked in threads: ${why(err)}`)
+      this.wire.draw()
+      return []
+    }
   }
 
   /** What the person is recorded as having said, read once. */
