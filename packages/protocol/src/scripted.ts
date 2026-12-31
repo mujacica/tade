@@ -517,6 +517,7 @@ export class ScriptedBackend implements LinkBackend {
       brief: string | null
       outcome: 'ok' | 'failed' | 'unknown'
       preview?: string | null
+      took?: number
     },
   ): Item {
     const conversation = `orchestrator:${user}`

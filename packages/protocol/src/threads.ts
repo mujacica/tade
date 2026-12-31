@@ -297,7 +297,12 @@ export const ModelChoiceSaid = z.strictObject({
 })
 export type ModelChoiceSaid = z.infer<typeof ModelChoiceSaid>
 
-/** A `places` read's answer: the Threads area, top to bottom — PINNED, then CHANNELS. */
+/**
+ * A `places` read's answer: the Threads area as every surface draws it, Slack's shape (Amir,
+ * 31 Dec): the channels down the side and nothing else — no Recent section, no thread listed
+ * under its channel there. A channel opened lists its threads (`threads`) as one list, the
+ * pinned first; `pinned` is what is pinned, for that order and for Find, never a section of its own.
+ */
 export const PlacesSaid = z.strictObject({
   /** The default channel, always among `channels`: what nobody filed elsewhere lands in. */
   default: PlaceKey,
@@ -414,7 +419,11 @@ export type ThreadSearchSaid = z.infer<typeof ThreadSearchSaid>
 /** The most threads `recent threads` answers. */
 export const RECENT_MOST = 20
 
-/** A `recent threads` read's answer: the threads the person last wrote in or opened, newest first. */
+/**
+ * A `recent threads` read's answer: the threads the person last wrote in or opened, newest first.
+ * For Find (⌘K) to offer first — never drawn as a section down the side, where it only repeated
+ * threads already in their channel.
+ */
 export const RecentThreadsSaid = z.strictObject({
   threads: z
     .array(z.strictObject({ thread: ThreadSaid, at: When, how: z.enum(['wrote', 'opened']) }))
@@ -450,6 +459,12 @@ export const ThreadLineSaid = z.strictObject({
    * `attachments`, and absent where none went.
    */
   files: AttachmentFiles.optional(),
+  /**
+   * How long an agent waited for what this line settles, in ms: on a `CI passed` or `CI failed`
+   * notice, from the wait it answers to this line (#109). Absent where the wait was not read —
+   * never a wait of nothing. Only to a device whose hello says `threadModels`.
+   */
+  waited: z.int().nonnegative().optional(),
 })
 export type ThreadLineSaid = z.infer<typeof ThreadLineSaid>
 
@@ -856,6 +871,7 @@ export function threadsToldTo(
       const out = { ...(one as Record<string, unknown>) }
       if (!reads.attachments) delete out.files
       if (!reads.threadOwners) delete out.owner
+      if (!reads.threadModels) delete out.waited
       return out
     })
     const { knows: _knows, agents: _agents, ...view } = said

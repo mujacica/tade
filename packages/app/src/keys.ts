@@ -252,6 +252,11 @@ export const THREADS_KEYS = {
   previousUnread: 'K',
   /** The first thread, where none is open. */
   open: 'enter',
+  /** The channel before and after the open one down the side, as Slack's alt+up and down. */
+  previousChannel: '[',
+  nextChannel: ']',
+  /** From an open thread back to its channel's list. */
+  back: 'b',
   /** A new thread, a draft until something is sent in it: in the channel open, or one you name. */
   new: 'n',
   newIn: 'N',

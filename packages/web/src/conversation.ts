@@ -93,6 +93,8 @@ export interface ToolLine {
    * its record, or that id spelt. Absent where no record holds its answer by an id.
    */
   call?: string
+  /** How long it ran, in ms, where the machine saw it answer (#109); absent where it did not. */
+  took?: number
 }
 
 /**
@@ -115,6 +117,9 @@ export function toolLineOf(
     result?: string
     id?: string
     yours?: boolean
+    /** When it was called and when it answered, in ms, where both were seen (`Entry.at`, `done`). */
+    at?: number
+    done?: number
   },
   known: readonly string[],
   places: Places,
@@ -146,6 +151,9 @@ export function toolLineOf(
     outcome,
     preview: said === null ? null : clippedPreview(said),
     ...(key === null ? {} : { call: key }),
+    ...(call.at !== undefined && call.done !== undefined && call.done >= call.at
+      ? { took: Math.round(call.done - call.at) }
+      : {}),
   }
 }
 

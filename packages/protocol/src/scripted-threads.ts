@@ -88,6 +88,7 @@ interface HeldThread {
     says: string
     card?: { waiting: string; rev: string }
     files?: AttachmentFile[]
+    waited?: number
   }[]
   seen: number
   created: string
@@ -244,6 +245,21 @@ export class ScriptedThreads {
       one.archived = false
       one.autoArchived = false
     }
+    return true
+  }
+
+  /** Tade's notice that its agent's wait on CI settled, `ms` after it began (#109). */
+  settled(key: string, ms: number): boolean {
+    const one = this.threads.get(key)
+    if (!one) return false
+    one.lines.push({
+      seq: ++this.seq,
+      at: new Date().toISOString(),
+      by: 'tade',
+      kind: 'notice',
+      says: 'CI passed',
+      waited: ms,
+    })
     return true
   }
 

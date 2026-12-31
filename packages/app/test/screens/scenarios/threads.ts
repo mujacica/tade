@@ -191,6 +191,38 @@ export const FAN_LINES: TadeEvent[] = [
 ]
 
 /**
+ * A thread whose agent answered as Slack writes (#106) — `*bold*`, `<url|words>`, a bullet list and
+ * a Markdown table — and which called a task from its line (#108): the person's `@` line drawn
+ * once, as theirs, and the agent named as called.
+ */
+export const SLACK_LINES: TadeEvent[] = [
+  line(100, 'thread_started', null, {
+    thread: 'topic:s1ak',
+    home: 'channel:general',
+    title: 'Which tests are slow',
+    said: 'which of our test files are slowest?',
+    by: 'you',
+  }),
+  line(104, 'said_back', null, {
+    text:
+      '*Three* files take most of the time — see <https://ci.example/run/41|run 41>:\n' +
+      '• `heart.test.ts` waits on a real git repo\n• `screens.test.ts` draws every scenario\n\n' +
+      '| File | Seconds |\n|---|---|\n| heart.test.ts | 41 |\n| screens.test.ts | 18 |\n| live.test.ts | 9 |',
+    thread: 'topic:s1ak',
+    author: 'agent',
+  }),
+  line(106, 'said', null, {
+    text: '@speed-up-heart-tests can you look at the first one?',
+    thread: 'topic:s1ak',
+  }),
+  line(106, 'task_created', 'tade/speed-up-heart-tests', {
+    intent_spoken: 'Make heart.test.ts faster',
+    by: 'orchestrator',
+    thread: 'topic:s1ak',
+  }),
+]
+
+/**
  * Several orchestrators: #northwind is that company's, its thread's agent could not start and
  * its orchestrator answered; #harbor's group is gone; the rest are Tade's.
  */
@@ -258,7 +290,7 @@ export function threadsFacts(
   ])
   for (const one of lines) folder.add(one)
   const fold = folder.finish({ places, projects, waiting, now: NOW })
-  // When each was last looked at, as the window hands it beside the fold: what RECENT reads.
+  // When each was last looked at, as the window hands it beside the fold.
   const seen = new Map<string, number>()
   for (const [key, told] of places.threads) if (told.seenUpTo > 0) seen.set(key, told.seenUpTo)
   return { area: threadArea(fold, places), fold, links: waitingThreads(waiting, fold), seen }
@@ -383,6 +415,8 @@ const LONG_LINES: TadeEvent[] = [
 ]
 const longFacts = () =>
   threadsFacts([...THREAD_LINES, ...FAN_LINES, ...LONG_LINES], PROJECTS, RELEASE_WAITS)
+/** The fan thread pinned, so a channel's list draws a pinned thread first. */
+const PIN_FAN: TadeEvent[] = [line(112, 'place_pinned', null, { thread: 'topic:k7f2' })]
 /** What the window hands beside the fold: each topic's model and how its agent stands. */
 const OPUS: ThreadModelShown = { label: 'Opus 5.5', from: 'default', account: null, pending: false }
 const figures = (): Pick<ThreadsFacts, 'models' | 'agents' | 'doing'> => ({
@@ -423,6 +457,39 @@ const inFanTab = (): AppState => ({
 
 export const THREAD_SCREENS: Scenario[] = [
   {
+    name: 'a-channels-threads-as-one-list',
+    about:
+      'Slack’s shape (Amir, 31 Dec): the side is the channels and nothing else, # general lit; the ' +
+      'main area is its threads as one list — the pinned first with ★, then by activity — two lines ' +
+      'each: dot, title, how many are new (never a 0) and when; who said the last line and how its ' +
+      'agent stands. One ✎ New thread in the head, Archived one entry at the foot, and sort and ' +
+      'automations keys at the foot rather than buttons that read as threads.',
+    state: inThreads('channel:general', null),
+    frame: tall({
+      threads: {
+        ...threadsFacts([...THREAD_LINES, ...FAN_LINES, ...PIN_FAN], PROJECTS, RELEASE_WAITS),
+        ...figures(),
+      },
+      waiting: RELEASE_WAITS,
+    }),
+  },
+  {
+    name: 'a-thread-read-as-slack',
+    about:
+      'A thread’s agent wrote as Slack does (#106): *bold* is bold, a link reads by its words, ' +
+      'bullets are a list and a Markdown table is laid out as one. Who answers is said in its head ' +
+      '(#108), the person’s @ line is drawn once, and the task it called is counted — i shows it.',
+    state: inThreads('channel:general', 'topic:s1ak'),
+    frame: tall({
+      threads: {
+        ...threadsFacts([...THREAD_LINES, ...FAN_LINES, ...SLACK_LINES], PROJECTS, RELEASE_WAITS),
+        ...figures(),
+        called: new Map([['tade/speed-up-heart-tests', 'working']]),
+      },
+      waiting: RELEASE_WAITS,
+    }),
+  },
+  {
     name: 'a-thread-in-the-lower-pane',
     about:
       'One Threads tab beside the orchestrator and the terminals, in place of a tab per chat: ' +
@@ -459,9 +526,9 @@ export const THREAD_SCREENS: Scenario[] = [
   {
     name: 'threads-every-place',
     about:
-      'The Threads place, under the Inbox on the rail, with nothing chosen: THREADS and its count, ' +
-      'PINNED, then CHANNELS — #general first, for what is nobody’s project — and #general’s ' +
-      'threads down the middle. No section per project: a project is a filter on a channel.',
+      'The Threads place, as Slack’s: down the side the channels alone — # name, its unread only ' +
+      'above nought, + Add channel — never a RECENT list or a thread twice. #general, open, has ' +
+      'nothing yet: its head says who answers and the one ✎ New thread.',
     state: inThreads(null, null),
     frame: wide({ threads: facts(), waiting: RELEASE_WAITS }),
   },
@@ -487,10 +554,9 @@ export const THREAD_SCREENS: Scenario[] = [
   {
     name: 'a-thread-agent-replying',
     about:
-      'As §10 draws it: the side is RECENT — the threads you were last in — PINNED, then each ' +
-      'channel a group with its unread, its order and +, its newest threads one line each ' +
-      '(dot, title, age), + N more and a folded Archived. The open thread takes the rest: its ' +
-      'title, channel, agent working and the model chip; its messages and when it began; the ' +
+      'A thread open: the side still the channels, # general lit. The thread takes the main ' +
+      'area — ‹ # general to go back, its title, its agent working and the model chip; who ' +
+      'answers, its messages and when it began; the ' +
       'conversation with a ─ New ─ rule above what came since you looked, and what its agent is ' +
       'doing now, in the agent rows’ words.',
     state: {
@@ -556,9 +622,9 @@ export const THREAD_SCREENS: Scenario[] = [
   {
     name: 'a-channel-page-sorted',
     about:
-      'A channel opened by its name: every live thread with three lines — dot, title, when; who ' +
-      'spoke last; its agent, model, messages and what asks you — sorted by name (s cycles recent, ' +
-      'unread, newest, a–z, said in the heading), Archived opened under it down the side.',
+      'A channel’s threads sorted by name: s cycles recent, unread, newest and a–z, said once in ' +
+      'the head only where it is not recent. Archived is one entry at the foot of the list, ' +
+      'opened here in place.',
     state: {
       ...inThreads('channel:general', null),
       threads: {
@@ -587,7 +653,7 @@ export const THREAD_SCREENS: Scenario[] = [
     about:
       'Several orchestrators: each heads the channels that are its, by its letter on its colour, ' +
       'with a + that makes one there — Bluefin has none yet, and Harbor’s group is gone, so nobody ' +
-      'answers there. RECENT says whose each thread is. The open thread says who answers in it, ' +
+      'answers there. The open thread says who answers in it, ' +
       'why its own agent could not start, and the answer is under the company’s name.',
     state: inThreads('channel:northwind', 'topic:1ive'),
     frame: tall({ threads: ownedFacts(), waiting: RELEASE_WAITS, threadAsks: 'Northwind' }),

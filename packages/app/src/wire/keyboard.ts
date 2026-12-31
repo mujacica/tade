@@ -72,7 +72,7 @@ import { terminalSplitShown } from '../split.ts'
 import { AUTOMATIONS_ACTIONS } from '../view/automations.ts'
 import { boxWidth, cardWidth, DECISIONS_ACTIONS } from '../view/decisions.ts'
 import { besideFirst } from '../view/split.ts'
-import { THREADS_ACTIONS, threadsStep } from '../view/threads.ts'
+import { channelStep, THREADS_ACTIONS, threadsStep } from '../view/threads.ts'
 import { type Subject, saidDetail, type Wiring } from './context.ts'
 import { doIntent, type IntentTargets, type SearchOr } from './intents.ts'
 
@@ -549,6 +549,11 @@ export class Keyboard implements Subject {
       info: THREADS_ACTIONS.info,
       wide: THREADS_ACTIONS.wide,
       unfold: THREADS_ACTIONS.unfold,
+      back: THREADS_ACTIONS.back,
+    }
+    const channel = (by: -1 | 1) => {
+      const action = channelStep(state, this.deps.threads(), by)
+      if (action !== null) this.deps.run(action)
     }
     const action = pressed[what]
     if (what === 'next') step(1)
@@ -556,6 +561,8 @@ export class Keyboard implements Subject {
     else if (what === 'nextUnread') step(1, true)
     else if (what === 'previousUnread') step(-1, true)
     else if (what === 'open') step(0)
+    else if (what === 'nextChannel') channel(1)
+    else if (what === 'previousChannel') channel(-1)
     else if (action !== undefined) this.deps.run(action)
     else {
       const outcome = keyOutcome({ kind: 'orchestrator' }, state, this.wire.now())

@@ -1882,6 +1882,7 @@ declare module '*/assets/next/threads.js' {
     threads: readonly T[],
     most?: number,
   ): { shown: T[]; more: number }
+  export function pinnedFirst<T extends Said>(threads: readonly T[]): T[]
   export function sectionsOf(
     rail: ReturnType<typeof railOf>,
     recent: Said | null,

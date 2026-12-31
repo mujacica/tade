@@ -366,6 +366,13 @@ describe('toolLineOf: a settled call as tade/1 says it', () => {
     expect(toolLineOf({ tool: 'status', state: 'ok' }, [], places, 160)).not.toHaveProperty('call')
   })
 
+  it('says how long a call ran where it was seen to answer, and never a duration of nothing (#109)', () => {
+    const settled = { tool: 'status', state: 'ok', at: 10_000 }
+    expect(toolLineOf({ ...settled, done: 14_200 }, [], places, 160)?.took).toBe(4_200)
+    expect(toolLineOf(settled, [], places, 160)).not.toHaveProperty('took')
+    expect(toolLineOf({ ...settled, done: 9_000 }, [], places, 160)).not.toHaveProperty('took')
+  })
+
   it('names the call and says how it went, with no preview where nothing was answered', () => {
     expect(
       toolLineOf(

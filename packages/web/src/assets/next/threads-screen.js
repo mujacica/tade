@@ -1,9 +1,9 @@
 // The Threads place, read when first opened (design `threads-ux-pass` §2, D2):
-// Claude Desktop's two columns where there is room — a sidebar of Recent, Pinned
-// and each channel's newest threads, and the thread, a channel's page or a draft
-// beside it, a thread read from a channel beside that channel's page, as Slack's, or across the
-// whole width — and Slack's drill-down where there is not, one level under one
-// head. A foldable open is the two columns, one each side of its hinge.
+// Slack's columns where there is room — a sidebar of the channels alone (Amir,
+// 31 Dec: no Recent, no thread listed twice), and a channel's page of its threads as
+// one list, a draft, or a thread: read beside its channel's page, or across the whole
+// width — and Slack's drill-down where there is not, one level under one head. A
+// foldable open is the two columns, one each side of its hinge.
 //
 // **New thread is a draft** (§3): an empty conversation with its box focused,
 // held on this device alone; the first send starts the thread and its agent in
@@ -39,6 +39,7 @@ import {
   keepThreads,
   messagesOf,
   ownersOf,
+  pinnedFirst,
   pressesOf,
   railOf,
   sectionsOf,
@@ -57,8 +58,6 @@ import { triggerOn } from './trigger.js'
 const AGAIN_MS = 4_000
 /** Where an automation is: the Agents side's AUTOMATIONS, in its project. */
 const AUTOMATIONS = { view: 'agents', section: 'automations' }
-/** How many threads a channel's group shows in the sidebar before `N more`. */
-const GROUP_MOST = 5
 /** A draft's key in the address: never a thread's, which has a kind before its colon. */
 export const DRAFT = 'new'
 /** One column at a time: a phone either way up, or a foldable closed. Two on a desk and a foldable open. */
@@ -105,7 +104,7 @@ export function threadsScreen(ctx, shell) {
   into(grid, side, beside_, main)
   shell.scroll.replaceWith(grid)
 
-  // ── the sidebar: its head, search, Recent, Pinned, then each channel as a group ──
+  // ── the sidebar: its head, search, then the channels, as Slack's ──
   const newThread = button('', {
     kind: 'bare th-i th-new-thread',
     icon: 'edit',
@@ -191,7 +190,7 @@ export function threadsScreen(ctx, shell) {
     does: () => void threadMenu(),
   })
   more.setAttribute('aria-haspopup', 'menu')
-  const sortPress = button('Recent activity', {
+  const sortPress = button('', {
     kind: 'bare th-sort',
     icon: 'filter',
     does: () => void sortMenu(),
@@ -282,7 +281,7 @@ export function threadsScreen(ctx, shell) {
 
   /** What was read, the path it was read by, when, and why there is nothing. */
   const held = {}
-  for (const kind of ['places', 'threads', 'thread', 'recent'])
+  for (const kind of ['places', 'threads', 'thread'])
     held[kind] = { body: null, path: '', at: 0, why: '', reading: false }
   /** Each channel's threads, as its group draws them: read a few at a time, kept between beats. */
   const lists = new Map()
@@ -448,7 +447,7 @@ export function threadsScreen(ctx, shell) {
     if (place.at !== '') return void ctx.go({ ...place, of: shownOpen, at: '' }, 'push')
     const channel = held.places.body?.channels?.find((one) => one.key === shownOpen)
     if (channel) await giveChannel({ ctx, channel, owners, press: whose.press }, await laterOf())
-    held.places.at = held.thread.at = held.recent.at = 0
+    held.places.at = held.thread.at = 0
     ctx.paint()
   }
 
@@ -552,14 +551,13 @@ export function threadsScreen(ctx, shell) {
   enterSends(words, reply, slash)
 
   // ── drawing ──
-  /** The sidebar: Recent, Pinned, then each channel as a group of its newest threads. */
+  /** The sidebar: the channels alone, as Slack's; a channel's threads are on its page. */
   function drawSide(place, open, now, one) {
     const rail = railOf(held.places.body)
     const listed = (key) => listOf(key).body
-    const sections = sectionsOf(rail, held.recent.body, listed, {
+    const sections = sectionsOf(rail, null, listed, {
       one,
       now,
-      most: GROUP_MOST,
       owners,
     })
     keyed(
@@ -576,12 +574,9 @@ export function threadsScreen(ctx, shell) {
             el('span', { class: 'th-n' }),
             el('span', { class: 'th-group-sub' }),
           )
+        // A channel's row is the channel alone: its one New thread is the page's head (✎).
         const add = each.channel
-          ? button('', {
-              kind: 'bare th-i th-add',
-              icon: 'edit',
-              label: `New thread in ${each.name}`,
-            })
+          ? null
           : each.owner && !each.owner.gone
             ? button('+', { kind: 'bare th-i', label: `New channel for ${each.name}` })
             : null
@@ -628,11 +623,8 @@ export function threadsScreen(ctx, shell) {
         const folded = !one && kept.folded.includes(each.key)
         classOn(node, 'is-closed', folded)
         const shown = folded ? [] : each.threads
-        // The draft, dim, at the top of the channel it will go to.
-        const drafting = place.at === DRAFT && each.key === shownOpen && !folded
-        const withDraft = drafting
-          ? [{ key: DRAFT, title: 'New thread', draft: true }, ...shown]
-          : shown
+        // A draft is the main column's alone: the side lists channels, never a thread.
+        const withDraft = shown
         keyed(
           list,
           withDraft,
@@ -650,7 +642,6 @@ export function threadsScreen(ctx, shell) {
               : factsOf(thread, now)
             if (thread.pinned && each.key === 'pinned') facts.title = `★ ${facts.title}`
             const home = thread.home ?? each.channel?.key ?? open
-            // Recent and Pinned mix every orchestrator's: each row says whose.
             const theirs = each.channel ? null : ownerIn(thread, home)
             const href = at(place, { of: home, at: thread.key })
             rowFill(item, facts, href, thread.key === place.at, theirs)
@@ -682,7 +673,7 @@ export function threadsScreen(ctx, shell) {
     const list = listOf(open)
     const answer = list.body
     const by = kept.sort[open] ?? 'recent'
-    const threads = sortedBy(answer?.threads ?? [], by)
+    const threads = pinnedFirst(sortedBy(answer?.threads ?? [], by))
     keyed(
       rows,
       threads,
@@ -744,8 +735,9 @@ export function threadsScreen(ctx, shell) {
       created: 'Newest created',
       name: 'Name',
     }[by]
-    textIn(sortPress.querySelector('.btn-words'), sorted)
-    sortPress.setAttribute('aria-label', `${sorted} · Sort threads`)
+    // Out of the way, as Amir asked: its icon alone, saying its order only where it is not recent.
+    textIn(sortPress.querySelector('.btn-words'), by === 'recent' ? '' : sorted)
+    sortPress.setAttribute('aria-label', `Sort threads · ${sorted}`)
     return {
       title: channel ? `# ${channel.name}` : '',
       // No count until the read came back: a channel being read is not a channel of none.
@@ -985,7 +977,6 @@ export function threadsScreen(ctx, shell) {
     const one = oneNow()
     owners = ownersOf(held.places.body)
     read('places', threadsPath('places'), now)
-    read('recent', threadsPath('recent threads'), now)
     const first = held.places.body?.default ?? ''
     const draft = place.at === DRAFT
     // A desk opens on the default channel's page; a phone on the channel list.

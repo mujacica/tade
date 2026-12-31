@@ -286,6 +286,13 @@ export function renderSidebar(
       previousBanded = false
       return
     }
+    // Rows with no heading over them: an orchestrator's channels, under its name just above.
+    if (section.bare === true) {
+      out.push(...section.rows(make))
+      previousOpen = true
+      previousBanded = false
+      return
+    }
     const open = sectionOpen(state, section.id, section.quiet === true)
     previousOpen = open
     previousBanded = section.banded === true

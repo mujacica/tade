@@ -49,32 +49,6 @@ export function sortThreads(threads: readonly Thread[], sort: ThreadSort): Threa
   }
 }
 
-/** How many threads a channel's group lists down the side before `+ N more`. */
-export const GROUP_SHOWN = 5
-
-/** How many threads RECENT lists. */
-export const RECENT_SHOWN = 5
-
-/**
- * The threads you were last in (the addendum's RECENT): where you wrote, or
- * opened it and read to its end (`thread_seen`), whichever is later, newest
- * first. Archived ones are left out — RECENT is a way back to what is live.
- */
-export function recentThreads(
-  facts: Pick<ThreadsFacts, 'fold' | 'seen'>,
-  most = RECENT_SHOWN,
-): { thread: Thread; at: number }[] {
-  const out: { thread: Thread; at: number }[] = []
-  for (const thread of facts.fold.threads) {
-    if (thread.archived || thread.channels.length === 0) continue
-    const wrote = thread.lines.findLast((one) => one.by === 'you' || one.by === 'device')?.at ?? 0
-    const opened = facts.seen?.get(thread.key) ?? 0
-    const at = Math.max(wrote, opened)
-    if (at > 0) out.push({ thread, at })
-  }
-  return out.sort((a, b) => b.at - a.at || (a.thread.key < b.thread.key ? -1 : 1)).slice(0, most)
-}
-
 /** A channel's archived threads, newest first: the fold keeps them, the area leaves them out. */
 export function archivedIn(facts: Pick<ThreadsFacts, 'fold'>, channel: string): Thread[] {
   return facts.fold.threads.filter((one) => one.archived && one.channels.includes(channel as never))

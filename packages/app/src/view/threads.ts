@@ -41,23 +41,23 @@ import {
   ageOf,
   archivedIn,
   factsOf,
-  GROUP_SHOWN,
   lastWords,
-  recentThreads,
   SORT_WORDS,
   sortThreads,
   type ThreadAgentWord,
 } from './thread-list.ts'
 
-// The Threads place, drawn as the mockup draws it (THREADS.md §5, `tui.png`):
-// three columns. Down the side, THREADS and its count, PINNED, then CHANNELS
-// with `+` — channels only (Amir, 28 Dec 2026: "Channels only, one default
-// #general"), so no section per project, and no project filter either: threads
-// are project-agnostic (Amir, 28 Dec: "Threads shouldn't be selectable per project"). In the middle, the open channel's threads, two or three rows each —
-// mark, title, age; kind and where it lives; who spoke last — with Threads |
-// Autos, the channel's follow rule and the keys under them. On the right, the
-// open thread's whole conversation as one scrolling list, a question drawn
-// there once as a card that is the Inbox's own.
+// The Threads place, drawn as Slack draws a workspace (Amir, 31 Dec 2026: "I didn't know what
+// to click here, what is thread and what not… we want proper slack-like experience"). Down the
+// side the channels and nothing else: `# name`, its unread only above nought, `+ Add channel`,
+// archived channels folded into one entry — no RECENT, no thread listed twice. The main area is
+// the open channel: its name and the one ✎ New thread, who answers there, then its threads as one
+// list, two lines each (title, new and when; who said the last line, how its agent stands), the
+// pinned first and Archived one entry at its foot. Sorting (`s`) and the channel's automations
+// (`a`) are keys, said once at the foot. Opening a thread puts its whole conversation in the main
+// area, its words laid out as Slack's (`fromSlack`), each line said by who said it, and `‹ #
+// channel` in its head goes back. Channels only (Amir, 28 Dec: "Channels only, one default
+// #general"): threads are project-agnostic, so no section per project and no project filter.
 //
 // The threads are `@tade/core`'s fold, handed in the frame: this file decides
 // nothing about where anything lands, only how it looks — so the window, the
@@ -181,10 +181,10 @@ function dotOf(
 }
 
 /**
- * One thread as a row of the channel page (design §4.1): three lines — the
- * dot, its title (lit where unread) and when it was last active; who spoke
- * last and what they said; then its facts, its agent's state, model, messages,
- * automations and what asks you.
+ * One thread as a row of the channel's list (Amir, 31 Dec: "proper slack-like experience"):
+ * two lines. First its dot, its title — `★` where pinned, lit where unread — how many lines
+ * came since you looked and when it was last active. Under it who said the last line and what
+ * they said, and how its agent stands. A row, never a second copy of it anywhere else.
  */
 function threadRow(
   width: number,
@@ -208,71 +208,40 @@ function threadRow(
   const agent = agentWordOf(thread, facts.agents)
   const [dot, tone] = dotOf(thread, agent, now, skin)
   inner.text(dot, tone, target).space()
+  if (thread.pinned) inner.text('★ ', skin.hint, target)
   const age = ageOf(thread.last, now, date)
-  const room = Math.max(1, inner.width - inner.used - widthOf(age) - 2)
+  // Never a nought: only a thread with something new says how much.
+  const fresh = loud ? `${Math.min(thread.unread, 99)} new` : ''
+  const right = [fresh, age].filter(Boolean)
+  const room = Math.max(1, inner.width - inner.used - widthOf(right.join('  ')) - 2)
   inner.text(
     shortened(printable(thread.title) || thread.key, room),
-    chosen || loud ? skin.you : thread.archived ? skin.hint : skin.tab,
+    chosen || loud ? skin.you : thread.archived || thread.muted ? skin.hint : skin.tab,
     target,
   )
   inner.right((r) => {
+    if (fresh) r.text(fresh, skin.signal, target).space(2)
     if (age) r.text(age, skin.hint, target).space()
   })
   const rows = [tabbed(width, skin, band, inner.build(), target)]
-  const said = lastWords(thread, facts.owners?.all)
-  if (said !== '') rows.push(secondRow(width, skin, pointer, band, said, target, 2))
-  const told = factsOf(thread, agent, facts.models?.get(thread.key))
-  const under = [told.glyph && `${told.glyph} ${told.agent}`, told.rest].filter(Boolean).join(' · ')
-  if (under !== '') rows.push(secondRow(width, skin, pointer, band, under, target, 2))
+  const said = lastWords(thread, facts.owners?.all) || 'nothing said yet'
+  const standing = agent === null || agent === 'idle' ? '' : agentShort(agent)
+  rows.push(secondRow(width, skin, pointer, band, said, target, 2, standing))
   return { rows, band }
 }
 
-/** A thread as one row down the side: its dot, title and age — the one open lit. */
-function sideThreadRow(
-  width: number,
-  skin: Skin,
-  pointer: Pointer,
-  thread: Thread,
-  state: AppState,
-  facts: ThreadsFacts,
-  now: number,
-  date: (at: number) => string,
-  glyph?: string,
-  owner: OwnerShown | null = null,
-): { text: string; hits: Hit[] } {
-  const target: Target = { kind: 'action', name: `${THREADS_ACTIONS.thread}${thread.key}` }
-  const on = state.threads.thread === thread.key
-  const loud = thread.unread > 0 && !thread.muted
-  const row = new Row(width, skin, pointer).space()
-  const [dot, tone] = glyph
-    ? [glyph, skin.signal]
-    : dotOf(thread, agentWordOf(thread, facts.agents), now, skin)
-  row.text(dot, tone, target).space()
-  if (owner !== null) markOwner(row, owner).space()
-  const age = ageOf(thread.last, now, date)
-  row.text(
-    shortened(
-      printable(thread.title) || thread.key,
-      Math.max(4, width - row.used - widthOf(age) - 2),
-    ),
-    on || loud
-      ? skin.you
-      : pointingIn(pointer.hover, [target])
-        ? skin.link
-        : thread.archived || thread.muted
-          ? skin.hint
-          : skin.tab,
-    target,
-  )
-  row.right((r) => {
-    if (age) r.text(age, skin.hint, target).space()
-  })
-  const built = row.build()
-  return on ? { ...built, text: skin.selected(built.text) } : built
+/** How a thread's agent stands, in the few columns the end of its row has. */
+function agentShort(agent: Exclude<ThreadAgentWord, null>): string {
+  if (agent === 'asks you') return '? asks you'
+  if (agent === 'stopped') return '◇ stopped'
+  return `◆ ${agent}`
 }
 
-/** One channel as a row: its name, its unread and `muted`; the one open lit. For archived channels. */
-function placeRow(
+/**
+ * One channel down the side, as Slack lists them: `# name`, lit while it is open (a thread in
+ * it open too), its unread threads counted only above nought, dimmed where muted.
+ */
+function channelRow(
   width: number,
   skin: Skin,
   pointer: Pointer,
@@ -280,18 +249,19 @@ function placeRow(
   state: AppState,
 ): { text: string; hits: Hit[] } {
   const target: Target = { kind: 'action', name: `${THREADS_ACTIONS.place}${place.key}` }
-  const on = placeOpen(state) === place.key && state.threads.thread === null
-  const row = new Row(width, skin, pointer).space(2)
+  const on = placeOpen(state) === place.key && state.threads.automations !== true
+  const loud = place.unread > 0
   const lit = pointingIn(pointer.hover, [target])
+  const row = new Row(width, skin, pointer).space(2)
+  row.text('#', on ? skin.you : skin.hint, target).space()
   row.text(
-    shortened(placeName(place), Math.max(4, width - 8)),
-    on ? skin.you : lit ? skin.link : place.muted ? skin.hint : skin.tab,
+    shortened(printable(place.name), Math.max(4, width - 10)),
+    on || loud ? skin.you : lit ? skin.link : place.muted ? skin.hint : skin.tab,
     target,
   )
   row.right((r) => {
-    // Small numbers only: threads with something said since you looked, never lines.
-    if (place.unread > 0) r.text(String(Math.min(place.unread, 99)), skin.signal, target).space()
-    if (place.muted) r.text('muted', skin.hint, target).space()
+    // Threads with something said since you looked, never lines, and never a 0.
+    if (loud) r.text(String(Math.min(place.unread, 99)), skin.signal, target).space()
   })
   const built = row.build()
   return on ? { ...built, text: skin.selected(built.text) } : built
@@ -310,16 +280,12 @@ export function sortOf(state: Pick<AppState, 'threads'>, channel: string): Threa
 }
 
 /**
- * A channel's threads as its group and its page list them: the live ones in
- * its order, and how many went quiet (Older, on its page only) and were archived.
+ * A channel's threads as its list draws them: every live one in its order, the pinned first,
+ * the quiet ones too — they sort to the foot of `recent` rather than being counted away.
  */
-export function placeThreads(
-  place: PlaceView,
-  sort: ThreadSort = 'recent',
-): { shown: Thread[]; older: number } {
-  const all = place.threads
-  const live = all.filter((one) => !one.older)
-  return { shown: sortThreads(live, sort), older: all.length - live.length }
+export function placeThreads(place: PlaceView, sort: ThreadSort = 'recent'): Thread[] {
+  const sorted = sortThreads(place.threads, sort)
+  return [...sorted.filter((one) => one.pinned), ...sorted.filter((one) => !one.pinned)]
 }
 
 /** The channel open, as the area has it, or undefined while the threads are read. */
@@ -329,10 +295,7 @@ function openPlace(state: AppState, facts: Frame['threads']): PlaceView | undefi
   return [...facts.area.channels, ...facts.area.archived].find((one) => one.key === key)
 }
 
-/** The section a channel's group is, by its key: what folding it writes down. */
-export const groupId = (channel: string): string => `threads-group:${channel}`
-
-/** The fold of a channel's Archived row, closed until opened (`state.opened`). */
+/** The fold of a channel's Archived entry, at the foot of its list: closed until opened. */
 export const archivedId = (channel: string): string => `threads-archived:${channel}`
 
 /** The live channels in the order they are drawn: each orchestrator's own together, where there are several. */
@@ -344,15 +307,14 @@ export function channelsInOrder(facts: ThreadsFacts): readonly PlaceView[] {
 }
 
 /**
- * Every thread down the side, in the order it is drawn: each live channel's
- * group as it is sorted, a thread linked into two counted once, where it is
- * first. What `j`, `k`, `J` and `K` step through.
+ * Every thread of every live channel, in the order each channel lists it, a thread linked into
+ * two counted once, where it is first: what Find and the owners' order are checked against.
  */
 export function sideOrder(state: AppState, facts: ThreadsFacts): Thread[] {
   const seen = new Set<string>()
   const out: Thread[] = []
   for (const place of channelsInOrder(facts)) {
-    for (const one of placeThreads(place, sortOf(state, place.key)).shown) {
+    for (const one of placeThreads(place, sortOf(state, place.key))) {
       if (seen.has(one.key)) continue
       seen.add(one.key)
       out.push(one)
@@ -362,11 +324,11 @@ export function sideOrder(state: AppState, facts: ThreadsFacts): Thread[] {
 }
 
 /**
- * What `j`, `k` and enter in the Threads place open (`THREADS_KEYS`), as the
- * action its row's click runs, or null where there is nothing to open: the
- * next thread down the side (`by` 1), the one before (-1), or the first where
- * none is open (0); from nothing, `k` is the last. `unread` steps only between
- * threads with something unread (`J`, `K`).
+ * What `j`, `k` and enter in the Threads place open (`THREADS_KEYS`), as the action its row's
+ * click runs, or null where there is nothing to open: the next thread in the open channel's
+ * list (`by` 1), the one before (-1), or the first where none is open (0); from nothing, `k` is
+ * the last. `unread` steps only between threads with something unread (`J`, `K`), across every
+ * channel, as Slack's next-unread does.
  */
 export function threadsStep(
   state: AppState,
@@ -375,7 +337,12 @@ export function threadsStep(
   unread = false,
 ): string | null {
   if (facts === undefined || 'loading' in facts) return null
-  const all = sideOrder(state, facts)
+  const place = openPlace(state, facts)
+  const all = unread
+    ? sideOrder(state, facts)
+    : place === undefined
+      ? []
+      : placeThreads(place, sortOf(state, place.key))
   const at =
     state.threads.thread === null ? -1 : all.findIndex((one) => one.key === state.threads.thread)
   const action = (one: Thread | undefined) => (one ? `${THREADS_ACTIONS.thread}${one.key}` : null)
@@ -391,14 +358,21 @@ export function threadsStep(
   return action(at === -1 ? (by === 1 ? all[0] : all.at(-1)) : all[at + by])
 }
 
+/** The channel after the open one down the side (`]`, 1) or before it (`[`, -1), as its row's click. */
+export function channelStep(state: AppState, facts: Frame['threads'], by: -1 | 1): string | null {
+  if (facts === undefined || 'loading' in facts) return null
+  const all = channelsInOrder(facts)
+  const at = all.findIndex((one) => one.key === placeOpen(state))
+  const next = all[at === -1 ? 0 : at + by]
+  return next ? `${THREADS_ACTIONS.place}${next.key}` : null
+}
+
 /**
- * Down the side (design §10 and its addendum): RECENT, the threads you were
- * last in; PINNED; then each channel as a group — `# name`, its unread, its
- * order and `+` — listing its newest threads, a draft at the top, `+ N more`
- * to its page and a folded Archived under it; archived channels last. Where
- * there are several orchestrators each heads the channels that are its, one
- * with none too, its `+` making one there; and RECENT and PINNED, which mix
- * them, say whose each thread is.
+ * Down the side, as Slack's: the channels and nothing else — no RECENT, no threads repeated
+ * under their channel (Amir, 31 Dec: "I don't want list of recents… I didn't know what to click
+ * here, what is thread and what not"). Each channel one row, `# name` and its unread; `+ Add
+ * channel` under them; archived channels folded into one entry last. Where there are several
+ * orchestrators each heads the channels that are its, its `+` making one there.
  */
 export function threadSections(
   state: AppState,
@@ -420,41 +394,24 @@ export function threadSections(
     ]
   }
   const { area } = facts
-  const now = frame.now ?? 0
-  const date = frame.date ?? clockOf(frame)
-  const side = (thread: Thread, glyph?: string, owner: OwnerShown | null = null) =>
-    sideThreadRow(width, skin, pointer, thread, state, facts, now, date, glyph, owner)
-  const whose = (thread: Thread) => ownerShown(facts, facts.owners?.of.get(thread.key))
   const sections: Section[] = []
-  const recent = recentThreads(facts)
-  if (recent.length > 0) {
-    sections.push({
-      id: 'threads-recent',
-      label: 'RECENT',
-      count: null,
-      rows: () => recent.map((one) => side(one.thread, undefined, whose(one.thread))),
-    })
-  }
-  if (area.pinned.length > 0) {
-    sections.push({
-      id: 'threads-pinned',
-      label: 'PINNED',
-      count: null,
-      rows: () =>
-        area.pinned.map((one) =>
-          one.kind === 'thread'
-            ? side(one.thread, '★', whose(one.thread))
-            : placeRow(width, skin, pointer, one.place, state),
-        ),
-    })
-  }
+  const rowsOf = (places: readonly PlaceView[]) => () =>
+    places.map((one) => channelRow(width, skin, pointer, one, state))
   const heads = ownersShown(facts)
-  let head = 0
-  const headed = (owner: string | null) => {
-    for (; head < heads.length; head++) {
-      const one = heads[head] as OwnerShown
+  if (heads.length === 0) {
+    sections.push({
+      id: 'threads-channels',
+      label: 'CHANNELS',
+      count: null,
+      bare: true,
+      rows: rowsOf(area.channels),
+    })
+  } else {
+    const ordered = channelsInOrder(facts)
+    for (const one of heads) {
+      const theirs = ordered.filter((place) => (place.owner ?? TADE) === one.id)
       // One that is gone is there only for the channels still naming it.
-      if (one.gone && one.id !== owner) continue
+      if (one.gone && theirs.length === 0) continue
       sections.push({
         id: `threads-owner:${one.id}`,
         label: ownerName(one),
@@ -473,95 +430,44 @@ export function threadSections(
               ],
             }),
       })
-      if (one.id === owner) {
-        head++
-        return
-      }
+      if (theirs.length > 0)
+        sections.push({
+          id: `threads-channels:${one.id}`,
+          label: '',
+          count: null,
+          bare: true,
+          rows: rowsOf(theirs),
+        })
     }
   }
-  let under: string | null = null
-  for (const place of channelsInOrder(facts)) {
-    const theirs = place.owner ?? TADE
-    if (theirs !== under) headed(theirs)
-    under = theirs
-    const sort = sortOf(state, place.key)
-    const { shown } = placeThreads(place, sort)
-    const archived = archivedIn(facts, place.key)
+  // One way to make a channel, said in words — never a `+` that reads as a thread.
+  if (facts.owners === undefined) {
+    const add: Target = { kind: 'action', name: THREADS_ACTIONS.newChannel }
     sections.push({
-      id: groupId(place.key),
-      label: placeName(place),
-      count: place.unread > 0 ? Math.min(place.unread, 99) : null,
-      actions: [
-        {
-          label: SORT_WORDS[sort],
-          target: { kind: 'action', name: `${THREADS_ACTIONS.sort}${place.key}` },
-          small: true,
-        },
-        {
-          label: '+',
-          target: { kind: 'action', name: `${THREADS_ACTIONS.newIn}${place.key}` },
-          look: 'add',
-        },
+      id: 'threads-add-channel',
+      label: '',
+      count: null,
+      bare: true,
+      rows: (row) => [
+        row()
+          .space(2)
+          .text('+ Add channel', pointingIn(pointer.hover, [add]) ? skin.link : skin.hint, add)
+          .build(),
       ],
-      rows: (row) => {
-        const out: { text: string; hits: Hit[] }[] = []
-        const draft = state.threads.draft
-        if (draft !== undefined && draft.place === place.key && state.threads.thread === null) {
-          const built = row().space().text('✎ ', skin.signal).text('New thread', skin.you).build()
-          out.push({ ...built, text: skin.selected(built.text) })
-        }
-        for (const one of shown.slice(0, GROUP_SHOWN)) out.push(side(one))
-        const page: Target = { kind: 'action', name: `${THREADS_ACTIONS.place}${place.key}` }
-        const more = shown.length - GROUP_SHOWN
-        const onPage =
-          state.threads.thread === null && draft === undefined && placeOpen(state) === place.key
-        if (more > 0 || (shown.length === 0 && draft?.place !== place.key)) {
-          const said = more > 0 ? `+ ${more} more` : 'nothing yet — + starts one'
-          const built = row()
-            .space(3)
-            .text(said, pointingIn(pointer.hover, [page]) ? skin.link : skin.hint, page)
-            .build()
-          out.push(onPage ? { ...built, text: skin.selected(built.text) } : built)
-        }
-        if (archived.length > 0) {
-          const open = sectionOpen(state, archivedId(place.key), true)
-          const fold: Target = { kind: 'section', section: archivedId(place.key), quiet: true }
-          out.push(
-            row()
-              .space(3)
-              .text(`${open ? '▾' : '▸'} Archived ${archived.length}`, skin.hint, fold)
-              .build(),
-          )
-          if (open) for (const one of archived) out.push(side(one))
-        }
-        return out
-      },
     })
   }
-  headed(null)
-  // Each orchestrator's own `+` makes one, so with none archived there is nothing to say here.
-  if (facts.owners !== undefined && area.archived.length === 0) return sections
-  const newChannel: Target = { kind: 'action', name: THREADS_ACTIONS.newChannel }
+  if (area.archived.length === 0) return sections
   sections.push({
     id: 'threads-archived',
     label: 'ARCHIVED CHANNELS',
-    count: area.archived.length > 0 ? area.archived.length : null,
+    count: area.archived.length,
     quiet: true,
-    ...(facts.owners === undefined
-      ? { actions: [{ label: '+', target: newChannel, look: 'add' }] }
-      : {}),
-    rows: (row) =>
-      area.archived.length === 0
-        ? [row().space(3).text('none — + makes a channel', skin.hint).build()]
-        : area.archived.map((one) => placeRow(width, skin, pointer, one, state)),
+    rows: () => area.archived.map((one) => channelRow(width, skin, pointer, one, state)),
   })
   return sections
 }
 
-/**
- * The side's head: THREADS and how many have something unread, `✎ new` and
- * `/` to search them — every thread's titles and words, archived ones too.
- */
+/** The side's head: THREADS, and `/` to search every thread's titles and words, archived ones too. */
 export function threadsHead(
   frame: Frame,
   width: number,
@@ -570,14 +476,13 @@ export function threadsHead(
 ): { text: string; hits: Hit[] }[] {
   const facts = frame.threads
   const row = new Row(width, skin, pointer).space()
+  row.text('THREADS', skin.label)
   if (facts !== undefined && !('loading' in facts)) {
     const unread = facts.area.channels.reduce((sum, one) => sum + one.unread, 0)
-    if (unread > 0) row.badge(String(Math.min(unread, 99))).space()
+    if (unread > 0) row.space().badge(String(Math.min(unread, 99)))
   }
-  row.text('THREADS', skin.label)
   row.right((r) => {
-    r.chip('✎ new', { kind: 'action', name: THREADS_ACTIONS.newThread }).space()
-    r.chip('/', { kind: 'action', name: THREADS_ACTIONS.search }).space()
+    r.chip('/ search', { kind: 'action', name: THREADS_ACTIONS.search }).space()
   })
   return [row.build(), blank(width)]
 }
@@ -906,9 +811,10 @@ export function filedReply(line: Pick<ThreadLine, 'type' | 'by' | 'says'>): bool
 }
 
 /** The keys under the channel page and a thread, as §10 says them. */
-const LIST_KEYS = 'j/k move · J/K unread · n new · s sort · / search · a autos'
+const LIST_KEYS =
+  'j/k move · enter open · J/K unread · [ ] channel · n new thread · s sort · a automations · / search'
 const THREAD_KEYS =
-  'w wide · i who · M model · p pin · m mute · f follow · r rename · ⌫ archive · @tade asks '
+  'b back · w wide · i who · M model · p pin · m mute · f follow · r rename · ⌫ archive · @tade asks '
 
 /** The narrowest pane that has a thread beside its channel, and the columns the channel gets. */
 export const BESIDE = { from: 96, channel: 0.4 } as const
@@ -1044,9 +950,10 @@ function rule(width: number, skin: Skin): { text: string; hits: Hit[] } {
 }
 
 /**
- * The channel page (design §4.2): its name, its order and default model, and
- * Threads | Autos; then every live thread with its three lines, Older and the
- * archived ones counted, and the keys at the foot.
+ * The open channel, as Slack's: its name and the one New thread, who answers in it and what a
+ * new thread runs on; then its threads as one list, two lines each, the pinned first; Archived
+ * as one entry at the list's foot, opened in place; and the keys — sort and automations among
+ * them, out of the way.
  */
 function renderChannel(
   state: AppState,
@@ -1064,50 +971,49 @@ function renderChannel(
   const sort = sortOf(state, key)
   const top: { text: string; hits: Hit[] }[] = []
   const head = new Row(width, skin, pointer).space()
-  head.text(place ? placeName(place) : placeLabel(key, facts.area), skin.you).space(2)
-  const autos = automationsShown({ threads: { place: key, thread: null } }, frame)
-  const toggle: Target = { kind: 'action', name: AUTOMATIONS_ACTIONS.toggle }
-  head.tab('Threads', toggle, true).space()
-  head.tab(autos.length > 0 ? `Autos ${autos.length}` : 'Autos', toggle, false)
+  head.text(place ? placeName(place) : placeLabel(key, facts.area), skin.you)
   head.right((r) => {
-    r.chip(`sorted ${SORT_WORDS[sort]}`, {
-      kind: 'action',
-      name: `${THREADS_ACTIONS.sort}${key}`,
-    }).space()
-    r.icon('+', { kind: 'action', name: `${THREADS_ACTIONS.newIn}${key}` }).space()
+    r.chip(
+      '✎ New thread',
+      { kind: 'action', name: `${THREADS_ACTIONS.newIn}${key}` },
+      'primary',
+    ).space()
   })
   top.push(head.build())
+  const autos = automationsShown({ threads: { place: key, thread: null } }, frame)
   const model = facts.models?.get(key)
   const owner = ownerShown(facts, place?.owner)
   const about = [
-    ...(owner === null ? [key === DEFAULT_PLACE ? 'everything nobody’s project' : 'yours'] : []),
-    ...(model ? [`default model ${model.label}${model.account ? ` · ${model.account}` : ''}`] : []),
+    ...(owner === null ? ['Tade answers'] : []),
+    ...(model
+      ? [`new threads on ${model.label}${model.account ? ` · ${model.account}` : ''}`]
+      : []),
     ...(place && place.projects.length > 0 ? [`links ${place.projects.join(', ')}`] : []),
+    ...(autos.length > 0 ? [`${autos.length} automation${autos.length === 1 ? '' : 's'} · a`] : []),
+    ...(sort === 'recent' ? [] : [`sorted ${SORT_WORDS[sort]}`]),
+    ...(place?.muted ? ['muted'] : []),
   ].join(' · ')
   const second = new Row(width, skin, pointer).space()
   if (owner !== null) {
     // Whose it is, and so who answers in it: pressed to give it to another, but #general never is.
     markOwner(second, owner).space()
     const change: Target = { kind: 'action', name: `${THREADS_ACTIONS.owner}${key}` }
-    if (key === DEFAULT_PLACE) second.text(ownerName(owner), skin.where)
+    const said = `${ownerName(owner)} answers`
+    if (key === DEFAULT_PLACE) second.text(said, skin.where)
     else
-      second.text(
-        `${ownerName(owner)} ▾`,
-        pointingIn(pointer.hover, [change]) ? skin.link : skin.where,
-        change,
-      )
+      second.text(`${said} ▾`, pointingIn(pointer.hover, [change]) ? skin.link : skin.where, change)
     if (about !== '') second.text(' · ', skin.hint)
   }
   second.text(shortened(about, Math.max(0, width - second.used - 1)), skin.hint)
-  top.push(second.build())
+  top.push(second.build(), rule(width, skin))
   const foot: { text: string; hits: Hit[] }[] = []
-  for (const rule of place?.follows ?? [])
+  for (const follow of place?.follows ?? [])
     foot.push(
       new Row(width, skin, pointer)
         .space()
         .text(
           shortened(
-            `follows: ${rule.kind}:${rule.match ?? '*'} in ${rule.projects.length > 0 ? rule.projects.join(', ') : 'every project'}`,
+            `follows: ${follow.kind}:${follow.match ?? '*'} in ${follow.projects.length > 0 ? follow.projects.join(', ') : 'every project'}`,
             width - 2,
           ),
           skin.hint,
@@ -1120,35 +1026,39 @@ function renderChannel(
       .text(shortened(LIST_KEYS, width - 2), skin.hint)
       .build(),
   )
-  const { shown, older } = place === undefined ? { shown: [], older: 0 } : placeThreads(place, sort)
+  const shown = place === undefined ? [] : placeThreads(place, sort)
   const archived = archivedIn(facts, key)
-  const items = shown.map((thread) =>
-    threadRow(width, skin, pointer, thread, state, facts, now, date),
-  )
+  const row = (thread: Thread) => threadRow(width, skin, pointer, thread, state, facts, now, date)
   const body: { text: string; hits: Hit[] }[] =
-    items.length === 0
+    shown.length === 0
       ? [
           blank(width),
           new Row(width, skin, pointer)
             .space(2)
             .text(
-              'Nothing here yet: n starts a thread, and the first thing you send names it.',
+              'No threads here yet. ✎ New thread, or n, starts one: what you send first names it.',
               skin.hint,
             )
             .build(),
         ]
-      : tabList(items, width)
-  const counted = [
-    older > 0 ? `${older} older` : '',
-    archived.length > 0 ? `${archived.length} archived, under the channel down the side` : '',
-  ].filter(Boolean)
-  if (counted.length > 0)
+      : tabList(shown.map(row), width)
+  if (archived.length > 0) {
+    // Archived, one entry at the foot of the list: opened in place, never a second count elsewhere.
+    const open = sectionOpen(state, archivedId(key), true)
+    const fold: Target = { kind: 'section', section: archivedId(key), quiet: true }
+    if (shown.length === 0) body.push(blank(width))
     body.push(
       new Row(width, skin, pointer)
         .space(2)
-        .text(shortened(counted.join(' · '), width - 4), skin.hint)
+        .text(
+          `${open ? '▾' : '▸'} Archived · ${archived.length}`,
+          pointingIn(pointer.hover, [fold]) ? skin.link : skin.hint,
+          fold,
+        )
         .build(),
     )
+    if (open) body.push(...tabList(archived.map(row), width))
+  }
   const room = Math.max(0, height - top.length - foot.length)
   const offset = offsetOf(state, 'list', body.length, room)
   const seen = body.length > room ? body.slice(offset, offset + room) : body
@@ -1164,9 +1074,9 @@ function renderChannel(
         )
       : seen
   const wheel: Target = { kind: 'scroll', area: 'list' }
-  const middle = scrolled.map((row) => ({
-    text: row.text,
-    hits: [rowHit(0, width, wheel), ...row.hits],
+  const middle = scrolled.map((one) => ({
+    text: one.text,
+    hits: [rowHit(0, width, wheel), ...one.hits],
   }))
   while (middle.length < room)
     middle.push({ text: ' '.repeat(width), hits: [rowHit(0, width, wheel)] })
@@ -1221,26 +1131,29 @@ export function renderThread(
         kind: 'action',
         name: THREADS_ACTIONS.wide,
       }).space()
-    r.icon('×', { kind: 'action', name: THREADS_ACTIONS.back }).space()
   }
   const probe = new Row(width, skin)
   chip(probe)
   const room = () => Math.max(0, width - head.used - probe.used - 2)
+  // The way back to its channel, first, as Slack's thread pane says where it is: `‹ # releases`.
+  const home = thread.channels[0]
+  const back: Target = { kind: 'action', name: THREADS_ACTIONS.back }
+  if (home) {
+    const where = `‹ ${placeLabel(home, facts.area)}`
+    head.text(
+      shortened(where, Math.max(6, Math.floor(width / 4))),
+      pointingIn(pointer.hover, [back]) ? skin.link : skin.where,
+      back,
+    )
+    head.space(2)
+  }
   head.text(
     shortened(printable(thread.title) || thread.key, Math.max(8, Math.floor(width / 2))),
     skin.you,
   )
   const owners = facts.owners?.all
   const owner = ownerShown(facts, facts.owners?.of.get(thread.key))
-  if (owner !== null && room() > 12) {
-    markOwner(head.space(2), owner).space()
-    head.text(shortened(`${ownerName(owner)} ›`, room()), skin.where)
-  }
-  const home = thread.channels[0]
-  if (home && room() > 8)
-    head
-      .space(owner === null ? 2 : 1)
-      .text(shortened(placeLabel(home, facts.area), room()), skin.where)
+  if (owner !== null && room() > 6) markOwner(head.space(2), owner)
   if (agent !== null && room() > 6) {
     const word =
       agent === 'working'
@@ -1249,15 +1162,17 @@ export function renderThread(
     head.space(2).text(shortened(word, room()), agentTone(agent, skin))
   }
   head.right(chip)
-  const about: string[] = []
+  // Who answers here, said every time rather than left behind `i` (#108).
+  const about: string[] =
+    state.threads.info === true ? [] : [`${owner === null ? 'Tade' : ownerName(owner)} answers`]
   if (thread.messages !== null && thread.messages > 0)
     about.push(`${thread.messages} msg${thread.messages === 1 ? '' : 's'}`)
   if (thread.first > 0) about.push(`started ${(frame.date ?? clock)(thread.first)}`)
   if (model?.account) about.push(model.account)
   if (model?.pending) about.push('switches after this turn')
   // The bell, where it is not every reply (`/notify`).
-  if (thread.muted) about.push('🔕 muted')
-  else if (thread.notify === 'asks') about.push('🔔 only when it asks')
+  if (thread.muted) about.push('muted')
+  else if (thread.notify === 'asks') about.push('tells you only when it asks')
   if (thread.task) about.push(`task ${thread.task}`)
   for (const subject of thread.subjects) about.push(printable(subject))
   if (thread.channels.length > 1)
