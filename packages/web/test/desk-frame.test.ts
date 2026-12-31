@@ -214,17 +214,11 @@ describe('the top heading, on a phone and beside the list', () => {
     const talk = talkScreen(ctx)
     talk.update({ store, rows, now: NOW, on: true, alone: true })
     // Read with its first box (`talk-model.js`), never with the page.
-    const chip = () =>
-      (talk.node as StillElement)
-        .querySelectorAll('button')
-        .find((one) => one.getAttribute('aria-label')?.endsWith('what it runs on')) ?? null
+    const chip = () => (talk.node as StillElement).querySelector('[title="What it runs on"]')
     await expect.poll(chip).not.toBeNull()
-    // Spoken as it is shown first, so it can be asked for by the words on it.
-    expect(
-      chip()
-        ?.getAttribute('aria-label')
-        ?.startsWith(chip()?.textContent ?? '—'),
-    ).toBe(true)
+    // Its spoken name is the model it shows: a label would be said in its place.
+    expect(chip()?.getAttribute('aria-label')).toBeNull()
+    expect(chip()?.textContent).toMatch(/\S ▾$/)
     // No microphone where the browser cannot listen: before Stop then.
     expect(chip()?.nextSibling).toBe(talk.node.querySelector('.talk-stop'))
     expect(talk.node.textContent).not.toContain('TypeError')
