@@ -267,6 +267,9 @@ export function DUO_SHAPE(
     // Newest floats over a conversation's last lines on purpose (phone.css): what is
     // under it scrolls, and one turn of the wheel brings it out from under.
     if (hit.closest('.latest') !== null && one.closest('.talk-scroll, .work-scroll') !== null) continue
+    // A Settings section's title stays over its own rows as they scroll by (settings.css).
+    const title = hit.closest('.set-sec-title')
+    if (title !== null && title.parentElement.contains(one)) continue
     note(covered, named(one) + ' under ' + named(hit))
   }
   const main = document.querySelector('main')

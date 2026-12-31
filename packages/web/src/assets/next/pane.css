@@ -541,7 +541,7 @@
     min-width: 44px;
     justify-content: center;
   }
-  .acts:empty {
+  .acts:not(:has(> :not([hidden]))) {
     display: none;
   }
   .scroll,

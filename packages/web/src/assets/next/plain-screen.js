@@ -32,7 +32,7 @@ import { PROJECTS_ASKED } from './plain-parts.js'
 import { pickerNode } from './plain-picker.js'
 import { projectCardsPage } from './project-cards.js'
 import { editNode } from './settings-edit.js'
-import { settingsHome } from './settings-home.js'
+import { APPEARANCE, appearancePage, settingsHome } from './settings-home.js'
 import { setupBoard } from './setup-board.js'
 import { usageBoard } from './usage-board.js'
 
@@ -73,6 +73,8 @@ export function plainScreen(ctx, shell) {
   const again = button('Try again', { does: () => void read() })
   into(why, whySaid, again)
   const parts = el('div', { class: 'parts' })
+  // How this page looks on this device: Settings' one page that is not the machine's.
+  const looks = appearancePage(() => draw())
   // Usage and money's figures, over its parts; its range is a switch in the head.
   const board = usageBoard()
   shell.acts.append(board.range)
@@ -93,6 +95,7 @@ export function plainScreen(ctx, shell) {
     came,
     why,
     board.node,
+    looks,
     parts,
     more,
     asking,
@@ -193,6 +196,13 @@ export function plainScreen(ctx, shell) {
   /** The groups there were as they were last read, so one just made is opened. */
   let grouped = null
   const OWN = {
+    // Appearance is this device's: the machine is asked only for the list beside it.
+    async settings(name) {
+      if (place?.at !== APPEARANCE) return machine(name)
+      const answer = await askInTime(ctx.ask, plainPath(name))
+      const { tabs = [], chips, screens } = answer.status === 200 ? answer.body : {}
+      return { ...EMPTY, tabs, chips, screens }
+    },
     async links() {
       const answer = await ctx.ask('POST', '/api/projects', PROJECTS_ASKED)
       return answer.status === 200 ? projectCardsPage(answer.body, place.at, weighed) : bad(answer)
@@ -820,7 +830,10 @@ export function plainScreen(ctx, shell) {
     // Its head names the group or the filter that is open, where the head is what is seen.
     const inside = settings && !onHome && wanted === ''
     const openIn = inside ? [...page.tabs, ...(page.chips ?? [])].find((one) => one.on) : undefined
-    textIn(shell.title, openIn?.words ?? PLAIN_WORDS[place.view].name)
+    const onLooks = settings && place.at === APPEARANCE && wanted === ''
+    looks.hidden = !onLooks
+    const openName = onLooks ? 'Appearance' : openIn?.words
+    textIn(shell.title, openName ?? PLAIN_WORDS[place.view].name)
     home.update({
       tabs: page.tabs,
       chips: page.chips,
@@ -830,6 +843,7 @@ export function plainScreen(ctx, shell) {
       on: settings,
       home: onHome,
       isServer: ctx.session()?.server === true,
+      at: place.at,
     })
     board.update(page, place)
     navIn(tabs, settings || page.usage !== undefined ? [] : page.tabs)
@@ -839,8 +853,8 @@ export function plainScreen(ctx, shell) {
     const inSettings = CARDS.includes(place.view) && (page.up?.picker ?? null) === null
     up.hidden = !inSettings && (!settings || (page.up ?? null) === null)
     const group = settings && up.hidden ? page.tabs.find((one) => one.on) : undefined
-    named.hidden = group === undefined || onHome
-    textIn(named, group?.words ?? '')
+    named.hidden = (group === undefined && !onLooks) || onHome
+    textIn(named, onLooks ? 'Appearance' : (group?.words ?? ''))
     // On a phone the head's ‹ is the way to Settings already (`pane.css`'s `is-top`).
     classOn(up, 'is-head', inSettings)
     if (inSettings) {
@@ -861,8 +875,8 @@ export function plainScreen(ctx, shell) {
       ask.update(at, () => `About my settings: ${wanted}`)
       handed.set(at, () => ask.update(at, () => `About my settings: ${wanted}`))
     }
-    said.hidden = page.said === ''
-    why.hidden = page.why === null
+    said.hidden = page.said === '' || onLooks
+    why.hidden = page.why === null || onLooks
     textIn(whySaid, page.why === null ? '' : plainWhy(page.why, place.view))
     // A door this machine has not got stays shut however often it is asked.
     again.hidden = page.why === 'off'

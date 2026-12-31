@@ -1609,11 +1609,14 @@ declare module '*/assets/next/picture-open.js' {
 
 declare module '*/assets/next/settings-home.js' {
   export const PLACES: readonly { view: string; icon: string }[]
+  export const APPEARANCE: string
+  export function appearancePage(changed: () => void): any
   export function homeRows(view: {
     tabs?: readonly any[]
     screens?: readonly any[]
     facts?: Record<string, any>
     isServer?: boolean
+    at?: string
   }): { key: string; title: string; rows: { key: string; title?: string; said?: string }[] }[]
   export function settingsHome(): {
     node: any
@@ -1626,6 +1629,7 @@ declare module '*/assets/next/settings-home.js' {
       on: boolean
       home: boolean
       isServer?: boolean
+      at?: string
     }): void
   }
 }

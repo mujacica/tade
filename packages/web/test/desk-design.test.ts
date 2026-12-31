@@ -118,11 +118,15 @@ describe('how a pane and a list are laid out', () => {
     expect(sheet).not.toMatch(/@media \((min|max)-width: (899|900)px\)/)
   })
 
-  it('draws Settings’ appearance as a row of its list, never pinned over the rows above it', () => {
-    // It was a loose control stuck to the pane's foot, over whatever row was under it.
-    const sheet = read('next/settings.css')
-    expect(sheet).not.toContain('.theme-choice')
-    expect(ruled('next/settings.css', '.set-seg')).not.toContain('sticky')
+  it('keeps a Settings section’s title clear of the line above it, and a row’s name whole', () => {
+    // Scrolled, a title touched the head's line; and beside a control a Duo broke "Appearanc/e".
+    const title = ruled('next/settings.css', '.settings-home .set-sec-title')
+    expect(title).toContain('position: sticky')
+    expect(title).toContain('padding: var(--s3)')
+    expect(ruled('next/settings.css', '.set-words b')).toContain('overflow-wrap: break-word')
+    expect(read('next/settings.css')).not.toContain('.set-seg')
+    // Presses all hidden are no presses: a head kept an empty line for them.
+    expect(read('next/pane.css')).toContain('.acts:not(:has(> :not([hidden])))')
   })
 
   it('makes Settings’ filters a thumb’s size where the pointer is coarse, and only there', () => {

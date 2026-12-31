@@ -61,7 +61,8 @@
   .set-up.is-head {
     display: none;
   }
-  .col.is-settings:not(.is-home) .plain-find {
+  /* An open page has the screen; a search keeps its box over what it found. */
+  .col.is-settings:not(.is-home, .is-found) .set-side {
     display: none;
   }
 }
@@ -76,7 +77,7 @@
   .col.is-settings .set-side {
     position: static;
   }
-  .col.is-settings:not(.is-home) :is(.settings-home, .plain-find) {
+  .col.is-settings:not(.is-home) .set-side {
     display: none;
   }
 }
@@ -145,6 +146,22 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
+/* A section's title stays in view over its own rows, clear of the line above it: the
+   scroller's own padding goes to the column, so it is held to the edge in every browser. */
+.settings-home .set-sec-title {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0 calc(0px - var(--s1)) calc(0px - var(--s2));
+  padding: var(--s3) var(--s2) var(--s2);
+  background: var(--bg);
+}
+.plain-screen > .scroll:has(> .is-settings) {
+  padding-top: 0;
+}
+.col.is-settings {
+  padding-top: var(--s4);
+}
 .set-groups {
   display: grid;
   overflow: hidden;
@@ -187,6 +204,8 @@ a.set-group:hover {
 }
 .set-words b {
   font-weight: 600;
+  /* Between words, never inside one while there is a line for it. */
+  overflow-wrap: break-word;
 }
 .set-words .quiet {
   font-size: var(--fs2);
@@ -215,49 +234,25 @@ a.set-group::after {
   font-size: var(--fs4);
   line-height: 1;
 }
-.set-group:has(> .set-seg) {
-  grid-template-columns: 32px minmax(0, 1fr) auto;
+/* Appearance's page: its choices as rows, the chosen one ticked. */
+.set-choices .set-group {
+  grid-template-columns: minmax(0, 1fr) auto;
+  width: 100%;
+  padding: var(--s2) var(--s4);
+  text-align: left;
 }
-/* Appearance: its control in its row, as the Usage range is drawn (`.ub-seg`). */
-.set-seg {
-  display: inline-flex;
-  gap: 2px;
-  padding: 3px;
-  border-radius: var(--r2);
-  background: var(--raised);
+.set-choices .set-group:hover {
+  background: var(--hover);
 }
-.set-seg-press {
-  min-height: 28px;
-  padding: 0 var(--s3);
-  border-radius: 7px;
-  color: var(--dim);
-  font-size: var(--fs2);
-}
-.set-seg-press.is-on {
-  background: var(--card);
+.set-tick {
   color: var(--ink);
-  font-weight: 600;
-  box-shadow: 0 1px 2px var(--shade);
 }
-/* Too narrow for the three beside its words: under them, the width of the row. */
-@container rows (width < 340px) {
-  .set-group:has(> .set-seg) {
-    grid-template-columns: 32px minmax(0, 1fr);
-  }
-  .set-seg {
-    grid-column: 1 / -1;
-  }
-  .set-seg-press {
-    flex: 1;
-  }
+.set-choices [aria-checked="false"] .set-tick {
+  visibility: hidden;
 }
 /* A thumb's size on a touch screen (`browser-desk.ts`'s targets). */
 @media (pointer: coarse) {
   .set-chip {
-    min-height: var(--tap);
-    min-width: var(--tap);
-  }
-  .set-seg-press {
     min-height: var(--tap);
     min-width: var(--tap);
   }
