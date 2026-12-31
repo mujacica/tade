@@ -40,6 +40,22 @@ import {
 // Run by hand, as `browser-desk.ts` is: `node scripts/browser-desk-team.ts --shots DIR`.
 
 const DESK = SIZES[6] as Size
+const DUO_OPEN_UP = {
+  name: 'duo-open-up',
+  width: 669,
+  height: 951,
+  touch: true,
+  insets: [84, 0, 34, 0],
+} as const
+const IPAD = {
+  name: 'ipad',
+  width: 820,
+  height: 1180,
+  touch: true,
+  insets: [24, 0, 20, 0],
+} as const
+type TeamSize = Size | typeof DUO_OPEN_UP | typeof IPAD
+const FIND_SIZES: TeamSize[] = [DUO_OPEN, DUO_OPEN_UP, IPAD, DESK]
 const LISTED: TalkListed[] = [
   {
     id: null,
@@ -66,6 +82,14 @@ const LISTED: TalkListed[] = [
     projects: ['kestrel-etl', 'orbit-infra'],
   },
 ]
+
+/** Enough long names to make the measured row disclose even on a desk. */
+const crowded = (): TalkListed[] =>
+  Array.from({ length: 6 }, (_, at) => ({
+    ...LISTED[at % LISTED.length]!,
+    id: at === 0 ? null : `crowded-${at}`,
+    name: at === 0 ? 'Tade' : `Orchestrator ${at} with a long name`,
+  }))
 
 const ago = (minutes: number) => NOW - minutes * 60_000
 /** The desk's world, with one that has just finished and one that did days ago. */
@@ -194,18 +218,21 @@ async function opened(
   made: Engine,
   origin: string,
   state: object,
-  size: Size,
+  size: TeamSize,
   path: string,
   dark = true,
 ) {
-  const context = await contextOf(made, size, dark, state)
+  const context = await contextOf(made, size as Size, dark, state)
   const page = await context.newPage()
   const noise: string[] = []
   page.on('pageerror', (one) => noise.push(one.message ?? ''))
   page.on('console', (one) => {
     if (one.type?.() === 'error' && !one.text?.().includes('404')) noise.push(one.text?.() ?? '')
   })
-  const cdp = size.name === 'duo-open' ? await context.newCDPSession(page) : null
+  const cdp =
+    size.name === 'duo-open' || size.name === 'duo-open-up'
+      ? await context.newCDPSession(page)
+      : null
   // A screenshot puts Chromium's own metrics back, so every look after one asks for the fold again.
   const fold = async () => {
     await cdp?.send('Emulation.setDeviceMetricsOverride', {
@@ -215,7 +242,11 @@ async function opened(
       screenHeight: size.height,
       deviceScaleFactor: 2,
       mobile: true,
-      displayFeature: { orientation: 'vertical', offset: 475, maskLength: 0 },
+      displayFeature: {
+        orientation: size.name === 'duo-open-up' ? 'horizontal' : 'vertical',
+        offset: 475,
+        maskLength: 0,
+      },
       devicePosture: { type: 'continuous' },
     })
     if (cdp !== null) {
@@ -238,6 +269,70 @@ const UNDER = `['.rail .rail-tades > .rail-tade', '.phone-drawer .drawer-tade'].
 const BOXES = `[...document.querySelectorAll('.team-agent .ag-1 > b')].map((one) => one.textContent).join(', ')`
 const SELECTED = '.team-talks .ptab.on'
 const TEAM_NAMES = `[...document.querySelectorAll('.team-talks .ptab-name')].map((one) => one.textContent).join(', ')`
+
+interface FindLayout {
+  shown: boolean
+  left: number
+  right: number
+  edge: number
+  teamLeft: number
+  projects: number
+  lists: number
+  tabs: number
+  allTabs: number
+  compact: boolean
+  more: boolean
+  label: string
+  labelClipped: boolean
+}
+const FIND_LAYOUT = `(() => {
+  const top = document.querySelector('.top')
+  const find = document.querySelector('.find-press')
+  const team = document.querySelector('.top-team')
+  if (!top || !find || !team) return null
+  const bar = top.getBoundingClientRect()
+  const at = find.getBoundingClientRect()
+  const words = find.querySelector('.btn-words')
+  const visible = (one) => one.checkVisibility()
+  return {
+    shown: visible(find),
+    left: at.left,
+    right: at.right,
+    edge: bar.right - (Number.parseFloat(getComputedStyle(top).paddingRight) || 0),
+    teamLeft: team.getBoundingClientRect().left,
+    projects: [...document.querySelectorAll('.top-tabs .ptab')].filter(visible).length,
+    lists: [...document.querySelectorAll('.top-team .team-todos')].filter(visible).length,
+    tabs: [...document.querySelectorAll('.team-talks .ptab')].filter(visible).length,
+    allTabs: document.querySelectorAll('.team-talks .ptab').length,
+    compact: document.querySelector('.team-talks-wrap').classList.contains('is-compact'),
+    more: document.querySelector('.team-talk-more')?.checkVisibility() === true,
+    label: words?.textContent ?? '',
+    labelClipped: words ? words.scrollWidth > words.clientWidth + 1 : false,
+  }
+})()`
+async function findLayout(page: Page): Promise<FindLayout | null> {
+  return (await page.evaluate(FIND_LAYOUT)) as FindLayout | null
+}
+function noteFind(at: FindLayout | null, where: string, required = true): void {
+  if (required || at?.shown === true) {
+    note(
+      'Find at the right end',
+      where,
+      at?.shown === true && Math.abs(at.right - at.edge) <= 1,
+      at === null
+        ? 'no top bar'
+        : `Find ends at ${Math.round(at.right)}; the bar's content edge is ${Math.round(at.edge)}`,
+    )
+  }
+  note(
+    'only orchestrator tabs at the left',
+    where,
+    at !== null && at.projects === 0 && at.lists === 0 && (!at.shown || at.teamLeft < at.left),
+    at === null
+      ? 'no top bar'
+      : `${at.projects} project tabs, ${at.lists} top-bar lists; switcher starts ${Math.round(at.teamLeft)}, Find ${Math.round(at.left)}`,
+  )
+}
 const pressed = (name: string) =>
   `(() => { const one = [...document.querySelectorAll('.talk-tab-h')].filter((x) => x.checkVisibility()).find((x) => x.textContent.includes('${name}')); one?.click(); return one !== undefined })()`
 const teamPressed = (name: string) =>
@@ -399,8 +494,8 @@ async function played(made: Engine, origin: string, state: object): Promise<void
 }
 
 /** Two orchestrators on a phone, Duo and desk: one tab press switches, and the next press on the
- * selected tab opens the team. Their row starts where Agents' project row starts, with the projects
- * beside it. Where the upright row does not fit, ▾ lists the other in the same project tabs. */
+ * selected tab opens the team. Their row starts where Agents' project row starts; Tade's own bar
+ * keeps only that row at the left and Find at the right. Where it does not fit, ▾ lists the others. */
 async function switched(made: Engine, origin: string, state: object): Promise<void> {
   world()
   talks = LISTED.slice(0, 2)
@@ -474,25 +569,16 @@ async function switched(made: Engine, origin: string, state: object): Promise<vo
       await until(page, `document.querySelectorAll('.team-talks .ptab').length === 2`)
       await painted(page)
       const laid = (await page.evaluate(`(() => {
-        const box = (one) => { const r = one.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right } }
+        const tab = document.querySelector('.team-talks .ptab').getBoundingClientRect()
         return {
-          orchestrator: box(document.querySelector('.team-talks .ptab')),
-          project: box(document.querySelector('.top-tabs .ptab')),
-          row: box(document.querySelector('.top-tabs .ptabs-row')),
-          find: box(document.querySelector('.find-press')),
-          findLabel: document.querySelector('.find-press .btn-words').textContent,
-          team: box(document.querySelector('.top-team')),
+          orchestrator: { left: tab.left, top: tab.top },
           heading: getComputedStyle(document.querySelector('.top-inbox')).display,
         }
       })()`)) as {
         orchestrator: { left: number; top: number }
-        project: { left: number; top: number; right: number }
-        row: { left: number; right: number }
-        find: { left: number; right: number }
-        findLabel: string | null
-        team: { right: number }
         heading: string
       }
+      const find = await findLayout(page)
       note(
         'the Agents project row’s left edge',
         where,
@@ -500,27 +586,15 @@ async function switched(made: Engine, origin: string, state: object): Promise<vo
           Math.abs(laid.orchestrator.top - projectAt.top) <= 1,
         `orchestrator ${Math.round(laid.orchestrator.left)},${Math.round(laid.orchestrator.top)}; Agents project ${Math.round(projectAt.left)},${Math.round(projectAt.top)}`,
       )
-      note(
-        'beside the project row',
-        where,
-        Math.abs(laid.orchestrator.top - laid.project.top) <= 1 &&
-          laid.project.left >= laid.team.right,
-        `project ${Math.round(laid.project.left)},${Math.round(laid.project.top)}; switcher ends ${Math.round(laid.team.right)}`,
-      )
+      noteFind(find, where, size.name === 'duo-open' || size.name === 'desk')
       if (size.name === 'duo-open') {
-        const whole =
-          laid.project.left >= laid.row.left - 1 && laid.project.right <= laid.row.right + 1
-        note(
-          'a project tab whole beside Find',
-          where,
-          whole,
-          `project ${Math.round(laid.project.left)}…${Math.round(laid.project.right)}; row ${Math.round(laid.row.left)}…${Math.round(laid.row.right)}; Find ${Math.round(laid.find.right - laid.find.left)}px`,
-        )
         note(
           'Find is a named icon on the open Duo',
           where,
-          laid.find.right - laid.find.left === 44 && laid.findLabel === 'Find or do anything',
-          `${Math.round(laid.find.right - laid.find.left)}px · ${laid.findLabel}`,
+          find?.shown === true &&
+            find.right - find.left === 44 &&
+            find.label === 'Find or do anything',
+          find === null ? 'no Find' : `${Math.round(find.right - find.left)}px · ${find.label}`,
         )
       }
       note('no duplicate Tade heading', where, laid.heading === 'none', laid.heading)
@@ -597,6 +671,64 @@ async function switched(made: Engine, origin: string, state: object): Promise<vo
       await until(page, `!document.querySelector('.team').hidden`)
       note('the selected tab opens the team', where, true, 'second tab press')
       await picture(`switch-3-team-${size.name}-${dark ? 'dark' : 'light'}`)
+      note('quiet', where, noise.length === 0, noise.join('; ') || 'nothing thrown')
+      await context.close()
+    }
+  }
+}
+
+/** Find stays at the top bar's right end with one orchestrator, several, and the measured ▾ row:
+ * on the open Duo both ways up, an iPad and a desk. Project tabs and the top-bar lists stay out. */
+async function findRight(made: Engine, origin: string, state: object): Promise<void> {
+  for (const size of FIND_SIZES) {
+    for (const kind of ['one', 'several', 'compact'] as const) {
+      world()
+      talks = kind === 'one' ? [] : kind === 'several' ? LISTED.slice(0, 2) : crowded()
+      beat()
+      const where = `${size.name} ${kind}`
+      const expected = kind === 'one' ? 1 : kind === 'several' ? 2 : 6
+      const { context, page, noise, fold, cdp } = await opened(
+        made,
+        origin,
+        state,
+        size,
+        '/?v=tade',
+      )
+      await until(page, `document.querySelector('${SELECTED}')?.checkVisibility() === true`)
+      await until(page, `document.querySelectorAll('.team-talks .ptab').length === ${expected}`)
+      if (kind === 'compact') {
+        await until(
+          page,
+          `document.querySelector('.team-talks-wrap').classList.contains('is-compact') && document.querySelector('.team-talk-more')?.checkVisibility() === true`,
+        )
+      }
+      await painted(page)
+      const at = await findLayout(page)
+      noteFind(at, where)
+      if (size.name === 'duo-open-up') {
+        note(
+          'Find’s whole name is drawn',
+          where,
+          at?.shown === true && !at.labelClipped,
+          at === null ? 'no Find' : `label clipped: ${at.labelClipped}`,
+        )
+      }
+      let row = at !== null && at.allTabs === expected
+      if (at !== null && kind === 'compact') row = row && at.compact && at.more && at.tabs === 1
+      else if (at !== null && kind === 'one') row = row && !at.compact && !at.more && at.tabs === 1
+      else if (at !== null) {
+        row = row && (at.compact ? at.more && at.tabs === 1 : at.tabs === 2)
+      }
+      note('the orchestrator row', where, row, JSON.stringify(at))
+      const name = `find-${kind}-${size.name}-dark`
+      if (cdp === null) await shot(page, name)
+      else if (shots !== null) {
+        const { data } = (await cdp.send('Page.captureScreenshot', { format: 'png' })) as {
+          data: string
+        }
+        await writeFile(join(shots, `${name}.png`), Buffer.from(data, 'base64'))
+      }
+      await fold()
       note('quiet', where, noise.length === 0, noise.join('; ') || 'nothing thrown')
       await context.close()
     }
@@ -729,7 +861,8 @@ async function main(): Promise<void> {
   const { server, origin, tickets } = await serve(home)
   try {
     const state = await paired(made, origin, tickets)
-    // One flow alone, for its pictures: `--panel`, `--switch`.
+    // One flow alone, for its pictures: `--find`, `--panel`, `--switch`.
+    if (process.argv.includes('--find')) return await findRight(made, origin, state)
     if (process.argv.includes('--panel')) return await panel(made, origin, state)
     if (process.argv.includes('--switch')) return await switched(made, origin, state)
     // Either alone, so the flows and sizes may run beside each other: `--flow`, `--sizes`.

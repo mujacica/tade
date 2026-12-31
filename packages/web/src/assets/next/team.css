@@ -43,9 +43,9 @@ body:not(.on-talk) > .team {
 }
 .top-team {
   display: flex;
-  flex: none;
+  flex: 1;
   min-width: 0;
-  max-width: 50%;
+  max-width: none;
 }
 body:not(.on-talk) .top-team {
   display: none;
@@ -56,8 +56,30 @@ body:not(.on-talk) .top-team {
 body.on-talk:has(.top-team:not([hidden])) .top-inbox {
   display: none;
 }
+/* Tade's bar is the orchestrator switcher at the left and Find at the right. The project row and
+   the selected orchestrator's lists stay on their own screens; narrow layouts move those lists into
+   the panel (`team-screen.js`). The flexible slot above keeps Find at the bar's right edge. */
+body.on-talk:has(.top-team:not([hidden])) :is(.top-tabs, .top-team .team-todos) {
+  display: none;
+}
+/* A phone hides Find with its other top-bar controls. An open Duo keeps it, including upright,
+   where the phone width rule would otherwise hide it; the horizontal fold's icon rule is frame.css. */
+/* biome-ignore lint/correctness/noUnknownMediaFeatureName: CSS Viewport Segments and legacy Duo. */
+@media (horizontal-viewport-segments: 2), (spanning: single-fold-vertical),
+  (vertical-viewport-segments: 2), (spanning: single-fold-horizontal) {
+  body.on-talk:has(.top-team:not([hidden])) .find-press {
+    display: inline-flex;
+  }
+}
+/* Upright, the whole name fits beside the switcher; the horizontal fold keeps its named icon. */
+/* biome-ignore lint/correctness/noUnknownMediaFeatureName: CSS Viewport Segments and legacy Duo. */
+@media (vertical-viewport-segments: 2), (spanning: single-fold-horizontal) {
+  body.on-talk:has(.top-team:not([hidden])) .find-press {
+    width: 200px;
+  }
+}
 /* The tabs themselves are `frame.css`'s `.ptabs`, `.ptabs-row` and `.ptab`, with their height,
-   radius, fills, dot, font, marks and counts. The cap reserves room for the project tabs beside them. */
+   radius, fills, dot, font, marks and counts. */
 .team-talks-wrap {
   position: relative;
   display: flex;
@@ -78,9 +100,6 @@ body.on-talk:has(.top-team:not([hidden])) .top-inbox {
 }
 .team-talks-wrap.is-compact .team-talks .ptab:not(.on) {
   display: none;
-}
-.top-team:has(.team-talks-wrap.is-compact) {
-  max-width: none;
 }
 .team-talks-wrap.is-compact .team-talks .ptab.on .ptab-n {
   flex: none;
@@ -136,11 +155,6 @@ body.on-talk:has(.top-team:not([hidden])) .top-inbox {
 .team-talk-menu > .ptabs > .ptabs-row {
   flex-direction: column;
   overflow: visible;
-}
-@media (max-width: 720px) {
-  .top-team {
-    max-width: 55%;
-  }
 }
 @media (pointer: coarse) {
   .team-talk-more {
