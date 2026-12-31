@@ -14,6 +14,7 @@ import {
   type ThreadKey,
   threadAgentOf,
   threadKind,
+  whyPlainly,
   writtenFor,
 } from '@tade/core'
 import type { SkillSaid } from '@tade/harnesses-core'
@@ -111,8 +112,9 @@ export interface ThreadTalkDeps {
   /** Steer an agent here, as Send does (`Agents.tellReopening`); throws what that throws. */
   steer(task: string, words: string, skill?: SkillSaid): Promise<string>
   /**
-   * Ask the orchestrator, `above` its words as Tade's (`Orchestrator.ask`), with
-   * the files that went with them by path, and hand back its answer.
+   * Ask the thread's orchestrator, `above` its words as Tade's, in a turn of its own
+   * (`Orchestrator.askAlone`), with the files that went with them by path, and hand back its
+   * answer however long that takes. Throws, in words, where nothing answered.
    */
   ask(
     words: string,
@@ -120,8 +122,8 @@ export interface ThreadTalkDeps {
     thread: string,
     skill?: SkillSaid,
     files?: readonly string[],
-    /** Told why, where nothing answered. */
-    failed?: (why: string) => void,
+    /** Told as its turn begins, which is after every turn before it. */
+    began?: () => void,
   ): Promise<string>
   /** Say something in the main conversation, as Tade did it (`tadeDid`): the thread's owner's, or `as`'s. */
   said(text: string, thread: string, as?: string): void
@@ -290,7 +292,7 @@ export class ThreadTalk {
 
   /**
    * Ask whoever's the thread is, told where the words were said, and file the answer there.
-   * Where nobody answered and there are several orchestrators, the thread says why.
+   * Where nobody answered, the thread says why, and nothing is filed as an answer.
    */
   private async answered(
     thread: string,
@@ -301,8 +303,8 @@ export class ThreadTalk {
   ): Promise<string> {
     const whose = this.deps.whose?.() ?? null
     const trouble = async (why: string, says: string) => {
-      const { id } = whose?.of(thread) ?? { id: TADE }
-      await this.deps.threads.told('thread_trouble', { thread, why, says, with: id }, 'tade')
+      const at = whose === null ? {} : { with: whose.of(thread).id }
+      await this.deps.threads.told('thread_trouble', { thread, why, says, ...at }, 'tade')
     }
     const nobody = whose?.nobody(thread) ?? null
     if (nobody !== null) {
@@ -320,13 +322,16 @@ export class ThreadTalk {
       from === undefined
         ? where
         : `${cameFromAway({ how: 'owner', device: from.device, theirs: true })}\n\n${where}`
-    let failed: string | null = null
-    const answer = await this.deps.ask(words, above, thread, skill, files, (why) => {
-      failed = why
-    })
+    let answer: string
+    try {
+      answer = await this.deps.ask(words, above, thread, skill, files)
+    } catch (err) {
+      const why = err instanceof Error ? err.message : String(err)
+      const name = whose?.of(thread).name ?? 'Tade'
+      await trouble(why, `${name} could not answer: ${whyPlainly(why)}`)
+      return ''
+    }
     if (answer.trim() !== '') await this.deps.words.reply(thread, answer, BY_TADE)
-    else if (failed !== null && whose !== null)
-      await trouble(failed, `${whose.of(thread).name} could not answer: ${failed}`)
     return answer
   }
 

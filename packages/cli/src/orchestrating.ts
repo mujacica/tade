@@ -782,6 +782,13 @@ async function seat(o: OrchestratingOptions, id: string): Promise<Seat> {
                   images.map(({ data, mimeType }) => ({ data, mimeType })),
                   opts,
                 ),
+              askAlone: (text, images = [], opts = {}) =>
+                freshly.askAlone(
+                  started,
+                  text,
+                  images.map(({ data, mimeType }) => ({ data, mimeType })),
+                  opts,
+                ),
               tell: (text) => freshly.tell(started, text),
               // Its thinking level, moved without restarting it: the
               // conversation carries on at the new level.

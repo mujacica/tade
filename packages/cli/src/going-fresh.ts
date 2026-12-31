@@ -7,7 +7,7 @@ import {
   nextConversation,
   writeFreshStart,
 } from '@tade/core'
-import type { Orchestrator } from '@tade/orchestrator'
+import { type Alone, NotAsked, type Orchestrator } from '@tade/orchestrator'
 
 // The orchestrator going on in a fresh conversation (`@tade/core`'s
 // `fresh.ts`), for whatever holds the home (`orchestrating.ts`): the one
@@ -123,6 +123,37 @@ export class Fresh {
   async askFor(started: Orchestrator, ...ask: Parameters<Orchestrator['askFor']>): Promise<string> {
     await this.settled()
     return (this.g.current() ?? started).askFor(...ask)
+  }
+
+  /**
+   * What a thread asks (`Orchestrator.askAlone`): it may wait behind other
+   * turns for a long time, so it goes to whichever runs when its turn comes.
+   * Words still waiting as one stops were never asked, and are asked of the
+   * one after it.
+   */
+  async askAlone(
+    started: Orchestrator,
+    text: () => string,
+    images: Parameters<Orchestrator['askAlone']>[1],
+    opts: Alone = {},
+  ): Promise<string> {
+    for (;;) {
+      await this.settled()
+      const on = this.g.current() ?? started
+      let held = false
+      const may = () => {
+        held = this.going.size > 0
+        return !held
+      }
+      try {
+        return await on.askAlone(text, images, { ...opts, may })
+      } catch (err) {
+        if (!(err instanceof NotAsked)) throw err
+        await this.settled()
+        const now = this.g.current()
+        if (!held && (now === null || now === on)) throw err
+      }
+    }
   }
 
   /**

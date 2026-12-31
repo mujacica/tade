@@ -92,6 +92,17 @@ export interface Thinker {
     images?: readonly WorkerImageFile[],
     opts?: { skill?: SkillSaid },
   ): Promise<string>
+  /**
+   * Say something as a turn of its own and wait for all it says back, however
+   * long that takes: what a thread asks (`thread-talk.ts`). After what is in
+   * flight, and nothing said meanwhile goes into it. `text` is made as the turn
+   * begins, which `began` tells. Throws, in words, where nothing was answered.
+   */
+  askAlone?(
+    text: () => string,
+    images?: readonly WorkerImageFile[],
+    opts?: { skill?: SkillSaid | undefined; began?: () => void },
+  ): Promise<string>
   /** Tell it something without cutting across what it is doing: after its turn, if it is on one. */
   tell?(text: string): Promise<void>
   /**

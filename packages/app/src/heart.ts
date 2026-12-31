@@ -1116,8 +1116,8 @@ export class Heart {
           `${task} was not told: ${sent === 'untold' ? 'it was never started' : sent === 'nowhere' ? 'Tade does not know where it works' : 'it is being opened already'}`,
         )
       },
-      ask: (message, above, thread, skill, files, failed) =>
-        this.orchestrators.of(threadIn(thread)).ask(message, above, files ?? [], skill, failed),
+      ask: (message, above, thread, skill, files, began) =>
+        this.orchestrators.of(threadIn(thread)).askAlone(message, above, files, skill, began),
       said: (text, thread, as) => this.orchestrators.of(as ?? threadIn(thread)).didInThread(text),
       whose: () => this.threadsWhose(),
       // A topic's own agent is the workbench's, by the topic (`threadAgentIn`).
