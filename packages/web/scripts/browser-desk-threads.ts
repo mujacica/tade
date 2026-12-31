@@ -726,6 +726,15 @@ const LOOKS = [
     path: '/?v=threads&w=channel:general&at=topic:opus',
     waits: '.th-lines li',
   },
+  // A channel nobody has written in yet: its mark, why, and how it goes on.
+  { name: 'channel-empty', path: '/?v=threads&w=channel:ideas', waits: '.th-none:not([hidden])' },
+  // `@` typed in a thread's box: who can be asked, grouped, over the box.
+  {
+    name: 'picker',
+    path: '/?v=threads&w=channel:general&at=topic:login',
+    waits: '.th-lines li',
+    types: '@',
+  },
 ] as const
 
 async function opened(made: Engine, state: object, size: Size, dark: boolean) {
@@ -956,6 +965,11 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
           await fold()
           await page.goto(origin + look.path)
           await page.waitForSelector(look.waits, { state: 'attached', timeout: 8_000 })
+          if ('types' in look) {
+            await page.click('.th-main .th-box textarea')
+            await page.keyboard.type(look.types)
+            await page.waitForSelector('.th-main .trigger-row', { timeout: 8_000 })
+          }
           await page.waitForTimeout(450)
           const name = `${look.name}-${size.name}-${dark ? 'dark' : 'light'}.png`
           // Measured before the shot is taken: a screenshot puts the browser's own metrics back.
@@ -997,8 +1011,9 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
           if (size.name === 'duo-open' && look.name !== 'channels') {
             // A thread on the right and its channel on the left, or a channel and the list; nothing
             // across the hinge.
-            const [left, right] =
-              look.name === 'channel' ? ['.th-side', '.th-chan'] : ['.th-chan', '.th-main']
+            const [left, right] = look.name.startsWith('channel')
+              ? ['.th-side', '.th-chan']
+              : ['.th-chan', '.th-main']
             const one = await box(page, left as string)
             const two = await box(page, right as string)
             note(

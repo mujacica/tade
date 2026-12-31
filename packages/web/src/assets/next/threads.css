@@ -510,6 +510,9 @@ a.th-group-hd.on {
   .th-stop-face {
     min-height: 26px;
   }
+  .th-ask .btn {
+    min-height: 28px;
+  }
 }
 
 /* A channel as its messages: each the start of a thread, with what hangs under it. */
@@ -542,12 +545,17 @@ a.th-group-hd.on {
 }
 .th-root {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
+  grid-template-columns: 32px minmax(0, 1fr);
   gap: var(--s3);
-  padding: var(--s2) var(--s4);
+  margin: 0 var(--s2);
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r2);
   font-size: var(--fs2);
   line-height: 1.5;
   cursor: pointer;
+}
+.th-root + .th-root {
+  margin-top: 2px;
 }
 .th-root:hover {
   background: var(--hover);
@@ -562,7 +570,11 @@ a.th-group-hd.on {
   margin: 0;
 }
 :is(.th-root, .th-lines > li) > div > p:first-child .quiet {
+  color: var(--faint);
   font-size: var(--fs1);
+}
+:is(.th-root, .th-lines > li) > div > p:first-child > b {
+  font-weight: 650;
 }
 /* A message opens its thread: a very long one is its first lines here, and whole in there. */
 .th-root .th-says {
@@ -573,19 +585,33 @@ a.th-group-hd.on {
   display: flex;
   align-items: center;
   gap: var(--s2);
+  width: fit-content;
+  max-width: 100%;
   min-width: 0;
-  min-height: 26px;
-  margin-top: 2px;
+  min-height: 28px;
+  margin: var(--s1) 0 0 calc(0px - var(--s1));
+  padding: 0 var(--s2) 0 var(--s1);
+  border: 1px solid transparent;
+  border-radius: var(--r);
   color: var(--dim);
   font-size: var(--fs1);
   text-decoration: none;
   white-space: nowrap;
 }
+.th-root:hover .th-root-foot:not(.is-bare),
+.th-root-foot:focus-visible {
+  border-color: var(--line);
+  background: var(--card);
+}
+.th-root:hover .th-root-foot:not(.is-bare)::after {
+  content: "View thread ›";
+  color: var(--faint);
+}
 .th-root-foot[hidden] {
   display: none;
 }
 .th-root-foot > b {
-  color: var(--ink);
+  color: var(--st-here);
   font-weight: 600;
 }
 .th-root-foot > .quiet {
@@ -616,7 +642,10 @@ a.th-group-hd.on {
 }
 .th-faces {
   display: inline-flex;
-  gap: 2px;
+}
+.th-faces > .th-av + .th-av {
+  margin-left: -4px;
+  box-shadow: 0 0 0 2px var(--bg);
 }
 .th-dot {
   flex: none;
@@ -690,15 +719,17 @@ a.th-group-hd.on {
   text-align: center;
 }
 .th-none > .th-g {
-  width: 40px;
-  height: 40px;
-  border-radius: var(--r2);
-  background: var(--raised);
-  font-size: var(--fs4);
-  line-height: 40px;
+  width: 56px;
+  height: 56px;
+  margin-bottom: var(--s2);
+  border-radius: var(--r3);
+  background: color-mix(in srgb, var(--amber) 16%, var(--card));
+  color: var(--st-work);
+  font-size: var(--fs5);
+  line-height: 56px;
 }
 .th-none b {
-  font-size: var(--fs3);
+  font: 650 var(--fs4) / 1.3 var(--ui);
 }
 .th-none p {
   margin: 0;
@@ -718,7 +749,7 @@ a.th-group-hd.on {
 .th-lines > li {
   flex: none;
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
+  grid-template-columns: 32px minmax(0, 1fr);
   gap: var(--s3);
   margin: 0 calc(0px - var(--s2));
   padding: var(--s2);
@@ -729,13 +760,17 @@ a.th-group-hd.on {
 .th-lines > li + li:not(.th-day) {
   margin-top: var(--s1);
 }
+.th-lines > li:not(.th-day, .th-ask, .th-job-row):hover {
+  background: var(--hover);
+}
 .th-lines > .th-day,
 .th-roots > .th-day {
   display: flex;
   align-items: center;
-  gap: var(--s3);
+  gap: var(--s2);
   color: var(--dim);
   font: 600 var(--fs1) / 1 var(--ui);
+  letter-spacing: 0.02em;
 }
 .th-roots > .th-day {
   padding: var(--s3) var(--s4);
@@ -771,7 +806,11 @@ a.th-group-hd.on {
   font-size: var(--fs1);
 }
 .th-ask .btn {
+  padding: 0 var(--s3);
+  border-color: transparent;
+  background: var(--raised);
   color: var(--ink);
+  font-size: var(--fs1);
 }
 .th-lines > .th-ask.is-failed {
   color: var(--st-fail);
@@ -785,9 +824,11 @@ a.th-group-hd.on {
   display: block;
   max-width: 560px;
   padding: var(--s2) var(--s3);
-  border: 1px solid var(--line2);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--st-work);
   border-radius: var(--r2);
   background: var(--card);
+  box-shadow: 0 1px 2px var(--shade);
   color: var(--ink);
   text-decoration: none;
 }
@@ -810,17 +851,22 @@ a.th-group-hd.on {
 .th-av {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--r);
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r2);
   background: var(--raised);
   color: var(--dim);
-  font: 600 var(--fs1) / 1 var(--mono);
+  font: 650 var(--fs2) / 1 var(--ui);
+}
+.th-av[class*="tone-"] {
+  background: color-mix(in srgb, var(--tile) 22%, var(--card));
+  color: color-mix(in srgb, var(--tile) 70%, var(--ink));
 }
 .th-av.is-small {
-  width: 18px;
-  height: 18px;
-  border-radius: 5px;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  font-size: var(--fs1);
 }
 .th-av.is-orchestrator,
 .th-av.is-tade {
@@ -834,7 +880,11 @@ a.th-group-hd.on {
   color: var(--main-ink);
 }
 .th-av.is-you {
-  background: var(--st-here);
+  background: linear-gradient(
+    135deg,
+    var(--st-here),
+    color-mix(in srgb, var(--st-here) 60%, var(--m-4))
+  );
   color: var(--bg);
 }
 /* A message's words: the person's as typed, line breaks kept; markdown with its own gaps. */
@@ -939,11 +989,13 @@ a.th-group-hd.on {
   flex-direction: column;
   padding: var(--s1);
   border: 1px solid var(--line2);
-  border-radius: var(--r2);
+  border-radius: var(--r3);
   background: var(--card);
+  box-shadow: 0 1px 3px var(--shade);
 }
 .th-field:focus-within {
   border-color: var(--amber);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--amber) 22%, transparent);
 }
 .th-field-go {
   display: flex;
@@ -957,6 +1009,7 @@ a.th-group-hd.on {
   min-width: 36px;
   padding: 0;
   justify-content: center;
+  border-radius: var(--r2);
 }
 .btn.th-chip-who,
 .btn.th-chip-model {
@@ -968,8 +1021,11 @@ a.th-group-hd.on {
   font-weight: 400;
 }
 .btn.th-chip-who {
-  border: 1px solid var(--line2);
+  border-color: transparent;
+  border-radius: 999px;
+  background: var(--raised);
   color: var(--ink);
+  font-weight: 500;
 }
 :is(.th-chip-who, .th-chip-model) .btn-words {
   overflow: hidden;

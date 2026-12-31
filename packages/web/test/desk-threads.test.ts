@@ -39,6 +39,7 @@ import {
   typingOf,
   whoOf,
 } from '../src/assets/next/threads.js'
+import { faceOf, faceTone } from '../src/assets/next/threads-parts.js'
 import { threadsScreen } from '../src/assets/next/threads-screen.js'
 import { threadsWanted } from '../src/reads.ts'
 import { routeFor } from '../src/routes.ts'
@@ -196,6 +197,18 @@ describe('a channel’s message', () => {
       'Tade could not answer',
       'Tade is thinking',
     ])
+  })
+
+  it('faces each author on their own colour, the same name the same one, Tade on its mark and you on yours', () => {
+    const klass = (by: string, author: string) => String(faceOf({ by, author }).className)
+    expect(klass('agent', 'login-safari')).toMatch(/^th-av is-agent tone-[0-7]$/)
+    expect(klass('agent', 'login-safari')).toBe(klass('agent', 'login-safari'))
+    const tones = new Set(
+      ['ci-cache', 'login-safari', 'fan', 'weekly-notes', 'Northwind'].map(faceTone),
+    )
+    expect(tones.size).toBeGreaterThan(2)
+    expect(klass('orchestrator', 'Tade')).toBe('th-av is-orchestrator')
+    expect(klass('you', 'You')).toBe('th-av is-you')
   })
 
   it('is one list out of its pages, oldest first, a thread two pages have said once by the newer', () => {

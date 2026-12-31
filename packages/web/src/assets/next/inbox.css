@@ -5,6 +5,7 @@
    can press and the recommended answer, cyan is the project, red is red. */
 
 .card-pane .col {
+  max-width: 760px;
   gap: var(--s5);
 }
 .card-count {
@@ -61,18 +62,22 @@
 .card-did:has(> span:empty) {
   display: none;
 }
-.card-undo {
+.btn.card-undo {
   flex: none;
   min-height: 30px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--st-done) 14%, transparent);
+  color: var(--ink);
 }
 
 .icard {
   display: grid;
   gap: var(--s3);
-  padding: var(--s4) var(--s5) var(--s3);
-  border: 1px solid var(--line2);
-  border-radius: 12px;
+  padding: var(--s5) var(--s5) var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--r3);
   background: var(--card);
+  box-shadow: 0 1px 3px var(--shade);
 }
 .icard-top {
   display: flex;
@@ -226,11 +231,17 @@
   font-size: var(--fs2);
 }
 .icard-doors .btn:not(.main) {
-  color: var(--dim);
+  border-color: transparent;
+  background: var(--raised);
+  color: var(--ink);
+}
+.icard-doors .btn:not(.main):hover {
+  background: var(--sel);
 }
 
 /* Handing it to Tade: a door beside Later, in Tade's amber, never one of the answers. */
-.icard-doors .icard-hand {
+.icard-doors .btn.icard-hand {
+  background: color-mix(in srgb, var(--amber) 16%, var(--card));
   color: var(--st-work);
   font-weight: 600;
 }

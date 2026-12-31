@@ -269,13 +269,23 @@ export function slackRead(ctx, drawn) {
 
 /** Whose words these are: an orchestrator's letter on its colour, Tade's mark, or a first letter. */
 export function faceOf({ by, author, owner }, small = false) {
-  const klass = owner ? `tone-${owner.tone} is-owner` : `is-${by}`
   const tades = !owner && (by === 'orchestrator' || by === 'tade')
+  // Everybody else on their own colour, the same one wherever their name is: the rail's palette.
+  const klass = owner
+    ? `tone-${owner.tone} is-owner`
+    : `is-${by}${tades || by === 'you' ? '' : ` tone-${faceTone(author)}`}`
   return el('span', {
     class: `th-av ${klass}${small ? ' is-small' : ''}`,
     text: owner?.letter ?? (tades ? '' : (author[0] ?? '?').toUpperCase()),
     attrs: { 'aria-hidden': 'true' },
   })
+}
+
+/** Which of the eight colours a name wears: the same name, the same colour, on every screen. */
+export function faceTone(name = '') {
+  let n = 0
+  for (const c of name) n = (n * 31 + c.charCodeAt(0)) >>> 0
+  return n % 8
 }
 
 /** Who a face is by their id: an orchestrator, or an agent. */
