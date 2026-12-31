@@ -16,7 +16,7 @@ import { triggerOn } from './trigger.js'
  */
 export function boxOf(ctx, on) {
   const node = el('form', { class: 'th-box' })
-  const words = el('textarea', { attrs: { rows: '1', 'aria-label': on.label } })
+  const words = el('textarea', { attrs: { rows: '1', placeholder: '', 'aria-label': on.label } })
   const placeholder = placeholderOn(words)
   const send = button('', { kind: 'main', icon: 'send', label: 'Send' })
   send.setAttribute('type', 'submit')
