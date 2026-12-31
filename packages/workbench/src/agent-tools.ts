@@ -16,6 +16,7 @@ import {
   recordFromBox,
 } from './shown-from-box.ts'
 import { producedDetail } from './tasks.ts'
+import { THREAD_REPLY, type ThreadAsks } from './thread-asks.ts'
 import { agentWaits, WAIT } from './wait.ts'
 import type { Workbench } from './workbench.ts'
 import type { ExtensionCall } from './workers.ts'
@@ -73,6 +74,8 @@ export async function answerAgentTool(
     tasks?: () => Pick<Workbench, 'log'>
     /** Where the threads' words are and their journal lines, for a thread agent's search (`search-threads.ts`). */
     threads?: () => Pick<Workbench, 'config' | 'events' | 'home'>
+    /** What agents were asked in threads (`thread-asks.ts`): where a reply to one is filed. */
+    asks?: () => Pick<ThreadAsks, 'reply'>
     /** The window's search of what agents said and did (`said.ts`), once a window gives one. */
     said?: () => SaidSearch | null
     /** Whatever holds the boxes, where agents work in them: what previews and keeps what they show. */
@@ -92,6 +95,12 @@ export async function answerAgentTool(
   if (call.tool === PERSON_ANSWERED) return answeredByAgent(deps.log, call)
   // A question it cannot go on without, put to the orchestrator first (`asked.ts`).
   if (call.tool === ASK) return askedByAgent(deps.log, call)
+  // Its answer to somebody who asked it something in a thread (`thread-asks.ts`).
+  if (call.tool === THREAD_REPLY) {
+    if (!deps.asks)
+      throw new Error('Tade cannot reach the threads here, so it cannot answer in one')
+    return deps.asks().reply(call)
+  }
   // What it waits for instead of polling, woken by the window (`wait.ts`).
   if (call.tool === WAIT) return agentWaits(deps, call)
   // What agents in its project said and did, searched by the window (`said.ts`).

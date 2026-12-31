@@ -766,7 +766,7 @@ export class Orchestrator implements Subject {
    */
   async askAlone(
     text: string,
-    about: string | null,
+    about: () => string | Promise<string>,
     files: readonly string[] = [],
     skill?: SkillSaid,
     began: () => void = () => {},
@@ -790,14 +790,14 @@ export class Orchestrator implements Subject {
       this.wire.draw()
       began()
     }
-    const words = () => {
-      const framed = this.framed(text, about)
+    const words = async () => {
+      const framed = this.framed(text, await about())
       unsaid = framed.unsaid
       return framed.message
     }
     try {
       if (thinker.askAlone) return await thinker.askAlone(words, images, { skill, began: begins })
-      const message = words()
+      const message = await words()
       begins()
       return await thinker.ask(message, images, skill ? { skill } : undefined)
     } catch (err) {

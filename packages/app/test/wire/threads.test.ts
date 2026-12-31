@@ -40,7 +40,7 @@ function windowWith(
     startTask?: ConstructorParameters<typeof Threads>[1]['startTask']
     summarise?: ConstructorParameters<typeof Threads>[1]['summarise']
     schedule?: ConstructorParameters<typeof Threads>[1]['schedule']
-    start?: ConstructorParameters<typeof Threads>[1]['start']
+    begin?: ConstructorParameters<typeof Threads>[1]['begin']
     fresh?: ConstructorParameters<typeof Threads>[1]['fresh']
     /** A Tade Server's held Tade, for this user (`Workbench.scope`); a laptop's has none. */
     scope?: { user: string; owner: boolean }
@@ -117,7 +117,7 @@ function windowWith(
     ...(opts.startTask ? { startTask: opts.startTask } : {}),
     ...(opts.summarise ? { summarise: opts.summarise } : {}),
     ...(opts.schedule ? { schedule: opts.schedule } : {}),
-    ...(opts.start ? { start: opts.start } : {}),
+    ...(opts.begin ? { begin: opts.begin } : {}),
     ...(opts.fresh ? { fresh: opts.fresh } : {}),
   })
   return {
@@ -256,10 +256,11 @@ describe('the Threads subject', () => {
   })
 
   it('opens a new thread as a draft that writes nothing until its first send', async () => {
-    const told: { thread: string; words: string }[] = []
+    const told: Record<string, string>[] = []
     const window = windowWith(lines(), [], {
-      start: async (thread, words) => {
-        told.push({ thread, words })
+      begin: async ({ channel, text, model }) => {
+        told.push({ channel, text, ...(model ? { model } : {}) })
+        return 'topic:begun1'
       },
     })
     await read(window)
@@ -275,28 +276,21 @@ describe('the Threads subject', () => {
     const key = await window.threads.sendDraft(
       'Ideas for 0.7: what we cut from 0.6 and what the phone app still needs before launch',
     )
-    const started = window.appended.find((one) => one.type === 'thread_started')
-    expect(started?.detail).toMatchObject({
-      thread: key,
-      home: 'channel:releases',
-      // Its first words, cut at a word to 40: Tade's small model names it a moment later.
-      title: 'Ideas for 0.7: what we cut from 0.6…',
-      by: 'you',
-    })
-    expect(String(key)).toMatch(/^topic:[0-9a-f]{8}$/)
-    expect(window.appended.find((one) => one.type === 'thread_model')?.detail).toMatchObject({
-      thread: key,
-      model: 'small',
-    })
-    // Its own agent is told the words, and the draft is gone: the thread is open in its place.
-    expect(told).toEqual([{ thread: key, words: expect.stringMatching(/^Ideas for 0\.7/) }])
+    expect(key).toBe('topic:begun1')
+    // Begun through the one door a device's is (`ThreadTalk.start`), and open in its place.
+    expect(told).toEqual([
+      {
+        channel: 'channel:releases',
+        text: expect.stringMatching(/^Ideas for 0\.7/),
+        model: 'small',
+      },
+    ])
     expect(window.state.threads.draft).toBeUndefined()
     expect(window.state.threads.thread).toBe(key)
-    expect(window.threads.shown()?.fold.byKey.get(String(key))?.home).toBe('channel:releases')
   })
 
   it('keeps a lower-pane draft there until its first send makes the thread', async () => {
-    const window = windowWith()
+    const window = windowWith(lines(), [], { begin: async () => 'topic:begun2' })
     await read(window)
     window.set({
       side: 'agents',
@@ -316,7 +310,7 @@ describe('the Threads subject', () => {
 
     const key = await window.threads.sendDraft('the first line')
 
-    expect(window.appended.filter((one) => one.type === 'thread_started')).toHaveLength(1)
+    expect(key).toBe('topic:begun2')
     expect(window.state.bottom).toBe(THREAD_TAB)
     expect(window.state.bottomThread).toBe(key)
     expect(window.state.threads.thread).toBe(key)

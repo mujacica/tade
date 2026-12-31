@@ -49,7 +49,8 @@ import type {
   ThreadAgentCall,
   ThreadCall,
 } from '@tade/web/verbs-threads'
-import type { Threads, ThreadsShown } from './threads.ts'
+import type { Asked, StartAsk } from './thread-talk.ts'
+import { agentOfThread, type Threads, type ThreadsShown } from './threads.ts'
 
 // The threads for a paired device (`tade/1`'s `places`, `threads` and `thread`
 // reads, and the `thread`, `channel` and `threadagent` verbs; THREADS.md §7,
@@ -79,6 +80,8 @@ export interface ThreadReadsDeps {
   agents(): Promise<ReadonlyMap<string, ThreadAgentIn>>
   /** What a thread's agent said, as the last look found it (`AgentWords.of`); null not read yet. */
   words(agent: string): readonly AgentWordIn[] | null
+  /** Begin a thread with a message in a channel (`ThreadTalk.start`), asked of whoever answers in it. */
+  start(req: StartAsk): Promise<Asked>
   /** Start a topic's own agent, or bring back the one it had (`threadAgentIn`). */
   startAgent(thread: string, prompt: string): Promise<{ agent: string; back: boolean }>
   /** Stop a topic's own agent (`stopThreadAgent`). */
@@ -135,10 +138,8 @@ export interface ThreadReadsMore {
     told: { model: string; account: string; thinking: string },
     by: string,
   ): Promise<string>
-  /** Start a topic's own agent on a start, told its words, with what went with them: null, or who answers instead. */
-  startWith(thread: string, prompt: string, files: readonly string[]): Promise<string | null>
   /** What a device handed over, by its id (24 hex): its name and whether a device may draw it; null gone. */
-  fileOf(id: string): Promise<{ name: string; picture: boolean } | null>
+  fileOf(id: string): Promise<{ name: string; picture: boolean; path: string } | null>
 }
 
 /** The most threads' files one read reads, newest first: a thread's file is a few kilobytes. */
@@ -369,7 +370,7 @@ export class ThreadReads implements WebThreadReads {
       }, ok.kept.length)
     }
     const thread = input.fold.byKey.get(asked.thread)
-    const agent = thread ? agentOf(thread.task, thread.key) : null
+    const agent = agentOfThread(thread?.key ?? null)
     const words = agent === null ? [] : this.deps.words(agent)
     const view = threadViewOut(input, asked.thread, this.deps.waiting(), words)
     // What its own agent knows, on a topic's view: a sheet's worth, read only when asked.
@@ -416,7 +417,7 @@ export class ThreadReads implements WebThreadReads {
     return { did: true, rev: await this.channelRev(call.channel), said: said.slice(0, 300) }
   }
 
-  private tell(type: string, detail: Record<string, unknown>, from: From): Promise<void> {
+  private tell(type: string, detail: Record<string, unknown>, from: From): Promise<unknown> {
     return this.deps.threads.told(type, detail, byOf(from))
   }
 
@@ -555,10 +556,10 @@ export class ThreadReads implements WebThreadReads {
   }
 
   /**
-   * A thread started from a device (design §3.1): in a channel, its title the
-   * one given or its first words, with its own agent told those words in the
-   * same act unless it says not, on the model it names or its channel's — so
-   * a thread never exists without its agent and none is left half made.
+   * A message typed in a channel on a device, which begins a thread (`ThreadTalk.start`): titled
+   * by its first words unless told, on the model it names or its channel's, and asked of whoever
+   * answers in it — nobody where `agent` is false. Answered once it is written: what whoever it
+   * asked says comes in the thread.
    */
   private async start(call: ThreadCall, from: From): Promise<Outcome> {
     const { input } = await this.input()
@@ -566,65 +567,32 @@ export class ThreadReads implements WebThreadReads {
     if (channel === null || channel.archived)
       throw new NotThere(`there is no channel ${call.channel} here to start it in`)
     const m = this.deps.more
-    const text = call.text.trim()
     const asksMore = call.model !== '' || call.account !== '' || call.thinking !== ''
     if ((asksMore || call.files !== undefined) && m === undefined)
       throw new NotThere('this machine starts no thread on a model or with a picture from a device')
     // Every file it names has to be here still, before anything is written.
-    const files: { id: string; name: string; picture: boolean }[] = []
+    const files: { id: string; name: string; picture: boolean; path: string }[] = []
     for (const id of call.files ?? []) {
       const one = (await m?.fileOf(id)) ?? null
       if (one === null) throw new NotThere('a file that came with it is not here')
       files.push({ id, ...one })
     }
-    const thread = `topic:${crypto.randomUUID().slice(0, 8)}`
-    const title = call.title.trim() || firstWords(text)
-    // Its first words are nobody's choice of title: Tade's small model may name it a moment later.
-    await this.tell(
-      'thread_started',
-      {
-        thread,
-        home: channel.key,
-        title,
-        said: text || title,
-        ...(files.length > 0 ? { files } : {}),
-      },
-      from,
-    )
-    if (asksMore)
-      await this.tell(
-        'thread_model',
-        { thread, model: call.model, account: call.account, thinking: call.thinking },
-        from,
-      )
-    const agent = m !== undefined && call.agent && text !== ''
-    let instead: string | null = null
-    if (agent) {
-      // The thread stays though its agent was refused: the refusal is said, never the thread undone.
-      try {
-        instead = await m.startWith(
-          thread,
-          text,
-          files.map((one) => one.id),
-        )
-      } catch (err) {
-        return {
-          did: true,
-          rev: thread,
-          said: `started “${title}” in #${channel.name}, but its agent did not start: ${err instanceof Error ? err.message : String(err)}`.slice(
-            0,
-            300,
-          ),
-        }
-      }
-    }
+    const asked = await this.deps.start({
+      channel: channel.key,
+      text: call.text,
+      title: call.title,
+      by: byOf(from),
+      quiet: !call.agent,
+      files,
+      ...(asksMore
+        ? { model: { model: call.model, account: call.account, thinking: call.thinking } }
+        : {}),
+    })
+    const title = (await this.input()).input.fold.byKey.get(asked.thread)?.title ?? ''
     return {
       did: true,
-      rev: thread,
-      said: `started “${title}” in #${channel.name}${instead !== null ? `: ${instead}` : agent ? ', with its agent on it' : ''}`.slice(
-        0,
-        300,
-      ),
+      rev: asked.thread,
+      said: `started “${title}” in #${channel.name}`.slice(0, 300),
     }
   }
 
@@ -780,9 +748,3 @@ const NOTIFY_SAID: Record<'' | 'all' | 'asks' | 'none', string> = {
 
 /** `#general`'s id, out of its key. */
 const DEFAULT_CHANNEL_ID = DEFAULT_CHANNEL.slice('channel:'.length)
-
-/** The agent whose words a thread draws: its task's, or its topic's own (`here/<topic>`). */
-function agentOf(task: string | null, key: string): string | null {
-  if (task !== null && task !== '') return task
-  return threadAgentOf(key)
-}

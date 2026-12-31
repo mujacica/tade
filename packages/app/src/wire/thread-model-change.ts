@@ -16,7 +16,7 @@ import type { TadeEvent } from '@tade/core'
 
 export interface ThreadModelChangeDeps {
   /** Write the told line, as `by` (`Threads.told`). */
-  tell(detail: Record<string, unknown>, by: string): Promise<void>
+  tell(detail: Record<string, unknown>, by: string): Promise<unknown>
   /** Whether the thread's agent is running, and in the middle of a turn. */
   standing(thread: string): Promise<'running' | 'idle' | 'stopped' | 'none'>
   /** Stop its agent and bring it back on its conversation, on what its thread now says. */

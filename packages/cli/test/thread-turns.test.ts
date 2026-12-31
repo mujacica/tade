@@ -8,7 +8,7 @@ import type { StatusCollector } from '@tade/status'
 import { Workbench } from '@tade/workbench'
 import { readThreadWords } from '@tade/workbench/thread-words'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { tmp } from '../../../test/fixtures/mkrepo.ts'
+import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { FakeAdapter } from '../../workbench/test/workers-harness.ts'
 import { type Orchestrating, orchestrating } from '../src/orchestrating.ts'
 
@@ -33,7 +33,7 @@ afterEach(async () => {
 async function opening() {
   const home = tmp('tade-thread-turns-')
   const configPath = join(home, 'config.yaml')
-  writeFileSync(configPath, 'projects: {}\n')
+  writeFileSync(configPath, `projects: { app: { root: ${mkrepo().root} } }\n`)
   const client = await Workbench.open({ home })
   opened.push(() => client.close())
   const adapter = new FakeAdapter()
@@ -152,6 +152,26 @@ describe('what is asked in a thread', () => {
     idle()
     await again
     expect((await words('topic:t')).at(-1)).toEqual(['tade', 'Yes.'])
+  })
+
+  it('has the work Tade starts while it answers, and nothing it starts after', async () => {
+    const { heart, client, topic, say, idle, asked } = await opening()
+    await topic('topic:t')
+    const make = (slug: string) =>
+      client.createTask({ project: 'app', slug, intent: 'fix it', by: 'orchestrator' })
+    const asking = heart.threadTalk.typed('topic:t', 'login fails, get it fixed')
+    await vi.waitFor(() => expect(asked()).toHaveLength(1))
+    await make('login')
+    say('On it.')
+    idle()
+    await asking
+    await make('later')
+    const attached = await client.log.read({ types: ['conversation_attached'] })
+    expect(attached.map((one) => [one.task, one.detail.thread, one.detail.place])).toEqual([
+      ['app/login', 'topic:t', 'channel:general'],
+    ])
+    const thread = (await heart.threads.ready()).fold.byKey.get('topic:t')
+    expect(thread).toMatchObject({ task: 'app/login', agents: ['app/login'], with: 'orchestrator' })
   })
 
   it('keeps what is typed to Tade meanwhile, and what Tade is told, out of the thread’s turn', async () => {

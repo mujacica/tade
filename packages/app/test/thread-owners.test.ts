@@ -22,7 +22,9 @@ let heart: Heart
 /** What each orchestrator was asked, whole. */
 let asked: Record<string, string[]>
 
-async function open(over: { per_company?: boolean; nw?: string; reaches?: boolean } = {}) {
+async function open(
+  over: { per_company?: boolean; nw?: string; reaches?: boolean; answers?: string } = {},
+) {
   const at = (name: string) => {
     const dir = tmp(`tade-owners-${name}-`)
     claudeHas(dir, `${name}@example.test`, [defaultOf(OPUS_55), OPUS_55])
@@ -44,7 +46,7 @@ projects:
   ledger: { root: ${mkrepo().root}, group: northwind, links: [{ account: nw-team }] }
   tides: { root: ${mkrepo().root}, group: bluefin, links: [{ account: bf-team }] }
   notebook: { root: ${mkrepo().root} }
-`,
+${over.answers ? `threads: { answers: ${over.answers} }\n` : ''}`,
   )
   client = await Workbench.open({
     home,
@@ -106,7 +108,10 @@ describe('a line in a company’s channel', () => {
     await channel('northwind', 'northwind')
     await topic('topic:t1', 'channel:northwind')
     await topic('topic:t2', 'channel:general')
-    expect(await heart.threadTalk.typed('topic:t1', '@tade hi')).toEqual({
+    await expect(heart.threadTalk.typed('topic:t1', '@tade hi')).rejects.toThrow(
+      'Tade cannot be asked here: answers only in its own channels',
+    )
+    expect(await heart.threadTalk.typed('topic:t1', '@northwind hi')).toEqual({
       to: 'tade',
       answer: 'northwind answers',
     })
@@ -173,7 +178,7 @@ describe('a line in a company’s channel', () => {
 
 describe('a thread whose own agent cannot start', () => {
   /** A company whose one account is signed in nowhere. */
-  const signedOut = () => open({ nw: tmp('tade-owners-empty-') })
+  const signedOut = () => open({ nw: tmp('tade-owners-empty-'), answers: 'agent' })
 
   it('says why, and its owner’s orchestrator answers the first words, once', async () => {
     await signedOut()

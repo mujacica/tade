@@ -66,6 +66,8 @@ export interface ThreadSayCall {
   key: string
   /** The files handed over for it (`keep`), by the id each was given. */
   files?: readonly string[]
+  /** Whom a picker chose to answer it, by id: checked where it arrives. */
+  to?: readonly string[]
 }
 
 /**

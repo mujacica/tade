@@ -956,10 +956,12 @@ export class Away implements Subject {
     key: string,
     device: string,
     files?: readonly ThreadSaidFile[],
+    /** Whom a picker chose, by id: checked again as the words are taken. */
+    to?: readonly string[],
   ): Promise<string | null> {
     const threads = this.deps.threads
     if (threads === undefined) return Promise.resolve('this machine shows no threads to a device')
-    return threads.say(thread, text, key, device, files)
+    return threads.say(thread, text, key, device, files, to)
   }
 
   /**
@@ -1140,8 +1142,7 @@ export class Away implements Subject {
           ? {}
           : {
               threads: this.deps.threads.acting,
-              threadSay: (thread, text, key, device, files) =>
-                this.threadSaid(thread, text, key, device, files),
+              threadSay: (...said) => this.threadSaid(...said),
             }),
         ...this.cardsActing(),
         ...(this.deps.always === undefined ? {} : { always: this.deps.always }),
@@ -2193,8 +2194,13 @@ export class Away implements Subject {
         ...(this.deps.threads === undefined
           ? {}
           : {
-              threadSay: (thread: string, text: string, key: string, device: string) =>
-                this.threadSaid(thread, text, key, device),
+              threadSay: (
+                thread: string,
+                text: string,
+                key: string,
+                device: string,
+                to?: readonly string[],
+              ) => this.threadSaid(thread, text, key, device, undefined, to),
               threadModels: this.deps.threads.secondShape === true,
             }),
         asked: (code, ask) => this.askLink(code, ask),

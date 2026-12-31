@@ -1512,7 +1512,7 @@ export class Orchestrator {
    * error, in words, where a turn began and nothing was answered.
    */
   async askAlone(
-    text: () => string,
+    text: () => string | Promise<string>,
     images: readonly WorkerImage[] = [],
     opts: Alone = {},
   ): Promise<string> {
@@ -1531,15 +1531,10 @@ export class Orchestrator {
       while ((this.inFlight || this.compacting !== null) && !this.gone) await this.turnOver()
       if (this.gone) throw new NotAsked(`The orchestrator is not running: ${this.gone}`)
       if (opts.may?.() === false) throw new NotAsked('the orchestrator is starting again')
-      return this.alone(text(), images, opts, over)
+      return this.alone(text, images, opts, over)
     })()
     // The turn and not only its sending: whoever is behind it waits until it is over.
-    this.inLine(
-      going.then(
-        () => {},
-        () => {},
-      ),
-    )
+    this.inLine(Promise.allSettled([going]).then(() => {}))
     try {
       return await going
     } finally {
@@ -1549,7 +1544,7 @@ export class Orchestrator {
 
   /** One turn that is these words' own, from its prompt to its end (`askAlone`). */
   private async alone(
-    text: string,
+    make: () => string | Promise<string>,
     images: readonly WorkerImage[],
     opts: Alone,
     sent: () => void,
@@ -1568,11 +1563,14 @@ export class Orchestrator {
     ]
     const over = this.turnOver()
     this.working = true
-    const heard = this.heardFromPerson(text, null, false)
+    let heard: Unanswered | null = null
     this.apart = { heard }
     try {
       opts.began?.()
       try {
+        const text = await make()
+        heard = this.heardFromPerson(text, null, false)
+        this.apart = { heard }
         await this.say(text, images, opts.skill ? { skill: opts.skill } : undefined)
       } catch (err) {
         // Never started, so no `idle` will end it.

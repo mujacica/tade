@@ -65,7 +65,6 @@ export interface ThreadMoreDeps {
   channelMuted(channel: string): boolean
   changeModel: ThreadReadsMore['changeModel']
   channelModelSet: ThreadReadsMore['channelModelSet']
-  startWith: ThreadReadsMore['startWith']
   fileOf: ThreadReadsMore['fileOf']
   /** A topic agent's state word (`threadDoingOf`), read from memory; absent says none. */
   doingOf?: ThreadReadsMore['doingOf']
@@ -320,10 +319,6 @@ export class ThreadMore implements ThreadReadsMore {
 
   channelModelSet(...args: Parameters<ThreadReadsMore['channelModelSet']>) {
     return this.deps.channelModelSet(...args)
-  }
-
-  startWith(...args: Parameters<ThreadReadsMore['startWith']>) {
-    return this.deps.startWith(...args)
   }
 
   fileOf(...args: Parameters<ThreadReadsMore['fileOf']>) {

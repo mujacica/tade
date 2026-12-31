@@ -8,6 +8,7 @@ import {
   topicOfAgent,
 } from './chat.ts'
 import type { TadeEvent } from './events.ts'
+import { THEIR_WORDS } from './origin.ts'
 import {
   channelOf,
   DEFAULT_PLACE,
@@ -190,6 +191,8 @@ export interface ThreadLine {
   to?: string[]
   /** The line it answers, by its seq. */
   answers?: number
+  /** Whom it answered in place of, by id, where they could not (a thread's own agent that did not start). */
+  instead?: string
 }
 
 /** A question put in a thread and not answered yet: worked out from its lines, never remembered. */
@@ -391,7 +394,7 @@ export interface RouteMemory {
    * The person's newest words in each thread (`said`, a topic begun with them), until the agent
    * they were handed to is told them: its `message_sent` is that copy, never a line of Tade's.
    */
-  handed: Map<string, string>
+  handed: Map<string, { words: string; to: Set<string> }>
 }
 
 /** An empty memory, for routing from the start of a journal. */
@@ -414,7 +417,7 @@ export function routeMemory(places?: Places): RouteMemory {
 /** Words as compared for being the same said twice: a mention off the front, spacing folded. */
 const handedWords = (words: string): string =>
   words
-    .replace(/^\s*@[\w./-]+[.,:;]*\s+/, '')
+    .replace(/^(?:\s*@[\w./-]+[.,:;]*\s+)+/, '')
     .replace(/\s+/g, ' ')
     .trim()
 
@@ -422,7 +425,10 @@ const handedWords = (words: string): string =>
  * Whether Tade's words to an agent (`message_sent`) are the person's own, handed on: the same
  * words, with at most where their pictures are kept added after them (`ThreadTalk.typed`).
  */
-function handedOn(person: string, told: string): boolean {
+function handedOn(person: string, words: string): boolean {
+  // Told in a thread of somebody else's, they are under their heading, with the thread above it.
+  const at = words.lastIndexOf(`${THEIR_WORDS}\n`)
+  const told = at < 0 ? words : words.slice(at + THEIR_WORDS.length + 1)
   const said = handedWords(person)
   const sent = handedWords(told)
   return said !== '' && (sent === said || sent.startsWith(`${said} (`))
@@ -675,7 +681,7 @@ export function threadOf(
       if (threadKind(said) === null || said === ORCHESTRATORS) return null
       if (event.type === 'said') {
         memory.lastWrote = said as ThreadKey
-        memory.handed.set(said, text(detail.text))
+        memory.handed.set(said, { words: text(detail.text), to: new Set() })
       }
       return routed(said as ThreadKey)
     }
@@ -683,7 +689,8 @@ export function threadOf(
       const thread = text(detail.thread)
       if (!thread.startsWith('topic:') || threadKind(thread) === null) return null
       // The words it was begun with are handed to its agent as its opening prompt.
-      if (text(detail.said) !== '') memory.handed.set(thread, text(detail.said))
+      if (text(detail.said) !== '')
+        memory.handed.set(thread, { words: text(detail.said), to: new Set() })
       return routed(thread as ThreadKey, text(detail.title))
     }
     case 'message_sent': {
@@ -696,12 +703,18 @@ export function threadOf(
       const own = threadOfTask(event.task, memory)
       for (const thread of [own, memory.lastWrote]) {
         const person = thread === null ? undefined : memory.handed.get(thread)
-        if (thread === null || person === undefined || !handedOn(person, text(detail.said)))
-          continue
-        memory.handed.delete(thread)
+        if (thread === null || person === undefined) continue
+        // Once each: a message may ask several, and the same words told one again are Tade's own.
+        if (person.to.has(event.task) || !handedOn(person.words, text(detail.said))) continue
+        person.to.add(event.task)
         return { ...routed(thread), relay: true }
       }
-      return onTask()
+      // What Tade tells a task's agent is that agent's conversation. In the thread its task was
+      // made in, only its card, its questions and its answers are said.
+      const at = onTask()
+      return at?.thread.startsWith('topic:') && own !== topicOfAgent(event.task)
+        ? { ...at, relay: true }
+        : at
     }
     case 'conversation_attached': {
       const thread = text(detail.thread)
@@ -942,11 +955,12 @@ function lineOf(event: TadeEvent): Omit<ThreadLine, 'seq' | 'at' | 'type'> {
       : {}),
   }
   if (event.type === 'said_back') {
-    const { answers } = event.detail
+    const { answers, instead } = event.detail
     return {
       ...line,
       from: answeredBy(event),
       ...(typeof answers === 'number' ? { answers } : {}),
+      ...(typeof instead === 'string' ? { instead } : {}),
     }
   }
   // What went with the person's words, by id (`said`, a topic begun with them).
@@ -1436,8 +1450,11 @@ function asksMoved(thread: Thread, event: TadeEvent, line: ThreadLine): void {
   if (event.type === 'said_back' && line.from !== undefined) {
     noteAnswered(thread, line.from)
     // One that names no line answers everything that one was asked here: an agent's last words.
+    const also = Array.isArray(event.detail.also) ? event.detail.also : []
     thread.asks = thread.asks.filter(
-      (one) => one.to !== line.from || (typeof answers === 'number' && answers !== one.seq),
+      (one) =>
+        (one.to !== line.from && one.to !== line.instead) ||
+        (typeof answers === 'number' && answers !== one.seq && !also.includes(one.seq)),
     )
     return
   }

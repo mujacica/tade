@@ -275,20 +275,32 @@ function threadsFor(wire: Wiring): AwayDeps['threads'] {
   // What the window's beat hands it as the journal is written (`heart.ts`'s subscription).
   wire.opts.client.subscribe((event) => threads.heard(event))
   const words = new ThreadWords(wire.opts.home, (input) => wire.opts.client.log.append(input))
+  const agents = new Map<string, { running: boolean; told?: boolean; turns?: number }>()
   const talk = new ThreadTalk({
     threads,
     words,
     log: wire.opts.client.log,
     tasks: () => [],
+    askable: async () => [],
+    channelAnswers: () => 'agent',
+    asks: { asked: () => {}, untold: () => {} },
+    freely: async () => true,
+    since: () => null,
+    filePath: async () => null,
+    lost: () => {},
     projects: () => Object.keys(wire.opts.config.projects),
     steer: async () => 'told',
-    ask: async () => '',
+    ask: async () => 'So said.',
     said: () => {},
-    startAgent: async () => {
-      throw new Error('no agent here')
+    agentIn: async (thread) => {
+      const one = agents.get(thread)
+      return one === undefined ? null : one.running ? 'running' : 'stopped'
+    },
+    startAgent: async (thread) => {
+      agents.set(thread, { running: true })
+      return { agent: `here/${thread.slice('topic:'.length)}`, harness: 'pi', cwd: '~' }
     },
   })
-  const agents = new Map<string, { running: boolean; told?: boolean; turns?: number }>()
   // Threads' second shape, as `heart.ts` hands it: the config as it is, and a model change
   // applied between turns (`ThreadModelChange`) — here every stood-in agent is idle.
   const models = new ThreadModelChange({
@@ -309,11 +321,8 @@ function threadsFor(wire: Wiring): AwayDeps['threads'] {
     channelMuted: () => false,
     changeModel: (thread, told, by) => models.change(thread, told, by),
     channelModelSet: async () => 'set',
-    startWith: async (thread) => {
-      agents.set(thread, { running: true })
-      return null
-    },
-    fileOf: async (id) => (id === THREAD_FILE_ID ? { name: ATTACHED.name, picture: true } : null),
+    fileOf: async (id) =>
+      id === THREAD_FILE_ID ? { name: ATTACHED.name, picture: true, path: '/kept/file' } : null,
     // A stood-in agent's state word, what it knows and its fresh start: the window's own shapes.
     doingOf: (thread) => {
       const one = agents.get(thread.key)
@@ -356,6 +365,7 @@ function threadsFor(wire: Wiring): AwayDeps['threads'] {
         ]),
       ),
     words: () => [],
+    start: (req) => talk.start(req),
     startAgent: async (thread) => {
       const back = agents.has(thread)
       agents.set(thread, { running: true })

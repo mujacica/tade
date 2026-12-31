@@ -99,7 +99,7 @@ export interface Thinker {
    * begins, which `began` tells. Throws, in words, where nothing was answered.
    */
   askAlone?(
-    text: () => string,
+    text: () => string | Promise<string>,
     images?: readonly WorkerImageFile[],
     opts?: { skill?: SkillSaid | undefined; began?: () => void },
   ): Promise<string>

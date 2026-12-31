@@ -133,7 +133,7 @@ export class Fresh {
    */
   async askAlone(
     started: Orchestrator,
-    text: () => string,
+    text: () => string | Promise<string>,
     images: Parameters<Orchestrator['askAlone']>[1],
     opts: Alone = {},
   ): Promise<string> {

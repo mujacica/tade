@@ -96,6 +96,7 @@ describe('the archive sweep', () => {
         forArchive: () => quiet as never,
         told: async (type, detail, by) => {
           told.push({ type, detail, by })
+          return {} as never
         },
       },
       config: () => ({ threads: { archive_after_days: 14 }, channels: {} }) as never,

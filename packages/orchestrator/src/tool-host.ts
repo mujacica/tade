@@ -312,6 +312,7 @@ export class ToolHost {
               ? { kind: p.kind as TaskKind }
               : {}),
             by: 'orchestrator',
+            ...(p.thread ? { inThread: true } : {}),
           }),
         ),
       'task/done': async (p) => {

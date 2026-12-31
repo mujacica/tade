@@ -328,6 +328,9 @@ describe('a device', () => {
       known: () => [],
       agents: async () => new Map(),
       words: () => [],
+      start: async () => {
+        throw new Error('nothing starts here')
+      },
       startAgent: async () => ({ agent: 'here/x', back: false }),
       stopAgent: async () => {},
       now: () => NOW,

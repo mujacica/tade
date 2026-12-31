@@ -99,36 +99,3 @@ export function route(state: RouterState, data: string): Routed {
 export function pending(state: RouterState): string | null {
   return state.held === '' ? null : state.held
 }
-
-/** Who a line typed in a thread is for: the orchestrator, or one task's agent. */
-export type Addressee = { to: 'tade' } | { to: 'agent'; task: string }
-
-/**
- * Who a line typed in a thread is for, and its words without the mention
- * (THREADS.md §3.4). A leading `@tade` is the orchestrator's, a leading
- * `@<task>` — its whole id, or its name where only one task has it — that
- * agent's. With no mention, a task's own thread steers its agent and every
- * other thread talks to the orchestrator. A mention naming nothing known is
- * left in the words, and the line goes where it would have without it.
- *
- * Only a leading mention counts, so an address or a handle in the middle of
- * what somebody wrote is never read as one. Pure: the tasks are handed in.
- */
-export function addressed(
-  line: string,
-  thread: string | null,
-  tasks: readonly string[],
-): { to: Addressee; text: string } {
-  const mention = /^\s*@([\w./-]+)(?:\s+|$)/.exec(line)
-  if (mention) {
-    const name = (mention[1] ?? '').replace(/[.,:;]+$/, '')
-    const text = line.slice(mention[0].length).trim()
-    if (name.toLowerCase() === 'tade') return { to: { to: 'tade' }, text }
-    const exact = tasks.find((task) => task === name)
-    const named = tasks.filter((task) => task.slice(task.indexOf('/') + 1) === name)
-    const task = exact ?? (named.length === 1 ? named[0] : undefined)
-    if (task !== undefined) return { to: { to: 'agent', task }, text }
-  }
-  const own = thread?.startsWith('task:') ? thread.slice('task:'.length) : ''
-  return { to: own !== '' ? { to: 'agent', task: own } : { to: 'tade' }, text: line.trim() }
-}

@@ -8,6 +8,7 @@ import {
   LEFTOVERS_TOOL,
   SEARCH_SAID_TOOL,
   SEARCH_THREADS_TOOL,
+  THREAD_REPLY_TOOL,
   TOOL_CALL_MS,
   WAIT_TOOL,
 } from '@tade/harnesses-core/agent-tools'
@@ -155,7 +156,8 @@ export function namedTools(specs: readonly ToolSpec[]): Record<string, string> {
 
 /**
  * Every tool Tade gives a durable agent: what extensions lent it, and Tade's own — and to a thread
- * agent (`here/<topic>`, by its task) the search of the person's other threads too.
+ * agent (`here/<topic>`, by its task) the search of the person's other threads, to any other the
+ * reply to a thread that asked it something.
  */
 export function tadeSpecs(lent: readonly ToolSpec[], task = ''): ToolSpec[] {
   const own = [
@@ -164,7 +166,8 @@ export function tadeSpecs(lent: readonly ToolSpec[], task = ''): ToolSpec[] {
     ASK_TOOL as unknown as ToolSpec,
     WAIT_TOOL as unknown as ToolSpec,
     SEARCH_SAID_TOOL as unknown as ToolSpec,
-    ...(isThreadAgent(task) ? [SEARCH_THREADS_TOOL as unknown as ToolSpec] : []),
+    // A thread's own agent answers in it by speaking; a task's is asked there and answers by a tool.
+    (isThreadAgent(task) ? SEARCH_THREADS_TOOL : THREAD_REPLY_TOOL) as unknown as ToolSpec,
     DONE,
   ]
   const names = new Set(own.map((one) => one.name))
