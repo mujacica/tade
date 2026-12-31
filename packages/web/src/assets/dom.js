@@ -113,7 +113,8 @@ export function keyed(parent, rows, keyOf, create, fill) {
   }
   let at = 0
   for (const row of rows) {
-    const key = keyOf(row)
+    // As the page keeps it: a number's node was never found, and was made anew at every draw.
+    const key = String(keyOf(row))
     let node = held.get(key)
     if (node === undefined) {
       node = create(row)
@@ -149,7 +150,8 @@ export function felt() {
 // Fit a placeholder whole, in shorter words the narrower its box is.
 /** Fit `input`'s placeholder again on every resize: the first of the forms it is given that fits, else the last. */
 export function placeholderOn(input) {
-  let forms = [input.getAttribute('placeholder') ?? '']
+  let full = input.getAttribute('placeholder') ?? ''
+  let briefs = []
   let pen = null
   const fit = () => {
     const style = globalThis.getComputedStyle?.(input)
@@ -158,20 +160,22 @@ export function placeholderOn(input) {
       (Number.parseFloat(style?.paddingLeft) || 0) -
       (Number.parseFloat(style?.paddingRight) || 0) -
       2
-    let words = forms[0]
-    if (room > 0 && forms.length > 1) {
+    let words = full
+    if (room > 0 && briefs.length > 0) {
       pen ??= globalThis.document?.createElement('canvas')?.getContext?.('2d') ?? null
       if (pen !== null) {
         pen.font = `${style?.fontStyle ?? ''} ${style?.fontWeight ?? ''} ${style?.fontSize ?? ''} ${style?.fontFamily ?? ''}`
-        words = forms.find((one) => pen.measureText(one).width <= room) ?? forms.at(-1)
+        const fits = (one) => pen.measureText(one).width <= room
+        words = [full, ...briefs].find(fits) ?? briefs.at(-1)
       }
     }
     if (input.getAttribute('placeholder') !== words) input.setAttribute('placeholder', words)
   }
   if (typeof globalThis.ResizeObserver === 'function')
     new globalThis.ResizeObserver(fit).observe(input)
-  return (...words) => {
-    forms = words
+  return (words, ...shorter) => {
+    full = words
+    briefs = shorter
     fit()
   }
 }

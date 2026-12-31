@@ -3,32 +3,32 @@
   ▄▄▄ │ ▾ AGENTS  1                         +    █│ checkout › refund-emai…  ◌ waiting    Start now     ‖ Pause     ×   
    ✓  │                                          █│─────────────────────────────────────────────────────────────────────
   ▀▀▀ │   ⠋ ledger-schema                        █│                                                                    █
-  ▄▄▄ │     working                              █│  ◌ Waits on refund-flow.                                           █
+  ▄▄▄ │     working                              █│  refund-emails                                                     █
    #  │                                          █│                                                                    █
-  ▀▀▀ │ ▾ SMART QUEUE  5                   plan  █│  THE CHAIN IT IS IN                                                █
-──────│   all   next                             █│  FIRST               THEN                THEN                THIS O█
-▖ ▄▄▄ │                                          █│  ╭──────────────╮    ╭──────────────╮    ╭──────────────╮    ┏━━━━━█
-▌  M  │   ◌ ledger-api                 1 ahead   █│  │ ⠋ ledger-sc… │───▶│ ◌ ledger-api │───▶│ ◌ refund-fl… │───▶┃ ◌ re█
-▘ ▀▀▀ │   │ ◆ after ledger-schema — the endpo…   █│  │   working    │    │   ◆ after l… │    │   ◆ after l… │    ┃   ◆ █
-      │   │ “Put the ledger behind an endpoin…   █│  ╰──────────────╯    ╰──────────────╯    ╰──────────────╯    ┗━━━━━█
-      │   │                                      █│                                                                    █
-      │   ╰─◌ refund-flow                        █│  ███████████████████████████████████████████▕▕▕▕▕▕▕▕▕▕▕▕▕▕▕▕▕▕▕▕▕  █
+  ▀▀▀ │ ▾ SMART QUEUE  5                   plan  █│  ◌ Waits on refund-flow.                                           █
+──────│   all   next                             █│                                                                    █
+▖ ▄▄▄ │                                          █│  THE CHAIN IT IS IN                                                █
+▌  M  │   ◌ ledger-api                 1 ahead   █│  FIRST               THEN                THEN                THIS O█
+▘ ▀▀▀ │   │ ◆ after ledger-schema — the endpo…   █│  ╭──────────────╮    ╭──────────────╮    ╭──────────────╮    ┏━━━━━█
+      │   │ “Put the ledger behind an endpoin…   █│  │ ⠋ ledger-sc… │───▶│ ◌ ledger-api │───▶│ ◌ refund-fl… │───▶┃ ◌ re█
+      │   │                                      █│  │   working    │    │   ◆ after l… │    │   ◆ after l… │    ┃   ◆ █
+      │   ╰─◌ refund-flow                        █│  ╰──────────────╯    ╰──────────────╯    ╰──────────────╯    ┗━━━━━█
       │     │ ◆ after ledger-api — a refund i…   █│                                                                    █
-      ┃     │ “Refund through the ledger.”       █│  WHY IT WAITS                                                      █
-      │     │                                    █│  ⠋ ledger-schema                                                   █
-      │     ├─◌ admin-view                       █│  ╰─◌ ledger-api  after ledger-schema                               █
-      │     │   ◆ after refund-flow — it list…   █│    │ the endpoints follow the tables                               █
-      │     │   “Show refunds in the admin.”     █│    ╰─◌ refund-flow  after ledger-api                               █
-      │     │                                    █│      │ a refund is a ledger entry, and it posts it through the     █
-      │ ▌   ╰─◌ refund-emails                    █│      │ endpoint the api adds                                       █
-      │ ▌     │ ◆ after refund-flow — it emai…   █│      ╰─◌ refund-emails  after refund-flow                          █
-      │ ▌     │ “Email the customer when a re…   █│        │ it emails what refund() returns                           █
-──────│       │                                  █│        ╰─◌ release-guide  after refund-emails                      █
-      │       ╰─◌ release-guide                  █│            the guide screenshots the email it sends                █
-   ▦  │           ◆ after refund-emails — the…   ▕│                                                                    █
-   ≡  │           “Write refunds up for the g…   ▕│  WILL BE TOLD                                                      ▕
-   ○  │                                          ▕│  │ Email the customer when a refund goes through: say how much     ▕
-      │ ▸ AUTOMATIONS         nothing on a clock ▕│  │ came back, and when.                                            ▕
+      ┃     │ “Refund through the ledger.”       █│  ███████████████████████████████████████████▕▕▕▕▕▕▕▕▕▕▕▕▕▕▕▕▕▕▕▕▕  █
+      │     │                                    █│                                                                    █
+      │     ├─◌ admin-view                       █│  WHY IT WAITS                                                      █
+      │     │   ◆ after refund-flow — it list…   █│  ⠋ ledger-schema                                                   █
+      │     │   “Show refunds in the admin.”     █│  ╰─◌ ledger-api  after ledger-schema                               █
+      │     │                                    █│    │ the endpoints follow the tables                               █
+      │ ▌   ╰─◌ refund-emails                    █│    ╰─◌ refund-flow  after ledger-api                               █
+      │ ▌     │ ◆ after refund-flow — it emai…   █│      │ a refund is a ledger entry, and it posts it through the     █
+      │ ▌     │ “Email the customer when a re…   █│      │ endpoint the api adds                                       █
+──────│       │                                  █│      ╰─◌ refund-emails  after refund-flow                          █
+      │       ╰─◌ release-guide                  █│        │ it emails what refund() returns                           ▕
+   ▦  │           ◆ after refund-emails — the…   ▕│        ╰─◌ release-guide  after refund-emails                      ▕
+   ≡  │           “Write refunds up for the g…   ▕│            the guide screenshots the email it sends                ▕
+   ○  │                                          ▕│                                                                    ▕
+      │ ▸ AUTOMATIONS         nothing on a clock ▕│  WILL BE TOLD                                                      ▕
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

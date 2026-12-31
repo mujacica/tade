@@ -993,12 +993,14 @@ export class Away implements Subject {
 
   /**
    * What a glance reads beside this machine's projection (`away-glance.ts`):
-   * each task's last look at its checks — the ACTIONS tab's, never a look —
-   * and each linked Tade Server's newest glance, by its tile's id on the rail.
+   * each task's last look at its checks — the ACTIONS tab's, never a look —,
+   * the made-at moment and persona its wire rows do not carry, and each linked
+   * Tade Server's newest glance, by its tile's id on the rail.
    */
   glanceBeside(): GlanceBeside {
     return {
       checks: (task) => this.wire.live?.seenActions(task) ?? null,
+      queuedTasks: () => this.collections().tasks,
       elsewhere: () =>
         (this.wire.opts.linkedServers?.held() ?? []).flatMap((held) =>
           held.glance !== undefined && 'said' in held.glance

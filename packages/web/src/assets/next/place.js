@@ -58,7 +58,7 @@ export const onThreads = (place) => place.view === 'threads'
 
 /**
  * One level out of the Threads place: a thread's channel, then the channels themselves, asked for
- * by name (`list`), as the bare address opens what was open last (`threads-screen.js`).
+ * by name (`list`), as beside them the bare address opens what was open last (`threads-screen.js`).
  */
 export const threadsUp = (place) =>
   place.at !== '' && place.of !== ''

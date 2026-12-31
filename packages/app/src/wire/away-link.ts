@@ -177,6 +177,8 @@ export const LAPTOP_CAPABILITIES: BackendCapabilities = {
   figures: true,
   // And what each task's work would collide with, the window's ⇄, off the same snapshot.
   conflicts: true,
+  // And what each queued piece's page says before it starts, off the same snapshot.
+  queuedPages: true,
   // And what each of its orchestrator's tools answered, in the one line its Away page draws.
   toolPreview: true,
   turns: true,

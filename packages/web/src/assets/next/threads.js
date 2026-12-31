@@ -431,7 +431,9 @@ export function messagesOf(view, owners = null, now = Date.now()) {
         id.includes('/') ? agentName(id) : (owners?.get(id)?.name ?? id.replace(/^@/, '')),
       ),
     )
-    const words = { kind: line.kind, says, files: line.files ?? [], names }
+    // `line`: which one it is, whatever is read before it or said with it (`foldLong`).
+    const of = `${line.seq}:${line.at}`
+    const words = { line: of, kind: line.kind, says, files: line.files ?? [], names }
     if (
       before?.author === author &&
       !line.card &&

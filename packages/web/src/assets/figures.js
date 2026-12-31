@@ -11,10 +11,9 @@ import { tokensSaid } from './call-words.js'
 // the pattern `client.test.ts` already uses for the connection states. Two
 // copies held to agreeing, rather than a bundler for seven functions.
 //
-// The seven rules that are the domain's, not this file's:
+// The six rules that are the domain's, not this file's:
 //
 //   `duration`      `@tade/core`'s, from `runtime.ts`
-//   `runElapsed`    the same
 //   `runDuration`   the same
 //   `workedElapsed` the same
 //   `pricedOf`      `@tade/core`'s, from `spend.ts`
@@ -55,12 +54,6 @@ export function duration(ms) {
   const hours = Math.floor(minutes / 60)
   if (hours < 24) return `${hours}h ${minutes % 60}m`
   return `${Math.floor(hours / 24)}d ${hours % 24}h`
-}
-
-/** How long a current or latest run took. `@tade/core`'s `runElapsed`. */
-export function runElapsed(run, now, stateSince) {
-  const end = run.until ?? now ?? stateSince
-  return end === null || end === undefined ? null : Math.max(0, end - run.since)
 }
 
 /** What a task has worked, from ended turns plus the turn under way. `@tade/core`'s. */

@@ -475,6 +475,9 @@ export function graphPart(ctx) {
     item.className = `qg-box t-${box.tone}${box.you ? ' is-you' : ''}${box.queued ? '' : ' is-other'}`
     textIn(name, box.name)
     textIn(word, box.word)
+    // The one whose page the picture is on (`queued-page.js`).
+    if (box.here === true) link.setAttribute('aria-current', 'page')
+    else link.removeAttribute('aria-current')
     // Named by what it draws; what it waits for is its title, read as its description.
     link.setAttribute('title', `${box.name}: ${box.said}`)
     if (box.row === null) link.removeAttribute('href')

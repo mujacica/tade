@@ -40,12 +40,7 @@ export function boxClipOf(ctx, came) {
     })
   }
   return {
-    /** A thread's field with `input` and the rest, the clip first; pasted files read it then. */
-    into(into, given, ...rest) {
-      place(into, given, into, into, rest)
-      return this
-    },
-    /** An agent's field, writing row and the seat above it for attachment chips. */
+    /** A box's field, its writing row and the seat above that for attachment chips (a thread's: its field). */
     intoRow(into, row, strip, given, ...rest) {
       place(into, given, row, strip, rest)
       return this

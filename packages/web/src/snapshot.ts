@@ -309,6 +309,9 @@ function vitalsRow(vitals: AgentVitalsIn): NonNullable<TaskRow['vitals']> {
 /** How long a model's or a level's name may be on a row. */
 const NAME_MOST = 80
 
+/** How long the name of a queued piece's model may be on its row: a route's whole name. */
+const MODEL_MOST = 200
+
 function queueRow(item: QueueIn, budget: Budget): QueueRow {
   return {
     task: item.task,
@@ -319,7 +322,14 @@ function queueRow(item: QueueIn, budget: Budget): QueueRow {
     waitsOn: item.waitsOn.map((one) => ({
       task: one.task,
       why: textOf(one.why, budget.text),
+      ...(one.finishedAt === undefined ? {} : { finishedAt: ISO_OR(one.finishedAt) }),
     })),
+    ...(item.needs?.length ? { needs: [...item.needs] } : {}),
+    ...(item.notBefore == null ? {} : { notBefore: ISO(item.notBefore) }),
+    ...(item.runs === undefined
+      ? {}
+      : { runs: { size: item.runs.size, model: item.runs.model.slice(0, MODEL_MOST) } }),
+    ...(item.rev === undefined ? {} : { rev: item.rev }),
   }
 }
 

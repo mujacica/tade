@@ -11,7 +11,7 @@ import { shortClockOf, signInLabel } from '../figures.js'
 import { queueSaid } from '../glyphs.js'
 import { byText, intakeWaiting, projectsOf, queueIn, rowsOf } from '../store.js'
 import { docIdOf, inFilter } from './place.js'
-import { agentDoing, docWants } from './words.js'
+import { agentDoing, capital, docWants } from './words.js'
 
 /**
  * The groups of the For you list, in order. `open` is whether one starts open:
@@ -194,8 +194,6 @@ export const keyOf = (id) => `\u001f${id}`
 export function sinceOf(task) {
   return timeOf(task?.since) ?? timeOf(task?.movedAt) ?? timeOf(task?.createdAt)
 }
-
-const capital = (said) => (said === '' ? '' : said[0].toUpperCase() + said.slice(1))
 
 const RANK = new Map(GROUPS.map((group, at) => [group.key, at]))
 /** Where the oldest comes first: what has waited longest is what to look at first. */

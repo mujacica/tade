@@ -881,6 +881,14 @@ describe('queued work', () => {
         { words: 'app/two' },
       ],
     })
+    // One piece by its task's id is that piece alone, with all it will be told.
+    const told = { ...(start as object), prompt: 'Do **this**.' } as never
+    const many = [
+      { task: 'app/one', project: 'app', parked: true, start },
+      { task: 'app/two', project: 'app', parked: false, start: told },
+    ]
+    const own = rowsOf(queuedPage(many, ['app'], { ...WANTED, at: 'app/two' }))
+    expect(own.map((row) => [row.key, row.long])).toEqual([['app/two', 'Do **this**.']])
     expect(
       waitsTyped(
         'plan\napp/three, app/three',

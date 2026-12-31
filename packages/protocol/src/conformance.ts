@@ -556,6 +556,9 @@ export const FIGURED = {
   front: 'tree/api',
   behind: 'tree/client',
   told: 'Build the API on the new schema',
+  needs: 'xcode',
+  madeAt: 1_798_624_800_000,
+  persona: 'implementer',
 } as const
 
 /** What a server under test holds for two agents whose work would collide (`clashing`). */
@@ -2831,6 +2834,47 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(behind?.tree).toMatchObject({ parent: FIGURED.front })
       expect(behind?.tree?.depth).toBe((front?.tree?.depth ?? 0) + 1)
       expect(behind?.tree?.at).toBeGreaterThan(front?.tree?.at ?? 0)
+    })
+
+    it('says what a queued piece’s own page says before it starts only to a device whose hello reads it, and why where it cannot', async () => {
+      const token = await sessionOf(server, await linkDevice(server, 'phone'))
+      await server.figuring?.()
+      const glanceOn = async (raw: Raw, id: string) => {
+        raw.send({ t: 'glance', id })
+        const at = await raw.heard(
+          (frame) => (frame.t === 'glanced' || frame.t === 'refused') && frame.id === id,
+          'an answer to a glance',
+        )
+        const answer = raw.frames[at]
+        return answer?.t === 'glanced' ? answer.glance : null
+      }
+      // An older device reads the frame as it always has: no `page` on any piece.
+      const older = await socket(token, { streams: true, figures: true })
+      const old = await glanceOn(older.raw, 'q1')
+      for (const one of old?.queue ?? []) expect(one).not.toHaveProperty('page')
+      expect(older.raw.closed).toBeNull()
+      const newer = await socket(token, { streams: true, queuedPages: true })
+      const glance = await glanceOn(newer.raw, 'q2')
+      expect(newer.raw.closed).toBeNull()
+      if (newer.welcome.caps.queuedPages !== true) {
+        expect(newer.welcome.why.queuedPages).toBeTruthy()
+        for (const one of glance?.queue ?? []) expect(one).not.toHaveProperty('page')
+        return
+      }
+      if (!server.figuring || glance === null) return
+      const front = glance.queue.find((one) => one.task === FIGURED.front)
+      const behind = glance.queue.find((one) => one.task === FIGURED.behind)
+      expect(front?.page).toMatchObject({
+        needs: [FIGURED.needs],
+        madeAt: FIGURED.madeAt,
+        persona: FIGURED.persona,
+      })
+      expect(behind?.page).toBeDefined()
+      expect(behind?.page).not.toHaveProperty('madeAt')
+      expect(behind?.page).not.toHaveProperty('persona')
+      // Only what is over is in `finished`: what still holds it is said by its absence.
+      const open = front?.state.kind === 'waiting' ? front.state.on : []
+      for (const one of front?.page?.finished ?? []) expect(open).not.toContain(one.task)
     })
 
     it('says which work would collide — the window’s ⇄ — only to a device whose hello reads it, and why where it cannot', async () => {

@@ -271,6 +271,10 @@ export const NO_FIGURES =
 export const NO_CONFLICTS =
   'that Tade is older than this device and says nothing of which work would collide: update it'
 
+/** Why a glance says nothing of a queued piece's own page: the server's welcome does not say `queuedPages`. */
+export const NO_QUEUED_PAGES =
+  'that Tade is older than this device and says no more of queued work than why it waits: update it'
+
 /** Why an agent's menu is not read: the server's welcome does not say `menus`. */
 export const NO_MENUS_HERE =
   'that Tade is older than this device and builds no agent’s menu for it: update it, or use the presses here'
@@ -1384,6 +1388,8 @@ export class LinkClient {
           figures: true,
           // And what each task's work would collide with, the window's ⇄ (`GlanceTask.conflicts`).
           conflicts: true,
+          // And what each queued piece's own page says before it starts (`GlanceQueued.page`).
+          queuedPages: true,
           // And the whole Inbox, every kind and group, with the answers each card offers (`inbox`).
           inbox: true,
           // And a project's queue and its schedules' revision on a look (`queuePresses`).

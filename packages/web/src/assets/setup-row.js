@@ -25,11 +25,3 @@ export function setupState({ done, failed = null, locked = null }) {
   if (locked) return 'locked'
   return 'todo'
 }
-
-/** The press a row offers in its state: Fix, Change, or Connect/Set up; none where it waits. */
-export function setupPress(state, connection = false) {
-  if (state === 'failed') return 'Fix'
-  if (state === 'done') return 'Change'
-  if (state === 'locked') return null
-  return connection ? 'Connect' : 'Set up'
-}

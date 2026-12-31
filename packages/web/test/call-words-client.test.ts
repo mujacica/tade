@@ -1,14 +1,12 @@
 import { readFileSync } from 'node:fs'
 import * as core from '@tade/core/call-words'
-import { toolCalled } from '@tade/core/pure'
 import { describe, expect, it } from 'vitest'
 import { COPY, wordsSource } from '../scripts/call-words.ts'
 import * as copy from '../src/assets/call-words.js'
-import * as said from '../src/assets/tool-said.js'
 
 // An agent's work on the away view says its calls in the words its lane in the
-// window does, from a generated copy of `@tade/core`'s `call-words.ts`, since a
-// browser cannot import a `.ts` file. Here the committed copy is held to what
+// window does: the machine says each call (`src/work.ts`), and the page folds them by a
+// generated copy of `@tade/core`'s `call-fold.ts`, since a browser cannot import a `.ts` file. Here the committed copy is held to what
 // the generator makes from the core file now, and both to the same words.
 
 const CALLS: [string, unknown][] = [
@@ -34,14 +32,6 @@ describe('the page’s copy of the call words', () => {
     expect(readFileSync(COPY, 'utf8')).toBe(wordsSource())
   })
 
-  it('names a tool as the core does', () => {
-    for (const [tool] of CALLS) expect(said.toolCalled(tool), tool).toEqual(toolCalled(tool))
-    const known = { server: 'my-server', title: null }
-    expect(said.toolCalled('mcp_my_server_go', known)).toEqual(
-      toolCalled('mcp_my_server_go', known),
-    )
-  })
-
   it('says each call, and a stretch of them, in the same words', () => {
     const each = CALLS.map(([tool, input]) => {
       const kind = core.kindOf(tool)
@@ -49,7 +39,6 @@ describe('the page’s copy of the call words', () => {
       // The path as the lane hands it in: said from where it works.
       const at = (input as { path?: string }).path?.replace(/^\/w\//, '') ?? ''
       const words = core.callWords(tool, input, kind, at)
-      expect(copy.callWords(tool, input, kind, at), tool).toEqual(words)
       return { kind, words, state: 'ok' as const }
     })
     expect(copy.runSummary(each)).toBe(core.runSummary(each))
@@ -65,9 +54,7 @@ describe('the page’s copy of the call words', () => {
     expect(copy.runSummary(reads)).toBe('Read 3 files')
   })
 
-  it('folds the same chatter, and says the same figures', () => {
-    for (const text of ['Let me check how X works.', 'The bug is in X.', 'Okay.'])
-      expect(copy.chatter(text)).toBe(core.chatter(text))
+  it('says the same figures', () => {
     for (const ms of [0, 36_000, 910_000, 4 * 3_600_000]) expect(copy.took(ms)).toBe(core.took(ms))
     for (const n of [950, 4_000, 78_000, 4_000_000])
       expect(copy.tokensSaid(n)).toBe(core.tokensSaid(n))

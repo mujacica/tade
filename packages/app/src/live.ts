@@ -90,9 +90,10 @@ import { LOOKS_AT, lookIn } from './look-soon.ts'
 import type { QueuedView, TaskSnapshot } from './model.ts'
 import { notesShown } from './notes-shown.ts'
 import { branchOf } from './projects.ts'
-import { type QueuedWithRoute, queuedRoute } from './queued-route.ts'
+import { type QueuedWithRoute, queuedRoute, queuedRuns } from './queued-route.ts'
 import { snapshotsFrom, tabsFrom } from './reality.ts'
 import { SCHEDULE_LINES, ScheduleFold, type ScheduleRuns } from './schedule-fold.ts'
+import type { ModelPreview } from './start-size.ts'
 import { lookAtWork } from './work-look.ts'
 
 // Reached for alongside `Live` by everyone who reaches for either, so it is
@@ -1531,9 +1532,8 @@ export class Live {
           if (task.start && !this.started.has(task.id) && !this.finished.has(task.id)) {
             // `parked` comes from the task file rather than from `state`,
             // which a merge is ahead of: the queue's rule needs the told fact.
-            const planned = queuedRoute(task, (...args) =>
-              this.opts.client.plannedAgentModel(...args),
-            )
+            const preview: ModelPreview = (...args) => this.opts.client.plannedAgentModel(...args)
+            const planned = queuedRoute(task, preview)
             this.queue.push({
               task: task.id,
               project: project.name,
@@ -1542,6 +1542,7 @@ export class Live {
               ...(task.by ? { by: task.by } : {}),
               ...(task.needs?.length ? { needs: task.needs } : {}),
               ...(planned ? { planned } : {}),
+              runs: queuedRuns(task, preview),
             })
           }
           const rule = task.done

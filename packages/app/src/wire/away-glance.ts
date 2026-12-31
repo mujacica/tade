@@ -104,10 +104,24 @@ export function inboxSaysOf(snapshot: Snapshot): {
   }
 }
 
-/** What a glance reads beside the projection: each task's last look at its checks, never a look. */
+/** The task facts a queued page reads beside the wire projection. */
+export interface GlanceQueuedFacts {
+  createdAt: number
+  persona?: string
+}
+
+/**
+ * What a glance reads beside the projection: facts its wire rows do not carry,
+ * and each task's last look at its checks.
+ */
 export interface GlanceBeside {
   /** The ACTIONS tab's last look at a task (`Live.seenActions`); null where nobody looked yet. */
   checks?: (task: string) => ActionsView | null
+  /**
+   * The window's own task rows, for a queued page's made-at moment and persona:
+   * the wire projection carries the moment as ISO and leaves the persona out.
+   */
+  queuedTasks?: () => readonly (GlanceQueuedFacts & { id: string })[]
   /** Each linked server's newest glance, by the place id its tile has on the rail. */
   elsewhere?: () => readonly { place: string; said: GlanceHeld }[]
   /**
@@ -402,7 +416,16 @@ function stateOf(state: QueueRow['state']): QueueStateNow {
   }
 }
 
-function queuedOf(row: QueueRow, tree: GlanceQueueTree | undefined = undefined): GlanceQueued {
+/** One queued piece as a glance says it, its page's own facts with it. */
+export function queuedOf(
+  row: QueueRow,
+  tree: GlanceQueueTree | undefined = undefined,
+  facts: GlanceQueuedFacts | undefined = undefined,
+): GlanceQueued {
+  // One finished and not yet approved still holds it, so it is not said to be over.
+  const open = row.state.kind === 'waiting' ? row.state.on : []
+  const madeAt = facts?.createdAt
+  const persona = facts?.persona
   return {
     ...(tree === undefined ? {} : { tree }),
     task: cut(row.task, 300),
@@ -414,6 +437,30 @@ function queuedOf(row: QueueRow, tree: GlanceQueueTree | undefined = undefined):
       task: cut(one.task, 300),
       why: one.why === null ? null : cut(one.why.words, 300),
     })),
+    page: {
+      ...(madeAt === undefined || !Number.isFinite(madeAt) || madeAt < 0
+        ? {}
+        : { madeAt: Math.round(madeAt) }),
+      ...(persona ? { persona: cut(persona, 64) } : {}),
+      finished: row.waitsOn
+        .slice(0, 16)
+        .flatMap((one) =>
+          one.finishedAt && !open.includes(one.task)
+            ? [{ task: cut(one.task, 300), at: one.finishedAt }]
+            : [],
+        ),
+      needs: (row.needs ?? []).slice(0, 20).map((label) => cut(label, 100)),
+      notBefore: row.notBefore ?? null,
+      ...(row.runs === undefined
+        ? {}
+        : {
+            runs: {
+              size: row.runs.size === null ? null : cut(row.runs.size, 40),
+              model: cut(row.runs.model, 200),
+            },
+          }),
+      ...(row.rev === undefined ? {} : { rev: cut(row.rev, 200) }),
+    },
   }
 }
 
@@ -717,8 +764,9 @@ export function glanceOf(snapshot: Snapshot | null, beside: GlanceBeside = {}): 
     .map(({ one }) => taskOf(one, beside, says.task(one.id), inQueue.get(one.id) ?? null))
   const elsewhere = beside.elsewhere === undefined ? null : elsewhereOf(beside)
   const trees = treesOf(snapshot)
+  const queuedTasks = new Map((beside.queuedTasks?.() ?? []).map((one) => [one.id, one]))
   const queue = snapshot.queue
-    .map((one) => queuedOf(one, trees.get(one.task)))
+    .map((one) => queuedOf(one, trees.get(one.task), queuedTasks.get(one.task)))
     .sort(
       (a, b) =>
         (a.project < b.project ? -1 : a.project > b.project ? 1 : 0) ||

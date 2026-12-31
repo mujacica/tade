@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { setupBoard } from '../src/assets/next/setup-board.js'
-import { SETUP_MARK, setupPress, setupState } from '../src/assets/setup-row.js'
+import { SETUP_MARK, setupState } from '../src/assets/setup-row.js'
 
 // Settings › Set up on this laptop (`next/setup-board.js`): the board a Tade
 // Server's Setup is, made of answers there already are, its rows drawn by the
@@ -58,17 +58,11 @@ const rowsOf = (board: ReturnType<typeof setupBoard>, key: string) =>
   board.parts.find((one) => one.key === key)?.rows ?? []
 
 describe('the shared row', () => {
-  it('is stopped before done, a lock before nothing yet, with one press for each', () => {
+  it('is stopped before done, a lock before nothing yet', () => {
     expect(setupState({ done: true, failed: 'it broke' })).toBe('failed')
     expect(setupState({ done: true })).toBe('done')
     expect(setupState({ done: false, locked: 'needs a name' })).toBe('locked')
     expect(setupState({ done: false })).toBe('todo')
-    expect([
-      setupPress('failed'),
-      setupPress('done'),
-      setupPress('locked'),
-      setupPress('todo', true),
-    ]).toEqual(['Fix', 'Change', null, 'Connect'])
     expect(SETUP_MARK).toEqual({ done: '✓', todo: '○', failed: '!', locked: '–' })
   })
 })

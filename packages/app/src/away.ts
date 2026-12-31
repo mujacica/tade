@@ -49,6 +49,7 @@ import { chatRev } from '@tade/web'
 import { checksIn } from './away-checks.ts'
 import { agentLaneOf, closedIn, type ProjectLine, projectAble } from './away-lifecycle.ts'
 import type { ActionsView, NoteShown } from './frame.ts'
+import { queuedRev } from './queued-rev.ts'
 import { type Entry, KEPT_AS, type Transcript, turnOf } from './transcript.ts'
 
 // What the away view is handed, built out of what the window already holds.
@@ -588,9 +589,23 @@ function queueHere(
       // tie-break inside it.
       order: at === -1 ? null : at,
       place: places.get(item.task) ?? 0,
-      waitsOn: (item.start.after ?? []).map((one) => ({ task: one.task, why: one.why ?? '' })),
+      waitsOn: (item.start.after ?? []).map((one) => ({
+        task: one.task,
+        why: one.why ?? '',
+        finishedAt: timeOr(facts.finished.get(one.task)?.at),
+      })),
+      ...(item.needs?.length ? { needs: item.needs } : {}),
+      notBefore: timeOr(item.start.at),
+      ...(item.runs ? { runs: item.runs } : {}),
+      rev: queuedRev(item.start),
     }
   })
+}
+
+/** A written moment as one, or null where there is none to read. */
+function timeOr(at: string | null | undefined): number | null {
+  const ms = at ? Date.parse(at) : Number.NaN
+  return Number.isFinite(ms) ? ms : null
 }
 
 function queueStateIn(state: QueueState): QueueStateIn {

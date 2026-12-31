@@ -28,7 +28,7 @@ export const WHYS = {
 /** Another machine says why in a sentence of its own. */
 export const whySaid = (why) => WHYS[why] ?? why
 
-const capital = (said) => (said === '' ? '' : said[0].toUpperCase() + said.slice(1))
+export const capital = (said) => (said === '' ? '' : said[0].toUpperCase() + said.slice(1))
 
 /** The longest command a row says itself. */
 const ROW_COMMAND = 200

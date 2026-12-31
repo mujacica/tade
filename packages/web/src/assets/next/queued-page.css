@@ -1,0 +1,205 @@
+/* The page of queued work (`queued-page.js`), read with the first one opened. Its cards and rows
+   are Settings' (`settings.css`); here is only what a task's row has that a setting's does not. */
+.qp-room {
+  container: queued / inline-size;
+}
+.qp {
+  display: grid;
+  gap: var(--s5);
+  max-width: 54rem;
+}
+.qp-main {
+  display: grid;
+  align-content: start;
+  gap: var(--s5);
+  min-width: 0;
+}
+.qp > .set-sec {
+  align-content: start;
+}
+.qp-top {
+  display: grid;
+  gap: var(--s1);
+}
+.qp-stands {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: var(--s2);
+  font-size: var(--fs4);
+  line-height: 1.35;
+}
+.qp-stands b {
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+.qp-stands .mk {
+  align-self: start;
+  line-height: calc(var(--fs4) * 1.35);
+}
+
+/* One task: its mark, its name, how it is going, and why it is waited for, always in that order. */
+.qp-row.set-group {
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+}
+.qp-row > .mk {
+  align-self: start;
+  line-height: calc(var(--fs3) * 1.5);
+}
+.qp-row::after {
+  grid-column: 3;
+}
+.qp-row:not([href])::after {
+  content: none;
+}
+.qp-name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s2);
+  align-items: baseline;
+}
+.qp-now {
+  font-size: var(--fs2);
+  overflow-wrap: break-word;
+}
+.qp-row.is-met :is(b, .qp-now) {
+  color: var(--dim);
+  font-weight: 500;
+}
+
+.qp-done > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  width: fit-content;
+  min-height: 32px;
+  padding: 0 var(--s1);
+  color: var(--dim);
+  font-size: var(--fs2);
+  cursor: pointer;
+}
+.qp-done > summary::before {
+  content: "›";
+  font-size: var(--fs4);
+  line-height: 1;
+}
+.qp-done[open] > summary::before {
+  transform: rotate(90deg);
+}
+.qp-done > .set-groups {
+  margin-top: var(--s2);
+}
+
+.qp-card {
+  padding: var(--s3) var(--s4);
+}
+.qp-told {
+  overflow-wrap: break-word;
+}
+.qp-told.is-folded {
+  max-height: 13.5em;
+  overflow: hidden;
+  mask-image: linear-gradient(var(--ink) 70%, transparent);
+}
+.qp-card > .more {
+  justify-self: start;
+}
+
+.qp-facts {
+  margin: 0;
+}
+.qp-facts > div {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  gap: var(--s2);
+  align-items: baseline;
+  padding: var(--s3) var(--s4);
+}
+.qp-facts > div + div {
+  border-top: 1px solid var(--line);
+}
+.qp-facts dt {
+  color: var(--dim);
+  font-size: var(--fs2);
+}
+.qp-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The chain it is in, over the list: its names are whole in the rows under it. */
+.qp-chain :is(.qg-said, .qg-why) {
+  display: none;
+}
+.qp-chain .qg-all {
+  margin: 0;
+}
+.qp-chain .qg {
+  border-radius: var(--r2);
+  background: var(--card);
+}
+.qp-chain .qg-box b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: break-word;
+}
+.qp-chain .qg-box a[aria-current] {
+  border-color: var(--ink);
+  background: var(--sel);
+}
+
+/* The facts beside the rest where there is room for both. */
+@container queued (min-width: 820px) {
+  .qp {
+    grid-template-columns: minmax(0, 1fr) 19rem;
+    max-width: 76rem;
+    column-gap: var(--s6);
+  }
+  .qp > :is(.qp-top, .qp-chain) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Its whole name in the head, on as many lines as it takes, never cut. Where it stands is said
+   over the page, so the head's own state would be a second word for it. */
+.wtop.is-queued .mh > .head-state {
+  display: none;
+}
+.wtop.is-queued .mh > h2,
+.wtop.is-queued .mh > .agent-name > h2 {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+/* A phone's head is a grid (`agent-head.css`): the presses beside the way back, the name under
+   them at the page's own width. */
+.wtop.is-queued .mh > .agent-name > h2 {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+@media (max-width: 720px) {
+  .wtop.is-queued .mh > .agent-name > h2 {
+    padding: var(--s1) var(--s2);
+    font-size: var(--fs4);
+    line-height: 1.3;
+  }
+}
+@media (max-width: 560px) {
+  /* Beside a camera strip the presses are on the second line (`phone.css`), and the name with them. */
+  :root.has-brow
+    body:not(:has(> .bars > .note))
+    .wtop.is-queued
+    .agent-bar.is-compact
+    > .mh
+    > .agent-name
+    > h2 {
+    grid-column: 1 / 4;
+    margin: 0;
+  }
+}
+@media (pointer: coarse) {
+  .qp-done > summary {
+    min-height: var(--tap);
+  }
+}

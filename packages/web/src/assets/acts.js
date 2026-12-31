@@ -314,16 +314,3 @@ export function afterAnswer(answer, sentence) {
       ok || ['gone', 'stale', 'there'].includes(answer?.body?.error) ? null : troubleOf(answer),
   }
 }
-
-/**
- * Whether a press may need asking again before it happens: only where the
- * window asks. It stops an agent, marks one finished and closes a project in
- * one keypress, so the page does in one press; removing an agent asks there
- * only where it would lose something (`removeAsks`), and the page by the same
- * rule (`agent-menu.js`). The schema's own `confirm` literal is the other half
- * and neither stands in for the other: this is what stops a mis-tap, and the
- * literal is what stops a body that means *do not*.
- */
-export function confirms(verb) {
-  return verb === 'remove'
-}

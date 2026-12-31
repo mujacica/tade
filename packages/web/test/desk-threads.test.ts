@@ -38,7 +38,7 @@ import {
   typingOf,
   whoOf,
 } from '../src/assets/next/threads.js'
-import { faceOf, faceTone } from '../src/assets/next/threads-parts.js'
+import { boxOf, cutAt, faceOf, faceTone } from '../src/assets/next/threads-parts.js'
 import { threadsScreen } from '../src/assets/next/threads-screen.js'
 import { threadsWanted } from '../src/reads.ts'
 import { routeFor } from '../src/routes.ts'
@@ -1227,6 +1227,60 @@ describe('the screen', () => {
       expect(more?.textContent).toBe('Show less')
       expect(isLong('a short reply')).toBe(false)
     })
+
+    it('ends a fold at a whole line, and never at one that promises what is not there', () => {
+      const line = (bottom: number) => ({ bottom, no: false })
+      const head = (bottom: number) => ({ bottom, no: true })
+      expect(cutAt([line(20), line(40), line(60)], 50)).toBe(40)
+      expect(cutAt([line(20), line(40)], 40)).toBe(40)
+      // A heading, a table's head and its first row; past those a row is a place to end.
+      expect(cutAt([line(20), head(45), line(90)], 60)).toBe(20)
+      expect(cutAt([line(20), head(45), head(70), head(95), line(300)], 200)).toBe(20)
+      expect(cutAt([line(20), head(45), head(70), line(95), line(300)], 200)).toBe(95)
+      // Nothing before it to end at, and nothing that fits at all.
+      expect(cutAt([head(20), line(300)], 200)).toBe(20)
+      expect(cutAt([line(300)], 200)).toBe(200)
+    })
+
+    it('keeps an opened message open through what is read and said next, until Show less or another thread', async () => {
+      const long = 'A sentence of the answer. '.repeat(400)
+      const first = { seq: 1, at: ago(20), by: 'you', kind: 'said', says: 'how is it?' }
+      const report = { seq: 0, at: ago(9), by: 'agent', kind: 'said', says: long }
+      const m = viewing([first, report])
+      const at = { of: 'channel:general', at: APNS.key }
+      await settle(m, at)
+      const node = m.shell.node
+      const more = () => node.querySelector('.th-lines .th-more')
+      const folded = () => node.querySelector('.th-lines .is-folded') !== null
+      const press = () => more()?.dispatchEvent(new StillEvent('click'))
+      const drawn = more()
+      press()
+      // Read again, nothing new: the same node, still open.
+      await settle(m, at)
+      expect(more()).toBe(drawn)
+      expect([folded(), more()?.textContent]).toEqual([false, 'Show less'])
+      // Something said next; then what was before it gone from what the machine still keeps, and
+      // something of the agent's own just before it, which makes them one message.
+      const before = { ...report, at: ago(10), says: 'Measured.' }
+      const next = { seq: 3, at: ago(0), by: 'you', kind: 'said', says: 'thanks' }
+      for (const lines of [
+        [first, report, next],
+        [report, next],
+        [before, report, next],
+      ]) {
+        m.answers.thread = { ...(m.answers.thread as object), lines }
+        await settle(m, at, 6)
+        expect([folded(), more()?.textContent]).toEqual([false, 'Show less'])
+      }
+      press()
+      await settle(m, at)
+      expect([folded(), more()?.textContent]).toEqual([true, 'Show more'])
+      // Left open, it is folded where the thread is opened again.
+      press()
+      await settle(m, { of: 'channel:general', at: '' })
+      await settle(m, at)
+      expect([folded(), more()?.textContent]).toEqual([true, 'Show more'])
+    })
   })
 
   it('draws a question once, as a card answered by the Inbox’s own press, with the way to the Inbox', async () => {
@@ -1506,7 +1560,31 @@ describe('the screen', () => {
       expect(late.place()).toMatchObject({ of: 'channel:releases', at: APNS.key })
     })
 
-    it('is the channels themselves where a narrow screen asked for them, and never on a wide one', async () => {
+    // A phone, the closed Duo and the Duo upright; the iPad upright, the open Duo, an iPad, a desk.
+    it.each([
+      [390, true],
+      [466, true],
+      [669, true],
+      [820, false],
+      [951, false],
+      [1180, false],
+      [1440, false],
+    ])('at %ipx, is the channels alone: %s', async (width, alone) => {
+      keeping({ last: { of: 'channel:releases', at: APNS.key } })
+      across = width
+      const m = machine()
+      await follows(m, {})
+      expect(m.place()).toMatchObject(
+        alone ? { of: '', at: '' } : { of: 'channel:releases', at: APNS.key },
+      )
+      if (alone) expect(showing(m)).toBe('side')
+      else expect(showing(m)).toContain('main')
+      // A link is its own thread at every one of them.
+      await follows(m, { of: 'channel:releases', at: APNS.key })
+      expect(m.place()).toMatchObject({ of: 'channel:releases', at: APNS.key })
+    })
+
+    it('is the channels themselves on one screen, and what was open beside them once turned wide', async () => {
       keeping({ last: { of: 'channel:quiet', at: '' } })
       across = 430
       const m = machine()
@@ -1590,6 +1668,41 @@ describe('the screen', () => {
     expect(m.shell.node.querySelector('.th-grid')?.dataset.show).toBe('chan main')
     expect(JSON.parse(store.get('tade.next.threads') ?? '{}').side).toBe(true)
     Reflect.deleteProperty(globalThis, 'localStorage')
+  })
+
+  it('is the orchestrator’s box: one row, with who the words go to in it, and Send lit once there are words', () => {
+    const box = boxOf({}, { label: 'Reply', commands: false } as never)
+    const row = box.node.querySelector('.composer > .talk-row') as StillElement
+    // The clip, the words, who they go to, what on and Send; dictation where the browser has it.
+    expect(row.children).toHaveLength(5)
+    expect(row.querySelector('.th-goes')).not.toBeNull()
+    const send = row.querySelector('.send')
+    const words = row.querySelector('textarea') as StillElement
+    // As a browser measures it: 44px a line, in a box as wide as a phone's and as a desk's.
+    const field = box.node.querySelector('.composer') as StillElement
+    const at = (width: number, said: string, tall: number) => {
+      Object.defineProperty(field, 'clientWidth', { value: width, configurable: true })
+      for (const [name, value] of Object.entries({
+        clientHeight: 44,
+        offsetHeight: 44,
+        scrollHeight: tall,
+      }))
+        Object.defineProperty(words, name, { value, configurable: true })
+      words.value = said
+      words.dispatchEvent(Object.assign(new StillEvent('input'), { inputType: 'insertText' }))
+      return [
+        field.classList.contains('is-tall'),
+        words.style.height,
+        send?.classList.contains('is-quiet'),
+      ]
+    }
+    expect(at(360, '', 44)).toEqual([false, '', true])
+    expect(at(360, 'Merge it', 44)).toEqual([false, '44px', false])
+    // Past one line the words take the whole width; so they do in a thread's column on a desk.
+    expect(at(360, 'Merge it, then the next', 90)).toEqual([true, '90px', false])
+    across = 1440
+    expect(at(420, 'Merge it, then the other', 90)).toEqual([true, '90px', false])
+    expect(at(900, 'Merge it, then another', 90)).toEqual([false, '90px', false])
   })
 
   it('says a reply where it is typed, once', async () => {

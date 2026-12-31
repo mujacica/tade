@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { everyRow } from '../src/assets/next/folds.js'
-import { factsOf } from '../src/assets/next/pane.js'
 import { HOME } from '../src/assets/next/place.js'
 import { chainsOf, graphSaid, placed, SIZES, stepsOf } from '../src/assets/next/queue-graph.js'
 import {
@@ -245,31 +244,5 @@ describe('a project at a glance', () => {
     const red = { word: 'Red', said: 'tests, lint.', group: 'fail' }
     const checks = glanceOf(view, NOW, [red]).find((one) => one.key === 'checks')
     expect(checks).toMatchObject({ shown: 'Red', said: 'tests, lint', tone: 'fail' })
-  })
-})
-
-describe('a queued task’s own page', () => {
-  it('says why once, and what it waits for as a way to each, finished or not', () => {
-    const { rows } = only([
-      ready('api'),
-      {
-        task: 'app/ship',
-        state: { kind: 'waiting' as const, on: ['app/api'] },
-        waitsOn: [
-          { task: 'app/api', why: 'the notes name the endpoints' },
-          { task: 'app/schema', why: '' },
-        ],
-      },
-    ])
-    const ship = rows.find((row) => row.id === 'app/ship')
-    const facts = factsOf(ship, NOW)
-    expect(facts.filter((one) => one.key === 'Why' || one.key === 'Queue')).toHaveLength(1)
-    expect(facts.find((one) => one.key === 'Waits for api')).toMatchObject({
-      said: 'the notes name the endpoints',
-      href: '/?t=app/api',
-    })
-    expect(facts.find((one) => one.key === 'Waits for schema')?.said).toBe(
-      'finished: no reason was written down',
-    )
   })
 })

@@ -3,7 +3,6 @@ import {
   noSpend,
   onPlanOf as onPlanHere,
   runDuration as runDurationHere,
-  runElapsed as runElapsedHere,
   type Spend,
   workedElapsed as workedElapsedHere,
 } from '@tade/core'
@@ -18,7 +17,6 @@ import {
   onPlan,
   onPlanOf,
   runDuration,
-  runElapsed,
   shortClockOf,
   whenSaid,
   workedElapsed,
@@ -59,12 +57,6 @@ describe('the rules that are the domain’s', () => {
     for (const ms of [0, 4_000, 252_000, 3_660_000, 90_000_000]) {
       expect(runDuration(ms), String(ms)).toBe(runDurationHere(ms))
     }
-    const run = { since: 1_000, until: null }
-    expect(runElapsed(run, 253_000, null)).toBe(runElapsedHere(run, 253_000, null))
-    expect(runElapsed(run, 253_000, null)).toBe(252_000)
-    expect(runElapsed(run, null, 161_000)).toBe(runElapsedHere(run, null, 161_000))
-    expect(runElapsed(run, null, 161_000)).toBe(160_000)
-    expect(runElapsed(run, null, null)).toBeNull()
     expect(runDuration(252_000)).toBe('4m 12s')
     expect(runDuration(3_660_000)).toBe('1h 01m')
   })

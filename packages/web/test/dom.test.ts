@@ -56,7 +56,8 @@ class Node {
   }
 
   setAttribute(name: string, value: string): void {
-    this.attrs[name] = value
+    // As a page keeps one: whatever it was, it is words from here on.
+    this.attrs[name] = String(value)
   }
 
   getAttribute(name: string): string | null {
@@ -92,6 +93,23 @@ const ids = (parent: Node) => parent.children.map((one) => one.getAttribute('dat
 const rows = (...names: string[]) => names.map((id) => ({ id }))
 
 describe('reconciling a list by key', () => {
+  it('keeps the node of a row whose key is a number', () => {
+    const parent = new Node()
+    const run = () =>
+      keyed(
+        parent as never,
+        [0, 1],
+        (n: number) => n,
+        () => new Node() as never,
+        () => {},
+      )
+    run()
+    const [first] = parent.children
+    run()
+    expect(parent.children[0]).toBe(first)
+    expect(parent.children).toHaveLength(2)
+  })
+
   it('creates a node per row, in order, keyed by its id', () => {
     const parent = new Node()
     run(parent, rows('a', 'b', 'c'))

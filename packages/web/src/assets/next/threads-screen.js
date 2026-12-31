@@ -2,7 +2,8 @@
 // open channel as its messages, and a thread beside it. It splits where Agents does, with the same
 // list width and grip (`--w-side`): the channels stay on the left and what is open is on the right,
 // a thread in its channel's place; three columns where there is room; and one at a time on a phone,
-// as Slack's drill-down, under one head. The bare address opens what was open here last.
+// as Slack's drill-down, under one head. The bare address opens the channels where one screen shows
+// at a time, and what was open here last where they stand beside it.
 //
 // **A message typed in a channel starts a thread**, and every answer is in the thread. There is no
 // empty page for a new one: New thread is the channel's own box.
@@ -58,6 +59,7 @@ import {
   makingForm,
   markIn,
   metaIn,
+  nameTone,
   ownerLine,
   pieceIn,
   rowFill,
@@ -110,7 +112,11 @@ function columnOf(klass, label, glyph, change, pick) {
       if (on) textIn(wait, words)
     },
     /** `rows` are what it shows, between its head and its box. */
-    build: (box, ...rows) => into(node, head, ...rows, none.node, wait, said, box),
+    build(box, newer, ...rows) {
+      into(node, head, ...rows, none.node, wait, said, box)
+      // `↓ N new` stands on the box, however tall that is.
+      box.prepend(newer)
+    },
     named(name) {
       textIn(title, name)
       if (title.title !== name) title.title = name
@@ -240,7 +246,7 @@ export function threadsScreen(ctx, shell) {
     model: (from) => void nextModel(from),
     begin: (words) => beginThread(words),
   })
-  chan.build(chanBox.node, stream.node, stream.newer, page)
+  chan.build(chanBox.node, stream.newer, stream.node, page)
 
   // ── the thread: its head, its conversation, and its box ──
   const toChan = pressOf('th-to-chan', {
@@ -291,7 +297,10 @@ export function threadsScreen(ctx, shell) {
     model: (from) => void threadModel(from),
     begin: (words) => beginReply(words),
   })
-  main.build(mainBox.node, lines, end.newer)
+  main.build(mainBox.node, end.newer, lines)
+
+  /** The long messages opened in the thread on the screen, by line, until it is left (`foldLong`). */
+  const opened = new Set()
 
   /** What was read, the path it was read by, when, and why there is nothing. */
   const fresh = () => ({ body: null, path: '', at: 0, why: '', reading: false })
@@ -711,6 +720,8 @@ export function threadsScreen(ctx, shell) {
           `Write a note · @orch asks ${ownerName(channel)} · @name asks an agent · / ${lists}`,
           `Write a note · @orch or @name asks · / ${lists}`,
           'A note · @orch or @name asks',
+          'Note · @orch or @name asks',
+          'A note, or @ to ask',
         ]
 
   /** The channel: its messages, or its threads as a list; and what its box says. */
@@ -769,7 +780,7 @@ export function threadsScreen(ctx, shell) {
         at: one.at,
         clock: '',
         exact: '',
-        words: [{ kind: 'said', says: one.says, files: [], names: [] }],
+        words: [{ line: one.at, kind: 'said', says: one.says, files: [], names: [] }],
         sending: true,
       })
     // The first unread as the thread opened, its rule kept there until the thread is left.
@@ -785,7 +796,8 @@ export function threadsScreen(ctx, shell) {
     const middle = (one, n) => n > 0 && folded.before !== null && one.at < folded.before
     const folds = said.filter(middle).length
     const out = []
-    let last = dayOf(said[0]?.at, now)
+    // Today goes without saying at a thread's top; begun before it, its first day has its heading.
+    let last = dayOf(now, now)
     for (const [n, one] of said.entries()) {
       if (n === 1 && folds > 0) out.push({ key: 'fold', folds })
       if (!folded.open && middle(one, n)) continue
@@ -793,6 +805,9 @@ export function threadsScreen(ctx, shell) {
       if (day !== last) out.push({ key: `day:${day}`, day })
       last = day
       if (one.key === newFrom?.key) out.push({ key: 'new', day: 'New', fresh: true })
+      // What was asked, then what came of it: told apart by a rule, where none stands there already.
+      if (n === 1 && !(answer?.left > 0) && out.at(-1)?.words !== undefined)
+        out.push({ key: 'replies', day: 'Replies', quiet: true })
       out.push(one)
     }
     // While its own agent works: a row under the last message, in its state word.
@@ -820,7 +835,10 @@ export function threadsScreen(ctx, shell) {
   function lineRow(one) {
     if (one.folds !== undefined) return foldRow()
     if (one.day !== undefined)
-      return el('li', { class: `th-day${one.fresh ? ' is-new' : ''}`, text: one.day })
+      return el('li', {
+        class: `th-day${one.fresh ? ' is-new' : ''}${one.quiet ? ' is-quiet' : ''}`,
+        text: one.day,
+      })
     if (one.ask !== undefined)
       return into(
         el('li', { class: 'th-ask' }),
@@ -842,7 +860,7 @@ export function threadsScreen(ctx, shell) {
           el('span', { class: 'quiet' }),
         ),
       )
-    const who = into(el('p'), el('b', { text: one.author }))
+    const who = into(el('p'), el('b', { class: nameTone(one), text: one.author }))
     // Its clock, with its whole moment a hover, a focus or a held touch away (`timeShown`).
     into(who, timeShown(el('time', { class: 'quiet' }), one.at, one.clock, one.exact))
     return into(
@@ -890,7 +908,8 @@ export function threadsScreen(ctx, shell) {
       (box, w) => {
         const markdown = w.kind === 'said' && one.by !== 'you'
         const body = pieceIn(box, { ...w, markdown, quiet: w.kind === 'notice' })
-        foldLong(box, body, w.says)
+        // Opened or folded, the reader stays where they pressed (`foldRow`).
+        foldLong(box, body, w, opened, end.leave)
       },
     )
     if (one.card !== undefined) drawCard(item, one.card)
@@ -905,7 +924,10 @@ export function threadsScreen(ctx, shell) {
     const can = pressesOf(thread, channels)
     more.hidden = thread === null
     stop.hidden = !can.stop && standing(taskRow(thread), 'stop', ctx.session()).kind !== 'yes'
-    if (lines.dataset.of !== place.at) end.reset()
+    if (lines.dataset.of !== place.at) {
+      end.reset()
+      opened.clear()
+    }
     lines.dataset.of = place.at
     const { out, keys } = linesOf(answer, thread, now)
     keyed(
@@ -1008,15 +1030,15 @@ export function threadsScreen(ctx, shell) {
   const ours = (place) => (place.machine ?? 'here') === 'here'
 
   /**
-   * Where the bare address opens: what was open here last on this device, and the first channel
-   * where nothing was, or where that is gone or archived. An address that names a channel or a
-   * thread is never moved, nor are the channels where a narrow screen asked for them (`list`).
+   * Where the bare address opens: the channels themselves on one screen (`one`); beside them, what
+   * was open here last on this device, and the first channel where nothing was, or where that is
+   * gone or archived. An address that names a channel or a thread is never moved.
    * True where it went somewhere else, which draws again.
    */
   function lands(place, one, first) {
     const channels = held.places.body?.channels
     if (place.of === '' && place.at === '') {
-      if (place.list === true && one) return false
+      if (one) return false
       const last = ours(place) ? kept.last : undefined
       if (last === undefined && first === '') return false
       landed = last ?? null
@@ -1075,6 +1097,7 @@ export function threadsScreen(ctx, shell) {
     const channel = chan.node.hidden ? null : drawChannel(place, open, now)
     const thread = main.node.hidden ? null : drawThread(place, now)
     if (thread === null) newFrom = null
+    if (place.at === '') opened.clear()
 
     // The presses that depend on what is beside what.
     toChan.hidden = one || !chan.node.hidden

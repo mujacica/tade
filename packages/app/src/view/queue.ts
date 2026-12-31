@@ -659,10 +659,8 @@ export function renderQueued(
   const header = new Row(width, skin, pointer).space()
   const word = `${look.glyph} ${queueWord(queued.state)}`
   const title = `${shownProject(state, pane.project)} › ${shownName(pane)}`
-  header
-    .text(shortened(title, Math.max(8, width - probe.used - widthOf(word) - 5)), skin.you)
-    .space(2)
-    .text(word, look.tone)
+  const heading = shortened(title, Math.max(8, width - probe.used - widthOf(word) - 5))
+  header.text(heading, skin.you).space(2).text(word, look.tone)
   header.right(controls)
 
   const top = [header.build(), { text: skin.chrome('─'.repeat(width)), hits: [] }]
@@ -681,15 +679,27 @@ export function renderQueued(
     // Why it waits and what it will be told name other people's work and quote
     // whoever queued it, the orchestrator among them: drawn as text.
     const said = (text: string) => shortened(printable(text), Math.max(1, width - 6))
+    // A sentence of where it stands is wrapped, never cut: what it leaves out is what holds it.
+    const stands = (mark: string, tone: Skin['you'], text: string, ink?: Skin['you']) =>
+      wrapWords(printable(text), Math.max(10, width - 6)).forEach((words, at) => {
+        line((r) =>
+          r
+            .text(at === 0 ? mark : ' ', tone)
+            .space()
+            .text(words, ink),
+        )
+      })
+    // The heading keeps one line for its presses, so a name it had to cut is whole here.
+    if (heading !== title) {
+      for (const text of wrapWords(shownName(pane), Math.max(10, width - 6))) {
+        line((r) => r.text(text, skin.you))
+      }
+      rows.push(blank(width))
+    }
     switch (queued.state.kind) {
       case 'held': {
         const because = inProject(pane.project, queued.state.because)
-        line((r) =>
-          r
-            .text('!', skin.waiting)
-            .space()
-            .text(said(`Held: ${because}.`), skin.you),
-        )
+        stands('!', skin.waiting, `Held: ${because}.`, skin.you)
         rows.push(blank(width))
         line((r) =>
           r
@@ -707,12 +717,7 @@ export function renderQueued(
       }
       case 'waiting': {
         const on = queued.state.on.map(name)
-        line((r) =>
-          r
-            .text(look.glyph, skin.hint)
-            .space()
-            .text(said(`Waits on ${on.join(', ')}.`)),
-        )
+        stands(look.glyph, skin.hint, `Waits on ${on.join(', ')}.`)
         break
       }
       case 'ready':
