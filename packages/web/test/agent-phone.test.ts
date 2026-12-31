@@ -126,14 +126,79 @@ describe('the phone agent header and Stop', () => {
     expect(phoneNow()).toBe(false)
   })
 
-  it('scrolls the last whole vital rather than clipping it', () => {
+  /** The head of one agent, whose task `now` may be changed before the next update. */
+  function headed(can: { verb: string }[]) {
     const over = document.createElement('div')
     const head = document.createElement('header')
-    const about = document.createElement('details')
-    const tools = document.createElement('div')
     const title = document.createElement('h2')
     head.append(title)
     over.append(head)
+    const asked: [string, unknown][] = []
+    const row = { name: 'refill-limiter', task: { ...task(), can } }
+    let at = NOW
+    const mobile = mobileHeaderOf({
+      ctx: { openSheet: () => {} },
+      over,
+      head,
+      about: document.createElement('details'),
+      tools: document.createElement('div'),
+      title,
+      row: () => row,
+      on: {
+        model: (from: unknown) => asked.push(['model', from]),
+        thinking: (from: unknown) => asked.push(['thinking', from]),
+      },
+      now: () => at,
+    })
+    mobile.update({ agent: true })
+    const vitals = head.querySelector('.agent-vitals') as StillElement
+    const piece = (key: string) => vitals.querySelector(`[data-vital="${key}"]`) as StillElement
+    return { mobile, row, asked, vitals, title, piece, later: (ms: number) => (at += ms) }
+  }
+
+  it('makes the model and the thinking a press each onto its own list, where it may be', () => {
+    const { asked, piece } = headed([{ verb: 'model' }, { verb: 'thinking' }])
+    const model = piece('model').querySelector('button') as StillElement
+    const thinking = piece('thinking').querySelector('button') as StillElement
+    // What a screen reader hears: the mark after it is drawn alone.
+    expect(model.textContent).toBe('Switch its model, opus-5-5 ▾')
+    expect(model.querySelector('.vital-more')?.getAttribute('aria-hidden')).toBe('true')
+    expect(thinking.textContent).toBe('How hard it thinks, high ▾')
+    model.click()
+    thinking.click()
+    expect(asked).toEqual([
+      ['model', model],
+      ['thinking', thinking],
+    ])
+    for (const key of ['tokens', 'time', 'cost'])
+      expect(piece(key).querySelector('button')).toBeNull()
+  })
+
+  it('says them in plain words where it may not be changed, and follows what may be', () => {
+    const { mobile, row, vitals, piece } = headed([{ verb: 'thinking' }])
+    expect(piece('model').querySelector('button')).toBeNull()
+    expect(piece('model').textContent).toBe('opus-5-5')
+    expect(piece('thinking').querySelector('button')).not.toBeNull()
+    row.task.can = []
+    mobile.update({ agent: true })
+    expect(vitals.querySelector('button')).toBeNull()
+    expect(piece('thinking').textContent).toBe('high')
+    row.task.can = [{ verb: 'model' }]
+    mobile.update({ agent: true })
+    expect(piece('model').querySelector('.vital-said')?.textContent).toBe('opus-5-5')
+  })
+
+  it('keeps the same press while the time beside it moves, so an open list keeps its anchor', () => {
+    const { mobile, later, piece } = headed([{ verb: 'model' }])
+    const press = piece('model').querySelector('button')
+    const time = piece('time').textContent
+    later(5_000)
+    mobile.update({ agent: true })
+    expect(piece('time').textContent).not.toBe(time)
+    expect(piece('model').querySelector('button')).toBe(press)
+  })
+
+  it('gives up its figures from the end where the line is short, and never the model', () => {
     let resize = () => {}
     Reflect.set(
       globalThis,
@@ -145,38 +210,34 @@ describe('the phone agent header and Stop', () => {
         observe() {}
       },
     )
-    Reflect.set(globalThis, 'getComputedStyle', () => ({
-      paddingLeft: '0px',
-      paddingRight: '0px',
-    }))
-    const mobile = mobileHeaderOf({
-      ctx: { openSheet: () => {} },
-      over,
-      head,
-      about,
-      tools,
-      title,
-      row: () => ({ name: 'refill-limiter', task: task() }),
-      now: () => NOW,
-    })
-    mobile.update({ agent: true })
-    const vitals = head.querySelector('.agent-vitals') as StillElement
-    Object.defineProperty(vitals, 'clientWidth', { value: 40, configurable: true })
-    Object.defineProperty(title, 'getBoundingClientRect', {
-      value: () => ({ left: 0, width: 100 }),
-    })
-    Object.defineProperty(vitals, 'getBoundingClientRect', {
-      value: () => ({ left: 0, width: 40 }),
-    })
-    for (const one of vitals.children) {
+    Reflect.set(globalThis, 'getComputedStyle', () => ({ paddingLeft: '0px', paddingRight: '0px' }))
+    const { vitals, title } = headed([{ verb: 'model' }])
+    let room = 0
+    Object.defineProperty(vitals, 'clientWidth', { get: () => room, configurable: true })
+    for (const one of [title, vitals])
       Object.defineProperty(one, 'getBoundingClientRect', {
-        value: () => ({ left: 0, top: 0, width: one.className === 'agent-vital' ? 100 : 10 }),
+        value: () => ({ left: 0, width: 100 }),
       })
+    for (const one of vitals.children)
+      Object.defineProperty(one, 'getBoundingClientRect', {
+        // Drawn, the model gives way and everything fits: only measuring says how wide it is.
+        value: () => {
+          const wide = one.className === 'agent-vital' ? 100 : 10
+          return { left: 0, top: 0, width: vitals.classList.contains('is-measuring') ? wide : 0 }
+        },
+      })
+    const shown = (width: number) => {
+      room = width
+      resize()
+      return [...vitals.children]
+        .filter((one) => !one.hidden && one.className === 'agent-vital')
+        .map((one) => one.getAttribute('data-vital'))
     }
-    resize()
-    expect(vitals.style.overflowX).toBe('auto')
-    const shown = [...vitals.children].filter((one) => !one.hidden)
-    expect(shown.map((one) => one.getAttribute('data-vital'))).toEqual(['cost'])
+    expect(shown(540)).toEqual(['model', 'thinking', 'tokens', 'time', 'cost'])
+    expect(shown(430)).toEqual(['model', 'thinking', 'tokens', 'time'])
+    expect(shown(210)).toEqual(['model', 'thinking'])
+    expect(shown(40)).toEqual(['model'])
+    expect(vitals.classList.contains('is-measuring')).toBe(false)
   })
 
   it('measures the agent dock for the Newest overlay', () => {
@@ -201,6 +262,21 @@ describe('the agent phone stylesheet', () => {
       .join('\n')
 
   // Whole pieces give way before the line does; cost never wraps under the meter.
+  it('presses the model as 44px in a 16px line, and stops at a name that opens About', () => {
+    const px = (words: string, name: string) =>
+      Number(new RegExp(`${name}(?::|,) (\\d+)px`).exec(words)?.[1])
+    const pick = rule('.agent-bar .vital-pick')
+    expect(px(pick, '--pick-up') + 16 + px(pick, '--pick-down')).toBe(44)
+    // What is past the line is taken back, so the head is no taller.
+    expect(pick).toContain('margin: calc(var(--pick-up, 24px) * -1)')
+    expect(rule('.agent-bar .agent-vitals')).toContain('overflow: clip visible')
+    const low = rule('.agent-bar:not(.is-compact) .agent-vitals:not([hidden]):not(:empty)')
+    expect(px(low, '--pick-up')).toBe(22)
+    // A long name's press runs on under ⋯ and ▾, which stand over it.
+    expect(pick).toContain('z-index: 1')
+    expect(rule('.agent-bar.is-compact > .mh > :is(.mtools, .acts)')).toContain('z-index: 2')
+  })
+
   it('keeps the vitals hidden on a laptop and on one line on a phone', () => {
     expect(rule('.agent-vitals')).toContain('display: none')
     expect(rule('.agent-bar .agent-vitals')).toContain('grid-row: 2')

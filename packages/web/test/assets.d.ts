@@ -2583,6 +2583,7 @@ declare module '*/assets/next/agent-head.js' {
     tools: unknown
     title: unknown
     row: () => unknown
+    on?: { model?(from: any): void; thinking?(from: any): void }
     now?: () => number
   }): any
   export function shownItems(items: readonly any[]): any[]

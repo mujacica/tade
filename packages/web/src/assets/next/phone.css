@@ -522,6 +522,9 @@
     align-self: center;
     margin-top: 0;
     padding-right: 0;
+    /* On the line of the 44px presses, so as tall as they are. */
+    --pick-up: 14px;
+    --pick-down: 14px;
   }
   :root.has-brow
     body:not(:has(> .bars > .note))

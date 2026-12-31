@@ -99,6 +99,11 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
   let runs = null
   let mobile = null
   let stopSeat = null
+  /** Its model and thinking, each onto its own list, wherever the head says them. */
+  const picks = {
+    model: (from) => menu.open(row, from, { own: ownActs(), at: 'model' }),
+    thinking: (from) => menu.open(row, from, { own: ownActs(), at: 'thinking' }),
+  }
   const runsNow = (task) => {
     // Nothing to hide and no agent open: `agent-head.js` is not read for it.
     if (task === null && runs === null && row?.kind !== 'task') return
@@ -107,7 +112,16 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     })
     if (made === null) return
     if (mobile === null) {
-      mobile = made.mobileHeaderOf({ ctx, over, head, about, tools, title, row: () => row })
+      mobile = made.mobileHeaderOf({
+        ctx,
+        over,
+        head,
+        about,
+        tools,
+        title,
+        row: () => row,
+        on: picks,
+      })
       made.aboutOn(statePill, about)
       // Said now, not at the next paint: a page opened on an agent and one turned
       // into it are drawn the same (`on-agent`), whichever came first.
@@ -115,10 +129,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       seat()
     }
     if (runs === null) {
-      runs = made.runsOf({
-        model: (from) => menu.open(row, from, { own: ownActs(), at: 'model' }),
-        thinking: (from) => menu.open(row, from, { own: ownActs(), at: 'thinking' }),
-      })
+      runs = made.runsOf(picks)
       acts.before(runs.node)
       stopSeat.before(...runs.box)
     }
