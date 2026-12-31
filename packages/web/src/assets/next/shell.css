@@ -239,8 +239,9 @@
     align-items: center;
   }
 }
-@media (min-width: 721px) and (max-width: 1100px) {
-  /* The bar of screens is under it, and has the phone's own band. */
+@media (min-width: 721px) and (pointer: coarse) {
+  /* The bar of screens is under it, and has the phone's own band — also on a
+     landscape tablet wider than 1100px, whose foot owns that band already. */
   .term-keys {
     padding-bottom: var(--s2);
   }

@@ -42,6 +42,7 @@ const HAS = new Set([
   '.grip',
   '.grip-orch',
   '.term-name',
+  '.term-keys',
   '.talk-field',
   '.todo-list',
   '.todo-more',
@@ -123,16 +124,24 @@ describe('a touch screen', () => {
   }
 
   it('gives a tablet the desk’s orchestrator row and keeps its terminal tabs visible', () => {
-    const sheet = sheetFor({ width: 820, height: 1180, pointer: 'coarse', scope: 'f' }, HAS)
-    expect(
-      lastOf(sheet, '.still-body:not(.on-talk)', 'grid-template-rows', '.terminals-tablet'),
-    ).toBe('var(--h-top) auto minmax(0, 1fr) var(--h-orch) var(--h-foot)')
-    expect(
-      lastOf(sheet, '.still-body:not(.on-talk)', '--h-line', '.terminals-tablet.nav-tade'),
-    ).toBe('45px')
-    expect(
-      lastOf(sheet, '.still-body:not(.on-talk) > .tade', 'display', '.terminals-tablet.nav-tade'),
-    ).toBe('flex')
+    for (const [width, height] of [
+      [820, 1180],
+      [1180, 820],
+    ]) {
+      const sheet = sheetFor({ width, height, pointer: 'coarse', scope: 'f' }, HAS)
+      expect(
+        lastOf(sheet, '.still-body:not(.on-talk)', 'grid-template-rows', '.terminals-tablet'),
+      ).toBe('var(--h-top) auto minmax(0, 1fr) var(--h-orch) var(--h-foot)')
+      expect(
+        lastOf(sheet, '.still-body:not(.on-talk)', '--h-line', '.terminals-tablet.nav-tade'),
+      ).toBe('45px')
+      expect(
+        lastOf(sheet, '.still-body:not(.on-talk) > .tade', 'display', '.terminals-tablet.nav-tade'),
+      ).toBe('flex')
+      // The foot owns the home indicator; a wide landscape tablet must not add
+      // it to the terminal keys a second time and overflow into the foot.
+      expect(lastOf(sheet, '.term-keys', 'padding-bottom')).toBe('var(--s2)')
+    }
   })
 
   // The inset is kept inside what is at the bottom, never as a band of the body

@@ -440,7 +440,36 @@ const LOOKS: {
     path: `?v=terminals&list=1&j=${PROJECT}`,
     does: (page) => press(page, 'New terminal'),
   },
-  { name: 'shell-open', path: `?v=terminals&j=${PROJECT}` },
+  {
+    name: 'shell-open',
+    path: `?v=terminals&j=${PROJECT}`,
+    check: async (page, where) => {
+      if (!/@ tablet-/.test(where)) return
+      const seen = (await page.evaluate(`(() => {
+        const box = (one) => {
+          const r = one.getBoundingClientRect()
+          return { top: r.top, bottom: r.bottom, height: r.height }
+        }
+        const keys = document.querySelector('.tade .term-keys')
+        const foot = document.querySelector('body > .footbar')
+        const panel = document.querySelector('.tade')
+        if (!keys || !foot || !panel) return null
+        return {
+          keys: box(keys), foot: box(foot), panel: box(panel),
+          orch: getComputedStyle(document.body).getPropertyValue('--h-orch'),
+          inline: document.body.style.getPropertyValue('--h-orch'),
+          padding: getComputedStyle(keys).paddingBottom,
+          sab: getComputedStyle(document.documentElement).getPropertyValue('--sab')
+        }
+      })()`)) as { keys: { bottom: number }; foot: { top: number } } | null
+      note(
+        'terminal keys clear the foot',
+        where,
+        seen !== null && seen.keys.bottom <= seen.foot.top + 0.5,
+        JSON.stringify(seen),
+      )
+    },
+  },
   { name: 'shell-agent', path: `?v=terminals&j=${PROJECT}&w=${TASK}` },
   // A full-screen program, drawn exactly where it is full and as rows where it is cleaned.
   {
@@ -1149,6 +1178,41 @@ async function reachable(made: Engine, origin: string, state: object): Promise<v
         await context.close()
         break reachSizes
       }
+      const listedAt = page.url()
+      await page.evaluate(`document.querySelector('.terminals-screen .plain-name')?.click()`)
+      let opened = true
+      try {
+        await until(
+          page,
+          `location.search.includes('v=terminals') && !location.search.includes('list=1') && document.querySelector('.terminals-screen .term-box')?.checkVisibility() === true`,
+          8_000,
+        )
+      } catch {
+        opened = false
+      }
+      const content = (await page.evaluate(
+        `document.querySelector('.terminals-screen .term-rows')?.textContent.length ?? 0`,
+      )) as number
+      note(
+        'a terminal opens from the drawer list with its content',
+        where,
+        opened && content > 0,
+        `${page.url()} · ${content} bytes`,
+      )
+      if (REACH_TRACE)
+        note('reach terminal open', where, true, JSON.stringify(await reachState(page)))
+      if (!opened) {
+        await context.close()
+        break reachSizes
+      }
+      await pressBack(page)
+      await until(page, `location.href === ${JSON.stringify(listedAt)}`, 8_000)
+      note(
+        '‹ returns from a terminal to its list',
+        where,
+        page.url() === listedAt,
+        `${page.url()} · expected ${listedAt}`,
+      )
       await pressBack(page)
       await until(page, `location.href === ${JSON.stringify(from)}`, 8_000)
       const back = (await page.evaluate(`({

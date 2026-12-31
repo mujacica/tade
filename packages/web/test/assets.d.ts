@@ -1284,10 +1284,15 @@ declare module '*/assets/next/sizes.js' {
     room?: number,
     after?: boolean,
   ): number
-  export function sizesOn(body: unknown): {
+  export const TABLET_ORCH: number
+  export function sizesOn(
+    body: unknown,
+    tablet?: boolean,
+  ): {
     now(name: string): number
     shown(name: string): number
     dock(): Dock
+    tabletShape(on: boolean): void
     dockTo(at: Dock): void
     set(name: string, px: number, kept?: boolean): number
     reset(name: string): number

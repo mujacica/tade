@@ -20,10 +20,10 @@
 /* A tablet is the exception: its terminals share the orchestrator's panel, as
    they do on a desk (`boot.js`'s `terminals-tablet`, from the pocket-screen
    rule in `frame.js`). Give that panel the desk's row rather than the collapsed
-   line's nought, and keep its finger-high tab line and resizing edge. At 180px
-   an 820px-high landscape tablet still leaves the conversation its 72px room. */
+   line's nought, and keep its finger-high tab line and resizing edge. `sizes.js`
+   gives the row room for the terminal's head, three lines, input and keys; a
+   height somebody dragged still wins. */
 :root.terminals-tablet body:not(.on-talk) {
-  --h-orch: 180px;
   grid-template-rows: var(--h-top) auto minmax(0, 1fr) var(--h-orch) var(--h-foot);
 }
 :root.terminals-tablet.nav-tade body:not(.on-talk) {

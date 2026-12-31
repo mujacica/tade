@@ -110,15 +110,29 @@ function keep(sizes) {
 export const dragged = (name, from, by, room, after = SIZES[name].axis === 'y') =>
   sized(name, after ? from - by : from + by, room)
 
+// A tablet's terminal needs its 45px head, 72px screen, 45px input and 61px
+// keys. Less puts the keys over the foot; the conversation keeps its own 72px
+// minimum inside the same row. Measured at both iPad orientations.
+export const TABLET_ORCH = 223
+
 /** The sizes, put on `<body>` and kept as they change. */
-export function sizesOn(body) {
+export function sizesOn(body, tablet = false) {
   const held = sizesKept()
-  const opened = {
+  const shape = () => ({
     width: globalThis.innerWidth ?? 0,
     height: globalThis.innerHeight ?? 0,
     fine: globalThis.matchMedia?.('(pointer: fine)').matches === true,
+  })
+  const opened = shape()
+  let orchOpened = opened
+  const start = (name) => {
+    const basic = startIn(name, name === 'orch' ? orchOpened : opened)
+    return name === 'orch' && tablet ? Math.max(TABLET_ORCH, basic) : basic
   }
-  const now = (name) => held[name] ?? startIn(name, opened)
+  const now = (name) => {
+    const value = held[name] ?? start(name)
+    return name === 'orch' && tablet ? Math.max(TABLET_ORCH, value) : value
+  }
   const dock = () => held.dock ?? DOCKS[0]
   const is = (name) => body.classList.contains(name)
   /** How much the window has for one now, read at the moment it is dragged. */
@@ -139,7 +153,8 @@ export function sizesOn(body) {
   for (const name of Object.keys(SIZES)) put(name)
   const set = (name, px, kept = true) => {
     const was = now(name)
-    held[name] = sized(name, px, room(name))
+    const next = sized(name, px, room(name))
+    held[name] = name === 'orch' && tablet ? Math.max(TABLET_ORCH, next) : next
     if (held[name] !== was) put(name)
     if (kept) keep(held)
     return held[name]
@@ -151,6 +166,18 @@ export function sizesOn(body) {
     shown: (name) => sized(name, now(name), room(name)),
     /** Where the panel was put, whether or not the window has room for it there. */
     dock,
+    /** Follow a turn while automatic; a height somebody kept or dragged still wins. */
+    tabletShape(on) {
+      const next = shape()
+      const changed =
+        tablet !== on ||
+        next.width !== orchOpened.width ||
+        next.height !== orchOpened.height ||
+        next.fine !== orchOpened.fine
+      tablet = on
+      orchOpened = next
+      if (changed) put('orch')
+    },
     dockTo(at) {
       held.dock = at
       keep(held)

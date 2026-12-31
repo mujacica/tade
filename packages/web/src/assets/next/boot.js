@@ -591,9 +591,11 @@ function draw() {
   const now = Date.now()
   const shape = terminalShape()
   drawerTerminals = shape.drawer
+  const tablet = shape.coarse && !drawerTerminals
+  sizes?.tabletShape(tablet)
   document.documentElement.classList.toggle('terminals-drawer', drawerTerminals)
   document.documentElement.classList.toggle('terminals-beside', !drawerTerminals)
-  document.documentElement.classList.toggle('terminals-tablet', shape.coarse && !drawerTerminals)
+  document.documentElement.classList.toggle('terminals-tablet', tablet)
   const terminalCount = terminals.now(now).shells.length
   if (!drawerTerminals && held.store.had) besideRead()
   // Opened by its address on a desk or tablet: beside the orchestrator, over its project.
@@ -995,8 +997,9 @@ async function start() {
   void installed()
 }
 
-/** Where the orchestrator's panel stands (`dock.js`), once the page is open. */
+/** Where the orchestrator's panel stands and how big it is, once the page is open. */
 let dock = null
+let sizes = null
 
 /** The page, for a session the machine knows. */
 function opens(devices) {
@@ -1004,7 +1007,8 @@ function opens(devices) {
   held.ended = () => void signedOut()
   talk.restore()
   const sprite = document.querySelector('svg.sprite')
-  const sizes = sizesOn(document.body)
+  const shape = terminalShape()
+  sizes = sizesOn(document.body, shape.coarse && !shape.drawer)
   dock = dockOf(ctx, sizes, talk)
   document.body.replaceChildren(
     sprite,
