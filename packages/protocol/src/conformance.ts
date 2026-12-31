@@ -296,6 +296,12 @@ export interface ServerUnderTest {
    */
   threadPicturing?(topic: string): Promise<void>
   /**
+   * Make the topic `threading` answered hold a wait on CI by its own agent and the line that
+   * settles it (#109): a `CI passed` notice saying how long it waited — `WAITED_MS` where the
+   * server can say the time, else however long it took. Absent on a server whose threads say no waits.
+   */
+  threadWaiting?(topic: string): Promise<void>
+  /**
    * Make the server's own Tade hold its notifications' details off
    * (`surfaces.web.push_details` false), its quiet hours `SETTING_QUIET`, and
    * `SETTING_KEY` as a key it keeps (`surfaces.web.apns_key`, or another
@@ -457,6 +463,9 @@ export interface ServerUnderTest {
 export const PAGED_NOTE = 'the refunds service retries three times'
 /** A settings group every Tade's window draws, read as a plain page (`pages`). */
 export const PAGED_GROUP = 'agents'
+
+/** How long the wait on CI under test lasted (`threadWaiting`), where a server may say the time. */
+export const WAITED_MS = 6 * 60_000 + 40_000
 
 /** The id of the picture a thread line under test was said with (`threadPicturing`). */
 export const THREAD_FILE_ID = 'abcdef0123456789abcdef01'
@@ -3856,6 +3865,39 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(old.thread).not.toHaveProperty('doing')
       expect(old.thread).not.toHaveProperty('notify')
       expect(raw.closed).toBeNull()
+    })
+
+    it('says how long a wait on CI was on the line that settles it, only to a device whose hello reads threads’ second shape (threadModels)', async () => {
+      const token = await sessionOf(server, await linkDevice(server))
+      const newer = await socket(token, { streams: true, threadModels: true })
+      if (!server.threading || !server.threadWaiting || newer.welcome.caps.threadModels !== true)
+        return
+      const { topic } = await server.threading()
+      await server.threadWaiting(topic)
+      const view = async (on: Raw, id: string) => {
+        on.send({
+          t: 'read',
+          id,
+          place: 'here',
+          ask: {
+            name: 'thread',
+            task: 'here',
+            n: null,
+            query: `thread=${encodeURIComponent(topic)}`,
+          },
+        })
+        return ThreadViewSaid.parse(
+          JSON.parse((await on.next('readed', (frame) => frame.id === id)).body ?? '{}'),
+        )
+      }
+      const settled = (await view(newer.raw, 'w1')).lines.find((one) => one.waited !== undefined)
+      expect(settled?.kind).toBe('notice')
+      expect(settled?.waited).toBeGreaterThanOrEqual(0)
+      // An older device reads the same line without a field it does not know.
+      const older = await socket(token, { streams: true })
+      const lines = (await view(older.raw, 'w2')).lines
+      expect(lines.length).toBeGreaterThan(0)
+      expect(lines.some((one) => one.waited !== undefined)).toBe(false)
     })
 
     it('names a thread line’s picture only to a device whose hello reads it, and reads it as a conversation’s', async () => {

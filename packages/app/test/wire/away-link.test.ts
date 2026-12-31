@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { request } from 'node:http'
 import { join } from 'node:path'
 import type { EventFilter, LaneId, TadeEvent } from '@tade/core'
-import { noSpend, ScheduleDoes, taskDocumentsDir, writeSetting } from '@tade/core'
+import { noSpend, ScheduleDoes, taskDocumentsDir, threadAgentOf, writeSetting } from '@tade/core'
 import { objectIn, textOf, workIn } from '@tade/harnesses-core'
 import {
   ATTACHED,
@@ -563,6 +563,22 @@ serverConformance('a laptop’s Away', async () => {
       })
       await held.get(one.wire)?.ready()
       return { topic }
+    },
+    // Its own agent waited on CI and the wait settled: the settling line says how long (#109).
+    threadWaiting: async (topic) => {
+      const agent = threadAgentOf(topic)
+      if (agent === null) throw new Error(`${topic} has no agent of its own`)
+      await one.client.log.append({
+        type: 'agent_waiting',
+        task: agent,
+        detail: { id: 'w-ci-1', for: 'ci', branch: 'main' },
+      })
+      await one.client.log.append({
+        type: 'ci_settled',
+        task: agent,
+        detail: { wait: 'w-ci-1', state: 'passed' },
+      })
+      await held.get(one.wire)?.ready()
     },
     // A line said with a picture a device handed over: kept where devices' files are, by its id.
     threadPicturing: async (topic) => {

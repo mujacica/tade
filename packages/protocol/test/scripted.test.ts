@@ -30,6 +30,7 @@ import {
   THREADED_TITLE,
   TOOL_CALLED,
   VITALS_SAID,
+  WAITED_MS,
 } from '../src/conformance.ts'
 import { sessionProof } from '../src/frames.ts'
 import type { GlanceTask } from '../src/glance.ts'
@@ -303,6 +304,9 @@ serverConformance('scripted', async () => {
     },
     quieting: async (topic) => {
       server.backend.threads.sweep(topic)
+    },
+    threadWaiting: async (topic) => {
+      server.backend.threads.settled(topic, WAITED_MS)
     },
     threadPicturing: async (topic) => {
       server.backend.threads.said(topic, 'this one', [

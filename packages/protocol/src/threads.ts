@@ -447,6 +447,12 @@ export const ThreadLineSaid = z.strictObject({
    * `attachments`, and absent where none went.
    */
   files: AttachmentFiles.optional(),
+  /**
+   * How long an agent waited for what this line settles, in ms: on a `CI passed` or `CI failed`
+   * notice, from the wait it answers to this line (#109). Absent where the wait was not read —
+   * never a wait of nothing. Only to a device whose hello says `threadModels`.
+   */
+  waited: z.int().nonnegative().optional(),
 })
 export type ThreadLineSaid = z.infer<typeof ThreadLineSaid>
 
@@ -853,6 +859,7 @@ export function threadsToldTo(
       const out = { ...(one as Record<string, unknown>) }
       if (!reads.attachments) delete out.files
       if (!reads.threadOwners) delete out.owner
+      if (!reads.threadModels) delete out.waited
       return out
     })
     const { knows: _knows, agents: _agents, ...view } = said
