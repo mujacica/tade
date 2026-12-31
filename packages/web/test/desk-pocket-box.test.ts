@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StillDocument, type StillElement } from '../scripts/still-dom.ts'
 import { runsOf } from '../src/assets/next/agent-head.js'
+import { boxClipOf } from '../src/assets/next/box-clip.js'
 import { composerOf, fitWords } from '../src/assets/next/composer.js'
 import { pocketScreen, railRight } from '../src/assets/next/frame.js'
 import { threadsFind } from '../src/assets/next/threads-find.js'
@@ -189,4 +190,21 @@ it('gives up the lit screen’s link before one goes under a closed Duo’s stat
   expect(rail).toMatch(/\.tab \{\s*min-height: 44px/)
   // Three at 44px, their two gaps and the foot, in what 306px leaves under a pill 158px deep.
   expect(3 * 44 + 2 * 4 + 4).toBeLessThanOrEqual(306 - 158)
+})
+
+describe('a box where the browser has no dictation', () => {
+  it('has nothing in the microphone’s place, never the word null', () => {
+    const made = (tag: string) => document.createElement(tag)
+    const [field, row, strip, input] = [made('div'), made('div'), made('div'), made('textarea')]
+    boxClipOf({} as never, () => {}).intoRow(
+      field as never,
+      row as never,
+      strip as never,
+      input as never,
+      null as never,
+      made('button') as never,
+    )
+    expect(row.children).toHaveLength(3)
+    expect(row.textContent).not.toContain('null')
+  })
 })
