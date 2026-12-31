@@ -3,16 +3,16 @@
  ▾ AGENTS  1                         +    █│ checkou…  ◌ waiting                
                                           █│────────────────────────────────────
    ⠋ ledger-schema                        █│                                   █
-     working                              █│  ◌ Waits on refund-flow.          █
+     working                              █│  refund-emails                    █
                                           █│                                   █
- ▾ SMART QUEUE  5                   plan  █│  THE CHAIN IT IS IN               █
-   all   next                             █│  FIRST               THEN         ▕
-                                          █│  ╭──────────────╮    ╭────────────▕
-   ◌ ledger-api                 1 ahead   █│  │ ⠋ ledger-sc… │───▶│ ◌ ledger-ap▕
-     ◆ after ledger-schema — the endpo…   ▕│  │   working    │    │   ◆ after l▕
-     “Put the ledger behind an endpoin…   ▕│  ╰──────────────╯    ╰────────────▕
-                                          ▕│                                   ▕
- ▌     ◌ refund-emails                    ▕│  ██████████▕▕▕▕▕▕▕▕▕▕▕▕▕▕▕▕▕▕▕▕▕  ▕
+ ▾ SMART QUEUE  5                   plan  █│  ◌ Waits on refund-flow.          █
+   all   next                             █│                                   ▕
+                                          █│  THE CHAIN IT IS IN               ▕
+   ◌ ledger-api                 1 ahead   █│  FIRST               THEN         ▕
+     ◆ after ledger-schema — the endpo…   ▕│  ╭──────────────╮    ╭────────────▕
+     “Put the ledger behind an endpoin…   ▕│  │ ⠋ ledger-sc… │───▶│ ◌ ledger-ap▕
+                                          ▕│  │   working    │    │   ◆ after l▕
+ ▌     ◌ refund-emails                    ▕│  ╰──────────────╯    ╰────────────▕
  ▌       ◆ after refund-flow — it emai…   ▕│                                   ▕
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                 

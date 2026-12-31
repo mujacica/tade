@@ -402,7 +402,13 @@ function stateOf(state: QueueRow['state']): QueueStateNow {
   }
 }
 
-function queuedOf(row: QueueRow, tree: GlanceQueueTree | undefined = undefined): GlanceQueued {
+/** One queued piece as a glance says it, its page's own facts with it. */
+export function queuedOf(
+  row: QueueRow,
+  tree: GlanceQueueTree | undefined = undefined,
+): GlanceQueued {
+  // One finished and not yet approved still holds it, so it is not said to be over.
+  const open = row.state.kind === 'waiting' ? row.state.on : []
   return {
     ...(tree === undefined ? {} : { tree }),
     task: cut(row.task, 300),
@@ -414,6 +420,26 @@ function queuedOf(row: QueueRow, tree: GlanceQueueTree | undefined = undefined):
       task: cut(one.task, 300),
       why: one.why === null ? null : cut(one.why.words, 300),
     })),
+    page: {
+      finished: row.waitsOn
+        .slice(0, 16)
+        .flatMap((one) =>
+          one.finishedAt && !open.includes(one.task)
+            ? [{ task: cut(one.task, 300), at: one.finishedAt }]
+            : [],
+        ),
+      needs: (row.needs ?? []).slice(0, 20).map((label) => cut(label, 100)),
+      notBefore: row.notBefore ?? null,
+      ...(row.runs === undefined
+        ? {}
+        : {
+            runs: {
+              size: row.runs.size === null ? null : cut(row.runs.size, 40),
+              model: cut(row.runs.model, 200),
+            },
+          }),
+      ...(row.rev === undefined ? {} : { rev: cut(row.rev, 200) }),
+    },
   }
 }
 

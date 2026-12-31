@@ -1011,6 +1011,8 @@ declare module '*/assets/next/work.js' {
     next: boolean
     you: boolean
     docs?: readonly Row[]
+    /** Where it stands by itself, whoever's agents it waits for. */
+    stands?: string
     why: string
   }
   export interface QueueView {
@@ -1155,6 +1157,8 @@ declare module '*/assets/next/queue-graph.js' {
     next: boolean
     you: boolean
     order: number
+    /** The one whose page the picture is on. */
+    here?: boolean
     row: Row | null
   }
   export interface Slot {
@@ -3182,6 +3186,53 @@ declare module '*/assets/next/docs.js' {
     retry(): void
     again(): void
     look(): void
+  }
+}
+
+declare module '*/assets/next/queued-page.js' {
+  import type { Row } from '*/assets/next/folds.js'
+  import type { Drawn } from '*/assets/next/queue-graph.js'
+  import type { QueueView } from '*/assets/next/work.js'
+  export const WAITS_SHOWN: number
+  export interface Line {
+    key: string
+    name: string
+    /** Its project, only where it is not the page's own. */
+    project: string
+    why: string
+    met: boolean
+    /** What its row opens, or null where nothing here can. */
+    task: string | null
+    mark: string
+    now: string
+  }
+  export function standsSaid(
+    row: Row,
+    now: number,
+    stands?: string,
+    byId?: ReadonlyMap<string, Row>,
+  ): string
+  export function queuedView(
+    row: Row,
+    rows: readonly Row[],
+    now: number,
+    stands?: string,
+  ): {
+    mark: string
+    stands: string
+    open: Line[]
+    done: Line[]
+    next: Line[]
+    facts: { name: string; said: string }[]
+  }
+  export function chainIn(
+    row: Row,
+    view: QueueView,
+    chainsOf: (view: QueueView, rows: readonly Row[]) => Drawn,
+  ): Drawn | null
+  export function queuedPart(ctx: unknown): {
+    node: any
+    update(row: Row | null, now: number): void
   }
 }
 

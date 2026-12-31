@@ -40,6 +40,7 @@ import {
   NO_PLACES,
   NO_PUSHES,
   NO_QUEUE_PRESSES,
+  NO_QUEUED_PAGES,
   NO_READS,
   NO_SETTINGS_HERE,
   NO_SHARES,
@@ -455,6 +456,8 @@ export interface BackendCapabilities {
   figures?: boolean
   /** Whether it puts what each task's work would collide with on a glance (`GlanceTask.conflicts`). */
   conflicts?: boolean
+  /** Whether it puts what a queued piece's page says on a glance (`GlanceQueued.page`). */
+  queuedPages?: boolean
   /** Whether it puts the whole Inbox on a glance (`Glance.waiting`): every kind and group. */
   inbox?: boolean
   /** Whether it answers one agent's menu as its window builds it (`MENU_READS`, `menus`). */
@@ -1675,6 +1678,7 @@ export class LinkServer {
           models: frame.caps.models === true,
           figures: frame.caps.figures === true,
           conflicts: frame.caps.conflicts === true,
+          queuedPages: frame.caps.queuedPages === true,
           inbox: frame.caps.inbox === true,
           queuePresses: frame.caps.queuePresses === true,
           attachments: frame.caps.attachments === true,
@@ -1796,6 +1800,7 @@ class Peer {
   private readsModels = false
   private readsFigures = false
   private readsConflicts = false
+  private readsQueuedPages = false
   /** Whether its device reads the whole Inbox on a glance (`inbox`), which no other is sent. */
   private readsInbox = false
   /** Whether its device reads a look's whole-project presses (`queuePresses`), which no other is sent. */
@@ -1951,6 +1956,8 @@ class Peer {
       models?: boolean
       figures?: boolean
       conflicts?: boolean
+      /** Whether it puts what a queued piece's page says on a glance (`GlanceQueued.page`). */
+      queuedPages?: boolean
       inbox?: boolean
       queuePresses?: boolean
       attachments?: boolean
@@ -1996,6 +2003,7 @@ class Peer {
     this.readsModels = offers.models === true
     this.readsFigures = offers.figures === true
     this.readsConflicts = offers.conflicts === true
+    this.readsQueuedPages = offers.queuedPages === true
     this.readsInbox = offers.inbox === true
     this.readsQueuePresses = offers.queuePresses === true
     this.readsAttachments = offers.attachments === true
@@ -2041,6 +2049,7 @@ class Peer {
         models: this.saysOnGlance('models'),
         figures: this.saysOnGlance('figures'),
         conflicts: this.saysOnGlance('conflicts'),
+        queuedPages: this.saysOnGlance('queuedPages'),
         inbox: this.saysOnGlance('inbox'),
         menus: this.readsOwnMenus,
         trees: this.readsOwn('trees'),
@@ -2178,6 +2187,9 @@ class Peer {
         ...(this.saysOnGlance('conflicts')
           ? {}
           : { conflicts: caps.why.conflicts ?? NO_CONFLICTS }),
+        ...(this.saysOnGlance('queuedPages')
+          ? {}
+          : { queuedPages: caps.why.queuedPages ?? NO_QUEUED_PAGES }),
         ...(this.saysOnGlance('inbox') ? {} : { inbox: caps.why.inbox ?? NO_INBOX }),
         ...(this.readsOwnMenus ? {} : { menus: caps.why.menus ?? NO_MENUS_HERE }),
         ...(this.readsOwn('trees') ? {} : { trees: caps.why.trees ?? NO_TREES_HERE }),
@@ -2407,6 +2419,7 @@ class Peer {
       | 'models'
       | 'figures'
       | 'conflicts'
+      | 'queuedPages'
       | 'inbox',
   ): boolean {
     const caps = this.backend.capabilities
@@ -3091,6 +3104,7 @@ class Peer {
           models: this.readsModels && this.saysOnGlance('models'),
           figures: this.readsFigures && this.saysOnGlance('figures'),
           conflicts: this.readsConflicts && this.saysOnGlance('conflicts'),
+          queuedPages: this.readsQueuedPages && this.saysOnGlance('queuedPages'),
           inbox: this.readsInbox && this.saysOnGlance('inbox'),
         })
         return this.out({ t: 'glanced', id: frame.id, glance })

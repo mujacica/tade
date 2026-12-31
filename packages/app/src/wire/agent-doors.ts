@@ -20,8 +20,8 @@ import {
 } from '../panels/models/state.ts'
 import type { AccountShown } from '../panels/settings/accounts.ts'
 import { type ConfirmRemovePanel, removeQuestionOf, removingKeeps } from '../panels/small/state.ts'
+import { queuedRev } from '../queued-rev.ts'
 import { notify, type Wiring } from './context.ts'
-import { queuedRev } from './web-plain-work.ts'
 
 // The window's own doors for the rest of an agent's menu, for a request from
 // away: the same calls a press on the window's row makes (`Agents.fromTaskMenu`,

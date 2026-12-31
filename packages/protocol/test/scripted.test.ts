@@ -238,6 +238,13 @@ serverConformance('scripted', async () => {
             place: 0,
             waitsOn: [{ task: FIGURED.agent, why: null }],
             tree: { parent: null, depth: 1, ahead: 1, by, told: FIGURED.told, at: 0 },
+            page: {
+              finished: [],
+              needs: [FIGURED.needs],
+              notBefore: null,
+              runs: { size: 'large', model: 'claude-opus-5-5' },
+              rev: 'w1',
+            },
           },
           {
             task: FIGURED.behind,

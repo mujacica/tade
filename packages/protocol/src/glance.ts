@@ -428,6 +428,28 @@ export const GlanceQueueTree = z.strictObject({
 })
 export type GlanceQueueTree = z.infer<typeof GlanceQueueTree>
 
+/**
+ * What the page of one queued piece says past why it waits, as the Desk's own draws it
+ * (`next/queued-page.js`): which of its waits are over and when, and what a start would take.
+ * A wait's live state is its own task's row. A field that is absent was not said, and is never
+ * drawn as none.
+ */
+export const GlanceQueuedPage = z.strictObject({
+  /** The waits of `waitsOn` that are over, and when each finished. One not here still holds, or was not said. */
+  finished: z.array(z.strictObject({ task: z.string().max(300), at: z.iso.datetime() })).max(16),
+  /** The labels a machine must carry to run it, as they are written: `os-macos`, `xcode`. */
+  needs: z.array(z.string().max(100)).max(20),
+  /** Not before this moment; null where it was given none. */
+  notBefore: z.iso.datetime().nullable(),
+  /** The size and model a start now would run on; a null size is the route's own. */
+  runs: z
+    .strictObject({ size: z.string().max(40).nullable(), model: z.string().max(200) })
+    .optional(),
+  /** What it is told or waits for has moved when this has (`ProjectStanding`'s `rev`): read its words again. */
+  rev: z.string().max(200).optional(),
+})
+export type GlanceQueuedPage = z.infer<typeof GlanceQueuedPage>
+
 /** One piece of queued work, in its project's order, with why it waits. */
 export const GlanceQueued = z.strictObject({
   task: z.string().min(3).max(300),
@@ -442,6 +464,8 @@ export const GlanceQueued = z.strictObject({
     .max(16),
   /** Its place in the SMART QUEUE's tree. Only to a hello that says `figures`; absent is not said. */
   tree: GlanceQueueTree.optional(),
+  /** What its own page says before it starts (`GlanceQueuedPage`). Only to a hello that says `queuedPages`. */
+  page: GlanceQueuedPage.optional(),
 })
 export type GlanceQueued = z.infer<typeof GlanceQueued>
 
@@ -1040,6 +1064,8 @@ export interface GlanceReads {
   models?: boolean
   /** Each agent row's figures and each queued piece's place in the tree (`figures`, `tree`). */
   figures?: boolean
+  /** What each queued piece's own page says before it starts (`GlanceQueued.page`). */
+  queuedPages?: boolean
   /** What each task's work would collide with (`GlanceTask.conflicts`). */
   conflicts?: boolean
   /** The whole Inbox (`Glance.waiting`). */
@@ -1113,8 +1139,12 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
     } as T
   }
   const queued = (one: GlanceQueued): GlanceQueued => {
-    const { tree, ...kept } = one
-    return figured && tree !== undefined ? { ...kept, tree } : kept
+    const { tree, page, ...kept } = one
+    return {
+      ...kept,
+      ...(figured && tree !== undefined ? { tree } : {}),
+      ...(reads.queuedPages === true && page !== undefined ? { page } : {}),
+    }
   }
   const document = (one: GlanceDocument): GlanceDocument => {
     const { says: said, ...kept } = one

@@ -14,6 +14,7 @@ import {
   inboxSaysOf,
   jobsOf,
   limitsOf,
+  queuedOf,
   spendOf,
   talksOf,
   treesOf,
@@ -663,6 +664,34 @@ describe('what the window’s agent row and SMART QUEUE say, for a device (`figu
       at: 1,
     })
     expect(trees.get('tree/client')?.by.kind).toBe('you')
+  })
+
+  it('says of each queued piece what its own page says before it starts', () => {
+    const at = '2026-12-30T10:00:00.000Z'
+    const row = {
+      task: 'tree/client',
+      project: 'tree',
+      // Finished and not yet approved: it still holds, so it is not said to be over.
+      state: { kind: 'waiting', on: ['tree/plan'], approval: ['tree/plan'] },
+      order: null,
+      place: 0,
+      waitsOn: [
+        { task: 'tree/api', why: null, finishedAt: at },
+        { task: 'tree/plan', why: null, finishedAt: at },
+        { task: 'tree/db', why: null, finishedAt: null },
+      ],
+      needs: ['xcode'],
+      notBefore: null,
+      runs: { size: 'large', model: 'claude-opus-5-5' },
+      rev: 'w1',
+    } as unknown as Snapshot['queue'][number]
+    expect(queuedOf(row).page).toEqual({
+      finished: [{ task: 'tree/api', at }],
+      needs: ['xcode'],
+      notBefore: null,
+      runs: { size: 'large', model: 'claude-opus-5-5' },
+      rev: 'w1',
+    })
   })
 })
 
