@@ -183,12 +183,26 @@ export function DUO_SHAPE(
   const brow = document.documentElement.classList.contains('has-brow')
   const pill = brow ? W - (W <= 560 ? 192 : 138) : -Infinity
   const drawn = brow ? 76 : I.top
-  const bands = (box) => [
-    box.t < drawn - 0.5 && box.r > pill + 0.5 ? 'the status bar' : '',
-    box.b > H - I.bottom + 0.5 ? 'the home indicator' : '',
-    box.l < I.left - 0.5 ? 'the camera column' : '',
-    box.r > W - I.right + 0.5 ? 'the right edge band' : '',
-  ].filter((one) => one !== '')
+  // A wide touch foot deliberately keeps only min(inset, --home-indicator) below
+  // its row. Its contents and the rail's last press share that clearance; everything
+  // else, and a foot keeping the whole inset, stays strict.
+  const home = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--home-indicator'))
+  const clearance = Number.isFinite(home) ? Math.min(I.bottom, home) : I.bottom
+  const foot = document.querySelector('body > .footbar')
+  const padding = foot === null ? Number.NaN : Number.parseFloat(getComputedStyle(foot).paddingBottom)
+  const shortFoot = foot !== null && seen(foot) && clearance < I.bottom - 0.5 &&
+    Math.abs(padding - clearance) <= 0.5
+  const lastTab = [...document.querySelectorAll('body > .tabs > .tab')].filter(seen).at(-1) ?? null
+  const bands = (owner, box) => {
+    const own = lastTab !== null && lastTab.contains(owner)
+    const bottom = shortFoot && (foot.contains(owner) || own) ? clearance : I.bottom
+    return [
+      box.t < drawn - 0.5 && box.r > pill + 0.5 ? 'the status bar' : '',
+      box.b > H - bottom + 0.5 ? 'the home indicator' : '',
+      box.l < I.left - 0.5 ? 'the camera column' : '',
+      box.r > W - I.right + 0.5 ? 'the right edge band' : '',
+    ].filter((one) => one !== '')
+  }
   const off = []
   const under = []
   const small = []
@@ -210,7 +224,7 @@ export function DUO_SHAPE(
       const shown = within(r, page)
       const inOwn = shown === null || own === null ? shown : within({ left: shown.l, top: shown.t, right: shown.r, bottom: shown.b }, own)
       if (inOwn === null) continue
-      for (const band of bands(inOwn)) note(under, named(owner) + ' under ' + band)
+      for (const band of bands(owner, inOwn)) note(under, named(owner) + ' under ' + band)
     }
   }
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
