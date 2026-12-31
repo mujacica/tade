@@ -491,8 +491,8 @@
     display: none;
   }
   .screen-pane > .screen > .mh.is-top {
-    min-height: calc(52px + var(--sat));
-    padding-top: calc(var(--s1) + var(--sat));
+    min-height: calc(48px + max(var(--s1), var(--head)));
+    padding-top: max(var(--s1), var(--head));
   }
 }
 @media (min-width: 721px) {

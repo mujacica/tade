@@ -43,5 +43,8 @@ Tade's own changes:
   adaptively is read from Pi's catalog.
 - the model list is asked with `initialize` and no message after it (`discoverClaudeModels`), so asking can
   never be a turn.
+- a history replayed with no snapshot of Claude Code's own system messages (a model changed, a conversation
+  from before snapshots) is sent in the order that snapshot gives every later request (`rewriteInitialRequest`,
+  held by `test/replay-order.test.ts`): sent as it came, the next request missed the whole cached history.
 
 Upgrading means taking upstream again and reapplying all of them.

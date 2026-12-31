@@ -141,6 +141,9 @@ describe('Settings is one list', () => {
     // A press refused is not a machine that is not set up.
     draw({ away: { ...away, cannot: 'no device is asking now' }, accounts, shares })
     expect(card()?.hidden).toBe(true)
+    draw({ away: { ...away, listening: false }, accounts, shares })
+    expect(card()?.hidden).toBe(false)
+    expect(card()?.textContent).toContain('Away is not running')
     // Nothing read yet is nothing known: no card.
     draw({})
     expect(card()?.hidden).toBe(true)

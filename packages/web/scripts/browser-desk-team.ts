@@ -480,7 +480,7 @@ async function switched(made: Engine, origin: string, state: object): Promise<vo
           project: box(document.querySelector('.top-tabs .ptab')),
           row: box(document.querySelector('.top-tabs .ptabs-row')),
           find: box(document.querySelector('.find-press')),
-          findLabel: document.querySelector('.find-press').getAttribute('aria-label'),
+          findLabel: document.querySelector('.find-press .btn-words').textContent,
           team: box(document.querySelector('.top-team')),
           heading: getComputedStyle(document.querySelector('.top-inbox')).display,
         }

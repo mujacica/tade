@@ -70,6 +70,12 @@ export function agentEnded(event: TadeEvent): Ended | null {
   // Closed by rule once it finished, which says more than the stop and the
   // lane going just before it, and the work is all still there.
   if (event.type === 'agent_closed') {
+    if (event.detail.idle_ms !== undefined)
+      return {
+        task,
+        why: 'it had done nothing for a while, and closed by itself; it is not marked done, and can be opened again',
+        knows: 2,
+      }
     return { task, why: 'it finished, and closed by itself; it can be opened again', knows: 2 }
   }
   // Removal ends the agent and takes the work with it, which is the most any

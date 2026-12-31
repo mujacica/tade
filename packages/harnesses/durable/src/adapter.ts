@@ -918,6 +918,7 @@ export class DurableAdapter implements WorkerAdapter {
       auth: this.opts.auth ?? null,
       // A lane takes Tade's tools over its socket, and always has its own.
       modules: [],
+      compactAt: spec.compactAt ?? null,
       recordCommits: spec.recordCommits ? { home: spec.recordCommits.home, task: spec.task } : null,
       plain: spec.extras?.plain === true,
       withoutOwnTools: false,
@@ -1019,6 +1020,7 @@ export class DurableAdapter implements WorkerAdapter {
       skills: [...(spec.extras?.skills ?? [])],
       auth: this.opts.auth ?? null,
       modules: [...(spec.extras?.extensions ?? [])],
+      compactAt: spec.compactAt ?? null,
       recordCommits: null,
       plain: spec.extras?.plain === true,
       withoutOwnTools: spec.ownTools === false,

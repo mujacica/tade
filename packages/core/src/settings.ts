@@ -1,5 +1,7 @@
 import { ORG_MONTH_USD, PERSON_DAY_USD } from './boxes.ts'
 import {
+  CLOSE_IDLE_HOURS_DEFAULT,
+  CLOSE_IDLE_MEANS,
   CLOSE_WHEN_DONE_MEANS,
   CLOSE_WHEN_DONE_SAID,
   CLOSE_WHEN_DONE_WORDS,
@@ -539,6 +541,38 @@ export function settingsOf(
           type: { kind: 'flag' },
           live: true,
           keywords: CLOSE_WHEN_DONE_WORDS,
+        },
+        {
+          // Written into what an agent is started with, so one running keeps its own.
+          path: 'agents.compact_tokens',
+          saidAs: ['compact agents at', 'when agents compact', 'agent context limit'],
+          title: 'Compact agents at',
+          means:
+            'how large an agent’s conversation gets before it is summarised, for agents started from now on: every request reads all of it again. 0 leaves it to the harness, which waits for the model’s window to fill',
+          value: String(config.agents.compact_tokens),
+          fallback: '200000',
+          type: { kind: 'number', unit: 'tokens' },
+          keywords: ['context', 'compaction', 'compact', 'summarise', 'tokens', 'limit', 'cost'],
+          live: true,
+        },
+        {
+          path: 'agents.close_idle_hours',
+          saidAs: ['close idle agents', 'idle agents close', 'idle limit'],
+          title: 'Close idle agents after',
+          means: CLOSE_IDLE_MEANS,
+          short: 'an agent that has done nothing for this long closes; its work stays',
+          value: String(config.agents.close_idle_hours),
+          fallback: String(CLOSE_IDLE_HOURS_DEFAULT),
+          type: { kind: 'number', unit: 'hours, 0 for never', from: 0 },
+          live: true,
+          keywords: [
+            'idle',
+            'inactive',
+            'terminals',
+            'open agents',
+            'memory',
+            ...CLOSE_WHEN_DONE_WORDS,
+          ],
         },
         {
           path: 'agents.no_attribution',

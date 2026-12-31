@@ -21,9 +21,9 @@
    ≡│                            ▕│                                                                               ▕││   
    ○│  This machine            ● ▕│ Close agents when done          ████──── off                                  ▕│╯   
     │    laptop · awake          ▕│                                                                               ▕│    
-━   │                            ▕│ No attribution                  ████──── off                                  ▕│   ━
+━   │                            ▕│ Close idle agents after           ‹   2   ›                                   ▕│   ━
     │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
-    │  Tade itself               ▕│ Budget a day                      ‹   no budget   ›           ● checkout: 5 › ▕│   ▕
+    │  Tade itself               ▕│ No attribution                  ████──── off                                  ▕│   ▕
     │    telemetry · extensions… ▕│                                                                               ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕

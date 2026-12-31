@@ -139,6 +139,9 @@
   --term-lost-ink: #f5c26b;
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
+  /* Where a head starts: at the inset, with nothing more over it. Never sooner on a phone: iOS
+     keeps every tap in the inset to itself, so a press reaching into it is dead there. */
+  --head: var(--sat);
   --home-indicator: 13px;
   --sal: env(safe-area-inset-left, 0px);
   --sar: env(safe-area-inset-right, 0px);

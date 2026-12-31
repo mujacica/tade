@@ -5,8 +5,11 @@
 // The panel is dark in both themes: what runs in it chose its colours for one.
 
 import { el, into } from '../dom.js'
-import { runsOf } from '../full-cells.js'
+import { PEN, paintOf, runsOf } from '../full-cells.js'
 import { safeLink } from '../full-grid.js'
+
+/** Dim text in no colour of its own: 4.47:1 on this panel, so it is the panel's own dim instead. */
+const DIM = paintOf({ ...PEN, dim: true }).ink
 
 /** How near its end a reader is still at its end, in pixels. */
 const NEAR = 24
@@ -60,7 +63,7 @@ export function gridOf(on) {
             text: run.text,
             attrs: { href: link, target: '_blank', rel: 'noreferrer noopener' },
           })
-    span.style.color = run.ink
+    span.style.color = run.ink === DIM && run.ground === null ? 'var(--term-dim)' : run.ink
     if (run.ground !== null) span.style.backgroundColor = run.ground
     if (run.bold) span.style.fontWeight = '600'
     if (run.italic) span.style.fontStyle = 'italic'

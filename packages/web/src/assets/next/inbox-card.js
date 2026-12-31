@@ -42,6 +42,13 @@ export const UNDO_MS = 5_000
 /** How long what was done stays over the card, Undo then handing it to Tade. */
 const DONE_MS = 30_000
 
+/** What an answer did, in a few words: the machine's first clause, and that it is for good where it is. */
+export function doneSaid({ row, word, said }) {
+  const first = said.split(/\. | · /)[0].replace(/\.$/, '') || word
+  const always = row.task?.approval && word.startsWith('Always allow ') ? ' · always' : ''
+  return `${first[0].toUpperCase()}${first.slice(1)}${always}`
+}
+
 /**
  * The card's pane. `ctx` is the page's; `opts.step(id, how)` puts another item
  * in front (`how` is `push` for a press of ‹ › or Later, `replace` after an
@@ -222,14 +229,18 @@ export function inboxCardOf(ctx, opts) {
       return
     }
     const where = `${held.row.project || held.row.from || 'Tade'} › ${agentOf(held.row)}`
+    const bad = held.timer === null && !held.ok
     const words =
       held.timer !== null
-        ? `${held.word} · ${where} · sending`
-        : held.ok
-          ? `${held.said || held.word} · ${where}`
-          : `${held.word} · ${where}: ${held.said}`
+        ? `${held.word} · sending`
+        : bad
+          ? `${held.word} · ${where}: ${held.said}`
+          : doneSaid(held)
     textIn(didWords, words)
-    classOn(did, 'is-bad', held.timer === null && !held.ok)
+    // One line: where it was and all the machine said of it are its title. A refusal wraps, whole.
+    if (bad) didWords.removeAttribute('title')
+    else didWords.setAttribute('title', `${held.said || held.word} · ${where}`)
+    classOn(did, 'is-bad', bad)
     undo.hidden = held.timer === null && (!held.ok || !handing())
     textIn(
       undo.querySelector('.btn-words') ?? undo,

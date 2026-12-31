@@ -216,11 +216,18 @@ function toldOf(project: string, events: readonly TadeEvent[]): Map<string, Conf
  * written down as gone, so the next time it appears it is news again. Nothing
  * is said gone where the look said nothing — `undefined` is a look that could
  * not be made, and a forecast nobody could make is not every collision healed.
+ *
+ * One with a side in `over` — finished, and nobody at work on it — is neither
+ * told nor gone. A squash merge leaves its branch looking unmerged for good, so
+ * finished work collided with everything started after it: 31 of the 36 told in
+ * one hour, each an orchestrator's turn. Nothing is lost by waiting: work that
+ * lands moves the base, and the branch it breaks is told as `base`.
  */
 export function conflictsToTell(
   project: string,
   now: readonly Conflict[] | undefined,
   events: readonly TadeEvent[],
+  over: ReadonlySet<string> = new Set(),
 ): { tell: Conflict[]; gone: Conflict[] } {
   if (now === undefined) return { tell: [], gone: [] }
   const told = toldOf(project, events)
@@ -229,6 +236,7 @@ export function conflictsToTell(
   for (const one of now) {
     const key = conflictKey(one)
     seen.add(key)
+    if (one.tasks.some((task) => over.has(task))) continue
     const was = told.get(key)
     if (was && one.files.every((file) => was.files.includes(file))) continue
     tell.push(one)

@@ -349,8 +349,24 @@ async function looked(made: Engine, origin: string, state: object, size: Size): 
       note(
         'did',
         where,
-        await visible(page, '.card-did', one.did),
-        `after the press it says “${one.did}”`,
+        (await page.evaluate(
+          `document.querySelector('.card-did > span').title.includes(${JSON.stringify(one.did)})`,
+        )) === true,
+        `after the press its title says “${one.did}”`,
+      )
+      const line = (await page.evaluate(`(() => {
+        const did = document.querySelector('.card-did > span')
+        const undo = document.querySelector('.card-undo').getBoundingClientRect()
+        const at = did.getBoundingClientRect()
+        return { words: did.textContent, high: at.height / parseFloat(getComputedStyle(did).lineHeight),
+          cut: did.scrollWidth > did.clientWidth + 1,
+          beside: undo.left >= at.right && undo.top < at.bottom && at.top < undo.bottom }
+      })()`)) as { words: string; high: number; cut: boolean; beside: boolean }
+      note(
+        'one line',
+        where,
+        line.high < 1.5 && !line.cut && line.beside,
+        `“${line.words}”, ${line.high.toFixed(1)} lines${line.cut ? ', cut' : ''}, Undo ${line.beside ? 'beside it' : 'elsewhere'}`,
       )
       await shot(`${one.name}-after`)
       await page.goto(`${origin}/?v=settings&at=approvals`)

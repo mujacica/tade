@@ -3908,6 +3908,9 @@ export class Workbench {
         // Said as none for any other thread, so one inherited is never taken for its own.
         ...(isThreadAgent(req.task) ? { [WORKER_ENV.company]: sender.of ?? '' } : {}),
       },
+      ...(this.config.agents.compact_tokens > 0
+        ? { compactAt: this.config.agents.compact_tokens }
+        : {}),
       // Nothing in its commits may say whose they are, so its host writes it down.
       ...(this.plainFor(req.task) && !isChatTask(req.task)
         ? { recordCommits: { home: this.home } }
@@ -5522,7 +5525,7 @@ export class Workbench {
       again: async (lane) => {
         const now = this.registry.get(lane.id as LaneId) ?? lane
         if (isChatLane(now.id) || topicOfAgent(now.id) !== null) await reopenChat(this, now)
-        else await this.reopenAgent({ task: now.task as TaskId, cwd: now.spec.cwd })
+        else await this.reopenAgent({ task: now.task as TaskId, cwd: now.spec.cwd, back: true })
       },
       setLaneAccount: (lane, name) => this.registry.setAccount(lane.id as LaneId, name),
       write: (writes, asked) => this.writeConfigs(writes, asked),

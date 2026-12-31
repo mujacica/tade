@@ -39,9 +39,15 @@ export const KEEPER_PATH = fileURLToPath(new URL('./keeper.ts', import.meta.url)
 const POLL_MS = 150
 /** How long a command that was told to stop is waited for to say how it ended. */
 const STOP_MS = 5_000
-/** The size past which the model is pointed at the whole output, as Pi Durable's `bash` does. */
-const SPILL_BYTES = 50 * 1024
+/**
+ * How much of a command's output the model is given: its end, with the whole kept in a file it is
+ * pointed at, as Pi Durable's `bash` does past 50 KB. What a command prints is read again by every
+ * request after it, and four files printed at once were 200 KB of it. `read` keeps its own limit:
+ * a file asked for by name is one somebody means to read.
+ */
+const SPILL_BYTES = 16 * 1024
 const SPILL_LINES = 2000
+export const BASH_OUTPUT = { maxBytes: SPILL_BYTES, maxLines: SPILL_LINES } as const
 /** Finished calls nobody read again are swept after this: a call cut off past its restart limit. */
 const SWEEP_MS = 24 * 3_600_000
 const MEMO = 'tade.kept'
@@ -246,7 +252,7 @@ export function fencedLine(command: string, env: Record<string, string>, program
 
 /** `bash`, held by a keeper: Pi Durable's own name, description and arguments, `replay: 'safe'`, and a `description` to be drawn by. */
 export function keptBash(opts: KeptOptions): ToolRegistration {
-  const base = createBashTool()
+  const base = createBashTool(BASH_OUTPUT)
   const tool = {
     ...base,
     parameters: describedArguments(base),

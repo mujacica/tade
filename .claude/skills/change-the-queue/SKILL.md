@@ -64,7 +64,16 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   order: told first (`tell`, not news, which can wait until tomorrow), its turn ended, nobody looking.
   A report that could not be told keeps the lane open, is said once and is tried again. A finished
   task with nothing committed reads `failed` once its lane has gone, so anything reading `failed`
-  asks `finished` too (`taskNews`, `reopenStopped`).
+  asks `finished` too (`taskNews`, `reopenStopped`). **Tade bringing an agent back is not somebody
+  opening it**: a start nobody asked for says `back` on its `run_started` (`reopenLost`, an account
+  moved) and leaves the close it is owed; a new way of bringing one back by itself says it too, or
+  every restart keeps finished agents open.
+- **An agent that never says it is done closes for being idle** (`agents.close_idle_hours`, 2 unless
+  said, 0 for never; `idleWaitsOn`). Only the lane goes and nothing calls the task finished:
+  `agent_closed` has `idle_ms` and no `done_by`. **What holds it open is what it waits on** — an
+  answer, a wake, a rate limit, words it has not read (the fold), an approval, work it left running,
+  queued work that comes after it, an Inbox item asking for it (`Heart.heldOpen`) — so something new an agent can wait for is added there. Chats, threads'
+  agents and a server's boxes are not closed by it.
 - **A gate on finished work holds the task it judges, and only holds** (`core/src/gate.ts`): a
   watch that declares `gates` (the done-gate) writes `gate_checking`, `gate_judged` and
   `gate_settled` on the task through `ExtensionWorkbench.gate`. While it checks, and while its
@@ -296,8 +305,12 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   and neither write older than the last commit of it (`hunksFrom`). Every `Project.conflicts`, marked
   `⇄` on both agents and in the plan. The queue's pass tells it (`wire/forecast.ts`): a `conflict_forecast` line first, so it is said once per collision and
   again only for a new file, and a `gone` line when it heals. It goes by `tell()`, not news, because the person asked for the
-  orchestrator to resolve it without them, and news waits for them to speak; `conflictSays` names
-  the one call (`whoYields` picks who gives way, by rule) and whose it is to make is `queue.holds`.
+  orchestrator to resolve it without them, and news waits for them to speak; `conflictsSay` names
+  the one call for each (`whoYields` picks who gives way, by rule) and whose it is to make is `queue.holds`.
+  **Every `tell` is a turn that reads the orchestrator's whole conversation again**, so what one look
+  found in a project goes in one message, a collision with work that is finished is not told (`over`;
+  a squash merge leaves its branch looking unmerged for good, and the base says it once it matters),
+  and files the repository marks `linguist-generated` are left out of a pair.
   **It never holds, starts or stops anything**: a forecast is evidence, and what to do about two
   live agents is a judgement — the orchestrator's, with a tool behind every option it is offered.
 - **Who decides what was held is the person's setting, `queue.holds`.** `orchestrator` (the

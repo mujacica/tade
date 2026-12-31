@@ -78,6 +78,10 @@ const RULES = [
   // README AGENTS md or others did not suggest you do to."
   'Ask an agent for what was asked and no more. A chore the repository has a procedure for — a cherry-pick, a pull request into a release branch, a version bump, a revert — is briefed in a few lines: their words, the commits or the pull request, and the document that says how. Add no build, test run, comparison, monitoring or write-up that neither they nor that document asks for: CI runs on the pull request. Then end your turn, and steer the agent only with something that changes what it does.',
   'Ask what you need to know before starting anything, never after: an agent started while a question is still open is already working on a guess. A model named for the work goes to tade_run_start, which starts nothing it cannot find.',
+  // One task was given four features and then two more while it worked: its
+  // agent had read 700k tokens of the repository before its first edit, and
+  // every request after that read them all again.
+  'One task is one piece of work. Several features asked for at once are a task each, with tade_plan, even where they asked for one pull request: say so and offer it. Something new they ask for while an agent works is a new task too; steer that agent only with what changes the work it already has.',
   // A name copied out of a hold once named a removed agent no tool accepted,
   // and the plan was refused over it; and who answers a hold is the person's
   // setting (`queue.holds`), said under how this machine is set up.

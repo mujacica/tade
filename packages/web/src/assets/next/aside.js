@@ -4,12 +4,13 @@
 // what the stylesheets lay the page out by changes (`LAYOUT_QUERIES`), so a page
 // turned into a shape is drawn exactly as one that opened in it.
 
-import { asideOf, railRight } from './frame.js'
+import { ASIDE_PX, asideOf, foldScreen, railRight } from './frame.js'
 
 /** The insets as the page's own CSS has them (`--sal`, `--sar`), in pixels. */
 function insetsOf(probe) {
   const style = getComputedStyle(probe)
   return {
+    top: Number.parseFloat(style.paddingTop) || 0,
     left: Number.parseFloat(style.paddingLeft) || 0,
     right: Number.parseFloat(style.paddingRight) || 0,
   }
@@ -53,7 +54,7 @@ const SEGMENTED = [SPLIT, '(vertical-viewport-segments: 2), (spanning: single-fo
 /** Where the screens' own navigation is drawn, with its Tade button beside the work. */
 const NAV_TADE = '(max-width: 1100px), (pointer: coarse)'
 
-/** `has-aside`, `rail-right`, `nav-tade` and `--aside` on the root, now and whenever the screen changes; `changed` hears each change. */
+/** `has-aside`, `rail-right`, `has-brow`, `nav-tade` and `--aside` on the root, now and whenever the screen changes; `changed` hears each change. */
 export function asideOn(root = document.documentElement, changed = () => {}) {
   if (typeof getComputedStyle !== 'function') return
   const probe = document.createElement('div')
@@ -73,17 +74,21 @@ export function asideOn(root = document.documentElement, changed = () => {}) {
       top: one.top ?? one.y ?? 0,
       width: one.width ?? 0,
     }))
-    const width = asideOf({ ...insetsOf(probe), segments })
-    const right = railRight(width, segments)
+    const insets = insetsOf(probe)
+    const width = asideOf({ ...insets, segments })
+    const right = railRight(width, segments, globalThis.screen)
+    // A Duo's strip along the top: the status pill at its right, the rest the page's to draw in.
+    const brow = insets.top >= ASIDE_PX && foldScreen(globalThis.screen)
     // An open fold keeps its collapsed line on the second half; every other
     // layout with the screens' own navigation already has a Tade button there.
     const open = width === 0 && globalThis.matchMedia?.(SPLIT)?.matches === true
     const navTade = globalThis.matchMedia?.(NAV_TADE)?.matches === true && !open
-    const shape = `${width} ${right} ${navTade}`
+    const shape = `${width} ${right} ${navTade} ${brow}`
     if (shape === was) return
     was = shape
     root.classList.toggle('has-aside', width > 0)
     root.classList.toggle('rail-right', right)
+    root.classList.toggle('has-brow', brow)
     root.classList.toggle('nav-tade', navTade)
     if (width > 0) root.style.setProperty('--aside', `${width}px`)
     else root.style.removeProperty('--aside')
@@ -92,6 +97,9 @@ export function asideOn(root = document.documentElement, changed = () => {}) {
   globalThis.addEventListener('resize', fit, { passive: true })
   globalThis.addEventListener('orientationchange', fit, { passive: true })
   globalThis.visualViewport?.addEventListener?.('resize', fit, { passive: true })
+  // A fold can come with the page away, and its events with it: looked at again on the way back.
+  document.addEventListener('visibilitychange', fit)
+  globalThis.navigator?.devicePosture?.addEventListener?.('change', fit)
   for (const query of [...SEGMENTED, NAV_TADE])
     globalThis.matchMedia?.(query)?.addEventListener?.('change', fit)
   fit()
