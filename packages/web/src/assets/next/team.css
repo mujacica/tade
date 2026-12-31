@@ -262,6 +262,23 @@
     min-height: 44px;
     padding: 0 var(--s2);
   }
+  /* A finger's 44px in the same 34px place: the margins reach into gaps, not the name. */
+  .tg-say .tg-head > .btn.bare {
+    justify-content: center;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+  }
+  .tg-say .tg-head > .btn.bare:nth-last-child(2) {
+    margin-left: -7px;
+    margin-right: -3px;
+  }
+  .tg-say .tg-head > .btn.bare:last-child {
+    margin-left: -3px;
+    margin-right: -7px;
+  }
   .tg-field textarea {
     min-height: 44px;
     font-size: var(--field);

@@ -540,6 +540,42 @@ describe('on the page', () => {
     expect((all() as unknown as { hidden: boolean }).hidden).toBe(true)
   })
 
+  it('hides the graph with no agents, even while Tade answers, and shows it with one', () => {
+    const ctx = { session: () => ({}), paint: () => {}, now: () => NOW }
+    const node = new StillDocument().createElement('aside') as unknown as StillElement
+    let graph: StillElement | null = null
+    const talk = {
+      type: () => {},
+      here: () => true,
+      over: (one: StillElement) => {
+        graph = one
+      },
+      through: (does: () => void) => does(),
+      shown: () => [],
+      store: (one: unknown) => one,
+    }
+    const pane = { rowMenu: vi.fn(), rowQuick: vi.fn() }
+    const team = teamOn(ctx, node, talk, null, pane)
+    const store = Object.assign(emptyStore(), { had: true })
+    const look = (rows: ReturnType<typeof row>[]) => team.look({ on: true, rows, store, now: NOW })
+    const hidden = () => (graph as unknown as { hidden: boolean }).hidden
+
+    look([])
+    expect(hidden()).toBe(true)
+    look([row('ledger/a', 'work')])
+    expect(hidden()).toBe(false)
+    look([])
+    expect(hidden()).toBe(true)
+
+    const call = steer('1', 1, 'ledger/a · "go on"', 'running')
+    store.rows.chat.set(call.id, call)
+    store.you = { talk: { busy: true } }
+    look([])
+    expect(hidden()).toBe(true)
+    look([row('ledger/a', 'work')])
+    expect(hidden()).toBe(false)
+  })
+
   it('moves its top-bar slot before the flexible project row', () => {
     const ctx = { session: () => ({}), paint: () => {}, now: () => NOW }
     const dom = new StillDocument()

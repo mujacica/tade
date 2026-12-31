@@ -250,10 +250,8 @@ async function opened(
       devicePosture: { type: 'continuous' },
     })
     if (cdp !== null) {
-      await until(
-        page,
-        `(globalThis.viewport?.segments ?? globalThis.visualViewport?.segments ?? []).length === 2`,
-      )
+      // A screenshot resets Chromium's metrics; the segments can lag the fold being asked for again.
+      await page.waitForTimeout(100)
       await painted(page)
     }
   }
@@ -940,8 +938,13 @@ async function graph(made: Engine, origin: string, state: object): Promise<void>
       beat()
       const where = `${size.name} ${name}`
       const { context, page, noise } = await opened(made, origin, state, size, '/?v=tade')
-      await until(page, `document.querySelector('.tg')?.checkVisibility() === true`)
-      await page.waitForTimeout(500)
+      await until(
+        page,
+        `document.querySelector('.tg-now')?.textContent.length > 0 && document.querySelectorAll('.tg-agent').length === ${all.length}`,
+      )
+      await painted(page)
+      if (all.length > 0)
+        await until(page, `document.querySelector('.tg')?.checkVisibility() === true`)
       const got = (await page.evaluate(`(() => {
         const tg = document.querySelector('.tg').getBoundingClientRect()
         const words = document.querySelector('.tade .talk-scroll').getBoundingClientRect()
@@ -994,6 +997,68 @@ async function graph(made: Engine, origin: string, state: object): Promise<void>
         await shot(page, `graph-${size.name}-dot`)
       }
       note('quiet', where, noise.length === 0, noise.join('; ') || 'nothing thrown')
+      await context.close()
+    }
+  }
+
+  // No row with nobody at work, and a finger's presses, at every size in both themes.
+  for (const [size, label] of [
+    [SIZES[0], 'phone'],
+    [SIZES[1], 'duo-closed'],
+    [DUO_OPEN, 'duo-open-wide'],
+    [DUO_OPEN_UP, 'duo-open-upright'],
+    [IPAD, 'ipad'],
+    [DESK, 'desk'],
+  ] as const) {
+    for (const dark of [true, false]) {
+      const theme = dark ? 'dark' : 'light'
+      const where = `${label} ${theme}`
+      world()
+      talks = []
+      tasks = []
+      chats.set('own', northwind())
+      beat()
+      const { context, page, fold } = await opened(made, origin, state, size, '/?v=tade', dark)
+      await until(
+        page,
+        `document.querySelector('.tg-now')?.textContent === 'Ready for your next message'`,
+      )
+      await painted(page)
+      const empty = (await page.evaluate(`(() => {
+        const one = document.querySelector('.tg')
+        return { shown: one.checkVisibility(), high: one.getBoundingClientRect().height }
+      })()`)) as { shown: boolean; high: number }
+      note(
+        'no row with nobody at work',
+        where,
+        !empty.shown && empty.high === 0,
+        JSON.stringify(empty),
+      )
+      await shot(page, `graph-none-${label}-${theme}`)
+      await fold()
+
+      tasks = [at(0)]
+      beat()
+      await until(
+        page,
+        `document.querySelector('.tg')?.checkVisibility() === true && document.querySelectorAll('.tg-agent').length === 1`,
+      )
+      await page.click('.tg-agent .tg-press')
+      await until(
+        page,
+        `document.querySelector('.tg-say [aria-label="Close"]')?.checkVisibility() === true`,
+      )
+      const presses = (await page.evaluate(
+        `[...document.querySelectorAll('.tg-say .tg-head > .btn.bare')].map((one) => {
+          const at = one.getBoundingClientRect()
+          return { width: at.width, height: at.height }
+        })`,
+      )) as { width: number; height: number }[]
+      const fits = size.touch
+        ? presses.length === 2 && presses.every((one) => one.width >= 44 && one.height >= 44)
+        : presses.length === 2 && presses.every((one) => one.width === 34 && one.height === 36)
+      note('44px presses where a finger needs them', where, fits, JSON.stringify(presses))
+      await shot(page, `graph-box-${label}-${theme}`)
       await context.close()
     }
   }

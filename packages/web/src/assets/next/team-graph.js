@@ -360,8 +360,14 @@ export function graphOn(ctx, talk, pane) {
         unfolded = false
       }
       view = { tade, team, is }
-      talk.over(node)
-      node.hidden = false
+      const hidden = team.boxes.length === 0
+      // The row is above the words: the conversation holds the reader while it appears or goes.
+      if (node.hidden === hidden) talk.over(node)
+      else
+        talk.through(() => {
+          talk.over(node)
+          node.hidden = hidden
+        })
       drawn()
       const looked = document.visibilityState !== 'hidden'
       // A machine not heard from yet has said nothing that could be new.
