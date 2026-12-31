@@ -86,7 +86,7 @@ export function ageOf(at: number, now: number, date: (at: number) => string): st
 
 /** Who a line is by, as a row says who spoke last: `You`, `Tade` or the company whose orchestrator it was, the agent. */
 export function whoSaid(
-  line: Pick<ThreadLine, 'by' | 'task' | 'owner'>,
+  line: Pick<ThreadLine, 'by' | 'task' | 'owner' | 'from'>,
   thread: Pick<Thread, 'task'>,
   owners: readonly ChannelOwner[] = [],
 ): string {
@@ -95,7 +95,9 @@ export function whoSaid(
   if (line.by === 'you' || line.by === 'device') return 'You'
   if (line.by === 'orchestrator' || line.by === 'tade') return 'Tade'
   if (line.by === 'watch') return 'watch'
-  const task = line.task ?? thread.task
+  // A thread's own agent has no name but its id.
+  if (line.from?.startsWith('here/')) return 'agent'
+  const task = line.from ?? line.task ?? thread.task
   return task ? (task.split('/').at(-1) ?? 'agent') : 'agent'
 }
 

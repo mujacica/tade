@@ -162,6 +162,27 @@ describe('the thread as whoever is asked is told it', () => {
     ])
   })
 
+  it('tells what another agent reported, and never their own report back', () => {
+    const report = (seq: number, says: string, from: string) =>
+      line(seq, says, { type: 'task_done', kind: 'notice', by: 'agent', from })
+    const lines = [
+      line(1, 'test it', { to: ['@tade'] }),
+      report(2, 'The cookie is kept for 5 s.', 'tade/second'),
+      report(3, 'Watched it.', 'tade/first'),
+      line(4, 'CI passed', { type: 'ci_settled', kind: 'notice', by: 'tade' }),
+      line(5, 'that is fine', { to: ['tade/first'] }),
+    ]
+    // Its own report is no sign it read the one before it.
+    expect(told(lines, { who: 'tade/first' })?.split('\n').slice(1)).toEqual([
+      '2026-12-30 09:01 the person: test it',
+      '2026-12-30 09:02 tade/second: The cookie is kept for 5 s.',
+    ])
+    // Never one it may not be told.
+    expect(told(lines, { who: 'tade/first', may: (one) => one.by === 'you' })).not.toContain(
+      'cookie is kept',
+    )
+  })
+
   it('is nothing where they have heard all of it, or the question is all there is', () => {
     const lines = [
       line(1, 'hi', { to: ['@tade'] }),

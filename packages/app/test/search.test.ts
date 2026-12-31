@@ -798,6 +798,22 @@ describe('threads', () => {
     expect(keys('sandbox from:@tade')).toEqual([])
     expect(keys('tag waits from:@tade')).toEqual(['topic:t1'])
     expect(keys('track it from:@tade')).toEqual([])
+    // A report is its agent's, in a thread whose first task is another's.
+    const t1 = threads.find((one) => one.thread.key === 'topic:t1') as SearchThread
+    const report = { ...t1.thread.lines[0], by: 'agent', from: 'tade/other', says: 'the walk ran' }
+    const shared = {
+      ...t1,
+      thread: { ...t1.thread, lines: [report as (typeof t1.thread.lines)[0]] },
+    }
+    const from = (who: string) =>
+      searchResults(`walk ran from:@${who}`, {
+        entries,
+        files,
+        matches: [],
+        threads: [shared],
+      }).filter((one) => one.kind === 'thread').length
+    expect(from('other')).toBe(1)
+    expect(from('release-notes')).toBe(0)
   })
 
   it('narrows by what a thread is and what it holds, and a filter alone lists what it lets through', () => {

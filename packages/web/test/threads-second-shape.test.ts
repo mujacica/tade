@@ -182,6 +182,21 @@ describe('a thread in the second shape', () => {
   })
 })
 
+describe('a report in a thread of several agents', () => {
+  it('is named for the agent that made it, by the line it was read from', () => {
+    const report = said(4, 'agent', 'It ran.', {
+      kind: 'notice',
+      type: 'task_done',
+      from: 'tade/second',
+    })
+    const one = thread({ task: 'tade/first', lines: [report] })
+    expect(threadViewOut(input(one, more({})), one.key, [], null).lines[0]).toMatchObject({
+      from: 'tade/second',
+      who: 'second',
+    })
+  })
+})
+
 describe('a card in a thread', () => {
   const waits = (key: string, over: Partial<Waiting>) =>
     ({ key, rev: `rev of ${key}`, kind: 'asked', task: null, ...over }) as Waiting
@@ -206,6 +221,9 @@ describe('a card in a thread', () => {
     expect(cardIn(card('document_ready'))).toEqual(is('document:x'))
     // The line's own task before the thread's.
     expect(cardIn(card('watch_found', { task: 'tade/y' }))).toEqual(is('proposal:y'))
+    // And whose agent it is from: one agent's card never answers what another's waits on.
+    expect(cardIn(card('permission_request', { from: 'tade/other' }))).toEqual(is('approval:other'))
+    expect(cardIn(card('document_ready', { from: 'tade/other' }))).toBeUndefined()
     // Answered since, or never an item: a line with no card, never another's.
     expect(cardIn(card('question_asked', { asked: 'gone' }))).toBeUndefined()
     expect(cardIn(card('something_else'))).toBeUndefined()

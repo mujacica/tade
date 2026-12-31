@@ -681,6 +681,54 @@ describe('threadArea: Pinned, then Channels — no sections (channels only)', ()
   })
 })
 
+describe('a report in a thread of several agents', () => {
+  const event = (seq: number, type: string, task: string | null, detail = {}): TadeEvent =>
+    ({
+      seq,
+      ts: new Date(Date.parse('2026-12-31T12:00:00.000Z') + seq * 1000).toISOString(),
+      type,
+      urgency: 'routine',
+      task,
+      lane: null,
+      run: null,
+      detail,
+    }) as TadeEvent
+  const made = (seq: number, task: string) =>
+    event(seq, 'conversation_attached', task, { integration: 'tade', thread: 'topic:a' })
+
+  it('is from the agent that made it, never the thread’s first task', () => {
+    const second = 'tade/second'
+    const events = [
+      event(1, 'thread_started', null, { thread: 'topic:a', title: 'Two agents', by: 'you' }),
+      made(2, 'tade/first'),
+      made(3, second),
+      event(4, 'leftovers_reported', second, { items: [{}, {}] }),
+      event(5, 'task_done', second, { by: 'agent', summary: 'It ran.' }),
+      event(6, 'document_ready', second, { asked: 'Read it' }),
+      event(7, 'permission_request', second, { summary: 'git push' }),
+      event(8, 'question_asked', second, { id: 'q1', question: 'Which?', by: 'agent' }),
+      // Answered by somebody else, and closed by the person: neither is that agent speaking.
+      event(9, 'question_answered', second, { id: 'q1', answer: 'This.', by: 'agent' }),
+      event(10, 'task_done', second, { by: 'you', summary: 'Done.' }),
+    ]
+    const places = placesFrom(events)
+    const topic = threadsFrom(events, {
+      places,
+      now: Date.parse('2026-12-31T13:00:00Z'),
+    }).byKey.get('topic:a')
+    expect(topic?.task).toBe('tade/first')
+    expect(topic?.lines.slice(3).map((one) => [one.type, one.from])).toEqual([
+      ['leftovers_reported', second],
+      ['task_done', second],
+      ['document_ready', second],
+      ['permission_request', second],
+      ['question_asked', second],
+      ['question_answered', undefined],
+      ['task_done', undefined],
+    ])
+  })
+})
+
 describe('unread counts threads with words new since the person looked (Amir, 28 Dec)', () => {
   const T0 = Date.parse('2026-12-28T08:00:00.000Z')
   const event = (seq: number, type: string, task: string | null, detail = {}): TadeEvent =>
