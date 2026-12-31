@@ -49,6 +49,7 @@ import {
   ORCHESTRATOR_TAB,
   openLine,
   projects,
+  streamed,
   threadTypedInto,
 } from '../model.ts'
 import {
@@ -823,7 +824,7 @@ export class Threads implements Subject {
     } = state.threads
     const merged = { ...(moved ? kept : state.threads), ...next }
     const { automations, ...rest } = merged
-    // The `─ New ─` rule: above the first line not yet seen in the thread being opened,
+    // The `NEW` rule: above the first line not yet seen in the thread being opened,
     // read before opening it writes `thread_seen`, and kept until the thread is left.
     const opening =
       next.thread !== undefined && next.thread !== null && next.thread !== state.threads.thread
@@ -998,6 +999,19 @@ export class Threads implements Subject {
           ...this.wire.state,
           threads: unfolded ? rest : { ...rest, unfolded: true },
         })
+        this.wire.draw()
+      },
+      // Back to where new messages land: the thread's own, or the channel's beside it.
+      [THREADS_ACTIONS.newest]: (which) => {
+        const { state } = this.wire
+        const thread =
+          (which || (this.current().startsWith('channel:') ? 'channel' : 'thread')) === 'thread'
+        const { reveal: _reveal, ...threads } = state.threads
+        this.wire.put(
+          thread
+            ? { ...state, page: { of: '', offset: 0 } }
+            : { ...state, threads, listScroll: streamed(state) ? 0 : state.listScroll },
+        )
         this.wire.draw()
       },
       [THREADS_ACTIONS.pin]: (key) =>

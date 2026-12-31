@@ -1,9 +1,9 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS  3                     / search  ▕│ # general                                                                                    Tade answers ▾ 
+▖ ▄▄▄ │ THREADS  3                     / search  ▕│ # general  Tade answers ▾                                                                                   
 ▌  1  │                                          ▕│ sorted a–z · s                                                                                              
 ▘ ▀▀▀ │  # general                             2 ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ▄▄▄ │  # releases                            1 ▕│                                                                                                             
+  ▄▄▄ │  # releases                ? asks you  1 ▕│                                                                                                             
    #  │  # incidents                             ▕│  ● Disk space in Downloads                                                                     1 new  49m   
   ▀▀▀ │                                          ▕│    agent: 41 GB in 212 files older than a year, most of it .dmg installers.                                 
 ──────│  + Add channel                           ▕│                                                                                                             

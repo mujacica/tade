@@ -380,7 +380,7 @@ export interface AppState {
     reveal?: true
     /**
      * When the first line the person had not seen was said, as the thread was
-     * opened: the `─ New ─` rule sits above it until they leave the thread,
+     * opened: the `NEW` rule sits above it until they leave the thread,
      * though opening it is what settles its unread.
      */
     since?: number
@@ -399,6 +399,11 @@ export interface AppState {
   }
   /** How far the Threads place's middle list is scrolled, from its top. */
   listScroll: number
+  /**
+   * When the newest message of the channel was said as it was scrolled off its foot: what came
+   * later is new. Read only while it is off it (`newestRead`).
+   */
+  listEnd?: number
   /** The DECISIONS items ticked to answer together, by key, in the order ticked. */
   ticked: string[]
   /**
@@ -458,7 +463,7 @@ export interface AppState {
    * top, and which page that was (`pageOf`). The place is that page's and no
    * other's: every other page is at its top when it is come to.
    */
-  page: { of: string; offset: number }
+  page: { of: string; offset: number; end?: number }
   /**
    * How far down the command on an approval's card is scrolled, and which
    * request that was (`scrollKey`): the next one starts at its first line.
@@ -530,6 +535,8 @@ export interface AppState {
     across?: boolean
     /** What its scrolling is kept for (`Reach.of`). */
     of?: string
+    /** When its newest message was said as it was taken hold of (`Reach.end`). */
+    end?: number
   } | null
   /** A second lane shown with an agent's own, by task: a shell beside it, or below. */
   splits: Record<string, Split>
@@ -1693,6 +1700,23 @@ export function offsetOf(
 }
 
 /**
+ * When the newest message somebody had at the foot of a conversation was said, while it is
+ * scrolled off it: a channel's (`list`), or the open thread's (`page`). Undefined at the foot,
+ * where nothing is new. Round the thread just opened, it is when that was opened.
+ */
+export function newestRead(state: AppState, area: 'list' | 'page'): number | undefined {
+  if (area === 'page') return state.page.of === pageOf(state) ? state.page.end : undefined
+  if (state.threads.reveal) return state.threads.opened
+  return state.listScroll > 0 ? state.listEnd : undefined
+}
+
+/** Going on up keeps what was newest as the foot was left; leaving it takes the last drawing's. */
+function endKept(was: number | undefined, reach: Reach): { end?: number } {
+  const end = was ?? reach.end
+  return end === undefined ? {} : { end }
+}
+
+/**
  * Which page the main pane is on, as far as where it was scrolled to goes:
  * everything that decides what it draws, put together. Only ever compared,
  * so coming to another page — through whichever door, a blocking agent
@@ -1729,6 +1753,7 @@ export function grabBar(
     across?: boolean
     at?: number
     of?: string
+    end?: number
   },
   track: { top: number; rows: number },
   y: number,
@@ -1901,12 +1926,24 @@ export function atOffset(
       // At a conversation's end it is let go of again, so what is said next is still in view.
       return state.side === 'threads' && state.threads.thread !== null && back === 0
         ? { ...state, page: { of: '', offset: 0 } }
-        : { ...state, page: { of: pageOf(state), offset } }
+        : {
+            ...state,
+            page: { of: pageOf(state), offset, ...endKept(newestRead(state, area), reach) },
+          }
     case 'card':
       return { ...state, card: { of: reach.of ?? '', offset } }
     case 'list': {
       const { reveal: _shown, ...threads } = state.threads
-      return { ...state, threads, listScroll: streamed(state) ? back : offset }
+      const { listEnd: _end, ...rest } = state
+      // Drawn round the thread just opened, it was off its foot only where the bar said so.
+      const atFoot = state.threads.reveal && (reach.at ?? 0) >= reach.total - reach.shown
+      const { end } = endKept(atFoot ? undefined : newestRead(state, area), reach)
+      return {
+        ...rest,
+        threads,
+        listScroll: streamed(state) ? back : offset,
+        ...(end !== undefined && { listEnd: end }),
+      }
     }
   }
 }

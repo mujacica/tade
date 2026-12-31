@@ -1,38 +1,38 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ THREADS  3                     / search  ▕│ # general                             Tade answers ▾ │ Which backup to keep                   ☆   wide   ×  
-   ✓  │                                          ▕│──────────────────────────────────────────────────────│ Tade answers ▾ · 18 msgs · started Sun 13 Sep 12:50  
-  ▀▀▀ │  # general                             2 ▕│                                                      │──────────────────────────────────────────────────────
-  ▄▄▄ │  # releases                            1 ▕│                                                      │                                                      
-   #  │  # incidents                             ▕│                                                      │                                                      
-  ▀▀▀ │                                          ▕│                                                      │                                                      
-──────│  + Add channel                           ▕│                                                      │                                                      
+  ▄▄▄ │ THREADS  3                     / search  ▕│ # general  Tade answers ▾                            │ Thread  # general                       ⋯   wide   × 
+   ✓  │                                          ▕│──────────────────────────────────────────────────────│──────────────────────────────────────────────────────
+  ▀▀▀ │  # general                             2 ▕│                                                      │  Y  You  Today at 12:50                              
+  ▄▄▄ │  # releases                ? asks you  1 ▕│                                                      │ which of the two backups should I keep?              
+   #  │  # incidents                             ▕│                                                      │──────────────────────────────────────────────────────
+  ▀▀▀ │                                          ▕│                                                      │ 17 replies                                           
+──────│  + Add channel                           ▕│                                                      │──────────────────────────────────────────────────────
 ▖ ▄▄▄ │                                          ▕│                                                      │                                                      
-▌  M  │                                          ▕│                                                      │                                                      
+▌  M  │                                          ▕│                                                      │ ▸ 12 more messages  o                                
 ▘ ▀▀▀ │                                          ▕│                                                      │                                                      
-      │                                          ▕│                                                      │                                                      
-      │                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │  T  Tade  13:03                                      
+      │                                          ▕│                                                      │     Check 12 passed on both.                         
       │                                          ▕│  ▸ Archived · 1                                      │                                                      
-      │                                          ▕│                                                      │ ▌ you  12:50                                         
-      │                                          ▕│ ────────────────────── Today ─────────────────────── │   which of the two backups should I keep?            
+      │                                          ▕│                                                      │  Y  You  13:04                                       
+      │                                          ▕│ Today                                                │     And check 13?                                    
+      │                                          ▕│ ──────────────────────────────────────────────────── │                                                      
+      ┃                                          ▕│  Y  You  12:20                                       │  T  Tade  13:05                                      
+      │                                          ▕│     read the Regal plan and tell me what is weak in  │     Check 14 passed on both.                         
+      │                                          ▕│     it                                               │                                                      
+      │                                          ▕│     1 reply  Today at 12:22                          │  Y  You  13:06                                       
+      │                                          ▕│                                                      │     And check 15?                                    
+      │                                          ▕│  Y  You  12:50                                       │                                                      
+      │                                          ▕│     which of the two backups should I keep?          │  T  Tade  13:07                                      
+      │                                          ▕│      T  17 replies  Today at 13:07                   │     Check 16 passed on both.                         
       │                                          ▕│                                                      │                                                      
-      ┃                                          ▕│ ▌ you  12:20                                         │ ▸ 12 more messages  o                                
-      │                                          ▕│   read the Regal plan and tell me what is weak in    │                                                      
-      │                                          ▕│   it                                                 │ ▌ Tade  13:03                                        
-      │                                          ▕│   └ 1 reply · 12:22                                  │   Check 12 passed on both.                           
+      │                                          ▕│  Y  You  13:10                                       │                                                      
+      │                                          ▕│     what is taking all the space in Downloads?       │                                                      
+──────│                                          ▕│      A  1 reply  Today at 13:11 ●                    │                                                      
       │                                          ▕│                                                      │                                                      
-      │                                          ▕│ ▌ you  12:50                                         │ ▌ you  13:04                                         
-      │                                          ▕│   which of the two backups should I keep?            │   And check 13?                                      
-      │                                          ▕│   └ Tade · 17 replies · 53m                          │                                                      
-      │                                          ▕│                                                      │ ▌ Tade  13:05                                        
-      │                                          ▕│ ▌ you  13:10                                         │   Check 14 passed on both.                           
-      │                                          ▕│   what is taking all the space in Downloads?         │                                                      
-──────│                                          ▕│ ● └ its agent · 1 reply · 49m                        │ ▌ you  13:06                                         
-      │                                          ▕│                                                      │   And check 15?                                      
-   ▦  │                                          ▕│ ▌ you  13:48                                         │                                                      
-   ≡  │                                          ▕│   why is my laptop’s fan going?                      │ ▌ Tade  13:07                                        
-   ○  │                                          ▕│ ● └ Tade · 1 reply · 12m                             │   Check 16 passed on both.                           
-      │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ b close · w wide · n message the channel · i who · … 
+   ▦  │                                          ▕│  Y  You  13:48                                       │                                                      
+   ≡  │                                          ▕│     why is my laptop’s fan going?                    │                                                      
+   ○  │                                          ▕│      T  1 reply  Today at 13:48 ●                    │                                                      
+      │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ b close · w wide · n message the channel · i about … 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕
@@ -41,6 +41,6 @@
                                                                                                                                                                ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
 ─ ↳ # general › Which backup to keep ─ To Tade ▾ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Reply · @ asks somebody else · / commands                                                                                                                      
+ Add a reply · @ asks somebody else · / commands                                                                                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

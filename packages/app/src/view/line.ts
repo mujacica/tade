@@ -97,7 +97,7 @@ function invite(state: AppState, frame: Frame, goes: GoesIn | null): string {
   }
   return key === null
     ? `Message ${goes.place} · @ asks somebody else · / commands`
-    : `Reply · @ asks somebody else · / commands`
+    : `Add a reply · @ asks somebody else · / commands`
 }
 
 /** The orchestrator in front, by name, where there are several (`talks.ts`). */

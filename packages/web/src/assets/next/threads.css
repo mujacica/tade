@@ -5,7 +5,7 @@
    title --fs3 semibold, a time --fs1) and one control height: 36px with a mouse, 44px by touch. */
 .th-grid {
   /* Where a message's words start in its row. */
-  --th-in: calc(var(--s2) + 32px + var(--s3));
+  --th-in: calc(var(--s2) + 36px + var(--s3));
   /* As wide as Agents' list, by the same grip (`sizes.js`). */
   --th-side: var(--w-side);
   flex: 1;
@@ -225,7 +225,7 @@ a.th-group-hd.on {
   color: var(--ink);
   font-weight: 650;
 }
-.th-group-hd > .th-age,
+.th-group-hd > .th-age:not([data-tone="need"]),
 .th-group-sub {
   display: none;
 }
@@ -313,6 +313,13 @@ a.th-group-hd.on {
   color: var(--faint);
   font: var(--fs1) / 1 var(--mono);
 }
+.th-age[data-tone="need"] {
+  /* Part of the ink with it: the lit row's ground is too dark for the violet alone. */
+  color: color-mix(in srgb, var(--st-need) 80%, var(--ink));
+  font: 600 var(--fs1) / 1 var(--ui);
+  text-transform: none;
+  letter-spacing: 0;
+}
 .th-r2 {
   display: block;
   overflow: hidden;
@@ -354,9 +361,8 @@ a.th-group-hd.on {
 .th-grid[data-show$="chan main"] > .th-main {
   border-left: 1px solid var(--line);
 }
-/* A thread's head, as an agent's: its name on one line, one quiet line under it — its agent's
-   state with the agent rows' own turning mark, then what it runs on and where — and ■ Stop and ⋯
-   at the line's end. Never wrapped, never a letter to a line (`browser-desk-threads.ts`'s `head`). */
+/* A thread's head says two things, as Slack's: that it is one, and of which channel; ■ Stop and ⋯
+   are at the line's end. Never wrapped, never a letter to a line (`browser-desk-threads.ts`'s `head`). */
 .th-head {
   display: flex;
   align-items: center;
@@ -364,16 +370,6 @@ a.th-group-hd.on {
   min-height: 52px;
   padding: var(--s1) var(--s3) var(--s1) var(--s4);
   border-bottom: 1px solid var(--line);
-}
-.th-to-chan .btn-words {
-  max-width: 14ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.btn.th-to-chan {
-  gap: var(--s1);
-  padding: 0 var(--s2);
 }
 .th-hd {
   flex: 1 1 0;
@@ -429,8 +425,6 @@ a.th-group-hd.on {
 .th-under .th-meta {
   flex: 1 1 0;
 }
-.th-meta .mk,
-.threads-screen > .mh > .sub .mk,
 .th-st .mk {
   width: auto;
   margin-right: var(--s1);
@@ -539,7 +533,7 @@ a.th-group-hd.on {
 }
 .th-root {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
+  grid-template-columns: 36px minmax(0, 1fr);
   gap: var(--s3);
   margin: 0 var(--s2);
   padding: var(--s2);
@@ -571,6 +565,20 @@ a.th-group-hd.on {
   font-size: var(--fs3);
   font-weight: 800;
   line-height: 1.25;
+}
+/* What a speaker is, where they are not a person: a small word on its own ground, as Slack's APP. */
+.th-tag {
+  align-self: center;
+  padding: 0 var(--s1);
+  border-radius: 3px;
+  background: var(--raised);
+  color: var(--dim);
+  font: 600 var(--fs1) / 16px var(--ui);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.th-tag:empty {
+  display: none;
 }
 /* Who it is, without reading it: Tade's name in its amber, an agent's in its face's colour, and the
    person's in the page's own ink. */
@@ -774,7 +782,7 @@ a.th-group-hd.on {
 .th-lines > li {
   flex: none;
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
+  grid-template-columns: 36px minmax(0, 1fr);
   gap: var(--s3);
   margin: 0 calc(0px - var(--s2));
   padding: var(--s2);
@@ -782,17 +790,19 @@ a.th-group-hd.on {
   font-size: var(--fs2);
   line-height: 1.45;
 }
-.th-lines > li + li:not(.th-day) {
+.th-lines > li + li:not(.th-day, .th-replies) {
   margin-top: var(--s1);
 }
-.th-lines > li:not(.th-day, .th-ask, .th-job-row):hover {
+.th-lines > li:not(.th-day, .th-ask, .th-job-row, .th-replies, .is-root):hover {
   background: var(--hover);
 }
-/* A day is a heading over what was said on it, on a rule of its own, as Slack's. */
+/* A day is a heading over what was said on it, on a rule of its own, as Slack's; NEW stands at the
+   rule's other end and colours it, kept until what is open is left. */
 .th-lines > .th-day,
 .th-roots > .th-day {
   display: flex;
-  align-items: center;
+  align-items: baseline;
+  justify-content: space-between;
   gap: var(--s2);
   margin: var(--s3) var(--s4) var(--s1);
   padding: 0 0 var(--s1);
@@ -807,26 +817,68 @@ a.th-group-hd.on {
 :is(.th-lines, .th-roots) > .th-day:first-child {
   margin-top: var(--s1);
 }
-/* What stands between messages of one day: a word, then its rule. The first unread is under New,
-   kept until you leave the thread; what came of the first message is under Replies. */
-.th-lines > .th-day:is(.is-new, .is-quiet, .th-fold-row) {
+.th-day > span {
+  color: var(--st-work);
+  font: 700 var(--fs1) / 1.4 var(--ui);
+  text-transform: uppercase;
+}
+:is(.th-lines, .th-roots) > .th-day.is-new {
+  border-color: var(--amber);
+}
+/* A thread's first message, apart from its replies: who and when beside its face, its words over
+   the whole width. */
+.th-lines > li.is-root > div {
+  display: contents;
+}
+.th-lines > li.is-root {
+  row-gap: var(--s2);
+}
+.th-lines > li.is-root > div > p:first-child {
+  flex-wrap: wrap;
+  align-content: center;
+  column-gap: var(--s2);
+  row-gap: 0;
+}
+.th-lines > li.is-root > div > p:first-child > time {
+  flex-basis: 100%;
+}
+.th-lines > li.is-root > div > :not(p:first-child) {
+  grid-column: 1 / -1;
+}
+/* Then how many came of it, how its agent stands and what it runs on, between two lines. */
+.th-lines > li.th-replies {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 36px;
+  margin: var(--s1) 0 var(--s2);
+  padding: 0;
+  border-block: 1px solid var(--line);
+  border-radius: 0;
+  color: var(--dim);
+  font-size: var(--fs2);
+  white-space: nowrap;
+}
+.th-replies > b {
+  font-weight: 600;
+}
+.th-replies > b:empty {
+  display: none;
+}
+.th-replies > .btn {
+  margin-left: auto;
+}
+.th-lines > .th-fold-row {
+  align-items: center;
   margin-block: var(--s1);
   padding: 0;
   border: 0;
-  color: var(--dim);
-  font: 600 var(--fs1) / 1.6 var(--ui);
 }
-.th-lines > .th-day.is-new {
-  color: var(--st-work);
-}
-.th-day:is(.is-new, .is-quiet, .th-fold-row)::after,
-.th-day.th-fold-row::before {
+.th-day.th-fold-row::before,
+.th-day.th-fold-row::after {
   content: "";
   flex: 1;
   border-top: 1px solid var(--line);
-}
-.th-day.is-new::after {
-  border-color: var(--amber);
 }
 /* A long thread's middle, folded to one press between its first message and its newest. */
 .th-lines > .th-fold-row .btn {
@@ -888,12 +940,12 @@ a.th-group-hd.on {
 .th-av {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   border-radius: var(--r2);
   background: var(--raised);
   color: var(--dim);
-  font: 650 var(--fs2) / 1 var(--ui);
+  font: 650 var(--fs3) / 1 var(--ui);
 }
 .th-av[class*="tone-"] {
   background: color-mix(in srgb, var(--tile) 22%, var(--card));
@@ -946,6 +998,31 @@ a.th-group-hd.on {
 .th-says.ui-md blockquote,
 .th-says.ui-md :is(h1, h2, h3, h4, h5, h6) {
   margin: 0;
+}
+/* Links and code are told from the words around them; what is quoted has a bar at its left, and so
+   has a result, in how it went. */
+.th-says.ui-md a {
+  color: var(--st-here);
+  text-decoration: none;
+}
+.th-says.ui-md a:hover {
+  text-decoration: underline;
+}
+.th-says.ui-md :not(pre) > code {
+  background: var(--raised);
+  color: var(--st-work);
+}
+.th-says.ui-md blockquote,
+.th-w:is([data-went="good"], [data-went="bad"]) {
+  padding-left: var(--s3);
+  border-left: 4px solid var(--line2);
+  border-radius: 2px;
+}
+.th-w[data-went="good"] {
+  border-color: var(--st-done);
+}
+.th-w[data-went="bad"] {
+  border-color: var(--st-fail);
 }
 /* A heading stands nearer what it heads than what is over it. */
 .th-says.ui-md > div + div:has(> :is(h1, h2, h3, h4, h5, h6)) {
@@ -1013,7 +1090,7 @@ a.th-group-hd.on {
   gap: var(--s2);
   margin-top: var(--s1);
   padding: var(--s2) var(--s3);
-  border-left: 3px solid var(--st-need);
+  border-left: 4px solid var(--st-need);
   border-radius: var(--r);
   background: var(--card);
 }
@@ -1026,18 +1103,32 @@ a.th-group-hd.on {
   font-size: var(--fs1);
   text-decoration: none;
 }
-/* `↓ N new` over the box, where the reader scrolled up. */
+/* Back to the newest message, over the box at its right while the reader is further up: an arrow,
+   and how many came since. */
 .th-newer {
   position: absolute;
-  left: 50%;
+  right: var(--s4);
   bottom: calc(100% + var(--s1));
   z-index: 2;
-  transform: translateX(-50%);
+  min-width: 36px;
+  justify-content: center;
+  padding: 0 var(--s2);
+  border-color: var(--line2);
   border-radius: var(--r);
+  background: var(--card);
+  box-shadow: 0 2px 8px var(--shade);
+}
+.th-newer > .ic {
+  transform: rotate(180deg);
+}
+.th-newer:has(.btn-words:not(:empty)) {
   border-color: var(--amber);
   background: var(--amber);
   color: var(--main-ink);
   font-weight: 600;
+}
+.th-newer > .btn-words:empty {
+  display: none;
 }
 .th-box {
   position: relative;
@@ -1087,8 +1178,13 @@ a.th-group-hd.on {
   a.th-group-hd,
   .btn.th-owner,
   .btn.th-add-channel,
-  .th-card a {
+  .th-card a,
+  .th-newer,
+  .th-lines > li.th-replies {
     min-height: 44px;
+  }
+  .th-newer {
+    min-width: 44px;
   }
   /* A thumb's height without a thumb's gap: what is above and below it is the same press. */
   .th-root-foot,

@@ -63,6 +63,8 @@ export type Target =
       at?: number
       /** What its scrolling is kept for, where that is one thing of several (a card's request). */
       of?: string
+      /** When the newest message drawn in it was said, where it is a conversation. */
+      end?: number
     }
   /**
    * A line of the orchestrator's input, by the visual line the editor drew:

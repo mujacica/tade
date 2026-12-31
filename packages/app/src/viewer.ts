@@ -216,6 +216,10 @@ export function markdownTints(skin: Tints): string {
   return tints
 }
 
+/** A link as markdown paints one, for an address typed among words that are not markdown. */
+export const linkTint = (skin: Tints): ((text: string) => string) =>
+  skin.colour ? paint(`${skin.tint(TONES.link)};4`) : same
+
 /** Worked out once a skin: the transcript asks for every answer on every frame. */
 const tinted = new WeakMap<Tints, string>()
 

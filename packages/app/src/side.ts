@@ -122,7 +122,7 @@ export function seenThere(
   // drawn at its top, whatever the wheel, the keys or the bar asked for.
   const seen: AppState =
     state.page.of === pageOf(state)
-      ? { ...standing, page: { of: pageOf(standing), offset: state.page.offset } }
+      ? { ...standing, page: { ...state.page, of: pageOf(standing) } }
       : standing
   // What the agent in front runs on, as that machine's header says it — or,
   // from a Tade there too old to say, as its row in the projection does —

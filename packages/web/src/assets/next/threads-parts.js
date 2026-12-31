@@ -29,33 +29,6 @@ export function markIn(parent, owner) {
   textIn(mark, owner.letter)
 }
 
-/**
- * A head's one quiet line: its agent's state as the agent rows draw it — their mark, turning while
- * it works — and its word, then `words`; `words` alone where there is no `state`. One line, never
- * wrapped: `threads.css` ellipsises it.
- */
-export function metaIn(node, state, words) {
-  let [mark, word, rest] = node.children
-  if (node.children.length !== 3 || !mark.classList.contains('mk')) {
-    mark = stateOf('off')
-    mark.setAttribute('aria-hidden', 'true')
-    word = el('b', { class: 'th-st' })
-    rest = el('span')
-    node.replaceChildren(mark, word, rest)
-  }
-  mark.hidden = word.hidden = !state
-  if (state) {
-    stateIn(mark, state.group)
-    mark.setAttribute('aria-hidden', 'true')
-    word.dataset.tone = state.tone
-  } else for (const one of mark.children) textIn(one, '')
-  textIn(word, state?.said ?? '')
-  textIn(rest, state && words ? ` · ${words}` : (words ?? ''))
-  // Said whole on a hover or a long press: the line is ellipsised where it has no room.
-  const whole = [state?.said, words].filter(Boolean).join(' · ')
-  if (node.title !== whole) node.title = whole
-}
-
 /** A link whose address is written only when it changed. */
 export const hrefIn = (link, href) =>
   link.getAttribute('href') !== href && link.setAttribute('href', href)
@@ -317,6 +290,14 @@ export const facedBy = (one, owners) => ({
   owner: owners?.get(one.id),
 })
 
+/** A day as Slack's: its name at the left, NEW at its right where what is new begins, one line under both. */
+export const dayRow = () => into(el('li', { class: 'th-day' }), el('b'), el('span'))
+export function dayFill(item, { day, fresh }) {
+  classOn(item, 'is-new', fresh === true)
+  textIn(item.firstChild, day)
+  textIn(item.lastChild, fresh ? 'New' : '')
+}
+
 /** Whether there is more to the right of what scrolls sideways: its edge fades while there is (`is-more`). */
 const edgeOf = ({ target: one }) =>
   classOn(one, 'is-more', one.scrollWidth - one.clientWidth - one.scrollLeft > 1)
@@ -497,17 +478,29 @@ export function foldLong(box, body, { says, line }, opened, moved) {
   fold()
 }
 
-/** A list kept at its newest until somebody scrolls up, then `↓ N new` over its foot; `grows`, what is in it. */
+/** A list kept at its newest until somebody scrolls up, then a press at its foot back to it, which says what came since; `grows`, what is in it. */
 export function endOf(node, ...grows) {
-  const newer = button('', { kind: 'th-newer', does: () => end() })
+  const newer = button('', {
+    kind: 'th-newer',
+    icon: 'send',
+    label: 'Newest messages',
+    does: () => end(),
+  })
   newer.hidden = true
   let at = true
   let seen
   const end = () => {
     node.scrollTop = node.scrollHeight
     at = true
-    newer.hidden = true
+    shows(0)
   }
+  /** Drawn while its newest is out of sight: how many came since, or the arrow alone. */
+  function shows(fresh) {
+    newer.hidden = at || node.scrollHeight - node.scrollTop - node.clientHeight < 40
+    textIn(newer.querySelector('.btn-words'), fresh > 0 ? `${fresh} new` : '')
+    newer.setAttribute('aria-label', fresh > 0 ? `${fresh} new messages` : 'Newest messages')
+  }
+  let came = 0
   let top = 0
   node.addEventListener('scroll', () => {
     const foot = node.scrollHeight - node.scrollTop - node.clientHeight < 40
@@ -515,7 +508,8 @@ export function endOf(node, ...grows) {
     if (foot) at = true
     else if (node.scrollTop < top) at = false
     top = node.scrollTop
-    if (at) newer.hidden = true
+    if (at) came = 0
+    shows(came)
   })
   // Its sheet, a font, a picture or the box under it changes how tall it is after it was drawn.
   if (typeof globalThis.ResizeObserver === 'function') {
@@ -542,13 +536,12 @@ export function endOf(node, ...grows) {
       if (at) {
         node.scrollTop = node.scrollHeight
         seen = keys.at(-1)
-        newer.hidden = true
-        return
+        came = 0
+        return shows(0)
       }
       const from = keys.indexOf(seen)
-      const fresh = from === -1 ? 0 : keys.length - 1 - from
-      newer.hidden = fresh === 0
-      if (fresh > 0) newer.querySelector('.btn-words').textContent = `↓ ${fresh} new`
+      came = from === -1 ? 0 : keys.length - 1 - from
+      shows(came)
     },
   }
 }

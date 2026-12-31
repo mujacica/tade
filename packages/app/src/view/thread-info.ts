@@ -43,8 +43,8 @@ function calledKind(task: string, thread: Pick<Thread, 'key'>): string {
 
 /**
  * The info rows under an open thread's head: whose it is, then each agent it called with
- * its state, at most `most` of them and the rest counted. With one orchestrator it is
- * Tade's own, and said so — never left for somebody to guess.
+ * its state, at most `most` of them and the rest counted. With one orchestrator every channel
+ * is Tade's, so nothing says so.
  */
 export function threadInfoRows(
   thread: Pick<Thread, 'key' | 'agents'>,
@@ -56,14 +56,15 @@ export function threadInfoRows(
   most = 6,
 ): { text: string; hits: Hit[] }[] {
   const out: { text: string; hits: Hit[] }[] = []
-  const whose = owner === null ? 'Tade' : ownerName(owner)
-  out.push(
-    new Row(width, skin, pointer)
-      .space()
-      .text('answers here ', skin.hint)
-      .text(shortened(whose, Math.max(4, width - 16)), skin.busy)
-      .build(),
-  )
+  // Who answers is the row above; whose the channel is is said only where it could be another's.
+  if (owner !== null)
+    out.push(
+      new Row(width, skin, pointer)
+        .space()
+        .text('channel of ', skin.hint)
+        .text(shortened(ownerName(owner), Math.max(4, width - 14)), skin.busy)
+        .build(),
+    )
   const agents = thread.agents
   if (agents.length === 0) {
     out.push(

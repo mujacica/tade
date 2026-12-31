@@ -80,6 +80,8 @@ export interface Reach {
   at?: number
   /** What its scrolling is kept for (`Target`'s `of`), where the bar says. */
   of?: string
+  /** When the newest message drawn in it was said, where the bar says: what comes later is new. */
+  end?: number
 }
 
 /** Nowhere to go: a region that has no bar, or none that would move. */
@@ -109,6 +111,7 @@ export function reachOf(hits: readonly Hit[], area: ScrollArea, across = false):
       ...reach,
       ...(target.at !== undefined && { at: target.at }),
       ...(target.of !== undefined && { of: target.of }),
+      ...(target.end !== undefined && { end: target.end }),
     }
   }
   return NOWHERE

@@ -445,6 +445,10 @@
   :root.has-brow body > .bars:has(> .note) {
     padding-right: max(var(--s2), calc(var(--brow) - var(--w-nav)));
   }
+  /* What scrolls under it starts where the pill ends, never beside it. */
+  :root.has-brow .th-one:not([data-depth="rail"]) > .mh.is-top {
+    min-height: 77px;
+  }
   :root.has-brow body:not(.on-agent) > .top + .bars:has(> .note) {
     padding-right: 0;
   }

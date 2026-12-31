@@ -413,6 +413,10 @@ export const QUIET = GREY.quiet
  */
 export const MACHINE_TONES: readonly number[] = [68, 168, 73, 143, 139, 110, 173, 108]
 
+/** The two speakers whose mark is not one of those: Tade's own amber, and the person's cyan. */
+export const TADE_TONE: number = TONE.amber
+export const YOU_TONE: number = TONE.cyan
+
 /**
  * The amber the big wordmark is shaded with, light at the crown: the corner
  * mark and the setup screen's wordmark are the same brand, so they are the

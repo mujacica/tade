@@ -40,17 +40,24 @@ import {
   pinnedFirst,
   pressesOf,
   railOf,
+  repliesOf,
+  repliesSaid,
   sectionsOf,
   smallCount,
   sortedBy,
   startsOf,
+  tagOf,
   threadsKept,
   threadsPath,
   typingOf,
+  wentOf,
+  whenSaid,
 } from './threads.js'
 import {
   boxOf,
   channelAct,
+  dayFill,
+  dayRow,
   emptyOf,
   endOf,
   faceOf,
@@ -59,7 +66,6 @@ import {
   hrefIn,
   makingForm,
   markIn,
-  metaIn,
   nameTone,
   ownerLine,
   pieceIn,
@@ -118,9 +124,10 @@ function columnOf(klass, label, glyph, change, pick) {
       // `↓ N new` stands on the box, however tall that is.
       box.prepend(newer)
     },
-    named(name) {
+    /** `whole`, what a hover says where the head says less. */
+    named(name, whole = name) {
       textIn(title, name)
-      if (title.title !== name) title.title = name
+      if (title.title !== whole) title.title = whole
     },
   }
 }
@@ -602,9 +609,10 @@ export function threadsScreen(ctx, shell) {
       pin: () => pinIt(),
       link: pressesOf(view_?.thread, held.places.body?.channels).link,
       agent: row === null ? null : pathOf({ ...HOME, task: row.id }),
-      // Its box has no model press on a phone and a Duo: this row is the way to it there.
-      runs: own && onPocket() ? chipOf(thread, channelAt(thread?.home), held.places.body) : null,
+      // The row under its first message has it too, a long way up in a long one.
+      runs: own ? chipOf(thread, channelAt(thread?.home), held.places.body) : null,
       model: () => void threadModel(more),
+      about: headOf(thread, held.places.body?.channels, owners).where,
       owners,
       open: (task) => ctx.go({ ...HOME, task, machine: ctx.place().machine }, 'push'),
     })
@@ -714,7 +722,8 @@ export function threadsScreen(ctx, shell) {
           return void textIn(head, each.owner?.gone ? `${each.name} · nobody answers` : each.name)
         const [, word, age, n, under] = head.children
         textIn(word, each.channel.name)
-        textIn(age, each.age)
+        textIn(age, each.asks ? 'asks you' : each.age)
+        age.dataset.tone = each.asks ? 'need' : ''
         textIn(n, smallCount(each.channel.n))
         textIn(under, each.under)
         hrefIn(head, at(place, { of: each.key }))
@@ -818,7 +827,7 @@ export function threadsScreen(ctx, shell) {
     ]
       .filter(Boolean)
       .join(' · ')
-    metaIn(chan.sub, null, sub)
+    textIn(chan.sub, sub)
     chanBox.node.hidden = channel === null
     const mine = asModel(chosen)
     const base = chipOf(null, channel, held.places.body)
@@ -866,16 +875,22 @@ export function threadsScreen(ctx, shell) {
     const out = []
     // Today goes without saying at a thread's top; begun before it, its first day has its heading.
     let last = dayOf(now, now)
+    // Its first message, set apart: when it was said is in its own head, with the day.
+    const opens = !(answer?.left > 0) && said[0]?.author !== undefined
+    if (!opens && thread) out.push({ key: 'replies', replies: true })
     for (const [n, one] of said.entries()) {
+      if (n === 0 && opens) {
+        out.push({ ...one, root: true }, { key: 'replies', replies: true })
+        last = dayOf(one.at, now)
+        continue
+      }
       if (n === 1 && folds > 0) out.push({ key: 'fold', folds })
       if (!folded.open && middle(one, n)) continue
       const day = dayOf(one.at, now)
-      if (day !== last) out.push({ key: `day:${day}`, day })
+      const fresh = one.key === newFrom?.key
+      if (day !== last) out.push({ key: `day:${day}`, day, fresh })
+      else if (fresh) out.push({ key: 'new', day: '', fresh })
       last = day
-      if (one.key === newFrom?.key) out.push({ key: 'new', day: 'New', fresh: true })
-      // What was asked, then what came of it: told apart by a rule, where none stands there already.
-      if (n === 1 && !(answer?.left > 0) && out.at(-1)?.words !== undefined)
-        out.push({ key: 'replies', day: 'Replies', quiet: true })
       out.push(one)
     }
     // While its own agent works: a row under the last message, in its state word.
@@ -902,11 +917,17 @@ export function threadsScreen(ctx, shell) {
 
   function lineRow(one) {
     if (one.folds !== undefined) return foldRow()
-    if (one.day !== undefined)
-      return el('li', {
-        class: `th-day${one.fresh ? ' is-new' : ''}${one.quiet ? ' is-quiet' : ''}`,
-        text: one.day,
-      })
+    if (one.day !== undefined) return dayRow()
+    if (one.replies)
+      return into(
+        el('li', { class: 'th-replies' }),
+        el('b'),
+        into(el('span', { class: 'th-st' }), markOf('off'), el('span')),
+        button('', {
+          kind: 'bare th-chip-model',
+          does: (event) => void threadModel(event.currentTarget),
+        }),
+      )
     if (one.ask !== undefined)
       return into(
         el('li', { class: 'th-ask' }),
@@ -930,9 +951,16 @@ export function threadsScreen(ctx, shell) {
       )
     const who = into(el('p'), el('b', { class: nameTone(one), text: one.author }))
     // Its clock, with its whole moment a hover, a focus or a held touch away (`timeShown`).
-    into(who, timeShown(el('time', { class: 'quiet' }), one.at, one.clock, one.exact))
+    const when = one.root ? whenSaid(one.at, Date.now()) : one.clock
+    into(
+      who,
+      el('em', { class: 'th-tag', text: tagOf(one) }),
+      timeShown(el('time', { class: 'quiet' }), one.at, when, one.exact),
+    )
     return into(
-      el('li', { class: one.sending ? 'is-sending' : '' }),
+      el('li', {
+        class: [one.sending && 'is-sending', one.root && 'is-root'].filter(Boolean).join(' '),
+      }),
       faceOf(one),
       into(el('div'), who, el('div')),
     )
@@ -945,7 +973,8 @@ export function threadsScreen(ctx, shell) {
       const said = folded.open ? `Fold ${one.folds} messages` : `Show ${one.folds} more messages`
       return void textIn(fold_.querySelector('.btn-words'), said)
     }
-    if (one.day !== undefined) return
+    if (one.day !== undefined) return dayFill(item, one)
+    if (one.replies) return drawReplies(item)
     if (one.ask !== undefined) {
       const [words, again] = item.children
       groupIn(words.firstChild, one.ask.failed ? 'fail' : 'work')
@@ -975,7 +1004,9 @@ export function threadsScreen(ctx, shell) {
       () => el('div', { class: 'th-w' }),
       (box, w) => {
         const markdown = w.kind === 'said' && one.by !== 'you'
-        const body = pieceIn(box, { ...w, markdown, quiet: w.kind === 'notice' })
+        const went = w.kind === 'notice' ? wentOf(one.by, w.says) : ''
+        const body = pieceIn(box, { ...w, markdown, quiet: w.kind === 'notice' && went === '' })
+        box.dataset.went = went
         // Opened or folded, the reader stays where they pressed (`foldRow`).
         foldLong(box, body, w, opened, end.leave)
       },
@@ -983,12 +1014,35 @@ export function threadsScreen(ctx, shell) {
     if (one.card !== undefined) drawCard(item, one.card)
   }
 
+  /** The row between a thread's first message and its replies: how many, how its agent stands, what it runs on. */
+  function drawReplies(item) {
+    const view_ = held.thread.body
+    const thread = view_?.thread
+    const [count, stands, model] = item.children
+    textIn(count, repliesSaid(repliesOf(view_)))
+    const { state } = headOf(thread ?? null, null)
+    stands.hidden = state === null
+    if (state !== null) {
+      groupIn(stands.firstChild, state.group)
+      stands.firstChild.setAttribute('aria-hidden', 'true')
+      textIn(stands.lastChild, state.said)
+      stands.dataset.tone = state.tone
+    }
+    // What it runs on is its own agent's: an orchestrator answers on its own.
+    const own = thread?.with?.who === 'agent' || !thread?.with
+    const runs = own ? chipOf(thread, channelAt(thread?.home), held.places.body) : null
+    model.hidden = runs === null
+    textIn(model.querySelector('.btn-words'), runs === null ? '' : `${runs.said} ▾`)
+    model.title = runs?.pending ? 'Switches after this turn' : 'What it runs on'
+    classOn(model, 'is-told', runs?.told === true)
+    item.hidden = count.textContent === '' && stands.hidden && model.hidden
+  }
+
   function drawThread(place, now) {
     read('thread', threadsPath('thread', { thread: place.at }), now)
     const answer = held.thread.body
     const thread = answer?.thread ?? null
     const channels = held.places.body?.channels
-    const head = headOf(thread, channels, owners)
     const can = pressesOf(thread, channels)
     more.hidden = thread === null
     stop.hidden = !can.stop && standing(taskRow(thread), 'stop', ctx.session()).kind !== 'yes'
@@ -1017,24 +1071,26 @@ export function threadsScreen(ctx, shell) {
     main.none.say(answer !== null && thread === null && !why, 'This thread is not here')
     const left = answer?.left ?? 0
     textIn(main.said, why || (left > 0 ? `${left} earlier lines are not shown.` : ''))
-    main.named(thread?.title ?? '')
+    // Two things and no more: that it is a thread, and of which channel. Its own title is its first words.
+    main.named('Thread', thread?.title)
+    const home = channels?.find((one) => one.key === thread?.home)
+    const in_ = home ? `# ${home.name}` : (thread?.project ?? '')
     const owned = answersIn(thread, channelAt(thread?.home), owners)
     main.whose.draw(thread ? owned : null, 'thread', false)
-    metaIn(main.sub, head.state, head.where)
-    const own = thread?.with?.who === 'agent' || !thread?.with
+    textIn(main.sub, owned === null ? in_ : '')
     const name = thread?.with?.name ?? ''
     mainBox.node.hidden = thread === null && answer !== null
     mainBox.update(place.at, {
-      box: owned?.box || (thread === null ? '' : 'Reply'),
+      box: owned?.box || (thread === null ? '' : 'Add a reply'),
       hint: '@ asks somebody else · / commands',
       who: !thread?.with
         ? ''
         : thread.with.who === 'nobody'
           ? 'Just notes'
           : `To ${thread.with.who === 'agent' ? 'its agent' : name}`,
-      model: own && !onPocket() ? chipOf(thread, channelAt(thread?.home), held.places.body) : null,
+      model: null,
     })
-    return { name: thread?.title ?? '', sub: head.where, state: head.state }
+    return { name: 'Thread', sub: owned?.said ?? in_, whole: thread?.title }
   }
 
   /** A question, once: its answers as the Inbox card presses them, and the way to that card. */
@@ -1176,9 +1232,6 @@ export function threadsScreen(ctx, shell) {
 
     // The presses that depend on what is beside what.
     toChan.hidden = one || !chan.node.hidden
-    // Named over the whole width; beside the channels, where one is lit, the arrow alone.
-    const named = !toChan.hidden && cols === 'three'
-    textIn(toChan.querySelector('.btn-words'), named ? `# ${channelAt()?.name ?? ''}` : '')
     full.hidden = cols !== 'three'
     full.setAttribute('aria-label', whole ? 'Show the channel beside it' : 'Full width')
     full.setAttribute('aria-pressed', String(whole))
@@ -1198,8 +1251,9 @@ export function threadsScreen(ctx, shell) {
     topHeading(main.title, !one)
     const headed = inHead ? shown.name : 'Threads'
     textIn(shell.title, headed)
-    if (shell.title.title !== headed) shell.title.title = headed
-    metaIn(shell.sub, inHead ? (shown.state ?? null) : null, inHead ? shown.sub : held.places.why)
+    const whole_ = (inHead && shown.whole) || headed
+    if (shell.title.title !== whole_) shell.title.title = whole_
+    textIn(shell.sub, inHead ? shown.sub : held.places.why)
     classOn(shell.node, 'th-in-head', inHead)
     const putIn = (parent, ...nodes) => {
       for (const node of nodes) if (parent && node.parentNode !== parent) parent.append(node)

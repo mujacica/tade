@@ -1944,6 +1944,14 @@ declare module '*/assets/next/threads.js' {
     asks: (card: any) => boolean,
   ): string | null
   export function inTurn(thread: unknown): boolean
+  export function whenSaid(at: string, now: number): string
+  export function tagOf(one: { by: string; author: string }): string
+  export function wentOf(by: string, says: string): 'good' | 'bad' | ''
+  export function repliesSaid(n: number | null | undefined): string
+  export function repliesOf(view: Said | null): number
+  export function newRoot(
+    roots: readonly { key: string; by: string; loud: boolean }[],
+  ): string | null
   export function messagesOf(view: Said | null, owners?: Owners | null, now?: number): Message[]
   export function headOf(
     thread: Said | null,
@@ -1980,6 +1988,10 @@ declare module '*/assets/next/threads-parts.js' {
     small?: boolean,
   ): any
   export function faceTone(name?: string): number
+  export function endOf(
+    node: never,
+    ...grows: never[]
+  ): { newer: any; at(): boolean; leave(): void; reset(): void; drawn(keys: string[]): void }
   /** Where a cut `most` down may end, of where each line does. */
   export function cutAt(ends: readonly { bottom: number; no: boolean }[], most: number): number
   export function boxOf(ctx: unknown, on: never): { node: any; update(...said: unknown[]): void }
