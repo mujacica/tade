@@ -37,6 +37,7 @@ export function pagesBack(
     try {
       const cleaning = { known: [...one.known()], places: one.places, roots: pathRoots() }
       const theirs = [...(await one.theirs())]
+      const asked = (await one.asked?.()) ?? []
       for (let look = 0; look < LOOKS; look += 1) {
         if (!one.on()) return off
         const from = places.get(before) ?? recordStart(one)
@@ -49,6 +50,7 @@ export function pagesBack(
           from,
           first,
           theirs,
+          asked,
           ...whose,
           ...cleaning,
         }

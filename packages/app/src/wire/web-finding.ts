@@ -11,7 +11,7 @@ import {
   type WebFinding,
 } from '@tade/web'
 import { chatLines } from '../away.ts'
-import { READ_FROM_END, type Transcript } from '../transcript.ts'
+import { type AskedLine, READ_FROM_END, type Transcript } from '../transcript.ts'
 import { HELD, NEWEST, type RecordJob, spotOf } from './record.ts'
 import { RecordBusy, type RecordDoor } from './record-door.ts'
 
@@ -35,6 +35,8 @@ export interface Finding {
   reads: boolean
   /** What the person is known to have said. */
   theirs(): Promise<ReadonlySet<string>>
+  /** What was said in threads its orchestrator may hear of. */
+  asked?(): Promise<readonly AskedLine[]>
   known(): readonly string[]
   places: Places
   /** A record that could not be read, said at the machine. */
@@ -68,6 +70,7 @@ export function findingFor(one: Finding): WebFinding {
     ...cleaning(),
     first: one.transcript().entries[0]?.at ?? null,
     theirs: [...(await one.theirs())],
+    asked: (await one.asked?.()) ?? [],
   })
   const find = (job: RecordJob, signal: AbortSignal) =>
     one.door.ask(job, signal) as Promise<FoundPage>

@@ -16,7 +16,7 @@ import {
   type WebAsking,
 } from '@tade/web'
 import { parseCommand } from '../commands.ts'
-import type { Transcript } from '../transcript.ts'
+import type { AskedLine, Transcript } from '../transcript.ts'
 import { skillFor } from './web-skills.ts'
 
 // The window's end of talking: what a message actually does, and the arm it
@@ -170,6 +170,7 @@ export interface TalkWith {
   transcript(): Transcript
   earlier(): Promise<boolean>
   theirs(): Promise<ReadonlySet<string>>
+  asked(): Promise<readonly AskedLine[]>
 }
 
 /**

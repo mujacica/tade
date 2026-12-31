@@ -2037,7 +2037,9 @@ export function conversing(state: AppState): boolean {
  * something yourself brings you back down.
  */
 export function withTranscript(state: AppState, transcript: Transcript): AppState {
-  const yours = transcript.entries.at(-1)?.kind === 'you'
+  const last = transcript.entries.at(-1)
+  // A question from a thread arrives when its turn comes, not as you press enter here.
+  const yours = last?.kind === 'you' && last.thread === undefined
   return {
     ...state,
     transcript,

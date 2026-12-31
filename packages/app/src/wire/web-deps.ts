@@ -14,6 +14,7 @@ import type {
 import type { RepliedNow } from '@tade/web/noticed'
 import type { WebThreadReads } from '@tade/web/reads'
 import type { ThreadActing } from '@tade/web/verbs-threads'
+import type { AskedLine } from '../transcript.ts'
 import type { Waking } from './doorbell.ts'
 import type { SaidReading } from './said.ts'
 import type { Settings } from './settings.ts'
@@ -124,6 +125,8 @@ export interface AwayDeps {
   earlier?: () => Promise<boolean>
   /** What the person is known to have said (`Earlier.said`), to tell their lines from Tade's. */
   theirs?: () => Promise<ReadonlySet<string>>
+  /** What was said in threads its orchestrator may hear of (`Earlier.asked`). */
+  asked?: () => Promise<readonly AskedLine[]>
   /**
    * What agents said, searched out of the index of what was said (`wire/said.ts`): Find's
    * "Search the conversations" on a page. Absent or null, it searches the conversation with

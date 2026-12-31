@@ -119,6 +119,7 @@ declare module '*/assets/talk-words.js' {
   export const TALK_MARKS: Words['TALK_MARKS']
   export const TALK_LEGEND: Words['TALK_LEGEND']
   export const notFromYou: Words['notFromYou']
+  export const askedInThread: Words['askedInThread']
   export const thinkingSaid: Words['thinkingSaid']
   export const SAID_BEFORE: Words['SAID_BEFORE']
   export const READING_BEFORE: Words['READING_BEFORE']
@@ -2706,6 +2707,7 @@ declare module '*/assets/next/talk-items.js' {
   export function detailOf(brief: string | null | undefined): string
   export function callSaid(tool: string, outcome: string | null): string
   export function fromSaid(line: { from: string | null; device?: string }, device: string): string
+  export function threadSaid(line: any, device: string): string
   export function refsIn(words: string, rows: readonly any[]): any[]
   export function wordsOf(line: any): string
 }

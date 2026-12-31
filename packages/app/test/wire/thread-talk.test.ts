@@ -122,6 +122,8 @@ function talking(
   const broughtBack: string[] = []
   const steered: [string, string][] = []
   const asked: [string, string][] = []
+  /** Each question as the orchestrator's own conversation draws it. */
+  const shownAs: unknown[] = []
   const said: string[] = []
   const agents: [string, Record<string, unknown>][] = []
   const skills: [string, string][] = []
@@ -165,8 +167,9 @@ function talking(
       if (skill) skills.push(['steer', skill.name])
       return 'told'
     },
-    ask: async (words, above, _thread, skill) => {
+    ask: async (words, above, _thread, skill, _files, _began, drawn) => {
       asked.push([words, await above()])
+      if (drawn) shownAs.push(drawn())
       if (opts.askFails) throw new Error(opts.askFails)
       if (skill) skills.push(['ask', skill.name])
       return opts.answer ?? 'Both agents landed; cut it now.'
@@ -192,6 +195,7 @@ function talking(
     home,
     talk,
     threads,
+    shownAs,
     log,
     appended,
     steered,

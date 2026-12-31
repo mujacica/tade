@@ -26,6 +26,8 @@ export function unwrapped(message: string): {
   news: string[]
   heading: 'them' | 'away' | 'tade' | null
   words: string
+  /** What Tade put over the words, without the news: where they were standing, or said it. */
+  above: string
 } {
   let rest = message
   const news: string[] = []
@@ -45,7 +47,10 @@ export function unwrapped(message: string): {
   for (const [heading, whose] of headings) {
     // At the start, or on a line of its own below Tade's.
     const at = `\n${rest}`.indexOf(`\n${heading}\n`)
-    if (at >= 0) return { news, heading: whose, words: rest.slice(at + heading.length + 1) }
+    if (at >= 0) {
+      const words = rest.slice(at + heading.length + 1)
+      return { news, heading: whose, words, above: rest.slice(0, at) }
+    }
   }
-  return { news, heading: null, words: rest }
+  return { news, heading: null, words: rest, above: '' }
 }

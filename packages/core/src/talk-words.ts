@@ -35,6 +35,19 @@ export function notFromYou(who: string): string {
   return `from ${who}, not from you`
 }
 
+/**
+ * Over a question asked in a thread, where the conversation of the orchestrator it went to draws
+ * it: `#releases · new thread · you asked`. What is not known is left out, never guessed.
+ */
+export function askedInThread(
+  at: { channel: string | null; title: string | null; fresh: boolean },
+  who: string,
+): string {
+  const thread = at.fresh ? 'new thread' : at.title ? `thread “${at.title}”` : 'thread'
+  const asked = who === '' ? '' : who === 'you' ? 'you asked' : `asked from ${who}`
+  return [at.channel ?? '', thread, asked].filter((one) => one !== '').join(' · ')
+}
+
 /** More of the conversation above what is shown, in its record. */
 export const SAID_BEFORE = '↑ said before this'
 

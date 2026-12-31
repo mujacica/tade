@@ -10,6 +10,7 @@ import {
   type Item,
   itemsOf,
   refsIn,
+  threadSaid,
   wordsOf,
 } from '../src/assets/next/talk-items.js'
 import { beatOver, linesOf, partsIn } from '../src/assets/next/talk-lines.js'
@@ -578,5 +579,37 @@ describe('what it costs', () => {
     const rows = everyRow(page([]).store)
     const words = 'some words about the work that was done. '.repeat(500)
     expect(half(() => refsIn(words, rows))).toBeLessThan(10)
+  })
+})
+
+describe('a question asked in a thread', () => {
+  const at = { key: 'topic:t1', channel: '#releases', title: 'The cut', fresh: false }
+  const asked = (over: Partial<ChatIn>) =>
+    chatRows([said('asked', 1, 'is it time?', { from: 'you', inThread: at, ...over })], [])[0]
+
+  it('says where it was asked and by whom, and keeps the way to its thread', () => {
+    const line = asked({})
+    expect(line?.inThread).toEqual(at)
+    expect(threadSaid(line, DEVICE)).toBe('#releases · thread “The cut” · you asked')
+    expect(threadSaid(asked({ from: DEVICE }), DEVICE)).toContain('you asked')
+    expect(threadSaid(asked({ from: 'dev_other', inThread: { ...at, fresh: true } }), DEVICE)).toBe(
+      '#releases · new thread · asked from dev_other',
+    )
+  })
+
+  it('says no name where none is known, and nothing of a thread on a line from none', () => {
+    const line = asked({ from: '', inThread: { ...at, channel: null, title: null } })
+    expect(threadSaid(line, DEVICE)).toBe('thread')
+    expect(chatRows([said('asked', 1, 'hm')], [])[0]).not.toHaveProperty('inThread')
+  })
+
+  it('cleans the thread’s name as the words are, keys included', () => {
+    const line = said('asked', 1, 'hm', { inThread: { ...at, title: 'why hunter2hunter2 fails' } })
+    expect(chatRows([line], ['hunter2hunter2'])[0]?.inThread?.title).not.toContain('hunter2')
+  })
+
+  it('is one entry of yours, once', () => {
+    const items = itemsOf([asked({})] as never)
+    expect(items.filter((one) => one.kind === 'you')).toHaveLength(1)
   })
 })

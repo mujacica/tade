@@ -32,6 +32,8 @@ import { actingAs } from '@tade/workbench/acting-as'
 import type { AskedInThread } from '@tade/workbench/thread-asks'
 import type { ThreadWords } from '@tade/workbench/thread-words'
 import { threadTypedInto } from '../model.ts'
+import type { AskedLine } from '../transcript.ts'
+import { inThread, labelOf, UNNAMED_THREAD } from './thread-asked.ts'
 import { firstWords } from './thread-reads.ts'
 import { oldChatOfThread, type Threads, type ThreadsShown } from './threads.ts'
 
@@ -153,6 +155,8 @@ export interface ThreadTalkDeps {
     files?: readonly string[],
     /** Told as its turn begins, which is after every turn before it. */
     began?: () => void,
+    /** The question as its conversation draws it, asked for as its turn begins. */
+    asked?: () => Pick<AskedLine, 'text' | 'from' | 'in'>,
   ): Promise<string>
   /** Whether an orchestrator is on a turn that is no thread's: what a question then waits behind. */
   busy?(orchestrator: string): boolean
@@ -198,12 +202,6 @@ export interface ThreadsWhose {
 
 /** Said of a thread or a channel that is not the asking orchestrator's, whether or not there is one. */
 const NOT_HERS = 'there is no such thing here'
-
-/**
- * What a thread the person started from the lower pane is called until its
- * first line names it (`wire/new-threads.ts`).
- */
-export const UNNAMED_THREAD = 'New thread'
 
 /** A thread's title from the first line said in it: its first words, as far as a title goes. */
 export function titleFrom(line: string): string {
@@ -719,6 +717,14 @@ export class ThreadTalk {
         () => {
           place.began = true
         },
+        () => ({
+          text: ask.words,
+          from:
+            ask.device === undefined
+              ? (this.deps.threads.whoSaid(seq) ?? '')
+              : `device ${ask.device}`,
+          in: inThread(thread, seq, this.deps.threads.shown(), this.hearsPlaces(thread)),
+        }),
       )
       if (answer.trim() === '') throw new Error('it said nothing')
       await this.deps.words.reply(thread, answer, {
@@ -742,10 +748,15 @@ export class ThreadTalk {
 
   /** Where a line was said, naming only the channels its orchestrator may hear of. */
   private whereSaid(thread: string, shown: ThreadsShown | string): string {
+    return whereSaid(thread, shown, this.hearsPlaces(thread))
+  }
+
+  /** Which channels a thread's orchestrator may hear of; every one where there is one orchestrator. */
+  private hearsPlaces(thread: string): (place: string) => boolean {
     const whose = this.deps.whose?.() ?? null
-    if (whose === null) return whereSaid(thread, shown)
+    if (whose === null) return () => true
     const { id } = whose.of(thread)
-    return whereSaid(thread, shown, (place) => whose.hearsPlace(id, place))
+    return (place) => whose.hearsPlace(id, place)
   }
 
   /**
@@ -1171,13 +1182,6 @@ export function whereSaid(
   return `Said in the thread "${one.title}" (${thread}), in ${home ?? '#general'}${
     linked.length > 0 ? `, also in ${linked.join(', ')}` : ''
   }; your answer is filed there.`
-}
-
-/** A channel's name as somebody reads it: `#releases`. */
-function labelOf(key: string, shown: ThreadsShown): string {
-  const all = [...shown.area.channels, ...shown.area.archived]
-  const known = all.find((one) => one.key === key)
-  return known ? `#${known.name}` : `#${key.slice(key.indexOf(':') + 1)}`
 }
 
 /** A thread's title in quotes where the threads could be read, else its key. */

@@ -666,6 +666,18 @@ export const ChatRowSchema = z.strictObject({
    */
   waits: z.boolean().optional(),
   /**
+   * Asked in a thread, and heard here as its turn began: the thread's key, which opens it, its
+   * channel as it is read (`#releases`), its name, and whether this began it. Null is not known.
+   */
+  inThread: z
+    .strictObject({
+      key: z.string().max(232),
+      channel: z.string().nullable(),
+      title: z.string().nullable(),
+      fresh: z.boolean(),
+    })
+    .optional(),
+  /**
    * When a tool line's call answered, where the window saw it: its duration is
    * this less `at`. Absent while it runs, on a call read back out of the record,
    * and from an older Tade — none of which is drawn as a duration of nothing.

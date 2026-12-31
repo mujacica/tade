@@ -32,6 +32,7 @@ async function several(): Promise<{ one: Machine; heard: Heard[] }> {
     return {
       transcript: () => transcript,
       earlier: async () => true,
+      asked: async () => [],
       theirs: async () => new Set(),
       talk: {
         arm: () => ({ how: 'local' }),

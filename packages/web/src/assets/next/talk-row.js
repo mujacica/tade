@@ -23,7 +23,7 @@ import { button, foldable, markIn, markOf } from './make.js'
 import { lostSaid } from './outbox.js'
 import { opensPicture } from './picture-open.js'
 import { HOME, pathOf } from './place.js'
-import { daySaid, detailOf, fromSaid, refsIn, timesNow } from './talk-items.js'
+import { daySaid, detailOf, fromSaid, refsIn, threadSaid, timesNow } from './talk-items.js'
 
 /** Words longer than this fold, with a press that shows them all. */
 const YOURS_FOLDS = 1_400
@@ -91,7 +91,10 @@ export function guess(item) {
   switch (item.kind) {
     case 'you':
       return (
-        20 + 22 * Math.min(60, lines(item.line.text?.words ?? '')) + (item.line.files ? 116 : 0)
+        20 +
+        22 * Math.min(60, lines(item.line.text?.words ?? '')) +
+        (item.line.files ? 116 : 0) +
+        (item.line.inThread ? 22 : 0)
       )
     case 'answer':
       return 12 + 23 * lines(item.line.text?.words ?? '')
@@ -134,17 +137,25 @@ function youOf() {
   const bubble = foldable('say-you-words', YOURS_FOLDS)
   bubble.node.classList.add('say-you')
   const from = el('p', { class: 'by-line' })
-  into(node, el('div', { class: 'files' }), bubble.node, from)
+  const asked = el('a', { class: 'asked-in' })
+  into(node, asked, el('div', { class: 'files' }), bubble.node, from)
   node.tadeBubble = bubble
   return marked('you', node)
 }
 
 function youIn(node, item, view) {
   const { line } = item
-  const [files, , from] = node.lastChild.children
+  const [asked, files, , from] = node.lastChild.children
+  // Asked in a thread: where and by whom over the words and the way to it.
+  const { inThread } = line
+  asked.hidden = !inThread
+  if (inThread) {
+    asked.setAttribute('href', pathOf({ ...HOME, view: 'threads', at: inThread.key }))
+    textIn(asked, threadSaid(line, view.device))
+  }
   // Kept, and not answered yet: Tade is on something else, or the machine that
   // answers cannot be reached.
-  const said = [fromSaid(line, view.device), line.waits === true ? 'waiting' : '']
+  const said = [inThread ? '' : fromSaid(line, view.device), line.waits === true ? 'waiting' : '']
     .filter((words) => words !== '')
     .join(' · ')
   from.hidden = said === ''

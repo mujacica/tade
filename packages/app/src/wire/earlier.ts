@@ -1,5 +1,11 @@
 import { TADE } from '@tade/core'
-import { askingEarlier, READ_FROM_END, withEarlier } from '../transcript.ts'
+import {
+  type AskedLine,
+  askingEarlier,
+  READ_FROM_END,
+  saidInThread,
+  withEarlier,
+} from '../transcript.ts'
 import { type Actions, notify, type Subject, type Wiring, why } from './context.ts'
 
 // What was said to the orchestrator before this window opened.
@@ -38,9 +44,17 @@ export class Earlier implements Subject {
   /** The look back in flight, which everybody asking meanwhile is answered by. */
   private reading: Promise<boolean> | null = null
 
-  constructor(wire: Wiring, id: string = TADE) {
+  /** What was said in the threads it may hear of (`Threads.asked`). */
+  private readonly inThreads: () => Promise<readonly AskedLine[]>
+
+  constructor(
+    wire: Wiring,
+    id: string = TADE,
+    inThreads: () => Promise<readonly AskedLine[]> = async () => [],
+  ) {
     this.wire = wire
     this.id = id
+    this.inThreads = inThreads
   }
 
   actions(): Actions {
@@ -91,6 +105,8 @@ export class Earlier implements Subject {
       let at = before === READ_FROM_END ? null : before
       for (let looked = 0; looked < LOOKS; looked += 1) {
         const page = await history({ limit: EARLIER_PAGE, before: at }, this.id)
+        // The threads are waited for only where something here was said in one.
+        const asked = page.items.some(saidInThread) ? await this.asked() : []
         const now = this.wire.state.transcript
         // Something fell off the top while this was being read: what came back
         // no longer joins up with what is shown.
@@ -99,7 +115,7 @@ export class Earlier implements Subject {
         // from the record's end, the rest is already here.
         const first = now.entries[0]?.at ?? Number.POSITIVE_INFINITY
         const items = page.items.filter((item) => item.at < first)
-        const next = withEarlier(now, items, page.earlier, (text) => theirs.has(text))
+        const next = withEarlier(now, items, page.earlier, (text) => theirs.has(text), asked)
         if (items.length > 0 || page.earlier === null) {
           this.put(next)
           return true
@@ -128,6 +144,17 @@ export class Earlier implements Subject {
   private put(transcript: Wiring['state']['transcript']): void {
     this.wire.put({ ...this.wire.state, transcript })
     this.wire.draw()
+  }
+
+  /** What was said in threads. Where they cannot be read, that is said, and its lines are drawn as any other. */
+  async asked(): Promise<readonly AskedLine[]> {
+    try {
+      return await this.inThreads()
+    } catch (err) {
+      notify(this.wire, `could not tell which questions were asked in threads: ${why(err)}`)
+      this.wire.draw()
+      return []
+    }
   }
 
   /** What the person is recorded as having said, read once. */
