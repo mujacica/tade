@@ -154,6 +154,28 @@ describe('CI finishing for an agent waiting on it', () => {
     expect(told).toEqual([])
   })
 
+  // tade/pr-119-merge-conflicts on 2026-12-31: it pushed 271e893d5 with
+  // `git push origin HEAD:<branch>` from a detached HEAD, so the local branch
+  // stayed on f99a36f39, and two waits were woken at once by that one's pass.
+  it('waits for the commit pushed from a detached HEAD, not the one the local branch is still on', async () => {
+    const { repo } = project()
+    const { path, branch, commit: before } = worktree(repo, 'merge')
+    repo.git('-C', path, 'checkout', '-q', '--detach')
+    const pushed = repo.commit('merge main into it', undefined, path)
+    repo.git('-C', path, 'push', '-q', 'origin', `HEAD:${branch}`)
+    expect(repo.git('rev-parse', branch).trim()).toBe(before)
+    const { tade, told } = window([{ task: 'api/merge', wait: 'w7', branch }])
+    const passed = checkRuns(['tests', 'completed', 'success'])
+    const running = checkRuns(['tests', 'in_progress', null])
+    await look(repo.root, { [before]: passed, [pushed]: running }, tade)
+    expect(told).toEqual([])
+    forget()
+    await look(repo.root, { [before]: passed, [pushed]: passed }, tade)
+    expect(told).toEqual([
+      { task: 'api/merge', wait: 'w7', state: 'passed', commit: pushed, failed: [] },
+    ])
+  })
+
   it('asks the forge nothing when no task waits on CI', async () => {
     const { repo, commit } = project()
     const { tade, told } = window([])
