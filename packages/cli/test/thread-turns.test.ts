@@ -86,9 +86,9 @@ describe('what is asked in a thread', () => {
     const { heart, adapter, topic, say, idle, asked, words } = await opening()
     await topic('topic:disk')
     await topic('topic:login')
-    const first = heart.threadTalk.typed('topic:disk', 'what is eating my disk?')
+    const first = heart.threadTalk.typed('topic:disk', '@orch what is eating my disk?')
     await vi.waitFor(() => expect(asked().join()).toContain('eating my disk'))
-    const second = heart.threadTalk.typed('topic:login', 'login fails on Safari')
+    const second = heart.threadTalk.typed('topic:login', '@orch login fails on Safari')
     // Its words are in its thread at once, and wait there for the turn before them.
     await vi.waitFor(async () => expect(await words('topic:login')).toHaveLength(1))
     await new Promise((resolve) => setImmediate(resolve))
@@ -101,11 +101,11 @@ describe('what is asked in a thread', () => {
     idle()
     await Promise.all([first, second])
     expect(await words('topic:disk')).toEqual([
-      ['you', 'what is eating my disk?'],
+      ['you', '@orch what is eating my disk?'],
       ['tade', 'Old Docker images.'],
     ])
     expect(await words('topic:login')).toEqual([
-      ['you', 'login fails on Safari'],
+      ['you', '@orch login fails on Safari'],
       ['tade', 'The cookie lost SameSite.'],
     ])
   })
@@ -114,7 +114,7 @@ describe('what is asked in a thread', () => {
     const { heart, topic, say, idle, asked, words } = await opening()
     await topic('topic:slow')
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const asking = heart.threadTalk.typed('topic:slow', 'read the whole journal')
+    const asking = heart.threadTalk.typed('topic:slow', '@orch read the whole journal')
     while (!asked().join().includes('read the whole journal'))
       await new Promise((resolve) => setImmediate(resolve))
     await vi.advanceTimersByTimeAsync(121_000)
@@ -124,7 +124,7 @@ describe('what is asked in a thread', () => {
     idle()
     await asking
     expect(await words('topic:slow')).toEqual([
-      ['you', 'read the whole journal'],
+      ['you', '@orch read the whole journal'],
       ['tade', 'It says 103,000 things.'],
     ])
   })
@@ -132,7 +132,7 @@ describe('what is asked in a thread', () => {
   it('says in the thread why nothing was answered, and the next is answered as ever (F8)', async () => {
     const { heart, client, adapter, topic, say, idle, asked, words } = await opening()
     await topic('topic:t')
-    const asking = heart.threadTalk.typed('topic:t', 'are we done?')
+    const asking = heart.threadTalk.typed('topic:t', '@orch are we done?')
     await vi.waitFor(() => expect(asked()).toHaveLength(1))
     adapter.emit(ORCHESTRATOR_RUN, {
       type: 'turn_done',
@@ -146,7 +146,7 @@ describe('what is asked in a thread', () => {
       thread: 'topic:t',
       says: 'Tade could not answer: the model it is set to run on is not one its sign-in can use',
     })
-    const again = heart.threadTalk.typed('topic:t', 'and now?')
+    const again = heart.threadTalk.typed('topic:t', '@orch and now?')
     await vi.waitFor(() => expect(asked()).toHaveLength(2))
     say('Yes.')
     idle()
@@ -159,7 +159,7 @@ describe('what is asked in a thread', () => {
     await topic('topic:t')
     const make = (slug: string) =>
       client.createTask({ project: 'app', slug, intent: 'fix it', by: 'orchestrator' })
-    const asking = heart.threadTalk.typed('topic:t', 'login fails, get it fixed')
+    const asking = heart.threadTalk.typed('topic:t', '@orch login fails, get it fixed')
     await vi.waitFor(() => expect(asked()).toHaveLength(1))
     await make('login')
     say('On it.')
@@ -171,13 +171,13 @@ describe('what is asked in a thread', () => {
       ['app/login', 'topic:t', 'channel:general'],
     ])
     const thread = (await heart.threads.ready()).fold.byKey.get('topic:t')
-    expect(thread).toMatchObject({ task: 'app/login', agents: ['app/login'], with: 'orchestrator' })
+    expect(thread).toMatchObject({ task: 'app/login', agents: ['app/login'] })
   })
 
   it('keeps what is typed to Tade meanwhile, and what Tade is told, out of the thread’s turn', async () => {
     const { heart, adapter, topic, say, idle, asked, words } = await opening()
     await topic('topic:t')
-    const asking = heart.threadTalk.typed('topic:t', 'how far is it?')
+    const asking = heart.threadTalk.typed('topic:t', '@orch how far is it?')
     await vi.waitFor(() => expect(asked()).toHaveLength(1))
     const main = heart.orchestrator.ask('open a terminal')
     say('Half way.')
@@ -192,7 +192,7 @@ describe('what is asked in a thread', () => {
     expect(await main).toBe('Opened.')
     await vi.waitFor(() => expect(asked().join()).toContain('A watch found a red check.'))
     expect((await words('topic:t')).map(([, text]) => text)).toEqual([
-      'how far is it?',
+      '@orch how far is it?',
       'Half way.',
     ])
   })

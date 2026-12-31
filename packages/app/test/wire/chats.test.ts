@@ -121,9 +121,9 @@ describe('the window, opening something in the lower pane', () => {
     terminal.press('\r')
     await until('the agent stopped', () => threadAgent(client)?.alive !== true, 40_000)
 
-    // A conversation in its store, as a model would have left one; then a line typed in its thread.
+    // A conversation in its store, as a model would have left one; then a line asking it in its thread.
     await durableConversation(home, task, somewhere, 'why is my fan running at night')
-    for (const char of 'carry on') terminal.press(char)
+    for (const char of '@agent carry on') terminal.press(char)
     terminal.press('\r')
     await until('the agent back', () => threadAgent(client)?.alive === true, 60_000)
     const lane = threadAgent(client)

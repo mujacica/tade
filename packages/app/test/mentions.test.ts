@@ -33,14 +33,24 @@ describe('the name being typed', () => {
 
 describe('its rows', () => {
   it('say who each is and how they stand, and why one cannot be asked', () => {
-    const rows = mentionRows({ mention: { q: '', who: ASKABLE } }, PLAIN).map((one) => one.text)
+    const away: Askable = {
+      id: 'tade/old-login',
+      says: 'old-login',
+      kind: 'agent',
+      name: 'old-login',
+      project: 'tade',
+      state: null,
+      inThread: false,
+      why: 'its work is gone',
+    }
+    const rows = mentionRows({ mention: { q: '', who: [...ASKABLE, away] } }, PLAIN).map(
+      (one) => one.text,
+    )
     expect(rows.find((row) => row.startsWith('@login-safari'))).toContain(
       'tade · working · in this thread',
     )
     expect(rows.find((row) => row.startsWith('@tade'))).toContain('orchestrator')
-    expect(rows.find((row) => row.startsWith('@northwind'))).toContain(
-      'answers only in its own channels',
-    )
+    expect(rows.find((row) => row.startsWith('@old-login'))).toContain('its work is gone')
   })
 
   it('tell a list still being read from a name that is nobody here', () => {
