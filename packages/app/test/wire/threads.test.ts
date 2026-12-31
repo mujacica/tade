@@ -335,6 +335,11 @@ describe('the Threads subject', () => {
     })
     const before = window.appended.length
 
+    // With a project in front the tab asks for its section, which is no channel: a message there
+    // was refused, and its words left on the line.
+    window.threads.newDraft('project:tade', true)
+    expect(window.state.threads.draft).toEqual({ place: 'channel:general' })
+
     window.threads.newDraft('channel:releases', true)
 
     expect(window.state.bottom).toBe(THREAD_TAB)

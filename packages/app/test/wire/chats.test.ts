@@ -152,9 +152,9 @@ describe('the window, opening something in the lower pane', () => {
     )
     for (const char of 'look at the fan') terminal.press(char)
     terminal.press('\r')
-    // Named by its first line, as a new thread is.
+    // Named by its first line, as a new thread is; the line says its channel, then the thread.
     await until('the line in the thread', () =>
-      screenOf(terminal.written).some((row) => row.includes('↳ look at the fan')),
+      screenOf(terminal.written).some((row) => row.includes('↳ # general › look at the')),
     )
     // Off to the orchestrator's tab, and back with ctrl+j from its empty line.
     const tab = find('orchestrator')

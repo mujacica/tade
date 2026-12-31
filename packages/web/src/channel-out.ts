@@ -10,6 +10,7 @@ import {
   type FileOut,
   isoOf,
   type LineOut,
+  lastWordsOf,
   lineOut,
   type ThreadCalledState,
   type ThreadsIn,
@@ -210,7 +211,7 @@ export function newestIn(
   let at = 0
   let out: LineOut | null = null
   for (const thread of threads) {
-    const line = thread.lines.findLast((one) => one.kind === 'said')
+    const line = lastWordsOf(thread)
     if (line === undefined || line.at <= at) continue
     at = line.at
     out = lineOut(line, thread, input)

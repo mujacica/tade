@@ -539,6 +539,10 @@ export function wordsOfLine(
   return more.wordsAt(thread, line.n) ?? ''
 }
 
+/** The newest line of a thread that is words somebody said, not a notice or a card. */
+export const lastWordsOf = (thread: Pick<Thread, 'lines'>) =>
+  thread.lines.findLast((one) => one.kind === 'said')
+
 /**
  * The line a row says as its last: its newest message — somebody's words —
  * passing over notices and cards after it, where it has one kept; else its
@@ -546,7 +550,7 @@ export function wordsOfLine(
  */
 function lastOf(thread: Thread, more: boolean): ThreadLine | undefined {
   if (!more) return thread.lines.at(-1)
-  return thread.lines.findLast((one) => one.kind === 'said') ?? thread.lines.at(-1)
+  return lastWordsOf(thread) ?? thread.lines.at(-1)
 }
 
 /** A line as a row says it: when, by whom, who that is, and its words on one line's worth. */

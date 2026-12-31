@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import {
   type ChannelOwner,
   channelIdFor,
+  channelOf,
   channelOwners,
   chatNumberOf,
   DEFAULT_PLACE,
@@ -867,7 +868,8 @@ export class Threads implements Subject {
    * instead, with no thread key until the first send. Nothing is written until then.
    */
   newDraft(place?: string, below = false): void {
-    const into = place && place !== '' ? place : placeOpen(this.wire.state)
+    // A project's section is drawn in `#general`, and a message is only ever sent in a channel.
+    const into = place && place !== '' ? channelOf(place as PlaceKey) : placeOpen(this.wire.state)
     const state = this.wire.state
     const { automations: _a, since: _s, draft, ...kept } = state.threads
     const stays = !below && into === placeOpen(state)

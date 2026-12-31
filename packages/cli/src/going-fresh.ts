@@ -145,14 +145,16 @@ export class Fresh {
         held = this.going.size > 0
         return !held
       }
+      let unasked: NotAsked
       try {
         return await on.askAlone(text, images, { ...opts, may })
       } catch (err) {
         if (!(err instanceof NotAsked)) throw err
-        await this.settled()
-        const now = this.g.current()
-        if (!held && (now === null || now === on)) throw err
+        unasked = err
       }
+      await this.settled()
+      const now = this.g.current()
+      if (!held && (now === null || now === on)) throw unasked
     }
   }
 

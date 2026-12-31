@@ -36,6 +36,7 @@ const code = (path: string): string =>
     .replace(/(^|[^:])\/\/.*$/gm, '$1')
 
 const THREAD_LINES = 'packages/web/src/threads-out.ts'
+const CHANNEL_ASKS = 'packages/web/src/channel-out.ts'
 
 /**
  * The thread read's presentational forms, taken out before the two guards
@@ -46,6 +47,13 @@ const THREAD_LINES = 'packages/web/src/threads-out.ts'
  */
 function boundaryCode(path: string): string {
   const text = code(path)
+  // Which line asked, as `retry` names it, and how far back its turn is: the number is looked up
+  // among what waits in that thread as it is pressed, and refused where nothing does
+  // (`ThreadTalk.retry`). It resumes no read, and a compaction gives no line another's number.
+  if (path === CHANNEL_ASKS)
+    return text
+      .replaceAll(/\bline: one\.seq,/g, 'line: 0,')
+      .replaceAll(/\bahead\(one\.to, one\.seq\)/g, 'ahead(one.to, 0)')
   if (path !== THREAD_LINES) return text
   return (
     text
