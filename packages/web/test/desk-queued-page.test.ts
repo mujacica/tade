@@ -234,6 +234,26 @@ describe('the page drawn', () => {
     expect(section(node, 'Waits for')?.querySelectorAll('.is-met')).toHaveLength(2)
   })
 
+  it('says a drawing that did not load, and asks for it again on the next paint', async () => {
+    let loads = 0
+    vi.doMock('../src/assets/next/queue-graph.js', () => {
+      loads += 1
+      throw new Error('no signal')
+    })
+    try {
+      const { node, show } = page(async () => answer('', ''))
+      Object.defineProperty(node, 'clientWidth', { value: 1000 })
+      show('six-waits')
+      const chain = section(node, 'The chain it is in')
+      await vi.waitFor(() => expect(chain?.textContent).toContain('Its drawing did not load'))
+      expect(chain?.hidden).toBe(false)
+      show('six-waits')
+      await vi.waitFor(() => expect(loads).toBe(2))
+    } finally {
+      vi.doUnmock('../src/assets/next/queue-graph.js')
+    }
+  })
+
   it('folds the finished ones of a long list to a line that opens', () => {
     const { node, show } = page(async () => answer('', ''))
     show('six-waits')

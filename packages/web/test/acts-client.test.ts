@@ -3,7 +3,6 @@ import {
   actsOf,
   afterAnswer,
   bodyFor,
-  confirms,
   NEEDS,
   NOT_WHOLE,
   reloadAllowed,
@@ -303,17 +302,6 @@ describe('what happens to what somebody typed', () => {
     expect(afterAnswer({ status: 409, body: { error: 'gone' } }, 'x').moved).toBe(true)
     expect(afterAnswer({ status: 409, body: { error: 'stale' } }, 'x').moved).toBe(true)
     expect(afterAnswer({ status: 500, body: { error: 'broke' } }, 'x').moved).toBe(false)
-  })
-})
-
-describe('which presses ask again first', () => {
-  it('is only what the window asks before: removing an agent, where it would lose something', () => {
-    // The window stops an agent, marks one finished and closes a project in one
-    // keypress, so the page does in one press too.
-    expect(SENT.filter((verb) => confirms(verb))).toEqual([])
-    expect(confirms('remove')).toBe(true)
-    expect(confirms('close')).toBe(false)
-    expect(confirms('add')).toBe(false)
   })
 })
 

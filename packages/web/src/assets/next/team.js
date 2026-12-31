@@ -151,11 +151,6 @@ export function doingOf(team, lines, busy, byId) {
   return { state: 'Quiet', tone: 'idle', now: 'Ready for your next message' }
 }
 
-/** What one was told, on a closed box: its start, and all of it once the box is open. */
-export const TOLD_MOST = 160
-export const toldSaid = (words, open) =>
-  open || words.length <= TOLD_MOST ? words : `${words.slice(0, TOLD_MOST - 1).trimEnd()}…`
-
 /** A box's state in a word, by its row's mark. */
 const STATES = {
   need: 'Needs you',
@@ -177,51 +172,4 @@ export function boxSaid(row) {
 export function lineSaid(row) {
   const { state, what } = boxSaid(row)
   return what || state
-}
-
-/** What there was at one paint, for the next to be held against (`flightsIn`). */
-export function momentOf(rows, lines) {
-  return {
-    groups: new Map(agentsIn(rows).map((row) => [row.key, row.group])),
-    last: lines.reduce((most, line) => Math.max(most, timeOf(line.at)), 0),
-    ids: new Set(lines.map((line) => line.id)),
-    open: new Set(lines.filter((line) => line.streaming === true).map((line) => line.id)),
-  }
-}
-
-/** What an agent's change of state sends back to its orchestrator, by the group it is in now. */
-const REPORTS = { need: 'need', fail: 'fail', done: 'done', review: 'done', idle: 'done' }
-
-/**
- * What was said between two moments, oldest first: `{ from, to, tone }`, where `you` is the
- * conversation, `tade` the orchestrator and anything else a row's key. A line is new only where it
- * is later than all there were: a Tade started again numbers the old ones anew.
- */
-export function flightsIn(was, rows, lines) {
-  const byId = new Map(rows.map((row) => [row.id, row]))
-  const flights = []
-  const told = new Set()
-  for (const line of lines) {
-    const fresh = !was.ids.has(line.id) && line.read !== true && timeOf(line.at) >= was.last
-    if (fresh && line.kind === 'asked') flights.push({ from: 'you', to: 'tade', tone: 'you' })
-    const to = fresh ? toldBy(line, byId) : null
-    if (to !== null) {
-      told.add(to.row.key)
-      flights.push({ from: 'tade', to: to.row.key, tone: 'tade' })
-    }
-    const answer = line.kind === 'reply' || line.kind === 'own'
-    if (answer && line.streaming !== true && (fresh || was.open.has(line.id)))
-      flights.push({ from: 'tade', to: 'you', tone: 'tade' })
-  }
-  for (const row of agentsIn(rows)) {
-    const before = was.groups.get(row.key)
-    if (before === row.group) continue
-    const tone = REPORTS[row.group]
-    if (before === undefined) {
-      if (row.group === 'work' && !told.has(row.key))
-        flights.push({ from: 'tade', to: row.key, tone: 'tade' })
-    } else if (tone !== undefined && (TIERS[before] === 0 || row.group === 'need'))
-      flights.push({ from: row.key, to: 'tade', tone })
-  }
-  return flights
 }

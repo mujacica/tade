@@ -174,21 +174,15 @@ declare module '*/assets/rail-said.js' {
 }
 
 declare module '*/assets/call-words.js' {
-  type Words = typeof import('@tade/core/call-words')
+  type Words = typeof import('@tade/core/call-fold')
   export const kindOf: Words['kindOf']
-  export const callWords: Words['callWords']
   export const runSummary: Words['runSummary']
   export const standsAlone: Words['standsAlone']
-  export const chatter: Words['chatter']
   export const took: Words['took']
   export const tokensSaid: Words['tokensSaid']
 }
 
 declare module '*/assets/tool-said.js' {
-  export function toolCalled(
-    tool: string,
-    known?: { server?: string | null; title?: string | null },
-  ): { server: string | null; name: string }
   export interface Tabular {
     columns: string[]
     rows: unknown[][]
@@ -435,7 +429,6 @@ declare module '*/assets/acts.js' {
     moved: boolean
     trouble: { title: string; fix: string } | null
   }
-  export function confirms(verb: string): boolean
 }
 
 declare module '*/assets/install.js' {
@@ -2220,7 +2213,6 @@ declare module '*/assets/next/team.js' {
   }
   export const LEAVES: readonly (number | null)[]
   export const LEAVE: number
-  export const TOLD_MOST: number
   export function toldBy(
     line: any,
     byId: ReadonlyMap<string, any>,
@@ -2246,17 +2238,10 @@ declare module '*/assets/next/team.js' {
     busy: boolean,
     byId: ReadonlyMap<string, any>,
   ): { state: string; tone: string; now: string }
-  export function toldSaid(words: string, open: boolean): string
   export function boxSaid(row: any): { mark: string; state: string; what: string }
   export function lineSaid(row: any): string
   export function headMarks(team: Team): { key: string; n: number }[]
   export function figuresOf(row: any, now: number): { tokens: string; runtime: string }
-  export function momentOf(rows: readonly any[], lines: readonly any[]): any
-  export function flightsIn(
-    was: any,
-    rows: readonly any[],
-    lines: readonly any[],
-  ): { from: string; to: string; tone: string }[]
 }
 
 declare module '*/assets/next/todos.js' {
@@ -2577,8 +2562,8 @@ declare module '*/assets/next/agent-head.js' {
     box: any[]
     update(task: any): void
   }
-  export function phoneVitalsOf(task: any, now: number): string
   export function aboutOn(pill: unknown, about: unknown): void
+  export function phoneVitalPartsOf(task: any, now: number): { key: string; text: string }[]
   export function mobileHeaderOf(parts: {
     ctx: unknown
     over: unknown

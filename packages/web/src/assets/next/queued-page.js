@@ -16,10 +16,9 @@ import { askInTime } from './in-time.js'
 import { button, markIn, markOf } from './make.js'
 import { HOME, pathOf } from './place.js'
 import { plainPath } from './plain.js'
-import { agoSaid } from './words.js'
+import { agoSaid, capital } from './words.js'
 import { hostsOf, momentSaid, queueView } from './work.js'
 
-const capital = (said) => (said === '' ? '' : said[0].toUpperCase() + said.slice(1))
 const timeOf = (at) => (typeof at === 'string' ? Date.parse(at) : Number.NaN)
 const tasks = (n) => `${n} task${n === 1 ? '' : 's'}`
 
@@ -286,7 +285,9 @@ export function queuedPart(ctx) {
   const doneList = el('div', { class: 'set-groups' })
   const doneSaid = el('summary')
   const doneFold = into(el('details', { class: 'qp-done' }), doneSaid)
-  const chain = section('The chain it is in')
+  const chainOff = el('p', { class: 'quiet' })
+  chainOff.hidden = true
+  const chain = section('The chain it is in', chainOff)
   chain.classList.add('qp-chain')
   chain.hidden = true
   const waits = section('Waits for', openList, doneFold)
@@ -397,22 +398,31 @@ export function queuedPart(ctx) {
   }
 
   /** The chain as a drawing, only in the room for one and where it says more than the lists. */
-  function chainDrawn(view) {
-    const deep = view !== null && node.clientWidth >= 820
+  function chainDrawn(view, linked) {
+    const deep = view !== null && linked && node.clientWidth >= 820
     if (deep && !graphAsked) {
       graphAsked = true
       import('./queue-graph.js').then(
         (made) => {
           graph = { of: made.chainsOf, part: made.graphPart(ctx) }
+          chainOff.hidden = true
           chain.append(graph.part.node)
           if (row !== null) part.update(row, Date.now())
         },
-        // The lists under it say every wait: without the drawing nothing is missing.
-        () => {},
+        (err) => {
+          // Said, and asked for again on the next paint; the lists under it say every wait.
+          graphAsked = false
+          textIn(
+            chainOff,
+            `Its drawing did not load (${err?.message ?? err}). The lists below say the same.`,
+          )
+          chainOff.hidden = false
+          chain.hidden = false
+        },
       )
     }
     const drawn = deep && graph !== null ? chainIn(row, view, graph.of) : null
-    chain.hidden = drawn === null
+    chain.hidden = drawn === null && !(deep && !chainOff.hidden)
     if (drawn !== null) graph.part.update(view, drawn)
   }
 
@@ -444,7 +454,7 @@ export function queuedPart(ctx) {
       doneFold.hidden = !folds
       textIn(doneSaid, `${view.done.length} finished`)
       waits.hidden = view.open.length + view.done.length === 0
-      chainDrawn(queue)
+      chainDrawn(queue, !waits.hidden || view.next.length > 0)
 
       if (words.task !== row.id) words = { task: '', rev: null, said: '', trouble: '' }
       if (words.task !== row.id || words.rev !== (row.queued.rev ?? '')) void read()
