@@ -304,8 +304,10 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   wrote one changed file (`writes` on `tool_call`, kept by `Doings`, carried on the liveness table)
   and neither write older than the last commit of it (`hunksFrom`). Every `Project.conflicts`, marked
   `⇄` on both agents and in the plan. The queue's pass tells it (`wire/forecast.ts`): a `conflict_forecast` line first, so it is said once per collision and
-  again only for a new file, and a `gone` line when it heals. It goes by `tell()`, not news, because the person asked for the
-  orchestrator to resolve it without them, and news waits for them to speak; `conflictsSay` names
+  again only for a new file, and a `gone` line when it heals. A branch its base moved under, and two agents' hunks in one
+  file, go by `tell()`, because the person asked for the orchestrator to resolve them without them, and news waits for
+  somebody to speak. **A pair of branches is news** (`conflictsNews`): nothing is wrong until one lands, the other is told
+  as `base` then, and 165 of 175 told in two days ended with nothing done. `conflictsSay` names
   the one call for each (`whoYields` picks who gives way, by rule) and whose it is to make is `queue.holds`.
   **Every `tell` is a turn that reads the orchestrator's whole conversation again**, so what one look
   found in a project goes in one message, a collision with work that is finished is not told (`over`;

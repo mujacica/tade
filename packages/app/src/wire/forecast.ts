@@ -7,7 +7,13 @@ import {
   type Task,
   whoYields,
 } from '@tade/core'
-import { type ConflictTold, conflictGoneSays, conflictLine, conflictsSay } from '../queue.ts'
+import {
+  type ConflictTold,
+  conflictGoneSays,
+  conflictLine,
+  conflictsNews,
+  conflictsSay,
+} from '../queue.ts'
 import type { Wiring } from './context.ts'
 
 // The conflict forecast, told: what status found would collide (core's
@@ -17,9 +23,18 @@ import type { Wiring } from './context.ts'
 //
 // On the queue's pass, because it is the same kind of thing as a hold — a
 // reason somebody has to decide something about work — and the same person
-// decides it (`queue.holds`). Told now (`tell`), after the orchestrator's
-// turn, rather than with the next thing somebody says: they asked for it to be
-// resolved without them, and news waits for them to speak. Written down as a
+// decides it (`queue.holds`). Work its base has moved under, and two agents
+// with hunks in one file, are told now (`tell`), after the orchestrator's turn:
+// they asked for it to be resolved without them, and news waits for somebody to
+// speak.
+//
+// **Two branches that would collide are news.** Nothing is wrong until one of
+// them lands, and then the other is told as `base`. Every `tell` is a turn that
+// reads the whole conversation again: over two days 175 were for a pair, and
+// 165 of those ended with nothing done. News goes with the next `tell` too, so
+// an agent that finishes brings it along.
+//
+// Written down as a
 // `conflict_forecast` line before it is told, so a window opened again does not
 // tell it again; a collision that has gone is written down too, so the next
 // time it appears it is news. Evidence may only ever tell or hold: nothing here
@@ -27,7 +42,7 @@ import type { Wiring } from './context.ts'
 
 /** What telling needs from the rest of the window. */
 export interface ForecastDeps {
-  /** Tell the orchestrator now rather than with the next thing you say. */
+  /** Tell the orchestrator now rather than with the next thing said to it: a turn of its own. */
   tell(text: string, project: string): Promise<void>
   /** Something it has not heard yet: it goes with the next thing said. */
   news(said: string, project: string): void
@@ -89,8 +104,11 @@ export class Forecast {
         this.deps.said(conflictLine(conflict), project.name)
         all.push({ conflict, told: this.told(conflict, project.tasks, live.queued) })
       }
-      if (all.length > 0) {
-        const says = conflictsSay(all)
+      const pairs = all.filter(({ conflict }) => conflict.kind === 'branches')
+      if (pairs.length > 0) this.deps.news(conflictsNews(pairs), project.name)
+      const now = all.filter(({ conflict }) => conflict.kind !== 'branches')
+      if (now.length > 0) {
+        const says = conflictsSay(now)
         void this.deps.tell(says, project.name).catch((err) => {
           // Written down above, so no later pass tells it again: kept, or lost.
           this.deps.news(says, project.name)

@@ -517,6 +517,11 @@ export function conflictsSay(all: readonly { conflict: Conflict; told: ConflictT
   ].join('\n')
 }
 
+/** The same as news, which is a line each (`withNews`), however many collisions are in it. */
+export function conflictsNews(all: readonly { conflict: Conflict; told: ConflictTold }[]): string {
+  return conflictsSay(all).replaceAll(/\n(?:- )?/g, ' ')
+}
+
 /** One collision and the call that answers it, without whose it is to make. */
 function collisionSays(conflict: Conflict, told: ConflictTold): string {
   const files = joined(conflict.files)
