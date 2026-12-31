@@ -13,11 +13,11 @@
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { deliver, press, standing } from './acts.js'
-import { onPocket, SPLIT } from './aside.js'
+import { SPLIT } from './aside.js'
 import { channelStream } from './channel-stream.js'
 import { askInTime, readSaid } from './in-time.js'
 import { cardActsOf } from './inbox-press.js'
-import { button, markIn as groupIn, markOf, topHeading } from './make.js'
+import { button, markIn as groupIn, markOf, onPocket, topHeading } from './make.js'
 import { HOME, pathOf } from './place.js'
 import {
   answersIn,

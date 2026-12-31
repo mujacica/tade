@@ -10,8 +10,7 @@
 import { classOn, el, into, keyed, placeholderOn, textIn } from '../dom.js'
 import { isLogin, signInSheet } from '../sign-in.js'
 import { draftStore, reasonFor } from '../talk.js'
-import { onPocket } from './aside.js'
-import { button } from './make.js'
+import { button, onPocket } from './make.js'
 import { micOf } from './mic.js'
 
 /** The press beside every box, an agent's too (`pane.js`), which reads it from here. */

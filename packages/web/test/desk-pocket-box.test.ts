@@ -196,15 +196,8 @@ describe('a box where the browser has no dictation', () => {
   it('has nothing in the microphone’s place, never the word null', () => {
     const made = (tag: string) => document.createElement(tag)
     const [field, row, strip, input] = [made('div'), made('div'), made('div'), made('textarea')]
-    boxClipOf({} as never, () => {}).intoRow(
-      field as never,
-      row as never,
-      strip as never,
-      input as never,
-      null as never,
-      made('button') as never,
-    )
-    expect(row.children).toHaveLength(3)
-    expect(row.textContent).not.toContain('null')
+    boxClipOf({}, () => {}).intoRow(field, row, strip, input, null, made('button'))
+    expect(row?.children).toHaveLength(3)
+    expect(row?.textContent).not.toContain('null')
   })
 })

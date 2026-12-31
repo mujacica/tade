@@ -58,10 +58,6 @@ export const TERMINAL_ROW = '(min-width: 721px) and (min-height: 521px) and (poi
 export const terminalRowShape = (root = document.documentElement) =>
   globalThis.matchMedia?.(TERMINAL_ROW)?.matches === true && !root.classList.contains('rail-right')
 
-/** A phone or a Duo, as the root last said (`pocketScreen`): its boxes have no model press in them. */
-export const onPocket = () =>
-  globalThis.document?.documentElement?.classList?.contains('pocket') === true
-
 /** `has-aside`, `rail-right`, `pocket`, `has-brow`, `nav-tade`, `terminal-row` and `--aside` on the root, now and whenever the screen changes; `changed` hears each change. */
 export function asideOn(root = document.documentElement, changed = () => {}) {
   if (typeof getComputedStyle !== 'function') return

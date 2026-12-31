@@ -8,8 +8,7 @@ import { kindOf, runSummary, standsAlone, tokensSaid, took } from '../call-words
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { agentCost, agentTokens } from '../figures.js'
 import { foldedIn, stepIn, stepOf, stepSaid } from './agent-row.js'
-import { onPocket } from './aside.js'
-import { button } from './make.js'
+import { button, onPocket } from './make.js'
 import { doingSaid } from './words.js'
 
 /** The lane's `BANNER_SAYS`. */

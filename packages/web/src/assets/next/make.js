@@ -605,3 +605,7 @@ export function foldable(klass, most = 420) {
     },
   }
 }
+
+/** A phone or a Duo, as the root last said (`aside.js`'s `pocket`): its boxes have no model press in them. */
+export const onPocket = () =>
+  globalThis.document?.documentElement?.classList?.contains('pocket') === true

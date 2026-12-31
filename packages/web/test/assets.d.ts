@@ -3036,9 +3036,23 @@ declare module '*/assets/next/mic.js' {
   ): { node: any; stop(): void }
 }
 
+declare module '*/assets/next/box-clip.js' {
+  export function boxClipOf(
+    ctx: unknown,
+    came: (said: string) => void,
+  ): {
+    intoRow(
+      into: unknown,
+      row: unknown,
+      strip: unknown,
+      input: unknown,
+      ...rest: unknown[]
+    ): unknown
+  }
+}
+
 declare module '*/assets/next/aside.js' {
   export const TERMINAL_ROW: string
-  export function onPocket(): boolean
   export function asideOn(root?: unknown, changed?: () => void): void
   export function terminalRowShape(root?: unknown): boolean
 }
@@ -3478,6 +3492,7 @@ declare module '*/assets/next/times.js' {
 }
 
 declare module '*/assets/next/make.js' {
+  export function onPocket(): boolean
   export const MARK_GLYPHS: Record<string, string>
   export const KEEP_IT: string
   export const SHEET_SWIPE: number
