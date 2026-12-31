@@ -33,7 +33,7 @@ describe('the to-do list for a page', () => {
     const [item] = (await todosOut(wire, ['sekret-key-123456'])).todos
     expect(item).toMatchObject({
       task: 'app/login',
-      marks: ['finished', 'message not found'],
+      marks: ['finished'],
       open: true,
       part: 'look',
     })

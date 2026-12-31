@@ -332,6 +332,15 @@ export function exportsFor(packages: readonly Manifest[]): Record<string, string
 }
 
 /**
+ * What the PDF reader names and never loads: the worker's address it would ask for were its worker
+ * not handed to it (`next/doc-pdf.js`), and the key its WebAssembly's imports are under.
+ */
+const NOT_FILES: Readonly<Record<string, readonly string[]>> = {
+  'packages/web/vendor/pdfjs/pdf.min.mjs': ['./pdf.worker.mjs'],
+  'packages/web/vendor/pdfjs/pdf.worker.min.mjs': ['./qcms_bg.js'],
+}
+
+/**
  * What must be true of the directory before anybody packs it.
  *
  * Every one of these was a way the staged tree could be wrong in a manner that
@@ -369,6 +378,7 @@ function check(out: string, manifest: Published): void {
     wrong.push(`${bin} has no shebang, so npm cannot link it`)
 
   const keys = Object.keys(manifest.exports)
+  const notFiles = (path: string): readonly string[] => NOT_FILES[here(path)] ?? []
   for (const path of staged) {
     if (!path.endsWith('.js') && !path.endsWith('.mjs')) continue
     const code = readFileSync(path, 'utf8')
@@ -381,7 +391,7 @@ function check(out: string, manifest: Published): void {
       }
       if (spec.startsWith('.') && spec.endsWith('.ts'))
         wrong.push(`${here(path)} names ${spec}, which Node will not strip under node_modules`)
-      if (!/\.(js|mjs|cjs|json|md)$/.test(spec)) continue
+      if (!/\.(js|mjs|cjs|json|md)$/.test(spec) || notFiles(path).includes(spec)) continue
       if (!existsSync(resolve(dirname(path), spec)))
         wrong.push(`${here(path)} names ${spec}, which is not there`)
     }

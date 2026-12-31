@@ -186,7 +186,7 @@ describe('what the page works out', () => {
 
   it('says what is known of one, and nothing that is not', () => {
     const one = row(aDocument())
-    expect(wroteSaid(one, NOW)).toMatch(/^Written by search-plan, .*, 18 KB$/)
+    expect(wroteSaid(one, NOW)).toMatch(/^atlas-docs · .+ · 18 KB$/)
     expect(wroteSaid({ ...one, bytes: null }, NOW)).not.toContain('B')
     expect([null, 900, 2_400_000].map(sizeSaid)).toEqual(['', '900 bytes', '2.4 MB'])
     expect(decidedSaid(one, NOW)).toBe('')
@@ -544,7 +544,7 @@ describe('a document drawn as what it is', () => {
       '/api/document/page?task=atlas-docs%2Fsearch-plan&name=mock.html',
     )
     expect(one.node.querySelectorAll('.ui-md')).toHaveLength(0)
-    expect(one.text()).toContain('Its scripts do not run here')
+    expect(one.text()).toContain('Scripts and links out are off')
     // Painted again, it is the same frame: a page being read is never loaded again under it.
     await one.open()
     expect(one.node.querySelector('iframe')).toBe(frame)

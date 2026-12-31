@@ -10,17 +10,19 @@ let library = null
 
 async function reader() {
   library ??= (async () => {
-    const [lib, worker] = await Promise.all([
-      import(`${FROM}pdf.min.mjs`),
-      import(`${FROM}pdf.worker.min.mjs`),
-    ])
-    globalThis.pdfjsWorker = worker
-    return lib
+    try {
+      const [lib, worker] = await Promise.all([
+        import(`${FROM}pdf.min.mjs`),
+        import(`${FROM}pdf.worker.min.mjs`),
+      ])
+      globalThis.pdfjsWorker = worker
+      return lib
+    } catch (err) {
+      // One that could not be fetched is asked for again the next time.
+      library = null
+      throw err
+    }
   })()
-  // One that could not be fetched is asked for again the next time.
-  library.catch(() => {
-    library = null
-  })
   return library
 }
 

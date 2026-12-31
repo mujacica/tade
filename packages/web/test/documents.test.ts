@@ -51,7 +51,12 @@ describe('what may be asked', () => {
       from: 9,
       file: '1.2.3',
     })
-    expect(documentsWanted('list', query(''))).toEqual({ from: 0, of: '' })
+    expect(documentsWanted('list', query(''))).toEqual({
+      from: 0,
+      of: '',
+      by: 'waiting',
+      only: 'all',
+    })
     expect(documentsWanted('picture', query('task=app/plan&name=p.md&src=x.png'))).toEqual({
       task: 'app/plan',
       name: 'p.md',

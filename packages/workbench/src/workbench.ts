@@ -2706,7 +2706,15 @@ export class Workbench {
           ...(req.effort ? { effort: req.effort } : {}),
         }),
       )
-      .catch(() => null)
+      .catch(async (err: unknown) => {
+        const why = err instanceof Error ? err.message : String(err)
+        await this.log.append({
+          type: 'warning',
+          task: task.id,
+          detail: { message: `which to-do this work is for could not be read: ${why}` },
+        })
+        return null
+      })
     await this.log.append({
       type: 'task_created',
       task: task.id,

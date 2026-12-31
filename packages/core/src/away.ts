@@ -172,6 +172,7 @@ export const ACTING_IS_NOT_YOU =
   'hand an Inbox item to its orchestrator now, ' +
   'dismiss a failed or stuck Inbox item, ' +
   'tick an item on the to-do list or take the tick back, ' +
+  'put a to-do or a reminder of your own on it, reword one of your own or leave one until a time, ' +
   'start an agent for each thing an agent left, or leave them all, ' +
   'delete a document for a reason that is written down, ' +
   'and close a project: closing deletes nothing and stops nothing, but the project’s own ' +

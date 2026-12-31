@@ -11,6 +11,7 @@ import {
   matchesEtag,
   readAssets,
   typeOf,
+  VENDORED,
   WORKER_FILE,
 } from '../src/assets.ts'
 import { CSP } from '../src/headers.ts'
@@ -292,7 +293,8 @@ describe('what the client may never do', () => {
 describe('reading them into a map', () => {
   it('reads every file with its type and a strong etag', async () => {
     const assets = await readAssets()
-    expect(assets.size).toBe(ALL.length)
+    // The folder's own, and the PDF reader served beside them.
+    expect(assets.size).toBe(ALL.length + Object.keys(VENDORED).length)
     const shell = assets.get('next/index.html')
     expect(shell?.type).toBe('text/html; charset=utf-8')
     expect(shell?.etag).toMatch(/^"[\w-]{27}"$/)

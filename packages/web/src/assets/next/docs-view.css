@@ -70,7 +70,7 @@
 }
 .dt-th pre {
   margin: 0;
-  font: 11px / 1.45 var(--mono);
+  font: var(--fs1) / 1.45 var(--mono);
 }
 .dt-th table {
   border-collapse: collapse;

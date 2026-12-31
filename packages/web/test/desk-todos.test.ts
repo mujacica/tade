@@ -3,6 +3,7 @@ import { StillDocument, type StillElement, StillEvent } from '../scripts/still-d
 import { HOME, pathOf, placeOf } from '../src/assets/next/place.js'
 import { backAt, standsSaid, wordsSplit } from '../src/assets/next/todo-words.js'
 import { projectsOfTalk, todoList, todosFor, todosScreen } from '../src/assets/next/todos.js'
+import { emptyStore } from '../src/assets/store.js'
 import type { TodoOut } from '../src/todos.ts'
 
 // The to-do list on the Desk (30 Dec: "it is not in the UI? lets add them in the UI"): beside an
@@ -218,7 +219,7 @@ function screenOf(ctx: unknown, at: object) {
   shell.node.append(shell.scroll)
   const screen = todosScreen(ctx, shell)
   const view = {
-    store: { you: { talks: TALKS }, projects: new Map() },
+    store: { ...emptyStore(), you: { talks: TALKS } },
     place: { ...HOME, view: 'todos', ...at },
     now,
   }

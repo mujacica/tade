@@ -205,11 +205,12 @@ export function encodingFor(accepts: string | null, file: Pick<Asset, 'type'>): 
 }
 
 /**
- * How hard brotli tries. 10 rather than 9 is 4% fewer bytes over the whole Desk (525,348 to 505,419,
- * measured 2026-12-31) for about 0.4 s of work once in a listener's life, off the thread; no file
- * took more than 12 ms.
+ * How hard brotli tries: its most. Over what an install keeps it is 2.5% fewer bytes than 10
+ * (532,170 to 519,019, measured 2026-12-31) for about 1.1 s of work rather than 0.4, once in a
+ * listener's life and off the thread. The PDF reader's two files take 1.6 s, the first time a PDF
+ * is opened.
  */
-export const BROTLI_QUALITY = 10
+export const BROTLI_QUALITY = 11
 
 const brotli = promisify(brotliCompress)
 const gzipped = promisify(gzip)

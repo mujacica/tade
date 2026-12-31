@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path'
 import { brotliCompressSync, constants } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { type Asset, etagOf, readAssets, WORKER_FILE } from '../src/assets.ts'
+import { type Asset, etagOf, readAssets, VENDORED, WORKER_FILE } from '../src/assets.ts'
 import { BROTLI_QUALITY, encodingFor } from '../src/files.ts'
 import {
   CACHE_PREFIX,
@@ -10,6 +10,7 @@ import {
   MANIFEST_FILE,
   OFF_VERSION,
   OLD_PAGE,
+  PAGES,
   preludeOf,
   servedWorker,
   shellOf,
@@ -222,8 +223,10 @@ describe('the real folder', () => {
     for (const name of [MANIFEST_FILE, 'icon-180.png', 'next/boot.js', 'next/pair.js'])
       expect(files).toContain(`/assets/${name}`)
     // Every file in the folder, the worker aside and each document counted once:
-    // no second list to keep in step, but for the two old sites' own files.
-    const left = [...assets.keys()]
+    // no second list to keep in step, but for the two old sites' own files. The PDF reader is
+    // no part of it: it is fetched when a PDF is opened.
+    for (const name of Object.keys(VENDORED)) expect(files).not.toContain(`/assets/${name}`)
+    const left = [...assets.keys()].filter((name) => !(name in VENDORED))
     expect(files.length).toBe(left.length - 1)
     // What says a copy is the old site's is in none of this one.
     expect(files).not.toContain(OLD_PAGE)
@@ -277,10 +280,20 @@ describe('the real folder', () => {
       'next/clash.js',
       // What paints code in the machine's colours, read with a tree's screens and a file opened (`code-colour.js`).
       'next/code-colour.js',
+      // A table's rows, read with the gallery (`doc-tile.js`).
+      'next/csv.js',
       // Only loaded when a document is first opened (`docs-pane.js`).
       'next/doc-comments.js',
+      // What draws a PDF, read when one is opened (`doc-preview.js`), and the reader itself with it.
+      'next/doc-pdf.js',
+      // A document drawn by its type, read with the first one opened (`docs-pane.js`).
+      'next/doc-preview.js',
+      // A small preview in the gallery, read with it (`docs-screen.js`).
+      'next/doc-tile.js',
       // Moving the orchestrator's panel, read after the first paint (`dock.js`).
       'next/dock-move.js',
+      // The documents by date, read with the gallery and with an opened one.
+      'next/docs-list.js',
       // The document itself, read when the first one is opened (`pane-later.js`).
       'next/docs-pane.js',
       // Every document's list, read when Documents is first opened (`screens.js`).
@@ -361,6 +374,10 @@ describe('the real folder', () => {
       'next/timeline-screen.js',
       // When each line was said and how long it took, read once the conversation is drawn (`talk.js`).
       'next/times.js',
+      // Adding a to-do, the one opened and their words, read with the list of them (`todos.js`).
+      'next/todo-form.js',
+      'next/todo-page.js',
+      'next/todo-words.js',
       // What was asked for, read when a list of it is first opened.
       'next/todos.js',
       'next/tree-checks.js',
@@ -416,6 +433,8 @@ describe('the real folder', () => {
         'next/doc-comments.css',
         // The orchestrator's panel at a side, linked by `dock.js` with what moves it.
         'next/dock.css',
+        // The gallery and what a document is drawn as, linked as either is first opened.
+        'next/docs-view.css',
         'next/file-view.css',
         // The foot's usage card, linked as it first opens (`frame.js`).
         'next/foot-card.css',
@@ -865,8 +884,12 @@ describe('the real folder', () => {
     // The whole away view, every module, every icon: a few hundred kilobytes
     // over the wire would be a first visit somebody notices on a train, and
     // would mean the folder had grown something that does not belong in it.
+    // What the worker keeps, by its own list: the PDF reader is served and never kept.
+    const kept = new Set(shellOf(assets, ON).files)
+    const isPage = new Set(Object.values(PAGES))
     let wire = 0
-    for (const one of assets.values()) {
+    for (const [name, one] of assets) {
+      if (!kept.has(`/assets/${name}`) && !isPage.has(name)) continue
       wire +=
         encodingFor('br', one) === null
           ? one.bytes.length
@@ -1000,6 +1023,8 @@ describe('the real folder', () => {
     // under this bound. After the one-switcher rebase and the shared square tiles: 515,892 bytes,
     // 8,396 under. The Threads rebase and Terminals Back rule: 517,000 bytes, 7,288 under.
     // The shared pocket rule and tablet terminal fit: 517,713 bytes, 6,575 under.
+    // To-dos by instruction and the documents' gallery, about 15 KiB, with every file compressed
+    // as small as brotli makes it (`BROTLI_QUALITY`): 519,019 bytes, 5,269 under.
     expect(wire).toBeLessThan(512 * 1024)
   })
 })
