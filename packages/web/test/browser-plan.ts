@@ -167,6 +167,29 @@ export function cutFound(found: Clipped): { verdict: 'pass' | 'fail'; said: stri
 }
 
 /**
+ * A panel inside the device's bands. A Duo's head is deliberately drawn from
+ * 76px beside its status pill, which reserves 192px on a narrow screen and
+ * 138px on a wide one; a panel reaching that right-hand region must have its
+ * top at 76px or greater. Every other screen keeps its full top inset.
+ */
+export function insideSafeArea(
+  box: { left: number; top: number; right: number; bottom: number },
+  size: { width: number; height: number; insets: readonly [number, number, number, number] },
+  brow: boolean,
+): boolean {
+  const [top, right, bottom, left] = size.insets
+  const pill = brow ? size.width - (size.width <= 560 ? 192 : 138) : -Infinity
+  const topClear = brow ? box.top >= 76 - 0.5 || box.right <= pill + 0.5 : box.top >= top
+  return (
+    box.left >= left &&
+    box.top >= 0 &&
+    topClear &&
+    box.right <= size.width - right + 0.5 &&
+    box.bottom <= size.height - bottom + 0.5
+  )
+}
+
+/**
  * The steps nothing in this repository can take, written down so that a green
  * run is not read as more than it is.
  *

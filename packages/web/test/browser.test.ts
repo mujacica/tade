@@ -11,6 +11,7 @@ import {
   type Finding,
   INSTALL,
   insetsAsVars,
+  insideSafeArea,
   MANUAL,
   PLAYWRIGHT_AT,
   sayReport,
@@ -163,6 +164,42 @@ describe('the insets, as the harness answers a stylesheet', () => {
         'c { left: var(--duo-inset-left, 0px); color: red; }',
       ].join('\n'),
     )
+  })
+})
+
+describe('the panel’s safe area', () => {
+  const narrow = { width: 466, height: 678, insets: [84, 0, 34, 0] as const }
+  const wide = { width: 669, height: 951, insets: [84, 0, 34, 0] as const }
+
+  it.each([
+    {
+      name: 'narrow',
+      size: narrow,
+      panel: { left: 8, top: 76, right: 394, bottom: 586 },
+      pill: 274,
+    },
+    {
+      name: 'wide',
+      size: wide,
+      panel: { left: 8, top: 76, right: 448, bottom: 859 },
+      pill: 531,
+    },
+  ])('allows a $name Duo panel beside the pill, never beneath it', ({ size, panel, pill }) => {
+    expect(insideSafeArea(panel, size, true)).toBe(true)
+    expect(insideSafeArea({ ...panel, top: 20, right: pill }, size, true)).toBe(true)
+    expect(insideSafeArea({ ...panel, top: 20, right: pill + 1 }, size, true)).toBe(false)
+    expect(insideSafeArea({ ...panel, top: 75, right: pill + 1 }, size, true)).toBe(false)
+    expect(insideSafeArea({ ...panel, top: -1, right: pill }, size, true)).toBe(false)
+  })
+
+  it('keeps a phone’s full inset and every other edge strict', () => {
+    const phone = { width: 390, height: 844, insets: [59, 0, 34, 0] as const }
+    const panel = { left: 0, top: 59, right: 390, bottom: 810 }
+    expect(insideSafeArea(panel, phone, false)).toBe(true)
+    expect(insideSafeArea({ ...panel, top: 58 }, phone, false)).toBe(false)
+    expect(insideSafeArea({ ...panel, left: -1 }, phone, false)).toBe(false)
+    expect(insideSafeArea({ ...panel, right: 391 }, phone, false)).toBe(false)
+    expect(insideSafeArea({ ...panel, bottom: 811 }, phone, false)).toBe(false)
   })
 })
 

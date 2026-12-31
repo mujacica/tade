@@ -11,7 +11,7 @@ import { webServer } from '../src/server.ts'
 import { OFF } from '../src/surface.ts'
 import type { TalkListed } from '../src/talks.ts'
 import { Tickets } from '../src/tickets.ts'
-import { exitFor, sayReport, said as words, worstOf } from '../test/browser-plan.ts'
+import { exitFor, insideSafeArea, sayReport, said as words, worstOf } from '../test/browser-plan.ts'
 import { said, used } from '../test/desk-talk-world.ts'
 import { deskInput, deskTasks } from '../test/desk-world.ts'
 import { task as made, NOW } from '../test/fixtures.ts'
@@ -753,7 +753,13 @@ async function panel(made: Engine, origin: string, state: object): Promise<void>
   world()
   talks = []
   beat()
-  const left = [...SIZES, DUO_OPEN].flatMap((size) => [true, false].map((dark) => ({ size, dark })))
+  const all = [...SIZES, DUO_OPEN]
+  const asked = process.argv.find((one) => one.startsWith('--panel='))
+  const names = asked?.slice('--panel='.length).split(',')
+  const sizes = names === undefined ? all : all.filter((size) => names.includes(size.name))
+  const unknown = names?.filter((name) => !all.some((size) => size.name === name)) ?? []
+  if (unknown.length > 0) throw new Error(`unknown panel size: ${unknown.join(', ')}`)
+  const left = sizes.flatMap((size) => [true, false].map((dark) => ({ size, dark })))
   const some = async () => {
     for (let next = left.shift(); next !== undefined; next = left.shift()) {
       const { size, dark } = next
@@ -784,7 +790,6 @@ async function panel(made: Engine, origin: string, state: object): Promise<void>
       await until(page, `document.querySelectorAll('.team-agent').length > 0`)
       await page.waitForTimeout(300)
       await fold()
-      const [top, right, bottom, leftInset] = size.insets
       const got = (await page.evaluate(`(() => {
         const box = (one) => one?.checkVisibility() ? one.getBoundingClientRect() : null
         const panel = box(document.querySelector('.team'))
@@ -793,7 +798,8 @@ async function panel(made: Engine, origin: string, state: object): Promise<void>
         const field = box(document.querySelector('.tade .talk-field'))
         const rows = [...document.querySelectorAll('.team-agent')].map(box).filter(Boolean)
         const seen = rows.filter((r) => r.top >= panel.top && r.bottom <= panel.bottom + 1).length
-        return { panel, press, tabs, field, seen, all: rows.length,
+        const brow = document.documentElement.classList.contains('has-brow')
+        return { panel, press, tabs, field, seen, all: rows.length, brow,
           heights: [...new Set(rows.map((r) => Math.round(r.height)))] }
       })()`)) as {
         panel: Box
@@ -802,14 +808,11 @@ async function panel(made: Engine, origin: string, state: object): Promise<void>
         field: Box | null
         seen: number
         all: number
+        brow: boolean
         heights: number[]
       }
       const p = got.panel
-      const inside =
-        p.left >= leftInset &&
-        p.top >= top &&
-        p.right <= size.width - right + 0.5 &&
-        p.bottom <= size.height - bottom + 0.5
+      const inside = insideSafeArea(p, size, got.brow)
       note(
         'in the safe area',
         where,
@@ -861,9 +864,10 @@ async function main(): Promise<void> {
   const { server, origin, tickets } = await serve(home)
   try {
     const state = await paired(made, origin, tickets)
-    // One flow alone, for its pictures: `--find`, `--panel`, `--switch`.
+    // One flow alone, for its pictures: `--find`, `--panel[=size,…]`, `--switch`.
     if (process.argv.includes('--find')) return await findRight(made, origin, state)
-    if (process.argv.includes('--panel')) return await panel(made, origin, state)
+    if (process.argv.some((one) => one === '--panel' || one.startsWith('--panel=')))
+      return await panel(made, origin, state)
     if (process.argv.includes('--switch')) return await switched(made, origin, state)
     // Either alone, so the flows and sizes may run beside each other: `--flow`, `--sizes`.
     if (!process.argv.includes('--sizes')) {
