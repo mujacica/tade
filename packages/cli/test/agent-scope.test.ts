@@ -384,6 +384,8 @@ beforeAll(async () => {
     config: {
       extensions: {
         'done-gate': { enabled: true, runner },
+        // Answers only what an account's connectors do, and this `claude` has none.
+        connectors: { enabled: true },
         jev: { judge: 'scripted' },
         review: {
           include: ['acme/api', OTHER.repo],

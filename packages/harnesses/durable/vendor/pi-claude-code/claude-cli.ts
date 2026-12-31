@@ -972,7 +972,10 @@ function setReplayCacheBreakpoints(messages: NativeRequestMessage[]): void {
     const environment = messages.find((message) => message.role === "system");
     if (environment) setCacheBreakpoint(environment);
   }
-  const final = messages.at(-1);
+  // Tade: never on a system message at the end. Claude Code says a new date there once midnight
+  // passes, after everything said, and moves it along with every request: what was written up to
+  // it was the beginning of no later request, so each one paid to write its last turn again.
+  const final = messages.findLast((message) => message.role !== "system") ?? messages.at(-1);
   if (final) setCacheBreakpoint(final);
 }
 

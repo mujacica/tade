@@ -513,6 +513,15 @@ importers:
         specifier: workspace:*
         version: link:../../knowledge
 
+  packages/extensions/connectors:
+    dependencies:
+      '@tade/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@tade/extensions-core':
+        specifier: workspace:*
+        version: link:../core
+
   packages/extensions/core:
     dependencies:
       '@tade/core':
@@ -1088,6 +1097,9 @@ importers:
       '@tade/extension-checks':
         specifier: workspace:*
         version: link:../extensions/checks
+      '@tade/extension-connectors':
+        specifier: workspace:*
+        version: link:../extensions/connectors
       '@tade/extension-deps':
         specifier: workspace:*
         version: link:../extensions/deps
