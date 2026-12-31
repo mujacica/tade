@@ -10,6 +10,11 @@ import { join } from 'node:path'
 export interface FakeModelOptions {
   /** The tool the model asks for on its first reply. Omit for a plain answer. */
   tool?: { name: string; arguments: Record<string, unknown> }
+  /**
+   * What it says before that call, in the same message, streamed; the call follows once
+   * `written` has settled, so a test can see the words drawn before the call is made.
+   */
+  before?: { text: string; written: () => Promise<void> }
   /** What it says once the tool result comes back. */
   finalText?: string
   /** Refuse every request with this status and body, as a provider does a request it will not route. */
@@ -141,7 +146,7 @@ export async function startFakeModel(opts: FakeModelOptions = {}): Promise<FakeM
         })
       }
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
-      for (const chunk of chunks) {
+      const write = (chunk: Record<string, unknown>) =>
         res.write(
           `data: ${JSON.stringify({
             id: 'chatcmpl-1',
@@ -150,7 +155,13 @@ export async function startFakeModel(opts: FakeModelOptions = {}): Promise<FakeM
             ...chunk,
           })}\n\n`,
         )
+      if (first && opts.before) {
+        write({
+          choices: [{ index: 0, delta: { role: 'assistant', content: opts.before.text } }],
+        })
+        await opts.before.written()
       }
+      for (const chunk of chunks) write(chunk)
       res.write('data: [DONE]\n\n')
       res.end()
     }

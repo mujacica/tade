@@ -121,6 +121,19 @@ describe('what is said where nothing draws it', () => {
     expect(saidSince([one, two], [before, one, two, asked])).toEqual([asked])
   })
 
+  it('is a reply that came whole above a line said while it was being written', () => {
+    const arriving: Entry = {
+      kind: 'said',
+      text: 'On i',
+      streaming: true,
+      by: 'orchestrator',
+      at: 1,
+    }
+    const whole: Entry = { ...arriving, text: 'On it.', streaming: false }
+    const between = tade('refunds is done', 2)
+    expect(saidSince([arriving, between], [whole, between])).toEqual([whole])
+  })
+
   it("is the orchestrator's words once they are whole, and a tool once it has answered", () => {
     const arriving: Entry = {
       kind: 'said',

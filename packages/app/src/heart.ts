@@ -491,11 +491,18 @@ export function saidSince(was: readonly Entry[], now: readonly Entry[]): Said[] 
   const running = new Set(
     was.flatMap((entry) => (entry.kind === 'tool' && entry.state === 'running' ? [entry.id] : [])),
   )
+  // And a reply that came whole above a line said while it was being written.
+  const writing = new Set(
+    was.flatMap((entry) => (entry.kind === 'said' && entry.streaming ? [entry.at] : [])),
+  )
   const answered = now
     .slice(0, from + 1)
     .filter(
       (entry): entry is Said =>
-        entry.kind === 'tool' && running.has(entry.id) && !before.has(entry) && settled(entry),
+        ((entry.kind === 'tool' && running.has(entry.id)) ||
+          (entry.kind === 'said' && entry.read !== true && writing.has(entry.at))) &&
+        !before.has(entry) &&
+        settled(entry),
     )
   return [
     ...answered,
