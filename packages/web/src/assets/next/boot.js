@@ -26,7 +26,16 @@ import { asker, sentence, stream } from './ask.js'
 import { copyBarOf } from './copy-hidden.js'
 import { dockOf } from './dock.js'
 import { emptyOf, emptyScreen } from './empty.js'
-import { docsIn, everyRow, keyOf, limitsOf, openedIn, projectsIn, queuedIn } from './folds.js'
+import {
+  docsIn,
+  everyRow,
+  keyOf,
+  limitsOf,
+  openedIn,
+  projectsIn,
+  queuedIn,
+  runningAgentCount,
+} from './folds.js'
 import { bytesSaid, liveSaid, todayOf } from './foot.js'
 import { frameOf } from './frame.js'
 import { emptySaid, foldedRows, needCount } from './inbox.js'
@@ -612,6 +621,7 @@ function draw() {
     host: held.store.host,
     openedAt: held.store.fresh?.openedAt ?? null,
     all,
+    agents: runningAgentCount(projectsOf(held.store)),
     outside: all.need - counts.need,
     agentsAt: agentsAt.at(chosen === HERE),
     talks: chosen === HERE && talk.shown().length > 0 ? tades : [],

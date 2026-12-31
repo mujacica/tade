@@ -151,6 +151,11 @@ body > .tabs {
 .tab .n:empty {
   display: none;
 }
+/* Running agents are a quiet count, in the same neutral badge Terminals introduced. */
+.tab .n.terminal-count {
+  background: var(--sel);
+  color: var(--dim);
+}
 /* Something new waits on you: the Inbox's count lifts as it arrives, then settles. */
 .inbox-arrived .tab.hot .n {
   animation: lifted 0.6s var(--ease) 2;

@@ -80,6 +80,21 @@ export function rowMark(row) {
 /** The last part of a task's id, which is what a person calls it. */
 export const nameOf = (id) => id.slice(id.indexOf('/') + 1)
 
+/**
+ * Running agents across every open project: the sum of `tade/1`'s
+ * `glance.projects[].working`, before the task page's budget can cut any rows.
+ * Null where a project cannot say, never a nought drawn as an answer.
+ */
+export function runningAgentCount(projects) {
+  let total = 0
+  for (const project of projects) {
+    const working = project.counts?.working
+    if (typeof working !== 'number') return null
+    total += working
+  }
+  return total
+}
+
 /** Every row, unfiltered and unsorted. */
 export function everyRow(store) {
   const rows = []

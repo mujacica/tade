@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { StillDocument, type StillElement } from '../scripts/still-dom.ts'
 import { agentsSideOf, agentsView } from '../src/assets/next/agents.js'
-import { everyRow } from '../src/assets/next/folds.js'
+import { everyRow, runningAgentCount } from '../src/assets/next/folds.js'
 import { frameOf } from '../src/assets/next/frame.js'
 import { paneOf } from '../src/assets/next/pane.js'
 import { HOME, placeOf } from '../src/assets/next/place.js'
@@ -297,7 +297,7 @@ describe('the top heading, on a phone and beside the list', () => {
   })
 })
 
-describe('the Inbox’s count', () => {
+describe('the navigation counts', () => {
   const view = (over: Record<string, unknown> = {}) => ({
     place: HOME,
     counts: { need: 0, queue: 0 },
@@ -369,6 +369,44 @@ describe('the Inbox’s count', () => {
     expect(tab.textContent).toBe('Inbox 3')
     expect(tab.getAttribute('aria-label')).toBe('Inbox 3')
     expect(tab.classList.contains('hot')).toBe(true)
+  })
+
+  it('sums running agents across every project, and never turns an unknown into nought', () => {
+    expect(
+      runningAgentCount([
+        { counts: { working: 4 } },
+        { counts: { working: 2 } },
+        { counts: { working: 0 } },
+      ]),
+    ).toBe(6)
+    expect(runningAgentCount([{ counts: { working: 0 } }])).toBe(0)
+    expect(runningAgentCount([{ counts: {} }])).toBeNull()
+  })
+
+  it('puts that total on Agents in the same neutral badge, hidden at nought', () => {
+    const made = frameOf(ctx)
+    const update = (agents: number) => made.update(view({ agents }))
+    update(6)
+    for (const nav of [made.tabs.node, made.drawerTabs.node] as StillElement[]) {
+      const tab = [...nav.querySelectorAll('a.tab')].find((one) =>
+        one.textContent.startsWith('Agents'),
+      ) as StillElement
+      const badge = tab.querySelector('.n') as StillElement
+      expect(tab.getAttribute('aria-label')).toBe('Agents 6')
+      expect(badge.textContent).toBe('6')
+      expect(badge.hidden).toBe(false)
+      expect(badge.classList.contains('terminal-count')).toBe(true)
+    }
+    update(0)
+    for (const nav of [made.tabs.node, made.drawerTabs.node] as StillElement[]) {
+      const tab = [...nav.querySelectorAll('a.tab')].find((one) =>
+        one.textContent.startsWith('Agents'),
+      ) as StillElement
+      const badge = tab.querySelector('.n') as StillElement
+      expect(tab.getAttribute('aria-label')).toBe('Agents')
+      expect(badge.textContent).toBe('')
+      expect(badge.hidden).toBe(true)
+    }
   })
 
   it('says the plan windows and the day in one line, never a nought, and keeps the page pair at its end', () => {

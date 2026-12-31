@@ -182,6 +182,10 @@
 .phone-drawer .tab .n:empty {
   display: none;
 }
+.phone-drawer .tab .n.terminal-count {
+  background: var(--sel);
+  color: var(--dim);
+}
 /* Usage, Extensions and Settings at the drawer's foot, where a narrow page has no foot bar. */
 .drawer-foot {
   display: grid;

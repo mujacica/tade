@@ -47,6 +47,7 @@ const TABS = [
     key: 'agents',
     word: 'Agents',
     icon: 'queue',
+    count: 'agents',
     also: ['project', 'terminals', 'timeline', 'changes', 'commits', 'checks', 'reviews', 'files'],
   },
   { key: 'tade', word: 'Tade', icon: 'talk' },
@@ -226,8 +227,12 @@ function tabsOf(ctx, shown) {
         classOn(link, 'on', on)
         if (on) link.setAttribute('aria-current', 'page')
         else link.removeAttribute('aria-current')
-        const n = tab.count === true ? view.all.need : 0
+        const n =
+          tab.count === true ? view.all.need : tab.count === 'agents' ? (view.agents ?? 0) : 0
         classOn(link, 'hot', tab.count === true && n > 0)
+        // Agents wears the same neutral badge Terminals introduced, not the Inbox's attention colour.
+        classOn(link.lastChild, 'terminal-count', tab.count === 'agents')
+        link.lastChild.hidden = n <= 0
         textIn(link.lastChild, n > 0 ? String(n) : '')
         const said = `${tab.word}${n > 0 ? ` ${n}` : ''}`
         if (link.getAttribute('aria-label') !== said) link.setAttribute('aria-label', said)
