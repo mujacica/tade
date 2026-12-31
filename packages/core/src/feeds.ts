@@ -50,6 +50,7 @@ export const FEED_TYPES: readonly EventType[] = [
   // A gate holding finished work: what the task reads as everywhere it is drawn.
   'gate_checking',
   'gate_judged',
+  'gate_passed',
   'gate_settled',
   'agent_closed',
   'document_ready',

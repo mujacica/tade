@@ -3,10 +3,13 @@ import { join } from 'node:path'
 
 // What the gate did, kept in Tade's home beside nothing else: which finished
 // tasks it queued, started, finished or skipped, what each run came to and
-// cost, and what a person overruled. One line each, appended, a bad line
+// cost, and what was overruled or sent back, by whose decision. One line each, appended, a bad line
 // skipped. It is the gate's own record in the way `jev/reviews.jsonl` is
 // Jev's: the one thing it cannot ask again, and what the budget is counted
 // from — a fold over these lines, never a tally held in memory.
+
+/** Whose decision a red verdict is, or was. Never an agent's. */
+export type Decider = 'orchestrator' | 'person'
 
 export interface Queued {
   kind: 'queued'
@@ -36,6 +39,8 @@ export interface Finished {
   model?: string
   /** Nobody chose that model, so the next run stays on it (`modelStood`). */
   unchosen?: true
+  /** Whose a red is to settle, as `decides` stood when it was judged; unsaid, the person's. */
+  decides?: Decider
 }
 export interface Skipped {
   kind: 'skipped'
@@ -53,9 +58,22 @@ export interface Overruled {
   run: string
   point: string
   said: string
+  /** Who carried it out. */
   by: string
+  /** Whose decision it was; lines from before it was kept do not say. */
+  decided?: Decider
+  /** What the orchestrator looked at before it overruled. */
+  looked?: string
 }
-/** A person settled a run's red verdict: every point overruled, or the task sent back to its agent. */
+/** The orchestrator passed a red that was its to decide on to the person, and why. */
+export interface Passed {
+  kind: 'passed'
+  at: number
+  task: string
+  run: string
+  why: string
+}
+/** A run's red verdict settled: every point overruled, or the task sent back to its agent. */
 export interface Settled {
   kind: 'settled'
   at: number
@@ -64,10 +82,12 @@ export interface Settled {
   how: 'overruled' | 'sent back'
   said: string
   by: string
+  decided?: Decider
+  looked?: string
   /** Where it was sent back to: the task itself, or one made again from its record. */
   to?: string
 }
-export type Line = Queued | Started | Finished | Skipped | Overruled | Settled
+export type Line = Queued | Started | Finished | Skipped | Overruled | Passed | Settled
 
 export const recordPath = (home: string): string => join(home, 'done-gate', 'runs.jsonl')
 
@@ -189,19 +209,23 @@ export function modelStood(lines: readonly Line[], account: string | null): stri
   return last?.model ?? null
 }
 
-/** Whether a person has settled one run, by overruling all of it or sending its task back. */
+/** How one run was settled, or null, by overruling all of it or sending its task back. */
 export function settledRun(lines: readonly Line[], run: string): Settled | null {
   return (
     lines.findLast((line): line is Settled => line.kind === 'settled' && line.run === run) ?? null
   )
 }
 
-/** The points of one run a person overruled, with their sentences. */
+/** The points of one run that were overruled, with why and by whose decision. */
 export function overrulesOf(
   lines: readonly Line[],
   run: string,
-): { point: string; said: string }[] {
+): { point: string; said: string; decided?: Decider }[] {
   return lines
     .filter((line): line is Overruled => line.kind === 'overruled' && line.run === run)
-    .map((line) => ({ point: line.point, said: line.said }))
+    .map((line) => ({
+      point: line.point,
+      said: line.said,
+      ...(line.decided ? { decided: line.decided } : {}),
+    }))
 }

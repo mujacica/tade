@@ -10,9 +10,9 @@ import type { Workspace } from './model.ts'
 // what waits on the first starts under a red verdict, which is the thing this
 // is for. So the gate writes its standing on the task itself: `gate_checking`
 // when it starts a look, `gate_judged` with what it came to, `gate_settled`
-// when a person overrules it or sends it back. While it checks, and while its
-// verdict is red and nobody has settled it, the task does **not** count as
-// finished: it reads as being checked or as waiting on its verdict, nothing
+// when whoever decides it overrules it or sends it back. While it checks, and
+// while its verdict is red and nobody has settled it, the task does **not**
+// count as finished: it reads as being checked or as waiting on its verdict, nothing
 // waiting on it starts, a `tade_wait` on it is not woken, and no cleanup of
 // finished work takes it. `task_done` stays written — the agent did say so —
 // and the hold is a fold beside `finishedFrom`, never a line taken back.
@@ -20,6 +20,11 @@ import type { Workspace } from './model.ts'
 // A project whose gate is on holds a task from its `task_done` until the gate
 // has said something about it (`gated`): the look starts seconds later, and in
 // those seconds the queue would otherwise start what waits on it.
+//
+// **Whose a red is to decide is on the verdict** (`decides`), as the setting
+// stood when it was judged: the orchestrator's reads as work to look at and
+// makes nothing wait on the person; the person's reads as waiting on them. The
+// orchestrator may pass one on (`gate_passed`), never take one back.
 //
 // It can only ever hold: nothing a gate writes finishes, approves or unholds
 // anything, a verdict that is not red holds nothing, and every hold that waits
@@ -31,6 +36,7 @@ import type { Workspace } from './model.ts'
 export const GATE_READS = [
   'gate_checking',
   'gate_judged',
+  'gate_passed',
   'gate_settled',
   'task_done',
   'run_started',
@@ -62,6 +68,8 @@ export interface GateStanding {
   points: readonly string[]
   /** For `red`: where its shots and whole verdict are, outside the task's folder. */
   shots: string | null
+  /** For `red`: who settles it. A line that does not say is the person's, as every one was before it could. */
+  decides?: 'orchestrator' | 'person'
 }
 
 /** Which gate looks at each project's finished tasks, by project; absent is none. */
@@ -130,7 +138,14 @@ export function gateStep(
         says: text(event.detail.summary),
         points: Array.isArray(event.detail.points) ? event.detail.points.map(text) : [],
         shots: text(event.detail.shots) || null,
+        decides: event.detail.decides === 'orchestrator' ? 'orchestrator' : 'person',
       })
+      return
+    }
+    // The orchestrator's, passed on: the same red, now the person's to settle.
+    case 'gate_passed': {
+      const was = gates.get(task)
+      if (was?.kind === 'red') gates.set(task, { ...was, decides: 'person' })
       return
     }
     // Overruled, it counts as finished again. Sent back, or its agent started
@@ -195,13 +210,16 @@ export function heldFinished<T>(
 export function gateSays(one: GateStanding): string {
   if (one.kind === 'reopened') return `sent back on the ${one.gate}’s points`
   if (one.kind === 'checking') return `checking · ${one.gate}${one.says ? `: ${one.says}` : ''}`
-  return `${one.gate} red · ${one.says || 'it found something'} · overrule it or send it back`
+  const next = one.decides === 'orchestrator' ? 'Tade decides' : 'overrule it or send it back'
+  return `${one.gate} red · ${one.says || 'it found something'} · ${next}`
 }
 
 /**
  * The tasks as status saw them, with what a gate holds said on each: being
- * checked reads `working` (something is at work on it), a red verdict reads
- * `blocked` (it waits on a person), each with the gate's words as its reason.
+ * checked reads `working` (something is at work on it), a red verdict of the
+ * person's reads `blocked` (it waits on them) and one of the orchestrator's
+ * `review` (work to look at, which waits on nobody's Inbox), each with the
+ * gate's words as its reason.
  * Like a lane nobody can hear (`unheard`), it is what the look could not see
  * and the journal can; a merge, which nothing takes back, and a park are left
  * as they are.
@@ -224,7 +242,12 @@ export function withGates(
         }
         return {
           ...task,
-          state: one.kind === 'checking' ? ('working' as const) : ('blocked' as const),
+          state:
+            one.kind === 'checking'
+              ? ('working' as const)
+              : one.decides === 'orchestrator'
+                ? ('review' as const)
+                : ('blocked' as const),
           reason: gateSays(one),
         }
       }),
@@ -243,6 +266,27 @@ export function judgedSays(event: TadeEvent): string {
     ...points.map((one) => `- ${one}`),
     ...(shots ? [`Shots: ${shots}`] : []),
   ].join('\n')
+}
+
+/** How a red verdict was settled, and who decided it, in a sentence. */
+export function settledSays(event: TadeEvent): string {
+  const gate = text(event.detail.gate) || 'a gate'
+  // A line from before it was written down says nobody, never a guess.
+  const who =
+    event.detail.decided === 'person'
+      ? 'The person '
+      : event.detail.decided === 'orchestrator'
+        ? 'The orchestrator '
+        : ''
+  const did =
+    event.detail.how === 'sent back'
+      ? `${who || 'It was '}sent ${who ? 'it ' : ''}back on the ${gate}’s points`
+      : who
+        ? `${who}overruled the ${gate}’s verdict`
+        : `The ${gate}’s verdict was overruled`
+  const said = text(event.detail.said)
+  const looked = text(event.detail.looked)
+  return `${did}${said ? `: ${said}` : ''}${looked ? ` (looked at ${looked})` : ''}`
 }
 
 /** The newest verdict line a gate wrote on a task, out of its lines, or null. */

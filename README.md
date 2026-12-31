@@ -154,7 +154,8 @@ the agents spent — never graded by the agent that did it, and never remembered
   it has finished work that changed a UI, Claude Code with a browser, on your plan, and Impeccable's
   free detector check it against what you asked. A phone app is shot in the iOS simulator at the
   iPhone Duo, iPhone and iPad sizes, against a frozen copy of your own Tade. Anything not done or
-  looking wrong is a red `done-gate` check and an Inbox item. It never approves anything.
+  looking wrong is a red `done-gate` check, which the orchestrator sends back or overrules after
+  looking at the shots — or you do, with `decides: person`. It never approves anything.
 - **Search.** `ctrl+k` finds agents, files and lines in every worktree, documents and actions.
 
 `ctrl+k` search · `tab` next agent · `ctrl+n` new agent · `ctrl+t` terminal ·

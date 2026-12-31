@@ -11,7 +11,7 @@ import { type FrozenServer, serveFrozen } from './frozen.ts'
 import { type Detected, detect, ENGINE } from './impeccable.ts'
 import { journalLines } from './journal.ts'
 import { PER_RUN_USD } from './plan.ts'
-import { type Finished, readRecord, writeLine } from './record.ts'
+import { type Decider, type Finished, readRecord, writeLine } from './record.ts'
 import { PLAYWRIGHT_AT, previewOf, runnerDir, type Shots, shoot } from './shots.ts'
 import { SIM_SIZES_SAID, shootSimulator, simulatorOf } from './simulator.ts'
 import { checkOf, noteFor, type Point, wanting } from './verdict.ts'
@@ -42,6 +42,8 @@ export interface GateRun {
   /** The commit its work began from, where the journal said. */
   base: string | null
   run: string
+  /** Whose a red is to settle (`decide.ts`); unsaid, the person's. */
+  decides?: Decider
   /**
    * This machine's Tade copied as a device reads it (`ExtensionWorkbench.frozen`),
    * where the window can copy it: what an app shot in the simulator is pointed at.
@@ -212,6 +214,7 @@ export async function runGate(
     folder,
     ...(ranAs ? { account: ranAs.account, model: ranAs.model } : {}),
     ...(ranAs?.unchosen ? { unchosen: true as const } : {}),
+    ...(gate.decides && said.state === 'failed' ? { decides: gate.decides } : {}),
   }
   await writeLine(ctx.home, finished)
   // On the task itself, after the record: what holds it, and what its thread says.
@@ -233,7 +236,7 @@ export async function runGate(
     )
   if (points && gate.tell && ctx.settings.tell !== false && said.state === 'failed') {
     await gate.tell(gate.task, noteFor(gate.task, points, folder)).catch((err: unknown) => {
-      // Not told is not lost: the Inbox has it either way. Said in the record.
+      // Not told is not lost: whoever decides it has it either way. Said in the record.
       return writeLine(ctx.home, {
         kind: 'skipped',
         at: ctx.now(),

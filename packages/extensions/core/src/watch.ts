@@ -36,6 +36,12 @@ export interface Finding {
   covers?: readonly string[]
   /** More about it, for the agent that starts on it: written into its context. */
   detail?: string
+  /**
+   * Where it is the orchestrator's to decide rather than the person's to be
+   * told: what each answer does, in words it can act on. It is then told this
+   * finding with its `detail`, and never to put it to the person first.
+   */
+  yours?: string
   links?: readonly Link[]
   /**
    * What arrived from outside this machine, where this finding is one: the

@@ -9,6 +9,7 @@ import {
   gatesFrom,
   heldFinished,
   judgedSays,
+  settledSays,
   withGates,
 } from '../src/gate.ts'
 import type { Workspace } from '../src/model.ts'
@@ -136,6 +137,36 @@ describe('a gate on a finished task', () => {
     expect(one?.[1]).toMatchObject({ state: 'merged' })
     const judged = withGates(ws, gatesFrom([red('shop/plans', T0)]), T0 + 1).projects[0]?.tasks
     expect(judged?.[0]).toMatchObject({ state: 'blocked', reason: /done-gate red · 1 done/ })
+  })
+
+  it('reads a red of the orchestrator’s as work to look at, and as the person’s once it is passed on', () => {
+    const ws = {
+      projects: [{ name: 'shop', tasks: [{ id: 'shop/plans', state: 'review', reason: '' }] }],
+      warnings: [],
+    } as unknown as Workspace
+    const judged = red('shop/plans', T0)
+    judged.detail.decides = 'orchestrator'
+    const row = (lines: TadeEvent[]) =>
+      withGates(ws, gatesFrom(lines), T0 + 9).projects[0]?.tasks[0]
+    // Nothing that would put it in the person's Inbox, and still not finished.
+    expect(row([judged])).toMatchObject({ state: 'review', reason: /Tade decides$/ })
+    expect(gateHolds(gatesFrom([judged]).get('shop/plans'), T0 + 9)).toBe(true)
+    const passed = line('gate_passed', 'shop/plans', T0 + 1, { why: 'taste' })
+    expect(row([judged, passed])).toMatchObject({ state: 'blocked', reason: /send it back$/ })
+  })
+
+  it('says who decided a red, and nobody where the line does not', () => {
+    const settled = (detail: Record<string, unknown>) =>
+      settledSays(line('gate_settled', 'shop/plans', T0, { gate: 'done-gate', ...detail }))
+    expect(
+      settled({ how: 'overruled', said: 'fine', decided: 'orchestrator', looked: 'a-phone.png' }),
+    ).toBe('The orchestrator overruled the done-gate’s verdict: fine (looked at a-phone.png)')
+    expect(settled({ how: 'sent back', said: 'fix it', decided: 'person' })).toBe(
+      'The person sent it back on the done-gate’s points: fix it',
+    )
+    expect(settled({ how: 'overruled', by: 'orchestrator' })).toBe(
+      'The done-gate’s verdict was overruled',
+    )
   })
 
   it('says a red verdict in what its task has been doing until a person settles it', () => {

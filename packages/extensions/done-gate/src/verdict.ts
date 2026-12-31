@@ -100,19 +100,21 @@ export function checkOf(
 /** Every failing point overruled, with the sentences: a second row at the same commit, red kept in the record. */
 export function overruledCheck(
   points: readonly Point[],
-  overrules: readonly { point: string; said: string }[],
+  overrules: readonly { point: string; said: string; decided?: 'orchestrator' | 'person' }[],
 ): { state: CheckState; summary: string } | null {
   const want = wanting(points)
   if (want.length === 0) return null
   const left = want.filter((one) => !overrules.some((said) => said.point === one.id))
   if (left.length > 0) return null
+  const who = [...new Set(overrules.flatMap((one) => (one.decided ? [one.decided] : [])))].sort()
+  const by = who.length > 0 ? ` by the ${who.join(' and the ')}` : ''
   return {
     state: 'skipped',
-    summary: `${want.length} overruled by a person: ${overrules.map((one) => `${one.point} — ${one.said}`).join('; ')}`,
+    summary: `${want.length} overruled${by}: ${overrules.map((one) => `${one.point} — ${one.said}`).join('; ')}`,
   }
 }
 
-/** The lines a person reads about a run: each wanting point, with what was seen. */
+/** The lines read about a run: each wanting point, with what was seen. */
 export function wantingLines(points: readonly Point[]): string[] {
   return wanting(points).map(
     (one) =>

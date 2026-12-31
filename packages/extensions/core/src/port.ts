@@ -602,17 +602,30 @@ export type GateSaid =
       points: readonly string[]
       /** Where the shots and the whole verdict are, outside the task's folder; null for none. */
       shots: string | null
+      /** Who settles a red: unsaid, the person. */
+      decides?: 'orchestrator' | 'person'
       gate?: string
     }
   | {
-      /** A person overruled its red verdict, or sent the task back: it holds no more. */
+      /** The orchestrator passed a red that was its to decide on to the person. */
+      kind: 'passed'
+      run: string
+      why: string
+      gate?: string
+    }
+  | {
+      /** Its red verdict overruled, or the task sent back: it holds no more. */
       kind: 'settled'
       run: string
       how: 'overruled' | 'sent back'
-      /** Their words, as they said them. */
+      /** The words of whoever decided. */
       said: string
-      /** Who asked: `orchestrator`, `you`, an agent's task. */
+      /** Whose decision it was: an agent's never is. */
+      decided: 'orchestrator' | 'person'
+      /** Who carried it out: `orchestrator`, `you`. */
       by: string
+      /** What the orchestrator looked at before it overruled. */
+      looked?: string
       gate?: string
     }
 

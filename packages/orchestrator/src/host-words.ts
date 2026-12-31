@@ -71,8 +71,12 @@ const inProject = (input: Params): string | null => (input.project ? newIn(input
  */
 export const TOOLS_CARRY: Readonly<Record<string, (input: Params) => readonly Told[]>> = {
   sentry_fix: (input) => [{ task: inProject(input), texts: [input.note] }],
-  done_gate_send_back: (input) => [{ task: text(input.task) || null, texts: [input.said] }],
-  done_gate_overrule: (input) => [{ task: text(input.task) || null, texts: [input.said] }],
+  done_gate_send_back: (input) => [
+    { task: text(input.task) || null, texts: [input.said, input.person] },
+  ],
+  done_gate_overrule: (input) => [
+    { task: text(input.task) || null, texts: [input.said, input.looked, input.person] },
+  ],
   review_say: (input) => [{ task: inProject(input), texts: [input.body] }],
   review_open: (input) => [
     { task: text(input.task) || inProject(input), texts: [input.title, input.body] },
