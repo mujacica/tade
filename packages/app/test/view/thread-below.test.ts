@@ -66,10 +66,10 @@ describe('the Threads tab', () => {
     const body = rows.join('\n')
     expect(body).toContain('release-0-6-0 in tade; linked it here.')
     expect(body).toContain('Yes: build 14 is in TestFlight.')
-    // Coming to it opens the line in it; closed, the line says who a bare line goes to.
+    // Open or closed, the line says where it goes and who answers.
     expect(body).toContain('↳ # releases › Release 0.6.0 ─ To Tade ▾')
     expect(strip(setDictation(onTopic(), null)).join('\n')).toContain(
-      'Ask Tade · @<task> · / commands',
+      'Reply · @ asks somebody else · / commands',
     )
   })
 
