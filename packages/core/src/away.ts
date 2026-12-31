@@ -170,7 +170,7 @@ export const ACTING_IS_NOT_YOU =
   'close every finished agent, stop a command or a helper Tade left running in the background, push a task’s branch — never forced — decide about proposed work, answer a question put to you by one of its options or in your own words, ' +
   'leave an Inbox item for later or bring it back, say which Inbox items you looked at, ' +
   'hand an Inbox item to its orchestrator now, ' +
-  'dismiss a failed or stuck Inbox item, ' +
+  'dismiss a failed, stuck or blocked Inbox item, ' +
   'tick an item on the to-do list or take the tick back, ' +
   'start an agent for each thing an agent left, or leave them all, ' +
   'delete a document for a reason that is written down, ' +

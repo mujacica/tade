@@ -340,13 +340,14 @@ export const SEEN: Verb = verbOf({
 })
 
 /**
- * Put a failed or stuck Inbox item away, as DECISIONS' Dismiss does: `steer`, as `later` is — it
- * changes nothing but whether the item is in the Inbox, and nothing of the task's.
+ * Put a failed, stuck or blocked Inbox item away, as DECISIONS' Dismiss does: `steer`, as `later`
+ * is — it changes nothing but whether the item is in the Inbox, and nothing of the task's.
  */
 export const DISMISS: Verb = verbOf({
   name: 'dismiss',
   needs: 'steer',
-  about: 'dismiss a failed or stuck Inbox item, leaving its agent and its files as they are',
+  about:
+    'dismiss a failed, stuck or blocked Inbox item, leaving its agent and its files as they are',
   on: 'machine',
   body: DismissBody,
   target: onMachine,

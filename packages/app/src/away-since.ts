@@ -1,4 +1,5 @@
 import { type TadeEvent, typeNow } from '@tade/core'
+import { HELD_ON } from '@tade/workbench'
 
 // How long an agent has been in the state a phone sees it in, out of the
 // journal: the moment of the newest line that moves an agent between working,
@@ -25,15 +26,27 @@ export const SINCE_LINES: ReadonlySet<string> = new Set([
   'lane_exited',
 ])
 
+/**
+ * Whether a line is only the window going and coming back: the agent's view ended with it, or was
+ * opened again where it left off. The agent is as it was, so a reload never makes its state new —
+ * which would bring back every Inbox item somebody dismissed.
+ */
+const onlyItsView = (type: string, detail: TadeEvent['detail'] | undefined): boolean =>
+  (type === 'lane_exited' && detail?.reason === HELD_ON) ||
+  (type === 'run_started' && detail?.back === true)
+
 /** By task, the newest moment one of its agent's states began. */
 export class StateSince {
   private readonly at = new Map<string, number>()
 
-  add(event: Pick<TadeEvent, 'type' | 'task' | 'lane' | 'ts'>): void {
+  add(
+    event: Pick<TadeEvent, 'type' | 'task' | 'lane' | 'ts'> & Partial<Pick<TadeEvent, 'detail'>>,
+  ): void {
     if (!event.task || !SINCE_LINES.has(typeNow(event.type))) return
     // A shell beside the agent going is not the agent's state moving: only
     // its own lane, `<task>/agent`, counts.
     if (typeNow(event.type) === 'lane_exited' && event.lane !== `${event.task}/agent`) return
+    if (onlyItsView(typeNow(event.type), event.detail)) return
     const at = Date.parse(event.ts)
     if (!Number.isFinite(at)) return
     const was = this.at.get(event.task)

@@ -190,6 +190,7 @@ export const WORDS_CARRIED: Readonly<Record<string, Carries>> = {
   'documents/cleanup': NOTHING,
   'inbox/ask': NOTHING,
   'inbox/withdraw': NOTHING,
+  'inbox/dismiss': NOTHING,
   'inbox/list': NOTHING,
   'intake/list': NOTHING,
   'intake/show': NOTHING,

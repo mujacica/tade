@@ -70,7 +70,7 @@ export interface SeenCall {
 export const dismissRev = (item: { since: number | null; rev: string }): string =>
   itemRev(item.since === null ? item.rev : `since:${item.since}`)
 
-/** Put a failed or stuck Inbox item away, as DECISIONS' **Dismiss** does. */
+/** Put a failed, stuck or blocked Inbox item away, as DECISIONS' **Dismiss** does. */
 export interface DismissCall {
   /** The item as the page drew it (`dismissRev`): one whose agent moved since is another. */
   was: string

@@ -143,6 +143,21 @@ export function inboxTools(
       run: (p) => rpc('inbox/withdraw', { id: String(p.id ?? ''), reason: String(p.reason ?? '') }),
     },
     {
+      name: 'tade_inbox_dismiss',
+      label: 'tade: dismiss an Inbox item',
+      description:
+        'Put away the Inbox item of an agent that stopped — it failed, got stuck, or ended its turn blocked, with uncommitted files say — which the person handed you, when it needs nothing more from them: they said to leave it or clear it, or you dealt with it. Steering the agent instead brings it back to them when that turn ends the same way. Changes nothing of the task: its agent, files and branch stay as they are, and it comes back when its agent next stops. Refused for one they did not hand you, one that asks something, and one a gate holds.',
+      parameters: object(
+        {
+          task: string('the task, as project/name'),
+          reason: string('why it needs nothing more from the person, in a sentence of your own'),
+        },
+        ['task', 'reason'],
+      ),
+      run: (p) =>
+        rpc('inbox/dismiss', { task: String(p.task ?? ''), reason: String(p.reason ?? '') }),
+    },
+    {
       name: 'tade_inbox',
       label: 'tade: inbox',
       description:

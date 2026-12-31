@@ -12,6 +12,7 @@ import {
   LEFTOVERS_KEY,
   type SetChange,
   setsRev,
+  TADE,
   type TadeEvent,
   watchPath,
 } from '@tade/core'
@@ -665,12 +666,64 @@ describe('answering', () => {
     await expect(after.decisions.dismissAs(call, 'device p')).rejects.toThrow('not waiting')
   })
 
+  it('dismisses a blocked one, and lets Tade put away only what it was handed', async () => {
+    const stopped = task({
+      id: 'sentry/files',
+      state: 'blocked',
+      reason: { kind: 'clause', said: 'turn ended with 64 uncommitted files' },
+      since: NOW - 60_000,
+    })
+    const key = 'blocked:sentry/files'
+    const w = windowWith([stopped])
+    const [item] = w.decisions.waiting()
+    expect(item?.key).toBe(key)
+    expect(waitingAnswers(item!)).toEqual(['Dismiss'])
+    expect(
+      (await w.decisions.dismissAs({ item: key, was: dismissRev(item!) }, 'device p')).did,
+    ).toBe(true)
+
+    const theirs = windowWith([stopped])
+    await expect(theirs.decisions.dismissHanded('sentry/files', 'done', TADE)).rejects.toThrow(
+      'with the person',
+    )
+    expect(theirs.appended).toEqual([])
+
+    const handed = {
+      seq: 1,
+      ts: new Date(NOW - 30_000).toISOString(),
+      type: 'inbox_handed',
+      urgency: 'notable',
+      task: null,
+      lane: null,
+      run: null,
+      detail: { keys: [key], said: 'settle it' },
+    } as unknown as TadeEvent
+    const given = windowWith([stopped], [handed])
+    await given.decisions.dismissHanded('sentry/files', 'they said to leave it', TADE)
+    expect(given.appended).toEqual([
+      {
+        type: 'inbox_dismissed',
+        task: 'sentry/files',
+        detail: {
+          key,
+          rev: 'turn ended with 64 uncommitted files',
+          surface: 'orchestrator',
+          by: 'orchestrator',
+          why: 'they said to leave it',
+        },
+      },
+    ])
+    const line = { ...(given.appended[0] as object), seq: 2, ts: new Date(NOW).toISOString() }
+    const after = windowWith([stopped], [handed, line as unknown as TadeEvent])
+    expect(after.decisions.waiting()).toEqual([])
+  })
+
   it('refuses to dismiss what waits for an answer', async () => {
     const w = windowWith([blocked()])
     const [item] = w.decisions.waiting()
     await expect(
       w.decisions.dismissAs({ item: item!.key, was: dismissRev(item!) }, 'device p'),
-    ).rejects.toThrow('only what failed')
+    ).rejects.toThrow('waits for an answer')
     expect(w.appended).toEqual([])
   })
 

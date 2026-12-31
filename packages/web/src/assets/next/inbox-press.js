@@ -194,7 +194,7 @@ export function cardActsOf(ctx, row) {
       }
     }
   }
-  // Failed or stuck, with nothing on it to answer: put away, as the window's Dismiss does.
+  // Failed, stuck or blocked, with nothing on it to answer: put away, as the window's Dismiss does.
   if (steers && isDismissable(row)) add('Dismiss', () => dismissOn(ctx, row))
   // An agent that asked, failed or went quiet is told in words, as its own box would.
   const told = row.kind === 'task' && !row.task?.approval
@@ -412,7 +412,7 @@ export function laterOf(ctx, row) {
 }
 
 /**
- * Put a failed or stuck item away: the `dismiss` verb, at when its agent began the state it is in
+ * Put a failed, stuck or blocked item away: the `dismiss` verb, at when its agent began the state it is in
  * (`@tade/web`'s `dismissRev`), so one that moved since is refused at the machine.
  */
 export function dismissOn(ctx, row) {

@@ -77,10 +77,12 @@ export const LEFTOVERS_KEY = 'leftovers:'
 /** Whether a row is one agent's leftovers, answered Start each or Leave all. */
 export const isLeftovers = (row) => row.waiting?.key?.startsWith(LEFTOVERS_KEY) === true
 
-/** Whether a row is something failed or stuck the person may put away: core's `dismissable`. */
+/** Whether a row is an agent that failed or stopped, asking nothing: core's `dismissable`. */
 export const isDismissable = (row) =>
-  row.waiting?.kind === 'stuck' &&
-  row.waiting.key?.startsWith('stuck:') === true &&
+  (row.waiting?.kind === 'stuck'
+    ? row.waiting.key?.startsWith('stuck:') === true
+    : row.waiting?.kind === 'blocked' &&
+      !/^(?:wants approval|wants permission|asks you)\b/.test(row.waiting.rev)) &&
   !row.waiting.asked &&
   row.waiting.owner !== 'orchestrator'
 

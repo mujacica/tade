@@ -237,7 +237,7 @@ export function waitingAnswers(item: Waiting): string[] {
   if (item.kind === 'proposal') return ['Start', 'Leave']
   // A watch paused past its hourly cap is back on only by the person's word.
   if (item.key.startsWith(CAPPED_KEY)) return ['Resume']
-  // Something failed or stuck: nothing here answers it, so it can be put away (`dismissable`).
+  // An agent that failed or stopped: nothing here answers it, so it can be put away (`dismissable`).
   if (dismissable(item)) return ['Dismiss']
   return []
 }

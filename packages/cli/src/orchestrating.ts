@@ -97,6 +97,7 @@ export type Holding = Pick<
       | 'threadTools'
       | 'backgroundTools'
       | 'handOff'
+      | 'dismissHanded'
       | 'showTerminal'
     >
   >
@@ -468,6 +469,11 @@ async function seat(o: OrchestratingOptions, id: string): Promise<Seat> {
     handOff: async (task) => (await held?.holding.handOff?.(task, id)) ?? { note: '', images: [] },
     // Called on what holds it, never taken off it: the window's is a method that reads `this`.
     removeAgents: (tasks) => part((one) => one.holding, 'removing agents').removeAgents(tasks),
+    dismissHanded: async (task, because) => {
+      const holding = part((one) => one.holding, 'the Inbox')
+      if (!holding.dismissHanded) throw new Error('the Inbox needs the Tade window open')
+      return holding.dismissHanded(task, because, id)
+    },
     queue: {
       describe: async () => queue().describe(hears()),
       change: async (req) => queue().change(req),

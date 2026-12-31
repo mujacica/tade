@@ -187,7 +187,10 @@ describe('something failed or stuck, dismissed', () => {
     const { cardActsOf } = await import('../src/assets/next/inbox-press.js')
     const words = (row: Row) =>
       cardActsOf(ctx, row).answers.map((one: { word: string }) => one.word)
-    expect(words(failed({ kind: 'blocked', key: 'blocked:app/fix' }))).toEqual([])
+    const blocked = (rev: string) => failed({ kind: 'blocked', key: 'blocked:app/fix', rev })
+    expect(words(blocked('turn ended with 64 uncommitted files'))).toEqual(['Dismiss'])
+    expect(words(blocked('asks you: which one?'))).toEqual([])
+    expect(words(blocked('wants permission'))).toEqual([])
     expect(words(failed({ owner: 'orchestrator' }))).toEqual([])
   })
 })

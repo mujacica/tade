@@ -150,6 +150,7 @@ export const SCOPE: Readonly<Record<string, Asks>> = {
   'inbox/ask': NOTHING,
   'inbox/answer': NOTHING,
   'inbox/withdraw': NOTHING,
+  'inbox/dismiss': task(),
   'inbox/list': LINES,
   'intake/list': MACHINE,
   'intake/show': MACHINE,

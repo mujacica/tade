@@ -1215,8 +1215,9 @@ rows — its glyph, agent and age, then its project in `skin.where` — and the 
 - **An answer goes through the away view's own acts as the keyboard** (`serverActing()`,
   `{ how: 'local' }`): a door the phone and the window share is checked and written down once.
   Hand to Tade is news in Tade's words beside the person's next line, never words put in their mouth.
-- **Something failed or stuck has one answer, Dismiss** (`dismissable`, `inbox_dismissed`; the
-  `dismiss` verb on a device): out of the Inbox until its agent has moved again or it fails another
+- **An agent that failed, got stuck or ended its turn blocked has one answer, Dismiss**
+  (`dismissable`, `inbox_dismissed`; the `dismiss` verb on a device; `tade_inbox_dismiss` for one
+  handed to the orchestrator), unless it asks something: out of the Inbox until its agent has moved again or it fails another
   way, the task and its files untouched. A linked machine's is dismissed there.
 - **Seen is written once per look** (`inbox_seen`, kept per `key@rev`), and never takes an item away:
   it moves only the violet count.
