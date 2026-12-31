@@ -33,6 +33,7 @@ import {
 import type { McpServerShown } from '../src/panels/extensions/state.ts'
 import type { Entry, ThinkerEvent } from '../src/transcript.ts'
 import type { AppOptions } from '../src/wire/context.ts'
+import { ThreadArchive } from '../src/wire/thread-archive.ts'
 import { act, COOKIE, DEVICE, freePort, paired } from './wire/away-harness.ts'
 import { SPAWNING_MS, until } from './wire/harness.ts'
 
@@ -801,6 +802,9 @@ describe('the heart, with no screen', () => {
     // whole Inbox every beat through the away view's rows, so the collections
     // a page reads — every check record — were built with no page open.
     repo.addTask('fix-it', { project: 'app', intent: 'round half up', parked: true })
+    // Watched from before it opens: its one sweep may be over by the time the line below is written.
+    const swept = vi.spyOn(ThreadArchive.prototype, 'sweep')
+    onTestFinished(() => swept.mockRestore())
     const one = await alone()
     await client.log.append({
       type: 'leftovers_reported',
@@ -819,11 +823,11 @@ describe('the heart, with no screen', () => {
     })
     // biome-ignore lint/suspicious/noExplicitAny: the private build, counted
     const built = vi.spyOn(one.away as any, 'collections')
-    const swept = vi.spyOn(one.threadArchive, 'sweep')
     for (let n = 0; n < 3; n++) await one.live?.refresh()
     await until('the leftover waits on the orchestrator', () =>
       one.decisions.forOrchestrator().some((item) => item.key === 'proposal:app/fix-it'),
     )
+    await until('the archive swept', () => swept.mock.calls.length > 0)
     for (let n = 0; n < 3; n++) await one.live?.refresh()
     // The hourly archive still sweeps once, but its read of what waits never builds a page's collections.
     expect(swept).toHaveBeenCalledTimes(1)
