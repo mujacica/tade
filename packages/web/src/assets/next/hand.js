@@ -140,10 +140,11 @@ export function handSaid({ project = null, want }) {
 
 /**
  * Words that need the person's own to finish them, put in what they type to Tade
- * and shown there: nothing is sent until they send it.
+ * and shown there: nothing is sent until they send it. `whose` names the
+ * orchestrator where it is about no project.
  */
-export function draftToTade(words, inbox = [], project = null) {
-  if (handing()) toOf(project).draft(words, inbox)
+export function draftToTade(words, inbox = [], project = null, whose = null) {
+  if (handing()) (others.get(whose) ?? toOf(project)).draft(words, inbox)
 }
 
 /**

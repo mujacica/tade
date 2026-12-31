@@ -84,6 +84,9 @@ export const isDismissable = (row) =>
   !row.waiting.asked &&
   row.waiting.owner !== 'orchestrator'
 
+/** How a reminder that came due is keyed in the fold (core's `REMINDER_KEY`): `reminder:<to-do>`. */
+export const REMINDER_KEY = 'reminder:'
+
 /** How long a row that came after the first paint is drawn as new. */
 export const NEW_MS = 120_000
 
@@ -152,6 +155,27 @@ export function foldedRows(rows, inbox, keyOf) {
 
   // And a reader's comments on something shared, answered on its card (`inbox-press.js`).
   for (const one of inbox.waiting) {
+    // A reminder that came due: it opens its to-do, and is ticked off from here.
+    if (one.key.startsWith(REMINDER_KEY)) {
+      const about = { view: 'todos', at: one.project ? `p:${one.project}` : '', task: null }
+      out.push({
+        kind: 'reminder',
+        key: keyOf(one.key),
+        id: null,
+        project: one.project,
+        name: titleOf(one.says?.words ?? '') || 'A reminder',
+        from: one.from,
+        group: 'need',
+        task: null,
+        queued: null,
+        at: one.since,
+        what: 'reminder',
+        tree: { ...about, item: one.key.slice(REMINDER_KEY.length) },
+        folded: one.group,
+        waiting: one,
+      })
+      continue
+    }
     if (one.kind !== 'asked' && one.kind !== 'guest') continue
     const id = one.task
     const agent = id === null ? '' : id.slice(id.indexOf('/') + 1)
@@ -481,6 +505,7 @@ export function rowPressOf(row) {
     }
   }
   if (row.kind === 'asked') return { kind: 'open', word: 'Answer' }
+  if (row.kind === 'reminder') return { kind: 'tick', word: 'Tick it off' }
   // An agent's leftovers: a new agent for each thing it left, or all of them left (`waitingAnswers`).
   if (isLeftovers(row)) return { kind: 'leftovers', word: 'Start each' }
   // Proposed work, the person's or Tade's to decide first: Start or Leave, as DECISIONS has it.
@@ -603,6 +628,7 @@ export function kindOf(row) {
     const was = kindOf({ ...row, waiting: { ...row.waiting, returned: false } })
     return { ...was, said: `↺ back from later · ${was.said}` }
   }
+  if (row.kind === 'reminder') return { glyph: '◷', tone: 'need', said: 'your reminder' }
   if (group === 'decide') return { glyph: '¶', tone: 'work', said: 'document to read and decide' }
   if (row.kind === 'doc') return { glyph: '?', tone: 'need', said: 'asks you about a document' }
   if (group === 'proposed') {

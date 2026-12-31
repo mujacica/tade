@@ -200,6 +200,8 @@ const acting: WebActing = {
   seen: (call) => did('seen', call),
   dismiss: (call) => did('dismiss', call),
   todo: (call) => did('todo', call),
+  todoadd: (call) => did('todoadd', call),
+  todochange: (call) => did('todochange', call),
   leftovers: (call) => did('leftovers', call),
 }
 

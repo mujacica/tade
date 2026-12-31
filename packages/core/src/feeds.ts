@@ -63,6 +63,8 @@ export const FEED_TYPES: readonly EventType[] = [
   'note_retired',
   // The person's tick on a to-do item: their list is the same on every machine of theirs.
   'todo_confirmed',
+  'todo_added',
+  'todo_changed',
   'queue_started',
   'queue_held',
   'queue_changed',

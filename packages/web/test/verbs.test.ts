@@ -204,6 +204,8 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   seen: { ...MACHINE, items: [{ item: 'asked:q1', was: 'i1a2b3' }] },
   dismiss: { ...MACHINE, item: 'stuck:tade/plan' },
   todo: { ...MACHINE, item: 'tade/plan', confirmed: true },
+  todoadd: { ...MACHINE, words: 'call the printer', project: '', whose: '', until: 0 },
+  todochange: { ...MACHINE, item: 'todo:0a1b2c3d', until: 0 },
   leftovers: { ...MACHINE, task: 'tade/plan', decision: 'start' },
   // The threads (`verbs-threads.ts`): a thread pinned, a channel muted, a topic's agent started.
   thread: { ...MACHINE, change: 'pin', thread: 'topic:k7f2' },
@@ -384,6 +386,9 @@ describe('the verb table', () => {
         ['dismiss', 'steer'],
         // The person's tick on what they asked for: it changes nothing of the work.
         ['todo', 'steer'],
+        // One of their own added, reworded or left until later: it starts nothing.
+        ['todoadd', 'steer'],
+        ['todochange', 'steer'],
         // Handing an item to its orchestrator: the item already waiting, sent once as the person's line.
         ['hand', 'steer'],
         // An agent's leftovers started each or all left: what already waits, as `proposal` is.
@@ -731,6 +736,8 @@ describe('the lifecycle verbs', () => {
       'seen',
       'dismiss',
       'todo',
+      'todoadd',
+      'todochange',
       'hand',
       'leftovers',
       'finished',
@@ -1231,6 +1238,8 @@ describe('the route table', () => {
       '/api/act/seen',
       '/api/act/dismiss',
       '/api/act/todo',
+      '/api/act/todoadd',
+      '/api/act/todochange',
       '/api/act/hand',
       '/api/act/leftovers',
       '/api/act/finished',

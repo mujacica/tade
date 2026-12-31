@@ -287,8 +287,11 @@ export interface ServerOptions {
    * same half. Absent, the page's side draws none.
    */
   lists?: (query: string) => Promise<string | null>
-  /** Everything asked for on this machine and how far it got (`todos.ts`). Absent, none is read. */
-  todos?: () => Promise<TodosOut>
+  /**
+   * Everything asked for on this machine and how far it got (`todos.ts`), and `item` whole where a
+   * page has one open. Absent, none is read.
+   */
+  todos?: (item: string | null) => Promise<TodosOut>
   /**
    * One agent's own words and work, read out of its record on a thread of its
    * own (`work.ts`). Absent, every answer says this Tade does not read them.

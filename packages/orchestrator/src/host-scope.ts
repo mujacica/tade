@@ -14,6 +14,7 @@ import {
   mayHearTask,
   namesUnheard,
   notesFor,
+  OWN_TODO,
   orchestratorFolder,
   orchestratorName,
   perCompany,
@@ -92,6 +93,12 @@ const threadAbout = (key: string): string => {
 }
 
 /** What each method of the host is about. One that is not here is refused where anything is kept from anybody. */
+/** An item by a task made for it; one of the person's own is found in the lines it may read, or not. */
+const todo: Asks = (p) => {
+  const item = text(p.item ?? p.task)
+  return item === '' || item.startsWith(OWN_TODO) ? NOTHING(p) : { about: [item] }
+}
+
 export const SCOPE: Readonly<Record<string, Asks>> = {
   'origin/allow': NOTHING,
   'trouble/report': NOTHING,
@@ -104,7 +111,10 @@ export const SCOPE: Readonly<Record<string, Asks>> = {
   'memory/retire': NOTHING,
   // Read through the scoped workbench, so one company's orchestrator folds its own lines alone.
   'todos/read': NOTHING,
-  'todos/confirm': task(),
+  'todos/confirm': todo,
+  'todos/later': todo,
+  // About no project, it goes on the list of whoever adds it (`with`, from its own log).
+  'todos/add': (p) => (text(p.project) === '' ? NOTHING(p) : { about: [text(p.project)] }),
   'file/read': NOTHING,
   'task/create': (p) => ({
     about: [text(p.project), ...[text(p.thread)].filter(Boolean).map(threadAbout)],

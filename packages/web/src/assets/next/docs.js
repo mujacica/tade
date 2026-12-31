@@ -19,13 +19,27 @@ export function docPath(kind, asked) {
     piece: '/api/document/read',
     picture: '/api/document/picture',
     page: '/api/document/page',
+    tile: '/api/document/tile',
+    small: '/api/document/small',
+    file: '/api/document/file',
   }[kind]
   return `${path}?${new URLSearchParams(asked)}`
 }
 
+const DRAWN = [
+  // An `.svg` can carry a script, so it is drawn as a page is: in the closed frame.
+  ['page', /\.(html?|svg)$/i],
+  ['markdown', /\.(md|markdown|mdx)$/i],
+  ['picture', /\.(png|jpe?g|gif|webp|ico|heic)$/i],
+  ['pdf', /\.pdf$/i],
+  ['table', /\.csv$/i],
+]
+
 /** How one is drawn, by its name: a page as itself, markdown as it reads, anything else as typed. */
-export const drawnAs = (name) =>
-  /\.html?$/i.test(name) ? 'page' : /\.(md|markdown|mdx)$/i.test(name) ? 'markdown' : 'plain'
+export const drawnAs = (name) => DRAWN.find(([, is]) => is.test(name))?.[0] ?? 'plain'
+
+/** Its type as its name says it: `pdf`, or nothing. */
+export const extOf = (name) => /[^./]\.([a-z0-9]{1,12})$/i.exec(name)?.[1].toLowerCase() ?? ''
 
 /** The projects a list is over by its address: a scope's, `p:` and one project's, or null for every one. */
 export function projectsUnder(scopes, at) {
@@ -55,11 +69,11 @@ export function sizeSaid(bytes) {
   return `${(bytes / 1_000_000).toFixed(1)} MB`
 }
 
-/** Who wrote it and when, and how long it is. */
+/** Whose it is and when it was written, and how long it is. */
 export function wroteSaid(doc, now) {
-  return [`Written by ${nameOf(doc.task)}`, momentSaid(doc.at, now), sizeSaid(doc.bytes)]
+  return [doc.task.slice(0, doc.task.indexOf('/')), momentSaid(doc.at, now), sizeSaid(doc.bytes)]
     .filter((one) => one !== '')
-    .join(', ')
+    .join(' · ')
 }
 
 /** The queued work that waits for one to be approved, by name. */

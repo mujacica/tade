@@ -100,7 +100,7 @@ export const HOME = Object.freeze({
   of: '',
   at: '',
   task: null,
-  /** The Inbox item whose card is in front (`inbox-card.js`): the Inbox's alone. */
+  /** The Inbox item whose card is in front (`inbox-card.js`), or the to-do that is open (`todos.js`). */
   item: null,
   /** The Agents side's section to open and bring into view (`SECTIONS`), or null. */
   section: null,
@@ -136,7 +136,7 @@ export function placeOf(search) {
   const view =
     (takes && !shells && project === null) || (timeline && !query.get('w')) ? 'projects' : asked
   const task = query.get('t')
-  const item = view === 'you' && !task ? query.get('i') : null
+  const item = (view === 'you' || view === 'todos') && !task ? query.get('i') : null
   const section = agents && SECTIONS.includes(query.get('s')) ? query.get('s') : null
   const known = [VIEWS, TREE_VIEWS, PLAIN_VIEWS, MOVED_VIEWS].some((all) => all.includes(view))
   return moved({
@@ -233,7 +233,7 @@ export function pathOf(place) {
   for (const one of uniq(place.projects)) query.append('p', one)
   if (place.byProject) query.set('by', 'project')
   if (place.task !== null) query.set('t', place.task)
-  else if (place.view === 'you' && place.item !== null && place.item !== undefined)
+  else if (['you', 'todos'].includes(place.view) && (place.item ?? null) !== null)
     query.set('i', place.item)
   const said = query.toString().replaceAll('%2F', '/').replaceAll('%7E', '~').replaceAll('%3A', ':')
   return said === '' ? DESK : `${DESK}?${said}`

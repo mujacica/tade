@@ -183,6 +183,8 @@ const ctx = {
     // A screen of Settings goes back to Settings, and Settings to the Inbox.
     else if (onPlain(place))
       go(place.view === 'settings' ? HOME : { ...HOME, view: 'settings' }, 'replace')
+    else if (place.view === 'todos' && place.at.startsWith('p:'))
+      go({ ...HOME, view: 'agents', project: place.at.slice(2) }, 'replace')
     else if (place.view === 'todos') ctx.screen('tade')
     else if (place.view === 'machine') go(HOME, 'replace')
     // A thread goes back to its channel, a channel to the Threads place.
@@ -615,7 +617,10 @@ function draw() {
   // stays beside what is open from it: `on-screen` takes the side's room for every other screen.
   const beside =
     onTree(place) && place.of === '' && ['changes', 'files', 'commits'].includes(place.view)
-  document.body.classList.toggle('on-screen', (onScreen() && !beside) || onTalk())
+  document.body.classList.toggle(
+    'on-screen',
+    (onScreen() && !beside) || onTalk() || (read !== null && place.view === 'docs'),
+  )
   document.body.classList.toggle('on-beside', beside)
   document.body.classList.toggle('on-talk', onTalk())
   document.body.classList.toggle('on-inbox', place.view === 'you')

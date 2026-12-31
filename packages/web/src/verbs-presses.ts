@@ -1,4 +1,4 @@
-import { TaskId, TaskSize } from '@tade/core'
+import { TaskId, TaskSize, TODO_MOST } from '@tade/core'
 import { z } from 'zod'
 import { BOUNDS, projectOf } from './acting.ts'
 import {
@@ -77,8 +77,30 @@ const ItemKey = z
   .max(400)
   .refine((key) => !/\p{Cc}/u.test(key))
 
-/** A to-do item, by its task: compared with what was asked for, never parsed. */
-const TodoBody = z.strictObject({ ...OnMachine, item: TaskId, confirmed: z.boolean() })
+/** A to-do item, by its first task or one of theirs by its id: compared with the list, never parsed. */
+const TodoItem = z.union([TaskId, z.string().regex(/^todo:[0-9a-f]{8}$/)])
+const TodoBody = z.strictObject({ ...OnMachine, item: TodoItem, confirmed: z.boolean() })
+
+/** A moment in milliseconds, or 0 for none. */
+const Until = z.int().nonnegative().max(8.64e15)
+const TodoAddBody = z.strictObject({
+  ...OnMachine,
+  words: authored(TODO_MOST),
+  project: z.union([z.literal(''), OnProject.project]),
+  whose: z
+    .string()
+    .max(120)
+    .refine((id) => !/\p{Cc}/u.test(id)),
+  until: Until,
+})
+const TodoChangeBody = z
+  .strictObject({
+    ...OnMachine,
+    item: TodoItem,
+    words: authored(TODO_MOST).optional(),
+    until: Until.optional(),
+  })
+  .refine((body) => body.words !== undefined || body.until !== undefined)
 
 const DismissBody = z.strictObject({ ...OnMachine, item: ItemKey })
 
@@ -378,6 +400,54 @@ export const TODO: Verb = verbOf({
 })
 
 /**
+ * Put a to-do or a reminder of the person's own on the list, as the window's `/todos` does. It
+ * starts nothing, so `steer`, as its tick is.
+ */
+export const TODO_ADD: Verb = verbOf({
+  name: 'todoadd',
+  needs: 'steer',
+  about: 'put a to-do or a reminder of your own on the to-do list, starting nothing',
+  on: 'machine',
+  body: TodoAddBody,
+  target: onMachine,
+  fields: ({ words, project, whose, until }) => ({ words, project, whose, until }),
+  said: ({ until }) => (until === 0 ? 'added a to-do' : 'added a reminder'),
+  run:
+    ({ was, words, project, whose, until }): Asked['run'] =>
+    (acting, from) =>
+      acting.todoadd({ was, words, project, whose, until }, from),
+})
+
+/** Reword one of their own, or leave any item until a time: `steer`, as `later` is. */
+export const TODO_CHANGE: Verb = verbOf({
+  name: 'todochange',
+  needs: 'steer',
+  about: 'reword a to-do of your own, or leave one until a time',
+  on: 'machine',
+  body: TodoChangeBody,
+  target: onMachine,
+  fields: ({ item, words, until }) => ({ item, words: words ?? null, until: until ?? null }),
+  said: ({ until }) =>
+    until === undefined
+      ? 'reworded a to-do'
+      : until === 0
+        ? 'brought a to-do back'
+        : 'left a to-do until later',
+  run:
+    ({ was, item, words, until }): Asked['run'] =>
+    (acting, from) =>
+      acting.todochange(
+        {
+          was,
+          item,
+          ...(words === undefined ? {} : { words }),
+          ...(until === undefined ? {} : { until }),
+        },
+        from,
+      ),
+})
+
+/**
  * Hand an Inbox item to its orchestrator at once. This is a bounded press on
  * an item the machine offered, not a free message: the window makes the
  * person's line from the fold, so an app's unsent composer never crosses.
@@ -611,6 +681,8 @@ export const PRESS_VERBS: readonly Verb[] = [
   SEEN,
   DISMISS,
   TODO,
+  TODO_ADD,
+  TODO_CHANGE,
   HAND,
   LEFTOVERS,
   FINISHED,

@@ -5,6 +5,7 @@ import {
   GATE_READS,
   INTAKE_EVENTS,
   OVERRIDE_TOOL,
+  REMINDER_READS,
   type ReadableEventType,
   RUNTIME_EVENTS,
   SETTLED_READS,
@@ -102,6 +103,8 @@ export const QUEUE_READS = [
   // when proposals went, and an answer from before still reads.
   'persona_proposed',
   'persona_decided',
+  // What the person left until a time, for the Inbox to say it came back (`remindersIn`).
+  ...REMINDER_READS,
   // Where a task went and where one came from, as moving work wrote them:
   // why a task taken here was placed here (`placedFrom`) is read off its take.
   'task_moved',

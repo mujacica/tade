@@ -1,15 +1,34 @@
-import { type Arm, membersOf, todoOpen, todosIn } from '@tade/core'
-import { confirmTodo, readTodos, type Workbench } from '@tade/workbench'
+import {
+  type Arm,
+  membersOf,
+  todoMarks,
+  todoOpen,
+  todoPart,
+  todosIn,
+  todosInOrder,
+  todoTitle,
+} from '@tade/core'
+import { addTodo, changeTodo, confirmTodo, readTodos, type Workbench } from '@tade/workbench'
 import { writtenBy } from './origin.ts'
 
 // The `ToolHost` methods behind the to-do tools (`tools-todos.ts`). Reading is
 // the journal's, through the workbench this orchestrator is given — so one
 // that hears of one company's projects reads only theirs (`host-scope.ts`).
 //
-// **The tick is checked here, in the window**, against the journal's `said`
-// lines (`theirLine`, in `confirmTodo`), never in the tool.
+// **A tick, one of theirs added and one put off are checked here, in the window**, against the
+// journal's `said` lines (`theirLine`), never in the tool.
 
 type Handler = (params: Record<string, unknown>, arm: Arm) => unknown | Promise<unknown>
+
+/** A time as the tool gave it, in milliseconds: 0 for none, and refused where it is no time ahead. */
+function untilOf(value: unknown): number {
+  const given = String(value ?? '').trim()
+  if (given === '') return 0
+  const at = Date.parse(given)
+  if (Number.isNaN(at)) throw new Error(`"${given}" is not a time: say it as 2027-01-04T09:00`)
+  if (at <= Date.now()) throw new Error(`${given} has gone: say a time still to come`)
+  return at
+}
 
 export function todoMethods(tade: Workbench): Record<string, Handler> {
   return {
@@ -24,19 +43,57 @@ export function todoMethods(tade: Workbench): Record<string, Handler> {
             ? new Set([named])
             : undefined
       if (projects === undefined) throw new Error(`no project or group called ${named}`)
-      const items = todosIn(await readTodos(tade.log), projects)
-      return JSON.stringify(p.open === true ? items.filter(todoOpen) : items, null, 2)
+      const now = Date.now()
+      const items = todosInOrder(todosIn(await readTodos(tade.log), projects), now)
+      return JSON.stringify(
+        (p.open === true ? items.filter(todoOpen) : items).map((item) => ({
+          ...item,
+          part: todoPart(item, now),
+          stands: todoMarks(item).join(', '),
+          until: item.until === null ? null : new Date(item.until).toISOString(),
+        })),
+        null,
+        2,
+      )
     },
     'todos/confirm': async (p, arm) => {
       const item = await confirmTodo(tade.log, {
-        task: String(p.task ?? ''),
+        item: String(p.item ?? p.task ?? ''),
         confirmed: p.confirmed !== false,
         by: writtenBy(arm, 'orchestrator'),
         said: String(p.said ?? ''),
       })
       return item.confirmed
-        ? `${item.task} is confirmed on the to-do list.`
-        : `${item.task} is not confirmed on the to-do list any more.`
+        ? `“${todoTitle(item)}” is confirmed on the to-do list.`
+        : `“${todoTitle(item)}” is not confirmed on the to-do list any more.`
+    },
+    'todos/add': async (p, arm) => {
+      const project = String(p.project ?? '').trim()
+      if (project !== '' && !Object.hasOwn(tade.config.projects, project))
+        throw new Error(`no project called ${project}`)
+      const until = untilOf(p.at)
+      const item = await addTodo(tade.log, {
+        words: String(p.words ?? ''),
+        ...(project === '' ? {} : { project }),
+        ...(until === 0 ? {} : { until }),
+        by: writtenBy(arm, 'orchestrator'),
+        said: String(p.said ?? ''),
+      })
+      return until === 0
+        ? `“${todoTitle(item)}” is on their to-do list, as ${item.id}. No agent was started.`
+        : `They will be reminded of “${todoTitle(item)}” at ${new Date(until).toString()}, as ${item.id}. No agent was started.`
+    },
+    'todos/later': async (p, arm) => {
+      const until = untilOf(p.at)
+      const item = await changeTodo(tade.log, {
+        item: String(p.item ?? ''),
+        until,
+        by: writtenBy(arm, 'orchestrator'),
+        said: String(p.said ?? ''),
+      })
+      return until === 0
+        ? `“${todoTitle(item)}” is back on the to-do list now.`
+        : `“${todoTitle(item)}” comes back at ${new Date(until).toString()}.`
     },
   }
 }

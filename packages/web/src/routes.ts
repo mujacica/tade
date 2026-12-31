@@ -425,6 +425,28 @@ export const ROUTES: readonly Route[] = [
     needs: 'read',
     mutates: false,
   },
+  // What the gallery's small previews are, and a document's own bytes to save.
+  {
+    method: 'GET',
+    path: '/api/document/tile',
+    name: 'document tile',
+    needs: 'read',
+    mutates: false,
+  },
+  {
+    method: 'GET',
+    path: '/api/document/small',
+    name: 'document small',
+    needs: 'read',
+    mutates: false,
+  },
+  {
+    method: 'GET',
+    path: '/api/document/file',
+    name: 'document file',
+    needs: 'read',
+    mutates: false,
+  },
   // **A file opened from a path the person's own device was shown** (`opened.ts`):
   // the one route that takes a path, answered only where paths are shown at all
   // (`pathsShown`) and only for a file the window finds, links followed, inside

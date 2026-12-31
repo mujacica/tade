@@ -1,8 +1,8 @@
-import { type Todo, todoMarks, todoOpen, todosOpenFirst, todoTitle } from '@tade/core/pure'
+import { type Todo, todoMarks, todoOpen, todoTitle } from '@tade/core/pure'
 import { close, type PanelOutcome, stay, typed } from '../outcome.ts'
 
-// The to-do list, in front of you: every piece of work that was asked for and
-// how far it got, read from the journal (`core/src/todos.ts`), with the one box
+// The to-do list, in front of you: every instruction of yours and how far its work
+// got, part by part, read from the journal (`core/src/todos.ts`), with the one box
 // that is yours to tick. What is in it is the todos subject's to read
 // (`wire/todos.ts`); the drawing is beside this in `view.ts`.
 
@@ -29,12 +29,16 @@ export interface TodosPanel {
   /** Whether the list follows the row the keyboard is on; scrolling it yourself stops that. */
   following: boolean
   busy: boolean
+  /** The item just asked about because an agent is still at work on it: pressed again, it is ticked. */
+  sure: string | null
   error: string | null
 }
 
-/** What the panel draws: the items in scope, newest first, and what that scope is called. */
+/** What the panel draws: the items in scope, in the list's order (`todosInOrder`), and what that scope is called. */
 export interface TodosView {
   items: readonly Todo[]
+  /** What says whether a reminder's time has come. */
+  now: number
   /** The project or group the scope is, in words; null for everything. */
   over: string | null
   /** Still being read the first time. */
@@ -52,6 +56,7 @@ export function todosPanel(scope: TodoScope = 'project', orchestrator?: string):
     scroll: 0,
     following: true,
     busy: false,
+    sure: null,
     error: null,
   }
 }
@@ -59,17 +64,27 @@ export function todosPanel(scope: TodoScope = 'project', orchestrator?: string):
 /** The items the panel lists for what is typed: every word somewhere in it. */
 export function todoChoices(items: readonly Todo[], panel: TodosPanel): Todo[] {
   const words = panel.query.toLowerCase().split(/\s+/).filter(Boolean)
-  // Open first, so what is still yours is not under what you ticked.
-  return todosOpenFirst(items)
+  return items
     .filter((item) => !panel.open || todoOpen(item))
     .filter((item) => {
-      const text = `${item.task} ${todoTitle(item)} ${todoMarks(item).join(' ')}`.toLowerCase()
+      const text =
+        `${item.work.map((one) => one.task).join(' ')} ${item.projects.join(' ')} ${todoTitle(item)} ${todoMarks(item).join(' ')}`.toLowerCase()
       return words.every((word) => text.includes(word))
     })
 }
 
 /** Rows a page key moves by. */
 const PAGE = 5
+
+/** What is typed is also what can be put on the list: a last row that adds it. */
+export const todoAdds = (panel: TodosPanel): boolean => panel.query.trim() !== ''
+
+/** What was typed, put to the window to write as one of their own. */
+const add = (panel: TodosPanel): PanelOutcome => ({
+  panel: { ...panel, busy: true, error: null },
+  submit: true,
+  choice: 'add',
+})
 
 /** The tick on the row the keyboard is on, put to the window to write. */
 const tick = (panel: TodosPanel, at: number): PanelOutcome => ({
@@ -80,7 +95,8 @@ const tick = (panel: TodosPanel, at: number): PanelOutcome => ({
 
 /**
  * ↑ ↓ move, space or enter ticks — or takes the tick back — tab moves the
- * scope, shift+tab shows only what is open, and typing narrows.
+ * scope, shift+tab shows only what is open, and typing narrows. Once something is
+ * typed a space is one of its words, and enter on the last row adds it.
  */
 export function todosKey(
   panel: TodosPanel,
@@ -91,14 +107,17 @@ export function todosKey(
   if (key === 'escape') return close
   // One tick at a time: a second press while the first is written would write twice.
   if (panel.busy) return stay(panel)
-  const last = Math.max(0, todoChoices(items, panel).length - 1)
+  const choices = todoChoices(items, panel).length
+  const last = Math.max(0, choices - 1 + (todoAdds(panel) ? 1 : 0))
   const at = (index: number) => stay({ ...panel, index, following: true, error: null })
   if (key === 'up') return at(Math.max(0, panel.index - 1))
   if (key === 'down') return at(Math.min(last, panel.index + 1))
   if (key === 'pageUp') return at(Math.max(0, panel.index - PAGE))
   if (key === 'pageDown') return at(Math.min(last, panel.index + PAGE))
-  if (key === 'space' || key === 'enter')
-    return todoChoices(items, panel).length > 0 ? tick(panel, panel.index) : stay(panel)
+  if (key === 'enter' || (key === 'space' && panel.query === '')) {
+    if (panel.index < choices) return tick(panel, panel.index)
+    return todoAdds(panel) ? add(panel) : stay(panel)
+  }
   if (key === 'tab' || key === 'shift+tab') {
     if (key === 'shift+tab') return stay({ ...panel, open: !panel.open, index: 0, scroll: 0 })
     const now = TODO_SCOPES.findIndex((one) => one.id === panel.scope)
@@ -107,7 +126,7 @@ export function todosKey(
   }
   if (key === 'backspace')
     return stay({ ...panel, query: panel.query.slice(0, -1), index: 0, following: true })
-  const text = typed(data, key)
+  const text = key === 'space' ? ' ' : typed(data, key)
   if (text)
     return stay({ ...panel, query: panel.query + text, index: 0, following: true, error: null })
   return stay(panel)
@@ -120,6 +139,7 @@ export function todosClick(
 ): PanelOutcome {
   if (control === 'close') return close
   if (panel.busy) return stay(panel)
+  if (control === 'add') return todoAdds(panel) ? add(panel) : stay(panel)
   if (control === 'open') return stay({ ...panel, open: !panel.open, index: 0, scroll: 0 })
   const [kind, id] = control.split(':')
   if (kind === 'scope' && TODO_SCOPES.some((one) => one.id === id))

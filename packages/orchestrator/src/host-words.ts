@@ -170,6 +170,8 @@ export const WORDS_CARRIED: Readonly<Record<string, Carries>> = {
   'memory/read': NOTHING,
   'todos/read': NOTHING,
   'todos/confirm': NOTHING,
+  'todos/add': NOTHING,
+  'todos/later': NOTHING,
   'origin/allow': NOTHING,
   'status/read': NOTHING,
   'worker/pending': NOTHING,

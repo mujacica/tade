@@ -664,7 +664,7 @@ function listSections(
 const TODOS_SHOWN = 5
 
 /**
- * TO-DO: what is still open of what was asked for in this project, newest first — the person's
+ * TO-DO: what is still open of what was asked for in this project, the ones to look at first — the person's
  * own box, the words asked and how far it got — folded until opened, the whole list a press away.
  */
 function todoSection(todos: readonly Todo[] | null, width: number, skin: Skin): Section {
@@ -685,7 +685,7 @@ function todoSection(todos: readonly Todo[] | null, width: number, skin: Skin): 
           .space(2)
           .check(false, shortened(printable(todoTitle(one)), room), {
             kind: 'action',
-            name: `todo-tick:${one.task}`,
+            name: `todo-tick:${one.id}`,
           })
           .right((r) => r.text(stage, skin.hint).space())
           .build()

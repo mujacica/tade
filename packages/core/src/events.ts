@@ -328,6 +328,16 @@ export const EventType = z.enum([
    * is written rather than derived; the work starting again takes it back.
    */
   'todo_confirmed',
+  /**
+   * The person put something on the to-do list for themselves: `todo` (its id), `words`,
+   * its `project` where it is about one, and `until` (ms) for a reminder. No agent starts.
+   */
+  'todo_added',
+  /**
+   * An item on the to-do list was reworded, or left until a time: `todo`, `words` as they now
+   * are, and `until` (ms, or 0 for no time) where that is what changed.
+   */
+  'todo_changed',
   // the queue
   /** Queued work started: what it waited on finished, its time came, or someone started it. */
   'queue_started',
@@ -1560,6 +1570,9 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   note_retired: 'notable',
   // Routine: the person's own press, read back by the to-do list; nobody is told.
   todo_confirmed: 'routine',
+  // The same: theirs, on their own list, and nobody is told of either.
+  todo_added: 'routine',
+  todo_changed: 'routine',
   queue_started: 'notable',
   // Not blocking: nothing is running into a wall, and the orchestrator is told
   // in words. Blocking would raise a pane for work that has none.

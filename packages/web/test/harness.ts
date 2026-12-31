@@ -107,6 +107,8 @@ export function actingStub(over: Partial<WebActing> = {}): WebActing {
     seen: no('seen'),
     dismiss: no('dismiss'),
     todo: no('todo'),
+    todoadd: no('todoadd'),
+    todochange: no('todochange'),
     leftovers: no('leftovers'),
     ...over,
   }

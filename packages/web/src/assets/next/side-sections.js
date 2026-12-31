@@ -313,7 +313,7 @@ export function sectionOf(ctx, key) {
 /** TO-DO: what was asked for in this project (`todos.js`). */
 function todos(ctx) {
   const list = todoList(ctx)
-  return { node: list.node, update: (view) => list.update([view.project]) }
+  return { node: list.node, update: (view) => list.update(view.project) }
 }
 
 /** How many documents the side lists before `All documents`. */

@@ -53,7 +53,7 @@ import type { AwayDeps } from './web-deps.ts'
 import { documentName } from './web-documents.ts'
 import type { FinishDeps } from './web-finish.ts'
 import { revOf, sayRevOf } from './web-reviews.ts'
-import { tickTodo } from './web-todos.ts'
+import { addTodoAs, changeTodoAs, tickTodo } from './web-todos.ts'
 import { checksOf, treeAt } from './web-trees.ts'
 
 // The window's end of the presses a device was missing (`@tade/web`'s
@@ -307,15 +307,27 @@ export function pressActing(deps: ActingDeps & { presses: PressDoors }): PressAc
       return alone(`dismiss ${call.item}`, call.was, () => door(call, byOf(from)))
     },
     todo: (call, from) => {
-      // A Tade Server's users share a journal, and this list is over the whole of one.
-      if (wire.opts.client.scope !== null) throw new NotOffered('nothing here keeps a to-do list')
+      keepsTodos()
       return alone(`todo ${call.item}`, call.was, () => tickTodo(wire, call, byOf(from)))
+    },
+    todoadd: (call, from) => {
+      keepsTodos()
+      return addTodoAs(wire, call, byOf(from))
+    },
+    todochange: (call, from) => {
+      keepsTodos()
+      return alone(`todo ${call.item}`, call.was, () => changeTodoAs(wire, call, byOf(from)))
     },
     leftovers: (call, from) => {
       const door = doors.leftovers
       if (door === undefined) throw new NotOffered('nothing here holds the Inbox')
       return alone(`leftovers ${call.task}`, call.was, () => door(call, byOf(from)))
     },
+  }
+
+  /** A Tade Server's users share a journal, and the to-do list is over the whole of one. */
+  function keepsTodos(): void {
+    if (wire.opts.client.scope !== null) throw new NotOffered('nothing here keeps a to-do list')
   }
 
   /** The review as its forge says now, read again for the act. */
