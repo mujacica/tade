@@ -346,4 +346,13 @@ describe('the agent phone stylesheet', () => {
     expect(last('.talk-field textarea')).toBe('64px')
     expect(last('.pane .composer textarea')).toBe('64px')
   })
+
+  it('counts the strip over the screen once in its head with the keys up', () => {
+    // The bar has it already: added to the head under it too, the head was 48px taller.
+    const css = readFileSync(new URL('../src/assets/next/pane.css', import.meta.url), 'utf8')
+    const low = css.slice(css.indexOf('@media (max-height: 520px)'))
+    const rule = low.match(/^ {2}(body\.pushed \.mh[^{]*)\{([^}]*)\}/m)
+    expect(rule?.[2]).toContain('var(--sat)')
+    expect(rule?.[1]?.trim()).toBe('body.pushed .mh:not(.agent-bar.is-compact > *)')
+  })
 })

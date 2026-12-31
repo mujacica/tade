@@ -603,7 +603,8 @@
     padding-top: 2px;
     padding-bottom: 2px;
   }
-  body.pushed .mh {
+  /* An agent's two-line head has the strip on its own bar (`agent-head.css`): never here again. */
+  body.pushed .mh:not(.agent-bar.is-compact > *) {
     min-height: calc(46px + var(--sat));
     padding-top: calc(2px + var(--sat));
   }
