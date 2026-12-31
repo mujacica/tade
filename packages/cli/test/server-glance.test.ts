@@ -117,6 +117,7 @@ it('says what waits on the person and how the queue stands, off the projection t
   desk.connect()
   await desk.ready()
   expect(desk.welcome?.caps.glances).toBe(true)
+  expect(desk.welcome?.caps.queuedPages).toBe(true)
   // Before its Tade runs, nothing can be said: in words, never "nothing needs you".
   await expect(desk.glance()).rejects.toThrow(NOBODY_GLANCING)
 
@@ -152,6 +153,14 @@ it('says what waits on the person and how the queue stands, off the projection t
       order: null,
       place: expect.any(Number),
       waitsOn: [],
+      page: {
+        madeAt: expect.any(Number),
+        finished: [],
+        needs: [],
+        notBefore: null,
+        runs: { size: null, model: expect.any(String) },
+        rev: expect.any(String),
+      },
       // Its place in the SMART QUEUE's tree, as the window draws it: alone, so at the front.
       tree: {
         parent: null,
