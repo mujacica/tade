@@ -159,6 +159,31 @@ describe('a touch screen', () => {
     expect(tall).not.toContain('.screen-pane > .screen{margin-bottom')
   })
 
+  // browser-desk-docs.ts measured Decide and Delete it in the band at every narrow size, and
+  // the head of a document under the status bar once Decide was opened on a small Duo.
+  it('ends an open document and its presses above the home indicator', () => {
+    const has = new Set([...HAS, '.doc-pane', '.doc-decide', '.scroll', '.in', '.asked-of'])
+    const at = (width: number, height: number) =>
+      sheetFor({ width, height, pointer: 'coarse', scope: 'f' }, has)
+    const band = '.still-html.f:not(.keyboard-up) .doc-pane{margin-bottom: var(--sab)}'
+    for (const sheet of [at(390, 844), at(466, 678), at(678, 466), at(669, 951)]) {
+      expect(sheet).toContain(band)
+      // What is placed in the document's words scrolls with them, and a long question in itself.
+      expect(lastOf(sheet, '.doc-pane > .scroll', 'position')).toBe('relative')
+      expect(lastOf(sheet, '.doc-decide .in > .asked-of', 'flex')).toBe('0 1 auto')
+    }
+    // Wider, the foot bar under it keeps the band.
+    expect(at(951, 669)).not.toContain(band)
+  })
+
+  it('scrolls a document too short for its open presses, never lays them on the foot', () => {
+    const has = new Set([...HAS, '.doc-pane', '.doc-decide', '.is-open', '.scroll'])
+    const sheet = sheetFor({ width: 844, height: 390, pointer: 'coarse', scope: 'f' }, has)
+    expect(lastOf(sheet, '.doc-pane:has(> .is-open)', 'overflow-y')).toBe('auto')
+    expect(lastOf(sheet, '.doc-pane > .doc-decide.is-open', 'flex-shrink')).toBe('0')
+    expect(lastOf(sheet, '.doc-pane > .doc-decide.is-open', 'max-height')).toBe('none')
+  })
+
   it('keeps the document fixed and the real top inset inside its row', () => {
     const sheet = sheetFor({ width: 951, height: 669, pointer: 'coarse', scope: 'f' }, HAS)
     expect(lastOf(sheet, '.still-body', 'position')).toBe('fixed')
