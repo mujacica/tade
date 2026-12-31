@@ -402,7 +402,8 @@ describe('the files one of them may read', () => {
       ledger,
       tides,
       home,
-      read: (path: string, from?: number) => readForIt(tade, 'northwind', { path, from }),
+      read: (path: string, from?: number, find?: string) =>
+        readForIt(tade, 'northwind', { path, from, find }),
     }
   }
 
@@ -431,10 +432,47 @@ describe('the files one of them may read', () => {
 
   it('says how much of a long one is left', async () => {
     const { ledger, read } = folders()
-    writeFileSync(join(ledger, 'long.txt'), 'x'.repeat(60_010))
+    writeFileSync(join(ledger, 'long.txt'), 'x'.repeat(16_010))
     expect(await read(join(ledger, 'long.txt'))).toContain(
-      '(10 characters more: ask again with from 60000)',
+      '(10 characters more: ask again with from 16000)',
     )
+  })
+
+  it('answers where a long one says something, and reads on from there', async () => {
+    const { ledger, read } = folders()
+    const path = join(ledger, 'long.go')
+    const filler = 'line of code\n'.repeat(3_000)
+    writeFileSync(path, `${filler}func ChargeOnce() {\n${filler}// chargeonce, again\n`)
+    const found = String(await read(path, undefined, 'chargeOnce'))
+    expect(found).toContain(`\n${filler.length}: func ChargeOnce() {\n`)
+    expect(found).toContain(': // chargeonce, again')
+    expect(found.length).toBeLessThan(200)
+    expect(String(await read(path, filler.length)).startsWith('func ChargeOnce() {')).toBe(true)
+    // From after the first, only the second.
+    expect(await read(path, filler.length + 30, 'chargeonce')).not.toContain('func ChargeOnce')
+    expect(await read(path, undefined, 'refund')).toContain('Nothing in it says “refund”')
+  })
+
+  it('shows a very long line around what was found, and says how many lines are left', async () => {
+    const { ledger, read } = folders()
+    const wide = join(ledger, 'page.html')
+    writeFileSync(wide, `${'a'.repeat(50_000)}needle${'b'.repeat(50_000)}`)
+    const around = String(await read(wide, undefined, 'needle'))
+    expect(around).toContain('needle')
+    expect(around.length).toBeLessThan(400)
+    const at = Number(/\n(\d+): …/.exec(around)?.[1])
+    expect(String(await read(wide, at)).slice(0, 200)).toContain('needle')
+
+    // Past it in the same line, it is not found again.
+    expect(await read(wide, 50_010, 'needle')).toContain('Nothing from 50010 on')
+
+    const many = join(ledger, 'many.txt')
+    writeFileSync(many, 'same\n'.repeat(45))
+    const first = String(await read(many, undefined, 'same'))
+    expect(first).toContain('(5 more lines: ask again with the same find and from 200)')
+    const rest = String(await read(many, 200, 'same'))
+    expect(rest.match(/: same/g)).toHaveLength(5)
+    expect(rest).not.toContain('more lines')
   })
 
   it('are the pictures the person sent it, shown as pictures, and no other orchestrator’s', async () => {

@@ -512,8 +512,16 @@ async function whereItIs(path: string): Promise<string | null> {
   }
 }
 
-/** The most of a file one read answers. */
-const READ_MOST = 60_000
+/**
+ * The most of a file one read answers, in characters: what an agent's `bash` hands back
+ * (`BASH_OUTPUT`). An answer is read again by every request after it, and at 60,000 three
+ * pieces of one page put 106k tokens in a conversation. What is looked for in a long file is
+ * found with `find` rather than by reading all of it: one was read in nine pieces for want of it.
+ */
+const READ_MOST = 16_000
+/** How many of the lines `find` finds are shown, and how much of each. */
+const FOUND_MOST = 40
+const FOUND_LINE = 200
 
 /** The most of a picture it is shown, as sent: what the window takes of one (`IMAGE_MAX_BYTES`). */
 const PICTURE_MOST = 20 * 1024 * 1024
@@ -578,11 +586,48 @@ export async function readForIt(
   if (!found.isFile()) throw new Error(`${given} is not a file`)
   const from = Math.max(0, Number(p.from) || 0)
   const whole = await readFile(real, 'utf8')
+  const find = text(p.find)
+  if (find !== '') return foundIn(whole, find, from)
   const part = whole.slice(from, from + READ_MOST)
   const left = whole.length - from - part.length
   return left > 0
     ? `${part}\n\n(${left} characters more: ask again with from ${from + part.length})`
     : part
+}
+
+/**
+ * The lines of a file that say `find`, in any case, from `from` on: each after the `from` that
+ * reads on from it. A line longer than `FOUND_LINE` is shown around what was found in it.
+ */
+function foundIn(whole: string, find: string, from: number): string {
+  const wanted = find.toLowerCase()
+  const shown: string[] = []
+  let more = 0
+  let next = 0
+  let start = 0
+  for (const line of whole.split('\n')) {
+    const at =
+      start + line.length < from
+        ? -1
+        : line.toLowerCase().indexOf(wanted, Math.max(0, from - start))
+    if (at >= 0 && shown.length < FOUND_MOST) {
+      const cut = line.length > FOUND_LINE ? Math.max(0, at - FOUND_LINE / 4) : 0
+      const part = line.slice(cut, cut + FOUND_LINE)
+      const after = cut + part.length < line.length ? '…' : ''
+      shown.push(`${start + cut}: ${cut > 0 ? '…' : ''}${part}${after}`)
+    } else if (at >= 0) {
+      if (more === 0) next = start
+      more++
+    }
+    start += line.length + 1
+  }
+  if (shown.length === 0)
+    return `Nothing ${from > 0 ? `from ${from} on` : 'in it'} says “${find}”: it is ${whole.length} characters long.`
+  return [
+    'Each line that says it, after the from that reads on from there:',
+    ...shown,
+    ...(more > 0 ? [`(${more} more lines: ask again with the same find and from ${next})`] : []),
+  ].join('\n')
 }
 
 /** Whether this orchestrator is run with no shell and no files of its own: something is kept from it. */
