@@ -219,7 +219,7 @@ export const FLOOR: Record<string, number> = {
   'packages/extensions/done-gate': 89,
   // New on 31 Dec: every branch is driven through a stand-in `claude` that speaks the control
   // protocol. What is left is a start that fails some other way than not being there.
-  'packages/extensions/connectors': 93,
+  'packages/extensions/connectors': 96,
   // Both CI runners read 97.1 after the model and routing changes.
   'packages/extensions/models': 96,
   'packages/extensions/deps': 94,
