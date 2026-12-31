@@ -21,7 +21,7 @@
 }
 /* Every veil reaches the glass's foot, as the sheet over it does. */
 ::backdrop {
-  bottom: calc(0px - var(--short, 0px));
+  bottom: calc(0px - var(--under, 0px));
 }
 .over-head {
   display: flex;
@@ -162,7 +162,7 @@
   .over {
     width: 100vw;
     margin: auto 0 0;
-    bottom: calc(0px - var(--short));
+    bottom: calc(0px - var(--under));
     border-radius: 14px 14px 0 0;
     border-width: 1px 0 0;
     max-height: calc(100dvh - 24px - var(--sat));
@@ -312,7 +312,7 @@
   .over.confirm {
     width: 100vw;
     max-height: 80dvh;
-    inset: auto 0 calc(0px - var(--short));
+    inset: auto 0 calc(0px - var(--under));
     margin: 0;
     border-width: 1px 0 0;
     border-radius: 18px 18px 0 0;

@@ -16,6 +16,7 @@ const KEPT = {
   navigator: Object.getOwnPropertyDescriptor(globalThis, 'navigator'),
   getComputedStyle: Object.getOwnPropertyDescriptor(globalThis, 'getComputedStyle'),
   scrollTo: Object.getOwnPropertyDescriptor(globalThis, 'scrollTo'),
+  addEventListener: Object.getOwnPropertyDescriptor(globalThis, 'addEventListener'),
 }
 
 beforeEach(() => vi.useFakeTimers())
@@ -46,6 +47,7 @@ function phone(tall: number) {
   const classes = new Set<string>()
   const props = new Map<string, string>()
   const root = {
+    clientHeight: tall,
     classList: {
       toggle: (name: string, on: boolean) => {
         if (on) classes.add(name)
@@ -142,59 +144,173 @@ describe('the room the keyboard leaves', () => {
   })
 
   // The person's iPhone (30 Dec): 956 of glass, the page 894, the tab bar 62 too high.
+  // And Kenan's (31 Dec), where giving it back moved what it was judged by: the page
+  // jumped several times a second and never stood still.
   describe('a home-screen app laid out short of the glass', () => {
-    function app(glass: number, page: number, bar: number, standalone = true) {
+    /**
+     * A page that answers `--glass` as iOS 27.2 did in a simulator: once the document reaches the
+     * glass's foot the page has the whole glass, and when it shrinks the status bar's height is
+     * taken off again, each a frame later and with a resize of its own. `clientHeight` is the
+     * page iOS laid out at first, whatever it answers. `answers: false` is one that never does.
+     */
+    function app(
+      glass: number,
+      page: number,
+      bar: number,
+      { standalone = true, answers = true, width = 390 } = {},
+    ) {
       const at = phone(glass)
-      // The body is as tall as iOS lays the page out, and what it was given back (`--tall`).
-      const laid = { page }
-      const body = {
-        get offsetHeight() {
-          return laid.page + Number.parseFloat(at.props.get('--short') ?? '0')
-        },
+      const laid = { glass, page, bar, view: page, keys: 0, width }
+      /** The document's height, as `desk.css` makes it. */
+      const tall = () => Number.parseFloat(at.props.get('--glass') ?? `${laid.view}`)
+      const { visualViewport: view } = globalThis as unknown as {
+        visualViewport: { height: number } & EventTarget
       }
-      Object.defineProperty(globalThis, 'document', { configurable: true, value: { body } })
-      Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { standalone } })
-      Object.defineProperty(globalThis, 'getComputedStyle', {
-        configurable: true,
-        value: () => ({ getPropertyValue: () => `${bar}px` }),
+      const moves: string[] = []
+      const window = new EventTarget()
+      const settle = () => {
+        const whole = answers && at.props.has('--glass') && tall() >= laid.glass
+        const next = (whole ? laid.glass : laid.page) - laid.keys
+        if (next === laid.view) return
+        laid.view = next
+        resized()
+      }
+      const resized = () => {
+        view.height = laid.view
+        view.dispatchEvent(new Event('resize'))
+        window.dispatchEvent(new Event('resize'))
+      }
+      const { setProperty, removeProperty } = at.root.style
+      at.root.style.setProperty = (name, value) => {
+        setProperty(name, value)
+        if (name !== '--glass') return
+        moves.push(value)
+        setTimeout(settle, 25)
+      }
+      at.root.style.removeProperty = (name) => {
+        if (name === '--glass' && at.props.has(name)) {
+          moves.push('none')
+          setTimeout(settle, 25)
+        }
+        return removeProperty(name)
+      }
+      Object.defineProperty(at.root, 'clientHeight', { get: () => laid.page })
+      const define = (name: string, value: PropertyDescriptor) =>
+        Object.defineProperty(globalThis, name, { configurable: true, ...value })
+      view.height = laid.view
+      define('innerHeight', { get: () => laid.view })
+      define('innerWidth', { get: () => laid.width })
+      define('screen', { value: { width, height: glass } })
+      const doc = Object.assign(new EventTarget(), {
+        visibilityState: 'visible',
+        body: {
+          get offsetHeight() {
+            return tall()
+          },
+        },
       })
-      return { ...at, laid }
+      define('document', { value: doc })
+      define('navigator', { value: { standalone } })
+      define('addEventListener', { value: window.addEventListener.bind(window) })
+      define('getComputedStyle', {
+        value: () => ({ getPropertyValue: () => `${laid.bar}px` }),
+      })
+      return {
+        ...at,
+        laid,
+        moves,
+        /** Two seconds of it: thirty times what one round of the loop took. */
+        stands: () => vi.advanceTimersByTime(2_000),
+        /** iOS lays the page out again: the keys, a turn. */
+        lays: (over: Partial<typeof laid>) => {
+          Object.assign(laid, over)
+          laid.view = -1
+          settle()
+          vi.advanceTimersByTime(2_000)
+        },
+        back: () => {
+          doc.dispatchEvent(new Event('visibilitychange'))
+          vi.advanceTimersByTime(2_000)
+        },
+        tall,
+      }
     }
 
     it.each([
-      [844, 47],
-      [874, 62],
-      [956, 62],
-    ])('has the status bar’s height back on a %i glass', (glass, bar) => {
-      const at = app(glass, glass - bar, bar)
+      [844, 47, true],
+      [874, 62, true],
+      [956, 62, true],
+      [844, 47, false],
+      [874, 62, false],
+      [956, 62, false],
+    ])('has the bar’s height back once on a %i glass, and stands still', (glass, bar, answers) => {
+      const at = app(glass, glass - bar, bar, { answers })
       roomOn(at.root)
-      expect(at.props.get('--short')).toBe(`${bar}px`)
+      at.stands()
+      expect(at.moves).toEqual([`${glass}px`])
+      expect(at.tall()).toBe(glass)
+      expect(at.laid.view).toBe(answers ? glass : glass - bar)
     })
 
-    it('gives way to the keys, and lets go once iOS lays the page out whole', () => {
+    it('gives way to the keys and has it back after them, once each', () => {
       const at = app(956, 894, 62)
       roomOn(at.root)
-      at.shows(560)
-      expect(at.props.has('--short')).toBe(false)
-      expect(at.props.get('--room')).toBe('560px')
-      at.shows(894)
-      expect(at.props.get('--short')).toBe('62px')
-      at.shows(894)
-      expect(at.props.get('--short')).toBe('62px')
-      at.laid.page = 956
-      at.shows(956)
-      expect(at.props.has('--short')).toBe(false)
+      at.stands()
+      for (let round = 0; round < 3; round += 1) {
+        at.moves.length = 0
+        at.lays({ keys: 336 })
+        expect(at.classes.has('keyboard-up')).toBe(true)
+        expect(at.props.get('--room')).toBe(`${894 - 336}px`)
+        at.lays({ keys: 0 })
+        expect(at.classes.has('keyboard-up')).toBe(false)
+        expect(at.moves).toEqual(['none', '956px'])
+        expect(at.tall()).toBe(956)
+      }
+    })
+
+    it('has nothing to give back on its side, and has it again upright', () => {
+      const at = app(956, 894, 62, { width: 440 })
+      roomOn(at.root)
+      at.stands()
+      for (let round = 0; round < 3; round += 1) {
+        at.lays({ glass: 440, page: 440, bar: 0, width: 956 })
+        expect(at.props.has('--glass')).toBe(false)
+        at.lays({ glass: 956, page: 894, bar: 62, width: 440 })
+        expect(at.tall()).toBe(956)
+      }
+      expect(at.moves).toHaveLength(7)
+    })
+
+    it('is as it was after the background, and lets go once iOS lays the page out whole', () => {
+      const at = app(956, 894, 62)
+      roomOn(at.root)
+      at.stands()
+      at.back()
+      expect(at.moves).toEqual(['956px'])
+      at.lays({ page: 956 })
+      expect(at.props.has('--glass')).toBe(false)
+      expect(at.tall()).toBe(956)
+    })
+
+    // The guard, for a phone whose every height answers: `clientHeight` too.
+    it('ends a loop it was never told of, with the page as iOS lays it out', () => {
+      const at = app(956, 894, 62)
+      Object.defineProperty(at.root, 'clientHeight', { get: () => at.laid.view })
+      roomOn(at.root)
+      at.stands()
+      expect(at.moves).toEqual(['956px', 'none'])
     })
 
     it('is never Safari’s tab, a whole page, or a window smaller than the screen', () => {
       for (const at of [
-        app(956, 894, 62, false),
+        app(956, 894, 62, { standalone: false }),
         app(956, 956, 62),
         app(1180, 700, 24),
         app(440, 440, 0),
       ]) {
         roomOn(at.root)
-        expect(at.props.has('--short')).toBe(false)
+        at.stands()
+        expect(at.props.has('--glass')).toBe(false)
       }
     })
   })

@@ -425,7 +425,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   font: var(--fs1) var(--mono);
 }
 .agent-actions.is-sheet {
-  inset: auto 0 calc(0px - var(--short));
+  inset: auto 0 calc(0px - var(--under));
   width: 100%;
   max-height: min(75dvh, calc(100dvh - var(--sat) - 8px));
   border-width: 1px 0 0;
