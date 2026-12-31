@@ -36,6 +36,7 @@ import {
   SIZES,
   type Size,
   shots,
+  TABLETS,
   uncut,
 } from './desk-harness.ts'
 
@@ -47,7 +48,8 @@ import {
 // the screen before it is answered and opens its thread beside it, `@` lists who can be asked and
 // says who the words go to, the box's own chip changes who answers, ⤢ and ✕ and the way back, ⌘. and
 // ⌘J, a channel read as a list, search, and ⌘K. Then the same place where there are several
-// orchestrators, each channel somebody's (`--owned` for that alone).
+// orchestrators, each channel somebody's (`--owned` for that alone). And the folds of long messages
+// (`--folds` for those alone).
 //
 // Run by hand, as `browser-desk.ts` is: `node scripts/browser-desk-threads.ts --shots DIR`.
 
@@ -511,6 +513,71 @@ const LIVE: ThreadLineOut[] = [
   },
 ]
 
+/** A long report as an agent writes one: words, headings, a table wider than a phone, one that is not, lists and code. */
+const REPORT = `**About 634 of the 820 GiB are explained, and most of what grew is simulators and build output.** The rest is in places I could not read. Nothing was deleted.
+
+### What holds the space
+
+"Frees" leaves out what is shared through clones and hard links, so it is less than what a folder says it holds.
+
+| Holder | GiB | Frees | What it is | Safe to remove |
+|---|---:|---:|---|---|
+${['CoreSimulator', 'DerivedData', 'worktrees', 'Caches', 'vm', 'Containers']
+  .map(
+    (one, n) =>
+      `| \`~/Library/${one}\` | ${214 - n * 31} | ${198 - n * 31} | Left by the work of this week, one for each agent | All but the two in use |`,
+  )
+  .join('\n')}
+
+### What grew this week
+
+- **Simulators**: 88 GiB since Sunday, one set for each agent that opened the app.
+- **Build output**: 47 GiB, as every worktree builds from nothing.
+- Everything else moved by less than 2 GiB.
+
+| Day | GiB |
+|---|---:|
+| Mon | 12 |
+| Tue | 31 |
+
+### What I would do
+
+1. Delete the simulators nobody opened since November.
+2. Give every worktree the same build output.
+
+\`\`\`sh
+xcrun simctl delete unavailable && du -sh ~/Library/Developer/CoreSimulator ~/Library/Developer/Xcode/DerivedData ~/.tade/worktrees
+\`\`\`
+
+${'Nothing here is urgent: at this rate what is free is about nine days. '.repeat(8)}`
+/** More than a screenful under the report: with less, a list folded has no room to keep its place in. */
+const AFTER: ThreadLineOut[] = Array.from({ length: 6 }, (_, n) => ({
+  seq: 3 + n,
+  at: ago(29 - n),
+  by: n % 2 === 0 ? 'you' : 'agent',
+  kind: 'said',
+  says: Array.from({ length: 12 }, (_, m) => `Step ${n + 1}.${m + 1}, looked at.`).join('\n\n'),
+}))
+const LONG_LINES: ThreadLineOut[] = [
+  { seq: 1, at: ago(40), by: 'you', kind: 'said', says: 'what filled the disk?' },
+  { seq: 2, at: ago(30), by: 'agent', kind: 'said', says: REPORT },
+  ...AFTER,
+]
+/** A thread whose first message is the long one, and then answered. */
+const LONG_FIRST: ThreadLineOut[] = [
+  { seq: 1, at: ago(40), by: 'agent', kind: 'said', says: REPORT },
+  { seq: 2, at: ago(30), by: 'you', kind: 'said', says: 'delete the simulators' },
+  ...AFTER,
+]
+const FOLDED: Record<string, ThreadLineOut[]> = {
+  'topic:long': LONG_LINES,
+  'topic:long-first': LONG_FIRST,
+}
+/** The long threads and their channel's message, there only while the folds are looked at. */
+let folding = false
+/** How many times each thread was read: what a look at a live thread waits for. */
+const reads = new Map<string, number>()
+
 /** What a thread's start waits for before it is answered: nothing, unless a look holds it. */
 let answering: Promise<void> = Promise.resolve()
 
@@ -564,7 +631,9 @@ async function read(name: string, query: string): Promise<string> {
     const channel = wanted.get('channel') ?? ''
     const every =
       channel === 'channel:general'
-        ? [...ROOTS, ...started]
+        ? folding
+          ? [root('topic:long-first', 40, REPORT, { by: 'agent', who: 'disk' })]
+          : [...ROOTS, ...started]
         : channel === 'channel:northwind'
           ? NORTHWIND.map((one, n) =>
               root(one.key, 90 - n * 80, one.title, {
@@ -641,7 +710,18 @@ async function read(name: string, query: string): Promise<string> {
         .map((one) => ({ thread: one, at: one.last?.at, how: 'wrote' })),
       why: null,
     })
-  const one = [...all, ...ARCHIVED].find((each) => each.key === wanted.get('thread')) ?? null
+  const key = wanted.get('thread') ?? ''
+  reads.set(key, (reads.get(key) ?? 0) + 1)
+  const long = folding ? FOLDED[key] : undefined
+  if (long !== undefined)
+    return JSON.stringify({
+      thread: thread(key, 'what filled the disk?', 1),
+      lines: long,
+      left: 0,
+      agentWords: 'read',
+      why: null,
+    } satisfies ThreadViewOut)
+  const one = [...all, ...ARCHIVED].find((each) => each.key === key) ?? null
   const out: ThreadViewOut = {
     thread: one,
     ...(one?.key === 'topic:login' ? LOGIN_MORE : {}),
@@ -1040,6 +1120,230 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
       await context.close()
     }
   }
+}
+
+/** A fold as it stands: its press, its top, its list's place, and what a cut goes through (`CUT`). */
+interface Fold {
+  word: string
+  folded: boolean
+  press: number
+  top: number
+  scroll: number
+  room: number
+}
+const FOLD = `(() => {
+  const press = document.querySelector('.th-lines .th-more')
+  const list = document.querySelector('.th-lines')
+  const body = press.parentNode.querySelector('.th-says')
+  return {
+    word: press.textContent,
+    folded: body.classList.contains('is-folded'),
+    press: Math.round(press.getBoundingClientRect().top),
+    top: Math.round(body.getBoundingClientRect().top),
+    scroll: Math.round(list.scrollTop),
+    room: list.scrollHeight - list.clientHeight,
+  }
+})()`
+
+/**
+ * Where a folded message ends, read off the page and not out of the page's own sums (`endsOf`): the
+ * lines and table rows its foot goes through, and what stands last above it.
+ */
+const CUT = (of: string) => `(() => {
+  const body = document.querySelector('${of}')
+  if (body === null) return null
+  const foot = body.getBoundingClientRect().bottom
+  const through = []
+  let last = null
+  const saw = (rect, what, words) => {
+    if (rect.width === 0) return
+    if (rect.top < foot - 1 && rect.bottom > foot + 1) through.push(words.trim().slice(0, 40))
+    if (rect.bottom <= foot + 1 && rect.bottom > (last?.bottom ?? -Infinity)) last = { bottom: rect.bottom, what }
+  }
+  const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT)
+  const range = document.createRange()
+  while (walker.nextNode()) {
+    const node = walker.currentNode
+    if (node.textContent.trim() === '' || node.parentElement.closest('tr') !== null) continue
+    range.selectNodeContents(node)
+    const what = node.parentElement.closest('h1, h2, h3, h4, h5, h6') ? 'a heading' : 'words'
+    for (const rect of range.getClientRects()) saw(rect, what, node.textContent)
+  }
+  for (const table of body.querySelectorAll('table'))
+    for (const [n, row] of [...table.querySelectorAll('tr')].entries())
+      saw(row.getBoundingClientRect(), n < 2 ? 'the start of a table' : 'a row', row.textContent)
+  return { folded: body.classList.contains('is-folded'), through, last: last?.what ?? null }
+})()`
+
+/** What is wider than its message, by name, and whether it fades at the edge it goes on past. */
+const EDGES = `[...document.querySelectorAll('.th-lines .th-says :is(table, .ui-md-code)')].map((one) => ({
+  what: one.tagName === 'TABLE' ? 'table of ' + one.querySelectorAll('th').length : 'code',
+  over: one.scrollWidth - one.clientWidth - one.scrollLeft > 1,
+  fades: getComputedStyle(one).maskImage !== 'none',
+}))`
+
+/**
+ * The folds of a long message, which need a real layout (Amir, 31 Dec: one that folded again under
+ * its reader): each ends at a whole line, stays as it was pressed through reads, a new message, the
+ * keyboard and another width, folds with its press where it was, and fades what is wider than it.
+ */
+async function folds(made: Engine, origin: string, state: object): Promise<void> {
+  folding = true
+  for (const shape of [SIZES[0], SIZES[1], SIZES[5], TABLETS[1], SIZES[6]]) {
+    const size = shape as Size
+    const { context, page, noise } = await opened(made, state, size, true)
+    const look = async () => (await page.evaluate(FOLD)) as Fold
+    const near = (one: number, two: number) => Math.abs(one - two) <= 1
+    const open = (now: Fold) => !now.folded && now.word === 'Show less'
+    const pictured = async (name: string) => {
+      if (shots === null) return
+      await mkdir(shots, { recursive: true })
+      await page.screenshot({ path: join(shots, `${name}-${size.name}.png`) })
+    }
+    const shown = async (key: string) => {
+      await page.goto(`${origin}/?v=threads&w=channel:general&at=${key}`)
+      await page.waitForSelector('.th-lines .th-more:visible', { timeout: 8_000 })
+      await soon(page, look, (now) => now.folded)
+    }
+    /** Read again `n` times, and what that drew drawn. */
+    const readAgain = async (key: string, n: number) => {
+      const from = reads.get(key) ?? 0
+      await soon(
+        page,
+        async () => reads.get(key) ?? 0,
+        (now) => now >= from + n,
+        30_000,
+      )
+      await page.evaluate(
+        'new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))',
+      )
+    }
+    const cutWell = async (where: string, of: string) => {
+      const cut = (await page.evaluate(CUT(of))) as {
+        folded: boolean
+        through: string[]
+        last: string | null
+      } | null
+      note(
+        'fold ends at a line',
+        `${where} @ ${size.name}`,
+        cut?.folded === true &&
+          cut.through.length === 0 &&
+          (cut.last === 'words' || cut.last === 'a row'),
+        JSON.stringify(cut),
+      )
+    }
+    try {
+      await page.goto(`${origin}/?v=threads&w=channel:general`)
+      await page.waitForSelector('.th-root .th-says.is-folded', { timeout: 8_000 })
+      await cutWell('a channel’s message', '.th-root .th-says')
+      for (const [key, name] of [
+        ['topic:long-first', 'a first message'],
+        ['topic:long', 'a reply'],
+      ] as const) {
+        FOLDED[key] = key === 'topic:long' ? LONG_LINES : LONG_FIRST
+        const held = (what: string, now: Fold, good: boolean) =>
+          note('fold holds', `${name}, ${what} @ ${size.name}`, good, JSON.stringify(now))
+        await shown(key)
+        await cutWell(name, '.th-lines .th-says.is-folded')
+        await pictured(`fold-${key.slice(6)}`)
+        const middle = () =>
+          page.evaluate(
+            `document.querySelector('.th-lines .th-more').scrollIntoView({ block: 'center' })`,
+          )
+        await middle()
+        const was = await look()
+        await page.click('.th-lines .th-more')
+        let now = await look()
+        held('opened', now, open(now) && near(now.top, was.top))
+        await readAgain(key, 2)
+        now = await look()
+        held('read again', now, open(now) && near(now.top, was.top))
+
+        const edges = (await page.evaluate(EDGES)) as {
+          what: string
+          over: boolean
+          fades: boolean
+        }[]
+        const small = edges.filter((one) => one.what === 'table of 2')
+        note(
+          'wide fades',
+          `${name} @ ${size.name}`,
+          edges.length === 3 &&
+            edges.every((one) => one.fades === one.over) &&
+            small.every((one) => !one.over) &&
+            // On a phone the wide table is wider than its message, or this proves nothing.
+            (size.width > 500 || edges.some((one) => one.what === 'table of 5' && one.over)),
+          JSON.stringify(edges),
+        )
+        await page.evaluate(
+          `for (const one of document.querySelectorAll('.th-lines .th-says :is(table, .ui-md-code)')) one.scrollLeft = 1e5`,
+        )
+        const ended = await soon(
+          page,
+          () => page.evaluate(EDGES) as Promise<{ over: boolean; fades: boolean }[]>,
+          (all) => all.every((one) => !one.over && !one.fades),
+        )
+        note(
+          'wide at its end',
+          `${name} @ ${size.name}`,
+          ended.every((one) => !one.over && !one.fades),
+          JSON.stringify(ended),
+        )
+
+        FOLDED[key] = [
+          ...(FOLDED[key] ?? []),
+          { seq: 9, at: ago(0), by: 'agent', kind: 'said', says: 'And one thing more.' },
+        ]
+        const came = await soon(
+          page,
+          () =>
+            page.evaluate(
+              `document.querySelector('.th-lines').textContent.includes('And one thing more.')`,
+            ),
+          (is) => is === true,
+          30_000,
+        )
+        now = await look()
+        held('a new message', now, came === true && open(now) && near(now.top, was.top))
+        if (size.touch) {
+          await page.setViewportSize({ width: size.width, height: Math.round(size.height * 0.55) })
+          await page.evaluate(`document.querySelector('.th-main .th-box textarea').focus()`)
+          await readAgain(key, 1)
+          now = await look()
+          held('the keyboard up', now, open(now))
+          await page.evaluate('document.activeElement.blur()')
+        }
+        await page.setViewportSize({ width: size.width > 500 ? 466 : 594, height: size.height })
+        await readAgain(key, 1)
+        now = await look()
+        held('another width', now, open(now))
+        await page.setViewportSize({ width: size.width, height: size.height })
+        await readAgain(key, 1)
+        now = await look()
+        held('its own width again', now, open(now))
+
+        await middle()
+        const before = await look()
+        await page.click('.th-lines .th-more')
+        now = await look()
+        // A first message may have too little above it: then the list is at its very top. A reply has
+        // a screenful above and under it, so its press has no reason to have moved.
+        const stands =
+          near(now.press, before.press) || (key === 'topic:long-first' && now.scroll === 0)
+        held('folded', now, now.folded && now.word === 'Show more' && stands)
+        await readAgain(key, 1)
+        now = await look()
+        held('stays folded', now, now.folded && now.word === 'Show more')
+      }
+      note('quiet', `folds ${size.name}`, noise.length === 0, noise.join('; ') || 'nothing thrown')
+    } catch (problem) {
+      await pictured('fold-failed')
+      note('folds', size.name, false, said(problem))
+    }
+    await context.close()
+  }
+  folding = false
 }
 
 const OWNED = [
@@ -1592,8 +1896,11 @@ async function run(): Promise<void> {
   try {
     const state = await paired(made, origin, tickets)
     if (process.argv.includes('--beside')) return await beside(made, origin, state)
+    if (process.argv.includes('--folds')) return await folds(made, origin, state)
     if (!process.argv.includes('--presses') && !process.argv.includes('--owned'))
       await looked(made, origin, state)
+    if (!process.argv.includes('--presses') && !process.argv.includes('--owned'))
+      await folds(made, origin, state)
     if (!process.argv.includes('--looks')) await owned(made, origin, state)
     if (!process.argv.includes('--looks') && !process.argv.includes('--owned'))
       await pressed(made, origin, state)

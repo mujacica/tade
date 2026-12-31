@@ -5,8 +5,27 @@
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { askInTime, readSaid } from './in-time.js'
 import { button, markIn, markOf } from './make.js'
-import { ageSaid, clockOf, dayOf, threadsPath } from './threads.js'
-import { cutIn, endOf, facedBy, faceOf, hrefIn, nameTone, pieceIn } from './threads-parts.js'
+import {
+  clockOf,
+  dayOf,
+  newRoot,
+  repliesSaid,
+  tagOf,
+  threadsPath,
+  wentOf,
+  whenSaid,
+} from './threads.js'
+import {
+  cutIn,
+  dayFill,
+  dayRow,
+  endOf,
+  facedBy,
+  faceOf,
+  hrefIn,
+  nameTone,
+  pieceIn,
+} from './threads-parts.js'
 import { exactSaid, timeShown } from './times.js'
 
 /** How often a channel on the screen is read again: its newest page, and the earlier ones opened. */
@@ -32,7 +51,8 @@ export function happening(state) {
 /** One message as its row draws it. */
 export function rootOf(root, now, owners = null) {
   const you = root.by === 'you' || root.by === 'device'
-  const replies = root.replies ?? 0
+  const replies = repliesSaid(root.replies)
+  const state = happening(root.state)
   return {
     key: root.thread,
     author: root.who,
@@ -46,9 +66,11 @@ export function rootOf(root, now, owners = null) {
     // Only somebody it did ask is lit: a name that is nobody here stays words.
     names: [root.with, ...root.faces].map((one) => one.name),
     faces: root.faces.map((one) => facedBy(one, owners)),
-    replies: replies > 0 ? `${replies} repl${replies === 1 ? 'y' : 'ies'}` : '',
-    last: replies > 0 && root.replied ? `last ${ageSaid(root.replied, now)}` : '',
-    state: happening(root.state),
+    replies,
+    // What happens there now says more than when it last did: one of them, never both.
+    last: replies !== '' && state === null && root.replied ? whenSaid(root.replied, now) : '',
+    state,
+    went: wentOf(root.by, root.says),
     loud: root.unread && !root.muted,
     mark: [root.pinned ? 'pinned' : '', root.muted ? 'muted' : ''].filter(Boolean).join(' · '),
   }
@@ -82,6 +104,8 @@ export function channelStream(ctx, on) {
   let sents = 0
   /** The height before an earlier page is drawn, so what was being read stays where it was. */
   let hold = null
+  /** The first new message of the open channel, NEW over it until the channel is left. */
+  let newFrom
 
   const of = (channel) => {
     if (!held.has(channel)) {
@@ -136,7 +160,13 @@ export function channelStream(ctx, on) {
       el('span'),
       into(
         el('div'),
-        into(el('p'), el('b'), el('time', { class: 'quiet' }), el('span', { class: 'quiet' })),
+        into(
+          el('p'),
+          el('b'),
+          el('em', { class: 'th-tag' }),
+          el('time', { class: 'quiet' }),
+          el('span', { class: 'quiet' }),
+        ),
         el('div', { class: 'th-w' }),
         foot,
       ),
@@ -162,8 +192,10 @@ export function channelStream(ctx, on) {
     const [who, box, foot] = body.children
     textIn(who.children[0], one.author)
     if (who.children[0].className !== nameTone(one)) who.children[0].className = nameTone(one)
-    timeShown(who.children[1], one.at, one.clock, exactSaid(one.at, Date.now()))
-    textIn(who.children[2], one.mark)
+    textIn(who.children[1], tagOf(one))
+    timeShown(who.children[2], one.at, one.clock, exactSaid(one.at, Date.now()))
+    textIn(who.children[3], one.mark)
+    box.dataset.went = one.went
     // Its first lines, ending at a whole one: all of it is in the thread the message opens.
     cutIn(pieceIn(box, one), one.says, 9)
     classOn(item, 'on', one.key === at)
@@ -225,6 +257,7 @@ export function channelStream(ctx, on) {
       const one = of(channel)
       if (open !== channel) {
         open = channel
+        newFrom = undefined
         end.reset()
       }
       let before = null
@@ -255,11 +288,14 @@ export function channelStream(ctx, on) {
           ),
           sending: each.thread.startsWith('sent:'),
         }))
+      if (newFrom === undefined && one.pages[0].body !== null) newFrom = newRoot(roots)
       const rows = []
       let day = ''
       for (const root of [...roots, ...mine]) {
         const its = dayOf(root.at, now)
-        if (its !== day) rows.push({ key: `day:${its}`, day: its })
+        const fresh = root.key === newFrom
+        if (its !== day || fresh)
+          rows.push({ key: its === day ? 'new' : `day:${its}`, day: its === day ? '' : its, fresh })
         day = its
         rows.push(root)
       }
@@ -267,8 +303,8 @@ export function channelStream(ctx, on) {
         list,
         rows,
         (row) => row.key,
-        (row) => (row.day === undefined ? rootRow() : el('li', { class: 'th-day', text: row.day })),
-        (item, row) => row.day === undefined && fillRoot(item, row, at),
+        (row) => (row.day === undefined ? rootRow() : dayRow()),
+        (item, row) => (row.day === undefined ? fillRoot(item, row, at) : dayFill(item, row)),
       )
       const last = one.pages.at(-1)
       earlier.hidden = !(last.body?.before || (one.pages.length > 1 && last.body === null))

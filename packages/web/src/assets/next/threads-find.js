@@ -245,7 +245,7 @@ export function threadsFind(ctx, parts) {
    * its task's agent, then Start fresh and what its agent knows (§9.2) — in away's line icons.
    */
   async function threadMenu(from, view, does) {
-    const { act, agentAct, pin, link, agent, owners, open, runs, model } = does
+    const { act, agentAct, pin, link, agent, owners, open, runs, model, about = '' } = does
     const thread = view?.thread
     const notify = async (notify) =>
       ctx.announce((await act(thread, 'notify', '', { notify })).said)
@@ -284,7 +284,7 @@ export function threadsFind(ctx, parts) {
           off: ' ',
         })),
       ].filter((group) => group.length > 0),
-      who.note,
+      [who.note, about].filter(Boolean).join(' · '),
     )
   }
 

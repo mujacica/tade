@@ -97,6 +97,7 @@ export function railOf(places) {
     n: one.muted ? 0 : (one.unreadFollowed ?? one.unread),
     loud: !one.muted && one.unread > 0,
     muted: one.muted,
+    asks: one.waiting > 0,
     newest: one.newest ?? null,
     ...(one.owner ? { owner: one.owner } : {}),
   }))
@@ -321,12 +322,13 @@ export function sectionsOf(rail, { one, now, owners = null }) {
     const { newest } = channel
     const who = newest ? authorOf(newest, null, owners) : ''
     const words = (newest?.says ?? '').replace(/\s+/g, ' ').trim()
-    const under = newest ? `${who}: ${words || '…'}` : 'Nothing said yet'
+    const under = newest ? `${who}: ${words || '…'}` : ''
     sections.push({
       key: channel.key,
       name: `# ${channel.name}`,
       channel,
       under: one ? under : '',
+      asks: channel.asks,
       age: one && newest ? ageSaid(newest.at, now) : '',
     })
   }
@@ -382,6 +384,49 @@ export function clockOf(at) {
   if (Number.isNaN(when.getTime())) return ''
   const two = (n) => String(n).padStart(2, '0')
   return `${two(when.getHours())}:${two(when.getMinutes())}`
+}
+
+/** When, whole and in words, as a reply's row and a thread's first message say it: `Today at 09:12`. */
+export const whenSaid = (at, now) => [dayOf(at, now), clockOf(at)].filter(Boolean).join(' at ')
+
+/** What a speaker is, beside their name: nothing for a person, for Tade, or where the name says it already. */
+export function tagOf({ by, author }) {
+  if (by === 'agent') return /^(its |an )?agent$/i.test(author) ? '' : by
+  if (by === 'watch') return 'automation'
+  return by === 'orchestrator' && author !== BY.orchestrator ? by : ''
+}
+
+/** How a result Tade said went, `good` or `bad`, for the bar beside it: its own words (`wordsOf`, core), nobody else's. */
+export const wentOf = (by, says) =>
+  by !== 'tade' && by !== 'watch'
+    ? ''
+    : /^CI passed/.test(says)
+      ? 'good'
+      : /^CI failed| failed$/.test(says)
+        ? 'bad'
+        : ''
+
+/** `6 replies`: nothing at nought, or where it is not known. */
+export const repliesSaid = (n) => (n > 0 ? `${n} repl${n === 1 ? 'y' : 'ies'}` : '')
+
+/** How many replies a thread has: what was said under its first message, or by its count where not all is here. */
+export function repliesOf(view) {
+  if (view?.left > 0) return (view.thread?.messages ?? 0) - 1
+  return (view?.lines ?? []).slice(1).filter((one) => one.kind === 'said').length
+}
+
+/**
+ * The first of a channel's messages that is new, by its thread, or null: the newest run of other
+ * people's messages with something unread, one's own among them passed over.
+ */
+export function newRoot(roots) {
+  let first = null
+  for (const one of [...roots].reverse()) {
+    if (one.by === 'you') continue
+    if (!one.loud) break
+    first = one.key
+  }
+  return first
 }
 
 /**
@@ -448,6 +493,8 @@ export function messagesOf(view, owners = null, now = Date.now()) {
       before?.author === author &&
       !line.card &&
       !before.card &&
+      // A thread's first message is its own, whoever goes on after it.
+      (out.length > 1 || view.left > 0) &&
       Date.parse(line.at) - Date.parse(before.at) < 300_000
     )
       before.words.push(words)
@@ -468,18 +515,19 @@ export function messagesOf(view, owners = null, now = Date.now()) {
 }
 
 /**
- * A thread's head, one quiet line under its title: how its agent stands (`state`, drawn with the
- * agent rows' own mark), then what it runs on, how many messages, where it lives, and its bell
- * where it is not the usual one.
+ * What a thread's head no longer says: how its agent stands (`state`, on the row under its first
+ * message), and for its ⋯ what it runs on, how many messages, where it lives, and its bell where it
+ * is not the usual one.
  */
 export function headOf(thread, channels, owners = null) {
   if (thread === null) return { state: null, where: '' }
   const name = (key) => `# ${channels?.find((one) => one.key === key)?.name ?? key}`
   const agent = agentSaid(thread)
+  // A thread that is only open says nothing of an agent.
   const state =
     agent ??
-    (thread.task
-      ? { said: thread.state, tone: 'idle', group: thread.state === 'working' ? 'work' : 'idle' }
+    (thread.task && thread.state === 'working'
+      ? { said: 'working', tone: 'work', group: 'work' }
       : null)
   const where = []
   // Where there are several orchestrators its channel is said beside whose it is (`answersIn`).
