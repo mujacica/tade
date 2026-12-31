@@ -166,7 +166,8 @@
   gap: var(--s2);
 }
 .term-picker-body {
-  padding: var(--s2) var(--s4) var(--s3);
+  /* In from the phone's own bands, as its heading is (`over.css`). */
+  padding: var(--s2) calc(var(--s4) + var(--sar)) var(--s3) calc(var(--s4) + var(--sal));
 }
 .term-project {
   font-weight: 600;
@@ -255,6 +256,22 @@
   .terminals-screen .mh .acts {
     margin-left: auto;
     flex-wrap: nowrap;
+  }
+  /* While it is renamed the name has a line of its own under the presses, asking for no
+     width beside them, and the presses go under the heading rather than squeeze it. */
+  .terminals-screen .mh:has(.term-name:not([hidden])),
+  .terminals-screen .mh .acts:has(> .term-name:not([hidden])) {
+    flex-wrap: wrap;
+  }
+  .terminals-screen .term-name:not([hidden]) {
+    display: flex;
+    gap: var(--s1);
+    width: 0;
+    min-width: 100%;
+  }
+  .terminals-screen .term-name input {
+    flex: 1;
+    min-width: 0;
   }
   .keyboard-up .terminals-screen .mh .acts,
   .keyboard-up .term-tabs {

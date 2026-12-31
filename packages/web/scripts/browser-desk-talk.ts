@@ -394,7 +394,7 @@ async function keyboard(
     await page.setInputFiles('.talk-dock input[type=file]', [
       { name: 'IMG_7534.jpg', mimeType: 'image/png', buffer: PICTURE },
     ])
-    await page.waitForSelector('.chip')
+    await page.waitForSelector('.talk-dock .chip')
     await until(`getComputedStyle(document.querySelector('.tade .latest')).visibility === 'hidden'`)
     const room = (await page.evaluate('visualViewport.height')) as number
     const dock = await box('.talk-dock')
@@ -725,7 +725,7 @@ async function phoneLayout(made: Engine, origin: string, state: object): Promise
         buffer: PICTURE,
       })),
     )
-    await page.waitForSelector('.chip:nth-child(8)')
+    await page.waitForSelector('.talk-dock .chip:nth-child(8)')
     const scrollBefore = (await page.evaluate('scrollY')) as number
     await page.evaluate(`(() => {
       window.__view.height = 481
@@ -1705,7 +1705,7 @@ async function closed(made: Engine, origin: string, state: object, at: number): 
   await page.setInputFiles('.talk-dock input[type=file]', [
     { name: 'a-name-of-mine.txt', mimeType: 'text/plain', buffer: Buffer.from('hi') },
   ])
-  await page.waitForSelector('.chip')
+  await page.waitForSelector('.talk-dock .chip')
   await page.waitForTimeout(300)
   await says('a warning for a file', WARNS, (said) => said === 'true')
   await says(
@@ -1756,11 +1756,8 @@ async function closed(made: Engine, origin: string, state: object, at: number): 
   await shaped('closed-answered')
   await again()
   await says('is still there', WAITS, (said) => said.includes('Settings is a panel'))
+  // One press, as in the window: nothing is asked (`talk-row.js`).
   await page.click('.is-waiting .waits .btn:last-child')
-  await says('asked once more', WAITS, (said) => said.includes('Settings is a panel'))
-  await shaped('closed-deleting')
-  // The second press is the confirm's own: what is under a modal takes no press.
-  await page.click('dialog.confirm[open] .btn.main')
   await page.waitForTimeout(200)
   await says('deleted', `${WAITS} + ${KEPT}`, (said) => said === 'nothing')
   const real = noise.filter((one) => !one.includes('Failed to load'))
@@ -2562,9 +2559,9 @@ async function pictured(made: Engine, origin: string, state: object): Promise<vo
     { name: 'shot.png', mimeType: 'image/png', buffer: png(2_600, 900, true) },
     { name: 'off.txt', mimeType: 'text/plain', buffer: Buffer.from('take me off') },
   ])
-  await page.waitForSelector('.chip:nth-child(2)')
+  await page.waitForSelector('.talk-dock .chip:nth-child(2)')
   await page.waitForTimeout(700)
-  await page.click('.chip:nth-child(2) .btn')
+  await page.click('.talk-dock .chip:nth-child(2) .btn')
   await page.fill('.talk-dock textarea', 'Look at this one')
   await page.click('.talk-dock .send')
   await page.waitForTimeout(1_200)

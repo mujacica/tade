@@ -302,6 +302,10 @@ async function dragged(made: Engine, origin: string, state: object): Promise<voi
   await page.goto(`${origin}/`)
   await page.waitForSelector('.tade .ti', { state: 'attached' })
   await until(page, `document.querySelector('.dock-press') !== null`)
+  // The press is there a paint before the panel moves: that paint is waited for, not a time.
+  await page.evaluate(
+    `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`,
+  )
   await is('there when it is opened again', at(page), 'left')
   await is('as wide', across('.tade'), 440)
   await is('the draft, opened again', DRAFT, 'half a thought')

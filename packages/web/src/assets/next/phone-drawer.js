@@ -215,7 +215,8 @@ export function phoneDrawerOf(ctx) {
     const link = el('a', { class: 'tab', attrs: { href: pathOf({ ...HOME, view: one.view }) } })
     foot.append(into(link, icon(one.icon), el('span', { text: one.word })))
   }
-  into(node, head, rows, nav, foot)
+  // What scrolls ends above the phone's own bands (`phone.css`), with Close staying put over it.
+  into(node, head, into(el('div', { class: 'drawer-body' }), rows, nav, foot))
   node.hidden = true
   sheetGestures(node, () => ctx.closeSheet(), { swipe: false })
   drawerGestures(

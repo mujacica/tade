@@ -146,6 +146,10 @@ describe('the phone drawer', () => {
     expect(node.querySelector('.drawer-nav .tabs')).toBe(at.frame.drawerTabs.node)
     expect(node.children.map((one: StillElement) => one.className)).toEqual([
       'drawer-head',
+      'drawer-body',
+    ])
+    const body = node.querySelector('.drawer-body')!
+    expect(body.children.map((one: StillElement) => one.className)).toEqual([
       'm-rows drawer-machines',
       'drawer-nav',
       'drawer-foot',
@@ -405,6 +409,14 @@ describe('the phone composer rules', () => {
     expect(rule('.phone-drawer .tab .n')).toContain('position: static')
     expect(rule('.phone-drawer .tab .n')).toContain('border-radius: var(--r)')
     expect(rule('.lh-n')).toContain('border-radius: var(--r)')
+  })
+
+  // A padding is no edge to what scrolls in it: rows passed under the home indicator.
+  it('scrolls the drawer inside its padding, never the drawer itself', () => {
+    expect(rule('.over.phone-drawer')).toContain('var(--sab)')
+    expect(rule('.over.phone-drawer')).not.toContain('overflow')
+    expect(rule('.drawer-body')).toContain('overflow-y: auto')
+    expect(rule('.drawer-body')).toContain('min-height: 0')
   })
 
   it('has no global box on the phone Inbox and keeps the box on Tade', () => {

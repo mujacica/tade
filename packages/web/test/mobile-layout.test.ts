@@ -61,6 +61,10 @@ const HAS = new Set([
   '.ic',
   '.th-one',
   '.screen-pane',
+  '.phone-drawer',
+  '.term-picker-body',
+  '.terminals-screen',
+  '.term-name',
 ])
 
 const layout = (width: number, pointer: 'coarse' | 'fine' = 'coarse') =>
@@ -68,6 +72,26 @@ const layout = (width: number, pointer: 'coarse' | 'fine' = 'coarse') =>
 
 const read = (name: string) =>
   readFileSync(new URL(`../src/assets/next/${name}`, import.meta.url), 'utf8')
+
+describe('a phone on its side', () => {
+  const css = sheetFor({ width: 844, height: 390, pointer: 'coarse', scope: 'f' }, HAS)
+
+  it('keeps the drawer clear of the whole camera column, unlike what is in the middle', () => {
+    expect(css).toMatch(/\.over:not\(\.phone-drawer\)\s*\{[^}]*--sal: max/)
+    expect(css).not.toMatch(/\.over\s*\{[^}]*--sal: max/)
+  })
+
+  it('starts New terminal’s body in from the band its heading is', () => {
+    const body = [...css.matchAll(/\.term-picker-body\s*\{([^}]*)\}/g)].map((one) => one[1]).join()
+    expect(body).toContain('var(--sal)')
+    expect(body).toContain('var(--sar)')
+  })
+
+  it('gives the name being typed its own line, never the heading’s width', () => {
+    expect(css).toMatch(/\.mh:has\(\.term-name:not\(\[hidden\]\)\)[^{]*\{\s*flex-wrap: wrap/)
+    expect(css).toMatch(/\.term-name:not\(\[hidden\]\)\s*\{[^}]*min-width: 100%/)
+  })
+})
 
 describe('phone space at iPhone and Android widths', () => {
   it.each([390, 412])('keeps the agent controls in one sideways strip at %ipx', (width) => {
