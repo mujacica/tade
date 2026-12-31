@@ -1,3 +1,4 @@
+import type { AsTyped } from '@tade/core'
 import { type Action, chosenAction, couldHaveBeen, parseCommand } from '../commands.ts'
 import { sameTarget, type Target } from '../hits.ts'
 import { elsewhereOf, machineAlone, selectAgent } from '../machines.ts'
@@ -65,7 +66,7 @@ export interface RouterDeps {
   /** The skills the `/` menu lists after the commands (`slash-skills.ts`). */
   skills?(): readonly Action[]
   /** A line that calls one of them, sent with it to where the line goes. */
-  sendSkill?(said: string): Promise<void>
+  sendSkill?(said: string, typed?: AsTyped): Promise<void>
 }
 
 export class Router {
@@ -131,7 +132,7 @@ export class Router {
    * edit configuration — which is neither urgent nor about a task — borrow the
    * terminal, because a YAML editor does not fit in three rows.
    */
-  async act(said: string): Promise<void> {
+  async act(said: string, typed?: AsTyped): Promise<void> {
     const { name, rest } = parseCommand(said)
     const skills = this.deps.skills?.() ?? []
     const chosen = chosenAction(this.wire.state, name, skills)
@@ -140,7 +141,7 @@ export class Router {
       const near = couldHaveBeen(this.wire.state, name, skills)
       // A skill's word typed before its list was read: looked up at the act, which says if not.
       if (near.length === 0 && this.deps.sendSkill) {
-        await this.deps.sendSkill(said)
+        await this.deps.sendSkill(said, typed)
         return
       }
       notify(
@@ -159,7 +160,7 @@ export class Router {
     }
     // A skill goes with the words, whole, to whoever the line is for (`slash-skills.ts`).
     if (chosen.skill && this.deps.sendSkill) {
-      await this.deps.sendSkill(said)
+      await this.deps.sendSkill(said, typed)
       return
     }
     const does = this.table()[chosen.name]

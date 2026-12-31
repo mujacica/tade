@@ -146,11 +146,10 @@ export function felt() {
   }
 }
 
-// Fit a placeholder whole, with a short phrase when its box is narrow.
-/** Fit `input`'s placeholder again on every resize. */
+// Fit a placeholder whole, in shorter words the narrower its box is.
+/** Fit `input`'s placeholder again on every resize: the first of the forms it is given that fits, else the last. */
 export function placeholderOn(input) {
-  let full = input.getAttribute('placeholder') ?? ''
-  let short = full
+  let forms = [input.getAttribute('placeholder') ?? '']
   let pen = null
   const fit = () => {
     const style = globalThis.getComputedStyle?.(input)
@@ -159,21 +158,20 @@ export function placeholderOn(input) {
       (Number.parseFloat(style?.paddingLeft) || 0) -
       (Number.parseFloat(style?.paddingRight) || 0) -
       2
-    let words = full
-    if (room > 0 && short !== full) {
+    let words = forms[0]
+    if (room > 0 && forms.length > 1) {
       pen ??= globalThis.document?.createElement('canvas')?.getContext?.('2d') ?? null
       if (pen !== null) {
         pen.font = `${style?.fontStyle ?? ''} ${style?.fontWeight ?? ''} ${style?.fontSize ?? ''} ${style?.fontFamily ?? ''}`
-        if (pen.measureText(full).width > room) words = short
+        words = forms.find((one) => pen.measureText(one).width <= room) ?? forms.at(-1)
       }
     }
     if (input.getAttribute('placeholder') !== words) input.setAttribute('placeholder', words)
   }
   if (typeof globalThis.ResizeObserver === 'function')
     new globalThis.ResizeObserver(fit).observe(input)
-  return (words, brief = words) => {
-    full = words
-    short = brief
+  return (...words) => {
+    forms = words
     fit()
   }
 }

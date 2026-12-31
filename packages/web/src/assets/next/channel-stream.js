@@ -5,7 +5,7 @@
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { askInTime, readSaid } from './in-time.js'
 import { button, markIn, markOf } from './make.js'
-import { ageSaid, clockOf, dayOf, threadsPath } from './threads.js'
+import { ageSaid, clockOf, dayOf, threadsPath, typedAs } from './threads.js'
 import { endOf, facedBy, faceOf, hrefIn, pieceIn } from './threads-parts.js'
 import { exactSaid, timeShown } from './times.js'
 
@@ -44,7 +44,10 @@ export function rootOf(root, now, owners = null) {
     files: root.files ?? [],
     markdown: !you,
     // Only somebody it did ask is lit: a name that is nobody here stays words.
-    names: [root.with, ...root.faces].map((one) => one.name),
+    names: [
+      ...root.faces.flatMap((one) => typedAs(one.id, one.name)),
+      ...(root.state?.who ? [root.state.who] : []),
+    ],
     faces: root.faces.map((one) => facedBy(one, owners)),
     replies: replies > 0 ? `${replies} repl${replies === 1 ? 'y' : 'ies'}` : '',
     last: replies > 0 && root.replied ? `last ${ageSaid(root.replied, now)}` : '',

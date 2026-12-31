@@ -286,7 +286,7 @@ const asked = (known: readonly Askable[], to: readonly string[]): Askable[] =>
   known.filter((one) => to.includes(one.id))
 
 /** Why words that call a skill and ask nobody are not sent: kept as a note, they would look done. */
-const skillAsksNobody = (line: string): string =>
+export const skillAsksNobody = (line: string): string =>
   `${/^\S+/.exec(line.trim())?.[0] ?? 'A skill'} needs somebody to do it: add @orch, or an agent’s @name.`
 
 /** An agent is told with words, so it is told where each picture is kept: it reads them there. */
@@ -391,7 +391,8 @@ export class ThreadTalk {
     const words = withoutMentions(text, asked(known, going.to))
     const title = req.title?.trim() || firstWords(words || text)
     if (title === '') throw new Error('Say something to begin it with.')
-    const to = req.quiet === true || (text === '' && files.length === 0)
+    const to =
+      req.quiet === true || (text === '' && files.length === 0)
         ? []
         : // An agent of its own is one of the thread there is now.
           going.to.map((id) => (id === NEW_AGENT && own !== null ? own : id))

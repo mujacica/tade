@@ -10,9 +10,9 @@ import {
   type TuiAltScreen,
   type TuiInputListenerResult,
 } from '@earendil-works/pi-tui'
-import type { LaneId } from '@tade/core'
+import type { AsTyped, LaneId } from '@tade/core'
 import type { Askable } from '@tade/core/pure'
-import { remembered, SAID_MOST } from '@tade/core/pure'
+import { quotedAfter, remembered, SAID_MOST } from '@tade/core/pure'
 import {
   asPaste,
   caretOf,
@@ -149,9 +149,9 @@ export interface KeyboardDeps {
   /** A selection, put on the clipboard and said in the strip, as letting go of a drag does. */
   copy(text: string): void
   /** A slash command, carried out. */
-  act(said: string): void
-  /** Anything else: a sentence for Tade, handed to the surface. */
-  say(said: string): void
+  act(said: string, typed?: AsTyped): void
+  /** Anything else: a sentence for Tade, handed to the surface. `typed` where some of it was pasted. */
+  say(said: string, typed?: AsTyped): void
   /** What the Threads place shows now, for its `j`, `k` and enter (`threadsStep`); undefined while it is read. */
   threads(): Frame['threads']
   /** The skills the `/` menu lists after the commands, which tab completes too (`slash-skills.ts`). */
@@ -165,6 +165,10 @@ export class Keyboard implements Subject {
   private readonly deps: KeyboardDeps
   /** pi's own editor, for the orchestrator's line. */
   private readonly editor: Editor
+  /** Where the pasted `@`s are in the words last on the line. */
+  private quoted: { of: string; at: readonly number[] } = { of: '', at: [] }
+  /** Those of words sent, or left on another line, for when they are put back (`quotedNow`). */
+  private readonly quotedIn = new Map<string, readonly number[]>()
   /**
    * What is selected on that line (`@tade/input`'s `LineSelection`, the
    * durable lane's box's too): where the selection was started, and the rows
@@ -320,7 +324,9 @@ export class Keyboard implements Subject {
         // Pasted over a selection, as typing over one: it replaces it.
         this.removeSelection()
         // As pi takes a paste: a long one becomes a marker, sent in full.
+        this.quotedNow()
         this.editor.handleInput(asPaste(paste))
+        this.quotedNow(true)
         this.wire.put(setDictation(this.wire.state, this.editor.getText()))
         this.wire.draw()
         return { consume: true }
@@ -804,8 +810,27 @@ export class Keyboard implements Subject {
       this.selection.beforeTyping(data, key ?? null)
       this.editor.handleInput(data)
     }
+    this.quotedNow()
     this.wire.put(setDictation(this.wire.state, this.editor.getText()))
     this.wire.draw()
+  }
+
+  /** Where the pasted `@`s on the line are now, followed through each edit (`quotedAfter`). */
+  private quotedNow(pasted = false): readonly number[] {
+    const text = this.editor.getText()
+    const { of, at } = this.quoted
+    if (text === of) return at
+    // Words that come back, refused or gone back to, are as they were typed.
+    const back = pasted ? undefined : this.quotedIn.get(text)
+    this.quoted = { of: text, at: back ?? quotedAfter(at, of, text, pasted) }
+    return this.quoted.at
+  }
+
+  /** Words leaving the line, and where the pasted `@`s in them are. */
+  private keepQuoted(text: string, at: readonly number[]): void {
+    if (at.length === 0) return
+    if (this.quotedIn.size > 50) this.quotedIn.clear()
+    this.quotedIn.set(text, at)
   }
 
   /**
@@ -823,6 +848,8 @@ export class Keyboard implements Subject {
     const said = withMention(this.wire.state.dictation ?? '', typed.from, one)
     this.selection.letGo()
     this.editor.setText(said)
+    // Picked, so meant, though the `@` before it was pasted.
+    this.quoted = { of: said, at: this.quoted.at.filter((at) => at !== typed.from) }
     this.wire.put(setDictation(this.wire.state, said))
     this.wire.draw()
     return true
@@ -972,6 +999,13 @@ export class Keyboard implements Subject {
   submit(): void {
     this.sync()
     const said = this.editor.getExpandedText().trim()
+    // An `@` in what was pasted asks nobody, so where any was, the line goes as it was typed too.
+    const line = { text: this.editor.getText(), quoted: this.quotedNow() }
+    const pasted = line.quoted.length > 0 || line.text.trim() !== said
+    const typed: [AsTyped] | [] = pasted ? [line] : []
+    const begins = line.text.length - line.text.trimStart().length
+    const from = line.quoted.map((at) => at - begins)
+    this.keepQuoted(said, quotedAfter(from, line.text.trim(), said, true))
     this.editor.setText('')
     this.selection.letGo()
     // Emptied where it was open, and closed where it never was.
@@ -981,10 +1015,10 @@ export class Keyboard implements Subject {
     // A command is carried out here; anything else is a sentence for Tade.
     if (said.startsWith('/')) {
       this.remember(said)
-      this.deps.act(said)
+      this.deps.act(said, ...typed)
       return
     }
-    this.deps.say(said)
+    this.deps.say(said, ...typed)
   }
 
   /**
@@ -1042,9 +1076,10 @@ export class Keyboard implements Subject {
     // another width would move them under a click here (`FaceCapabilities.fronts`).
     if (this.wire.face.fronts) this.selection.rows = rowStarts(body, text, INPUT_PAD)
     const selected = this.selection.span()
-    if (!selected) return { input: { lines: drawn } }
+    const quoted = this.quotedNow()
+    if (!selected) return { input: { lines: drawn, quoted } }
     const lit = withSelection(body, text, selected, this.deps.skin, INPUT_PAD, width)
-    return { input: { lines: [drawn[0] ?? '', ...lit, ...drawn.slice(body.length + 1)] } }
+    return { input: { lines: [drawn[0] ?? '', ...lit, ...drawn.slice(body.length + 1)], quoted } }
   }
 
   /** The editor holds what an open line says it holds; a closed one is left alone. */
@@ -1053,7 +1088,9 @@ export class Keyboard implements Subject {
     if (this.editor.getText() === wanted) return
     // Text put there by something else — a transcript, a command finished for
     // you — is a new line, and nothing of the old one is still selected.
+    this.keepQuoted(this.editor.getText(), this.quotedNow())
     this.editor.setText(wanted)
+    this.quotedNow()
     this.selection.letGo()
   }
 

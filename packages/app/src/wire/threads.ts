@@ -41,7 +41,7 @@ import {
 } from '@tade/core'
 import type { SkillSaid } from '@tade/harnesses-core'
 import { automationName, everyOf, parseCommand } from '../commands.ts'
-import type { AgentWord, ChannelAnswersShown, Frame, ThreadsFacts } from '../frame.ts'
+import type { AgentWord, Frame, ThreadsFacts } from '../frame.ts'
 import {
   type AppState,
   channelTypedInto,
@@ -51,13 +51,7 @@ import {
   projects,
   threadTypedInto,
 } from '../model.ts'
-import {
-  AS_EVERY,
-  answererItems,
-  channelOwnerItems,
-  type MenuSubject,
-  menuPanel,
-} from '../panels/menu/state.ts'
+import { channelOwnerItems, type MenuSubject, menuPanel } from '../panels/menu/state.ts'
 import { ownerPicked, type PromptPanel, promptPanel } from '../panels/small/state.ts'
 import { AUTOMATIONS_ACTIONS } from '../view/automations.ts'
 import { firstUnreadAt } from '../view/thread-list.ts'
@@ -207,18 +201,16 @@ export interface ThreadsDeps {
   schedule?(req: AutomationRequest): Promise<string>
   /**
    * Begin a thread in a channel with what was typed there (`ThreadTalk.start`): written, and whoever
-   * answers in it asked. Its key. Absent, nothing can be sent in a channel.
+   * it mentions asked. Its key. Absent, nothing can be sent in a channel.
    */
   begin?(req: {
     channel: string
     text: string
     model?: string
-    with?: ChannelAnswersShown
+    /** Whom it asks, by id, where the line says (`whoAnswers`'s `picked`); absent, its words do. */
+    to?: readonly string[]
     skill?: SkillSaid
   }): Promise<string>
-  /** Who answers in a thread from now on (`ThreadTalk.answerWith`), and in a channel's new ones, a setting. */
-  answerWith?(thread: string, who: string): Promise<void>
-  answersIn?(channel: string, who: string): Promise<void>
   /** Ask again what nobody in a thread could answer (`ThreadTalk.retry`). */
   retry?(thread: string): Promise<void>
   /** A thread's own file, read once for the words of the message it hangs from. */
@@ -241,7 +233,6 @@ export interface ThreadsDeps {
     agents: ThreadsShown['agents']
     doing?: ThreadsShown['doing']
     called?: ThreadsShown['called']
-    answers?: ThreadsShown['answers']
   }
 }
 
@@ -674,7 +665,6 @@ export class Threads implements Subject {
       ...(roots.size > 0 ? { roots } : {}),
       ...(turns ? { thinking: true as const } : {}),
       ...(thread !== undefined ? (got?.beside ?? {}) : {}),
-      ...(got?.answers ? { answers: got.answers } : {}),
       ...(got?.models ? { models: got.models } : {}),
       ...(got?.agents ? { agents: got.agents } : {}),
       ...(got?.doing ? { doing: got.doing } : {}),
@@ -727,7 +717,6 @@ export class Threads implements Subject {
       agents: ThreadsShown['agents']
       doing?: ThreadsShown['doing']
       called?: ThreadsShown['called']
-      answers?: ThreadsShown['answers']
       beside?: Pick<ThreadsShown, 'jobs' | 'ahead'>
       thread?: string | null
     } | null
@@ -887,11 +876,11 @@ export class Threads implements Subject {
 
   /**
    * A message sent in the open channel, or on an unsent new thread's page: the thread it begins is
-   * written, titled by its first words, and whoever answers there asked (`begin`). It opens beside
+   * written, titled by its first words, and whoever it mentions asked (`begin`). It opens beside
    * its channel, and the line stays the channel's, so the next message is another one. Null where
    * the line is no channel's, or it is a command, so it goes where it would.
    */
-  async sendDraft(text: string, skill?: SkillSaid): Promise<string | null> {
+  async sendDraft(text: string, skill?: SkillSaid, to?: readonly string[]): Promise<string | null> {
     const channel = channelTypedInto(this.wire.state)
     const words = text.trim()
     if (channel === null || words === '' || (words.startsWith('/') && skill === undefined))
@@ -903,7 +892,7 @@ export class Threads implements Subject {
       channel,
       text: words,
       ...(chosen?.model ? { model: chosen.model } : {}),
-      ...(chosen?.with ? { with: chosen.with } : {}),
+      ...(to ? { to } : {}),
       ...(skill ? { skill } : {}),
     })
     this.open({ place: channel, thread })
@@ -915,19 +904,6 @@ export class Threads implements Subject {
     return thread
   }
 
-  /** What the box chose for the channel's next message: a model for a new agent, '' as its channel; who answers it. */
-  private draftIs(change: { model?: string; with?: ChannelAnswersShown }): void {
-    const state = this.wire.state
-    const place = channelTypedInto(state) ?? placeOpen(state)
-    const was = state.threads.draft?.place === place ? state.threads.draft : { place }
-    const { model, ...rest } = { ...was, ...change }
-    this.wire.put({
-      ...state,
-      threads: { ...state.threads, draft: { ...rest, ...(model ? { model } : {}) } },
-    })
-    this.wire.draw()
-  }
-
   /** A thread just begun, open in its channel with the line on it: what is typed next is said there. */
   begun(place: string, thread: string): void {
     this.open({ place, thread })
@@ -937,7 +913,13 @@ export class Threads implements Subject {
 
   /** The model the next message's own agent runs on, chosen on the box: '' as its channel. */
   draftModel(model: string): void {
-    this.draftIs({ model })
+    const state = this.wire.state
+    const place = channelTypedInto(state) ?? placeOpen(state)
+    this.wire.put({
+      ...state,
+      threads: { ...state.threads, draft: { place, ...(model ? { model } : {}) } },
+    })
+    this.wire.draw()
   }
 
   /** What the person looked at, written once a look: `thread_seen` up to its newest line. */
@@ -1073,20 +1055,6 @@ export class Threads implements Subject {
       [THREADS_ACTIONS.newIn]: (place) => this.newDraft(place),
       // `N`: the line on a channel you name.
       'threads-new-named': () => this.ask('thread-new-in', 'Message a channel', '#CHANNEL'),
-      [THREADS_ACTIONS.answers]: (thread, from) =>
-        this.menu({ kind: 'thread-answers', thread }, 'Who answers here', from),
-      [THREADS_ACTIONS.answersNext]: (channel, from) =>
-        this.menu(
-          { kind: 'channel-answers', channel, next: true },
-          'Who answers this message',
-          from,
-        ),
-      [THREADS_ACTIONS.answersIn]: (channel, from) =>
-        this.menu(
-          { kind: 'channel-answers', channel, next: false },
-          'Who answers new threads',
-          from,
-        ),
       [THREADS_ACTIONS.retry]: (thread) =>
         act(async () => {
           if (this.deps.retry === undefined) throw new Error('This window asks nothing again.')
@@ -1622,65 +1590,8 @@ export class Threads implements Subject {
     this.wire.draw()
   }
 
-  /** What a channel's orchestrator is called, and what a new agent in it runs on. */
-  private answererWords(channel: string): { orchestrator: string; agent: string } {
-    const owner = this.places?.channels.find((one) => one.key === channel)?.owner ?? TADE
-    const facts = this.ownersNow()
-    const model =
-      this.figures?.got?.models?.get(DRAFT_MODEL) ?? this.figures?.got?.models?.get(channel)
-    return {
-      orchestrator: facts?.find((one) => one.id === owner)?.name ?? 'Tade',
-      agent: `New agent${model ? ` · ${model.label}` : ''}`,
-    }
-  }
-
   menus(): Menus {
     return {
-      'thread-answers': {
-        title: () => 'Who answers here',
-        items: ({ thread }) => {
-          const one = this.shown()?.fold.byKey.get(thread)
-          const { orchestrator } = this.answererWords(one?.home ?? '')
-          const agents = (one?.agents ?? []).filter((task) => !task.startsWith('here/'))
-          return answererItems(
-            [
-              { who: 'orchestrator', label: orchestrator },
-              ...(threadAgentOf(thread) === null
-                ? []
-                : [{ who: 'agent', label: 'An agent of its own' }]),
-              ...agents.map((task) => ({ who: task, label: task.slice(task.indexOf('/') + 1) })),
-              { who: 'nobody', label: 'Nobody: notes', divider: true },
-            ],
-            one?.with ?? 'orchestrator',
-          )
-        },
-        choose: async ({ thread }, who) => {
-          if (this.deps.answerWith === undefined) throw new Error('This window cannot change that.')
-          await this.deps.answerWith(thread, who)
-        },
-      },
-      'channel-answers': {
-        title: ({ next }) => (next ? 'Who answers this message' : 'Who answers new threads'),
-        items: ({ channel, next }) => {
-          const { orchestrator, agent } = this.answererWords(channel)
-          const draft = this.wire.state.threads.draft
-          const every = this.figures?.got?.answers?.get(channel) ?? 'orchestrator'
-          return answererItems(
-            [
-              { who: 'orchestrator', label: orchestrator },
-              { who: 'agent', label: next ? agent : 'A new agent for each' },
-              { who: 'nobody', label: next ? 'Just a note' : 'Nobody: notes' },
-              ...(next ? [] : [{ who: AS_EVERY, label: 'As every channel', divider: true }]),
-            ],
-            (next && draft?.place === channel ? draft.with : undefined) ?? every,
-          )
-        },
-        choose: async ({ channel, next }, who) => {
-          if (next) return this.draftIs({ with: who as ChannelAnswersShown })
-          if (this.deps.answersIn === undefined) throw new Error('This window writes no settings.')
-          await this.deps.answersIn(channel, who === AS_EVERY ? '' : who)
-        },
-      },
       'channel-owner': {
         title: () => 'Belongs to',
         items: ({ channel }) => {

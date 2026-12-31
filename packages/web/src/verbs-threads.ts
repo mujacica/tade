@@ -125,10 +125,10 @@ const ThreadBody = z
     files: z.array(z.string().regex(FILE_ID)).min(1).max(FILES_BOUND).optional(),
     /** `notify`: every reply, only when it asks, never (muted), or `''` as its channel. */
     notify: z.enum(THREAD_NOTIFY_TOLD).optional(),
-    /** `start`: who answers in it, chosen on the box. `with`: who does from now on. */
+    /** An older device's: who was to answer. Refused in words but for `nobody`: a message says it now. */
     with: Answerer.optional(),
-    /** `start`: whom a picker chose to answer its words, by id. */
-    to: z.array(z.string().min(1).max(240)).min(1).max(4).optional(),
+    /** `start`: whom its words ask, by id: exactly these, and nobody where it is empty. */
+    to: z.array(z.string().min(1).max(240)).max(4).optional(),
     /** `retry`: the line that asked, by its seq; left out, every one that failed. */
     answers: z.int().nonnegative().optional(),
   })
@@ -163,7 +163,7 @@ const ChannelModelBody = z.strictObject({
   thinking: Said(40),
 })
 
-/** Who answers a new thread in a channel: a setting, `''` as every thread. */
+/** An older device's `channelanswers`: refused in words, since a message says who answers it. */
 const ChannelAnswersBody = z.strictObject({
   ...Common,
   channel: Channel,
@@ -440,11 +440,11 @@ export const CHANNEL_MODEL: Verb = verbOf({
       reach(acting, 'channelmodel')({ was, channel, model, account, thinking }, from),
 })
 
-/** Who answers a new thread in a channel (`channels.<id>.answers`): a setting, at `channelmodel`'s scope. */
+/** Who answers a new thread in a channel, as an older device may still ask: there is no such setting now. */
 export const CHANNEL_ANSWERS: Verb = verbOf({
   name: 'channelanswers',
   needs: 'projects',
-  about: 'choose who answers new threads in a channel: a setting',
+  about: 'refused: a message says who it asks',
   body: ChannelAnswersBody,
   fields: ({ channel, answers }) => ({ channel, answers }),
   said: () => 'chose who answers in a channel',

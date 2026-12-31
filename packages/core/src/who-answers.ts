@@ -36,6 +36,12 @@ export interface Askable {
 /** What the orchestrator a thread is of is mentioned by, whatever it is called. */
 export const ORCH_SAYS = 'orch'
 
+/** A message as it was typed: with its long pastes not written out, and where its pasted `@`s are. */
+export interface AsTyped {
+  text: string
+  quoted: readonly number[]
+}
+
 /** The id a picker gives a new thread's own agent, before there is a thread for it to be of. */
 export const NEW_AGENT = 'here/new'
 
@@ -75,7 +81,7 @@ function namesOf(one: Askable): string[] {
   const names = [one.says, one.id, one.id.replace(/^@/, '')]
   if (one.kind === 'orchestrator') {
     names.push(one.name.replace(/\s+/g, '-'))
-    if (one.why === null) names.push(ORCH_SAYS)
+    names.push(ORCH_SAYS)
   }
   return names.map((each) => each.toLowerCase())
 }
@@ -119,7 +125,8 @@ export function whoAnswers(ask: {
   text: string
   /**
    * Whom the surface it was typed on says it asks, by id: exactly those, and nobody where it is
-   * empty, since only there is it known what was pasted. Absent, the words say.
+   * empty, since only there is it known what was pasted. `orch` is the orchestrator it is of.
+   * Absent, the words say.
    */
   picked?: readonly string[] | undefined
   /** Where the `@`s in `text` that were pasted are (`quotedAfter`): they ask nobody. */
@@ -135,7 +142,9 @@ export function whoAnswers(ask: {
     return null
   }
   for (const id of ask.picked ?? []) {
-    const one = ask.known.find((each) => each.id === id)
+    const one = ask.known.find(
+      (each) => each.id === id || (id === ORCH_SAYS && each.kind === 'orchestrator'),
+    )
     if (one === undefined) return refuse(`There is no ${id} here to ask.`)
     const no = add(one)
     if (no !== null) return refuse(no)
@@ -156,7 +165,7 @@ export function whoAnswers(ask: {
   if (to.length > MENTIONS_MOST)
     return refuse(`One message asks at most ${MENTIONS_MOST}: this one names ${to.length}.`)
   // Begun with a name, it was meant for somebody: kept as a note it would look sent.
-  if (to.length === 0 && first !== null) 
+  if (to.length === 0 && first !== null)
     return refuse(`@${first} is nobody here to ask. Take the @ off to keep it as a note.`)
   return { to, unknown, refused: null }
 }

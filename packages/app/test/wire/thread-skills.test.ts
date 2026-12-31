@@ -29,7 +29,8 @@ function deps(answers: Readonly<Record<string, string>> = {}) {
       asked.push(`agent ${task}`)
       return here('agent-skill')
     },
-    answers: async (thread) => answers[thread] ?? null,
+    asks: async () => ['@tade'],
+    agentIn: async (thread) => answers[thread] ?? null,
     talk: async (thread) => {
       asked.push(`talk ${thread}`)
       return here('talk-skill')
@@ -39,7 +40,7 @@ function deps(answers: Readonly<Record<string, string>> = {}) {
 }
 
 describe('the skills a thread’s line may call', () => {
-  it('are the agent’s that answers in it — a task’s, its own, one chosen — else its orchestrator’s', async () => {
+  it('are the agent’s it is of — a task’s, its own — else its orchestrator’s', async () => {
     const { asked, of } = deps({
       'task:harbor/berths': 'harbor/berths',
       'topic:k7f2': 'here/k7f2',

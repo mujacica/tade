@@ -652,7 +652,11 @@ export interface Frame {
   /** The window's own keys as set, for the shortcuts sheet. */
   bindings?: Readonly<Record<string, string>>
   /** The orchestrator's input, as its editor draws it, rules included, while it is being typed in. */
-  input?: { lines: string[] }
+  input?: {
+    lines: string[]
+    /** Where the pasted `@`s in the words on it are: they ask nobody (`quotedAfter`). */
+    quoted?: readonly number[]
+  }
   /**
    * The Inbox card's answer box, as its editor draws it, for the item `key`:
    * its rows of text, none while it is empty; the rules above and below, with
@@ -791,9 +795,6 @@ export interface Spend {
   runtime?: Runtime
 }
 
-/** Who answers a new thread that mentions nobody (`@tade/core`'s `ChannelAnswers`). */
-export type ChannelAnswersShown = 'orchestrator' | 'agent' | 'nobody'
-
 /** What the Threads place draws (`wire/threads.ts`): the area, the fold, and each Inbox item's thread. */
 export interface ThreadsFacts {
   area: ThreadArea
@@ -834,8 +835,6 @@ export interface ThreadsFacts {
    * thread is, by its key. Absent with one, and then nothing here says whose anything is.
    */
   owners?: { all: readonly ChannelOwner[]; of: ReadonlyMap<string, string> }
-  /** Who answers a new thread in each channel (`channelAnswersOf`), by its key; absent, its orchestrator. */
-  answers?: ReadonlyMap<string, ChannelAnswersShown>
   /** The words of a channel's messages the journal keeps only by number, by their thread's key. */
   roots?: ReadonlyMap<string, string>
   /** The work made in the drawn thread, by task, as its card says it. */

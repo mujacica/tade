@@ -447,8 +447,11 @@ export class ThreadReads implements WebThreadReads {
         ? {}
         : {
             channelmodel: (call: ChannelModelCall, from: From) => this.channelModel(call, from),
-            channelanswers: (call: ChannelAnswersCall, from: From) =>
-              Promise.reject(new NotThere(MENTIONS_ANSWER)),
+            channelanswers: async (call: ChannelAnswersCall) => ({
+              did: false,
+              rev: call.was,
+              said: MENTIONS_ANSWER,
+            }),
           }),
     }
   }
@@ -547,7 +550,7 @@ export class ThreadReads implements WebThreadReads {
         if (thread.unread === 0) return same('nothing in it was new')
         return done('thread_seen', 'seen', { upTo: thread.last, surface: 'device' })
       case 'with':
-        throw new NotThere(MENTIONS_ANSWER)
+        return same(MENTIONS_ANSWER)
       case 'retry': {
         const { retry } = this.deps
         if (retry === undefined) throw new NotThere('this machine asks nothing again for a device')

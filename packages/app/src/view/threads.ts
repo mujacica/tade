@@ -1,5 +1,6 @@
 import { took } from '@tade/core/call-words'
 import {
+  agentOfThread,
   type ChannelOwner,
   channelOf,
   DEFAULT_PLACE,
@@ -33,7 +34,7 @@ import { blank, type Drawn, type Pointer, Row, stack } from '../ui.ts'
 import { markdownLines, markdownTints } from '../viewer.ts'
 import { widthOf } from '../width.ts'
 import { AUTOMATIONS_ACTIONS, automationsShown } from './automations.ts'
-import { answererName, answersHere, calledName, streamRows } from './channel-stream.ts'
+import { calledName, streamRows } from './channel-stream.ts'
 import { markOwner, type OwnerShown, ownerName, ownerShown, ownersShown } from './owner-marks.ts'
 import {
   barBeside,
@@ -113,12 +114,6 @@ export const THREADS_ACTIONS = {
   search: 'threads-search',
   /** Followed by a thread's key, or `draft`: the model chip's menu (`M`). */
   model: 'threads-model:',
-  /** Followed by a thread's key: who answers in it from now on, as a menu. */
-  answers: 'threads-answers:',
-  /** Followed by a channel's key: who answers the next message there, as a menu. */
-  answersNext: 'threads-answers-next:',
-  /** Followed by a channel's key: who answers every new thread in it, a setting. */
-  answersIn: 'threads-answers-in:',
   /** Followed by a thread's key: ask again what nobody in it could answer. */
   retry: 'threads-retry:',
   /** The open thread's info, shown or put away (`i`): whose it is and the agents it called. */
@@ -1045,32 +1040,20 @@ function renderChannel(
     const target: Target = { kind: 'action', name }
     row.text(text, pointingIn(pointer.hover, [target]) ? skin.link : skin.where, target)
   }
-  const { who, name } = answersHere({ threads: { ...state.threads, draft: undefined } }, facts, key)
   const head = new Row(width, skin, pointer).space()
   head.text(place ? placeName(place) : placeLabel(key, facts.area), skin.you)
   head.right((r) => {
-    // Whose it is, pressed to give it to another, which #general never is; then who answers.
+    // Whose it is, pressed to give it to another, which #general never is.
     if (owner !== null) {
       markOwner(r, owner).space()
       if (key === DEFAULT_PLACE || owner.gone) r.text(ownerName(owner), skin.where)
       else pressed(r, `${ownerName(owner)} ▾`, `${THREADS_ACTIONS.owner}${key}`)
-      r.space(2)
+      r.space()
     }
-    if (!owner?.gone)
-      pressed(
-        r,
-        `${name} ${who === 'nobody' ? 'answers: notes' : 'answers'} ▾`,
-        `${THREADS_ACTIONS.answersIn}${key}`,
-      )
-    r.space()
   })
   top.push(head.build())
   const autos = automationsShown({ threads: { place: key, thread: null } }, frame)
-  const model = facts.models?.get(key)
   const about = [
-    ...(who === 'agent' && model
-      ? [`on ${model.label}${model.account ? ` · ${model.account}` : ''}`]
-      : []),
     ...(place && place.projects.length > 0 ? [`links ${place.projects.join(', ')}`] : []),
     ...(autos.length > 0 ? [`${autos.length} automation${autos.length === 1 ? '' : 's'} · a`] : []),
     ...(sort === 'sent' ? [] : [`sorted ${SORT_WORDS[sort]} · s`]),
@@ -1222,10 +1205,11 @@ export function renderThread(
   const cards = new Map((frame.waiting ?? []).map((one) => [one.key, one]))
   const agent = agentWordOf(thread, facts.agents)
   const model = facts.models?.get(thread.key)
+  const ownAgent = agentOfThread(thread.key, thread.agents)?.startsWith('here/') === true
   const head = new Row(width, skin, pointer).space()
   const chip = (r: Row) => {
-    // What its own agent runs on, where that is who answers: the orchestrator's model is its own.
-    if (model && thread.with === 'agent')
+    // What its own agent runs on, where it has one: the orchestrator's model is its own.
+    if (model && ownAgent)
       r.chip(`${model.label}${model.from === 'thread' ? ' •' : ''} ▾`, {
         kind: 'action',
         name: `${THREADS_ACTIONS.model}${thread.key}`,
@@ -1269,15 +1253,11 @@ export function renderThread(
     head.space(2).text(shortened(word, room()), agentTone(agent, skin))
   }
   head.right(chip)
-  // Who answers here, said every time and in the line's own words (#108), and pressed to change it.
-  const answers = owner?.gone
-    ? ownerName(owner)
-    : `${answererName(thread.with, facts.owners?.of.get(thread.key) ?? TADE, facts)} answers`
   const about: string[] = []
   if (thread.messages !== null && thread.messages > 0)
     about.push(`${thread.messages} msg${thread.messages === 1 ? '' : 's'}`)
   if (thread.first > 0) about.push(`started ${(frame.date ?? clock)(thread.first)}`)
-  if (model?.account && thread.with === 'agent') about.push(model.account)
+  if (model?.account && ownAgent) about.push(model.account)
   if (model?.pending) about.push('switches after this turn')
   // The bell, where it is not every reply (`/notify`).
   if (thread.muted) about.push('muted')
@@ -1299,17 +1279,15 @@ export function renderThread(
   if (called > 0 && state.threads.info !== true)
     about.push(`${called} agent${called === 1 ? '' : 's'} · i who`)
   const top = [head.build()]
-  const change: Target = { kind: 'action', name: `${THREADS_ACTIONS.answers}${thread.key}` }
   const second = new Row(width, skin, pointer).space()
-  if (owner?.gone) second.text(shortened(answers, width - 2), skin.waiting)
-  else
-    second.text(
-      `${shortened(answers, Math.max(8, width - 6))} ▾`,
-      pointingIn(pointer.hover, [change]) ? skin.link : skin.where,
-      change,
-    )
+  // Whose it is, where there are several to be whose.
+  if (owner !== null)
+    second.text(shortened(ownerName(owner), width - 2), owner.gone ? skin.waiting : skin.where)
   if (about.length > 0 && width - second.used > 6)
-    second.text(` · ${shortened(about.join(' · '), width - second.used - 4)}`, skin.hint)
+    second.text(
+      `${owner === null ? '' : ' · '}${shortened(about.join(' · '), width - second.used - 4)}`,
+      skin.hint,
+    )
   top.push(second.build())
   if (state.threads.info === true)
     top.push(...threadInfoRows(thread, facts, owner, width, skin, pointer))

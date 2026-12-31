@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { ConfigSchema, type EventInput, TADE, type TadeEvent } from '@tade/core'
+import { ConfigSchema, type EventInput, NEW_AGENT, TADE, type TadeEvent } from '@tade/core'
 import { ThreadAsks } from '@tade/workbench/thread-asks'
 import { ThreadWords, threadFile } from '@tade/workbench/thread-words'
 import { describe, expect, it, vi } from 'vitest'
@@ -33,8 +33,6 @@ function talking(
     /** Lines in the journal before these, in order: a question asked, an answer. */
     earlier?: EventInput[]
     refuseAgent?: string
-    /** Who answers a new thread that mentions nobody. */
-    answers?: 'orchestrator' | 'agent' | 'nobody'
     /** Whether an agent may be told what others wrote. */
     freely?: boolean
     /** The orchestrator answers nothing, in these words. */
@@ -86,7 +84,7 @@ function talking(
       client: {
         async *eventPages(filter: { types?: readonly string[] }) {
           const want = new Set(filter.types ?? [])
-          yield fixture().filter((one) => want.has(one.type))
+          yield [...fixture(), ...appended].filter((one) => want.has(one.type))
         },
         schedules: () => [],
         log,
@@ -146,14 +144,17 @@ function talking(
       askableIn({
         config: ConfigSchema.parse({}),
         owner: TADE,
-        agents: [...TASKS, 'chats/30'].map((task) => ({ task, state: 'working' })),
+        agents: TASKS.map((task) => ({ task, state: 'working' })),
         own:
-          thread !== null && opts.agents?.[thread]
-            ? { id: `here/${thread.slice('topic:'.length)}`, state: 'idle' }
-            : null,
+          thread === null
+            ? { id: NEW_AGENT, state: null }
+            : thread === 'task:chats/30'
+              ? { id: 'chats/30', state: 'stopped' }
+              : opts.agents?.[thread]
+                ? { id: `here/${thread.slice('topic:'.length)}`, state: 'idle' }
+                : null,
         inThread: new Set(),
       }),
-    channelAnswers: () => opts.answers ?? 'orchestrator',
     asks,
     freely: async () => opts.freely ?? true,
     since: () => null,
@@ -221,21 +222,21 @@ describe('a chat from before threads (THREADS-FLOW.md §4.8)', () => {
 
   it('is brought back under its old id before what was typed reaches it, and says so in its thread', async () => {
     const window = talking({ chatBack: { said: NEW, resumed: false } })
-    const went = await window.talk.typed('task:chats/30', 'did the API answer?')
+    const went = await window.talk.typed('task:chats/30', '@agent did the API answer?')
     expect(went).toEqual({ to: 'chats/30' })
     expect(window.broughtBack).toEqual(['chats/30'])
     expect(window.steered).toEqual([['chats/30', 'did the API answer?']])
     expect(window.asked).toEqual([])
     // The person's words, then Tade's sentence saying what bringing it back was.
     expect(file(window.home, 'task:chats/30').map((one) => [one.author, one.text])).toEqual([
-      ['you', 'did the API answer?'],
+      ['you', '@agent did the API answer?'],
       ['tade', NEW],
     ])
   })
 
   it('says nothing more of one that is running, and steers it', async () => {
     const window = talking({ chatBack: null })
-    await window.talk.typed('task:chats/30', 'and now?')
+    await window.talk.typed('task:chats/30', '@agent and now?')
     expect(window.broughtBack).toEqual(['chats/30'])
     expect(window.steered).toEqual([['chats/30', 'and now?']])
     expect(file(window.home, 'task:chats/30').map((one) => one.author)).toEqual(['you'])
@@ -243,7 +244,7 @@ describe('a chat from before threads (THREADS-FLOW.md §4.8)', () => {
 
   it('never brings back a chat for a line in some other thread', async () => {
     const window = talking({ chatBack: { said: NEW, resumed: false } })
-    await window.talk.typed('task:tade/release-notes', '@chats/30 hello')
+    await window.talk.typed('task:tade/release-notes', 'chats/30 hello')
     expect(window.broughtBack).toEqual([])
     await expect(window.talk.bringBackChat('task:tade/release-notes')).rejects.toThrow(
       'is not a chat from before threads',
@@ -310,9 +311,37 @@ describe('a line typed in a thread', () => {
     })
   })
 
-  it('steers a task thread’s own agent when it names nobody', async () => {
+  it('keeps a line that names nobody as a note, in every kind of thread, asking and starting nobody', async () => {
+    const window = talking({
+      agents: { 'topic:t1': 'stopped' },
+      chatBack: { said: '', resumed: false },
+    })
+    for (const thread of ['topic:t1', 'task:tade/release-notes', 'task:chats/30'])
+      expect(await window.talk.typed(thread, 'remember this')).toEqual({ to: 'nobody' })
+    expect([window.asked, window.steered, window.agents, window.broughtBack]).toEqual([
+      [],
+      [],
+      [],
+      [],
+    ])
+    expect(window.appended.map((one) => [one.type, one.detail.to])).toEqual([
+      ['said', []],
+      ['said', []],
+      ['said', []],
+    ])
+  })
+
+  it('asks nobody a pasted name, as the surface says, and refuses one it begins with that is nobody', async () => {
     const window = talking()
-    await window.talk.typed('task:tade/release-notes', 'add the threads section')
+    await window.talk.typed('topic:t1', 'they wrote: @tade ship it', undefined, undefined, [], [])
+    expect(window.asked).toEqual([])
+    await expect(window.talk.typed('topic:t1', '@kenan ship it')).rejects.toThrow('is nobody here')
+    expect(window.appended).toHaveLength(1)
+  })
+
+  it('steers a task thread’s own agent on its @name', async () => {
+    const window = talking()
+    await window.talk.typed('task:tade/release-notes', '@release-notes add the threads section')
     expect(window.steered).toEqual([['tade/release-notes', 'add the threads section']])
     expect(window.asked).toEqual([])
   })
@@ -320,8 +349,13 @@ describe('a line typed in a thread', () => {
   it('takes the skill a line calls to whoever the line is for', async () => {
     const window = talking()
     const deploy = { name: 'deploy', path: '/x/SKILL.md', text: 'Run it.' }
-    await window.talk.typed('task:tade/release-notes', '/deploy now', undefined, deploy)
-    await window.talk.typed('topic:t1', '/deploy now', undefined, deploy)
+    await window.talk.typed(
+      'task:tade/release-notes',
+      '/deploy now @release-notes',
+      undefined,
+      deploy,
+    )
+    await window.talk.typed('topic:t1', '/deploy now @orch', undefined, deploy)
     expect(window.skills).toEqual([
       ['steer', 'deploy'],
       ['ask', 'deploy'],
@@ -330,7 +364,7 @@ describe('a line typed in a thread', () => {
 
   it('goes to the orchestrator, told where it was said, and files its answer in the thread', async () => {
     const window = talking()
-    const went = await window.talk.typed('topic:t1', 'is it time to cut 0.6.0?')
+    const went = await window.talk.typed('topic:t1', '@orch is it time to cut 0.6.0?')
     expect(went).toEqual({ to: 'tade', answer: 'Both agents landed; cut it now.' })
     expect(window.steered).toEqual([])
     const [[words, above]] = window.asked as [[string, string]]
@@ -339,7 +373,7 @@ describe('a line typed in a thread', () => {
       'Said in the thread "Release 0.6.0" (topic:t1), in #releases; your answer is filed there.',
     )
     expect(file(window.home, 'topic:t1').map((one) => [one.n, one.author, one.text])).toEqual([
-      [1, 'you', 'is it time to cut 0.6.0?'],
+      [1, 'you', '@orch is it time to cut 0.6.0?'],
       [2, 'tade', 'Both agents landed; cut it now.'],
     ])
     // The answer is a said_back with its line and never its words.
@@ -366,9 +400,11 @@ describe('a line typed in a thread', () => {
     expect(threadTyping({ side: 'decisions', threads: { thread: 'topic:t1' } }, 'hi')).toBeNull()
   })
 
-  it('steers a topic’s own agent when it names nobody, and asks Tade on @tade', async () => {
+  it('steers a topic’s own agent on @agent, and asks Tade on @tade', async () => {
     const window = talking({ agents: { 'topic:t1': 'running' } })
-    expect(await window.talk.typed('topic:t1', 'look at the logs')).toEqual({ to: 'here/t1' })
+    expect(await window.talk.typed('topic:t1', '@agent look at the logs')).toEqual({
+      to: 'here/t1',
+    })
     expect(window.steered).toEqual([['here/t1', expect.stringMatching(/look at the logs$/)]])
     expect(window.agents).toEqual([])
     await window.talk.typed('topic:t1', '@tade is it worth it?')
@@ -386,7 +422,7 @@ describe('a line typed in a thread', () => {
       { thread: 'topic:c10dd852', home: 'channel:general', title: 'Admin access', said: '' },
       'you',
     )
-    const asked = 'who runs this thread, what orchestrator?'
+    const asked = '@agent who runs this thread, what orchestrator?'
     await window.talk.typed('topic:c10dd852', asked)
     for (const [task, words] of window.steered)
       await window.log.append({ type: 'message_sent', task, detail: { how: 'steer', said: words } })
@@ -410,7 +446,7 @@ describe('a line typed in a thread', () => {
 
   it('brings a topic’s stopped agent back on its conversation, then tells it (A.6)', async () => {
     const window = talking({ agents: { 'topic:t1': 'stopped' } })
-    await window.talk.typed('topic:t1', 'carry on')
+    await window.talk.typed('topic:t1', '@agent carry on')
     expect(window.agents).toEqual([['topic:t1', { instead: 'Tade' }]])
     expect(window.steered).toEqual([['here/t1', expect.stringMatching(/carry on$/)]])
     expect(window.said.at(-1)).toBe(
@@ -443,11 +479,11 @@ describe('a line typed in a thread', () => {
     expect(window.appended.filter((one) => one.type === 'thread_renamed')).toHaveLength(1)
   })
 
-  it('begins a thread with a message in a channel, and asks whoever its channel says', async () => {
+  it('begins a thread with a message in a channel, and asks whoever it mentions', async () => {
     const window = talking()
     const asked = await window.talk.start({
       channel: 'channel:releases',
-      text: 'what is left for 0.7?',
+      text: '@orch what is left for 0.7?',
       by: 'device d_1',
     })
     expect(await asked.answered).toEqual({ answer: 'Both agents landed; cut it now.' })
@@ -455,8 +491,8 @@ describe('a line typed in a thread', () => {
     expect(started?.detail).toMatchObject({
       thread: asked.thread,
       home: 'channel:releases',
-      said: 'what is left for 0.7?',
-      answerer: 'orchestrator',
+      said: '@orch what is left for 0.7?',
+      title: 'what is left for 0.7?',
       to: [TADE],
       by: 'device d_1',
     })
@@ -468,8 +504,8 @@ describe('a line typed in a thread', () => {
     expect(window.asked[0]?.[1]).toContain('came from the person’s own device')
   })
 
-  it('makes a mention its thread’s answerer, an agent its own where chosen, and a note nobody’s', async () => {
-    const window = talking({ answers: 'nobody' })
+  it('begins a thread with a note, with whoever it mentions asked, or with an agent of its own', async () => {
+    const window = talking()
     const start = async (text: string, more = {}) => {
       const asked = await window.talk.start({
         channel: 'channel:general',
@@ -479,23 +515,20 @@ describe('a line typed in a thread', () => {
       })
       await asked.answered
       const said = window.appended.findLast((one) => one.type === 'thread_started')?.detail
-      return [said?.answerer, said?.to]
+      return said?.to
     }
-    expect(await start('ask Regal about the price')).toEqual(['nobody', []])
-    expect(window.asked).toEqual([])
-    expect(await start('@release-notes is 0.6 in?')).toEqual([
-      'tade/release-notes',
-      ['tade/release-notes'],
-    ])
-    const [answerer, to] = await start('dig into my disk', { with: 'agent' })
-    expect([answerer, (to as string[])[0]]).toEqual(['agent', expect.stringMatching(/^here\//)])
+    expect(await start('ask Regal about the price')).toEqual([])
+    expect([window.asked, window.agents]).toEqual([[], []])
+    expect(await start('@release-notes is 0.6 in?')).toEqual(['tade/release-notes'])
+    const to = await start('@agent dig into my disk', { to: [NEW_AGENT] })
+    expect(to).toEqual([expect.stringMatching(/^here\//)])
     // Its own agent is started on the words, not steered.
     expect(window.agents.at(-1)?.[1]).toMatchObject({ prompt: 'dig into my disk' })
     await expect(start('@release-notes')).resolves.toBeDefined()
     await expect(start('x', { to: ['tade/gone'] })).rejects.toThrow('There is no tade/gone here')
   })
 
-  it('asks once where the same words arrive twice, and changes no answerer by a mention', async () => {
+  it('asks once where the same words arrive twice, and nobody goes on answering', async () => {
     const window = talking()
     const from = { device: 'd_1', key: 'samekey-1' }
     const first = await window.talk.say('topic:t1', '@release-notes how far?', { from })
@@ -503,19 +536,14 @@ describe('a line typed in a thread', () => {
     expect([first.again, second.again, second.seq]).toEqual([false, true, first.seq])
     await first.answered
     expect(window.steered).toHaveLength(1)
-    await window.talk.typed('topic:t1', 'and you?')
-    expect(window.asked).toHaveLength(1)
-    await window.talk.answerWith('topic:t1', 'tade/release-notes', 'you')
-    await window.talk.typed('topic:t1', 'and now?')
-    expect(window.steered).toHaveLength(2)
-    await expect(window.talk.answerWith('topic:t1', 'tade/gone', 'you')).rejects.toThrow(
-      'no tade/gone',
-    )
+    await window.talk.typed('topic:t1', 'thanks')
+    expect(window.steered).toHaveLength(1)
+    expect(window.asked).toEqual([])
   })
 
   it('says why nobody answered on the line that asked, and asks it once more on Try again', async () => {
     const window = talking({ askFails: 'overloaded_error: 529' })
-    await window.talk.typed('topic:t1', 'is it time?')
+    await window.talk.typed('topic:t1', '@orch is it time?')
     const said = window.appended.find((one) => one.type === 'said')
     expect(window.appended.at(-1)).toMatchObject({
       type: 'thread_trouble',
@@ -533,9 +561,9 @@ describe('a line typed in a thread', () => {
 
   it('tells an agent of another account only what the person wrote', async () => {
     const window = talking({ freely: false, answer: 'A company secret.' })
-    await window.talk.typed('topic:t1', 'what is the plan?')
+    await window.talk.typed('topic:t1', '@orch what is the plan?')
     await window.talk.typed('topic:t1', '@release-notes agree?')
-    expect(window.steered[0]?.[1]).toContain('the person: what is the plan?')
+    expect(window.steered[0]?.[1]).toContain('the person: @orch what is the plan?')
     expect(window.steered[0]?.[1]).not.toContain('company secret')
   })
 

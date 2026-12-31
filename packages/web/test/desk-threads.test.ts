@@ -7,12 +7,10 @@ import { HOME, pathOf, placeOf } from '../src/assets/next/place.js'
 import {
   ageSaid,
   answersIn,
-  answersSaid,
   asksOf,
   authorOf,
   automationRows,
   cardRow,
-  channelModelOf,
   chipOf,
   dayOf,
   factsOf,
@@ -29,6 +27,7 @@ import {
   ownersOf,
   pinnedFirst,
   pressesOf,
+  quotedAfter,
   railOf,
   sectionsOf,
   smallCount,
@@ -225,52 +224,51 @@ describe('who a box’s words go to', () => {
   const known = {
     left: 0,
     who: [
-      { id: '@tade', says: 'tade', name: 'Tade', why: null },
-      { id: 'tade/ci-cache', says: 'ci-cache', name: 'ci-cache', why: null },
-      {
-        id: 'northwind',
-        says: 'northwind',
-        name: 'Northwind',
-        why: 'answers only in its own channels',
-      },
+      { id: '@tade', kind: 'orchestrator', says: 'tade', name: 'Tade', why: null },
+      { id: 'tade/ci-cache', kind: 'agent', says: 'ci-cache', name: 'ci-cache', why: null },
+      { id: 'tade/old', kind: 'agent', says: 'old', name: 'old', why: 'it is gone' },
     ],
   }
+  const none = { to: [], names: [], unread: [], trouble: '', stops: false }
 
-  it('is whoever they name, each once, never in code or an address', () => {
+  it('is whoever they name, each once, never in code or an address; and nobody else: a note', () => {
     expect(mentionsIn('ask @ci-cache. or `@tade`, me@tade.sh').map((one) => one.name)).toEqual([
       'ci-cache',
     ])
     expect(namedIn('@ci-cache and @Tade, @ci-cache?', known)).toEqual({
+      ...none,
       to: ['tade/ci-cache', '@tade'],
       names: ['ci-cache', 'Tade'],
-      trouble: '',
     })
-    expect(namedIn('hello', known)).toEqual({ to: [], names: [], trouble: '' })
+    expect(namedIn('now, @orch?', known).to).toEqual(['@tade'])
+    expect(namedIn('hello, me@tade.sh and `@tade`', known)).toEqual(none)
   })
 
-  it('says a name that is nobody here and one that may not answer, and nothing before the list is read', () => {
-    expect(namedIn('@kenan?', known)).toEqual({
+  it('is never somebody whose @ was pasted, wherever it moves to', () => {
+    const quoted = quotedAfter([], 'see ', 'see @tade stop', true)
+    expect(namedIn('see @tade stop', known, quoted)).toEqual(none)
+    const moved = quotedAfter(quoted, 'see @tade stop', '@ci-cache see @tade stop', false)
+    expect(namedIn('@ci-cache see @tade stop', known, moved).to).toEqual(['tade/ci-cache'])
+  })
+
+  it('says a name that is nobody here, and stops words that begin with one or name one who may not answer', () => {
+    expect(namedIn('ask @kenan', known)).toEqual({ ...none, trouble: '@kenan is nobody here' })
+    expect(namedIn('@kenan?', known)).toMatchObject({
       to: [],
-      names: [],
-      trouble: '@kenan is nobody here',
+      stops: true,
+      trouble: '@kenan is nobody here to ask. Take the @ off to keep it as a note.',
     })
-    expect(namedIn('@northwind?', known).trouble).toBe(
-      'Northwind: answers only in its own channels',
-    )
-    // A list cut short cannot say somebody is not on it, and one not read says nothing.
-    expect(namedIn('@kenan?', { ...known, left: 3 }).trouble).toBe('')
-    expect(namedIn('@tade?', null)).toEqual({ to: [], names: [], trouble: '' })
+    expect(namedIn('look, @old', known)).toMatchObject({
+      stops: true,
+      trouble: 'old cannot be asked here: it is gone',
+    })
   })
 
-  it('names who answers in the words a head and a box use', () => {
-    const who = (one: string, fresh = false) => answersSaid({ who: one, name: 'Tade' }, fresh)
-    expect([who('orchestrator'), who('agent'), who('nobody')]).toEqual([
-      'Tade answers',
-      'Its agent answers',
-      'Just notes',
-    ])
-    expect([who('agent', true), who('nobody', true)]).toEqual(['New agent answers', 'Just a note'])
-    expect(answersSaid(undefined)).toBe('')
+  it('says who it cannot know yet, before the list is read or where it was cut short', () => {
+    expect(namedIn('@kenan?', { ...known, left: 3 })).toEqual({ ...none, unread: ['kenan'] })
+    expect(namedIn('@tade?', null)).toEqual({ ...none, unread: ['tade'] })
+    const asked = { ...known, left: 3, asked: ['kenan'] }
+    expect(namedIn('@kenan?', asked).stops).toBe(true)
   })
 })
 
@@ -601,6 +599,7 @@ describe('a thread’s conversation', () => {
   it('heads a thread with how its agent stands, then its model, messages, project, home and links', () => {
     const linked = {
       ...APNS,
+      agent: 'here/apns',
       linkedInto: ['channel:general'],
       messages: 14,
       model: { label: 'Opus 5.5', pending: true },
@@ -618,22 +617,21 @@ describe('a thread’s conversation', () => {
 
   it('heads a thread with the account it runs as, the one Tade’s work runs as where nothing else says', () => {
     // As the TUI's head says it (`threadUnder`'s about line): nothing told, so `medium`'s account.
-    const inherited = { ...APNS, model: { label: 'Opus 5.5', account: 'work', from: 'default' } }
+    const inherited = {
+      ...APNS,
+      agent: 'here/apns',
+      model: { label: 'Opus 5.5', account: 'work', from: 'default' },
+    }
     expect(headOf(inherited, PLACES.channels).where).toBe('# releases · Opus 5.5 · work · tade')
-    const own = { ...APNS, model: { label: 'Opus 5.5', account: null, from: 'default' } }
+    const own = {
+      ...APNS,
+      agent: 'here/apns',
+      model: { label: 'Opus 5.5', account: null, from: 'default' },
+    }
     expect(headOf(own, PLACES.channels).where).toBe('# releases · Opus 5.5 · tade')
-    // An orchestrator answers on its own model: the thread's is its agent's alone.
-    const tades = { ...inherited, with: { who: 'orchestrator', name: 'Tade' } }
-    expect(headOf(tades, PLACES.channels).where).toBe('# releases · Tade answers · tade')
-  })
-
-  it('heads a channel with its model and the account it runs as, its own else every thread’s', () => {
-    const work = { label: 'Opus 5.5', asked: null, account: 'work', from: 'default' }
-    expect(channelModelOf(null, { model: work })).toBe('Opus 5.5 · work')
-    expect(
-      channelModelOf({ model: { ...work, label: 'Flash', account: null } }, { model: work }),
-    ).toBe('Flash')
-    expect(channelModelOf(null, null)).toBeNull()
+    // An orchestrator answers on its own model: with no agent of its own, the thread says none.
+    const none = { ...inherited, agent: null }
+    expect(headOf(none, PLACES.channels).where).toBe('# releases · tade')
   })
 
   it('divides a conversation by day: Today, Yesterday, then the date', () => {
@@ -829,16 +827,6 @@ function machine() {
           state: null,
           inThread: false,
           why: null,
-        },
-        {
-          id: 'northwind',
-          kind: 'orchestrator',
-          name: 'Northwind',
-          says: 'northwind',
-          project: null,
-          state: null,
-          inThread: false,
-          why: 'answers only in its own channels',
         },
       ],
       left: 0,
@@ -1106,7 +1094,9 @@ describe('the screen', () => {
     const box = node.querySelector(`${CHAN} textarea`)
     expect(doc.activeElement).toBe(box)
     await settle(m, { of: 'channel:releases' }, 1)
-    expect(box?.getAttribute('placeholder')).toBe('Message # releases · @ asks somebody · / skills')
+    expect(box?.getAttribute('placeholder')).toBe(
+      'Write a note · @orch asks Tade · @name asks an agent · / skills',
+    )
     expect(m.asked.some((one) => one.method === 'POST')).toBe(false)
     // An address from before the box was one reads as the channel.
     await settle(m, { of: 'channel:releases', at: 'new' }, 1)
@@ -1129,9 +1119,9 @@ describe('the screen', () => {
     const started = posts(m, '/api/act/thread')
     expect(started.map((each) => each.text)).toEqual(['find a cheaper flight', 'and the hotel?'])
     expect(started[0]).toMatchObject({ change: 'start', channel: 'channel:general', was: 'new' })
-    // Nobody chosen and nobody named: the channel says who answers.
+    // Nobody named: a note, said to ask nobody rather than left for the machine to work out.
     expect(started[0].with).toBeUndefined()
-    expect(started[0].to).toBeUndefined()
+    expect(started[0].to).toEqual([])
     expect(started[0].key).not.toBe(started[1].key)
     await settled()
     expect(m.place()).toMatchObject({ of: 'channel:general', at: 'topic:fan01' })
@@ -1175,15 +1165,10 @@ describe('the screen', () => {
       'Orchestrators',
     ])
     const rows = chan.querySelectorAll('.trigger-row')
-    expect(texts(rows)).toEqual([
-      '@citade · working',
-      '@tade',
-      '@northwindanswers only in its own channels',
-    ])
-    expect(rows[2]?.getAttribute('aria-disabled')).toBe('true')
+    expect(texts(rows)).toEqual(['@citade · working', '@tade'])
     enter(box)
     expect(box.value).toBe('is it in, @ci ')
-    expect(chan.querySelector('.th-chip-who')?.textContent).toBe('To ci ▾')
+    expect(chan.querySelector('.th-goes')?.textContent).toBe('To ci')
     enter(box)
     await vi.waitUntil(() => posts(m, '/api/act/thread').length === 1)
     expect(posts(m, '/api/act/thread')[0].to).toEqual(['tade/ci'])
@@ -1290,13 +1275,7 @@ describe('the screen', () => {
       (one) => one.textContent,
     )
     expect(rows).toEqual(
-      expect.arrayContaining([
-        'Pin',
-        'Answers here: Tade',
-        'Notify: All replies',
-        'Notify: Off',
-        'Also in #general',
-      ]),
+      expect.arrayContaining(['Pin', 'Notify: All replies', 'Notify: Off', 'Also in #general']),
     )
     ;[...doc.querySelectorAll('.agent-actions[open] .action-row')]
       .find((one) => one.textContent.includes('Pin'))
@@ -1362,17 +1341,29 @@ describe('the screen', () => {
     expect(await foot({ state: 'working', doing: 'Idle' })).toBe('')
   })
 
-  it('says Reply in the box, who it goes to, and what it can be asked for only while it is focused', async () => {
+  it('says in the box how a message works, and under it who the words go to: a note, until they name somebody', async () => {
     const m = machine()
-    const tades = { ...APNS, with: { who: 'orchestrator', name: 'Tade' } }
-    m.answers.thread = { ...(m.answers.thread as object), thread: tades }
     await settle(m, { of: 'channel:general', at: APNS.key })
     const box = m.shell.node.querySelector(`${MAIN} textarea`) as StillElement
-    expect(box.getAttribute('placeholder')).toBe('Reply')
-    expect(m.shell.node.querySelector(`${MAIN} .th-chip-who`)?.textContent).toBe('To Tade ▾')
-    box.focus()
-    await settle(m, { of: 'channel:general', at: APNS.key }, 1)
-    expect(box.getAttribute('placeholder')).toBe('Reply · @ asks somebody else · / commands')
+    expect(box.getAttribute('placeholder')).toBe(
+      'Write a note · @orch asks Tade · @name asks an agent · / commands',
+    )
+    const goes = () => m.shell.node.querySelector(`${MAIN} .th-goes`)?.textContent
+    expect(goes()).toBe('')
+    type(m, MAIN, 'is it in?')
+    expect(goes()).toBe('A note')
+    // Never called a note while who is here is not known.
+    type(m, MAIN, 'is it in, @tade?')
+    expect(goes()).toBe('Reading who is here')
+    await vi.waitUntil(() => goes() === 'To Tade')
+    // A name nobody has stops words that begin with it, before they are sent.
+    enter(type(m, MAIN, '@kenan is it in?'))
+    const told = [...m.shell.node.querySelectorAll(`${MAIN} p`)].map((one) => one.textContent)
+    expect(told).toContain('@kenan is nobody here to ask. Take the @ off to keep it as a note.')
+    expect(posts(m, '/api/act/say')).toEqual([])
+    enter(type(m, MAIN, 'thanks'))
+    await vi.waitUntil(() => posts(m, '/api/act/say').length === 1)
+    expect(posts(m, '/api/act/say')[0]).toMatchObject({ text: 'thanks', to: [] })
   })
 
   it('keeps what is unsent in each place it was typed', async () => {
@@ -1407,18 +1398,18 @@ describe('the screen', () => {
     // A starter is words in the box, finished or sent by whoever pressed it, and never over theirs.
     const starts = none?.querySelectorAll('.th-starts button') ?? []
     expect(starts.map((one) => one.textContent)).toEqual([
-      'What is running now?',
-      'What needs me?',
-      'Start an agent to…',
+      'An idea for…',
+      '@orch What needs me?',
+      '@agent Look into…',
     ])
     const box = m.shell.node.querySelector(`${CHAN} textarea`) as StillElement
     starts[0]?.dispatchEvent(new StillEvent('click'))
-    expect(box.value).toBe('What is running now?')
+    expect(box.value).toBe('An idea for ')
     starts[2]?.dispatchEvent(new StillEvent('click'))
-    expect(box.value).toBe('Start an agent to ')
+    expect(box.value).toBe('@agent Look into ')
     box.value = 'My own'
     starts[1]?.dispatchEvent(new StillEvent('click'))
-    expect(box.value).toBe('My own\nWhat needs me?')
+    expect(box.value).toBe('My own\n@orch What needs me?')
     expect(posts(m, '/api/act/thread')).toEqual([])
   })
 
@@ -1784,7 +1775,7 @@ describe('whose a channel is', () => {
     expect(ownerNamed(owners, '')).toBe('@tade')
   })
 
-  it('says who answers: the company, its own agent where there is one, nobody where it is gone', () => {
+  it('says whose it is: the company, and nobody where it is gone', () => {
     const owners = ownersOf(OWNED)
     expect(answersIn(LIVE, OWNED.channels[1], owners)).toMatchObject({
       owner: { id: 'northwind', letter: 'N' },

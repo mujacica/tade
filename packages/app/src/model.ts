@@ -366,11 +366,11 @@ export interface AppState {
     thread: string | null
     automations?: boolean
     /**
-     * What the box chose for the next message in a channel: who answers it and the model
-     * a new agent runs on. Kept only here, on this face; sent with that message, and dropped
+     * What the box chose for the next message in a channel: the model a new agent it asks
+     * runs on. Kept only here, on this face; sent with that message, and dropped
      * where the channel is left.
      */
-    draft?: { place: string; model?: string; with?: 'orchestrator' | 'agent' | 'nobody' }
+    draft?: { place: string; model?: string }
     /**
      * The line is the channel's though a thread is open beside it: a message was just sent there,
      * and the next one is another message rather than a reply. Entering the thread takes it back.

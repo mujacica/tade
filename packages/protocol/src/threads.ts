@@ -140,11 +140,12 @@ const Somebody = z.string().min(1).max(240)
 export const FaceSaid = z.strictObject({ id: Somebody, name: z.string().max(120) })
 export type FaceSaid = z.infer<typeof FaceSaid>
 
-/** Who answers a new thread that mentions nobody, as a channel is told it. */
+/** Who answered a new thread that mentions nobody, as a channel was told it. */
 export const CHANNEL_ANSWERS = ['orchestrator', 'agent', 'nobody'] as const
 
 /**
- * Who answers in a thread where a message mentions nobody (`channelStream`): `orchestrator`, its
+ * Who answers in a thread where a message mentions nobody (`channelStream`). Always `nobody` since
+ * a message asks whoever it mentions and is a note otherwise; an older Tade says `orchestrator`, its
  * channel's; `agent`, its own; `nobody`, notes; or one task's agent, by its id. What `with` takes.
  */
 export const Answerer = z.union([
@@ -158,8 +159,11 @@ export const Answerer = z.union([
 /** The most one message asks, and so the most ids its `to` names. */
 export const ASKED_MOST = 4
 
-/** Whom a picker chose, by the ids `mentions` gave: checked again where the words arrive. */
-export const AskedTo = z.array(Somebody).min(1).max(ASKED_MOST)
+/**
+ * Whom a message asks, by the ids `mentions` gave: exactly these, and nobody where it is empty.
+ * Left out, the `@names` in its words say. Checked again where the words arrive.
+ */
+export const AskedTo = z.array(Somebody).max(ASKED_MOST)
 
 /**
  * How a thread stands, derived there: something in it waits on you, its agent works, or neither.
@@ -304,8 +308,8 @@ export const PlaceSaid = z.strictObject({
   /** Whose it is (`PlacesSaid.owners`), where there are several orchestrators: only to a device whose hello says `threadOwners`. */
   owner: Owner.optional(),
   /**
-   * Who answers a new thread in it, resolved, and where that was said (`channel`, `threads`, or
-   * `default`). This and the two after it only to a device whose hello says `channelStream`.
+   * Who answers a new thread in it where a message mentions nobody: `nobody`, but from an older
+   * Tade, which says where it was told (`channel`, `threads`, or `default`). This and the two after it only to a device whose hello says `channelStream`.
    */
   answers: z
     .strictObject({
@@ -936,9 +940,9 @@ export const ThreadActBody = z
     files: z.array(FileId).min(1).max(FILES_MOST).optional(),
     /** `notify`: every reply, only when it asks, never (muted), or `''` as its channel. */
     notify: z.union([z.literal(''), z.enum(THREAD_NOTIFY)]).optional(),
-    /** `start`: who answers in it, as chosen on the box; left out, whoever it mentions or its channel says. `with`: who does from now on. */
+    /** An older device's: who was to answer in it. Refused in words but for `nobody`: `to`, or the words, say it. */
     with: Answerer.optional(),
-    /** `start`: whom a picker chose to answer its words. */
+    /** `start`: whom its words ask. */
     to: AskedTo.optional(),
     /** `retry`: the line that asked, by its `seq`; left out, every one that failed. */
     answers: z.int().nonnegative().optional(),

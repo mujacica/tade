@@ -850,8 +850,8 @@ export class Orchestrator implements Subject {
           went.to === 'nobody'
             ? `noted in ${thread}: nobody was asked`
             : went.to === 'tade'
-            ? `filed in ${thread}${went.answer?.trim() ? '' : ': nothing was answered'}`
-            : `told ${went.to}, from ${thread}`,
+              ? `filed in ${thread}${went.answer?.trim() ? '' : ': nothing was answered'}`
+              : `told ${went.to}, from ${thread}`,
         ),
       )
       .catch((err: unknown) => {

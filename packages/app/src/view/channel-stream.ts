@@ -1,16 +1,15 @@
 import {
   type Askable,
   mentionsIn,
+  NEW_AGENT,
   printable,
   printableLines,
   streamState,
-  TADE,
   type Thread,
-  type ThreadAnswerer,
   type ThreadLine,
   whoAnswers,
 } from '@tade/core/pure'
-import type { ChannelAnswersShown, ThreadsFacts } from '../frame.ts'
+import type { ThreadsFacts } from '../frame.ts'
 import type { Hit, Target } from '../hits.ts'
 import { pointingIn } from '../hits.ts'
 import { type AppState, spinner } from '../model.ts'
@@ -21,8 +20,8 @@ import { shortened, wrapWords } from './text.ts'
 import { ageOf } from './thread-list.ts'
 
 // A channel as Slack draws one: each thread's own message in the order it was said, newest at the
-// foot, and under it who answered, how many replies and what is happening there now. And who
-// answers what is typed, said the same way on the line, in a channel's head and in a thread's.
+// foot, and under it who answered, how many replies and what is happening there now. And whom what
+// is typed asks, said on the line.
 //
 // The messages are `@tade/core`'s (`channelStream`'s rule, `Thread.root`); this only draws them.
 //
@@ -35,53 +34,40 @@ export const ROOT_LINES = 3
 
 /** What somebody is called by their id: an orchestrator by its own name, an agent by its task's. */
 export function calledName(id: string, facts: Pick<ThreadsFacts, 'owners'> | null): string {
+  if (id === NEW_AGENT) return 'a new agent'
   if (id.startsWith('here/')) return 'its agent'
   if (id.includes('/')) return printable(id.slice(id.indexOf('/') + 1))
   const known = facts?.owners?.all.find((one) => one.id === id)
   return known ? printable(known.name) : 'Tade'
 }
 
-/** Who answers, as the box and the heads say them: `Tade`, `a new agent`, `nobody`. */
-export function answererName(
-  who: ThreadAnswerer,
-  owner: string,
-  facts: Pick<ThreadsFacts, 'owners'> | null,
-  fresh = false,
-): string {
-  if (who === 'nobody') return 'nobody'
-  if (who === 'agent') return fresh ? 'a new agent' : 'its agent'
-  return calledName(who === 'orchestrator' ? owner : who, facts)
+/** Whom the words on the line ask, as they are typed. */
+export interface GoesTo {
+  /** By id; empty for a note. */
+  ids: readonly string[]
+  /** What they are called; `a note` for nobody; that who is here is still being read. */
+  to: string
+  /** Why it would not go, or an `@name` in it that is nobody here: seen before it is sent. */
+  trouble: string | null
 }
 
-/** Who answers in a channel's new threads now: what the box chose for the next one, else its own setting. */
-export function answersHere(
-  state: Pick<AppState, 'threads'>,
-  facts: ThreadsFacts | null,
-  channel: string,
-): { who: ChannelAnswersShown; name: string } {
-  const chosen = state.threads.draft?.place === channel ? state.threads.draft.with : undefined
-  const who = chosen ?? facts?.answers?.get(channel) ?? 'orchestrator'
-  const place = facts?.area.channels.find((one) => one.key === channel)
-  return { who, name: answererName(who, place?.owner ?? TADE, facts, true) }
-}
-
-/**
- * Who the words on the line go to, as they are typed: whoever they mention, else `usual`; and the
- * `@names` in them that are nobody here, so a slip is seen before it is sent.
- */
+/** Whom the words on the line ask: whoever they mention, and nobody where they mention nobody. */
 export function goesTo(
   text: string,
-  usual: string,
+  quoted: readonly number[] | undefined,
   known: readonly Askable[] | undefined,
   facts: Pick<ThreadsFacts, 'owners'> | null,
-): { to: string; trouble: string | null } {
-  if (known === undefined || mentionsIn(text).length === 0) return { to: usual, trouble: null }
-  const going = whoAnswers({ text, with: 'nobody', owner: TADE, own: null, known })
-  const named = going.to.map((id) => calledName(id, facts))
+): GoesTo {
+  const typed = mentionsIn(text).filter((one) => !quoted?.includes(one.from))
+  if (typed.length === 0) return { ids: [], to: 'a note', trouble: null }
+  // Never called a note while it is not known: they may be somebody.
+  if (known === undefined) return { ids: [], to: 'reading who is here', trouble: null }
+  const going = whoAnswers({ text, quoted, known })
   const trouble =
     going.refused ??
     (going.unknown.length > 0 ? `@${going.unknown.join(', @')} is nobody here` : null)
-  return { to: named.length > 0 ? named.join(', ') : usual, trouble }
+  const named = going.to.map((id) => calledName(id, facts))
+  return { ids: going.to, to: named.join(', ') || 'a note', trouble }
 }
 
 /** Who a message is by, as its channel says it. */

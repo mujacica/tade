@@ -39,10 +39,10 @@ const inThread = (thread: string | null): AppState => ({
 })
 
 describe('where the line goes', () => {
-  it('names the open thread and its channel on its rule, and who answers there', () => {
+  it('names the open thread and its channel on its rule, and says a note is one', () => {
     const [rule, line] = drawn(inThread('topic:r060'))
-    expect(rule).toContain('↳ # releases › Release 0.6.0 ─ To Tade ▾')
-    expect(line).toContain('Reply · @ asks somebody else')
+    expect(rule).toContain('↳ # releases › Release 0.6.0 ─ A note')
+    expect(line).toContain('Write a note · @orch asks Tade · @name asks an agent · / commands')
   })
 
   it('names the thread by its key while its title is not read yet', () => {
@@ -58,33 +58,27 @@ describe('where the line goes', () => {
       },
     ]) {
       const [rule, line] = drawn(state)
-      expect(rule).toContain('↳ # releases ─ Tade answers ▾')
-      expect(line).toContain('Message # releases')
+      expect(rule).toContain('↳ # releases ─ A note')
+      expect(line).toContain('Write a note · @orch asks Tade')
     }
   })
 
   it('says who the words go to as they are typed, and what would not go', () => {
     const typed = (dictation: string) =>
       drawn({ ...inThread('topic:r060'), dictation }, true, ASKABLE)[0]
-    expect(typed('is it in?')).toContain('To Tade ▾')
-    expect(typed('@ci-cache is it in?')).toContain('To ci-cache ▾')
-    expect(typed('@ci-cache and @tade?')).toContain('To ci-cache, Tade ▾')
-    expect(typed('@kenan is it in?')).toContain('To Tade ▾  @kenan is nobody here')
-    expect(typed('@northwind?')).toContain('answers only in its own channels')
+    expect(typed('is it in?')).toContain('A note')
+    expect(typed('@ci-cache is it in?')).toContain('To ci-cache')
+    expect(typed('@ci-cache and @tade?')).toContain('To ci-cache, Tade')
+    expect(typed('@orch is it in?')).toContain('To Tade')
+    expect(typed('is it in, @kenan?')).toContain('A note  @kenan is nobody here')
+    expect(typed('@kenan is it in?')).toContain('@kenan is nobody here to ask')
+    expect(typed('mail me@tade.sh')).not.toContain('To ')
   })
 
-  it('says a note is one, and what a new agent would run on', () => {
-    const chosen = (answers: 'agent' | 'nobody') =>
-      drawn({
-        ...inThread(null),
-        threads: {
-          place: 'channel:releases',
-          thread: null,
-          draft: { place: 'channel:releases', with: answers },
-        },
-      })[0]
-    expect(chosen('nobody')).toContain('─ Just a note ▾')
-    expect(chosen('agent')).toContain('─ a new agent answers ▾')
+  it('never calls a note what names somebody while who is here is still being read', () => {
+    const [rule] = drawn({ ...inThread('topic:r060'), dictation: '@ci-cache is it in?' })
+    expect(rule).toContain('Reading who is here')
+    expect(rule).not.toContain('A note')
   })
 
   it('is the orchestrator’s with the Threads place not in front', () => {

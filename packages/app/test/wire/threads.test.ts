@@ -41,8 +41,6 @@ function windowWith(
     summarise?: ConstructorParameters<typeof Threads>[1]['summarise']
     schedule?: ConstructorParameters<typeof Threads>[1]['schedule']
     begin?: ConstructorParameters<typeof Threads>[1]['begin']
-    answerWith?: ConstructorParameters<typeof Threads>[1]['answerWith']
-    answersIn?: ConstructorParameters<typeof Threads>[1]['answersIn']
     retry?: ConstructorParameters<typeof Threads>[1]['retry']
     fresh?: ConstructorParameters<typeof Threads>[1]['fresh']
     /** A Tade Server's held Tade, for this user (`Workbench.scope`); a laptop's has none. */
@@ -121,8 +119,6 @@ function windowWith(
     ...(opts.summarise ? { summarise: opts.summarise } : {}),
     ...(opts.schedule ? { schedule: opts.schedule } : {}),
     ...(opts.begin ? { begin: opts.begin } : {}),
-    ...(opts.answerWith ? { answerWith: opts.answerWith } : {}),
-    ...(opts.answersIn ? { answersIn: opts.answersIn } : {}),
     ...(opts.retry ? { retry: opts.retry } : {}),
     ...(opts.fresh ? { fresh: opts.fresh } : {}),
   })
@@ -279,49 +275,32 @@ describe('the Threads subject', () => {
     expect(window.appended.length).toBe(before)
     // What the box chose goes with this message, and with this one alone.
     window.threads.draftModel('small')
-    const answers = window.threads.menus()['channel-answers']
-    const subject = { kind: 'channel-answers', channel: 'channel:releases', next: true } as const
-    expect(answers?.items(subject).map((one) => one.label)).toEqual([
-      'Tade',
-      'New agent',
-      'Just a note',
-    ])
-    await answers?.choose(subject, 'agent')
-    const key = await window.threads.sendDraft('Ideas for 0.7')
+    const key = await window.threads.sendDraft('@agent Ideas for 0.7', undefined, ['here/new'])
     expect(key).toBe('topic:begun1')
     expect(told).toEqual([
-      { channel: 'channel:releases', text: 'Ideas for 0.7', model: 'small', with: 'agent' },
+      {
+        channel: 'channel:releases',
+        text: '@agent Ideas for 0.7',
+        model: 'small',
+        to: ['here/new'],
+      },
     ])
     expect(window.state.threads).toMatchObject({ thread: 'topic:begun1', line: 'channel' })
     expect(window.state.threads.draft).toBeUndefined()
-    // The next message is another one, answered as the channel says.
-    await window.threads.sendDraft('and the notes?')
-    expect(told[1]).toEqual({ channel: 'channel:releases', text: 'and the notes?' })
+    // The next message is another one, a note of its own.
+    await window.threads.sendDraft('and the notes?', undefined, [])
+    expect(told[1]).toEqual({ channel: 'channel:releases', text: 'and the notes?', to: [] })
   })
 
-  it('says who answers in a thread and a channel from their menus, and asks again on Try again', async () => {
+  it('asks again on Try again', async () => {
     const did: unknown[] = []
     const window = windowWith(lines(), [], {
-      answerWith: async (...a) => void did.push(['thread', ...a]),
-      answersIn: async (...a) => void did.push(['channel', ...a]),
       retry: async (...a) => void did.push(['retry', ...a]),
     })
     await read(window)
     window.set({ side: 'threads', threads: { place: 'channel:releases', thread: 'topic:t1' } })
-    const { 'thread-answers': thread, 'channel-answers': channel } = window.threads.menus()
-    const inThread = { kind: 'thread-answers', thread: 'topic:t1' } as const
-    const items = thread?.items(inThread) ?? []
-    expect(items.find((one) => one.note === '✓')?.label).toBe('Tade')
-    expect(items.at(-1)?.label).toBe('Nobody: notes')
-    await thread?.choose(inThread, 'nobody')
-    const always = { kind: 'channel-answers', channel: 'channel:releases', next: false } as const
-    await channel?.choose(always, 'as-every')
     await window.threads.actions()[THREADS_ACTIONS.retry]?.('topic:t1')
-    expect(did).toEqual([
-      ['thread', 'topic:t1', 'nobody'],
-      ['channel', 'channel:releases', ''],
-      ['retry', 'topic:t1'],
-    ])
+    expect(did).toEqual([['retry', 'topic:t1']])
   })
 
   it('starts a thread in Threads wherever it is asked for, with this machine’s line under it', async () => {

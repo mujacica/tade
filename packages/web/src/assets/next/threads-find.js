@@ -114,8 +114,8 @@ export function threadsFind(ctx, parts) {
     }, REST_MS)
   }
 
-  /** A channel's ⋯: how it is read, who answers in it, what a new agent runs on, its bell. */
-  async function channelMenu(from, channel, { answers, mute, model }) {
+  /** A channel's ⋯: how it is read, what a new agent runs on, its bell. */
+  async function channelMenu(from, channel, { mute, model }) {
     if (!channel || !(await sheet()) || !menu.open(from, `# ${channel.name}`)) return
     const now = parts.kept.sort[channel.key] ?? 'sent'
     const places = parts.places()
@@ -134,7 +134,6 @@ export function threadsFind(ctx, parts) {
             parts.paint()
           },
         })),
-        answers,
         runs
           ? [{ label: 'New agents here run on', glyph: 'thought', value: runs, pick: model }]
           : [],
@@ -142,12 +141,6 @@ export function threadsFind(ctx, parts) {
       ].filter((group) => group.length > 0),
       now === 'sent' ? '' : 'Its archived threads and automations are at the foot of the list.',
     )
-  }
-
-  /** Who answers, chosen from `rows` at the press that says it. */
-  async function answersMenu(from, title, rows) {
-    if (!(await sheet()) || !menu.open(from, title)) return
-    menu.draw([rows])
   }
 
   /** What a thread runs on: as its channel, a size, a model, then thinking and the account (§5.3). */
@@ -222,13 +215,13 @@ export function threadsFind(ctx, parts) {
     ])
   }
 
-  /** Who answers and which agents were called, as rows in a thread's menu (`whoOf`). */
+  /** Whom `@orch` asks and which agents were called, as rows in a thread's menu (`whoOf`). */
   function whoGroups(view, owners, open) {
     const who = whoOf(view, owners)
     if (who === null) return { groups: [], note: '' }
     return {
       groups: [
-        [{ label: `Answers here: ${who.answers}`, glyph: 'talk', off: ' ' }],
+        [{ label: `@orch asks ${who.answers}`, glyph: 'talk', off: ' ' }],
         who.agents.map((one) => ({
           label: one.name,
           glyph: 'person',
@@ -241,7 +234,7 @@ export function threadsFind(ctx, parts) {
   }
 
   /**
-   * A thread's ⋯, as an agent's head has one: pin, who answers, the bell (§7.3), another channel,
+   * A thread's ⋯, as an agent's head has one: pin, whom `@orch` asks, the bell (§7.3), another channel,
    * its task's agent, then Start fresh and what its agent knows (§9.2) — in away's line icons.
    */
   async function threadMenu(from, view, does) {
@@ -336,5 +329,5 @@ export function threadsFind(ctx, parts) {
     )
   }
 
-  return { search, channelMenu, answersMenu, modelMenu, threadMenu, ownerMenu, archived }
+  return { search, channelMenu, modelMenu, threadMenu, ownerMenu, archived }
 }

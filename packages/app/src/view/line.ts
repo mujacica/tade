@@ -1,12 +1,12 @@
-import { printable, TADE } from '@tade/core/pure'
+import { NEW_AGENT, printable, TADE } from '@tade/core/pure'
 import type { Frame } from '../frame.ts'
-import { type Hit, pointingIn, rowHit, shift, type Target } from '../hits.ts'
+import { type Hit, rowHit, shift, type Target } from '../hits.ts'
 import { type AppState, channelTypedInto, somethingTyped, threadTypedInto } from '../model.ts'
 import type { Skin } from '../skin.ts'
 import { talkingTo } from '../talk-tab.ts'
 import { type Drawn, fit, type Pointer, Row } from '../ui.ts'
 import { widthOf } from '../width.ts'
-import { answererName, answersHere, goesTo } from './channel-stream.ts'
+import { calledName, goesTo } from './channel-stream.ts'
 import { ownerShown } from './owner-marks.ts'
 import { shortened } from './text.ts'
 import { DRAFT_MODEL, placeLabel, THREADS_ACTIONS } from './threads.ts'
@@ -23,16 +23,17 @@ import { DRAFT_MODEL, placeLabel, THREADS_ACTIONS } from './threads.ts'
 // what an empty line invites, and where a click in it puts the caret — none of
 // which is the conversation above it (`view/strip.ts`).
 
-/** Where a line typed now goes, and who answers it there: what the box says before anything is sent. */
+/** Where a line typed now goes, and whom it asks there: what the box says before anything is sent. */
 interface GoesIn {
   /** `# general`, or `# general › Safari login fails`. */
   place: string
-  /** `Tade answers`, `To ci-cache`: who the words on the line go to as they are. */
+  /** `A note`, `To ci-cache`: what the words on the line are, as they are. */
   who: string
+  /** Somebody is asked: anything else is kept as a note. */
+  asks: boolean
   /** Why it would not go as written: a name nobody has, or somebody who may not answer there. */
   trouble: string | null
-  /** The menu that changes who answers, and what a new agent would run on. */
-  change: Target | null
+  /** What a new agent it asks would run on. */
   model: { label: string; target: Target } | null
 }
 
@@ -45,36 +46,35 @@ function goesIn(state: AppState, frame: Frame): GoesIn | null {
   if (talkingTo(state) !== null) return null
   const thread = threadTypedInto(state)
   const channel = channelTypedInto(state)
+  if (thread === null && channel === null) return null
   const read = frame.threads
   const facts = read === undefined || 'loading' in read ? null : read
-  const text = state.dictation ?? ''
+  const { ids, to, trouble } = goesTo(
+    state.dictation ?? '',
+    frame.input?.quoted,
+    frame.askable,
+    facts,
+  )
+  const asks = ids.length > 0
+  const said = { who: asks ? `To ${to}` : `${to[0]?.toUpperCase()}${to.slice(1)}`, asks, trouble }
   if (thread !== null) {
     const one = facts?.fold.byKey.get(thread)
-    if (one === undefined || facts === null)
-      return { place: thread, who: 'this thread', trouble: null, change: null, model: null }
-    const home = one.channels[0]
-    const title = printable(one.title) || thread
-    const whose = facts.owners?.of.get(thread) ?? TADE
-    const { to, trouble } = goesTo(text, answererName(one.with, whose, facts), frame.askable, facts)
+    const title = one === undefined ? thread : printable(one.title) || thread
+    const home = one?.channels[0]
     return {
-      place: home === undefined ? title : `${placeLabel(home, facts.area)} › ${title}`,
-      who: `To ${to}`,
-      trouble,
-      change: { kind: 'action', name: `${THREADS_ACTIONS.answers}${thread}` },
+      place: home === undefined ? title : `${placeLabel(home, facts?.area ?? null)} › ${title}`,
+      ...said,
       model: null,
     }
   }
-  if (channel === null) return null
-  const { who, name } = answersHere(state, facts, channel)
-  const { to, trouble } = goesTo(text, name, frame.askable, facts)
   const drafted =
     state.threads.draft?.place === channel ? facts?.models?.get(DRAFT_MODEL) : undefined
-  const model = who === 'agent' ? (drafted ?? facts?.models?.get(channel)) : undefined
+  const model = ids.includes(NEW_AGENT)
+    ? (drafted ?? facts?.models?.get(channel as string))
+    : undefined
   return {
-    place: placeLabel(channel, facts?.area ?? null),
-    who: to === 'nobody' ? 'Just a note' : `${to} ${to.includes(', ') ? 'answer' : 'answers'}`,
-    trouble,
-    change: { kind: 'action', name: `${THREADS_ACTIONS.answersNext}${channel}` },
+    place: placeLabel(channel as string, facts?.area ?? null),
+    ...said,
     model:
       model === undefined
         ? null
@@ -85,19 +85,22 @@ function goesIn(state: AppState, frame: Frame): GoesIn | null {
   }
 }
 
-/** What an empty line invites, where it goes: who answers is on the rule above it. */
+/** What an empty line invites, where it goes: how a message there works. */
 function invite(state: AppState, frame: Frame, goes: GoesIn | null): string {
   if (goes === null)
     return `Ask ${(talkingTo(state) === null && talkedTo(frame)) || 'Tade'} anything`
-  const facts = frame.threads
-  const key = threadTypedInto(state)
-  if (key !== null && facts !== undefined && !('loading' in facts)) {
-    const whose = ownerShown(facts, facts.owners?.of.get(key))
-    if (whose?.gone) return 'Nobody answers here: /owner says whose the channel is'
-  }
-  return key === null
-    ? `Message ${goes.place} · @ asks somebody else · / commands`
-    : `Reply · @ asks somebody else · / commands`
+  const read = frame.threads
+  const facts = read === undefined || 'loading' in read ? null : read
+  const thread = threadTypedInto(state)
+  const channel = channelTypedInto(state)
+  const owner =
+    thread !== null
+      ? facts?.owners?.of.get(thread)
+      : facts?.area.channels.find((one) => one.key === channel)?.owner
+  if (facts && ownerShown(facts, owner)?.gone)
+    return 'Write a note · nobody else answers here: /owner says whose the channel is'
+  const name = calledName(owner ?? TADE, facts)
+  return `Write a note · @orch asks ${name} · @name asks an agent · / commands`
 }
 
 /** The orchestrator in front, by name, where there are several (`talks.ts`). */
@@ -137,12 +140,10 @@ export function inputBox(
       .text('─ ', rule)
       .text(`↳ ${shortened(goes.place, Math.max(8, Math.floor(width / 3)))}`, skin.where)
       .text(' ─ ', rule)
-    // Who answers it, worked out from the words as they are typed, and pressed to change it.
-    const lit = goes.change !== null && pointingIn(pointer.hover, [goes.change])
+    // Whom it asks, worked out from the words as they are typed: only an `@` changes it.
     top.text(
-      `${shortened(goes.who, Math.max(8, Math.floor(width / 4)))}${goes.change ? ' ▾' : ''}`,
-      lit ? skin.link : skin.you,
-      goes.change ?? undefined,
+      shortened(goes.who, Math.max(8, Math.floor(width / 4))),
+      goes.asks ? skin.you : skin.hint,
     )
     if (goes.model !== null)
       top.text(' on ', skin.hint).text(goes.model.label, skin.where, goes.model.target)

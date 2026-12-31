@@ -4,7 +4,6 @@ import type { ReadAsk, Readed } from './place.ts'
 import {
   ARCHIVED_PAGE,
   ASKED_MOST,
-  CHANNEL_ANSWERS,
   CHANNEL_CHANGES,
   CHANNEL_PAGE,
   type ChannelSaid,
@@ -49,8 +48,6 @@ interface Channel {
   pinned: boolean
   /** Its default model (`channels.<id>.model`), '' as every thread. */
   model: string
-  /** Who answers a new thread in it, '' as every thread. */
-  answers: '' | (typeof CHANNEL_ANSWERS)[number]
 }
 
 /** What a model chip may offer in a scripted Tade: the three sizes. */
@@ -110,8 +107,7 @@ interface HeldThread {
   autoArchived: boolean
   /** Its summary, where one was written beside its words. */
   summary?: string
-  /** Who answers in it, and what was asked in it and is not answered yet. */
-  with: string
+  /** What was asked in it and is not answered yet. */
   asks: { line: number; to: string; at: string; failed?: string }[]
   /** Unfollowed by hand: writing in it follows it no more. */
   unfollowed: boolean
@@ -132,18 +128,21 @@ const firstWords = (text: string): string => {
 
 /** Tade's own orchestrator, and one that answers only in its own channels. */
 const TADE = '@tade'
-const ELSEWHERE = 'northwind'
+
+/** A new thread's own agent, before there is a thread for it to be of. */
+const NEW_AGENT = 'here/new'
+
+/** Who answers where a message mentions nobody. */
+const NOTES = { who: 'nobody', name: 'Nobody' } as const
+
+/** What an older device that sets who answers is told. */
+const MENTIONS_SAY = 'A message asks whoever it mentions with @, and is a note otherwise.'
+
 /** The agent a scripted Tade has at work, to be mentioned. */
 export const SCRIPTED_AGENT = 'tade/ci-cache'
 
 const nameOf = (id: string): string =>
-  id === TADE
-    ? 'Tade'
-    : id === ELSEWHERE
-      ? 'Northwind'
-      : id.startsWith('here/')
-        ? 'Agent'
-        : id.slice(id.indexOf('/') + 1)
+  id === TADE ? 'Tade' : id.startsWith('here/') ? 'Agent' : id.slice(id.indexOf('/') + 1)
 
 const whoOf = (by: (typeof THREAD_BYS)[number]): string =>
   by === 'you' ? 'You' : by === 'agent' ? 'Agent' : by === 'orchestrator' ? 'Tade' : 'Tade'
@@ -157,7 +156,6 @@ export class ScriptedThreads {
       muted: false,
       pinned: false,
       model: '',
-      answers: '',
     },
   ]
   private readonly threads = new Map<string, HeldThread>()
@@ -177,7 +175,6 @@ export class ScriptedThreads {
         muted: false,
         pinned: false,
         model: '',
-        answers: '',
       })
     return key
   }
@@ -256,7 +253,6 @@ export class ScriptedThreads {
       model: '',
       pending: false,
       autoArchived: false,
-      with: 'orchestrator',
       asks: [],
       unfollowed: false,
       active: null,
@@ -289,12 +285,12 @@ export class ScriptedThreads {
     key: string,
     text: string,
     files?: AttachmentFile[],
-    /** Whom it asks, as a picker chose them; read from the words where left out. */
+    /** Exactly whom it asks; read from the words where left out. */
     picked?: readonly string[],
   ): boolean {
     const one = this.threads.get(key)
     if (!one) return false
-    const to = this.asked(one, text, picked)
+    const to = this.asked(key, text, picked)
     if (typeof to === 'string') return false
     const at = new Date().toISOString()
     one.lines.push({
@@ -316,34 +312,34 @@ export class ScriptedThreads {
     return true
   }
 
-  /** Whom words in a thread ask, or why they cannot be: whoever they mention, else who answers there. */
-  asked(
-    one: Pick<HeldThread, 'key' | 'with'>,
-    text: string,
-    picked?: readonly string[],
-  ): string[] | string {
-    const known = this.known(one.key)
-    const named = [...(picked ?? [])]
-    for (const [, name] of text.matchAll(/(?<![\w@.])@([\w./-]+)/g)) {
-      const found = known.find((each) => each.says === name || each.id === name)
+  /**
+   * Whom words in a thread ask, or why they cannot be: whoever they mention, and nobody where they
+   * mention nobody. `picked` says exactly whom instead, where it is given.
+   */
+  asked(key: string | null, text: string, picked?: readonly string[]): string[] | string {
+    const known = this.known(key)
+    const plain = text.replace(/```[\s\S]*?(?:```|$)|`[^`\n]*`/g, (code) => ' '.repeat(code.length))
+    const typed = [...plain.matchAll(/(?<![\w@./+-])@([\w./-]+)/g)]
+    const named: string[] = []
+    for (const id of picked ?? typed.map((found) => (found[1] ?? '').replace(/[./-]+$/, ''))) {
+      const found = known.find(
+        (each) =>
+          each.says === id || each.id === id || (id === 'orch' && each.kind === 'orchestrator'),
+      )
       if (found && !named.includes(found.id)) named.push(found.id)
-    }
-    for (const id of named) {
-      const found = known.find((each) => each.id === id)
-      if (!found) return `There is no ${id} here to ask.`
-      if (found.why !== null) return `${found.name} cannot be asked here: ${found.why}`
+      if (!found && picked !== undefined) return `There is no ${id} here to ask.`
     }
     if (named.length > ASKED_MOST) return `One message asks at most ${ASKED_MOST}.`
-    if (named.length > 0) return named
-    if (one.with === 'nobody') return []
-    if (one.with === 'orchestrator') return [TADE]
-    return [one.with === 'agent' ? `here/${one.key.slice('topic:'.length)}` : one.with]
+    // Begun with a name that is nobody's, it was meant for somebody: never kept as a note.
+    if (named.length === 0 && picked === undefined && /^\s*@\w/.test(plain))
+      return 'That names nobody here to ask.'
+    return named
   }
 
   /** Why words in a thread cannot be said, or null where they can. */
   refused(key: string, text: string, picked?: readonly string[]): string | null {
     const one = this.threads.get(key)
-    const to = one ? this.asked(one, text, picked) : []
+    const to = one ? this.asked(key, text, picked) : []
     return typeof to === 'string' ? to : null
   }
 
@@ -378,23 +374,32 @@ export class ScriptedThreads {
     })
   }
 
-  /** Who may be mentioned here, or why not. */
+  /** Who may be mentioned here: its orchestrator, its own agent, and the agents there are. */
   private known(thread: string | null): MentionSaid[] {
     const one = thread === null ? undefined : this.threads.get(thread)
     const inThread = (id: string) => one?.lines.some((line) => line.from === id) === true
-    const orchestrator = (id: string, says: string, why: string | null): MentionSaid => ({
-      id,
-      kind: 'orchestrator',
-      name: nameOf(id),
-      says,
-      project: null,
-      state: null,
-      inThread: inThread(id),
-      why,
-    })
+    const own = thread === null ? NEW_AGENT : `here/${thread.slice('topic:'.length)}`
     return [
-      orchestrator(TADE, 'tade', null),
-      orchestrator(ELSEWHERE, ELSEWHERE, 'answers only in its own channels'),
+      {
+        id: TADE,
+        kind: 'orchestrator',
+        name: nameOf(TADE),
+        says: 'tade',
+        project: null,
+        state: null,
+        inThread: inThread(TADE),
+        why: null,
+      },
+      {
+        id: own,
+        kind: 'agent',
+        name: one?.agent ? 'This thread’s agent' : 'A new agent',
+        says: 'agent',
+        project: null,
+        state: one?.agent ? 'working' : null,
+        inThread: one?.agent !== undefined && one?.agent !== null,
+        why: null,
+      },
       {
         id: SCRIPTED_AGENT,
         kind: 'agent',
@@ -406,18 +411,6 @@ export class ScriptedThreads {
         why: null,
       },
     ]
-  }
-
-  private withOf(one: Pick<HeldThread, 'with'>): NonNullable<ThreadSaid['with']> {
-    const name =
-      one.with === 'orchestrator'
-        ? 'Tade'
-        : one.with === 'agent'
-          ? 'Agent'
-          : one.with === 'nobody'
-            ? 'Nobody'
-            : nameOf(one.with)
-    return { who: one.with, name }
   }
 
   /** A channel's messages: each thread's first line, in the order said, paged back. */
@@ -447,7 +440,7 @@ export class ScriptedThreads {
           at: root.at,
           says: root.says.slice(0, 2_000),
           ...(root.files ? { files: root.files } : {}),
-          with: this.withOf(one),
+          with: NOTES,
           faces: faces.map((id) => ({ id, name: nameOf(id) })),
           replies: said.length,
           replied: said.at(-1)?.at ?? null,
@@ -636,10 +629,7 @@ export class ScriptedThreads {
       const now = this.placeSaid(one).rev
       if (was !== now)
         return { did: false, rev: now, said: 'that channel changed since your screen showed it' }
-      const answers = ['', ...CHANNEL_ANSWERS].find((each) => each === call.answers)
-      if (answers === undefined) return 'malformed'
-      one.answers = answers as Channel['answers']
-      return { did: true, rev: this.placeSaid(one).rev, said: `set who answers in #${one.name}` }
+      return { did: false, rev: now, said: MENTIONS_SAY }
     }
     if (verb === 'channel') {
       if (!(CHANNEL_CHANGES as readonly string[]).includes(change)) return 'malformed'
@@ -659,7 +649,6 @@ export class ScriptedThreads {
           muted: false,
           pinned: false,
           model: '',
-          answers: '',
         })
         return { did: true, rev: `channel:${id}`, said: `made #${name}` }
       }
@@ -680,8 +669,6 @@ export class ScriptedThreads {
       if (!(THREAD_CHANGES as readonly string[]).includes(change)) return 'malformed'
       // `notify` goes with the `notify` change and no other (`ThreadActBody`).
       if ((change === 'notify') !== (call.notify !== undefined)) return 'malformed'
-      if ((change === 'with') !== (call.with !== undefined) && change !== 'start')
-        return 'malformed'
       if (change === 'start') {
         const channel = this.channels.find((one) => one.key === str('channel') && !one.archived)
         const text = str('text').trim()
@@ -690,16 +677,13 @@ export class ScriptedThreads {
         if (!channel || title === '') return 'malformed'
         const key = `topic:s${(++this.minted).toString(16).padStart(7, '0')}`
         const picked = Array.isArray(call.to) ? (call.to as string[]) : undefined
-        const usual = str('with') || channel.answers || 'orchestrator'
-        const to = this.asked({ key, with: usual }, text, picked)
-        if (typeof to === 'string') return { did: false, rev: '-', said: to }
+        if (str('with') !== '' && str('with') !== 'nobody' && !picked?.length)
+          return { did: false, rev: '-', said: MENTIONS_SAY }
+        const asks = this.asked(null, text, picked)
+        if (typeof asks === 'string') return { did: false, rev: '-', said: asks }
         this.file(key, { home: channel.key, title })
         const held = this.threads.get(key)
-        const mentions = this.asked({ key, with: 'nobody' }, text, picked)[0]
-        if (held) {
-          held.model = str('model')
-          held.with = mentions === undefined ? usual : mentions === TADE ? 'orchestrator' : mentions
-        }
+        if (held) held.model = str('model')
         const files = Array.isArray(call.files)
           ? (call.files as unknown[])
               .filter((id): id is string => typeof id === 'string')
@@ -707,6 +691,7 @@ export class ScriptedThreads {
           : undefined
         // Its own agent, told the words, where it is who they ask — unless it says nobody is.
         const own = `here/${key.slice('topic:'.length)}`
+        const to = asks.map((id) => (id === NEW_AGENT ? own : id))
         if (held && call.agent !== false && (to.includes(own) || str('model') !== ''))
           held.agent = {
             id: own,
@@ -716,8 +701,7 @@ export class ScriptedThreads {
             turns: 0,
             told: false,
           }
-        if (held && call.agent === false) held.with = 'nobody'
-        if (text !== '') this.said(key, text, files, picked)
+        if (text !== '') this.said(key, text, files, call.agent === false ? [] : to)
         return {
           did: true,
           rev: key,
@@ -754,10 +738,8 @@ export class ScriptedThreads {
       else if (change === 'follow' || change === 'unfollow') {
         did = flag('followed', change === 'follow')
         one.unfollowed = change === 'unfollow'
-      } else if (change === 'with') {
-        did = one.with !== str('with')
-        one.with = str('with')
-      } else if (change === 'retry') {
+      } else if (change === 'with') return { did: false, rev: now, said: MENTIONS_SAY }
+      else if (change === 'retry') {
         const failed = one.asks.filter(
           (ask) => ask.failed && (call.answers === undefined || ask.line === call.answers),
         )
@@ -956,11 +938,7 @@ export class ScriptedThreads {
       follows: [],
       model: this.modelSaid(one.model, one.model ? 'channel' : 'default', false),
       notify: 'all',
-      answers: {
-        who: one.answers || 'orchestrator',
-        name: this.withOf({ with: one.answers || 'orchestrator' }).name,
-        from: one.answers ? 'channel' : 'default',
-      },
+      answers: { ...NOTES, from: 'default' },
       unreadFollowed: one.muted
         ? 0
         : threads.filter((each) => each.seen < each.lines.length && each.followed && !each.muted)
@@ -976,7 +954,7 @@ export class ScriptedThreads {
             }
           : null
       })(),
-      rev: rev([one.name, one.pinned, one.muted, one.archived, one.answers]),
+      rev: rev([one.name, one.pinned, one.muted, one.archived]),
     }
   }
 
@@ -1010,7 +988,7 @@ export class ScriptedThreads {
       messages: one.lines.filter((line) => line.kind === 'said').length,
       automations: 0,
       titled: 'person',
-      with: this.withOf(one),
+      with: NOTES,
       notify: one.muted ? 'none' : one.notify || 'all',
       ...(one.agent?.running
         ? { doing: one.lines.at(-1)?.card ? 'Waits for you' : one.agent.busy ? 'Thinking' : 'Idle' }
@@ -1064,7 +1042,6 @@ export class ScriptedThreads {
         one.followed,
         one.muted,
         one.notify,
-        one.with,
         one.archived,
         one.agent?.running ?? '-',
         one.agent?.told ?? '-',

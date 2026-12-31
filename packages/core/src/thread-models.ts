@@ -1,10 +1,6 @@
 import { OWN_SIGN_IN, signsInAs } from './borrows.ts'
 import { accountsOfCompany } from './companies.ts'
-import {
-  type ChannelConfig,
-  type Config,
-  THREAD_ARCHIVE_DAYS,
-} from './config.ts'
+import { type ChannelConfig, type Config, THREAD_ARCHIVE_DAYS } from './config.ts'
 import { sendRefused } from './links.ts'
 import type { PlaceChannel, ThreadModelTold, ThreadNotify } from './places.ts'
 import { accountFor, isAccountOf, isOwnSignIn, orchestratorAccount } from './project.ts'

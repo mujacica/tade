@@ -1036,7 +1036,6 @@ a.th-group-hd.on {
   justify-content: center;
   border-radius: var(--r2);
 }
-.btn.th-chip-who,
 .btn.th-chip-model {
   flex: 0 1 auto;
   min-width: 0;
@@ -1045,14 +1044,21 @@ a.th-group-hd.on {
   font-size: var(--fs1);
   font-weight: 400;
 }
-.btn.th-chip-who {
-  border-color: transparent;
-  border-radius: var(--r);
-  background: var(--raised);
+.th-goes {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 0 var(--s2);
+  overflow: hidden;
+  color: var(--dim);
+  font-size: var(--fs1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.th-goes.is-asked {
   color: var(--ink);
   font-weight: 500;
 }
-:is(.th-chip-who, .th-chip-model) .btn-words {
+.th-chip-model .btn-words {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
