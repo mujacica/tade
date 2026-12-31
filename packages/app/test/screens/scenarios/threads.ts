@@ -2,6 +2,7 @@ import type { TadeEvent } from '@tade/core'
 import {
   type Askable,
   type ChannelOwner,
+  NEW_AGENT,
   placesFrom,
   TADE,
   ThreadFolder,
@@ -339,13 +340,14 @@ export const ASKABLE: Askable[] = [
     why: null,
   },
   {
-    id: 'northwind',
-    says: 'northwind',
-    kind: 'orchestrator',
+    id: NEW_AGENT,
+    name: 'A new agent',
+    says: 'agent',
+    kind: 'agent',
     project: null,
     state: null,
     inThread: false,
-    why: 'answers only in its own channels',
+    why: null,
   },
   {
     id: 'tade/ci-cache',
@@ -356,7 +358,7 @@ export const ASKABLE: Askable[] = [
     inThread: false,
     why: null,
   },
-].map((one) => ({ ...one, name: one.says }) as Askable)
+].map((one) => ({ name: one.says, ...one }) as Askable)
 
 /**
  * Several orchestrators: #northwind is that company's, its thread's agent could not start and
@@ -745,7 +747,7 @@ export const THREAD_SCREENS: Scenario[] = [
     name: 'a-narrow-window-in-a-thread',
     about:
       'Under 140 columns a thread takes its channel’s place: ‹ goes back, and its line ' +
-      'says it goes to Tade in this thread.',
+      'says what is typed there is a note unless it mentions somebody.',
     state: inThreads('channel:general', 'topic:l0gin'),
     frame: frame({ width: 110, height: 40, threads: streamFacts(), waiting: RELEASE_WAITS }),
   },
@@ -869,8 +871,8 @@ export const THREAD_SCREENS: Scenario[] = [
   {
     name: 'a-new-thread-draft',
     about:
-      'n in Threads: the line, on the open channel — typing there is a new thread. The box says a ' +
-      'new agent answers this one, chosen from its menu, and what it will run on. Nothing is in the ' +
+      'n in Threads: the line, on the open channel — typing there is a new thread. The line ' +
+      'says a new agent is asked, by its @agent, and what it will run on. Nothing is in the ' +
       'journal until it is sent.',
     state: {
       ...inThreads('channel:general', null),
@@ -878,11 +880,10 @@ export const THREAD_SCREENS: Scenario[] = [
         place: 'channel:general',
         thread: null,
         line: 'channel',
-        draft: { place: 'channel:general', with: 'agent' },
       },
-      dictation: 'why is my fan so loud?',
+      dictation: '@agent why is my fan so loud?',
     },
-    frame: tall({ threads: generalFacts(), waiting: RELEASE_WAITS }),
+    frame: tall({ threads: generalFacts(), waiting: RELEASE_WAITS, askable: ASKABLE }),
   },
   {
     name: 'a-channel-page-sorted',

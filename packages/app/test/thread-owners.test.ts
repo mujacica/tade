@@ -23,9 +23,7 @@ let heart: Heart
 /** What each orchestrator was asked, whole. */
 let asked: Record<string, string[]>
 
-async function open(
-  over: { per_company?: boolean; nw?: string; reaches?: boolean; answers?: string } = {},
-) {
+async function open(over: { per_company?: boolean; nw?: string; reaches?: boolean } = {}) {
   const at = (name: string) => {
     const dir = tmp(`tade-owners-${name}-`)
     claudeHas(dir, `${name}@example.test`, [defaultOf(OPUS_55), OPUS_55])
@@ -47,7 +45,7 @@ projects:
   ledger: { root: ${mkrepo().root}, group: northwind, links: [{ account: nw-team }] }
   tides: { root: ${mkrepo().root}, group: bluefin, links: [{ account: bf-team }] }
   notebook: { root: ${mkrepo().root} }
-${over.answers ? `threads: { answers: ${over.answers} }\n` : ''}`,
+`,
   )
   client = await Workbench.open({
     home,
@@ -110,13 +108,13 @@ describe('a line in a company’s channel', () => {
     await topic('topic:t1', 'channel:northwind')
     await topic('topic:t2', 'channel:general')
     await expect(heart.threadTalk.typed('topic:t1', '@tade hi')).rejects.toThrow(
-      'Tade cannot be asked here: answers only in its own channels',
+      '@tade is nobody here to ask',
     )
     expect(await heart.threadTalk.typed('topic:t1', '@northwind hi')).toEqual({
       to: 'tade',
       answer: 'northwind answers',
     })
-    await heart.threadTalk.typed('topic:t2', 'and here?')
+    await heart.threadTalk.typed('topic:t2', '@orch and here?')
     expect(asked.northwind).toHaveLength(1)
     expect(asked[TADE]).toHaveLength(1)
     expect(asked.northwind?.[0]).toContain('in #northwind')
@@ -173,11 +171,11 @@ describe('a line in a company’s channel', () => {
     await channel('desk')
     await channel('bluefin', 'bluefin')
     await topic('topic:t1', 'channel:desk')
-    await heart.threadTalk.typed('topic:t1', 'axolotl')
+    await heart.threadTalk.typed('topic:t1', '@orch axolotl')
     await tell('place_owned', { place: 'channel:desk', owner: 'northwind' })
-    await heart.threadTalk.typed('topic:t1', 'badger')
+    await heart.threadTalk.typed('topic:t1', '@orch badger')
     await tell('thread_moved', { thread: 'topic:t1', into: 'channel:bluefin' })
-    await heart.threadTalk.typed('topic:t1', 'capybara')
+    await heart.threadTalk.typed('topic:t1', '@orch capybara')
     expect(asked[TADE]?.join()).toContain('axolotl')
     expect(asked.northwind?.join()).toContain('badger')
     expect(asked.northwind?.join()).not.toContain('axolotl')
@@ -191,7 +189,7 @@ describe('a line in a company’s channel', () => {
     await channel('secret-launch')
     await topic('topic:t1', 'channel:northwind')
     await tell('thread_linked', { thread: 'topic:t1', into: 'channel:secret-launch' })
-    await heart.threadTalk.typed('topic:t1', 'hello')
+    await heart.threadTalk.typed('topic:t1', '@orch hello')
     expect(asked.northwind).toHaveLength(1)
     expect(asked.northwind?.join()).not.toContain('secret-launch')
   })
@@ -200,7 +198,7 @@ describe('a line in a company’s channel', () => {
     await open()
     await channel('old', 'fabrikam')
     await topic('topic:t1', 'channel:old')
-    await heart.threadTalk.typed('topic:t1', 'who has this?')
+    await heart.threadTalk.typed('topic:t1', '@orch who has this?')
     expect(total()).toBe(0)
     expect(lines('topic:t1').at(-1)).toContain('nobody answers in it. Say whose it is now')
   })
@@ -209,7 +207,7 @@ describe('a line in a company’s channel', () => {
     await open({ per_company: false })
     await channel('northwind', 'northwind')
     await topic('topic:t1', 'channel:northwind')
-    await heart.threadTalk.typed('topic:t1', 'hi')
+    await heart.threadTalk.typed('topic:t1', '@orch hi')
     expect(asked[TADE]).toHaveLength(1)
     const said = await client.log.read({ types: ['said', 'said_back'] })
     expect(said.every((one) => !('with' in one.detail))).toBe(true)
@@ -218,13 +216,13 @@ describe('a line in a company’s channel', () => {
 
 describe('a thread whose own agent cannot start', () => {
   /** A company whose one account is signed in nowhere. */
-  const signedOut = () => open({ nw: tmp('tade-owners-empty-'), answers: 'agent' })
+  const signedOut = () => open({ nw: tmp('tade-owners-empty-') })
 
   it('says why, and its owner’s orchestrator answers the first words, once', async () => {
     await signedOut()
     await channel('northwind', 'northwind')
     heart.threads.newDraft('channel:northwind')
-    const thread = await heart.threads.sendDraft('where do you live')
+    const thread = await heart.threads.sendDraft('@agent where do you live')
     if (!thread) throw new Error('nothing was started')
     await until('it was asked', () => (asked.northwind?.length ?? 0) > 0)
     await until(
@@ -242,8 +240,8 @@ describe('a thread whose own agent cannot start', () => {
     )
     expect(lines(thread)).toContain(why?.detail.says)
 
-    // The next line goes to the orchestrator as well: once, and nothing is said again.
-    await heart.threadTalk.typed(thread, 'and now?')
+    // The next line asks the orchestrator itself: once, and nothing is said again.
+    await heart.threadTalk.typed(thread, '@orch and now?')
     expect(total()).toBe(2)
     expect(await client.log.read({ types: ['thread_trouble'] })).toHaveLength(1)
   }, 60_000)
@@ -260,7 +258,7 @@ describe('a thread whose own agent cannot start', () => {
       busy: () => false,
       onEvent: () => () => {},
     } as never)
-    await heart.threadTalk.typed('topic:t1', 'hi')
+    await heart.threadTalk.typed('topic:t1', '@orch hi')
     expect(lines('topic:t1').at(-1)).toBe('Northwind could not answer: the plan is used up')
     expect(await client.log.read({ types: ['said_back'] })).toEqual([])
   })

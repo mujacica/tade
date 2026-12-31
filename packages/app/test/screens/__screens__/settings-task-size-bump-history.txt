@@ -5,25 +5,25 @@
   ▀▀│ □ Changed only           5  │                                                                                │    
   ▄▄│                             │  push never · approvals bypass · checks before push · red hold · wakes 8 · …   │    
    #│▌ Agents                    ▕│                                                                                │    
-  ▀▀│▌   push never · approvals… ▕│                                                                               ▕│    
-────│▌                           ▕│                                                                               ▕│    
-▖ ▄▄│  Talking to Tade           ▕│ CHECKS                                                                        ▕│    
-▌  M│    Tade on its default · … ▕│ Full run                                                                      ▕│    
-▘ ▀▀│                            ▕│     ◉ as it comes (batched where the project has test:related)                ▕│    
-    │  Away & notifications    ● ▕│     ○ per-task                                                                ▕│    
-    │    away off · reach loopb… ▕│     ○ batched                                                                 ▕│    
-    │                            ▕│                                                                               ▕│    
-    │  Projects              ▲ 1 ▕│ Show what CI says               ────████ on                                   ▕│    
+  ▀▀│▌   push never · approvals… ▕│     ◉ as it comes (batched where the project has test:related)                ▕│    
+────│▌                           ▕│     ○ per-task                                                                ▕│    
+▖ ▄▄│  Talking to Tade           ▕│     ○ batched                                                                 ▕│    
+▌  M│    Tade on its default · … ▕│                                                                               ▕│    
+▘ ▀▀│                            ▕│ Show what CI says               ────████ on                                   ▕│    
+    │  Away & notifications    ● ▕│                                                                               ▕│    
+    │    away off · reach loopb… ▕│                                                                               ▕│    
+    │                            ▕│ QUEUE                                                                         ▕│    
+    │  Projects              ▲ 1 ▕│ Automated work on a full plan   ────████ on                                   ▕│    
     │    2 differ from machine   ▕│                                                                               ▕│    
 ────│                            ▕│                                                                               ▕│    
-    │  Project groups            ▕│ QUEUE                                                                         ▕│╮   
-   ▦│    none yet                ▕│ Automated work on a full plan   ────████ on                                   ▕││   
-   ≡│                            ▕│                                                                               ▕││   
-   ○│  This machine            ● ▕│                                                                               █│╯   
-    │    laptop · awake          ▕│ TASK SIZE BUMPS                                                               █│    
-━   │                            ▕│ Recorded fires · last 7 days                                                  ▕│   ━
-    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Repeated failure                ────████ on                                   ▕│    
-    │  Tade itself               ▕│   1 · Detect repeated failures of the same tool and problem                   ▕│   ▕
+    │  Project groups            ▕│ TASK SIZE BUMPS                                                               ▕│╮   
+   ▦│    none yet                ▕│ Recorded fires · last 7 days                                                  ▕││   
+   ≡│                            ▕│ Repeated failure                ────████ on                                   ▕││   
+   ○│  This machine            ● ▕│   1 · Detect repeated failures of the same tool and problem                   █│╯   
+    │    laptop · awake          ▕│                                                                               █│    
+━   │                            ▕│ Failures to match                 ‹   3   ›                                   ▕│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
+    │  Tade itself               ▕│ Shared evidence window            ‹   15   ›                                  ▕│   ▕
     │    telemetry · extensions… ▕│                                                                               ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕

@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { TADE } from '@tade/core'
+import { agentOfThread, TADE } from '@tade/core'
 import type { Invocable, SkillSaid, SkillsHere } from '@tade/harnesses-core'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { chosenAction, couldHaveBeen, matchActions } from '../../src/commands.ts'
@@ -134,14 +134,24 @@ describe('where a line’s skills come from', () => {
 
   it('is the task’s agent, in a task’s thread, and a topic’s own agent, in a topic', () => {
     const inThread = (thread: string) => opened(thread)
-    expect(skillsAt(inThread('task:harbor/berths'), () => TADE)).toEqual({
+    expect(skillsAt(inThread('task:harbor/berths'), () => TADE, agentOfThread)).toEqual({
       to: 'agent',
       task: 'harbor/berths',
       thread: 'task:harbor/berths',
     })
-    expect(skillsAt(inThread('topic:k7f2'), () => TADE)).toMatchObject({
+    expect(
+      skillsAt(
+        inThread('topic:k7f2'),
+        () => TADE,
+        () => 'here/k7f2',
+      ),
+    ).toMatchObject({
       to: 'agent',
       thread: 'topic:k7f2',
+    })
+    // One with no agent of its own lists its orchestrator's.
+    expect(skillsAt(inThread('topic:k7f2'), () => TADE, agentOfThread)).toMatchObject({
+      to: 'talk',
     })
   })
 

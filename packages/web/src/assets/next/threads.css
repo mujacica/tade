@@ -1134,9 +1134,8 @@ a.th-group-hd.on {
   position: relative;
   padding: var(--s2) var(--s4) var(--s3);
 }
-/* The orchestrator's box (`.composer`, `pane.css`): who answers and what on are two small words in
-   its one line, before its presses, and with them under the words as those grow. */
-.btn.th-chip-who,
+/* The orchestrator's box (`.composer`, `pane.css`): who the words go to and what on are two small
+   words in its one line, before its presses, and with them under the words as those grow. */
 .btn.th-chip-model {
   flex: 0 1 auto;
   min-width: 44px;
@@ -1144,9 +1143,24 @@ a.th-group-hd.on {
   padding: 0 var(--s1);
   color: var(--dim);
   font-size: var(--fs1);
+  font-weight: 400;
+}
+.th-goes {
+  flex: 0 1 auto;
+  align-self: center;
+  min-width: 0;
+  padding: 0 var(--s2);
+  overflow: hidden;
+  color: var(--dim);
+  font-size: var(--fs1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.th-goes.is-asked {
+  color: var(--ink);
   font-weight: 500;
 }
-:is(.th-chip-who, .th-chip-model) .btn-words {
+.th-chip-model .btn-words {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

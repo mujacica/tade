@@ -266,7 +266,8 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   thread_restored: 'where this machine’s threads live, which its own window and away view draw',
   thread_seen: 'where this machine’s threads live, which its own window and away view draw',
   thread_trouble: 'why nobody answers in one of this machine’s threads, which its thread says',
-  thread_with: 'who answers in one of this machine’s threads, which only this machine asks',
+  thread_with:
+    'who answered in one of this machine’s threads, from before a message in one was a note',
   thread_retried: 'a question asked again in one of this machine’s threads, which only it asks',
   thread_summary: 'where this machine’s threads live, which its own window and away view draw',
   thread_model: 'what one of this machine’s threads runs on, which only this machine starts',

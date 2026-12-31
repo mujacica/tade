@@ -22,11 +22,9 @@ import { button, markIn as groupIn, markOf, onPocket, topHeading } from './make.
 import { HOME, pathOf } from './place.js'
 import {
   answersIn,
-  answersSaid,
   asksOf,
   automationRows,
   cardRow,
-  channelModelOf,
   chipOf,
   dayOf,
   factsOf,
@@ -37,15 +35,16 @@ import {
   keepThreads,
   messagesOf,
   ownersOf,
+  ownRuns,
   pinnedFirst,
   pressesOf,
   railOf,
   repliesOf,
   repliesSaid,
+  STARTS,
   sectionsOf,
   smallCount,
   sortedBy,
-  startsOf,
   tagOf,
   threadsKept,
   threadsPath,
@@ -251,7 +250,6 @@ export function threadsScreen(ctx, shell) {
       return `/api/talk/skills${owner && !owner.startsWith('@') ? `?o=${encodeURIComponent(owner)}` : ''}`
     },
     mentions: () => threadsPath('mentions', { channel: shownOpen }),
-    answers: (from) => void nextAnswers(from),
     model: (from) => void nextModel(from),
     begin: (words) => beginThread(words),
   })
@@ -264,8 +262,8 @@ export function threadsScreen(ctx, shell) {
     does: () => toChannel(),
   })
   main.head.prepend(toChan)
-  // Its presses as an agent's head has them (`pane.js`): ■ Stop, then ⋯ for the rest — pin, who
-  // answers, its bell, another channel, its agent — in away's line icons, never an emoji.
+  // Its presses as an agent's head has them (`pane.js`): ■ Stop, then ⋯ for the rest — pin,
+  // its bell, another channel, its agent — in away's line icons, never an emoji.
   const stop = button('Stop', {
     kind: 'bare th-stop',
     icon: 'stop',
@@ -303,7 +301,6 @@ export function threadsScreen(ctx, shell) {
     commands: true,
     skills: () => `/api/thread/skills?thread=${encodeURIComponent(ctx.place().at)}`,
     mentions: () => threadsPath('mentions', { thread: ctx.place().at }),
-    answers: (from) => void threadAnswers(from),
     model: (from) => void threadModel(from),
     begin: (words) => beginReply(words),
   })
@@ -321,7 +318,7 @@ export function threadsScreen(ctx, shell) {
   let shownOpen = ''
   /** A thread at the full width, its channel put away until it is closed or pressed back. */
   let whole = false
-  /** What the box chose for each channel's next message: `{ with, model, account, thinking, label }`. */
+  /** What the box chose for each channel's next message: `{ model, account, thinking, label }`. */
   const next = new Map()
   /** Words said in a thread and not in a read of it yet. */
   let replies = []
@@ -393,14 +390,6 @@ export function threadsScreen(ctx, shell) {
     later(() => chanBox.focus())
   }
 
-  /** Who answers the next message of a channel: as the box chose, else as the channel says. */
-  function nextOf(channel) {
-    const chosen = next.get(channel?.key)
-    const who = chosen?.with ?? channel?.answers?.who
-    if (!who) return { chosen, who: null, name: '' }
-    return { chosen, who, name: who === 'orchestrator' ? ownerName(channel) : '' }
-  }
-
   function beginThread(words) {
     const channel = shownOpen
     const chosen = next.get(channel)
@@ -408,7 +397,8 @@ export function threadsScreen(ctx, shell) {
     const mine = stream.sending(channel, words)
     return {
       async send({ ids, to }) {
-        const key = keyFor(channel, words)
+        const said = `${words}\n${to}`
+        const key = keyFor(channel, said)
         const came = await deliver(ctx, 'thread', {
           machine: 'here',
           was: 'new',
@@ -421,11 +411,10 @@ export function threadsScreen(ctx, shell) {
           model: chosen?.model ?? '',
           account: chosen?.account ?? '',
           thinking: chosen?.thinking ?? '',
-          ...(chosen?.with ? { with: chosen.with } : {}),
           ...(ids.length ? { files: ids } : {}),
-          ...(to.length ? { to } : {}),
+          to,
         })
-        heardIt(channel, words, key, came.lost)
+        heardIt(channel, said, key, came.lost)
         const thread = came.ok && came.rev?.startsWith('topic:') ? came.rev : null
         if (thread === null) return { ok: false, said: came.said }
         mine.settled(thread)
@@ -455,7 +444,8 @@ export function threadsScreen(ctx, shell) {
     ctx.paint()
     return {
       async send({ ids, to }) {
-        const key = keyFor(thread, words)
+        const asked = `${words}\n${to}`
+        const key = keyFor(thread, asked)
         const answer = await ctx.ask('POST', '/api/ask/thread', {
           was: 'thread',
           key,
@@ -463,9 +453,9 @@ export function threadsScreen(ctx, shell) {
           thread,
           said: words,
           ...(ids.length ? { files: ids } : {}),
-          ...(to.length ? { to } : {}),
+          to,
         })
-        heardIt(thread, words, key, answer.status === 0)
+        heardIt(thread, asked, key, answer.status === 0)
         const ok = answer.status === 200 && answer.body?.did !== false
         if (ok) {
           mine.done = Date.now()
@@ -484,32 +474,6 @@ export function threadsScreen(ctx, shell) {
   }
 
   // ── the menus ──
-  /** Who may answer, as a menu's rows: `choose(who)` where one is pressed. */
-  const whoRows = (all, now, choose) =>
-    all.map(([who, label, glyph = 'person']) => ({
-      label,
-      glyph,
-      value: who === now ? '✓' : '',
-      on: who === now,
-      pick: () => void choose(who),
-    }))
-  async function nextAnswers(from) {
-    const channel = channelAt()
-    const { chosen, who } = nextOf(channel)
-    const rows_ = whoRows(
-      [
-        ['orchestrator', ownerName(channel), 'talk'],
-        ['agent', 'New agent'],
-        ['nobody', 'Just a note', 'file'],
-      ],
-      who,
-      (picked) => {
-        next.set(channel.key, { ...chosen, with: picked })
-        ctx.paint()
-      },
-    )
-    ;(await restOf()).answersMenu(from, 'Who answers this message', rows_)
-  }
   /** What a choice in the model menu is kept as until it is sent. */
   const asModel = (one) =>
     one?.model || one?.account || one?.thinking
@@ -526,23 +490,6 @@ export function threadsScreen(ctx, shell) {
         ctx.paint()
       },
     })
-  }
-  async function threadAnswers(from) {
-    const view_ = held.thread.body
-    const thread = view_?.thread
-    if (!thread) return
-    const called = (view_.agents ?? []).filter((one) => !one.task.startsWith('here/'))
-    const rows_ = whoRows(
-      [
-        ['orchestrator', ownerName(channelAt(thread.home)), 'talk'],
-        ...(thread.kind === 'topic' ? [['agent', 'An agent of its own']] : []),
-        ...called.map((one) => [one.task, one.task.slice(one.task.indexOf('/') + 1)]),
-        ['nobody', 'Nobody: notes', 'file'],
-      ],
-      thread.with?.who,
-      async (who) => ctx.announce((await act(thread, 'with', '', { with: who })).said),
-    )
-    ;(await restOf()).answersMenu(from, 'Who answers here', rows_)
   }
   async function threadModel(from) {
     const thread = held.thread.body?.thread
@@ -561,26 +508,12 @@ export function threadsScreen(ctx, shell) {
     held.places.at = 0
     ctx.paint()
   }
-  /** A channel's ⋯: how it is read, who answers new threads in it, what they run on, and its bell. */
+  /** A channel's ⋯: how it is read, what new agents in it run on, and its bell. */
   async function channelMenu() {
     const channel = channelAt()
     if (channel === null) return
     const made = await restOf()
-    const always = (label) => `Answers new threads: ${label}`
-    const as = channel.answers?.from === 'channel' ? channel.answers.who : ''
     made.channelMenu(chanMore, channel, {
-      answers: channel.answers
-        ? whoRows(
-            [
-              ['', always('as every channel'), 'hash'],
-              ['orchestrator', always(ownerName(channel)), 'talk'],
-              ['agent', always('a new agent for each')],
-              ['nobody', always('nobody'), 'file'],
-            ],
-            as,
-            (answers) => setChannel('channelanswers', channel, { answers }),
-          )
-        : [],
       mute: async () => {
         const change = channel.muted ? 'unmute' : 'mute'
         ctx.announce((await channelAct(ctx, channel.rev, { change, channel: channel.key })).said)
@@ -597,12 +530,11 @@ export function threadsScreen(ctx, shell) {
         }),
     })
   }
-  /** ⋯: pin, who answers, the bell, another channel, its agent, and what it knows. */
+  /** ⋯: pin, the bell, another channel, its agent, and what it knows. */
   async function threadMenu() {
     const view_ = held.thread.body
     const thread = view_?.thread
     const row = taskRow(thread)
-    const own = thread?.with?.who === 'agent' || !thread?.with
     ;(await restOf()).threadMenu(more, view_, {
       act,
       agentAct,
@@ -610,7 +542,7 @@ export function threadsScreen(ctx, shell) {
       link: pressesOf(view_?.thread, held.places.body?.channels).link,
       agent: row === null ? null : pathOf({ ...HOME, task: row.id }),
       // The row under its first message has it too, a long way up in a long one.
-      runs: own ? chipOf(thread, channelAt(thread?.home), held.places.body) : null,
+      runs: ownRuns(thread) ? chipOf(thread, channelAt(thread?.home), held.places.body) : null,
       model: () => void threadModel(more),
       about: headOf(thread, held.places.body?.channels, owners).where,
       owners,
@@ -627,7 +559,7 @@ export function threadsScreen(ctx, shell) {
   }
 
   // ── what is done to a thread ──
-  /** A thread's own press — pin, mute, seen, model, who answers — against its `rev` as drawn. */
+  /** A thread's own press — pin, mute, seen, model — against its `rev` as drawn. */
   async function act(thread, change, channel = '', choice = null) {
     const came = await deliver(ctx, 'thread', {
       machine: 'here',
@@ -786,6 +718,18 @@ export function threadsScreen(ctx, shell) {
     }
   }
 
+  /** How a message works, as an empty box says it: whole, or shorter where that does not fit. */
+  const howTo = (owned, channel, lists) =>
+    owned?.box
+      ? [owned.box, 'Write a note']
+      : [
+          `Write a note · @orch asks ${ownerName(channel)} · @name asks an agent · / ${lists}`,
+          `Write a note · @orch or @name asks · / ${lists}`,
+          'A note · @orch or @name asks',
+          'Note · @orch or @name asks',
+          'A note, or @ to ask',
+        ]
+
   /** The channel: its messages, or its threads as a list; and what its box says. */
   function drawChannel(place, open, now) {
     const channel = channelAt(open)
@@ -799,51 +743,35 @@ export function threadsScreen(ctx, shell) {
     page.hidden = !listed
     stream.node.hidden = listed || drawn.empty
     if (stream.node.hidden) stream.newer.hidden = true
-    const { chosen, who, name: called } = nextOf(channel)
-    const answering = who === null || who === 'orchestrator' || who === 'nobody' ? who : 'agent'
+    const chosen = next.get(channel?.key)
     chan.waits(drawn.reading && drawn.empty, 'Loading messages…')
     chan.none.say(
       !drawn.reading && drawn.empty && !drawn.why,
       open === '' ? 'Pick a channel' : 'Start the first thread',
       channel === null
         ? ''
-        : answering === 'nobody'
-          ? `What you write in # ${channel.name} is kept as a note.`
-          : `Write in # ${channel.name}. The answer comes in a thread under it.`,
-      channel === null ? [] : startsOf(answering),
+        : `What you write in # ${channel.name} is a note. @ somebody to ask them: the answer comes in a thread under it.`,
+      channel === null ? [] : STARTS,
     )
     textIn(chan.said, drawn.why)
     const name = channel ? `# ${channel.name}` : ''
     chan.named(name)
     const owned = answersIn(null, channel, owners)
     chan.whose.draw(owned, 'page', open === held.places.body?.default)
-    const runs = channelModelOf(channel, held.places.body)
-    const sub = [
-      owned !== null && channel?.answers?.who === 'orchestrator'
-        ? ''
-        : answersSaid(channel?.answers),
-      channel?.answers?.who === 'agent' ? runs : '',
-      channel?.muted ? 'muted' : '',
-    ]
-      .filter(Boolean)
-      .join(' · ')
-    textIn(chan.sub, sub)
+    textIn(chan.sub, channel?.muted ? 'muted' : '')
     chanBox.node.hidden = channel === null
     const mine = asModel(chosen)
     const base = chipOf(null, channel, held.places.body)
     chanBox.update(open, {
-      box: owned?.box || `Message ${name}`,
-      brief: 'Message',
-      hint: '@ asks somebody · / skills',
-      who: who === null ? '' : answersSaid({ who, name: called }, true),
+      box: howTo(owned, channel, 'skills'),
       model:
-        who !== 'agent' || base === null || onPocket()
+        base === null || onPocket()
           ? null
           : mine
             ? { said: chosen.label ?? chosen.model ?? base.said, told: true }
             : base,
     })
-    return { name, sub }
+    return { name, sub: channel?.muted ? 'muted' : '' }
   }
 
   /** The rows of a thread: its messages by day, what is new under a rule, then what waits for an answer. */
@@ -1029,8 +957,7 @@ export function threadsScreen(ctx, shell) {
       stands.dataset.tone = state.tone
     }
     // What it runs on is its own agent's: an orchestrator answers on its own.
-    const own = thread?.with?.who === 'agent' || !thread?.with
-    const runs = own ? chipOf(thread, channelAt(thread?.home), held.places.body) : null
+    const runs = ownRuns(thread) ? chipOf(thread, channelAt(thread?.home), held.places.body) : null
     model.hidden = runs === null
     textIn(model.querySelector('.btn-words'), runs === null ? '' : `${runs.said} ▾`)
     model.title = runs?.pending ? 'Switches after this turn' : 'What it runs on'
@@ -1078,17 +1005,15 @@ export function threadsScreen(ctx, shell) {
     const owned = answersIn(thread, channelAt(thread?.home), owners)
     main.whose.draw(thread ? owned : null, 'thread', false)
     textIn(main.sub, owned === null ? in_ : '')
-    const name = thread?.with?.name ?? ''
     mainBox.node.hidden = thread === null && answer !== null
     mainBox.update(place.at, {
-      box: owned?.box || (thread === null ? '' : 'Add a reply'),
-      hint: '@ asks somebody else · / commands',
-      who: !thread?.with
-        ? ''
-        : thread.with.who === 'nobody'
-          ? 'Just notes'
-          : `To ${thread.with.who === 'agent' ? 'its agent' : name}`,
-      model: null,
+      box: thread === null ? [''] : howTo(owned, channelAt(thread.home), 'commands'),
+      // What its own agent runs on is in the row under its first message; here, only what one that
+      // `@agent` would start is to run on.
+      model:
+        ownRuns(thread) || onPocket()
+          ? null
+          : chipOf(thread, channelAt(thread?.home), held.places.body),
     })
     return { name: 'Thread', sub: owned?.said ?? in_, whole: thread?.title }
   }

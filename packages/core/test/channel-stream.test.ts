@@ -4,7 +4,6 @@ import { ConfigSchema } from '../src/config.ts'
 import type { TadeEvent } from '../src/events.ts'
 import { placesFrom } from '../src/places.ts'
 import { settingsOf } from '../src/settings.ts'
-import { channelAnswersOf } from '../src/thread-models.ts'
 import { threadArea, threadsFrom } from '../src/threads.ts'
 
 // A channel is the message each of its threads hangs from, and a thread says who answers in it,
@@ -105,24 +104,7 @@ describe('a channel’s stream', () => {
   })
 })
 
-describe('who answers in a thread, and what it waits for', () => {
-  it('keeps who answered before anybody said: its own agent, a task’s, else the orchestrator', () => {
-    expect(one([started('topic:a', 'hi')], 'topic:a').with).toBe('orchestrator')
-    const own = [started('topic:a', 'hi'), back('topic:a', { author: 'agent' })]
-    expect(one(own, 'topic:a').with).toBe('agent')
-    expect(one([line('task_done', {}, 'tade/fix')], 'task:tade/fix').with).toBe('tade/fix')
-  })
-
-  it('is as it was begun, and as last changed; a mention in it changes nothing', () => {
-    const events = [started('topic:a', 'hi', { answerer: 'agent' })]
-    events.push(line('said', { thread: 'topic:a', text: '@ci how far?', to: ['tade/ci'] }))
-    expect(one(events, 'topic:a').with).toBe('agent')
-    events.push(line('thread_with', { thread: 'topic:a', answerer: 'nobody' }))
-    expect(one(events, 'topic:a').with).toBe('nobody')
-    events.push(line('thread_with', { thread: 'topic:a', answerer: 'nonsense here' }))
-    expect(one(events, 'topic:a').with).toBe('nobody')
-  })
-
+describe('what a thread waits for', () => {
   it('is asked until each it asked has answered that line', () => {
     const events = [started('topic:a', 'hi', { to: ['@tade'] })]
     const first = seq
@@ -189,26 +171,5 @@ describe('following a thread', () => {
     ]
     const general = fold(events).area.channels[0]
     expect([general?.unread, general?.unreadFollowed]).toEqual([2, 1])
-  })
-})
-
-describe('who answers a new thread', () => {
-  it('is its channel’s answer, else every thread’s, else the orchestrator', () => {
-    expect(channelAnswersOf(ConfigSchema.parse({}), 'channel:general')).toEqual({
-      answers: 'orchestrator',
-      from: 'default',
-    })
-    const config = ConfigSchema.parse({
-      threads: { answers: 'agent' },
-      channels: { ideas: { answers: 'nobody' } },
-    })
-    expect(channelAnswersOf(config, 'channel:ideas')).toEqual({
-      answers: 'nobody',
-      from: 'channel',
-    })
-    expect(channelAnswersOf(config, 'channel:releases').answers).toBe('agent')
-    const rows = settingsOf(config).flatMap((group) => group.settings)
-    expect(rows.find((row) => row.path === 'channels.ideas.answers')?.value).toBe('nobody')
-    expect(rows.find((row) => row.path === 'threads.answers')?.value).toBe('agent')
   })
 })

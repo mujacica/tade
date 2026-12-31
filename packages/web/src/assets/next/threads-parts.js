@@ -8,10 +8,11 @@ import { classOn, el, into, keyed, placeholderOn, textIn } from '../dom.js'
 import { deliver } from './acts.js'
 import { boxClipOf } from './box-clip.js'
 import { fitWords } from './composer.js'
+import { askInTime } from './in-time.js'
 import { button, markIn as stateIn, markOf as stateOf } from './make.js'
 import { micOf } from './mic.js'
 import { filesIn } from './talk-row.js'
-import { enterSends, isLong, mentionsIn, namedIn, ownerNamed } from './threads.js'
+import { enterSends, isLong, mentionsIn, namedIn, ownerNamed, quotedAfter } from './threads.js'
 import { triggerOn } from './trigger.js'
 
 // The rows the Threads place lists threads by, and the mark of whose one is. Read with the
@@ -558,9 +559,12 @@ const NARROW = 640
 
 /**
  * `on`: `label`, for a screen reader; `skills()` and `mentions()`, where each list is read, and
- * `commands`, whether `/` lists those too; `answers(anchor)` and `model(anchor)`, what the two
- * presses open; `begin(words)`, asked as they leave the box, which answers what sends them —
- * `send({ ids, to })`, answering `{ ok, said }` — and `gone()`, for words that were not taken.
+ * `commands`, whether `/` lists those too; `model(anchor)`, what its press opens; `begin(words)`,
+ * asked as they leave the box, which answers what sends them — `send({ ids, to })`, answering
+ * `{ ok, said }` — and `gone()`, for words that were not taken.
+ *
+ * **Its words are a note unless they mention somebody**: who they go to is said beside Send as they
+ * are typed, and `to` is exactly those, empty for a note, since only here is it known what was pasted.
  */
 export function boxOf(ctx, on) {
   const node = el('form', { class: 'th-box' })
@@ -568,35 +572,33 @@ export function boxOf(ctx, on) {
   const placeholder = placeholderOn(words)
   const send = button('', { kind: 'send is-quiet', icon: 'send', label: 'Send' })
   send.setAttribute('type', 'submit')
-  const chip = (klass, does) => {
-    const made = button('', { kind: `bare ${klass}`, does: () => void does(made) })
-    made.setAttribute('aria-haspopup', 'menu')
-    return made
-  }
-  const answers = chip('th-chip-who', on.answers)
-  const model = chip('th-chip-model', on.model)
+  const model = button('', { kind: 'bare th-chip-model', does: () => void on.model(model) })
+  model.setAttribute('aria-haspopup', 'menu')
+  /** Who the words go to, as they are typed: `A note`, or `To` whoever they mention. */
+  const goes = el('span', { class: 'th-goes', attrs: { role: 'status' } })
   const said = el('p', { class: 'quiet', attrs: { role: 'status' } })
   // Dictation: the words after what is typed, never sent by it.
-  const put = (text) => {
-    words.value = text
-    draw()
-  }
-  const mic = micOf({ input: words, put, say: (w) => textIn(said, w) })
+  const mic = micOf({ input: words, put: (w) => put(w), say: (w) => textIn(said, w) })
   // Pictures and files with the words, handed over first (`box-files.js`).
   const files = boxClipOf(ctx, said)
   const field = el('div', { class: 'composer talk-field th-field' })
   const row = el('div', { class: 'talk-row' })
-  files.intoRow(field, row, field, words, answers, model, mic.node, send)
+  files.intoRow(field, row, field, words, goes, model, mic.node, send)
   into(node, into(field, row), said)
 
-  /** Who can be asked where the words go, once an `@` was typed there. */
+  /** Who can be asked where the words go, once an `@` was typed there; `asked`, the names looked for past its end. */
   let known = null
+  let looking = false
+  let listing = null
+  /** The words as last looked at, and where the `@`s that were pasted into them are. */
+  let last = ''
+  let quoted = []
   /** What is said under the box because of the words in it now, and goes when they do. */
   let trouble = ''
   /** What it is on now, and the words left unsent in each other place. */
   let at = null
   const unsent = new Map()
-  let shown = { box: '', hint: '', who: '', to: '', model: null }
+  let shown = { box: [''], model: null }
   /** The words a starter put here, which another starter replaces while they are untouched. */
   let started = ''
 
@@ -604,30 +606,86 @@ export function boxOf(ctx, on) {
     opens: /^\s*\/|(?:^|\s)@/,
     sources: (made) => [
       made.slashOf(ctx, on.skills, on.commands),
-      made.mentionsOf(ctx, on.mentions, (got) => {
-        known = got
-        draw()
-      }),
+      made.mentionsOf(
+        ctx,
+        () => {
+          listing = at
+          return on.mentions()
+        },
+        (got) => {
+          // Read for a place left since, it says nobody who is here.
+          if (listing !== at) return
+          known = got
+          draw()
+        },
+      ),
     ],
     over: field,
-    put,
+    put: (text) => put(text),
     failed: (why) => textIn(said, why),
   })
   words.addEventListener('input', (event) => {
     list.typed(event)
+    moved(/^insertFrom(Paste|Drop)/.test(event?.inputType ?? ''))
     draw()
   })
-  // The hint — @, / — is said while the box is focused, never as its standing words.
-  words.addEventListener('focus', () => draw())
-  words.addEventListener('blur', () => draw())
+
+  /** The words are something else now: what was pasted moves with them. */
+  function moved(pasted = false) {
+    quoted = quotedAfter(quoted, last, words.value, pasted)
+    last = words.value
+  }
+  function put(text) {
+    words.value = text
+    moved()
+    draw()
+  }
+  /** Words put in with where their pasted `@`s are, as they left. */
+  function hold(text, at_) {
+    words.value = last = text
+    quoted = at_
+  }
+
+  /** `known`, or as much more of it as says who `names` are; null where it could not be read. */
+  async function read(path, now, names) {
+    let got = now
+    const look = async (q) => {
+      const came = await askInTime(ctx.ask, `${path}${q ? `&q=${encodeURIComponent(q)}` : ''}`)
+      return came.status === 200 && Array.isArray(came.body?.who) ? came.body : null
+    }
+    got ??= await look('')
+    for (const name of got !== null && got.left > 0 ? names : []) {
+      const more = await look(name)
+      if (more === null) return null
+      const who = [
+        ...got.who,
+        ...more.who.filter((one) => !got.who.some((has) => has.id === one.id)),
+      ]
+      got = { ...got, who, asked: [...(got.asked ?? []), name.toLowerCase()] }
+    }
+    return got
+  }
+  /** Who the names being typed are, read once they rest: said before anything is sent. */
+  function lookUp() {
+    if (looking) return
+    looking = true
+    const place = at
+    setTimeout(async () => {
+      const { unread } = namedIn(words.value, known, quoted)
+      const got =
+        place !== at || unread.length === 0 ? null : await read(on.mentions(), known, unread)
+      looking = false
+      if (place !== at || got === null) return
+      known = got
+      draw()
+    }, 200)
+  }
 
   /** As tall as its words, asked again only where they, its width or what is beside them changed. */
   let fitted = ''
   function fit() {
     const wide = field.clientWidth || 0
-    const now = [wide, answers.textContent, model.hidden || model.textContent, words.value].join(
-      '\n',
-    )
+    const now = [wide, goes.textContent, model.hidden || model.textContent, words.value].join('\n')
     if (now === fitted) return
     fitted = now
     // A thread's column on a wide page is as narrow as a phone: its words need the width as much.
@@ -635,16 +693,24 @@ export function boxOf(ctx, on) {
   }
 
   function draw() {
-    const focused = globalThis.document?.activeElement === words && shown.hint !== ''
-    const brief = shown.brief ?? shown.box
-    if (focused) placeholder(`${shown.box} · ${shown.hint}`, shown.box, brief)
-    else placeholder(shown.box, brief)
-    const named = namedIn(words.value, known)
-    const who = named.names.length > 0 ? `To ${named.names.join(', ')}` : shown.who
-    answers.hidden = who === ''
-    textIn(answers.querySelector('.btn-words'), `${who} ▾`)
-    answers.title = who
-    model.hidden = shown.model === null
+    placeholder(...shown.box)
+    const named = namedIn(words.value, known, quoted)
+    if (named.unread.length > 0) lookUp()
+    const typed = words.value.trim()
+    const asks = named.to.length > 0
+    // `/` with nobody asked is a command, or refused in words: never called a note.
+    const heads =
+      named.unread.length > 0
+        ? 'Reading who is here'
+        : asks
+          ? `To ${named.names.join(', ')}`
+          : typed === '' || typed.startsWith('/') || named.stops
+            ? ''
+            : 'A note'
+    textIn(goes, heads)
+    goes.hidden = heads === ''
+    classOn(goes, 'is-asked', asks)
+    model.hidden = shown.model === null || !named.to.some((id) => id.startsWith('here/'))
     textIn(model.querySelector('.btn-words'), shown.model === null ? '' : `${shown.model.said} ▾`)
     classOn(model, 'is-told', shown.model?.told === true)
     const runs = shown.model?.pending ? 'Switches after this turn' : 'What it runs on'
@@ -666,29 +732,48 @@ export function boxOf(ctx, on) {
     if (typed.trim() === '') return
     list.close()
     const from = at
-    const { to } = namedIn(typed, known)
+    const named = namedIn(typed, known, quoted)
+    if (named.stops) return draw()
+    const as = { typed, quoted, known, named, path: on.mentions() }
     const mine = on.begin(typed)
     textIn(said, 'Sending…')
     // Out of the box at once: the words are on the screen where they were said, or back here.
-    words.value = ''
+    hold('', [])
     draw()
-    turn = turn.then(() => sent(typed, mine, to.slice(0, 4), from))
+    turn = turn.then(() => sent(as, mine, from))
   }
-  async function sent(typed, mine, to, from) {
+  /** Whom the words ask, read now where a name in them was not known yet: `{ to }`, or why not. */
+  async function whom({ typed, quoted, known, named, path }) {
+    if (named.unread.length === 0) return { to: named.to }
+    const got = await read(path, known, named.unread)
+    if (got === null)
+      return { why: 'Who is here could not be read, so it was not sent. Send again.' }
+    const now = namedIn(typed, got, quoted)
+    return now.stops ? { why: now.trouble } : { to: now.to }
+  }
+  async function sent(as, mine, from) {
+    const { typed } = as
     let came = null
-    await files.send(async (ids) => {
-      came = await mine.send({ ids, to })
-      return came
-    })
+    const { to, why } = await whom(as)
+    if (to === undefined) came = { ok: false, said: why }
+    else
+      await files.send(async (ids) => {
+        came = await mine.send({ ids, to })
+        return came
+      })
     const ok = came?.ok === true
     // A file not taken was said under the box already, and the words were not sent.
     if (ok) textIn(said, '')
     else if (came !== null) textIn(said, came.said)
     if (!ok) {
       mine.gone()
-      if (from !== at) unsent.set(from, typed)
-      else if (words.value === '') words.value = typed
-      else words.value = `${typed}\n${words.value}`
+      if (from !== at) unsent.set(from, as)
+      else if (words.value === '') hold(typed, as.quoted)
+      else
+        hold(`${typed}\n${words.value}`, [
+          ...as.quoted,
+          ...quoted.map((one) => one + typed.length + 1),
+        ])
     }
     draw()
   }
@@ -702,6 +787,7 @@ export function boxOf(ctx, on) {
     start(text) {
       const typed = words.value === started ? '' : words.value.trimEnd()
       words.value = typed === '' ? text : `${typed}\n${text}`
+      moved()
       started = typed === '' ? text : ''
       draw()
       words.focus()
@@ -711,8 +797,9 @@ export function boxOf(ctx, on) {
     /** What it is on and what it says there: the words left unsent in each place wait in it. */
     update(place, says) {
       if (place !== at) {
-        if (at !== null && words.value !== '') unsent.set(at, words.value)
-        words.value = unsent.get(place) ?? ''
+        if (at !== null && words.value !== '') unsent.set(at, { typed: words.value, quoted })
+        const left = unsent.get(place)
+        hold(left?.typed ?? '', left?.quoted ?? [])
         unsent.delete(place)
         at = place
         known = null

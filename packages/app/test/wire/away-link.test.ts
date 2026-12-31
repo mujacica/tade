@@ -4,7 +4,7 @@ import { request } from 'node:http'
 import { join } from 'node:path'
 import type { EventFilter, LaneId, TadeEvent } from '@tade/core'
 import {
-  channelAnswersOf,
+  NEW_AGENT,
   noSpend,
   ScheduleDoes,
   TADE,
@@ -309,21 +309,17 @@ function threadsFor(wire: Wiring): AwayDeps['threads'] {
     askable: async ({ thread }) => {
       const own = thread === null ? null : threadAgentOf(thread)
       const one = thread === null ? undefined : threads.shown()?.fold.byKey.get(thread)
-      const known = askableIn({
+      return askableIn({
         config: wire.opts.config,
         owner: TADE,
         agents: [{ task: AT_WORK, state: 'working' }],
-        own: own !== null && agents.has(thread ?? '') ? { id: own, state: 'idle' } : null,
+        own:
+          own === null
+            ? { id: NEW_AGENT, state: null }
+            : { id: own, state: agents.has(thread ?? '') ? 'idle' : null },
         inThread: new Set(one?.answered ?? []),
       })
-      const why = 'answers only in its own channels'
-      const elsewhere = { id: 'northwind', name: 'Northwind', says: 'northwind', why }
-      return [
-        ...known,
-        { ...elsewhere, kind: 'orchestrator', project: null, state: null, inThread: false },
-      ]
     },
-    channelAnswers: (channel) => channelAnswersOf(wire.opts.config, channel).answers,
     asks,
     freely: async () => true,
     since: () => null,
@@ -370,15 +366,6 @@ function threadsFor(wire: Wiring): AwayDeps['threads'] {
     channelMuted: () => false,
     changeModel: (thread, told, by) => models.change(thread, told, by),
     channelModelSet: async () => 'set',
-    answersIn: (channel) => channelAnswersOf(wire.opts.config, channel),
-    channelAnswersSet: async (channel, answers) => {
-      const id = channel.slice('channel:'.length)
-      wire.opts.config.channels[id] = {
-        ...wire.opts.config.channels[id],
-        answers: answers === '' ? undefined : (answers as never),
-      }
-      return 'set'
-    },
     calledState: () => 'working',
     jobOf: () => ({ title: null, doing: null, model: null }),
     fileOf: async (id) =>
@@ -428,7 +415,6 @@ function threadsFor(wire: Wiring): AwayDeps['threads'] {
       ),
     words: () => [],
     start: (req) => talk.start(req),
-    answerWith: (thread, answerer, by) => talk.answerWith(thread, answerer, by),
     retry: (thread, line, by) => talk.retry(thread, line, by),
     ahead: (id, line) => talk.ahead(id, line),
     askable: (at) => talk.known(at),

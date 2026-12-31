@@ -42,7 +42,7 @@
                                                                                                    ▕
                                                                                                    ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                              ▕
-─ ↳ # general › Safari login fails ─ To Tade ▾ ─────────────────────────────────────────────────────
- Add a reply · @ asks somebody else · / commands                                                    
+─ ↳ # general › Safari login fails ─ A note ────────────────────────────────────────────────────────
+ Write a note · @orch asks Tade · @name asks an agent · / commands                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
         claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

@@ -203,6 +203,10 @@ export const CONVERSATIONS_KEPT =
 export const VOICE_IS_GONE =
   'Tade no longer listens or speaks: your phone’s or your computer’s own dictation types into the line'
 
+/** What became of who answers a thread by itself (`threads.answers`, a channel's own). */
+export const MENTIONS_ANSWER =
+  'nobody answers a thread by itself now: a message in one is a note, and @orch or an agent’s @name asks'
+
 /**
  * What became of lessons (`orchestrator.reflect`, `tade skills`,
  * `tade_propose_skill`), which Tade proposed for itself and nobody ever
@@ -283,6 +287,8 @@ const GONE: readonly (readonly [pattern: string, said: string])[] = [
   ['surfaces.intake.sources.*.template', TEMPLATES_ARE_GONE],
   ['surfaces.intake.sources.*.document', TEMPLATES_ARE_GONE],
   ['surfaces.voice', VOICE_IS_GONE],
+  ['threads.answers', MENTIONS_ANSWER],
+  ['channels.*.answers', MENTIONS_ANSWER],
 ]
 
 /**

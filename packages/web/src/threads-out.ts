@@ -16,9 +16,9 @@ import {
   type JobOut,
   jobsOut,
   lineMoreOut,
+  NOTES,
   newestIn,
   type WithOut,
-  withOut,
 } from './channel-out.ts'
 
 // The threads as a device reads them (`tade/1`'s `places`, `threads` and
@@ -40,9 +40,6 @@ import {
 // **Every word is material, cleaned before it is handed here** (`clean`),
 // and cut to the protocol's bounds; what does not fit is counted (`left`),
 // never dropped without a number.
-
-/** Who answers a new thread that mentions nobody: `@tade/core`'s `ChannelAnswers`, said again. */
-export type ChannelAnswers = 'orchestrator' | 'agent' | 'nobody'
 
 /** The protocol's bounds, said again (`@tade/protocol`'s `threads.ts`). */
 export const THREADS_OUT_MOST = {
@@ -172,7 +169,7 @@ export interface PlaceOut {
   model?: ThreadModelOut
   notify?: 'all' | 'asks' | 'none'
   owner?: string
-  answers?: { who: ChannelAnswers; name: string; from: 'channel' | 'threads' | 'default' }
+  answers?: WithOut & { from: 'channel' | 'threads' | 'default' }
   unreadFollowed?: number
   newest?: LineOut | null
   rev: string
@@ -400,11 +397,6 @@ export interface ThreadsMore {
   wordsAt(thread: string, n: number): string | null
   /** How an agent a thread called stands now (`Thread.agents`); absent, the view names none. */
   calledState?(task: string): ThreadCalledState
-  /** Who answers a new thread in a channel, and where that was said (`channelAnswersOf`). */
-  answersIn?(channel: string): {
-    answers: ChannelAnswers
-    from: 'channel' | 'threads' | 'default'
-  }
   /** How many a question waits behind, by whom it asked and its line (`ThreadTalk.ahead`). */
   ahead?(to: string, line: number): number
   /** What is known of an agent for its card in the thread that made it. */
@@ -472,7 +464,6 @@ export function threadRev(thread: Thread, agent: ThreadAgentIn | undefined): str
     `f${thread.followed ? 1 : 0}`,
     `m${thread.muted ? 1 : 0}`,
     `n${thread.notify ?? ''}`,
-    `w${thread.with}`,
     `a${thread.archived ? 1 : 0}`,
     `g${agent === undefined ? '-' : agent.running ? 'r' : agent.gone ? 'x' : 's'}`,
     thread.title,
@@ -637,7 +628,7 @@ export function threadOut(
             title: sortTitle(input.clean(thread.title)),
           },
           ...(thread.autoArchived ? { autoArchived: true as const } : {}),
-          with: withOut(thread.with, more.owners?.ofThread(thread.key) ?? '', more),
+          with: NOTES,
         }),
     rev: threadRev(thread, agent),
   }
@@ -670,26 +661,11 @@ function placeOut(place: PlaceView, clean: (text: string) => string, more?: Thre
           model: more.channelModel(place.key),
           notify: more.channelNotify(place.key),
           ...(more.owners ? { owner: more.owners.ofPlace(place) } : {}),
-          ...(more.answersIn === undefined
-            ? {}
-            : { answers: answersOut(place, more.answersIn(place.key), more) }),
+          answers: { ...NOTES, from: 'default' },
           unreadFollowed: place.unreadFollowed,
           newest: newestIn(place.threads, { clean, more }),
         }),
     rev: placeRev(place),
-  }
-}
-
-/** Who answers a new thread in a channel, and what the box calls them. */
-function answersOut(
-  place: PlaceView,
-  { answers, from }: { answers: ChannelAnswers; from: 'channel' | 'threads' | 'default' },
-  more: ThreadsMore,
-): NonNullable<PlaceOut['answers']> {
-  return {
-    who: answers,
-    name: withOut(answers, more.owners?.ofPlace(place) ?? '', more).name,
-    from,
   }
 }
 

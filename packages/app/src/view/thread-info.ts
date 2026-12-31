@@ -56,15 +56,14 @@ export function threadInfoRows(
   most = 6,
 ): { text: string; hits: Hit[] }[] {
   const out: { text: string; hits: Hit[] }[] = []
-  // Who answers is the row above; whose the channel is is said only where it could be another's.
-  if (owner !== null)
-    out.push(
-      new Row(width, skin, pointer)
-        .space()
-        .text('channel of ', skin.hint)
-        .text(shortened(ownerName(owner), Math.max(4, width - 14)), skin.busy)
-        .build(),
-    )
+  const whose = owner === null ? 'Tade' : ownerName(owner)
+  out.push(
+    new Row(width, skin, pointer)
+      .space()
+      .text('@orch asks ', skin.hint)
+      .text(shortened(whose, Math.max(4, width - 14)), skin.busy)
+      .build(),
+  )
   const agents = thread.agents
   if (agents.length === 0) {
     out.push(

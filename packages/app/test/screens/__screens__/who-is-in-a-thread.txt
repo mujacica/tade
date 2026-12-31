@@ -1,13 +1,13 @@
  ▄▀   T A D E    Threads  # releases                                                       ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS  4                     / search  ▕│ # releases  Tade answers ▾                 T  Tade ▾ │ Thread  # releases   T                  ⋯   wide   × 
+▖ ▄▄▄ │ THREADS  4                     / search  ▕│ # releases                                 T  Tade ▾ │ Thread  # releases   T                  ⋯   wide   × 
 ▌  1  │                                          ▕│ links tade-mobile, tade                              │ Release 0.6.0                                        
-▘ ▀▀▀ │  T  Tade                             +   ▕│──────────────────────────────────────────────────────│ Tade answers ▾                                       
-  ▄▄▄ │  # general                             2 ▕│                                                      │  ★ unpin  p   unfollow  f   mute  m                  
-   #  │  # releases                ? asks you  1 ▕│                                                      │ 6 msgs · started Sun 13 Sep 12:10                    
-  ▀▀▀ │  # incidents                             ▕│                                                      │ channel of Tade                                      
-──────│                                          ▕│                                                      │   tade/release-0-6-0  task                ? asks you 
-▖ ▄▄▄ │  N  Northwind                        +   ▕│ Today                                                │──────────────────────────────────────────────────────
+▘ ▀▀▀ │  T  Tade                             +   ▕│──────────────────────────────────────────────────────│  ★ unpin  p   unfollow  f   mute  m                  
+  ▄▄▄ │  # general                             2 ▕│                                                      │ 6 msgs · started Sun 13 Sep 12:10                    
+   #  │  # releases                ? asks you  1 ▕│                                                      │ @orch asks Tade                                      
+  ▀▀▀ │  # incidents                             ▕│                                                      │   tade/release-0-6-0  task                ? asks you 
+──────│                                          ▕│                                                      │──────────────────────────────────────────────────────
+▖ ▄▄▄ │  N  Northwind                        +   ▕│ Today                                                │                                                     ▕
 ▌  M  │  # northwind                           1 ▕│ ──────────────────────────────────────────────────── │  Y  You  12:44                                      ▕
 ▘ ▀▀▀ │                                          ▕│  Y  You  12:10  ★                                    │     /every fri 16:00 post merged PRs here           ▕
       ┃  B  Bluefin                          +   ▕│     Cut 0.6.0 once the two agents land. Track it     │                                                     ▕
@@ -28,7 +28,7 @@
                                                                                                                                                                ▕
                                                                                                                                                                ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
-─ ↳ # releases › Release 0.6.0 ─ To Tade ▾ ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Add a reply · @ asks somebody else · / commands                                                                                                                
+─ ↳ # releases › Release 0.6.0 ─ A note ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Write a note · @orch asks Tade · @name asks an agent · / commands                                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

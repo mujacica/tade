@@ -1,6 +1,6 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ THREADS  3                     / search  ▕│ # general  Tade answers ▾                            │ Thread  # general                       ⋯   wide   × 
+  ▄▄▄ │ THREADS  3                     / search  ▕│ # general                                            │ Thread  # general                       ⋯   wide   × 
    ✓  │                                          ▕│──────────────────────────────────────────────────────│──────────────────────────────────────────────────────
   ▀▀▀ │  # general                             2 ▕│                                                      │  Y  You  Today at 12:50                              
   ▄▄▄ │  # releases                ? asks you  1 ▕│                                                      │ which of the two backups should I keep?              
@@ -40,7 +40,7 @@
                                                                                                                                                                ▕
                                                                                                                                                                ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
-─ ↳ # general › Which backup to keep ─ To Tade ▾ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Add a reply · @ asks somebody else · / commands                                                                                                                
+─ ↳ # general › Which backup to keep ─ A note ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Write a note · @orch asks Tade · @name asks an agent · / commands                                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

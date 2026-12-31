@@ -63,9 +63,10 @@ export function mentionRows(frame: Pick<Frame, 'mention'>, skin: Skin): MenuRow[
       (one.kind === 'orchestrator'
         ? `orchestrator${one.inThread ? ' · in this thread' : ''}`
         : [
-            one.project === null ? null : printable(one.project),
+            // A thread's own agent is of no project: what it is stands there.
+            printable(one.project ?? one.name),
             one.state === null ? null : (STATE_WORDS[one.state] ?? one.state),
-            one.inThread ? 'in this thread' : null,
+            one.inThread && one.project !== null ? 'in this thread' : null,
           ]
             .filter(Boolean)
             .join(' · '))

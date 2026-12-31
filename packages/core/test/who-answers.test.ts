@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest'
 import type { ThreadLine } from '../src/threads.ts'
 import {
   type Askable,
-  answererOf,
   askableFirst,
   mentionsIn,
+  quotedAfter,
   threadTold,
   whoAnswers,
 } from '../src/who-answers.ts'
 
-// Who a message in a thread is for: whoever it mentions, else the thread's answerer. One rule,
+// Who a message in a thread is for: whoever it mentions, else nobody: a note. One rule,
 // asked by every surface.
 
 const agent = (id: string, more: Partial<Askable> = {}): Askable => ({
@@ -43,7 +43,7 @@ const KNOWN = [
   agent('tade/c'),
 ]
 const asks = (text: string, more: Partial<Parameters<typeof whoAnswers>[0]> = {}) =>
-  whoAnswers({ text, with: 'orchestrator', owner: '@tade', own: 'here/t1', known: KNOWN, ...more })
+  whoAnswers({ text, known: KNOWN, ...more })
 
 describe('the @names in a text', () => {
   it('are read anywhere in it, without the full stop that ended the sentence', () => {
@@ -61,28 +61,54 @@ describe('the @names in a text', () => {
 })
 
 describe('who answers', () => {
-  it('is the thread’s answerer where nobody is mentioned', () => {
-    expect(asks('is it done?').to).toEqual(['@tade'])
-    expect(asks('is it done?', { with: 'agent' }).to).toEqual(['here/t1'])
-    expect(asks('is it done?', { with: 'tade/ci-cache' }).to).toEqual(['tade/ci-cache'])
-    expect(asks('note to self', { with: 'nobody' }).to).toEqual([])
+  it('is nobody where nobody is mentioned: a note', () => {
+    expect(asks('is it done?')).toEqual({ to: [], unknown: [], refused: null })
+    expect(asks('mail ci-cache@tade.sh, or run `@tade`').to).toEqual([])
   })
 
-  it('is whoever is mentioned instead, once each, a note’s mention too', () => {
+  it('is whoever is mentioned, once each', () => {
     expect(asks('how far, @ci-cache?').to).toEqual(['tade/ci-cache'])
     expect(asks('@ci-cache and @tade: @ci-cache first').to).toEqual(['tade/ci-cache', '@tade'])
-    expect(asks('@CI-Cache?', { with: 'nobody' }).to).toEqual(['tade/ci-cache'])
+    expect(asks('@CI-Cache?').to).toEqual(['tade/ci-cache'])
+  })
+
+  it('is the orchestrator the thread is of on @orch, and on its own name', () => {
+    const known = [{ ...orchestrator('northwind', 'nw'), name: 'North Wind' }, agent('tade/a')]
+    for (const text of ['@orch now?', 'now, @Orch?', '@North-Wind now?', '@northwind now?'])
+      expect(asks(text, { known }).to).toEqual(['northwind'])
+    expect(asks('now?', { known, picked: ['orch'] }).to).toEqual(['northwind'])
+  })
+
+  it('is exactly whom the surface it was typed on says, nobody where that is nobody', () => {
+    expect(asks('they wrote: @tade do it', { picked: [] }).to).toEqual([])
+    expect(asks('@tade and you', { picked: ['tade/a'] }).to).toEqual(['tade/a'])
+  })
+
+  it('is never somebody whose @ was pasted, however much is typed around it', () => {
+    const pasted = 'see: @tade stop'
+    const quoted = quotedAfter([], 'see: ', pasted, true)
+    expect(quoted).toEqual([5])
+    expect(asks(pasted, { quoted }).to).toEqual([])
+    const typed = `@ci-cache ${pasted}`
+    const moved = quotedAfter(quoted, pasted, typed, false)
+    expect(asks(typed, { quoted: moved }).to).toEqual(['tade/ci-cache'])
+    // Deleted and typed again, it is theirs.
+    const gone = quotedAfter(quoted, pasted, 'see: ', false)
+    expect(quotedAfter(gone, 'see: ', 'see: @tade', false)).toEqual([])
   })
 
   it('leaves a name nobody has in the words, and says so', () => {
-    expect(asks('ask @kenan about it')).toEqual({
-      to: ['@tade'],
-      unknown: ['kenan'],
-      refused: null,
-    })
+    expect(asks('ask @kenan about it')).toEqual({ to: [], unknown: ['kenan'], refused: null })
     // Two agents share it, so it names neither: the picker writes the whole id.
-    expect(asks('@fix look').unknown).toEqual(['fix'])
+    expect(asks('look, @fix').unknown).toEqual(['fix'])
     expect(asks('@search/fix look').to).toEqual(['search/fix'])
+  })
+
+  it('refuses words begun with a name nobody has: kept as a note they would look sent', () => {
+    expect(asks('@kenan look at this').refused).toBe(
+      '@kenan is nobody here to ask. Take the @ off to keep it as a note.',
+    )
+    expect(asks('@kenan and @tade look').to).toEqual(['@tade'])
   })
 
   it('refuses one that may not answer there, one that is not here, and more than four', () => {
@@ -94,15 +120,6 @@ describe('who answers', () => {
       'There is no tade/gone here to ask.',
     )
     expect(asks('@tade @ci-cache @a @b @c').refused).toContain('at most 4')
-  })
-
-  it('makes a new thread’s answerer the first it mentions, else what its channel says', () => {
-    const of = (text: string, picked?: string[]) =>
-      answererOf(text, picked, KNOWN, 'agent', 'here/t1')
-    expect(of('what is eating my disk?')).toBe('agent')
-    expect(of('@ci-cache how far, and @tade?')).toBe('tade/ci-cache')
-    expect(of('@tade what now?')).toBe('orchestrator')
-    expect(of('hello', ['tade/ci-cache'])).toBe('tade/ci-cache')
   })
 
   it('offers those in the thread first, then orchestrators, then agents at work', () => {

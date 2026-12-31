@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { ProcessTerminal, type Terminal } from '@earendil-works/pi-tui'
-import { type Arming, closeBy, TADE, type Unclosed } from '@tade/core'
+import { type Arming, agentOfThread, closeBy, NEW_AGENT, TADE, type Unclosed } from '@tade/core'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
 import { type FaceCapabilities, faceSkin, NOBODY_LOOKING, ON_THIS_MACHINE } from './faces.ts'
 import { Grammar } from './grammar.ts'
@@ -67,7 +67,7 @@ import type { Settings, SettingTools } from './wire/settings.ts'
 import { SlashSkills, skillsAt } from './wire/slash-skills.ts'
 import { Spend } from './wire/spend.ts'
 import { talkWire } from './wire/talk-wire.ts'
-import type { ThreadTools } from './wire/thread-talk.ts'
+import { skillAsksNobody, type ThreadTools } from './wire/thread-talk.ts'
 import { Todos } from './wire/todos.ts'
 import { unseenTerminal } from './wire/unseen.ts'
 import { Updates, type UpdateTools } from './wire/updates.ts'
@@ -421,15 +421,36 @@ export class App {
             where.startsWith('channel:')
               ? this.heart.whoseChannel(where)
               : this.heart.threads.whose(where),
-          (thread) => this.heart.threads.shown()?.fold.byKey.get(thread)?.with,
+          (thread) =>
+            agentOfThread(thread, this.heart.threads.shown()?.fold.byKey.get(thread)?.agents),
         ),
+      asks: async (at, said, typed) => {
+        const channel = at.to === 'talk' ? (at.channel ?? null) : null
+        if (at.thread === null && channel === null) return { at }
+        const to = await this.heart.asksAsTyped(
+          { thread: at.thread, channel },
+          typed ?? { text: said, quoted: [] },
+        )
+        const [first] = to
+        if (first === undefined) throw new Error(skillAsksNobody(said))
+        // A new agent has none of its own yet: the channel's orchestrator's are what it is given.
+        if (first.includes('/') && first !== NEW_AGENT)
+          return { at: { to: 'agent', task: first, thread: at.thread }, to }
+        const id = at.thread === null ? null : this.heart.threads.whose(at.thread)
+        return {
+          at: at.to === 'talk' || id === null ? at : { to: 'talk', id, thread: at.thread },
+          to,
+        }
+      },
       read: (at, taken) =>
         at.to === 'agent'
           ? this.opts.client.agentSkills(at.task)
           : this.orchestrators.of(at.id).skills(taken),
-      send: (at, said, skill) => {
-        if (at.thread !== null) this.heart.sayInThreadWith(at.thread, said, skill)
-        else if (at.to === 'talk' && at.channel !== undefined) this.heart.sayInChannel(said, skill)
+      send: (at, said, skill, to) => {
+        if (at.thread !== null)
+          this.heart.sayInThreadWith(at.thread, said, { skill, ...(to ? { to } : {}) })
+        else if (at.to === 'talk' && at.channel !== undefined)
+          this.heart.sayInChannel(said, undefined, skill, to)
         else if (at.to === 'talk') this.orchestrators.of(at.id).sayWithSkill(said, skill)
       },
     })
@@ -477,12 +498,12 @@ export class App {
       toLane: (data, pasted) => this.lanes.toLane(data, pasted),
       litText: () => this.mouse.litText(),
       copy: (text) => copySpanSaying(this.wire, text, (data) => this.terminal.write(data)),
-      act: (said) => void this.router.act(said),
+      act: (said, typed) => void this.router.act(said, typed),
       // A line typed with a thread open is that thread's (`thread-talk.ts`).
-      say: (said) =>
+      say: (said, typed) =>
         this.servers.say(said) ||
-        this.heart.sayInChannel(said) ||
-        this.heart.sayInThread(said) ||
+        this.heart.sayInChannel(said, typed) ||
+        this.heart.sayInThread(said, typed) ||
         this.front.say(said),
       threads: () => this.heart.threads.shown() ?? undefined,
       skills: () => this.skills.shown(),
@@ -647,7 +668,7 @@ export class App {
       searchOpened: () => this.search.opened(),
       lookAtWhatIsInstalled: () => void this.updates.lookAtWhatIsInstalled(),
       skills: () => this.skills.shown(),
-      sendSkill: (said) => this.skills.send(said),
+      sendSkill: (said, typed) => this.skills.send(said, typed),
     })
     // An agent chosen from an orchestrator's `≡` opens its own menu there, as its row's would.
     this.orchestrators.todos = (id) => void this.router.run(`todos-of:${id}`)

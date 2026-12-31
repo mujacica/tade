@@ -1,5 +1,4 @@
 import {
-  CHANNEL_ANSWERS,
   type ChannelConfig,
   type Config,
   OWN_SIGN_IN,
@@ -17,7 +16,6 @@ import { accountsAbout, modelType, NO_ACCOUNT, ownSignInSaid } from './settings-
 import { TADE } from './tade-id.ts'
 import { TASK_SIZES } from './task-size.ts'
 import {
-  channelAnswersOf,
   modelLabel,
   routeOfValue,
   THREAD_NOTIFY_DEFAULT,
@@ -133,14 +131,6 @@ function everyThread(
   const titles = own.titles
   const titlesFallback = valueSaid(config, TITLE_SIZE)
   return [
-    answersRow({
-      path: 'threads.answers',
-      title: 'Who answers a new thread',
-      section: 'Every thread',
-      value: own.answers ?? '',
-      empty: 'its channel’s orchestrator',
-      saidAs: ['who answers a new thread', 'who answers threads', 'threads answered by'],
-    }),
     {
       path: 'threads.model',
       title: 'Model for threads',
@@ -272,15 +262,6 @@ function channelRows(
       `#${name} ${what}`,
     ])
   return [
-    answersRow({
-      path: `${at}.answers`,
-      title: `Who answers in ${named}`,
-      section,
-      scope: channel.id,
-      value: own.answers ?? '',
-      empty: asEvery(ANSWERS_SAID[channelAnswersOf(config, null).answers]),
-      saidAs: said('answers').concat(names.map((name) => `who answers in #${name}`)),
-    }),
     {
       path: `${at}.model`,
       title: `Model in ${named}`,
@@ -421,35 +402,6 @@ function accountRow(
     live: true,
     saidAs: row.saidAs,
     keywords: ['thread', 'account', 'sign-in', 'subscription'],
-  }
-}
-
-/** Each default answerer as its row says it. */
-const ANSWERS_SAID = {
-  orchestrator: 'the channel’s orchestrator',
-  agent: 'a new agent for each thread',
-  nobody: 'nobody: notes, unless you mention somebody',
-} as const
-
-/** Who answers a new thread: the orchestrator, an agent of its own, or nobody. */
-function answersRow(row: RowAt & { empty: string }): Setting {
-  const about: Record<string, { group: string; note: string; label: string }> = {
-    '': { group: 'Answers', note: '', label: row.empty },
-  }
-  for (const one of CHANNEL_ANSWERS)
-    about[one] = { group: 'Answers', note: '', label: ANSWERS_SAID[one] }
-  return {
-    path: row.path,
-    title: row.title,
-    section: row.section,
-    ...(row.scope ? { scope: row.scope } : {}),
-    means: `who answers a new thread whose first message mentions nobody: orchestrator, agent or nobody; whoever you mention with @ answers instead; empty is ${row.empty}`,
-    value: row.value,
-    fallback: row.empty,
-    type: { kind: 'choice', options: ['', ...CHANNEL_ANSWERS], list: true, about },
-    live: true,
-    saidAs: row.saidAs,
-    keywords: ['thread', 'channel', 'answers', 'orchestrator', 'agent', 'notes', 'mention'],
   }
 }
 

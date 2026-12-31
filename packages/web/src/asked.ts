@@ -102,8 +102,8 @@ const ThreadSayBody = z.strictObject({
     .refine((text) => text.trim() !== '', { message: 'say something' }),
   /** The files handed over for it (`handed.ts`), by the id each was given: shown under its line. */
   files: z.array(z.string().regex(FILE_ID)).min(1).max(FILES_BOUND).optional(),
-  /** Whom a picker chose to answer it, by id. */
-  to: z.array(z.string().min(1).max(240)).min(1).max(4).optional(),
+  /** Whom it asks, by id: exactly these, and nobody where it is empty. Left out, its words say. */
+  to: z.array(z.string().min(1).max(240)).max(4).optional(),
 })
 
 /** One asked-for thing about the conversation, parsed and ready. */

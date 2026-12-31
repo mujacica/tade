@@ -747,7 +747,7 @@ process.stdin.on('data', (bytes) => {
     // n is the place's, never the first letter of a line: the channel's line, open and empty.
     terminal.press('n')
     await until('the channel’s line', () =>
-      screenOf(terminal.written).some((row) => /↳ # general ─ Tade answers.*enter sends/.test(row)),
+      screenOf(terminal.written).some((row) => /↳ # general ─ A note.*enter sends/.test(row)),
     )
     expect(screenOf(terminal.written).some((row) => /❯\s*n\s*$/.test(row))).toBe(false)
     // Put away unsent: nothing was written, and the line is left.

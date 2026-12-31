@@ -646,7 +646,6 @@ describe('the sentences', () => {
       channel: 'make, rename, archive, pin or mute a channel',
       threadagent: 'start a thread’s own agent or stop it',
       channelmodel: 'choose what new threads in a channel run on',
-      channelanswers: 'choose who answers new threads in a channel',
       accounts: 'add, sign out, rename or remove an account, or choose who agents and tade run as',
       projects: 'link an account to a project or unlink it, or change a group',
       open: 'open a folder as a project',
@@ -679,7 +678,9 @@ describe('the sentences', () => {
       todochange: 'reword one of your own or leave one until a time',
       leftovers: 'start an agent for each thing an agent left, or leave them all',
     }
-    expect(Object.keys(names).sort()).toEqual(VERBS.map((verb) => verb.name).sort())
+    // Refused in words since a message says who it asks: no device can do it, so none is said to.
+    const gone = ['channelanswers']
+    expect([...Object.keys(names), ...gone].sort()).toEqual(VERBS.map((verb) => verb.name).sort())
     for (const [verb, clause] of Object.entries(names)) {
       expect(said, `${verb}: ${clause}`).toContain(clause)
     }

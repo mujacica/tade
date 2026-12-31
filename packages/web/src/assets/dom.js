@@ -147,8 +147,8 @@ export function felt() {
   }
 }
 
-// Fit a placeholder whole, with a short phrase when its box is narrow.
-/** Fit `input`'s placeholder again on every resize. */
+// Fit a placeholder whole, in shorter words the narrower its box is.
+/** Fit `input`'s placeholder again on every resize: the first of the forms it is given that fits, else the last. */
 export function placeholderOn(input) {
   let full = input.getAttribute('placeholder') ?? ''
   let briefs = []

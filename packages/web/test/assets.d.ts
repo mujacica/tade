@@ -1869,7 +1869,7 @@ declare module '*/assets/next/threads.js' {
   }
   export function threadsKept(): ThreadsKept
   export function keepThreads(kept: ThreadsKept): void
-  export function startsOf(who: string | null): string[]
+  export const STARTS: readonly string[]
   type Channel = {
     key: string
     glyph: string
@@ -1909,15 +1909,20 @@ declare module '*/assets/next/threads.js' {
     under?: string
     age?: string
   }[]
-  export function answersSaid(
-    answers: { who: string; name: string } | null | undefined,
-    fresh?: boolean,
-  ): string
   export function mentionsIn(text: string): { name: string; from: number; length: number }[]
   export function namedIn(
     text: string,
-    known: { who: Said[]; left: number } | null,
-  ): { to: string[]; names: string[]; trouble: string }
+    known: { who: Said[]; left: number; asked?: string[] } | null,
+    quoted?: readonly number[],
+  ): { to: string[]; names: string[]; unread: string[]; trouble: string; stops: boolean }
+  export function quotedAfter(
+    quoted: readonly number[],
+    before: string,
+    after: string,
+    pasted: boolean,
+  ): number[]
+  export function typedAs(id: string, name: string): string[]
+  export function ownRuns(thread: Said | null | undefined): boolean
   export function asksOf(view: Said | null): { line: number; failed: boolean; said: string }[]
   export function jobOf(
     job: Said,
@@ -1927,7 +1932,6 @@ declare module '*/assets/next/threads.js' {
     snippet: string,
     span: { from: number; length: number } | null | undefined,
   ): [string, string, string]
-  export function channelModelOf(channel: Said | null, places: Said | null): string | null
   export function chipOf(
     thread: Said | null,
     channel: Said | null,

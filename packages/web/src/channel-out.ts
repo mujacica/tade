@@ -5,7 +5,6 @@ import {
   newestSaid,
   type StreamState,
   streamState,
-  type ThreadAnswerer,
   type ThreadLine,
 } from '@tade/core/pure'
 import {
@@ -27,9 +26,12 @@ import {
 // Every word is cleaned as that file's are; the protocol's shapes are said again here because
 // this package does not import it.
 
-/** Who answers in a thread or a new one: who, and what the box calls them. */
+/**
+ * Who answers where a message mentions nobody: nobody, always (`whoAnswers`). Still said, because a
+ * device from when somebody might draws its box by it, and says there that its words are a note.
+ */
 export interface WithOut {
-  who: ThreadAnswerer
+  who: 'nobody'
   name: string
 }
 
@@ -114,12 +116,8 @@ export function nameOf(id: string, more: ThreadsIn['more']): string {
   return cut(more?.owners?.name(id) ?? 'Tade', 120)
 }
 
-/** Who answers in a thread, with their name: whose it is where its orchestrator does. */
-export function withOut(who: ThreadAnswerer, owner: string, more: ThreadsIn['more']): WithOut {
-  if (who === 'nobody') return { who, name: 'Nobody' }
-  if (who === 'agent') return { who, name: 'Agent' }
-  return { who, name: nameOf(who === 'orchestrator' ? owner : who, more) }
-}
+/** As `WithOut` says it, everywhere. */
+export const NOTES: WithOut = { who: 'nobody', name: 'Nobody' }
 
 /** A channel's messages, newest page or those before `before`. Null for a channel the area does not know. */
 export function channelOut(
@@ -159,7 +157,7 @@ export function channelOut(
               })),
             }
           : {}),
-        with: withOut(thread.with, owner, more),
+        with: NOTES,
         faces: faces.map((id) => ({ id, name: nameOf(id, more) })),
         replies,
         replied: replied === null ? null : isoOf(replied),
@@ -222,7 +220,7 @@ export function lineMoreOut(
   return {
     ...(line.from === undefined ? {} : { from: line.from }),
     who: cut(input.clean(rootSaidBy(line, thread, input.more)), 120),
-    ...(line.to?.length ? { to: line.to.slice(0, 4) } : {}),
+    ...(line.to === undefined ? {} : { to: line.to.slice(0, 4) }),
     ...(line.answers === undefined ? {} : { answers: line.answers }),
     ...(line.type === 'conversation_attached' && line.task ? { job: line.task } : {}),
   }

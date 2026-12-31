@@ -1320,8 +1320,8 @@ export const EventType = z.enum([
   /**
    * A topic thread begun by the person or the orchestrator: `thread`
    * (`topic:<id>`, minted once), `home` (a place), `title`, and `said`, the
-   * words it began with, verbatim. `answerer` is who answers in it from then on
-   * (`ThreadAnswerer`), and `to` whom its first words asked, by id.
+   * words it began with, verbatim. `to` is whom they asked, by id: empty for a note.
+   * One from before notes says an `answerer` too, which nothing reads.
    */
   'thread_started',
   /**
@@ -1363,9 +1363,8 @@ export const EventType = z.enum([
    */
   'thread_trouble',
   /**
-   * Who answers in a thread from now on (`thread`, `answerer`: `orchestrator`,
-   * `agent`, `nobody`, or a task's id, `by`), chosen on its box. A mention asks
-   * for one message and never writes this (`who-answers.ts`).
+   * Who answered in a thread where a message mentioned nobody (`thread`, `answerer`, `by`), from
+   * before such a message was a note. Written no more and read by nothing (`who-answers.ts`).
    */
   'thread_with',
   /** What nobody could answer in a thread, asked again (`thread`, `answers`: the line's seq, `to`, `by`). */

@@ -1,6 +1,6 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS  4                     / search  ▕│ # general  Tade answers ▾                            │ Thread  # general                       ⋯   wide   × 
+▖ ▄▄▄ │ THREADS  4                     / search  ▕│ # general                                            │ Thread  # general                       ⋯   wide   × 
 ▌  1  │                                          ▕│──────────────────────────────────────────────────────│──────────────────────────────────────────────────────
 ▘ ▀▀▀ │  # general                             3 ▕│                                                      │  Y  You  Today at 13:40                              
   ▄▄▄ │  # releases                ? asks you  1 ▕│                                                      │ which of our test files are slowest?                 
@@ -40,7 +40,7 @@
                                                                                                                                                                ▕
                                                                                                                                                                ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
-─ ↳ # general › Which tests are slow ─ To its agent ▾ ──────────────────────────────────────────────────────────────────────────────────────────────────────────
- Add a reply · @ asks somebody else · / commands                                                                                                                
+─ ↳ # general › Which tests are slow ─ A note ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Write a note · @orch asks Tade · @name asks an agent · / commands                                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

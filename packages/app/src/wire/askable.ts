@@ -2,17 +2,14 @@ import {
   type Askable,
   type Config,
   mayHearTask,
-  orchestratorFor,
+  ORCH_SAYS,
   orchestratorName,
-  orchestratorsOf,
-  TADE,
   type Whose,
 } from '@tade/core'
 
-// Who can be mentioned in a thread: every orchestrator, every agent, and the thread's own — those
-// that may not answer there with why not, so a picker shows them and a send refuses them in the
-// same words. A channel belongs to one orchestrator, and only what that one may hear of is asked
-// in it: an answer there is written where that one reads.
+// Who can be mentioned in a thread: the orchestrator it is of, the agents that one may hear of,
+// and the thread's own. Nobody else is listed, not even with why not: a channel belongs to one
+// orchestrator, and another company's names are never shown in it.
 
 export interface AskableIn {
   config: Config
@@ -20,53 +17,56 @@ export interface AskableIn {
   owner: string
   /** The agents there are, by task, each with how it stands. */
   agents: readonly { task: string; state: string | null }[]
-  /** The thread's own agent, where it has had one. */
+  /** The thread's own agent, or the one it would get: `state` null where there is none yet. */
   own: { id: string; state: string | null } | null
   /** Who answered in the thread or was called from it, by id. */
   inThread: ReadonlySet<string>
   whose?: Whose | undefined
 }
 
-/** What Tade's own orchestrator is mentioned by. */
-const TADE_SAYS = 'tade'
+/** What an orchestrator is mentioned by: its own name, where that can be typed after an `@`. */
+function saysOf(config: Config, id: string): string {
+  const name = orchestratorName(config, id).trim().replace(/\s+/g, '-').toLowerCase()
+  return /^\w[\w.-]*$/.test(name) && name !== OWN_SAYS ? name : id.replace(/^@/, '')
+}
+
 /** What a thread's own agent is mentioned by. */
 const OWN_SAYS = 'agent'
 
 const projectOf = (task: string): string => task.slice(0, task.indexOf('/'))
 
 export function askableIn({ config, owner, agents, own, inThread, whose }: AskableIn): Askable[] {
-  const orchestrators = orchestratorsOf(config).map(
-    (id): Askable => ({
-      id,
-      kind: 'orchestrator',
-      name: orchestratorName(config, id),
-      says: id === TADE ? TADE_SAYS : id,
-      project: null,
-      state: null,
-      inThread: inThread.has(id),
-      why: id === owner ? null : 'answers only in its own channels',
-    }),
-  )
-  const taken = new Set([...orchestrators.map((one) => one.says.toLowerCase()), OWN_SAYS])
+  const orchestrator: Askable = {
+    id: owner,
+    kind: 'orchestrator',
+    name: orchestratorName(config, owner),
+    says: saysOf(config, owner),
+    project: null,
+    state: null,
+    inThread: inThread.has(owner),
+    why: null,
+  }
+  const heard = agents.filter(({ task }) => mayHearTask(config, owner, task, whose))
+  const taken = new Set([orchestrator.says, owner.replace(/^@/, ''), ORCH_SAYS, OWN_SAYS])
   const nameOf = (task: string) => task.slice(task.indexOf('/') + 1)
   const times = new Map<string, number>()
-  for (const { task } of agents) {
+  for (const { task } of heard) {
     const name = nameOf(task).toLowerCase()
     times.set(name, (times.get(name) ?? 0) + 1)
   }
-  const out = [...orchestrators]
+  const out = [orchestrator]
   if (own !== null)
     out.push({
       id: own.id,
       kind: 'agent',
-      name: 'This thread’s agent',
+      name: own.state === null ? 'A new agent' : 'This thread’s agent',
       says: OWN_SAYS,
       project: null,
       state: own.state,
-      inThread: true,
+      inThread: own.state !== null,
       why: null,
     })
-  for (const { task, state } of agents) {
+  for (const { task, state } of heard) {
     const name = nameOf(task)
     const alone = times.get(name.toLowerCase()) === 1 && !taken.has(name.toLowerCase())
     out.push({
@@ -77,9 +77,7 @@ export function askableIn({ config, owner, agents, own, inThread, whose }: Askab
       project: projectOf(task),
       state,
       inThread: inThread.has(task),
-      why: mayHearTask(config, owner, task, whose)
-        ? null
-        : `works for ${orchestratorName(config, orchestratorFor(config, projectOf(task)))}, so ask it in one of its channels`,
+      why: null,
     })
   }
   return out

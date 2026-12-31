@@ -78,7 +78,8 @@ export const mentionsOf = (ctx, path, heard) => ({
     const rows = who.map((one) => {
       const orchestrator = one.kind === 'orchestrator'
       const about = [
-        orchestrator ? '' : one.project,
+        // A thread's own agent is of no project: what it is stands there.
+        orchestrator ? '' : (one.project ?? one.name),
         one.state === null ? '' : (STANDS[one.state] ?? one.state),
       ]
       return {

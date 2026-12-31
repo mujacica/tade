@@ -192,10 +192,6 @@ const ProjectAccount = z.union([z.literal(OWN_SIGN_IN), AccountName])
 /** When a thread tells the person a reply came: every reply, only when it asks, or never. */
 export const THREAD_NOTIFY_CHOICES = ['all', 'asks', 'none'] as const
 
-/** Who answers a new thread where its first message mentions nobody (`channelAnswersOf`). */
-export const CHANNEL_ANSWERS = ['orchestrator', 'agent', 'nobody'] as const
-export type ChannelAnswers = (typeof CHANNEL_ANSWERS)[number]
-
 /**
  * What threads' own agents run on (`threadModelOf`, `thread-models.ts`): a
  * size (`medium`), a route's name or a model id, as a size row takes one; how
@@ -207,7 +203,6 @@ const ThreadModelConfig = {
   thinking: z.enum(THINKING_LEVELS).optional(),
   account: ProjectAccount.optional(),
   notify: z.enum(THREAD_NOTIFY_CHOICES).optional(),
-  answers: z.enum(CHANNEL_ANSWERS).optional(),
 }
 
 /**

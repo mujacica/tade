@@ -12,6 +12,7 @@ import {
   repliesSaid,
   tagOf,
   threadsPath,
+  typedAs,
   wentOf,
   whenSaid,
 } from './threads.js'
@@ -64,7 +65,10 @@ export function rootOf(root, now, owners = null) {
     files: root.files ?? [],
     markdown: !you,
     // Only somebody it did ask is lit: a name that is nobody here stays words.
-    names: [root.with, ...root.faces].map((one) => one.name),
+    names: [
+      ...root.faces.flatMap((one) => typedAs(one.id, one.name)),
+      ...(root.state?.who ? [root.state.who] : []),
+    ],
     faces: root.faces.map((one) => facedBy(one, owners)),
     replies,
     // What happens there now says more than when it last did: one of them, never both.

@@ -1,15 +1,17 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import {
   type Arming,
+  type AsTyped,
   agentBack,
+  agentOfThread,
   askedInInbox,
-  channelAnswersOf,
   channelConfigId,
   channelsNamed,
   keptFromCleanup,
   loadConfig,
   mayHearPlace,
   modelLabel,
+  NEW_AGENT,
   orchestratorAbout,
   orchestratorName,
   orchestratorsOf,
@@ -19,9 +21,9 @@ import {
   printable,
   TADE,
   type TadeEvent,
-  type ThreadAnswerer,
   threadAgentOf,
   titlesOf,
+  whoAnswers,
   writtenFor,
 } from '@tade/core'
 import { askedInThread } from '@tade/core/talk-words'
@@ -142,7 +144,7 @@ import {
   type ThreadTools,
   threadTyping,
 } from './wire/thread-talk.ts'
-import { Threads } from './wire/threads.ts'
+import { oldChatOfThread, Threads } from './wire/threads.ts'
 import { TurnsEnded } from './wire/turns-ended.ts'
 import { Undecided } from './wire/undecided.ts'
 import {
@@ -615,12 +617,6 @@ export class Heart {
       doingOf: (thread) => threadDoingOf(client, thread.key, thread.waiting),
       // Who a thread called and how each stands: its lanes, and the window's last look at tasks.
       calledState: (task) => calledStateOf(client, this.wire.live?.tasks ?? null, task),
-      answersIn: (channel) => channelAnswersOf(this.wire.opts.config, channel),
-      channelAnswersSet: async (channel, answers, by) => {
-        const id = channelConfigId(channel)
-        if (id === null) throw new Error(`${channel} is not a channel`)
-        return this.settings.write(`channels.${id}.answers`, answers, by)
-      },
       // A card's live words: its title and doing as its row has them, its model as last heard.
       jobOf: (task) => {
         const looked = this.wire.live?.tasks.find((one) => one.task === task)
@@ -1090,8 +1086,8 @@ export class Heart {
         }),
       // A reply's words, kept in its thread's file by number: read for the thread drawn now.
       replies: threadFileWordsIn(this.wire.opts.home, this.wire),
-      // A channel's own box: the thread its words begin, asked of whoever answers there.
-      begin: async ({ channel, text, model, with: answers, skill }) => {
+      // A channel's own box: the thread its words begin, asked of whoever they mention.
+      begin: async ({ channel, text, to, model, skill }) => {
         // What was attached at the line goes with it, kept as a device's files are.
         const attached = [...this.wire.state.attached]
         if (attached.length > 0) this.wire.put({ ...this.wire.state, attached: [] })
@@ -1100,15 +1096,11 @@ export class Heart {
           text,
           by: 'you',
           files: await keptForThread(this.wire.opts.home, attached),
-          ...(answers ? { with: answers } : {}),
+          ...(to ? { to } : {}),
           ...(skill ? { skill } : {}),
           ...(model ? { model: { model, account: '', thinking: '' } } : {}),
         })
         return asked.thread
-      },
-      answerWith: (thread, who) => this.threadTalk.answerWith(thread, who as ThreadAnswerer, 'you'),
-      answersIn: async (channel, who) => {
-        await this.settings.write(`channels.${channelConfigId(channel) ?? ''}.answers`, who, 'you')
       },
       retry: (thread) => this.threadTalk.retry(thread, null, 'you'),
       wordsIn: (thread) => readThreadWords(this.wire.opts.home, thread),
@@ -1174,7 +1166,6 @@ export class Heart {
       log: this.wire.opts.client.log,
       tasks: () => (this.wire.live?.tasks ?? []).map((task) => task.task),
       askable: (at) => this.askableAt(at),
-      channelAnswers: (channel) => channelAnswersOf(this.wire.opts.config, channel).answers,
       asks: this.wire.opts.client.threadAsks,
       freely: (task, id) => this.wire.opts.client.freelyTold(task, id),
       since: (thread) =>
@@ -1257,7 +1248,6 @@ export class Heart {
       },
       words: (agent) => this.threads.wordsOf(agent),
       start: (req) => this.threadTalk.start(req),
-      answerWith: (thread, answerer, by) => this.threadTalk.answerWith(thread, answerer, by),
       retry: (thread, line, by) => this.threadTalk.retry(thread, line, by),
       ahead: (id, line) => this.threadTalk.ahead(id, line),
       askable: (at) => this.askableAt(at),
@@ -1274,14 +1264,17 @@ export class Heart {
       // Threads' second shape on tade/1 (`threadModels`): models, words from the files, search.
       more: this.threadMore(),
     })
-    // Whose skills a thread's line may call: its agent's, else its orchestrator's (`thread-skills.ts`).
+    // Whose skills a thread's line may call: whoever it asks' (`thread-skills.ts`).
     const threadSkillsOf: ThreadSkillsDeps = {
       agent: (task) => this.wire.opts.client.agentSkills(task),
-      answers: async (thread) => {
-        const who = (await this.threads.ready()).fold.byKey.get(thread)?.with
-        if (who === 'agent') return threadAgentOf(thread)
-        return who?.includes('/') ? who : null
-      },
+      agentIn: async (thread) =>
+        agentOfThread(thread, (await this.threads.ready()).fold.byKey.get(thread)?.agents),
+      asks: async (thread, text, to) =>
+        whoAnswers({
+          text,
+          picked: to,
+          known: await this.askableAt({ thread, channel: null }),
+        }).to,
       talk: (thread) => talkSkills(this.orchestrators.of(threadIn(thread))),
     }
     // A page talks to Tade, whichever conversation this machine's window has in front.
@@ -1325,7 +1318,7 @@ export class Heart {
             // (`commandSaid`): `/owner northwind` gives its channel, never words for the model.
             const said = { thread, text, key, device, files: files?.length ?? 0 }
             if ((await commandSaid(this.threads, this.threadTalk, said)) !== null) return null
-            const called = await threadSkillFor(thread, text, threadSkillsOf)
+            const called = await threadSkillFor(thread, text, threadSkillsOf, to)
             if ('refused' in called) return called.refused
             // Answered as the words are written, never once they are answered: that may be an hour.
             await this.threadTalk.say(thread, text, {
@@ -2012,19 +2005,20 @@ export class Heart {
 
   /**
    * A line typed in a channel, or on a new thread's empty page: the thread it begins, asked of
-   * whoever answers there, and true. False where the line is no channel's, or it is a command —
-   * the window's own act, never the words a thread begins with — but for one that calls `skill`.
+   * whoever it mentions, and true. False where the line is no channel's, or it is a command — the
+   * window's own act, never the words a thread begins with — but for one that calls `skill`, whose
+   * line says whom it asks (`to`).
    */
-  sayInChannel(said: string, skill?: SkillSaid): boolean {
-    if (channelTypedInto(this.wire.state) === null || said.trim() === '') return false
+  sayInChannel(said: string, typed?: AsTyped, skill?: SkillSaid, to?: readonly string[]): boolean {
+    const channel = channelTypedInto(this.wire.state)
+    if (channel === null || said.trim() === '') return false
     if (said.trimStart().startsWith('/') && skill === undefined) return false
     // What refused it is said where the person is looking, and its words are put back on the line:
     // going quiet looks like thinking.
-    void this.threads.sendDraft(said, skill).catch((err: unknown) => {
-      if (this.wire.state.dictation === '') this.wire.put({ ...this.wire.state, dictation: said })
-      notify(this.wire, `Not sent: ${err instanceof Error ? err.message : String(err)}`)
-      this.wire.draw()
-    })
+    const at = { thread: null, channel }
+    void (typed && to === undefined ? this.asksAsTyped(at, typed) : Promise.resolve(to))
+      .then((asks) => this.threads.sendDraft(said, skill, asks))
+      .catch((err: unknown) => this.notSaid(said, err))
     return true
   }
 
@@ -2033,11 +2027,31 @@ export class Heart {
    * (`thread-talk.ts`), and true. False for anything else, which goes on as
    * it always did — a command, or no thread open.
    */
-  sayInThread(said: string): boolean {
+  sayInThread(said: string, typed?: AsTyped): boolean {
     const thread = threadTyping(this.wire.state, said)
     if (thread === null) return false
-    this.sayInThreadWith(thread, said)
+    this.sayInThreadWith(thread, said, { ...(typed ? { typed } : {}) })
     return true
+  }
+
+  /** What was refused, said where the person is looking, its words back on the line. */
+  private notSaid(said: string, err: unknown): void {
+    if (this.wire.state.dictation === '') this.wire.put({ ...this.wire.state, dictation: said })
+    notify(this.wire, `Not sent: ${err instanceof Error ? err.message : String(err)}`)
+    this.wire.draw()
+  }
+
+  /**
+   * Whom a line asks as it was typed, by id: an `@` in what was pasted asks nobody, which only
+   * the line it was pasted on knows. Throws why it cannot be sent.
+   */
+  async asksAsTyped(
+    at: { thread: string | null; channel: string | null },
+    typed: AsTyped,
+  ): Promise<string[]> {
+    const going = whoAnswers({ ...typed, known: await this.askableAt(at) })
+    if (going.refused !== null) throw new Error(going.refused)
+    return going.to
   }
 
   /** Whose a channel is, by the orchestrator's id. */
@@ -2051,6 +2065,7 @@ export class Heart {
     const tasks = this.wire.live?.tasks ?? null
     const one = at.thread === null ? undefined : this.threads.shown()?.fold.byKey.get(at.thread)
     const own = at.thread === null ? null : threadAgentOf(at.thread)
+    const chat = at.thread === null ? null : oldChatOfThread(at.thread)
     const known = own === null ? null : await threadAgentsKnown(client)
     const there = known?.has(at.thread as `topic:${string}`) === true
     return askableIn({
@@ -2062,8 +2077,20 @@ export class Heart {
       agents: (tasks ?? [])
         // One that never started has nobody to ask yet: it is queued work, not an agent.
         .filter((task) => task.lane || task.finished || one?.agents.includes(task.task))
+        .filter(({ task }) => task !== chat)
         .map(({ task }) => ({ task, state: calledStateOf(client, tasks, task) })),
-      own: own !== null && there ? { id: own, state: calledStateOf(client, tasks, own) } : null,
+      own:
+        own !== null
+          ? { id: own, state: there ? calledStateOf(client, tasks, own) : null }
+          : at.thread === null
+            ? { id: NEW_AGENT, state: null }
+            : chat === null
+              ? null
+              : // One from before threads is brought back by what is said to it, whether it runs or not.
+                {
+                  id: chat,
+                  state: client.lane(`${chat}/agent` as never)?.alive ? 'idle' : 'stopped',
+                },
       inThread: new Set([...(one?.agents ?? []), ...(one?.answered ?? [])]),
       whose: client.owners,
     })
@@ -2108,21 +2135,30 @@ export class Heart {
   }
 
   /** A line in `thread`, with the skill it calls where it calls one (`slash-skills.ts`). */
-  sayInThreadWith(thread: string, said: string, skill?: SkillSaid): void {
+  sayInThreadWith(
+    thread: string,
+    said: string,
+    how: { typed?: AsTyped; skill?: SkillSaid; to?: readonly string[] } = {},
+  ): void {
     // What was attached at the line goes with it (`Images.attach`), kept as a device's files are.
     const attached = [...this.wire.state.attached]
     if (attached.length > 0) this.wire.put({ ...this.wire.state, attached: [] })
     this.orchestrators
       .of(this.threads.whose(thread))
-      .sayInThread(thread, said, async (key, line) =>
-        this.threadTalk.typed(
-          key,
-          line,
-          undefined,
-          skill,
-          await keptForThread(this.wire.opts.home, attached),
-        ),
-      )
+      .sayInThread(thread, said, async (key, line) => {
+        try {
+          const { typed, skill } = how
+          const to =
+            how.to ?? (typed ? await this.asksAsTyped({ thread, channel: null }, typed) : undefined)
+          const files = await keptForThread(this.wire.opts.home, attached)
+          return await this.threadTalk.typed(key, line, undefined, skill, files, to)
+        } catch (err) {
+          // Never lost: what was attached goes back on the line with the words.
+          if (this.wire.state.attached.length === 0) this.wire.put({ ...this.wire.state, attached })
+          this.notSaid(said, err)
+          throw err
+        }
+      })
   }
 
   /** What the orchestrator's `tade_thread` does, through the Threads place's own doors (`thread-talk.ts`). */

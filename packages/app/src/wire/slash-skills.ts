@@ -1,4 +1,4 @@
-import { printable, threadAgentOf } from '@tade/core/pure'
+import { type AsTyped, printable } from '@tade/core/pure'
 import type { SkillSaid, SkillsHere } from '@tade/harnesses-core'
 import { inTime } from '@tade/web'
 import { type Action, actions, isAction } from '../commands.ts'
@@ -33,15 +33,15 @@ export type SkillsAt =
 
 /**
  * Where a line typed now goes, as `say` sends it (`app.ts`): another machine's tab is that
- * machine's, and no skill of this one goes there; a thread's line is whoever answers there's, a
- * channel's its orchestrator's (`thread-talk.ts`); and the line is the orchestrator's in front
+ * machine's, and no skill of this one goes there; a thread's line lists its agent's, else its
+ * orchestrator's, as a channel's does (`thread-skills.ts`); and the line is the orchestrator's in front
  * elsewhere. `whose` says whose a thread or a channel is.
  */
 export function skillsAt(
   state: AppState,
   whose: (where: string) => string,
-  /** Who answers in a thread (`Thread.with`); absent, as it was before anybody said. */
-  answers: (thread: string) => string | undefined = () => undefined,
+  /** The agent a thread is of (`agentOfThread`), or null for none. */
+  agentIn: (thread: string) => string | null = () => null,
 ): SkillsAt | null {
   if (talkingTo(state) !== null) return null
   const thread = threadTypedInto(state)
@@ -50,15 +50,8 @@ export function skillsAt(
     if (channel === null) return { to: 'talk', id: state.talking, thread: null }
     return { to: 'talk', id: whose(channel), thread: null, channel }
   }
-  const answerer = answers(thread)
-  const own = answerer?.includes('/')
-    ? answerer
-    : answerer === 'orchestrator' || answerer === 'nobody'
-      ? null
-      : thread.startsWith('task:')
-        ? thread.slice('task:'.length)
-        : threadAgentOf(thread)
-  if (own) return { to: 'agent', task: own, thread }
+  const own = agentIn(thread)
+  if (own !== null) return { to: 'agent', task: own, thread }
   return { to: 'talk', id: whose(thread), thread }
 }
 
@@ -67,8 +60,17 @@ export interface SlashSkillsDeps {
   at(state: AppState): SkillsAt | null
   /** The skills there, `taken` being the window's own command words. */
   read(at: SkillsAt, taken: readonly string[]): Promise<SkillsHere>
-  /** Send the words with the skill they call, where the line goes. */
-  send(at: SkillsAt, said: string, skill: SkillSaid): void | Promise<void>
+  /**
+   * Where a line that calls a skill goes, once whom it asks is known: the first of them, whose
+   * skill it is. Throws in words where it asks nobody.
+   */
+  asks?(
+    at: SkillsAt,
+    said: string,
+    typed?: AsTyped,
+  ): Promise<{ at: SkillsAt; to?: readonly string[] }>
+  /** Send the words with the skill they call, to `to` where the line says whom it asks. */
+  send(at: SkillsAt, said: string, skill: SkillSaid, to?: readonly string[]): void | Promise<void>
   within?: number
 }
 
@@ -136,20 +138,30 @@ export class SlashSkills implements Subject {
   }
 
   /** Send a line that calls a skill: looked up again, read, and sent with the words. */
-  async send(said: string): Promise<void> {
-    const at = this.deps.at(this.wire.state)
-    if (at === null) {
+  async send(said: string, typed?: AsTyped): Promise<void> {
+    const here = this.deps.at(this.wire.state)
+    if (here === null) {
       notify(this.wire, 'only words go to another machine: its skills are not called from here')
       this.wire.draw()
       return
     }
-    const called = await skillFor(said, () => this.read(at))
-    if ('refused' in called || called.skill === undefined) {
-      notify(this.wire, 'refused' in called ? called.refused : `no command like ${said}`)
+    // Its words are put back on the line, still as they were: what was refused was never said.
+    const refused = (why: string) => {
+      if (this.wire.state.dictation === '') this.wire.put({ ...this.wire.state, dictation: said })
+      notify(this.wire, why)
       this.wire.draw()
-      return
     }
-    await this.deps.send(at, said, called.skill)
+    let going: { at: SkillsAt; to?: readonly string[] }
+    try {
+      going = (await this.deps.asks?.(here, said, typed)) ?? { at: here }
+    } catch (err) {
+      return refused(`Not sent: ${err instanceof Error ? err.message : String(err)}`)
+    }
+    const { at, to } = going
+    const called = await skillFor(said, () => this.read(at))
+    if ('refused' in called || called.skill === undefined)
+      return refused('refused' in called ? called.refused : `no command like ${said}`)
+    await this.deps.send(at, said, called.skill, to)
   }
 
   /** The read, begun now; one that throws rather than rejecting is a rejection all the same. */

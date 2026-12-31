@@ -46,13 +46,15 @@ import {
 // desk, light and dark. It looks (nothing off an edge, under a band or too small to press, one
 // control height, the newest message on the screen), and presses: a message typed in a channel is on
 // the screen before it is answered and opens its thread beside it, `@` lists who can be asked and
-// says who the words go to, the box's own chip changes who answers, ⤢ and ✕ and the way back, ⌘. and
+// says who the words go to, words that name nobody are a note, ⤢ and ✕ and the way back, ⌘. and
 // ⌘J, a channel read as a list, search, and ⌘K. Then the same place where there are several
 // orchestrators, each channel somebody's (`--owned` for that alone). And the folds of long messages
 // (`--folds` for those alone).
 //
 // Run by hand, as `browser-desk.ts` is: `node scripts/browser-desk-threads.ts --shots DIR`.
 
+/** Nobody answers a thread by itself: who a message asks is in its words. */
+const NOTES = { who: 'nobody', name: 'Nobody' } as const
 const SHAPES: readonly Size[] = [
   SIZES[0], // phone
   SIZES[8], // phone on its side
@@ -90,7 +92,7 @@ const place = (name: string, over: Partial<PlaceOut> = {}): PlaceOut => ({
   follows: [],
   model: model('Opus 5.5'),
   notify: 'all',
-  answers: { who: 'orchestrator', name: 'Tade', from: 'default' },
+  answers: { ...NOTES, from: 'default' },
   unreadFollowed: 0,
   newest: null,
   rev: name,
@@ -125,7 +127,7 @@ const thread = (key: string, title: string, minutes: number, over: Partial<Threa
     automations: 0,
     titled: 'tade',
     notify: 'all',
-    with: { who: 'agent', name: 'Agent' },
+    with: NOTES,
     sort: { active: ago(minutes), created: ago(minutes + 90), title: title.toLowerCase() },
     rev: key.slice(0, 60),
     ...over,
@@ -184,7 +186,7 @@ const LOGIN = thread('topic:login', 'Safari login fails', 3, {
   unread: 1,
   state: 'open',
   agent: undefined as never,
-  with: { who: 'orchestrator', name: 'Tade' },
+  with: NOTES,
   messages: 5,
   last: { at: ago(3), by: 'orchestrator', who: 'Tade', says: 'I would keep the old cookie.' },
 })
@@ -278,7 +280,7 @@ const root = (thread: string, minutes: number, says: string, over: Partial<RootO
     who: 'You',
     at: ago(minutes),
     says,
-    with: { who: 'orchestrator', name: 'Tade' },
+    with: NOTES,
     faces: [TADE],
     replies: 1,
     replied: ago(minutes - 1),
@@ -295,7 +297,7 @@ const ROOTS: RootOut[] = [
     root(`topic:old${n}`, 60 * 26 - n * 9, `an older question, number ${n + 1}`),
   ),
   root('topic:fan', 300, 'what is eating my disk in ~/Downloads? an agent can dig', {
-    with: { who: 'agent', name: 'Agent' },
+    with: NOTES,
     faces: [{ id: 'here/fan', name: 'Fan' }],
     replies: 4,
     replied: ago(281),
@@ -354,14 +356,14 @@ const WHO: MentionsOut = {
       why: null,
     },
     {
-      id: 'northwind',
-      kind: 'orchestrator',
-      name: 'Northwind',
-      says: 'northwind',
+      id: 'here/new',
+      kind: 'agent',
+      name: 'A new agent',
+      says: 'agent',
       project: null,
       state: null,
       inThread: false,
-      why: 'answers only in its own channels',
+      why: null,
     },
     {
       id: 'tade/ci-cache',
@@ -462,7 +464,7 @@ const northwinds = (key: string, title: string, minutes: number, over: Partial<T
   return {
     ...one,
     owner: 'northwind',
-    with: { who: 'orchestrator', name: 'Northwind' },
+    with: NOTES,
     model: model('Opus 5.5', 'default', 'nw-team'),
     ...over,
   } as ThreadOut
@@ -482,7 +484,7 @@ const COMPANIES: PlacesOut = {
     place('northwind', {
       owner: 'northwind',
       threads: 2,
-      answers: { who: 'orchestrator', name: 'Northwind', from: 'default' },
+      answers: { ...NOTES, from: 'default' },
     }),
     place('invoices', { owner: 'northwind' }),
     place('harbor', { owner: 'harbor' }),
@@ -598,12 +600,11 @@ const acting = Object.fromEntries([
             faces: [],
             replies: 0,
             replied: null,
-            state: { is: 'thinking', who: 'Tade' },
+            // One that asks nobody is a note, which nobody is thinking about.
+            state: (call as { to?: string[] }).to?.length ? { is: 'thinking', who: 'Tade' } : null,
           }),
         )
-        GENERAL.push(
-          thread(rev, says, 0, { with: { who: 'orchestrator', name: 'Tade' }, unread: 0 }),
-        )
+        GENERAL.push(thread(rev, says, 0, { with: NOTES, unread: 0 }))
       }
       // Held while `answering` is: what is on the screen meanwhile is the page's own.
       return (begun ? answering : Promise.resolve()).then(() => ({
@@ -637,7 +638,7 @@ async function read(name: string, query: string): Promise<string> {
         : channel === 'channel:northwind'
           ? NORTHWIND.map((one, n) =>
               root(one.key, 90 - n * 80, one.title, {
-                with: { who: 'orchestrator', name: 'Northwind' },
+                with: NOTES,
                 faces: [{ id: 'northwind', name: 'Northwind' }],
                 replies: 2,
               }),
@@ -1359,7 +1360,7 @@ const OWNED = [
 
 /**
  * Several orchestrators: each heads its own channels, a new one belongs to the company its name
- * says or whose `+` was pressed, a channel is given to another, and a thread says who answers.
+ * says or whose `+` was pressed, a channel is given to another.
  */
 async function owned(made: Engine, origin: string, state: object): Promise<void> {
   companies = true
@@ -1386,12 +1387,12 @@ async function owned(made: Engine, origin: string, state: object): Promise<void>
           await shot(look.name)
         }
         const box = await ask(
-          `document.querySelector('.th-main .th-chip-who').textContent + ' in ' + document.querySelector('.th-main .th-owner').textContent`,
+          `document.querySelector('.th-main .th-box textarea').placeholder + ' in ' + document.querySelector('.th-main .th-owner').textContent`,
         )
         note(
-          'who answers',
+          'whose it is',
           at,
-          String(box) === 'To Northwind ▾ in NNorthwind › # northwind',
+          /^(Write a note|A note|Note) · @orch .* in NNorthwind › # northwind$/.test(String(box)),
           String(box),
         )
         await page.goto(`${origin}/?v=threads&list=1`)
@@ -1510,17 +1511,14 @@ async function pressed(made: Engine, origin: string, state: object): Promise<voi
       `the channel is ${await wide('.th-chan')}px and its thread ${await wide('.th-main')}px`,
     )
     await shot('pressed-sent')
-    // Who answers, chosen on the box for the next message.
-    await page.click('.th-chan .th-chip-who')
-    await page.waitForSelector('.agent-actions[open] .action-row')
-    await shot('pressed-who')
-    await page.click('.agent-actions .action-row:has-text("Just a note")')
+    // Words that name nobody are a note, said while they are typed.
+    await page.click('.th-chan .th-box textarea')
+    await page.keyboard.type('an idea for later')
     // Waited for, never slept for: a busy machine draws it later. Never drawn, it throws and is said.
-    await until(
-      page,
-      `document.querySelector('.th-chan .th-chip-who').textContent === 'Just a note ▾'`,
-    )
-    note('who answers', 'chosen', true, 'the box says Just a note')
+    await until(page, `document.querySelector('.th-chan .th-goes').textContent === 'A note'`)
+    note('who it asks', 'nobody', true, 'the box says A note')
+    await shot('pressed-note')
+    await page.fill('.th-chan .th-box textarea', '')
 
     await page.goto(`${origin}/?v=threads&w=channel:general&at=topic:login`)
     await page.waitForSelector('.th-lines li')
@@ -1536,12 +1534,12 @@ async function pressed(made: Engine, origin: string, state: object): Promise<voi
     note('picker', 'groups', heads === 'In this thread,Orchestrators,Agents', String(heads))
     await page.keyboard.type('ci')
     await page.keyboard.press('Enter')
-    const picked = 'To ci-cache ▾ is this right, @ci-cache '
+    const picked = 'To ci-cache is this right, @ci-cache '
     const to = await soon(
       page,
       () =>
         ask(
-          `document.querySelector('.th-main .th-chip-who').textContent + ' ' + document.querySelector('.th-main textarea').value`,
+          `document.querySelector('.th-main .th-goes').textContent + ' ' + document.querySelector('.th-main textarea').value`,
         ),
       (now) => now === picked,
     )

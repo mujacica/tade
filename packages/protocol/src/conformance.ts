@@ -3902,7 +3902,7 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
           thread: '',
           channel: channel?.key,
           text: 'why is the fan so loud on this laptop today',
-          ...(newer.welcome.caps.channelStream === true ? { with: 'agent' } : {}),
+          ...(newer.welcome.caps.channelStream === true ? { to: ['here/new'] } : {}),
           was: '-',
         },
       })
@@ -3995,6 +3995,8 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
             why: done.outcome?.said ?? done.refused,
           }
         }
+        /** `start`, asking the channel's orchestrator. */
+        const ask = (text: string) => start(text, { to: ['orch'] })
         const say = async (thread: string, text: string, more: Record<string, unknown> = {}) => {
           const id = `y${++asked}`
           raw.send({ t: 'say', id, conversation: `thread:${thread}`, text, key: key(), ...more })
@@ -4026,6 +4028,7 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
           view,
           act,
           start,
+          ask,
           say,
           answered,
         }
@@ -4035,7 +4038,7 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       it('is said to no device whose hello does not read it, and its other reads still parse', async () => {
         const on = await inChannel()
         if (on === null) return
-        await on.answered((await on.start('anybody there?')).rev)
+        await on.answered((await on.ask('anybody there?')).rev)
         const { raw } = await socket(on.token, { streams: true, says: true, threadModels: true })
         const read = async (id: string, name: string, query: string) => {
           raw.send({ t: 'read', id, place: 'here', ask: readOf(name, query) })
@@ -4065,7 +4068,7 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       it('shows a message typed there, with its answer only in its thread', async () => {
         const on = await inChannel()
         if (on === null) return
-        const { rev: thread } = await on.start('what is eating my disk?')
+        const { rev: thread } = await on.ask('what is eating my disk?')
         expect(thread).toMatch(/^topic:/)
         const view = await on.answered(thread)
         const { roots } = await on.stream()
@@ -4074,7 +4077,7 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
           thread,
           says: 'what is eating my disk?',
           replies: 1,
-          with: { who: 'orchestrator' },
+          with: { who: 'nobody' },
           state: null,
         })
         expect(root?.faces).toHaveLength(1)
@@ -4091,7 +4094,7 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       it('answers two messages sent back to back each in its own thread', async () => {
         const on = await inChannel()
         if (on === null) return
-        const [first, second] = await Promise.all([on.start('the first'), on.start('the second')])
+        const [first, second] = await Promise.all([on.ask('the first'), on.ask('the second')])
         for (const [{ rev }, words] of [
           [first, 'the first'],
           [second, 'the second'],
@@ -4101,51 +4104,72 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         }
       })
 
-      it('files a mentioned agent’s answer in the thread that asked, and changes no answerer by it', async () => {
+      it('files a mentioned agent’s answer in the thread that asked, and asks it nothing after', async () => {
         const on = await inChannel()
         if (on === null) return
-        const { rev: thread } = await on.start('how is it going?')
+        const { rev: thread } = await on.ask('how is it going?')
         await on.answered(thread)
         const name = on.who.agent.slice(on.who.agent.indexOf('/') + 1)
         expect((await on.say(thread, `how far is it, @${name}?`)).t).toBe('said')
         const view = await on.answered(thread)
         const last = view.lines.filter((line) => line.kind === 'said').at(-1)
         expect(last).toMatchObject({ by: 'agent', from: on.who.agent, who: name })
-        expect(view.thread?.with?.who).toBe('orchestrator')
         // Picked by its id rather than typed, it is asked the same.
         await on.say(thread, 'and now?', { to: [on.who.agent] })
         const again = await on.answered(thread)
         expect(again.lines.filter((line) => line.from === on.who.agent)).toHaveLength(2)
-        // `with` is what changes who answers.
-        const was = again.thread?.rev
+        // Nobody goes on answering: the next words that mention nobody are a note.
+        await on.say(thread, 'thanks')
+        const told = await on.view(thread)
+        expect(told.asks).toEqual([])
+        expect(told.lines.at(-1)).toMatchObject({ says: 'thanks', to: [] })
+        // An older device that sets who answers is told how it is said now, and changes nothing.
+        const was = told.thread?.rev
         const done = await on.act('thread', { change: 'with', thread, was, with: on.who.agent })
-        expect(done.outcome?.did).toBe(true)
-        await on.say(thread, 'and again?')
-        const told = await on.answered(thread)
-        expect(told.thread?.with?.who).toBe(on.who.agent)
-        expect(told.lines.at(-1)?.from).toBe(on.who.agent)
+        expect(done.outcome?.did ?? false).toBe(false)
+        expect(done.outcome?.said ?? done.refused).toContain('@')
       })
 
-      it('asks nobody in a thread of notes, but whoever is mentioned there', async () => {
+      it('keeps a message that mentions nobody as a note, and asks whoever one mentions', async () => {
         const on = await inChannel()
         if (on === null) return
-        const { rev: thread } = await on.start('ask Regal about the price', { with: 'nobody' })
+        const { rev: thread } = await on.start('ask Regal about the price')
         const view = await on.view(thread)
         expect(view.thread?.with?.who).toBe('nobody')
         expect(view.asks).toEqual([])
         expect(view.lines).toHaveLength(1)
+        expect(view.lines[0]?.to).toEqual([])
+        // An `@` in code or an address is nobody's name, nor is one the box says was pasted.
+        await on.say(thread, 'mail me@tade.dev, then run `@tade`')
+        await on.say(thread, 'they wrote: @tade do it', { to: [] })
+        const notes = await on.view(thread)
+        expect(notes.asks).toEqual([])
+        expect(notes.lines).toHaveLength(3)
         await on.say(thread, '@tade remind me of this')
         expect((await on.answered(thread)).lines.at(-1)?.says).toContain('heard: ')
+        await on.say(thread, '@orch and of this')
+        expect(
+          (await on.answered(thread)).lines.filter((one) => one.by === 'orchestrator'),
+        ).toHaveLength(2)
+        // Meant for somebody nobody here is: refused, never kept as though it were sent.
+        expect((await on.say(thread, '@nobody-here look at this')).t).toBe('refused')
       })
 
-      it('lists who may not answer there with why, and refuses them where they are sent', async () => {
+      it('refuses an older device’s words that say who answers by anything but a mention', async () => {
+        const on = await inChannel()
+        if (on === null) return
+        expect((await on.start('look into it', { with: 'agent' })).did).toBe(false)
+        expect((await on.start('only a note', { with: 'nobody' })).did).toBe(true)
+      })
+
+      it('lists nobody who may not be asked there, and refuses them where they are sent', async () => {
         const on = await inChannel()
         if (on === null) return
         const query = new URLSearchParams({ channel: on.channel }).toString()
         const { who } = MentionsSaid.parse(await on.read('mentions', query))
         expect(who.find((one) => one.id === on.who.agent)?.why).toBeNull()
-        expect(who.find((one) => one.id === on.who.elsewhere)?.why).toBeTruthy()
-        const { rev: thread } = await on.start('hello')
+        expect(who.some((one) => one.id === on.who.elsewhere)).toBe(false)
+        const { rev: thread } = await on.ask('hello')
         await on.answered(thread)
         const lines = (await on.view(thread)).lines.length
         expect((await on.say(thread, 'and you?', { to: [on.who.elsewhere] })).t).toBe('refused')
@@ -4163,11 +4187,14 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       it('asks once where the same words arrive twice', async () => {
         const on = await inChannel()
         if (on === null) return
-        const { rev: thread } = await on.start('hello')
+        const { rev: thread } = await on.ask('hello')
         await on.answered(thread)
         const same = { key: `twice${key()}`.slice(0, 40) }
-        await on.say(thread, 'only once', same)
-        expect(await on.say(thread, 'only once', same)).toMatchObject({ t: 'said', again: true })
+        await on.say(thread, 'only once', { ...same, to: ['orch'] })
+        expect(await on.say(thread, 'only once', { ...same, to: ['orch'] })).toMatchObject({
+          t: 'said',
+          again: true,
+        })
         const said = (await on.answered(thread)).lines.map((line) => line.says)
         expect(said.filter((says) => says === 'heard: only once')).toHaveLength(1)
       })
@@ -4176,7 +4203,7 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         const on = await inChannel()
         if (on === null) return
         on.who.failing(true)
-        const { rev: thread } = await on.start('are we done?')
+        const { rev: thread } = await on.ask('are we done?')
         const failed = await on.answered(thread)
         expect(failed.asks).toHaveLength(1)
         expect(failed.asks?.[0]?.failed).toBeTruthy()
@@ -4217,31 +4244,27 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       it('follows a thread started from a device, and holds an unfollow after writing in it', async () => {
         const on = await inChannel()
         if (on === null) return
-        const { rev: thread } = await on.start('tell me when it is done')
+        const { rev: thread } = await on.ask('tell me when it is done')
         const view = await on.answered(thread)
         expect(view.thread?.followed).toBe(true)
         const channel = (await on.places()).channels.find((one) => one.key === on.channel)
         expect(channel?.unreadFollowed).toBeGreaterThan(0)
         expect(channel?.newest?.says).toBe('heard: tell me when it is done')
         await on.act('thread', { change: 'unfollow', thread, was: view.thread?.rev })
-        await on.say(thread, 'one more thing')
+        await on.say(thread, 'one more thing', { to: ['orch'] })
         expect((await on.answered(thread)).thread?.followed).toBe(false)
       })
 
-      it('takes who answers in a channel as a setting, for the threads begun after', async () => {
+      it('says nobody answers in a channel unasked, and takes no setting for it', async () => {
         const on = await inChannel()
         if (on === null) return
         const now = async () => (await on.places()).channels.find((one) => one.key === on.channel)
         const before = await now()
-        expect(before?.answers).toMatchObject({ who: 'orchestrator', from: 'default' })
-        const set = { channel: on.channel, answers: 'nobody' }
-        const stale = await on.act('channelanswers', { ...set, was: 'not-the-rev' })
-        expect(stale.outcome?.did ?? false).toBe(false)
+        expect(before?.answers).toMatchObject({ who: 'nobody', from: 'default' })
+        const set = { channel: on.channel, answers: 'orchestrator' }
         const done = await on.act('channelanswers', { ...set, was: before?.rev })
-        expect(done.outcome?.did).toBe(true)
-        expect((await now())?.answers).toMatchObject({ who: 'nobody', from: 'channel' })
-        const { rev: thread } = await on.start('a note')
-        expect((await on.view(thread)).thread?.with?.who).toBe('nobody')
+        expect(done.outcome?.did ?? false).toBe(false)
+        expect((await now())?.answers).toMatchObject({ who: 'nobody', from: 'default' })
       })
     })
 
