@@ -36,6 +36,8 @@ import { agoSaid, STEER_MOST } from './words.js'
  * 450px — two lines of head, the tabs and the box left the work under 72px.
  */
 const LOW = '(max-width: 1100px) and (max-height: 700px)'
+/** A small Duo on its side or in a tab: as low, and too narrow for that line. */
+const LOW_NARROW = '(max-width: 720px) and (max-height: 520px)'
 /** Longer than fits beside the presses on that line in two rows. */
 const LONG_NAME = 30
 
@@ -595,6 +597,8 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     // change: the head may be read after the line was laid out (`agent-head.js`),
     // and a page turned into this shape is drawn as one that opened in it.
     classOn(over, 'is-line', one)
+    // What it asks is laid out close there, and scrolls in itself (`agent.css`).
+    classOn(decide.node, 'is-tight', one || globalThis.matchMedia?.(LOW_NARROW).matches === true)
     if (one) {
       if (title.parentNode !== aboutName) aboutName.prepend(title)
       if (over.firstChild !== about) over.prepend(about, work.todo)

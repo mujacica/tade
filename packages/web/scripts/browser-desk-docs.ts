@@ -34,7 +34,12 @@ import {
 // Documents and questions on the Desk, in a real browser, at every size they
 // are for: the list, a document read whole, what is decided of it, the queue
 // row that waits for it, and an agent's question as presses. It looks, and it
-// uses them. Run as `browser-desk.ts` is, by hand and never in CI.
+// uses them. Run as `browser-desk.ts` is, by hand and never in CI; `--look=<name>`
+// and `--size=<name>`, each as often as wanted, draw only those and use nothing.
+
+const given = (flag: string) =>
+  process.argv.filter((one) => one.startsWith(flag)).map((one) => one.slice(flag.length))
+const ONLY = { looks: given('--look='), sizes: given('--size=') }
 
 const PLAN = 'doc:atlas-docs/search-plan:plan.md'
 const ASKS = 'fieldnotes-ios/camera-crash'
@@ -277,6 +282,7 @@ async function looked(
 ): Promise<void> {
   const { context, page, noise } = await opened(made, size, dark, state)
   for (const look of LOOKS) {
+    if (ONLY.looks.length > 0 && !ONLY.looks.includes(look.name)) continue
     const where = `${look.name} @ ${size.name} ${dark ? 'dark' : 'light'}`
     try {
       world()
@@ -427,9 +433,11 @@ async function run(): Promise<void> {
   try {
     const state = await paired(made, origin, tickets)
     const only = process.argv.includes('--quick') ? [SIZES[0], SIZES[6]] : SIZES
-    for (const size of only)
+    for (const size of only.filter(
+      (one) => ONLY.sizes.length === 0 || ONLY.sizes.includes(one.name),
+    ))
       for (const dark of [true, false]) await looked(made, origin, state, size, dark)
-    await used(made, origin, state)
+    if (ONLY.looks.length + ONLY.sizes.length === 0) await used(made, origin, state)
   } finally {
     await made.close()
     await server.close()

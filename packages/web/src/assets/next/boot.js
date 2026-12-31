@@ -697,12 +697,14 @@ function draw() {
   if (empty) emptyPane.update({ inbox: shownEmpty.inbox, project })
   else emptyPane.rest()
   pane.node.hidden = screen || onTalk() || read !== null || empty || !card.node.hidden
+  // What is open heads the page wherever the list and its heading are not drawn: an agent or a document.
+  const heads = (alone && !split()) || overInbox()
   if (screen) screens.update({ store: held.store, rows, place, now, alone })
   else screens.rest()
   if (!screen && !pane.node.hidden)
-    pane.update({ row: open, now, none: noPaneSaid(), alone: (alone && !split()) || overInbox() })
+    pane.update({ row: open, now, none: noPaneSaid(), alone: heads })
   if (pane.node.hidden) pane.rest()
-  docs.update({ row: held.store.had ? read : null, rows, place, now, alone })
+  docs.update({ row: held.store.had ? read : null, rows, place, now, alone: heads })
   // Before the conversation's own tabs are drawn: which of them is lit is told by it.
   if (wide()) shellsBeside?.update({ project: cross ? null : project, now })
   else shellsBeside?.rest()

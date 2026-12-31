@@ -45,6 +45,9 @@ const HAS = new Set([
   '.decide',
   '.pane',
   '.only-how',
+  '.is-tight',
+  '.talk-row',
+  '.run-pick',
   '.screen-pane',
   '.terminals-screen',
   '.term',
@@ -243,7 +246,29 @@ describe('a touch screen', () => {
     expect(px(lastOf(sheet, '.is-line > .todo-list', 'max-height'))).toBeLessThanOrEqual(134)
     expect(px(lastOf(sheet, '.is-line > .about-body', 'max-height'))).toBeLessThanOrEqual(134)
     // What it asks is drawn small as low as the line goes (`LOW`, pane.js).
-    expect(lastOf(sheet, '.pane > .is-line ~ .decide', 'max-height')).toBe('66%')
+    expect(lastOf(sheet, '.pane > .decide.is-tight', 'max-height')).toBe('66%')
+  })
+
+  // A question left 0 to 67px of the conversation there (`browser-desk-docs.ts`, 'room').
+  it('scrolls what an agent asks in itself on a small Duo on its side, its box one row', () => {
+    for (const size of [
+      { width: 678, height: 466 },
+      { width: 594, height: 368 },
+    ]) {
+      const sheet = sheetFor({ ...size, pointer: 'coarse', scope: 'f' }, HAS)
+      expect(lastOf(sheet, '.pane > .decide.is-tight', 'overflow-y')).toBe('auto')
+      expect(
+        lastOf(
+          sheet,
+          '.pane:has(> .decide:not([hidden])) .talk-row:has(> .run-pick:not([hidden]))',
+          'flex-wrap',
+        ),
+      ).toBe('nowrap')
+      // The pane itself never scrolls its conversation, or its head, away.
+      expect(
+        lastOf(sheet, '.pane:not(:has(> .is-line)):has(> .decide:not([hidden]))', 'overflow-y'),
+      ).toBeFalsy()
+    }
   })
 
   it('opens an agent’s to-do list to a fifth of a phone, and a quarter of a desk', () => {
