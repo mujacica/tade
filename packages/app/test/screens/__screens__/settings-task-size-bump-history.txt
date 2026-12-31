@@ -5,26 +5,26 @@
   ▀▀│ □ Changed only           5  │                                                                                │    
   ▄▄│                             │  push never · approvals bypass · checks before push · red hold · wakes 8 · …   │    
    #│▌ Agents                    ▕│                                                                                │    
-  ▀▀│▌   push never · approvals… ▕│ Show what CI says               ────████ on                                   ▕│    
+  ▀▀│▌   push never · approvals… ▕│     ○ batched                                                                 ▕│    
 ────│▌                           ▕│                                                                               ▕│    
-▖ ▄▄│  Talking to Tade           ▕│                                                                               ▕│    
-▌  M│    Tade on its default · … ▕│ QUEUE                                                                         ▕│    
-▘ ▀▀│                            ▕│ Automated work on a full plan   ────████ on                                   ▕│    
-    │  Away & notifications    ● ▕│                                                                               ▕│    
-    │    away off · reach loopb… ▕│                                                                               ▕│    
-    │                            ▕│ TASK SIZE BUMPS                                                               ▕│    
-    │  Projects              ▲ 1 ▕│ Recorded fires · last 7 days                                                  ▕│    
-    │    2 differ from machine   ▕│ Repeated failure                ────████ on                                   ▕│    
-────│                            ▕│   1 · Detect repeated failures of the same tool and problem                   ▕│    
-    │  Project groups            ▕│                                                                               ▕│╮   
-   ▦│    none yet                ▕│ Failures to match                 ‹   3   ›                                   ▕││   
+▖ ▄▄│  Talking to Tade           ▕│ Show what CI says               ────████ on                                   ▕│    
+▌  M│    Tade on its default · … ▕│                                                                               ▕│    
+▘ ▀▀│                            ▕│                                                                               ▕│    
+    │  Away & notifications    ● ▕│ QUEUE                                                                         ▕│    
+    │    away off · reach loopb… ▕│ Automated work on a full plan   ────████ on                                   ▕│    
+    │                            ▕│                                                                               ▕│    
+    │  Projects              ▲ 1 ▕│                                                                               ▕│    
+    │    2 differ from machine   ▕│ TASK SIZE BUMPS                                                               ▕│    
+────│                            ▕│ Recorded fires · last 7 days                                                  ▕│    
+    │  Project groups            ▕│ Repeated failure                ────████ on                                   ▕│╮   
+   ▦│    none yet                ▕│   1 · Detect repeated failures of the same tool and problem                   ▕││   
    ≡│                            ▕│                                                                               ▕││   
-   ○│  This machine            ● ▕│ Shared evidence window            ‹   15   ›                                  █│╯   
+   ○│  This machine            ● ▕│ Failures to match                 ‹   3   ›                                   █│╯   
     │    laptop · awake          ▕│                                                                               █│    
-━   │                            ▕│ Failed correction               ────████ on                                   ▕│   ━
-    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│   0 · Detect the same failure on a new attempt after a delivered correction   ▕│    
-    │  Tade itself               ▕│                                                                               ▕│   ▕
-    │    telemetry · extensions… ▕│ Same check failing              ────████ on                                   ▕│   ▕
+━   │                            ▕│ Shared evidence window            ‹   15   ›                                  ▕│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
+    │  Tade itself               ▕│ Failed correction               ────████ on                                   ▕│   ▕
+    │    telemetry · extensions… ▕│   0 · Detect the same failure on a new attempt after a delivered correction   ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

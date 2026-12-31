@@ -221,6 +221,19 @@ it('says how close each plan ran to its ceiling, out of what was written down as
     run: 'app/refunds/agent',
     detail: { model: 'claude-opus-5', harness: 'claude-code', tokens: 1_000, usd: 0 },
   })
+  // The orchestrator's own turn: no task, and the plan it came out of.
+  await window.log.append({
+    type: 'usage',
+    task: null,
+    detail: {
+      by: 'orchestrator',
+      model: 'claude-opus-5',
+      harness: 'durable',
+      account: 'work',
+      tokens: 7_000,
+      usd: 0,
+    },
+  })
   // Two turns on one sign-in: the five-hour window filled from 40% to 93%.
   for (const used of [40, 93]) {
     await window.log.append({
@@ -251,6 +264,9 @@ it('says how close each plan ran to its ceiling, out of what was written down as
     })
   const said = await spend([])
   expect(said.code).toBe(0)
+  expect(said.stdout).toMatch(/^ {2}orchestrator\s.*7k tokens/m)
+  expect(said.stdout).not.toContain('elsewhere')
+  expect(said.stdout).toMatch(/@work\s.*7k tokens/)
   expect(said.stdout).toContain('plans, the fullest each window was seen as a turn ended')
   expect(said.stdout).toMatch(/your own sign-in\s+5h\s+93%\s+just now\s+← tight/)
   expect(said.stdout).toMatch(/your own sign-in\s+7d\s+20%\s+just now\n/)

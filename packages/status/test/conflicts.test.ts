@@ -57,6 +57,36 @@ const merges = () => gitLoad().commands['merge-tree'] ?? 0
 
 describe('the conflict forecast', () => {
   describe('with a worktree each', () => {
+    it('leaves files the repository calls generated out of a pair, and in against the base', async () => {
+      const r = mkrepo()
+      r.commit('shared', {
+        '.gitattributes': 'images/*.svg linguist-generated\n',
+        'images/a page.svg': 'one\n',
+        'x.ts': 'one\n',
+      })
+      const a = r.addTask('alpha', { project: 'app' })
+      const b = r.addTask('beta', { project: 'app' })
+      const c = r.addTask('gamma', { project: 'app' })
+      r.commit('alpha', { 'images/a page.svg': 'two\n', 'x.ts': 'two\n' }, a)
+      r.commit('beta', { 'images/a page.svg': 'three\n' }, b)
+      r.commit('gamma', { 'images/a page.svg': 'four\n', 'x.ts': 'four\n' }, c)
+      const look = async () =>
+        (await collectStatus(opts({ config: config(r.root), tadeHome: r.home }))).projects[0]
+          ?.conflicts
+      // Beta redrew a picture and nothing else, so it collides with nobody.
+      expect(await look()).toEqual([
+        { kind: 'branches', tasks: ['app/alpha', 'app/gamma'], files: ['x.ts'] },
+      ])
+      r.commit('redrawn on main', { 'images/a page.svg': 'five\n' })
+      expect(await look()).toContainEqual(
+        expect.objectContaining({
+          kind: 'base',
+          tasks: ['app/beta'],
+          files: ['images/a page.svg'],
+        }),
+      )
+    })
+
     it('says which two live branches would conflict, and over which files', async () => {
       const r = mkrepo()
       r.commit('shared', { 'x.ts': 'one\ntwo\nthree\n', 'y.ts': 'y\n' })

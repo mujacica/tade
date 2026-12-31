@@ -18,7 +18,7 @@ import {
   type ImageProcessor,
 } from '@earendil-works/pi-durable/tools'
 import type { BoxLine } from './box-env.ts'
-import { describedArguments } from './calls.ts'
+import { BASH_OUTPUT, describedArguments } from './calls.ts'
 import type { ModelRef } from './models.ts'
 import { type PromptParts, type Skill, skillOf, skillsIn } from './prompt.ts'
 
@@ -108,7 +108,7 @@ export function boxedOf(env: Readonly<Record<string, string | undefined>>): Boxe
  * `bash` asking what its command does, as the keeper's does, to be drawn by.
  */
 export function boxedTools(images: ImageProcessor) {
-  const bash = createBashTool()
+  const bash = createBashTool(BASH_OUTPUT)
   return defineExtension({
     name: 'coding-tools',
     tools: [

@@ -44,6 +44,7 @@ import { keptBash } from './calls.ts'
 import { reread } from './catalog.ts'
 import { claudeProvider } from './claude-models.ts'
 import { CommitsMade } from './commits-made.ts'
+import { compactionFor } from './compaction.ts'
 import { blockFor, type FolderBlock } from './folder-block.ts'
 import { Decision, gateExtension } from './gate.ts'
 import { healingExtension, statusFaults, toolNames } from './heal.ts'
@@ -1000,6 +1001,12 @@ export class Agent {
             ? box.env(at ?? cwd)
             : ((await block?.env(at ?? cwd)) ??
               new NodeExecutionEnv({ cwd: at ?? cwd, shellEnv: this.shellEnv() })),
+        settings: () =>
+          compactionFor(
+            this.launch.compactAt,
+            this.modelName,
+            (provider, id) => this.models.getModel(provider, id)?.contextWindow,
+          ),
         onReport: (report) => this.reported(report),
       },
       context,

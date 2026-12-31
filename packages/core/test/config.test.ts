@@ -554,6 +554,16 @@ projects:
     }
   })
 
+  it('summarises an agent’s conversation at a size, which 0 leaves to its harness', () => {
+    const none = parseConfig('')
+    expect(none.ok && none.config.agents.compact_tokens).toBe(200_000)
+    const off = parseConfig('agents:\n  compact_tokens: 0\n')
+    expect(off.ok && off.config.agents.compact_tokens).toBe(0)
+    const bad = parseConfig('agents:\n  compact_tokens: -1\n')
+    expect(bad.ok).toBe(false)
+    if (!bad.ok) expect(bad.issues[0]?.path).toBe('agents.compact_tokens')
+  })
+
   it('closes an idle agent after two hours unless told otherwise, and 0 is never', () => {
     const hours = (text: string) => {
       const read = parseConfig(text)

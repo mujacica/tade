@@ -519,6 +519,30 @@ describe('the orchestrator for whatever holds the home', () => {
     expect(rows.map((row) => (row.detail as { tokens?: unknown }).tokens)).toEqual([222])
   })
 
+  it('writes its usage under the account it runs as', async () => {
+    const { tools, fake, journal } = await opening(
+      (home) => harness(home),
+      {},
+      'accounts:\n  work:\n    harness: durable\norchestrator:\n  account: work\n',
+    )
+    const it = holding([])
+    tools.hold(it.held)
+    tools.start()
+    await until('the orchestrator to be attached', () => it.thinkers.length === 1)
+    ;(fake as FakeAdapter).emit(ORCHESTRATOR_RUN, {
+      type: 'usage',
+      model: 'picked',
+      input: 1,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      tokens: 1,
+      usd: 0,
+    })
+    const [row] = await written(journal, 'usage')
+    expect(row?.detail).toMatchObject({ by: 'orchestrator', account: 'work' })
+  })
+
   it('starts again for its tools once the turn is over, and only so often', async () => {
     const { tools, fake, journal } = await opening((home) => harness(home))
     const adapter = fake as FakeAdapter

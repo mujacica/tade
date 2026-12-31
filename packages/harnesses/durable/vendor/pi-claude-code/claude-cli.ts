@@ -1118,6 +1118,13 @@ export function rewriteInitialRequest(
   }
   if (messages) restoreCanonicalUserContent(messages, frames);
 
+  // Tade: a history replayed with no snapshot for this model is sent in the order its snapshot will put it in.
+  // Claude Code leaves the date at its end; every later request has it at the front, so sending it as it came
+  // wrote the whole history to the cache twice.
+  if (!initialSystemMessages && messages?.some((message) => message.role === "assistant")) {
+    initialSystemMessages = deriveInitialSystemMessages(body);
+  }
+
   if (initialSystemMessages?.length && messages) {
     let systemEnd = 1;
     while (messages[systemEnd]?.role === "system") systemEnd += 1;

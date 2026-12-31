@@ -1024,6 +1024,13 @@ export const ConfigSchema = z
          */
         close_when_done: z.boolean().default(false),
         /**
+         * How large an agent's conversation gets, in tokens, before it is
+         * summarised; 0 leaves it to the harness, which waits for the model's
+         * window to fill. A size and not a share of the window, since every
+         * request reads the conversation again whatever the window holds.
+         */
+        compact_tokens: z.int().min(0).default(200_000),
+        /**
          * Hours an agent may do nothing before its lane closes, whether or not
          * it ever said it was done: 0 is never. On by default, because an agent
          * nobody finishes has no other end and each holds its processes for

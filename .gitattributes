@@ -1,0 +1,4 @@
+# Drawn by `pnpm screens`, never by hand: folded in a review, and never a collision between two
+# branches (`packages/status/src/conflicts.ts`) — whichever lands second draws them again.
+images/*.svg linguist-generated
+packages/app/test/screens/__screens__/** linguist-generated

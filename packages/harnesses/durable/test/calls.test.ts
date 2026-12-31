@@ -119,6 +119,27 @@ describe('a command a durable agent runs', () => {
     expect(readdirSync(join(home, 'calls'))).toEqual([])
   })
 
+  it('hands the model the end of a long output, and keeps the whole in the file it names', async () => {
+    const home = tmp('tade-kept-')
+    const seen: string[] = []
+    const { root, said } = await open(join(home, 'a.sqlite'), join(home, 'calls'), home, [
+      calling(fauxToolCall('bash', { command: 'seq 1 6000' }, { id: 'c1' })),
+      ((asked: { messages: unknown[] }) => {
+        seen.push(JSON.stringify(asked.messages.at(-1)))
+        return fauxAssistantMessage(fauxText('done'))
+      }) as never,
+    ])
+    await root.submit({ type: 'input', content: 'go' }, context)
+    await until(() => said.some((one) => one.type === 'idle'))
+    const [given = ''] = seen
+    expect(given).toContain('5999\\n6000')
+    expect(given).not.toContain('\\n1000\\n')
+    expect(given.length).toBeLessThan(24 * 1024)
+    const [folder = ''] = readdirSync(join(home, 'calls'))
+    expect(given).toContain(join(home, 'calls', folder, 'out'))
+    expect(readFileSync(join(home, 'calls', folder, 'out'), 'utf8')).toMatch(/^1\n2\n/)
+  })
+
   it('writes down the commit it makes as its task’s, and tells the agent of a trailer in it', async () => {
     const home = tmp('tade-kept-')
     const repo = mkrepo()

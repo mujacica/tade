@@ -586,6 +586,9 @@ async function seat(o: OrchestratingOptions, id: string): Promise<Seat> {
     // Counted from everything the person says, so it is for one that hears of everything.
     if (!apart) await learnYou(config)
     const tells = (line: string) => !namesUnheard(whole, id, line)
+    // The sign-in it runs as: `orchestrator.account`, or where a plan that
+    // ran low sent that one's work (`workers.swap`).
+    const account = client.orchestratorSignIn(id)
     return {
       home,
       socket: tools.path,
@@ -598,9 +601,7 @@ async function seat(o: OrchestratingOptions, id: string): Promise<Seat> {
       id,
       ...(apart ? { apart: true, ownTools: false as const, tells } : {}),
       ...(perCompany(whole) ? { whose: whoseSaid(whole, id) } : {}),
-      // The sign-in it runs as: `orchestrator.account`, or where a plan that
-      // ran low sent that one's work (`workers.swap`).
-      account: client.orchestratorSignIn(id),
+      account,
       session: current.session,
       carried: current.start ? carriedMessage(current.start) : null,
       // So it knows what you have told it, not just what it can do: said in
@@ -677,6 +678,9 @@ async function seat(o: OrchestratingOptions, id: string): Promise<Seat> {
               by: 'orchestrator',
               ...usage,
               ...modelDetail(model),
+              // Whose plan it came out of, as an agent's says: left out, every
+              // turn of it was filed under your own sign-in.
+              ...(account ? { account } : {}),
               ...forOrchestrator(client.config, id),
             },
           })

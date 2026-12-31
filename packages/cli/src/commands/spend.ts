@@ -168,7 +168,7 @@ export function registerSpend(program: Command, io: Io, setExit: (code: number) 
           a.localeCompare(b),
       )
       const width = Math.max(
-        ...[...projects, ...models, ...agents].map((n) => shown(n).length),
+        ...[...projects.map(projectSaid), ...models, ...agents].map((n) => shown(n).length),
         ...names(report.byAccount, ran.byAccount).map((n) => signInSaid(n).length),
         ...names(report.byProvider, ran.byProvider).map((n) => shown(n).length),
         7,
@@ -182,7 +182,7 @@ export function registerSpend(program: Command, io: Io, setExit: (code: number) 
       for (const name of projects) {
         const spend = report.byProject[name]
         const note = against(spend, cfg.ok ? answersFor(cfg.config, name).budget : undefined)
-        io.out(`  ${line(name, width, spend, ran.byProject[name])}${note}`)
+        io.out(`  ${line(projectSaid(name), width, spend, ran.byProject[name])}${note}`)
       }
       // The machine's own budget is the total's, every project together (`budget.ts`).
       const machine = against(report.total, cfg.ok ? cfg.config.budget : undefined)
@@ -295,6 +295,11 @@ export function registerSpend(program: Command, io: Io, setExit: (code: number) 
 /** Every bucket either side of the question knows about. */
 function names(spend: Record<string, unknown>, ran: Record<string, unknown>): string[] {
   return [...new Set([...Object.keys(spend), ...Object.keys(ran)])]
+}
+
+/** A project's row. What names no task is the orchestrator's own turns, as the Spend page has it. */
+function projectSaid(key: string): string {
+  return key === 'elsewhere' ? 'orchestrator' : shown(key)
 }
 
 /**

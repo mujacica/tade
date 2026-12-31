@@ -132,6 +132,18 @@ describe('what is told', () => {
     expect(conflictsToTell('app', [pair], events).tell).toEqual([pair])
   })
 
+  it('is not told of work that is over, nor said to have gone', () => {
+    const over = new Set(['app/b'])
+    expect(conflictsToTell('app', [pair], [], over)).toEqual({ tell: [], gone: [] })
+    // Told while it was live, and still there: over is not gone.
+    const events = [told({ kind: 'branches', tasks: ['app/a', 'app/b'], files: ['x.ts'] })]
+    expect(conflictsToTell('app', [pair], events, over)).toEqual({ tell: [], gone: [] })
+    // Another pair's is told as ever, and this one is once somebody is at work on it again.
+    const other = { ...pair, tasks: ['app/a', 'app/c'] }
+    expect(conflictsToTell('app', [pair, other], [], over).tell).toEqual([other])
+    expect(conflictsToTell('app', [pair], []).tell).toEqual([pair])
+  })
+
   it('is nothing at all where the look could not be made', () => {
     const events = [told({ kind: 'branches', tasks: ['app/a', 'app/b'], files: ['x.ts'] })]
     expect(conflictsToTell('app', undefined, events)).toEqual({ tell: [], gone: [] })

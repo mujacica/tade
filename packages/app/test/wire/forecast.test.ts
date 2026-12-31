@@ -77,6 +77,34 @@ describe('the window, and work that would collide', () => {
     expect(terminal.written).toContain('would conflict in charge.ts')
   })
 
+  it('tells several at once in one message, and nothing over work that is finished', async () => {
+    const at = (slug: string) => join(repo.root, '..', 'worktrees', `app-${slug}`)
+    repo.commit('refunds', { 'charge.ts': 'charge once\n' }, at('refunds'))
+    repo.commit('search', { 'charge.ts': 'charge twice\n' }, at('search'))
+    const emails = repo.addTask('emails', { project: 'app' })
+    repo.commit('emails', { 'charge.ts': 'charge thrice\n' }, emails)
+    const over = repo.addTask('over', { project: 'app' })
+    repo.commit('over', { 'charge.ts': 'charge never\n' }, over)
+    await client.log.append({ type: 'task_done', task: 'app/over', detail: { by: 'agent' } })
+    const told: string[] = []
+    await start({
+      thinker: {
+        ask: async () => 'ok',
+        tell: async (text: string) => {
+          told.push(text)
+        },
+      },
+    })
+    const collisions = () => told.filter((text) => text.includes('would conflict in charge.ts'))
+    await until('the orchestrator told', () => collisions().length > 0)
+    await beats(3)
+    expect(collisions()).toHaveLength(1)
+    expect(collisions()[0]).toContain('3 collisions, found in one look:')
+    expect(told.join()).not.toContain('app/over')
+    const lines = await client.events({ types: ['conflict_forecast'] })
+    expect(lines.flatMap((line) => line.detail.tasks)).not.toContain('app/over')
+  })
+
   it('keeps what it would have told while no orchestrator is running, once written down', async () => {
     // Written down first, so it is never told again: resolved as if told, a
     // collision seen while the orchestrator was starting was heard by nobody.
