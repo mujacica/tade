@@ -195,8 +195,11 @@ describe('the Threads subject', () => {
     const pinned = new Set(
       shown.area.pinned.flatMap((one) => (one.kind === 'place' ? [one.place.key] : [])),
     )
+    // Only what a channel shows: a project's own task thread in none is never swept.
+    const filed = shown.fold.threads.filter((one) => one.channels.length > 0)
+    expect(filed.length).toBeLessThan(shown.fold.threads.length)
     expect(quiet).toEqual(
-      shown.fold.threads.map((one) => ({
+      filed.map((one) => ({
         key: one.key,
         home: one.home,
         last: one.last,

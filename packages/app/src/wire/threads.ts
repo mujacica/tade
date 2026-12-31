@@ -535,7 +535,10 @@ export class Threads implements Subject {
       chats: this.chats,
       now: this.wire.now(),
     })
-    return fold.threads.map((one) => ({
+    // Only what a channel shows can go quiet in one: a project's own tasks and findings are in
+    // none, and archiving each of them wrote 29,360 lines nobody could see into one journal.
+    const filed = fold.threads.filter((one) => one.channels.length > 0)
+    return filed.map((one) => ({
       key: one.key,
       home: one.home,
       last: one.last,
