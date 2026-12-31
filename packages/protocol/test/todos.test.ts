@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { fitTodosSaid, TODOS_READ_PAGE, type TodoSaid, TodosSaid } from '../src/todos.ts'
+import {
+  fitTodosSaid,
+  TODOS_READ_PAGE,
+  type TodoSaid,
+  TodosSaid,
+  todosAskOf,
+} from '../src/todos.ts'
 
 const row = (n: number): TodoSaid => ({
   task: `demo/todo-${n}`,
@@ -45,5 +51,20 @@ describe('a to-do list read', () => {
     expect(page(0).next).toBe(TODOS_READ_PAGE)
     expect(page(TODOS_READ_PAGE)).toMatchObject({ from: TODOS_READ_PAGE, next: null })
     expect(page(TODOS_READ_PAGE).todos).toHaveLength(3)
+  })
+})
+
+describe('asking a Tade for each to-do’s part of the list', () => {
+  const ask = (query: string, name = 'todos') => ({ name, task: 'here', n: null, query })
+
+  it('asks it only for a device whose hello reads it, whatever the device wrote', () => {
+    expect(todosAskOf(ask('from=40'), true).query).toBe('from=40&parts=1')
+    expect(todosAskOf(ask('from=40'), false)).toEqual(ask('from=40'))
+    expect(todosAskOf(ask('from=40&parts=1'), false).query).toBe('from=40')
+    expect(todosAskOf(ask('parts=0&parts=1'), true).query).toBe('parts=1')
+  })
+
+  it('leaves every other read as it came', () => {
+    expect(todosAskOf(ask('parts=1', 'documents'), false)).toEqual(ask('parts=1', 'documents'))
   })
 })

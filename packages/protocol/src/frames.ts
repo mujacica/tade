@@ -699,6 +699,31 @@ export const CAPABILITIES = [
    */
   'queuedPages',
   /**
+   * What was said when a task finished (`GlanceTask.finishSaid`), in the words its agent's card
+   * says it. Said by a server's welcome, read by a device whose hello says it; an older device
+   * gets no `finishSaid` on any task.
+   */
+  'finishSaid',
+  /**
+   * Who started each task (`GlanceTask.origin`), so a device hangs an agent under the agent that
+   * started it. Said by a server's welcome, read by a device whose hello says it; an older device
+   * gets no `origin` on any task.
+   */
+  'origin',
+  /**
+   * Where a question an orchestrator was asked in a thread was asked (`Message.inThread`), on its
+   * conversation's stream, and the words that began a thread with one (`thread_started`), which
+   * are on no other device's stream. Said by a server's welcome, read by a device whose hello
+   * says it.
+   */
+  'inThread',
+  /**
+   * Which part of the to-do list each row is in (`TodoSaid.part`), as Away groups it. Said by a
+   * server's welcome where it says `todos`, read by a device whose hello says it; an older device
+   * gets no `part` on any row.
+   */
+  'todoParts',
+  /**
    * One agent's menu (`place.ts`'s `menu` read, `menus.ts`): the window's own list for it — open,
    * start, stop, start fresh, mark finished, rename, model, thinking, account, park, remove and the
    * rest — each with its window's word for why not where it cannot be done now, the choices under
@@ -1188,6 +1213,19 @@ export const ClientFrame = z.discriminatedUnion('t', [
 ])
 export type ClientFrame = z.infer<typeof ClientFrame>
 
+/** The thread a question was asked in, as the conversation of the orchestrator it went to says it. */
+export const InThread = z.strictObject({
+  /** The thread's key: what a press opens, and a `thread` read names. */
+  key: z.string().min(1).max(232),
+  /** Its channel as somebody reads it (`#releases`); null where that is not known. */
+  channel: z.string().max(300).nullable(),
+  /** What it was called as this was sent; null where it had no name yet. */
+  title: z.string().max(300).nullable(),
+  /** The question is the one the thread began with. */
+  fresh: z.boolean(),
+})
+export type InThread = z.infer<typeof InThread>
+
 /**
  * One message of a conversation, as a stream carries it: who said it, where,
  * and the words. The journal holds that it was said; the words come from where
@@ -1209,6 +1247,12 @@ export const Message = z.strictObject({
    * says `attachments`, and absent where none went.
    */
   files: AttachmentFiles.optional(),
+  /**
+   * The thread these words were said in, where they asked an orchestrator there: that
+   * orchestrator's conversation carries the line, and its `conversation` is the thread's. Only to
+   * a device whose hello says `inThread`; absent on a note, which asked nobody.
+   */
+  inThread: InThread.optional(),
 })
 export type Message = z.infer<typeof Message>
 

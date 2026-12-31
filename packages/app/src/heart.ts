@@ -1283,6 +1283,7 @@ export class Heart {
         reads: threadReads,
         acting: threadReads.acting(),
         threadOfTask: (task) => this.threads.threadOfTask(task),
+        askedIn: (id, thread, seq) => this.threads.askedIn(id, thread, seq),
         secondShape: true,
         // A handed file is a picture only where a thread's line names it (`threadPictureSaid`).
         namesFile: (id) =>

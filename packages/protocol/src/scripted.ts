@@ -17,6 +17,7 @@ import {
 import {
   backlogMost,
   type ConversationId,
+  type InThread,
   type Item,
   type Outcome,
   orchestratorOf,
@@ -146,6 +147,10 @@ export class ScriptedBackend implements LinkBackend {
     figures: true,
     conflicts: true,
     queuedPages: true,
+    finishSaid: true,
+    origin: true,
+    inThread: true,
+    todoParts: true,
     attachments: true,
     hands: true,
     steerFiles: true,
@@ -891,6 +896,27 @@ export class ScriptedBackend implements LinkBackend {
     })
   }
 
+  /**
+   * What a person asked their orchestrator in a thread, as its conversation carries it: the words
+   * that began the thread (`fresh`), or a line said in it.
+   */
+  askedInThread(user: string, text: string, inThread: InThread): Item {
+    return this.write({
+      type: inThread.fresh ? 'thread_started' : 'said',
+      actor: user,
+      for: user,
+      detail: { conversation: `orchestrator:${user}`, thread: inThread.key },
+      message: {
+        conversation: `thread:${inThread.key}` as ConversationId,
+        role: 'person',
+        author: user,
+        surface: 'scripted',
+        text,
+        inThread,
+      },
+    })
+  }
+
   /** An `attachment` read of its own: the small one in one piece, the whole one from `from`. */
   private readAttachment(ask: ReadAsk): Readed {
     const wanted = attachmentWanted(ask.task, ask.query)
@@ -1044,6 +1070,9 @@ function matches(stream: StreamOf, asker: Asker, item: Item): boolean {
     case 'conversation':
       return (
         item.message?.conversation === stream.conversation ||
+        // Asked in a thread, on the conversation of the orchestrator it asked (`askedInThread`).
+        (item.message?.inThread !== undefined &&
+          item.detail.conversation === stream.conversation) ||
         ((item.type === TURN_TYPE || item.type === TOOL_TYPE) &&
           item.detail.conversation === stream.conversation)
       )
@@ -1101,12 +1130,17 @@ export function readTodosOf(todos: readonly TodoSaid[], ask: ReadAsk): Readed {
     ask.task !== 'here' ||
     ask.n !== null ||
     !/^\d{1,12}$/.test(from) ||
-    [...query.keys()].some((key) => key !== 'from') ||
+    [...query.keys()].some((key) => key !== 'from' && key !== 'parts') ||
     query.getAll('from').length > 1
   )
     return { body: null, refused: 'that read was not one this machine answers' }
   const at = Number(from)
-  const kept = todos.slice(at, at + TODOS_READ_PAGE)
+  // A row's part only where it is asked for (`todosAskOf`).
+  const parts = query.get('parts') === '1'
+  const kept = todos.slice(at, at + TODOS_READ_PAGE).map(({ part, ...row }) => ({
+    ...row,
+    ...(parts && part !== undefined ? { part } : {}),
+  }))
   const page: TodosSaid = {
     todos: kept,
     all: todos.length,

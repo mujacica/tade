@@ -47,6 +47,22 @@ export function saidBy(event: TadeEvent): string {
   return surface === 'device' ? 'a paired device' : 'you'
 }
 
+/** Whether the person said it, here or on a device: one the orchestrator began itself asked it nothing. */
+export const saidByPerson = (from: string): boolean =>
+  from === 'you' || /^(device |a paired device$)/.test(from)
+
+/** Whether a line said in a thread, or the words that began one, asked this orchestrator (`to`). */
+export function askedOf(event: TadeEvent, id: string): boolean {
+  if (event.type !== 'said' && event.type !== 'thread_started') return false
+  const { thread, to } = event.detail
+  return (
+    typeof thread === 'string' &&
+    Array.isArray(to) &&
+    to.includes(id) &&
+    saidByPerson(saidBy(event))
+  )
+}
+
 /** What the person said in threads, oldest first, of those that may be heard of. */
 export function askedLines(
   events: readonly TadeEvent[],
@@ -61,9 +77,8 @@ export function askedLines(
     const { thread, text, said } = event.detail
     const words = event.type === 'said' ? text : said
     if (typeof thread !== 'string' || typeof words !== 'string') continue
-    // One the orchestrator began itself asked it nothing.
     const from = saidBy(event)
-    if (from !== 'you' && !/^(device |a paired device$)/.test(from)) continue
+    if (!saidByPerson(from)) continue
     if (!may.has(thread)) may.set(thread, hears.thread(thread))
     if (may.get(thread) !== true) continue
     const at = Date.parse(event.ts)

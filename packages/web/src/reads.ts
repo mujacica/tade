@@ -58,8 +58,8 @@ export interface WebDocumentReads {
  * JSON (`@tade/protocol`'s `todos.ts`) and fitted to `most` bytes there.
  */
 export interface WebTodoReads {
-  /** One page of the whole machine's list, open first. */
-  list(from: number, most: number): Promise<string>
+  /** One page of the whole machine's list, open first; `parts` with which part of it each row is in. */
+  list(from: number, most: number, parts?: boolean): Promise<string>
 }
 
 /**
@@ -433,18 +433,21 @@ export async function readHere(
     return { body: await files.top(ask.task, path), refused: null }
   }
   if (ask.name === 'todos') {
-    // The machine's whole list, a page from `from`: nothing else of the query.
+    // The machine's whole list, a page from `from`, and each row's part where `parts=1` asks it.
     const from = query.get('from') ?? '0'
+    const parts = query.getAll('parts')
     if (
       ask.task !== 'here' ||
       ask.n !== null ||
       !WHOLE.test(from) ||
-      [...query.keys()].some((key) => key !== 'from') ||
-      query.getAll('from').length > 1
+      [...query.keys()].some((key) => key !== 'from' && key !== 'parts') ||
+      query.getAll('from').length > 1 ||
+      parts.length > 1 ||
+      (parts.length === 1 && parts[0] !== '1')
     )
       return malformed
     if (!todos) return { body: null, refused: NO_TODO_READS }
-    return { body: await todos.list(Number(from), most), refused: null }
+    return { body: await todos.list(Number(from), most, parts.length === 1), refused: null }
   }
   if (ask.name === 'documents' || ask.name === 'document piece')
     return readDocuments(ask, query, documents, most)

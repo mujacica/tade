@@ -14,7 +14,7 @@ import type {
 import type { RepliedNow } from '@tade/web/noticed'
 import type { WebThreadReads } from '@tade/web/reads'
 import type { ThreadActing } from '@tade/web/verbs-threads'
-import type { AskedLine } from '../transcript.ts'
+import type { AskedLine, InThread } from '../transcript.ts'
 import type { Waking } from './doorbell.ts'
 import type { SaidReading } from './said.ts'
 import type { Settings } from './settings.ts'
@@ -219,6 +219,8 @@ export interface AwayDeps {
       /** Whom a picker chose, by id. */
       to?: readonly string[],
     ): Promise<string | null>
+    /** The thread a line asked an orchestrator in (`Threads.askedIn`); null where it may not hear of it. */
+    askedIn?(id: string, thread: string, seq: number): Promise<InThread | null>
     /** Whether a line of a thread names this handed file's id: only such a file is read as a picture. */
     namesFile?(id: string): boolean
     /** Each thread's newest reply, and whether it tells (`repliedNowOf`): what a push says `replied` of. */

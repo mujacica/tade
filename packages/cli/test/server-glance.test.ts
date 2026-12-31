@@ -118,6 +118,11 @@ it('says what waits on the person and how the queue stands, off the projection t
   await desk.ready()
   expect(desk.welcome?.caps.glances).toBe(true)
   expect(desk.welcome?.caps.queuedPages).toBe(true)
+  expect(desk.welcome?.caps.finishSaid).toBe(true)
+  expect(desk.welcome?.caps.origin).toBe(true)
+  // Its thread lines are on the thread's own stream, and it keeps no to-do list: each says why.
+  expect(desk.welcome?.why.inThread).toBeTruthy()
+  expect(desk.welcome?.why.todoParts).toBeTruthy()
   // Before its Tade runs, nothing can be said: in words, never "nothing needs you".
   await expect(desk.glance()).rejects.toThrow(NOBODY_GLANCING)
 
@@ -198,7 +203,13 @@ it('says what waits on the person and how the queue stands, off the projection t
       command: { text: long, notShown: 5 },
     },
   }
-  const finished = { ...row, id: `${PROJECT}/over`, name: 'over', finished: true }
+  const finished = {
+    ...row,
+    id: `${PROJECT}/over`,
+    name: 'over',
+    finished: true,
+    finishSaid: { words: 'Refunds are charged once.', more: false },
+  }
   const said = glanceOf({ ...snapshot, tasks: [row, finished, asking] }) as Glance
   // A finished task is listed too, last, as the TUI's side and the away view's Agents keep it.
   expect(said.tasks.map((one) => one.task)).toEqual([
@@ -206,6 +217,14 @@ it('says what waits on the person and how the queue stands, off the projection t
     `${PROJECT}/later`,
     `${PROJECT}/over`,
   ])
+  // An agent's name is its task's id whole, past where a queued row cuts it.
+  const parent = `${PROJECT}/${'long-'.repeat(40)}name`
+  const child = { ...row, origin: { kind: 'agent' as const, name: parent } }
+  const nested = glanceOf({ ...snapshot, tasks: [child] }) as Glance
+  expect(nested.tasks[0]?.origin).toEqual({ kind: 'agent', name: parent })
+  expect(GlanceSchema.parse(nested)).toEqual(nested)
+  expect(said.tasks[2]?.finishSaid).toBe('Refunds are charged once.')
+  expect(said.tasks[1]).not.toHaveProperty('finishSaid')
   expect(said.tasks[0]?.approval).toEqual({
     id: 'ap1',
     tool: 'bash',

@@ -235,6 +235,22 @@ export const NO_THREAD_OWNERS_HERE =
 export const NO_CHANNEL_STREAM_HERE =
   'that Tade is older than this device and shows no channel’s messages: update it'
 
+/** Why a glance says nothing of what a finished task's agent said: the welcome does not say `finishSaid`. */
+export const NO_FINISH_SAID =
+  'that Tade is older than this device and does not say what was said when a task finished: update it'
+
+/** Why a glance does not say who started a task: the server's welcome does not say `origin`. */
+export const NO_ORIGIN =
+  'that Tade is older than this device and does not say who started a task: update it'
+
+/** Why no line says which thread it was asked in: the server's welcome does not say `inThread`. */
+export const NO_IN_THREAD =
+  'that Tade is older than this device and does not say which thread a question was asked in: update it'
+
+/** Why no to-do row says its part of the list: the server's welcome does not say `todoParts`. */
+export const NO_TODO_PARTS =
+  'that Tade is older than this device and does not say which part of the list a to-do is in: update it'
+
 /** Why a tool line carries no preview: the server's welcome does not say `toolPreview`. */
 export const NO_TOOL_PREVIEW_HERE =
   'that Tade is older than this device and says no line of what a tool answered: update it'
@@ -1390,6 +1406,14 @@ export class LinkClient {
           conflicts: true,
           // And what each queued piece's own page says before it starts (`GlanceQueued.page`).
           queuedPages: true,
+          // And what was said when each task finished (`GlanceTask.finishSaid`).
+          finishSaid: true,
+          // And who started each (`GlanceTask.origin`).
+          origin: true,
+          // And which thread a question was asked in, with the words that began one (`inThread`).
+          inThread: true,
+          // And which part of the list each to-do is in (`TodoSaid.part`).
+          todoParts: true,
           // And the whole Inbox, every kind and group, with the answers each card offers (`inbox`).
           inbox: true,
           // And a project's queue and its schedules' revision on a look (`queuePresses`).

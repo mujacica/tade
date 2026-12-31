@@ -12,6 +12,9 @@ export const TODOS_READ_PAGE = 40
 /** The most of what was asked one row carries, as Away's `TODO_WORDS` bounds it. */
 export const TODO_WORDS_SAID = 240
 
+/** The parts of the list, in the order they are read down: core's `TODO_PARTS`, by id. */
+export const TODO_PARTS_SAID = ['look', 'working', 'yours', 'later', 'agents', 'done'] as const
+
 /** One piece of work asked for, as the machine that holds its journal says it. */
 export const TodoSaid = z.strictObject({
   /** `<project>/<task>`: what the `todo` verb's `item` names. */
@@ -29,6 +32,8 @@ export const TodoSaid = z.strictObject({
   confirmed: z.boolean(),
   /** What a tick must still find true: opaque, and only ever compared. */
   rev: z.string().min(1).max(64),
+  /** Which part of the list it is in now. Only to a hello that says `todoParts` (`todosAskOf`). */
+  part: z.enum(TODO_PARTS_SAID).optional(),
 })
 export type TodoSaid = z.infer<typeof TodoSaid>
 
@@ -45,6 +50,23 @@ export const TodosSaid = z.strictObject({
   why: z.string().max(300).nullable(),
 })
 export type TodosSaid = z.infer<typeof TodosSaid>
+
+/**
+ * A `todos` read's query as the Tade that holds the list is asked it: with `parts=1` where the
+ * device reads each row's part (`todoParts`), and never otherwise, whatever the device wrote. An
+ * older Tade refuses a query it does not know, so one is asked it only where its hello says so.
+ */
+export function todosAskOf<Ask extends { name: string; query: string }>(
+  ask: Ask,
+  reads: boolean,
+): Ask {
+  if (ask.name !== 'todos') return ask
+  const query = new URLSearchParams(ask.query)
+  if (!reads && !query.has('parts')) return ask
+  query.delete('parts')
+  if (reads) query.set('parts', '1')
+  return { ...ask, query: query.toString() }
+}
 
 /** How many bytes an answer is once its JSON rides in a frame as a string. */
 const bytes = (said: TodosSaid) =>

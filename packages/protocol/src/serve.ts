@@ -16,11 +16,13 @@ import {
   NO_CONFLICTS,
   NO_DOCUMENTS_HERE,
   NO_FIGURES,
+  NO_FINISH_SAID,
   NO_FOOT,
   NO_GLANCES,
   NO_GROUP_PAGES_HERE,
   NO_HANDS_HERE,
   NO_HUNKS_HERE,
+  NO_IN_THREAD,
   NO_INBOX,
   NO_INBOX_SAYS,
   NO_JOBS,
@@ -34,6 +36,7 @@ import {
   NO_MENUS_HERE,
   NO_MODELS,
   NO_NOTICES,
+  NO_ORIGIN,
   NO_PAGE_HERE,
   NO_PEEKS,
   NO_PICKS,
@@ -54,6 +57,7 @@ import {
   NO_THREAD_MODELS_HERE,
   NO_THREAD_OWNERS_HERE,
   NO_THREADS_HERE,
+  NO_TODO_PARTS,
   NO_TODOS_HERE,
   NO_TOOL_PREVIEW_HERE,
   NO_TOOLS,
@@ -173,6 +177,7 @@ import {
 import { spansToldTo } from './spans.ts'
 import type { ProjectStanding } from './standing.ts'
 import { threadsToldTo } from './threads.ts'
+import { todosAskOf } from './todos.ts'
 
 // The server end of `tade/1`: the HTTP before a session, the one WebSocket per
 // device after it, and the bookkeeping both need — link codes, devices,
@@ -458,6 +463,14 @@ export interface BackendCapabilities {
   conflicts?: boolean
   /** Whether it puts what a queued piece's page says on a glance (`GlanceQueued.page`). */
   queuedPages?: boolean
+  /** Whether it puts what was said when a task finished on a glance (`GlanceTask.finishSaid`). */
+  finishSaid?: boolean
+  /** Whether it puts who started each task on a glance (`GlanceTask.origin`). */
+  origin?: boolean
+  /** Whether its orchestrators' lines say the thread they were asked in (`Message.inThread`). */
+  inThread?: boolean
+  /** Whether its own to-do rows say their part of the list (`TodoSaid.part`), beside `todos`. */
+  todoParts?: boolean
   /** Whether it puts the whole Inbox on a glance (`Glance.waiting`): every kind and group. */
   inbox?: boolean
   /** Whether it answers one agent's menu as its window builds it (`MENU_READS`, `menus`). */
@@ -1679,6 +1692,10 @@ export class LinkServer {
           figures: frame.caps.figures === true,
           conflicts: frame.caps.conflicts === true,
           queuedPages: frame.caps.queuedPages === true,
+          finishSaid: frame.caps.finishSaid === true,
+          origin: frame.caps.origin === true,
+          inThread: frame.caps.inThread === true,
+          todoParts: frame.caps.todoParts === true,
           inbox: frame.caps.inbox === true,
           queuePresses: frame.caps.queuePresses === true,
           attachments: frame.caps.attachments === true,
@@ -1801,6 +1818,12 @@ class Peer {
   private readsFigures = false
   private readsConflicts = false
   private readsQueuedPages = false
+  private readsFinishSaid = false
+  private readsOrigin = false
+  /** Older clients read `Message.inThread` as malformed (`inThread`). */
+  private readsInThread = false
+  /** Older clients read `TodoSaid.part` as malformed, and an older Tade refuses to be asked it (`todoParts`). */
+  private readsTodoParts = false
   /** Whether its device reads the whole Inbox on a glance (`inbox`), which no other is sent. */
   private readsInbox = false
   /** Whether its device reads a look's whole-project presses (`queuePresses`), which no other is sent. */
@@ -1958,6 +1981,10 @@ class Peer {
       conflicts?: boolean
       /** Whether it puts what a queued piece's page says on a glance (`GlanceQueued.page`). */
       queuedPages?: boolean
+      finishSaid?: boolean
+      origin?: boolean
+      inThread?: boolean
+      todoParts?: boolean
       inbox?: boolean
       queuePresses?: boolean
       attachments?: boolean
@@ -2004,6 +2031,10 @@ class Peer {
     this.readsFigures = offers.figures === true
     this.readsConflicts = offers.conflicts === true
     this.readsQueuedPages = offers.queuedPages === true
+    this.readsFinishSaid = offers.finishSaid === true
+    this.readsOrigin = offers.origin === true
+    this.readsInThread = offers.inThread === true
+    this.readsTodoParts = offers.todoParts === true
     this.readsInbox = offers.inbox === true
     this.readsQueuePresses = offers.queuePresses === true
     this.readsAttachments = offers.attachments === true
@@ -2050,6 +2081,10 @@ class Peer {
         figures: this.saysOnGlance('figures'),
         conflicts: this.saysOnGlance('conflicts'),
         queuedPages: this.saysOnGlance('queuedPages'),
+        finishSaid: this.saysOnGlance('finishSaid'),
+        origin: this.saysOnGlance('origin'),
+        inThread: this.saysInThread,
+        todoParts: this.saysTodoParts,
         inbox: this.saysOnGlance('inbox'),
         menus: this.readsOwnMenus,
         trees: this.readsOwn('trees'),
@@ -2190,6 +2225,20 @@ class Peer {
         ...(this.saysOnGlance('queuedPages')
           ? {}
           : { queuedPages: caps.why.queuedPages ?? NO_QUEUED_PAGES }),
+        ...(this.saysOnGlance('finishSaid')
+          ? {}
+          : { finishSaid: caps.why.finishSaid ?? NO_FINISH_SAID }),
+        ...(this.saysOnGlance('origin') ? {} : { origin: caps.why.origin ?? NO_ORIGIN }),
+        ...(this.saysInThread ? {} : { inThread: caps.why.inThread ?? NO_IN_THREAD }),
+        ...(this.saysTodoParts
+          ? {}
+          : {
+              todoParts:
+                caps.why.todoParts ??
+                (this.readsOwnTodos && !this.readsTodos
+                  ? NO_TODOS_DEVICE
+                  : (caps.why.todos ?? NO_TODO_PARTS)),
+            }),
         ...(this.saysOnGlance('inbox') ? {} : { inbox: caps.why.inbox ?? NO_INBOX }),
         ...(this.readsOwnMenus ? {} : { menus: caps.why.menus ?? NO_MENUS_HERE }),
         ...(this.readsOwn('trees') ? {} : { trees: caps.why.trees ?? NO_TREES_HERE }),
@@ -2420,6 +2469,8 @@ class Peer {
       | 'figures'
       | 'conflicts'
       | 'queuedPages'
+      | 'finishSaid'
+      | 'origin'
       | 'inbox',
   ): boolean {
     const caps = this.backend.capabilities
@@ -2450,6 +2501,16 @@ class Peer {
   /** Whether this device is offered and answered its own to-do list (`todos`). */
   private get saysTodos(): boolean {
     return this.readsOwnTodos && this.readsTodos
+  }
+
+  /** Whether its own to-do rows say their part of the list (`todoParts`), to a device offered them. */
+  private get saysTodoParts(): boolean {
+    return this.saysTodos && this.backend.capabilities.todoParts === true
+  }
+
+  /** Whether its orchestrators' lines say the thread they were asked in (`inThread`). */
+  private get saysInThread(): boolean {
+    return this.backend.capabilities.inThread === true
   }
 
   /** Whether it answers a read of its own task's newest commits (`commits`). */
@@ -2585,9 +2646,11 @@ class Peer {
   /**
    * A line as this device is told it: what went with a message (`Message.files`) only where
    * this server answers for it and the device's hello reads it, since an older one reads the
-   * field as malformed.
+   * field as malformed. So is the thread a question was asked in (`Message.inThread`); and the
+   * words that began a thread are on a conversation for a device that reads it alone, so to any
+   * other this is null and nothing is sent.
    */
-  private toldOf(item: Item): Item {
+  private toldOf(item: Item): Item | null {
     if (item.type === TOOL_TYPE) {
       // What a tool answered, in its one line, and the key its whole answer is read by: each only
       // to a device whose hello reads it, at a server that says it.
@@ -2605,10 +2668,20 @@ class Peer {
         },
       }
     }
-    if (item.message?.files === undefined) return item
-    if (this.readsAttachments && this.readsOwnAttachments) return item
-    const { files: _files, ...message } = item.message
-    return { ...item, message }
+    if (item.message === undefined) return item
+    const { files, inThread, ...message } = item.message
+    if (files === undefined && inThread === undefined) return item
+    const asked = this.readsInThread && this.saysInThread
+    if (inThread !== undefined && !asked && item.type === 'thread_started') return null
+    const named = this.readsAttachments && this.readsOwnAttachments
+    return {
+      ...item,
+      message: {
+        ...message,
+        ...(named && files !== undefined ? { files } : {}),
+        ...(asked && inThread !== undefined ? { inThread } : {}),
+      },
+    }
   }
 
   /** Whether its orchestrator's tool lines say what each answered, in one line (`toolPreview`). */
@@ -2704,7 +2777,9 @@ class Peer {
           reject(error)
         },
       })
-      this.out({ t: 'read', id, ask, by })
+      // That Tade is asked a to-do's part only where its hello knows the word (`todoParts`).
+      const known = this.readsTodoParts ? ask : todosAskOf(ask, false)
+      this.out({ t: 'read', id, ask: known, by })
     })
   }
 
@@ -3105,6 +3180,8 @@ class Peer {
           figures: this.readsFigures && this.saysOnGlance('figures'),
           conflicts: this.readsConflicts && this.saysOnGlance('conflicts'),
           queuedPages: this.readsQueuedPages && this.saysOnGlance('queuedPages'),
+          finishSaid: this.readsFinishSaid && this.saysOnGlance('finishSaid'),
+          origin: this.readsOrigin && this.saysOnGlance('origin'),
           inbox: this.readsInbox && this.saysOnGlance('inbox'),
         })
         return this.out({ t: 'glanced', id: frame.id, glance })
@@ -3277,7 +3354,8 @@ class Peer {
                 ? NO_TODOS_DEVICE
                 : (caps(this.backend).todos ?? NO_TODOS_HERE),
             })
-          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          const ask = todosAskOf(frame.ask, this.readsTodoParts && this.saysTodoParts)
+          const readed = await this.backend.read(this.asker, frame.place, ask)
           return this.out({
             t: 'readed',
             id: frame.id,
@@ -3582,7 +3660,11 @@ class Peer {
                 ? NO_TODOS_DEVICE
                 : (caps(this.backend).reads ?? NO_READS),
           })
-        const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+        const readed = await this.backend.read(
+          this.asker,
+          frame.place,
+          todosAskOf(frame.ask, this.readsTodoParts),
+        )
         return this.out({
           t: 'readed',
           id: frame.id,
@@ -3820,7 +3902,8 @@ class Peer {
           this.dropped++
           return
         }
-        this.out({ t: 'ev', sub: id, at: { epoch, seq: item.seq }, item: this.toldOf(item) })
+        const told = this.toldOf(item)
+        if (told !== null) this.out({ t: 'ev', sub: id, at: { epoch, seq: item.seq }, item: told })
       },
       (seq) => this.out({ t: 'caught', sub: id, at: { epoch, seq } }),
       // Its cursor was further back than the backlog a stream hands over: what

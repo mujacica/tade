@@ -1150,6 +1150,9 @@ first.** What breaks quietly:
   older device refuses the whole of one with a field it does not know. Name a capability (`threadOwners`,
   `frames.ts`), say it in the client's hello, and take the field off for everybody else in one place
   (`threadsToldTo`) — a read somewhere that forgets is an empty screen on somebody's phone.
+  To copy: `finishSaid` and `origin` (a glance's row, `glanceFor`), `inThread` (a stream's line,
+  `toldOf`, which also withholds a line an older device never had) and `todoParts` (a read, where
+  the Tade that answers is asked `parts=1` only if its own hello knows it, `todosAskOf`).
 - **A stream's epoch changes only when its history is lost** (`bumpEpoch`), never at a start: it is
   kept in `server.json`, so a restarted server's clients resume by cursor. Minting one per start
   makes every client read everything again, which looks like nothing is wrong.

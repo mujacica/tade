@@ -44,6 +44,7 @@ import {
   type ConnectWhere,
   chatBefore,
   chatRows,
+  cleanText,
   connectWhere,
   type Device,
   DevicesUnread,
@@ -124,7 +125,7 @@ import type { PanelInputs } from '../panels.ts'
 import { scheduleViews } from '../queue.ts'
 import type { PlaceOffer, ServerSource } from '../servers.ts'
 import { apiKeyRows } from '../spend.ts'
-import type { Entry } from '../transcript.ts'
+import type { Entry, InThread } from '../transcript.ts'
 import { shortModel } from '../view/text.ts'
 import type { GlanceBeside } from './away-glance.ts'
 import { AwayLink, LAPTOP_USER, type LinkAsking } from './away-link.ts'
@@ -952,6 +953,18 @@ export class Away implements Subject {
     const talk = whose === null || whose === TADE ? null : this.deps.talkWith?.(whose)
     const transcript = talk ? talk.transcript() : this.wire.state.transcript
     return saidFilesAt(transcript, event.detail.text, at)
+  }
+
+  /** The thread a line asked an orchestrator in, for `tade/1` (`Message.inThread`); null while talking is off. */
+  private async askedIn(event: TadeEvent, id: string): Promise<InThread | null> {
+    const { thread } = event.detail
+    if (!this.talking() || typeof thread !== 'string') return null
+    const said = (await this.deps.threads?.askedIn?.(id, thread, event.seq)) ?? null
+    if (said === null) return null
+    const known = this.known()
+    const clean = (name: string | null) =>
+      name === null ? null : cleanText(name, known).text.trim().slice(0, 300) || null
+    return { ...said, channel: clean(said.channel), title: clean(said.title) }
   }
 
   /** Words a device said in a thread (`thread-reads.ts`): null once handed on, or why not. */
@@ -2202,6 +2215,10 @@ export class Away implements Subject {
         read: this.readsHere(),
         // What went with a person's words, named on their `said` line, while talking from away is on.
         files: (event) => (this.talking() ? this.saidFiles(event) : []),
+        // The thread a question was asked in, its names cleaned as the page's are, on the same terms.
+        ...(this.deps.threads?.askedIn === undefined
+          ? {}
+          : { inThread: (event: TadeEvent, id: string) => this.askedIn(event, id) }),
         // A device's own files, kept as its away view keeps a page's (`/api/ask/file`).
         hands: true,
         // Settings' Accounts, Projects and Groups, where the window holds them (`card-reads.ts`).

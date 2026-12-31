@@ -30,6 +30,9 @@ export const GLANCE_WORDS = 2_000
  */
 export const GLANCE_SAYS_WORDS = 300
 
+/** The most of what was said when a task finished one row carries: the page's `FINISH_SAID_MOST`. */
+export const GLANCE_FINISH_WORDS = 600
+
 /** `@tade/core`'s `AGENT_MARKS`, which this package cannot import: held equal by the CLI's test. */
 export const GLANCE_MARKS = [
   'working',
@@ -182,6 +185,24 @@ export const GlanceCheck = z.strictObject({
 })
 export type GlanceCheck = z.infer<typeof GlanceCheck>
 
+/**
+ * Who asked for a piece of work (`@tade/core`'s `taskOrigin`): the person, the orchestrator,
+ * or an extension's, a schedule's, an intake source's or another agent's name — what the
+ * window's SMART QUEUE draws as `❯`, `◆` or that name before why it waits (`askedMark`).
+ */
+export const GlanceAsker = z.strictObject({
+  kind: z.enum(['you', 'orchestrator', 'extension', 'schedule', 'intake', 'agent']),
+  name: z.string().max(120),
+})
+export type GlanceAsker = z.infer<typeof GlanceAsker>
+
+/**
+ * Who started a task, as `GlanceAsker` says who asked: an `agent`'s name is that agent's task, whole,
+ * since a device finds the row it hangs from by it. So it is as long as `GlanceTask.task` may be.
+ */
+export const GlanceOrigin = GlanceAsker.extend({ name: z.string().max(300) })
+export type GlanceOrigin = z.infer<typeof GlanceOrigin>
+
 /** One task, finished ones too (`mark: 'done'`): what the projection says of it, and the revision an act on it echoes. */
 export const GlanceTask = z.strictObject({
   task: z.string().min(3).max(300),
@@ -254,6 +275,16 @@ export const GlanceTask = z.strictObject({
    * says `conflicts`; absent there where nothing would collide, and from any other device.
    */
   conflicts: z.array(GlanceConflict).max(GLANCE_CONFLICTS_MOST).optional(),
+  /**
+   * What was said when it finished, cleaned there. Only to a hello that says `finishSaid`; absent
+   * where nothing was said, or the frame had no room, and from any other device.
+   */
+  finishSaid: z.string().max(GLANCE_FINISH_WORDS).optional(),
+  /**
+   * Who started it. Only to a hello that says `origin`; absent where the frame had no room, which
+   * is not "nobody", and from any other device.
+   */
+  origin: GlanceOrigin.optional(),
 })
 export type GlanceTask = z.infer<typeof GlanceTask>
 
@@ -394,17 +425,6 @@ export const QueueStateNow = z.discriminatedUnion('kind', [
   }),
 ])
 export type QueueStateNow = z.infer<typeof QueueStateNow>
-
-/**
- * Who asked for a piece of work (`@tade/core`'s `taskOrigin`): the person, the orchestrator,
- * or an extension's, a schedule's, an intake source's or another agent's name — what the
- * window's SMART QUEUE draws as `❯`, `◆` or that name before why it waits (`askedMark`).
- */
-export const GlanceAsker = z.strictObject({
-  kind: z.enum(['you', 'orchestrator', 'extension', 'schedule', 'intake', 'agent']),
-  name: z.string().max(120),
-})
-export type GlanceAsker = z.infer<typeof GlanceAsker>
 
 /**
  * Where a piece stands in its project's queue as the window's SMART QUEUE draws it
@@ -1072,6 +1092,10 @@ export interface GlanceReads {
   queuedPages?: boolean
   /** What each task's work would collide with (`GlanceTask.conflicts`). */
   conflicts?: boolean
+  /** What was said when each task finished (`GlanceTask.finishSaid`). */
+  finishSaid?: boolean
+  /** Who started each task (`GlanceTask.origin`). */
+  origin?: boolean
   /** The whole Inbox (`Glance.waiting`). */
   inbox?: boolean
 }
@@ -1130,6 +1154,8 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
       says: said,
       figures,
       conflicts,
+      finishSaid,
+      origin,
       ...kept
     } = one
     return {
@@ -1140,6 +1166,8 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
       ...(says && said !== undefined ? { says: said } : {}),
       ...(figured && figures !== undefined ? { figures } : {}),
       ...(clashes && conflicts !== undefined ? { conflicts } : {}),
+      ...(reads.finishSaid === true && finishSaid !== undefined ? { finishSaid } : {}),
+      ...(reads.origin === true && origin !== undefined ? { origin } : {}),
     } as T
   }
   const queued = (one: GlanceQueued): GlanceQueued => {
@@ -1255,6 +1283,23 @@ export function fitGlance(glance: Glance, most: number): Glance {
         }),
   }
   const size = (one: Glance) => new TextEncoder().encode(JSON.stringify(one)).length
+  // What was said when a task finished, then who started each, off the last half of the rows still
+  // carrying it, before anything else: with neither left, a glance is cut exactly as it was before
+  // any row carried one.
+  for (const field of ['finishSaid', 'origin'] as const) {
+    const less = <T extends GlanceTask | GlanceElsewhere>(one: T): T => {
+      const { [field]: _off, ...rest } = one
+      return rest as T
+    }
+    if (size(out) > most && (out.elsewhere ?? []).some((one) => one[field] !== undefined))
+      out = { ...out, elsewhere: (out.elsewhere ?? []).map(less) }
+    for (;;) {
+      const carrying = out.tasks.flatMap((one, at) => (one[field] === undefined ? [] : [at]))
+      if (carrying.length === 0 || size(out) <= most) break
+      const off = new Set(carrying.slice(Math.floor(carrying.length / 2)))
+      out = { ...out, tasks: out.tasks.map((one, at) => (off.has(at) ? less(one) : one)) }
+    }
+  }
   // A command, cut to a tenth and counted, before any row goes.
   if (size(out) > most) {
     const short = GLANCE_WORDS / 10

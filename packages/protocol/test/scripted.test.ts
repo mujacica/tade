@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { proofOf } from '../src/client.ts'
 import {
+  ASKED_IN,
   ATTACHED,
   attachedPicture,
   CHECK_ROWS_SAID,
@@ -9,6 +10,7 @@ import {
   clientConformance,
   DOCUMENT_WORDS_SAID,
   FIGURED,
+  FINISHED,
   FOOT_SAID,
   GLANCED_PLAN,
   HUNKED_KEY,
@@ -22,6 +24,7 @@ import {
   makeLinkClient,
   SETTING_KEY,
   SETTING_QUIET,
+  STARTED,
   serverConformance,
   startSizesFor,
   TALKED,
@@ -200,6 +203,40 @@ serverConformance('scripted', async () => {
           row(CLASHED.other, CLASHED.agent),
         ],
       }
+    },
+    // Two tasks that finished, one with words said.
+    finishing: async () => {
+      const glanced = server.backend.glanced ?? emptyGlance()
+      const over = { project: FINISHED.project, mark: 'done' as const }
+      server.backend.glanced = {
+        ...glanced,
+        tasks: [
+          ...glanced.tasks,
+          glancedTask({ ...over, task: FINISHED.task, finishSaid: FINISHED.said }),
+          glancedTask({ ...over, task: FINISHED.quiet }),
+        ],
+      }
+    },
+    // A task a person started, and one its agent did.
+    starting: async () => {
+      const glanced = server.backend.glanced ?? emptyGlance()
+      const row = (task: string, origin: GlanceTask['origin']) =>
+        glancedTask({ project: STARTED.project, task, origin })
+      server.backend.glanced = {
+        ...glanced,
+        tasks: [
+          ...glanced.tasks,
+          row(STARTED.first, { kind: 'you', name: 'you' }),
+          row(STARTED.next, { kind: 'agent', name: STARTED.first }),
+        ],
+      }
+    },
+    askingInThread: async () => {
+      const thread = 'topic:asked-in'
+      const place = { key: thread, channel: '#general', title: ASKED_IN.title }
+      server.backend.askedInThread('u_1', ASKED_IN.began, { ...place, fresh: true })
+      server.backend.askedInThread('u_1', ASKED_IN.after, { ...place, fresh: false })
+      return { thread }
     },
     figuring: async () => {
       const by = { kind: 'orchestrator' as const, name: 'orchestrator' }
@@ -454,6 +491,7 @@ serverConformance('scripted', async () => {
           open: true,
           confirmed: false,
           rev: `t${n}.asked`,
+          part: 'yours' as const,
         })),
       )
       return { all }

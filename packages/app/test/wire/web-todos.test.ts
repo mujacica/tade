@@ -1,5 +1,6 @@
+import { TODO_PARTS } from '@tade/core'
 import { READ_MOST } from '@tade/protocol/place'
-import { TODOS_READ_PAGE, TodosSaid } from '@tade/protocol/todos'
+import { TODO_PARTS_SAID, TODOS_READ_PAGE, TodosSaid } from '@tade/protocol/todos'
 import { byOf, Moved, NotThere } from '@tade/web'
 import { Workbench } from '@tade/workbench'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -47,6 +48,12 @@ describe('the to-do list for a page', () => {
     expect(item).toMatchObject(said.todos[0] ?? {})
     // What an older device does not know is not sent to it.
     expect(Object.keys(said.todos[0] ?? {})).not.toContain('part')
+    // And one that asks is told the part the page groups it under.
+    const parted = TodosSaid.parse(
+      JSON.parse(await todoReads(wire, () => []).list(0, READ_MOST, true)),
+    )
+    expect(parted.todos[0]?.part).toBe('look')
+    expect([...TODO_PARTS_SAID]).toEqual(TODO_PARTS.map((one) => one.id))
     const by = byOf({ how: 'remote', device: 'd1' })
     const call = { item: 'app/login', was: item?.rev ?? '', confirmed: true }
     expect((await tickTodo(wire, call, by)).did).toBe(true)

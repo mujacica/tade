@@ -282,10 +282,10 @@ describe('a read of the machine’s to-do list', () => {
     n,
     query,
   })
-  const asked: { from: number; most: number }[] = []
+  const asked: { from: number; most: number; parts: boolean | undefined }[] = []
   const half: WebTodoReads = {
-    list: async (from, most) => {
-      asked.push({ from, most })
+    list: async (from, most, parts) => {
+      asked.push({ from, most, parts })
       return JSON.stringify({ todos: [], all: 0, from, next: null, why: null })
     },
   }
@@ -316,7 +316,13 @@ describe('a read of the machine’s to-do list', () => {
       body: JSON.stringify({ todos: [], all: 0, from: 40, next: null, why: null }),
       refused: null,
     })
-    expect(asked).toEqual([{ from: 40, most: MOST }])
+    expect(asked).toEqual([{ from: 40, most: MOST, parts: false }])
+  })
+
+  it('asks for each row’s part only where the query says parts=1', async () => {
+    asked.length = 0
+    await read(todo('here', 'from=0&parts=1'), half)
+    expect(asked).toEqual([{ from: 0, most: MOST, parts: true }])
   })
 
   it('refuses another task, a bad or repeated cursor, an event and another query', async () => {
@@ -326,6 +332,8 @@ describe('a read of the machine’s to-do list', () => {
       todo('here', 'from=-1'),
       todo('here', 'from=0&from=1'),
       todo('here', 'from=0&project=shop'),
+      todo('here', 'from=0&parts=2'),
+      todo('here', 'from=0&parts=1&parts=1'),
       todo('here', 'from=0', 2),
     ]) {
       expect(await read(one, half)).toEqual({

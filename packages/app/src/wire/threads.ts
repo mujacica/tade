@@ -55,7 +55,7 @@ import {
 } from '../model.ts'
 import { channelOwnerItems, type MenuSubject, menuPanel } from '../panels/menu/state.ts'
 import { ownerPicked, type PromptPanel, promptPanel } from '../panels/small/state.ts'
-import type { AskedLine } from '../transcript.ts'
+import type { AskedLine, InThread } from '../transcript.ts'
 import { AUTOMATIONS_ACTIONS } from '../view/automations.ts'
 import { firstUnreadAt } from '../view/thread-list.ts'
 import { DRAFT_MODEL, placeOpen, sortOf, THREADS_ACTIONS } from '../view/threads.ts'
@@ -69,7 +69,7 @@ import {
   type Wiring,
   why,
 } from './context.ts'
-import { askedLines, saidBy } from './thread-asked.ts'
+import { askedLines, inThread, saidBy } from './thread-asked.ts'
 import type { ThreadFileWords } from './thread-file-words.ts'
 
 /** What `/notify` was told: `all`, `asks`, `off` (or `none`, `mute`), or `channel` (`''`); null for anything else. */
@@ -489,6 +489,14 @@ export class Threads implements Subject {
       thread: (key) => this.hears(id, key),
       place: (key) => mayHearPlace(config, id, key, client.owners),
     })
+  }
+
+  /** The thread the line `seq` asked an orchestrator in; null for one it may not hear of. */
+  async askedIn(id: string, thread: string, seq: number): Promise<InThread | null> {
+    const shown = await this.ready()
+    if (!this.hears(id, thread)) return null
+    const { config, client } = this.wire.opts
+    return inThread(thread, seq, shown, (place) => mayHearPlace(config, id, place, client.owners))
   }
 
   /** Whether an orchestrator may hear of a thread (`mayHearThread`). */

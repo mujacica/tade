@@ -113,12 +113,22 @@ export async function todosOut(
 /** The same rows as a frame-bounded `tade/1` read, a page at a time, in the shape every device reads. */
 export function todoReads(wire: Wiring, known: () => readonly string[]): WebTodoReads {
   return {
-    async list(from, most) {
+    async list(from, most, parts = false) {
       const all = todosInOrder(await read(wire), wire.now())
       const todos = all.slice(from, from + TODOS_READ_PAGE).map((item) => {
         const row = rowOf(item, wire.now(), known())
         const { task, project, asked, at, marks, open, confirmed, rev } = row
-        return { task, project: project || NO_PROJECT, asked, at, marks, open, confirmed, rev }
+        return {
+          task,
+          project: project || NO_PROJECT,
+          asked,
+          at,
+          marks,
+          open,
+          confirmed,
+          rev,
+          ...(parts ? { part: row.part } : {}),
+        }
       })
       const page: TodosSaid = {
         todos,

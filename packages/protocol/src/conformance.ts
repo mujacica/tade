@@ -95,7 +95,7 @@ import {
   ThreadsSaid,
   ThreadViewSaid,
 } from './threads.ts'
-import { TODOS_READ_PAGE, TodosSaid } from './todos.ts'
+import { TODO_PARTS_SAID, TODOS_READ_PAGE, TodosSaid } from './todos.ts'
 import { TREE_SAID, TreeSourceSaid } from './trees.ts'
 import { USAGE_BY, USAGE_WINDOWS, UsageSaid } from './usage.ts'
 
@@ -430,6 +430,25 @@ export interface ServerUnderTest {
    */
   clashing?(): Promise<void>
   /**
+   * Make the server's own Tade hold a task that finished with words said (`FINISHED.task`,
+   * `FINISHED.said`), and one that finished with none (`FINISHED.quiet`). Absent on a server
+   * whose glance says none of it, which must then say so in its welcome.
+   */
+  finishing?(): Promise<void>
+  /**
+   * Make the server's own Tade hold a task a person started (`STARTED.first`) and one that task's
+   * agent started (`STARTED.next`). Absent on a server whose glance says none of it, which must
+   * then say so in its welcome.
+   */
+  starting?(): Promise<void>
+  /**
+   * Make the server's own Tade hold a thread in `#general` that a person began by asking their
+   * orchestrator (`ASKED_IN.began`), a question in it after (`ASKED_IN.after`) and a note that
+   * asks nobody (`ASKED_IN.note`): the thread's key. Absent on a server whose orchestrators'
+   * lines say no thread, which must then say so in its welcome.
+   */
+  askingInThread?(): Promise<{ thread: string }>
+  /**
    * Make the server's own Tade hold a person's line to their own orchestrator said with a
    * picture (`ATTACHED`): `ATTACHED.words`, and the picture `attachedPicture()` as
    * `ATTACHED.name`, which its conversation names and its `attachment` read answers. Absent on a
@@ -567,6 +586,29 @@ export const CLASHED = {
   agent: 'clash/charge',
   other: 'clash/mailer',
   file: 'src/charge.ts',
+} as const
+
+/** What a server under test holds of two tasks that finished (`finishing`): one said something. */
+export const FINISHED = {
+  project: 'app',
+  task: 'app/charged-once',
+  quiet: 'app/said-nothing',
+  said: 'Refunds are charged once now, and the test that failed passes.',
+} as const
+
+/** What a server under test holds of two tasks, one started by the other's agent (`starting`). */
+export const STARTED = {
+  project: 'app',
+  first: 'app/look-into-refunds',
+  next: 'app/fix-what-it-found',
+} as const
+
+/** What a server under test holds of a thread an orchestrator was asked in (`askingInThread`). */
+export const ASKED_IN = {
+  title: 'Checkout total off the edge',
+  began: '@orch why is the total off the edge?',
+  after: '@orch and on a phone?',
+  note: 'it is only the narrow ones',
 } as const
 
 /** The background job a server under test holds (`jobbing`). */
@@ -2916,6 +2958,109 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
           expect(one).not.toHaveProperty('conflicts')
     })
 
+    it('says what was said when a task finished only to a device whose hello reads it, and why where it cannot', async () => {
+      const token = await sessionOf(server, await linkDevice(server, 'phone'))
+      await server.finishing?.()
+      const glanceOn = async (raw: Raw, id: string) => {
+        raw.send({ t: 'glance', id })
+        const at = await raw.heard(
+          (frame) => (frame.t === 'glanced' || frame.t === 'refused') && frame.id === id,
+          'an answer to a glance',
+        )
+        const answer = raw.frames[at]
+        return answer?.t === 'glanced' ? answer.glance : null
+      }
+      // An older device reads the frame as it always has: no `finishSaid` on any task.
+      const older = await socket(token, { streams: true, conflicts: true })
+      const old = await glanceOn(older.raw, 'e1')
+      if (server.finishing) expect(old?.tasks.map((one) => one.task)).toContain(FINISHED.task)
+      for (const one of old?.tasks ?? []) expect(one).not.toHaveProperty('finishSaid')
+      expect(older.raw.closed).toBeNull()
+      const newer = await socket(token, { streams: true, finishSaid: true })
+      const glance = await glanceOn(newer.raw, 'e2')
+      expect(newer.raw.closed).toBeNull()
+      if (newer.welcome.caps.finishSaid !== true) {
+        expect(newer.welcome.why.finishSaid).toBeTruthy()
+        for (const one of glance?.tasks ?? []) expect(one).not.toHaveProperty('finishSaid')
+        return
+      }
+      if (!server.finishing || glance === null) return
+      const of = (task: string) => glance.tasks.find((one) => one.task === task)
+      expect(of(FINISHED.task)?.finishSaid).toBe(FINISHED.said)
+      // One that finished with nothing said says nothing: absent, never an empty string.
+      expect(of(FINISHED.quiet)).toBeDefined()
+      expect(of(FINISHED.quiet)).not.toHaveProperty('finishSaid')
+    })
+
+    it('says who started each task only to a device whose hello reads it, and why where it cannot', async () => {
+      const token = await sessionOf(server, await linkDevice(server, 'phone'))
+      await server.starting?.()
+      const glanceOn = async (raw: Raw, id: string) => {
+        raw.send({ t: 'glance', id })
+        const at = await raw.heard(
+          (frame) => (frame.t === 'glanced' || frame.t === 'refused') && frame.id === id,
+          'an answer to a glance',
+        )
+        const answer = raw.frames[at]
+        return answer?.t === 'glanced' ? answer.glance : null
+      }
+      // An older device reads the frame as it always has: no `origin` on any task.
+      const older = await socket(token, { streams: true, finishSaid: true })
+      const old = await glanceOn(older.raw, 'g1')
+      if (server.starting) expect(old?.tasks.map((one) => one.task)).toContain(STARTED.next)
+      for (const one of old?.tasks ?? []) expect(one).not.toHaveProperty('origin')
+      expect(older.raw.closed).toBeNull()
+      const newer = await socket(token, { streams: true, origin: true })
+      const glance = await glanceOn(newer.raw, 'g2')
+      expect(newer.raw.closed).toBeNull()
+      if (newer.welcome.caps.origin !== true) {
+        expect(newer.welcome.why.origin).toBeTruthy()
+        for (const one of glance?.tasks ?? []) expect(one).not.toHaveProperty('origin')
+        return
+      }
+      if (!server.starting || glance === null) return
+      const of = (task: string) => glance.tasks.find((one) => one.task === task)
+      expect(of(STARTED.first)?.origin).toEqual({ kind: 'you', name: 'you' })
+      // The name is the other row's own `task`, which is how a device finds it.
+      expect(of(STARTED.next)?.origin).toEqual({ kind: 'agent', name: STARTED.first })
+    })
+
+    it('says which thread an orchestrator was asked in only to a device whose hello reads it, and why where it cannot', async () => {
+      const token = await sessionOf(server, await linkDevice(server, 'phone'))
+      const lines = async (raw: Raw, sub: string, user: string) => {
+        raw.send({ t: 'sub', id: sub, stream: `conversation/orchestrator:${user}`, from: null })
+        return (await backlog(raw, sub)).items
+      }
+      const newer = await socket(token, { streams: true, inThread: true })
+      if (newer.welcome.caps.inThread !== true || !server.askingInThread) {
+        if (newer.welcome.caps.inThread !== true) expect(newer.welcome.why.inThread).toBeTruthy()
+        for (const one of await lines(newer.raw, 'h0', newer.welcome.user))
+          expect(one.message ?? {}).not.toHaveProperty('inThread')
+        expect(newer.raw.closed).toBeNull()
+        return
+      }
+      const { thread } = await server.askingInThread()
+      // An older device: no line says a thread, and none it never had is sent.
+      const older = await socket(token, { streams: true })
+      const old = await lines(older.raw, 'h1', older.welcome.user)
+      for (const one of old) expect(one.message ?? {}).not.toHaveProperty('inThread')
+      expect(old.map((one) => one.type)).not.toContain('thread_started')
+      expect(old.map((one) => one.message?.text)).toContain(ASKED_IN.after)
+      expect(older.raw.closed).toBeNull()
+      const now = await lines(newer.raw, 'h2', newer.welcome.user)
+      const said = (text: string) => now.find((one) => one.message?.text === text)?.message
+      const place = { key: thread, channel: '#general', title: ASKED_IN.title }
+      expect(said(ASKED_IN.began)).toMatchObject({
+        conversation: `thread:${thread}`,
+        role: 'person',
+        inThread: { ...place, fresh: true },
+      })
+      expect(said(ASKED_IN.after)?.inThread).toEqual({ ...place, fresh: false })
+      // A note asked nobody, so it names no thread.
+      expect(said(ASKED_IN.note) ?? {}).not.toHaveProperty('inThread')
+      expect(newer.raw.closed).toBeNull()
+    })
+
     it('talks to a company’s orchestrator on its own conversation, and refuses one it does not keep in words', async () => {
       const device = await linkDevice(server)
       const { raw, welcome } = await socket(await sessionOf(server, device), {
@@ -3192,6 +3337,9 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       if (!server.todoing) {
         expect(newer.welcome.caps.todos).not.toBe(true)
         expect(newer.welcome.why.todos).toBeTruthy()
+        const parts = await socket(token, { todos: true, todoParts: true })
+        expect(parts.welcome.caps.todoParts).not.toBe(true)
+        expect(parts.welcome.why.todoParts).toBeTruthy()
         const said = await read(newer.raw, 't0')
         expect(said.body).toBeNull()
         expect(said.refused).toBeTruthy()
@@ -3243,6 +3391,22 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(pages).toBeGreaterThan(1)
       expect(seen).toHaveLength(all)
       expect(new Set(seen).size).toBe(all)
+
+      // Each row's part of the list goes only to a device whose hello reads it, whatever it asks.
+      const asked = await read(newer.raw, 't-asked', 'here', 'from=0&parts=1')
+      for (const row of TodosSaid.parse(JSON.parse(asked.body ?? '{}')).todos)
+        expect(row).not.toHaveProperty('part')
+      const parts = await socket(token, { todos: true, todoParts: true })
+      const parted = await read(parts.raw, 't-parts')
+      const rows = TodosSaid.parse(JSON.parse(parted.body ?? '{}')).todos
+      expect(rows.length).toBeGreaterThan(0)
+      if (parts.welcome.caps.todoParts === true)
+        for (const row of rows) expect(TODO_PARTS_SAID).toContain(row.part)
+      else {
+        expect(parts.welcome.why.todoParts).toBeTruthy()
+        for (const row of rows) expect(row).not.toHaveProperty('part')
+      }
+      expect(parts.raw.closed).toBeNull()
 
       // Only `task` `here` and one whole `from` are a read; a bad ask never ends the socket.
       for (const [n, task, query] of [

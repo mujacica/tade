@@ -447,3 +447,100 @@ describe('a queued task’s page on a glance', () => {
     expect(GlanceSchema.parse(out)).toEqual(out)
   })
 })
+
+describe('what was said when a task finished, on a glance', () => {
+  const SAID = 'Refunds are charged once now. '.repeat(20)
+  const finished = (n: number): GlanceTask => ({ ...task(n), mark: 'done', finishSaid: SAID })
+  const without = (one: Glance): Glance => ({
+    ...one,
+    tasks: one.tasks.map(({ finishSaid: _said, ...rest }) => rest),
+  })
+  const reads = { asks: false, documents: false, vitals: true }
+
+  it('goes only to a device whose hello says finishSaid, and is absent where nothing was said', () => {
+    expect(SAID).toHaveLength(600)
+    const whole: Glance = { ...glance(0, 0), tasks: [finished(0), task(1)] }
+    expect(glanceFor(whole, reads)).toEqual(glanceFor(without(whole), reads))
+    const newer = glanceFor(whole, { ...reads, finishSaid: true })
+    expect(newer.tasks[0]?.finishSaid).toBe(SAID)
+    expect(newer.tasks[1]).not.toHaveProperty('finishSaid')
+    expect(GlanceSchema.parse(newer)).toEqual(newer)
+  })
+
+  it('goes first from a crowded glance, from the last rows, before a task’s vitals or a row', () => {
+    const tasks = Array.from({ length: 80 }, (_, n) => finished(n))
+    const crowded: Glance = { ...glance(0, 0), tasks }
+    expect(size(crowded)).toBeGreaterThan(ROOM)
+    expect(size(without(crowded))).toBeLessThan(ROOM)
+    const out = fitGlance(crowded, ROOM)
+    expect(size(out)).toBeLessThanOrEqual(ROOM)
+    expect(without(out)).toEqual(without(crowded))
+    const carrying = out.tasks.filter((one) => one.finishSaid !== undefined)
+    expect(carrying.length).toBeGreaterThan(0)
+    expect(carrying).toEqual(tasks.slice(0, carrying.length))
+  })
+
+  it('leaves a glance too big without it cut exactly as it was before any task carried one', () => {
+    const crowded: Glance = {
+      ...glance(0, 0),
+      tasks: Array.from({ length: 400 }, (_, n) => finished(n)),
+    }
+    expect(size(without(crowded))).toBeGreaterThan(ROOM)
+    expect(fitGlance(crowded, ROOM)).toEqual(fitGlance(without(crowded), ROOM))
+  })
+})
+
+describe('who started a task, on a glance', () => {
+  const started = (n: number): GlanceTask => ({
+    ...task(n),
+    origin: { kind: 'agent', name: `demo/${'found-by-'.repeat(30)}${n}` },
+  })
+  const without = (one: Glance): Glance => ({
+    ...one,
+    tasks: one.tasks.map(({ origin: _by, finishSaid: _said, ...rest }) => rest),
+  })
+  const reads = { asks: false, documents: false, vitals: true }
+
+  it('goes only to a device whose hello says origin, and is absent where it was not said', () => {
+    const whole: Glance = { ...glance(0, 0), tasks: [started(0), task(1)] }
+    expect(glanceFor(whole, reads)).toEqual(glanceFor(without(whole), reads))
+    const newer = glanceFor(whole, { ...reads, origin: true })
+    expect(newer.tasks[0]?.origin).toEqual(started(0).origin)
+    expect(newer.tasks[1]).not.toHaveProperty('origin')
+    expect(GlanceSchema.parse(newer)).toEqual(newer)
+  })
+
+  it('stays while what tasks said as they finished can go instead', () => {
+    const tasks = Array.from({ length: 60 }, (_, n) => ({
+      ...started(n),
+      finishSaid: 'x'.repeat(600),
+    }))
+    const crowded: Glance = { ...glance(0, 0), tasks }
+    expect(size(crowded)).toBeGreaterThan(ROOM)
+    const out = fitGlance(crowded, ROOM)
+    expect(size(out)).toBeLessThanOrEqual(ROOM)
+    expect(out.tasks.map((one) => one.origin)).toEqual(tasks.map((one) => one.origin))
+  })
+
+  it('goes from the last rows before anything a glance carried before it', () => {
+    const tasks = Array.from({ length: 100 }, (_, n) => started(n))
+    const crowded: Glance = { ...glance(0, 0), tasks }
+    expect(size(crowded)).toBeGreaterThan(ROOM)
+    expect(size(without(crowded))).toBeLessThan(ROOM)
+    const out = fitGlance(crowded, ROOM)
+    expect(size(out)).toBeLessThanOrEqual(ROOM)
+    expect(without(out)).toEqual(without(crowded))
+    const carrying = out.tasks.filter((one) => one.origin !== undefined)
+    expect(carrying.length).toBeGreaterThan(0)
+    expect(carrying).toEqual(tasks.slice(0, carrying.length))
+  })
+
+  it('leaves a glance too big without it cut exactly as it was before any task carried one', () => {
+    const crowded: Glance = {
+      ...glance(0, 0),
+      tasks: Array.from({ length: 400 }, (_, n) => started(n)),
+    }
+    expect(size(without(crowded))).toBeGreaterThan(ROOM)
+    expect(fitGlance(crowded, ROOM)).toEqual(fitGlance(without(crowded), ROOM))
+  })
+})

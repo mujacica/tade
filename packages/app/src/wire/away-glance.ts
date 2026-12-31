@@ -27,6 +27,7 @@ import {
   GLANCE_DOCUMENT_WORDS,
   GLANCE_DOCUMENTS_MOST,
   GLANCE_ELSEWHERE_MOST,
+  GLANCE_FINISH_WORDS,
   GLANCE_FOOT_TONES,
   GLANCE_LIMITS_MOST,
   GLANCE_NAME_MOST,
@@ -223,6 +224,10 @@ function taskOf(
     ...(task.conflicts && task.conflicts.length > 0
       ? { conflicts: conflictsOf(task.conflicts) }
       : {}),
+    // Cleaned by the page's own projection, as its card says it.
+    ...(task.finishSaid ? { finishSaid: cut(task.finishSaid.words, GLANCE_FINISH_WORDS) } : {}),
+    // An agent's is its task's id, cut as `task` above is, so the two still match.
+    origin: { kind: task.origin.kind, name: cut(task.origin.name, 300) },
     // The machine answering: what its own tile on the rail is called, and what an act here carries.
     machine: 'here',
     ...(looked === null ? {} : { checkRows: checkRowsOf(looked) }),

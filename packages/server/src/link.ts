@@ -328,6 +328,10 @@ export class ServerBackend implements LinkBackend {
       conflicts: this.opts.glances !== undefined,
       // And what each queued piece's page says before it starts, off the same glance.
       queuedPages: this.opts.glances !== undefined,
+      // And what was said when each task finished, off the same glance.
+      finishSaid: this.opts.glances !== undefined,
+      // And who started each, off the same glance.
+      origin: this.opts.glances !== undefined,
       // Its agents' lanes as cleaned rows to any device (`shells.ts`), drawn here off their nodes' bytes.
       shells: this.opts.shells !== undefined,
       // No company has an orchestrator of its own here: each person has one.
@@ -360,6 +364,9 @@ export class ServerBackend implements LinkBackend {
       // A to-do list belongs to one machine, never this server's shared journal. A linked
       // laptop answers its own through the relay above; the server's own place says none.
       todos: false,
+      todoParts: false,
+      // What is said in a person's thread is on the thread's own stream here, never their orchestrator's.
+      inThread: false,
       // And a task's newest commits, which its own Tade reads, in projects the person may read.
       commits: true,
       // And one file's diff in a task's work as hunks, read in its box, in projects the person may read.
@@ -397,6 +404,7 @@ export class ServerBackend implements LinkBackend {
       why: {
         talks: NO_COMPANY_TALKS,
         todos: 'a Tade Server’s people share one journal, so each machine keeps its own to-do list',
+        inThread: 'a Tade Server keeps what was asked in a thread in the thread itself',
         roots: 'a Tade Server opens no project from a device: its owner adds one on its desk',
         ...(this.opts.devicesOf ? {} : { devices: 'this server lists no devices to a device' }),
         ...(this.opts.shells ? {} : { shells: 'this server shows its terminals to no device' }),

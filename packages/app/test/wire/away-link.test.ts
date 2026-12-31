@@ -16,6 +16,7 @@ import {
 } from '@tade/core'
 import { objectIn, textOf, workIn } from '@tade/harnesses-core'
 import {
+  ASKED_IN,
   ATTACHED,
   attachedPicture,
   CARDED_ACCOUNT,
@@ -26,6 +27,7 @@ import {
   COMMIT_SUBJECT_SAID,
   COMMITTED_MOST,
   DOCUMENT_WORDS_SAID,
+  FINISHED,
   FOOT_SAID,
   GLANCED_PLAN,
   GLANCED_UNREAD,
@@ -43,6 +45,7 @@ import {
   SIDED_PATH,
   SIDED_SAID,
   SIDED_SCHEDULE,
+  STARTED,
   serverConformance,
   THREAD_FILE_ID,
   THREADED_CHANNEL,
@@ -433,6 +436,7 @@ function threadsFor(wire: Wiring): AwayDeps['threads'] {
     reads,
     acting: reads.acting(),
     secondShape: true,
+    askedIn: (id, thread, seq) => threads.askedIn(id, thread, seq),
     namesFile: (id) =>
       threads
         .shown()
@@ -758,6 +762,57 @@ serverConformance('a laptop’s Away', async () => {
           },
         ],
       })
+    },
+    // Two tasks finished, as the window marks them, and the glance's projection made again.
+    finishing: async () => {
+      for (const [task, said] of [
+        [FINISHED.task, FINISHED.said],
+        [FINISHED.quiet, ''],
+      ] as const) {
+        const slug = task.slice(FINISHED.project.length + 1)
+        await one.client.createTask({ project: FINISHED.project, slug, intent: slug })
+        await one.client.markDone(task, { by: 'you', summary: said })
+        one.watch(task)
+      }
+      await one.refresh()
+    },
+    // A task the person made, and one its agent found and left, as the workbench writes who made it.
+    starting: async () => {
+      for (const [task, by] of [
+        [STARTED.first, 'you'],
+        [STARTED.next, `agent:${STARTED.first}`],
+      ] as const) {
+        const slug = task.slice(STARTED.project.length + 1)
+        await one.client.createTask({ project: STARTED.project, slug, intent: slug, by })
+        one.watch(task)
+      }
+      await one.refresh()
+    },
+    // A thread begun by asking Tade, a question in it and a note, as `ThreadTalk` writes them.
+    askingInThread: async () => {
+      const thread = 'topic:askedin1'
+      await one.client.log.append({
+        type: 'thread_started',
+        task: null,
+        detail: {
+          thread,
+          home: 'channel:general',
+          title: ASKED_IN.title,
+          said: ASKED_IN.began,
+          to: [TADE],
+          by: 'you',
+        },
+      })
+      for (const [text, to] of [
+        [ASKED_IN.after, [TADE]],
+        [ASKED_IN.note, []],
+      ] as const)
+        await one.client.log.append({
+          type: 'said',
+          task: null,
+          detail: { text, thread, key: text, surface: 'tade', to },
+        })
+      return { thread }
     },
     // Queued work in app, and a task that has not started yet, with the size it would start on.
     standing: async () => {

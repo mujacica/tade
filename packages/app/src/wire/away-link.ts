@@ -8,6 +8,7 @@ import { backlogFrom, followingFrom, travelling } from '@tade/protocol/backlog'
 import {
   backlogMost,
   ConversationId,
+  type InThread,
   type Item,
   MAX_FRAME,
   type Outcome,
@@ -81,6 +82,7 @@ import {
 } from '@tade/web'
 import { type GlanceBeside, glanceOf } from './away-glance.ts'
 import { menuSaid } from './menu-reads.ts'
+import { askedOf } from './thread-asked.ts'
 
 // The laptop's Away speaking `tade/1` (`@tade/protocol`), so Tade Mobile has
 // one protocol whichever machine it talks to (decided 26 Dec). **The protocol's
@@ -179,6 +181,10 @@ export const LAPTOP_CAPABILITIES: BackendCapabilities = {
   conflicts: true,
   // And what each queued piece's page says before it starts, off the same snapshot.
   queuedPages: true,
+  // And what was said when each task finished, as its card's row on the page says it.
+  finishSaid: true,
+  // And who started each task, as the page's row says it.
+  origin: true,
   // And what each of its orchestrator's tools answered, in the one line its Away page draws.
   toolPreview: true,
   turns: true,
@@ -213,6 +219,10 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     // And the files beside them that nobody handed over, marked, as its Documents screen lists them.
     looseDocuments: deps.read !== undefined,
     todos: deps.read !== undefined,
+    // And which part of the list each is in, as its To-do page groups them.
+    todoParts: deps.read !== undefined,
+    // And which thread a question was asked in, where the window holds the threads (`Threads.askedIn`).
+    inThread: deps.inThread !== undefined,
     commits: deps.read !== undefined,
     hunks: deps.read !== undefined,
     // And the side's sections in place: a project's own checkout by its name, and a file (`file-reads.ts`).
@@ -270,6 +280,7 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
       ...(deps.read === undefined || deps.files === undefined
         ? { attachments: NOT_ATTACHMENTS }
         : {}),
+      ...(deps.inThread === undefined ? { inThread: NOT_THREADS } : {}),
       ...(deps.hands === true ? {} : { hands: NOT_HANDS, steerFiles: NOT_HANDS }),
       ...(deps.read !== undefined && deps.cards === true
         ? {}
@@ -296,6 +307,7 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
             documents: NOT_DOCUMENTS,
             looseDocuments: NOT_DOCUMENTS,
             todos: NOT_TODOS,
+            todoParts: NOT_TODOS,
             commits: NOT_COMMITS,
             hunks: NOT_HUNKS,
             trees: NOT_TREES,
@@ -434,6 +446,12 @@ export interface AwayLinkDeps {
    * `said` line's `Message.files`. Absent, or none found, and the line names none.
    */
   files?: (event: TadeEvent) => readonly AttachmentFile[]
+  /**
+   * The thread a line asked the orchestrator `id` in (`Threads.askedIn`), its names cleaned, for
+   * the line's `Message.inThread`; null where that orchestrator may not hear of it. Absent, no
+   * line says one, and the words that began a thread are on no conversation.
+   */
+  inThread?: (event: TadeEvent, id: string) => Promise<InThread | null>
   /**
    * The companies' orchestrators there are now (`Orchestrators.listed`, the
    * page's `you.talks`), by id: what a company's conversation
@@ -669,16 +687,37 @@ export class AwayBackend implements LinkBackend {
       keep: reading.keep,
       deliver: (event) =>
         inOrder(async () => {
-          const message =
-            event.type === 'said_back' && this.conversations !== null
-              ? await this.conversations.messageOf(event)
-              : undefined
-          deliver(laptopItem(event, message, this.deps.files?.(event)))
+          const item = await this.itemOf(event)
+          if (item !== null) deliver(item)
         }),
       caught: (seq) => inOrder(() => caught(seq)),
       // The backlog itself: noted, and the device told, as the start's is.
       failed,
     })
+  }
+
+  /** A journal line as this backend sends it; null for one that began a thread it cannot say. */
+  private async itemOf(event: TadeEvent): Promise<Item | null> {
+    const message =
+      event.type === 'said_back' && this.conversations !== null
+        ? await this.conversations.messageOf(event)
+        : undefined
+    const inThread = await this.askedIn(event)
+    if (event.type === 'thread_started' && event.task === null && inThread === null) return null
+    return laptopItem(event, message, this.deps.files?.(event), inThread)
+  }
+
+  /** The thread a line asked an orchestrator in; one that cannot be looked up is noted, and says none. */
+  private async askedIn(event: TadeEvent): Promise<InThread | null> {
+    const id = askedTalk(event)
+    if (id === null || this.deps.inThread === undefined) return null
+    try {
+      return await this.deps.inThread(event, id)
+    } catch (cause) {
+      const why = `where a question was asked could not be read: ${String(cause).slice(0, 160)}`
+      this.noted?.({ type: 'refused', device: 'here', why })
+      return null
+    }
   }
 
   async say(
@@ -868,11 +907,8 @@ export class AwayBackend implements LinkBackend {
       const events = await this.deps.journal.read({ ...reading.where, limit: most })
       for (const event of events) {
         if (!reading.keep(event)) continue
-        const message =
-          event.type === 'said_back' && this.conversations !== null
-            ? await this.conversations.messageOf(event)
-            : undefined
-        lines.push(laptopItem(event, message, this.deps.files?.(event)))
+        const item = await this.itemOf(event)
+        if (item !== null) lines.push(item)
       }
     }
     const seen = new Set<number>()
@@ -1219,6 +1255,23 @@ export function saidTalk(event: Pick<TadeEvent, 'detail'>): string | null {
   return typeof said === 'string' && said !== TADE ? said : null
 }
 
+/**
+ * The orchestrator a line said in a thread asked, by its id (`TADE` for Tade's own), or null for a
+ * note, a line for an agent alone and anything not said in a thread. A `said` line names whose it
+ * is; the words that began a thread name only whom they ask, and an agent's id has a `/`. One
+ * begun for a task is that task's line, on its stream as it always was.
+ */
+export function askedTalk(event: TadeEvent): string | null {
+  const { to } = event.detail
+  const id =
+    event.type === 'said'
+      ? (saidTalk(event) ?? TADE)
+      : event.task === null && Array.isArray(to)
+        ? to.find((one) => typeof one === 'string' && !one.includes('/'))
+        : undefined
+  return typeof id === 'string' && askedOf(event, id) ? id : null
+}
+
 /** The conversation a turn or tool line is of; absent on none. */
 function turnConversation(event: Pick<TadeEvent, 'detail'>): string | null {
   return typeof event.detail.conversation === 'string' ? event.detail.conversation : null
@@ -1325,20 +1378,27 @@ export function laptopReading(
       const mine = (event: TadeEvent) =>
         event.type === 'said'
           ? saidTalk(event) === talk
-          : event.detail.conversation === conversation
+          : event.type === 'thread_started'
+            ? askedTalk(event) === (talk ?? TADE)
+            : event.detail.conversation === conversation
       if (stream.kind === 'conversations') {
         // Every one of the person's orchestrators' conversations.
         const any = (event: TadeEvent) =>
           event.type === 'said' ||
+          (event.type === 'thread_started' && askedTalk(event) !== null) ||
           (typeof event.detail.conversation === 'string' &&
             orchestratorOf(event.detail.conversation)?.user === user)
-        return { where: { types: ['said', 'said_back'] }, keep: any }
+        return { where: { types: ['said', 'said_back', 'thread_started'] }, keep: any }
       }
       const ours = mine
       // And on the conversation itself, its turns as they begin and end
       // (`TURN_TYPE`) and the tools it reached for (`TOOL_TYPE`), which carry
-      // no message, as a server's stream does.
-      return { where: { types: ['said', 'said_back', TURN_TYPE, TOOL_TYPE] }, keep: ours }
+      // no message, as a server's stream does. And the words that began a thread by asking it,
+      // which only a device that reads `inThread` is sent (`serve.ts`'s `toldOf`).
+      return {
+        where: { types: ['said', 'said_back', 'thread_started', TURN_TYPE, TOOL_TYPE] },
+        keep: ours,
+      }
     }
   }
 }
@@ -1353,13 +1413,27 @@ export function laptopItem(
   message?: Item['message'],
   /** What went with a person's words to an orchestrator: on its message, where any went. */
   files: readonly AttachmentFile[] = [],
+  /** The thread it asked an orchestrator in. */
+  inThread: InThread | null = null,
 ): Item {
   const user = LAPTOP_USER
   const sent = files.length === 0 ? {} : { files: files.slice(0, FILES_MOST) }
   // Said in a thread: its words are that thread's conversation's message.
   const thread = typeof event.detail.thread === 'string' ? `thread:${event.detail.thread}` : null
-  if (event.type === 'said' && thread !== null && ConversationId.safeParse(thread).success) {
-    const { text, typedAt: _typed, key: _key, ...detail } = event.detail
+  const began = event.type === 'thread_started' && inThread !== null
+  if (
+    (event.type === 'said' || began) &&
+    thread !== null &&
+    ConversationId.safeParse(thread).success
+  ) {
+    const { text: words, typedAt: _typed, key: _key, ...rest } = event.detail
+    // The words that began it are its message, as a line's are: never on its detail too.
+    const { said, title: _title, ...started } = rest
+    const text = began ? said : words
+    const detail = began ? started : rest
+    const device =
+      event.detail.surface === 'device' ||
+      (began && typeof event.detail.by === 'string' && event.detail.by.startsWith('device '))
     return {
       seq: event.seq,
       ts: event.ts,
@@ -1373,8 +1447,9 @@ export function laptopItem(
         conversation: thread as ConversationId,
         role: 'person',
         author: user,
-        surface: event.detail.surface === 'device' ? 'phone' : 'local',
+        surface: device ? 'phone' : 'local',
         text: typeof text === 'string' ? text : null,
+        ...(inThread === null ? {} : { inThread }),
       },
     }
   }
