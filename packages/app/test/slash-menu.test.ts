@@ -10,7 +10,7 @@ import {
   withProjects,
 } from '../src/model.ts'
 import { reachOf } from '../src/scroll.ts'
-import { menuMore } from '../src/view/strip.ts'
+import { menuMore } from '../src/view/slash-menu.ts'
 import { draw } from '../src/view.ts'
 
 // The `/` menu lists every command and then the skills, which are more rows
@@ -34,10 +34,11 @@ const text = (state: AppState) => draw(state, frame).rows.map((row) => stripTerm
 
 describe('what is out of view in the / menu', () => {
   it('counts what is below by kind, and what went off the top', () => {
-    const commands: Action[] = [{ name: '/a', about: '', ready: true }]
-    expect(menuMore(0, [...commands, ...skills])).toBe('↓ 1 command · 12 skills')
-    expect(menuMore(0, skills.slice(0, 1))).toBe('↓ 1 skill')
-    expect(menuMore(4, skills)).toBe('↑ 4   ↓ 12 skills')
+    const commands = [{ kind: 'command' as const }]
+    const skilled = skills.map(() => ({ kind: 'skill' as const }))
+    expect(menuMore(0, [...commands, ...skilled])).toBe('↓ 1 command · 12 skills')
+    expect(menuMore(0, skilled.slice(0, 1))).toBe('↓ 1 skill')
+    expect(menuMore(4, skilled)).toBe('↑ 4   ↓ 12 skills')
     expect(menuMore(4, [])).toBe('↑ 4')
     expect(menuMore(0, [])).toBe('')
   })

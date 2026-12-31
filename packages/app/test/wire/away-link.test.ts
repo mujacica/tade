@@ -3,7 +3,15 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { request } from 'node:http'
 import { join } from 'node:path'
 import type { EventFilter, LaneId, TadeEvent } from '@tade/core'
-import { noSpend, ScheduleDoes, taskDocumentsDir, threadAgentOf, writeSetting } from '@tade/core'
+import {
+  channelAnswersOf,
+  noSpend,
+  ScheduleDoes,
+  TADE,
+  taskDocumentsDir,
+  threadAgentOf,
+  writeSetting,
+} from '@tade/core'
 import { objectIn, textOf, workIn } from '@tade/harnesses-core'
 import {
   ATTACHED,
@@ -47,6 +55,7 @@ import type { Asker } from '@tade/protocol/serve'
 import { WorkKept } from '@tade/web'
 import { postedOf } from '@tade/web/noticed'
 import type { WorkSource } from '@tade/workbench'
+import { ThreadAsks } from '@tade/workbench/thread-asks'
 import { ThreadWords } from '@tade/workbench/thread-words'
 import { afterEach, describe, expect, it } from 'vitest'
 import { gitEnv, tmp } from '../../../../test/fixtures/mkrepo.ts'
@@ -54,6 +63,7 @@ import { colourWith } from '../../src/highlight.ts'
 import type { ServerHeld } from '../../src/servers.ts'
 import { emptyTranscript } from '../../src/transcript.ts'
 import { AccountsHere } from '../../src/wire/accounts-here.ts'
+import { askableIn } from '../../src/wire/askable.ts'
 import { AwayBackend, LINK_DEVICES_FILE } from '../../src/wire/away-link.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import { requireHighlighter } from '../../src/wire/highlighter.ts'
@@ -265,6 +275,10 @@ async function laptop(
  * answering nothing.
  */
 const held = new WeakMap<Wiring, Threads>()
+/** Whether the orchestrator answers nothing now, by its wiring (`answering.failing`). */
+const failing = new WeakSet<Wiring>()
+/** The agent at work here, to be mentioned in a thread. */
+const AT_WORK = 'app/ci-cache'
 function threadsFor(wire: Wiring): AwayDeps['threads'] {
   const threads = new Threads(wire, {
     waiting: () => [],
@@ -275,20 +289,64 @@ function threadsFor(wire: Wiring): AwayDeps['threads'] {
   // What the window's beat hands it as the journal is written (`heart.ts`'s subscription).
   wire.opts.client.subscribe((event) => threads.heard(event))
   const words = new ThreadWords(wire.opts.home, (input) => wire.opts.client.log.append(input))
+  const agents = new Map<string, { running: boolean; told?: boolean; turns?: number }>()
+  const asks = new ThreadAsks({
+    home: wire.opts.home,
+    append: (input) => wire.opts.client.log.append(input),
+    whose: () => ({}),
+    trouble: (_task, why) => {
+      throw new Error(why)
+    },
+  })
   const talk = new ThreadTalk({
     threads,
     words,
     log: wire.opts.client.log,
     tasks: () => [],
+    askable: async ({ thread }) => {
+      const own = thread === null ? null : threadAgentOf(thread)
+      const one = thread === null ? undefined : threads.shown()?.fold.byKey.get(thread)
+      const known = askableIn({
+        config: wire.opts.config,
+        owner: TADE,
+        agents: [{ task: AT_WORK, state: 'working' }],
+        own: own !== null && agents.has(thread ?? '') ? { id: own, state: 'idle' } : null,
+        inThread: new Set(one?.answered ?? []),
+      })
+      const why = 'answers only in its own channels'
+      const elsewhere = { id: 'northwind', name: 'Northwind', says: 'northwind', why }
+      return [
+        ...known,
+        { ...elsewhere, kind: 'orchestrator', project: null, state: null, inThread: false },
+      ]
+    },
+    channelAnswers: (channel) => channelAnswersOf(wire.opts.config, channel).answers,
+    asks,
+    freely: async () => true,
+    since: () => null,
+    filePath: async () => null,
+    lost: () => {},
     projects: () => Object.keys(wire.opts.config.projects),
-    steer: async () => 'told',
-    ask: async () => '',
+    // The agent at work answers what it is told in the thread that asked, as its turn ends.
+    steer: async (task) => {
+      asks.began(task)
+      asks.ended(task, 'Half way.')
+      return 'told'
+    },
+    ask: async (words) => {
+      if (failing.has(wire)) throw new Error('ECONNRESET')
+      return `heard: ${words}`
+    },
     said: () => {},
-    startAgent: async () => {
-      throw new Error('no agent here')
+    agentIn: async (thread) => {
+      const one = agents.get(thread)
+      return one === undefined ? null : one.running ? 'running' : 'stopped'
+    },
+    startAgent: async (thread) => {
+      agents.set(thread, { running: true })
+      return { agent: `here/${thread.slice('topic:'.length)}`, harness: 'pi', cwd: '~' }
     },
   })
-  const agents = new Map<string, { running: boolean; told?: boolean; turns?: number }>()
   // Threads' second shape, as `heart.ts` hands it: the config as it is, and a model change
   // applied between turns (`ThreadModelChange`) — here every stood-in agent is idle.
   const models = new ThreadModelChange({
@@ -309,11 +367,19 @@ function threadsFor(wire: Wiring): AwayDeps['threads'] {
     channelMuted: () => false,
     changeModel: (thread, told, by) => models.change(thread, told, by),
     channelModelSet: async () => 'set',
-    startWith: async (thread) => {
-      agents.set(thread, { running: true })
-      return null
+    answersIn: (channel) => channelAnswersOf(wire.opts.config, channel),
+    channelAnswersSet: async (channel, answers) => {
+      const id = channel.slice('channel:'.length)
+      wire.opts.config.channels[id] = {
+        ...wire.opts.config.channels[id],
+        answers: answers === '' ? undefined : (answers as never),
+      }
+      return 'set'
     },
-    fileOf: async (id) => (id === THREAD_FILE_ID ? { name: ATTACHED.name, picture: true } : null),
+    calledState: () => 'working',
+    jobOf: () => ({ title: null, doing: null, model: null }),
+    fileOf: async (id) =>
+      id === THREAD_FILE_ID ? { name: ATTACHED.name, picture: true, path: '/kept/file' } : null,
     // A stood-in agent's state word, what it knows and its fresh start: the window's own shapes.
     doingOf: (thread) => {
       const one = agents.get(thread.key)
@@ -356,6 +422,11 @@ function threadsFor(wire: Wiring): AwayDeps['threads'] {
         ]),
       ),
     words: () => [],
+    start: (req) => talk.start(req),
+    answerWith: (thread, answerer, by) => talk.answerWith(thread, answerer, by),
+    retry: (thread, line, by) => talk.retry(thread, line, by),
+    ahead: (id, line) => talk.ahead(id, line),
+    askable: (at) => talk.known(at),
     startAgent: async (thread) => {
       const back = agents.has(thread)
       agents.set(thread, { running: true })
@@ -377,12 +448,12 @@ function threadsFor(wire: Wiring): AwayDeps['threads'] {
         ?.fold.threads.some((one) =>
           one.lines.some((line) => line.files?.some((file) => file.id === id)),
         ) ?? false,
-    say: async (thread, text, key, device) => {
+    say: async (thread, text, key, device, _files, to) => {
       try {
         // A thread's own command at the machine, as `heart.ts` routes it (`commandSaid`).
         const said = { thread, text, key, device, files: 0 }
         if ((await commandSaid(threads, talk, said)) !== null) return null
-        await talk.typed(thread, text, { device, key })
+        await talk.say(thread, text, { from: { device, key }, ...(to ? { to } : {}) })
         return null
       } catch (err) {
         return String(err)
@@ -564,6 +635,14 @@ serverConformance('a laptop’s Away', async () => {
       await held.get(one.wire)?.ready()
       return { topic }
     },
+    answering: async () => ({
+      agent: AT_WORK,
+      elsewhere: 'northwind',
+      failing: (on) => {
+        if (on) failing.add(one.wire)
+        else failing.delete(one.wire)
+      },
+    }),
     // Its own agent waited on CI and the wait settled: the settling line says how long (#109).
     threadWaiting: async (topic) => {
       const agent = threadAgentOf(topic)

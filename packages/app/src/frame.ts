@@ -1,6 +1,7 @@
 import type { ListPrice, PlanStanding, Priced, Runtime, TaskRunTime, TaskWorked } from '@tade/core'
 import type {
   Answered,
+  Askable,
   ChannelOwner,
   InboxPulse,
   ThreadArea,
@@ -375,6 +376,10 @@ export interface Frame {
    * commands (`wire/slash-skills.ts`): the last list read, while the menu is open.
    */
   slashSkills?: readonly Action[]
+  /** The `@` picker, while a name is being typed on a line that goes in a thread or a channel (`wire/mentions.ts`). */
+  mention?: MentionShown
+  /** Who can be asked where the line goes, once somebody typed an `@` on it: what its label is worked out from. */
+  askable?: readonly Askable[]
   /**
    * The terminal in front of the bottom panel: its screen as captured, and —
    * while finding in it — its scrollback as plain text, the line found, and
@@ -790,6 +795,9 @@ export interface Spend {
   runtime?: Runtime
 }
 
+/** Who answers a new thread that mentions nobody (`@tade/core`'s `ChannelAnswers`). */
+export type ChannelAnswersShown = 'orchestrator' | 'agent' | 'nobody'
+
 /** What the Threads place draws (`wire/threads.ts`): the area, the fold, and each Inbox item's thread. */
 export interface ThreadsFacts {
   area: ThreadArea
@@ -830,6 +838,16 @@ export interface ThreadsFacts {
    * thread is, by its key. Absent with one, and then nothing here says whose anything is.
    */
   owners?: { all: readonly ChannelOwner[]; of: ReadonlyMap<string, string> }
+  /** Who answers a new thread in each channel (`channelAnswersOf`), by its key; absent, its orchestrator. */
+  answers?: ReadonlyMap<string, ChannelAnswersShown>
+  /** The words of a channel's messages the journal keeps only by number, by their thread's key. */
+  roots?: ReadonlyMap<string, string>
+  /** The work made in the drawn thread, by task, as its card says it. */
+  jobs?: ReadonlyMap<string, ThreadJobShown>
+  /** How many each question in the drawn thread waits behind, by its line; absent for none. */
+  ahead?: ReadonlyMap<number, number>
+  /** Somebody was asked in a channel's thread and has not answered yet: something on screen turns. */
+  thinking?: true
   /**
    * How each agent a thread called stands now (`Thread.agents`), by its task, in the agent rows'
    * marks — `gone` where nothing here knows it, `unknown` before the window's first look. Absent,
@@ -841,6 +859,21 @@ export interface ThreadsFacts {
 /** How an agent a thread called stands: `AgentMark`, `gone`, or `unknown` (`calledStateOf`). */
 export type CalledState =
   'working' | 'idle' | 'needs-you' | 'failed' | 'done' | 'stopped' | 'parked' | 'gone' | 'unknown'
+
+/** An agent a thread made, as its card says it: what is known of it now. */
+export interface ThreadJobShown {
+  title: string | null
+  doing: string | null
+  model: string | null
+}
+
+/** The `@` picker, while one is being typed: who fits, first the likeliest. */
+export interface MentionShown {
+  /** What was typed after the `@`. */
+  q: string
+  /** Null while who there is is being read. */
+  who: readonly Askable[] | null
+}
 
 /** What a thread's own agent runs on, as its chip says it. */
 export interface ThreadModelShown {

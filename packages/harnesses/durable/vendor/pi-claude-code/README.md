@@ -46,5 +46,8 @@ Tade's own changes:
 - a history replayed with no snapshot of Claude Code's own system messages (a model changed, a conversation
   from before snapshots) is sent in the order that snapshot gives every later request (`rewriteInitialRequest`,
   held by `test/replay-order.test.ts`): sent as it came, the next request missed the whole cached history.
+- the last cache marker is never on a system message at the end (`setReplayCacheBreakpoints`, held by
+  `test/replay-order.test.ts`): after midnight Claude Code says the new date there on every request, and
+  what was written up to it was read back by none, so every request wrote its last turn twice.
 
 Upgrading means taking upstream again and reapplying all of them.

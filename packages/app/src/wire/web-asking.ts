@@ -388,6 +388,8 @@ export interface AskingDeps {
     key: string,
     device: string,
     files?: readonly ThreadSaidFile[],
+    /** Whom a picker chose, by id: checked again as the words are taken. */
+    to?: readonly string[],
   ) => Promise<string | null>
   now: () => number
   /** The same of another orchestrator, by its id (`talks.ts`); null where there is none such. */
@@ -522,10 +524,14 @@ export function webAsking(whole: AskingDeps): WebAsking {
         if (path === null) throw new NotThere('a file that came with it is not here')
         files.push({ id, path })
       }
-      const refused =
-        files.length === 0
-          ? await deps.threadSay(call.thread, call.said, call.key, device)
-          : await deps.threadSay(call.thread, call.said, call.key, device, files)
+      // Words alone are said as words alone: files, and whom they ask, go only where there are some.
+      const words = [call.thread, call.said, call.key, device] as const
+      const given = files.length > 0 ? files : undefined
+      const refused = call.to
+        ? await deps.threadSay(...words, given, call.to)
+        : given
+          ? await deps.threadSay(...words, given)
+          : await deps.threadSay(...words)
       if (refused !== null) return { did: false, rev: 'thread', said: refused }
       return { did: true, rev: 'thread', said: 'said in the thread' }
     },

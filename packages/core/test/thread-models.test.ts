@@ -332,7 +332,8 @@ describe('Settings › Threads (§5.2)', () => {
       { id: 'releases', name: 'releases' },
       { id: 'general', name: 'general' },
     ]).map((one) => one.path)
-    expect(paths.slice(0, 6)).toEqual([
+    expect(paths.slice(0, 7)).toEqual([
+      'threads.answers',
       'threads.model',
       'threads.thinking',
       'threads.account',
@@ -340,12 +341,14 @@ describe('Settings › Threads (§5.2)', () => {
       'threads.archive_after_days',
       'threads.notify',
     ])
-    expect(paths.slice(6)).toEqual([
+    expect(paths.slice(7)).toEqual([
+      'channels.general.answers',
       'channels.general.model',
       'channels.general.thinking',
       'channels.general.account',
       'channels.general.archive_after_days',
       'channels.general.notify',
+      'channels.releases.answers',
       'channels.releases.model',
       'channels.releases.thinking',
       'channels.releases.account',

@@ -232,9 +232,9 @@ export const PAGE_REEL = {
     'bottom, and a queued agent’s action dropdown in light mode. A disconnected foot keeps only ' +
     'its warning and page links. On a phone: agent rows with ' +
     'quick actions, the docked reply composer, the machines and screens drawer, and the size ' +
-    'picker for starting a queued agent. Threads: Pinned and Channels down the side, ' +
-    '#releases’ threads from two projects, and a thread whose agent’s question is a card ' +
-    'answered in place, also in the Inbox.',
+    'picker for starting a queued agent. Threads: the channels, #releases as its messages, each ' +
+    'with who answered under it, and beside it a thread where Tade started an agent whose ' +
+    'question is a card answered in place, also in the Inbox.',
   width: 1280,
   height: 800,
   /** Where a phone would type it, which is where `tade web` says it listens. */
@@ -270,8 +270,8 @@ const REFUND_FLOW_ACTIONS = 'More about Refund flow on the ledger'
 
 /**
  * The Threads place in the reel (Amir, 28 Dec: "Channels only, one default
- * #general"): on the desk the rail, #releases' threads and a thread with its
- * agent's question as a card; on phones the rail, the list and the thread.
+ * #general"): on the desk the channels, #releases and a thread beside it with its
+ * agent's question as a card; on phones each of the three.
  */
 export const THREADS_PAGE = {
   channel: '/?v=threads&w=channel:releases',

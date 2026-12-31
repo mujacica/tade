@@ -129,6 +129,8 @@ describe('a read of a place, by name', () => {
       // What was said in the threads, and the ones last active in (`threadModels`).
       'thread search',
       'recent threads',
+      'channel',
+      'mentions',
       // Settings' card pages, each the JSON its away route answers a look with (`cards`).
       'accounts',
       'projects',

@@ -35,10 +35,14 @@ const KNOWN: ReadonlyArray<[RegExp, string]> = [
  * said too, so nobody asks them to go and look for what they already know.
  */
 export function failedAnswer(reason: string, told = false): string {
-  const known = KNOWN.find(([pattern]) => pattern.test(reason))?.[1]
-  const why = known ?? plainOf(reason)
+  const why = whyPlainly(reason)
   const owner = told ? ' The owner of this Tade has been told.' : ''
   return `I could not answer that: ${why}.${owner}`
+}
+
+/** Why a turn could not answer, as the end of a sentence: no provider code, no model id. */
+export function whyPlainly(reason: string): string {
+  return KNOWN.find(([pattern]) => pattern.test(reason))?.[1] ?? plainOf(reason)
 }
 
 /** A reason nothing above knows, as words: its innermost message, with any leading `code:` dropped. */

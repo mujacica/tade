@@ -617,10 +617,11 @@ export class ServerActs {
     thread: string,
     text: string,
     key: string,
+    to?: readonly string[],
   ): Promise<{ seq: number; again: boolean } | string> {
     const held = this.threadsHeld.get(asker.user)
     if (held === undefined) return Promise.resolve(NO_THREADS_YET)
-    return held.say(thread, text, key, asker.device)
+    return held.say(thread, text, key, asker.device, to)
   }
 
   /** Each user's own Tade's verbs, and where its tasks stand, while it holds the server (`hold`). */
@@ -751,12 +752,13 @@ function bounded(rev: string | null): string | null {
  */
 export interface ThreadsHeld {
   acting?: ThreadActing
-  /** Words a device said in a thread that is no task's, as the person's, once per key. */
+  /** Words a device said in a thread that is no task's, as the person's, once per key; `to`, whom it asks. */
   say(
     thread: string,
     text: string,
     key: string,
     device: string,
+    to?: readonly string[],
   ): Promise<{ seq: number; again: boolean } | string>
 }
 
@@ -770,7 +772,12 @@ export const NO_THREADS_YET = 'your Tade on this server is not running, and it k
 function withThreads(acting: WebActing, threads: ThreadActing): WebActing {
   return new Proxy(acting, {
     get(target, name, receiver) {
-      if (name === 'thread' || name === 'channel' || name === 'threadagent') {
+      if (
+        name === 'thread' ||
+        name === 'channel' ||
+        name === 'threadagent' ||
+        name === 'channelanswers'
+      ) {
         const lent = threads[name]
         if (lent !== undefined) return lent.bind(threads)
       }

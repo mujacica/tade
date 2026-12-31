@@ -646,6 +646,7 @@ describe('the sentences', () => {
       channel: 'make, rename, archive, pin or mute a channel',
       threadagent: 'start a thread’s own agent or stop it',
       channelmodel: 'choose what new threads in a channel run on',
+      channelanswers: 'choose who answers new threads in a channel',
       accounts: 'add, sign out, rename or remove an account, or choose who agents and tade run as',
       projects: 'link an account to a project or unlink it, or change a group',
       open: 'open a folder as a project',

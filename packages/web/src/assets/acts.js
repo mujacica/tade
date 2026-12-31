@@ -105,6 +105,7 @@ export const NEEDS = {
   channel: 'steer',
   threadagent: 'agents',
   channelmodel: 'projects',
+  channelanswers: 'projects',
   // Settings' Accounts, Projects and Groups from a device (`verbs-cards.ts`): the config's, as `set` is.
   accounts: 'projects',
   projects: 'projects',

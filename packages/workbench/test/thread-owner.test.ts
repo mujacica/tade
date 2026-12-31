@@ -1,12 +1,11 @@
 import { writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { TADE } from '@tade/core'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { durableLaunchOf, endDurableHost } from '../../../test/fixtures/durable.ts'
 import { claudeHas, defaultOf, fakeClaude, OPUS_55 } from '../../../test/fixtures/fake-claude.ts'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import {
-  agentReplied,
   openThreadAgent,
   stopThreadAgent,
   ThreadAgentNotStarted,
@@ -97,6 +96,15 @@ const opening = (thread: string) => {
 }
 const trouble = () => client.log.read({ types: ['thread_trouble'] })
 
+/** An agent's turn ends having said this last, as its supervisor tells what threads asked. */
+async function ends(task: string, said: string) {
+  const before = (await client.log.read({ types: ['said_back'] })).length
+  client.threadAsks.ended(task, said)
+  await vi.waitFor(async () =>
+    expect((await client.log.read({ types: ['said_back'] })).length).toBeGreaterThan(before),
+  )
+}
+
 describe('a thread’s own agent in a company’s channel', () => {
   it('starts on that company’s account, though new agents run as another’s', async () => {
     await open()
@@ -149,7 +157,7 @@ describe('a channel given to another company', () => {
     await topic('topic:d1', 'channel:desk')
     await say('topic:d1', 'the old secret')
     await openThreadAgent(client, 'topic:d1', { cwd: somewhere, prompt: 'the old secret' })
-    await agentReplied(home, client.log, 'here/d1', 'an old answer', client.whoseThread('here/d1'))
+    await ends('here/d1', 'an old answer')
     expect(lane('topic:d1')?.account).toBe('spare')
     await stopThreadAgent(client, 'topic:d1')
 

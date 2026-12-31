@@ -102,6 +102,18 @@ export function windowIn(project: string, tade: ExtensionWorkbench): ExtensionWo
     ...tade,
     lanes: () => tade.lanes().filter((lane) => taskIn(project, lane.task)),
     agents: () => tade.agents().filter((agent) => agent.project === project),
+    ...(tade.signIn
+      ? {
+          signIn: async (about: { task?: string; project?: string }) => {
+            if (about.task !== undefined && !taskIn(project, about.task))
+              throw new Error(NO_SUCH_TASK)
+            if (about.project !== undefined && about.project !== project)
+              throw new Error(NO_SUCH_PROJECT)
+            // Never the orchestrator's: what is not said is this project's.
+            return (tade.signIn as NonNullable<typeof tade.signIn>)({ project, ...about })
+          },
+        }
+      : {}),
     ...(tade.wrote
       ? {
           wrote: () =>

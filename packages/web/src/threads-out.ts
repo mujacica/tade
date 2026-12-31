@@ -9,6 +9,17 @@ import type {
   Waiting,
 } from '@tade/core/pure'
 import { automationsIn, threadKind } from '@tade/core/pure'
+import {
+  type AskOut,
+  asksOut,
+  type JobIn,
+  type JobOut,
+  jobsOut,
+  lineMoreOut,
+  newestIn,
+  type WithOut,
+  withOut,
+} from './channel-out.ts'
 
 // The threads as a device reads them (`tade/1`'s `places`, `threads` and
 // `thread` reads, `@tade/protocol`'s `threads.ts`; THREADS.md §7): out of the
@@ -29,6 +40,9 @@ import { automationsIn, threadKind } from '@tade/core/pure'
 // **Every word is material, cleaned before it is handed here** (`clean`),
 // and cut to the protocol's bounds; what does not fit is counted (`left`),
 // never dropped without a number.
+
+/** Who answers a new thread that mentions nobody: `@tade/core`'s `ChannelAnswers`, said again. */
+export type ChannelAnswers = 'orchestrator' | 'agent' | 'nobody'
 
 /** The protocol's bounds, said again (`@tade/protocol`'s `threads.ts`). */
 export const THREADS_OUT_MOST = {
@@ -132,6 +146,7 @@ export interface ThreadOut {
   doing?: string
   sort?: { active: string; created: string; title: string }
   autoArchived?: true
+  with?: WithOut
   rev: string
 }
 
@@ -154,6 +169,9 @@ export interface PlaceOut {
   model?: ThreadModelOut
   notify?: 'all' | 'asks' | 'none'
   owner?: string
+  answers?: { who: ChannelAnswers; name: string; from: 'channel' | 'threads' | 'default' }
+  unreadFollowed?: number
+  newest?: LineOut | null
   rev: string
 }
 
@@ -219,6 +237,11 @@ export interface ThreadLineOut {
   files?: FileOut[]
   /** How long an agent waited for what this line settles, in ms (`ThreadLine.waited`): a wait on CI. */
   waited?: number
+  from?: string
+  who?: string
+  to?: string[]
+  answers?: number
+  job?: string
 }
 
 export interface ThreadViewOut {
@@ -229,6 +252,8 @@ export interface ThreadViewOut {
   why: string | null
   knows?: ThreadKnowsOut
   agents?: ThreadCalledOut[]
+  asks?: AskOut[]
+  jobs?: JobOut[]
 }
 
 /** How an agent called from a thread stands: the protocol's `THREAD_CALLED`. */
@@ -305,7 +330,7 @@ export function knowsOut(knows: ThreadKnowsIn, clean: (text: string) => string):
             kept: knows.conversation.kept,
             told: knows.conversation.told,
             turns: knows.conversation.turns,
-            since: knows.conversation.since === null ? null : iso(knows.conversation.since),
+            since: knows.conversation.since === null ? null : isoOf(knows.conversation.since),
           },
     notes: notes.map((one) => ({
       text: cut(clean(one.text), THREADS_OUT_MOST.words),
@@ -322,7 +347,7 @@ export function knowsOut(knows: ThreadKnowsIn, clean: (text: string) => string):
         ? null
         : {
             says: cut(clean(knows.summary.says), THREADS_OUT_MOST.words),
-            at: iso(knows.summary.at),
+            at: isoOf(knows.summary.at),
           },
     fresh: knows.fresh === null ? null : cut(knows.fresh, 300),
   }
@@ -372,6 +397,15 @@ export interface ThreadsMore {
   wordsAt(thread: string, n: number): string | null
   /** How an agent a thread called stands now (`Thread.agents`); absent, the view names none. */
   calledState?(task: string): ThreadCalledState
+  /** Who answers a new thread in a channel, and where that was said (`channelAnswersOf`). */
+  answersIn?(channel: string): {
+    answers: ChannelAnswers
+    from: 'channel' | 'threads' | 'default'
+  }
+  /** How many a question waits behind, by whom it asked and its line (`ThreadTalk.ahead`). */
+  ahead?(to: string, line: number): number
+  /** What is known of an agent for its card in the thread that made it. */
+  jobOf?(task: string): JobIn
 }
 
 const cut = (text: string, most: number): string => {
@@ -380,7 +414,8 @@ const cut = (text: string, most: number): string => {
     .slice(0, most - 1)
     .join('')}…`
 }
-const iso = (ms: number): string => new Date(ms > 0 ? ms : 0).toISOString()
+/** A moment as a device reads one. */
+export const isoOf = (ms: number): string => new Date(ms > 0 ? ms : 0).toISOString()
 
 /** The channel nothing was filed elsewhere lands in: `#general` (Amir, 28 Dec). */
 export const DEFAULT_CHANNEL = 'channel:general'
@@ -434,6 +469,7 @@ export function threadRev(thread: Thread, agent: ThreadAgentIn | undefined): str
     `f${thread.followed ? 1 : 0}`,
     `m${thread.muted ? 1 : 0}`,
     `n${thread.notify ?? ''}`,
+    `w${thread.with}`,
     `a${thread.archived ? 1 : 0}`,
     `g${agent === undefined ? '-' : agent.running ? 'r' : agent.gone ? 'x' : 's'}`,
     thread.title,
@@ -462,13 +498,13 @@ function agentOut(agent: ThreadAgentIn): ThreadAgentOut {
     state: agent.running ? 'running' : agent.gone ? 'gone' : 'stopped',
     harness: cut(agent.harness, 80),
     cwd: cut(agent.cwd, 400),
-    since: agent.since === null ? null : iso(agent.since),
+    since: agent.since === null ? null : isoOf(agent.since),
   }
 }
 
 /** Who said a line, as a row names them: never left to a device to guess from `by`. */
 export function whoSaid(
-  line: Pick<ThreadLine, 'by' | 'task' | 'owner'>,
+  line: Pick<ThreadLine, 'by' | 'task' | 'owner' | 'from'>,
   thread: Pick<Thread, 'task'>,
   owners?: ThreadsMore['owners'],
 ): string {
@@ -483,7 +519,8 @@ export function whoSaid(
     case 'watch':
       return 'Automation'
     case 'agent': {
-      const task = line.task ?? thread.task
+      if (line.from?.startsWith('here/')) return 'Agent'
+      const task = line.from ?? line.task ?? thread.task
       return task ? (task.split('/').at(-1) ?? task).slice(0, 120) : 'Agent'
     }
   }
@@ -509,13 +546,14 @@ function lastOf(thread: Thread, more: boolean): ThreadLine | undefined {
   return thread.lines.findLast((one) => one.kind === 'said') ?? thread.lines.at(-1)
 }
 
-function lineOut(
+/** A line as a row says it: when, by whom, who that is, and its words on one line's worth. */
+export function lineOut(
   line: ThreadLine,
   thread: Thread,
   input: Pick<ThreadsIn, 'clean' | 'more'>,
 ): LineOut {
   return {
-    at: iso(line.at),
+    at: isoOf(line.at),
     by: line.by,
     ...(input.more
       ? { who: input.clean(whoSaid(line, thread, input.more.owners)).slice(0, 120) }
@@ -591,11 +629,12 @@ export function threadOut(
           notify: more.notifyOf(thread),
           ...doingSaid(more.doingOf?.(thread) ?? null, input.clean),
           sort: {
-            active: iso(thread.last),
-            created: iso(thread.first),
+            active: isoOf(thread.last),
+            created: isoOf(thread.first),
             title: sortTitle(input.clean(thread.title)),
           },
           ...(thread.autoArchived ? { autoArchived: true as const } : {}),
+          with: withOut(thread.with, more.owners?.ofThread(thread.key) ?? '', more),
         }),
     rev: threadRev(thread, agent),
   }
@@ -628,8 +667,26 @@ function placeOut(place: PlaceView, clean: (text: string) => string, more?: Thre
           model: more.channelModel(place.key),
           notify: more.channelNotify(place.key),
           ...(more.owners ? { owner: more.owners.ofPlace(place) } : {}),
+          ...(more.answersIn === undefined
+            ? {}
+            : { answers: answersOut(place, more.answersIn(place.key), more) }),
+          unreadFollowed: place.unreadFollowed,
+          newest: newestIn(place.threads, { clean, more }),
         }),
     rev: placeRev(place),
+  }
+}
+
+/** Who answers a new thread in a channel, and what the box calls them. */
+function answersOut(
+  place: PlaceView,
+  { answers, from }: { answers: ChannelAnswers; from: 'channel' | 'threads' | 'default' },
+  more: ThreadsMore,
+): NonNullable<PlaceOut['answers']> {
+  return {
+    who: answers,
+    name: withOut(answers, more.owners?.ofPlace(place) ?? '', more).name,
+    from,
   }
 }
 
@@ -790,7 +847,7 @@ export function threadViewOut(
       const card = cardOf(line, thread, waiting)
       return {
         seq: line.seq,
-        at: iso(line.at),
+        at: isoOf(line.at),
         by: line.by,
         kind: line.kind,
         says: cut(input.clean(wordsOfLine(line, thread.key, input.more)), THREADS_OUT_MOST.line),
@@ -798,6 +855,7 @@ export function threadViewOut(
         ...(line.asked ? { asked: line.asked.slice(0, 80) } : {}),
         ...(line.task ? { task: line.task } : {}),
         ...(line.waited === undefined ? {} : { waited: line.waited }),
+        ...(input.more === undefined ? {} : lineMoreOut(line, thread, input)),
         ...(line.owner && input.more?.owners ? { owner: line.owner } : {}),
         ...(line.files && line.files.length > 0
           ? {
@@ -812,7 +870,7 @@ export function threadViewOut(
     })
   const agent: ThreadLineOut[] = (words ?? []).map((word) => ({
     seq: 0,
-    at: iso(word.at),
+    at: isoOf(word.at),
     by: 'agent' as const,
     kind: 'said' as const,
     says: cut(input.clean(word.says), THREADS_OUT_MOST.line),
@@ -827,6 +885,8 @@ export function threadViewOut(
     agentWords: words === null ? 'reading' : words.length > 0 ? 'read' : 'none',
     why: null,
     ...(stateOf === undefined ? {} : { agents: calledOut(thread, stateOf) }),
+    ...(input.more?.ahead ? { asks: asksOut(thread, input, input.more.ahead) } : {}),
+    ...(input.more?.jobOf ? { jobs: jobsOut(thread, input, input.more.jobOf) } : {}),
   }
 }
 
@@ -962,7 +1022,7 @@ export function threadSearchOut(
         ...base,
         in: 'title',
         n: null,
-        at: iso(thread.last),
+        at: isoOf(thread.last),
         by: null,
         who: null,
         ...titled,
@@ -986,7 +1046,7 @@ export function threadSearchOut(
           .filter((one) => one.kind === 'said' || one.kind === 'summary')
           .map((one) => ({
             n: one.n ?? null,
-            at: iso(one.at),
+            at: isoOf(one.at),
             by: one.by,
             who: whoSaid(one, thread, input.more?.owners),
             text: one.says,
@@ -1048,7 +1108,7 @@ export function recentThreadsOut(
   return {
     threads: rows
       .slice(0, RECENT_MOST)
-      .map((one) => ({ thread: threadOut(one.thread, input), at: iso(one.at), how: one.how })),
+      .map((one) => ({ thread: threadOut(one.thread, input), at: isoOf(one.at), how: one.how })),
     why: null,
   }
 }

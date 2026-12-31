@@ -34,6 +34,10 @@ export type MenuSubject =
   | { kind: 'thread-tab'; thread: string }
   /** What a thread's own agent runs on, or a draft's (`draft`): the model chip's menu (design §5.3). */
   | { kind: 'thread-model'; thread: string }
+  /** Who answers in a thread from now on. */
+  | { kind: 'thread-answers'; thread: string }
+  /** Who answers in a channel: its next message alone (`next`), or every new thread in it, a setting. */
+  | { kind: 'channel-answers'; channel: string; next: boolean }
   /** Whose a channel is, given to another orchestrator. */
   | { kind: 'channel-owner'; channel: string }
   /**
@@ -214,6 +218,22 @@ export function threadModelItems(
       ...(i === 0 ? { divider: true } : {}),
     })),
   ]
+}
+
+/** The id of the item that leaves a channel to what every channel says. */
+export const AS_EVERY = 'as-every'
+
+/** Who may answer, each by what it is told as (`ThreadAnswerer`), the one that does now marked ✓. */
+export function answererItems(
+  choices: readonly { who: string; label: string; divider?: boolean }[],
+  now: string,
+): MenuItem[] {
+  return choices.map(({ who, label, divider }) => ({
+    id: who,
+    label,
+    ...(who === now ? { note: '✓' } : {}),
+    ...(divider ? { divider: true } : {}),
+  }))
 }
 
 /** Whom a channel may be given to: each orchestrator there is, the one it is now marked ✓. */

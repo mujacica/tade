@@ -49,7 +49,17 @@ tools registered by Tade's own pi extensions, which call back to Tade. What only
   (`connection: true`, `notion`, `confluence`): agents of a project linked to accounts are offered
   none of its tools until the person turns it on for that project. A tool that can tell reads
   `ctx.linked` and leaves out what `knows` says no to. What the orchestrator hands a tool that an
-  agent later reads goes in `TOOLS_CARRY` (`orchestrator/src/host-words.ts`).
+  agent later reads goes in `TOOLS_CARRY` (`orchestrator/src/host-words.ts`). One that reaches
+  several connections of an account (`connectors`) is no `connection` itself: it holds each call to
+  `ctx.linked.connection(name)` and says the names it knows in `connections()`, which is what lets
+  a person allow one by name.
+- **Something done as whoever asked asks whose sign-in that is** (`ctx.tade.signIn`): the account the
+  agent runs as, not the one the config names today. Never look it up in the config yourself: an
+  agent's call is handed no routing. It throws where the sign-in cannot be used from here.
+- **claude.ai's connectors are called with `connectors_*`, never with `claude -p "…"`.** The second is
+  a whole conversation on the person's plan, with every connector's tools in it and in none of Tade's
+  figures; the first is Claude Code's own control protocol, which no model answers
+  (`extensions/connectors/src/session.ts`).
 - **A call gets ten minutes, then it is stopped and given up on.** A tool that bounds its own work and
   needs longer says so (`deadlineMs`, `checks_run` has one), below what an agent's side waits
   (`TOOL_CALL_MS`).

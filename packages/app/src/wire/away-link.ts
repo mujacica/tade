@@ -25,6 +25,7 @@ import { fitPeek, type PeekAsk, PeekNow } from '@tade/protocol/peek'
 import {
   ATTACHMENT_READS,
   CARD_READS,
+  CHANNEL_READS,
   COMMIT_READS,
   DOCUMENT_READS,
   FILE_READS,
@@ -253,6 +254,9 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     // And whose each channel is, where the machine has several orchestrators.
     threadOwners:
       deps.read !== undefined && deps.threadSay !== undefined && deps.threadModels === true,
+    // And a channel's messages, who may be asked there and who answers (`channelStream`).
+    channelStream:
+      deps.read !== undefined && deps.threadSay !== undefined && deps.threadModels === true,
     why: {
       ...LAPTOP_CAPABILITIES.why,
       ...(deps.shells === undefined ? { terminal: NOT_SHELLS, shells: NOT_SHELLS } : {}),
@@ -270,7 +274,11 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
         : {}),
       ...(deps.read !== undefined && deps.threadSay !== undefined && deps.threadModels === true
         ? {}
-        : { threadModels: NOT_THREAD_MODELS, threadOwners: NOT_THREAD_OWNERS }),
+        : {
+            threadModels: NOT_THREAD_MODELS,
+            threadOwners: NOT_THREAD_OWNERS,
+            channelStream: NOT_CHANNELS,
+          }),
       ...(deps.peek === undefined ? { peeks: NOT_PEEKED } : {}),
       ...Object.fromEntries(
         PAGE_CAPS.filter((cap) => deps.read === undefined || deps.pages?.[cap] !== true).map(
@@ -295,6 +303,7 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
   }
 }
 
+const NOT_CHANNELS = 'this machine shows no channel’s messages to a device'
 const NOT_DOCUMENTS = 'this machine shows the documents its agents wrote on its Away page'
 const NOT_COMMITS = 'this machine shows a task’s commits on its Away page'
 const NOT_WORK = 'this machine shows its agents’ work on its Away page'
@@ -391,7 +400,14 @@ export interface AwayLinkDeps {
    * null once said, or why not. Absent, this machine keeps no threads a device
    * reads, and its welcome says `threads` false.
    */
-  threadSay?: (thread: string, text: string, key: string, device: string) => Promise<string | null>
+  threadSay?: (
+    thread: string,
+    text: string,
+    key: string,
+    device: string,
+    /** Whom a picker chose to answer it, by id. */
+    to?: readonly string[],
+  ) => Promise<string | null>
   /** Whether its away view keeps files a device hands over (`WebAsking.keep`): what `hands` says. */
   hands?: boolean
   /** Whether the threads say their second shape and answer search and recent (`threadModels`). */
@@ -662,6 +678,7 @@ export class AwayBackend implements LinkBackend {
     text: string,
     key: string,
     files?: readonly string[],
+    to?: readonly string[],
   ): Promise<{ seq: number; again: boolean } | string> {
     // Words in a thread: the window's Threads place takes them as theirs (`ThreadTalk.typed`).
     if (conversation.startsWith('thread:') && this.deps.threadSay !== undefined) {
@@ -675,13 +692,13 @@ export class AwayBackend implements LinkBackend {
           if (server === null || door === null) return 'this machine’s Away is not listening'
           const carried = await server.linkThread(
             awayDevice(asker),
-            { thread, text, key, files },
+            { thread, text, key, files, ...(to ? { to } : {}) },
             door,
           )
           if (carried.refused !== null) return carried.refused
           if (carried.outcome?.did !== true) return carried.outcome?.said ?? 'not said'
         } else {
-          const refused = await this.deps.threadSay(thread, text, key, linkedId(asker.device))
+          const refused = await this.deps.threadSay(thread, text, key, linkedId(asker.device), to)
           if (refused !== null) return refused
         }
         // The same key again writes no new line (`ThreadWords.say`): the one it wrote first is the answer.
@@ -877,7 +894,10 @@ export class AwayBackend implements LinkBackend {
     const hunks = HUNK_READS.includes(ask.name)
     const settings = SETTINGS_READS.includes(ask.name)
     const work = WORK_READS.includes(ask.name)
-    const threads = THREAD_READS.includes(ask.name) || THREAD_MODEL_READS.includes(ask.name)
+    const threads =
+      THREAD_READS.includes(ask.name) ||
+      THREAD_MODEL_READS.includes(ask.name) ||
+      CHANNEL_READS.includes(ask.name)
     const attachment = ATTACHMENT_READS.includes(ask.name)
     const cards = CARD_READS.includes(ask.name) || GROUP_READS.includes(ask.name)
     const files = FILE_READS.includes(ask.name)

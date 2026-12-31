@@ -54,6 +54,8 @@ export const THREAD_CHANGES = [
   'seen',
   'model',
   'notify',
+  'with',
+  'retry',
 ] as const
 export const CHANNEL_CHANGES = [
   'make',
@@ -79,6 +81,18 @@ const Said = (most: number) =>
     .string()
     .max(most)
     .regex(/^[\w./:@[\]-]*$/)
+
+/** Who answers a new thread in a channel, and `''` as every thread. */
+export const CHANNEL_ANSWERS_TOLD = ['', 'orchestrator', 'agent', 'nobody'] as const
+
+/** Who answers in a thread: the channel's orchestrator, its own agent, nobody, or a task's agent. */
+const Answerer = z.union([
+  z.enum(['orchestrator', 'agent', 'nobody']),
+  z
+    .string()
+    .max(240)
+    .regex(/^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9._-]*$/),
+])
 
 /** What a thread may begin with. */
 const START_MOST = 8_000
@@ -111,7 +125,20 @@ const ThreadBody = z
     files: z.array(z.string().regex(FILE_ID)).min(1).max(FILES_BOUND).optional(),
     /** `notify`: every reply, only when it asks, never (muted), or `''` as its channel. */
     notify: z.enum(THREAD_NOTIFY_TOLD).optional(),
+    /** `start`: who answers in it, chosen on the box. `with`: who does from now on. */
+    with: Answerer.optional(),
+    /** `start`: whom a picker chose to answer its words, by id. */
+    to: z.array(z.string().min(1).max(240)).min(1).max(4).optional(),
+    /** `retry`: the line that asked, by its seq; left out, every one that failed. */
+    answers: z.int().nonnegative().optional(),
   })
+  .refine((body) =>
+    body.change === 'with'
+      ? body.with !== undefined
+      : body.with === undefined || (body.change === 'start' && !body.with.includes('/')),
+  )
+  .refine((body) => body.change === 'start' || body.to === undefined)
+  .refine((body) => body.change === 'retry' || body.answers === undefined)
   .refine((body) => (body.change === 'start') === (body.thread === ''))
   .refine((body) => body.change !== 'rename' || body.title.trim() !== '')
   .refine((body) => body.change !== 'start' || body.title.trim() !== '' || body.text.trim() !== '')
@@ -134,6 +161,13 @@ const ChannelModelBody = z.strictObject({
   model: Said(120),
   account: Said(80),
   thinking: Said(40),
+})
+
+/** Who answers a new thread in a channel: a setting, `''` as every thread. */
+const ChannelAnswersBody = z.strictObject({
+  ...Common,
+  channel: Channel,
+  answers: z.enum(CHANNEL_ANSWERS_TOLD),
 })
 
 const Rule = z.strictObject({
@@ -183,6 +217,7 @@ const ThreadAgentBody = z.strictObject({
 export type ThreadCall = Omit<z.infer<typeof ThreadBody>, 'machine' | 'key' | 'rev'>
 export type ChannelCall = Omit<z.infer<typeof ChannelBody>, 'machine' | 'key' | 'rev'>
 export type ThreadAgentCall = Omit<z.infer<typeof ThreadAgentBody>, 'machine' | 'key' | 'rev'>
+export type ChannelAnswersCall = Omit<z.infer<typeof ChannelAnswersBody>, 'machine' | 'key' | 'rev'>
 export type ChannelModelCall = Omit<z.infer<typeof ChannelModelBody>, 'machine' | 'key' | 'rev'>
 
 /**
@@ -195,6 +230,7 @@ export interface ThreadActing {
   channel?(call: ChannelCall, from: From): Promise<Outcome>
   threadagent?(call: ThreadAgentCall, from: From): Promise<Outcome>
   channelmodel?(call: ChannelModelCall, from: From): Promise<Outcome>
+  channelanswers?(call: ChannelAnswersCall, from: From): Promise<Outcome>
 }
 
 /** Why a machine took no thread verb: it holds no threads a device may change. */
@@ -263,6 +299,8 @@ const THREAD_SAID: Record<(typeof THREAD_CHANGES)[number], string> = {
   seen: 'looked at a thread',
   model: 'chose what a thread runs on',
   notify: 'chose when a thread tells you it replied',
+  with: 'chose who answers in a thread',
+  retry: 'asked again in a thread',
 }
 
 /**
@@ -286,6 +324,9 @@ export const THREAD: Verb = verbOf({
     thinking,
     files,
     notify,
+    with: answerer,
+    to,
+    answers,
   }) => ({
     change,
     thread,
@@ -298,6 +339,9 @@ export const THREAD: Verb = verbOf({
     thinking,
     files: files ?? null,
     notify: notify ?? null,
+    with: answerer ?? null,
+    to: to ?? null,
+    answers: answers ?? null,
   }),
   said: ({ change }) => THREAD_SAID[change],
   run:
@@ -396,4 +440,24 @@ export const CHANNEL_MODEL: Verb = verbOf({
       reach(acting, 'channelmodel')({ was, channel, model, account, thinking }, from),
 })
 
-export const THREAD_VERBS: readonly Verb[] = [THREAD, CHANNEL, THREAD_AGENT, CHANNEL_MODEL]
+/** Who answers a new thread in a channel (`channels.<id>.answers`): a setting, at `channelmodel`'s scope. */
+export const CHANNEL_ANSWERS: Verb = verbOf({
+  name: 'channelanswers',
+  needs: 'projects',
+  about: 'choose who answers new threads in a channel: a setting',
+  body: ChannelAnswersBody,
+  fields: ({ channel, answers }) => ({ channel, answers }),
+  said: () => 'chose who answers in a channel',
+  run:
+    ({ was, channel, answers }): Asked['run'] =>
+    (acting, from) =>
+      reach(acting, 'channelanswers')({ was, channel, answers }, from),
+})
+
+export const THREAD_VERBS: readonly Verb[] = [
+  THREAD,
+  CHANNEL,
+  THREAD_AGENT,
+  CHANNEL_MODEL,
+  CHANNEL_ANSWERS,
+]

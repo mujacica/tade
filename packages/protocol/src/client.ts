@@ -231,6 +231,10 @@ export const NO_THREAD_MODELS_HERE =
 export const NO_THREAD_OWNERS_HERE =
   'that Tade is older than this device and does not say whose a channel is: update it'
 
+/** Why no channel's messages, nor who may be asked there: the server's welcome does not say `channelStream`. */
+export const NO_CHANNEL_STREAM_HERE =
+  'that Tade is older than this device and shows no channel’s messages: update it'
+
 /** Why a tool line carries no preview: the server's welcome does not say `toolPreview`. */
 export const NO_TOOL_PREVIEW_HERE =
   'that Tade is older than this device and says no line of what a tool answered: update it'
@@ -706,10 +710,25 @@ export class LinkClient {
   }
 
   /** Say something into a conversation. Waits while offline; safe to send again with the same key. */
-  async say(conversation: ConversationId, text: string, key: string = newKey()): Promise<Said> {
+  async say(
+    conversation: ConversationId,
+    text: string,
+    key: string = newKey(),
+    /** On a thread, whom a picker chose to answer: only where the welcome says `channelStream`. */
+    to?: readonly string[],
+  ): Promise<Said> {
     // A company's conversation never to a server that does not say it keeps one: an older one would end the socket.
     this.mayTalkTo(conversation)
-    const answer = await this.request({ t: 'say', id: this.id('y'), conversation, text, key })
+    if (to !== undefined && this.welcomed !== null && this.welcomed.caps.channelStream !== true)
+      throw new Error(this.welcomed.why.channelStream ?? NO_CHANNEL_STREAM_HERE)
+    const answer = await this.request({
+      t: 'say',
+      id: this.id('y'),
+      conversation,
+      text,
+      key,
+      ...(to === undefined ? {} : { to: [...to] }),
+    })
     if (answer.t === 'said') return { at: answer.at, again: answer.again }
     if (answer.t === 'refused') throw new Error(answer.why)
     throw new Error(`the server answered a say with ${answer.t}`)
@@ -1358,6 +1377,8 @@ export class LinkClient {
           threadModels: true,
           // And whose each channel is, where there are several orchestrators (`threadOwners`).
           threadOwners: true,
+          // And a channel's messages, who may be asked there and who answers (`channelStream`).
+          channelStream: true,
           // And the one line of what each of the orchestrator's tools answered (`toolPreview`).
           toolPreview: true,
           // And each schedule's last thread on a look (`sides`).

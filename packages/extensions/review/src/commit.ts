@@ -122,7 +122,32 @@ export async function standingAt(
   root: string,
   branch: string,
 ): Promise<Standing | null> {
-  const said = await git(ctx, root, ['log', '-1', '--format=%H%n%s', `refs/heads/${branch}`])
+  return await standingAtRef(ctx, root, branch, `refs/heads/${branch}`)
+}
+
+/**
+ * Where one named branch stands as it was pushed: `origin/<branch>`, or the
+ * local branch where origin has none here. A push from a detached HEAD
+ * (`git push origin HEAD:<branch>`) moves the first and not the second.
+ */
+export async function pushedAt(
+  ctx: ExtensionContext,
+  root: string,
+  branch: string,
+): Promise<Standing | null> {
+  return (
+    (await standingAtRef(ctx, root, branch, `refs/remotes/origin/${branch}`)) ??
+    (await standingAt(ctx, root, branch))
+  )
+}
+
+async function standingAtRef(
+  ctx: ExtensionContext,
+  root: string,
+  branch: string,
+  ref: string,
+): Promise<Standing | null> {
+  const said = await git(ctx, root, ['log', '-1', '--format=%H%n%s', ref])
   const [commit, ...subject] = said.out.split('\n')
   return said.ok && commit ? { branch, commit, subject: subject.join(' ').trim() } : null
 }

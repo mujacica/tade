@@ -133,6 +133,34 @@ const LineSaid = z.strictObject({
   says: z.string().max(300),
 })
 
+/** Who said something, asked it or answers, by id: an orchestrator's (`@tade`, a company), or an agent's (`tade/fix`, `here/k7f2`). */
+const Somebody = z.string().min(1).max(240)
+
+/** Somebody by id, and what they are called on screen. */
+export const FaceSaid = z.strictObject({ id: Somebody, name: z.string().max(120) })
+export type FaceSaid = z.infer<typeof FaceSaid>
+
+/** Who answers a new thread that mentions nobody, as a channel is told it. */
+export const CHANNEL_ANSWERS = ['orchestrator', 'agent', 'nobody'] as const
+
+/**
+ * Who answers in a thread where a message mentions nobody (`channelStream`): `orchestrator`, its
+ * channel's; `agent`, its own; `nobody`, notes; or one task's agent, by its id. What `with` takes.
+ */
+export const Answerer = z.union([
+  z.enum(CHANNEL_ANSWERS),
+  z
+    .string()
+    .max(240)
+    .regex(/^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9._-]*$/),
+])
+
+/** The most one message asks, and so the most ids its `to` names. */
+export const ASKED_MOST = 4
+
+/** Whom a picker chose, by the ids `mentions` gave: checked again where the words arrive. */
+export const AskedTo = z.array(Somebody).min(1).max(ASKED_MOST)
+
 /** How a thread stands, derived there: something in it waits on you, its agent works, or neither. */
 export const THREAD_STATES = ['waiting', 'working', 'open', 'older', 'archived'] as const
 
@@ -220,6 +248,11 @@ export const ThreadSaid = z.strictObject({
    * comparing. Unread is `unread`. Only to a device whose hello says `threadModels`.
    */
   sort: z.strictObject({ active: When, created: When, title: z.string().max(300) }).optional(),
+  /**
+   * Who answers in it where a message mentions nobody, and what the box calls them: `To Tade`.
+   * Only to a device whose hello says `channelStream`.
+   */
+  with: z.strictObject({ who: Answerer, name: z.string().max(120) }).optional(),
   /** Archived by Tade for going quiet (`threads.archive_after_days`), not by a person: any new line brings it back. */
   autoArchived: z.literal(true).optional(),
   /**
@@ -267,6 +300,24 @@ export const PlaceSaid = z.strictObject({
   notify: z.enum(THREAD_NOTIFY).optional(),
   /** Whose it is (`PlacesSaid.owners`), where there are several orchestrators: only to a device whose hello says `threadOwners`. */
   owner: Owner.optional(),
+  /**
+   * Who answers a new thread in it, resolved, and where that was said (`channel`, `threads`, or
+   * `default`). This and the two after it only to a device whose hello says `channelStream`.
+   */
+  answers: z
+    .strictObject({
+      who: z.enum(CHANNEL_ANSWERS),
+      name: z.string().max(120),
+      from: z.enum(['channel', 'threads', 'default']),
+    })
+    .optional(),
+  /**
+   * Threads in it the person follows with something new: the number it wears, never drawn as a 0.
+   * `unread` above it with none here is a bold name and no number.
+   */
+  unreadFollowed: z.int().nonnegative().optional(),
+  /** The newest thing said in any of its threads, for a phone's row; null where nothing was. */
+  newest: LineSaid.nullable().optional(),
   /** What a `channel` verb about it echoes as `was`: moves with its name, pin, mute, archive and rules. */
   rev: z.string().min(1).max(64),
 })
@@ -462,6 +513,16 @@ export const ThreadLineSaid = z.strictObject({
    * never a wait of nothing. Only to a device whose hello says `threadModels`.
    */
   waited: z.int().nonnegative().optional(),
+  /**
+   * Who said it, by id and by name, whom it asked, and the line (`seq`) it answers. These four and
+   * `job` only to a device whose hello says `channelStream`.
+   */
+  from: Somebody.optional(),
+  who: z.string().max(120).optional(),
+  to: z.array(Somebody).max(ASKED_MOST).optional(),
+  answers: z.int().nonnegative().optional(),
+  /** The task made here at this line: drawn as its card (`ThreadViewSaid.jobs`), not as a notice. */
+  job: z.string().max(300).optional(),
 })
 export type ThreadLineSaid = z.infer<typeof ThreadLineSaid>
 
@@ -543,6 +604,38 @@ export const ThreadCalledSaid = z.strictObject({
 })
 export type ThreadCalledSaid = z.infer<typeof ThreadCalledSaid>
 
+/** The most work one `thread` answer names, and what waits for an answer. */
+export const THREAD_JOBS_MOST = 20
+export const THREAD_ASKS_MOST = 20
+
+/** Work made in a thread, as its card says it: one card however much it does (`channelStream`). */
+export const ThreadJobSaid = z.strictObject({
+  task: z.string().min(3).max(240),
+  title: z.string().max(300),
+  state: z.enum(THREAD_CALLED),
+  /** What it is doing, in the words the agent rows use; absent where it is not working. */
+  doing: z.string().max(THREAD_DOING_MOST).optional(),
+  /** What it runs on, short; absent where that is not known yet. */
+  model: z.string().max(40).optional(),
+  /** When it was made here. */
+  at: When,
+})
+export type ThreadJobSaid = z.infer<typeof ThreadJobSaid>
+
+/** Something asked in a thread and not answered yet (`channelStream`): `Tade is thinking`, or why not. */
+export const ThreadAskSaid = z.strictObject({
+  /** The line that asked, by its `seq`: what `retry` names in `answers`. */
+  line: z.int().nonnegative(),
+  to: Somebody,
+  name: z.string().max(120),
+  at: When,
+  /** How many it waits behind, where whoever is asked is on something else; absent where its turn has come. */
+  ahead: z.int().positive().optional(),
+  /** Why nobody answered: it waits for `retry`, not for them. */
+  failed: z.string().max(400).optional(),
+})
+export type ThreadAskSaid = z.infer<typeof ThreadAskSaid>
+
 /** The most lines one `thread` answer carries: the newest, with how many went before. */
 export const THREAD_LINES_PAGE = 120
 
@@ -563,8 +656,93 @@ export const ThreadViewSaid = z.strictObject({
    * Whose it is, is `thread.owner`. Only to a device whose hello says `threadModels`.
    */
   agents: z.array(ThreadCalledSaid).max(THREAD_CALLED_MOST).optional(),
+  /** What was asked in it and is not answered yet, oldest first. This and `jobs` only to a device whose hello says `channelStream`. */
+  asks: z.array(ThreadAskSaid).max(THREAD_ASKS_MOST).optional(),
+  /** The work made in it, first made first: each drawn at the line whose `job` names it. */
+  jobs: z.array(ThreadJobSaid).max(THREAD_JOBS_MOST).optional(),
 })
 export type ThreadViewSaid = z.infer<typeof ThreadViewSaid>
+
+/** The most messages one `channel` answer carries. */
+export const CHANNEL_PAGE = 50
+
+/** What is happening in a thread, for the end of its message's line: a question to the person, an answer that failed, somebody asked, an agent at work. */
+export const ROOT_STATES = ['asks', 'failed', 'thinking', 'working'] as const
+
+/** One message of a channel: the line a thread hangs from, and what hangs from it. */
+export const RootSaid = z.strictObject({
+  thread: ThreadKey,
+  /** What its thread is called, for that thread's own head: a channel draws the words. */
+  title: z.string().max(300),
+  /** Who said it: `by` marks it, `who` names them, `from` is their id where they have one. */
+  by: z.enum(THREAD_BYS),
+  who: z.string().max(120),
+  from: Somebody.optional(),
+  at: When,
+  says: z.string().max(THREAD_WORDS),
+  /** The pictures and files said with it: only to a device whose hello says `attachments`. */
+  files: AttachmentFiles.optional(),
+  /** Who answers in it where a message mentions nobody. */
+  with: z.strictObject({ who: Answerer, name: z.string().max(120) }),
+  /** Who answered, the latest last. */
+  faces: z.array(FaceSaid).max(3),
+  /** Messages under it; null where they were never counted (a chat from before threads). Drawn only above 0. */
+  replies: z.int().nonnegative().nullable(),
+  /** When the last of them was said; null where there is none. */
+  replied: When.nullable(),
+  /** What is happening in it, and who it is about; null where nothing is. */
+  state: z
+    .strictObject({ is: z.enum(ROOT_STATES), who: z.string().max(120).nullable() })
+    .nullable(),
+  /** Words in it the person has not seen: a dot, never a number. */
+  unread: z.boolean(),
+  followed: z.boolean(),
+  muted: z.boolean(),
+  pinned: z.boolean(),
+  /** What a `thread` verb about it echoes as `was` (`ThreadSaid.rev`). */
+  rev: z.string().min(1).max(64),
+})
+export type RootSaid = z.infer<typeof RootSaid>
+
+/** A `channel` read's answer: its newest messages, oldest first, or those before a cursor. */
+export const ChannelSaid = z.strictObject({
+  channel: PlaceKey,
+  roots: z.array(RootSaid).max(CHANNEL_PAGE),
+  /** How many messages came before these. */
+  left: z.int().nonnegative(),
+  /** What asks for those before these (`before=`); null where none did. */
+  before: z.string().max(40).nullable(),
+  why: z.string().max(300).nullable(),
+})
+export type ChannelSaid = z.infer<typeof ChannelSaid>
+
+/** The most people one `mentions` answer lists; the rest are counted. */
+export const MENTIONS_PAGE = 50
+
+/** Somebody who can be mentioned in a channel or a thread, or why not. */
+export const MentionSaid = z.strictObject({
+  /** What a say's or a start's `to` names. */
+  id: Somebody,
+  kind: z.enum(['orchestrator', 'agent']),
+  name: z.string().max(120),
+  /** What is typed after the `@`: the name, or the whole id where two share it. */
+  says: z.string().max(240),
+  project: z.string().max(100).nullable(),
+  state: z.enum(THREAD_CALLED).nullable(),
+  /** It answered in this thread, or was called from it. */
+  inThread: z.boolean(),
+  /** Why it cannot be asked here; null where it can. Listed all the same. */
+  why: z.string().max(300).nullable(),
+})
+export type MentionSaid = z.infer<typeof MentionSaid>
+
+/** A `mentions` read's answer, in the order a picker draws it. */
+export const MentionsSaid = z.strictObject({
+  who: z.array(MentionSaid).max(MENTIONS_PAGE),
+  left: z.int().nonnegative(),
+  why: z.string().max(300).nullable(),
+})
+export type MentionsSaid = z.infer<typeof MentionsSaid>
 
 /** What a threads read names as its task: the machine answering. */
 export const THREADS_READ_TASK = 'here'
@@ -573,7 +751,9 @@ export const THREADS_READ_TASK = 'here'
  * What a threads read asks, or null where it is not one this machine answers:
  * `places` with nothing in the query; `threads` with `channel=<key>` and
  * optional `q=<words>`; `thread` with `thread=<key>`; `thread search` with
- * `q=<words>` and optional `channel=<key>`; `recent threads` with nothing.
+ * `q=<words>` and optional `channel=<key>`; `recent threads` with nothing;
+ * `channel` with `channel=<key>` and optional `before=<cursor>`; `mentions`
+ * with `channel=<key>` or `thread=<key>`, and optional `q=<words>`.
  */
 export function threadsAsked(ask: {
   name: string
@@ -586,6 +766,8 @@ export function threadsAsked(ask: {
   | { name: 'thread'; thread: string }
   | { name: 'thread search'; q: string; channel: string | null }
   | { name: 'recent threads' }
+  | { name: 'channel'; channel: string; before: string | null }
+  | { name: 'mentions'; channel: string | null; thread: string | null; q: string }
   | null {
   if (ask.task !== THREADS_READ_TASK || ask.n !== null) return null
   const query = new URLSearchParams(ask.query)
@@ -611,6 +793,24 @@ export function threadsAsked(ask: {
     if (channel !== null && !PlaceKey.safeParse(channel).success) return null
     return { name: 'thread search', q, channel }
   }
+  if (keys.some((key) => query.getAll(key).length > 1)) return null
+  if (ask.name === 'channel') {
+    const channel = query.get('channel') ?? ''
+    const before = query.get('before')
+    if (!PlaceKey.safeParse(channel).success) return null
+    if (keys.some((key) => key !== 'channel' && key !== 'before')) return null
+    if (before !== null && !/^\d{15}~\d{12,16}$/.test(before)) return null
+    return { name: 'channel', channel, before }
+  }
+  if (ask.name === 'mentions') {
+    const channel = query.get('channel')
+    const thread = query.get('thread')
+    if ((channel === null) === (thread === null)) return null
+    if (channel !== null && !PlaceKey.safeParse(channel).success) return null
+    if (thread !== null && !ThreadKey.safeParse(thread).success) return null
+    if (keys.some((key) => !['channel', 'thread', 'q'].includes(key))) return null
+    return { name: 'mentions', channel, thread, q: (query.get('q') ?? '').slice(0, 100) }
+  }
   if (ask.name === 'recent threads') return ask.query === '' ? { name: 'recent threads' } : null
   return null
 }
@@ -622,9 +822,16 @@ export function threadsAsked(ask: {
  * unfollow, mute, unmute, archive, restore, seen, model, notify), `channel` (make, rename,
  * archive, restore, pin, unpin, mute, unmute, follow, unfollow) and
  * `threadagent` (start, stop, fresh: a topic's own agent, THREADS-FLOW.md §7.3) and
- * `channelmodel` (what a new thread in a channel runs on: three settings).
+ * `channelmodel` (what a new thread in a channel runs on: three settings) and
+ * `channelanswers` (who answers one: a setting, `channelStream`).
  */
-export const THREAD_VERBS = ['thread', 'channel', 'threadagent', 'channelmodel'] as const
+export const THREAD_VERBS = [
+  'thread',
+  'channel',
+  'threadagent',
+  'channelmodel',
+  'channelanswers',
+] as const
 
 /**
  * What the `thread` verb does: `start` a topic in a channel — with its own
@@ -634,6 +841,8 @@ export const THREAD_VERBS = ['thread', 'channel', 'threadagent', 'channelmodel']
  * it tells the person a reply came (`thread_notify`): `all`, `asks`, `none`
  * (which mutes it too) or `''` as its channel. `start` assumes
  * nothing (`was` is not compared); every other compares the thread's `rev`.
+ * `with` says who answers in it from now on, and `retry` asks again what
+ * nobody could answer (both `channelStream`).
  * Words go in by `say` on the thread's conversation (`thread:<key>`), never
  * by a verb.
  */
@@ -654,6 +863,8 @@ export const THREAD_CHANGES = [
   'seen',
   'model',
   'notify',
+  'with',
+  'retry',
 ] as const
 
 /**
@@ -722,7 +933,20 @@ export const ThreadActBody = z
     files: z.array(FileId).min(1).max(FILES_MOST).optional(),
     /** `notify`: every reply, only when it asks, never (muted), or `''` as its channel. */
     notify: z.union([z.literal(''), z.enum(THREAD_NOTIFY)]).optional(),
+    /** `start`: who answers in it, as chosen on the box; left out, whoever it mentions or its channel says. `with`: who does from now on. */
+    with: Answerer.optional(),
+    /** `start`: whom a picker chose to answer its words. */
+    to: AskedTo.optional(),
+    /** `retry`: the line that asked, by its `seq`; left out, every one that failed. */
+    answers: z.int().nonnegative().optional(),
   })
+  .refine((body) =>
+    body.change === 'with'
+      ? body.with !== undefined
+      : body.with === undefined || (body.change === 'start' && !body.with.includes('/')),
+  )
+  .refine((body) => body.change === 'start' || body.to === undefined)
+  .refine((body) => body.change === 'retry' || body.answers === undefined)
   .refine((body) => (body.change === 'start') === (body.thread === ''))
   .refine((body) => body.change !== 'rename' || body.title.trim() !== '')
   .refine((body) => body.change !== 'start' || body.title.trim() !== '' || body.text.trim() !== '')
@@ -787,6 +1011,17 @@ export const ChannelModelActBody = z.strictObject({
 })
 export type ChannelModelActBody = z.infer<typeof ChannelModelActBody>
 
+/**
+ * The `channelanswers` verb's body: who answers a new thread in a channel that mentions nobody,
+ * written as `channels.<id>.answers` at the scope `channelmodel` has; `''` is as every thread.
+ */
+export const ChannelAnswersActBody = z.strictObject({
+  ...Common,
+  channel: PlaceKey,
+  answers: z.union([z.literal(''), z.enum(CHANNEL_ANSWERS)]),
+})
+export type ChannelAnswersActBody = z.infer<typeof ChannelAnswersActBody>
+
 /** The fields of a thread only a device whose hello says `threadModels` is sent. */
 const THREAD_V2 = [
   'model',
@@ -801,7 +1036,8 @@ const THREAD_V2 = [
 
 /**
  * A threads read's answer as one device is told it: the second shape's fields
- * (`threadModels`), whose a channel is (`threadOwners`) and a line's `files`
+ * (`threadModels`), whose a channel is (`threadOwners`), who answers and what waits
+ * (`channelStream`) and a line's `files`
  * (`attachments`) only where its hello reads them, since an older one reads a field it does not know as malformed.
  * An answer that does not parse as JSON is handed on as it is: the schema
  * already held it there.
@@ -809,9 +1045,14 @@ const THREAD_V2 = [
 export function threadsToldTo(
   name: string,
   body: string,
-  reads: { threadModels: boolean; threadOwners: boolean; attachments: boolean },
+  reads: {
+    threadModels: boolean
+    threadOwners: boolean
+    attachments: boolean
+    channelStream: boolean
+  },
 ): string {
-  if (reads.threadModels && reads.threadOwners && reads.attachments) return body
+  if (Object.values(reads).every(Boolean)) return body
   let said: Record<string, unknown>
   try {
     said = JSON.parse(body) as Record<string, unknown>
@@ -824,6 +1065,7 @@ export function threadsToldTo(
     if (one === null || typeof one !== 'object') return one
     const out = { ...(one as Record<string, unknown>) }
     if (!reads.threadOwners) delete out.owner
+    if (!reads.channelStream) delete out.with
     if (reads.threadModels) return out
     for (const field of THREAD_V2) delete out[field]
     for (const end of ['last', 'opening'] as const) {
@@ -840,6 +1082,8 @@ export function threadsToldTo(
     const out = { ...(one as Record<string, unknown>) }
     if (!reads.threadOwners) delete out.owner
     if (!reads.threadModels) for (const field of ['model', 'notify']) delete out[field]
+    if (!reads.channelStream)
+      for (const field of ['answers', 'unreadFollowed', 'newest']) delete out[field]
     return out
   }
   const list = (value: unknown, each: (one: unknown) => unknown) =>
@@ -869,16 +1113,29 @@ export function threadsToldTo(
       if (!reads.attachments) delete out.files
       if (!reads.threadOwners) delete out.owner
       if (!reads.threadModels) delete out.waited
+      if (!reads.channelStream)
+        for (const field of ['from', 'who', 'to', 'answers', 'job']) delete out[field]
       return out
     })
-    const { knows: _knows, agents: _agents, ...view } = said
+    const { knows, agents, asks, jobs, ...view } = said
     return JSON.stringify({
-      ...(reads.threadModels ? said : view),
+      ...view,
+      ...(reads.threadModels ? { knows, agents } : {}),
+      ...(reads.channelStream ? { asks, jobs } : {}),
       thread: thread(said.thread),
       lines,
     })
   }
-  if (name === 'recent threads' && !reads.threadOwners)
+  if (name === 'channel' && !reads.attachments)
+    return JSON.stringify({
+      ...said,
+      roots: list(said.roots, (one) => {
+        if (one === null || typeof one !== 'object') return one
+        const { files: _files, ...rest } = one as Record<string, unknown>
+        return rest
+      }),
+    })
+  if (name === 'recent threads')
     return JSON.stringify({
       ...said,
       threads: list(said.threads, (one) =>

@@ -1,5 +1,6 @@
 import {
   type Config,
+  channelAnswersOf,
   chatNumberOf,
   isThreadAgent,
   type Marked,
@@ -99,8 +100,17 @@ export function threadDoingOf(
   const run = `${agent}/agent`
   if (!client.lanes().some((lane) => lane.id === run && lane.alive)) return null
   if (waiting > 0) return THREAD_WAITS
-  if (client.turnOf(run) !== 'running') return 'Idle'
-  const mine = calls.find((one) => one.task === agent)
+  return doingNow(client, run, calls) ?? 'Idle'
+}
+
+/** What an agent is doing in the turn it is on: the call it has open, else `Thinking`. Null between turns. */
+export function doingNow(
+  client: Pick<LanesFor, 'turnOf' | 'workers'>,
+  run: string,
+  calls: readonly AgentCalls[] = client.workers?.doingByTask?.() ?? [],
+): string | null {
+  if (client.turnOf(run) !== 'running') return null
+  const mine = calls.find((one) => `${one.task}/agent` === run)
   const ended = mine?.ends.at(-1)?.at ?? 0
   const open = mine?.did.findLast((one) => one.at > ended && one.ok === null)
   return (open ? doingWords(open) : '') || 'Thinking'
@@ -132,6 +142,7 @@ export function threadFigures(
   agents: NonNullable<ThreadsFacts['agents']>
   doing: NonNullable<ThreadsFacts['doing']>
   called: NonNullable<ThreadsFacts['called']>
+  answers: NonNullable<ThreadsFacts['answers']>
 } {
   const out = new Map<string, ThreadModelShown>()
   for (const thread of fold.threads) {
@@ -168,5 +179,8 @@ export function threadFigures(
   for (const thread of fold.threads)
     for (const task of thread.agents ?? [])
       if (!called.has(task)) called.set(task, calledStateOf(client, tasks, task))
-  return { models: out, agents, doing, called }
+  const answers = new Map(
+    channels.map((one) => [one, channelAnswersOf(config, one).answers] as const),
+  )
+  return { models: out, agents, doing, called, answers }
 }

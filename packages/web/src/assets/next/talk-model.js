@@ -103,15 +103,17 @@ export function talkModelMenu(ctx, of) {
 export function chipOf(ctx, beside) {
   let whose = null
   const menu = talkModelMenu(ctx, () => ({ id: whose }))
-  const chip = button('', { kind: 'quiet', label: 'What it runs on', does: () => menu.open(chip) })
+  const chip = button('', { kind: 'quiet', does: () => menu.open(chip) })
+  // Its name is the model it shows; what that is, is its title.
+  chip.title = 'What it runs on'
   chip.hidden = true
   beside.before(chip)
   return {
     update(talk, id, mine) {
       whose = id ?? null
       chip.hidden = !mine
-      const model = talk?.model ?? ''
-      textIn(chip.querySelector('.btn-words'), `${model.split('/').pop() || 'Model'} ▾`)
+      const model = (talk?.model ?? '').split('/').pop() || 'Model'
+      textIn(chip.querySelector('.btn-words'), `${model} ▾`)
     },
   }
 }

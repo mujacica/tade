@@ -79,9 +79,9 @@ the agents spent — never graded by the agent that did it, and never remembered
   from every project and machine, answered with a number.
 - **Every machine on a rail.** Link a Tade Server and stand on it from your laptop: its projects, its
   agents and its own orchestrator.
-- **Threads under the Inbox.** Channels — `#general` for what is nobody's project, and your own —
-  each listing its threads with who spoke last, and the open one as a whole conversation. A task is
-  in a channel only when it is filed there; a question stays in the Inbox and is drawn once.
+- **Channels and threads.** Type in a channel and the answer comes in a thread under it, from Tade,
+  a new agent, or whoever you `@` mention. Work started there shows as a card in its thread, on the
+  terminal, in a browser and on a phone alike. `#general` is there from the start; add your own.
 
 ## Away and Tade Server
 
@@ -144,6 +144,9 @@ the agents spent — never graded by the agent that did it, and never remembered
   a key — and more than one account, chosen per project, each in a folder of its own you may already have.
 - **Extensions and MCP servers.** Checks, Dependencies, Jev, Reviews, Sentry and Resources ship with
   Tade; an MCP server you turn on hands its tools to every agent, gated by Tade.
+- **claude.ai connectors**, off until you turn them on (`tade extensions enable connectors`). Jira,
+  Slack, Drive and whatever else you connected at claude.ai, read by agents and the orchestrator as
+  the account they run on, with no conversation spent on it. Agents write only if you say so.
 - **Done-gate**, off until you turn it on (`tade extensions enable done-gate`). When an agent says
   it has finished work that changed a UI, Claude Code with a browser, on your plan, and Impeccable's
   free detector check it against what you asked. A phone app is shot in the iOS simulator at the

@@ -28,6 +28,48 @@ const sent = (messages: Message[], snapshot: unknown[] | undefined): Message[] =
   ).messages
 }
 
+describe('a date said again after midnight', () => {
+  // The day the conversation began on is in the snapshot; the new one is not, so it stays last.
+  const today: Message = { role: 'system', content: text("Today's date is 2026-12-31.") }
+  const history = [
+    said('user', 'one'),
+    environment,
+    date,
+    said('assistant', 'two'),
+    said('user', 'three'),
+    said('assistant', 'four'),
+    said('user', 'five'),
+  ]
+  const asSent = (messages: Message[]): Message[] =>
+    JSON.parse(
+      rewriteInitialRequest(body(messages), frames(messages), [environment, date]).toString('utf8'),
+    ).messages
+  const marked = (messages: Message[]) =>
+    messages.flatMap((one, at) => (JSON.stringify(one).includes('cache_control') ? [at] : []))
+
+  it('is said, and is never where the cache is written up to', () => {
+    const first = asSent([...history, today])
+    expect(first.at(-1)?.role).toBe('system')
+    const last = marked(first).at(-1) ?? -1
+    expect(first[last]?.role).toBe('user')
+    expect(JSON.stringify(first[last])).toContain('five')
+  })
+
+  it('leaves what was written the beginning of the request after it', () => {
+    const next = [...history, said('assistant', 'six'), said('user', 'seven'), today]
+    const plain = (messages: Message[]) =>
+      JSON.parse(JSON.stringify(messages), (key, value) =>
+        key === 'cache_control' ? undefined : value,
+      )
+    const first = asSent([...history, today])
+    const upTo = (marked(first).at(-1) ?? -1) + 1
+    const second = asSent(next)
+    expect(plain(second).slice(0, upTo)).toEqual(plain(first).slice(0, upTo))
+    // And a marker of the second is where the first wrote, which is where it reads from.
+    expect(marked(second)).toContain(upTo - 1)
+  })
+})
+
 describe('a history replayed with no snapshot of the system messages', () => {
   // As Claude Code replays it: the date at the end, after everything said.
   const history = [

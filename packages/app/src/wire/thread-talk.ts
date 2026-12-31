@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import {
+  type Askable,
+  answererOf,
   CHANNEL_REACH,
+  type ChannelAnswers,
   cameFromAway,
   channelAnswer,
   channelIdFor,
@@ -11,31 +14,43 @@ import {
   TADE,
   TADE_HERE_PLACE,
   type TadeEvent,
+  THEIR_WORDS,
+  type Thread,
+  type ThreadAnswerer,
   type ThreadKey,
+  type ThreadLine,
   threadAgentOf,
   threadKind,
+  threadTold,
+  whoAnswers,
+  whyPlainly,
   writtenFor,
 } from '@tade/core'
 import type { SkillSaid } from '@tade/harnesses-core'
 import { ThreadAgentNotStarted, theirLine } from '@tade/workbench'
 import { actingAs } from '@tade/workbench/acting-as'
+import type { AskedInThread } from '@tade/workbench/thread-asks'
 import type { ThreadWords } from '@tade/workbench/thread-words'
 import { threadTypedInto } from '../model.ts'
-import { addressed } from '../router.ts'
+import { firstWords } from './thread-reads.ts'
 import { oldChatOfThread, type Threads, type ThreadsShown } from './threads.ts'
 
 // The orchestrator in threads (THREADS.md §3.4, §8 row 1.4), from the window:
 // what the person types in a thread, and what `tade_thread` asks for.
 //
-// **A line typed in a thread goes to whom it names** (`addressed`, row 1.6): a
-// leading `@tade` the orchestrator, a leading `@<task>` that agent — from any
-// thread, a channel too — and otherwise a task's own thread steers its agent
-// and every other thread talks to the orchestrator. The person's words are a
-// `said` line with the thread and their line `n` (`ThreadWords.say`); the
-// orchestrator is told where they were said, above the words and as Tade's
-// sentence (`whereSaid`), and its answer is filed back in the same thread as
-// a `said_back` (`ThreadWords.reply`). There is still one conversation: the
-// strip draws both, and marks the answer with where it went (`↳`).
+// **A line typed in a thread goes to whoever it mentions, else to the thread's answerer**
+// (`@tade/core`'s `whoAnswers`, the one rule every surface has): its channel's orchestrator, its
+// own agent, a task's, or nobody. The words are one line there — a `said`, or the
+// `thread_started` of a new thread — saying whom they ask, and each answer is a `said_back` in the
+// same thread naming the line it answers. So what still waits is worked out from the lines, and
+// survives a restart (`Thread.asks`).
+//
+// **Saying something never waits for its answer** (`Asked.answered`): an orchestrator answers one
+// thread at a time, each in a turn of its own, and an answer may be an hour. What could not be
+// answered is said in the thread, with the line it was, and can be asked again.
+//
+// **Whoever is asked is told the thread**: what it hangs from and what was said since they last
+// answered, as material (`threadTold`).
 //
 // **`tade_thread` writes the lines the Threads place's buttons write**
 // (`Threads.told`): `thread_started`, `place_made`, `place_renamed`,
@@ -104,25 +119,43 @@ export interface ThreadTalkDeps {
   words: ThreadWords
   /** The journal's `said` lines are read from it, for `theirLine`. */
   log: Parameters<typeof theirLine>[0]['log']
-  /** The tasks known here, by id: what `@<task>` may name, and what `file` may file. */
+  /** The tasks known here, by id: what `file` may file. */
   tasks(): readonly string[]
+  /** Who can be asked in a thread, or in a new one of a channel, and why not (`askable.ts`). */
+  askable(at: { thread: string | null; channel: string | null }): Promise<Askable[]>
+  /** Who answers a new thread in a channel that mentions nobody (`channelAnswersOf`). */
+  channelAnswers(channel: string): ChannelAnswers
+  /** What agents were asked in threads, whose answers are filed there (`ThreadAsks`). */
+  asks: {
+    asked(task: string, ask: AskedInThread): unknown
+    untold(task: string, seq: number): void
+  }
+  /** Whether what an orchestrator may have written may be told to an agent (`freelyTold`). */
+  freely(task: string, orchestrator: string): Promise<boolean>
+  /** The line from which a thread is whose it is now (`Owners.since`); null where it always was. */
+  since(thread: string): number | null
+  /** Where a file somebody handed over is kept, by its id; null where it is gone. */
+  filePath(id: string): Promise<string | null>
   /** The projects open here: a place named by a project's name is its section. */
   projects(): readonly string[]
   /** Steer an agent here, as Send does (`Agents.tellReopening`); throws what that throws. */
   steer(task: string, words: string, skill?: SkillSaid): Promise<string>
   /**
-   * Ask the orchestrator, `above` its words as Tade's (`Orchestrator.ask`), with
-   * the files that went with them by path, and hand back its answer.
+   * Ask an orchestrator, `above` its words as Tade's and made as its turn begins, in a turn of its
+   * own (`Orchestrator.askAlone`), with the files that went with them by path, and hand back its
+   * answer however long that takes. Throws, in words, where nothing answered.
    */
   ask(
     words: string,
-    above: string,
+    above: () => Promise<string>,
     thread: string,
     skill?: SkillSaid,
     files?: readonly string[],
-    /** Told why, where nothing answered. */
-    failed?: (why: string) => void,
+    /** Told as its turn begins, which is after every turn before it. */
+    began?: () => void,
   ): Promise<string>
+  /** Whether an orchestrator is on a turn that is no thread's: what a question then waits behind. */
+  busy?(orchestrator: string): boolean
   /** Say something in the main conversation, as Tade did it (`tadeDid`): the thread's owner's, or `as`'s. */
   said(text: string, thread: string, as?: string): void
   /**
@@ -135,8 +168,7 @@ export interface ThreadTalkDeps {
   ): Promise<{ agent: string; harness: string; cwd: string }>
   /**
    * How a topic's own agent stands (`threadAgentsKnown`): running, stopped
-   * after it ran, or null where it never had one. Absent, a topic's bare line
-   * is the orchestrator's, as it was before topics had agents.
+   * after it ran, or null where it never had one. Absent, none has.
    */
   agentIn?(thread: string): Promise<'running' | 'stopped' | null>
   /**
@@ -146,6 +178,8 @@ export interface ThreadTalkDeps {
    * steered as any task's.
    */
   bringBackChat?(task: string): Promise<{ said: string; resumed: boolean } | null>
+  /** Something about a thread that could not even be said in it. */
+  lost(err: unknown): void
   /** Whose the threads are, where there are several orchestrators; absent or null, there is one. */
   whose?(): ThreadsWhose | null
 }
@@ -154,6 +188,8 @@ export interface ThreadTalkDeps {
 export interface ThreadsWhose {
   /** Whose a thread is, by id, and what that one is called. */
   of(thread: string): { id: string; name: string }
+  /** Whose a channel is, by id. */
+  ofPlace(place: string): string
   /** Why nobody can answer in a thread, or null: its channel's owner is no company here any more. */
   nobody(thread: string): string | null
   hears(id: string, thread: string): boolean
@@ -184,150 +220,524 @@ const CHANNEL_LINES_LOOKED_BACK = 400
 /** Who wrote an orchestrator's line in a thread, as the Server's `Line` says it. */
 const BY_TADE = { author: 'tade', surface: 'tade' } as const
 
+/** How a line in a thread was said, beside its words. */
+export interface SaidHow {
+  /** A paired device of the person's it was typed on, and the act's key. */
+  from?: { device: string; key: string }
+  /** The skill the line calls, looked up among whoever answers there's own. */
+  skill?: SkillSaid
+  files?: readonly SaidWithFile[]
+  /** Whom a picker chose, by id. */
+  to?: readonly string[]
+}
+
+/** A message that begins a thread in a channel. */
+export interface StartAsk {
+  channel: string
+  text: string
+  /** `you`, or the device it was typed on, as a line's `by`. */
+  by: string
+  title?: string
+  /** Who answers in it, where one was chosen on the box. */
+  with?: ChannelAnswers
+  to?: readonly string[]
+  model?: { model: string; account: string; thinking: string }
+  files?: readonly SaidWithFile[]
+  /** The skill its words call, one of its channel's orchestrator's. */
+  skill?: SkillSaid
+  /** Ask nobody about these words: a thread only made. */
+  quiet?: boolean
+}
+
+/** What became of words said in a thread: written, whom they ask, and their answers when they come. */
+export interface Asked {
+  thread: string
+  to: readonly string[]
+  /** The line they are. */
+  seq: number
+  /** They were said before, by the same key: nobody is asked again. */
+  again: boolean
+  /** Settled once everybody asked was told and every orchestrator among them answered. Never throws. */
+  answered: Promise<{ answer?: string }>
+}
+
+/** One question, as each asked is told it. */
+interface Question {
+  thread: string
+  seq: number
+  words: string
+  files: readonly string[]
+  device?: string
+  skill?: SkillSaid
+  /** Whose skill it is, by id. */
+  skillOf?: string | undefined
+  /** Whom it is answered in place of. */
+  instead?: string
+}
+
+/** A question an orchestrator was asked in a thread, in the order asked. */
+interface Asking {
+  thread: string
+  seq: number
+  began: boolean
+}
+
+const NOTHING = Promise.resolve({})
+const isAgent = (id: string): boolean => id.includes('/')
+const why = (err: unknown): string => (err instanceof Error ? err.message : String(err))
+
+/** Words without the mentions they begin with, which said who they are for and nothing else. */
+function withoutMentions(line: string, known: readonly Askable[]): string {
+  let words = line.trim()
+  for (;;) {
+    const found = /^@([\w./-]+?)[.,:;]*(?:\s+|$)/.exec(words)
+    const name = found?.[1]?.toLowerCase()
+    if (
+      !found ||
+      !known.some((one) => one.says.toLowerCase() === name || one.id.toLowerCase() === name)
+    )
+      return words
+    words = words.slice(found[0].length).trim()
+  }
+}
+
+/** An agent is told with words, so it is told where each picture is kept: it reads them there. */
+function withPaths(words: string, files: readonly string[]): string {
+  if (files.length === 0) return words
+  return `${words}\n\n(${files.length === 1 ? 'A picture went' : `${files.length} pictures went`} with this: ${files.join(', ')})`
+}
+
 export class ThreadTalk {
   private readonly deps: ThreadTalkDeps
+  /** What each orchestrator was asked in threads and has not answered, in the order asked. */
+  private readonly questions = new Map<string, Asking[]>()
 
   constructor(deps: ThreadTalkDeps) {
     this.deps = deps
   }
 
   /**
-   * A line the person typed in `thread`: to the agent it names or the thread
-   * is, or to the orchestrator with where it was said, its answer filed back
-   * in the thread. Resolves once it has been handed on and, for the
-   * orchestrator, answered; what went wrong is thrown in words.
+   * A line the person typed in `thread`, to whoever it mentions or else whoever answers there:
+   * written down first, with whom it asks. What refuses it is thrown in words, and nothing is
+   * written. What goes wrong once it is written is said in the thread (`answered` never throws).
    */
+  async say(thread: string, line: string, how: SaidHow = {}): Promise<Asked> {
+    if (threadKind(thread) === null) throw new Error(`${thread} is not a thread`)
+    const { from, files = [] } = how
+    const shown = await this.shownNow()
+    const known = await this.deps.askable({ thread, channel: null })
+    const answerer = await this.answererIn(thread, shown)
+    const usual = {
+      text: '',
+      with: answerer,
+      owner: this.owner(thread),
+      own: threadAgentOf(thread),
+    }
+    const going = whoAnswers({ ...usual, text: line, picked: how.to, known })
+    if (going.refused !== null) throw new Error(going.refused)
+    const words = withoutMentions(line, known)
+    if (words === '' && files.length === 0) throw new Error('Say something after the mention.')
+    const named = files.map(({ id, name, picture }) => ({ id, name, picture }))
+    const said = await this.deps.words.say(thread, line.trim(), {
+      ...(from === undefined
+        ? { key: randomUUID(), surface: 'tade' }
+        : { key: from.key, surface: 'device', author: `device ${from.device}` }),
+      files: named,
+      to: going.to,
+    })
+    if (typeof said === 'string') throw new Error(said)
+    // The same words sent again are asked once: their answer is on its way, or there already.
+    if (said.again) return { thread, to: going.to, seq: said.seq, again: true, answered: NOTHING }
+    await this.named(thread, words)
+    return {
+      thread,
+      to: going.to,
+      seq: said.seq,
+      again: false,
+      answered: this.askEach(going.to, {
+        thread,
+        seq: said.seq,
+        words,
+        files: files.map((one) => one.path),
+        ...(from === undefined ? {} : { device: from.device }),
+        // A skill is one of the conversation it was looked up in: whoever answers here.
+        ...(how.skill ? { skill: how.skill, skillOf: whoAnswers({ ...usual, known }).to[0] } : {}),
+      }),
+    }
+  }
+
+  /** `say`, waited for to the end: who it went to, and what they answered where that is Tade's to say. */
   async typed(
     thread: string,
     line: string,
     /** A paired device of the person's it was typed on (`thread-reads.ts`), and the act's key. */
     from?: { device: string; key: string },
-    /** The skill the line calls (`slash-skills.ts`), which goes with it to whoever it is for. */
+    /** The skill the line calls (`slash-skills.ts`), which goes with it to whoever answers there. */
     skill?: SkillSaid,
     /** What a device handed over with it: on its `said` line by id, and to whoever it is for. */
     files: readonly SaidWithFile[] = [],
-  ): Promise<{ to: 'tade' | string; answer?: string }> {
+    /** Whom a picker chose, by id. */
+    to?: readonly string[],
+  ): Promise<{ to: string; answer?: string }> {
+    const asked = await this.say(thread, line, {
+      files,
+      ...(from ? { from } : {}),
+      ...(skill ? { skill } : {}),
+      ...(to ? { to } : {}),
+    })
+    const { answer } = await asked.answered
+    const names = asked.to.map((id) => (isAgent(id) ? id : 'tade'))
+    return { to: names.join(', ') || 'nobody', ...(answer === undefined ? {} : { answer }) }
+  }
+
+  /**
+   * A message typed in a channel: the thread it begins, titled by its first words unless told, and
+   * who answers in it — whoever it mentions first, `with` where one was chosen, else as its
+   * channel says. Written once whoever it asks may be asked; what refuses it is thrown.
+   */
+  async start(req: StartAsk): Promise<Asked> {
+    const shown = await this.shownNow()
+    if (typeof shown === 'string') throw new Error(shown)
+    const channel = shown.area.channels.find((one) => one.key === req.channel)
+    if (channel === undefined) throw new Error(`There is no channel ${req.channel} here.`)
+    const text = req.text.trim()
+    const files = req.files ?? []
+    const thread = `topic:${randomUUID().slice(0, 8)}` as ThreadKey
+    const own = threadAgentOf(thread)
+    const known = await this.deps.askable({ thread: null, channel: channel.key })
+    const usual = req.with ?? this.deps.channelAnswers(channel.key)
+    const going = whoAnswers({
+      text,
+      picked: req.to,
+      with: usual,
+      owner: this.ownerOfPlace(channel.key),
+      own,
+      known,
+    })
+    if (going.refused !== null) throw new Error(going.refused)
+    const words = withoutMentions(text, known)
+    const title = req.title?.trim() || firstWords(words || text)
+    if (title === '') throw new Error('Say something to begin it with.')
+    const to = req.quiet === true || (text === '' && files.length === 0) ? [] : going.to
+    const event = await this.deps.threads.told(
+      'thread_started',
+      {
+        thread,
+        home: channel.key,
+        title,
+        said: text || title,
+        answerer: req.with ?? answererOf(text, req.to, known, usual, own),
+        to,
+        ...(files.length > 0
+          ? { files: files.map(({ id, name, picture }) => ({ id, name, picture })) }
+          : {}),
+      },
+      req.by,
+    )
+    const { model } = req
+    if (model && (model.model || model.account || model.thinking))
+      await this.deps.threads.told('thread_model', { thread, ...model }, req.by)
+    return {
+      thread,
+      to,
+      seq: event.seq,
+      again: false,
+      answered: this.askEach(to, {
+        thread,
+        seq: event.seq,
+        words,
+        files: files.map((one) => one.path),
+        ...(req.by.startsWith('device ') ? { device: req.by.slice('device '.length) } : {}),
+        ...(req.skill ? { skill: req.skill, skillOf: this.ownerOfPlace(channel.key) } : {}),
+      }),
+    }
+  }
+
+  /** Who can be asked in a thread, or in a new one of a channel: what a picker lists. */
+  known(at: { thread: string | null; channel: string | null }): Promise<Askable[]> {
+    return this.deps.askable(at)
+  }
+
+  /** Who answers in a thread from now on, chosen on its box (`thread_with`); refused in words. */
+  async answerWith(thread: string, answerer: ThreadAnswerer, by: string): Promise<void> {
     if (threadKind(thread) === null) throw new Error(`${thread} is not a thread`)
-    const addressedTo = addressed(line, thread, this.deps.tasks())
-    const to = addressedTo.to
-    if (addressedTo.text === '') throw new Error('Say something after the mention.')
-    const named = files.map(({ id, name, picture }) => ({ id, name, picture }))
-    await this.deps.words.say(
-      thread,
-      line.trim(),
-      from === undefined
-        ? { key: randomUUID(), surface: 'tade', files: named }
-        : { key: from.key, surface: 'device', author: `device ${from.device}`, files: named },
-    )
-    await this.named(thread, addressedTo.text)
-    // An agent is steered with words, so it is told where each picture is kept: it reads them there.
-    const text =
-      files.length === 0
-        ? addressedTo.text
-        : `${addressedTo.text}\n\n(${files.length === 1 ? 'A picture went' : `${files.length} pictures went`} with this: ${files.map((one) => one.path).join(', ')})`
-    if (to.to === 'agent') {
-      // A chat from before threads, typed to in its own thread: brought back
-      // first under its old id, and what that was — its conversation carried
-      // on, or a new one — said in the thread before the words reach it.
-      if (oldChatOfThread(thread) === to.task) await this.bringBackChat(thread)
-      await this.deps.steer(to.task, text, skill)
-      return { to: to.task }
+    if (answerer === 'agent' && threadAgentOf(thread) === null)
+      throw new Error('Only a thread begun in a channel can have an agent of its own.')
+    if (isAgent(answerer)) {
+      const known = await this.deps.askable({ thread, channel: null })
+      const one = known.find((each) => each.id === answerer)
+      if (one === undefined) throw new Error(`There is no ${answerer} here to answer.`)
+      if (one.why !== null) throw new Error(`${one.name} cannot answer here: ${one.why}`)
     }
-    // A bare line in a topic with an agent of its own steers it, as a task's
-    // thread steers its task's — bringing it back on its conversation first
-    // where it stopped (THREADS-FLOW.md §4.4). `@tade` still asks Tade.
-    const own = mentionsTade(line) ? null : threadAgentOf(thread)
-    const standing = own && this.deps.agentIn ? await this.deps.agentIn(thread) : null
-    if (own !== null && standing !== null) {
-      // One that cannot come back says why in the thread, and its orchestrator answers instead.
-      const back =
-        standing !== 'stopped' ||
-        (await this.deps.startAgent(thread, this.instead(thread)).then(
-          () => true,
-          (err: unknown) => {
-            if (err instanceof ThreadAgentNotStarted) return false
-            throw err
-          },
-        ))
-      if (back) {
-        if (standing === 'stopped')
-          this.deps.said(
-            `brought ${own} back on its conversation, to tell it what you said`,
-            thread,
-          )
-        await this.deps.steer(own, text, skill)
-        return { to: own }
+    await this.deps.threads.told('thread_with', { thread, answerer }, by)
+  }
+
+  /** Ask again what nobody could answer: the line `seq`, or every one there is in the thread. */
+  async retry(thread: string, seq: number | null, by: string): Promise<void> {
+    const one = (await this.deps.threads.ready()).fold.byKey.get(thread)
+    const failed = (one?.asks ?? []).filter(
+      (ask) => ask.failed !== undefined && (seq === null || ask.seq === seq),
+    )
+    if (one === undefined || failed.length === 0)
+      throw new Error('Nothing in it waits to be asked again.')
+    const known = await this.deps.askable({ thread, channel: null })
+    const again = new Map<number, string[]>()
+    for (const ask of failed) again.set(ask.seq, [...(again.get(ask.seq) ?? []), ask.to])
+    for (const [at, to] of again) {
+      const line = [one.root, ...one.lines].find((each) => each?.seq === at)
+      if (!line) throw new Error('What was asked is too far back to ask again: say it again.')
+      await this.deps.threads.told('thread_retried', { thread, answers: at, to }, by)
+      const paths = await Promise.all((line.files ?? []).map((file) => this.deps.filePath(file.id)))
+      void this.askEach(to, {
+        thread,
+        seq: at,
+        words: withoutMentions(line.says, known),
+        files: paths.filter((path) => path !== null),
+      })
+    }
+  }
+
+  /** How many questions one waits behind for its orchestrator's turn, by its line; 0 where it has begun. */
+  ahead(orchestrator: string, seq: number): number {
+    const line = this.questions.get(orchestrator) ?? []
+    const at = line.findIndex((one) => one.seq === seq)
+    if (at < 0 || line[at]?.began) return 0
+    return at + (at === 0 || !line[0]?.began ? (this.deps.busy?.(orchestrator) ? 1 : 0) : 0)
+  }
+
+  /** Whether a question waits for an orchestrator now, or is being answered. */
+  waits(orchestrator: string, seq: number): boolean {
+    return this.questions.get(orchestrator)?.some((one) => one.seq === seq) === true
+  }
+
+  /** The thread an orchestrator is answering in now, and its channel: the work it makes is that thread's. */
+  hearing(orchestrator: string): { thread: string; place: string | null } | null {
+    const now = this.questions.get(orchestrator)?.find((one) => one.began)
+    if (!now?.thread.startsWith('topic:')) return null
+    return {
+      thread: now.thread,
+      place: this.deps.threads.shown()?.fold.byKey.get(now.thread)?.home ?? null,
+    }
+  }
+
+  /** The threads as folded, or why they could not be read: a line in one is taken either way. */
+  private shownNow(): Promise<ThreadsShown | string> {
+    return this.deps.threads.ready().catch((err: unknown) => why(err))
+  }
+
+  /** Who answers in a thread: as told, else as it was before anybody said (`answererBefore`). */
+  private async answererIn(thread: string, shown: ThreadsShown | string): Promise<ThreadAnswerer> {
+    const one = typeof shown === 'string' ? undefined : shown.fold.byKey.get(thread)
+    if (thread.startsWith('task:') && one?.with === undefined)
+      return thread.slice('task:'.length) as ThreadAnswerer
+    // One whose own agent never spoke here has nothing in the fold to say so.
+    if ((one?.with ?? 'orchestrator') !== 'orchestrator') return one?.with ?? 'orchestrator'
+    const told = this.deps.threads.placesTold()?.threads.get(thread)?.answerer
+    return told === undefined && (await this.deps.agentIn?.(thread)) ? 'agent' : 'orchestrator'
+  }
+
+  /** The orchestrator a thread is of. */
+  private owner(thread: string): string {
+    return this.deps.whose?.()?.of(thread).id ?? TADE
+  }
+
+  private ownerOfPlace(place: string): string {
+    return this.deps.whose?.()?.ofPlace(place) ?? TADE
+  }
+
+  /** Ask each, side by side: one that cannot be asked says so in the thread and stops no other. */
+  private async askEach(to: readonly string[], ask: Question): Promise<{ answer?: string }> {
+    const answers = await Promise.all(
+      to.map(async (id) => {
+        try {
+          if (isAgent(id)) return await this.tellAgent(id, ask)
+          return await this.askTade(id, ask)
+        } catch (err) {
+          await this.trouble(ask, id, why(err)).catch((failed: unknown) => this.deps.lost(failed))
+          return ''
+        }
+      }),
+    )
+    const answer = answers.find((one) => one !== undefined)
+    return answer === undefined ? {} : { answer }
+  }
+
+  /** Say in a thread why somebody asked did not answer, on the line that asked them. */
+  private async trouble({ thread, seq }: Question, from: string, reason: string): Promise<void> {
+    const whose = this.deps.whose?.() ?? null
+    const name = isAgent(from)
+      ? from === threadAgentOf(thread)
+        ? 'This thread’s agent'
+        : from.slice(from.indexOf('/') + 1)
+      : (whose?.of(thread).name ?? 'Tade')
+    const gone = whose?.nobody(thread) ?? null
+    const says = gone ?? `${name} could not answer: ${whyPlainly(reason)}`
+    const at = whose === null ? {} : { with: whose.of(thread).id }
+    await this.deps.threads.told(
+      'thread_trouble',
+      { thread, why: reason, says, from, answers: seq, ...at },
+      'tade',
+    )
+  }
+
+  /** What was said in a thread that somebody asked in it has not heard, or null for nothing. */
+  private async toldThe(
+    { thread, seq }: Pick<Question, 'thread'> & { seq: number | null },
+    who: string,
+    shown: ThreadsShown | string,
+    may?: (line: ThreadLine) => boolean,
+  ): Promise<string | null> {
+    const one = typeof shown === 'string' ? undefined : shown.fold.byKey.get(thread)
+    if (one === undefined) return null
+    // A reply's words are its thread file's, by its number; one that cannot be read is left out.
+    const file = await this.deps.words.read(one.key).catch((err: unknown) => {
+      this.deps.lost(err)
+      return []
+    })
+    const byNumber = new Map(file.map((word) => [word.n, word.text]))
+    return threadTold(one, {
+      who,
+      asking: seq,
+      since: this.deps.since(thread),
+      ...(may ? { may } : {}),
+      words: (line) => line.says || (line.n === undefined ? '' : (byNumber.get(line.n) ?? '')),
+      name: (line) => this.nameOf(line, one),
+    })
+  }
+
+  private nameOf(line: ThreadLine, thread: Thread): string {
+    if (line.by === 'you' || line.by === 'device') return 'the person'
+    if (line.by === 'agent') return line.from ?? line.task ?? thread.task ?? 'an agent'
+    if (line.by === 'orchestrator') return this.deps.whose?.()?.of(thread.key).name ?? 'Tade'
+    return 'Tade'
+  }
+
+  /** Tell an agent what it was asked: its answer is filed as it gives it (`ThreadAsks`), so none is handed back. */
+  private async tellAgent(id: string, ask: Question): Promise<string | undefined> {
+    const { thread, seq } = ask
+    const own = threadAgentOf(thread) === id
+    const words = withPaths(ask.words, ask.files)
+    // What Tade may have written goes only to an agent that may be told it: else their words alone.
+    const freely = await this.deps.freely(id, this.owner(thread))
+    const theirs = (line: ThreadLine) => freely || line.by === 'you' || line.by === 'device'
+    const shown = await this.shownNow()
+    const heard = await this.toldThe(ask, id, shown, theirs)
+    const here = own || thread === `task:${id}`
+    const above = [
+      here
+        ? null
+        : `The person asked you this in the thread ${titleIn(thread, shown)} (${thread}), question ${seq}. Answer it there with tade_thread_reply, for somebody reading that thread, then carry on with what you were doing.`,
+      heard,
+    ].filter((one) => one !== null)
+    const message = above.length === 0 ? words : [...above, `${THEIR_WORDS}\n${words}`].join('\n\n')
+    const skill = ask.skillOf === id ? ask.skill : undefined
+    const asked = { thread, seq, words: message }
+    if (own) {
+      const standing = (await this.deps.agentIn?.(thread)) ?? null
+      if (standing !== 'running') {
+        // One that never ran is started on the words; one that stopped is back on its conversation first.
+        if (standing === null) this.deps.asks.asked(id, asked)
+        const back = await this.startOwn(ask, id, standing === null ? message : undefined)
+        if (typeof back === 'string') return back
+        if (standing === null) return undefined
+        this.deps.said(`brought ${id} back on its conversation, to tell it what you said`, thread)
       }
+    } else if (oldChatOfThread(thread) === id) await this.bringBackChat(thread)
+    this.deps.asks.asked(id, asked)
+    try {
+      await this.deps.steer(id, message, skill)
+    } catch (err) {
+      this.deps.asks.untold(id, seq)
+      throw err
     }
-    const answer = await this.answered(
-      thread,
-      addressedTo.text,
-      from,
-      skill,
-      files.map((one) => one.path),
-    )
-    return { to: 'tade', answer }
+    return undefined
+  }
+
+  /**
+   * Start a thread's own agent, or bring it back. Where it cannot be, the thread says why and its
+   * orchestrator answers instead, once: their answer. Null where it is there.
+   */
+  private async startOwn(ask: Question, id: string, prompt?: string): Promise<string | null> {
+    const { thread, seq } = ask
+    const whose = this.deps.whose?.() ?? null
+    const instead = whose === null ? { instead: 'Tade' } : this.instead(thread)
+    try {
+      await this.deps.startAgent(thread, { ...instead, ...(prompt ? { prompt } : {}) })
+      return null
+    } catch (err) {
+      this.deps.asks.untold(id, seq)
+      if ((await this.deps.agentIn?.(thread)) === 'running') throw err
+      // Where there are several orchestrators the workbench says so itself, once for one reason.
+      if (!(err instanceof ThreadAgentNotStarted))
+        await this.deps.threads.told(
+          'thread_trouble',
+          {
+            thread,
+            why: why(err),
+            says: `This thread's own agent could not start: ${why(err)} ${instead.instead ?? 'Nobody'} is answering instead.`,
+          },
+          'tade',
+        )
+      return this.askTade(this.owner(thread), { ...ask, instead: id })
+    }
   }
 
   /** Who answers in a thread where its own agent cannot, as that is said in it. Nothing where nobody can. */
-  instead(thread: string): { instead?: string } {
+  private instead(thread: string): { instead?: string } {
     const whose = this.deps.whose?.() ?? null
     return whose === null || whose.nobody(thread) !== null ? {} : { instead: whose.of(thread).name }
   }
 
   /**
-   * The words a thread began with, answered by its orchestrator because its own agent did not
-   * start (`ThreadAgentNotStarted`): said there already, and why the agent is not there too, so
-   * they are asked once and answered once.
+   * Ask an orchestrator, told where the words were said and what of the thread it has not heard,
+   * and file its answer there, naming the line it answers.
    */
-  async answerInstead(
-    thread: string,
-    words: string,
-    files: readonly string[] = [],
-  ): Promise<string> {
-    return this.answered(thread, words, undefined, undefined, files)
-  }
-
-  /**
-   * Ask whoever's the thread is, told where the words were said, and file the answer there.
-   * Where nobody answered and there are several orchestrators, the thread says why.
-   */
-  private async answered(
-    thread: string,
-    words: string,
-    from?: { device: string },
-    skill?: SkillSaid,
-    files: readonly string[] = [],
-  ): Promise<string> {
-    const whose = this.deps.whose?.() ?? null
-    const trouble = async (why: string, says: string) => {
-      const { id } = whose?.of(thread) ?? { id: TADE }
-      await this.deps.threads.told('thread_trouble', { thread, why, says, with: id }, 'tade')
-    }
-    const nobody = whose?.nobody(thread) ?? null
-    if (nobody !== null) {
-      await trouble(nobody, nobody)
+  private async askTade(id: string, ask: Question): Promise<string> {
+    const { thread, seq } = ask
+    const place: Asking = { thread, seq, began: false }
+    const line = this.questions.get(id) ?? []
+    this.questions.set(id, [...line, place])
+    try {
+      const nobody = this.deps.whose?.()?.nobody(thread) ?? null
+      if (nobody !== null) throw new Error(nobody)
+      const answer = await this.deps.ask(
+        ask.words,
+        async () => {
+          const shown = await this.shownNow()
+          const heard = await this.toldThe(ask, id, shown)
+          const where = this.whereSaid(thread, shown)
+          // From a phone of theirs: their own words, said so above them as Tade's line.
+          const from =
+            ask.device === undefined
+              ? null
+              : cameFromAway({ how: 'owner', device: ask.device, theirs: true })
+          return [from, where, heard].filter((one) => one !== null).join('\n\n')
+        },
+        thread,
+        ask.skillOf === id ? ask.skill : undefined,
+        ask.files,
+        () => {
+          place.began = true
+        },
+      )
+      if (answer.trim() === '') throw new Error('it said nothing')
+      await this.deps.words.reply(thread, answer, {
+        ...BY_TADE,
+        from: id,
+        answers: seq,
+        ...(ask.instead ? { instead: ask.instead } : {}),
+      })
+      return answer
+    } catch (err) {
+      if (ask.instead === undefined) throw err
+      await this.trouble(ask, ask.instead, why(err))
       return ''
+    } finally {
+      this.questions.set(
+        id,
+        (this.questions.get(id) ?? []).filter((one) => one !== place),
+      )
     }
-    // Where it was said goes above their words either way; threads that could not be read are said so.
-    const shown = await this.deps.threads.ready().then(
-      (one) => one,
-      (err: unknown) => (err instanceof Error ? err.message : String(err)),
-    )
-    // From a phone of theirs: their own words, said so above them as Tade's line (`cameFromAway`).
-    const where = this.whereSaid(thread, shown)
-    const above =
-      from === undefined
-        ? where
-        : `${cameFromAway({ how: 'owner', device: from.device, theirs: true })}\n\n${where}`
-    let failed: string | null = null
-    const answer = await this.deps.ask(words, above, thread, skill, files, (why) => {
-      failed = why
-    })
-    if (answer.trim() !== '') await this.deps.words.reply(thread, answer, BY_TADE)
-    else if (failed !== null && whose !== null)
-      await trouble(failed, `${whose.of(thread).name} could not answer: ${failed}`)
-    return answer
   }
 
   /** Where a line was said, naming only the channels its orchestrator may hear of. */
@@ -374,7 +784,13 @@ export class ThreadTalk {
     this.deps.said(`asked for a summary of ${titleOf(key, shown)}`, key)
     return this.deps.ask(
       '/summary',
-      `${this.whereSaid(key, shown).replace(/; your answer is filed there\.$/, '.')} They asked for a summary of it: read it and file one with tade_thread summary, thread ${key} — a few lines, beside its words, never in place of one.`,
+      async () =>
+        [
+          `${this.whereSaid(key, shown).replace(/; your answer is filed there\.$/, '.')} They asked for a summary of it: read it and file one with tade_thread summary, thread ${key} — a few lines, beside its words, never in place of one.`,
+          await this.toldThe({ thread: key, seq: null }, '', shown),
+        ]
+          .filter((one) => one !== null)
+          .join('\n\n'),
       key,
     )
   }
@@ -504,6 +920,12 @@ export class ThreadTalk {
         await this.deps.words.reply(thread, text, BY_TADE)
         return say(`said in ${titleOf(thread, shown)}: ${firstLine(text)}`)
       }
+      case 'read': {
+        const thread = this.threadOf(req.thread)
+        const words = await this.toldThe({ thread, seq: null }, '', shown)
+        if (words === null) throw new Error(`nothing is said in ${thread} yet`)
+        return `${titleIn(thread, shown)} (${thread})\n\n${words.slice(words.indexOf('\n') + 1)}`
+      }
       case 'summary': {
         const thread = this.threadOf(req.thread)
         const text = (req.text ?? '').trim()
@@ -585,7 +1007,7 @@ export class ThreadTalk {
       }
       default:
         throw new Error(
-          `${req.act || 'nothing'} is not something tade_thread does: start, post, summary, channel, rename, link, move, file`,
+          `${req.act || 'nothing'} is not something tade_thread does: start, post, read, summary, channel, rename, link, move, file`,
         )
     }
   }
@@ -730,11 +1152,6 @@ export function threadTyping(
   return threadTypedInto(state)
 }
 
-/** Whether a line begins by naming Tade: `@tade …` is the orchestrator's wherever it is typed. */
-function mentionsTade(line: string): boolean {
-  return /^\s*@tade(?:[\s.,:;]|$)/i.test(line)
-}
-
 /**
  * Where a line was said, as Tade tells the orchestrator above the person's
  * words (THREADS.md §3.4): the thread, its home and where it is linked, and
@@ -762,6 +1179,10 @@ function labelOf(key: string, shown: ThreadsShown): string {
   const known = all.find((one) => one.key === key)
   return known ? `#${known.name}` : `#${key.slice(key.indexOf(':') + 1)}`
 }
+
+/** A thread's title in quotes where the threads could be read, else its key. */
+const titleIn = (thread: string, shown: ThreadsShown | string): string =>
+  typeof shown === 'string' ? thread : titleOf(thread, shown)
 
 function titleOf(thread: string, shown: ThreadsShown): string {
   const title = shown.fold.byKey.get(thread)?.title

@@ -273,6 +273,7 @@ describe('the real folder', () => {
       'next/box-clip.js',
       'next/box-files.js',
       // The ⇄ on a row whose work would collide, read as the first is drawn (`agents.js`).
+      'next/channel-stream.js',
       'next/clash.js',
       // What paints code in the machine's colours, read with a tree's screens and a file opened (`code-colour.js`).
       'next/code-colour.js',
@@ -352,8 +353,7 @@ describe('the real folder', () => {
       // The Threads place, read when it is first opened (`screens.js`), and its search, sort
       // menu and Archived the first time they are wanted (`threads-find.js`).
       'next/threads-find.js',
-      'next/threads-owners.js',
-      'next/threads-rows.js',
+      'next/threads-parts.js',
       'next/threads-screen.js',
       'next/threads.js',
       'next/timeline-screen.js',
@@ -790,7 +790,7 @@ describe('the real folder', () => {
     // with the plain screens: 182,578 bytes measured.
     // 182 KiB with a channel belonging to one orchestrator (2026-12-29, asked for by the person:
     // "Threads were not built for several orchestrators"): each one's channels under its mark, whose a
-    // new one is and the menu that changes it (`threads-owners.js`, `threads-rows.js`, and in
+    // new one is and the menu that changes it (`threads-parts.js`, and in
     // `threads.js`, `threads.css`), about 3 KiB, read when Threads opens: 185,630 bytes measured.
     // 183 KiB with the Agents side's sections opening in place as the window's do, and an
     // automation's acts on its row (2026-12-30, asked for by the person: "all other views like
@@ -821,6 +821,10 @@ describe('the real folder', () => {
     // day, for the Threads place's room under the install's bound: the same glyph
     // outlines, metrics and names, 14,708 bytes to 10,000. macOS and iOS ignore
     // hinting; small mono text on Windows is drawn a little softer.
+    // Schibsted's Latin Extended half (č, š, ž and the like) went without its kerning table for a
+    // channel's messages, under the same bound: the same glyphs, widths and names, 20,924 bytes to
+    // 15,560. The Latin half, which nearly every word is in, keeps its own. And all
+    // three went without the names of their glyphs, which no browser reads.
     // A warning, never a failure, as the read-later bound above.
     if (type >= 84 * 1024) console.warn(`warning: Away's type is ${type} bytes, over 84 KiB`)
   })

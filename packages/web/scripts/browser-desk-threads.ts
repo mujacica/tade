@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Outcome, WebActing } from '../src/acting.ts'
+import type { ChannelOut, MentionsOut, RootOut } from '../src/channel-out.ts'
 import { FALLBACK_ROOTS } from '../src/fields.ts'
 import type { Reach } from '../src/reach.ts'
 import { projector } from '../src/reading.ts'
@@ -38,17 +39,15 @@ import {
   uncut,
 } from './desk-harness.ts'
 
-// The Threads place (`threads-screen.js`) in a real browser, at every shape it
-// is for: a phone each way up, the Duo closed (its small screen), the Duo open
-// (its two screens side by side with the hinge between: the list on one, the
-// thread on the other, never a column across the hinge), and a desk, light and
-// dark. It looks (nothing off an edge, under a band or too small to press, the
-// list and the thread each on its own screen of the fold, one control height),
-// and presses: New thread opens an empty conversation with no form, the first
-// send starts it with its agent in one act, ⌘J folds the orchestrator to a bar
-// and ⌘. the thread sidebar, a channel's sort is kept, search highlights what
-// it found, and ⌘K goes to a thread by its name. Then the same place where there are
-// several orchestrators, each channel somebody's (`--owned` for that alone).
+// The Threads place (`threads-screen.js`) in a real browser, at every shape it is for: a phone each
+// way up, the Duo closed (its small screen), the Duo open (its two screens with the hinge between:
+// the channel on one and the thread on the other, never a column across the hinge), a tablet, and a
+// desk, light and dark. It looks (nothing off an edge, under a band or too small to press, one
+// control height, the newest message on the screen), and presses: a message typed in a channel is on
+// the screen before it is answered and opens its thread beside it, `@` lists who can be asked and
+// says who the words go to, the box's own chip changes who answers, ⤢ and ✕ and the way back, ⌘. and
+// ⌘J, a channel read as a list, search, and ⌘K. Then the same place where there are several
+// orchestrators, each channel somebody's (`--owned` for that alone).
 //
 // Run by hand, as `browser-desk.ts` is: `node scripts/browser-desk-threads.ts --shots DIR`.
 
@@ -57,6 +56,7 @@ const SHAPES: readonly Size[] = [
   SIZES[8], // phone on its side
   SIZES[1], // the Duo closed
   DUO_OPEN,
+  SIZES[4], // the Duo's inner screen upright, one screen: a small tablet
   SIZES[6], // desk
 ]
 
@@ -88,6 +88,9 @@ const place = (name: string, over: Partial<PlaceOut> = {}): PlaceOut => ({
   follows: [],
   model: model('Opus 5.5'),
   notify: 'all',
+  answers: { who: 'orchestrator', name: 'Tade', from: 'default' },
+  unreadFollowed: 0,
+  newest: null,
   rev: name,
   ...over,
 })
@@ -120,6 +123,7 @@ const thread = (key: string, title: string, minutes: number, over: Partial<Threa
     automations: 0,
     titled: 'tade',
     notify: 'all',
+    with: { who: 'agent', name: 'Agent' },
     sort: { active: ago(minutes), created: ago(minutes + 90), title: title.toLowerCase() },
     rev: key.slice(0, 60),
     ...over,
@@ -173,6 +177,16 @@ const GENERAL: ThreadOut[] = [
     messages: 12,
   }),
 ]
+// The design's own thread: Tade answers, starts an agent on it, and the agent's question is asked in it.
+const LOGIN = thread('topic:login', 'Safari login fails', 3, {
+  unread: 1,
+  state: 'open',
+  agent: undefined as never,
+  with: { who: 'orchestrator', name: 'Tade' },
+  messages: 5,
+  last: { at: ago(3), by: 'orchestrator', who: 'Tade', says: 'I would keep the old cookie.' },
+})
+GENERAL.unshift(LOGIN)
 const ARCHIVED: ThreadOut[] = [
   thread('topic:old', 'Old flight search', 60 * 24 * 20, {
     state: 'archived',
@@ -184,8 +198,19 @@ const PLACES: PlacesOut = {
   default: 'channel:general',
   pinned: [{ kind: 'thread', key: 'topic:regal', title: 'Regal plan scrutiny' }],
   channels: [
-    place('general', { unread: 2, waiting: 1, threads: GENERAL.length + ARCHIVED.length }),
-    place('releases', { unread: 1, threads: 2 }),
+    place('general', {
+      unread: 2,
+      unreadFollowed: 1,
+      waiting: 1,
+      threads: GENERAL.length + ARCHIVED.length,
+      newest: { at: ago(3), by: 'orchestrator', who: 'Tade', says: 'I would keep the old cookie.' },
+    }),
+    place('releases', {
+      unread: 1,
+      threads: 2,
+      newest: { at: ago(140), by: 'agent', who: 'weekly-notes', says: 'Release notes: 14 merged.' },
+    }),
+    place('ideas'),
     place('incidents', { muted: true, threads: 1 }),
   ],
   archived: [],
@@ -242,6 +267,191 @@ const OPUS: ThreadLineOut[] = [
   },
 ]
 
+const TADE = { id: '@tade', name: 'Tade' }
+const root = (thread: string, minutes: number, says: string, over: Partial<RootOut> = {}) =>
+  ({
+    thread,
+    title: says,
+    by: 'you',
+    who: 'You',
+    at: ago(minutes),
+    says,
+    with: { who: 'orchestrator', name: 'Tade' },
+    faces: [TADE],
+    replies: 1,
+    replied: ago(minutes - 1),
+    state: null,
+    unread: false,
+    followed: true,
+    muted: false,
+    pinned: false,
+    rev: thread,
+    ...over,
+  }) as RootOut
+const ROOTS: RootOut[] = [
+  ...Array.from({ length: 6 }, (_, n) =>
+    root(`topic:old${n}`, 60 * 26 - n * 9, `an older question, number ${n + 1}`),
+  ),
+  root('topic:fan', 300, 'what is eating my disk in ~/Downloads? an agent can dig', {
+    with: { who: 'agent', name: 'Agent' },
+    faces: [{ id: 'here/fan', name: 'Fan' }],
+    replies: 4,
+    replied: ago(281),
+  }),
+  root('run:weekly', 240, 'Release notes for the week, from **14 merged PRs**.', {
+    by: 'agent',
+    from: 'tade/weekly-release-notes',
+    who: 'weekly-release-notes',
+    replied: ago(238),
+  }),
+  root('topic:note', 180, 'note: ask Regal about the annual price before Friday', {
+    with: { who: 'nobody', name: 'Nobody' },
+    faces: [],
+    replies: 0,
+    replied: null,
+  }),
+  root('topic:login', 21, 'login fails on Safari since this morning, can you get it fixed?', {
+    faces: [TADE, { id: 'tade/login-safari', name: 'login-safari' }],
+    replies: 5,
+    replied: ago(3),
+    unread: true,
+    state: { is: 'working', who: 'login-safari' },
+  }),
+  root('topic:cache', 9, '@ci-cache how far is the cache work?', {
+    faces: [{ id: 'tade/ci-cache', name: 'ci-cache' }],
+    replied: ago(8),
+  }),
+  root('topic:broken', 4, 'and the release notes?', {
+    faces: [],
+    replies: 0,
+    replied: null,
+    state: { is: 'failed', who: 'Tade' },
+  }),
+]
+/** Started from the page while it is looked at, as the machine then says them. */
+const started: RootOut[] = []
+const WHO: MentionsOut = {
+  who: [
+    {
+      id: 'tade/login-safari',
+      kind: 'agent',
+      name: 'login-safari',
+      says: 'login-safari',
+      project: 'tade',
+      state: 'working',
+      inThread: true,
+      why: null,
+    },
+    {
+      ...TADE,
+      kind: 'orchestrator',
+      says: 'tade',
+      project: null,
+      state: null,
+      inThread: false,
+      why: null,
+    },
+    {
+      id: 'northwind',
+      kind: 'orchestrator',
+      name: 'Northwind',
+      says: 'northwind',
+      project: null,
+      state: null,
+      inThread: false,
+      why: 'answers only in its own channels',
+    },
+    {
+      id: 'tade/ci-cache',
+      kind: 'agent',
+      name: 'ci-cache',
+      says: 'ci-cache',
+      project: 'tade',
+      state: 'idle',
+      inThread: false,
+      why: null,
+    },
+  ],
+  left: 0,
+  why: null,
+}
+const LOGIN_LINES: ThreadLineOut[] = [
+  {
+    seq: 1,
+    at: ago(21),
+    by: 'you',
+    who: 'You',
+    kind: 'said',
+    says: 'login fails on Safari since this morning, can you get it fixed?',
+  },
+  {
+    seq: 2,
+    at: ago(20),
+    by: 'orchestrator',
+    from: '@tade',
+    who: 'Tade',
+    kind: 'said',
+    says: 'The cookie lost `SameSite` in **#612**. I started an agent on it; it reports here.',
+    answers: 1,
+  },
+  {
+    seq: 3,
+    at: ago(20),
+    by: 'tade',
+    who: 'Tade',
+    kind: 'notice',
+    says: 'tade/login-safari was made here',
+    task: 'tade/login-safari',
+    job: 'tade/login-safari',
+  },
+  {
+    seq: 4,
+    at: ago(11),
+    by: 'agent',
+    from: 'tade/login-safari',
+    who: 'login-safari',
+    kind: 'said',
+    says: 'Two ways to fix it: keep the old cookie for one release, or sign everyone out once.',
+  },
+  {
+    seq: 5,
+    at: ago(6),
+    by: 'you',
+    who: 'You',
+    kind: 'said',
+    says: '@tade which one would you take?',
+    to: ['@tade'],
+  },
+  {
+    seq: 6,
+    at: ago(3),
+    by: 'orchestrator',
+    from: '@tade',
+    who: 'Tade',
+    kind: 'said',
+    says: 'I would keep the old cookie: nobody notices, and it goes in 0.6.1.',
+    answers: 5,
+  },
+]
+/** What the thread view says beside its lines: work made in it, and what waits for an answer. */
+const LOGIN_MORE: Pick<ThreadViewOut, 'agents' | 'asks' | 'jobs'> = {
+  agents: [{ task: 'tade/login-safari', state: 'working' }],
+  jobs: [
+    {
+      task: 'tade/login-safari',
+      title: 'Safari login cookie',
+      state: 'working',
+      doing: 'Running the tests',
+      model: 'Opus 5.5',
+      at: ago(20),
+    },
+  ],
+  asks: [
+    { line: 7, to: '@tade', name: 'Tade', at: ago(1), ahead: 2 },
+    { line: 8, to: 'tade/ci-cache', name: 'ci-cache', at: ago(1), failed: 'it was stopped' },
+  ],
+}
+
 /** Whether the machine has several orchestrators, so each channel is somebody's. */
 let companies = false
 const mine = (one: ThreadOut): ThreadOut => ({ ...one, owner: '@tade' })
@@ -250,6 +460,7 @@ const northwinds = (key: string, title: string, minutes: number, over: Partial<T
   return {
     ...one,
     owner: 'northwind',
+    with: { who: 'orchestrator', name: 'Northwind' },
     model: model('Opus 5.5', 'default', 'nw-team'),
     ...over,
   } as ThreadOut
@@ -266,7 +477,11 @@ const COMPANIES: PlacesOut = {
   channels: [
     place('general', { owner: '@tade', unread: 2, waiting: 1, threads: GENERAL.length }),
     place('releases', { owner: '@tade', threads: 2 }),
-    place('northwind', { owner: 'northwind', threads: 2 }),
+    place('northwind', {
+      owner: 'northwind',
+      threads: 2,
+      answers: { who: 'orchestrator', name: 'Northwind', from: 'default' },
+    }),
     place('invoices', { owner: 'northwind' }),
     place('harbor', { owner: 'harbor' }),
   ],
@@ -296,6 +511,9 @@ const LIVE: ThreadLineOut[] = [
   },
 ]
 
+/** What a thread's start waits for before it is answered: nothing, unless a look holds it. */
+let answering: Promise<void> = Promise.resolve()
+
 /** What the page asked of the machine, as it asked it. */
 const asked: { verb: string; [field: string]: unknown }[] = []
 const acting = Object.fromEntries([
@@ -304,8 +522,28 @@ const acting = Object.fromEntries([
     name,
     (call: { was: string; change?: string }): Promise<Outcome> => {
       asked.push({ verb: name, ...call })
-      const rev = name === 'thread' && call.change === 'start' ? 'topic:new' : call.was
-      return Promise.resolve({ did: true, rev, said: `${name}: done` })
+      const begun = name === 'thread' && call.change === 'start'
+      const rev = begun ? `topic:new${started.length || ''}` : call.was
+      if (begun) {
+        const says = String((call as { text?: string }).text)
+        started.push(
+          root(rev, 0, says, {
+            faces: [],
+            replies: 0,
+            replied: null,
+            state: { is: 'thinking', who: 'Tade' },
+          }),
+        )
+        GENERAL.push(
+          thread(rev, says, 0, { with: { who: 'orchestrator', name: 'Tade' }, unread: 0 }),
+        )
+      }
+      // Held while `answering` is: what is on the screen meanwhile is the page's own.
+      return (begun ? answering : Promise.resolve()).then(() => ({
+        did: true,
+        rev,
+        said: `${name}: done`,
+      }))
     },
   ]),
 ]) as unknown as WebActing
@@ -321,6 +559,34 @@ const ALONE: PlacesOut = {
 async function read(name: string, query: string): Promise<string> {
   const wanted = new URLSearchParams(query)
   if (name === 'places') return JSON.stringify(alone ? ALONE : companies ? COMPANIES : PLACES)
+  if (name === 'mentions') return JSON.stringify(WHO)
+  if (name === 'channel') {
+    const channel = wanted.get('channel') ?? ''
+    const every =
+      channel === 'channel:general'
+        ? [...ROOTS, ...started]
+        : channel === 'channel:northwind'
+          ? NORTHWIND.map((one, n) =>
+              root(one.key, 90 - n * 80, one.title, {
+                with: { who: 'orchestrator', name: 'Northwind' },
+                faces: [{ id: 'northwind', name: 'Northwind' }],
+                replies: 2,
+              }),
+            )
+          : []
+    // Six to a page here, so the press for earlier ones is there to look at.
+    const before = wanted.get('before')
+    const last = before === null ? every.length : Number(before)
+    const first = channel === 'channel:general' ? Math.max(0, last - 9) : 0
+    const out: ChannelOut = {
+      channel,
+      roots: every.slice(first, last),
+      left: first,
+      before: first > 0 ? String(first) : null,
+      why: null,
+    }
+    return JSON.stringify(out)
+  }
   const all = companies ? [...NORTHWIND, ...GENERAL.map(mine)] : GENERAL
   if (name === 'threads') {
     const channel = wanted.get('channel') ?? ''
@@ -378,14 +644,17 @@ async function read(name: string, query: string): Promise<string> {
   const one = [...all, ...ARCHIVED].find((each) => each.key === wanted.get('thread')) ?? null
   const out: ThreadViewOut = {
     thread: one,
+    ...(one?.key === 'topic:login' ? LOGIN_MORE : {}),
     lines:
-      one?.key === 'topic:fan'
-        ? LINES
-        : one?.key === 'topic:live'
-          ? LIVE
-          : one?.key === 'topic:opus'
-            ? OPUS
-            : [],
+      one?.key === 'topic:login'
+        ? LOGIN_LINES
+        : one?.key === 'topic:fan'
+          ? LINES
+          : one?.key === 'topic:live'
+            ? LIVE
+            : one?.key === 'topic:opus'
+              ? OPUS
+              : [],
     left: 0,
     agentWords: 'read',
     why: null,
@@ -441,9 +710,14 @@ const HEIGHTS = `[...document.querySelectorAll('.threads-screen .btn')]
 
 const LOOKS = [
   { name: 'channels', path: '/?v=threads', waits: '.th-group' },
-  { name: 'channel', path: '/?v=threads&w=channel:general', waits: '.th-page .th-rows li' },
+  { name: 'channel', path: '/?v=threads&w=channel:general', waits: '.th-root' },
   {
     name: 'thread',
+    path: '/?v=threads&w=channel:general&at=topic:login',
+    waits: '.th-lines li',
+  },
+  {
+    name: 'thread-long',
     path: '/?v=threads&w=channel:general&at=topic:fan',
     waits: '.th-lines li',
   },
@@ -481,14 +755,14 @@ async function opened(made: Engine, state: object, size: Size, dark: boolean) {
   return { context, page, noise, fold, cdp }
 }
 
-/** What a phone or the Duo closed shows: one head, the compose icon in it, Recent, Pinned, then the channels. */
+/** What a phone or the Duo closed shows: one head, the compose icon in the home's, and the channels. */
 async function oneHead(page: Page, look: string, where: string): Promise<void> {
   const seen = (await page.evaluate(`(() => {
     const shown = (one) => one !== null && one.checkVisibility()
     const heads = [...document.querySelectorAll('.top, .threads-screen > .mh, .th-side-hd, .th-head')]
       .filter(shown).map((one) => one.className)
     const compose = document.querySelector('.threads-screen > .mh .th-new-thread')
-    const loose = [...document.querySelectorAll('.th-makes, .th-add, .th-folder')].filter(shown).length
+    const loose = [...document.querySelectorAll('.th-makes')].filter(shown).length
     const sections = [...document.querySelectorAll('.th-group-hd')].filter(shown)
       .map((one) => one.tagName === 'H4' ? one.textContent : '#')
     const words = document.querySelector('.threads-screen')?.textContent ?? ''
@@ -508,7 +782,7 @@ async function oneHead(page: Page, look: string, where: string): Promise<void> {
     !seen.projects,
     seen.projects ? 'says project' : 'never says project',
   )
-  if (look.startsWith('thread')) return
+  if (look !== 'channels') return
   note(
     'compose',
     where,
@@ -516,9 +790,8 @@ async function oneHead(page: Page, look: string, where: string): Promise<void> {
     seen.compose ? 'New thread is in the head' : 'not in the head',
   )
   note('no loose icons', where, seen.loose === 0, `${seen.loose} loose icons`)
-  if (look !== 'channels') return
   const order = [...new Set(seen.sections)].join(' ')
-  const wanted = alone ? 'Channels #' : 'Recent Pinned Channels #'
+  const wanted = 'Channels #'
   note('home order', where, order === wanted, order)
 }
 
@@ -584,9 +857,48 @@ async function headFits(page: Page, size: Size, look: string, where: string): Pr
   }
 }
 
+/** What was said last is what is on the screen: a list opened at its foot, over its box. */
+async function atNewest(page: Page, where: string): Promise<void> {
+  const seen = (await page.evaluate(`(() => {
+    const lists = [['.th-stream', '.th-root', '.th-chan .th-box'], ['.th-lines', '.th-lines > li', '.th-main .th-box']]
+    return lists.flatMap(([list, row, box]) => {
+      const node = document.querySelector(list)
+      if (!node?.checkVisibility()) return []
+      const last = [...document.querySelectorAll(row)].at(-1)?.getBoundingClientRect()
+      const foot = document.querySelector(box)?.getBoundingClientRect()
+      return [{ list, last: Math.round(last?.bottom ?? -1), box: Math.round(foot?.top ?? 0) }]
+    })
+  })()`)) as { list: string; last: number; box: number }[]
+  for (const one of seen)
+    note(
+      'at newest',
+      `${where} ${one.list}`,
+      one.last > 0 && one.last <= one.box + 1,
+      `its last ends at ${one.last}px, the box begins at ${one.box}px`,
+    )
+}
+
+/**
+ * What `read` comes to once it is `good`, or as it last was after `ms`: a press's outcome is waited
+ * for and never slept for, because a busy machine draws it later and is not wrong for it.
+ */
+async function soon<T>(
+  page: Page,
+  read: () => Promise<T>,
+  good: (now: T) => boolean,
+  ms = 5_000,
+): Promise<T> {
+  const stop = Date.now() + ms
+  for (;;) {
+    const now = await read()
+    if (good(now) || Date.now() > stop) return now
+    await page.waitForTimeout(50)
+  }
+}
+
 async function placeholderFits(page: Page, where: string): Promise<void> {
   const fit = (await page.evaluate(`(() => {
-    const input = document.querySelector('.th-box textarea')
+    const input = [...document.querySelectorAll('.th-box textarea')].find((one) => one.checkVisibility())
     if (!input) return null
     const style = getComputedStyle(input)
     const pen = document.createElement('canvas').getContext('2d')
@@ -622,11 +934,11 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
           })
         // A channel's row drills into its threads, newest first.
         await page.click('.th-group a.th-group-hd')
-        await page.waitForSelector('.th-page .th-rows li', { timeout: 8_000 })
-        const first = await page.evaluate(
-          `document.querySelector('.th-page .th-rows li b')?.textContent`,
+        await page.waitForSelector('.th-root', { timeout: 8_000 })
+        const last = await page.evaluate(
+          `[...document.querySelectorAll('.th-root .th-says')].at(-1)?.textContent`,
         )
-        note('drill', where, first === 'Fan noise on the laptop', `first thread is ${first}`)
+        note('drill', where, last === ROOTS.at(-1)?.says, `its newest message is ${last}`)
       } catch (problem) {
         note('drawn', where, false, said(problem))
       }
@@ -679,17 +991,21 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
             tabs === false,
             tabs ? 'project tabs are drawn' : 'no project tabs',
           )
+          if (look.name !== 'channels') await atNewest(page, where)
           if (size.touch && size.name !== 'duo-open' && size.name !== 'phone-side')
             await oneHead(page, look.name, where)
           if (size.name === 'duo-open' && look.name !== 'channels') {
-            // The list on the left screen, the thread on the right, nothing across the hinge.
-            const list = await box(page, '.th-side')
-            const talk = await box(page, '.th-main')
+            // A thread on the right and its channel on the left, or a channel and the list; nothing
+            // across the hinge.
+            const [left, right] =
+              look.name === 'channel' ? ['.th-side', '.th-chan'] : ['.th-chan', '.th-main']
+            const one = await box(page, left as string)
+            const two = await box(page, right as string)
             note(
               'hinge',
               where,
-              list !== null && talk !== null && list.right <= 476 && talk.left >= 474,
-              `list ${list?.left}–${list?.right}, thread ${talk?.left}–${talk?.right}`,
+              one !== null && two !== null && one.right <= 476 && two.left >= 474,
+              `${left} ${one?.left}–${one?.right}, ${right} ${two?.left}–${two?.right}`,
             )
             const head = await page.evaluate(
               `getComputedStyle(document.querySelector('.threads-screen > .mh')).display`,
@@ -714,7 +1030,7 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
 
 const OWNED = [
   { name: 'owned-list', path: '/?v=threads', waits: '.is-owner' },
-  { name: 'owned-page', path: '/?v=threads&w=channel:northwind', waits: '.th-page .th-rows li' },
+  { name: 'owned-page', path: '/?v=threads&w=channel:northwind', waits: '.th-root' },
   { name: 'owned-gone', path: '/?v=threads&w=channel:harbor', waits: '.th-owner' },
   {
     name: 'owned-thread',
@@ -751,8 +1067,15 @@ async function owned(made: Engine, origin: string, state: object): Promise<void>
           if (dark) await measured(page, size, `${look.name} ${at}`)
           await shot(look.name)
         }
-        const box = await ask(`document.querySelector('.th-box textarea').placeholder`)
-        note('who answers', at, String(box).startsWith('Message Northwind'), String(box))
+        const box = await ask(
+          `document.querySelector('.th-main .th-chip-who').textContent + ' in ' + document.querySelector('.th-main .th-owner').textContent`,
+        )
+        note(
+          'who answers',
+          at,
+          String(box) === 'To Northwind ▾ in NNorthwind › # northwind',
+          String(box),
+        )
         await page.goto(`${origin}/?v=threads`)
         await page.waitForSelector('.is-owner')
         await page.waitForTimeout(300)
@@ -769,24 +1092,34 @@ async function owned(made: Engine, origin: string, state: object): Promise<void>
           note('its name', at, (await ask(chosen)) === 'Tade', `${await ask(chosen)} is picked`)
         } else await page.click('[aria-label="New channel for Northwind"]')
         await page.keyboard.type('northwind-refunds')
-        await page.waitForTimeout(100)
+        await soon(
+          page,
+          () => ask(chosen),
+          (now) => now === 'Northwind',
+        )
         note('its name', at, (await ask(chosen)) === 'Northwind', `${await ask(chosen)} is picked`)
         await shot('owned-making')
         asked.length = 0
         await page.click('.th-make .btn.main')
-        await page.waitForTimeout(200)
-        const sent = asked.find((one) => one.verb === 'channel')
+        const sent = await soon(
+          page,
+          async () => asked.find((one) => one.verb === 'channel'),
+          (now) => now !== undefined,
+        )
         note('made', at, sent?.owner === 'northwind', JSON.stringify(sent))
         await page.goto(`${origin}/?v=threads&w=channel:releases`)
-        await page.waitForSelector('.th-owner')
+        await page.waitForSelector('.th-chan .th-owner')
         await page.waitForTimeout(300)
-        await page.click('.th-owner')
+        await page.click('.th-chan .th-owner')
         await page.waitForSelector('.agent-actions[open] .action-row')
         await page.waitForTimeout(200)
         await shot('owned-menu')
         await page.click('.agent-actions .action-row:has-text("Bluefin")')
-        await page.waitForTimeout(200)
-        const given = asked.find((one) => one.change === 'owner')
+        const given = await soon(
+          page,
+          async () => asked.find((one) => one.change === 'owner'),
+          (now) => now !== undefined,
+        )
         note('given', at, given?.owner === 'bluefin', JSON.stringify(given))
       } catch (problem) {
         await shot('owned-failed').catch(() => {})
@@ -799,109 +1132,302 @@ async function owned(made: Engine, origin: string, state: object): Promise<void>
   companies = false
 }
 
-/** New thread, the first send, the two folds, sort kept, search and ⌘K: on a desk. */
+/** What somebody does in it, on a desk, then on a phone. */
 async function pressed(made: Engine, origin: string, state: object): Promise<void> {
   const desk = SIZES[6] as Size
   const { context, page } = await opened(made, state, desk, true)
   const shot = async (name: string) => {
     if (shots !== null) await page.screenshot({ path: join(shots, `${name}.png`) })
   }
+  const ask = (script: string) => page.evaluate(script)
+  const wide = async (selector: string) => {
+    const one = await box(page, selector)
+    return one === null ? 0 : Math.round(one.right - one.left)
+  }
   try {
     await page.goto(`${origin}/?v=threads&w=channel:general`)
-    await page.waitForSelector('.th-group')
+    await page.waitForSelector('.th-root')
     await page.waitForTimeout(400)
     await page.click('.th-new-thread')
-    await page.waitForTimeout(200)
-    const form = await page.evaluate(
-      `document.querySelector('.th-make:not([hidden]) input') !== null`,
+    const focused = await ask(
+      `document.activeElement?.matches('.th-chan .th-box textarea') === true`,
     )
-    const focused = await page.evaluate(
-      `document.activeElement?.matches('.th-box textarea') === true`,
+    note('new thread', 'its box', focused === true, `the channel's box is focused: ${focused}`)
+    // Three typed quickly: on the screen at once, each its own thread, in order.
+    asked.length = 0
+    let answer = () => {}
+    answering = new Promise((done) => {
+      answer = done
+    })
+    for (const words of ['find a cheaper flight', 'what is due on Friday?', 'and the hotel?']) {
+      await page.keyboard.type(words)
+      await page.keyboard.press('Enter')
+    }
+    const last3 = `[...document.querySelectorAll('.th-root .th-says')].slice(-3).map((one) => one.textContent).join('|')`
+    const wanted = 'find a cheaper flight|what is due on Friday?|and the hotel?'
+    const drawn = await soon(
+      page,
+      () => ask(last3),
+      (now) => now === wanted,
     )
-    note(
-      'draft',
-      'New thread',
-      form === false && focused === true,
-      `a form: ${form}; the box focused: ${focused}`,
-    )
-    await shot('pressed-draft')
-    await page.keyboard.type('find a cheaper flight to Sarajevo for 3 Jan')
-    await page.keyboard.press('Enter')
+    note('sent', 'before it is answered', drawn === wanted, `${drawn}`)
+    answer()
     await until(page, `location.search.includes('at=topic')`)
-    const start = asked.find((one) => one.verb === 'thread' && one.change === 'start')
+    const begun = async () => asked.filter((one) => one.verb === 'thread' && one.change === 'start')
+    const starts = await soon(page, begun, (now) => now.length === 3)
     note(
-      'draft',
-      'first send',
-      start?.agent === true && start.channel === 'channel:general' && start.title === '',
-      `started with ${JSON.stringify(start)}`,
+      'sent',
+      'three threads',
+      starts.map((one) => one.text).join('|') === wanted,
+      `started ${starts.length}`,
     )
-    await page.goto(`${origin}/?v=threads&w=channel:general&at=topic:fan`)
+    note(
+      'sent',
+      'beside it',
+      (await soon(
+        page,
+        () => wide('.th-main'),
+        (now) => now > 300,
+      )) > 300 && (await wide('.th-chan')) > 300,
+      `the channel is ${await wide('.th-chan')}px and its thread ${await wide('.th-main')}px`,
+    )
+    await shot('pressed-sent')
+    // Who answers, chosen on the box for the next message.
+    await page.click('.th-chan .th-chip-who')
+    await page.waitForSelector('.agent-actions[open] .action-row')
+    await shot('pressed-who')
+    await page.click('.agent-actions .action-row:has-text("Just a note")')
+    // Waited for, never slept for: a busy machine draws it later. Never drawn, it throws and is said.
+    await until(
+      page,
+      `document.querySelector('.th-chan .th-chip-who').textContent === 'Just a note ▾'`,
+    )
+    note('who answers', 'chosen', true, 'the box says Just a note')
+
+    await page.goto(`${origin}/?v=threads&w=channel:general&at=topic:login`)
     await page.waitForSelector('.th-lines li')
     await page.waitForTimeout(300)
+    await page.click('.th-main .th-box textarea')
+    await page.keyboard.type('is this right, @')
+    await page.waitForSelector('.th-main .trigger-row')
+    await page.waitForTimeout(200)
+    await shot('pressed-at')
+    const heads = await ask(
+      `[...document.querySelectorAll('.trigger-group')].map((one) => one.textContent).join()`,
+    )
+    note('picker', 'groups', heads === 'In this thread,Orchestrators,Agents', String(heads))
+    await page.keyboard.type('ci')
+    await page.keyboard.press('Enter')
+    const picked = 'To ci-cache ▾ is this right, @ci-cache '
+    const to = await soon(
+      page,
+      () =>
+        ask(
+          `document.querySelector('.th-main .th-chip-who').textContent + ' ' + document.querySelector('.th-main textarea').value`,
+        ),
+      (now) => now === picked,
+    )
+    note('picker', 'chosen', to === picked, String(to))
+    await page.keyboard.type('and @nobody?')
+    const trouble = await soon(
+      page,
+      () => ask(`document.querySelector('.th-main .th-box > p:last-child').textContent`),
+      (now) => now !== '',
+    )
+    note('picker', 'a slip', trouble === '@nobody is nobody here', String(trouble))
+    // What is left unsent waits in the thread it was typed in.
+    await page.click('.th-root:last-child')
+    note(
+      'unsent',
+      'elsewhere',
+      (await soon(
+        page,
+        () => ask(`document.querySelector('.th-main textarea').value`),
+        (now) => now === '',
+      )) === '',
+      'empty in another thread',
+    )
+    await page.goBack()
+    await page.goto(`${origin}/?v=threads&w=channel:general&at=topic:login`)
+    await page.waitForSelector('.th-ask.is-failed .btn')
+    await page.waitForTimeout(300)
+    asked.length = 0
+    await page.click('.th-ask.is-failed .btn')
+    const again = await soon(
+      page,
+      async () => asked.find((one) => one.change === 'retry'),
+      (now) => now !== undefined,
+    )
+    note('try again', 'the line', again?.answers === 8, JSON.stringify(again))
+
+    const half = await wide('.th-main')
+    await page.click('.th-full')
+    note(
+      'full width',
+      '⤢',
+      (await soon(
+        page,
+        () => wide('.th-main'),
+        (now) => now > half + 200,
+      )) >
+        half + 200,
+      `${half}px, then ${await wide('.th-main')}px`,
+    )
+    await shot('pressed-full')
+    await page.click('.th-to-chan')
+    note(
+      'back',
+      'to the channel',
+      (await soon(
+        page,
+        () => wide('.th-main'),
+        (now) => now === 0,
+      )) === 0 && (await wide('.th-chan')) > 600,
+      `the channel is ${await wide('.th-chan')}px`,
+    )
+    await page.keyboard.press('Meta+.')
+    note(
+      'fold',
+      '⌘.',
+      (await soon(
+        page,
+        () => wide('.th-side'),
+        (now) => now === 0,
+      )) === 0,
+      'the channels are put away',
+    )
+    await page.reload()
+    await page.waitForSelector('.th-root')
+    await page.waitForTimeout(300)
+    note('fold', 'kept', (await wide('.th-side')) === 0, 'still put away after a reload')
+    await page.click('.th-unfold')
+    note(
+      'fold',
+      'back',
+      (await soon(
+        page,
+        () => wide('.th-side'),
+        (now) => now > 200,
+      )) > 200,
+      'its press brings them back',
+    )
     const tall = (await box(page, '.tade'))?.top
     await page.keyboard.press('Meta+j')
-    await page.waitForTimeout(200)
-    const bar = await box(page, '.tade')
+    const bar = await soon(
+      page,
+      () => box(page, '.tade'),
+      (now) => now !== null && now.bottom - now.top <= 30,
+    )
     note(
       'fold',
       '⌘J',
       bar !== null && bar.bottom - bar.top <= 30,
       `the panel was from ${tall}px; folded it is ${bar ? bar.bottom - bar.top : 'gone'}px tall`,
     )
-    await page.keyboard.press('Meta+.')
-    await page.waitForTimeout(200)
-    const side = await box(page, '.th-side')
-    const whole = await box(page, '.th-main')
-    note(
-      'fold',
-      '⌘.',
-      side === null && whole !== null && whole.right - whole.left > 1200,
-      side === null
-        ? `the thread sidebar folded; the thread is ${whole ? whole.right - whole.left : 0}px wide`
-        : 'still drawn',
-    )
-    await shot('pressed-folded')
-    await page.reload()
-    await page.waitForSelector('.th-lines li')
-    await page.waitForTimeout(300)
-    const kept = await box(page, '.tade')
-    note(
-      'fold',
-      'kept',
-      kept !== null && kept.bottom - kept.top <= 30,
-      'still folded after a reload',
-    )
     await page.keyboard.press('Meta+j')
-    await page.keyboard.press('Meta+.')
-    await page.goto(`${origin}/?v=threads&w=channel:general`)
-    await page.waitForSelector('.th-sort')
-    await page.click('.th-sort')
-    await page.click('.agent-actions [role="menuitemradio"]:has-text("Name")')
-    await page.waitForTimeout(200)
+    await page.click('.th-earlier')
+    const count = await soon(
+      page,
+      () => ask(`document.querySelectorAll('.th-root').length`),
+      (now) => Number(now) > 9,
+    )
+    note('earlier', 'messages', Number(count) > 9, `${count} messages after one press`)
+    // Read as a list, kept for this channel.
+    await page.click('[aria-label="More for this channel"]')
+    await page.waitForSelector('.agent-actions[open] .action-row')
+    await page.waitForTimeout(150)
+    await shot('pressed-channel-menu')
+    await page.click('.agent-actions .action-row:has-text("Name")')
+    await page.waitForSelector('.th-page .th-rows li')
     await page.reload()
     await page.waitForSelector('.th-page .th-rows li')
     await page.waitForTimeout(300)
-    const first = await page.evaluate(
-      `document.querySelector('.th-page .th-rows li b')?.textContent`,
+    const first = await ask(`document.querySelector('.th-page .th-rows li b')?.textContent`)
+    note(
+      'as a list',
+      'by name',
+      first === 'Regal plan scrutiny' || first === 'and the hotel?',
+      `first is ${first}`,
     )
-    note('sort', '#general by name', first === 'Disk check', `first is ${first}`)
+    await shot('pressed-list')
     await page.fill('.th-find input', 'mds_stores')
-    await page.waitForTimeout(600)
-    const marked = await page.evaluate(`document.querySelectorAll('.th-hits mark').length`)
+    const marked = await soon(
+      page,
+      () => ask(`document.querySelectorAll('.th-hits mark').length`),
+      (now) => Number(now) > 0,
+    )
     note('search', 'what was said', Number(marked) > 0, `${marked} matches marked`)
     await shot('pressed-search')
     await page.keyboard.press('Escape')
     await page.keyboard.press('Meta+k')
     await page.waitForSelector('.find[open] input')
     await page.keyboard.type('Regal')
-    await page.waitForTimeout(500)
+    await page.waitForSelector('.find[open] .hit:has-text("Regal")')
     await page.keyboard.press('Enter')
     await until(page, `location.search.includes('topic:regal')`)
     note('find', '⌘K', true, 'went to the thread by its name')
   } catch (problem) {
-    if (shots !== null)
-      await page.screenshot({ path: join(shots, 'pressed-failed.png') }).catch(() => {})
+    await shot('pressed-failed').catch(() => {})
     note('pressed', 'desk', false, said(problem))
+  } finally {
+    await context.close()
+  }
+  await onPhone(made, origin, state)
+}
+
+/** On a phone a message sent leaves you in the channel, and back goes up one level at a time. */
+async function onPhone(made: Engine, origin: string, state: object): Promise<void> {
+  const { context, page } = await opened(made, state, SIZES[0] as Size, true)
+  const show = async () =>
+    `${await page.evaluate(`document.querySelector('.th-grid').dataset.show`)}`
+  /** Where it is, once that is `wanted`. */
+  const where = (wanted: string) => soon(page, show, (now) => now === wanted)
+  try {
+    await page.goto(`${origin}/?v=threads`)
+    await page.waitForSelector('a.th-group-hd')
+    await page.waitForTimeout(400)
+    await page.click('a.th-group-hd')
+    await page.waitForSelector('.th-root')
+    await page.click('.th-chan .th-box textarea')
+    await page.keyboard.type('from my phone')
+    await page.click('.th-chan .th-box .btn.main')
+    await page.waitForSelector(
+      '.th-root:last-child:not(.is-sending) .th-says:has-text("from my phone")',
+    )
+    const last = await page.evaluate(
+      `[...document.querySelectorAll('.th-root .th-says')].at(-1)?.textContent`,
+    )
+    note(
+      'phone',
+      'sent',
+      last === 'from my phone' && (await show()) === 'chan',
+      `${last}, in ${await show()}`,
+    )
+    await page.click('.th-chan .th-box textarea')
+    await page.keyboard.type('@')
+    await page.waitForSelector('.th-chan .trigger-row')
+    await page.waitForTimeout(200)
+    const rows = (await page.evaluate(
+      `[...document.querySelectorAll('.trigger-row')].map((one) => Math.round(one.getBoundingClientRect().height))`,
+    )) as number[]
+    note(
+      'phone',
+      'picker rows',
+      rows.every((one) => one >= 44),
+      `${rows.join(', ')}px tall`,
+    )
+    if (shots !== null) await page.screenshot({ path: join(shots, 'pressed-phone-at.png') })
+    await page.keyboard.press('Escape')
+    await page.click('.th-root:last-child .th-says')
+    note('phone', 'a message', (await where('main')) === 'main', `opened to ${await show()}`)
+    await page.click('.threads-screen > .mh .back')
+    note('phone', 'back', (await where('chan')) === 'chan', `back to ${await show()}`)
+    await page.click('.threads-screen > .mh .back')
+    note('phone', 'back again', (await where('side')) === 'side', `back to ${await show()}`)
+  } catch (problem) {
+    if (shots !== null)
+      await page.screenshot({ path: join(shots, 'pressed-phone-failed.png') }).catch(() => {})
+    note('pressed', 'phone', false, said(problem))
   } finally {
     await context.close()
   }

@@ -11,6 +11,7 @@ import { withoutHidden } from './machines.ts'
 import { type AppState, addTurn, focusTask, setQuestion } from './model.ts'
 import { FRAME_MS } from './pace.ts'
 import { following, pointerSequence, pointerShapes, type Skin, skinFor } from './skin.ts'
+import { BESIDE } from './view/threads.ts'
 import { Router } from './wire/actions.ts'
 import type { Agents } from './wire/agents.ts'
 import { Awake, caffeineHold } from './wire/awake.ts'
@@ -43,6 +44,7 @@ import { Lag, stalled } from './wire/lag.ts'
 import { Lanes } from './wire/lanes.ts'
 import { Looks, slowLook } from './wire/looks.ts'
 import { Machine } from './wire/machine.ts'
+import { Mentions } from './wire/mentions.ts'
 import { Mouse } from './wire/mouse.ts'
 import { newWhereFor } from './wire/new-where.ts'
 import { Notes } from './wire/notes.ts'
@@ -157,6 +159,7 @@ export class App {
   private readonly checks: Checks
   /** The skills the `/` menu lists after the commands (`wire/slash-skills.ts`). */
   private readonly skills: SlashSkills
+  private readonly mentions: Mentions
   /** What a line said to Tade is made of before the orchestrator hears it (`grammar.ts`). */
   private readonly said: SaidTo
   /** The away view: who may read Tade from off this machine, while this window is open. */
@@ -410,16 +413,27 @@ export class App {
     })
     // The `/` menu's skills: the orchestrator's for its line, an agent's for a line that goes to it.
     this.skills = new SlashSkills(this.wire, {
-      at: (state) => skillsAt(state, (thread) => this.heart.threads.whose(thread)),
+      at: (state) =>
+        skillsAt(
+          state,
+          (where) =>
+            where.startsWith('channel:')
+              ? this.heart.whoseChannel(where)
+              : this.heart.threads.whose(where),
+          (thread) => this.heart.threads.shown()?.fold.byKey.get(thread)?.with,
+        ),
       read: (at, taken) =>
         at.to === 'agent'
           ? this.opts.client.agentSkills(at.task)
           : this.orchestrators.of(at.id).skills(taken),
       send: (at, said, skill) => {
         if (at.thread !== null) this.heart.sayInThreadWith(at.thread, said, skill)
+        else if (at.to === 'talk' && at.channel !== undefined) this.heart.sayInChannel(said, skill)
         else if (at.to === 'talk') this.orchestrators.of(at.id).sayWithSkill(said, skill)
       },
     })
+    // The `@` picker's names: who can be asked where the line goes.
+    this.mentions = new Mentions(this.wire, (at) => this.heart.askableAt(at))
     this.checks = new Checks(this.wire, {
       sections: () => this.extensions.lists(),
       callId: () => this.extensions.callId(),
@@ -466,11 +480,12 @@ export class App {
       // A line typed with a thread open is that thread's (`thread-talk.ts`).
       say: (said) =>
         this.servers.say(said) ||
-        this.heart.sayInDraft(said) ||
+        this.heart.sayInChannel(said) ||
         this.heart.sayInThread(said) ||
         this.front.say(said),
       threads: () => this.heart.threads.shown() ?? undefined,
       skills: () => this.skills.shown(),
+      mentioned: () => this.mentions.shown(),
     })
     this.lanes = new Lanes(this.wire, {
       size: () => this.room(),
@@ -576,6 +591,7 @@ export class App {
       this.lanes,
       this.keyboard,
       this.skills,
+      this.mentions,
       this.files,
       this.agents,
       this.routes,
@@ -637,6 +653,7 @@ export class App {
       )
     }
     this.heart.threads.run = (action) => this.router.run(action)
+    this.heart.threads.beside = () => this.faceRoom().columns >= BESIDE
     this.closed = new Promise((resolve) => {
       this.settle = resolve
     })

@@ -197,6 +197,8 @@ describe('words said in a thread from away', () => {
       text: string,
       key: string,
       device: string,
+      files?: readonly unknown[],
+      to?: readonly string[],
     ) => Promise<string | null>,
   ) =>
     webAsking({
@@ -214,7 +216,7 @@ describe('words said in a thread from away', () => {
   const from = { how: 'remote' as const, device: DEVICE }
 
   it('go where the person’s typed in it go, as their device, and say what refused them', async () => {
-    const heard: string[][] = []
+    const heard: unknown[][] = []
     const said = asking([one], async (...args) => {
       heard.push(args)
       return heard.length === 1 ? null : 'that thread is gone'
@@ -225,6 +227,9 @@ describe('words said in a thread from away', () => {
       did: false,
       said: 'that thread is gone',
     })
+    // And whom a picker chose to answer goes with them.
+    await said.thread?.({ ...call, to: ['tade/ci-cache'] }, from)
+    expect(heard.at(-1)?.slice(3)).toEqual([DEVICE, undefined, ['tade/ci-cache']])
   })
 
   it('are refused from a device no longer paired, and where this machine shows no threads', async () => {

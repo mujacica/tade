@@ -213,6 +213,8 @@ export interface AwayDeps {
       device: string,
       /** What went with the words, by id and where each is kept here (`web-asking.ts`). */
       files?: readonly ThreadSaidFile[],
+      /** Whom a picker chose, by id. */
+      to?: readonly string[],
     ): Promise<string | null>
     /** Whether a line of a thread names this handed file's id: only such a file is read as a picture. */
     namesFile?(id: string): boolean

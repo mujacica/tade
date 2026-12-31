@@ -166,6 +166,9 @@ export interface OrchestratorDeps {
   compacted?: () => void
 }
 
+/** How long a thread's words wait for an orchestrator that is still starting. */
+const START_WAIT_MS = 60_000
+
 export class Orchestrator implements Subject {
   private readonly wire: Wiring
   private readonly deps: OrchestratorDeps
@@ -209,6 +212,8 @@ export class Orchestrator implements Subject {
   private theirsAt: number | null = null
   /** What happened that the orchestrator has not heard yet: it goes with the next thing said to it. */
   private newsWaiting: News[] = []
+  /** Whoever waits for it to be there (`arrives`): told null once it is, or why it is not. */
+  private arriving: ((failed: string | null) => void)[] = []
   /** The tasks as last seen, so what changed between two looks is news. */
   private seenTasks: readonly TaskSnapshot[] | null = null
   /** Its conversation, kept short and told what it is told now (`keeping.ts`). */
@@ -412,6 +417,7 @@ export class Orchestrator implements Subject {
   private use(thinker: Thinker): void {
     this.unheard?.()
     this.thinker = thinker
+    for (const hears of [...this.arriving]) hears(null)
     this.keeping.attached(thinker)
     this.unheard =
       thinker.onEvent?.((event) => {
@@ -558,6 +564,7 @@ export class Orchestrator implements Subject {
    * swallowed, which left a window that never answered anything and gave no reason.
    */
   failed(reason: string): void {
+    for (const hears of [...this.arriving]) hears(`it did not start: ${reason}`)
     this.wire.put(
       withTranscript(
         this.wire.state,
@@ -686,8 +693,6 @@ export class Orchestrator implements Subject {
     files: readonly string[] = [],
     /** The skill the words call (`slash-skills.ts`), which goes to the model under them. */
     skill?: SkillSaid,
-    /** Told why where nothing answered, beside this conversation saying so. */
-    failed?: (why: string) => void,
   ): Promise<string> {
     if (!this.thinker && !this.deps.need) return 'The orchestrator is still starting.'
     this.wire.put(
@@ -703,10 +708,29 @@ export class Orchestrator implements Subject {
         withTranscript(this.wire.state, problem(this.wire.state.transcript, said, this.wire.now())),
       )
       this.wire.draw()
-      failed?.(why(err))
       return ''
     }
     const images = files.flatMap((path) => readImage(path) ?? [])
+    const { message } = this.framed(text, about)
+    try {
+      return await this.thinker.ask(message, images, skill ? { skill } : undefined)
+    } catch (err) {
+      this.wire.put(
+        withTranscript(
+          this.wire.state,
+          problem(this.wire.state.transcript, why(err), this.wire.now()),
+        ),
+      )
+      return ''
+    }
+  }
+
+  /**
+   * Their words as they go to it: under what Tade says of now — where they are, the other
+   * machines, `about` — and with the news it has not heard. `unsaid` puts that news back where
+   * the words never reached it.
+   */
+  private framed(text: string, about: string | null): { message: string; unsaid: () => void } {
     // What happened since it last heard goes with what you said, so what
     // answers you knows it — and is shown, since it is part of what was asked.
     this.newsWaiting = this.newsWaiting.filter((one) => this.mayBeTold(one.text))
@@ -725,19 +749,80 @@ export class Orchestrator implements Subject {
     const there = this.machinesNow()
     const above = [here, there, about].filter(Boolean).join('\n\n') || null
     const message = withNews(text, this.newsWaiting, clockOf, THEIR_WORDS, above, this.linkOf)
+    const news = this.newsWaiting
     this.newsWaiting = []
-    try {
-      return await this.thinker.ask(message, images, skill ? { skill } : undefined)
-    } catch (err) {
-      this.wire.put(
-        withTranscript(
-          this.wire.state,
-          problem(this.wire.state.transcript, why(err), this.wire.now()),
-        ),
-      )
-      failed?.(why(err))
-      return ''
+    return {
+      message,
+      unsaid: () => {
+        this.newsWaiting = [...news, ...this.newsWaiting].slice(-NEWS_MAX)
+      },
     }
+  }
+
+  /**
+   * What a thread asks, as a turn of its own (`Thinker.askAlone`): waited for however long it
+   * takes, `began` told as the turn begins. Throws, in words, where nothing was answered: the
+   * thread says why, where the question is.
+   */
+  async askAlone(
+    text: string,
+    about: () => string | Promise<string>,
+    files: readonly string[] = [],
+    skill?: SkillSaid,
+    began: () => void = () => {},
+  ): Promise<string> {
+    await this.needed()
+    if (!this.thinker) await this.arrives()
+    const thinker = this.thinker
+    if (!thinker) throw new Error(`${this.called()} is not running`)
+    const images = files.flatMap((path) => readImage(path) ?? [])
+    let unsaid = () => {}
+    let begun = false
+    const begins = () => {
+      begun = true
+      if (files.length > 0) {
+        this.answering = files
+        this.answeringDevice = true
+      }
+      this.wire.put(
+        withTranscript(this.wire.state, thinking(this.wire.state.transcript, this.wire.now())),
+      )
+      this.wire.draw()
+      began()
+    }
+    const words = async () => {
+      const framed = this.framed(text, await about())
+      unsaid = framed.unsaid
+      return framed.message
+    }
+    try {
+      if (thinker.askAlone) return await thinker.askAlone(words, images, { skill, began: begins })
+      const message = await words()
+      begins()
+      return await thinker.ask(message, images, skill ? { skill } : undefined)
+    } catch (err) {
+      if (!begun) unsaid()
+      throw err
+    }
+  }
+
+  /** Settled once it is there to ask, or could not be started: a thread's words wait for a start. */
+  private arrives(): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(
+        () => done(() => reject(new Error(`${this.called()} is not running`))),
+        START_WAIT_MS,
+      )
+      timer.unref?.()
+      const done = (how: () => void) => {
+        clearTimeout(timer)
+        this.arriving = this.arriving.filter((one) => one !== hears)
+        how()
+      }
+      const hears = (failed: string | null) =>
+        done(() => (failed === null ? resolve() : reject(new Error(failed))))
+      this.arriving.push(hears)
+    })
   }
 
   /**

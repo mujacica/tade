@@ -309,16 +309,12 @@ describe('words among the lines', () => {
     expect(withAgentWords([line(10, 'kept')], [], true)).toEqual([line(10, 'kept')])
   })
 
-  it("draws a task thread's own agent; a thread with no task draws none", () => {
-    expect(agentOfThread('tade/fix')).toBe('tade/fix')
+  it("draws a task thread's own agent's conversation, and no other thread's", () => {
+    expect(agentOfThread('task:tade/fix')).toBe('tade/fix')
+    expect(agentOfThread('task:chats/5')).toBe('chats/5')
+    // A thread's own agent speaks in lines of it, and a task made there in its own conversation.
+    expect(agentOfThread('topic:k7f2')).toBeNull()
     expect(agentOfThread(null)).toBeNull()
-  })
-
-  it("draws a topic's thread agent, read off its key, and a task made there before it", () => {
-    expect(agentOfThread(null, 'topic:k7f2')).toBe('here/k7f2')
-    expect(agentOfThread('tade/fix', 'topic:k7f2')).toBe('tade/fix')
-    expect(agentOfThread(null, 'asked:a1')).toBeNull()
-    expect(agentOfThread(null, 'topic:')).toBeNull()
   })
 })
 
@@ -382,24 +378,6 @@ describe('the Threads place hands the open thread its words', () => {
     expect((await factsOf(threads)).said).toEqual({ thread: 'task:tade/fix', words: null })
     await settle()
     expect((await factsOf(threads)).said?.words).toEqual([{ n: 1, at: T0, says: 'done it' }])
-  })
-
-  it("an open topic's thread agent's words, read off its key", async () => {
-    const asked: string[] = []
-    const reader = readerOf(
-      () => [{ n: 1, at: T0, says: 'the fan is Spotlight' }],
-      async (task) => {
-        asked.push(task)
-        return source(task)
-      },
-    )
-    const threads = placeWith(open('topic:t1'), reader.words)
-    expect((await factsOf(threads)).said).toEqual({ thread: 'topic:t1', words: null })
-    await settle()
-    expect((await factsOf(threads)).said?.words).toEqual([
-      { n: 1, at: T0, says: 'the fan is Spotlight' },
-    ])
-    expect(new Set(asked)).toEqual(new Set(['here/t1']))
   })
 
   it('none with no reader, none while no thread is open', async () => {

@@ -1,8 +1,11 @@
 import { addSpend, markOf, noSpend, type PlanSource, planStandings, type Spend } from '@tade/core'
 import {
+  ChannelSaid,
+  MentionsSaid,
   type PlaceSaid,
   PlacesSaid,
   RecentThreadsSaid,
+  type RootSaid,
   type ThreadLineSaid,
   type ThreadSaid,
   ThreadsSaid,
@@ -1155,6 +1158,9 @@ const channel = (name: string, over: Partial<PlaceSaid> = {}): PlaceSaid => ({
   archived: false,
   pinned: false,
   follows: [],
+  answers: { who: 'orchestrator', name: 'Tade', from: 'default' },
+  unreadFollowed: 0,
+  newest: null,
   rev: name,
   ...over,
 })
@@ -1203,6 +1209,7 @@ const STRIPE_THREAD = threadOf('task:checkout/stripe-v15', {
   opening: { at: iso(30), by: 'you', says: 'Upgrade checkout to Stripe 15.' },
   replies: 3,
   messages: 4,
+  with: { who: 'orchestrator', name: 'Tade' },
 })
 const RELEASES: ThreadSaid[] = [
   STRIPE_THREAD,
@@ -1246,34 +1253,141 @@ const THREAD_PLACES = PlacesSaid.parse({
   default: 'channel:general',
   pinned: [{ kind: 'thread', key: 'topic:release-2-4', title: 'Release 2.4' }],
   channels: [
-    channel('general', { unread: 1, threads: 4 }),
-    channel('releases', { unread: 3, waiting: 1, threads: RELEASES.length }),
-    channel('incidents', { unread: 1, threads: 2 }),
+    channel('general', {
+      unread: 1,
+      threads: 4,
+      newest: {
+        at: iso(41),
+        by: 'orchestrator',
+        who: 'Tade',
+        says: 'Friday: the ledger report, and nothing else.',
+      },
+    }),
+    channel('releases', {
+      unread: 3,
+      unreadFollowed: 2,
+      waiting: 1,
+      threads: RELEASES.length,
+      newest: {
+        at: iso(2),
+        by: 'agent',
+        who: 'stripe-v15',
+        says: 'Run npm i stripe@15 to pull in the new API?',
+      },
+    }),
+    channel('incidents', {
+      unread: 1,
+      threads: 2,
+      newest: { at: iso(38), by: 'watch', who: 'Sentry', says: '14 events in the last hour' },
+    }),
   ],
   archived: [],
   left: 0,
   why: null,
 })
+const TADE_ID = { id: '@tade', name: 'Tade' }
+const STRIPE_ID = { id: 'checkout/stripe-v15', name: 'stripe-v15' }
+const REFUNDS_ID = { id: 'checkout/refunds', name: 'refunds' }
+const rootOf = (thread: string, minutes: number, says: string, over: Partial<RootSaid> = {}) =>
+  ({
+    thread,
+    title: says,
+    by: 'you',
+    who: 'You',
+    at: iso(minutes),
+    says,
+    with: { who: 'orchestrator', name: 'Tade' },
+    faces: [TADE_ID],
+    replies: 1,
+    replied: iso(minutes - 1),
+    state: null,
+    unread: false,
+    followed: true,
+    muted: false,
+    pinned: false,
+    rev: 'r',
+    ...over,
+  }) satisfies RootSaid
+/** #releases as it was said: what a person typed, an automation's message, and what hangs under each. */
+const RELEASE_ROOTS: RootSaid[] = [
+  rootOf('topic:release-2-4', 96, 'Draft the 2.4 release notes, ledger-api first.', {
+    with: { who: 'agent', name: 'Agent' },
+    faces: [{ id: 'here/rel24', name: 'Agent' }],
+    replies: 4,
+    replied: iso(9),
+    unread: true,
+    pinned: true,
+  }),
+  rootOf('run:weekly-notes:2026-12-26', 74, 'Weekly notes: **3 merged**, 1 red check.', {
+    by: 'agent',
+    from: 'checkout/weekly-notes',
+    who: 'weekly-notes',
+    replies: 0,
+    replied: null,
+    faces: [],
+  }),
+  rootOf('topic:note', 52, 'note: ask finance about the annual Stripe price', {
+    with: { who: 'nobody', name: 'Nobody' },
+    faces: [],
+    replies: 0,
+    replied: null,
+  }),
+  rootOf('task:checkout/stripe-v15', 30, 'Upgrade checkout to Stripe 15.', {
+    faces: [TADE_ID, STRIPE_ID],
+    replies: 3,
+    replied: iso(2),
+    unread: true,
+    state: { is: 'asks', who: null },
+  }),
+  rootOf('topic:refunds', 14, '@refunds does yours wait on the Stripe work?', {
+    faces: [REFUNDS_ID],
+    replied: iso(13),
+  }),
+]
 const STRIPE_LINES: ThreadLineSaid[] = [
-  { seq: 1, at: iso(30), by: 'you', kind: 'said', says: 'Upgrade checkout to Stripe 15.' },
+  {
+    seq: 1,
+    at: iso(30),
+    by: 'you',
+    who: 'You',
+    kind: 'said',
+    says: 'Upgrade checkout to Stripe 15.',
+  },
   {
     seq: 2,
     at: iso(29),
     by: 'orchestrator',
+    from: '@tade',
+    who: 'Tade',
     kind: 'said',
     says: 'Started stripe-v15 in checkout. It will ask before it installs anything.',
+    answers: 1,
   },
   {
     seq: 3,
-    at: iso(12),
-    by: 'agent',
-    kind: 'said',
-    says: 'The webhook signature check moved to stripe.webhooks.constructEventAsync.',
+    at: iso(29),
+    by: 'tade',
+    who: 'Tade',
+    kind: 'notice',
+    says: 'checkout/stripe-v15 was made here',
+    task: 'checkout/stripe-v15',
+    job: 'checkout/stripe-v15',
   },
   {
     seq: 4,
+    at: iso(12),
+    by: 'agent',
+    from: 'checkout/stripe-v15',
+    who: 'stripe-v15',
+    kind: 'said',
+    says: 'The webhook signature check moved to `stripe.webhooks.constructEventAsync`.',
+  },
+  {
+    seq: 5,
     at: iso(2),
     by: 'agent',
+    from: 'checkout/stripe-v15',
+    who: 'stripe-v15',
     kind: 'card',
     says: 'Run npm i stripe@15 to pull in the new API?',
     card: { waiting: 'approval:checkout/stripe-v15:req_31', rev: 'req_31' },
@@ -1301,10 +1415,30 @@ function threadsRead(name: string, query: URLSearchParams): unknown {
       why: null,
     })
   }
+  if (name === 'channel') {
+    const open = query.get('channel') ?? ''
+    const roots = open === 'channel:releases' ? RELEASE_ROOTS : []
+    return ChannelSaid.parse({ channel: open, roots, left: 0, before: null, why: null })
+  }
+  if (name === 'mentions') return MentionsSaid.parse({ who: [], left: 0, why: null })
   const thread = RELEASES.find((one) => one.key === query.get('thread')) ?? null
   return ThreadViewSaid.parse({
     thread,
     lines: thread === STRIPE_THREAD ? STRIPE_LINES : [],
+    ...(thread === STRIPE_THREAD
+      ? {
+          asks: [],
+          jobs: [
+            {
+              task: 'checkout/stripe-v15',
+              title: 'stripe-v15',
+              state: 'needs-you',
+              model: 'Opus 5.5',
+              at: iso(29),
+            },
+          ],
+        }
+      : {}),
     left: 0,
     agentWords: 'read',
     why: null,

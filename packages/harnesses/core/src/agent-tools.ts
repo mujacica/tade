@@ -178,6 +178,30 @@ export const SEARCH_THREADS_TOOL = {
   },
 } as const
 
+/**
+ * How a task's agent answers somebody who asked it something in a thread (`@tade/core`'s
+ * `who-answers.ts`): the words go where they were asked, and not only in its own conversation.
+ * Answered by the window (`@tade/workbench`'s `thread-asks.ts`), which files its last words there
+ * instead where a turn ends without it.
+ */
+export const THREAD_REPLY_TOOL = {
+  name: 'tade_thread_reply',
+  description:
+    'Answer a question the person asked you in a thread in Tade: your words are filed in that thread, where they are reading. Such a message says which thread it is from and its question number. Answer what was asked, briefly and for somebody who has not read your work, then carry on with what you were doing. Only for a message that says it came from a thread.',
+  parameters: {
+    type: 'object',
+    properties: {
+      text: { type: 'string', description: 'Your answer, as the person reads it in the thread.' },
+      question: {
+        type: 'integer',
+        description: 'The question number the message gave. Leave it out where only one waits.',
+      },
+    },
+    required: ['text'],
+    additionalProperties: false,
+  },
+} as const
+
 /** The tool an agent reports with before it finishes. */
 export const LEFTOVERS_TOOL = {
   name: 'tade_leftovers',

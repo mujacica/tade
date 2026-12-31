@@ -255,9 +255,9 @@ export const THREADS_KEYS = {
   /** The channel before and after the open one down the side, as Slack's alt+up and down. */
   previousChannel: '[',
   nextChannel: ']',
-  /** From an open thread back to its channel's list. */
+  /** Close the open thread, back to its channel. */
   back: 'b',
-  /** A new thread, a draft until something is sent in it: in the channel open, or one you name. */
+  /** The line, on the open channel, whose every message begins a thread; or on one you name. */
   new: 'n',
   newIn: 'N',
   /** Talk about this: the line to Tade, opened. */

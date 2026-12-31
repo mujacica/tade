@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { CHATS, placesFrom, type TadeEvent, type TaskId, threadsFrom } from '@tade/core'
 import { type HarnessSession, resumeOffer } from '@tade/harnesses-core'
 import { conversationKey } from '@tade/harnesses-durable'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   durableConversation,
   durableLaunchOf,
@@ -13,7 +13,6 @@ import {
 } from '../../../test/fixtures/durable.ts'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import {
-  agentReplied,
   BACKGROUND_ENDED,
   bringBackThreadAgent,
   type ClosedChatHost,
@@ -301,6 +300,14 @@ describe('thread agents: here/<topic> (THREADS-FLOW.md §4)', () => {
     endDurableHost(home)
   })
 
+  /** An agent's turn ends having said this last, as its supervisor tells what threads asked. */
+  const ends = async (task: string, said: string) => {
+    client.threadAsks.ended(task, said)
+    await vi.waitFor(async () =>
+      expect(await client.log.read({ types: ['said_back'] })).not.toHaveLength(0),
+    )
+  }
+
   /** A topic started in `#tade-here`, as the orchestrator or the person starts one. */
   const started = (topic: string, title: string) =>
     client.log.append({
@@ -470,7 +477,7 @@ describe('thread agents: here/<topic> (THREADS-FLOW.md §4)', () => {
     // What was said in its thread: the person's words, and its own reply filed at a turn's end.
     const words = new ThreadWords(home, (input) => client.log.append(input))
     await words.say('topic:g1', 'why is my laptop’s fan going?', { key: 'k1', surface: 'tade' })
-    await agentReplied(home, client.log, 'here/g1', 'mds_stores is reindexing ~/Library.')
+    await ends('here/g1', 'mds_stores is reindexing ~/Library.')
     await stopThreadAgent(client, 'topic:g1')
     const asked: Parameters<Workbench['startAgent']>[0][] = []
     const watched = Object.assign(Object.create(client) as Workbench, {
@@ -495,7 +502,7 @@ describe('thread agents: here/<topic> (THREADS-FLOW.md §4)', () => {
     await openThreadAgent(client, 'topic:f1', { cwd: somewhere })
     const words = new ThreadWords(home, (input) => client.log.append(input))
     await words.say('topic:f1', 'why is my laptop’s fan going?', { key: 'k1', surface: 'tade' })
-    await agentReplied(home, client.log, 'here/f1', 'mds_stores is reindexing ~/Library.')
+    await ends('here/f1', 'mds_stores is reindexing ~/Library.')
     client.memory.remember('Answer in short sentences.', null, 'you')
     client.memory.remember('About the app only.', 'app', 'you')
     const before = await threadKnowsOf(client, 'topic:f1', client.memory.all())
@@ -534,7 +541,7 @@ describe('thread agents: here/<topic> (THREADS-FLOW.md §4)', () => {
 
   it('files its last words in a turn as a line of its thread, counted as unread (design §4.3)', async () => {
     await started('topic:r1', 'Fan noise')
-    await agentReplied(home, client.log, 'here/r1', 'It was Spotlight.')
+    await ends('here/r1', 'It was Spotlight.')
     const [back] = await client.log.read({ types: ['said_back'] })
     expect(back).toMatchObject({
       task: null,
@@ -551,7 +558,8 @@ describe('thread agents: here/<topic> (THREADS-FLOW.md §4)', () => {
     expect(fold.byKey.get('topic:r1')).toMatchObject({ unread: 1, messages: 2 })
     expect(fold.byKey.get('topic:r1')?.lines.at(-1)).toMatchObject({ by: 'agent', kind: 'said' })
     // A task's agent is no thread's: nothing is filed.
-    await agentReplied(home, client.log, 'app/refunds', 'done')
+    client.threadAsks.ended('app/refunds', 'done')
+    await new Promise((resolve) => setImmediate(resolve))
     expect(await client.log.read({ types: ['said_back'] })).toHaveLength(1)
   })
 

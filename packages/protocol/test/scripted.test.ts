@@ -37,7 +37,7 @@ import type { GlanceTask } from '../src/glance.ts'
 import { makeDeviceKey } from '../src/keys.ts'
 import { askToLink, pollOnce } from '../src/linking.ts'
 import { diffAdding, SCRIPTED_LANE, ScriptedServer } from '../src/scripted.ts'
-import { ScriptedThreads } from '../src/scripted-threads.ts'
+import { SCRIPTED_AGENT, ScriptedThreads } from '../src/scripted-threads.ts'
 import { ThreadsSaid } from '../src/threads.ts'
 
 /** A glance with nothing on it, for a test to add to. */
@@ -303,6 +303,13 @@ serverConformance('scripted', async () => {
       })
       return { topic }
     },
+    answering: async () => ({
+      agent: SCRIPTED_AGENT,
+      elsewhere: 'northwind',
+      failing: (on) => {
+        server.backend.threads.failing = on
+      },
+    }),
     quieting: async (topic) => {
       server.backend.threads.sweep(topic)
     },

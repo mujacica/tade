@@ -3,7 +3,13 @@ import type { Outcome } from './frames.ts'
 import type { ReadAsk, Readed } from './place.ts'
 import {
   ARCHIVED_PAGE,
+  ASKED_MOST,
+  CHANNEL_ANSWERS,
   CHANNEL_CHANGES,
+  CHANNEL_PAGE,
+  type ChannelSaid,
+  type MentionSaid,
+  type MentionsSaid,
   type ModelChoiceSaid,
   type PlaceSaid,
   type PlacesSaid,
@@ -43,6 +49,8 @@ interface Channel {
   pinned: boolean
   /** Its default model (`channels.<id>.model`), '' as every thread. */
   model: string
+  /** Who answers a new thread in it, '' as every thread. */
+  answers: '' | (typeof CHANNEL_ANSWERS)[number]
 }
 
 /** What a model chip may offer in a scripted Tade: the three sizes. */
@@ -89,6 +97,10 @@ interface HeldThread {
     card?: { waiting: string; rev: string }
     files?: AttachmentFile[]
     waited?: number
+    from?: string
+    to?: string[]
+    answers?: number
+    job?: string
   }[]
   seen: number
   created: string
@@ -98,6 +110,11 @@ interface HeldThread {
   autoArchived: boolean
   /** Its summary, where one was written beside its words. */
   summary?: string
+  /** Who answers in it, and what was asked in it and is not answered yet. */
+  with: string
+  asks: { line: number; to: string; at: string; failed?: string }[]
+  /** Unfollowed by hand: writing in it follows it no more. */
+  unfollowed: boolean
   /** When the person last wrote in it or opened it, and which. */
   active: { at: string; how: 'wrote' | 'opened' } | null
 }
@@ -113,6 +130,21 @@ const firstWords = (text: string): string => {
   return `${(at > 15 ? cut.slice(0, at) : cut).trimEnd()}…`
 }
 
+/** Tade's own orchestrator, and one that answers only in its own channels. */
+const TADE = '@tade'
+const ELSEWHERE = 'northwind'
+/** The agent a scripted Tade has at work, to be mentioned. */
+export const SCRIPTED_AGENT = 'tade/ci-cache'
+
+const nameOf = (id: string): string =>
+  id === TADE
+    ? 'Tade'
+    : id === ELSEWHERE
+      ? 'Northwind'
+      : id.startsWith('here/')
+        ? 'Agent'
+        : id.slice(id.indexOf('/') + 1)
+
 const whoOf = (by: (typeof THREAD_BYS)[number]): string =>
   by === 'you' ? 'You' : by === 'agent' ? 'Agent' : by === 'orchestrator' ? 'Tade' : 'Tade'
 
@@ -125,17 +157,28 @@ export class ScriptedThreads {
       muted: false,
       pinned: false,
       model: '',
+      answers: '',
     },
   ]
   private readonly threads = new Map<string, HeldThread>()
   private seq = 0
+  /** Every question from now on fails, until it is asked again: what `retry` is for. */
+  failing = false
   private minted = 0
 
   /** A channel a test made, as `place_made` would: its key. */
   channel(name: string): string {
     const key = `channel:${name}`
     if (!this.channels.some((one) => one.key === key))
-      this.channels.push({ key, name, archived: false, muted: false, pinned: false, model: '' })
+      this.channels.push({
+        key,
+        name,
+        archived: false,
+        muted: false,
+        pinned: false,
+        model: '',
+        answers: '',
+      })
     return key
   }
 
@@ -177,7 +220,7 @@ export class ScriptedThreads {
   ): void {
     const lines: HeldThread['lines'] = (over.lines ?? []).map((says) => ({
       seq: ++this.seq,
-      at: new Date(Date.now() + this.seq).toISOString(),
+      at: new Date().toISOString(),
       by: 'tade',
       kind: 'said',
       says,
@@ -185,7 +228,7 @@ export class ScriptedThreads {
     if (over.card)
       lines.push({
         seq: ++this.seq,
-        at: new Date(Date.now() + this.seq).toISOString(),
+        at: new Date().toISOString(),
         by: 'agent',
         kind: 'card',
         says: over.card.says,
@@ -213,7 +256,22 @@ export class ScriptedThreads {
       model: '',
       pending: false,
       autoArchived: false,
+      with: 'orchestrator',
+      asks: [],
+      unfollowed: false,
       active: null,
+    })
+  }
+
+  /** Work made in a thread while it was answered: a line that is its card. */
+  made(key: string, task: string): void {
+    this.threads.get(key)?.lines.push({
+      seq: ++this.seq,
+      at: new Date().toISOString(),
+      by: 'tade',
+      kind: 'notice',
+      says: `${task} was made here`,
+      job: task,
     })
   }
 
@@ -227,9 +285,17 @@ export class ScriptedThreads {
   }
 
   /** A line said into a thread's conversation (`say`), as the person: a new line brings an archived one back. */
-  said(key: string, text: string, files?: AttachmentFile[]): boolean {
+  said(
+    key: string,
+    text: string,
+    files?: AttachmentFile[],
+    /** Whom it asks, as a picker chose them; read from the words where left out. */
+    picked?: readonly string[],
+  ): boolean {
     const one = this.threads.get(key)
     if (!one) return false
+    const to = this.asked(one, text, picked)
+    if (typeof to === 'string') return false
     const at = new Date().toISOString()
     one.lines.push({
       seq: ++this.seq,
@@ -238,14 +304,172 @@ export class ScriptedThreads {
       kind: 'said',
       says: text,
       ...(files && files.length > 0 ? { files } : {}),
+      to,
     })
-    one.followed = true
+    this.ask(one, to)
+    if (!one.unfollowed) one.followed = true
     one.active = { at, how: 'wrote' }
     if (one.archived && one.autoArchived) {
       one.archived = false
       one.autoArchived = false
     }
     return true
+  }
+
+  /** Whom words in a thread ask, or why they cannot be: whoever they mention, else who answers there. */
+  asked(
+    one: Pick<HeldThread, 'key' | 'with'>,
+    text: string,
+    picked?: readonly string[],
+  ): string[] | string {
+    const known = this.known(one.key)
+    const named = [...(picked ?? [])]
+    for (const [, name] of text.matchAll(/(?<![\w@.])@([\w./-]+)/g)) {
+      const found = known.find((each) => each.says === name || each.id === name)
+      if (found && !named.includes(found.id)) named.push(found.id)
+    }
+    for (const id of named) {
+      const found = known.find((each) => each.id === id)
+      if (!found) return `There is no ${id} here to ask.`
+      if (found.why !== null) return `${found.name} cannot be asked here: ${found.why}`
+    }
+    if (named.length > ASKED_MOST) return `One message asks at most ${ASKED_MOST}.`
+    if (named.length > 0) return named
+    if (one.with === 'nobody') return []
+    if (one.with === 'orchestrator') return [TADE]
+    return [one.with === 'agent' ? `here/${one.key.slice('topic:'.length)}` : one.with]
+  }
+
+  /** Why words in a thread cannot be said, or null where they can. */
+  refused(key: string, text: string, picked?: readonly string[]): string | null {
+    const one = this.threads.get(key)
+    const to = one ? this.asked(one, text, picked) : []
+    return typeof to === 'string' ? to : null
+  }
+
+  /** Whoever the newest line asks answers it at once, in the thread — or fails to, where `failing`. */
+  private ask(one: HeldThread, to: readonly string[]): void {
+    const line = one.lines.at(-1)?.seq ?? 0
+    for (const id of to) {
+      // A thread's own agent thinks until a test says its turn is over (`busy`).
+      if (id.startsWith('here/')) continue
+      this.answer(one, line, id)
+    }
+  }
+
+  private answer(one: HeldThread, line: number, id: string): void {
+    const at = new Date().toISOString()
+    one.asks = one.asks.filter((ask) => ask.line !== line || ask.to !== id)
+    if (this.failing) {
+      const failed = `${nameOf(id)} could not answer: its model could not be reached`
+      one.asks.push({ line, to: id, at, failed })
+      one.lines.push({ seq: ++this.seq, at, by: 'tade', kind: 'notice', says: failed })
+      return
+    }
+    const asking = one.lines.find((each) => each.seq === line)
+    one.lines.push({
+      seq: ++this.seq,
+      at,
+      by: id.includes('/') ? 'agent' : 'orchestrator',
+      kind: 'said',
+      says: `heard: ${asking?.says ?? ''}`,
+      from: id,
+      answers: line,
+    })
+  }
+
+  /** Who may be mentioned here, or why not. */
+  private known(thread: string | null): MentionSaid[] {
+    const one = thread === null ? undefined : this.threads.get(thread)
+    const inThread = (id: string) => one?.lines.some((line) => line.from === id) === true
+    const orchestrator = (id: string, says: string, why: string | null): MentionSaid => ({
+      id,
+      kind: 'orchestrator',
+      name: nameOf(id),
+      says,
+      project: null,
+      state: null,
+      inThread: inThread(id),
+      why,
+    })
+    return [
+      orchestrator(TADE, 'tade', null),
+      orchestrator(ELSEWHERE, ELSEWHERE, 'answers only in its own channels'),
+      {
+        id: SCRIPTED_AGENT,
+        kind: 'agent',
+        name: nameOf(SCRIPTED_AGENT),
+        says: nameOf(SCRIPTED_AGENT),
+        project: 'tade',
+        state: 'working',
+        inThread: inThread(SCRIPTED_AGENT),
+        why: null,
+      },
+    ]
+  }
+
+  private withOf(one: Pick<HeldThread, 'with'>): NonNullable<ThreadSaid['with']> {
+    const name =
+      one.with === 'orchestrator'
+        ? 'Tade'
+        : one.with === 'agent'
+          ? 'Agent'
+          : one.with === 'nobody'
+            ? 'Nobody'
+            : nameOf(one.with)
+    return { who: one.with, name }
+  }
+
+  /** A channel's messages: each thread's first line, in the order said, paged back. */
+  private channelSaid(key: string, before: string | null): ChannelSaid {
+    const known = this.channels.some((one) => one.key === key)
+    const at = (one: HeldThread) =>
+      `${String(Date.parse(one.lines[0]?.at ?? '')).padStart(15, '0')}~${String(one.lines[0]?.seq ?? 0).padStart(12, '0')}`
+    const all = this.inChannel(key)
+      .filter((one) => one.lines.length > 0)
+      .map((one) => ({ one, at: at(one) }))
+      .filter((each) => before === null || each.at < before)
+      .sort((a, b) => (a.at < b.at ? -1 : 1))
+    const page = all.slice(-CHANNEL_PAGE)
+    return {
+      channel: key,
+      roots: page.map(({ one }) => {
+        const root = one.lines[0] as HeldThread['lines'][number]
+        const under = one.lines.slice(1)
+        const said = under.filter((line) => line.kind === 'said')
+        const asks = one.asks.at(-1)
+        const faces = [...new Set(said.flatMap((line) => (line.from ? [line.from] : [])))].slice(-3)
+        return {
+          thread: one.key,
+          title: one.title,
+          by: root.by,
+          who: whoOf(root.by),
+          at: root.at,
+          says: root.says.slice(0, 2_000),
+          ...(root.files ? { files: root.files } : {}),
+          with: this.withOf(one),
+          faces: faces.map((id) => ({ id, name: nameOf(id) })),
+          replies: said.length,
+          replied: said.at(-1)?.at ?? null,
+          state: one.lines.some((line) => line.card)
+            ? { is: 'asks' as const, who: null }
+            : asks
+              ? {
+                  is: asks.failed ? ('failed' as const) : ('thinking' as const),
+                  who: nameOf(asks.to),
+                }
+              : null,
+          unread: one.seen < one.lines.length,
+          followed: one.followed,
+          muted: one.muted,
+          pinned: one.pinned,
+          rev: this.threadSaid(one).rev,
+        }
+      }),
+      left: all.length - page.length,
+      before: all.length > page.length ? (page[0]?.at ?? null) : null,
+      why: known ? null : 'there is no such channel here',
+    }
   }
 
   /** Tade's notice that its agent's wait on CI settled, `ms` after it began (#109). */
@@ -314,6 +538,19 @@ export class ScriptedThreads {
       }
       return { body: JSON.stringify(said), refused: null }
     }
+    if (asked.name === 'channel')
+      return { body: JSON.stringify(this.channelSaid(asked.channel, asked.before)), refused: null }
+    if (asked.name === 'mentions') {
+      const q = asked.q.toLowerCase()
+      const said: MentionsSaid = {
+        who: this.known(asked.thread)
+          .filter((one) => `${one.says} ${one.name}`.toLowerCase().includes(q))
+          .sort((a, b) => Number(b.inThread) - Number(a.inThread)),
+        left: 0,
+        why: null,
+      }
+      return { body: JSON.stringify(said), refused: null }
+    }
     if (asked.name === 'thread search') return this.search(asked.q, asked.channel)
     if (asked.name === 'recent threads') {
       const said: RecentThreadsSaid = {
@@ -337,7 +574,25 @@ export class ScriptedThreads {
     const said: ThreadViewSaid = one
       ? {
           thread: this.threadSaid(one),
-          lines: one.lines.map((line) => ({ ...line })),
+          lines: one.lines.map((line) => ({
+            ...line,
+            who: line.from ? nameOf(line.from) : whoOf(line.by),
+          })),
+          asks: one.asks.map((ask) => ({ ...ask, name: nameOf(ask.to) })),
+          jobs: one.lines.flatMap((line) =>
+            line.job
+              ? [
+                  {
+                    task: line.job,
+                    title: nameOf(line.job),
+                    state: 'working' as const,
+                    doing: 'Running the tests',
+                    model: 'Opus 5.5',
+                    at: line.at,
+                  },
+                ]
+              : [],
+          ),
           left: 0,
           agentWords: one.agent ? 'read' : 'none',
           why: null,
@@ -355,7 +610,8 @@ export class ScriptedThreads {
       return verb === 'thread' ||
         verb === 'channel' ||
         verb === 'threadagent' ||
-        verb === 'channelmodel'
+        verb === 'channelmodel' ||
+        verb === 'channelanswers'
         ? 'malformed'
         : null
     const was = str('was')
@@ -373,6 +629,17 @@ export class ScriptedThreads {
         rev: this.placeSaid(one).rev,
         said: `new threads in #${one.name} run on ${LABELS[one.model || 'medium'] ?? one.model}`,
       }
+    }
+    if (verb === 'channelanswers') {
+      const one = this.channels.find((each) => each.key === str('channel'))
+      if (!one) return { did: false, rev: 'gone', said: 'there is no such channel' }
+      const now = this.placeSaid(one).rev
+      if (was !== now)
+        return { did: false, rev: now, said: 'that channel changed since your screen showed it' }
+      const answers = ['', ...CHANNEL_ANSWERS].find((each) => each === call.answers)
+      if (answers === undefined) return 'malformed'
+      one.answers = answers as Channel['answers']
+      return { did: true, rev: this.placeSaid(one).rev, said: `set who answers in #${one.name}` }
     }
     if (verb === 'channel') {
       if (!(CHANNEL_CHANGES as readonly string[]).includes(change)) return 'malformed'
@@ -392,6 +659,7 @@ export class ScriptedThreads {
           muted: false,
           pinned: false,
           model: '',
+          answers: '',
         })
         return { did: true, rev: `channel:${id}`, said: `made #${name}` }
       }
@@ -412,6 +680,8 @@ export class ScriptedThreads {
       if (!(THREAD_CHANGES as readonly string[]).includes(change)) return 'malformed'
       // `notify` goes with the `notify` change and no other (`ThreadActBody`).
       if ((change === 'notify') !== (call.notify !== undefined)) return 'malformed'
+      if ((change === 'with') !== (call.with !== undefined) && change !== 'start')
+        return 'malformed'
       if (change === 'start') {
         const channel = this.channels.find((one) => one.key === str('channel') && !one.archived)
         const text = str('text').trim()
@@ -419,29 +689,39 @@ export class ScriptedThreads {
         const title = str('title').trim() || firstWords(text)
         if (!channel || title === '') return 'malformed'
         const key = `topic:s${(++this.minted).toString(16).padStart(7, '0')}`
+        const picked = Array.isArray(call.to) ? (call.to as string[]) : undefined
+        const usual = str('with') || channel.answers || 'orchestrator'
+        const to = this.asked({ key, with: usual }, text, picked)
+        if (typeof to === 'string') return { did: false, rev: '-', said: to }
         this.file(key, { home: channel.key, title })
         const held = this.threads.get(key)
-        if (held) held.model = str('model')
+        const mentions = this.asked({ key, with: 'nobody' }, text, picked)[0]
+        if (held) {
+          held.model = str('model')
+          held.with = mentions === undefined ? usual : mentions === TADE ? 'orchestrator' : mentions
+        }
         const files = Array.isArray(call.files)
           ? (call.files as unknown[])
               .filter((id): id is string => typeof id === 'string')
               .map((id) => ({ id, name: `${id.slice(0, 6)}.png`, picture: true }))
           : undefined
-        if (text !== '') this.said(key, text, files)
-        // With its own agent told the words, in one act, unless it says not (design §3.1).
-        if (call.agent !== false && held)
+        // Its own agent, told the words, where it is who they ask — unless it says nobody is.
+        const own = `here/${key.slice('topic:'.length)}`
+        if (held && call.agent !== false && (to.includes(own) || str('model') !== ''))
           held.agent = {
-            id: `here/${key.slice('topic:'.length)}`,
+            id: own,
             running: true,
             since: new Date().toISOString(),
             busy: true,
             turns: 0,
             told: false,
           }
+        if (held && call.agent === false) held.with = 'nobody'
+        if (text !== '') this.said(key, text, files, picked)
         return {
           did: true,
           rev: key,
-          said: `started in #${channel.name}${call.agent !== false ? ', with its agent' : ''}`,
+          said: `started in #${channel.name}`,
         }
       }
       const one = this.threads.get(str('thread'))
@@ -471,9 +751,21 @@ export class ScriptedThreads {
         did = one.linked.includes(str('channel'))
         one.linked = one.linked.filter((each) => each !== str('channel'))
       } else if (change === 'pin' || change === 'unpin') did = flag('pinned', change === 'pin')
-      else if (change === 'follow' || change === 'unfollow')
+      else if (change === 'follow' || change === 'unfollow') {
         did = flag('followed', change === 'follow')
-      else if (change === 'mute' || change === 'unmute') did = flag('muted', change === 'mute')
+        one.unfollowed = change === 'unfollow'
+      } else if (change === 'with') {
+        did = one.with !== str('with')
+        one.with = str('with')
+      } else if (change === 'retry') {
+        const failed = one.asks.filter(
+          (ask) => ask.failed && (call.answers === undefined || ask.line === call.answers),
+        )
+        if (failed.length === 0)
+          return { did: false, rev: now, said: 'Nothing in it waits to be asked again.' }
+        this.failing = false
+        for (const ask of failed) this.answer(one, ask.line, ask.to)
+      } else if (change === 'mute' || change === 'unmute') did = flag('muted', change === 'mute')
       else if (change === 'archive' || change === 'restore') {
         did = flag('archived', change === 'archive')
         one.autoArchived = false
@@ -664,7 +956,27 @@ export class ScriptedThreads {
       follows: [],
       model: this.modelSaid(one.model, one.model ? 'channel' : 'default', false),
       notify: 'all',
-      rev: rev([one.name, one.pinned, one.muted, one.archived]),
+      answers: {
+        who: one.answers || 'orchestrator',
+        name: this.withOf({ with: one.answers || 'orchestrator' }).name,
+        from: one.answers ? 'channel' : 'default',
+      },
+      unreadFollowed: one.muted
+        ? 0
+        : threads.filter((each) => each.seen < each.lines.length && each.followed && !each.muted)
+            .length,
+      newest: (() => {
+        const line = threads[0]?.lines.findLast((each) => each.kind === 'said')
+        return line
+          ? {
+              at: line.at,
+              by: line.by,
+              who: line.from ? nameOf(line.from) : whoOf(line.by),
+              says: line.says.slice(0, 300),
+            }
+          : null
+      })(),
+      rev: rev([one.name, one.pinned, one.muted, one.archived, one.answers]),
     }
   }
 
@@ -698,6 +1010,7 @@ export class ScriptedThreads {
       messages: one.lines.filter((line) => line.kind === 'said').length,
       automations: 0,
       titled: 'person',
+      with: this.withOf(one),
       notify: one.muted ? 'none' : one.notify || 'all',
       ...(one.agent?.running
         ? { doing: one.lines.at(-1)?.card ? 'Waits for you' : one.agent.busy ? 'Thinking' : 'Idle' }
@@ -751,6 +1064,7 @@ export class ScriptedThreads {
         one.followed,
         one.muted,
         one.notify,
+        one.with,
         one.archived,
         one.agent?.running ?? '-',
         one.agent?.told ?? '-',
