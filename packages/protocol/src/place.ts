@@ -436,7 +436,10 @@ export function fitPlaceView(view: PlaceView, most: number): PlaceView {
  * the query `channel=…[&q=…]` (`threads`), and one thread's lines, the query
  * `thread=…` (`thread`); and, to a device whose hello says `threadModels`, what
  * was said in them, the query `q=…[&channel=…]` (`thread search`), and the
- * threads the person was last active in, nothing in the query (`recent threads`).
+ * threads the person was last active in, nothing in the query (`recent threads`);
+ * and, to a device whose hello says `channelStream`, a channel's messages, the
+ * query `channel=…[&before=…]` (`channel`), and who may be asked there, the query
+ * `channel=…` or `thread=…` with `[&q=…]` (`mentions`).
  */
 export const READS = [
   'work',
@@ -453,6 +456,8 @@ export const READS = [
   'attachment',
   'thread search',
   'recent threads',
+  'channel',
+  'mentions',
   'accounts',
   'projects',
   'file',
@@ -540,6 +545,13 @@ export const THREAD_READS: readonly ReadName[] = ['places', 'threads', 'thread']
  * says `threadModels`, and refused in words to any other.
  */
 export const THREAD_MODEL_READS: readonly ReadName[] = ['thread search', 'recent threads']
+
+/**
+ * A channel's messages and who may be asked in it (`threads.ts`'s `ChannelSaid`, `MentionsSaid`),
+ * `task` `here`: answered by a server whose welcome says `channelStream` to a device whose hello
+ * says it, and refused in words to any other.
+ */
+export const CHANNEL_READS: readonly ReadName[] = ['channel', 'mentions']
 
 /**
  * Settings' card pages (`cards`): the accounts and the projects with their

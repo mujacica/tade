@@ -1,15 +1,21 @@
 import {
+  type Askable,
+  askableFirst,
   byOf,
+  type ChannelAnswers,
   channelIdFor,
   DEFAULT_PLACE,
   type OwnerTold,
   type ScheduleHome,
   TADE,
+  type ThreadAnswerer,
   threadAgentOf,
   type Waiting,
 } from '@tade/core'
 import { READ_MOST } from '@tade/protocol/place'
 import {
+  ChannelSaid,
+  MentionsSaid,
   PlaceSaid,
   PlacesSaid,
   RecentThreadsSaid,
@@ -20,7 +26,8 @@ import {
   threadsAsked,
 } from '@tade/protocol/threads'
 import { cleanText, type From, Moved, NotThere, type Outcome } from '@tade/web'
-import type { WebThreadReads } from '@tade/web/reads'
+import { channelOut, type JobIn, mentionsOut } from '@tade/web/channel-out'
+import type { ThreadReadName, WebThreadReads } from '@tade/web/reads'
 import {
   type AgentWordIn,
   DEFAULT_CHANNEL,
@@ -43,6 +50,7 @@ import {
   threadViewOut,
 } from '@tade/web/threads-out'
 import type {
+  ChannelAnswersCall,
   ChannelCall,
   ChannelModelCall,
   ThreadActing,
@@ -80,8 +88,17 @@ export interface ThreadReadsDeps {
   agents(): Promise<ReadonlyMap<string, ThreadAgentIn>>
   /** What a thread's agent said, as the last look found it (`AgentWords.of`); null not read yet. */
   words(agent: string): readonly AgentWordIn[] | null
-  /** Begin a thread with a message in a channel (`ThreadTalk.start`), asked of whoever answers in it. */
+  /**
+   * What is said and asked in threads (`ThreadTalk`): a message in a channel begins one, asked of
+   * whoever answers in it; who answers changed; what nobody could answer asked again; and how many
+   * a question waits behind.
+   */
   start(req: StartAsk): Promise<Asked>
+  answerWith?(thread: string, answerer: ThreadAnswerer, by: string): Promise<void>
+  retry?(thread: string, line: number | null, by: string): Promise<void>
+  ahead?(orchestrator: string, line: number): number
+  /** Who can be asked in a thread, or in a new one of a channel (`askable.ts`). */
+  askable?(at: { thread: string | null; channel: string | null }): Promise<Askable[]>
   /** Start a topic's own agent, or bring back the one it had (`threadAgentIn`). */
   startAgent(thread: string, prompt: string): Promise<{ agent: string; back: boolean }>
   /** Stop a topic's own agent (`stopThreadAgent`). */
@@ -118,6 +135,15 @@ export interface ThreadReadsMore {
   doingOf?(thread: { key: string; waiting: number }): string | null
   /** How an agent a thread called stands now (`calledStateOf`); absent, a thread names none. */
   calledState?(task: string): ThreadCalledState
+  /** Who answers a new thread in a channel, and where that was said (`channelAnswersOf`). */
+  answersIn?(channel: string): {
+    answers: ChannelAnswers
+    from: 'channel' | 'threads' | 'default'
+  }
+  /** Write who answers in a channel, through the one path settings are written by; '' as every thread. */
+  channelAnswersSet?(channel: string, answers: string, by: string): Promise<string>
+  /** What is known of an agent, for its card in the thread that made it. */
+  jobOf?(task: string): JobIn
   /** What a topic's own agent knows (design §9.2): read from the journal, the notes and its channel's files. */
   knows?(thread: string): Promise<ThreadKnowsIn>
   /** Start a topic's own agent fresh, told only the thread (`freshThreadAgent`): what it did, in words. */
@@ -242,6 +268,11 @@ export class ThreadReads implements WebThreadReads {
             ...(m.calledState
               ? { calledState: (task: string) => m.calledState?.(task) ?? 'unknown' }
               : {}),
+            ...(m.answersIn
+              ? { answersIn: (channel: string) => m.answersIn?.(channel) as never }
+              : {}),
+            ...(m.jobOf ? { jobOf: (task: string) => m.jobOf?.(task) as JobIn } : {}),
+            ahead: (to: string, line: number) => this.deps.ahead?.(to, line) ?? 0,
             wordsAt: (thread, n) => {
               const file = m.words(thread)
               if (file === undefined || file === null) return null
@@ -275,19 +306,48 @@ export class ThreadReads implements WebThreadReads {
     if (need.length > 0) await m.readWords(need)
   }
 
-  async read(
-    name: 'places' | 'threads' | 'thread' | 'thread search' | 'recent threads',
-    query: string,
-  ): Promise<string | null> {
+  async read(name: ThreadReadName, query: string): Promise<string | null> {
     const asked = threadsAsked({ name, task: 'here', n: null, query })
     if (asked === null) return null
     // Search and recent are the second shape's: none where the window gives none.
     if ((asked.name === 'thread search' || asked.name === 'recent threads') && !this.deps.more)
       return null
+    if ((asked.name === 'channel' || asked.name === 'mentions') && !this.deps.more) return null
     const first = await this.input()
+    if (asked.name === 'mentions') {
+      const who =
+        (await this.deps.askable?.({ thread: asked.thread, channel: asked.channel })) ?? []
+      const out = mentionsOut(askableFirst(who, asked.q), first.input.clean)
+      return fitted((most) => {
+        const kept = out.who.slice(0, most)
+        return MentionsSaid.parse({
+          ...out,
+          who: kept,
+          left: out.left + out.who.length - kept.length,
+        })
+      }, out.who.length)
+    }
     // The words of a reply the journal keeps only by number, read from its thread's file first.
     if (asked.name !== 'places') await this.wordsFor(first.shown.fold.threads)
     const { input } = asked.name === 'places' ? first : await this.input()
+    if (asked.name === 'channel') {
+      const out = channelOut(input, asked.channel, asked.before)
+      if (out === null)
+        return JSON.stringify(
+          ChannelSaid.parse({
+            channel: asked.channel,
+            roots: [],
+            left: 0,
+            before: null,
+            why: 'there is no such channel here',
+          }),
+        )
+      // Cut from the oldest end, as a page is: asked again for fewer, so its cursor is the first kept.
+      return fitted(
+        (most) => ChannelSaid.parse(channelOut(input, asked.channel, asked.before, most)),
+        out.roots.length,
+      )
+    }
     if (asked.name === 'thread search') {
       const m = this.deps.more
       if (m === undefined) return null
@@ -398,7 +458,11 @@ export class ThreadReads implements WebThreadReads {
       threadagent: (call, from) => this.threadAgent(call, from),
       ...(this.deps.more === undefined
         ? {}
-        : { channelmodel: (call: ChannelModelCall, from: From) => this.channelModel(call, from) }),
+        : {
+            channelmodel: (call: ChannelModelCall, from: From) => this.channelModel(call, from),
+            channelanswers: (call: ChannelAnswersCall, from: From) =>
+              this.channelAnswers(call, from),
+          }),
     }
   }
 
@@ -414,6 +478,17 @@ export class ThreadReads implements WebThreadReads {
       { model: call.model, account: call.account, thinking: call.thinking },
       byOf(from),
     )
+    return { did: true, rev: await this.channelRev(call.channel), said: said.slice(0, 300) }
+  }
+
+  /** Who answers new threads in a channel, a setting written through the one path (`channelanswers`). */
+  private async channelAnswers(call: ChannelAnswersCall, from: From): Promise<Outcome> {
+    const set = this.deps.more?.channelAnswersSet
+    if (set === undefined) throw new NotThere('this machine lets no device say who answers')
+    const rev = await this.channelRev(call.channel)
+    if (rev === 'gone') throw new NotThere(`there is no channel ${call.channel} here`)
+    if (rev !== call.was) throw new Moved('that channel changed since your screen showed it', rev)
+    const said = await set.call(this.deps.more, call.channel, call.answers, byOf(from))
     return { did: true, rev: await this.channelRev(call.channel), said: said.slice(0, 300) }
   }
 
@@ -495,6 +570,20 @@ export class ThreadReads implements WebThreadReads {
       case 'seen':
         if (thread.unread === 0) return same('nothing in it was new')
         return done('thread_seen', 'seen', { upTo: thread.last, surface: 'device' })
+      case 'with': {
+        const { answerWith } = this.deps
+        if (answerWith === undefined || call.with === undefined)
+          throw new NotThere('this machine lets no device say who answers')
+        if (call.with === thread.with) return same('they answer in it already')
+        await answerWith(thread.key, call.with as ThreadAnswerer, byOf(from))
+        return { did: true, rev: await this.threadRev(thread.key), said: 'they answer from now on' }
+      }
+      case 'retry': {
+        const { retry } = this.deps
+        if (retry === undefined) throw new NotThere('this machine asks nothing again for a device')
+        await retry(thread.key, call.answers ?? null, byOf(from))
+        return { did: true, rev: await this.threadRev(thread.key), said: 'asked again' }
+      }
       case 'notify':
         return this.notify(thread, call.notify ?? '', from, out.rev)
       case 'model': {
@@ -584,6 +673,8 @@ export class ThreadReads implements WebThreadReads {
       by: byOf(from),
       quiet: !call.agent,
       files,
+      ...(call.with === undefined ? {} : { with: call.with as ChannelAnswers }),
+      ...(call.to === undefined ? {} : { to: call.to }),
       ...(asksMore
         ? { model: { model: call.model, account: call.account, thinking: call.thinking } }
         : {}),

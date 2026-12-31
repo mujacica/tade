@@ -64,6 +64,14 @@ const thread = (over: Partial<Thread> = {}): Thread =>
     messages: 2,
     automations: 1,
     titled: 'tade',
+    agents: [],
+    with: 'agent',
+    root: null,
+    replies: 1,
+    replied: null,
+    answered: [],
+    asks: [],
+    wrote: true,
     ...over,
   }) as Thread
 

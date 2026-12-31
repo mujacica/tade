@@ -9,6 +9,7 @@ import {
   keptFromCleanup,
   loadConfig,
   mayHearPlace,
+  modelLabel,
   orchestratorAbout,
   orchestratorName,
   orchestratorsOf,
@@ -123,7 +124,7 @@ import { AccountSwaps } from './wire/swaps.ts'
 import { talkWire, wireAbout } from './wire/talk-wire.ts'
 import { TaskRequests } from './wire/task-requests.ts'
 import { ThreadArchive } from './wire/thread-archive.ts'
-import { calledStateOf, threadDoingOf, threadFigures } from './wire/thread-figures.ts'
+import { calledStateOf, doingNow, threadDoingOf, threadFigures } from './wire/thread-figures.ts'
 import { threadFileWordsIn } from './wire/thread-file-words.ts'
 import { ThreadModelChange } from './wire/thread-model-change.ts'
 import { fileNamed, repliedNowOf, ThreadMore } from './wire/thread-more.ts'
@@ -596,6 +597,22 @@ export class Heart {
       doingOf: (thread) => threadDoingOf(client, thread.key, thread.waiting),
       // Who a thread called and how each stands: its lanes, and the window's last look at tasks.
       calledState: (task) => calledStateOf(client, this.wire.live?.tasks ?? null, task),
+      answersIn: (channel) => channelAnswersOf(this.wire.opts.config, channel),
+      channelAnswersSet: async (channel, answers, by) => {
+        const id = channelConfigId(channel)
+        if (id === null) throw new Error(`${channel} is not a channel`)
+        return this.settings.write(`channels.${id}.answers`, answers, by)
+      },
+      // A card's live words: its title and doing as its row has them, its model as last heard.
+      jobOf: (task) => {
+        const looked = this.wire.live?.tasks.find((one) => one.task === task)
+        const model = this.wire.live?.vitals(task)?.model ?? null
+        return {
+          title: looked?.title ?? null,
+          doing: doingNow(client, `${task}/agent`),
+          model: model === null ? null : modelLabel(model),
+        }
+      },
       // What it knows (design §9.2): the journal, the notes it is told, its channel's summaries.
       knows: (thread) => threadKnowsOf(client, thread, client.memory.all()),
       // Start fresh: its conversation set aside whole, a new one told only the thread.
@@ -1184,6 +1201,10 @@ export class Heart {
       },
       words: (agent) => this.threads.wordsOf(agent),
       start: (req) => this.threadTalk.start(req),
+      answerWith: (thread, answerer, by) => this.threadTalk.answerWith(thread, answerer, by),
+      retry: (thread, line, by) => this.threadTalk.retry(thread, line, by),
+      ahead: (id, line) => this.threadTalk.ahead(id, line),
+      askable: (at) => this.askableAt(at),
       startAgent: async (thread, prompt) => {
         const got = await threadAgentIn(this.wire.opts.client, thread, prompt ? { prompt } : {})
         await this.wire.live?.refresh()

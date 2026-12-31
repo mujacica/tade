@@ -10,6 +10,7 @@ import {
   NO_ATTACHMENTS_HERE,
   NO_CARDS_HERE,
   NO_CHANGED,
+  NO_CHANNEL_STREAM_HERE,
   NO_CHECK_ROWS,
   NO_COMMITS_HERE,
   NO_CONFLICTS,
@@ -120,6 +121,7 @@ import type { PeekAsk, PeekNow } from './peek.ts'
 import {
   ATTACHMENT_READS,
   CARD_READS,
+  CHANNEL_READS,
   COMMIT_READS,
   DOCUMENT_READS,
   FILE_READS,
@@ -502,6 +504,8 @@ export interface BackendCapabilities {
   threadModels?: boolean
   /** Whether its threads say whose each channel is (`threads.ts`'s `owners`) and take an `owner` change: only with `threads`. */
   threadOwners?: boolean
+  /** Whether it answers a channel's messages and who may be asked there (`channelStream`): only with `threads`. */
+  channelStream?: boolean
   /**
    * Whether its orchestrator's tool lines carry the one cleaned line of what
    * each answered (`TOOL_TYPE`'s `preview`).
@@ -603,7 +607,8 @@ export interface LinkBackend {
   ): Following | string
   /**
    * Say into a conversation, once per key: the journal's `seq` for it, and whether it was said before.
-   * `files`, where the device handed some over first (`hands`), are their kept ids.
+   * `files`, where the device handed some over first (`hands`), are their kept ids; `to`, on a
+   * thread, whom a picker chose to answer (`channelStream`).
    */
   say(
     asker: Asker,
@@ -611,6 +616,7 @@ export interface LinkBackend {
     text: string,
     key: string,
     files?: readonly string[],
+    to?: readonly string[],
   ): Promise<{ seq: number; again: boolean } | string>
   /**
    * Keep one file a device hands over, whole (`hands`): its name as the device calls it and its
@@ -1661,6 +1667,7 @@ export class LinkServer {
           attachments: frame.caps.attachments === true,
           threadModels: frame.caps.threadModels === true,
           threadOwners: frame.caps.threadOwners === true,
+          channelStream: frame.caps.channelStream === true,
           notices: frame.caps.notices === true,
           toolPreview: frame.caps.toolPreview === true,
           answers: frame.caps.answers === true,
@@ -1782,6 +1789,8 @@ class Peer {
   private readsThreadModels = false
   /** Whether its device reads whose a channel is (`threadOwners`), which no other is sent. */
   private readsThreadOwners = false
+  /** Whether its device reads a channel as its messages (`channelStream`), which no other is sent. */
+  private readsChannelStream = false
   /** Older clients read a `code` on a strict `refused` or `closed` frame as malformed (`reasons`). */
   private readsReasons = false
   private readsToolPreview = false
@@ -1928,6 +1937,7 @@ class Peer {
       attachments?: boolean
       threadModels?: boolean
       threadOwners?: boolean
+      channelStream?: boolean
       notices?: boolean
       toolPreview?: boolean
       sides?: boolean
@@ -1970,6 +1980,7 @@ class Peer {
     this.readsAttachments = offers.attachments === true
     this.readsThreadModels = offers.threadModels === true
     this.readsThreadOwners = offers.threadOwners === true
+    this.readsChannelStream = offers.channelStream === true
     this.readsReasons = offers.reasons === true
     this.readsToolPreview = offers.toolPreview === true
     this.readsAnswers = offers.answers === true
@@ -2050,6 +2061,7 @@ class Peer {
         steerFiles: this.takesSteerFiles,
         threadModels: this.saysThreadModels,
         threadOwners: this.saysThreadOwners,
+        channelStream: this.saysChannelStream,
         toolPreview: this.saysToolPreview,
         always: caps.always === true && caps.acts,
         holds: true,
@@ -2102,6 +2114,9 @@ class Peer {
         ...(this.saysThreadOwners
           ? {}
           : { threadOwners: caps.why.threadOwners ?? NO_THREAD_OWNERS_HERE }),
+        ...(this.saysChannelStream
+          ? {}
+          : { channelStream: caps.why.channelStream ?? NO_CHANNEL_STREAM_HERE }),
         ...(this.takesHands ? {} : { hands: caps.why.hands ?? NO_HANDS_HERE }),
         ...(this.takesSteerFiles
           ? {}
@@ -2573,6 +2588,11 @@ class Peer {
     return this.readsOwnThreads && this.backend.capabilities.threadOwners === true
   }
 
+  /** Whether it answers a channel's messages and who may be asked there (`channelStream`). */
+  private get saysChannelStream(): boolean {
+    return this.readsOwnThreads && this.backend.capabilities.channelStream === true
+  }
+
   /** Whether its reads carry the TUI's colours (`spans`): from any device but a node. */
   private get colours(): boolean {
     return (
@@ -2591,6 +2611,7 @@ class Peer {
     return threadsToldTo(name, body, {
       threadModels: this.readsThreadModels && this.saysThreadModels,
       threadOwners: this.readsThreadOwners && this.saysThreadOwners,
+      channelStream: this.readsChannelStream && this.saysChannelStream,
       attachments: this.readsAttachments && this.readsOwnAttachments,
     })
   }
@@ -2875,12 +2896,25 @@ class Peer {
             id: frame.id,
             why: caps(this.backend).hands ?? NO_HANDS_HERE,
           })
+        if (frame.to !== undefined && !this.saysChannelStream)
+          return this.out({
+            t: 'refused',
+            id: frame.id,
+            why: caps(this.backend).channelStream ?? NO_CHANNEL_STREAM_HERE,
+          })
+        if (frame.to !== undefined && !frame.conversation.startsWith('thread:'))
+          return this.out({
+            t: 'refused',
+            id: frame.id,
+            why: 'only a message in a thread names who it asks',
+          })
         const said = await this.backend.say(
           this.asker,
           frame.conversation,
           frame.text,
           frame.key,
-          ...(frame.files === undefined ? [] : [frame.files]),
+          frame.files,
+          frame.to,
         )
         if (typeof said === 'string') return this.out({ t: 'refused', id: frame.id, why: said })
         return this.out({
@@ -3254,6 +3288,24 @@ class Peer {
             t: 'readed',
             id: frame.id,
             body: this.spansTold(frame.ask.name, this.threadsTold(frame.ask.name, readed.body)),
+            refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
+          })
+        }
+        if (frame.place === HERE_PLACE && CHANNEL_READS.includes(frame.ask.name)) {
+          if (!this.saysChannelStream || !this.readsChannelStream || !this.backend.read)
+            return this.out({
+              t: 'readed',
+              id: frame.id,
+              body: null,
+              refused: this.saysChannelStream
+                ? 'this device did not say it reads a channel’s messages (channelStream)'
+                : (caps(this.backend).channelStream ?? NO_CHANNEL_STREAM_HERE),
+            })
+          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          return this.out({
+            t: 'readed',
+            id: frame.id,
+            body: this.threadsTold(frame.ask.name, readed.body),
             refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
           })
         }

@@ -450,6 +450,11 @@ export class ThreadTalk {
     }
   }
 
+  /** Who can be asked in a thread, or in a new one of a channel: what a picker lists. */
+  known(at: { thread: string | null; channel: string | null }): Promise<Askable[]> {
+    return this.deps.askable(at)
+  }
+
   /** Who answers in a thread from now on, chosen on its box (`thread_with`); refused in words. */
   async answerWith(thread: string, answerer: ThreadAnswerer, by: string): Promise<void> {
     if (threadKind(thread) === null) throw new Error(`${thread} is not a thread`)

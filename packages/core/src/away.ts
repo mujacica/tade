@@ -176,7 +176,7 @@ export const ACTING_IS_NOT_YOU =
   'and close a project: closing deletes nothing and stops nothing, but the project’s own ' +
   'settings go with it. It can also start a new agent in your own words, open a folder as a project, ' +
   'open or close a chat, start a thread in a channel or pin, mute, follow, move, link or archive one, ' +
-  'make, rename, archive, pin or mute a channel, or say which threads it follows, choose what new threads in a channel run on, start a thread’s own agent or stop it, ' +
+  'make, rename, archive, pin or mute a channel, or say which threads it follows, choose what new threads in a channel run on, choose who answers new threads in a channel, start a thread’s own agent or stop it, ' +
   'add, sign out, rename or remove an account, or choose who agents and Tade run as, link an account to a project or unlink it, or change a group, once what it does was read, ' +
   'write or forget a note, make a schedule, run, rename or remove a schedule or a watch, hush a watch’s trouble, ' +
   'choose whether a check runs here or is left to CI, ' +

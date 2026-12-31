@@ -35,12 +35,12 @@ export interface ChannelStream {
   before: string | null
 }
 
-/** Where a message stands in its channel: when it was said, then its thread's key where two share that. */
-const orderOf = (thread: Thread, line: ThreadLine): string =>
-  `${String(line.at).padStart(15, '0')}~${thread.key}`
+/** Where a message stands in its channel: when it was said, then its line's number where two share that. */
+const orderOf = (line: ThreadLine): string =>
+  `${String(line.at).padStart(15, '0')}~${String(line.seq).padStart(12, '0')}`
 
 /** Whether a cursor is one (`ChannelStream.before`). */
-export const isStreamCursor = (text: string): boolean => /^\d{15}~[!-~]{1,232}$/.test(text)
+export const isStreamCursor = (text: string): boolean => /^\d{15}~\d{12,16}$/.test(text)
 
 /**
  * A channel's messages: the newest `most`, or the `most` before `before`. A message said between
@@ -55,7 +55,7 @@ export function channelStream(
   for (const thread of threads) {
     const line = thread.root
     if (line === null || thread.archived || !thread.channels.includes(channel)) continue
-    const at = orderOf(thread, line)
+    const at = orderOf(line)
     if (before !== null && at >= before) continue
     const { replies, replied } = thread
     all.push({

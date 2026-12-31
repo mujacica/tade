@@ -31,7 +31,7 @@ import {
 import { PushAsk } from './push-tokens.ts'
 import { SHELL_WHY, ShellId, ShellLook, ShellSince } from './shells.ts'
 import { ProjectName, ProjectStanding } from './standing.ts'
-import { THREAD_KEY_PATTERN } from './threads.ts'
+import { AskedTo, THREAD_KEY_PATTERN } from './threads.ts'
 
 // `tade/1`, defined once (design §8.4): the frames a server and every client —
 // local Tade, the desk, a phone, a node — exchange, as strict zod schemas that
@@ -605,6 +605,15 @@ export const CAPABILITIES = [
    */
   'threadOwners',
   /**
+   * Channels and threads as Slack has them: the `channel` read, a channel's messages with what
+   * hangs under each, paged back by a cursor; the `mentions` read, who may be asked there and why
+   * not; on `places`, `threads` and `thread`, who answers, what is new, what waits for an answer
+   * and the work made there; the `thread` verb's `with`, `retry` and a start's `with` and `to`;
+   * the `channelanswers` verb; and a `say` on a thread with `to`. Said by a server's welcome where
+   * it says `threads`, read by a device whose hello says it; an older device gets today's shapes.
+   */
+  'channelStream',
+  /**
    * What a tool answered, in one cleaned line (`TOOL_PREVIEW_MOST`): the
    * `preview` on the orchestrator's tool line (`TOOL_TYPE`), as the away page
    * draws it under the call. Said by a server's welcome, read by a device whose
@@ -862,6 +871,8 @@ export const ClientFrame = z.discriminatedUnion('t', [
     key: Key,
     /** What went with the words, by the ids `handed` gave (`hands`): only to a server whose welcome says it. */
     files: z.array(z.string().regex(HANDED_ID)).min(1).max(FILES_MOST).optional(),
+    /** On a thread, whom a picker chose to answer (`mentions`): only to a server whose welcome says `channelStream`. */
+    to: AskedTo.optional(),
   }),
   /**
    * One piece of a file the device hands over (`hands`): `name` as it is called on the device,

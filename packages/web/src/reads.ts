@@ -89,6 +89,18 @@ export interface WebSettingsReads {
   said(device?: string): Promise<string>
 }
 
+/** The threads' reads by name: `tade/1`'s `THREAD_READS`, `THREAD_MODEL_READS` and `CHANNEL_READS`, said again. */
+export const THREAD_READ_NAMES = [
+  'places',
+  'threads',
+  'thread',
+  'thread search',
+  'recent threads',
+  'channel',
+  'mentions',
+] as const
+export type ThreadReadName = (typeof THREAD_READ_NAMES)[number]
+
 /**
  * The threads, as a read asks them (`tade/1`'s `places`, `threads` and
  * `thread`): the window's half, out of the fold its Threads place draws,
@@ -96,10 +108,7 @@ export interface WebSettingsReads {
  * `threads.ts`), bounded there. The query is the half's to read and refuse.
  */
 export interface WebThreadReads {
-  read(
-    name: 'places' | 'threads' | 'thread' | 'thread search' | 'recent threads',
-    query: string,
-  ): Promise<string | null>
+  read(name: ThreadReadName, query: string): Promise<string | null>
 }
 
 /**
@@ -222,23 +231,16 @@ export const NO_THREAD_READS = 'this Tade does not show its threads to a device'
 
 /**
  * What `GET /api/threads` asks, out of its query: `of` names the read
- * (`places`, `threads`, `thread`, `thread search`, `recent threads`) and the
+ * (`THREAD_READ_NAMES`) and the
  * rest is that read's own query, read
  * and refused by the half as a `tade/1` read's is. Null for any other `of`.
  */
 export function threadsWanted(query: URLSearchParams): {
-  name: 'places' | 'threads' | 'thread' | 'thread search' | 'recent threads'
+  name: ThreadReadName
   query: string
 } | null {
-  const of = query.get('of')
-  if (
-    of !== 'places' &&
-    of !== 'threads' &&
-    of !== 'thread' &&
-    of !== 'thread search' &&
-    of !== 'recent threads'
-  )
-    return null
+  const of = THREAD_READ_NAMES.find((one) => one === query.get('of'))
+  if (of === undefined) return null
   if (query.getAll('of').length > 1) return null
   const rest = new URLSearchParams(query)
   rest.delete('of')
@@ -353,17 +355,12 @@ export async function readHere(
       ? { body, refused: null }
       : { body: null, refused: 'that page is too long to carry to a device' }
   }
-  if (
-    ask.name === 'places' ||
-    ask.name === 'threads' ||
-    ask.name === 'thread' ||
-    ask.name === 'thread search' ||
-    ask.name === 'recent threads'
-  ) {
+  const threaded = THREAD_READ_NAMES.find((one) => one === ask.name)
+  if (threaded !== undefined) {
     // The machine's own, and a query its half reads; one it would not answer is malformed.
     if (ask.task !== 'here' || ask.n !== null) return malformed
     if (!threads) return { body: null, refused: NO_THREAD_READS }
-    const body = await threads.read(ask.name, ask.query)
+    const body = await threads.read(threaded, ask.query)
     return body === null ? malformed : { body, refused: null }
   }
   if (ask.name === 'attachment') return readAttachment(ask, attachments, signal)

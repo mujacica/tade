@@ -74,6 +74,10 @@ export interface ThreadMoreDeps {
   calledState?: ThreadReadsMore['calledState']
   /** Start a topic's agent fresh (`freshThreadAgent`); absent offers none. */
   fresh?: ThreadReadsMore['fresh']
+  /** Who answers new threads in a channel, said and set, and what an agent's card says (`channelStream`). */
+  answersIn?: ThreadReadsMore['answersIn']
+  channelAnswersSet?: ThreadReadsMore['channelAnswersSet']
+  jobOf?: ThreadReadsMore['jobOf']
 }
 
 /** The pictures a device may draw: the kinds a model takes (`images.ts`). */
@@ -191,6 +195,9 @@ export class ThreadMore implements ThreadReadsMore {
   readonly knows?: ThreadReadsMore['knows']
   readonly fresh?: ThreadReadsMore['fresh']
   readonly calledState?: ThreadReadsMore['calledState']
+  readonly answersIn?: ThreadReadsMore['answersIn']
+  readonly channelAnswersSet?: ThreadReadsMore['channelAnswersSet']
+  readonly jobOf?: ThreadReadsMore['jobOf']
 
   constructor(deps: ThreadMoreDeps) {
     this.deps = deps
@@ -198,6 +205,9 @@ export class ThreadMore implements ThreadReadsMore {
     if (deps.knows) this.knows = deps.knows
     if (deps.calledState) this.calledState = deps.calledState
     if (deps.fresh) this.fresh = deps.fresh
+    if (deps.answersIn) this.answersIn = deps.answersIn
+    if (deps.channelAnswersSet) this.channelAnswersSet = deps.channelAnswersSet
+    if (deps.jobOf) this.jobOf = deps.jobOf
   }
 
   modelOf(thread: { key: string; home: string; model?: unknown }): ThreadModelOut | null {
