@@ -1806,7 +1806,7 @@ declare module '*/assets/next/threads.js' {
     pinned: boolean
     who: string
     says: string
-    meta: { said: string; tone: string; group?: string; live?: boolean }[]
+    meta: { said: string; tone: string; group?: string }[]
     tip: string
   }
   type Message = {

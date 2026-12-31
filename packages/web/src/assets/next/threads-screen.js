@@ -43,10 +43,24 @@ import {
   threadsPath,
   typingOf,
 } from './threads.js'
-import { boxOf } from './threads-box.js'
-import { channelAct, giveChannel, makingForm, ownerLine } from './threads-owners.js'
-import { emptyOf, hrefIn, markIn, metaIn, rowFill, rowNode } from './threads-rows.js'
-import { endOf, faceOf, foldLong, pieceIn, slackRead } from './threads-said.js'
+import {
+  boxOf,
+  channelAct,
+  emptyOf,
+  endOf,
+  faceOf,
+  foldLong,
+  giveChannel,
+  hrefIn,
+  makingForm,
+  markIn,
+  metaIn,
+  ownerLine,
+  pieceIn,
+  rowFill,
+  rowNode,
+  slackRead,
+} from './threads-parts.js'
 import { timeShown } from './times.js'
 
 /** How often what is open is read again while it is on the screen. */

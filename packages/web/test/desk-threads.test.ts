@@ -305,7 +305,7 @@ describe('a row', () => {
       '14 msgs',
       '1 automation',
     ])
-    expect(facts.meta[0]).toMatchObject({ tone: 'work', group: 'work', live: true })
+    expect(facts.meta[0]).toMatchObject({ tone: 'work', group: 'work' })
     expect(JSON.stringify(facts.meta)).not.toMatch(/\p{Extended_Pictographic}/u)
     // No kind word anywhere: never `chat`, `topic`, `conversation` or `thread agent`.
     const old = factsOf({ ...APNS, chat: true }, NOW)

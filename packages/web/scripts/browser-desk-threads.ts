@@ -1153,9 +1153,12 @@ async function pressed(made: Engine, origin: string, state: object): Promise<voi
     await page.waitForSelector('.agent-actions[open] .action-row')
     await shot('pressed-who')
     await page.click('.agent-actions .action-row:has-text("Just a note")')
-    await page.waitForTimeout(120)
-    const chip = await ask(`document.querySelector('.th-chan .th-chip-who').textContent`)
-    note('who answers', 'chosen', chip === 'Just a note ▾', String(chip))
+    // Waited for, never slept for: a busy machine draws it later. Never drawn, it throws and is said.
+    await until(
+      page,
+      `document.querySelector('.th-chan .th-chip-who').textContent === 'Just a note ▾'`,
+    )
+    note('who answers', 'chosen', true, 'the box says Just a note')
 
     await page.goto(`${origin}/?v=threads&w=channel:general&at=topic:login`)
     await page.waitForSelector('.th-lines li')

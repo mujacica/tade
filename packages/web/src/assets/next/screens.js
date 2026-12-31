@@ -53,10 +53,7 @@ const readThreads = async () =>
     await Promise.all([
       import('./threads-screen.js'),
       import('./threads.js'),
-      import('./threads-owners.js'),
-      import('./threads-rows.js'),
-      import('./threads-said.js'),
-      import('./threads-box.js'),
+      import('./threads-parts.js'),
       import('./channel-stream.js'),
       import('./box-clip.js'),
       import('./times.js'),

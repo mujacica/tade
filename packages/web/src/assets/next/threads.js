@@ -119,17 +119,17 @@ export function authorOf(line, thread, owners = null) {
 const ownAgentOf = (key) =>
   typeof key === 'string' && key.startsWith('topic:') ? `here/${key.slice(6)}` : null
 
-/** How an agent called from a thread stands, as the agent rows say it (`THREAD_CALLED`). */
+/** How an agent called from a thread stands, as the agent rows say it (`THREAD_CALLED`), with their own mark (`MARK_GLYPHS`). */
 const CALLED = {
-  working: { said: '◆ working', tone: 'work' },
-  idle: { said: '◆ idle', tone: 'idle' },
-  'needs-you': { said: '? asks you', tone: 'need' },
-  failed: { said: '✗ failed', tone: 'bad' },
-  done: { said: '✓ done', tone: 'done' },
-  stopped: { said: '◇ stopped', tone: 'idle' },
-  parked: { said: '◇ parked', tone: 'idle' },
-  gone: { said: 'gone', tone: 'idle' },
-  unknown: { said: 'cannot tell', tone: 'idle' },
+  working: { said: '◆ working', tone: 'work', group: 'work' },
+  idle: { said: '◆ idle', tone: 'idle', group: 'idle' },
+  'needs-you': { said: '? asks you', tone: 'need', group: 'need' },
+  failed: { said: '✗ failed', tone: 'bad', group: 'fail' },
+  done: { said: '✓ done', tone: 'done', group: 'done' },
+  stopped: { said: '◇ stopped', tone: 'idle', group: 'off' },
+  parked: { said: '◇ parked', tone: 'idle', group: 'parked' },
+  gone: { said: 'gone', tone: 'idle', group: 'off' },
+  unknown: { said: 'cannot tell', tone: 'idle', group: 'off' },
 }
 
 /**
@@ -152,8 +152,8 @@ export function whoOf(view, owners = null) {
           : one.task.startsWith('here/')
             ? 'a thread’s agent'
             : 'task'
-      const state = CALLED[one.state] ?? CALLED.unknown
-      return { task: one.task, name: agentName(one.task), kind, ...state }
+      const { said, tone } = CALLED[one.state] ?? CALLED.unknown
+      return { task: one.task, name: agentName(one.task), kind, said, tone }
     }),
     // Said, never left blank: an older Tade's answer names no agents, which is not none.
     none:
@@ -219,15 +219,14 @@ export function sortedBy(threads, by = 'recent') {
 }
 
 /**
- * How its agent stands, as a row says it: a mark, a word and its tone, and the agent rows' own
+ * How its agent stands, as a row says it: a word and its tone, and the agent rows' own
  * state mark (`group`, `MARK_GLYPHS`) — working is their turning spinner; null where it has none.
  */
 export function agentSaid(thread) {
-  if (thread.waiting > 0) return { mark: '◆', said: 'asks you', tone: 'need', group: 'need' }
-  if (thread.state === 'working') return { mark: '◆', said: 'working', tone: 'work', group: 'work' }
-  if (thread.agent?.state === 'running')
-    return { mark: '◆', said: 'idle', tone: 'idle', group: 'idle' }
-  if (thread.agent) return { mark: '◇', said: 'stopped', tone: 'idle', group: 'off' }
+  if (thread.waiting > 0) return { said: 'asks you', tone: 'need', group: 'need' }
+  if (thread.state === 'working') return { said: 'working', tone: 'work', group: 'work' }
+  if (thread.agent?.state === 'running') return { said: 'idle', tone: 'idle', group: 'idle' }
+  if (thread.agent) return { said: 'stopped', tone: 'idle', group: 'off' }
   return null
 }
 
@@ -241,13 +240,7 @@ export function factsOf(thread, now) {
   const who = last ? (last.who ?? authorOf(last, thread)) : ''
   const agent = agentSaid(thread)
   const meta = []
-  if (agent)
-    meta.push({
-      said: agent.said,
-      tone: agent.tone,
-      group: agent.group,
-      live: agent.said === 'working',
-    })
+  if (agent) meta.push(agent)
   else if (thread.task)
     meta.push({ said: thread.state, tone: thread.state === 'working' ? 'work' : 'idle' })
   if (thread.model?.label) meta.push({ said: thread.model.label, tone: '' })
@@ -356,9 +349,7 @@ export function channelModelOf(channel, places) {
 export function dayOf(at, now) {
   const when = new Date(at)
   if (Number.isNaN(when.getTime())) return ''
-  const days = Math.round(
-    (new Date(now).setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 864e5,
-  )
+  const days = Math.round((dayStart(now) - dayStart(at)) / 864e5)
   if (days === 0) return 'Today'
   if (days === 1) return 'Yesterday'
   const [day, month] = when.toDateString().split(' ')
@@ -447,11 +438,11 @@ export function headOf(thread, channels, owners = null) {
   if (thread === null) return { state: null, where: '' }
   const name = (key) => `# ${channels?.find((one) => one.key === key)?.name ?? key}`
   const agent = agentSaid(thread)
-  const state = agent
-    ? { said: agent.said, tone: agent.tone, group: agent.group }
-    : thread.task
+  const state =
+    agent ??
+    (thread.task
       ? { said: thread.state, tone: 'idle', group: thread.state === 'working' ? 'work' : 'idle' }
-      : null
+      : null)
   const where = []
   // Where there are several orchestrators its channel is said beside whose it is (`answersIn`).
   if (thread.home !== null && !owners) where.push(name(thread.home))
@@ -534,19 +525,9 @@ export function asksOf(view) {
     }))
 }
 
-/** The agent rows' own mark for how an agent called from a thread stands (`MARK_GLYPHS`). */
-const CALLED_MARK = {
-  working: 'work',
-  idle: 'idle',
-  'needs-you': 'need',
-  failed: 'fail',
-  done: 'done',
-  parked: 'parked',
-}
-
 /** Work made in a thread, as its card says it: its name, how it stands, then what it is and runs on. */
 export function jobOf(job, now) {
-  const { said, tone } = CALLED[job.state] ?? CALLED.unknown
+  const { said, tone, group } = CALLED[job.state] ?? CALLED.unknown
   const name = agentName(job.task)
   const going = job.state === 'working' || job.state === 'needs-you'
   const about = [
@@ -559,7 +540,7 @@ export function jobOf(job, now) {
   ]
   return {
     name,
-    group: CALLED_MARK[job.state] ?? 'off',
+    group,
     said: said.replace(/^\W+ /, ''),
     tone,
     doing: job.doing ?? '',

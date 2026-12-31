@@ -6,8 +6,7 @@ import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { askInTime, readSaid } from './in-time.js'
 import { button, markIn, markOf } from './make.js'
 import { ageSaid, clockOf, dayOf, threadsPath } from './threads.js'
-import { hrefIn } from './threads-rows.js'
-import { endOf, facedBy, faceOf, pieceIn } from './threads-said.js'
+import { endOf, facedBy, faceOf, hrefIn, pieceIn } from './threads-parts.js'
 import { exactSaid, timeShown } from './times.js'
 
 /** How often a channel on the screen is read again: its newest page, and the earlier ones opened. */
