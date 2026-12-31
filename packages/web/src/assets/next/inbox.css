@@ -65,7 +65,7 @@
 .btn.card-undo {
   flex: none;
   min-height: 30px;
-  border-radius: 999px;
+  border-radius: var(--r);
   background: color-mix(in srgb, var(--st-done) 14%, transparent);
   color: var(--ink);
 }

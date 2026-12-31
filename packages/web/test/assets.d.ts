@@ -1947,6 +1947,14 @@ declare module '*/assets/next/channel-stream.js' {
   export function rootsOf(pages: readonly (Said | null)[]): Said[]
 }
 
+declare module '*/assets/next/threads-parts.js' {
+  export function faceOf(
+    who: { by: string; author: string; owner?: { tone: number; letter: string } | null },
+    small?: boolean,
+  ): any
+  export function faceTone(name?: string): number
+}
+
 declare module '*/assets/next/threads-screen.js' {
   export function threadsScreen(
     ctx: unknown,
