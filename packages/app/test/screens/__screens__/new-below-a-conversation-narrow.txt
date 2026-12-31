@@ -1,0 +1,24 @@
+ ▄▀   T A D E    Threads  # general            ! 1  ⠋ 1   in checkout      ctrl   +   k   search    
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+▖ ▄▄▄█│ THREADS  2                     / search  ▕│ ‹ Thread  # general                           ⋯ 
+▌  1 █│                                          ▕│─────────────────────────────────────────────────
+▘ ▀▀▀█│  # general                             1 ▕│  Y  You  Yesterday at 14:20                    █
+  ▄▄▄█│  # releases                ? asks you  1 ▕│ login fails on Safari since this morning, can  █
+   # ▕│  # incidents                             ▕│ you get it fixed? https://status.example/login ▕
+  ▀▀▀▕│                                          ▕│────────────────────────────────────────────────▕
+──────┃  + Add channel                           ▕│ 3 replies                                      ▕
+      │                                          ▕│────────────────────────────────────────────────▕
+   ▦  │                                          ▕│                                                ▕
+   ≡  │                                          ▕│     ┌ login-safari ────────────────────────┐   ▕
+   ○  │                                          ▕│     │ ✓ done · 23h 30m                     │   ▕
+      │                                          ▕│ b close · w wide · n message the…    ↓ 1 new  G 
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                                    
+                                                                                                   ▕
+                                                                                                   ▕
+                                                                                                   ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                              ▕
+─ ↳ # general › Safari login fails ─ To Tade ▾ ─────────────────────────────────────────────────────
+ Add a reply · @ asks somebody else · / commands                                                    
+────────────────────────────────────────────────────────────────────────────────────────────────────
+        claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

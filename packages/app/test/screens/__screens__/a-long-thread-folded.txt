@@ -3,9 +3,9 @@
   ▄▄▄ │ THREADS  3                     / search  ▕│ # general  Tade answers ▾                            │ Thread  # general                       ⋯   wide   × 
    ✓  │                                          ▕│──────────────────────────────────────────────────────│──────────────────────────────────────────────────────
   ▀▀▀ │  # general                             2 ▕│                                                      │  Y  You  Today at 12:50                              
-  ▄▄▄ │  # releases                            1 ▕│                                                      │ which of the two backups should I keep?              
+  ▄▄▄ │  # releases                ? asks you  1 ▕│                                                      │ which of the two backups should I keep?              
    #  │  # incidents                             ▕│                                                      │──────────────────────────────────────────────────────
-  ▀▀▀ │                                          ▕│                                                      │ 17 replies                                 ☆   mute  
+  ▀▀▀ │                                          ▕│                                                      │ 17 replies                                           
 ──────│  + Add channel                           ▕│                                                      │──────────────────────────────────────────────────────
 ▖ ▄▄▄ │                                          ▕│                                                      │                                                      
 ▌  M  │                                          ▕│                                                      │ ▸ 12 more messages  o                                
@@ -27,11 +27,11 @@
       │                                          ▕│                                                      │                                                      
       │                                          ▕│  Y  You  13:10                                       │                                                      
       │                                          ▕│     what is taking all the space in Downloads?       │                                                      
-──────│                                          ▕│   ●  A  1 reply  Today at 13:11                      │                                                      
+──────│                                          ▕│      A  1 reply  Today at 13:11 ●                    │                                                      
       │                                          ▕│                                                      │                                                      
    ▦  │                                          ▕│  Y  You  13:48                                       │                                                      
    ≡  │                                          ▕│     why is my laptop’s fan going?                    │                                                      
-   ○  │                                          ▕│   ●  T  1 reply  Today at 13:48                      │                                                      
+   ○  │                                          ▕│      T  1 reply  Today at 13:48 ●                    │                                                      
       │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ b close · w wide · n message the channel · i about … 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 

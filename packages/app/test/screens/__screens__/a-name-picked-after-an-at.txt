@@ -3,10 +3,10 @@
 ▖ ▄▄▄ │ THREADS  2                     / search  ▕│ # general  Tade answers ▾                            │ Thread  # general                       ⋯   wide   × 
 ▌  1  │                                          ▕│──────────────────────────────────────────────────────│──────────────────────────────────────────────────────
 ▘ ▀▀▀ │  # general                             1 ▕│                                                      │  Y  You  Today at 13:00                              
-  ▄▄▄ │  # releases                            1 ▕│                                                      │ login fails on Safari since this morning, can you    
+  ▄▄▄ │  # releases                ? asks you  1 ▕│                                                      │ login fails on Safari since this morning, can you    
    #  │  # incidents                             ▕│                                                      │ get it fixed?                                        
   ▀▀▀ │                                          ▕│                                                      │──────────────────────────────────────────────────────
-──────│  + Add channel                           ▕│                                                      │ 3 replies  ⠋ Tade is thinking              ☆   mute  
+──────│  + Add channel                           ▕│                                                      │ 3 replies  ⠋ thinking                                
 ▖ ▄▄▄ │                                          ▕│                                                      │──────────────────────────────────────────────────────
 ▌  M  │                                          ▕│                                                      │                                                      
 ▘ ▀▀▀ │                                          ▕│                                                      │     ┌ login-safari ──────────────────────────────┐   
@@ -27,7 +27,7 @@
       │                                          ▕│  Y  You  13:00                                       │ ⠋ Tade is thinking                                   
       │                                          ▕│     login fails on Safari since this morning, can    │                                                      
       │                                          ▕│     you get it fixed?                                │                                                      
-──────│                                          ▕│   ●  T  3 replies  ⠋ Tade is thinking                │                                                      
+──────│                                          ▕│      T  3 replies  ⠋ Tade is thinking ●              │                                                      
       │                                          ▕│                                                      │                                                      
    ▦  │                                          ▕│  Y  You  13:20                                       │                                                      
    ≡  │                                          ▕│     @ci-cache how far is the cache work?             │                                                      

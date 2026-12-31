@@ -3,10 +3,10 @@
 ▖ ▄▄▄ │ THREADS  2                     / search  ▕│ # general  Tade answers ▾                            │ Thread  # general                       ⋯   wide   × 
 ▌  1  │                                          ▕│──────────────────────────────────────────────────────│──────────────────────────────────────────────────────
 ▘ ▀▀▀ │  # general                             1 ▕│                                                      │  Y  You  Today at 13:00                              
-  ▄▄▄ │  # releases                            1 ▕│                                                      │ login fails on Safari since this morning, can you    
+  ▄▄▄ │  # releases                ? asks you  1 ▕│                                                      │ login fails on Safari since this morning, can you    
    #  │  # incidents                             ▕│                                                      │ get it fixed?                                        
   ▀▀▀ │                                          ▕│                                                      │──────────────────────────────────────────────────────
-──────│  + Add channel                           ▕│                                                      │ 3 replies  ⠋ Tade is thinking              ☆   mute  
+──────│  + Add channel                           ▕│                                                      │ 3 replies  ⠋ thinking                                
 ▖ ▄▄▄ │                                          ▕│                                                      │──────────────────────────────────────────────────────
 ▌  M  │                                          ▕│                                                      │                                                      
 ▘ ▀▀▀ │                                          ▕│                                                      │     ┌ login-safari ──────────────────────────────┐   
@@ -17,17 +17,17 @@
       │                                          ▕│ Today                                                │     The cookie lost SameSite in #612. I started an   
       │                                          ▕│ ──────────────────────────────────────────────────── │     agent on it; it reports here.                    
       ┃                                          ▕│  Y  You  12:02                                       │                                                      
-      │                                          ▕│     what is eating my disk in ~/Downloads?           │ ──────────────────────────────────────────────── NEW 
-      │                                          ▕│      T  1 reply  Today at 12:04                      │  T  Tade  13:52                                      
-      │                                          ▕│                                                      │     I would keep the old cookie for one release:     
-      │                                          ▕│  Y  You  12:20                                       │     nobody notices.                                  
-      │                                          ▕│     note: ask Regal about the annual price before    │                                                      
-      │                                          ▕│     Friday                                           │  Y  You  13:58                                       
-      │                                          ▕│                                                      │     ok, do that                                      
-      │                                          ▕│  Y  You  13:00                                       │                                                      
-      │                                          ▕│     login fails on Safari since this morning, can    │ ⠋ Tade is thinking                                   
-      │                                          ▕│     you get it fixed?                                │                                                      
-──────│                                          ▕│   ●  T  3 replies  ⠋ Tade is thinking                │                                                      
+      │                                          ▕│     what is eating my disk in ~/Downloads?           │                                                  NEW 
+      │                                          ▕│      T  1 reply  Today at 12:04                      │ ──────────────────────────────────────────────────── 
+      │                                          ▕│                                                      │  T  Tade  13:52                                      
+      │                                          ▕│  Y  You  12:20                                       │     I would keep the old cookie for one release:     
+      │                                          ▕│     note: ask Regal about the annual price before    │     nobody notices.                                  
+      │                                          ▕│     Friday                                           │                                                      
+      │                                          ▕│                                                      │  Y  You  13:58                                       
+      │                                          ▕│  Y  You  13:00                                       │     ok, do that                                      
+      │                                          ▕│     login fails on Safari since this morning, can    │                                                      
+      │                                          ▕│     you get it fixed?                                │ ⠋ Tade is thinking                                   
+──────│                                          ▕│      T  3 replies  ⠋ Tade is thinking ●              │                                                      
       │                                          ▕│                                                      │                                                      
    ▦  │                                          ▕│  Y  You  13:20                                       │                                                      
    ≡  │                                          ▕│     @ci-cache how far is the cache work?             │                                                      

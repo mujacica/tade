@@ -250,7 +250,7 @@ export function barBeside(
   state: AppState,
   skin: Skin,
   /** What the bar's hits say besides: where it was drawn, and what its scrolling is kept for. */
-  said: { at?: number; of?: string } = {},
+  said: { at?: number; of?: string; end?: number } = {},
 ): { text: string; hits: Hit[] }[] {
   const bar = barRows(view, skin, isScrolling(state, area))
   const { total, shown } = view
@@ -290,6 +290,8 @@ export function paged(
   area: ScrollArea,
   state: AppState,
   skin: Skin,
+  /** When its newest message was said, where the page is a conversation (`Reach.end`). */
+  end?: number,
 ): { text: string; hits: Hit[] }[] {
   const scrolls: Target = { kind: 'scroll', area }
   const under = (rows: readonly { text: string; hits: Hit[] }[]) =>
@@ -302,7 +304,7 @@ export function paged(
   const seen = page.slice(offset, offset + room).map(built)
   while (seen.length < room) seen.push(blank(body))
   const view = { total: page.length, shown: room, offset, rows: room }
-  return under(barBeside(seen, view, area, body, state, skin))
+  return under(barBeside(seen, view, area, body, state, skin, end === undefined ? {} : { end }))
 }
 
 /**

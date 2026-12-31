@@ -117,12 +117,16 @@ export function rootWords(line: ThreadLine, thread: Thread, facts: ThreadsFacts)
   return (line.says || facts.roots?.get(thread.key) || printable(thread.title)).trim()
 }
 
-/** What is happening in a thread, in the words its message's last line says, and the tone of it. */
+/**
+ * What is happening in a thread, in the words its message's last line says, and the tone of it.
+ * `named` is false inside the thread itself, where whose state it is goes without saying.
+ */
 export function happeningIn(
   thread: Thread,
   facts: ThreadsFacts,
   now: number,
   skin: Skin,
+  named = true,
 ): { text: string; tone: (text: string) => string } | null {
   const own = facts.agents?.get(thread.key) === 'working'
   const state = streamState(
@@ -130,16 +134,16 @@ export function happeningIn(
     (agent) => facts.called?.get(agent) === 'working' || (own && agent.startsWith('here/')),
   )
   if (state === null) return null
-  const who = state.who === null ? '' : calledName(state.who, facts)
+  const who = named && state.who !== null ? `${calledName(state.who, facts)} ` : ''
   switch (state.state) {
     case 'asks':
       return { text: '? asks you', tone: skin.waiting }
     case 'failed':
-      return { text: `✗ ${who} could not answer`, tone: skin.bad }
+      return { text: `✗ ${who}could not answer`, tone: skin.bad }
     case 'thinking':
-      return { text: `${spinner(now)} ${who} is thinking`, tone: skin.busy }
+      return { text: `${spinner(now)} ${who}${named ? 'is ' : ''}thinking`, tone: skin.busy }
     case 'working':
-      return { text: `${spinner(now)} ${who} working`, tone: skin.busy }
+      return { text: `${spinner(now)} ${who}working`, tone: skin.busy }
   }
 }
 
@@ -202,10 +206,7 @@ function rootRows(
   const replies = thread.replies ?? 0
   if (replies > 0 || happening !== null) {
     const loud = thread.unread > 0 && !thread.muted
-    const last = row()
-      .space(UNDER_NAME - 2)
-      .text(loud ? '●' : ' ', skin.signal, target)
-      .space()
+    const last = row().space(UNDER_NAME)
     if (replies > 0) {
       for (const id of new Set(thread.answered.slice(-3))) {
         const face = faceOf(id, calledName(id, facts), facts.owners?.all)
@@ -216,10 +217,11 @@ function rootRows(
     }
     const when = thread.replied === null ? '' : whenOf(thread.replied, now, clock, date)
     last.text(
-      shortened(happening?.text ?? when, Math.max(4, width - last.used - 1)),
+      shortened(happening?.text ?? when, Math.max(4, width - last.used - (loud ? 3 : 1))),
       happening?.tone ?? skin.hint,
       target,
     )
+    if (loud) last.space().text('●', skin.signal, target)
     rows.push(last.build())
   }
   return open ? rows.map((row) => ({ ...row, text: skin.selected(row.text) })) : rows

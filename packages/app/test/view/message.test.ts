@@ -38,6 +38,11 @@ describe('who is speaking', () => {
     ).toMatchObject({ tag: 'ORCHESTRATOR', letter: 'N' })
   })
 
+  it('tags no agent whose name says already that it is one', () => {
+    for (const name of ['its agent', 'an agent', 'agent'])
+      expect(speakerOf({ by: 'agent' }, thread, name)).toMatchObject({ name, tag: null })
+  })
+
   it('gives an agent one mark wherever it stands: beside its message and under another’s', () => {
     const said = speakerOf({ by: 'agent', from: 'tade/fix' }, thread, 'fix')
     expect(faceOf('tade/fix', 'fix')).toEqual({ letter: said.letter, tone: said.tone })
@@ -80,12 +85,14 @@ describe('days and moments', () => {
     expect(at(48)).toBe('Fri 11 Sep at 12:32')
   })
 
-  it('puts NEW at the right of the day it falls on, and on a line of its own inside one', () => {
+  it('puts NEW at the right of the day it falls on, and alone there over the same line inside one', () => {
     const rows = (day: string | null, fresh: boolean) =>
       dayRows(day, fresh, 20, PLAIN).map((row) => row.text)
     expect(rows('Today', true)).toEqual([' Today          NEW ', ` ${'─'.repeat(18)} `])
     expect(rows('Today', false)[0]?.trim()).toBe('Today')
-    expect(rows(null, true)).toEqual([` ${'─'.repeat(14)} NEW `])
+    expect(rows(null, true)).toEqual(['                NEW ', ` ${'─'.repeat(18)} `])
+    // The line under it is the amber one, as where a day begins.
+    expect(dayRows(null, true, 20, COLOUR)[1]?.text).toContain(COLOUR.signal('─'.repeat(18)))
   })
 })
 

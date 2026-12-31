@@ -3,9 +3,9 @@
 ▖ ▄▄▄ │ THREADS  4                     / search  ▕│ # general  Tade answers ▾                            │ Thread  # general                       ⋯   wide   × 
 ▌  1  │                                          ▕│──────────────────────────────────────────────────────│──────────────────────────────────────────────────────
 ▘ ▀▀▀ │  # general                             3 ▕│                                                      │  Y  You  Today at 13:40                              
-  ▄▄▄ │  # releases                            1 ▕│                                                      │ which of our test files are slowest?                 
+  ▄▄▄ │  # releases                ? asks you  1 ▕│                                                      │ which of our test files are slowest?                 
    #  │  # incidents                             ▕│                                                      │──────────────────────────────────────────────────────
-  ▀▀▀ │                                          ▕│                                                      │ 2 replies  ⠋ speed-up-heart-tests is th…   ☆   mute  
+  ▀▀▀ │                                          ▕│                                                      │ 2 replies  ⠋ thinking                                
 ──────│  + Add channel                           ▕│                                                      │──────────────────────────────────────────────────────
 ▖ ▄▄▄ │                                          ▕│                                                      │                                                      
 ▌  M  │                                          ▕│                                                      │  A  s1ak  AGENT   13:44                              
@@ -23,15 +23,15 @@
       │                                          ▕│                                                      │     ├─────────────────┼─────────┤                    
       │                                          ▕│  Y  You  13:10                                       │     │ live.test.ts    │ 9       │                    
       │                                          ▕│     what is taking all the space in Downloads?       │     └─────────────────┴─────────┘                    
-      │                                          ▕│   ●  A  1 reply  Today at 13:11                      │                                                      
+      │                                          ▕│      A  1 reply  Today at 13:11 ●                    │                                                      
       │                                          ▕│                                                      │  Y  You  13:46                                       
       │                                          ▕│  Y  You  13:40                                       │     @speed-up-heart-tests can you look at the first  
       │                                          ▕│     which of our test files are slowest?             │     one?                                             
-──────│                                          ▕│   ●  A  2 replies  ⠋ speed-up-heart-tests is thinki… │                                                      
+──────│                                          ▕│      A  2 replies  ⠋ speed-up-heart-tests is thin… ● │                                                      
       │                                          ▕│                                                      │ ⠋ speed-up-heart-tests is thinking                   
    ▦  │                                          ▕│  Y  You  13:48                                       │                                                      
    ≡  │                                          ▕│     why is my laptop’s fan going?                    │                                                      
-   ○  │                                          ▕│   ●  T  1 reply  ⠋ its agent working                 │                                                      
+   ○  │                                          ▕│      T  1 reply  ⠋ its agent working ●               │                                                      
       │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ b close · w wide · n message the channel · i about … 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 

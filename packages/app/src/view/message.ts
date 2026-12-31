@@ -63,6 +63,9 @@ export function faceOf(id: string, name: string, owners: readonly ChannelOwner[]
   return ownersMarked(owners).find((one) => one.id === id) ?? TADES
 }
 
+/** What an agent with no name of its own is called: words that say already that it is an agent. */
+const NAMELESS: ReadonlySet<string> = new Set(['its agent', 'an agent', 'agent'])
+
 /** Who said a line, called `name`; `auto` where it is an automation's own message. */
 export function speakerOf(
   line: Pick<ThreadLine, 'by' | 'owner' | 'from' | 'task'>,
@@ -76,7 +79,7 @@ export function speakerOf(
   if (line.by === 'agent') {
     const own = thread.key.startsWith('topic:') ? `here/${thread.key.slice(6)}` : name
     const id = line.from ?? line.task ?? thread.task ?? own
-    return { name, tag: 'AGENT', ...agentFace(id, name) }
+    return { name, tag: NAMELESS.has(name) ? null : 'AGENT', ...agentFace(id, name) }
   }
   if (auto) return { name, tag: 'AUTOMATION', ...agentFace(name, name) }
   const id = line.owner ?? line.from ?? TADE
@@ -237,16 +240,11 @@ const NEW = 'NEW'
 
 /**
  * Where a day begins: its name at the left over a thin line. NEW stands at its right and colours
- * that line; inside a day (`day` null) it is the end of a line of its own.
+ * that line; inside a day (`day` null) it stands there alone.
  */
 export function dayRows(day: string | null, fresh: boolean, width: number, skin: Skin): Drawn1[] {
-  if (day === null) {
-    const line = '─'.repeat(Math.max(0, width - NEW.length - 3))
-    return [
-      new Row(width, skin).space().text(line, skin.signal).space().text(NEW, skin.signal).build(),
-    ]
-  }
-  const head = new Row(width, skin).space().text(printable(day), skin.you)
+  const head = new Row(width, skin).space()
+  if (day !== null) head.text(printable(day), skin.you)
   if (fresh) head.right((r) => r.text(NEW, skin.signal).space())
   const line = new Row(width, skin)
     .space()

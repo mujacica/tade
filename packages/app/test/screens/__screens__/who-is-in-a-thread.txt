@@ -3,16 +3,16 @@
 ▖ ▄▄▄ │ THREADS  4                     / search  ▕│ # releases  Tade answers ▾                 T  Tade ▾ │ Thread  # releases   T                  ⋯   wide   × 
 ▌  1  │                                          ▕│ links tade-mobile, tade                              │ Release 0.6.0                                        
 ▘ ▀▀▀ │  T  Tade                             +   ▕│──────────────────────────────────────────────────────│ Tade answers ▾                                       
-  ▄▄▄ │  # general                             2 ▕│                                                      │ 6 msgs · started Sun 13 Sep 12:10                    
-   #  │  # releases                            1 ▕│                                                      │ channel of Tade                                      
-  ▀▀▀ │  # incidents                             ▕│                                                      │   tade/release-0-6-0  task                ? asks you 
-──────│                                          ▕│                                                      │──────────────────────────────────────────────────────
-▖ ▄▄▄ │  N  Northwind                        +   ▕│ Today                                                │                                                     ▕
+  ▄▄▄ │  # general                             2 ▕│                                                      │  ★ unpin  p   unfollow  f   mute  m                  
+   #  │  # releases                ? asks you  1 ▕│                                                      │ 6 msgs · started Sun 13 Sep 12:10                    
+  ▀▀▀ │  # incidents                             ▕│                                                      │ channel of Tade                                      
+──────│                                          ▕│                                                      │   tade/release-0-6-0  task                ? asks you 
+▖ ▄▄▄ │  N  Northwind                        +   ▕│ Today                                                │──────────────────────────────────────────────────────
 ▌  M  │  # northwind                           1 ▕│ ──────────────────────────────────────────────────── │  Y  You  12:44                                      ▕
 ▘ ▀▀▀ │                                          ▕│  Y  You  12:10  ★                                    │     /every fri 16:00 post merged PRs here           ▕
       ┃  B  Bluefin                          +   ▕│     Cut 0.6.0 once the two agents land. Track it     │                                                     ▕
       │                                          ▕│     here.                                            │  T  Tade  12:45                                     ▕
-      │  ?  Harbor · nobody answers              ▕│   ●  T  5 replies  ? asks you                        │     Made Weekly release notes: posts a thread here  ▕
+      │  ?  Harbor · nobody answers              ▕│      T  5 replies  ? asks you ●                      │     Made Weekly release notes: posts a thread here  ▕
       │  # harbor                                ▕│                                                      │     each Friday.                                    ▕
       │                                          ▕│  T  Tade  12:20                                      │                                                     ▕
 ──────│                                          ▕│     Ship Tade Mobile 0.1.0 to TestFlight             │  R  release-0-6-0  AGENT   13:40                    █

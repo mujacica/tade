@@ -3,7 +3,7 @@
 ▖ ▄▄▄ │ THREADS  1                     / search  ▕│ # releases  Tade answers ▾                           │ Thread  # releases                      ⋯   wide   × 
 ▌  1  │                                          ▕│ links tade-mobile, tade                              │──────────────────────────────────────────────────────
 ▘ ▀▀▀ │  # general                               ▕│──────────────────────────────────────────────────────│  Y  You  12:40                                      ▕
-  ▄▄▄ │  # releases                            1 ▕│                                                      │     @mobile-0-1-0-testflight is the build up?       ▕
+  ▄▄▄ │  # releases                ? asks you  1 ▕│                                                      │     @mobile-0-1-0-testflight is the build up?       ▕
    #  │  # incidents                             ▕│                                                      │                                                     ▕
   ▀▀▀ │                                          ▕│                                                      │  T  Tade  12:41                                     ▕
 ──────│  + Add channel                           ▕│                                                      │     Yes: build 14 is in TestFlight.                 ▕
@@ -12,7 +12,7 @@
 ▘ ▀▀▀ │                                          ▕│  Y  You  12:10  ★                                    │     /every fri 16:00 post merged PRs here           ▕
       ┃                                          ▕│     Cut 0.6.0 once the two agents land. Track it     │                                                     █
       │                                          ▕│     here.                                            │  T  Tade  12:45                                     █
-      │                                          ▕│   ●  T  5 replies  ? asks you                        │     Made Weekly release notes: posts a thread here  █
+      │                                          ▕│      T  5 replies  ? asks you ●                      │     Made Weekly release notes: posts a thread here  █
       │                                          ▕│                                                      │     each Friday.                                    █
       │                                          ▕│  T  Tade  12:20                                      │                                                     █
 ──────│                                          ▕│     Ship Tade Mobile 0.1.0 to TestFlight             │  R  release-0-6-0  AGENT   13:40                    █

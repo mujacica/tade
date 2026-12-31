@@ -150,7 +150,14 @@ export type PointerEvent =
   /** A scrollbar taken hold of: what it was drawn from, where its track is, and where it was pressed. */
   | {
       kind: 'take'
-      bar: { area: ScrollArea; total: number; shown: number; across?: boolean; of?: string }
+      bar: {
+        area: ScrollArea
+        total: number
+        shown: number
+        across?: boolean
+        of?: string
+        end?: number
+      }
       /** Rows down the window, or columns across it for the bar lying down. */
       track: { top: number; rows: number }
       y: number
@@ -560,6 +567,7 @@ export class Painted implements Component {
                 shown: target.shown,
                 across,
                 ...(target.of !== undefined && { of: target.of }),
+                ...(target.end !== undefined && { end: target.end }),
               },
               track: extentOf(this.hits, target, across),
               y: across ? event.x : event.y,

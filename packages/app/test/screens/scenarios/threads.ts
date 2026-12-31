@@ -10,7 +10,7 @@ import {
   waitingThreads,
 } from '@tade/core/pure'
 import type { Frame, ThreadModelShown, ThreadsFacts } from '../../../src/frame.ts'
-import type { AppState, ScheduleView } from '../../../src/model.ts'
+import { type AppState, pageOf, type ScheduleView } from '../../../src/model.ts'
 import { promptPanel } from '../../../src/panels/small/state.ts'
 import { skinFor } from '../../../src/skin.ts'
 import { frame, NOW, type Scenario } from './fixtures.ts'
@@ -674,8 +674,41 @@ const DAYS: Scenario[] = WIDTHS.flatMap(([size, width]) =>
     }),
   })),
 )
+/** The same at the three widths, read further up in both, with something said in each since. */
+const NEWER: Scenario[] = WIDTHS.map(([size, width]) => ({
+  name: `new-below-a-conversation-${size}`,
+  about:
+    'Scrolled up in a channel and in its thread, with messages come since: the way back to the ' +
+    `newest says how many, in amber. ${width} columns${size === 'narrow' ? ', the thread in its channel’s place' : ''}.`,
+  state: readingUp(size === 'narrow'),
+  frame: frame({
+    width,
+    height: 24,
+    threads: {
+      ...threadsFacts([...THREAD_LINES, ...DAYS_LINES], PROJECTS, RELEASE_WAITS),
+      ...figures(),
+      called: new Map([['tade/login-safari', 'done']]),
+    },
+    waiting: RELEASE_WAITS,
+  }),
+}))
+/** Somebody reading further up the two days' thread and its channel, both left before the last words. */
+function readingUp(narrow: boolean): Scenario['state'] {
+  const state: Scenario['state'] = {
+    ...inThreads('channel:general', 'topic:cook1e'),
+    threads: {
+      place: 'channel:general',
+      thread: 'topic:cook1e',
+      ...(narrow ? {} : { line: 'channel' as const }),
+    },
+    listScroll: 3,
+    listEnd: NOW - 60 * MINUTE,
+  }
+  return { ...state, page: { of: pageOf(state), offset: 0, end: NOW - 80 * MINUTE } }
+}
 export const THREAD_SCREENS: Scenario[] = [
   ...DAYS,
+  ...NEWER,
   {
     name: 'a-channel-as-its-messages',
     about:

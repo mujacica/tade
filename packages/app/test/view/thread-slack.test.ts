@@ -50,6 +50,6 @@ describe('a thread’s line in the window', () => {
   })
 
   it('leaves Tade’s own notices as the words they are', () => {
-    expect(drawn('*not* bold', 'notice')[0]).toContain('*not* bold')
+    expect(drawn('*not* bold', 'notice')[1]).toContain('*not* bold')
   })
 })
