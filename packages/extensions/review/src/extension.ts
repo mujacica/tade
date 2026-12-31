@@ -28,6 +28,7 @@ import { branchChecks } from './branch.ts'
 import { checkoutReview } from './checkout.ts'
 import { ciWaits } from './ci-waits.ts'
 import { reviewConflicts } from './conflicts.ts'
+import { described, trackReview } from './describing.ts'
 import {
   asLookFailed,
   credentialProblem,
@@ -759,9 +760,23 @@ export const reviewExtension: TadeExtension = {
                 (err: Error) => ` (it is open, and whose it is could not be kept: ${err.message})`,
               )
             : ''
+        // What other extensions add to it comes after, by itself: opening waits on none of it.
+        const unlooked = ctx.describes
+          ? await trackReview(ctx, {
+              project: where.project.name,
+              ref: made.ref,
+              branch,
+              base,
+              task,
+            }).then(
+              () => '',
+              (err: Error) =>
+                ` (it is open, and what extensions add to its description will not be: ${err.message})`,
+            )
+          : ''
         forget()
         return {
-          text: `Opened ${where.forge.words.short} ${where.forge.words.number(made.ref.number)}${draft ? ' as a draft' : ''}: ${made.url}${unasked}${unkept}${older}`,
+          text: `Opened ${where.forge.words.short} ${where.forge.words.number(made.ref.number)}${draft ? ' as a draft' : ''}: ${made.url}${unasked}${unkept}${unlooked}${older}`,
           said: `Opened ${where.forge.words.number(made.ref.number)}`,
           data: made,
           links: [{ title: made.title, url: made.url }],
@@ -1144,6 +1159,7 @@ export const reviewExtension: TadeExtension = {
     // watch that ever sees the run deciding whether the branch everybody else
     // pulls is broken.
     branchChecks,
+    described,
     {
       id: 'checks-failed',
       title: 'Failing checks on your reviews',

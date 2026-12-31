@@ -44,6 +44,7 @@ import {
   startsFor,
   writeLine,
 } from './record.ts'
+import { screenshots } from './review-shots.ts'
 import { runnerDir, wholeInstall } from './shots.ts'
 import { patternsOf, uiFiles } from './ui.ts'
 import { overruledCheck, pointsOf } from './verdict.ts'
@@ -337,6 +338,7 @@ export const doneGateExtension: TadeExtension = {
     'Claude Code grades each point of your ask: done, not done, looks wrong, can’t tell.',
     'Anything not done or wrong is a red `done-gate` check, which holds the task.',
     'The orchestrator sends it back or overrules it, or you do (`decides`).',
+    'A review whose change is a UI’s gets before and after screenshots.',
     'It never approves anything, and no agent settles its own verdict.',
   ],
   offByDefault: true,
@@ -374,6 +376,16 @@ export const doneGateExtension: TadeExtension = {
       means:
         'the command that shoots each project into $DONE_GATE_SHOTS; Tade’s own harness for Tade',
       reach: { reach: 'never', because: 'it is a command run on this machine as you' },
+    },
+    {
+      key: 'fixtures',
+      kind: 'list',
+      means:
+        'the projects whose `shoot` command draws only made-up data, so its shots may go on a review in a public repository; Tade’s own harness does. No other project’s ever do',
+      reach: {
+        reach: 'asked',
+        because: 'it lets pictures drawn on this machine be posted where anybody can read them',
+      },
     },
     {
       key: 'simulator',
@@ -521,6 +533,9 @@ export const doneGateExtension: TadeExtension = {
       check: look,
     },
   ],
+  // The screenshots of a review whose change is a UI's, before and after.
+  describe: async (ctx, request) =>
+    watchesProject(ctx.settings, request.project) ? screenshots(ctx, request) : null,
   // How many runs are going, from its record. A record that cannot be read
   // throws: the window leaves the item out this time, as it does for any.
   status: async (ctx) => {
@@ -533,7 +548,7 @@ export const doneGateExtension: TadeExtension = {
   orchestrator: (ctx) =>
     `The done-gate takes a second look at finished UI work, on the person’s Claude plan: done_gate_status says what it found about a task and where the shots are. While it checks a task, and while its verdict is red, that task does not count as finished, so nothing waiting on it starts. ${decidesTold(ctx.settings)}`,
   agents: () =>
-    'When you finish work that changed a UI, Tade’s done-gate may take a second look against what you were asked and tell you what it found. It is a second opinion, not an instruction: weigh it, and say what you make of it.',
+    'When you finish work that changed a UI, Tade’s done-gate may take a second look against what you were asked and tell you what it found. It is a second opinion, not an instruction: weigh it, and say what you make of it. A review you open with review_open that changes a UI gets a Screenshots section by itself, before and after, a few minutes later: add none yourself.',
   setup: (ctx) => ({
     guide: [
       'It runs on this machine: Claude Code as the account your agents use, and two pinned programs under Tade’s home.',

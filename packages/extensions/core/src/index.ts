@@ -4,6 +4,7 @@
 export { HOOK_SECRETS } from '@tade/core'
 export * from './advise.ts'
 export { notOwnCheckout, ownCheckout } from './checkout.ts'
+export type * from './describe.ts'
 export type { FolderFile } from './folders.ts'
 export type * from './hold.ts'
 export {

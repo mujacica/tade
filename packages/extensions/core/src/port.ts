@@ -1,5 +1,6 @@
 import type { DeclaredReach, Door, Holds, Routing } from '@tade/core'
 import type { Advice, AdviseRequest } from './advise.ts'
+import type { DescribeRequest, Section } from './describe.ts'
 import type { Hold, HoldRequest } from './hold.ts'
 import type { ExtensionWatch } from './watch.ts'
 
@@ -478,6 +479,8 @@ export interface ExtensionWorkbench {
    * a window with no boxes may leave it out.
    */
   inBox?(task: string): Promise<BoxShell | null>
+  /** Whether its agents work in boxes (a Tade Server): their code is never run outside one. */
+  boxes?(): boolean
   /**
    * Say a few words to a task's agent where it is running, as Tade's own and
    * never the person's: false where no agent is there to read them. Material
@@ -948,6 +951,8 @@ export interface ToolContext extends ExtensionContext {
   holding?(
     request: Omit<HoldRequest, 'signal'>,
   ): Promise<{ wait: string | null; problems: readonly string[] }>
+  /** Whether any extension here adds sections to a review's description (`describe.ts`). */
+  describes?: boolean
 }
 
 export interface TadeExtension {
@@ -1019,6 +1024,12 @@ export interface TadeExtension {
   caution?(ctx: ExtensionContext, request: CautionRequest): Promise<CautionAnswer | null>
   /** What should happen before an act reaches anybody — a review opened, an agent started (`hold.ts`). Only ever a wait. */
   hold?(ctx: ExtensionContext, request: HoldRequest): Promise<Hold | null>
+  /**
+   * A section it adds to the description of a review Tade opened, asked after
+   * it is open and again after each push (`describe.ts`). Null adds nothing
+   * and leaves what is there.
+   */
+  describe?(ctx: ExtensionContext, request: DescribeRequest): Promise<Section | null>
   /**
    * What it would say about an act that has already happened — a plan kept,
    * queued work held — as lines beside the answer (`advise.ts`). Never a

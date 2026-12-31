@@ -254,7 +254,9 @@ export async function runGate(
  * window that cannot copy itself, or a copy that could not be made. Never
  * throws — an app shot against nothing is said, never a run thrown away.
  */
-async function serveCopy(gate: GateRun): Promise<{ server: FrozenServer } | { why: string }> {
+export async function serveCopy(
+  gate: Pick<GateRun, 'frozen'>,
+): Promise<{ server: FrozenServer } | { why: string }> {
   if (!gate.frozen) return { why: 'the window that ran it holds no Away to copy' }
   try {
     return { server: await serveFrozen(await gate.frozen()) }

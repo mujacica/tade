@@ -145,7 +145,13 @@ testForge(
       reviews,
       commits,
       logs,
-      capabilities: { tickets: false, patches: false, notes: false, remarks: false },
+      capabilities: {
+        tickets: false,
+        patches: false,
+        notes: false,
+        remarks: false,
+        pictures: false,
+      },
     }),
   {
     ref: { repo: 'acme/api', number: 412, host: 'scripted.test' },

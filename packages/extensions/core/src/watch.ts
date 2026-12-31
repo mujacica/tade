@@ -5,6 +5,7 @@ import type {
   LookTrouble,
   WatchDoorbell,
 } from '@tade/core'
+import type { DescribeRequest, Section } from './describe.ts'
 import type { ExtensionContext, ExtensionWorkbench, JsonSchema, Link, ProjectRef } from './port.ts'
 
 // The watch half of the port: a cheap look on a clock, what it finds, and the
@@ -226,6 +227,14 @@ export interface WatchContext extends ExtensionContext {
    * could call is reached this way. Absent where the window has no host to ask.
    */
   brokered?(tool: string, input: Readonly<Record<string, unknown>>): Promise<string>
+  /**
+   * Ask every extension that has one for its section of a review's description
+   * (`describe.ts`), and what could not be asked. Minutes, so never awaited
+   * inside a look. Absent where no extension here has one.
+   */
+  describing?(
+    request: Omit<DescribeRequest, 'signal' | 'tade'>,
+  ): Promise<{ sections: readonly Section[]; problems: readonly string[] }>
   signal: AbortSignal
 }
 

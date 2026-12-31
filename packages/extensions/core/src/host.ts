@@ -18,6 +18,7 @@ import {
   senderOfTask,
 } from '@tade/core'
 import { ADVISE_TIMEOUT_MS, type Advice, type AdviseRequest } from './advise.ts'
+import type { DescribeRequest, Section } from './describe.ts'
 import { askFindings, askReadings } from './findings.ts'
 import { type FolderFile, firstComment, folderFiles, folderMark, yourFolders } from './folders.ts'
 import type { Hold, HoldRequest } from './hold.ts'
@@ -348,6 +349,12 @@ const CAUTION_TIMEOUT_MS = 4_000
  * Past this, the act goes ahead and the hold that did not answer is said.
  */
 const HOLD_TIMEOUT_MS = 20_000
+/**
+ * A section of a review's description may be drawn: a project set up at two
+ * commits and shot at each. Nobody waits on it — the review is open — so this
+ * only ends one that hangs.
+ */
+const DESCRIBE_TIMEOUT_MS = 60 * 60_000
 /**
  * Somebody is looking at the box while this is asked, and what they typed is
  * still being matched the way it always was: past this, they have their
@@ -1194,7 +1201,16 @@ export class ExtensionHost {
     const caller = { kind: 'watch' as const, watch: id, project: request.project }
     const brokered = (tool: string, input: Readonly<Record<string, unknown>>) =>
       this.call(tool, { ...input }, { caller, signal: one.ctx.signal }).then((said) => said.text)
-    return askLook({ ...one, ctx: { ...one.ctx, since, turnedOn, ...rang, brokered } }, id)
+    const describing = this.describes()
+      ? {
+          describing: (about: Omit<DescribeRequest, 'signal' | 'tade'>) =>
+            this.describe({ ...about, tade: request.tade ?? null }),
+        }
+      : {}
+    return askLook(
+      { ...one, ctx: { ...one.ctx, since, turnedOn, ...rang, brokered, ...describing } },
+      id,
+    )
   }
 
   /** A watch by its `<extension>.<id>`, or why there is none. */
@@ -1417,6 +1433,7 @@ export class ExtensionHost {
             const held = await this.hold({ ...about, signal: controller.signal })
             return { wait: held.hold?.wait ?? null, problems: held.problems }
           },
+          describes: this.describes(),
         }),
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => {
@@ -1517,6 +1534,50 @@ export class ExtensionHost {
       }),
     )
     return { hold: holds[0] ?? null, problems }
+  }
+
+  /** Whether any extension ready here adds to a review's description. */
+  describes(): boolean {
+    return this.ready().some((entry) => entry.extension.describe !== undefined)
+  }
+
+  /**
+   * Every extension's section of one review's description (`describe.ts`), in
+   * the order they were loaded, and what could not be asked. One after the
+   * other: each may draw, and the machine has other work.
+   */
+  async describe(
+    request: Omit<DescribeRequest, 'signal'>,
+    timeoutMs = DESCRIBE_TIMEOUT_MS,
+  ): Promise<{ sections: Section[]; problems: string[] }> {
+    const sections: Section[] = []
+    const problems: string[] = []
+    for (const entry of this.ready()) {
+      const ask = entry.extension.describe
+      if (!ask) continue
+      const controller = new AbortController()
+      const tade = request.tade ? asExtension(request.tade, entry.extension.name) : null
+      try {
+        const said = await inTime(
+          Promise.resolve().then(() =>
+            ask(entry.ctx, { ...request, tade, signal: controller.signal }),
+          ),
+          timeoutMs,
+          `it did not answer within ${Math.round(timeoutMs / 60_000)} minutes`,
+          controller,
+        )
+        if (!said) continue
+        if (!/^[a-z][a-z0-9-]*$/.test(said.id)) {
+          problems.push(`${entry.extension.title}: its section has no usable name`)
+          continue
+        }
+        sections.push(said)
+        if (said.problem) problems.push(`${entry.extension.title}: ${said.problem}`)
+      } catch (err) {
+        problems.push(`${entry.extension.title}: ${why(err)}`)
+      }
+    }
+    return { sections, problems }
   }
 
   /**
@@ -1861,6 +1922,7 @@ function asExtension(tade: ExtensionWorkbench, name: string): ExtensionWorkbench
     ...(tade.ciWaiting ? { ciWaiting: tade.ciWaiting.bind(tade) } : {}),
     ...(tade.ciSettled ? { ciSettled: tade.ciSettled.bind(tade) } : {}),
     ...(tade.inBox ? { inBox: tade.inBox.bind(tade) } : {}),
+    ...(tade.boxes ? { boxes: tade.boxes.bind(tade) } : {}),
     ...(tade.tell ? { tell: tade.tell.bind(tade) } : {}),
     ...(tade.signIn ? { signIn: tade.signIn.bind(tade) } : {}),
     ...(tade.wrote ? { wrote: tade.wrote.bind(tade) } : {}),

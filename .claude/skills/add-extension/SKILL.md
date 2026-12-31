@@ -83,6 +83,12 @@ tools registered by Tade's own pi extensions, which call back to Tade. What only
   picking it up is approving it, as for a Tade Server's intake under `propose`. `jev.mistakes` is the one that does,
   because a check proposed by a judge changes how a project checks itself. It may only ever **hold**
   — there is no value that hurries work a watch would otherwise have made.
+- **Something it can say about a change goes in the review's description as its own section**
+  (`describe`, `extensions/core/src/describe.ts`; the done-gate's screenshots are the example). It may
+  take minutes, is asked again after each push, answers null to leave what is there, and puts what
+  went wrong in `problem`, which stays on this machine. `private: null` is public.
+- **A finding that is the orchestrator's to decide says so** (`Finding.yours`: what each answer does):
+  it is told the whole finding, and never to put it to the person first.
 - **`ready()` never touches the network** — it runs before the window opens. Return what to do
   ("set $SENTRY_AUTH_TOKEN…"), not that something failed. It reads files, so it is **asked
   again** (`askReady`) before every look, when the Extensions page or `tade_watches` reads it, and

@@ -54,6 +54,10 @@ export type ScriptedTicket = Partial<TicketDetail> & { ref: TicketRef }
 export type Wrote =
   | { kind: 'opened'; request: OpenRequest }
   | { kind: 'said'; ref: ReviewRef; body: string; thread?: string }
+  /** A review's description changed (`Forge.describe`), as it reads after. */
+  | { kind: 'described'; ref: ReviewRef; body: string }
+  /** A picture kept (`Forge.attach`), and where. */
+  | { kind: 'attached'; repo: string; name: string; type: string; bytes: number; url: string }
   | { kind: 'marked'; ref: ReviewRef; what: Record<string, unknown> }
   | { kind: 'merged'; ref: ReviewRef; how: string }
   /** A mark on a commit (`Forge.markCommit`). */
@@ -146,6 +150,8 @@ export function makeScriptedForge(options: ScriptedForgeOptions = {}): ScriptedF
   const me = options.me === undefined ? 'you' : options.me
   const hosts = options.hosts ?? ['scripted.test']
   const wrote: Wrote[] = []
+  /** What each review's description says, by `<repo>#<number>`. */
+  const bodies = new Map<string, string>()
   const table: ReviewDetail[] = (options.reviews ?? []).map((one) => full(one, me))
   const filed: TicketDetail[] = (options.tickets ?? []).map((one) => wholeTicket(one, me))
   const capabilities: ForgeCapabilities = {
@@ -162,6 +168,7 @@ export function makeScriptedForge(options: ScriptedForgeOptions = {}): ScriptedF
     write: true,
     approve: true,
     since: true,
+    pictures: true,
     // A table has one sign-in and no URLs to read one out of. Declaring it
     // false is the answer the port wants: `placeOf` then never names an
     // account, and nothing above has to wonder.
@@ -335,8 +342,30 @@ export function makeScriptedForge(options: ScriptedForgeOptions = {}): ScriptedF
         me,
       )
       table.push(made)
+      bodies.set(`${request.repo}#${number}`, request.body)
       wrote.push({ kind: 'opened', request })
       return plain(made)
+    },
+    async describe(ref, change) {
+      writable()
+      found(ref)
+      const key = `${ref.repo}#${ref.number}`
+      const now = bodies.get(key) ?? ''
+      const next = change(now)
+      if (next === now) return
+      bodies.set(key, next)
+      wrote.push({ kind: 'described', ref, body: next })
+    },
+    async attach(repo, picture) {
+      if (!capabilities.pictures) {
+        throw new ForgeError('unsupported', 'the scripted forge was told it keeps no pictures')
+      }
+      writable()
+      const { name, type, bytes } = picture
+      if (bytes.length === 0) throw new ForgeError('refused', `${name} is empty`)
+      const url = `https://${hosts[0] ?? 'scripted.test'}/pictures/${wrote.length + 1}/${name}`
+      wrote.push({ kind: 'attached', repo, name, type, bytes: bytes.length, url })
+      return url
     },
     async markCommit(repo, commit, mark) {
       writable()

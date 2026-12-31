@@ -26,6 +26,7 @@ by what the code cannot express, not by being careful at the call site.
 | `packages/extensions/review/src/checkout.ts` | the one place a review becomes a local branch: `checkoutPlan`, `ontoReview`, `rootFor`, `checkoutReview` |
 | `packages/extensions/review/src/branch.ts` | `branchChecks`: CI on every branch the project has checked out — `readKey`, `REVIEWS_WATCH` |
 | `packages/extensions/review/src/conflicts.ts` | `review.conflicts`: Tade's own reviews that conflict with their base, and one agent per conflicted head merging the base in — `conflictsIn`, `conflictWork`, `conflictKey`, `onOrigin` |
+| `packages/extensions/review/src/describing.ts` · `sections.ts` | `review.described`: the sections other extensions keep in the description of a review Tade opened (`TadeExtension.describe`), after it opens and after each push — `trackReview`, `withSection` |
 | `packages/extensions/review/src/commit.ts` | what CI can say about a commit here, and every honest reason it cannot: `standingOn`, `standingEverywhere`, `onRemote`, `ciOn`, `whatRan`, `cannotLook` |
 | `packages/extensions/review/src/record.ts` | what the watches found, out of the journal: `found`, `attemptsUnder`, `watchIsOn` |
 | `packages/extensions/review/src/reviewing.ts` | reviewing somebody's pull request, as policy: `REVIEW_ACTS`/`ACT_SETTINGS`/`Grants`, `mayI`, `grantProblem`, `reviewVersion`/`reviewKey`/`fixKey`/`keyIsAbout`, `marker`/`markedBy`/`oursAlready`, `FINDING_KINDS`/`findingFrom`, `anchorsIn`/`anchored`, `wouldLeak`, `whyNotReview`/`whyNotFix`/`reviewerOf`, `GRANTS_ARE_LOCAL`, `NOT_A_VERDICT`, `OUR_REVIEW_IS_MATERIAL` |
@@ -309,6 +310,12 @@ anything that writes, call `forget()` so the next reader polls. `for: ['orchestr
   project's worktrees, so putting a review's branch there loses the task rather than putting an agent
   on the review — which is also why `review_fix` tells an agent the branch and tells it to stop
   rather than push one of its own.
+- **Opening a review waits on nothing an extension adds to it.** `review_open` writes down what it
+  opened; `review.described` asks each extension's `describe` a moment later and puts its section
+  between its own marks (`withSection`), leaving every other byte of the body as somebody wrote it.
+  It hands over the repository's visibility, and **not knowing is public**. A picture goes up with
+  `Forge.attach`, the endpoint `gh pr edit --attach` uses: nothing in the repository, and **no call
+  takes one back**, so what may be shown is settled before anything is drawn (`review-shots.ts`).
 - **Which work a review is, is read out of a trailer, never out of a table.** `review_open` writes
   `Tade-Task: <task>` into the body (`TASK_TRAILER`), and `taskIn` reads it back — the same fact the
   ACTIONS tab, the queue's look at the trees and Jev's unit all read off commits. A table Tade kept
