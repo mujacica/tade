@@ -308,7 +308,6 @@ body.on-inbox .grip-side {
   width: 24px;
   height: 24px;
   margin-bottom: calc(var(--s4) + 2px);
-  border-radius: 50%;
   font-size: var(--fs1);
 }
 .rail-tades .rail-tade.on {

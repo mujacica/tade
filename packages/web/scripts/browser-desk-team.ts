@@ -336,6 +336,24 @@ function noteFind(at: FindLayout | null, where: string, required = true): void {
 const teamPressed = (name: string) =>
   `(() => { const one = [...document.querySelectorAll('.team-talks .ptab, .team-talk-menu .ptab')].filter((x) => x.checkVisibility()).find((x) => x.querySelector('.ptab-name')?.textContent === '${name}'); one?.click(); return one !== undefined })()`
 
+/** Every visible orchestrator identity letter wears the shared small tile's 6px corner. */
+async function boxyTiles(page: Page, where: string): Promise<void> {
+  const seen =
+    (await page.evaluate(`[...document.querySelectorAll('.rail-tade, .team-tile, .th-own')]
+    .filter((one) => one.checkVisibility())
+    .map((one) => ({
+      tile: one.className,
+      width: Math.round(one.getBoundingClientRect().width),
+      radius: getComputedStyle(one).borderRadius
+    }))`)) as { tile: string; width: number; radius: string }[]
+  note(
+    'orchestrator identity tiles are rounded squares',
+    where,
+    seen.length > 0 && seen.every((one) => one.radius === '6px'),
+    JSON.stringify(seen),
+  )
+}
+
 /** Every size: who there is to talk to, on a project's own page too, and who works for the one open. */
 async function looked(made: Engine, origin: string, state: object): Promise<void> {
   // Nothing in this world moves, so three sizes are looked at beside each other, each in both themes.
@@ -369,6 +387,7 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
         // A desk keeps one chosen orchestrator tab; the top bar chooses the others.
         const names = await page.evaluate(NAMES)
         note('named', where, names === 'Tade', String(names))
+        if (size.width > 1100) await boxyTiles(page, where)
         await shot(page, `project-${size.name}-${dark ? 'dark' : 'light'}`)
         // ⤢ gives the conversation the page, where who works for it is.
         if (size.width > 1100) await page.click('.tade .talk-full')
@@ -411,6 +430,7 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
       await page.click(SELECTED)
       await until(page, `document.querySelectorAll('.team-agent').length > 0`)
       await page.waitForTimeout(300)
+      await boxyTiles(page, where)
       const boxes = String(await page.evaluate(BOXES))
       note(
         'its agents',

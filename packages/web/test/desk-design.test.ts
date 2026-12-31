@@ -242,6 +242,25 @@ describe('how a pane and a list are laid out', () => {
     expect(ruled('next/settings.css', '.set-switch::before')).toContain('border-radius: 16px')
   })
 
+  it('shares the machine tile’s rounded square across orchestrator letters, and keeps dots circular', () => {
+    const shared = read('next/desk.css').replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(shared).toMatch(
+      /\.rail-tile\.rail-tade,\s*\.team-tile,\s*\.th-own\s*\{[^}]*border-radius:\s*var\(--r\)/,
+    )
+    for (const [name, selector] of [
+      ['next/frame.css', '.rail-tades .rail-tade'],
+      ['next/phone.css', '.phone-drawer .rail-tade'],
+      ['next/team.css', '.team-tile'],
+      ['next/threads.css', '.th-own'],
+    ] as const)
+      expect(ruled(name, selector), `${name} ${selector}`).not.toContain('border-radius: 50%')
+    expect(ruled('next/frame.css', '.rail-tile')).toContain('border-radius: var(--r2)')
+    expect(ruled('next/threads.css', '.th-av')).toContain('border-radius: var(--r2)')
+    expect(ruled('next/threads.css', '.th-av.is-small')).toContain('border-radius: var(--r)')
+    expect(ruled('next/frame.css', '.rail-badge.is-dot')).toContain('border-radius: 50%')
+    expect(ruled('next/threads.css', '.th-dot')).toContain('border-radius: 50%')
+  })
+
   it('gives the narrow orchestrator disclosure a thumb’s box', () => {
     const rule = ruled('next/team.css', '.team-talk-more')
     expect(rule).toContain('width: 44px')

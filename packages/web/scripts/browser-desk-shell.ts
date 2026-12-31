@@ -421,6 +421,7 @@ const LOOKS: {
         hidden: document.querySelector('.phone-drawer .drawer-terminals')?.hidden !== false,
         side: document.querySelector('.side-terminals') !== null
       }))()`)) as { words: string[]; hidden: boolean; side: boolean }
+      await boxyTiles(page, where)
       const terminals = seen.words.some((one) => one.startsWith('Terminals'))
       note(
         'main drawer nav',
@@ -515,12 +516,95 @@ const LOOKS: {
       unlocked = false
     },
   },
+  { name: 'shell-tade', path: '?v=tade', check: oneSwitcher },
   { name: 'shell-project', path: `?v=project&j=${PROJECT}` },
   { name: 'shell-from-agent', path: `?t=${TASK}` },
 ]
 
 /** A desk or tablet has them beside the orchestrator; a phone and the Duo use the drawer. */
 const onDesk = (where: string) => /@ (desk|wide|tablet-up|tablet-side) /.test(where)
+
+/** Every visible orchestrator identity letter wears the shared small tile's 6px corner. */
+async function boxyTiles(page: Page, where: string): Promise<void> {
+  const seen =
+    (await page.evaluate(`[...document.querySelectorAll('.rail-tade, .team-tile, .th-own')]
+    .filter((one) => one.checkVisibility())
+    .map((one) => ({
+      tile: one.className,
+      width: Math.round(one.getBoundingClientRect().width),
+      radius: getComputedStyle(one).borderRadius
+    }))`)) as { tile: string; width: number; radius: string }[]
+  note(
+    'orchestrator identity tiles are rounded squares',
+    where,
+    seen.length > 0 && seen.every((one) => one.radius === '6px'),
+    JSON.stringify(seen),
+  )
+}
+
+/** One switcher: no duplicate row or expand path in the drawer; one chosen tab beside terminals. */
+async function oneSwitcher(page: Page, where: string): Promise<void> {
+  const beside = onDesk(where)
+  if (beside)
+    await until(
+      page,
+      `document.querySelector('.tade .term-add')?.checkVisibility() === true && [...document.querySelectorAll('.tade .talk-tabs .talk-tab-h')].filter((one) => one.checkVisibility()).length === 1`,
+      8_000,
+    )
+  const seen = (await page.evaluate(`(() => {
+    const row = document.querySelector('body > .tade')
+    const head = row?.querySelector(':scope > .mh')
+    const chosen = [...(row?.querySelectorAll('.talk-tabs .talk-tab-h') ?? [])]
+      .filter((one) => one.checkVisibility())
+    return {
+      onTalk: document.body.classList.contains('on-talk'),
+      drawer: document.documentElement.classList.contains('terminals-drawer'),
+      tablet: document.documentElement.classList.contains('terminals-tablet'),
+      row: row?.checkVisibility() === true,
+      head: head?.checkVisibility() === true,
+      grip: document.querySelector('body > .grip-orch')?.checkVisibility() === true,
+      expand: row?.querySelector('.talk-full')?.checkVisibility() === true,
+      chosen: chosen.length,
+      selected: chosen.filter((one) => one.getAttribute('aria-selected') === 'true').length,
+      terms: [...(row?.querySelectorAll('.talk-terms .talk-tab-h') ?? [])]
+        .filter((one) => one.checkVisibility()).length,
+      add: row?.querySelector('.term-add')?.checkVisibility() === true
+    }
+  })()`)) as {
+    onTalk: boolean
+    drawer: boolean
+    tablet: boolean
+    row: boolean
+    head: boolean
+    grip: boolean
+    expand: boolean
+    chosen: number
+    selected: number
+    terms: number
+    add: boolean
+  }
+  const pocket =
+    seen.drawer &&
+    !seen.tablet &&
+    !seen.grip &&
+    !seen.expand &&
+    !seen.head &&
+    (seen.onTalk || !seen.row)
+  const alongside =
+    !seen.drawer &&
+    seen.row &&
+    seen.head &&
+    seen.chosen === 1 &&
+    seen.selected === 1 &&
+    seen.terms > 0 &&
+    seen.add
+  note(
+    'one orchestrator switcher, with terminals only beside it',
+    where,
+    beside ? alongside : pocket,
+    JSON.stringify(seen),
+  )
+}
 
 /** On a desk or tablet: no entry down the side or in the drawer, a tab each beside the
  * orchestrator's, a line under them, and the conversation's own room under that line. */

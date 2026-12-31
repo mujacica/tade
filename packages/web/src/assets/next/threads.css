@@ -122,7 +122,6 @@
   place-items: center;
   width: 18px;
   height: 18px;
-  border-radius: 5px;
   background: var(--tile, var(--m-off));
   color: var(--main-ink);
   font: 600 var(--fs1) / 1 var(--mono);
