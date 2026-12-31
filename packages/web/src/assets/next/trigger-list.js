@@ -36,8 +36,8 @@ export function narrowed(rows, typed) {
   return ranked.sort((a, b) => a.at - b.at).map(({ one }) => one)
 }
 
-/** What `/` lists: the skills the conversation at `path()` can use, then its commands. */
-export const slashOf = (ctx, path) => ({
+/** What `/` lists: the skills the conversation at `path()` can use, then its commands where it takes any. */
+export const slashOf = (ctx, path, takes = true) => ({
   char: '/',
   at: 'start',
   label: 'Skills and commands',
@@ -47,8 +47,51 @@ export const slashOf = (ctx, path) => ({
       return { rows: [], note: `Skills could not be read. ${readSaid(got, ctx.sentence)}` }
     const { skills, commands, why } = got.body
     const note = why ? `No skills: ${why}.` : skills.length === 0 ? 'There are no skills here.' : ''
-    const typed = commands.map((one) => ({ ...one, name: one.word, from: 'command', off: null }))
+    const typed = (takes ? commands : []).map((one) => ({
+      ...one,
+      name: one.word,
+      from: 'command',
+      off: null,
+    }))
     return { rows: [...skills, ...typed], note }
+  },
+})
+
+/** How somebody stands, as a picker says it. */
+const STANDS = { 'needs-you': 'asks you', unknown: '' }
+
+/**
+ * What `@` lists: who can be asked at `path()`, those in the thread first, then orchestrators, then
+ * agents. Whoever cannot be is there with why. `heard` is given the list each time it is read.
+ */
+export const mentionsOf = (ctx, path, heard) => ({
+  char: '@',
+  at: 'word',
+  label: 'Who to ask',
+  offSaid: () => '',
+  async read() {
+    const got = await askInTime(ctx.ask, path())
+    if (got.status !== 200 || !Array.isArray(got.body?.who))
+      return { rows: [], note: `Who is here could not be read. ${readSaid(got, ctx.sentence)}` }
+    const { who, left, why } = got.body
+    heard(got.body)
+    const rows = who.map((one) => {
+      const orchestrator = one.kind === 'orchestrator'
+      const about = [
+        orchestrator ? '' : one.project,
+        one.state === null ? '' : (STANDS[one.state] ?? one.state),
+      ]
+      return {
+        word: one.says,
+        name: one.name,
+        about: '',
+        from: one.why ?? about.filter(Boolean).join(' · '),
+        off: one.why,
+        group: one.inThread ? 'In this thread' : orchestrator ? 'Orchestrators' : 'Agents',
+      }
+    })
+    const more = left > 0 ? `${left} more: type a name` : ''
+    return { rows, note: why ?? (rows.length === 0 ? 'Nobody here can be asked.' : more) }
   },
 })
 
@@ -129,11 +172,24 @@ export function triggerList(input, on) {
     list.hidden = rows.length === 0
     note.hidden = said === ''
     textIn(note, said)
+    // Its headings stand while nothing is typed: narrowed, the best match is first whoever it is.
+    const drawn = rows.flatMap((one, n) =>
+      found.typed === '' && one.group && one.group !== rows[n - 1]?.group
+        ? [{ heads: one.group }, one]
+        : [one],
+    )
+    const keyIn = (one) => (one.heads ? `group:${one.heads}` : `${open.rows.indexOf(one)}`)
     keyed(
       list,
-      rows,
-      (one) => `${open.rows.indexOf(one)}`,
-      () => {
+      drawn,
+      keyIn,
+      (one) => {
+        if (one.heads)
+          return el('li', {
+            class: 'trigger-group',
+            text: one.heads,
+            attrs: { role: 'presentation' },
+          })
         const item = el('li', { class: 'trigger-row', attrs: { role: 'option' } })
         item.addEventListener('click', () => choose(open?.rows[item.getAttribute('data-key')]))
         return into(
@@ -144,6 +200,7 @@ export function triggerList(input, on) {
         )
       },
       (item, one) => {
+        if (one.heads) return
         const [name, from, about] = item.children
         item.id = `${id}-${item.getAttribute('data-key')}`
         item.setAttribute('aria-selected', String(one === rows[at]))
@@ -151,10 +208,11 @@ export function triggerList(input, on) {
         classOn(item, 'is-off', one.off !== null)
         textIn(name, one.word === '' ? one.name : `${open.source.char}${one.word}`)
         textIn(from, one.from)
-        textIn(about, one.off === null ? one.about : `Cannot be used: ${one.off}`)
+        const off = open.source.offSaid ?? ((why) => `Cannot be used: ${why}`)
+        textIn(about, one.off === null ? one.about : off(one.off))
       },
     )
-    const on = list.children[at]
+    const on = list.children[drawn.indexOf(rows[at])]
     if (on === undefined) for (const name of POPUP) input.removeAttribute(name)
     else {
       // Only so is the list the box's own to a screen reader, reached by its arrows.

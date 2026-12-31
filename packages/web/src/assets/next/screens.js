@@ -55,6 +55,9 @@ const readThreads = async () =>
       import('./threads.js'),
       import('./threads-owners.js'),
       import('./threads-rows.js'),
+      import('./threads-said.js'),
+      import('./threads-box.js'),
+      import('./channel-stream.js'),
       import('./box-clip.js'),
       import('./times.js'),
     ])

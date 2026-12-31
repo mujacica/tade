@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import { readThreadSay } from '../src/asked.ts'
+import { rootOf, rootsOf } from '../src/assets/next/channel-stream.js'
 import { threadsFound } from '../src/assets/next/find.js'
 import { HOME, pathOf, placeOf } from '../src/assets/next/place.js'
 import {
   ageSaid,
-  agoOf,
   answersIn,
+  answersSaid,
+  asksOf,
   authorOf,
   automationRows,
   cardRow,
@@ -14,12 +16,13 @@ import {
   chipOf,
   dayOf,
   factsOf,
-  groupOf,
   headOf,
   isLong,
+  jobOf,
   knowsOf,
-  markOf,
+  mentionsIn,
   messagesOf,
+  namedIn,
   notifySaid,
   ownerNamed,
   ownersOf,
@@ -121,20 +124,139 @@ const NOTICE = thread('finding:mcp.poll:612', {
   last: { at: ago(6), by: 'watch', says: '1 new notification' },
 })
 
-describe('the rail', () => {
-  it('is THREADS, PINNED, then CHANNELS with #general first, counts small, muted ones counted nowhere', () => {
-    const rail = railOf(PLACES)
-    expect(rail.unread).toBe(5)
-    expect(rail.channels.map((one) => [one.glyph, one.name, one.n])).toEqual([
-      ['#', 'general', 2],
-      ['#', 'releases', 3],
-      ['#', 'quiet', 0],
+describe('the channels', () => {
+  it('are listed with #general first, counting the threads followed, bold where anything is new', () => {
+    const rail = railOf({
+      ...PLACES,
+      channels: [
+        place('releases', { unread: 3, unreadFollowed: 0 }),
+        place('general', { unread: 2 }),
+        place('quiet', { unread: 9, muted: true }),
+      ],
+    })
+    expect(rail.channels.map((one) => [one.name, one.n, one.loud])).toEqual([
+      ['general', 2, true],
+      ['releases', 0, true],
+      ['quiet', 0, false],
     ])
-    // A pin of a channel no longer listed is left out, never drawn as a dead row.
-    expect(rail.pinned.map((one) => [one.glyph, one.name])).toEqual([['★', 'Release 0.6.0']])
+    // Never a nought drawn, and never past 99.
     expect(smallCount(0)).toBe('')
     expect(smallCount(5521)).toBe('99')
-    expect(railOf(null)).toEqual({ unread: 0, pinned: [], channels: [] })
+    expect(railOf(null)).toEqual({ channels: [] })
+  })
+})
+
+describe('a channel’s message', () => {
+  const root = (over: Partial<Thread> = {}): Thread => ({
+    thread: 'topic:login',
+    title: 'Safari login',
+    by: 'you',
+    who: 'You',
+    at: ago(20),
+    says: 'login fails',
+    with: { who: 'orchestrator', name: 'Tade' },
+    faces: [
+      { id: '@tade', name: 'Tade' },
+      { id: 'tade/login', name: 'login' },
+    ],
+    replies: 5,
+    replied: ago(2),
+    state: { is: 'working', who: 'login' },
+    unread: true,
+    muted: false,
+    pinned: false,
+    ...over,
+  })
+
+  it('says who, its words and what hangs under it: who answered, how many, when, what happens there', () => {
+    const one = rootOf(root(), NOW)
+    expect(one).toMatchObject({
+      author: 'You',
+      by: 'you',
+      markdown: false,
+      replies: '5 replies',
+      last: 'last 2m',
+      loud: true,
+      state: { said: 'login working', tone: 'work', group: 'work' },
+    })
+    expect(one.faces.map((face: Thread) => [face.author, face.by])).toEqual([
+      ['Tade', 'orchestrator'],
+      ['login', 'agent'],
+    ])
+    // Nothing under it is nothing said, never a nought; one is one.
+    const bare = rootOf(root({ replies: 0, replied: null, state: null, faces: [] }), NOW)
+    expect([bare.replies, bare.last, bare.state]).toEqual(['', '', null])
+    expect(rootOf(root({ replies: 1 }), NOW).replies).toBe('1 reply')
+    expect(rootOf(root({ replies: null }), NOW).replies).toBe('')
+    expect(rootOf(root({ muted: true }), NOW).loud).toBe(false)
+    const says = (is: string) => rootOf(root({ state: { is, who: 'Tade' } }), NOW).state.said
+    expect(['asks', 'failed', 'thinking'].map(says)).toEqual([
+      'asks you',
+      'Tade could not answer',
+      'Tade is thinking',
+    ])
+  })
+
+  it('is one list out of its pages, oldest first, a thread two pages have said once by the newer', () => {
+    const page = (...keys: string[]) => ({
+      roots: keys.map((key) => ({ thread: key, from: keys.join() })),
+    })
+    const all = rootsOf([page('c', 'd'), page('a', 'b', 'c'), null])
+    expect(all.map((one) => one.thread)).toEqual(['a', 'b', 'c', 'd'])
+    expect(all[2]?.from).toBe('c,d')
+  })
+})
+
+describe('who a box’s words go to', () => {
+  const known = {
+    left: 0,
+    who: [
+      { id: '@tade', says: 'tade', name: 'Tade', why: null },
+      { id: 'tade/ci-cache', says: 'ci-cache', name: 'ci-cache', why: null },
+      {
+        id: 'northwind',
+        says: 'northwind',
+        name: 'Northwind',
+        why: 'answers only in its own channels',
+      },
+    ],
+  }
+
+  it('is whoever they name, each once, never in code or an address', () => {
+    expect(mentionsIn('ask @ci-cache. or `@tade`, me@tade.sh').map((one) => one.name)).toEqual([
+      'ci-cache',
+    ])
+    expect(namedIn('@ci-cache and @Tade, @ci-cache?', known)).toEqual({
+      to: ['tade/ci-cache', '@tade'],
+      names: ['ci-cache', 'Tade'],
+      trouble: '',
+    })
+    expect(namedIn('hello', known)).toEqual({ to: [], names: [], trouble: '' })
+  })
+
+  it('says a name that is nobody here and one that may not answer, and nothing before the list is read', () => {
+    expect(namedIn('@kenan?', known)).toEqual({
+      to: [],
+      names: [],
+      trouble: '@kenan is nobody here',
+    })
+    expect(namedIn('@northwind?', known).trouble).toBe(
+      'Northwind: answers only in its own channels',
+    )
+    // A list cut short cannot say somebody is not on it, and one not read says nothing.
+    expect(namedIn('@kenan?', { ...known, left: 3 }).trouble).toBe('')
+    expect(namedIn('@tade?', null)).toEqual({ to: [], names: [], trouble: '' })
+  })
+
+  it('names who answers in the words a head and a box use', () => {
+    const who = (one: string, fresh = false) => answersSaid({ who: one, name: 'Tade' }, fresh)
+    expect([who('orchestrator'), who('agent'), who('nobody')]).toEqual([
+      'Tade answers',
+      'Its agent answers',
+      'Just notes',
+    ])
+    expect([who('agent', true), who('nobody', true)]).toEqual(['New agent answers', 'Just a note'])
+    expect(answersSaid(undefined)).toBe('')
   })
 })
 
@@ -202,14 +324,6 @@ describe('a row', () => {
     expect(ageSaid(ago(60 * 24 * 3), NOW)).toMatch(/^[A-Z][a-z]{2}$/)
     expect(ageSaid(ago(60 * 24 * 20), NOW)).toMatch(/^\d{1,2} [A-Z][a-z]{2}$/)
     expect(ageSaid(null, NOW)).toBe('')
-    expect(agoOf(ago(59), NOW)).toBe('59m')
-  })
-
-  it('marks ★ pinned, ✓ done by its task’s row, and asks-you above both', () => {
-    expect(markOf(thread('topic:a', { pinned: true })).glyph).toBe('★')
-    expect(markOf(thread('task:x/y'), true).glyph).toBe('✓')
-    expect(markOf(thread('task:x/y', { waiting: 1, pinned: true }), true).glyph).toBe('?')
-    expect(markOf(thread('topic:b')).glyph).toBe('·')
   })
 })
 
@@ -237,48 +351,22 @@ describe('a channel’s order and groups', () => {
     expect(keys(sortedBy([at(9, { title: 'b' }), at(3, { title: 'a' })]))).toEqual(['a', 'b'])
   })
 
-  it('shows a channel’s five newest in the sidebar, how many more on its page, never an archived one', () => {
-    const many = Array.from({ length: 8 }, (_, n) => at(n + 1))
-    const group = groupOf([...many, at(0, { state: 'archived' })], 5)
-    expect(group.shown.map((one) => one.key)).toEqual([
-      'topic:t1',
-      'topic:t2',
-      'topic:t3',
-      'topic:t4',
-      'topic:t5',
+  it('lays the side out as Slack’s: the channels alone, on a phone each with the newest thing said in it', () => {
+    const said = { at: ago(4), by: 'orchestrator', who: 'Tade', says: 'keep the\nold cookie' }
+    const rail = railOf({
+      ...PLACES,
+      channels: [place('releases'), place('general', { newest: said })],
+    })
+    const phone = sectionsOf(rail, { one: true, now: NOW })
+    expect(phone.map((one) => [one.key, one.under ?? '', one.age ?? ''])).toEqual([
+      ['channels', '', ''],
+      ['channel:general', 'Tade: keep the old cookie', '4m'],
+      ['channel:releases', 'Nothing said yet', ''],
     ])
-    expect(group.more).toBe(3)
-  })
-
-  it('lays the side out as Slack’s: the channels alone, never a Recent list or a thread twice', () => {
-    const rail = railOf(PLACES)
-    const listed = (key: string) => (key === 'channel:general' ? { threads: [at(4), at(9)] } : null)
-    const phone = sectionsOf(rail, null, listed, { one: true, now: NOW })
-    expect(phone.map((one) => one.key)).toEqual([
-      'channels',
-      'channel:general',
-      'channel:releases',
-      'channel:quiet',
-    ])
-    // A channel's row folds no threads under it: on a phone it says its newest, and opens its page.
-    const general = phone.find((one) => one.key === 'channel:general')
-    expect(general).toMatchObject({ threads: [], more: 0, under: 'topic:t4 · 4m' })
-    expect(phone.find((one) => one.key === 'channel:releases')?.under).toBe('')
     // A desk is the same rows, without the heading and the line under each.
-    const desk = sectionsOf(rail, null, listed, { one: false, now: NOW })
-    expect(desk.map((one) => one.key)).toEqual([
-      'channel:general',
-      'channel:releases',
-      'channel:quiet',
-    ])
-    expect(desk.every((one) => one.threads.length === 0 && !one.under)).toBe(true)
-    // Amir's case: one channel, nothing in it yet.
-    const alone = railOf({ default: 'channel:general', channels: [place('general')] })
-    const home = sectionsOf(alone, null, () => ({ threads: [] }), { one: true, now: NOW })
-    expect(home.map((one) => [one.key, one.under ?? ''])).toEqual([
-      ['channels', ''],
-      ['channel:general', 'No threads yet'],
-    ])
+    const desk = sectionsOf(rail, { one: false, now: NOW })
+    expect(desk.map((one) => one.key)).toEqual(['channel:general', 'channel:releases'])
+    expect(desk.every((one) => !one.under && !one.age)).toBe(true)
   })
 
   it('lists a channel’s pinned threads first, as Slack keeps them, the rest in the order asked', () => {
@@ -286,24 +374,23 @@ describe('a channel’s order and groups', () => {
     expect(pinnedFirst(list).map((one) => one.key)).toEqual(['topic:t2', 'topic:t1', 'topic:t3'])
   })
 
-  it('keeps each channel’s sort, the folded groups and the sidebar put away, under one key', () => {
+  it('keeps how each channel is read and the sidebar put away, under one key', () => {
     const store = new Map<string, string>()
     Reflect.set(globalThis, 'localStorage', {
       getItem: (key: string) => store.get(key) ?? null,
       setItem: (key: string, value: string) => store.set(key, value),
     })
-    expect(threadsKept()).toEqual({ sort: {}, folded: [], side: false })
+    expect(threadsKept()).toEqual({ sort: {}, side: false })
     store.set(
       'tade.next.threads',
-      '{"sort":{"channel:general":"name"},"folded":["recent",3],"side":true}',
+      '{"sort":{"channel:general":"name"},"folded":["recent"],"side":true}',
     )
     expect(threadsKept()).toEqual({
       sort: { 'channel:general': 'name' },
-      folded: ['recent'],
       side: true,
     })
     store.set('tade.next.threads', 'not json')
-    expect(threadsKept()).toEqual({ sort: {}, folded: [], side: false })
+    expect(threadsKept()).toEqual({ sort: {}, side: false })
     Reflect.deleteProperty(globalThis, 'localStorage')
   })
 
@@ -383,31 +470,70 @@ describe('a thread’s conversation', () => {
     why: null,
   }
 
-  it('is who, when and the words, one author’s run of lines one message, a reply indented', () => {
+  it('is who, when and the words, one author’s run of lines one message', () => {
     const messages = messagesOf(view)
-    expect(messages.map((one) => [one.author, one.words.length, one.reply])).toEqual([
-      ['You', 2, false],
-      ['Tade', 1, false],
-      ['apns-push-sender', 1, false],
-      ['You', 1, true],
+    expect(messages.map((one) => [one.author, one.words.length])).toEqual([
+      ['You', 2],
+      ['Tade', 1],
+      ['apns-push-sender', 1],
+      ['You', 1],
     ])
     expect(messages.filter((one) => one.card !== undefined)).toHaveLength(1)
     expect(messages[0]?.clock).toMatch(/^\d\d:\d\d$/)
     expect(messagesOf(null)).toEqual([])
   })
 
-  it('names an agent by its task, and indents its words where the thread is not its task’s', () => {
+  it('names an agent by its task, and anybody as the machine does where it says', () => {
     const topic = thread('topic:fan', { agent: { id: 'here/fan', state: 'running' } })
     expect(authorOf({ by: 'agent' }, topic)).toBe('fan')
     // A topic's own agent, before the read says it has one: by its id off the key, never `agent`.
     expect(authorOf({ by: 'agent' }, thread('topic:x'))).toBe('x')
     expect(authorOf({ by: 'agent' }, thread('task:tade/fix', { task: 'tade/fix' }))).toBe('fix')
-    expect(
-      messagesOf({
-        thread: topic,
-        lines: [{ seq: 1, at: ago(1), by: 'agent', kind: 'said', says: 'hi' }],
-      })[0]?.reply,
-    ).toBe(true)
+    expect(authorOf({ by: 'agent', who: 'weekly-notes' }, topic)).toBe('weekly-notes')
+  })
+
+  it('draws work made in it as one card, however often it is said, and nobody’s message', () => {
+    const job = { task: 'tade/login', title: 'Safari login cookie', state: 'working', at: ago(20) }
+    const line = { by: 'tade', kind: 'notice', says: 'made here', job: 'tade/login' }
+    const view_ = {
+      thread: APNS,
+      jobs: [{ ...job, doing: 'Running the tests', model: 'Opus 5.5' }],
+      lines: [
+        { ...line, seq: 1, at: ago(20) },
+        { ...line, seq: 2, at: ago(19) },
+      ],
+    }
+    const drawn = messagesOf(view_)
+    expect(drawn).toHaveLength(1)
+    const card = jobOf(drawn[0]?.job as Thread, NOW)
+    expect(card).toMatchObject({
+      name: 'login',
+      group: 'work',
+      said: 'working',
+      doing: 'Running the tests',
+    })
+    expect(card.about).toMatch(/^tade · Safari login cookie · started \d\d:\d\d · Opus 5\.5 · 20m$/)
+    // Finished, how long it has been is on its own page.
+    expect(jobOf({ ...job, state: 'done' }, NOW).about).toMatch(/started \d\d:\d\d$/)
+  })
+
+  it('says at its foot what waits: who is thinking, what is ahead of it, who could not answer', () => {
+    const asks = [
+      { line: 7, to: '@tade', name: 'Tade' },
+      { line: 8, to: '@tade', name: 'Tade', ahead: 2 },
+      { line: 9, to: 'tade/ci', name: 'ci', failed: 'stopped' },
+      { line: 10, to: 'here/x', name: 'Agent' },
+    ]
+    const said = (state: string) => asksOf({ thread: thread('topic:x', { state }), asks })
+    expect(said('open').map((one) => [one.said, one.failed])).toEqual([
+      ['Tade is thinking', false],
+      ['Tade is on something else · 2 ahead', false],
+      ['ci could not answer', true],
+      ['Agent is thinking', false],
+    ])
+    // Its own agent at work says so itself.
+    expect(said('working').map((one) => one.line)).toEqual([7, 8, 9])
+    expect(asksOf(null)).toEqual([])
   })
 
   it('names the orchestrator that answers by its own name, where there are several', () => {
@@ -467,7 +593,7 @@ describe('a thread’s conversation', () => {
     }
     expect(headOf(linked, PLACES.channels)).toEqual({
       state: { said: 'asks you', tone: 'need', group: 'need' },
-      where: 'Opus 5.5 after this turn · 14 msgs · tade · in #releases · ↗ #general',
+      where: '# releases · Opus 5.5 after this turn · 14 msgs · tade · ↗ # general',
     })
     expect(headOf(null, [])).toEqual({ state: null, where: '' })
     // Its bell is said on the line only where it is not every reply: in words, never 🔔.
@@ -479,9 +605,12 @@ describe('a thread’s conversation', () => {
   it('heads a thread with the account it runs as, the one Tade’s work runs as where nothing else says', () => {
     // As the TUI's head says it (`threadUnder`'s about line): nothing told, so `medium`'s account.
     const inherited = { ...APNS, model: { label: 'Opus 5.5', account: 'work', from: 'default' } }
-    expect(headOf(inherited, PLACES.channels).where).toBe('Opus 5.5 · work · tade · in #releases')
+    expect(headOf(inherited, PLACES.channels).where).toBe('# releases · Opus 5.5 · work · tade')
     const own = { ...APNS, model: { label: 'Opus 5.5', account: null, from: 'default' } }
-    expect(headOf(own, PLACES.channels).where).toBe('Opus 5.5 · tade · in #releases')
+    expect(headOf(own, PLACES.channels).where).toBe('# releases · Opus 5.5 · tade')
+    // An orchestrator answers on its own model: the thread's is its agent's alone.
+    const tades = { ...inherited, with: { who: 'orchestrator', name: 'Tade' } }
+    expect(headOf(tades, PLACES.channels).where).toBe('# releases · Tade answers · tade')
   })
 
   it('heads a channel with its model and the account it runs as, its own else every thread’s', () => {
@@ -580,7 +709,7 @@ beforeEach(() => {
   Object.defineProperty(globalThis, 'document', { value: doc, configurable: true, writable: true })
   // Narrow where the page asks for widths; never a foldable's two screens.
   Reflect.set(globalThis, 'matchMedia', (query: string) => ({
-    matches: query.includes('segments') ? false : !wide,
+    matches: query.includes('segments') ? false : query.includes('min-width') === wide,
   }))
 })
 afterEach(() => {
@@ -591,6 +720,27 @@ afterEach(() => {
 const settled = async () => {
   for (let n = 0; n < 60; n += 1) await Promise.resolve()
 }
+
+const TADES = { id: '@tade', name: 'Tade' }
+const said = (key: string, minutes: number, says: string, over: Partial<Thread> = {}): Thread => ({
+  thread: key,
+  title: says,
+  by: 'you',
+  who: 'You',
+  at: ago(minutes),
+  says,
+  with: { who: 'orchestrator', name: 'Tade' },
+  faces: [],
+  replies: 0,
+  replied: null,
+  state: null,
+  unread: false,
+  followed: true,
+  muted: false,
+  pinned: false,
+  rev: 'r',
+  ...over,
+})
 
 function machine() {
   const asked: { method: string; path: string; body?: any }[] = []
@@ -617,6 +767,58 @@ function machine() {
       threads: [APNS, DIGEST],
       left: 2,
       automations: [],
+      why: null,
+    },
+    channel: {
+      channel: 'channel:general',
+      roots: [
+        said('topic:disk', 300, 'what is eating my disk?', { faces: [TADES], replies: 1 }),
+        said(APNS.key, 30, '@ci start an agent', {
+          with: { who: 'tade/ci', name: 'ci' },
+          faces: [{ id: 'tade/ci', name: 'ci' }],
+          replies: 2,
+          state: { is: 'asks', who: null },
+          unread: true,
+        }),
+      ],
+      left: 4,
+      before: 'c1',
+      why: null,
+    },
+    mentions: {
+      who: [
+        {
+          id: 'tade/ci',
+          kind: 'agent',
+          name: 'ci',
+          says: 'ci',
+          project: 'tade',
+          state: 'working',
+          inThread: true,
+          why: null,
+        },
+        {
+          id: '@tade',
+          kind: 'orchestrator',
+          name: 'Tade',
+          says: 'tade',
+          project: null,
+          state: null,
+          inThread: false,
+          why: null,
+        },
+        {
+          id: 'northwind',
+          kind: 'orchestrator',
+          name: 'Northwind',
+          says: 'northwind',
+          project: null,
+          state: null,
+          inThread: false,
+          why: 'answers only in its own channels',
+        },
+      ],
+      left: 0,
       why: null,
     },
     thread: {
@@ -753,39 +955,103 @@ describe('the screen', () => {
     }
   }
 
-  it('opens on #general’s page on a desk: the sidebar’s groups, every project’s threads, nothing read twice in a beat', async () => {
+  /** A device that keeps things, with this kept of the Threads place. */
+  const keeping = (kept: object) => {
+    const store = new Map([['tade.next.threads', JSON.stringify(kept)]])
+    Reflect.set(globalThis, 'localStorage', {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => store.set(key, value),
+    })
+    return store
+  }
+  const CHAN = '.th-chan .th-box'
+  const MAIN = '.th-main .th-box'
+  const press = (m: ReturnType<typeof machine>, selector: string) =>
+    m.shell.node.querySelector(selector)?.dispatchEvent(new StillEvent('click'))
+  const type = (m: ReturnType<typeof machine>, box: string, words: string) => {
+    const input = m.shell.node.querySelector(`${box} textarea`) as StillElement
+    input.value = words
+    input.dispatchEvent(Object.assign(new StillEvent('input'), { inputType: 'insertText' }))
+    return input
+  }
+  const enter = (input: StillElement) =>
+    input.dispatchEvent(Object.assign(new StillEvent('keydown'), { key: 'Enter' }))
+  const posts = (m: ReturnType<typeof machine>, path: string) =>
+    m.asked.filter((one) => one.path === path).map((one) => one.body)
+
+  it('opens on #general’s messages on a desk, oldest first, each with what hangs under it, nothing read twice in a beat', async () => {
     const m = machine()
     await settle(m, {})
     const node = m.shell.node
     expect(doc.head.querySelector('link')?.getAttribute('href')).toBe('/assets/next/threads.css')
     // The channels alone, each with its count: no Recent, no Pinned, no project anywhere.
-    const heads = texts(node.querySelectorAll('.th-group-hd'))
-    expect(heads).toEqual(['#general2', '#releases3', '#quiet'])
-    expect(node.querySelector('select')).toBeNull()
-    expect(node.querySelector('.th-main')?.dataset.showing).toBe('page')
-    // The page's rows, newest activity first, three lines each.
-    expect(texts(node.querySelectorAll('.th-page .th-r1 b'))).toEqual([
+    expect(texts(node.querySelectorAll('.th-group-hd'))).toEqual([
+      '#general2',
+      '#releases3',
+      '#quiet',
+    ])
+    expect(node.querySelector('.th-grid')?.dataset.show).toBe('side chan')
+    expect(texts(node.querySelectorAll('.th-root .th-says'))).toEqual([
+      'what is eating my disk?',
+      '@ci start an agent',
+    ])
+    // The name it asked is lit in it; under it who answered, how many and what happens there.
+    expect(texts(node.querySelectorAll('.th-root .th-at'))).toEqual(['@ci'])
+    const foot = node.querySelectorAll('.th-root-foot')[1]
+    expect(foot?.querySelector('b')?.textContent).toBe('2 replies')
+    expect(foot?.querySelector('.th-st')?.lastChild?.textContent).toBe('asks you')
+    expect(foot?.querySelector('.th-dot')?.hidden).toBe(false)
+    expect(node.querySelector('.th-earlier')?.textContent).toBe('Earlier messages · 4')
+    const gets = m.asked.filter((one) => one.method === 'GET').map((one) => one.path)
+    expect(gets).toEqual([
+      '/api/threads?of=places',
+      '/api/threads?of=channel&channel=channel%3Ageneral',
+    ])
+  })
+
+  it('reads the messages before the ones it has, each once', async () => {
+    const m = machine()
+    await settle(m, {})
+    const newer = m.answers.channel as { roots: Thread[] }
+    m.answers.channel = {
+      ...newer,
+      roots: [said('topic:first', 900, 'the first of all'), newer.roots[0]],
+      left: 0,
+      before: null,
+    }
+    press(m, '.th-earlier')
+    await settle(m, {})
+    expect(m.asked.at(-1)?.path).toBe('/api/threads?of=channel&channel=channel%3Ageneral&before=c1')
+    expect(texts(m.shell.node.querySelectorAll('.th-root .th-says'))).toEqual([
+      'the first of all',
+      'what is eating my disk?',
+      '@ci start an agent',
+    ])
+    expect(m.shell.node.querySelector('.th-earlier')?.hidden).toBe(true)
+  })
+
+  it('lists its threads where the machine does not say a channel’s messages', async () => {
+    const m = machine()
+    m.answers.channel = { why: 'not here' }
+    await settle(m, {}, 5)
+    expect(m.shell.node.querySelector('.th-page')?.hidden).toBe(false)
+    expect(texts(m.shell.node.querySelectorAll('.th-page .th-r1 b'))).toEqual([
       'apns-push-sender',
       'Weekday digest',
     ])
-    expect(node.querySelector('.th-page .th-r2')?.textContent).toBe(
-      'apns-push-sender:Keep the payload generic?',
-    )
-    expect(node.querySelector('.th-said')?.textContent).toBe('2 earlier threads are not shown.')
-    const gets = m.asked.filter((one) => one.method === 'GET').map((one) => one.path)
-    expect(gets[0]).toBe('/api/threads?of=places')
-    expect(gets).not.toContain('/api/threads?of=recent+threads')
-    expect(new Set(gets).size).toBe(gets.length)
-    // The side lists no thread: a channel's threads are its page's.
-    expect(node.querySelector('.th-group-rows a')).toBeNull()
   })
 
-  it('keeps the sort out of the way: its icon alone while recent, its order said where not', async () => {
+  it('puts the thread beside its channel, over it at ⤢, and closes it back to the channel', async () => {
     const m = machine()
-    await settle(m, {})
-    const sort = m.shell.node.querySelector('.th-sort') as StillElement
-    expect(sort.querySelector('.btn-words')?.textContent).toBe('')
-    expect(sort.getAttribute('aria-label')).toBe('Sort threads · Recent activity')
+    await settle(m, { of: 'channel:releases', at: APNS.key })
+    const grid = m.shell.node.querySelector('.th-grid')
+    expect(grid?.dataset.show).toBe('side chan main')
+    press(m, '.th-full')
+    await settle(m, { of: 'channel:releases', at: APNS.key }, 1)
+    expect(grid?.dataset.show).toBe('side main')
+    expect(m.shell.node.querySelector('.th-to-chan')?.textContent).toBe('# releases')
+    press(m, '.th-close')
+    expect(m.place()).toMatchObject({ of: 'channel:releases', at: '' })
   })
 
   it('opens on the channel list on a phone, then one level at a time as far as the address goes', async () => {
@@ -794,8 +1060,6 @@ describe('the screen', () => {
     await settle(m, {}, 2)
     const grid = m.shell.node.querySelector('.th-grid')
     expect(grid?.dataset.depth).toBe('rail')
-    // One screen holds the channels alone: their threads are on each channel's page.
-    expect(m.shell.node.querySelectorAll('.th-group-rows li').length).toBeLessThanOrEqual(2)
     // One head: Threads alone, never a count of channels or a word of projects; compose is in it.
     expect(m.shell.title.textContent).toBe('Threads')
     expect(m.shell.sub.textContent).toBe('')
@@ -808,61 +1072,96 @@ describe('the screen', () => {
     expect(grid?.dataset.depth).toBe('thread')
   })
 
-  it('opens New thread as an empty draft with its box focused, no form, writing nothing', async () => {
+  it('puts New thread in the channel’s own box, with nothing written', async () => {
     const m = machine()
     await settle(m, { of: 'channel:releases' })
     const node = m.shell.node
-    node.querySelector('.th-new-thread')?.dispatchEvent(new StillEvent('click'))
-    expect(m.place()).toMatchObject({ of: 'channel:releases', at: 'new' })
-    await settle(m, { of: 'channel:releases', at: 'new' }, 1)
-    expect(node.querySelector('.th-main')?.dataset.showing).toBe('draft')
-    expect(node.querySelector('.th-none b')?.textContent).toBe('What’s on your mind?')
-    expect(node.querySelector('.th-box textarea')?.getAttribute('placeholder')).toBe(
-      'Start a thread in # releases',
-    )
-    // The side lists channels, never the draft; and nothing is asked of the machine.
-    expect(node.querySelector('.th-row.is-draft')).toBeNull()
-    expect(node.querySelector('.th-make input[aria-label="Name"], .th-agent')).toBeNull()
-    expect(m.asked.some((one) => one.method === 'POST')).toBe(false)
-    // Left with nothing sent: gone, with nothing written.
+    doc.body.append(node)
+    press(m, '.th-new-thread')
+    const box = node.querySelector(`${CHAN} textarea`)
+    expect(doc.activeElement).toBe(box)
     await settle(m, { of: 'channel:releases' }, 1)
-    expect(node.querySelector('.th-row.is-draft')).toBeNull()
+    expect(box?.getAttribute('placeholder')).toBe('Message # releases · @ asks somebody · / skills')
     expect(m.asked.some((one) => one.method === 'POST')).toBe(false)
+    // An address from before the box was one reads as the channel.
+    await settle(m, { of: 'channel:releases', at: 'new' }, 1)
+    expect(node.querySelector('.th-grid')?.dataset.show).toBe('side chan')
   })
 
-  it('starts the thread and its agent in one act on the first send, named from its words, and opens it in place', async () => {
+  it('starts a thread for each message, on the screen before it is answered, and opens it beside', async () => {
     const m = machine()
-    await settle(m, { of: 'channel:general', at: 'new' })
-    const box = m.shell.node.querySelector('.th-box textarea') as StillElement
-    box.value = 'find a cheaper flight to Sarajevo'
-    box.dispatchEvent(Object.assign(new StillEvent('keydown'), { key: 'Enter' }))
+    await settle(m, { of: 'channel:general' })
+    const one = type(m, CHAN, 'find a cheaper flight')
+    enter(one)
+    expect(one.value).toBe('')
+    enter(type(m, CHAN, 'and the hotel?'))
+    m.at({ of: 'channel:general' })
+    expect(texts(m.shell.node.querySelectorAll('.th-root.is-sending .th-says'))).toEqual([
+      'find a cheaper flight',
+      'and the hotel?',
+    ])
+    await vi.waitUntil(() => posts(m, '/api/act/thread').length === 2)
+    const started = posts(m, '/api/act/thread')
+    expect(started.map((each) => each.text)).toEqual(['find a cheaper flight', 'and the hotel?'])
+    expect(started[0]).toMatchObject({ change: 'start', channel: 'channel:general', was: 'new' })
+    // Nobody chosen and nobody named: the channel says who answers.
+    expect(started[0].with).toBeUndefined()
+    expect(started[0].to).toBeUndefined()
+    expect(started[0].key).not.toBe(started[1].key)
     await settled()
-    const started = m.asked.filter((one) => one.path === '/api/act/thread')
-    expect(started).toHaveLength(1)
-    expect(started[0]?.body).toMatchObject({
-      change: 'start',
-      channel: 'channel:general',
-      title: '',
-      text: 'find a cheaper flight to Sarajevo',
-      agent: true,
-      model: '',
-    })
-    expect(m.asked.some((one) => one.path === '/api/act/threadagent')).toBe(false)
     expect(m.place()).toMatchObject({ of: 'channel:general', at: 'topic:fan01' })
-    expect(box.value).toBe('')
   })
 
-  it('keeps the words and the draft where the start was refused, and says why', async () => {
+  it('stays in the channel on a phone after sending', async () => {
+    wide = false
+    const m = machine()
+    await settle(m, { of: 'channel:general' })
+    enter(type(m, CHAN, 'from my phone'))
+    await vi.waitUntil(() => posts(m, '/api/act/thread').length === 1)
+    await settled()
+    expect(m.place().at).toBe('')
+  })
+
+  it('gives the words back where the start was refused, and says why', async () => {
     const m = machine()
     m.answers.refuse = true
-    await settle(m, { of: 'channel:general', at: 'new' })
-    const box = m.shell.node.querySelector('.th-box textarea') as StillElement
-    box.value = 'hello'
-    m.shell.node.querySelector('.th-box')?.dispatchEvent(new StillEvent('submit'))
-    await settled()
-    expect(m.place().at).toBe('new')
-    expect(box.value).toBe('hello')
-    expect(m.shell.node.querySelector('.th-box p[role="status"]')?.textContent).toBe('no')
+    await settle(m, { of: 'channel:general' })
+    const box = type(m, CHAN, 'hello')
+    m.shell.node.querySelector(CHAN)?.dispatchEvent(new StillEvent('submit'))
+    await vi.waitUntil(() => box.value === 'hello')
+    expect(m.place().at).toBe('')
+    expect(m.shell.node.querySelector(`${CHAN} p[role="status"]`)?.textContent).toBe('no')
+    m.at({ of: 'channel:general' })
+    expect(m.shell.node.querySelector('.th-root.is-sending')).toBeNull()
+  })
+
+  it('lists who can be asked on an @, says who the words go to, and sends who was picked', async () => {
+    const sheet = doc.createElement('link')
+    sheet.className = 'trigger-sheet'
+    doc.head.append(sheet)
+    const m = machine()
+    await settle(m, { of: 'channel:general' })
+    const chan = m.shell.node.querySelector('.th-chan') as StillElement
+    const box = type(m, CHAN, 'is it in, @')
+    await vi.waitUntil(() => chan.querySelector('.trigger-row') !== null, { timeout: 10_000 })
+    expect(m.asked.at(-1)?.path).toBe('/api/threads?of=mentions&channel=channel%3Ageneral')
+    expect(texts(chan.querySelectorAll('.trigger-group'))).toEqual([
+      'In this thread',
+      'Orchestrators',
+    ])
+    const rows = chan.querySelectorAll('.trigger-row')
+    expect(texts(rows)).toEqual([
+      '@citade · working',
+      '@tade',
+      '@northwindanswers only in its own channels',
+    ])
+    expect(rows[2]?.getAttribute('aria-disabled')).toBe('true')
+    enter(box)
+    expect(box.value).toBe('is it in, @ci ')
+    expect(chan.querySelector('.th-chip-who')?.textContent).toBe('To ci ▾')
+    enter(box)
+    await vi.waitUntil(() => posts(m, '/api/act/thread').length === 1)
+    expect(posts(m, '/api/act/thread')[0].to).toEqual(['tade/ci'])
   })
 
   describe('a thread’s messages (Kenan, 30 Dec)', () => {
@@ -944,14 +1243,14 @@ describe('the screen', () => {
     const node = m.shell.node
     // One quiet line under its name: the agent rows' own mark, its word, then where it is — one
     // node in a row, never a column of chips beside it (Amir, 30 Dec: drawn a letter a line).
-    const meta = node.querySelector('.th-head .th-meta') as StillElement
+    const meta = node.querySelector('.th-main .th-meta') as StillElement
     expect(meta.querySelector('.mk')?.className).toBe('mk mk-need')
     expect(meta.querySelector('.th-st')?.textContent).toBe('asks you')
     expect(meta.querySelector('.mk')?.getAttribute('aria-hidden')).toBe('true')
-    expect(meta.getAttribute('title')).toBe('asks you · tade · in #releases')
+    expect(meta.getAttribute('title')).toBe('asks you · # releases · tade')
     expect(node.querySelector('.th-chips, .th-chip')).toBeNull()
     // No emoji anywhere in the head: its presses are ■ Stop and ⋯, away's own line icons.
-    const head = node.querySelector('.th-head') as StillElement
+    const head = node.querySelector('.th-main .th-head') as StillElement
     expect(head.textContent).not.toMatch(/\p{Extended_Pictographic}|☆|★/u)
     const more = head.querySelector('.th-acts button[aria-label="More for this thread"]')
     expect(more?.querySelector('.ic-more')).not.toBeNull()
@@ -981,29 +1280,48 @@ describe('the screen', () => {
     expect(acts().map((one) => one.body.change)).toEqual(['seen', 'pin'])
   })
 
-  it('says Reply in the box, and what it can be asked for only while it is focused', async () => {
+  it('says Reply in the box, who it goes to, and what it can be asked for only while it is focused', async () => {
     const m = machine()
+    const tades = { ...APNS, with: { who: 'orchestrator', name: 'Tade' } }
+    m.answers.thread = { ...(m.answers.thread as object), thread: tades }
     await settle(m, { of: 'channel:general', at: APNS.key })
-    const box = m.shell.node.querySelector('.th-box textarea') as StillElement
+    const box = m.shell.node.querySelector(`${MAIN} textarea`) as StillElement
     expect(box.getAttribute('placeholder')).toBe('Reply')
+    expect(m.shell.node.querySelector(`${MAIN} .th-chip-who`)?.textContent).toBe('To Tade ▾')
     box.focus()
     await settle(m, { of: 'channel:general', at: APNS.key }, 1)
-    expect(box.getAttribute('placeholder')).toBe('Reply · @tade asks Tade · / commands')
+    expect(box.getAttribute('placeholder')).toBe('Reply · @ asks somebody else · / commands')
   })
 
-  it('says why a channel is empty, and how a thread starts there', async () => {
+  it('keeps what is unsent in each place it was typed', async () => {
     const m = machine()
-    m.answers.threads = {
-      channel: 'channel:quiet',
-      threads: [],
-      left: 0,
-      automations: [],
-      why: null,
-    }
+    await settle(m, { of: 'channel:general', at: APNS.key })
+    const box = type(m, MAIN, 'half a thought')
+    await settle(m, { of: 'channel:general', at: 'topic:disk' })
+    expect(box.value).toBe('')
+    await settle(m, { of: 'channel:general', at: APNS.key })
+    expect(box.value).toBe('half a thought')
+  })
+
+  it('asks again for the one line that failed', async () => {
+    const m = machine()
+    const failed = { line: 8, to: 'tade/ci', name: 'ci', at: ago(1), failed: 'stopped' }
+    m.answers.thread = { ...(m.answers.thread as object), asks: [failed] }
+    await settle(m, { of: 'channel:general', at: APNS.key })
+    const row = m.shell.node.querySelector('.th-ask.is-failed')
+    expect(row?.textContent).toContain('ci could not answer')
+    row?.querySelector('button')?.dispatchEvent(new StillEvent('click'))
+    await settled()
+    expect(posts(m, '/api/act/thread').at(-1)).toMatchObject({ change: 'retry', answers: 8 })
+  })
+
+  it('says a channel is empty, and how a thread starts there', async () => {
+    const m = machine()
+    m.answers.channel = { channel: 'channel:quiet', roots: [], left: 0, before: null, why: null }
     await settle(m, { of: 'channel:quiet' })
-    const none = m.shell.node.querySelector('.th-none')
+    const none = m.shell.node.querySelector('.th-chan .th-none')
     expect(none?.hidden).toBe(false)
-    expect(none?.querySelector('b')?.textContent).toBe('No threads in #quiet yet')
+    expect(none?.querySelector('b')?.textContent).toBe('Nothing in # quiet yet')
   })
 
   it('makes a channel from the sidebar’s head, by its name alone', async () => {
@@ -1029,7 +1347,7 @@ describe('the screen', () => {
     })
     m.answers.thread = { thread: topic, lines: [], left: 0, agentWords: 'read', why: null }
     await settle(m, { of: 'channel:general', at: topic.key })
-    const acts = m.shell.node.querySelector('.th-acts')
+    const acts = m.shell.node.querySelector('.th-main .th-acts')
     // ■ Stop, as an agent's head draws it: its icon and its word in one face.
     const stop = acts?.querySelector('button.th-stop') as StillElement
     expect(stop.hidden).toBe(false)
@@ -1042,7 +1360,8 @@ describe('the screen', () => {
     expect(stopped?.body).toMatchObject({ change: 'stop', thread: 'topic:fan01', was: 'r1' })
   })
 
-  it('lists a channel’s Automations on its page, each leading to its project’s', async () => {
+  it('lists a channel’s Automations under it as a list, each leading to its project’s', async () => {
+    keeping({ sort: { 'channel:general': 'recent' } })
     const m = machine()
     m.answers.threads = {
       channel: 'channel:general',
@@ -1055,19 +1374,16 @@ describe('the screen', () => {
     const auto = m.shell.node.querySelector('.th-autos a')
     expect(auto?.textContent).toBe('Weekday digestvrolta')
     expect(auto?.getAttribute('href')).toBe('/?v=agents&j=vrolta&s=automations')
+    Reflect.deleteProperty(globalThis, 'localStorage')
   })
 
   it('folds the thread sidebar with ⌘. and keeps it so on this device', async () => {
-    const store = new Map<string, string>()
-    Reflect.set(globalThis, 'localStorage', {
-      getItem: (key: string) => store.get(key) ?? null,
-      setItem: (key: string, value: string) => store.set(key, value),
-    })
+    const store = keeping({})
     const m = machine()
     await settle(m, { of: 'channel:general', at: APNS.key })
     m.screen.fold()
     m.at({ of: 'channel:general', at: APNS.key })
-    expect(m.shell.node.querySelector('.th-grid')?.dataset.side).toBe('folded')
+    expect(m.shell.node.querySelector('.th-grid')?.dataset.show).toBe('chan main')
     expect(JSON.parse(store.get('tade.next.threads') ?? '{}').side).toBe(true)
     Reflect.deleteProperty(globalThis, 'localStorage')
   })
@@ -1075,7 +1391,7 @@ describe('the screen', () => {
   it('says a reply where it is typed, once', async () => {
     const m = machine()
     await settle(m, { of: 'channel:general', at: APNS.key }, 1)
-    const box = m.shell.node.querySelector('.th-box textarea') as StillElement
+    const box = m.shell.node.querySelector(`${MAIN} textarea`) as StillElement
     box.value = 'Generic'
     box.dispatchEvent(Object.assign(new StillEvent('keydown'), { key: 'Enter' }))
     await settled()
@@ -1087,7 +1403,7 @@ describe('the screen', () => {
   it('says a reply with a picked file, the file handed over first and named by its id', async () => {
     const m = machine()
     await settle(m, { of: 'channel:general', at: APNS.key }, 1)
-    const form = m.shell.node.querySelector('.th-box') as StillElement
+    const form = m.shell.node.querySelector(MAIN) as StillElement
     expect(form.querySelector('.th-field .talk-clip')).not.toBeNull()
     const reader = Reflect.get(globalThis, 'FileReader')
     Reflect.set(
@@ -1221,14 +1537,14 @@ describe('whose a channel is', () => {
     expect(ownersOf(PLACES)).toBeNull()
     expect(answersIn(LIVE, OWNED.channels[1], null)).toBeNull()
     const rail = railOf(PLACES)
-    expect(
-      sectionsOf(rail, null, () => null, { one: false, now: NOW, owners: ownersOf(PLACES) }),
-    ).toEqual(sectionsOf(rail, null, () => null, { one: false, now: NOW }))
+    expect(sectionsOf(rail, { one: false, now: NOW, owners: ownersOf(PLACES) })).toEqual(
+      sectionsOf(rail, { one: false, now: NOW }),
+    )
   })
 
   it('lists each orchestrator over the channels that are its, one with none too, one gone only over its own', () => {
     const keys = (places: typeof OWNED) =>
-      sectionsOf(railOf(places), null, () => null, {
+      sectionsOf(railOf(places), {
         one: false,
         now: NOW,
         owners: ownersOf(places),
@@ -1260,12 +1576,7 @@ describe('whose a channel is', () => {
     expect(answersIn(LIVE, OWNED.channels[1], owners)).toMatchObject({
       owner: { id: 'northwind', letter: 'N' },
       said: 'Northwind › # northwind',
-      box: 'Message Northwind',
-      hint: '/ commands',
-    })
-    expect(answersIn({ ...LIVE, agent: { id: 'here/live' } }, null, owners)).toMatchObject({
-      box: 'Message its agent',
-      hint: '@tade asks Northwind · / commands',
+      box: '',
     })
     expect(answersIn(null, OWNED.channels[2], owners)?.box).toContain('Nobody answers here')
   })
@@ -1276,10 +1587,10 @@ describe('whose a channel is', () => {
     const node = m.shell.node
     const said = messagesOf(m.answers.thread as Record<string, unknown>, ownersOf(OWNED)).at(-1)
     expect(said).toMatchObject({ author: 'Northwind', owner: { id: 'northwind' } })
-    expect(node.querySelector('.th-owner .btn-words')?.textContent).toBe('Northwind › # northwind')
-    expect(node.querySelector('.th-box textarea')?.getAttribute('placeholder')).toBe(
-      'Message Northwind',
+    expect(node.querySelector('.th-main .th-owner .btn-words')?.textContent).toBe(
+      'Northwind › # northwind',
     )
+    expect(node.querySelector('.th-chan .th-owner .btn-words')?.textContent).toBe('Northwind ▾')
   })
 
   it('makes a channel for the company its name says, until another is pressed', async () => {

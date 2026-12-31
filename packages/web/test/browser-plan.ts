@@ -63,6 +63,15 @@ export const CUT_ALLOWED: readonly Cut[] = [
   { selector: '.th-r2', how: 'ellipsis', mark: null },
   // A channel's name in its group's head: the head opens the channel's page, named whole.
   { selector: 'a.th-group-hd > :nth-child(2)', how: 'ellipsis', mark: null },
+  // The newest thing said in a channel, under its name on a phone (design `slack-channels-design`
+  // §5): one line a channel, and the row opens the channel, where every word of it wraps.
+  { selector: '.th-one .th-group-sub:not(:empty)', how: 'ellipsis', mark: null },
+  // What is happening under a channel's message, on the one line that opens its thread; the way
+  // back to a channel by its name; and who a box's words go to and on what. Each is titled whole,
+  // and its press opens what says it whole.
+  { selector: '.th-root-foot > .th-st', how: 'ellipsis', mark: null },
+  { selector: '.th-to-chan .btn-words', how: 'ellipsis', mark: null },
+  { selector: ':is(.th-chip-who, .th-chip-model) .btn-words', how: 'ellipsis', mark: null },
   // What an agent is doing, on one line of its row in the Inbox: the person asked
   // on 2026-12-06 for one plain line per agent, so a screen holds many. Its row
   // opens the agent, where all of it is. A command is never cut where its row
