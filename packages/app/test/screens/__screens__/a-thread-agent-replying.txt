@@ -1,7 +1,7 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS  3                     / search  ▕│ # general                             Tade answers ▾ │ Fan noise on the laptop   Opus 5.5 ▾   ☆   wide   ×  
-▌  1  │                                          ▕│──────────────────────────────────────────────────────│ its agent answers ▾ · 2 msgs · started Sun 13 Sep 1… 
+▖ ▄▄▄ │ THREADS  3                     / search  ▕│ # general                                            │ Fan noise on the laptop   Opus 5.5 ▾   ☆   wide   ×  
+▌  1  │                                          ▕│──────────────────────────────────────────────────────│ 2 msgs · started Sun 13 Sep 13:48 · 1 agent · i …    
 ▘ ▀▀▀ │  # general                             2 ▕│                                                      │──────────────────────────────────────────────────────
   ▄▄▄ │  # releases                            1 ▕│                                                      │                                                      
    #  │  # incidents                             ▕│                                                      │                                                      
@@ -40,7 +40,7 @@
                                                                                                                                                                ▕
                                                                                                                                                                ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
-─ ↳ # general › Fan noise on the laptop ─ To its agent ▾ ───────────────────────────────────────────────────────────────────────────────────────────────────────
- Reply · @ asks somebody else · / commands                                                                                                                      
+─ ↳ # general › Fan noise on the laptop ─ A note ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Write a note · @orch asks Tade · @name asks an agent · / commands                                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

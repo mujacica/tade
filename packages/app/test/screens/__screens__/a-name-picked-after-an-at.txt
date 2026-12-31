@@ -1,7 +1,7 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS  2                     / search  ▕│ # general                             Tade answers ▾ │ Safari login fails                     ☆   wide   ×  
-▌  1  │                                          ▕│──────────────────────────────────────────────────────│ Tade answers ▾ · 4 msgs · started Sun 13 Sep 13:00 … 
+▖ ▄▄▄ │ THREADS  2                     / search  ▕│ # general                                            │ Safari login fails                     ☆   wide   ×  
+▌  1  │                                          ▕│──────────────────────────────────────────────────────│ 4 msgs · started Sun 13 Sep 13:00 · 1 agent · i …    
 ▘ ▀▀▀ │  # general                             1 ▕│                                                      │──────────────────────────────────────────────────────
   ▄▄▄ │  # releases                            1 ▕│                                                      │                                                      
    #  │  # incidents                             ▕│                                                      │                                                      
@@ -38,9 +38,9 @@
                                                                                                                                                                 
 ›@login-safari  tade · working · in this thread                                                                                                                 
  @tade          orchestrator · in this thread                                                                                                                   
- @northwind     answers only in its own channels                                                                                                                
+ @agent         A new agent                                                                                                                                     
  @ci-cache      tade · idle                                                                                                                                     
-─ ↳ # general › Safari login fails ─ To Tade ▾ ──────────────────────────────────────────────  enter sends · shift+enter new line · ctrl+c clears, again quits ─
+─ ↳ # general › Safari login fails ─ A note ─────────────────────────────────────────────────  enter sends · shift+enter new line · ctrl+c clears, again quits ─
  is this right, @▏                                                                                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

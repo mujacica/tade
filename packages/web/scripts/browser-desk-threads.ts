@@ -45,7 +45,7 @@ import {
 // desk, light and dark. It looks (nothing off an edge, under a band or too small to press, one
 // control height, the newest message on the screen), and presses: a message typed in a channel is on
 // the screen before it is answered and opens its thread beside it, `@` lists who can be asked and
-// says who the words go to, the box's own chip changes who answers, ⤢ and ✕ and the way back, ⌘. and
+// says who the words go to, words that name nobody are a note, ⤢ and ✕ and the way back, ⌘. and
 // ⌘J, a channel read as a list, search, and ⌘K. Then the same place where there are several
 // orchestrators, each channel somebody's (`--owned` for that alone).
 //
@@ -354,14 +354,14 @@ const WHO: MentionsOut = {
       why: null,
     },
     {
-      id: 'northwind',
-      kind: 'orchestrator',
-      name: 'Northwind',
-      says: 'northwind',
+      id: 'here/new',
+      kind: 'agent',
+      name: 'A new agent',
+      says: 'agent',
       project: null,
       state: null,
       inThread: false,
-      why: 'answers only in its own channels',
+      why: null,
     },
     {
       id: 'tade/ci-cache',
@@ -533,7 +533,8 @@ const acting = Object.fromEntries([
             faces: [],
             replies: 0,
             replied: null,
-            state: { is: 'thinking', who: 'Tade' },
+            // One that asks nobody is a note, which nobody is thinking about.
+            state: (call as { to?: string[] }).to?.length ? { is: 'thinking', who: 'Tade' } : null,
           }),
         )
         GENERAL.push(thread(rev, says, 0, { with: NOTES, unread: 0 }))
@@ -1446,7 +1447,8 @@ async function onPhone(made: Engine, origin: string, state: object): Promise<voi
     await page.waitForSelector('body > .tabs')
     await page.goto(`${origin}/?v=threads`)
     await page.waitForSelector('.th-chan:not([hidden])')
-    note('phone', 'opens where it was', (await to()) === left, `${await to()}, left at ${left}`)
+    const again = await soon(page, to, (now) => now === left)
+    note('phone', 'opens where it was', again === left, `${again}, left at ${left}`)
     await ask(`[...document.querySelectorAll('body > .tabs a')]
       .find((one) => one.getAttribute('aria-label') === 'Threads').click()`)
     note('phone', 'pressed again', (await where('side')) === 'side', `showing ${await show()}`)

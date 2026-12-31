@@ -6,24 +6,24 @@
   ▄▄│                             │  push never · approvals bypass · checks before push · red hold · wakes 8 · …   │    
    #│▌ Agents                    ▕│                                                                                │    
   ▀▀│▌   push never · approvals… ▕│                                                                               ▕│    
-────│▌                           ▕│ Thinking for threads             as medium tasks (the harness decide… ▾       ▕│    
+────│▌                           ▕│ Account for threads              as medium tasks (own sign-in)        ▾       ▕│    
 ▖ ▄▄│  Talking to Tade           ▕│                                                                               ▕│    
-▌  M│    Tade on its default · … ▕│ Account for threads              as medium tasks (own sign-in)        ▾       ▕│    
+▌  M│    Tade on its default · … ▕│ Name new threads with            small — Default model                ▾       ▕│    
 ▘ ▀▀│                            ▕│                                                                               ▕│    
-    │  Away & notifications    ● ▕│ Name new threads with            small — Default model                ▾       ▕│    
+    │  Away & notifications    ● ▕│ Archive quiet threads after       ‹   14   ›                                  ▕│    
     │    away off · reach loopb… ▕│                                                                               █│    
-    │                            ▕│ Archive quiet threads after       ‹   14   ›                                  █│    
+    │                            ▕│ Tell me when a thread replies    all, in threads you started or wrot… ▾       █│    
     │  Projects              ▲ 1 ▕│                                                                               ▕│    
-    │    2 differ from machine   ▕│ Tell me when a thread replies    all, in threads you started or wrot… ▾       ▕│    
-────│                            ▕│                                                                               ▕│    
-    │  Project groups            ▕│ IN #GENERAL                                                                   ▕│╮   
-   ▦│    none yet                ▕│ Who answers in #general          as every thread (the channel’s orch… ▾       ▕││   
+    │    2 differ from machine   ▕│ IN #GENERAL                                                                   ▕│    
+────│                            ▕│ Model in #general                as every thread (medium — Default m… ▾       ▕│    
+    │  Project groups            ▕│                                                                               ▕│╮   
+   ▦│    none yet                ▕│ Thinking in #general             as every thread (the harness decide… ▾       ▕││   
    ≡│                            ▕│                                                                               ▕││   
-   ○│  This machine            ● ▕│ Model in #general                as every thread (medium — Default m… ▾       ▕│╯   
+   ○│  This machine            ● ▕│ Account in #general              as every thread (own sign-in)        ▾       ▕│╯   
     │    laptop · awake          ▕│                                                                               ▕│    
-━   │                            ▕│▌Thinking in #general             as every thread (the harness decide… ▾       ▕│   ━
-    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│▌                                how hard a thread’s agent thinks; empty is as ▕│    
-    │  Tade itself               ▕│▌                                every thread (the harness decides)            ▕│   ▕
+━   │                            ▕│▌Archive quiet threads in #gen…    ‹   as every thread (14 days)   ›           ▕│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│▌                                days; a thread in #general nothing was said   ▕│    
+    │  Tade itself               ▕│▌                                in for this long is archived by itself, neve… ▕│   ▕
     │    telemetry · extensions… ▕│▌                                                                              ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕

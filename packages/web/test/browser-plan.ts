@@ -71,7 +71,8 @@ export const CUT_ALLOWED: readonly Cut[] = [
   // and its press opens what says it whole.
   { selector: '.th-root-foot > .th-st', how: 'ellipsis', mark: null },
   { selector: '.th-to-chan .btn-words', how: 'ellipsis', mark: null },
-  { selector: ':is(.th-goes, .th-chip-model .btn-words)', how: 'ellipsis', mark: null },
+  { selector: '.th-goes', how: 'ellipsis', mark: null },
+  { selector: '.th-chip-model .btn-words', how: 'ellipsis', mark: null },
   // What an agent is doing, on one line of its row in the Inbox: the person asked
   // on 2026-12-06 for one plain line per agent, so a screen holds many. Its row
   // opens the agent, where all of it is. A command is never cut where its row

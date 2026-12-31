@@ -1360,10 +1360,10 @@ describe('the screen', () => {
     enter(type(m, MAIN, '@kenan is it in?'))
     const told = [...m.shell.node.querySelectorAll(`${MAIN} p`)].map((one) => one.textContent)
     expect(told).toContain('@kenan is nobody here to ask. Take the @ off to keep it as a note.')
-    expect(posts(m, '/api/act/say')).toEqual([])
+    expect(posts(m, '/api/ask/thread')).toEqual([])
     enter(type(m, MAIN, 'thanks'))
-    await vi.waitUntil(() => posts(m, '/api/act/say').length === 1)
-    expect(posts(m, '/api/act/say')[0]).toMatchObject({ text: 'thanks', to: [] })
+    await vi.waitUntil(() => posts(m, '/api/ask/thread').length === 1)
+    expect(posts(m, '/api/ask/thread')[0]).toMatchObject({ text: 'thanks', to: [] })
   })
 
   it('keeps what is unsent in each place it was typed', async () => {
@@ -1782,7 +1782,7 @@ describe('whose a channel is', () => {
       said: 'Northwind › # northwind',
       box: '',
     })
-    expect(answersIn(null, OWNED.channels[2], owners)?.box).toContain('Nobody answers here')
+    expect(answersIn(null, OWNED.channels[2], owners)?.box).toContain('its orchestrator is gone')
   })
 
   it('names the company on what its orchestrator said, and marks the open thread with it', async () => {

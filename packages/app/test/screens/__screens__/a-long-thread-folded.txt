@@ -1,7 +1,7 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ THREADS  3                     / search  ▕│ # general                             Tade answers ▾ │ Which backup to keep                   ☆   wide   ×  
-   ✓  │                                          ▕│──────────────────────────────────────────────────────│ Tade answers ▾ · 18 msgs · started Sun 13 Sep 12:50  
+  ▄▄▄ │ THREADS  3                     / search  ▕│ # general                                            │ Which backup to keep                   ☆   wide   ×  
+   ✓  │                                          ▕│──────────────────────────────────────────────────────│ 18 msgs · started Sun 13 Sep 12:50                   
   ▀▀▀ │  # general                             2 ▕│                                                      │──────────────────────────────────────────────────────
   ▄▄▄ │  # releases                            1 ▕│                                                      │                                                      
    #  │  # incidents                             ▕│                                                      │                                                      
@@ -40,7 +40,7 @@
                                                                                                                                                                ▕
                                                                                                                                                                ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
-─ ↳ # general › Which backup to keep ─ To Tade ▾ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Reply · @ asks somebody else · / commands                                                                                                                      
+─ ↳ # general › Which backup to keep ─ A note ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Write a note · @orch asks Tade · @name asks an agent · / commands                                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

@@ -1,8 +1,8 @@
  ▄▀   T A D E    Threads  # releases                                                       ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS  4                     / search  ▕│ # releases                 T  Tade ▾  Tade answers ▾ │ Release 0.6.0   T   ? asks you         ★   wide   ×  
-▌  1  │                                          ▕│ links tade-mobile, tade                              │ Tade answers ▾ · 6 msgs · started Sun 13 Sep 12:10   
-▘ ▀▀▀ │  T  Tade                             +   ▕│──────────────────────────────────────────────────────│ answers here Tade                                    
+▖ ▄▄▄ │ THREADS  4                     / search  ▕│ # releases                                 T  Tade ▾ │ Release 0.6.0   T   ? asks you         ★   wide   ×  
+▌  1  │                                          ▕│ links tade-mobile, tade                              │ Tade · 6 msgs · started Sun 13 Sep 12:10             
+▘ ▀▀▀ │  T  Tade                             +   ▕│──────────────────────────────────────────────────────│ @orch asks Tade                                      
   ▄▄▄ │  # general                             2 ▕│                                                      │   tade/release-0-6-0  task                ? asks you 
    #  │  # releases                            1 ▕│                                                      │──────────────────────────────────────────────────────
   ▀▀▀ │  # incidents                             ▕│                                                      │ ▌ Tade  12:41                                       ▕
@@ -28,7 +28,7 @@
                                                                                                                                                                ▕
                                                                                                                                                                ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
-─ ↳ # releases › Release 0.6.0 ─ To Tade ▾ ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Reply · @ asks somebody else · / commands                                                                                                                      
+─ ↳ # releases › Release 0.6.0 ─ A note ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Write a note · @orch asks Tade · @name asks an agent · / commands                                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

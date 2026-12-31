@@ -1,7 +1,7 @@
  ▄▀   T A D E    Threads  # releases                                                       ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS  1                     / search  ▕│ # releases                            Tade answers ▾ │ mobile-0-1-0-testflight                ☆   wide   ×  
-▌  1  │                                          ▕│ links tade-mobile, tade                              │ mobile-0-1-0-testflight answers ▾ · started Sun 13 … 
+▖ ▄▄▄ │ THREADS  1                     / search  ▕│ # releases                                           │ mobile-0-1-0-testflight                ☆   wide   ×  
+▌  1  │                                          ▕│ links tade-mobile, tade                              │ started Sun 13 Sep 12:20 · task tade-mobile/mobi…    
 ▘ ▀▀▀ │  # general                               ▕│──────────────────────────────────────────────────────│──────────────────────────────────────────────────────
   ▄▄▄ │  # releases                            1 ▕│                                                      │                                                      
    #  │  # incidents                             ▕│                                                      │                                                      
@@ -28,7 +28,7 @@
                                                                                                                                                                ▕
                                                                                                                                                                ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
-─ ↳ # releases › mobile-0-1-0-testflight ─ To mobile-0-1-0-testflight ▾ ────────────────────────────────────────────────────────────────────────────────────────
- Reply · @ asks somebody else · / commands                                                                                                                      
+─ ↳ # releases › mobile-0-1-0-testflight ─ A note ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Write a note · @orch asks Tade · @name asks an agent · / commands                                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

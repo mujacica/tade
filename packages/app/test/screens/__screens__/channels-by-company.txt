@@ -1,7 +1,7 @@
  ▄▀   T A D E    Threads  # northwind                                                      ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS  4                     / search  ▕│ # northwind      N  Northwind ▾  Northwind answers ▾ │ Where do you live   N                  ☆   wide   ×  
-▌  1  │                                          ▕│──────────────────────────────────────────────────────│ Northwind answers ▾ · 2 msgs · started Sun 13 Sep 1… 
+▖ ▄▄▄ │ THREADS  4                     / search  ▕│ # northwind                           N  Northwind ▾ │ Where do you live   N                  ☆   wide   ×  
+▌  1  │                                          ▕│──────────────────────────────────────────────────────│ Northwind · 2 msgs · started Sun 13 Sep 13:53        
 ▘ ▀▀▀ │  T  Tade                             +   ▕│                                                      │──────────────────────────────────────────────────────
   ▄▄▄ │  # general                             2 ▕│                                                      │                                                      
    #  │  # releases                            1 ▕│                                                      │                                                      
@@ -40,7 +40,7 @@
                                                                                                                                                                ▕
                                                                                                                                                                ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
-─ ↳ # northwind › Where do you live ─ To Northwind ▾ ───────────────────────────────────────────────────────────────────────────────────────────────────────────
- Reply · @ asks somebody else · / commands                                                                                                                      
+─ ↳ # northwind › Where do you live ─ A note ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Write a note · @orch asks Northwind · @name asks an agent · / commands                                                                                         
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

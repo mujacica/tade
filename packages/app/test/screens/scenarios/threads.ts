@@ -340,6 +340,7 @@ export const ASKABLE: Askable[] = [
   },
   {
     id: NEW_AGENT,
+    name: 'A new agent',
     says: 'agent',
     kind: 'agent',
     project: null,
@@ -356,7 +357,7 @@ export const ASKABLE: Askable[] = [
     inThread: false,
     why: null,
   },
-].map((one) => ({ ...one, name: one.says }) as Askable)
+].map((one) => ({ name: one.says, ...one }) as Askable)
 
 /**
  * Several orchestrators: #northwind is that company's, its thread's agent could not start and
