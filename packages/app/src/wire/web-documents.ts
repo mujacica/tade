@@ -452,7 +452,7 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
           if (size === 0) await handle.close()
           return { name: name.split('/').at(-1) ?? name, bytes: size, read }
         } catch (err) {
-          await handle.close()
+          await handle.close().catch((also: unknown) => unread(task, also))
           throw err
         }
       } catch (err) {
