@@ -10,7 +10,9 @@ import {
   MANIFEST_FILE,
   OFF_VERSION,
   OLD_PAGE,
+  PAGES,
   preludeOf,
+  READERS,
   servedWorker,
   shellOf,
   VIEW_CACHE,
@@ -221,9 +223,14 @@ describe('the real folder', () => {
       expect(files).not.toContain(`/assets/${name}`)
     for (const name of [MANIFEST_FILE, 'icon-180.png', 'next/boot.js', 'next/pair.js'])
       expect(files).toContain(`/assets/${name}`)
-    // Every file in the folder, the worker aside and each document counted once:
+    // A reader's page is served, and is no part of what the Desk's app keeps.
+    for (const name of READERS) {
+      expect(assets.has(name), name).toBe(true)
+      expect(files).not.toContain(`/assets/${name}`)
+    }
+    // Every other file in the folder, the worker aside and each document counted once:
     // no second list to keep in step, but for the two old sites' own files.
-    const left = [...assets.keys()]
+    const left = [...assets.keys()].filter((name) => !READERS.includes(name))
     expect(files.length).toBe(left.length - 1)
     // What says a copy is the old site's is in none of this one.
     expect(files).not.toContain(OLD_PAGE)
@@ -865,8 +872,12 @@ describe('the real folder', () => {
     // The whole away view, every module, every icon: a few hundred kilobytes
     // over the wire would be a first visit somebody notices on a train, and
     // would mean the folder had grown something that does not belong in it.
+    // What the worker keeps, by its own list: a reader's page is served and never kept.
+    const kept = new Set(shellOf(assets, ON).files)
+    const isPage = new Set(Object.values(PAGES))
     let wire = 0
-    for (const one of assets.values()) {
+    for (const [name, one] of assets) {
+      if (!kept.has(`/assets/${name}`) && !isPage.has(name)) continue
       wire +=
         encodingFor('br', one) === null
           ? one.bytes.length
@@ -1000,6 +1011,8 @@ describe('the real folder', () => {
     // under this bound. After the one-switcher rebase and the shared square tiles: 515,892 bytes,
     // 8,396 under. The Threads rebase and Terminals Back rule: 517,000 bytes, 7,288 under.
     // The shared pocket rule and tablet terminal fit: 517,713 bytes, 6,575 under.
+    // A reader's page no longer kept (`READERS`), which only a share's link opens, nor the worker's
+    // own source counted, which was never in its list: 514,406 bytes, 9,882 under.
     expect(wire).toBeLessThan(512 * 1024)
   })
 })

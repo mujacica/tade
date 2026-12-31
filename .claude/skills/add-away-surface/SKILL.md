@@ -627,7 +627,8 @@ devices are phones and browsers, and the one way to another Tade is a Tade Serve
   2017 — so deactivation is something a device is **told**, and only when it next reaches this
   machine. `INSTALLED_IS_NOT_REVOCABLE` says what that does not cover, and the off worker's bytes
   are a **constant** so that *off* settles instead of reinstalling on every load.
-- **The worker precaches a folder and intercepts nothing else.** There is one `addAll`, no `put`
+- **The worker precaches a folder and intercepts nothing else** (the page a share's link opens is
+  served and not kept, `READERS`). There is one `addAll`, no `put`
   in the fetch path, and `/api` is not a path it will answer — so an authenticated answer on a
   disk would have to be written on purpose. `test/worker.test.ts` runs the served bytes in a fake
   scope and drives install, upgrade, rollback and uninstall; the browser harness cannot, because

@@ -114,13 +114,19 @@ export interface Shell {
  * The worker's own source is **left out**. Its bytes change with the prelude,
  * which is made from this version — so including it would be a version of
  * itself, and the browser already compares the script's bytes for exactly the
- * purpose the version serves here.
+ * purpose the version serves here. A reader's page is left out too (`READERS`).
  */
 /** The two documents, and the paths they are kept at. */
 export const PAGES: Readonly<Record<string, string>> = {
   '/': 'next/index.html',
   '/pair': 'next/pair.html',
 }
+
+/**
+ * The page a share's link opens (`/s`) and what only it reads. Served, and never kept: the worker
+ * leaves `/s` to the machine and nothing of the Desk's reads these, so a copy is never opened.
+ */
+export const READERS: readonly string[] = ['next/share.html', 'next/share.js', 'next/share.css']
 
 /**
  * What a copy from before the Desk was the page holds, and no later one does:
@@ -142,7 +148,7 @@ export function shellOf(assets: ReadonlyMap<string, Asset>, opts: { serving: boo
   // `readdir` makes no promise about order, and a version that depended on it
   // would differ between two machines holding identical files.
   for (const [name, asset] of [...assets].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    if (name === WORKER_FILE || pages.includes(name)) continue
+    if (name === WORKER_FILE || pages.includes(name) || READERS.includes(name)) continue
     keep(`/assets/${name}`, asset)
   }
   if (!opts.serving) return named({ version: OFF_VERSION, files: [], serving: false })
