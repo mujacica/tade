@@ -104,7 +104,9 @@ export const checksExtension: TadeExtension = {
   name: 'checks',
   title: 'Checks',
   description:
-    "A project's own checks — formatting, types, tests — run here before anybody else has to look at them, and recorded against the commit they ran on.",
+    'Runs your project’s own checks (formatting, types, tests) on this machine, and remembers which commit passed.',
+  summary: 'Runs your tests and checks',
+  icon: 'check',
   workflow: [
     'Says how each check stands at the commit checked out (checks_list).',
     'Runs them here, one suite at a time (checks_run), recorded against the commit.',
@@ -584,6 +586,8 @@ export const checksExtension: TadeExtension = {
     {
       id: 'run',
       title: 'Run the checks',
+      press: 'Run',
+      about: 'On this machine; it takes minutes',
       tool: 'checks_run',
       project: true,
       heard: [/^run the checks$/i],
@@ -591,6 +595,7 @@ export const checksExtension: TadeExtension = {
     {
       id: 'list',
       title: "What's red here",
+      press: 'Show',
       tool: 'checks_list',
       project: true,
       heard: [/^what('s| is) red( here)?\??$/i],

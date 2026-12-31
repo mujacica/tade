@@ -108,6 +108,25 @@ interface Top {
   wide: number
 }
 
+/** Tade's mark in an agent's head: how far off its middle, its press, and what else is drawn there. */
+const MARK = `(() => {
+  const middle = (r) => (r.top + r.bottom) / 2
+  const at = (one) => document.querySelector(one).getBoundingClientRect()
+  const press = at('.agent-machine')
+  const mark = at('.agent-machine .brand')
+  const over = [...document.querySelectorAll('.agent-bar :is(h2, .back, .agent-vital, .ctx-meter, .mtools > .btn, .acts > .btn)')]
+    .filter((one) => one.checkVisibility())
+    .filter((one) => { const r = one.getBoundingClientRect(); return r.left < mark.right && r.right > mark.left && r.top < mark.bottom && r.bottom > mark.top })
+  return { off: middle(mark) - middle(at('.agent-bar > .mh')), wide: press.width, high: press.height,
+    over: over.map((one) => one.textContent || one.className).join('; ') }
+})()`
+interface Mark {
+  off: number
+  wide: number
+  high: number
+  over: string
+}
+
 async function shot(page: Page, name: string): Promise<void> {
   if (shots === null) return
   await mkdir(shots, { recursive: true })
@@ -149,6 +168,16 @@ async function topped(made: Engine, origin: string, state: object): Promise<void
                 at.left === 0 && at.right === at.wide,
                 `the work is ${at.left}–${at.right} of ${at.wide}`,
               )
+            // Open and flat, a Duo has its sidebar beside the agent, and no mark in this head.
+            if (look.name === 'machine-agent' && name !== 'duo-large') {
+              const mark = (await page.evaluate(MARK)) as Mark
+              note(
+                'mark in the middle of the head',
+                where,
+                Math.abs(mark.off) <= 1 && mark.wide >= 44 && mark.high >= 44 && mark.over === '',
+                `${mark.off}px off, pressed at ${mark.wide} by ${mark.high}, over ${mark.over || 'nothing'}`,
+              )
+            }
             await measured(page, size, where)
             await uncut(page, where)
             await shot(page, called)

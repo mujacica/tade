@@ -133,7 +133,6 @@
   width: 28px;
   height: 28px;
   min-height: 0;
-  border-radius: 50%;
 }
 .phone-drawer .m-words {
   display: grid;
@@ -468,7 +467,7 @@
   }
 }
 /* The Duo's small screen: the pill has 192px of 466, so an agent's presses go to the line
-   of its vitals, which starts where the strip ends. */
+   of its vitals, which starts where the strip ends. Both lines start past Tade's mark. */
 @media (max-width: 560px) {
   :root.has-brow {
     --brow: 192px;
@@ -519,19 +518,21 @@
     > .mh
     > .agent-name
     > .agent-vitals {
-    grid-column: 1 / 4;
+    grid-column: 3;
     align-self: center;
     margin-top: 0;
-    padding-left: calc(var(--ctx-w) + var(--s4));
+    padding-right: 0;
+    /* On the line of the 44px presses, so as tall as they are. */
+    --pick-up: 14px;
+    --pick-down: 14px;
   }
   :root.has-brow
     body:not(:has(> .bars > .note))
     .agent-bar.is-compact
     > .mh
     > .mruns:not([hidden]) {
-    grid-column: 1 / 4;
     align-self: center;
-    margin: 0 0 0 var(--s2);
+    margin: 0;
   }
 }
 /* Short, the bar is a row of icons alone: their names are still what is read out. */
@@ -557,6 +558,38 @@
   max-height: var(--room);
   min-height: 0;
   top: 0;
+}
+
+/* A phone's and a Duo's box is as tall as what is in it, each part with a cap of its own: a cap on
+   the dock under that cut the box's foot off, with the keys up and a picture in it. */
+:root.pocket :is(.tade .talk-dock, .pane > .dock) {
+  max-height: calc(var(--room, 100dvh) - 56px);
+}
+
+/* The keys up beside a closed Duo's rail: its status pill has the top 158px of the strip, which the
+   page is not told (every inset is 0), and the 148px under it hold three screens and not four. The
+   one being typed in is given up, and the others are their marks, a thumb high. */
+:root.rail-right.keyboard-up body > .tabs {
+  container: rail / size;
+  padding-bottom: var(--s1);
+}
+@media (max-width: 720px) {
+  @container rail (max-height: 410px) {
+    .tab {
+      min-height: 44px;
+    }
+    .tab.on {
+      display: none;
+    }
+    .tab > span:not(.n) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
 }
 
 @keyframes phone-drawer-in {

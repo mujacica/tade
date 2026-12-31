@@ -147,6 +147,11 @@ export function lookOf(file: string): string {
 export interface Picked {
   shots: { file: string; size: 'phone' | 'desk' | 'other' }[]
   said: string
+  /**
+   * The shots of the screens the changed files draw, where every one of them
+   * was placed on some and none on all; null where that is not known.
+   */
+  own: string[] | null
 }
 
 /** How one changed file was placed on screens. */
@@ -227,5 +232,7 @@ export function picked(
       ? 'those screens first, then the others in the harness’s order'
       : `no file was placed on one screen, so these are the first screens in the ${loads.length > 0 ? 'harness’s order' : 'order of their names'}`
   const said = `${words.length > 0 ? `${words.join('; ')}: ` : ''}${rest}; ${shots.length} of ${all.length} shots handed over.`
-  return { shots, said }
+  const placedAll = placed.length > 0 && placed.every((one) => 'looks' in one)
+  const own = placedAll ? [...matched].flatMap((look) => byLook.get(look) ?? []) : null
+  return { shots, said, own }
 }

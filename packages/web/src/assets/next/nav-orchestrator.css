@@ -1,13 +1,37 @@
 /* The screens' own navigation has a Tade button (`aside.js`'s `nav-tade`), so
    off Tade's page the collapsed orchestrator line is a second way to the same
-   place. It goes on a phone's bottom tabs and a folded Duo's right rail alike.
-   Tade's own page, a desk and an open Duo keep the line and its full screen.
-   This sheet follows `segments.css`: zeroing the line's row reclaims its space
-   in the phone, compact and segmented grids rather than leaving a gap. */
-:root.nav-tade body:not(.on-talk) {
+   place. Except where the one terminal rule (`terminalsInDrawer`, frame.js)
+   gives a touch screen its terminals beside the orchestrator (`terminals-tablet`),
+   that line and its expand path go on a phone's bottom tabs, a narrow window and
+   a Duo's right rail alike, open or closed. On Tade's own page the head is a
+   second switcher too: it goes, and the conversation's flex scroll takes its row.
+   A desk and a tablet keep their head and terminal row. This sheet follows
+   `segments.css`: zeroing the line's row reclaims its space in the phone, compact
+   and segmented grids rather than leaving a gap. */
+:root.nav-tade:not(.terminals-tablet) body:not(.on-talk) {
   --h-line: 0px;
 }
-:root.nav-tade body:not(.on-talk) > .tade,
-:root.nav-tade body:not(.on-talk) > .grip-orch {
+:root.nav-tade:not(.terminals-tablet) body:not(.on-talk) > .tade,
+:root.nav-tade:not(.terminals-tablet) body:not(.on-talk) > .grip-orch,
+:root.nav-tade:not(.terminals-tablet) body.on-talk > .tade > .mh {
   display: none;
+}
+
+/* A tablet is the exception: its terminals share the orchestrator's panel, as
+   they do on a desk (`boot.js`'s `terminals-tablet`, from the pocket-screen
+   rule in `frame.js`). Give that panel the desk's row rather than the collapsed
+   line's nought, and keep its finger-high tab line and resizing edge. `sizes.js`
+   gives the row room for the terminal's head, three lines, input and keys; a
+   height somebody dragged still wins. */
+:root.terminals-tablet body:not(.on-talk) {
+  grid-template-rows: var(--h-top) auto minmax(0, 1fr) var(--h-orch) var(--h-foot);
+}
+:root.terminals-tablet.nav-tade body:not(.on-talk) {
+  --h-line: 45px;
+}
+:root.terminals-tablet.nav-tade body:not(.on-talk) > .tade {
+  display: flex;
+}
+:root.terminals-tablet.nav-tade body:not(.on-talk) > .grip-orch {
+  display: block;
 }

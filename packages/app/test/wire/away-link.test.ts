@@ -64,7 +64,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { gitEnv, tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { colourWith } from '../../src/highlight.ts'
 import type { ServerHeld } from '../../src/servers.ts'
-import { emptyTranscript } from '../../src/transcript.ts'
+import { emptyTranscript, fromThinker, type ThinkerEvent, tadeDid } from '../../src/transcript.ts'
 import { AccountsHere } from '../../src/wire/accounts-here.ts'
 import { askableIn } from '../../src/wire/askable.ts'
 import { AwayBackend, LINK_DEVICES_FILE } from '../../src/wire/away-link.ts'
@@ -1022,6 +1022,8 @@ serverConformance('a laptop’s Away', async () => {
       mkdirSync(join(path, '..'), { recursive: true })
       const words = `${DOCUMENT_WORDS_SAID}\n`.repeat(repeats)
       writeFileSync(path, words)
+      // A file beside it that nobody handed over.
+      writeFileSync(join(path, '..', 'fix.patch'), '+a\n')
       await one.client.log.append({
         type: 'document_ready',
         task,
@@ -1047,6 +1049,7 @@ serverConformance('a laptop’s Away', async () => {
       await one.refresh()
       return {
         document: { task, project: 'app', name: 'plan.md', title: 'The refunds plan', repeats },
+        beside: 'fix.patch',
         agent: one.task,
       }
     },
@@ -1599,6 +1602,40 @@ describe('tade/1 at a laptop’s Away: Tade’s replies on the person’s conver
     one.away.talkMoved()
     await new Promise((done) => setTimeout(done, 50))
     expect(await one.client.events({ types: ['said_back'] })).toHaveLength(1)
+    ws.close()
+  })
+
+  it('carries words written before a call once, to a device that joins while it thinks on', async () => {
+    const one = await laptop()
+    const url = `http://127.0.0.1:${one.port}`
+    const { token } = await linked(one, url)
+    const words = 'The cause is clear.'
+    const step = (event: ThinkerEvent) =>
+      one.moved(fromThinker(one.transcript(), event, Date.now()))
+    step({ type: 'delta', text: 'The cause ' })
+    one.moved(tadeDid(one.transcript(), 'refunds is done', Date.now()))
+    step({ type: 'delta', text: 'is clear.' })
+    step({ type: 'message', text: words })
+    step({ type: 'tool', id: 'c1', tool: 'tade_plan', input: {} })
+    await waitFor(one.client, 'said_back')
+    // Joins mid-turn, reading from the start.
+    const ws = await hello(url, token)
+    ws.send(
+      JSON.stringify({ t: 'sub', id: 's1', stream: 'conversation/orchestrator:u_1', from: null }),
+    )
+    await frame(ws, (got) => got.t === 'caught')
+    step({ type: 'tool_done', id: 'c1', ok: true, text: 'planned' })
+    step({ type: 'message', text: 'Planned.' })
+    await frame(
+      ws,
+      (got) =>
+        (got.item as { message?: { text?: string } } | undefined)?.message?.text === 'Planned.',
+    )
+    const said = readFileSync(file(one), 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => (JSON.parse(line) as { text: string }).text)
+    expect(said).toEqual([words, 'Planned.'])
     ws.close()
   })
 

@@ -717,13 +717,22 @@ describe('where it is asked and said', () => {
 const was = ['document', 'matchMedia'].map((name) => [name, Reflect.get(globalThis, name)] as const)
 let doc: StillDocument
 let wide = true
+/** The window's width where a test says one: every width asked about is answered by it. */
+let across: number | null = null
 beforeEach(() => {
   doc = new StillDocument()
   wide = true
+  across = null
   Object.defineProperty(globalThis, 'document', { value: doc, configurable: true, writable: true })
   // Narrow where the page asks for widths; never a foldable's two screens.
   Reflect.set(globalThis, 'matchMedia', (query: string) => ({
-    matches: query.includes('segments') ? false : query.includes('min-width') === wide,
+    matches: query.includes('segments')
+      ? false
+      : across === null
+        ? query.includes('min-width') === wide
+        : /max-width: (\d+)px/.exec(query) !== null
+          ? across <= Number(/max-width: (\d+)px/.exec(query)?.[1])
+          : across >= Number(/min-width: (\d+)px/.exec(query)?.[1]),
   }))
 })
 afterEach(() => {
@@ -995,7 +1004,7 @@ describe('the screen', () => {
 
   it('opens on #general’s messages on a desk, oldest first, each with what hangs under it, nothing read twice in a beat', async () => {
     const m = machine()
-    await settle(m, {})
+    await settle(m, { of: 'channel:general' })
     const node = m.shell.node
     expect(doc.head.querySelector('link')?.getAttribute('href')).toBe('/assets/next/threads.css')
     // The channels alone, each with its count: no Recent, no Pinned, no project anywhere.
@@ -1025,7 +1034,7 @@ describe('the screen', () => {
 
   it('reads the messages before the ones it has, each once', async () => {
     const m = machine()
-    await settle(m, {})
+    await settle(m, { of: 'channel:general' })
     const newer = m.answers.channel as { roots: Thread[] }
     m.answers.channel = {
       ...newer,
@@ -1034,7 +1043,7 @@ describe('the screen', () => {
       before: null,
     }
     press(m, '.th-earlier')
-    await settle(m, {})
+    await settle(m, { of: 'channel:general' })
     expect(m.asked.at(-1)?.path).toBe('/api/threads?of=channel&channel=channel%3Ageneral&before=c1')
     expect(texts(m.shell.node.querySelectorAll('.th-root .th-says'))).toEqual([
       'the first of all',
@@ -1047,7 +1056,7 @@ describe('the screen', () => {
   it('lists its threads where the machine does not say a channel’s messages', async () => {
     const m = machine()
     m.answers.channel = { why: 'not here' }
-    await settle(m, {}, 5)
+    await settle(m, { of: 'channel:general' }, 5)
     expect(m.shell.node.querySelector('.th-page')?.hidden).toBe(false)
     expect(texts(m.shell.node.querySelectorAll('.th-page .th-r1 b'))).toEqual([
       'apns-push-sender',
@@ -1071,7 +1080,9 @@ describe('the screen', () => {
   it('opens on the channel list on a phone, then one level at a time as far as the address goes', async () => {
     wide = false
     const m = machine()
-    await settle(m, {}, 2)
+    m.at({ list: true })
+    await settled()
+    m.at({ list: true })
     const grid = m.shell.node.querySelector('.th-grid')
     expect(grid?.dataset.depth).toBe('rail')
     // One head: Threads alone, never a count of channels or a word of projects; compose is in it.
@@ -1392,7 +1403,138 @@ describe('the screen', () => {
     await settle(m, { of: 'channel:quiet' })
     const none = m.shell.node.querySelector('.th-chan .th-none')
     expect(none?.hidden).toBe(false)
-    expect(none?.querySelector('b')?.textContent).toBe('Nothing in # quiet yet')
+    expect(none?.querySelector('b')?.textContent).toBe('Start the first thread')
+    // A starter is words in the box, finished or sent by whoever pressed it, and never over theirs.
+    const starts = none?.querySelectorAll('.th-starts button') ?? []
+    expect(starts.map((one) => one.textContent)).toEqual([
+      'What is running now?',
+      'What needs me?',
+      'Start an agent to…',
+    ])
+    const box = m.shell.node.querySelector(`${CHAN} textarea`) as StillElement
+    starts[0]?.dispatchEvent(new StillEvent('click'))
+    expect(box.value).toBe('What is running now?')
+    starts[2]?.dispatchEvent(new StillEvent('click'))
+    expect(box.value).toBe('Start an agent to ')
+    box.value = 'My own'
+    starts[1]?.dispatchEvent(new StillEvent('click'))
+    expect(box.value).toBe('My own\nWhat needs me?')
+    expect(posts(m, '/api/act/thread')).toEqual([])
+  })
+
+  const showing = (m: ReturnType<typeof machine>) =>
+    m.shell.node.querySelector('.th-grid')?.dataset.show
+  /** Painted at the place it went to, as the page does. */
+  const follows = async (m: ReturnType<typeof machine>, next: Record<string, unknown>) => {
+    m.at(next as never)
+    for (let i = 0; i < 4; i += 1) {
+      await settled()
+      m.at(m.place())
+    }
+  }
+
+  it('splits where Agents does: one screen to 720px, the channels kept beside a thread from 721', async () => {
+    for (const [width, channel, open] of [
+      [430, 'chan', 'main'],
+      [720, 'chan', 'main'],
+      [721, 'side chan', 'side main'],
+      // The Duo open, whose browser says nothing of two screens.
+      [951, 'side chan', 'side main'],
+      [1100, 'side chan', 'side main'],
+      [1366, 'side chan', 'side chan main'],
+    ] as const) {
+      across = width
+      const m = machine()
+      await settle(m, { of: 'channel:releases' })
+      expect(showing(m), `${width}`).toBe(channel)
+      await settle(m, { of: 'channel:releases', at: APNS.key })
+      expect(showing(m), `${width}`).toBe(open)
+    }
+  })
+
+  it('has the way back to its channel beside the channels too', async () => {
+    across = 951
+    const m = machine()
+    await settle(m, { of: 'channel:releases', at: APNS.key })
+    const back = m.shell.node.querySelector('.th-to-chan')
+    expect(back?.hidden).toBe(false)
+    press(m, '.th-to-chan')
+    expect(m.place()).toMatchObject({ of: 'channel:releases', at: '' })
+  })
+
+  describe('where it opens', () => {
+    afterEach(() => void Reflect.deleteProperty(globalThis, 'localStorage'))
+    const lastOf = (store: Map<string, string>) =>
+      JSON.parse(store.get('tade.next.threads') ?? '{}').last
+
+    it('is the first channel the first time, and the thread or channel left there after', async () => {
+      const store = keeping({})
+      await (async () => {
+        const m = machine()
+        await follows(m, {})
+        expect(m.place()).toMatchObject({ of: 'channel:general', at: '' })
+        await follows(m, { of: 'channel:releases', at: APNS.key })
+      })()
+      expect(lastOf(store)).toEqual({ of: 'channel:releases', at: APNS.key })
+      // The page opened again.
+      const again = machine()
+      await follows(again, {})
+      expect(again.place()).toMatchObject({ of: 'channel:releases', at: APNS.key })
+      await follows(again, { of: 'channel:quiet' })
+      expect(lastOf(store)).toEqual({ of: 'channel:quiet', at: '' })
+    })
+
+    it('is the first channel where that channel or thread is gone or archived', async () => {
+      const first = { of: 'channel:general', at: '' }
+      const store = keeping({ last: { of: 'channel:nowhere', at: '' } })
+      const m = machine()
+      await follows(m, {})
+      expect(m.place()).toMatchObject(first)
+      expect(lastOf(store)).toEqual(first)
+      for (const thread of [null, { ...APNS, state: 'archived' }]) {
+        keeping({ last: { of: 'channel:releases', at: APNS.key } })
+        const one = machine()
+        one.answers.thread = { thread, lines: [], left: 0, agentWords: 'none', why: null }
+        await follows(one, {})
+        expect(one.place()).toMatchObject(first)
+      }
+    })
+
+    it('never moves a link, and one that names no channel is in its own', async () => {
+      keeping({ last: { of: 'channel:quiet', at: '' } })
+      const m = machine()
+      await follows(m, { of: 'channel:releases', at: APNS.key })
+      expect(m.place()).toMatchObject({ of: 'channel:releases', at: APNS.key })
+      await follows(m, { at: APNS.key })
+      expect(m.place()).toMatchObject({ of: 'channel:releases', at: APNS.key })
+      // An archived one somebody opened stays open.
+      m.answers.thread = { ...(m.answers.thread as object), thread: { ...APNS, state: 'archived' } }
+      const late = machine()
+      late.answers.thread = m.answers.thread
+      await follows(late, { of: 'channel:releases', at: APNS.key })
+      expect(late.place()).toMatchObject({ of: 'channel:releases', at: APNS.key })
+    })
+
+    it('is the channels themselves where a narrow screen asked for them, and never on a wide one', async () => {
+      keeping({ last: { of: 'channel:quiet', at: '' } })
+      across = 430
+      const m = machine()
+      await follows(m, { list: true })
+      expect(showing(m)).toBe('side')
+      expect(m.place()).toMatchObject({ of: '', at: '' })
+      // Turned wide, what was open is beside them.
+      across = 951
+      await follows(m, { list: true })
+      expect(showing(m)).toBe('side chan')
+      expect(m.place()).toMatchObject({ of: 'channel:quiet' })
+    })
+
+    it('keeps nothing of another machine’s', async () => {
+      const store = keeping({})
+      const m = machine()
+      await follows(m, { of: 'channel:releases', machine: 'studio' })
+      expect(lastOf(store)).toBeUndefined()
+    })
   })
 
   it('makes a channel from the sidebar’s head, by its name alone', async () => {

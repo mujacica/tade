@@ -14,6 +14,7 @@ import {
   conflictSays,
   conflictsSay,
   describeQueue,
+  foundMessage,
   heldMessage,
   planAnswer,
   whyStarting,
@@ -319,5 +320,28 @@ describe('what the orchestrator is told about work that would collide', () => {
     expect(
       conflictGoneSays({ kind: 'base', tasks: ['shop/a'], base: 'main', files: ['x.ts'] }),
     ).toBe('shop/a and main no longer collide over x.ts')
+  })
+})
+
+describe('what a watch found, told to the orchestrator', () => {
+  const found = (over: object = {}) => ({ title: 'shop/a: red', detail: '- p1: clipped', ...over })
+  const told = (list: ReturnType<typeof found>[]) =>
+    foundMessage({
+      name: 'gate',
+      watch: 'done-gate.finished',
+      project: 'shop',
+      who: 'you',
+      found: list,
+      left: 0,
+    })
+
+  it('says one that is its to decide whole, and never to ask the person first', () => {
+    const said = told([found({ yours: 'Yours to decide: send it back or overrule it.' })])
+    expect(said).toContain('- p1: clipped\nYours to decide')
+    expect(said).not.toContain('Tell the person what it found')
+    // Beside one that is not, the person is told of the other.
+    const both = told([found({ yours: 'Yours.' }), found({ title: 'shop/b: red' })])
+    expect(both).toContain('Tell the person what it found and what you would do about each of the')
+    expect(told([found()])).not.toContain('clipped')
   })
 })

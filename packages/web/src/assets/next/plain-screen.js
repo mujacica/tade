@@ -32,7 +32,14 @@ import { PROJECTS_ASKED } from './plain-parts.js'
 import { pickerNode } from './plain-picker.js'
 import { projectCardsPage } from './project-cards.js'
 import { editNode } from './settings-edit.js'
-import { settingsHome } from './settings-home.js'
+import { listIcon } from './settings-groups.js'
+import {
+  APPEARANCE,
+  appearancePage,
+  rowIn as listRowIn,
+  rowNode as listRowNode,
+  settingsHome,
+} from './settings-home.js'
 import { setupBoard } from './setup-board.js'
 import { usageBoard } from './usage-board.js'
 
@@ -73,6 +80,8 @@ export function plainScreen(ctx, shell) {
   const again = button('Try again', { does: () => void read() })
   into(why, whySaid, again)
   const parts = el('div', { class: 'parts' })
+  // How this page looks on this device: Settings' one page that is not the machine's.
+  const looks = appearancePage(() => draw())
   // Usage and money's figures, over its parts; its range is a switch in the head.
   const board = usageBoard()
   shell.acts.append(board.range)
@@ -82,8 +91,10 @@ export function plainScreen(ctx, shell) {
   // Under a search: the words, handed to Tade, which reads every setting.
   const ask = handButtonOf(ctx, 'Ask Tade', { kind: 'bare' })
   const asking = into(el('div', { class: 'set-ask' }), el('p', { class: 'quiet' }), ask.node)
+  // Extensions' list, beside the one that is open as Settings' groups are beside theirs.
+  const listing = el('nav', { class: 'set-listing', attrs: { 'aria-label': 'Extensions' } })
   // Settings is drawn in two columns where there is room: its groups, and what is open.
-  const side = into(el('div', { class: 'set-side' }), findBox, home.node)
+  const side = into(el('div', { class: 'set-side' }), findBox, home.node, listing)
   const main = into(
     el('div', { class: 'set-main' }),
     picker.node,
@@ -93,6 +104,7 @@ export function plainScreen(ctx, shell) {
     came,
     why,
     board.node,
+    looks,
     parts,
     more,
     asking,
@@ -125,6 +137,13 @@ export function plainScreen(ctx, shell) {
    * last time its own page was read: not every machine has that door.
    */
   let facts = {}
+  /** Extensions' list as it was last read: kept beside each one opened from it. */
+  let listed = []
+  /** Which first page stands beside the list while the address names none, where there is room for both. */
+  let first = ''
+  let filling = false
+  const roomy = () => (shell.node.clientWidth ?? 0) >= TWO_COLUMNS
+  let roomed = roomy()
   async function readFacts() {
     const [away, accounts] = await Promise.all([
       ctx.ask('POST', '/api/away', {}),
@@ -165,6 +184,14 @@ export function plainScreen(ctx, shell) {
    * screen is drawn with it.
    */
   function typeAtOnce() {
+    // A tool server of your own is a page that is its form.
+    if (place.view === 'extensions' && place.at === 'add' && !typed && shown.length > 0) {
+      typed = true
+      open = parts.firstElementChild
+      open.tadePress = shown[0].presses[0]
+      draw()
+      return
+    }
     if (place.view !== 'start' || typed || open !== null) return
     const found = []
     for (const [at, part] of shown.entries())
@@ -181,6 +208,8 @@ export function plainScreen(ctx, shell) {
     item.tadePress = press
     draw()
   }
+  /** Whether what is open is Extensions, drawn as its list and the one that is open. */
+  const isListed = () => place?.view === 'extensions' && listed.length > 0
   const failed = (answer) => say(unheard(answer) ? maybeSaid() : ctx.sentence(answer), false)
   const bad = (answer) => ({ ...EMPTY, why: readSaid(answer, ctx.sentence) })
   async function machine(name) {
@@ -193,6 +222,41 @@ export function plainScreen(ctx, shell) {
   /** The groups there were as they were last read, so one just made is opened. */
   let grouped = null
   const OWN = {
+    // The list, and the one that is open: a machine whose list is not one yet is drawn as it came.
+    async extensions(name) {
+      const open = place?.at ?? ''
+      const [list, one] = await Promise.all([
+        askInTime(ctx.ask, plainPath(name)),
+        open === '' ? null : machine(name),
+      ])
+      if (list.status !== 200) return one ?? bad(list)
+      const isList = list.body.parts.some((part) => part.list === true)
+      listed = isList ? list.body.parts : []
+      if (one !== null && !(isList && one.parts.some((part) => part.list === true))) return one
+      if (!isList) return list.body
+      const all = listed.flatMap((part) => part.rows).map((row) => row.to.at)
+      if (!all.includes(first)) first = all[0] ?? ''
+      const beside =
+        roomy() && first !== '' ? await askInTime(ctx.ask, plainPath(name, { at: first })) : null
+      return beside?.status === 200 ? beside.body : { ...list.body, parts: [] }
+    },
+    async settings(name) {
+      // Appearance is this device's: the machine is asked only for the list beside it.
+      if (place?.at === APPEARANCE) {
+        const answer = await askInTime(ctx.ask, plainPath(name))
+        const { tabs = [], chips, screens } = answer.status === 200 ? answer.body : {}
+        return { ...EMPTY, tabs, chips, screens }
+      }
+      if (place?.at !== '' || wanted !== '' || !roomy()) return machine(name)
+      // With room for both, the home opens its first group beside the list.
+      const list = await askInTime(ctx.ask, plainPath(name))
+      if (list.status !== 200) return bad(list)
+      first = list.body.tabs[0]?.at ?? ''
+      const beside = first === '' ? null : await askInTime(ctx.ask, plainPath(name, { at: first }))
+      return beside?.status === 200
+        ? { ...beside.body, screens: list.body.screens }
+        : { ...list.body, parts: [] }
+    },
     async links() {
       const answer = await ctx.ask('POST', '/api/projects', PROJECTS_ASKED)
       return answer.status === 200 ? projectCardsPage(answer.body, place.at, weighed) : bad(answer)
@@ -397,6 +461,13 @@ export function plainScreen(ctx, shell) {
       open = null
       node?.blur()
     }
+    // Turned on: back on its own page, which says how it stands now.
+    if (got.ok && press.verb === 'enable' && place?.view === 'extensions') {
+      const { kind, name } = press.typed
+      ctx.go({ ...HOME, view: 'extensions', at: `one/${kind}/${name}` }, 'replace')
+      say(got.said, true)
+      return
+    }
     await read()
   }
 
@@ -536,7 +607,9 @@ export function plainScreen(ctx, shell) {
     })
     const problem = el('p', { class: 'is-bad', attrs: { role: 'alert' } })
     problem.hidden = true
-    const save = button(press.save ?? 'Save', { kind: 'main' })
+    const save = button(press.save ?? (press.verb === 'run' ? press.words : 'Save'), {
+      kind: 'main',
+    })
     save.setAttribute('type', 'submit')
     const cancel = button('Cancel', {
       does: () => {
@@ -592,6 +665,44 @@ export function plainScreen(ctx, shell) {
     return got
   }
 
+  /** A row that is a switch: flipping it is its first press, or opens what that press opens. */
+  function switchIn(item, row) {
+    const slot = item.tadeEdit
+    const [press] = row.presses
+    const busy = press !== undefined && sending.has(sentOf(press))
+    const is = JSON.stringify([row.switch, press, busy])
+    slot.hidden = false
+    if (slot.tadeIs === is) return
+    slot.tadeIs = is
+    const flip = el('button', {
+      class: 'set-switch',
+      attrs: { type: 'button', role: 'switch', 'aria-label': press.words },
+    })
+    flip.append(el('i'))
+    // Which way it goes shows at once; what came of it is read again.
+    flip.setAttribute('aria-checked', String(busy ? !row.switch : row.switch))
+    flip.disabled = busy || press.off !== ''
+    flip.addEventListener('click', () => {
+      if (press.to !== null)
+        return ctx.go({ ...HOME, view: press.to.page, at: press.to.at }, 'push')
+      if (sending.has(sentOf(press))) return
+      const key = sentOf(press)
+      sending.add(key)
+      draw()
+      void send(press, {}, null).finally(() => {
+        sending.delete(key)
+        draw()
+      })
+    })
+    slot.replaceChildren(
+      into(
+        el('div', { class: 'set-edit' }),
+        ...(press.off === '' ? [] : [el('span', { class: 'quiet', text: press.off })]),
+        flip,
+      ),
+    )
+  }
+
   function editIn(item, row) {
     const slot = item.tadeEdit
     const edit = row.edit ?? null
@@ -637,7 +748,10 @@ export function plainScreen(ctx, shell) {
     // Its value is the control under it, where it has one.
     word.hidden = row.edit !== undefined
     classOn(item, 'is-edit', row.edit !== undefined)
-    editIn(item, row)
+    const flips = row.switch !== undefined && row.presses.length > 0
+    classOn(item, 'is-switch', flips)
+    if (flips) switchIn(item, row)
+    else editIn(item, row)
     word.className = `plain-said ${row.tone === '' ? '' : `is-${row.tone}`}`.trim()
     facts.replaceChildren(
       ...row.facts
@@ -653,7 +767,7 @@ export function plainScreen(ctx, shell) {
     out.hidden = row.url === ''
     if (row.url !== '') out.setAttribute('href', row.url)
     textIn(out, row.url)
-    pressesIn(presses, row.presses, item)
+    pressesIn(presses, flips ? row.presses.slice(1) : row.presses, item)
   }
 
   function pressesIn(box, presses, holder) {
@@ -692,6 +806,7 @@ export function plainScreen(ctx, shell) {
       ...(form === null ? [] : [form]),
     )
     box.hidden = presses.length === 0
+    classOn(holder, 'is-open', form !== null)
     if (form !== null) form.querySelector('input, textarea, select')?.focus()
   }
 
@@ -703,7 +818,17 @@ export function plainScreen(ctx, shell) {
     const held = el('ul', { class: 'plain-held' })
     const rows = el('ul', { class: 'plain-rows' })
     const blocks = el('div', { class: 'plain-blocks' })
-    return into(node, head, lead, held, blocks, el('div', { class: 'plain-presses' }), rows)
+    node.tadeList = el('div', { class: 'set-groups' })
+    return into(
+      node,
+      head,
+      lead,
+      held,
+      blocks,
+      el('div', { class: 'plain-presses' }),
+      rows,
+      node.tadeList,
+    )
   }
 
   function partIn(node, part) {
@@ -767,7 +892,31 @@ export function plainScreen(ctx, shell) {
     lead.hidden = part.said === ''
     blocksIn(blocks, part.blocks ?? [])
     pressesIn(presses, part.presses, node)
-    keyed(rows, part.rows, (one) => one.key, rowNode, rowIn)
+    const isList = part.list === true
+    classOn(node, 'is-list', isList)
+    node.tadeList.hidden = !isList
+    rows.hidden = isList
+    keyed(rows, isList ? [] : part.rows, (one) => one.key, rowNode, rowIn)
+    keyed(
+      node.tadeList,
+      isList ? part.rows : [],
+      (one) => one.key,
+      listRowNode,
+      (link, row) =>
+        listRowIn(link, {
+          key: row.key,
+          icon: listIcon(row.icon),
+          title: row.name,
+          said: row.said,
+          n: '',
+          state: row.state ?? '',
+          href: pathOf({ ...HOME, view: row.to.page, at: row.to.at }),
+          on:
+            row.to.at === (place.at === '' && roomy() ? first : place.at.replace(/^on\//, 'one/')),
+          warn: row.tone === 'warn',
+          bad: row.tone === 'bad',
+        }),
+    )
   }
 
   /** Words shown whole, each under its name: never folded and never cut. */
@@ -813,14 +962,22 @@ export function plainScreen(ctx, shell) {
     parts.classList.toggle('away-devices', place.view === 'devices')
     parts.classList.toggle('account-cards', CARDS.includes(place.view))
     const settings = place.view === 'settings'
-    const onHome = settings && place.at === '' && wanted === ''
-    classOn(shell.col, 'is-settings', settings)
+    // Extensions is laid out as Settings is: its list, and the one that is open.
+    const lists = isListed()
+    const onHome = (settings || lists) && place.at === '' && wanted === ''
+    const firstBeside = settings && onHome && first !== '' && roomy() && shown.length > 0
+    classOn(shell.col, 'is-cards', lists)
+    classOn(shell.node, 'has-cards', lists)
+    classOn(shell.col, 'is-settings', settings || lists)
     classOn(shell.col, 'is-home', onHome)
     classOn(shell.col, 'is-found', settings && wanted !== '')
     // Its head names the group or the filter that is open, where the head is what is seen.
     const inside = settings && !onHome && wanted === ''
     const openIn = inside ? [...page.tabs, ...(page.chips ?? [])].find((one) => one.on) : undefined
-    textIn(shell.title, openIn?.words ?? PLAIN_WORDS[place.view].name)
+    const onLooks = settings && place.at === APPEARANCE && wanted === ''
+    looks.hidden = !onLooks
+    const openName = onLooks ? 'Appearance' : ((onHome ? undefined : page.name) ?? openIn?.words)
+    textIn(shell.title, openName ?? PLAIN_WORDS[place.view].name)
     home.update({
       tabs: page.tabs,
       chips: page.chips,
@@ -830,17 +987,23 @@ export function plainScreen(ctx, shell) {
       on: settings,
       home: onHome,
       isServer: ctx.session()?.server === true,
+      at: place.at,
     })
     board.update(page, place)
+    listing.hidden = !lists
+    keyed(listing, lists ? listed : [], (one) => one.key, partNode, partIn)
     navIn(tabs, settings || page.usage !== undefined ? [] : page.tabs)
     navIn(by, page.usage === undefined ? page.by : [])
     picker.update(page.up?.picker ?? null)
     // Groups, Projects and Accounts lead back to Settings (`PLACES`).
     const inSettings = CARDS.includes(place.view) && (page.up?.picker ?? null) === null
-    up.hidden = !inSettings && (!settings || (page.up ?? null) === null)
+    // The list is beside it, so only what is inside one of them says the way back.
+    const inOne = lists && (page.up?.at ?? '') !== ''
+    up.hidden = !inSettings && !inOne && (!settings || (page.up ?? null) === null)
     const group = settings && up.hidden ? page.tabs.find((one) => one.on) : undefined
-    named.hidden = group === undefined || onHome
-    textIn(named, group?.words ?? '')
+    const called = onLooks ? 'Appearance' : (page.name ?? group?.words ?? '')
+    named.hidden = called === '' || (onHome && !lists && !firstBeside)
+    textIn(named, called)
     // On a phone the head's ‹ is the way to Settings already (`pane.css`'s `is-top`).
     classOn(up, 'is-head', inSettings)
     if (inSettings) {
@@ -848,7 +1011,7 @@ export function plainScreen(ctx, shell) {
       up.setAttribute('href', pathOf({ ...HOME, view: 'settings' }))
     } else if (!up.hidden) {
       textIn(up, `‹ ${page.up.words}`)
-      up.setAttribute('href', pathOf({ ...HOME, view: 'settings', at: page.up.at }))
+      up.setAttribute('href', pathOf({ ...HOME, view: place.view, at: page.up.at }))
     }
     const searched = settings && wanted !== ''
     asking.hidden = !searched || !handing()
@@ -861,8 +1024,8 @@ export function plainScreen(ctx, shell) {
       ask.update(at, () => `About my settings: ${wanted}`)
       handed.set(at, () => ask.update(at, () => `About my settings: ${wanted}`))
     }
-    said.hidden = page.said === ''
-    why.hidden = page.why === null
+    said.hidden = page.said === '' || onLooks
+    why.hidden = page.why === null || onLooks
     textIn(whySaid, page.why === null ? '' : plainWhy(page.why, place.view))
     // A door this machine has not got stays shut however often it is asked.
     again.hidden = page.why === 'off'
@@ -880,8 +1043,8 @@ export function plainScreen(ctx, shell) {
       partIn,
     )
     more.hidden = page.next === null
-    // Settings' home is its groups: the machine sends no rows for it.
-    parts.hidden = onHome
+    // Settings' home is its groups until its first group is read beside them.
+    parts.hidden = onHome && settings && !firstBeside
     if (onHome) {
       more.hidden = true
       // Its groups are the page's own, and only Tade's mark says the rest is being read.
@@ -904,13 +1067,24 @@ export function plainScreen(ctx, shell) {
       if (moved) handed.clear()
       const was = place?.view ?? null
       place = next
+      const room = roomy()
+      const resized = room !== roomed
+      roomed = room
       findBox.hidden = !FINDS.includes(next.view)
       find.setAttribute(
         'placeholder',
         next.view === 'settings' ? 'Find a setting, or say what you want' : 'Find here',
       )
       if (!moved) {
-        if (Math.floor(ctx.now() / 60_000) !== drawnAt) draw()
+        // Opened out, a Duo has room for the first page beside the list.
+        const listHome =
+          (isListed() || place.view === 'settings') && place.at === '' && wanted === ''
+        if (listHome && page.parts.length === 0 && roomy() && !filling) {
+          filling = true
+          void read().finally(() => {
+            filling = false
+          })
+        } else if (resized || Math.floor(ctx.now() / 60_000) !== drawnAt) draw()
         return
       }
       open = null
@@ -935,12 +1109,17 @@ export function plainScreen(ctx, shell) {
         ...(usage === undefined ? {} : { tabs: page.tabs, by: page.by, usage, said: '' }),
       }
       shown = []
+      first = ''
       shell.scroll.scrollTop = 0
+      main.scrollTop = 0
       draw()
       void read()
     },
   }
 }
+
+/** How wide the screen is before its list stands beside what is open (`settings.css`'s `plain`). */
+const TWO_COLUMNS = 820
 
 /** What a screen says while it is read, under Tade's mark. */
 const LOADING = 'Loading…'

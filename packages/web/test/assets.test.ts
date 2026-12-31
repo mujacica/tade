@@ -245,7 +245,7 @@ describe('what the client may never do', () => {
       expect(text, name).not.toContain('sessionStorage')
       // **Eleven things are kept in `localStorage`.** How wide or tall each pane
       // was dragged, where the orchestrator's is docked and whether ⌘J folded it (`next/sizes.js`),
-      // each Threads channel's sort, its folded groups and whether ⌘. put its sidebar away
+      // each Threads channel's sort, whether ⌘. put its sidebar away and what was open there last
       // (`next/threads.js`), how long a finished agent stays beside a conversation and when each
       // was first seen finished (`next/team-kept.js`), which version of Tade the restart bar was put
       // away for (`next/restart-hidden.js`), why no copy of the page was kept when

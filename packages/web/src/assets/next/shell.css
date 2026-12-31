@@ -203,6 +203,11 @@
 .term-beside > .acts:has(> form:not([hidden])) {
   padding: var(--s1) var(--s4);
 }
+/* More keys on a short tablet scroll inside the terminal: its screen keeps 72px
+   and the conversation keeps its row, rather than the keys covering the foot. */
+:root.terminals-tablet .term-beside > .term {
+  overflow-y: auto;
+}
 @media (pointer: coarse) {
   .term-keys:not([hidden]) {
     display: flex;
@@ -239,8 +244,9 @@
     align-items: center;
   }
 }
-@media (min-width: 721px) and (max-width: 1100px) {
-  /* The bar of screens is under it, and has the phone's own band. */
+@media (min-width: 721px) and (pointer: coarse) {
+  /* The bar of screens is under it, and has the phone's own band — also on a
+     landscape tablet wider than 1100px, whose foot owns that band already. */
   .term-keys {
     padding-bottom: var(--s2);
   }
@@ -273,7 +279,12 @@
     flex: 1;
     min-width: 0;
   }
-  .keyboard-up .terminals-screen .mh .acts,
+  /* The presses are away then, so the name has the room beside the heading. */
+  .keyboard-up .terminals-screen .mh .acts:has(> .term-name:not([hidden])) {
+    flex: 1 1 200px;
+  }
+  .keyboard-up .terminals-screen .mh .acts:not(:has(> .term-name:not([hidden]))),
+  .keyboard-up .terminals-screen .mh .acts > .btn,
   .keyboard-up .term-tabs {
     display: none;
   }
@@ -303,8 +314,9 @@
   body.on-screen .term-keys {
     padding-bottom: var(--s2);
   }
-  /* The keys are up: what is typed into has the room. */
-  .keyboard-up .terminals-screen .mh .acts,
+  /* The keys are up: what is typed into has the room, the name's own box while it is renamed. */
+  .keyboard-up .terminals-screen .mh .acts:not(:has(> .term-name:not([hidden]))),
+  .keyboard-up .terminals-screen .mh .acts > .btn,
   .keyboard-up .term-tabs {
     display: none;
   }

@@ -44,7 +44,13 @@ import {
 // An agent's screen on the Desk, in a real browser, at every size it is for:
 // its work, its to-do list, what it asks, the search and the menu, dark and
 // light. It looks, and it uses it: it reads back, it finds, it sends. Run as
-// `browser-desk.ts` is, by hand and never in CI.
+// `browser-desk.ts` is, by hand and never in CI; `--look=<name>` and
+// `--size=<name>`, each as often as wanted, draw only those and use nothing.
+
+const given = (flag: string) =>
+  process.argv.filter((one) => one.startsWith(flag)).map((one) => one.slice(flag.length))
+const ONLY = { looks: given('--look='), sizes: given('--size=') }
+const filtered = ONLY.looks.length + ONLY.sizes.length > 0
 
 const WORKING = 'parcel-api/refill-limiter'
 const ASKS = 'fieldnotes-ios/camera-crash'
@@ -480,6 +486,7 @@ async function looked(
     if (one.type?.() === 'error') noise.push(one.text?.() ?? '')
   })
   for (const look of LOOKS) {
+    if (ONLY.looks.length > 0 && !ONLY.looks.includes(look.name)) continue
     if (menusOnly && !['agent-menu', 'agent-model'].includes(look.name)) continue
     if (confirmsOnly && !look.name.startsWith('confirm-')) continue
     const where = `${look.name} @ ${size.name} ${dark ? 'dark' : 'light'}`
@@ -521,6 +528,37 @@ async function looked(
       if (look.name === 'agent-asks') {
         const whole = Number(await page.evaluate(WHOLE))
         note('answers', where, whole >= 2, `${whole} answers whole`)
+      }
+      if (look.name === 'agent-todo' && size.name === 'duo-small-tab') {
+        const todo = (await page.evaluate(`(() => {
+          const list = document.querySelector('.todo-list');
+          const more = document.querySelector('.todo-more');
+          return {
+            overflow: getComputedStyle(list).overflowY,
+            client: list.clientHeight,
+            scroll: list.scrollHeight,
+            more: more?.checkVisibility() ? more.textContent : '',
+          };
+        })()`)) as { overflow: string; client: number; scroll: number; more: string }
+        note(
+          'to-do list',
+          where,
+          todo.overflow === 'auto' && todo.scroll > todo.client && todo.more === 'More below',
+          JSON.stringify(todo),
+        )
+        const end = (await page.evaluate(`(() => {
+          const list = document.querySelector('.todo-list');
+          const more = document.querySelector('.todo-more');
+          list.scrollTop = list.scrollHeight;
+          list.dispatchEvent(new Event('scroll'));
+          return { top: list.scrollTop, hidden: more.hidden };
+        })()`)) as { top: number; hidden: boolean }
+        note('to-do list scrolls', where, end.top > 0 && end.hidden, JSON.stringify(end))
+        await page.evaluate(`(() => {
+          const list = document.querySelector('.todo-list');
+          list.scrollTop = 0;
+          list.dispatchEvent(new Event('scroll'));
+        })()`)
       }
       if (shots !== null) {
         await mkdir(shots, { recursive: true })
@@ -1705,16 +1743,18 @@ async function run(): Promise<void> {
       await pictures(made, origin, state, [SIZES[0], SIZES[6]])
       return
     }
-    if (!confirmsOnly) await headed(made, origin, state)
+    if (!confirmsOnly && !filtered) await headed(made, origin, state)
     if (process.argv.includes('--head-only')) return
     const only = confirmsOnly
       ? [SIZES[0], SIZES[1], SIZES[5], SIZES[6]]
       : process.argv.includes('--quick')
         ? [SIZES[0], SIZES[6]]
         : SIZES
-    for (const size of only)
+    for (const size of only.filter(
+      (one) => ONLY.sizes.length === 0 || ONLY.sizes.includes(one.name),
+    ))
       for (const dark of [true, false]) await looked(made, origin, state, size, dark)
-    if (menusOnly || confirmsOnly) return
+    if (menusOnly || confirmsOnly || filtered) return
     await written(made, origin, state)
     await swiped(made, origin, state)
     await readBack(made, origin, state)

@@ -10,6 +10,7 @@ import { PLAIN_PAGES, type PlainPage, partOf, plainNone, pressOf, rowOf } from '
 import { PAGE_READ_NAMES } from '@tade/web/reads'
 import { describe, expect, it } from 'vitest'
 import { documentComments, pageReads, plainFitted } from '../../src/wire/page-reads.ts'
+import { extensionsPage } from '../../src/wire/web-plain-tools.ts'
 
 // The rest of what a device reads of a laptop (`page-reads.ts`): what the away view's own halves
 // answer, said in `tade/1`'s words, fitted to a frame, and nothing cut without being counted.
@@ -55,6 +56,39 @@ describe('page reads', () => {
     // A page it has not, or a key the route does not take, is no read.
     expect(await reads.read(ask('plain', 'nowhere'), '', 56 * 1024, signal)).toBeNull()
     expect(await reads.read(ask('plain', 'settings', 'x=1'), '', 56 * 1024, signal)).toBeNull()
+  })
+
+  it('says Extensions with every field a device draws its list and its switches by', () => {
+    const shown = {
+      extensions: [
+        {
+          name: 'deps',
+          title: 'Dependencies',
+          description: 'Finds packages.',
+          summary: 'Updates outdated packages',
+          icon: 'package',
+          source: 'built-in',
+          state: 'ready',
+          problem: null,
+          path: null,
+          tools: [],
+          unknownSettings: [],
+        },
+      ],
+      servers: [],
+      written: [],
+    } as unknown as Parameters<typeof extensionsPage>[0]
+    const said = (at: string) =>
+      plainFitted(extensionsPage(shown, { at, find: '', from: 0 }), 56 * 1024)
+    const list = said('')
+    expect(list.dropped).toBe(0)
+    expect(list.parts[0]).toMatchObject({
+      list: true,
+      rows: [{ said: 'Updates outdated packages', icon: 'package', state: 'On' }],
+    })
+    const one = said('one/extension/deps')
+    expect(one).toMatchObject({ name: 'Dependencies', up: { at: '' }, dropped: 0 })
+    expect(one.parts[0]?.rows[0]).toMatchObject({ switch: true, presses: [{ verb: 'tool' }] })
   })
 
   it('fits a page too big for a frame by its last rows, and counts them', () => {

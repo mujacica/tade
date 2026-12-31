@@ -381,6 +381,7 @@ ${more}`,
       'review.review-fix': 'repository',
       'review.pushed': 'repository',
       'review.settled': 'repository',
+      'review.described': 'repository',
       'review.ci-waits': 'repository',
       'sentry.new-errors': 'repository',
       // It reads a third party's server, never the repository, so no doorbell

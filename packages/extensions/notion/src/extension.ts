@@ -96,6 +96,8 @@ export const notionExtension: TadeExtension = {
   connection: true,
   description:
     'The Notion pages and databases shared with your connection, kept as documents in the knowledge layer and searched by their words.',
+  summary: 'Searches your Notion pages',
+  icon: 'file',
   workflow: [
     'Share a page with the connection; it is known within half an hour',
     'Ask what the docs say: notion_search finds it by its words',

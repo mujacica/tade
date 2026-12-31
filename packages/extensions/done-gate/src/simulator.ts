@@ -154,6 +154,10 @@ export interface SimulatorRun {
   askedAt?: () => number
   /** Wait so long; a test's own clock where it has one. */
   wait?: (ms: number) => Promise<void>
+  /** The most shots handed over; `MOST` unless said. */
+  most?: number
+  /** One time in the status bar, for shots compared with another run's. */
+  steady?: boolean
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
@@ -232,6 +236,7 @@ export async function shootSimulator(
         )
         continue
       }
+      if (run.steady) await step(['status_bar', device.udid, 'override', '--time', '9:41'], 30_000)
       for (const place of places) {
         await step(['terminate', device.udid, run.app.bundle], 30_000)
         const launchedAt = ctx.now()
@@ -271,7 +276,10 @@ export async function shootSimulator(
   }
   // Which place each shot is of, as a harness says it (`screens.ts`'s `Loaded`).
   await writeFile(join(run.out, LOADS_FILE), `${JSON.stringify(loads)}\n`)
-  const choice = picked(files, { loads })
+  const choice = picked(files, {
+    loads,
+    ...(run.most === undefined ? {} : { most: run.most }),
+  })
   const unshot = missed.length > 0 ? ` Not shot: ${missed.join('; ')}.` : ''
   return { shots: choice.shots, why: null, picked: `${choice.said}${unshot}` }
 }

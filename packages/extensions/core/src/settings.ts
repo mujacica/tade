@@ -175,6 +175,8 @@ export interface DeclaredSetting {
   means: string
   /** What is written in the config, as it would be typed (`written`). */
   value: string
+  /** For a boolean, what it is where nothing is set, where the extension says. */
+  unset?: boolean
   /** What the extension declared (`ExtensionSetting.reach`), or null where it said nothing. */
   reach: ExtensionSetting['reach'] | null
 }
@@ -204,6 +206,7 @@ export function declaredSettings(
       kind: setting.kind,
       means: setting.means,
       value: written(settingAt(settings, setting.key), TYPED_AS[setting.kind]),
+      ...(setting.unset === undefined ? {} : { unset: setting.unset }),
       reach: setting.reach ?? null,
     })
   }

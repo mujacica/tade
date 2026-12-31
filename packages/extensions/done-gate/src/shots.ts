@@ -116,7 +116,13 @@ export interface Shot {
   size: 'phone' | 'desk' | 'other'
 }
 /** `picked` says which shots were handed over and why those (`screens.ts`). */
-export type Shots = { shots: Shot[]; why: string | null; picked?: string }
+export type Shots = {
+  shots: Shot[]
+  why: string | null
+  picked?: string
+  /** The shots of the screens the change draws, where that is known (`Picked.own`). */
+  own?: string[] | null
+}
 
 /** Where a harness writes down what each shot loaded (`screens.ts`'s `Loaded`). */
 export const LOADS_FILE = 'loads.json'
@@ -138,6 +144,10 @@ export async function shoot(
     out: string
     /** The UI files the work changed: their screens are handed over first. */
     changed?: readonly string[]
+    /** The most handed over; `MOST` unless said. */
+    most?: number
+    /** Put over what the command is run with. */
+    env?: Readonly<Record<string, string>>
     signal?: AbortSignal
   },
 ): Promise<Shots> {
@@ -161,6 +171,7 @@ export async function shoot(
       DONE_GATE_SHOTS: opts.out,
       TADE_PLAYWRIGHT: playwright,
       TADE_AXE: join(runner, 'node_modules', 'axe-core'),
+      ...opts.env,
     },
   })
   const files = await readdir(opts.out).catch((err: unknown) => {
@@ -174,9 +185,15 @@ export async function shoot(
   const mapped =
     screensSaid(ctx.settings, opts.project) ??
     (existsSync(join(opts.root, TADE_HARNESS)) ? TADE_SCREENS : null)
-  const choice = picked(files, { changed: opts.changed ?? [], screens: mapped, loads })
+  const choice = picked(files, {
+    changed: opts.changed ?? [],
+    screens: mapped,
+    loads,
+    ...(opts.most === undefined ? {} : { most: opts.most }),
+  })
   const shots = choice.shots
-  if (shots.length > 0) return { shots, why: null, picked: `${choice.said}${unread}` }
+  if (shots.length > 0)
+    return { shots, why: null, picked: `${choice.said}${unread}`, own: choice.own }
   return {
     shots: [],
     why: `shooting wrote no picture (it answered ${ran.code}: ${(ran.stderr || ran.stdout).trim().slice(-200)})`,

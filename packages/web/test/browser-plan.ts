@@ -130,6 +130,9 @@ export const CUT_ALLOWED: readonly Cut[] = [
   { selector: '.wr-n', how: 'ellipsis', mark: null },
   { selector: '.wb-w > *', how: 'ellipsis', mark: null },
   { selector: '.w-facts dd', how: 'ellipsis', mark: null },
+  // The phone agent's model or thinking value: a long one ends in an ellipsis;
+  // its press opens the list, where the current choice and every choice read whole.
+  { selector: '.agent-bar .vital-said', how: 'ellipsis', mark: null },
   // The phone's compact agent title: the whole name is its title and the
   // heading of its menu, while the strip keeps every action one finger away.
   { selector: '.agent-bar.is-compact .mh h2', how: 'ellipsis', mark: null },
@@ -168,6 +171,29 @@ export function cutFound(found: Clipped): { verdict: 'pass' | 'fail'; said: stri
         verdict: 'pass',
         said: `nothing cut; ${found.folds} folded with the mark that opens them`,
       }
+}
+
+/**
+ * A panel inside the device's bands. A Duo's head is deliberately drawn from
+ * 76px beside its status pill, which reserves 192px on a narrow screen and
+ * 138px on a wide one; a panel reaching that right-hand region must have its
+ * top at 76px or greater. Every other screen keeps its full top inset.
+ */
+export function insideSafeArea(
+  box: { left: number; top: number; right: number; bottom: number },
+  size: { width: number; height: number; insets: readonly [number, number, number, number] },
+  brow: boolean,
+): boolean {
+  const [top, right, bottom, left] = size.insets
+  const pill = brow ? size.width - (size.width <= 560 ? 192 : 138) : -Infinity
+  const topClear = brow ? box.top >= 76 - 0.5 || box.right <= pill + 0.5 : box.top >= top
+  return (
+    box.left >= left &&
+    box.top >= 0 &&
+    topClear &&
+    box.right <= size.width - right + 0.5 &&
+    box.bottom <= size.height - bottom + 0.5
+  )
 }
 
 /**

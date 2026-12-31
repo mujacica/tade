@@ -16,6 +16,8 @@ const TOUCH = [
   { name: 'duo-small-tab', width: 594, height: 368 },
   { name: 'duo-large', width: 951, height: 669 },
   { name: 'phone-side', width: 844, height: 390 },
+  { name: 'tablet-up', width: 820, height: 1180 },
+  { name: 'tablet-side', width: 1180, height: 820 },
 ] as const
 
 const HAS = new Set([
@@ -28,7 +30,10 @@ const HAS = new Set([
   '.card-step',
   '.side-head-act',
   '.side-row-more',
-  '.side-terminals',
+  '.drawer-terminals',
+  '.terminals-drawer',
+  '.terminals-tablet',
+  '.nav-tade',
   '.keyboard-up',
   '.tade',
   '.top',
@@ -37,14 +42,21 @@ const HAS = new Set([
   '.grip',
   '.grip-orch',
   '.term-name',
+  '.term-beside',
+  '.term-screen',
+  '.term-keys',
   '.talk-field',
   '.todo-list',
+  '.todo-more',
   '.wtop',
   '.is-line',
   '.about-body',
   '.decide',
   '.pane',
   '.only-how',
+  '.is-tight',
+  '.talk-row',
+  '.run-pick',
   '.screen-pane',
   '.terminals-screen',
   '.term',
@@ -109,9 +121,32 @@ describe('a touch screen', () => {
       expect(px(lastOf(sheet, '.fb-step', 'width'))).toBeGreaterThanOrEqual(44)
       expect(px(lastOf(sheet, '.side-head-act', 'min-width'))).toBeGreaterThanOrEqual(44)
       expect(px(lastOf(sheet, '.side-row-more', 'min-width'))).toBeGreaterThanOrEqual(44)
-      expect(tall('.side-terminals')).toBeGreaterThanOrEqual(44)
+      expect(tall('.tab')).toBeGreaterThanOrEqual(48)
     })
   }
+
+  it('gives a tablet the desk’s orchestrator row and keeps its terminal tabs visible', () => {
+    for (const [width, height] of [
+      [820, 1180],
+      [1180, 820],
+    ] as const) {
+      const sheet = sheetFor({ width, height, pointer: 'coarse', scope: 'f' }, HAS)
+      expect(
+        lastOf(sheet, '.still-body:not(.on-talk)', 'grid-template-rows', '.terminals-tablet'),
+      ).toBe('var(--h-top) auto minmax(0, 1fr) var(--h-orch) var(--h-foot)')
+      expect(
+        lastOf(sheet, '.still-body:not(.on-talk)', '--h-line', '.terminals-tablet.nav-tade'),
+      ).toBe('45px')
+      expect(
+        lastOf(sheet, '.still-body:not(.on-talk) > .tade', 'display', '.terminals-tablet.nav-tade'),
+      ).toBe('flex')
+      // The foot owns the home indicator; a wide landscape tablet must not add
+      // it to the terminal keys a second time and overflow into the foot.
+      expect(lastOf(sheet, '.term-keys', 'padding-bottom')).toBe('var(--s2)')
+      expect(lastOf(sheet, '.term-beside > .term', 'overflow-y', '.terminals-tablet')).toBe('auto')
+      expect(lastOf(sheet, '.term-screen', 'min-height')).toBe('72px')
+    }
+  })
 
   // The inset is kept inside what is at the bottom, never as a band of the body
   // under it (phone.css), and only while the keyboard is down.
@@ -225,6 +260,17 @@ describe('a touch screen', () => {
     expect(lastOf(sheet, '.terminals-screen > .term', 'flex')).toBe('1 0 auto')
   })
 
+  it('keeps Back on Terminals on a Duo, a tablet and a narrow window', () => {
+    const css = readFileSync(new URL('../src/assets/next/pane.css', import.meta.url), 'utf8')
+    const rule =
+      css.match(/@media \(min-width: 721px\) and \(max-width: 1100px\) \{([\s\S]*?)\n\}/)?.[1] ?? ''
+    expect(rule).toContain('> .terminals-screen:not([hidden])')
+    expect(rule).toContain('.top-back')
+    expect(rule).toContain('display: inline-flex')
+    expect(rule).toContain('min-width: 44px')
+    expect(rule).toContain('min-height: 44px')
+  })
+
   it('gives the box a shell is renamed in a thumb', () => {
     const sheet = sheetFor({ width: 390, height: 844, pointer: 'coarse', scope: 'f' }, HAS)
     expect(px(lastOf(sheet, '.term-name input', 'min-height'))).toBeGreaterThanOrEqual(44)
@@ -243,7 +289,29 @@ describe('a touch screen', () => {
     expect(px(lastOf(sheet, '.is-line > .todo-list', 'max-height'))).toBeLessThanOrEqual(134)
     expect(px(lastOf(sheet, '.is-line > .about-body', 'max-height'))).toBeLessThanOrEqual(134)
     // What it asks is drawn small as low as the line goes (`LOW`, pane.js).
-    expect(lastOf(sheet, '.pane > .is-line ~ .decide', 'max-height')).toBe('66%')
+    expect(lastOf(sheet, '.pane > .decide.is-tight', 'max-height')).toBe('66%')
+  })
+
+  // A question left 0 to 67px of the conversation there (`browser-desk-docs.ts`, 'room').
+  it('scrolls what an agent asks in itself on a small Duo on its side, its box one row', () => {
+    for (const size of [
+      { width: 678, height: 466 },
+      { width: 594, height: 368 },
+    ]) {
+      const sheet = sheetFor({ ...size, pointer: 'coarse', scope: 'f' }, HAS)
+      expect(lastOf(sheet, '.pane > .decide.is-tight', 'overflow-y')).toBe('auto')
+      expect(
+        lastOf(
+          sheet,
+          '.pane:has(> .decide:not([hidden])) .talk-row:has(> .run-pick:not([hidden]))',
+          'flex-wrap',
+        ),
+      ).toBe('nowrap')
+      // The pane itself never scrolls its conversation, or its head, away.
+      expect(
+        lastOf(sheet, '.pane:not(:has(> .is-line)):has(> .decide:not([hidden]))', 'overflow-y'),
+      ).toBeFalsy()
+    }
   })
 
   it('opens an agent’s to-do list to a fifth of a phone, and a quarter of a desk', () => {
@@ -253,24 +321,72 @@ describe('a touch screen', () => {
     expect(px(lastOf(desk, '.todo-list', 'max-height'))).toBeLessThanOrEqual(0.26 * 900)
   })
 
-  it('takes the band under it into the foot bar, never under it', () => {
-    const sheet = sheetFor({ width: 951, height: 669, pointer: 'coarse', scope: 'f' }, HAS)
-    expect(lastOf(sheet, '.still-body', '--h-foot')).toContain('var(--sab)')
-    // The whole of it, always: a press in the foot, the way to more accounts included, is never under it.
-    expect(lastOf(sheet, '.still-body', '--h-foot')).toBe('calc(45px + var(--sab))')
+  // The open list left 35px of the conversation in a small Duo's tab; its side keeps its room.
+  it('limits an open to-do list in a small Duo tab without changing its side', () => {
+    const tab = sheetFor({ width: 594, height: 368, pointer: 'coarse', scope: 'f' }, HAS)
+    expect(lastOf(tab, '.todo-list', 'overflow')).toBe('auto')
+    expect(px(lastOf(tab, '.todo-list', 'max-height'))).toBeLessThanOrEqual(0.22 * 368)
+    expect(lastOf(tab, '.todo-more', 'display')).toBe('none')
+    expect(lastOf(tab, '.todo-more:not([hidden])', 'display')).toBe('block')
+    const side = sheetFor({ width: 678, height: 466, pointer: 'coarse', scope: 'f' }, HAS)
+    expect(px(lastOf(side, '.todo-list', 'max-height'))).toBe(0.4 * 466)
+    expect(lastOf(side, '.todo-more:not([hidden])', 'display')).toBeNull()
   })
 
-  // browser-desk.ts measured the foot's 44px presses (`.fb-machine`) 13.5px into a
-  // 21px band at duo-large and phone-side while only 13px of it was kept clear.
-  it('stands the foot bar’s presses on top of the whole home indicator band', () => {
+  it('takes only the indicator clearance into a wide foot, not a second band', () => {
+    const root = ':not(.rail-right)'
     for (const size of [
-      { width: 951, height: 669 },
-      { width: 844, height: 390 },
+      { width: 820, height: 1180 },
+      { width: 1180, height: 820 },
     ]) {
       const sheet = sheetFor({ ...size, pointer: 'coarse', scope: 'f' }, HAS)
-      expect(lastOf(sheet, '.footbar', 'padding-bottom')).toBe('var(--sab)')
-      expect(lastOf(sheet, '.still-body', '--h-foot')).toBe('calc(45px + var(--sab))')
+      expect(lastOf(sheet, '.still-body', '--foot-clearance', root)).toBe(
+        'min(var(--sab), var(--home-indicator))',
+      )
+      // 1px border + 44px row + min(21px inset, 13px indicator) = 58px.
+      expect(lastOf(sheet, '.still-body', '--h-foot', root)).toBe(
+        'calc(45px + var(--foot-clearance))',
+      )
+      expect(lastOf(sheet, '.footbar', 'padding-bottom', root)).toBe('var(--foot-clearance)')
+      expect(lastOf(sheet, '.still-body > .tabs', 'padding-bottom', root)).toBe(
+        'max(var(--s2), var(--foot-clearance))',
+      )
     }
+    // A phone, a landscape phone and a closed Duo keep their existing rule.
+    for (const size of [
+      { width: 390, height: 844 },
+      { width: 844, height: 390 },
+      { width: 951, height: 669 },
+    ]) {
+      const sheet = sheetFor({ ...size, pointer: 'coarse', scope: 'f' }, HAS)
+      expect(lastOf(sheet, '.still-body', '--foot-clearance')).toBe('var(--sab)')
+      expect(lastOf(sheet, '.still-body', '--h-foot')).toBe('calc(45px + var(--sab))')
+      expect(lastOf(sheet, '.footbar', 'padding-bottom')).toBe('var(--sab)')
+    }
+    // A fine-pointer desk has no band and keeps its original 34px foot.
+    const desk = sheetFor({ width: 1440, height: 900, pointer: 'fine', scope: 'f' }, HAS)
+    expect(lastOf(desk, '.still-body', '--h-foot')).toBe('calc(34px + var(--sab))')
+    expect(lastOf(desk, '.footbar', 'padding')).toBe('0 var(--s3) var(--sab)')
+  })
+
+  it('removes the wide foot clearance while the keyboard is up', () => {
+    const root = ':not(.rail-right).keyboard-up'
+    for (const size of [
+      { width: 820, height: 1180 },
+      { width: 1180, height: 820 },
+    ]) {
+      const sheet = sheetFor({ ...size, pointer: 'coarse', scope: 'f' }, HAS)
+      expect(lastOf(sheet, '.still-body', '--foot-clearance', root)).toBe('0px')
+      expect(lastOf(sheet, '.still-body', '--h-foot', root)).toBe('45px')
+      expect(lastOf(sheet, '.footbar', 'padding-bottom', root)).toBe('0')
+      expect(lastOf(sheet, '.still-body > .tabs', 'padding-bottom', root)).toBe('0')
+    }
+    // The closed-Duo phone rule also matches an open strip; the open foot's
+    // more specific rule must keep its rail on the keyboard edge.
+    const strip = sheetFor({ width: 951, height: 669, pointer: 'coarse', scope: 'f' }, HAS)
+    expect(
+      lastOf(strip, '.still-body > .tabs', 'padding-bottom', '.has-aside.rail-right.keyboard-up'),
+    ).toBe('0')
   })
 })
 
@@ -392,6 +508,29 @@ describe('one navigation model', () => {
     expect(lastOf(sheet, '.agent-bar.is-compact > .mh > .agent-machine', 'justify-content')).toBe(
       'flex-start',
     )
+  })
+
+  // Amir's closed Duo (2026-12-31): the mark stood level with the name, above the middle of a
+  // head of two lines.
+  it.each([
+    [390, 844],
+    [466, 678],
+    [669, 951],
+  ])('centres Tade’s mark on both lines of an agent’s head at %i×%i', (width, height) => {
+    const sheet = sheetFor(
+      { width, height, pointer: 'coarse', scope: 'f' },
+      new Set([
+        ...HAS,
+        ...['.agent-bar', '.is-compact', '.mh', '.agent-machine', '.agent-name', '.agent-vitals'],
+        ...['.has-brow', '.bars', '.note'],
+      ]),
+    ).replace(/\s+/g, ' ')
+    const mark =
+      '.agent-bar.is-compact > .mh:has(> .agent-name > .agent-vitals:not([hidden]):not(:empty)) > .agent-machine'
+    expect(lastOf(sheet, mark, 'grid-row')).toBe('1 / -1')
+    expect(lastOf(sheet, mark, 'align-self')).toBe('center')
+    // And nothing of the second line is under it.
+    expect(sheet).not.toMatch(/\.agent-vitals\s*\{[^}]*grid-column: 1/)
   })
 
   // The done-gate's phone shot (2026-12-30): the head's tokens and time were cut off under

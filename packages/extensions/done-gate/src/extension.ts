@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { expandHome, located, type TadeEvent } from '@tade/core'
 import {
@@ -10,13 +9,25 @@ import {
   object,
   string,
   type TadeExtension,
-  type ToolContext,
   type WatchContext,
 } from '@tade/extensions-core'
-import { askOf } from './ask.ts'
+import { askOf, askWords } from './ask.ts'
 import { changedFiles } from './changes.ts'
 import { accountName, cannotRun, mcpBin, PLAYWRIGHT_MCP_AT } from './checker.ts'
-import { type GateRun, recordRow, runGate } from './gate.ts'
+import {
+  DECIDERS,
+  deciderOf,
+  decidesProblem,
+  decidesTold,
+  decisionTools,
+  findingOf,
+  itemFor,
+  passOn,
+  readVerdict,
+  redsBefore,
+  whoseRun,
+} from './decide.ts'
+import { type GateRun, runGate } from './gate.ts'
 import { assetFor, ENGINE, enginePath, installLine } from './impeccable.ts'
 import { journalLines } from './journal.ts'
 import { dayStart, heldBy, PER_DAY, PER_TASK, WINDOW_AT, windowsFor } from './plan.ts'
@@ -33,9 +44,10 @@ import {
   startsFor,
   writeLine,
 } from './record.ts'
+import { screenshots } from './review-shots.ts'
 import { runnerDir, wholeInstall } from './shots.ts'
 import { patternsOf, uiFiles } from './ui.ts'
-import { noteFor, overruledCheck, type Point, pointsOf, wanting, wantingLines } from './verdict.ts'
+import { overruledCheck, pointsOf } from './verdict.ts'
 
 // The done-gate: when an agent says it has finished work that changed a UI,
 // a second look at whether it does what was asked — Claude Code headless with
@@ -49,10 +61,10 @@ import { noteFor, overruledCheck, type Point, pointsOf, wanting, wantingLines } 
 // standing on the task itself (`@tade/core`'s `gate.ts`): while it checks, and
 // while its verdict is red and nobody has settled it, the task does not count
 // as finished and nothing waiting on it starts. It never approves, passes,
-// merges, finishes or unholds anything. A person overrules a point with a
-// sentence (`done_gate_overrule`), written down beside the red and never in
-// place of it, or sends the task back (`done_gate_send_back`), which reopens
-// that task's own agent with the points.
+// merges, finishes or unholds anything. A red is settled by the orchestrator,
+// or by the person where `decides` says so (`decide.ts`): a point overruled
+// with a sentence, written down beside the red and never in place of it, or the
+// task sent back, which reopens its own agent with the points.
 //
 // It runs as part of the task it judges rather than as a task of its own: a
 // second task could not keep the first from counting as finished, and the
@@ -65,9 +77,6 @@ import { noteFor, overruledCheck, type Point, pointsOf, wanting, wantingLines } 
 // switch, with `projects` to name them in one place.
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
-
-/** What the Inbox item offers: each answer goes to the orchestrator, which acts on the person's words. */
-export const OPTIONS = ['Send it back to the agent', 'Overrule it', 'Leave it'] as const
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '')
 const numberOf = (value: unknown, fallback: number): number =>
@@ -110,20 +119,6 @@ const going = new Map<string, Promise<Finished>>()
 /** The Inbox items this window has put, so a look does not ask the journal again each time. */
 const asked = new Set<string>()
 
-/** What the look found about one task's run, for the orchestrator and the Inbox. */
-function findingOf(run: Finished, lines: readonly string[]): Finding {
-  return {
-    key: `done-gate:${run.run}`,
-    title: `${run.task}: the done-gate found ${run.summary}`,
-    detail: [
-      `Tade's done-gate looked at ${run.task}'s finished work against what was asked and found: ${run.summary}.`,
-      ...lines,
-      `The annotated shots and the whole verdict: ${run.folder}`,
-      `Until a person settles it, ${run.task} does not count as finished and nothing waiting on it starts. "Send it back to the agent" is done_gate_send_back, which reopens that task's own agent with these points; "Overrule it" is done_gate_overrule, a point at a time or all of them, with the person's sentence. The red stays in the record.`,
-    ].join('\n'),
-  }
-}
-
 async function look(
   ctx: WatchContext,
 ): Promise<{ found: Finding[]; said?: string; since?: string }> {
@@ -142,7 +137,7 @@ async function look(
     return { found: [], said: why }
   }
   const found: Finding[] = []
-  // What finished: told once each, as the Inbox item, by its run.
+  // What finished red and is not settled: told once each, by its run.
   for (const task of new Set(record.map((line) => line.task))) {
     if (!task.startsWith(`${project.name}/`)) continue
     const run = lastFinished(record, task)
@@ -151,23 +146,16 @@ async function look(
     const verdict = await readVerdict(run.folder)
     const points = pointsOf(verdict) ?? []
     if (overruledCheck(points, overrulesOf(record, run.run)) !== null) continue
-    const finding = findingOf(run, wantingLines(points))
+    // Turned over to the person since it was judged: theirs from here, as the setting says.
+    if (whoseRun(record, run) === 'orchestrator' && deciderOf(ctx.settings) === 'person') {
+      await passOn(ctx, run, 'extensions.done-gate.decides says the person decides')
+      record.push({ kind: 'passed', at: now, task, run: run.run, why: '' })
+    }
+    const finding = await findingOf(ctx, record, run, verdict, points)
     found.push(finding)
-    // The Inbox item, the person's: one per run, whatever the look says later.
-    if (asked.has(finding.key)) continue
-    const phone = phoneShot(verdict, points)
-    await ctx.tade?.ask?.({
-      id: finding.key,
-      task,
-      question: [
-        finding.title,
-        ...wantingLines(points),
-        phone ? `Phone: ${run.folder}/shots/${phone}` : `Shots: ${run.folder}`,
-      ].join('\n'),
-      options: [...OPTIONS],
-      // One item with the stop it holds the task at, never two saying the same.
-      about: `blocked:${task}`,
-    })
+    // The person's is an Inbox item; the orchestrator's is what it is told, and nothing in the Inbox.
+    if (whoseRun(record, run) === 'orchestrator' || asked.has(finding.key)) continue
+    await ctx.tade?.ask?.(itemFor(run, verdict, points))
     asked.add(finding.key)
   }
   // What has finished since it was turned on and not been looked at: queued
@@ -210,7 +198,7 @@ async function look(
       forTask: startsFor(fresh, task),
       perTask,
       today: lookedSince(fresh, project.name, dayStart(now), now),
-      // A person sent it back: its look again is the one they asked for, so
+      // It was sent back: its look again is the one that asked for, so
       // the day's cap does not leave it unlooked (per_task still bounds it).
       perDay: sentBack(fresh, task) ? Number.POSITIVE_INFINITY : perDay,
     })
@@ -237,6 +225,10 @@ async function look(
       why: `it changed ${ui.length} UI file${ui.length === 1 ? '' : 's'}`,
       until: now + LOST_MS,
     })
+    const decides = deciderOf(ctx.settings)
+    // Red on this ask before: whoever decides chooses again, so its agent is
+    // told nothing by itself, or the two would go round without anybody.
+    const again = (await redsBefore(fresh, task, askWords(ask))).length > 0
     const gate: GateRun = {
       task,
       project: project.name,
@@ -245,10 +237,21 @@ async function look(
       uiFiles: ui,
       base: ask.base,
       run,
-      tell: async (to, words) => (ctx.tade?.tell ? ctx.tade.tell(to, words) : false),
+      decides,
+      ...(again
+        ? {}
+        : {
+            tell: async (to: string, words: string) =>
+              ctx.tade?.tell ? ctx.tade.tell(to, words) : false,
+          }),
       ...(ctx.tade?.frozen ? { frozen: ctx.tade.frozen.bind(ctx.tade) } : {}),
       judged: async (said) => {
-        await ctx.tade?.gate?.(task, { kind: 'judged', run, ...said })
+        await ctx.tade?.gate?.(task, {
+          kind: 'judged',
+          run,
+          ...said,
+          ...(said.state === 'failed' ? { decides } : {}),
+        })
       },
     }
     const started = runGate(ctx, gate).finally(() => going.delete(task))
@@ -267,28 +270,12 @@ async function look(
     : { found, ...again }
 }
 
-/** Whether a task's newest run was settled by sending it back, so what it finishes now is the look the person asked for. */
+/** Whether a task's newest run was settled by sending it back, so what it finishes now is the look that asked for. */
 export function sentBack(record: readonly Line[], task: string): boolean {
   const last = record.findLast(
     (line) => line.task === task && (line.kind === 'started' || line.kind === 'settled'),
   )
   return last?.kind === 'settled' && last.how === 'sent back'
-}
-
-/** A run's red verdict settled by a person: written in the gate's record and on the task, which holds no more. */
-async function settle(
-  ctx: ToolContext,
-  one: { task: string; run: string; how: 'overruled' | 'sent back'; said: string; to?: string },
-): Promise<void> {
-  const by = ctx.caller.kind === 'agent' ? ctx.caller.task : ctx.caller.kind
-  await writeLine(ctx.home, { kind: 'settled', at: ctx.now(), ...one, by })
-  await ctx.tade?.gate?.(one.task, {
-    kind: 'settled',
-    run: one.run,
-    how: one.how,
-    said: one.said,
-    by,
-  })
 }
 
 /** A task the gate will not look at: said on it, so nothing waits on a look that is not coming. */
@@ -303,25 +290,6 @@ async function looked(ctx: WatchContext, task: string, why: string): Promise<voi
   })
 }
 
-/** The phone shot a wanting point is about, else the run's first phone shot, by file name. */
-export function phoneShot(verdict: unknown, points: readonly Point[]): string | null {
-  const shots = (verdict as { shots?: { file?: unknown; size?: unknown }[] } | null)?.shots ?? []
-  const phones = shots
-    .filter((one) => one.size === 'phone' && typeof one.file === 'string')
-    .map((one) => String(one.file))
-  const named = wanting(points).find((one) => one.shot && phones.includes(one.shot))?.shot
-  return named ?? phones[0] ?? null
-}
-
-async function readVerdict(folder: string): Promise<unknown> {
-  try {
-    return JSON.parse(await readFile(`${folder}/verdict.json`, 'utf8'))
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT' || err instanceof SyntaxError) return null
-    throw err
-  }
-}
-
 /**
  * Why the gate cannot run here, in words that fix it, or null. Never the
  * network, and nothing started: files looked at.
@@ -332,6 +300,8 @@ async function readVerdict(folder: string): Promise<unknown> {
  * (`detect`, `shoot`) rather than not running at all.
  */
 export function readyProblem(ctx: ExtensionContext): string | null {
+  const wrong = decidesProblem(ctx.settings)
+  if (wrong) return wrong
   if (!located('claude', ctx.env).includes('/')) {
     return 'Claude Code (`claude`) is not on PATH: install it and sign in, as your agents do'
   }
@@ -361,17 +331,31 @@ export const doneGateExtension: TadeExtension = {
   name: 'done-gate',
   title: 'Done-gate',
   description:
-    'When an agent finishes work that changed a UI, a second look at whether it does what was asked: Claude Code with a browser on your plan, and Impeccable’s free detector.',
+    'When an agent finishes a change you can see, it looks at the screens and compares them with what you asked for. It uses Claude Code, on your plan.',
+  summary: 'Checks finished screens',
+  icon: 'eye',
   workflow: [
     'An agent says it has finished work that changed a UI.',
     'The done-gate shoots it at phone and desktop and runs Impeccable on it.',
     'Claude Code grades each point of your ask: done, not done, looks wrong, can’t tell.',
-    'Anything not done or wrong is a red `done-gate` check and an Inbox item.',
-    'It never approves anything; you overrule a point with a sentence.',
+    'Anything not done or wrong is a red `done-gate` check, which holds the task.',
+    'The orchestrator sends it back or overrules it, or you do (`decides`).',
+    'A review whose change is a UI’s gets before and after screenshots.',
+    'It never approves anything, and no agent settles its own verdict.',
   ],
   offByDefault: true,
   root: ROOT,
   settings: [
+    {
+      key: 'decides',
+      kind: 'string',
+      means:
+        'who decides a red verdict: orchestrator (unless set) — it looks at the shots, sends the work back or overrules it, and tells you what it did; or person — each red is an item in your Inbox',
+      reach: {
+        reach: 'asked',
+        because: 'it decides whether a red verdict is settled without asking you',
+      },
+    },
     {
       key: 'projects',
       kind: 'list',
@@ -394,6 +378,16 @@ export const doneGateExtension: TadeExtension = {
       means:
         'the command that shoots each project into $DONE_GATE_SHOTS; Tade’s own harness for Tade',
       reach: { reach: 'never', because: 'it is a command run on this machine as you' },
+    },
+    {
+      key: 'fixtures',
+      kind: 'list',
+      means:
+        'the projects whose `shoot` command draws only made-up data, so its shots may go on a review in a public repository; Tade’s own harness does. No other project’s ever do',
+      reach: {
+        reach: 'asked',
+        because: 'it lets pictures drawn on this machine be posted where anybody can read them',
+      },
     },
     {
       key: 'simulator',
@@ -459,12 +453,14 @@ export const doneGateExtension: TadeExtension = {
     {
       key: 'copy',
       kind: 'boolean',
+      unset: true,
       means: 'ask Jev whether the words read as generated or are too many (true unless set false)',
       reach: { reach: 'asked', because: 'on, the words a task added are sent to Jev' },
     },
     {
       key: 'tell',
       kind: 'boolean',
+      unset: true,
       means: 'tell the agent what it found, if it is still there (true unless set false)',
       reach: { reach: 'asked', because: 'it decides whether a second look reaches the agent' },
     },
@@ -512,118 +508,12 @@ export const doneGateExtension: TadeExtension = {
           const settled = settledRun(record, run.run)
           // A run kept inside its task's folder by an older Tade went with the task.
           const where = existsSync(run.folder) ? run.folder : `${run.folder} (gone with its task)`
-          return `- **${run.task}** (${run.run}): ${run.state} — ${run.summary}${run.usd === null ? '' : ` · ~$${run.usd.toFixed(3)} at list, on the plan`}${over.length > 0 ? ` · ${over.length} overruled` : ''}${settled ? ` · ${settled.how}${settled.to && settled.to !== run.task ? ` to ${settled.to}` : ''}` : ''}\n  ${where}`
+          return `- **${run.task}** (${run.run}): ${run.state} — ${run.summary}${run.usd === null ? '' : ` · ~$${run.usd.toFixed(3)} at list, on the plan`}${over.length > 0 ? ` · ${over.length} overruled` : ''}${settled ? ` · ${settled.how}${settled.to && settled.to !== run.task ? ` to ${settled.to}` : ''}${settled.decided ? ` by the ${settled.decided}` : ''}` : run.state === 'failed' ? ` · the ${whoseRun(record, run)}’s to decide` : ''}\n  ${where}`
         })
         return { text: lines.join('\n'), said: `${runs.length} done-gate runs.`, data: runs }
       },
     },
-    {
-      name: 'done_gate_overrule',
-      description:
-        'Overrule a point the done-gate graded not done or looking wrong — or every one of them, with point: all — with a person\'s sentence why. Only when a person asked: "Overrule it" in the Inbox is that. It is written down with who and why, the red stays in the record, and once every point of a run is overruled the task counts as finished again, what waits on it may start, and the gate writes a second row at that commit that is not red.',
-      parameters: object(
-        {
-          task: string('the task, as project/name'),
-          point: string('the point, by its id (p1, copy_generated), or all'),
-          said: string('why, in the person’s words'),
-        },
-        ['task', 'point', 'said'],
-      ),
-      for: ['orchestrator'],
-      run: async (input, ctx) => {
-        const task = text(input.task)
-        const record = await readRecord(ctx.home)
-        const run = lastFinished(record, task)
-        if (!run) throw new Error(`the done-gate has not finished a run on ${task}`)
-        const points = pointsOf(await readVerdict(run.folder)) ?? []
-        const named = text(input.point)
-        const chosen = named === 'all' ? wanting(points) : points.filter((one) => one.id === named)
-        if (chosen.length === 0) {
-          throw new Error(
-            `${run.run} has no point ${named} that wants anybody (it has ${points.map((one) => one.id).join(', ') || 'none'})`,
-          )
-        }
-        const said = text(input.said).trim()
-        if (said === '') throw new Error('say why: an overrule is a sentence somebody wrote')
-        for (const point of chosen) {
-          await writeLine(ctx.home, {
-            kind: 'overruled',
-            at: ctx.now(),
-            task,
-            run: run.run,
-            point: point.id,
-            said,
-            by: ctx.caller.kind,
-          })
-        }
-        const after = overruledCheck(points, overrulesOf(await readRecord(ctx.home), run.run))
-        if (after) {
-          const verdict = (await readVerdict(run.folder)) as { commit?: string } | null
-          const project = task.split('/')[0] ?? ''
-          const config = ctx.projects.find((one) => one.name === project)
-          if (verdict?.commit && config) {
-            await recordRow(
-              ctx,
-              { task, project, shared: true, run: `${run.run}-overruled` },
-              verdict.commit,
-              after,
-              ctx.now(),
-            )
-          }
-          await settle(ctx, { task, run: run.run, how: 'overruled', said })
-        }
-        const which = chosen.map((one) => one.id).join(', ')
-        return {
-          text: `${which} on ${task} ${chosen.length === 1 ? 'is' : 'are'} overruled: ${said}. ${after ? `Every point of that run is overruled now, so ${task} counts as finished again.` : `The rest of the run stands, and ${task} still does not count as finished.`} The red stays in the record.`,
-        }
-      },
-    },
-    {
-      name: 'done_gate_send_back',
-      description:
-        'Send a task the done-gate graded red back to its agent with the gate\'s points: its own agent, opened again on its own conversation, or told them where it is still running. Either way the verdict is settled as sent back, and the gate looks again when it says it has finished. Where the task was removed anyway, it is made again from its record — what it was asked, its branch where that is still there — under its name with -again, and started. Only when a person asked: "Send it back to the agent" in the Inbox is that. Add their own words in said when they gave some beyond pressing it.',
-      parameters: object(
-        {
-          task: string('the task, as project/name'),
-          said: string('anything the person said with it, in their words'),
-        },
-        ['task'],
-      ),
-      for: ['orchestrator'],
-      run: async (input, ctx) => {
-        const task = text(input.task)
-        if (!ctx.tade?.sendBack) throw new Error('sending work back needs the Tade window open')
-        const record = await readRecord(ctx.home)
-        const run = lastFinished(record, task)
-        if (!run) throw new Error(`the done-gate has not finished a run on ${task}`)
-        if (run.state !== 'failed')
-          throw new Error(`${run.run} on ${task} found nothing to send back`)
-        const points = pointsOf(await readVerdict(run.folder)) ?? []
-        const said = text(input.said).trim()
-        const words = [
-          noteFor(task, points, run.folder),
-          '',
-          'The person sent this back to you from their Inbox: deal with each point above, or say plainly why one is not right, then commit and call tade_done again.',
-          ...(said ? [`What they said with it: ${said}`] : []),
-        ].join('\n')
-        const sent = await ctx.tade.sendBack(task, words)
-        await settle(ctx, {
-          task,
-          run: run.run,
-          how: 'sent back',
-          said: said || 'sent back from the Inbox',
-          to: sent.task,
-        })
-        return {
-          text: sent.again
-            ? `${task} had been removed, so it was made again as ${sent.task} from its record and started with the gate's points.`
-            : sent.steered
-              ? `${task}'s agent was still running, so it was told the gate's points. The verdict is settled as sent back; the gate looks again when it says it has finished.`
-              : `${task}'s agent is working again on the gate's points.`,
-          said: `Sent back to ${sent.task}.`,
-        }
-      },
-    },
+    ...decisionTools,
   ],
   watches: [
     {
@@ -647,6 +537,9 @@ export const doneGateExtension: TadeExtension = {
       check: look,
     },
   ],
+  // The screenshots of a review whose change is a UI's, before and after.
+  describe: async (ctx, request) =>
+    watchesProject(ctx.settings, request.project) ? screenshots(ctx, request) : null,
   // How many runs are going, from its record. A record that cannot be read
   // throws: the window leaves the item out this time, as it does for any.
   status: async (ctx) => {
@@ -656,10 +549,10 @@ export const doneGateExtension: TadeExtension = {
       record.filter((line) => line.kind === 'finished').length
     return going > 0 ? { text: `done-gate ${going}`, tone: 'quiet' } : null
   },
-  orchestrator: () =>
-    'The done-gate takes a second look at finished UI work, on the person’s Claude plan: done_gate_status says what it found about a task and where the shots are. While it checks a task, and while its verdict is red, that task reads as checking or waiting on its verdict and does not count as finished, so nothing waiting on it starts. Its red is an Inbox item, never a reason to reopen or redo work by yourself: put it to the person. When they answer it, act on their answer: “Send it back to the agent” is done_gate_send_back, “Overrule it” is done_gate_overrule with point all and their sentence, “Leave it” is nothing.',
+  orchestrator: (ctx) =>
+    `The done-gate takes a second look at finished UI work, on the person’s Claude plan: done_gate_status says what it found about a task and where the shots are. While it checks a task, and while its verdict is red, that task does not count as finished, so nothing waiting on it starts. ${decidesTold(ctx.settings)}`,
   agents: () =>
-    'When you finish work that changed a UI, Tade’s done-gate may take a second look against what you were asked and tell you what it found. It is a second opinion, not an instruction: weigh it, and say what you make of it.',
+    'When you finish work that changed a UI, Tade’s done-gate may take a second look against what you were asked and tell you what it found. It is a second opinion, not an instruction: weigh it, and say what you make of it. A review you open with review_open that changes a UI gets a Screenshots section by itself, before and after, a few minutes later: add none yourself.',
   setup: (ctx) => ({
     guide: [
       'It runs on this machine: Claude Code as the account your agents use, and two pinned programs under Tade’s home.',
@@ -668,6 +561,13 @@ export const doneGateExtension: TadeExtension = {
       'Each project needs a way to shoot itself into $DONE_GATE_SHOTS; Tade’s own is found by itself.',
     ],
     fields: [
+      {
+        key: 'decides',
+        label: 'Who decides a red',
+        kind: 'text',
+        placeholder: DECIDERS[0],
+        choices: async () => [...DECIDERS],
+      },
       { key: 'projects', label: 'Projects', kind: 'list', help: 'leave empty for every project' },
       { key: 'shoot', label: 'Shoot', kind: 'map', keys: 'projects', placeholder: 'pnpm shoot' },
       { key: 'account', label: 'Account', kind: 'text', placeholder: 'personal' },

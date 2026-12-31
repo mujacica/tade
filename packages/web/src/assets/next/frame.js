@@ -296,6 +296,18 @@ export function foldScreen({ width = 0, height = 0 } = {}) {
 }
 
 /**
+ * Whether this is a screen held in one hand — a phone either way up, a Duo
+ * closed or open — and never a tablet or a desk: touched, and no more than
+ * 720px on its short side (an iPad mini is 744), or with a Duo's rail
+ * (`railRight`). The screen's own shape, never the page's width: a tablet's
+ * narrow window is still a tablet's.
+ */
+export function pocketScreen({ coarse = false, right = false, screen = {} } = {}) {
+  const short = Math.min(screen?.width ?? 0, screen?.height ?? 0)
+  return coarse && (right || (short > 0 && short <= 720))
+}
+
+/**
  * Whether the screens stand down the right even on a narrow screen: a Duo,
  * never a phone. Its strip down the right (`asideOf`'s width), its two screens
  * one above the other, or its screen's own shape: iOS says no segments and no
@@ -309,6 +321,19 @@ export function railRight(aside, segments = [], screen = {}) {
   if (segments.length !== 2) return false
   const [one, two] = segments
   return Math.abs(one.left - two.left) < 1 && two.top > one.top
+}
+
+/**
+ * Whether Terminals belongs in the drawer rather than beside the orchestrator.
+ * A phone or a Duo is `pocketScreen`'s one answer, from the same pointer, rail
+ * and screen shape as the rest of the page. A fine-pointer window no wider than
+ * COMPACT's 1100px also gets the drawer, rather than a collapsed orchestrator
+ * with tabs beside it; a wide fine window is not a pocket just for its short edge.
+ */
+export function terminalsInDrawer({ coarse = false, right = false, screen = {} } = {}) {
+  if (pocketScreen({ coarse, right, screen })) return true
+  const { width = 0 } = screen
+  return !coarse && width > 0 && width <= 1100
 }
 
 /**

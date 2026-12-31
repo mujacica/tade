@@ -32,9 +32,10 @@ import type { Settings } from './settings.ts'
 import { type AgentFolder, agentBranches } from './web-agent-branch.ts'
 import { type PlainDoors, plainActing } from './web-plain-acts.ts'
 import { notesPage } from './web-plain-notes.ts'
-import { actionsPart, finishedPage, proposalsPage } from './web-plain-presses.ts'
+import { finishedPage, proposalsPage } from './web-plain-presses.ts'
 import { chatsPage, foldersPage, foldersRev, intakePage, startPage } from './web-plain-rest.ts'
 import { settingRev, settingsAt, settingsPage } from './web-plain-settings.ts'
+import type { ToolsAround } from './web-plain-tool.ts'
 import {
   extensionsPage,
   offeredBy,
@@ -255,10 +256,7 @@ export function plainWired(
       // A control nothing could carry out is never drawn (`acted.ts`): a press
       // whose door this Tade has not handed over comes off the page.
       return offeredBy(
-        extensionsPage(await tools.shown(), wanted, {
-          servers: Object.keys(wire.opts.config.mcp.servers),
-          actions: actionsPart(actionsHere(wire), names()),
-        }),
+        extensionsPage(await tools.shown(), wanted, aroundTools(wire, of.settings, names())),
         tools,
       )
     },
@@ -361,6 +359,41 @@ export function plainWired(
   }
 }
 
+/** What an extension's own page says beside itself: its settings, watches and what it can do now. */
+export function aroundTools(
+  wire: Pick<Wiring, 'opts'>,
+  settings: Pick<Settings, 'reachable'>,
+  projects: readonly string[],
+): ToolsAround {
+  const host = wire.opts.extensions
+  const schedules = wire.opts.client.schedules()
+  return {
+    servers: Object.keys(wire.opts.config.mcp.servers),
+    settings: settings.reachable(),
+    fields: (name) =>
+      Object.fromEntries(
+        (host?.setupOf(name)?.fields ?? []).map((one) => [
+          one.key,
+          { label: one.label, line: one.help, hint: one.placeholder },
+        ]),
+      ),
+    watches: (host?.watches() ?? []).map((watch) => {
+      const at = schedules.filter((one) => one.does.kind === 'watch' && one.does.watch === watch.id)
+      const where = (paused: boolean) =>
+        at.filter((one) => one.paused === paused).map((one) => one.project)
+      return {
+        extension: watch.extension,
+        title: watch.title,
+        means: watch.means,
+        on: where(false),
+        paused: where(true),
+      }
+    }),
+    actions: actionsHere(wire as Wiring),
+    projects,
+  }
+}
+
 /** Whether the group of `GROUPS` named `id` holds today's group `held`. */
 const holds = (id: string, held: string): boolean =>
   GROUPS.some((one) => one.id === id && one.holds.includes(held))
@@ -402,7 +435,8 @@ function intakeOf(held: Pick<SnapshotInput, 'intake' | 'sources' | 'runs'>) {
 export function settingsScreens(wire: Wiring, face: PlainFace): PlainTab[] {
   const extensions = (wire.opts.extensions?.list() ?? []).filter((one) => one.source !== 'mcp')
   const on = extensions.filter((one) => one.state === 'ready').length
-  const trouble = extensions.filter(
+  // A tool server that needs its key or its sign-in needs you as much as an extension does.
+  const trouble = (wire.opts.extensions?.list() ?? []).filter(
     (one) => one.state === 'broken' || one.state === 'needs setup',
   ).length
   const servers = Object.values(wire.opts.config.mcp.servers).filter(

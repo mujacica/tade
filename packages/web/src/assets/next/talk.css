@@ -30,8 +30,8 @@ body {
   border-top: 1px solid var(--line);
   background: var(--side);
 }
-/* Its head is one line, as the window's `orchestrator  +` row: a tab per orchestrator, the newest
-   line said where it is folded, then ⧗ jobs, Stop while a turn runs, ▾ fold and ⤢ the whole page.
+/* Its head is one line, as the window's `orchestrator  +` row: the chosen orchestrator's tab,
+   the newest line said where it is folded, then ⧗ jobs, Stop while a turn runs, ▾ fold and ⤢ the whole page.
    28px drawn; a press keeps a 44px reach on touch by its margin, never by being drawn bigger. */
 .tade .mh {
   flex-wrap: nowrap;
@@ -149,10 +149,15 @@ body {
   display: flex;
   min-width: 0;
 }
-/* Docked narrow, the terminals' tabs give way and scroll; the orchestrator's keeps its name. */
+/* No percentage cap: a docked row can be wide while this flex item is narrow. The terminal
+   strip's larger shrink factor makes it yield and scroll first; its 20px floor keeps `+` in view.
+   Only after that does the chosen name shrink and scroll, rather than clipping the row. */
 .talk-tabs:has(+ .talk-terms) {
-  flex: none;
-  max-width: 60%;
+  flex: 0 1 auto;
+}
+.talk-terms {
+  flex: 0 1000 auto;
+  min-width: 20px;
 }
 .talk-terms-in {
   overflow-x: auto;
@@ -221,11 +226,17 @@ body {
   padding: 0 var(--s3);
 }
 @media (pointer: coarse) {
-  /* The reach of a finger, the drawing of a 14px mark. */
-  .tade .mh > .btn.bare {
+  /* The reach of a finger, the drawing of a 14px mark; a terminal tab's menu,
+     close and + are nested in its own row rather than direct children of the head. */
+  .tade .mh > .btn.bare,
+  .talk-terms .btn.bare {
     min-height: 44px;
     height: 44px;
     width: 44px;
+  }
+  /* `+` is a finger wide here, and still the last to go. */
+  .talk-terms {
+    min-width: 44px;
   }
 }
 @media (min-width: 721px) {

@@ -56,6 +56,15 @@ export const onTimeline = (place) => place.view === 'timeline'
  */
 export const onThreads = (place) => place.view === 'threads'
 
+/**
+ * One level out of the Threads place: a thread's channel, then the channels themselves, asked for
+ * by name (`list`), as the bare address opens what was open last (`threads-screen.js`).
+ */
+export const threadsUp = (place) =>
+  place.at !== '' && place.of !== ''
+    ? { ...place, at: '' }
+    : { ...place, of: '', at: '', list: true }
+
 /** Whether a place is one of the plain screens (`plain.js`), which have one thing open or none. */
 export const onPlain = (place) => PLAIN_VIEWS.includes(place.view)
 
@@ -159,8 +168,9 @@ export function placeOf(search) {
     projects: uniq(query.getAll('p').filter((one) => one !== '')),
     byProject: query.get('by') === 'project',
     machine: machineIn(query.getAll('m')),
-    // The whole machine's list, with the project it was opened from kept only as New terminal's default.
-    ...(shells && query.get('list') === '1' ? { list: true } : {}),
+    // The whole machine's list, with the project it was opened from kept only as New terminal's default;
+    // and Threads' channels, where a narrow screen asked for them rather than what was open last.
+    ...((shells || threads) && query.get('list') === '1' ? { list: true } : {}),
   })
 }
 
@@ -217,6 +227,8 @@ export function pathOf(place) {
   if (place.view === 'agents' && place.section) query.set('s', place.section)
   if ((shells || timeline) && place.project !== null && place.of !== '') query.set('w', place.of)
   if (place.view === 'threads' && place.of !== '') query.set('w', place.of)
+  if (place.view === 'threads' && place.list === true && place.of === '' && place.at === '')
+    query.set('list', '1')
   if (tree) {
     for (const [name, held] of [
       ['w', place.of],

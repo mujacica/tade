@@ -45,6 +45,34 @@ describe('what the orchestrator opens knowing', () => {
     expect(said).toContain('tade_status')
   })
 
+  it('says a red verdict that is its to decide again, and not one that is the person’s', () => {
+    const red = (task: string, decides: string) =>
+      event(
+        'gate_judged',
+        task,
+        {
+          gate: 'done-gate',
+          run: 'r1',
+          state: 'failed',
+          summary: '1 not done',
+          points: ['not done: fits a phone'],
+          shots: '/runs/r1/shots/a-phone.png',
+          decides,
+        },
+        30,
+      )
+    const events = [red('app/plans', 'orchestrator'), red('app/theirs', 'person')]
+    const said = composeBriefing({ now: NOW, events })
+    expect(said).toContain('yours to decide')
+    expect(said).toContain('app/plans: the done-gate found 1 not done')
+    expect(said).toContain('/runs/r1/shots/a-phone.png')
+    expect(said).not.toContain('app/theirs: the done-gate')
+    const settled = event('gate_settled', 'app/plans', { how: 'overruled' }, 20)
+    expect(composeBriefing({ now: NOW, events: [...events, settled] })).not.toContain(
+      'app/plans: the done-gate',
+    )
+  })
+
   it('names the agents that were still running, which the window reopens', () => {
     const said = composeBriefing({
       now: NOW,

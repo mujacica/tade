@@ -29,6 +29,7 @@ interface Rect {
 }
 interface TalkGeometry {
   panel: Rect | null
+  head: Rect | null
   scroll: Rect | null
   composer: Rect | null
   messages: number
@@ -44,6 +45,7 @@ const TALK_GEOMETRY = `(() => {
   }
   return {
     panel: box('.tade'),
+    head: box('.tade > .mh'),
     scroll: box('.talk-scroll'),
     composer: box('.talk-dock'),
     messages: [...document.querySelectorAll('.talk-scroll .ti')].filter((one) =>
@@ -222,9 +224,9 @@ async function run() {
     await page.reload()
     await page.waitForSelector('.talk-scroll .ti')
 
-    // Amir turned his Duo on Tade's page and the conversation collapsed to its
-    // head and composer. Cross the phone/segmented breakpoint in both directions,
-    // waiting for the layout itself rather than for a fixed sleep.
+    // Amir turned his Duo on Tade's page: the conversation keeps the page, without
+    // a second head beside the navigation's Tade tab. Cross the phone/segmented
+    // breakpoint in both directions, waiting for the layout itself rather than a fixed sleep.
     const duo = async (width: number, height: number, upright: boolean) => {
       await cdp.send('Emulation.setDeviceMetricsOverride', {
         width,
@@ -247,13 +249,14 @@ async function run() {
         page,
         `matchMedia(${JSON.stringify(query)}).matches &&
          document.documentElement.classList.contains('rail-right') &&
-         document.documentElement.classList.contains('nav-tade') === ${upright}`,
+         document.documentElement.classList.contains('nav-tade')`,
       )
     }
     const measured = async (name: string) => {
       const seen = (await page.evaluate(TALK_GEOMETRY)) as TalkGeometry
       const okay =
         seen.panel !== null &&
+        seen.head === null &&
         seen.scroll !== null &&
         seen.composer !== null &&
         seen.messages > 0 &&

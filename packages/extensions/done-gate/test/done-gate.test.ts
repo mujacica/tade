@@ -1,4 +1,12 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  appendFileSync,
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { readRuns, rollup } from '@tade/checks-core'
 import { ConfigSchema, extensionEnabled, parseConfig, routingOf, type TadeEvent } from '@tade/core'
@@ -1050,7 +1058,7 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
     }
   }
 
-  it('grades the work against the ask, writes a red row that is never required, and tells the person and the agent', async () => {
+  it('grades the work against the ask, writes a red row that is never required, and puts it to the person where they decide', async () => {
     const answer = {
       points: [
         { id: 'p1', point: 'plans are in order', grade: 'done', evidence: 'in order on desk' },
@@ -1067,7 +1075,7 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
     const host = await ExtensionHost.load({
       builtin: [doneGateExtension],
       config: {
-        extensions: { 'done-gate': w.settings },
+        extensions: { 'done-gate': { ...w.settings, decides: 'person' } },
         projects: { shop: { root: w.repo.root } },
       },
       home: w.home,
@@ -1139,13 +1147,17 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
     await expect(
       host.call(
         'done_gate_overrule',
-        { task: w.task, point: 'p2', said: '' },
+        { task: w.task, point: 'p2', said: 'looks fine to me', looked: 'verdict.json' },
         { caller: { kind: 'orchestrator' } },
       ),
-    ).rejects.toThrow(/said is needed/)
+    ).rejects.toThrow(/is the person's to decide/)
+    appendFileSync(
+      join(w.home, 'events.jsonl'),
+      `${JSON.stringify(line('said', null, { text: 'Overrule it: the table scrolls sideways on purpose' }, new Date(Date.now() + 1_000)))}\n`,
+    )
     await host.call(
       'done_gate_overrule',
-      { task: w.task, point: 'p2', said: 'the table scrolls sideways on purpose' },
+      { task: w.task, point: 'p2', person: 'the table scrolls sideways on purpose' },
       { caller: { kind: 'orchestrator' }, tade },
     )
     const after = await readRuns(join(w.home, 'projects', 'shop'))
@@ -1156,6 +1168,7 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
     expect(tade.gates.at(-1)?.said).toMatchObject({
       kind: 'settled',
       how: 'overruled',
+      decided: 'person',
       by: 'orchestrator',
     })
     const status = await host.call(
@@ -1163,7 +1176,7 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
       { task: w.task },
       { caller: { kind: 'agent', task: w.task, project: 'shop', cwd: w.repo.root } },
     )
-    expect(status.text).toMatch(/1 overruled · overruled/)
+    expect(status.text).toMatch(/1 overruled · overruled by the person/)
     // A folder an older Tade kept inside the task's went with it, and is said gone.
     rmSync(lastFinished(await readRecord(w.home), w.task)?.folder ?? '', { recursive: true })
     const gone = await host.call(
@@ -1198,21 +1211,30 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
     }
     await host.look('done-gate.finished', look)
     await Promise.all(goingNow())
-    await host.look('done-gate.finished', look)
-    expect(tade.questions).toHaveLength(1)
+    // The orchestrator's to decide: told all of it, and nothing in the Inbox.
+    const first = (await host.look('done-gate.finished', look)).found[0]
+    expect(first?.yours).toMatch(/yours to decide/)
+    expect(first?.yours).not.toMatch(/red on the same ask/)
+    expect(tade.questions).toEqual([])
+    expect(tade.told).toHaveLength(1)
     const answer = await host.call(
       'done_gate_send_back',
       { task: w.task, said: 'and keep the header' },
       { caller: { kind: 'orchestrator' }, tade },
     )
     expect(answer.text).toMatch(/working again/)
-    // Its own agent, with each point, the person's words, and where the shots are.
+    // Its own agent, with each point, what the orchestrator said, and where the shots are.
     expect(tade.sent).toHaveLength(1)
     expect(tade.sent[0]?.task).toBe(w.task)
     expect(tade.sent[0]?.words).toMatch(/not done: fits a phone — no phone row/)
     expect(tade.sent[0]?.words).toMatch(/keep the header/)
     expect(tade.sent[0]?.words).toContain(join('done-gate', 'plans-page'))
-    expect(tade.gates.at(-1)?.said).toMatchObject({ kind: 'settled', how: 'sent back' })
+    expect(tade.sent[0]?.words).toMatch(/Tade’s orchestrator sent this back/)
+    expect(tade.gates.at(-1)?.said).toMatchObject({
+      kind: 'settled',
+      how: 'sent back',
+      decided: 'orchestrator',
+    })
     // Settled: the next look asks nobody again and starts nothing.
     expect((await host.look('done-gate.finished', look)).found).toEqual([])
     expect((await readRecord(w.home)).filter((one) => one.kind === 'started')).toHaveLength(1)
@@ -1230,6 +1252,15 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
     await host.look('done-gate.finished', look)
     await Promise.all(goingNow())
     expect((await readRecord(w.home)).filter((one) => one.kind === 'started')).toHaveLength(2)
+    // Red again on the same ask: nobody is sent back or told by itself, and the
+    // orchestrator is told it is the second and chooses again.
+    const second = await host.look('done-gate.finished', look)
+    expect(second.found).toHaveLength(1)
+    expect(second.found[0]?.key).not.toBe(first?.key)
+    expect(second.found[0]?.yours).toMatch(/its second red on the same ask/)
+    expect(tade.sent).toHaveLength(1)
+    expect(tade.told).toHaveLength(1)
+    expect(tade.questions).toEqual([])
   })
 
   it('settles a send back to an agent still running, and looks again past the day’s cap', async () => {
@@ -1265,7 +1296,7 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
     await host.look('done-gate.finished', look)
     const answer = await host.call(
       'done_gate_send_back',
-      { task: w.task },
+      { task: w.task, said: 'make it fit' },
       { caller: { kind: 'orchestrator' }, tade },
     )
     expect(answer.text).toMatch(/still running, so it was told/)

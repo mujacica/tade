@@ -84,9 +84,10 @@
   }
 }
 /* And with the keys up at any width: a tablet or an unfolded phone has no more
-   height left than a phone does. */
+   height left than a phone does. Three rows and half the next, which says there are
+   more: a fourth took the last whole line of an agent's conversation on a phone. */
 .keyboard-up .trigger {
-  max-height: max(92px, min(240px, calc(var(--room) - 280px)));
+  max-height: max(92px, min(176px, calc(var(--room) - 280px)));
 }
 /* `.dock > *` is as wide as the dock, which said unseen is wider than the screen. */
 .dock > .trigger-heard {

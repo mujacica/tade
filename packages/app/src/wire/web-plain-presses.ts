@@ -13,6 +13,7 @@ import {
 } from '@tade/web'
 import type { ScheduleView } from '../model.ts'
 import {
+  type ActionHere,
   actionRev,
   finishedRev,
   hushRev,
@@ -216,28 +217,28 @@ export function newServerPart(servers: readonly string[]): PlainPart {
   })
 }
 
-/** Extensions: what each one offers to run, as its buttons in the window do. */
+/** Extensions: what one can do now, a row each with its own verb. One project is not asked about. */
 export function actionsPart(
-  actions: readonly { extension: string; id: string; title: string; project: boolean }[],
+  actions: readonly ActionHere[],
   projects: readonly string[],
 ): PlainPart {
-  return partOf('actions', 'What they offer to run', {
-    said: actions.length === 0 ? 'None offers anything.' : '',
+  const asks = projects.length > 1
+  return partOf('actions', 'Do it now', {
     rows: actions.map((one) =>
       rowOf(`${one.extension}:${one.id}`, one.title, {
-        said: one.extension,
-        tone: 'quiet',
+        long: one.about ?? '',
         presses: [
-          pressOf('run', 'Run it', actionRev(one), {
+          pressOf('run', one.press ?? 'Run', actionRev(one), {
             typed: {
               extension: one.extension,
               action: one.id,
-              ...(one.project ? {} : { project: '' }),
+              ...(one.project && asks ? {} : { project: one.project ? (projects[0] ?? '') : '' }),
             },
-            ...(one.project
+            off: one.project && projects.length === 0 ? 'Open a project first.' : '',
+            ...(one.project && asks
               ? {
                   asks: [
-                    askOf('project', 'On', {
+                    askOf('project', 'In which project', {
                       kind: 'pick',
                       value: projects[0] ?? '',
                       options: projects.map((name) => ({ value: name, words: name, note: '' })),

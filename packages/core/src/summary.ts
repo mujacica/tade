@@ -1,5 +1,5 @@
 import type { TadeEvent } from './events.ts'
-import { judgedSays } from './gate.ts'
+import { judgedSays, settledSays } from './gate.ts'
 import { ago } from './history.ts'
 import { leftoversIn, reportedCount } from './leftovers.ts'
 import type { TaskState } from './model.ts'
@@ -308,8 +308,10 @@ export function summariseWork(
       case 'gate_judged':
         summary.gate = event.detail.state === 'failed' ? judgedSays(event) : null
         break
+      // Settled, whoever decided it is said.
       case 'gate_settled':
         summary.gate = null
+        summary.notable.push(settledSays(event))
         break
       case 'task_handing':
         // Let go of, it says why in a whole sentence of its own.

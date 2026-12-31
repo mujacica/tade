@@ -348,6 +348,11 @@ export interface ForgeCapabilities {
    * own press and nothing else's: Tade files no verdict of its own (`notes`).
    */
   approve: boolean
+  /**
+   * Keeps a picture somebody can be shown in what is written there (`attach`),
+   * with nothing added to the repository: no commit, no branch, no release.
+   */
+  pictures: boolean
   /** Cheap "what moved since" — otherwise a watch must list and compare. */
   since: boolean
   /**
@@ -419,6 +424,15 @@ export interface CommitMark {
 }
 
 /** What a review is opened with. */
+/** A picture handed over to be kept (`Forge.attach`). */
+export interface Picture {
+  /** Its file name, which the forge keeps with it: `inbox-phone.png`. */
+  name: string
+  /** `image/png`. */
+  type: string
+  bytes: Uint8Array
+}
+
 export interface OpenRequest {
   repo: string
   head: string
@@ -564,6 +578,19 @@ export interface Forge {
     ref: ReviewRef,
     what: { on: string; notes: readonly Note[]; body?: string },
   ): Promise<readonly NoteReceipt[]>
+  /**
+   * Change a review's description: `change` is handed what it says now, read
+   * just before it is written, and answers what it should say. The same back
+   * writes nothing. Needs `capabilities.write`.
+   */
+  describe(ref: ReviewRef, change: (now: string) => string): Promise<void>
+  /**
+   * Keep a picture where what is written on `repo` can show it, and answer its
+   * address. Whoever may see the repository may see it. **It cannot be taken
+   * back**: there is no call to delete one, so what may be shown is decided
+   * before this is asked. Needs `capabilities.pictures` and `capabilities.write`.
+   */
+  attach(repo: string, picture: Picture): Promise<string>
   /** Change what the forge shows about it. Nothing here merges anything. */
   mark(
     ref: ReviewRef,

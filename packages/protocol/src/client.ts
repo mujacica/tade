@@ -348,6 +348,10 @@ export const NO_ASKS_SETS =
 export const NO_DOCUMENTS_HERE =
   'that Tade is older than this device and sends none of its documents: update it'
 
+/** Why no file beside the documents is listed: the server's welcome does not say `looseDocuments`. */
+export const NO_LOOSE_DOCUMENTS =
+  'that Tade is older than this device and lists only the documents its agents handed over: update it'
+
 /** Why a server's own to-do list is not read: its welcome does not say `todos`. */
 export const NO_TODOS_HERE =
   'that Tade is older than this device and sends none of its to-do list: update it'
@@ -1354,6 +1358,8 @@ export class LinkClient {
           // And the documents waiting on the person, and each task's vitals, on a glance.
           documents: true,
           vitals: true,
+          // And the files beside them that nobody handed over, marked and read only (`looseDocuments`).
+          looseDocuments: true,
           // And the machine's to-do list, a page at a time (`todos`).
           todos: true,
           // And the places, the plan limits and today's spend on a glance.

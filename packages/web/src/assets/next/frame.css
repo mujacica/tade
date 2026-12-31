@@ -18,7 +18,9 @@ body {
   --w-orch: 400px;
   /* The top's own inset is inside this row, never overflowing into the pane. */
   --h-top: calc(52px + var(--sat));
-  /* The phone's own band under it is room the foot bar takes, never covers. */
+  /* The phone's own band under it is room the foot bar takes, never covers.
+     Wide touch screens narrow this to the indicator's own clearance (`side.css`). */
+  --foot-clearance: var(--sab);
   --h-foot: calc(34px + var(--sab));
   display: grid;
   grid-template-columns: var(--w-rail) var(--w-side) minmax(0, 1fr);
@@ -306,7 +308,6 @@ body.on-inbox .grip-side {
   width: 24px;
   height: 24px;
   margin-bottom: calc(var(--s4) + 2px);
-  border-radius: 50%;
   font-size: var(--fs1);
 }
 .rail-tades .rail-tade.on {

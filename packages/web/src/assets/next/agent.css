@@ -353,6 +353,9 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   color: var(--dim);
   font-size: var(--fs2);
 }
+.todo-more {
+  display: none;
+}
 
 /* The same dense action rows, anchored at a desk and at the foot on a phone. */
 .agent-actions {
@@ -611,12 +614,39 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
     min-height: 44px;
   }
 }
-/* Too short for what it asks and its work at once: the pane itself scrolls. */
+/* Too short for what it asks and its work at once: a window's pane itself scrolls. */
 @media (max-height: 520px) {
   .about-body,
   .todo-list {
     max-height: 40dvh;
   }
+}
+/* Under 400px high the 40dvh list leaves under 72px of the conversation; the
+   narrow list keeps its smaller height. The small Duo's 466px side is unchanged. */
+@media (max-width: 720px) and (max-height: 400px) {
+  .todo {
+    position: relative;
+  }
+  .todo-list {
+    max-height: 22dvh;
+  }
+  .todo-more:not([hidden]) {
+    display: block;
+    position: absolute;
+    z-index: 1;
+    right: var(--s4);
+    bottom: 0;
+    left: var(--s4);
+    padding: var(--s1) 0;
+    border-top: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--dim);
+    font-size: var(--fs1);
+    text-align: center;
+    pointer-events: none;
+  }
+}
+@media (min-width: 721px) and (max-height: 520px) {
   .pane:not(:has(> .is-line)):has(> .decide:not([hidden])) {
     overflow-y: auto;
     margin-bottom: var(--sab);
@@ -777,14 +807,16 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
    once its heading and how to answer go to a screen reader (`only-how`, pane.js):
    the line over it says it needs you, and the box says to answer it. A phone on
    its side has no 4px to spare for more than --s1 over it. As low as the line
-   itself goes (`LOW`, pane.js). */
+   itself goes (`LOW`, pane.js). A small Duo on its side or in a tab has no such
+   line and is laid out as close (`LOW_NARROW`): its box is one row while it asks,
+   and only what cannot shrink, a command over its two presses, scrolls the rest. */
 @media (max-height: 700px) {
-  .pane > .is-line ~ .decide {
+  .pane > .decide.is-tight {
     max-height: 66%;
     padding-top: var(--s1);
     padding-bottom: 0;
   }
-  .is-line ~ .decide.only-how :is(h3, .cut) {
+  .decide.is-tight.only-how :is(h3, .cut) {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -794,25 +826,38 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .is-line ~ .decide .in {
+  .decide.is-tight .in {
     gap: var(--s1);
   }
-  .is-line ~ .decide :is(h3, .ask-said, .opt, .cut) {
+  .decide.is-tight :is(h3, .ask-said, .opt, .cut) {
     font-size: var(--fs2);
     line-height: 19px;
   }
-  .is-line ~ .decide .ask legend {
+  .decide.is-tight .ask legend {
     margin-bottom: var(--s1);
   }
-  .is-line ~ .decide .opts {
+  .decide.is-tight .opts {
     gap: var(--s1);
   }
-  .is-line ~ .decide .opt {
+  .decide.is-tight .opt {
     padding: 2px var(--s3);
   }
-  .is-line ~ .decide .opt b {
+  .decide.is-tight .opt b {
     display: inline;
     margin-right: var(--s2);
+  }
+}
+@media (max-width: 720px) and (max-height: 520px) {
+  .pane > .decide.is-tight {
+    max-height: none;
+    overflow-y: auto;
+  }
+  .pane:has(> .decide:not([hidden])) .talk-row:has(> .run-pick:not([hidden])) {
+    flex-wrap: nowrap;
+  }
+  .pane:has(> .decide:not([hidden])) .talk-row:has(> .run-pick:not([hidden])) > textarea {
+    order: 0;
+    flex: 1 1 0;
   }
 }
 /* With the keys up there is room for the box and the newest words. */

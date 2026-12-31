@@ -775,7 +775,7 @@ export const CATALOGUE: readonly CatalogueEntry[] = [
   {
     name: 'sqlite',
     title: 'SQLite',
-    description: 'The same, for a database that is a file.',
+    description: "Read a SQLite file's schema and query it.",
     workflow: [
       'Ask what is in the database a project ships with.',
       'Check a schema change against the file the tests run on.',

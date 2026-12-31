@@ -29,6 +29,7 @@ import {
   TOOL_CALLED,
   VITALS_SAID,
 } from '@tade/protocol/conformance'
+import type { DocumentSaid } from '@tade/protocol/documents'
 import { sessionProof, TOOL_PREVIEW_MOST } from '@tade/protocol/frames'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { askToLink, pollOnce, waitToBeLinked } from '@tade/protocol/linking'
@@ -613,7 +614,24 @@ serverConformance('Tade Server', async () => {
         summary: null,
         rev: 'd1.u',
       }
-      const held = new Map([['pay/plan\nplan.md', { said, words }]])
+      const beside = {
+        task: 'pay/plan',
+        name: 'fix.patch',
+        title: null,
+        at: '2026-12-27T08:00:00.000Z',
+        state: 'written' as const,
+        bytes: 3,
+        waiting: false,
+        decided: null,
+        asked: null,
+        summary: null,
+        rev: 'd0.u',
+        loose: true as const,
+      }
+      const held = new Map<string, { said: DocumentSaid; words: string }>([
+        ['pay/plan\nplan.md', { said, words }],
+        ['pay/plan\nfix.patch', { said: beside, words: '+a\n' }],
+      ])
       server.holdReads('u_1', async (ask) => readDocumentsOf(held, ask))
       server.glances.hold('u_1', async () => ({
         projects: [],
@@ -661,6 +679,7 @@ serverConformance('Tade Server', async () => {
       }))
       return {
         document: { task: 'pay/plan', project: 'pay', name: 'plan.md', title: said.title, repeats },
+        beside: 'fix.patch',
         agent: 'pay/run',
       }
     },

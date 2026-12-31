@@ -488,6 +488,36 @@ export function testForge(
       await forge.resolve(options.ref, thread.id)
     })
 
+    it('changes a description by what it says now, and writes nothing where nothing changed', async () => {
+      const forge = await make()
+      if (!forge.capabilities.write) return
+      await forge.describe(options.ref, (now) => `${now}\n\nadded`)
+      let said = ''
+      await forge.describe(options.ref, (now) => {
+        said = now
+        return now
+      })
+      expect(said.endsWith('\n\nadded')).toBe(true)
+      await expect(forge.describe(options.unknown, (now) => `${now}x`)).rejects.toMatchObject({
+        trouble: 'missing',
+      })
+    })
+
+    it('keeps a picture at an address, or refuses where it says it keeps none', async () => {
+      const forge = await make()
+      const picture = { name: 'a.png', type: 'image/png', bytes: new Uint8Array([1, 2, 3]) }
+      if (!forge.capabilities.pictures) {
+        await expect(forge.attach(options.ref.repo, picture)).rejects.toMatchObject({
+          trouble: 'unsupported',
+        })
+        return
+      }
+      expect(await forge.attach(options.ref.repo, picture)).toMatch(/^https:\/\//)
+      await expect(
+        forge.attach(options.ref.repo, { ...picture, bytes: new Uint8Array() }),
+      ).rejects.toMatchObject({ trouble: 'refused' })
+    })
+
     it('refuses to write with an account that may only read', async () => {
       if (!options.readOnly) return
       const forge = await options.readOnly()
@@ -497,6 +527,7 @@ export function testForge(
       await expect(forge.say(options.ref, { body: 'hello' })).rejects.toThrow()
       await expect(forge.mark(options.ref, { ready: true })).rejects.toThrow()
       await expect(forge.merge(options.ref, 'squash')).rejects.toThrow()
+      await expect(forge.describe(options.ref, (now) => `${now}x`)).rejects.toThrow()
       await expect(forge.approve(options.ref, 'a'.repeat(40))).rejects.toThrow()
       await expect(
         forge.markCommit(options.ref.repo, options.commits.withChecks, {

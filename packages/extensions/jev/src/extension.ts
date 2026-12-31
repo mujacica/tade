@@ -311,7 +311,9 @@ export const jevExtension: TadeExtension = {
   name: 'jev',
   title: 'Jev',
   description:
-    'Asks a judge bounded questions about diffs, logs, requests, plans and queues: probabilities to act on, never verdicts and never prose.',
+    'Reads what agents changed and flags what looks wrong, for you or the agent to check. It gives a likelihood, never a verdict.',
+  summary: 'Flags likely mistakes',
+  icon: 'thought',
   workflow: [
     'Reads branches that go quiet against the review pack, once its watch is on.',
     'Hands what it flagged to the agent that wrote it, which answers with jev_account.',
@@ -402,6 +404,7 @@ export const jevExtension: TadeExtension = {
     {
       key: 'brief',
       kind: 'boolean',
+      unset: true,
       means: 'mention what it flagged in the brief (true unless set false)',
       reach: {
         reach: 'asked',
@@ -411,6 +414,7 @@ export const jevExtension: TadeExtension = {
     {
       key: 'search',
       kind: 'boolean',
+      unset: true,
       means:
         'answer a sentence typed into search that matched nothing, with which of the things already in the list it might mean (true unless set false)',
       reach: {
@@ -421,6 +425,7 @@ export const jevExtension: TadeExtension = {
     {
       key: 'commands',
       kind: 'boolean',
+      unset: true,
       means:
         'read a command an agent is held at that the approval rules do not name, and raise what it takes to allow it (true unless set false); only ever stricter, and only where approvals.mode is policy — nothing is held under bypass',
       reach: {
@@ -953,6 +958,7 @@ export const jevExtension: TadeExtension = {
     {
       id: 'flagged',
       title: 'What Jev flagged',
+      press: 'Show',
       tool: 'jev_findings',
       project: true,
       heard: [/^what did jev (find|flag)/i, /^what has jev (found|flagged)/i],
@@ -960,6 +966,7 @@ export const jevExtension: TadeExtension = {
     {
       id: 'review',
       title: 'Review the latest commits',
+      press: 'Review',
       tool: 'jev_review',
       input: { ref: 'HEAD~5..HEAD' },
       project: true,

@@ -574,7 +574,7 @@ function counted(
 }
 
 /** A row that opens its own page, marked where it is somebody's. */
-function linked(one: Setting, row: PlainRow, mine: Mine): PlainRow {
+export function linked(one: Setting, row: PlainRow, mine: Mine): PlainRow {
   return {
     ...row,
     to: { page: 'settings', at: `row/${one.path}` },
@@ -752,7 +752,12 @@ function bumpPart(settings: readonly Setting[], history: BumpHistory | 'unavaila
   })
 }
 
-function settingRow(group: SettingGroup, one: Setting, wide: boolean, models?: ModelsOf): PlainRow {
+export function settingRow(
+  group: SettingGroup,
+  one: Setting,
+  wide: boolean,
+  models?: ModelsOf,
+): PlainRow {
   const secret = isCredential(group, one)
   const now = secret
     ? one.value !== ''

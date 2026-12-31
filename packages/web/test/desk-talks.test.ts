@@ -1,8 +1,10 @@
+import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import { frameOf } from '../src/assets/next/frame.js'
 import { draftToTade, handTo } from '../src/assets/next/hand.js'
 import { HOME } from '../src/assets/next/place.js'
+import { besideOf } from '../src/assets/next/shell-beside.js'
 import { askedOf, isNew, tadesOf, talkOfProject, talksIn } from '../src/assets/next/talks.js'
 import { applySnapshot, emptyStore } from '../src/assets/store.js'
 import { projector } from '../src/reading.ts'
@@ -183,29 +185,20 @@ describe('the tabs of them', () => {
     expect(talkOfProject(TALKS, 'nobody-has-it')).toBeNull()
   })
 
-  it('are the head of the conversation, one per orchestrator, and nowhere else', () => {
+  it('keeps only the chosen orchestrator in the head, and nowhere else', () => {
     const { ctx, one, view } = page()
     one.update(view())
-    const head = one.front().head as StillElement
-    const tabs = head.querySelectorAll('.talk-tab-h')
+    const tabs = () => (one.front().head as StillElement).querySelectorAll('.talk-tab-h')
     // The mark's glyph, its word for whoever cannot see it, then the name.
-    expect(tabs.map((each) => each.textContent)).toEqual([
-      '●idleTade',
-      '●idleNorthwind',
-      '⠿workingBluefin',
-    ])
-    expect(tabs.map((each) => each.getAttribute('aria-selected'))).toEqual([
-      'true',
-      'false',
-      'false',
-    ])
-    expect(tabs.map((each) => each.title)).toEqual([
-      'Tade, idle',
-      'Northwind, idle, something new',
-      'Bluefin, thinking',
-    ])
-    // A press puts that one in front, in the same head.
-    tabs[1]?.click()
+    expect(tabs().map((each) => each.textContent)).toEqual(['●idleTade'])
+    expect(tabs().map((each) => each.getAttribute('aria-selected'))).toEqual(['true'])
+    expect(tabs().map((each) => each.title)).toEqual(['Tade, idle'])
+    // The choice above changes this one tab; it does not add a second switcher here.
+    one.choose('northwind')
+    one.update(view())
+    expect(tabs().map((each) => each.textContent)).toEqual(['●idleNorthwind'])
+    expect(tabs().map((each) => each.getAttribute('aria-selected'))).toEqual(['true'])
+    tabs()[0]?.click()
     expect(one.chosen()).toBe('northwind')
     // The screens down the right and the drawer list none of them.
     const frame = frameOf(ctx)
@@ -227,15 +220,91 @@ describe('the tabs of them', () => {
     }
   })
 
-  it('count what waits on each only where something does, never a 0', () => {
+  it('keeps the chosen tab, unlit, when a terminal is in front', () => {
+    const { one, view } = page()
+    ;(one as unknown as { beside(value: unknown): void }).beside({
+      on: () => true,
+      leave: () => {},
+      type: () => {},
+    })
+    one.choose('northwind')
+    one.update(view())
+    const tabs = (one.front().head as StillElement).querySelectorAll('.talk-tab-h')
+    expect(tabs.map((each) => each.textContent)).toEqual(['●idleNorthwind'])
+    expect(tabs.map((each) => each.getAttribute('aria-selected'))).toEqual(['false'])
+  })
+
+  it('orders the chosen tab, terminals and `+`, with or without terminals', () => {
+    const { ctx, one, view } = page()
+    const held = {
+      shells: [] as object[],
+      acts: true,
+      opens: true,
+      read: true,
+    }
+    let beside: ReturnType<typeof besideOf> | null = null
+    ctx.paint = () => {
+      beside?.update({ project: 'ledger', now: NOW })
+      one.update(view())
+    }
+    beside = besideOf(ctx, {
+      talk: one,
+      terminals: { now: () => held, took: () => {}, reads: () => 1, again: () => 2 },
+      read: async () => () => ({
+        type: () => {},
+        make: () => {},
+        shut: () => {},
+        close: () => {},
+        update: () => {},
+      }),
+    })
+    ;(one as unknown as { beside(value: unknown): void }).beside(beside)
+    one.choose('northwind')
+    held.shells = [
+      {
+        id: 'ledger/terminals/1',
+        since: 1,
+        project: 'ledger',
+        task: '',
+        name: 'terminal 1',
+        agent: false,
+      },
+      {
+        id: 'ledger/terminals/2',
+        since: 2,
+        project: 'ledger',
+        task: '',
+        name: 'watch',
+        agent: false,
+      },
+    ]
+    ctx.paint()
+    const labels = () =>
+      ((one.front().node as StillElement).querySelector('.talk-tabs-at') as StillElement)
+        .querySelectorAll('.talk-tab-h, .term-add')
+        .map((each) => each.textContent)
+    expect(labels()).toEqual(['●idleNorthwind', 'terminal 1', 'watch', '+'])
+    held.shells = []
+    ctx.paint()
+    expect(labels()).toEqual(['●idleNorthwind', '+'])
+    one.choose(null)
+    ctx.paint()
+    expect(labels()).toEqual(['●idleTade', '+'])
+  })
+
+  it('counts what waits on the chosen one only where something does, never a 0', () => {
     const { one, view } = page()
     const rows = [
       { kind: 'task', project: 'ledger', task: { mark: 'needs-you' } },
       { kind: 'task', project: 'ledger', task: { mark: 'needs-you' } },
     ]
+    one.choose('northwind')
     one.update(view({ rows }))
-    const tabs = (one.front().head as StillElement).querySelectorAll('.talk-tab-h b')
-    expect(tabs.map((each) => each.textContent)).toEqual(['', '2', ''])
+    const tabs = () => (one.front().head as StillElement).querySelectorAll('.talk-tab-h b')
+    expect(tabs().map((each) => each.textContent)).toEqual(['2'])
+    one.choose(null)
+    one.update(view({ rows }))
+    expect(tabs().map((each) => each.textContent)).toEqual([''])
   })
 
   it('is one tab named `orchestrator`, as the window’s, where the machine has one', () => {
@@ -243,6 +312,20 @@ describe('the tabs of them', () => {
     one.update(view())
     const tabs = (one.front().head as StillElement).querySelectorAll('.talk-tab-h')
     expect(tabs.map((each) => each.textContent)).toEqual(['●idleorchestrator'])
+  })
+
+  it('lets terminals yield before the chosen name, without a fraction cap or losing `+`', () => {
+    const css = readFileSync(new URL('../src/assets/next/talk.css', import.meta.url), 'utf8')
+    const rule = css.match(/\.talk-tabs:has\(\+ \.talk-terms\)\s*\{([^}]*)\}/)?.[1] ?? ''
+    const terms = css.match(/^\.talk-terms\s*\{([^}]*)\}/m)?.[1] ?? ''
+    const shrink = (declarations: string) =>
+      Number(declarations.match(/flex:\s*0\s+(\d+)/)?.[1] ?? 0)
+    expect(rule).not.toContain('max-width')
+    expect(shrink(rule)).toBeGreaterThan(0)
+    expect(shrink(terms)).toBeGreaterThan(shrink(rule))
+    expect(terms).toContain('min-width: 20px')
+    // On touch `+` is 44px wide, and so is the room kept for it.
+    expect(css).toMatch(/\n {2}\.talk-terms \{\n {4}min-width: 44px;/)
   })
 })
 
@@ -286,23 +369,22 @@ describe('opening a conversation', () => {
     expect(region.scrollTop).toBeLessThan(FOOT)
   })
 
-  it('lands at the newest line when its tab is pressed', () => {
+  it('lands at the newest line when its chosen tab is pressed', () => {
     const { one, view } = page(TALKS, manyLines(40))
     one.update(view({ on: false }))
-    const region = scrollOf(one)
-    readUp(region)
     const tabs = () => (one.front().head as StillElement).querySelectorAll('.talk-tab-h')
-    tabs()[1]?.click()
+    // Another orchestrator is chosen above, not by a repeated tab in this row.
+    one.choose('northwind')
+    one.update(view({ on: false }))
     expect(one.chosen()).toBe('northwind')
-    one.update(view({ on: false }))
+    expect(tabs()).toHaveLength(1)
+    readUp(scrollOf(one))
     tabs()[0]?.click()
-    expect(one.chosen()).toBeNull()
-    expect(region.scrollTop).toBe(FOOT)
-    // Pressed again while it is in front: taken to the newest too.
-    one.update(view({ on: false }))
-    readUp(region)
+    expect(scrollOf(one).scrollTop).toBe(FOOT)
+    // The chosen tab can be pressed again while it is in front: taken to the newest too.
+    readUp(scrollOf(one))
     tabs()[0]?.click()
-    expect(region.scrollTop).toBe(FOOT)
+    expect(scrollOf(one).scrollTop).toBe(FOOT)
   })
 })
 

@@ -8,7 +8,7 @@ import { kindOf, runSummary, standsAlone, tokensSaid, took } from '../call-words
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { agentCost, agentTokens } from '../figures.js'
 import { foldedIn, stepIn, stepOf, stepSaid } from './agent-row.js'
-import { button } from './make.js'
+import { button, onPocket } from './make.js'
 import { doingSaid } from './words.js'
 
 /** The lane's `BANNER_SAYS`. */
@@ -120,7 +120,7 @@ function moment(at) {
   return Number.isNaN(ms) ? null : ms
 }
 
-/** The phone header's whole pieces, in their order of importance (cost last). */
+/** The phone header's whole pieces, in the order they stand: the last gives way first. */
 export function phoneVitalPartsOf(task, now) {
   if (task === null || task === undefined) return []
   const vitals = task.vitals ?? null
@@ -244,8 +244,9 @@ export function runsOf(on) {
       }
       set(model, said.model, 'model')
       set(thinking, said.thinking ?? '', 'thinking')
-      set(box[0], said.model, 'model')
-      set(box[1], said.thinking ?? '', 'thinking')
+      // A phone's and a Duo's box is for words: there both are in its ⋯.
+      set(box[0], onPocket() ? '' : said.model, 'model')
+      set(box[1], onPocket() ? '' : (said.thinking ?? ''), 'thinking')
       context.hidden = said.context === null
       if (said.context !== null) {
         context.className = `ctx is-${said.context.tone}`
@@ -427,6 +428,25 @@ export function aboutOn(pill, about) {
   about.addEventListener('toggle', () => pill.setAttribute('aria-expanded', String(about.open)))
 }
 
+const VITALS = ['model', 'thinking', 'tokens', 'time', 'cost']
+/** What of the line opens a list, and what a screen reader hears before its words. */
+const PICKS = { model: 'Switch its model', thinking: 'How hard it thinks' }
+
+/** The model or the thinking as a press onto the list the desk's head opens (`runsOf`). */
+function vitalPick(key, on) {
+  if (!(key in PICKS)) return null
+  const node = el('button', { class: 'vital-pick', attrs: { type: 'button' } })
+  const said = el('span', { class: 'vital-said' })
+  into(
+    node,
+    el('span', { class: 'sr-only', text: `${PICKS[key]}, ` }),
+    said,
+    el('span', { class: 'vital-more', text: ' ▾', attrs: { 'aria-hidden': 'true' } }),
+  )
+  node.addEventListener('click', () => on[key]?.(node))
+  return { node, said }
+}
+
 /** The phone's compact header, loaded with the rest of an agent's head. */
 export function mobileHeaderOf({
   ctx,
@@ -436,6 +456,7 @@ export function mobileHeaderOf({
   tools,
   title,
   row,
+  on = {},
   now = () => Date.now(),
 }) {
   const name = el('div', { class: 'agent-name' })
@@ -451,8 +472,15 @@ export function mobileHeaderOf({
   else if (back !== undefined) back.after(name)
   else head.append(name)
   into(name, title, vitals)
+  // Each piece is one node for as long as the head is: the time moves every second, and
+  // a press made again under a finger would lose the tap and the list it opened.
+  const rows = VITALS.map((key, at) => {
+    const sep = el('span', { class: 'agent-vital-sep', text: at === 0 ? '' : ' · ' })
+    const node = el('span', { class: 'agent-vital', attrs: { 'data-vital': key } })
+    return { key, sep, node, pick: vitalPick(key, on) }
+  })
+  into(vitals, ...rows.flatMap((one) => [one.sep, one.node]))
   let parts = []
-  let rows = []
   let signature = ''
   let measured = ''
   const draw = (kept) => {
@@ -496,17 +524,16 @@ export function mobileHeaderOf({
       room + 1
     let kept = parts.map((one) => one.key)
     draw(kept)
-    // Give up whole pieces, never a word or a figure cut in two. Cost is the
-    // last piece given up. If even that cannot fit, scroll it whole rather than
-    // clip it; every ordinary phone and Duo width takes the hidden-overflow path.
-    for (const key of ['thinking', 'model', 'tokens', 'time', 'cost']) {
-      if (fits() || kept.length <= 1) break
-      const next = kept.filter((one) => one !== key)
-      if (next.length === kept.length) continue
-      kept = next
+    // Measured as wide as its words are: the model's own giving way would say all of it fits.
+    vitals.classList.add('is-measuring')
+    // Give up whole pieces from the end, never a figure cut in two. The model is
+    // never given up: past the whole line, its own words end in an ellipsis.
+    for (const key of VITALS.slice(1).reverse()) {
+      if (fits()) break
+      kept = kept.filter((one) => one !== key)
       draw(kept)
     }
-    vitals.style.overflowX = fits() ? 'hidden' : 'auto'
+    vitals.classList.remove('is-measuring')
   }
   if (typeof globalThis.ResizeObserver === 'function')
     new globalThis.ResizeObserver(fit).observe(vitals)
@@ -551,23 +578,24 @@ export function mobileHeaderOf({
       document.body.classList.toggle('on-agent', open)
       aboutToggle.hidden = !agent
       const task = row()?.task ?? null
-      const next = agent ? phoneVitalPartsOf(task, now()) : []
+      const next = (agent ? phoneVitalPartsOf(task, now()) : []).map((one) => ({
+        ...one,
+        // Pressed only where the machine offers it; else it is plain words.
+        press: one.key in PICKS && task.can?.some(({ verb }) => verb === one.key) === true,
+      }))
       const saidParts = JSON.stringify(next)
-      vitals.hidden = !agent
+      vitals.hidden = next.length === 0
       if (saidParts !== signature) {
         signature = saidParts
         measured = ''
         parts = next
-        rows = parts.map((one, at) => {
-          const sep = el('span', { class: 'agent-vital-sep', text: at === 0 ? '' : ' · ' })
-          const node = el('span', {
-            class: 'agent-vital',
-            text: one.text,
-            attrs: { 'data-vital': one.key },
-          })
-          return { key: one.key, sep, node }
-        })
-        vitals.replaceChildren(...rows.flatMap((one) => [one.sep, one.node]))
+        for (const { key, node, pick } of rows) {
+          const part = parts.find((one) => one.key === key)
+          if (part?.press) {
+            textIn(pick.said, part.text)
+            if (pick.node.parentNode !== node) node.replaceChildren(pick.node)
+          } else textIn(node, part?.text)
+        }
         draw(parts.map((one) => one.key))
       }
       fit()

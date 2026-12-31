@@ -102,6 +102,31 @@ testForge('github', () => make({ privateRepos: ['acme/api'] }).forge, {
 })
 
 describe('GitHub, in the port\u2019s words', () => {
+  it('keeps a picture where gh does, by the repository’s number and as its bytes', async () => {
+    const { forge, replay } = make()
+    const picture = { name: 'inbox phone.png', type: 'image/png', bytes: new Uint8Array([1, 2]) }
+    expect(await forge.attach('acme/api', picture)).toBe(
+      'https://github.com/user-attachments/assets/1',
+    )
+    expect(replay.calls.at(-1)).toBe(
+      'POST https://uploads.github.com/user-attachments/assets?name=inbox+phone.png&content_type=image%2Fpng&repository_id=4201',
+    )
+    expect(replay.bodies.at(-1)).toEqual({ bytes: 2 })
+    const asked = replay.calls.length
+    const large = { ...picture, bytes: new Uint8Array(10 * 1024 * 1024 + 1) }
+    await expect(forge.attach('acme/api', large)).rejects.toMatchObject({ trouble: 'refused' })
+    expect(replay.calls).toHaveLength(asked)
+  })
+
+  it('says a sign-in may not keep one there, which GitHub answers as a 404', async () => {
+    const { forge } = make({ noPictures: true })
+    const picture = { name: 'a.png', type: 'image/png', bytes: new Uint8Array([1]) }
+    await expect(forge.attach('acme/api', picture)).rejects.toMatchObject({
+      trouble: 'auth',
+      message: expect.stringMatching(/only from somebody who may write to acme\/api/),
+    })
+  })
+
   it('reads a pull request as a review, with the task its body names', async () => {
     const { forge } = make()
     const review = await forge.review({ repo: 'acme/api', number: 412, host: 'github.com' })

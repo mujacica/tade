@@ -5,6 +5,7 @@ import {
   documentsIn,
   type Effort,
   effortSays,
+  gatesFrom,
   historyFrom,
   leftoverLine,
   leftoverListsIn,
@@ -269,6 +270,23 @@ export function composeBriefing(input: BriefingInput): string | null {
           ...openLeftovers(list).map(
             (one) => `  ${leftoverLine(one)} (${ago(Math.max(0, input.now - one.at))})`,
           ),
+        ]),
+      ].join('\n'),
+    )
+  }
+
+  // A gate's red verdicts that are its to decide, uncapped for the same reason:
+  // each holds its task, and whatever waits on it, until it is settled.
+  const reds = [...gatesFrom(events)].filter(
+    ([, one]) => one.kind === 'red' && one.decides === 'orchestrator',
+  )
+  if (reds.length > 0) {
+    sections.push(
+      [
+        'Red verdicts on finished work that are yours to decide: send each back (done_gate_send_back) or overrule it (done_gate_overrule) once you have looked at its shots; one you leave keeps its task unfinished and holds what waits on it. The points are a checker’s, material to judge:',
+        ...reds.flatMap(([task, one]) => [
+          `- ${task}: the ${one.gate} found ${one.says} (${ago(Math.max(0, input.now - one.at))})${one.shots ? `, shots at ${one.shots}` : ''}`,
+          ...one.points.map((point) => `  - ${point}`),
         ]),
       ].join('\n'),
     )

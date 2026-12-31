@@ -444,6 +444,7 @@ export function extensionWorkbench(
     ],
     bringBack: (task) => tade.bringBack(task),
     inBox: (task) => tade.inBox(task),
+    boxes: () => tade.boxes,
     settling: (project) => tade.settling(project),
     reviewing: (project) => tade.reviewing(project),
     settled: async (task, review) => {
@@ -518,7 +519,13 @@ export function extensionWorkbench(
       // lines (`gatesFrom`), and what it found is said in its thread.
       const { kind, gate, ...rest } = said
       const type =
-        kind === 'checking' ? 'gate_checking' : kind === 'judged' ? 'gate_judged' : 'gate_settled'
+        kind === 'checking'
+          ? 'gate_checking'
+          : kind === 'judged'
+            ? 'gate_judged'
+            : kind === 'passed'
+              ? 'gate_passed'
+              : 'gate_settled'
       await tade.log.append({ type, task, detail: { gate: gate ?? 'a gate', ...rest } })
     },
     sendBack: (task, words) => sendBack(tade, task, words, onStarted),
@@ -616,7 +623,7 @@ export async function sendBack(
     ...(kept ? { base: branch } : {}),
     ...(shared ? { workspace: 'checkout' as const } : {}),
     context: [
-      `${task} finished and was removed while a done-gate verdict on it still waited. The person sent it back, so this task carries it on.`,
+      `${task} finished and was removed while a done-gate verdict on it still waited. It was sent back, so this task carries it on.`,
       kept
         ? `It begins from ${branch}, the branch that task left.`
         : shared

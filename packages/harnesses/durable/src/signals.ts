@@ -468,6 +468,7 @@ export class Watcher {
 
   private answer(message: Record<string, unknown>, at: number, out: Step): void {
     const content = Array.isArray(message.content) ? message.content : []
+    const calls: Step['said'] = []
     let text = ''
     for (const part of content) {
       if (!isObject(part)) continue
@@ -477,7 +478,7 @@ export class Watcher {
         const input = isObject(part.arguments) ? part.arguments : {}
         const writes = writesOf(part.name, input)
         const asks = asksOf(part.name, input)
-        out.said.push({
+        calls.push({
           type: 'tool_call',
           callId,
           tool: part.name,
@@ -489,9 +490,12 @@ export class Watcher {
       }
     }
     // A message the partial already said in pieces is said whole too: `message` is what Tade keeps.
+    // Before its calls: a call ends the words above it wherever they are drawn as they come, so the
+    // whole said after one was drawn, and sent to a phone, a second time under it.
     if (text.trim()) {
       out.said.push({ type: 'message', text })
     }
+    out.said.push(...calls)
     this.partial = ''
     const provider = typeof message.provider === 'string' ? message.provider : ''
     const model = typeof message.model === 'string' ? message.model : ''

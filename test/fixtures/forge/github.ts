@@ -112,6 +112,8 @@ export interface ReplayOptions {
   scopes?: string
   /** Repositories that are private, as `GET /repos/{repo}` says; every other one is public. */
   privateRepos?: readonly string[]
+  /** A sign-in that may keep no picture there, which GitHub answers as a 404. */
+  noPictures?: boolean
   /** Who the token belongs to. */
   me?: string
   /**
@@ -238,6 +240,7 @@ export function githubReplay(options: ReplayOptions = {}): GithubReplay {
   /** Comments written on an issue's conversation here, by number, as GitHub lists them. */
   const written: { number: number; comment: Record<string, unknown> }[] = []
   let lastHeadSha = ''
+  let pictures = 0
   const me = options.me ?? 'mujacica'
   const readOnly = options.scopes !== undefined && !/repo/.test(options.scopes)
 
@@ -273,7 +276,9 @@ export function githubReplay(options: ReplayOptions = {}): GithubReplay {
     // id-to-commit table nothing here would ever read back.
     const asked = /\/actions\/runs\?head_sha=([^&]+)/.exec(url)
     if (asked?.[1]) lastHeadSha = asked[1]
-    if (init?.body) bodies.push(JSON.parse(String(init.body)))
+    // A picture's bytes are no JSON: kept as how many there were.
+    if (init?.body instanceof Uint8Array) bodies.push({ bytes: init.body.length })
+    else if (init?.body) bodies.push(JSON.parse(String(init.body)))
     if (options.unreachable) {
       throw Object.assign(new TypeError('fetch failed'), {
         cause: Object.assign(new Error('getaddrinfo ENOTFOUND api.github.com'), {
@@ -439,6 +444,7 @@ export function githubReplay(options: ReplayOptions = {}): GithubReplay {
     const repo = /\/repos\/([^/]+\/[^/]+)$/.exec(url)
     if (repo)
       return answer({
+        id: 4201,
         full_name: repo[1],
         private: (options.privateRepos ?? []).includes(repo[1] ?? ''),
       })
@@ -452,6 +458,15 @@ export function githubReplay(options: ReplayOptions = {}): GithubReplay {
         return answer({ message: 'Unprocessable Entity: commit_id is not the head' }, 422)
       }
       return answer({ id: 7001, state: 'APPROVED', commit_id: sent.commit_id })
+    }
+    // A picture kept, as `gh pr edit --attach` hands one over: by the repository's number, and a
+    // 404 where it may not be written to.
+    if (url.startsWith('https://uploads.github.com/user-attachments/assets?')) {
+      const said = new URL(url).searchParams
+      if (method !== 'POST' || said.get('repository_id') !== '4201' || options.noPictures)
+        return answer({ message: 'Not Found' }, 404)
+      pictures += 1
+      return answer({ url: `https://github.com/user-attachments/assets/${pictures}` }, 201)
     }
     // A commit status, GitHub's mark beside a commit's checks.
     if (/\/repos\/[^/]+\/[^/]+\/statuses\/[0-9a-f]+$/.test(url) && method === 'POST') {
@@ -639,8 +654,13 @@ export function githubReplay(options: ReplayOptions = {}): GithubReplay {
     if (pull) {
       const node = nodes.find((one) => one.number === Number(pull[2]))
       if (!node) return answer({ message: 'Not Found' }, 404)
+      if (method === 'PATCH') {
+        const sent = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+        if (typeof sent.body === 'string') node.body = sent.body
+      }
       return answer({
         number: node.number,
+        body: node.body ?? null,
         head: { sha: node.headRefOid },
         base: { sha: node.baseRefOid ?? 'base0000000000000000000000000000000000000' },
       })

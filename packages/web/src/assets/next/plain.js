@@ -30,7 +30,10 @@ export const PLAIN_WORDS = {
   devices: { name: 'Devices', said: 'What may open this page, pairing and notifications' },
   shares: { name: 'Shares', said: 'The links you handed out: read-only or not, and revoke' },
   notes: { name: 'Notes', said: 'What you told Tade to remember' },
-  extensions: { name: 'Extensions and tool servers', said: 'What is on, and what it offers' },
+  extensions: {
+    name: 'Extensions',
+    said: 'Extensions and tool servers: what is on, and what needs you',
+  },
   updates: { name: 'Updates', said: 'What Tade runs, and what is newer' },
   chats: { name: 'Chats', said: 'Other chats: open, closed, and brought back' },
   folders: { name: 'Open or close a project', said: 'A folder on this machine, as a project' },

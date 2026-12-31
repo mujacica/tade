@@ -83,6 +83,12 @@ tools registered by Tade's own pi extensions, which call back to Tade. What only
   picking it up is approving it, as for a Tade Server's intake under `propose`. `jev.mistakes` is the one that does,
   because a check proposed by a judge changes how a project checks itself. It may only ever **hold**
   — there is no value that hurries work a watch would otherwise have made.
+- **Something it can say about a change goes in the review's description as its own section**
+  (`describe`, `extensions/core/src/describe.ts`; the done-gate's screenshots are the example). It may
+  take minutes, is asked again after each push, answers null to leave what is there, and puts what
+  went wrong in `problem`, which stays on this machine. `private: null` is public.
+- **A finding that is the orchestrator's to decide says so** (`Finding.yours`: what each answer does):
+  it is told the whole finding, and never to put it to the person first.
 - **`ready()` never touches the network** — it runs before the window opens. Return what to do
   ("set $SENTRY_AUTH_TOKEN…"), not that something failed. It reads files, so it is **asked
   again** (`askReady`) before every look, when the Extensions page or `tade_watches` reads it, and
@@ -95,6 +101,9 @@ tools registered by Tade's own pi extensions, which call back to Tade. What only
   (`ExtensionWorkbench.frozen`): Away's own glance, standings and stream lines, cleaned, copied
   once. The done-gate serves it to a phone app on a throwaway `tade/1` that refuses every press
   (`frozen.ts`), so the app is judged against the person's real work and touches none of it.
+- **Say what it does in `summary`**, under 30 characters and with no tool names, and pick its `icon`
+  (`ExtensionIcon`): both are its row on every surface's Extensions list. A `boolean` setting says
+  what it is `unset`, so its switch stands right; an action says its verb in `press`.
 - **Say how it is used, in `workflow`.** A few lines for a person, each one way it is actually
   reached for, in the order somebody would meet them — shown on its page in Extensions, unedited.
   `description` is one sentence and `orchestrator()` / `agents()` are written for models; this is
