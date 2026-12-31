@@ -294,13 +294,13 @@ serverConformance('Tade Server', async () => {
   return {
     url,
     lane: null,
-    // An agent's own Screen lookup as cleaned rows: a phone or a browser is never sent their bytes,
-    // and opens no terminal of its own — the suite links a device as `local`, a person's own Tade.
+    // Its agents' lanes as cleaned rows: a phone or a browser is never sent their bytes, and opens
+    // no terminal of its own — the suite links a device as `local`, a person's own Tade.
     shells: {
       project: 'pay',
       opens: false,
       agent: async () => {
-        const listed = await server.shellsFor('u_1', true)
+        const listed = await server.shellsFor('u_1')
         const one = listed.shells.find((row) => row.id === 'pay/fix-refund/agent')
         if (one === undefined) throw new Error('the agent’s lane was not listed')
         return { id: one.id, since: one.since }

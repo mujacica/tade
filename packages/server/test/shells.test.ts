@@ -108,13 +108,10 @@ async function until(done: () => boolean, what: string): Promise<void> {
 const me = { user: 'u_1', device: '0a1b2c3d4e5f6a7b', kind: 'phone' }
 
 describe('a Tade Server’s agents’ screens, as cleaned rows', () => {
-  it('keeps an agent’s lane out of the shells read, and draws its own Screen with every key taken out', async () => {
+  it('lists an agent’s lane marked as an agent, and draws its own Screen with every key taken out', async () => {
     const one = lane(`agent ready\r\n$ export AWS_SECRET_ACCESS_KEY=${KEY}\r\n$ `)
     const { shells } = await shellsOver(one)
-    const publicList = ShellsSaid.parse(await shells.list(me))
-    expect(publicList.shells).toEqual([])
-    expect(publicList.acts).toBe(false)
-    const listed = ShellsSaid.parse(await shells.list(me, true))
+    const listed = ShellsSaid.parse(await shells.list(me))
     expect(listed).toMatchObject({ why: null, acts: true, opens: false, mode: 'cleaned' })
     expect(listed.shells).toEqual([
       expect.objectContaining({ id: LANE, project: 'pay', task: 'pay/fix-refund', agent: true }),
@@ -155,7 +152,7 @@ describe('a Tade Server’s agents’ screens, as cleaned rows', () => {
   it('types into an agent’s screen only once this device took its keyboard, counting keys and never saying them', async () => {
     const one = lane('$ ')
     const { shells, lines } = await shellsOver(one)
-    const since = (await shells.list(me, true)).shells[0]?.since ?? -1
+    const since = (await shells.list(me)).shells[0]?.since ?? -1
     const act = (
       act: Record<string, unknown>,
       key = `k-${Math.random().toString(36).slice(2, 12)}`,
@@ -163,11 +160,9 @@ describe('a Tade Server’s agents’ screens, as cleaned rows', () => {
     const untaken = await act({ do: 'type', id: LANE, since, data: 'ls', pasted: false })
     expect(untaken.refused).toMatch(/take the agent’s keyboard/)
     expect((await act({ do: 'take', id: LANE, since })).outcome).toMatchObject({ said: 'taken' })
-    expect((await shells.list(me, true)).shells[0]?.taken).toBe(true)
+    expect((await shells.list(me)).shells[0]?.taken).toBe(true)
     // Another device does not hold it.
-    expect((await shells.list({ ...me, device: 'ffffffffffffffff' }, true)).shells[0]?.taken).toBe(
-      false,
-    )
+    expect((await shells.list({ ...me, device: 'ffffffffffffffff' })).shells[0]?.taken).toBe(false)
     const typed = await act(
       { do: 'type', id: LANE, since, data: 'hunter2\r', pasted: false },
       'k-typed-01',
@@ -211,7 +206,7 @@ describe('a Tade Server’s agents’ screens, as cleaned rows', () => {
   it('opens, renames and closes no terminal from a device', async () => {
     const one = lane('$ ')
     const { shells } = await shellsOver(one)
-    const since = (await shells.list(me, true)).shells[0]?.since ?? -1
+    const since = (await shells.list(me)).shells[0]?.since ?? -1
     for (const act of [
       { do: 'open', project: 'pay', task: '', cols: 60, rows: 12 },
       { do: 'rename', id: LANE, since, name: 'mine' },
@@ -223,7 +218,7 @@ describe('a Tade Server’s agents’ screens, as cleaned rows', () => {
   it('lets go of a take, and ends the follow holding it, once the person may no longer act', async () => {
     const one = lane('$ ')
     const { shells, may } = await shellsOver(one)
-    const since = (await shells.list(me, true)).shells[0]?.since ?? -1
+    const since = (await shells.list(me)).shells[0]?.since ?? -1
     expect(
       (await shells.act(me, { key: 'k-take-0001', act: { do: 'take', id: LANE, since } })).outcome
         ?.said,
@@ -233,7 +228,7 @@ describe('a Tade Server’s agents’ screens, as cleaned rows', () => {
     may.act = false
     one.print('more\r\n')
     await until(() => seen.over() === 'let go', 'the take let go of')
-    expect((await shells.list(me, true)).acts).toBe(false)
+    expect((await shells.list(me)).acts).toBe(false)
     const typed = await shells.act(me, {
       key: 'k-type-0001',
       act: { do: 'type', id: LANE, since, data: 'x', pasted: false },
@@ -316,7 +311,7 @@ describe('a Tade Server’s terminals to a phone', () => {
       expect(ShellsSaid.parse(JSON.parse(read.body ?? 'null'))).toMatchObject({
         opens: false,
         mode: 'cleaned',
-        shells: [],
+        shells: [expect.objectContaining({ id: LANE, agent: true })],
       })
     } finally {
       await client.close()

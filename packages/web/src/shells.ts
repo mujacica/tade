@@ -164,10 +164,10 @@ export interface ShellRaw {
 /** The window's half of reading them. Nothing here throws: what went wrong is a `why`. */
 export interface WebShells {
   /**
-   * Person-opened terminals by default; `device` is asked whether it holds an agent's keyboard.
-   * `includeAgents` is for an agent's own Screen page, never a Terminals list or `tade/1` read.
+   * Which there are, including agents' screens marked `agent: true`; `device` is asked whether
+   * it holds an agent's keyboard. Away filters agent rows out of Terminals lists and counts.
    */
-  list(device?: string, includeAgents?: boolean): readonly ShellRow[]
+  list(device?: string): readonly ShellRow[]
   /**
    * What changed since `cursor`, once something has; the whole of it for no cursor.
    * A follow by a device that took an agent's keyboard ends `let go` once acting

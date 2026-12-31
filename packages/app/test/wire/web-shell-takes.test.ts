@@ -88,12 +88,12 @@ describe('an agent’s keyboard from a device', () => {
       said: 'taken',
     })
     expect((await one.shells.act({ do: 'take', ...agentAt }, phone)).did).toBe(false)
-    expect(one.shells.list('d_phone', true).find((row) => row.id === AGENT)?.taken).toBe(true)
-    // The ordinary list is person-opened terminals only; the Screen lookup is explicit.
-    expect(one.shells.list('d_phone').some((row) => row.id === AGENT)).toBe(false)
+    expect(one.shells.list('d_phone').find((row) => row.id === AGENT)?.taken).toBe(true)
+    // The read carries the agent row marked as such; Away's Terminals list filters it on the device.
+    expect(one.shells.list('d_phone').find((row) => row.id === AGENT)?.agent).toBe(true)
     expect(one.shells.list('d_phone').some((row) => row.id === SHELL)).toBe(true)
     // Somebody else's device holds nothing for having been near it.
-    expect(one.shells.list('d_other', true).find((row) => row.id === AGENT)?.taken).toBe(false)
+    expect(one.shells.list('d_other').find((row) => row.id === AGENT)?.taken).toBe(false)
     expect(
       await one.shells.act({ do: 'type', ...agentAt, data: 'ls', pasted: false }, phone),
     ).toMatchObject({ said: 'typed' })

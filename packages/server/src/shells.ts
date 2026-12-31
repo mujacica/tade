@@ -16,20 +16,19 @@ import {
 import { keysTyped, type Receipts, screenWithoutCredentials } from '@tade/web'
 import { vtOf } from '../../web/src/assets/full-vt.js'
 
-// A Tade Server's agent screens as cleaned rows (`shells`, `@tade/protocol/shells`):
-// the one way a phone, a browser or an app reaches one by its explicit Screen lookup,
+// A Tade Server's terminals as cleaned rows (`shells`, `@tade/protocol/shells`):
+// the one way a phone, a browser or an app reaches one of its agents' screens,
 // because every device on a server is remote — decided 30 Dec, "for remote
 // connections it should be cleaned shells over tade/1".
 //
-// **The public `shells` read lists only terminals a person opened.** Its boxes hold
-// agents' lanes, not project terminals, so that read is empty here; an agent's own
-// Screen remains reachable by id, never as a Terminals row. A node hands a lane over
-// as bytes and draws nothing (`node/src/lanes.ts`), so the screen is drawn here: a VT
-// of Tade's own (`full-vt.js`, the one a laptop's page draws a full terminal with) per
-// lane somebody follows, fed the node's bytes, read into rows, and every row cleaned
-// of keys and credentials (`screenWithoutCredentials`) before it leaves — with what
-// this terminal showed of keys before, so a piece of one is known where nothing beside
-// it says so. No bytes leave, ever.
+// **Its `shells` read lists its agents' lanes, each marked `agent: true`.** Away's
+// Terminals list and count filter those rows on the device; an agent's own Screen
+// lookup uses the same rows. A node hands a lane over as bytes and draws nothing
+// (`node/src/lanes.ts`), so the screen is drawn here: a VT of Tade's own (`full-vt.js`,
+// the one a laptop's page draws a full terminal with) per lane somebody follows, fed
+// the node's bytes, read into rows, and every row cleaned of keys and credentials
+// (`screenWithoutCredentials`) before it leaves — with what this terminal showed of
+// keys before, so a piece of one is known where nothing beside it says so. No bytes leave, ever.
 //
 // **What a device may do is what it may to an agent's lane**: follow it, read
 // further back, take its keyboard and give it back, type once it holds it, and
@@ -38,7 +37,7 @@ import { vtOf } from '../../web/src/assets/full-vt.js'
 // words. Each act is kept once per key in the server's own receipts and is a
 // `web_did` line counting keys, never what was typed, as a laptop's page writes.
 //
-// **Who may**: a lane is followed and read only in a project the person
+// **Who may**: a lane is listed, followed and read only in a project the person
 // may read now (`sees`), and acted on only where they may act there now
 // (`refuses`, `actRefusal`), both asked at every look and every act; a take is
 // let go of, and the follow holding it ended `let go`, once they may not.
@@ -154,12 +153,8 @@ export class ServerShells {
     this.doors = doors
   }
 
-  /**
-   * The person-opened terminals this person may read. A server's boxes hold agents' lanes, not
-   * project terminals, so the public read is empty here; `includeAgents` is only for looking up
-   * an agent's own Screen by id, never for the Terminals list or a device's `shells` read.
-   */
-  async list(asker: Asking, includeAgents = false): Promise<ShellsSaid> {
+  /** The `shells` read: the agents' lanes this person may read, and whether they may act. */
+  async list(asker: Asking): Promise<ShellsSaid> {
     this.checkTakes()
     const boxes = await this.doors.boxes()
     if (typeof boxes === 'string') {
@@ -170,7 +165,7 @@ export class ServerShells {
     for (const box of boxes) {
       if (!this.doors.sees(asker.user, projectOf(box.task))) continue
       const lane = box.lanes.find((one) => one.lane === agentOf(box.task) && one.alive)
-      if (lane === undefined || !includeAgents) continue
+      if (lane === undefined) continue
       const since = this.since(lane.lane)
       shells.push({
         id: lane.lane,
@@ -426,7 +421,7 @@ export class ServerShells {
     if (this.since(lane, false) !== since) {
       // A lane not listed since this server started is listed once, to be named.
       // A list that broke is said, and the lane reads as gone rather than as a crash.
-      await this.list({ user: '', device: '' }, true).catch((cause: unknown) =>
+      await this.list({ user: '', device: '' }).catch((cause: unknown) =>
         this.doors.trouble(`the terminals could not be listed: ${String(cause).slice(0, 160)}`),
       )
       if (this.since(lane, false) !== since) return 'gone'

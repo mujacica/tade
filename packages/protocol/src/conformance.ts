@@ -454,9 +454,9 @@ export interface ServerUnderTest {
    * refused in words. Absent on a server that shows its terminals to no device,
    * which must then say `shells` false with why. `opens` false is a server that
    * opens no new terminal from a device — a Tade Server, whose lanes are its
-   * agents' in boxes — which refuses `open`, `rename` and `close` in words. Its
-   * agent's lane can still be followed, typed into and resized by id, but is never
-   * a row in the `shells` read.
+   * agents' in boxes — which refuses `open`, `rename` and `close` in words and
+   * is followed, typed into and resized on its agent's lane alone. That lane is
+   * listed too, marked `agent: true`; devices filter it out of Terminals lists and counts.
    */
   shells?: {
     project: string
@@ -4921,10 +4921,10 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       // Listed with how this device is shown them: never `full` off the machine's own door.
       const before = ShellsSaid.parse(await read('shells'))
       expect(before.mode).toBe(shells.terminalHere ? 'full' : 'cleaned')
-      expect(before.acts).toBe(shells.opens !== false)
+      expect(before.acts).toBe(true)
       // Opened in a project, as the window's New terminal opens one — or, on a server that opens
-      // none from a device, refused in words. An agent's own lane is followed and typed into by id,
-      // but is never a row in the `shells` read.
+      // none from a device, refused in words, and its agent's own lane followed and typed into.
+      // Agent rows stay in the read, marked `agent: true`; devices filter their Terminals list.
       const opens = shells.opens !== false
       expect(before.opens).toBe(opens)
       const opening = { do: 'open', project: shells.project, task: '', cols: 60, rows: 12 }
@@ -4941,8 +4941,7 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       } else {
         shell = await shells.agent()
         const listed = ShellsSaid.parse(await read('shells'))
-        expect(listed.shells.some((one) => one.agent === true)).toBe(false)
-        expect(listed.shells).not.toContainEqual(expect.objectContaining({ ...shell, agent: true }))
+        expect(listed.shells).toContainEqual(expect.objectContaining({ ...shell, agent: true }))
         expect((await act({ do: 'take', ...shell })).outcome?.said).toBe('taken')
       }
       const { id } = shell
@@ -4986,9 +4985,7 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       else expect(untaken.refused).toBeTruthy()
       expect((await act({ do: 'close', ...agent })).refused).toBeTruthy()
       expect((await act({ do: 'take', ...agent })).outcome?.said).toBe('taken')
-      const withAgentTaken = ShellsSaid.parse(await read('shells'))
-      expect(withAgentTaken.shells.some((one) => one.agent === true)).toBe(false)
-      expect(withAgentTaken.shells).not.toContainEqual(
+      expect(ShellsSaid.parse(await read('shells')).shells).toContainEqual(
         expect.objectContaining({ ...agent, agent: true, taken: true }),
       )
       expect((await act({ do: 'type', ...agent, data: 'ls', pasted: false })).outcome?.said).toBe(

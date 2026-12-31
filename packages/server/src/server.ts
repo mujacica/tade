@@ -544,7 +544,7 @@ export class Server {
   private desk: Desk | null = null
   /** The acts devices ask for, once it listens for them. */
   private acts: ServerActs | null = null
-  /** Agent Screen lookups, drawn for devices as cleaned rows while it listens (`shells.ts`). */
+  /** Its agents' lanes, drawn for devices as cleaned rows while it listens (`shells.ts`). */
   private shells: ServerShells | null = null
   /** The local Tades linked here as places on their owners' rails (`hub.ts`), once devices are listened for. */
   private hub: Hub | null = null
@@ -1635,9 +1635,9 @@ export class Server {
       type: 'web_paired' | 'web_revoked' | 'web_denied' | 'web_proved',
       detail: Record<string, unknown>,
     ) => writeNote({ type, actor: 'system', for: this.owner, detail })
-    // Agent Screen lookups as cleaned rows (`shells.ts`): drawn here off their nodes' bytes,
-    // each act kept in the one receipts every act is, and asked of `people.yaml` each time.
-    // The public `shells` read lists only terminals a person opened.
+    // Its agents' lanes as cleaned rows to any device (`shells.ts`): drawn here off their nodes'
+    // bytes, each act kept in the one receipts every act is, and asked of `people.yaml` each time.
+    // Devices filter agent rows out of their Terminals lists and counts.
     const lanes = opts.lanes
     const shells = new ServerShells({
       boxes: () =>
@@ -2482,14 +2482,11 @@ export class Server {
     return this.acts?.holdReads(user, reads) ?? (() => {})
   }
 
-  /**
-   * The person-opened terminals a user's devices are listed now (`shells` read). `includeAgents`
-   * is only for an agent's own Screen lookup, never for the Terminals list or a phone's read.
-   */
-  async shellsFor(user: string, includeAgents = false): Promise<ShellsSaid> {
+  /** The agents' lanes a user's devices are listed now (`shells` read), as a phone of theirs reads them. */
+  async shellsFor(user: string): Promise<ShellsSaid> {
     if (this.shells === null)
       return { shells: [], why: 'off', acts: false, opens: false, mode: 'cleaned' }
-    return this.shells.list({ user, device: '' }, includeAgents)
+    return this.shells.list({ user, device: '' })
   }
 
   /**
