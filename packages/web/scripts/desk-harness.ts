@@ -29,7 +29,8 @@ export const SIZES = [
   { name: 'duo-small', width: 466, height: 678, touch: true, insets: [84, 0, 34, 0] },
   { name: 'duo-small-side', width: 678, height: 466, touch: true, insets: [0, 0, 34, 84] },
   { name: 'duo-small-tab', width: 594, height: 368, touch: true, insets: [0, 0, 0, 0] },
-  { name: 'duo-large-up', width: 669, height: 951, touch: true, insets: [0, 0, 34, 0] },
+  // Its strip along the top, the status pill at its right end: as Amir's own screenshots have both.
+  { name: 'duo-large-up', width: 669, height: 951, touch: true, insets: [84, 0, 34, 0] },
   { name: 'duo-large', width: 951, height: 669, touch: true, insets: [0, 0, 21, 0] },
   { name: 'desk', width: 1440, height: 900, touch: false, insets: [0, 0, 0, 0] },
   { name: 'wide', width: 1920, height: 1080, touch: false, insets: [0, 0, 0, 0] },

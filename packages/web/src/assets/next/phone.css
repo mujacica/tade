@@ -378,6 +378,129 @@
     --sab: 0px;
   }
 }
+/* Inside an agent the rail a page makes room for goes, as the bar does: the work has the
+   whole width. In a strip of the device's own it takes none, and stays. */
+@media (max-width: 720px) {
+  :root.rail-right:not(.has-aside) body.pushed {
+    --w-nav: 0px;
+  }
+  :root.rail-right:not(.has-aside) body.pushed > .tabs {
+    display: none;
+  }
+  /* A bar over a head with no top bar above it is the first thing on the screen: it keeps
+     the phone's band clear, and the head under it keeps none. */
+  body:is(.on-agent, :has(> .screen-pane:not([hidden]) > .screen:not([hidden]) > .mh.is-top)):has(
+      > .bars > .note
+    )
+    > .bars {
+    padding-top: var(--head);
+    background: var(--card);
+  }
+  body:is(.on-agent, :has(> .screen-pane:not([hidden]) > .screen:not([hidden]) > .mh.is-top)):has(
+      > .bars > .note
+    )
+    > :is(.pane, .screen-pane) {
+    --sat: 0px;
+    --head: 0px;
+    --brow: 0px;
+  }
+  /* A Duo upright has its strip along the top (`has-brow`, `aside.js`): 84px, with the status
+     pill at its right end alone. The head stands in it beside the pill, centred on it, never
+     under an empty band: `--brow` is the width the pill has from the screen's right edge. */
+  :root.has-brow {
+    --head: calc(var(--sat) / 2 - 16px);
+    --brow: 138px;
+  }
+  :root.has-brow body > .top,
+  :root.has-brow .screen-pane > .screen > .mh.is-top,
+  :root.has-brow .agent-bar.is-compact,
+  :root.has-brow body > .bars:has(> .note) {
+    padding-right: max(var(--s2), calc(var(--brow) - var(--w-nav)));
+  }
+  :root.has-brow body:not(.on-agent) > .top + .bars:has(> .note) {
+    padding-right: 0;
+  }
+  :root.has-brow
+    body:is(.on-agent, :has(> .screen-pane:not([hidden]) > .screen:not([hidden]) > .mh.is-top)):has(
+      > .bars > .note
+    )
+    > .bars {
+    padding-right: calc(var(--brow) - var(--w-nav));
+  }
+}
+/* No bar under it on a Duo: a terminal's keys and its last line end above the home indicator. */
+@media (max-width: 720px) {
+  :root.rail-right:not(.keyboard-up) .screen-pane > .terminals-screen {
+    margin-bottom: var(--sab);
+  }
+}
+/* The Duo's small screen: the pill has 192px of 466, so an agent's presses go to the line
+   of its vitals, which starts where the strip ends. */
+@media (max-width: 560px) {
+  :root.has-brow {
+    --brow: 192px;
+  }
+  /* A thread's and a channel's head the same: its name beside the pill, the rest under both. */
+  :root.has-brow .th-one:not([data-depth="rail"]) > .mh.is-top {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: 52px auto;
+    grid-template-areas: "back title title" "sub sub acts";
+    align-items: start;
+    padding-right: var(--s2);
+  }
+  :root.has-brow .th-one:not([data-depth="rail"]) > .mh.is-top > .back {
+    grid-area: back;
+  }
+  :root.has-brow .th-one:not([data-depth="rail"]) > .mh.is-top > h2 {
+    grid-area: title;
+    align-self: start;
+    margin: var(--s2) calc(var(--brow) - var(--w-nav) - var(--s2)) 0 0;
+  }
+  :root.has-brow .th-one:not([data-depth="rail"]) > .mh.is-top > .sub {
+    grid-area: sub;
+    align-self: center;
+    padding-left: var(--s3);
+  }
+  :root.has-brow .th-one:not([data-depth="rail"]) > .mh.is-top > .acts {
+    grid-area: acts;
+    padding-left: 0;
+  }
+  :root.has-brow body:not(:has(> .bars > .note)) .agent-bar.is-compact {
+    padding-right: var(--s2);
+  }
+  :root.has-brow body:not(:has(> .bars > .note)) .agent-bar.is-compact > .mh {
+    grid-template-rows: 52px auto;
+    align-items: start;
+  }
+  :root.has-brow body:not(:has(> .bars > .note)) .agent-bar.is-compact > .mh > .agent-name > h2 {
+    grid-column: 3 / -1;
+    margin: var(--s3) calc(var(--brow) - var(--s2)) 0 0;
+  }
+  :root.has-brow body:not(:has(> .bars > .note)) .agent-bar.is-compact > .mh > :is(.acts, .mtools) {
+    grid-row: 2;
+  }
+  :root.has-brow
+    body:not(:has(> .bars > .note))
+    .agent-bar.is-compact
+    > .mh
+    > .agent-name
+    > .agent-vitals {
+    grid-column: 1 / 4;
+    align-self: center;
+    margin-top: 0;
+    padding-left: calc(var(--ctx-w) + var(--s4));
+  }
+  :root.has-brow
+    body:not(:has(> .bars > .note))
+    .agent-bar.is-compact
+    > .mh
+    > .mruns:not([hidden]) {
+    grid-column: 1 / 4;
+    align-self: center;
+    margin: 0 0 0 var(--s2);
+  }
+}
 /* Short, the bar is a row of icons alone: their names are still what is read out. */
 @media (max-width: 720px) and (max-height: 520px) {
   body {

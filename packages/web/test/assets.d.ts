@@ -1557,7 +1557,9 @@ declare module '*/assets/next/frame.js' {
   export function railRight(
     aside: number,
     segments?: readonly { left: number; top: number; width: number }[],
+    screen?: { width?: number; height?: number },
   ): boolean
+  export function foldScreen(screen?: { width?: number; height?: number }): boolean
 }
 
 declare module '*/assets/next/agents-at.js' {

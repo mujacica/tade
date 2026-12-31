@@ -630,7 +630,7 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
   .top {
     flex-wrap: nowrap;
     gap: var(--s2);
-    padding: calc(var(--s1) + var(--sat)) var(--s3) var(--s1);
+    padding: max(var(--s1), var(--head)) var(--s3) var(--s1);
   }
   /* Tade's mark first (the drawer, with the machines), whole: the project tabs keep the rest of the row and scroll. */
   .top-here {
@@ -697,7 +697,7 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
   }
   /* The machine and the project tabs' one line, tighter, so the list keeps the room. */
   .top {
-    padding-top: calc(var(--s1) + var(--sat));
+    padding-top: max(var(--s1), var(--head));
     padding-bottom: var(--s1);
   }
 }

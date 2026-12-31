@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import { composerOf } from '../src/assets/next/composer.js'
-import { ASIDE_PX, asideOf, frameOf, railRight } from '../src/assets/next/frame.js'
+import { ASIDE_PX, asideOf, foldScreen, frameOf, railRight } from '../src/assets/next/frame.js'
 import { DRAWER_SWIPE, FOOT, MORE, phoneDrawerOf } from '../src/assets/next/phone-drawer.js'
 import { HOME } from '../src/assets/next/place.js'
 import { HERE, tilesOf } from '../src/assets/next/rail.js'
@@ -457,6 +457,26 @@ describe('whether the screens stand down the right on a narrow screen', () => {
       { left: 0, top: 475, width: 669 },
     ]
     expect(railRight(asideOf({ segments: upright }), upright)).toBe(true)
+  })
+
+  // iOS says no segments and no inset on a Duo (27.2), and after a fold `screen` can
+  // still be the other display's (30 Dec: folded, it kept a phone's bottom bar).
+  it('does on a Duo by its screen’s own shape, whichever of its two the browser names', () => {
+    for (const screen of [
+      { width: 466, height: 678 },
+      { width: 669, height: 951 },
+      { width: 951, height: 669 },
+    ])
+      expect(railRight(0, [], screen)).toBe(true)
+    for (const [width, height] of [
+      [375, 667],
+      [390, 844],
+      [440, 956],
+      [844, 390],
+      [744, 1133],
+      [1440, 900],
+    ] as const)
+      expect(foldScreen({ width, height }), `${width} × ${height}`).toBe(false)
   })
 
   it('does not on a phone, either way up, nor on a fold’s halves side by side', () => {

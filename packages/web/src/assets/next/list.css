@@ -91,6 +91,12 @@
   flex: 1;
   min-width: 0;
 }
+@media (pointer: coarse) {
+  .note-shut {
+    min-width: 44px;
+    justify-content: center;
+  }
+}
 .all-docs {
   display: none;
 }

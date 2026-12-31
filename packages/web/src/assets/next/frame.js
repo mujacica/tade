@@ -167,7 +167,6 @@ function topOf(ctx) {
   const find = button('Find or do anything', {
     kind: 'find-press',
     icon: 'search',
-    label: 'Find or do anything',
     key: FIND_KEY,
     does: () => ctx.find(),
   })
@@ -281,15 +280,26 @@ export function asideOf({ left = 0, right = 0, segments = [] } = {}) {
 }
 
 /**
- * Whether the screens stand down the right even on a narrow screen: a Duo,
- * never a phone. Closed, its strip down the right (`asideOf`'s width); held
- * upright and open, its two screens one above the other. What the browser
- * says, never the width: a Duo closed and a large phone are the same width,
- * and a phone, which has neither, gets the floating bar along the bottom
- * (`phone.css`).
+ * Whether a screen is a pocket foldable's, open or closed: near square, where a
+ * phone's is twice as tall as it is wide. An iPhone Duo's are 466 × 678 and
+ * 669 × 951; the squarest phone is 375 × 667, and an iPad mini is 744 across.
  */
-export function railRight(aside, segments = []) {
-  if (aside > 0) return true
+export function foldScreen({ width = 0, height = 0 } = {}) {
+  const short = Math.min(width, height)
+  return short > 0 && short <= 720 && short / Math.max(width, height) > 0.62
+}
+
+/**
+ * Whether the screens stand down the right even on a narrow screen: a Duo,
+ * never a phone. Its strip down the right (`asideOf`'s width), its two screens
+ * one above the other, or its screen's own shape: iOS says no segments and no
+ * inset there (measured on 27.2: the strip is outside the page, every inset 0),
+ * and after a fold `screen` may still be the other display's, which is a
+ * foldable's too. Never the page's width: a Duo closed and a large phone are the
+ * same, and a phone gets the floating bar along the bottom (`phone.css`).
+ */
+export function railRight(aside, segments = [], screen = {}) {
+  if (aside > 0 || foldScreen(screen)) return true
   if (segments.length !== 2) return false
   const [one, two] = segments
   return Math.abs(one.left - two.left) < 1 && two.top > one.top

@@ -137,6 +137,9 @@
   --term-lost-ink: #f5c26b;
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
+  /* Where a head starts: right under what the phone draws. The inset is 8px more than the
+     island or the notch reaches, and a head keeps its own air; a 20px status bar is all drawn. */
+  --head: max(var(--sat) - 8px, min(var(--sat), 20px));
   --home-indicator: 13px;
   --sal: env(safe-area-inset-left, 0px);
   --sar: env(safe-area-inset-right, 0px);

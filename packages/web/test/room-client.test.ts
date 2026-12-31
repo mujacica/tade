@@ -9,6 +9,7 @@ import { roomOn } from '../src/assets/room.js'
 const KEPT = {
   visualViewport: Object.getOwnPropertyDescriptor(globalThis, 'visualViewport'),
   innerHeight: Object.getOwnPropertyDescriptor(globalThis, 'innerHeight'),
+  innerWidth: Object.getOwnPropertyDescriptor(globalThis, 'innerWidth'),
   screen: Object.getOwnPropertyDescriptor(globalThis, 'screen'),
   scrollY: Object.getOwnPropertyDescriptor(globalThis, 'scrollY'),
   document: Object.getOwnPropertyDescriptor(globalThis, 'document'),
@@ -101,6 +102,24 @@ describe('the room the keyboard leaves', () => {
     expect(at.props.get('--room')).toBe('342px')
     expect(at.props.get('--keys')).toBe('336px')
     Object.defineProperty(globalThis, 'innerHeight', { configurable: true, value: 678 })
+    at.shows(678)
+    expect(at.classes.has('keyboard-up')).toBe(false)
+  })
+
+  // Folding a Duo leaves `screen` the display the app opened on: the big one's 951
+  // against the small one's 678 read as a keyboard that never closed.
+  it('is not a keyboard when the page is on another screen than the one named', () => {
+    const at = phone(678)
+    Object.defineProperty(globalThis, 'innerWidth', { configurable: true, value: 466 })
+    Object.defineProperty(globalThis, 'screen', {
+      configurable: true,
+      value: { width: 669, height: 951 },
+    })
+    roomOn(at.root)
+    expect(at.classes.has('keyboard-up')).toBe(false)
+    at.shows(342)
+    expect(at.classes.has('keyboard-up')).toBe(true)
+    expect(at.props.get('--keys')).toBe('336px')
     at.shows(678)
     expect(at.classes.has('keyboard-up')).toBe(false)
   })

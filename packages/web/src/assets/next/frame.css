@@ -608,8 +608,16 @@ body.on-tades .top-inbox {
     padding: 0;
     justify-content: center;
   }
-  :root:not(.has-aside) body:has(> .top) > .top > .find-press :is(.btn-words, kbd) {
+  :root:not(.has-aside) body:has(> .top) > .top > .find-press kbd {
     display: none;
+  }
+  /* Not drawn, and still its name: a label beside words that are drawn elsewhere is one axe refuses. */
+  :root:not(.has-aside) body:has(> .top) > .top > .find-press .btn-words {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
@@ -840,5 +848,5 @@ body.on-tades .top-inbox {
   pointer-events: none;
   width: 0;
   height: 0;
-  padding: 0 var(--sar) 0 var(--sal);
+  padding: var(--sat) var(--sar) 0 var(--sal);
 }

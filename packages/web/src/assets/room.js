@@ -26,6 +26,9 @@
 /** How much of the window the visual viewport must have lost to be a keyboard rather than a toolbar. */
 const KEYBOARD_PX = 120
 
+/** The most a device keeps beside the page: an iPhone Duo's strip is 84. */
+const STRIP_PX = 96
+
 /** How long a viewport change is allowed to settle before the room is fitted. */
 const FIT_MS = 40
 
@@ -33,13 +36,20 @@ const FIT_MS = 40
  * Mobile Safari can scale that layout height up when content is wide; remembering
  * it as the screen made a keyboard that never closed. Screen dimensions follow
  * the orientation on some browsers and stay physical on others, so the long side
- * is the upright height and the short side the sideways one in either case. */
-function glassHeight() {
+ * is the upright height and the short side the sideways one in either case.
+ *
+ * A page that is not as wide as that screen is on another: folding an iPhone Duo
+ * leaves `screen` the display the app opened on (466 × 678 said of an 867 × 669
+ * page, iOS 27.2). Then it is the tallest the glass has been at this width. */
+function glassHeight(tallest = globalThis.innerHeight) {
   const { width, height } = globalThis.screen ?? {}
   if (!(width > 0 && height > 0)) return globalThis.innerHeight
   const landscape =
     globalThis.matchMedia?.('(orientation: landscape)')?.matches ??
     globalThis.innerWidth > globalThis.innerHeight
+  const across = landscape ? Math.max(width, height) : Math.min(width, height)
+  const beside = across - globalThis.innerWidth
+  if (beside < 0 || beside > STRIP_PX) return tallest
   return landscape ? Math.min(width, height) : Math.max(width, height)
 }
 
@@ -62,6 +72,8 @@ export function roomOn(root = document.documentElement) {
   /** Whether the keys were up at the last look, or null before one. */
   let was = null
   let due = null
+  let wide = 0
+  let tallest = 0
   let room = ''
   let keys = ''
   let short = 0
@@ -70,8 +82,11 @@ export function roomOn(root = document.documentElement) {
   }
   const fit = () => {
     due = null
-    const tall = glassHeight()
     const zoomed = view.scale > 1.01
+    if (globalThis.innerWidth !== wide) tallest = 0
+    wide = globalThis.innerWidth
+    if (!zoomed) tallest = Math.max(tallest, view.height)
+    const tall = glassHeight(tallest)
     const coarse = globalThis.matchMedia?.('(pointer: coarse)')?.matches ?? true
     const up = coarse && !zoomed && tall - view.height > KEYBOARD_PX
     const changed = was !== up

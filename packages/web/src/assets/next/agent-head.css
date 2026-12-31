@@ -288,6 +288,10 @@
 @media (max-width: 720px), (pointer: coarse) and (max-width: 1100px) and (orientation: landscape),
   (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2),
   (spanning: single-fold-vertical), (spanning: single-fold-horizontal) {
+  /* Its row goes with it, or a Duo on its side keeps 52px of nothing over the head. */
+  body.on-agent {
+    --h-top: 0px;
+  }
   body.on-agent .top {
     display: none;
   }
@@ -312,7 +316,7 @@
   }
   /* Right under the phone's own band, with nothing more over it. */
   body.on-agent .agent-bar.is-compact {
-    padding-top: var(--sat);
+    padding-top: var(--head);
   }
   .agent-bar.is-compact .agent-machine .brand {
     width: 18px;
@@ -419,7 +423,7 @@
     align-items: stretch;
     gap: 0;
     overflow: visible;
-    padding: var(--sat) var(--s2) 0;
+    padding: var(--head) var(--s2) 0;
   }
   /* Two rows: the presses and the name on the first, and under the name its
      context bar and vitals. The vitals are one flex line; `agent-head.js` gives

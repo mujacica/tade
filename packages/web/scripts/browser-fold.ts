@@ -211,7 +211,8 @@ async function run() {
     note(
       'segments',
       'Tade @ compact spanned',
-      talk.left === 344 && talk.right === 690 && beside.right === 320,
+      // A foldable's screens stand down the right, however narrow it is.
+      talk.left === 344 && talk.right === 690 - 64 && beside.right === 320,
       `list ends at ${beside.right}; conversation is ${talk.left}–${talk.right}`,
     )
 
@@ -245,7 +246,7 @@ async function run() {
       await until(
         page,
         `matchMedia(${JSON.stringify(query)}).matches &&
-         document.documentElement.classList.contains('rail-right') === ${upright} &&
+         document.documentElement.classList.contains('rail-right') &&
          document.documentElement.classList.contains('nav-tade') === ${upright}`,
       )
     }

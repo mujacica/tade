@@ -34,13 +34,14 @@ const SETTLED = `Promise.all(document.getAnimations()
  * are not, and are measured as they are.
  *
  * **A terminal's own rows are not asked their contrast**: what is printed there, in
- * the colour it asked for, is the program's. Every other rule still reads them.
+ * the colour it asked for, is the program's. Every other rule still reads them. Told by
+ * the name axe gave it: a terminal that printed since has let that row go.
  */
 export const AXE = `${SETTLED}.then(() => axe.run({ runOnly: { type: 'tag',
   values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } })).then((answer) =>
   answer.violations
     .map((one) => one.id !== 'color-contrast' ? one : { ...one,
-      nodes: one.nodes.filter((node) => !document.querySelector(node.target[0])?.closest('.term-row')) })
+      nodes: one.nodes.filter((node) => !String(node.target[0]).includes('.term-row')) })
     .filter((one) => one.nodes.length > 0)
     .filter((one) => one.impact === 'serious' || one.impact === 'critical')
     .map((one) => ({ id: one.id, impact: one.impact, nodes: one.nodes.length,
@@ -178,8 +179,13 @@ export function DUO_SHAPE(
     }
     return false
   }
+  // A Duo's strip holds its status pill at the right end alone (\`has-brow\`), and a phone's
+  // inset is 8px more than its island reaches (\`--head\`, desk.css).
+  const brow = document.documentElement.classList.contains('has-brow')
+  const pill = brow ? W - (W <= 560 ? 192 : 138) : -Infinity
+  const drawn = brow ? 76 : Math.max(I.top - 8, Math.min(I.top, 20))
   const bands = (box) => [
-    box.t < I.top - 0.5 ? 'the status bar' : '',
+    box.t < drawn - 0.5 && box.r > pill + 0.5 ? 'the status bar' : '',
     box.b > H - I.bottom + 0.5 ? 'the home indicator' : '',
     box.l < I.left - 0.5 ? 'the camera column' : '',
     box.r > W - I.right + 0.5 ? 'the right edge band' : '',
