@@ -228,6 +228,20 @@ describe('a section another extension keeps in a review', () => {
     expect(w.asked).toHaveLength(1)
   })
 
+  it.each(['', 'Shots', 'shots --><script>', '1st'])(
+    'never writes a section called %j, and says it has no usable name',
+    async (id) => {
+      const w = world({ say: async () => ({ id, markdown: 'never written' }) })
+      await w.open()
+      const before = w.node().body
+      await w.look()
+      expect(w.asked).toHaveLength(1)
+      expect((await w.look()).said).toContain('Beside: its section has no usable name')
+      expect(w.node().body).toBe(before)
+      expect(w.replay.calls.some((call) => call.startsWith('PATCH'))).toBe(false)
+    },
+  )
+
   it('is no part of opening one where no extension has a section', async () => {
     const w = world({ alone: true })
     expect((await w.open()).text).toContain('Opened PR #999')

@@ -2,15 +2,26 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { runProgram } from '@tade/core'
 import type { DescribeRequest, ExtensionContext } from '@tade/extensions-core'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkrepo } from '../../../../test/fixtures/mkrepo.ts'
 import { doneGateExtension } from '../src/extension.ts'
+import type { Pairs } from '../src/pixels-away.ts'
 import { captionOf, drawsFixtures, screenshots } from '../src/review-shots.ts'
 import { png } from './png.ts'
 
 // The Screenshots section. Real git at two real commits; the "browser" is a
 // shell line that writes files, and attaching is a function that counts. What
 // is held here is what may be shown where, and that something is always said.
+
+/** How long comparing gets, where a test says: the real thread, on a shorter clock. */
+const comparing = vi.hoisted(() => ({ ms: undefined as number | undefined }))
+vi.mock('../src/pixels-away.ts', async (real) => {
+  const { sharesApart } = await real<typeof import('../src/pixels-away.ts')>()
+  return { sharesApart: (pairs: Pairs) => sharesApart(pairs, comparing.ms) }
+})
+afterEach(() => {
+  comparing.ms = undefined
+})
 
 /** Draws the page as what it says, a dark one of it, and one screen that never changes. */
 const DRAWS = [
@@ -209,6 +220,22 @@ describe('the Screenshots of a review', () => {
     const broken = await w.ask()
     expect(broken?.markdown).toContain('None: ')
     expect(broken?.problem).toBeTruthy()
+  })
+
+  it('says there are none where comparing them ran out of time or failed, and still answers', async () => {
+    const slow = world()
+    comparing.ms = 1
+    const late = await slow.ask()
+    expect(late?.markdown).toBe('## Screenshots\n\nNone: making them did not work.')
+    expect(late?.problem).toMatch(/comparing the pictures took longer than 0\.001s/)
+    expect(slow.kept).toEqual([])
+    comparing.ms = undefined
+    // A folder by a picture's name: there, and nothing that can be read.
+    const broken = world({ shoot: 'mkdir "$DONE_GATE_SHOTS/home-phone.png"' })
+    const failed = await broken.ask()
+    expect(failed?.markdown).toBe('## Screenshots\n\nNone: making them did not work.')
+    expect(failed?.problem).toMatch(/comparing the pictures failed: .*EISDIR/)
+    expect(broken.kept).toEqual([])
   })
 
   it('gives the next its turn after one that threw, and says what threw to its own asker', async () => {

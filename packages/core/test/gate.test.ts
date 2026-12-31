@@ -155,18 +155,34 @@ describe('a gate on a finished task', () => {
     expect(row([judged, passed])).toMatchObject({ state: 'blocked', reason: /send it back$/ })
   })
 
-  it('says who decided a red, and nobody where the line does not', () => {
+  it.each([
+    ['orchestrator', 'overruled', 'The orchestrator overruled the done-gate’s verdict: why'],
+    ['orchestrator', 'sent back', 'The orchestrator sent it back on the done-gate’s points: why'],
+    ['person', 'overruled', 'The person overruled the done-gate’s verdict: why'],
+    ['person', 'sent back', 'The person sent it back on the done-gate’s points: why'],
+    // An older line, which only says who carried it out: never read as whose decision it was.
+    [undefined, 'overruled', 'The done-gate’s verdict was overruled: why'],
+    [undefined, 'sent back', 'It was sent back on the done-gate’s points: why'],
+  ])('says a red decided by %s and %s as exactly that', (decided, how, says) => {
+    const detail = { gate: 'done-gate', how, said: 'why', by: 'orchestrator' }
+    const settled = line('gate_settled', 'shop/plans', T0 + 2, {
+      ...detail,
+      ...(decided ? { decided } : {}),
+    })
+    expect(settledSays(settled)).toBe(says)
+    // And that is what its task's own account carries.
+    const work = summariseWork([red('shop/plans', T0 + 1), settled], 'shop/plans', T0 + 3)
+    expect(work.notable).toContain(says)
+  })
+
+  it('says what was looked at before a red was overruled, and nothing where no words were kept', () => {
     const settled = (detail: Record<string, unknown>) =>
       settledSays(line('gate_settled', 'shop/plans', T0, { gate: 'done-gate', ...detail }))
-    expect(
-      settled({ how: 'overruled', said: 'fine', decided: 'orchestrator', looked: 'a-phone.png' }),
-    ).toBe('The orchestrator overruled the done-gate’s verdict: fine (looked at a-phone.png)')
-    expect(settled({ how: 'sent back', said: 'fix it', decided: 'person' })).toBe(
-      'The person sent it back on the done-gate’s points: fix it',
+    const overruled = { how: 'overruled', decided: 'orchestrator' }
+    expect(settled({ ...overruled, said: 'fine', looked: 'a-phone.png' })).toBe(
+      'The orchestrator overruled the done-gate’s verdict: fine (looked at a-phone.png)',
     )
-    expect(settled({ how: 'overruled', by: 'orchestrator' })).toBe(
-      'The done-gate’s verdict was overruled',
-    )
+    expect(settled(overruled)).toBe('The orchestrator overruled the done-gate’s verdict')
   })
 
   it('says a red verdict in what its task has been doing until a person settles it', () => {
