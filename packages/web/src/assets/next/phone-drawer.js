@@ -1,14 +1,15 @@
 // The drawer Tade's mark opens, at every size: machines, then the screens —
-// the rail's four (`frame.js`), and nothing more: Groups, Projects and Accounts
-// are Settings', Automations and Branches the Agents side's sections, Proposed
-// work the Inbox's (`moved`) — and at its foot Usage, Extensions and Settings (`FOOT`),
+// the rail's four (`frame.js`), with Terminals after Tade on a phone or Duo —
+// and nothing more: Groups, Projects and Accounts are Settings', Automations and
+// Branches the Agents side's sections, Proposed work the Inbox's (`moved`) —
+// and at its foot Usage, Extensions and Settings (`FOOT`),
 // which a narrow page has nowhere else. The projects are along the top at every size, always in
 // view. The machine pill opens rail.js's own sheet.
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
 import { button, sheetGestures } from './make.js'
-import { HOME, pathOf } from './place.js'
+import { HOME, pathOf, shellList } from './place.js'
 import { PLAIN_VIEWS } from './plain.js'
 
 /** The screens that are not settings, here rather than in Settings: Usage, at the foot. */
@@ -210,6 +211,15 @@ export function phoneDrawerOf(ctx) {
   )
   const rows = el('div', { class: 'm-rows drawer-machines' })
   const nav = el('div', { class: 'drawer-nav' })
+  const terminalCount = el('span', { class: 'n terminal-count' })
+  const terminalLink = el('a', { class: 'tab drawer-terminals' })
+  terminalLink.hidden = true
+  into(terminalLink, icon('terminal'), el('span', { text: 'Terminals' }), ' ', terminalCount)
+  terminalLink.addEventListener('click', (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    ctx.screen('terminals')
+  })
   const foot = el('nav', { class: 'drawer-foot', attrs: { 'aria-label': 'Usage and settings' } })
   for (const one of FOOT) {
     const link = el('a', { class: 'tab', attrs: { href: pathOf({ ...HOME, view: one.view }) } })
@@ -254,9 +264,23 @@ export function phoneDrawerOf(ctx) {
     /** The drawer's own screen links: always here, as the rail is always on the page. */
     screens(tabs) {
       if (tabs.parentNode !== nav) nav.append(tabs)
+      if (terminalLink.parentNode !== tabs) tabs.append(terminalLink)
     },
     /** `view` the screen open now, lit at the foot where it is Usage or a setting. */
-    update(tiles, view = '', disk) {
+    update(tiles, view = '', disk, terminalView = { count: 0, shown: false }) {
+      const open = terminalView.count ?? 0
+      terminalLink.hidden = terminalView.shown !== true
+      textIn(terminalCount, open > 0 ? String(open) : '')
+      terminalCount.hidden = open <= 0
+      const said = `Terminals${open > 0 ? ` ${open}` : ''}`
+      if (terminalLink.getAttribute('aria-label') !== said)
+        terminalLink.setAttribute('aria-label', said)
+      const href = pathOf(shellList(ctx.place()))
+      if (terminalLink.getAttribute('href') !== href) terminalLink.setAttribute('href', href)
+      const on = terminalView.shown === true && view === 'terminals'
+      classOn(terminalLink, 'on', on)
+      if (on) terminalLink.setAttribute('aria-current', 'page')
+      else terminalLink.removeAttribute('aria-current')
       const lit = [...foot.children].map((link, at) => [link, footOn(FOOT[at].view, view)])
       for (const [link, on] of lit) {
         classOn(link, 'on', on)

@@ -180,7 +180,7 @@ describe('the top heading, on a phone and beside the list', () => {
 
   it('keeps the visible heading on the shape that keeps its terminal row', () => {
     const doc = (globalThis as unknown as { document: StillDocument }).document
-    doc.documentElement.classList.add('nav-tade', 'terminal-row')
+    doc.documentElement.classList.add('nav-tade', 'terminals-tablet')
     const talk = talkScreen(ctx)
     talk.update({ store, rows, now: NOW, on: true, alone: false })
     expect(talk.node.querySelector('.talk-phone-heading [aria-level="1"]')).toBeNull()
@@ -264,23 +264,14 @@ describe('the top heading, on a phone and beside the list', () => {
     }
   })
 
-  it('puts Terminals directly under the project name, above Agents, with no nought', () => {
+  it('puts Agents directly under the project name, with no Terminals row between them', () => {
     const side = agentsSideOf()
     const node = side.node as StillElement
-    side.update(agentsView(store, rows, 'parcel-api', HOME, NOW, false, 'all', 2))
-    const terminals = node.querySelector('.side-terminals') as StillElement
-    const count = terminals.querySelector('.side-terminal-count') as StillElement
+    side.update(agentsView(store, rows, 'parcel-api', HOME, NOW))
     expect(node.children[0]?.className).toBe('side-title')
-    expect(node.children[1]).toBe(terminals)
-    expect(node.children[2]?.className).toContain('sb')
-    expect(terminals.getAttribute('href')).toBe('/?v=terminals&list=1&j=parcel-api')
-    expect(terminals.getAttribute('aria-label')).toBe('Terminals 2')
-    expect(count.textContent).toBe('2')
-    expect(count.hidden).toBe(false)
-    side.update(agentsView(store, rows, 'parcel-api', HOME, NOW, false, 'all', 0))
-    expect(terminals.getAttribute('aria-label')).toBe('Terminals')
-    expect(count.textContent).toBe('')
-    expect(count.hidden).toBe(true)
+    expect(node.children[1]?.className).toContain('sb')
+    expect(node.children[1]?.querySelector('.sb-h')?.textContent).toContain('Agents')
+    expect(node.querySelector('.side-terminals, .side-terminal-count')).toBeNull()
   })
 
   it('draws parked queue and agent rows with the tab’s pause sign', () => {

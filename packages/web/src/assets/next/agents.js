@@ -1,5 +1,5 @@
-// The agents sidebar: one project's, as the window's side draws it — TERMINALS,
-// AGENTS, SMART QUEUE, AUTOMATIONS, CHANGES, FILES, NOTES and GIT, in its order
+// The agents sidebar: one project's, as the window's side draws it — AGENTS,
+// SMART QUEUE, AUTOMATIONS, CHANGES, FILES, NOTES and GIT, in its order
 // and its words (`view/sidebar.ts`) — and the project tabs over it. `agentsView`
 // and `tabsView` are pure (`test/desk-agents.test.ts`); the two nodes are below them.
 
@@ -18,7 +18,7 @@ import { menuTrigger, rowActions } from './agent-row-actions.js'
 import { rowMark, sorted } from './folds.js'
 import { button, markIn, markOf } from './make.js'
 import { sheetRead } from './pane-later.js'
-import { HOME, pathOf, shellList } from './place.js'
+import { HOME, pathOf } from './place.js'
 import {
   QUEUE_SCOPES,
   queueLook,
@@ -112,16 +112,7 @@ export function tabsView(names, rows, chosen, place) {
 const TREE_SECTION = { changes: 'changes', files: 'files', commits: 'git' }
 
 /** One project's sidebar: its agents, its queue, its schedules and where its work is. */
-export function agentsView(
-  store,
-  rows,
-  project,
-  place,
-  now,
-  hideFinished = false,
-  scope = 'all',
-  openTerminals = 0,
-) {
+export function agentsView(store, rows, project, place, now, hideFinished = false, scope = 'all') {
   // Which project is not known before the first snapshot: the side waits, never "No project".
   if (project === null) return store.had === true ? null : { waiting: true }
   const here = rows.filter(
@@ -182,11 +173,6 @@ export function agentsView(
   ).length
   return {
     project,
-    // The machine's grouped list, with this side's project as New terminal's default.
-    terminals: {
-      count: openTerminals,
-      href: pathOf(shellList({ ...place, project, task: null, of: '' })),
-    },
     // No snapshot yet: the side waits with Tade's mark rather than saying nobody is here.
     reading: store.had !== true,
     agents: [
@@ -385,10 +371,6 @@ export function agentsSideOf(ctx, pane) {
   // Inbox, whose list has the other, and never beside it. A desk's tabs say the
   // project, so there it is only heard (`side.css`); a drawer still shows it.
   const title = el('h2', { class: 'side-title', attrs: { 'aria-level': '1' } })
-  // Terminals is the side's own entry, not another place in the main navigation.
-  const terminalCount = el('span', { class: 'side-terminal-count' })
-  const terminals = el('a', { class: 'side-terminals', attrs: { 'aria-label': 'Terminals' } })
-  into(terminals, icon('terminal'), el('span', { text: 'Terminals' }), ' ', terminalCount)
   // + at the end of AGENTS, as the window draws it (`AGENTS 9 … +`).
   const start = el('a', { class: 'side-add', attrs: { 'aria-label': 'Start an agent' } })
   start.textContent = '+'
@@ -467,7 +449,7 @@ export function agentsSideOf(ctx, pane) {
   const lists = el('div', { class: 'side-lists-at' })
   let listed = null
   const empty = el('p', { class: 'sb-none side-empty', text: 'No project is open here.' })
-  into(node, title, terminals, agents.node, queue.node, clocks.node, work, lists, empty)
+  into(node, title, agents.node, queue.node, clocks.node, work, lists, empty)
   let last = null
   /** Read what draws a work section, then draw it under its heading. */
   function sectionsShown(one, key) {
@@ -671,24 +653,11 @@ export function agentsSideOf(ctx, pane) {
       empty.hidden = has
       classOn(empty, 'ld-s', waiting)
       textIn(empty, waiting ? 'Loading agents…' : 'No project is open here.')
-      for (const one of [title, terminals, agents.node, queue.node, clocks.node, work])
-        one.hidden = !has
+      for (const one of [title, agents.node, queue.node, clocks.node, work]) one.hidden = !has
       if (!has) return
       last = view
       shownProject = view.project
       textIn(title, view.project)
-      const open = view.terminals.count
-      textIn(terminalCount, open > 0 ? String(open) : '')
-      terminalCount.hidden = open <= 0
-      const terminalSaid = `Terminals${open > 0 ? ` ${open}` : ''}`
-      if (terminals.getAttribute('aria-label') !== terminalSaid)
-        terminals.setAttribute('aria-label', terminalSaid)
-      if (terminals.getAttribute('href') !== view.terminals.href)
-        terminals.setAttribute('href', view.terminals.href)
-      const onTerminals = view.place.view === 'terminals'
-      classOn(terminals, 'on', onTerminals)
-      if (onTerminals) terminals.setAttribute('aria-current', 'page')
-      else terminals.removeAttribute('aria-current')
       if (start.getAttribute('href') !== view.started) start.setAttribute('href', view.started)
       agents.count(
         view.agents.length === view.all ? view.all : `${view.agents.length} of ${view.all}`,

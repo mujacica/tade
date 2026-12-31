@@ -17,6 +17,7 @@ import { NOW } from '../test/fixtures.ts'
 import { until } from './browser-until.ts'
 import {
   contextOf,
+  DUO_OPEN,
   type Engine,
   engine,
   findings,
@@ -29,6 +30,7 @@ import {
   type Size,
   shots,
   spoken,
+  TABLETS,
   uncut,
 } from './desk-harness.ts'
 
@@ -39,6 +41,7 @@ import {
 // stand-in that prints what it is typed; `web-shells.test.ts` has a real one.
 // `--rename` is only a terminal renamed with a phone's keyboard up.
 
+const ALL_SIZES = [...SIZES, DUO_OPEN, ...TABLETS]
 const PROJECT = 'fieldnotes-ios'
 const TASK = 'fieldnotes-ios/camera-crash'
 const acted: ShellCall[] = []
@@ -301,6 +304,8 @@ async function serve(home: string) {
 }
 
 const LOOK = process.argv.find((one) => one.startsWith('--look='))?.slice('--look='.length) ?? ''
+const REACH_PATH = process.argv.find((one) => one.startsWith('--path='))?.slice('--path='.length)
+const REACH_TRACE = process.argv.includes('--trace')
 const LOOKS: {
   name: string
   path: string
@@ -356,22 +361,46 @@ const LOOKS: {
     path: `?v=agents&j=${PROJECT}`,
     check: async (page, where) => {
       if (onDesk(where)) return besideTade(page, where)
-      const seen = (await page.evaluate(`({
-        side: document.querySelector('.side-terminals')?.checkVisibility() === true,
-        label: document.querySelector('.side-terminals')?.getAttribute('aria-label') ?? '',
-        count: document.querySelector('.side-terminal-count')?.textContent ?? '',
-        main: [...document.querySelectorAll('body > .tabs a.tab, .phone-drawer .drawer-nav a.tab')]
-          .some((one) => one.textContent.trim().startsWith('Terminals')),
-        rail: document.querySelector('.rail-terminals') !== null
-      })`)) as { side: boolean; label: string; count: string; main: boolean; rail: boolean }
+      const expected = JSON.stringify(String(userTerminals().length))
+      await until(
+        page,
+        `document.querySelector('.phone-drawer .drawer-terminals .n')?.textContent === ${expected}`,
+        8_000,
+      )
+      const seen = (await page.evaluate(`(() => {
+        const row = document.querySelector('.phone-drawer .drawer-terminals')
+        return {
+          side: document.querySelector('.side-terminals') !== null,
+          hidden: row?.hidden !== false,
+          label: row?.getAttribute('aria-label') ?? '',
+          count: row?.querySelector('.n')?.textContent ?? '',
+          afterTade: row?.previousElementSibling?.textContent.trim().startsWith('Tade') === true,
+          main: [...document.querySelectorAll('body > .tabs a.tab')]
+            .some((one) => one.textContent.trim().startsWith('Terminals')),
+          rail: document.querySelector('.rail-terminals') !== null,
+          pocket: document.documentElement.classList.contains('terminals-drawer')
+        }
+      })()`)) as {
+        side: boolean
+        hidden: boolean
+        label: string
+        count: string
+        afterTade: boolean
+        main: boolean
+        rail: boolean
+        pocket: boolean
+      }
       note(
-        'Agents side entry',
+        'Terminals drawer entry',
         where,
-        seen.side &&
+        !seen.side &&
+          !seen.hidden &&
           seen.label === `Terminals ${userTerminals().length}` &&
           seen.count === String(userTerminals().length) &&
+          seen.afterTade &&
           !seen.main &&
-          !seen.rail,
+          !seen.rail &&
+          seen.pocket,
         JSON.stringify(seen),
       )
     },
@@ -384,14 +413,24 @@ const LOOKS: {
       await page.waitForTimeout(300)
     },
     check: async (page, where) => {
-      const words = (await page.evaluate(
-        `[...document.querySelectorAll('.phone-drawer .drawer-nav a.tab')].map((one) => one.textContent.trim())`,
-      )) as string[]
+      const beside = onDesk(where)
+      const seen = (await page.evaluate(`(() => ({
+        words: [...document.querySelectorAll('.phone-drawer .drawer-nav a.tab')]
+          .filter((one) => one.checkVisibility())
+          .map((one) => one.textContent.trim()),
+        hidden: document.querySelector('.phone-drawer .drawer-terminals')?.hidden !== false,
+        side: document.querySelector('.side-terminals') !== null
+      }))()`)) as { words: string[]; hidden: boolean; side: boolean }
+      const terminals = seen.words.some((one) => one.startsWith('Terminals'))
       note(
         'main drawer nav',
         where,
-        words.length === 4 && !words.some((one) => one.startsWith('Terminals')),
-        JSON.stringify(words),
+        seen.words.length === (beside ? 4 : 5) &&
+          terminals === !beside &&
+          seen.hidden === beside &&
+          !seen.side &&
+          (beside || seen.words.at(-1)?.startsWith('Terminals') === true),
+        JSON.stringify(seen),
       )
     },
   },
@@ -480,33 +519,55 @@ const LOOKS: {
   { name: 'shell-from-agent', path: `?t=${TASK}` },
 ]
 
-/** A desk has them beside the orchestrator; every other size, the Terminals screen. */
-const onDesk = (where: string) => /@ (desk|wide) /.test(where)
+/** A desk or tablet has them beside the orchestrator; a phone and the Duo use the drawer. */
+const onDesk = (where: string) => /@ (desk|wide|tablet-up|tablet-side) /.test(where)
 
-/** On a desk: no entry down the side, a tab each beside the orchestrator's, and a line under them. */
+/** On a desk or tablet: no entry down the side or in the drawer, a tab each beside the
+ * orchestrator's, a line under them, and the conversation's own room under that line. */
 async function besideTade(page: Page, where: string): Promise<void> {
+  await until(
+    page,
+    `document.querySelectorAll('.talk-term .talk-tab-h').length > 0 && document.querySelector('.term-add')?.checkVisibility() === true`,
+    8_000,
+  )
   const seen = (await page.evaluate(`(() => {
     const head = document.querySelector('.tade > .mh')
     const lit = head.querySelector('.talk-tab-h.on')
     const line = getComputedStyle(head)
     return {
-      side: document.querySelector('.side-terminals')?.checkVisibility() === true,
+      side: document.querySelector('.side-terminals') !== null,
+      drawer: document.querySelector('.phone-drawer .drawer-terminals')?.hidden !== true,
       tabs: [...document.querySelectorAll('.talk-term .talk-tab-h')].map((one) => one.textContent),
       add: document.querySelector('.term-add')?.checkVisibility() === true,
       rule: line.borderBottomWidth + ' ' + line.borderBottomStyle,
       sits: Math.round(head.getBoundingClientRect().bottom - 1 - lit.getBoundingClientRect().bottom),
+      room: head.parentElement.getBoundingClientRect().height > head.getBoundingClientRect().height,
+      content: (document.querySelector('.tade .talk-scroll')?.checkVisibility() === true) ||
+        (document.querySelector('.tade .term-box')?.checkVisibility() === true)
     }
-  })()`)) as { side: boolean; tabs: string[]; add: boolean; rule: string; sits: number }
+  })()`)) as {
+    side: boolean
+    drawer: boolean
+    tabs: string[]
+    add: boolean
+    rule: string
+    sits: number
+    room: boolean
+    content: boolean
+  }
   const own = userTerminals().filter((one) => one.row.project === PROJECT)
   const all = [own.length, userTerminals().length]
   note(
     'terminals beside the orchestrator',
     where,
     !seen.side &&
+      !seen.drawer &&
       all.includes(seen.tabs.length) &&
       seen.add &&
       seen.rule === '1px solid' &&
-      seen.sits === 0,
+      seen.sits === 0 &&
+      seen.room &&
+      seen.content,
     JSON.stringify(seen),
   )
 }
@@ -528,6 +589,12 @@ async function press(page: Page, starts: string): Promise<void> {
   await page.waitForTimeout(300)
 }
 
+async function pressBack(page: Page): Promise<void> {
+  const back = `[...document.querySelectorAll('button.top-back, .terminals-screen .mh button.back')].find((one) => one.checkVisibility())`
+  await until(page, `${back} !== undefined`, 8_000)
+  await page.evaluate(`${back}?.click()`)
+}
+
 async function go(page: Page, origin: string, path: string, ready = '.mh'): Promise<void> {
   await page.goto(`${origin}/${path}`)
   await page.waitForSelector(ready, { state: 'attached', timeout: 8_000 })
@@ -542,12 +609,38 @@ async function looked(made: Engine, origin: string, state: object, size: Size, d
   page.on('console', (one) => {
     if (one.type?.() === 'error') noise.push(one.text?.() ?? '')
   })
+  const cdp = size.name === 'duo-open' ? await context.newCDPSession(page) : null
+  // A screenshot puts Chromium's own metrics back, so every look asks for the fold again.
+  const fold = async () => {
+    await cdp?.send('Emulation.setDeviceMetricsOverride', {
+      width: size.width,
+      height: size.height,
+      screenWidth: size.width,
+      screenHeight: size.height,
+      deviceScaleFactor: 2,
+      mobile: true,
+      displayFeature: { orientation: 'vertical', offset: 475, maskLength: 0 },
+      devicePosture: { type: 'continuous' },
+    })
+    if (cdp !== null) await page.waitForTimeout(100)
+  }
+  await fold()
   for (const look of LOOKS.filter((one) => one.name.includes(LOOK))) {
     const where = `${look.name} @ ${size.name} ${dark ? 'dark' : 'light'}`
     try {
+      await fold()
       fresh()
       look.before?.()
       await go(page, origin, look.path)
+      if (cdp !== null) {
+        await until(
+          page,
+          `(globalThis.viewport?.segments ?? globalThis.visualViewport?.segments ?? []).length === 2`,
+        )
+        await page.evaluate(
+          `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))`,
+        )
+      }
       await look.does?.(page)
       await look.check?.(page, where)
       if (shots !== null) {
@@ -555,6 +648,7 @@ async function looked(made: Engine, origin: string, state: object, size: Size, d
         await page.screenshot({
           path: join(shots, `${look.name}-${size.name}-${dark ? 'dark' : 'light'}.png`),
         })
+        await fold()
       }
       await uncut(page, where)
       await spoken(page, where)
@@ -815,9 +909,24 @@ async function renamed(made: Engine, origin: string, state: object): Promise<voi
   }
 }
 
-/** The entry is at most two presses from every kind of page, on desk, phone and Duo. */
+/** The address, frame classes and major regions visible around a drawer press. */
+async function reachState(page: Page): Promise<object> {
+  return (await page.evaluate(`({
+    address: location.href,
+    body: document.body.className,
+    root: document.documentElement.className,
+    drawer: document.querySelector('.phone-drawer')?.open === true,
+    visible: [...document.body.children]
+      .filter((one) => one.checkVisibility() && one.matches('.top, .tabs, .side, .list, .pane, .place-screen, .screen, .terminals-screen, .tade'))
+      .map((one) => one.className)
+  })`)) as object
+}
+
+/** The drawer's entry is two presses from every kind of page on a phone or Duo, and Back
+ * returns to the page it came from. A desk or tablet has the tabs beside the orchestrator.
+ * `--path` and `--size` narrow it to one look; `--trace` prints the state around the press. */
 async function reachable(made: Engine, origin: string, state: object): Promise<void> {
-  const pages = [
+  const every = [
     '',
     '?v=threads',
     `?v=project&j=${PROJECT}`,
@@ -826,90 +935,148 @@ async function reachable(made: Engine, origin: string, state: object): Promise<v
     '?v=machine',
     '?v=settings',
   ]
-  for (const size of [SIZES[0], SIZES[5], SIZES[6]]) {
+  const pages = REACH_PATH === undefined ? every : [REACH_PATH]
+  const names = process.argv.filter((one) => one.startsWith('--size=')).map((one) => one.slice(7))
+  const choices = [SIZES[0], DUO_OPEN, TABLETS[0], SIZES[6]]
+  const sizes = names.length > 0 ? ALL_SIZES.filter((one) => names.includes(one.name)) : choices
+  reachSizes: for (const size of sizes) {
     const context = await contextOf(made, size, false, state)
     const page = await context.newPage()
-    for (const path of pages) {
-      fresh()
+    const cdp = size.name === 'duo-open' ? await context.newCDPSession(page) : null
+    await cdp?.send('Emulation.setDeviceMetricsOverride', {
+      width: size.width,
+      height: size.height,
+      screenWidth: size.width,
+      screenHeight: size.height,
+      deviceScaleFactor: 2,
+      mobile: true,
+      displayFeature: { orientation: 'vertical', offset: 475, maskLength: 0 },
+      devicePosture: { type: 'continuous' },
+    })
+    const open = async (path: string) => {
       await go(page, origin, path, '.top')
-      // The side's entry is one press; reaching Agents is one on a visible main nav,
-      // or two through Tade's mark and its drawer.
-      let presses = 1
-      let listed = false
-      // On a desk they are beside the orchestrator on every page that has its pane.
-      if (size.name === 'desk') {
-        await until(page, `document.querySelectorAll('.talk-term').length > 0`, 8_000)
-        await besideTade(page, `reach ${path} @ desk light`)
-        continue
-      }
-      try {
-        const direct = (await page.evaluate(`(() => {
-          const one = [...document.querySelectorAll('body > .tabs a.tab')]
-            .find((each) => each.textContent.trim().startsWith('Agents'))
-          if (one?.checkVisibility() !== true) return false
-          one.click()
-          return true
-        })()`)) as boolean
-        if (direct) presses += 1
-        else {
-          presses += 2
-          await page.evaluate(`document.querySelector('.phone-brand')?.click()`)
-          await page.waitForTimeout(200)
-          await page.evaluate(
-            `[...document.querySelectorAll('.phone-drawer .drawer-nav a.tab')].find((one) => one.textContent.trim().startsWith('Agents'))?.click()`,
-          )
-        }
+      if (cdp !== null)
         await until(
           page,
-          `document.querySelector('.side-terminals')?.checkVisibility() === true`,
+          `(globalThis.viewport?.segments ?? globalThis.visualViewport?.segments ?? []).length === 2`,
+        )
+    }
+    if (!onDesk(`reach @ ${size.name} light`)) {
+      for (const direct of [
+        { path: '?v=terminals&list=1', project: null },
+        { path: `?v=terminals&list=1&j=${PROJECT}`, project: PROJECT },
+      ]) {
+        fresh()
+        await open(direct.path)
+        await until(
+          page,
+          `document.querySelector('.terminals-screen')?.checkVisibility() === true`,
           8_000,
         )
-        await page.evaluate(`document.querySelector('.side-terminals')?.click()`)
+        await pressBack(page)
+        await until(page, `!location.search.includes('list=1')`, 8_000)
+        const url = new URL(page.url())
+        const home = direct.project === null
+        note(
+          'Back from a direct Terminals address needs no drawer history',
+          `${size.name} direct ${direct.path}`,
+          home
+            ? !url.searchParams.has('v')
+            : url.searchParams.get('v') === 'project' &&
+                url.searchParams.get('j') === direct.project,
+          page.url(),
+        )
+      }
+    }
+    for (const path of pages) {
+      fresh()
+      await open(path)
+      const where = `${size.name} from ${path}`
+      if (onDesk(`reach ${path} @ ${size.name} light`)) {
+        await besideTade(page, `reach ${path} @ ${size.name} light`)
+        continue
+      }
+
+      const from = page.url()
+      await page.evaluate(`document.querySelector('.phone-brand')?.click()`)
+      await until(page, `document.querySelector('.phone-drawer')?.open === true`, 8_000)
+      const expected = JSON.stringify(String(userTerminals().length))
+      await until(
+        page,
+        `document.querySelector('.phone-drawer .drawer-terminals')?.checkVisibility() === true && document.querySelector('.phone-drawer .drawer-terminals .n')?.textContent === ${expected}`,
+        8_000,
+      )
+      const entry = (await page.evaluate(`(() => {
+        const row = document.querySelector('.phone-drawer .drawer-terminals')
+        return {
+          side: document.querySelector('.side-terminals') !== null,
+          afterTade: row?.previousElementSibling?.textContent.trim().startsWith('Tade') === true,
+          count: row?.querySelector('.n')?.textContent ?? '',
+          main: [...document.querySelectorAll('body > .tabs a.tab, .rail-terminals')]
+            .some((one) => one.textContent.trim().startsWith('Terminals'))
+        }
+      })()`)) as { side: boolean; afterTade: boolean; count: string; main: boolean }
+      note(
+        'drawer entry after Tade, with the person-opened count',
+        where,
+        !entry.side &&
+          entry.afterTade &&
+          entry.count === String(userTerminals().length) &&
+          !entry.main,
+        JSON.stringify(entry),
+      )
+
+      if (REACH_TRACE)
+        note('reach before press', where, true, JSON.stringify(await reachState(page)))
+      await page.evaluate(`document.querySelector('.phone-drawer .drawer-terminals')?.focus()`)
+      await page.keyboard.press('Enter')
+      if (REACH_TRACE)
+        note('reach after press', where, true, JSON.stringify(await reachState(page)))
+      let listed = true
+      try {
         await until(
           page,
           `location.search.includes('v=terminals') && location.search.includes('list=1') && document.querySelector('.terminals-screen')?.checkVisibility() === true && document.querySelectorAll('.terminals-screen .term-group').length > 0`,
           8_000,
         )
-        listed = true
       } catch {
-        // The note below says which page and size did not reach the list through the side.
+        listed = false
       }
+      const after = await reachState(page)
+      if (REACH_TRACE) note('reach after wait', where, true, JSON.stringify(after))
+      const drawn = (await page.evaluate(`({
+        visible: document.querySelector('.terminals-screen')?.checkVisibility() === true,
+        groups: document.querySelectorAll('.terminals-screen .term-group').length
+      })`)) as { visible: boolean; groups: number }
       const url = new URL(page.url())
-      const where = `${size.name} from ${path}`
       const fromProject = path === `?v=project&j=${PROJECT}` || path === `?t=${TASK}`
       const defaulted = !fromProject || url.searchParams.get('j') === PROJECT
       note(
-        'terminals reachable through Agents side',
+        'terminals reachable through the drawer in two presses',
         where,
-        url.searchParams.get('v') === 'terminals' &&
+        listed &&
+          url.searchParams.get('v') === 'terminals' &&
           url.searchParams.get('list') === '1' &&
-          defaulted &&
-          listed === true,
-        `${presses} ${presses === 1 ? 'press' : 'presses'} · ${page.url()}`,
+          defaulted,
+        `2 presses · ${page.url()} · ${JSON.stringify(drawn)}`,
       )
-      const expected = JSON.stringify(String(userTerminals().length))
-      try {
-        await until(
-          page,
-          `document.querySelector('.side-terminal-count')?.textContent === ${expected}`,
-          8_000,
-        )
-      } catch {
-        // The count note below holds what the side actually drew.
+      if (!listed) {
+        note('reach failure state', where, false, JSON.stringify(after))
+        await context.close()
+        break reachSizes
       }
-      const count = await page.evaluate(
-        `document.querySelector('.side-terminal-count')?.textContent ?? ''`,
-      )
+      await pressBack(page)
+      await until(page, `location.href === ${JSON.stringify(from)}`, 8_000)
+      const back = (await page.evaluate(`({
+        here: location.href,
+        drawer: document.querySelector('.phone-drawer')?.open === true
+      })`)) as { here: string; drawer: boolean }
       note(
-        'open count on Agents side',
+        '‹ returns to the place Terminals was opened from',
         where,
-        count === String(userTerminals().length),
-        `${count} of ${userTerminals().length}`,
+        back.here === from && !back.drawer,
+        JSON.stringify(back),
       )
-      const main = (await page.evaluate(
-        `[...document.querySelectorAll('body > .tabs a.tab, .phone-drawer .drawer-nav a.tab, .rail-terminals')].some((one) => one.textContent.trim().startsWith('Terminals'))`,
-      )) as boolean
-      note('main nav excludes Terminals', where, !main, String(main))
     }
     await context.close()
   }
@@ -932,10 +1099,10 @@ async function run(): Promise<void> {
     const names = process.argv.filter((one) => one.startsWith('--size=')).map((one) => one.slice(7))
     const only =
       names.length > 0
-        ? SIZES.filter((one) => names.includes(one.name))
+        ? ALL_SIZES.filter((one) => names.includes(one.name))
         : process.argv.includes('--quick')
           ? [SIZES[0], SIZES[6]]
-          : SIZES
+          : ALL_SIZES
     for (const size of process.argv.includes('--use') || reach ? [] : only)
       for (const dark of [true, false]) await looked(made, origin, state, size, dark)
     if (!reach && !shotsOnly) await used(made, origin, state)

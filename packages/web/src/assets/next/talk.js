@@ -24,6 +24,10 @@ import { vlistOf } from './vlist.js'
 
 /** Where the window has no room for the conversation beside the work (`side.css`): it is one line there. */
 export const COMPACT = '(max-width: 1100px), (pointer: coarse)'
+/** Compact except on a tablet, whose orchestrator shares its panel with the terminal tabs. */
+export const compactTalk = () =>
+  globalThis.matchMedia?.(COMPACT).matches === true &&
+  globalThis.document?.documentElement?.classList.contains('terminals-tablet') !== true
 
 /**
  * What was said, as one line for the head it folds to: its prose, without a table's rows or
@@ -107,7 +111,7 @@ export function talkScreen(ctx, of = { id: null }) {
   // (`dock.js`), or its own page where the window has no room for it beside the work.
   head.addEventListener('click', (event) => {
     if (!node.classList.contains('is-line') || event.target.closest?.('button, a') != null) return
-    if (globalThis.matchMedia?.(COMPACT).matches === true) ctx.screen('tade')
+    if (compactTalk()) ctx.screen('tade')
   })
   const scroll = el('div', {
     class: 'scroll talk-scroll',
@@ -538,12 +542,12 @@ export function talkScreen(ctx, of = { id: null }) {
       if (node.getAttribute('aria-label') !== name) node.setAttribute('aria-label', name)
       // With the screen to itself the list is hidden at every width, so this is the page's heading.
       topHeading(title, next.on)
-      // Where navigation replaces the head (`nav-orchestrator.css`); the terminal-row shape keeps it.
+      // Where navigation replaces the head (`nav-orchestrator.css`); terminals beside it keep it.
       const headGone =
         next.alone ||
         (next.on &&
           document.documentElement?.classList.contains('nav-tade') === true &&
-          document.documentElement?.classList.contains('terminal-row') === false)
+          document.documentElement?.classList.contains('terminals-tablet') === false)
       if (headGone) phoneHeading.append(title)
       else if (title.parentNode !== head) back.after(title)
       const talk = talkOf(next.store)
@@ -586,7 +590,7 @@ export function talkScreen(ctx, of = { id: null }) {
       classOn(newest, 'is-busy', now)
       const folded = document.body.classList.contains('tade-folded')
       // One line along the bottom: folded on a desk, or wherever the work has the room to itself.
-      const compact = globalThis.matchMedia?.(COMPACT).matches === true
+      const compact = compactTalk()
       classOn(node, 'is-line', !next.on && (folded || compact))
       classOn(node, 'is-compact', compact)
       const fl = folded ? `Show ${name} (⌘J)` : `Fold ${name} to one line (⌘J)`

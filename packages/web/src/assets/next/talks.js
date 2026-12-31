@@ -12,7 +12,7 @@ import { sayTo } from './hand.js'
 import { markIn, markOf } from './make.js'
 import { sheetRead } from './pane-later.js'
 import { badgesOf, countsOf, HERE, hereAgentsOf, statusOf, TIP_ROOM } from './rail.js'
-import { COMPACT, talkScreen } from './talk.js'
+import { compactTalk, talkScreen } from './talk.js'
 
 /** The orchestrators as this machine last said them; none where there is one. */
 export const talksOf = (store) => store.you?.talks ?? []
@@ -163,9 +163,9 @@ export function talksIn(ctx, deps) {
   const tabs = tabsOf(pick)
 
   function pick(id) {
-    // Where it is always its one line (no room beside the work), a tab opens that one's page;
-    // on a desk it is put in front where it stands, and a folded line comes back with it.
-    if (globalThis.matchMedia?.(COMPACT).matches === true) return ctx.talkWith(id)
+    // Where the one terminal rule leaves only its line, a tab opens that one's page; where the
+    // terminals are beside it, the choice stays in front and a folded line comes back with it.
+    if (compactTalk()) return ctx.talkWith(id)
     api.choose(id)
     front().toFoot()
     if (document.body.classList.contains('tade-folded')) ctx.foldTade()

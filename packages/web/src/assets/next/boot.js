@@ -21,7 +21,7 @@ import { forgetUnsent } from '../unsent.js'
 import { reconcileRemovals } from './acts.js'
 import { agentsSideOf, agentsView, projectNow, projectTabsOf, tabsView } from './agents.js'
 import { agentsAtHeld, backToList, goneTo } from './agents-at.js'
-import { layoutOn, overInbox, SPLIT, terminalRowShape } from './aside.js'
+import { layoutOn, overInbox, SPLIT } from './aside.js'
 import { asker, sentence, stream } from './ask.js'
 import { copyBarOf } from './copy-hidden.js'
 import { dockOf } from './dock.js'
@@ -37,7 +37,7 @@ import {
   runningAgentCount,
 } from './folds.js'
 import { bytesSaid, liveSaid, todayOf } from './foot.js'
-import { frameOf } from './frame.js'
+import { frameOf, terminalsInDrawer } from './frame.js'
 import { emptySaid, foldedRows, needCount } from './inbox.js'
 import { inboxHeldOf } from './inbox-held.js'
 import { rowPress } from './inbox-press.js'
@@ -86,7 +86,6 @@ import { offerReload } from './reload-offer.js'
 import { keepRestartHidden, restartHiddenKept, restartPutAway } from './restart-hidden.js'
 import { PANE_VIEWS, readShells, screensOf } from './screens.js'
 import { sizesOn } from './sizes.js'
-import { COMPACT } from './talk.js'
 import { machineTades, tadesOf, talksIn, teamBeside } from './talks.js'
 import { TERMINAL_LIST_MS, terminalsHeld } from './terminal-count.js'
 import { themeKept, themeOn } from './theme.js'
@@ -409,7 +408,7 @@ const follow = () =>
 function go(asked, how, keeps = false) {
   const next = onMachine(asked, place)
   // On a desk the terminals are beside the orchestrator, and where you are stays.
-  if (besideDesk(next) && shellsBeside !== null) return shellsBeside.to(next)
+  if (besideTalk(next) && shellsBeside !== null) return shellsBeside.to(next)
   if (next.view === 'tade' && !keeps) shellsBeside?.leave()
   const path = pathOf(next)
   const from = pathOf(place)
@@ -539,12 +538,28 @@ function paint() {
 }
 
 const terminals = terminalsHeld({ ask, place: () => held.place(), paint: () => paint() })
-/** The terminals beside the orchestrator (`shell-beside.js`), read where it has a pane of its own. */
+/** The terminals beside the orchestrator (`shell-beside.js`), read on desks and tablets. */
 let shellsBeside = null
 let besideDue = 0
-const wide = () => globalThis.matchMedia?.(COMPACT).matches === false || terminalRowShape()
+let drawerTerminals = false
+const terminalShape = () => {
+  const coarse = globalThis.matchMedia?.('(pointer: coarse)')?.matches === true
+  // A web view without `screen` still has the viewport's shape; a still supplies only that.
+  const screen = globalThis.screen ?? {
+    width: globalThis.innerWidth,
+    height: globalThis.innerHeight,
+  }
+  return {
+    coarse,
+    drawer: terminalsInDrawer({
+      coarse,
+      right: document.documentElement.classList.contains('rail-right'),
+      screen,
+    }),
+  }
+}
 /** A terminal's address, or their list's, where they are beside the orchestrator: never an agent's own. */
-const besideDesk = (one) => onShells(one) && one.of === '' && wide()
+const besideTalk = (one) => onShells(one) && one.of === '' && !terminalShape().drawer
 function besideRead() {
   if (shellsBeside !== null || Date.now() < besideDue) return
   besideDue = Number.POSITIVE_INFINITY
@@ -554,7 +569,8 @@ function besideRead() {
       talk.beside(shellsBeside)
       // The window and the orchestrator open and close them too: looked at while somebody can see it.
       setInterval(() => {
-        if (wide() && document.visibilityState === 'visible') terminals.now(Date.now())
+        if (!terminalShape().drawer && document.visibilityState === 'visible')
+          terminals.now(Date.now())
       }, TERMINAL_LIST_MS)
       paint()
     },
@@ -573,10 +589,15 @@ function projectNames(projects) {
 
 function draw() {
   const now = Date.now()
+  const shape = terminalShape()
+  drawerTerminals = shape.drawer
+  document.documentElement.classList.toggle('terminals-drawer', drawerTerminals)
+  document.documentElement.classList.toggle('terminals-beside', !drawerTerminals)
+  document.documentElement.classList.toggle('terminals-tablet', shape.coarse && !drawerTerminals)
   const terminalCount = terminals.now(now).shells.length
-  if (wide() && held.store.had) besideRead()
-  // Opened by its address, or on a window made wide: beside the orchestrator, over its project.
-  if (shellsBeside !== null && besideDesk(place)) {
+  if (!drawerTerminals && held.store.had) besideRead()
+  // Opened by its address on a desk or tablet: beside the orchestrator, over its project.
+  if (shellsBeside !== null && besideTalk(place)) {
     const asked = place
     place = { ...HOME, view: 'agents', project: asked.project, machine: asked.machine }
     history.replaceState(history.state, '', pathOf(place))
@@ -619,7 +640,10 @@ function draw() {
   }))
   // This machine's tile counts its own: every other place's tile counts its.
   const alone = narrow()
-  railIn(needCount(rows), now, all.need)
+  railIn(needCount(rows), now, all.need, {
+    count: terminalCount,
+    shown: drawerTerminals,
+  })
   const sections = inbox.sections(held.store, now)
   const front = inbox.front(sections, now, alone)
   const carded = front.row !== null && !onScreen() && !onTalk()
@@ -647,16 +671,7 @@ function draw() {
   const tabs = tabsView(names, rows, cross ? null : project, place)
   projectTabs.update(its?.length ? tabs.filter((one) => its.includes(one.key)) : tabs)
   side.update(
-    agentsView(
-      held.store,
-      rows,
-      project,
-      place,
-      now,
-      side.hidesFinished(),
-      side.scope(project),
-      terminalCount,
-    ),
+    agentsView(held.store, rows, project, place, now, side.hidesFinished(), side.scope(project)),
   )
   frame.update({
     place,
@@ -721,7 +736,7 @@ function draw() {
   if (pane.node.hidden) pane.rest()
   docs.update({ row: held.store.had ? read : null, rows, place, now, alone: heads })
   // Before the conversation's own tabs are drawn: which of them is lit is told by it.
-  if (wide()) shellsBeside?.update({ project: cross ? null : project, now })
+  if (!drawerTerminals) shellsBeside?.update({ project: cross ? null : project, now })
   else shellsBeside?.rest()
   talk.update({ store: held.store, rows, now, on: onTalk(), alone, open })
   team.update({ store: held.store, rows, now, on: onTalk() })
@@ -742,7 +757,7 @@ function draw() {
  * The machine rail, the phone's pill and sheet, and another place's screen
  * where one is chosen: this machine's badge is its own Inbox count (`need`).
  */
-function railIn(need, now, total) {
+function railIn(need, now, total, terminalView) {
   const places = placesIn(held.own.places)
   chosen = chosenOf(location.search, places)
   const shown = railShown(places)
@@ -780,7 +795,7 @@ function railIn(need, now, total) {
   pill.update(tiles, place.view === 'you' && place.task === null)
   sheet.update(tiles, face, onInbox)
   const disk = held.own.host?.disk
-  drawer.update(drawerTiles, view, disk && `${bytesSaid(disk.free)} free`)
+  drawer.update(drawerTiles, view, disk && `${bytesSaid(disk.free)} free`, terminalView)
   if (!shown) sheet.close()
   const there = chosen === HERE ? undefined : places.find((one) => one.id === chosen)
   // An act you cannot undo says which machine it is on, where the rail names one.

@@ -221,8 +221,10 @@ body {
   padding: 0 var(--s3);
 }
 @media (pointer: coarse) {
-  /* The reach of a finger, the drawing of a 14px mark. */
-  .tade .mh > .btn.bare {
+  /* The reach of a finger, the drawing of a 14px mark; a terminal tab's menu,
+     close and + are nested in its own row rather than direct children of the head. */
+  .tade .mh > .btn.bare,
+  .talk-terms .btn.bare {
     min-height: 44px;
     height: 44px;
     width: 44px;

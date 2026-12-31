@@ -16,6 +16,8 @@ const TOUCH = [
   { name: 'duo-small-tab', width: 594, height: 368 },
   { name: 'duo-large', width: 951, height: 669 },
   { name: 'phone-side', width: 844, height: 390 },
+  { name: 'tablet-up', width: 820, height: 1180 },
+  { name: 'tablet-side', width: 1180, height: 820 },
 ] as const
 
 const HAS = new Set([
@@ -28,7 +30,10 @@ const HAS = new Set([
   '.card-step',
   '.side-head-act',
   '.side-row-more',
-  '.side-terminals',
+  '.drawer-terminals',
+  '.terminals-drawer',
+  '.terminals-tablet',
+  '.nav-tade',
   '.keyboard-up',
   '.tade',
   '.top',
@@ -113,9 +118,22 @@ describe('a touch screen', () => {
       expect(px(lastOf(sheet, '.fb-step', 'width'))).toBeGreaterThanOrEqual(44)
       expect(px(lastOf(sheet, '.side-head-act', 'min-width'))).toBeGreaterThanOrEqual(44)
       expect(px(lastOf(sheet, '.side-row-more', 'min-width'))).toBeGreaterThanOrEqual(44)
-      expect(tall('.side-terminals')).toBeGreaterThanOrEqual(44)
+      expect(tall('.tab')).toBeGreaterThanOrEqual(48)
     })
   }
+
+  it('gives a tablet the desk’s orchestrator row and keeps its terminal tabs visible', () => {
+    const sheet = sheetFor({ width: 820, height: 1180, pointer: 'coarse', scope: 'f' }, HAS)
+    expect(
+      lastOf(sheet, '.still-body:not(.on-talk)', 'grid-template-rows', '.terminals-tablet'),
+    ).toBe('var(--h-top) auto minmax(0, 1fr) var(--h-orch) var(--h-foot)')
+    expect(
+      lastOf(sheet, '.still-body:not(.on-talk)', '--h-line', '.terminals-tablet.nav-tade'),
+    ).toBe('45px')
+    expect(
+      lastOf(sheet, '.still-body:not(.on-talk) > .tade', 'display', '.terminals-tablet.nav-tade'),
+    ).toBe('flex')
+  })
 
   // The inset is kept inside what is at the bottom, never as a band of the body
   // under it (phone.css), and only while the keyboard is down.
@@ -227,6 +245,17 @@ describe('a touch screen', () => {
     const sheet = sheetFor({ width: 466, height: 678, pointer: 'coarse', scope: 'f' }, HAS)
     expect(lastOf(sheet, '.screen-pane > .terminals-screen', 'overflow-y')).toBe('auto')
     expect(lastOf(sheet, '.terminals-screen > .term', 'flex')).toBe('1 0 auto')
+  })
+
+  it('keeps Back on Terminals on a Duo, a tablet and a narrow window', () => {
+    const css = readFileSync(new URL('../src/assets/next/pane.css', import.meta.url), 'utf8')
+    const rule =
+      css.match(/@media \(min-width: 721px\) and \(max-width: 1100px\) \{([\s\S]*?)\n\}/)?.[1] ?? ''
+    expect(rule).toContain('> .terminals-screen:not([hidden])')
+    expect(rule).toContain('.top-back')
+    expect(rule).toContain('display: inline-flex')
+    expect(rule).toContain('min-width: 44px')
+    expect(rule).toContain('min-height: 44px')
   })
 
   it('gives the box a shell is renamed in a thumb', () => {

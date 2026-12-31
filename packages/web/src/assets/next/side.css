@@ -33,46 +33,6 @@
   color: var(--ink);
   background: var(--hover);
 }
-/* Terminals, on a phone and a Duo: on this project's side, directly under its name and above AGENTS. */
-.side-terminals {
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--s2);
-  min-height: 36px;
-  margin-top: var(--s2);
-  padding: var(--s2);
-  border-radius: var(--r);
-  color: var(--dim);
-  font-size: var(--fs2);
-  font-weight: 600;
-}
-.side-terminals:hover {
-  color: var(--ink);
-  background: var(--hover);
-}
-.side-terminals.on {
-  color: var(--ink);
-  background: var(--sel);
-}
-.side-terminals .ic {
-  width: 18px;
-  height: 18px;
-}
-.side-terminal-count {
-  min-width: 20px;
-  padding: 0 var(--s1);
-  border-radius: var(--r);
-  background: var(--sel);
-  color: var(--dim);
-  font-size: var(--fs1);
-  font-variant-numeric: tabular-nums;
-  line-height: 20px;
-  text-align: center;
-}
-.side-terminal-count:empty {
-  display: none;
-}
 .sb {
   margin-top: var(--s2);
 }
@@ -592,10 +552,6 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
   .rail-rule {
     display: block;
   }
-  /* A desk has them beside the orchestrator (`shell-beside.js`). */
-  .side-terminals {
-    display: none;
-  }
   /* The tab says the project. */
   .side-title {
     position: absolute;
@@ -742,8 +698,7 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
   .ag,
   .qi,
   .wl,
-  .sb-h,
-  .side-terminals {
+  .sb-h {
     min-height: 44px;
   }
   /* The arrows and the two page marks are 44px each way, the foot's own row

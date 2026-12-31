@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { StillDocument, type StillElement } from '../scripts/still-dom.ts'
-import { asideOn, TERMINAL_ROW, terminalRowShape } from '../src/assets/next/aside.js'
-import { frameOf } from '../src/assets/next/frame.js'
+import { asideOn } from '../src/assets/next/aside.js'
+import { frameOf, terminalsInDrawer } from '../src/assets/next/frame.js'
 import { doneSaid } from '../src/assets/next/inbox-card.js'
 import { gridOf } from '../src/assets/next/shell-grid.js'
 import { contrast } from './colour.ts'
@@ -35,11 +35,7 @@ function device(nav = false) {
   vi.stubGlobal('navigator', { devicePosture: hears('posture') })
   vi.stubGlobal('visualViewport', hears('viewport'))
   vi.stubGlobal('matchMedia', (query: string) => ({
-    matches:
-      nav &&
-      (query === TERMINAL_ROW
-        ? now.screen.width >= 721 && now.screen.height >= 521
-        : query.includes('max-width: 1100px') || query.includes('pointer: coarse')),
+    matches: nav && (query.includes('max-width: 1100px') || query.includes('pointer: coarse')),
     ...hears(`(${query})`),
   }))
   vi.stubGlobal('getComputedStyle', () => ({
@@ -136,25 +132,35 @@ describe('a Duo folded and opened under the page', () => {
     asideOn(upright.root)
     expect(upright.classes.has('rail-right')).toBe(true)
     expect(upright.classes.has('nav-tade')).toBe(true)
-    expect(terminalRowShape(side.root)).toBe(false)
+    expect(terminalsInDrawer({ coarse: true, right: true, screen: side.now.screen })).toBe(true)
   })
 
-  it('keeps the terminal row on a tablet, but not on a phone on its side', () => {
+  it('keeps terminals beside a tablet, but in a phone’s drawer on its side', () => {
     const tablet = device(true)
     tablet.now.screen = { width: 820, height: 1180 }
     tablet.tell('window resize')
     asideOn(tablet.root)
     expect(tablet.classes.has('nav-tade')).toBe(true)
-    expect(tablet.classes.has('terminal-row')).toBe(true)
-    expect(terminalRowShape(tablet.root)).toBe(true)
+    expect(
+      terminalsInDrawer({
+        coarse: true,
+        right: tablet.classes.has('rail-right'),
+        screen: tablet.now.screen,
+      }),
+    ).toBe(false)
 
     const phone = device(true)
     phone.now.screen = { width: 844, height: 390 }
     phone.tell('window resize')
     asideOn(phone.root)
     expect(phone.classes.has('nav-tade')).toBe(true)
-    expect(phone.classes.has('terminal-row')).toBe(false)
-    expect(terminalRowShape(phone.root)).toBe(false)
+    expect(
+      terminalsInDrawer({
+        coarse: true,
+        right: phone.classes.has('rail-right'),
+        screen: phone.now.screen,
+      }),
+    ).toBe(true)
   })
 
   it('never takes a phone’s own top inset for a Duo’s strip', () => {

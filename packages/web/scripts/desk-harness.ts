@@ -36,7 +36,7 @@ export const SIZES = [
   { name: 'wide', width: 1920, height: 1080, touch: false, insets: [0, 0, 0, 0] },
   { name: 'phone-side', width: 844, height: 390, touch: true, insets: [0, 47, 21, 47] },
 ] as const
-/** The Duo open: two screens of 475 with a 0-wide hinge, as its inner screen is (669 × 951 laid flat is 951 × 669). Not in SIZES: only a script that folds it (`browser-desk-threads.ts`) looks at it. */
+/** The Duo open: two screens of 475 with a 0-wide hinge, as its inner screen is (669 × 951 laid flat is 951 × 669). Not in SIZES: only a script that folds it (`browser-desk-shell.ts`, `browser-desk-threads.ts`) looks at it. */
 export const DUO_OPEN = {
   name: 'duo-open',
   width: 951,
@@ -51,6 +51,11 @@ export interface Size {
   readonly touch: boolean
   readonly insets: readonly [number, number, number, number]
 }
+/** An iPad's two orientations, with the safe areas its browser reports. Kept out of SIZES so a script chooses to look at tablets explicitly. */
+export const TABLETS = [
+  { name: 'tablet-up', width: 820, height: 1180, touch: true, insets: [24, 0, 20, 0] },
+  { name: 'tablet-side', width: 1180, height: 820, touch: true, insets: [24, 0, 20, 0] },
+] as const satisfies readonly Size[]
 
 export const findings: Finding[] = []
 export const note = (check: string, where: string, ok: boolean, what: string) =>

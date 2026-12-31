@@ -616,6 +616,8 @@ describe('the real folder', () => {
     // 150 KiB from 2026-12-30, raised by the person's choice with the first visit at 138,239
     // bytes, 1 under 135 KiB. Still hard, and still what a phone downloads before it can draw
     // the Desk: what is not needed to draw it goes to `after`, never into this.
+    // Terminals after Tade in a pocket screen's drawer, and beside the orchestrator on a desk or
+    // tablet: 141,384 bytes measured on 2026-12-31, 12,216 under this bound.
     expect(wire).toBeLessThan(150 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
@@ -991,6 +993,8 @@ describe('the real folder', () => {
     // With main merged in (2026-12-29), the Settings work and the Threads place together:
     // 443,742 bytes measured, under the bound above.
     // Amir's bound, and a hard failure, as the first visit's 150 KiB is.
+    // The same navigation in the whole install: 513,145 bytes measured on 2026-12-31, 11,143
+    // under this bound.
     expect(wire).toBeLessThan(512 * 1024)
   })
 })

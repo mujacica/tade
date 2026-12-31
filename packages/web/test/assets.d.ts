@@ -1421,10 +1421,8 @@ declare module '*/assets/next/agents.js' {
     now: number,
     hideFinished?: boolean,
     scope?: string,
-    openTerminals?: number,
   ): {
     project: string
-    terminals: { count: number; href: string }
     agents: {
       key: string
       group: string
@@ -1569,6 +1567,11 @@ declare module '*/assets/next/frame.js' {
     right?: boolean
     screen?: { width?: number; height?: number }
   }): boolean
+  export function terminalsInDrawer(at?: {
+    coarse?: boolean
+    right?: boolean
+    screen?: { width?: number; height?: number }
+  }): boolean
 }
 
 declare module '*/assets/next/agents-at.js' {
@@ -1657,7 +1660,12 @@ declare module '*/assets/next/phone-drawer.js' {
     open(): void
     close(): void
     screens(tabs: unknown): void
-    update(tiles: readonly unknown[], view?: string, disk?: string | null): void
+    update(
+      tiles: readonly unknown[],
+      view?: string,
+      disk?: string | null,
+      terminals?: { count: number; shown: boolean },
+    ): void
   }
 }
 
@@ -2113,6 +2121,7 @@ declare module '*/assets/next/jobs-sheet.js' {
 
 declare module '*/assets/next/talk.js' {
   export const COMPACT: string
+  export function compactTalk(): boolean
   export function lineOf(words: string): string
   export function talkScreen(
     ctx: unknown,
@@ -3052,9 +3061,7 @@ declare module '*/assets/next/box-clip.js' {
 }
 
 declare module '*/assets/next/aside.js' {
-  export const TERMINAL_ROW: string
   export function asideOn(root?: unknown, changed?: () => void): void
-  export function terminalRowShape(root?: unknown): boolean
 }
 
 declare module '*/assets/next/shell-grid.js' {

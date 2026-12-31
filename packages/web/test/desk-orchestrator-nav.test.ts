@@ -7,10 +7,10 @@ import { sheetFor } from '../scripts/still-css.ts'
 // place. The root class is read from the browser's shape, never its name; the
 // stylesheet takes the line's row away with it. A desk keeps its head; an open fold does not.
 
-const HAS = new Set(['.nav-tade', '.terminal-row', '.on-talk', '.tade', '.grip-orch', '.mh'])
+const HAS = new Set(['.nav-tade', '.terminals-tablet', '.on-talk', '.tade', '.grip-orch', '.mh'])
 const DESK = new Set(['.on-talk', '.tade', '.grip-orch', '.mh'])
 const HEAD = '.still-body.on-talk > .tade > .mh'
-const REPLACED = '.nav-tade:not(.terminal-row)'
+const REPLACED = '.nav-tade:not(.terminals-tablet)'
 
 /** The last value a property is given for one selector, as the pictures scope it. */
 function lastOf(sheet: string, selector: string, property: string, root = ''): string | null {
@@ -43,7 +43,7 @@ describe('the orchestrator line beside the screens’ own navigation', () => {
         'none',
       )
     expect(lastOf(sheet, HEAD, 'display', REPLACED)).toBe('none')
-    const rules = sheet.split('}').filter((rule) => rule.includes('.nav-tade'))
+    const rules = sheet.split('}').filter((rule) => rule.includes(REPLACED))
     expect(rules).toHaveLength(2)
     for (const rule of rules) {
       expect(rule).toContain(REPLACED)
@@ -57,7 +57,7 @@ describe('the orchestrator line beside the screens’ own navigation', () => {
     expect(lastOf(desk, HEAD, 'display')).toBeNull()
   })
 
-  it('is declared where the navigation is drawn, with the terminal-row shape kept beside it', async () => {
+  it('is declared where the navigation is drawn, with the tablet shape kept beside it', async () => {
     const at = { module: new URL('./still-world.ts', import.meta.url).href, name: 'TEST_WORLD' }
     const visit: Visit = {
       device: 'dev_7f3a9c21',
@@ -78,8 +78,8 @@ describe('the orchestrator line beside the screens’ own navigation', () => {
     expect(wide?.rootClass.split(' ')).not.toContain('nav-tade')
     for (const one of [phone, landscape, narrow, tablet])
       expect(one?.rootClass.split(' ')).toContain('nav-tade')
-    expect(tablet?.rootClass.split(' ')).toContain('terminal-row')
+    expect(tablet?.rootClass.split(' ')).toContain('terminals-tablet')
     for (const one of [phone, landscape, narrow])
-      expect(one?.rootClass.split(' ')).not.toContain('terminal-row')
+      expect(one?.rootClass.split(' ')).not.toContain('terminals-tablet')
   })
 })
