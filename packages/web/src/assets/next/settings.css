@@ -39,14 +39,14 @@
 @container plain (width < 820px) {
   /* One at a time: the home is the page, and a group or a setting opens in its
      place, under the head's Back to the list. */
-  .col.is-settings:not(.is-home) .settings-home {
+  .col.is-settings:not(.is-home) :is(.settings-home, .set-listing) {
     display: none;
   }
   .plain-screen:has(.is-settings:not(.is-home, .is-found)) .back {
     display: inline-flex;
   }
   /* Back is in the head here, beside the open group's name, so the page does not say either again. */
-  .is-settings :is(.set-named, .set-up) {
+  .col.is-settings :is(.set-named, .set-up) {
     display: none;
   }
   .plain-screen:has(.is-settings:not(.is-home, .is-found)) > .mh.is-top > h2 {
@@ -131,14 +131,34 @@
   /* A row answers the list's width: beside an open page it is 19rem in any pane. */
   container: rows / inline-size;
 }
-.settings-home {
+:is(.settings-home, .set-listing) {
   display: grid;
   gap: var(--s4);
+}
+.set-listing[hidden] {
+  display: none;
+}
+/* Extensions' list is a part each group (`plain-screen.js`), headed and drawn as a section here is. */
+.set-listing .plain-part.is-list {
+  display: grid;
+  gap: var(--s2);
+  container: rows / inline-size;
+}
+.set-listing .is-list > header {
+  min-height: 0;
+  border-bottom: 0;
+}
+.set-listing .is-list > header h3 {
+  margin: 0;
+  color: inherit;
+  font: inherit;
 }
 .set-sec {
   display: grid;
   gap: var(--s2);
 }
+/* The words of a section's title, and of a list's. */
+.set-listing .is-list > header,
 .set-sec-title {
   padding: 0 var(--s1);
   color: var(--dim);
@@ -148,6 +168,7 @@
 }
 /* A section's title stays in view over its own rows, clear of the line above it: the
    scroller's own padding goes to the column, so it is held to the edge in every browser. */
+.set-listing .is-list > header,
 .settings-home .set-sec-title {
   position: sticky;
   top: 0;
@@ -212,6 +233,13 @@ a.set-group:hover {
 }
 .set-group.is-warn .set-words .quiet {
   color: var(--st-work);
+}
+.set-group.is-bad .set-words .quiet {
+  color: var(--st-fail);
+}
+.set-state {
+  color: var(--dim);
+  font-size: var(--fs2);
 }
 .set-n {
   display: inline-flex;
@@ -350,6 +378,175 @@ a.set-group::after {
   font-weight: 700;
 }
 
+.set-switch:disabled {
+  opacity: 0.5;
+}
+
+/* Extensions (`is-cards`): each group of the one that is open is a small heading over a
+   card of rows, as the list beside it is. A row is its name, a dim line, and its control:
+   a switch or a press at its right end, a field under them the width of the row. */
+.is-cards .set-main {
+  gap: var(--s4);
+}
+.is-cards .set-main .plain-part {
+  display: grid;
+  gap: var(--s2);
+}
+.is-cards .set-main .plain-part > header {
+  min-height: 0;
+  padding: 0 var(--s1);
+  border-bottom: 0;
+  color: var(--dim);
+}
+/* A folded group's heading is its press: a thumb's size on a touch screen. */
+.is-cards .set-main .plain-part > header[role="button"] {
+  min-height: 32px;
+}
+@media (pointer: coarse) {
+  .is-cards .set-main .plain-part > header[role="button"] {
+    min-height: var(--tap);
+  }
+  .set-up:not([hidden]) {
+    min-width: var(--tap);
+  }
+}
+.is-cards .set-main .plain-part > header h3 {
+  font: 600 var(--fs1) / 1.4 var(--ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.is-cards .set-main .plain-part > .lead {
+  margin: 0;
+}
+.is-cards .set-main .plain-part:not([data-key="card"], [data-key="needs"]) > .plain-rows:has(> *),
+.is-cards
+  .set-main
+  .plain-part:is([data-key="card"], [data-key="needs"], [data-key="new"], [data-key="whole"]) {
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  background: var(--card);
+}
+.is-cards
+  .set-main
+  .plain-part:is([data-key="card"], [data-key="needs"], [data-key="new"], [data-key="whole"]) {
+  padding: var(--s3) var(--s4);
+}
+.is-cards .set-main .plain-part[data-key="needs"] {
+  border-color: var(--main);
+}
+.is-cards .set-main .plain-part[data-key="needs"] > header {
+  padding: 0;
+  color: var(--st-work);
+}
+.is-cards .plain-part:is([data-key="card"], [data-key="needs"]) > .lead {
+  color: var(--ink);
+  font-size: var(--fs3);
+}
+.is-cards .plain-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  gap: 1px var(--s3);
+  min-height: 56px;
+  padding: var(--s2) var(--s4);
+}
+.is-cards .plain-part:is([data-key="card"], [data-key="needs"]) .plain-row {
+  min-height: 44px;
+  padding: var(--s1) 0;
+}
+.is-cards .plain-row:last-child {
+  border-bottom: 0;
+}
+.is-cards .plain-row > * {
+  grid-column: 1 / -1;
+}
+.is-cards .plain-row:has(.set-switch) > :is(.plain-head, .plain-facts, .fold),
+.is-cards .plain-row:has(> .plain-presses:not([hidden])):not(.is-open) > :is(.plain-head, .fold) {
+  grid-column: 1;
+}
+.is-cards .plain-row:has(.set-switch) > .set-edit-at,
+.is-cards .plain-row:not(.is-open, .is-switch) > .plain-presses {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+.is-cards .plain-row.is-switch {
+  align-items: center;
+}
+.is-cards .plain-row.is-switch > .set-edit-at {
+  grid-row: 1;
+}
+.is-cards .set-edit:has(> .set-switch) {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0;
+}
+.is-cards .plain-head {
+  row-gap: 1px;
+}
+.is-cards .plain-head > .plain-said {
+  flex-basis: 100%;
+}
+.is-cards .plain-said,
+.is-cards .plain-long,
+.is-cards .set-main .plain-off .quiet {
+  font-size: var(--fs2);
+}
+.is-cards .plain-long {
+  color: var(--dim);
+}
+/* A field and what came of it, under its name and line. */
+.is-cards .plain-row.is-edit:not(:has(.set-switch)) > .set-edit-at {
+  order: 1;
+  justify-self: stretch;
+  max-width: none;
+  padding: var(--s2) 0 var(--s1);
+}
+.is-cards .set-edit > :is(input, select) {
+  flex: 1 0 100%;
+  width: 100%;
+}
+/* A form that is open has its own Cancel: the press that opened it is not said twice. */
+.is-cards .is-open > .plain-presses > .btn[aria-expanded="true"] {
+  display: none;
+}
+.is-cards .plain-form {
+  padding: var(--s1) 0;
+}
+.is-cards .plain-facts {
+  padding: var(--s1) 0;
+}
+@container plain (width < 820px) {
+  .col.is-cards.is-home > .set-main {
+    display: none;
+  }
+}
+/* The list and the one that is open each scroll on their own, so choosing one far down
+   the list leaves the list where it is. A very short screen scrolls as one. */
+@media (min-height: 521px) {
+  @container plain (min-width: 820px) {
+    .has-cards > .scroll {
+      overflow: hidden;
+      padding-bottom: 0;
+    }
+    .col.is-cards {
+      height: 100%;
+      padding-top: 0;
+    }
+    .col.is-cards > :is(.set-side, .set-main) {
+      position: static;
+      height: 100%;
+      min-height: 0;
+      margin-inline: calc(0px - var(--s1));
+      padding: var(--s4) var(--s1) var(--s6);
+      overflow: auto;
+      overscroll-behavior: contain;
+    }
+    .col.is-cards > .set-side {
+      padding-top: 0;
+    }
+  }
+}
+
 /* A setting changed where it stands (`settings-edit.js`): its control under its
    name, saved as it changes, and the line that asks or says it was saved. */
 .set-edit {
@@ -377,14 +574,22 @@ a.set-group::after {
   width: 44px;
   height: 26px;
   padding: 0;
+  border: 0;
+  background: none;
+}
+/* The track, in the middle of the press, which is a thumb's size on a touch screen. */
+.set-switch::before {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 13px) 0;
   border: 1px solid var(--line2);
   border-radius: 13px;
   background: var(--raised);
 }
 .set-switch i {
   position: absolute;
-  top: 2px;
-  left: 2px;
+  top: calc(50% - 10px);
+  left: 3px;
   width: 20px;
   height: 20px;
   border-radius: 50%;
@@ -392,12 +597,12 @@ a.set-group::after {
   box-shadow: 0 1px 2px var(--shade);
   transition: left 0.15s var(--ease);
 }
-.set-switch[aria-checked="true"] {
+.set-switch[aria-checked="true"]::before {
   border-color: var(--main);
   background: var(--main);
 }
 .set-switch[aria-checked="true"] i {
-  left: 20px;
+  left: 21px;
 }
 .set-edit-said {
   margin: 0;
@@ -430,15 +635,19 @@ a.set-group::after {
 @media (pointer: coarse) {
   .set-switch {
     width: 52px;
-    height: 32px;
+    height: var(--tap);
+  }
+  .set-switch::before {
+    inset: calc(50% - 16px) 0;
     border-radius: 16px;
   }
   .set-switch i {
+    top: calc(50% - 13px);
     width: 26px;
     height: 26px;
   }
   .set-switch[aria-checked="true"] i {
-    left: 22px;
+    left: 23px;
   }
 }
 /* Where there is room, the name on the left and its control on the right. */

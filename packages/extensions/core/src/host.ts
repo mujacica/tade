@@ -32,6 +32,7 @@ import type {
   ExecResult,
   ExtensionAction,
   ExtensionContext,
+  ExtensionIcon,
   ExtensionInstall,
   ExtensionSetting,
   ExtensionTool,
@@ -88,6 +89,9 @@ export interface LoadedExtension {
   name: string
   title: string
   description: string
+  /** What it does in a few plain words, where it says (`TadeExtension.summary`). */
+  summary?: string
+  icon?: ExtensionIcon
   /**
    * How it is used, as it says itself: empty for one that is off or broken,
    * which is never imported and so has nothing to say beyond its name.
@@ -502,6 +506,8 @@ export class ExtensionHost {
         name: extension?.name ?? one.name,
         title: extension?.title ?? one.name,
         description: extension?.description ?? one.about,
+        ...(extension?.summary === undefined ? {} : { summary: extension.summary }),
+        ...(extension?.icon === undefined ? {} : { icon: extension.icon }),
         workflow: extension?.workflow ?? [],
         source: one.source,
         path: one.path,

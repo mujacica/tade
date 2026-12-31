@@ -218,14 +218,76 @@ const SHELF = LINEAR.filter((one) => !one.name.startsWith('Tools')).map((one) =>
     .replaceAll('LINEAR', 'SHELF'),
 }))
 
+/** One's own page: its switch, a setting, its watches, and its tools behind their title. */
+const oneOf = (at: string): PlainPage => {
+  const [, kind = '', name = ''] = at.split('/')
+  const on = name !== 'linear'
+  const title = `${name.slice(0, 1).toUpperCase()}${name.slice(1)}`
+  return {
+    ...plainNone('extensions', null),
+    at,
+    name: title,
+    up: { at: '', words: 'Extensions' },
+    parts: [
+      partOf('card', '', {
+        said: 'Reads the errors your projects send, and hands fixes to agents.',
+        rows: [
+          rowOf('switch', on ? 'On' : 'Off', {
+            switch: on,
+            presses: [
+              on
+                ? pressOf('tool', 'Turn it off', 'e-on', { typed: { kind, name, on: false } })
+                : pressOf('enable', 'Turn it on', '', {
+                    to: { page: 'extensions', at: `on/${kind}/${name}` },
+                  }),
+            ],
+          }),
+        ],
+      }),
+      ...(on
+        ? [
+            partOf('settings', 'Settings', {
+              rows: [
+                rowOf('extensions.sentry.token', 'Auth token', {
+                  said: 'Set',
+                  long: 'Any agent you run can read it.',
+                  presses: [
+                    pressOf('set', 'Set another one', 's2', {
+                      typed: { setting: 'extensions.sentry.token' },
+                      asks: [askOf('value', 'Auth token', { kind: 'secret' })],
+                    }),
+                  ],
+                }),
+              ],
+            }),
+            partOf('watches', 'Watches', {
+              rows: [
+                rowOf('watch:new', 'New errors', {
+                  said: 'On in harbor-web',
+                  tone: 'good',
+                  long: 'Proposes a fix for each new error.',
+                }),
+              ],
+            }),
+          ]
+        : []),
+      partOf('tools', 'Tools · 1', {
+        folded: true,
+        rows: [rowOf('tool:sentry_issue', 'sentry_issue', { long: 'Reads one error.' })],
+      }),
+    ],
+  }
+}
+
 const turnOn = (name: string) => {
   const off = name === 'shelf'
   return {
     ...plainNone('extensions', null),
     at: `on/server/${name}`,
-    tabs: [tab('', 'Extensions', false), tab('servers', 'Tool servers', true)],
+    name: `Turn on ${off ? 'Shelf' : 'Linear'}`,
+    up: { at: `one/server/${name}`, words: off ? 'Shelf' : 'Linear' },
     parts: [
-      partOf('whole', off ? 'Shelf' : 'Linear', {
+      partOf('whole', '', {
         said: off
           ? 'Which tools it brings is not known until it has run. Do it at the machine.'
           : '',
@@ -434,40 +496,57 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
     ],
     next: from === 0 ? '200' : null,
   }),
-  extensions: ({ at }) => ({
-    ...plainNone('extensions', null),
-    parts: [
-      partOf('ours', 'Extensions', {
-        rows: [
-          rowOf('sentry', 'sentry', {
-            said: 'On',
-            tone: 'good',
-            facts: [fact('Offers', 'sentry_issue, sentry_trace, sentry_events')],
-            presses: [
-              pressOf('tool', 'Turn it off', 'e-on', {
-                typed: { kind: 'extension', name: 'sentry', on: false },
-              }),
-            ],
-          }),
-          rowOf('linear', 'linear', {
-            said: 'Off',
-            presses: [
-              pressOf('enable', 'Turn it on', '', {
-                to: { page: 'extensions', at: 'on/server/linear' },
-              }),
-            ],
-          }),
-          rowOf('broken', 'weather', {
-            said: 'Broken',
-            tone: 'bad',
-            long: 'It threw as it loaded.',
-          }),
-        ],
-      }),
-      partOf('servers', 'Tool servers', { said: 'None.' }),
-    ],
-    ...(at.startsWith('on/') ? turnOn(at.split('/').at(-1) ?? '') : {}),
-  }),
+  extensions: ({ at }) => {
+    if (at.startsWith('on/')) return turnOn(at.split('/').at(-1) ?? '')
+    if (at.startsWith('one/')) return oneOf(at)
+    const row = (kind: string, name: string, title: string, over: Partial<PlainRow>) =>
+      rowOf(`${kind}:${name}`, title, {
+        ...over,
+        to: { page: 'extensions', at: `one/${kind}/${name}` },
+      })
+    return {
+      ...plainNone('extensions', null),
+      parts: [
+        partOf('needs', 'Needs you', {
+          list: true,
+          rows: [
+            row('extension', 'jev', 'Jev', {
+              said: 'Needs a TypeSafe API key',
+              tone: 'warn',
+              icon: 'thought',
+              state: 'On',
+            }),
+            row('extension', 'weather', 'Weather', {
+              said: 'It could not start',
+              tone: 'bad',
+              icon: 'extensions',
+              state: 'Broken',
+            }),
+          ],
+        }),
+        partOf('extensions', 'Extensions', {
+          list: true,
+          rows: [
+            row('extension', 'sentry', 'Sentry', {
+              said: 'Finds errors in production',
+              icon: 'alert',
+              state: 'On',
+            }),
+          ],
+        }),
+        partOf('off', 'Off', {
+          list: true,
+          rows: [
+            row('server', 'linear', 'Linear', {
+              said: 'Issues, projects and cycles in Linear',
+              icon: 'globe',
+              state: 'Off',
+            }),
+          ],
+        }),
+      ],
+    }
+  },
   updates: () => ({
     ...plainNone('updates', null),
     said: 'Asked 2 hours ago.',

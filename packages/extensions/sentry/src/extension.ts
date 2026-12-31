@@ -361,6 +361,8 @@ export const sentryExtension: TadeExtension = {
   title: 'Sentry',
   description:
     'Reads the errors, traces, logs and metrics your projects send to Sentry, and hands fixes to agents.',
+  summary: 'Finds errors in production',
+  icon: 'alert',
   workflow: [
     'Says what is breaking in production (sentry_issues, sentry_issue, sentry_trace).',
     'Turns an error into work (sentry_fix): an agent with the stack already in hand.',
@@ -425,6 +427,7 @@ export const sentryExtension: TadeExtension = {
     {
       key: 'brief',
       kind: 'boolean',
+      unset: true,
       means: 'mention new issues in the brief (true unless set false)',
       reach: {
         reach: 'asked',
@@ -660,6 +663,7 @@ export const sentryExtension: TadeExtension = {
     {
       id: 'new',
       title: 'New Sentry issues',
+      press: 'Show',
       tool: 'sentry_issues',
       input: { query: 'is:unresolved firstSeen:-24h', sort: 'new', period: '24h' },
       project: true,
@@ -667,6 +671,7 @@ export const sentryExtension: TadeExtension = {
     {
       id: 'unresolved',
       title: 'Unresolved Sentry issues',
+      press: 'Show',
       tool: 'sentry_issues',
       input: { sort: 'freq' },
       project: true,
@@ -884,7 +889,7 @@ export const sentryExtension: TadeExtension = {
           label: 'Organization',
           kind: 'text',
           placeholder: found.org ?? 'acme',
-          help: 'its slug, as in the address of its pages',
+          help: 'its name in the address of your Sentry pages',
           ...(found.token
             ? {
                 choices: async (asked: typeof ctx) => {

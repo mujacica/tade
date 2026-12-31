@@ -58,6 +58,20 @@ export type Caller =
 /** Who a tool is offered to. */
 export type Audience = 'orchestrator' | 'agent'
 
+/** What an extension's icon is of, for any surface to draw in its own set: never a picture of its own. */
+export type ExtensionIcon =
+  | 'check'
+  | 'package'
+  | 'eye'
+  | 'thought'
+  | 'diff'
+  | 'alert'
+  | 'usage'
+  | 'globe'
+  | 'inbox'
+  | 'file'
+  | 'forward'
+
 /** One setting an extension reads from `extensions.<name>` in the config. */
 export interface ExtensionSetting {
   key: string
@@ -74,6 +88,8 @@ export interface ExtensionSetting {
    * the two can never disagree about which is live.
    */
   kind: 'string' | 'boolean' | 'number' | 'list' | 'map' | 'secret'
+  /** For a `boolean`: what it is where nothing is set, so a switch can be drawn as it stands. */
+  unset?: boolean
   /**
    * For a `secret`: the environment variable it has always been read from,
    * or several, in order. Whatever is set there wins over what was pasted, so
@@ -154,6 +170,10 @@ export interface ExtensionAction {
   id: string
   /** What it does, as a button says it: "Check dependencies". */
   title: string
+  /** The verb its press says beside its title, where `Run` is not it: `Update`, `Show`. */
+  press?: string
+  /** What pressing it does, in a plain line. */
+  about?: string
   tool: string
   input?: Record<string, unknown>
   /** It works on a project, which is the one you are in. */
@@ -968,6 +988,13 @@ export interface TadeExtension {
   title: string
   /** What it is for, in a sentence. */
   description: string
+  /**
+   * What it does for a person in a few plain words, for a row of a list: no
+   * tool names, under 30 characters so it fits beside its state. The first of `description` where absent.
+   */
+  summary?: string
+  /** The line icon its row wears (`ExtensionIcon`); the puzzle piece where absent. */
+  icon?: ExtensionIcon
   /**
    * How it is actually used, for a person: a handful of lines, each one way it
    * is reached for, in the order somebody would meet them. Written for the

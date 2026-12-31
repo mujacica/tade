@@ -106,6 +106,8 @@ export const reviewExtension: TadeExtension = {
   title: 'Reviews',
   description:
     'What is out for review: your open pull requests, what waits on you, what CI says, and the comments nobody has answered.',
+  summary: 'Follows your pull requests',
+  icon: 'diff',
   workflow: [
     'Puts an agent’s work up for review, published, with its task trailer (review_open).',
     'Says where everything stands, out of one shared poll (review_list).',
@@ -180,6 +182,7 @@ export const reviewExtension: TadeExtension = {
     {
       key: 'draft',
       kind: 'boolean',
+      unset: false,
       means:
         'open reviews as drafts rather than published; off, because an agent opens one on work it has already seen green',
       reach: {
@@ -213,6 +216,7 @@ export const reviewExtension: TadeExtension = {
     {
       key: 'brief',
       kind: 'boolean',
+      unset: true,
       means: 'mention reviews in the brief',
       reach: {
         reach: 'asked',
@@ -1137,6 +1141,7 @@ export const reviewExtension: TadeExtension = {
     {
       id: 'mine',
       title: 'My open reviews',
+      press: 'Show',
       tool: 'review_list',
       input: { who: 'mine' },
       heard: [
@@ -1147,6 +1152,7 @@ export const reviewExtension: TadeExtension = {
     {
       id: 'waiting',
       title: 'Reviews waiting on me',
+      press: 'Show',
       tool: 'review_list',
       input: { who: 'waiting on you' },
       heard: [/^what('s| is)? waiting on me\??$/i],

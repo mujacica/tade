@@ -2031,6 +2031,7 @@ declare module '*/assets/tade-mark.js' {
 }
 
 declare module '*/assets/next/settings-groups.js' {
+  export function listIcon(word: string | undefined): string
   export function iconOf(at: string): string
   export const MACHINE_SCREENS: readonly string[]
   export function changedSaid(tab: { n?: number }): string

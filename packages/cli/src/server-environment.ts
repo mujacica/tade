@@ -53,6 +53,8 @@ export function environmentExtension(tools: EnvironmentTools): TadeExtension {
     title: 'Environments',
     description:
       "Propose what a project's agents' boxes are made from — install and test lines — for a person to apply.",
+    summary: 'Sets up agents’ machines',
+    icon: 'package',
     workflow: [
       'An agent works out how a project installs and tests itself, and proposes it',
       'You apply it on the desk; the server builds it and runs its tests once',

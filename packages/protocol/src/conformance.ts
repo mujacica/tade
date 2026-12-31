@@ -1883,6 +1883,36 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         const rows = group.parts.flatMap((part) => part.rows)
         expect(rows.length).toBeGreaterThan(0)
         for (const one of rows) if (one.edit) expect(one.edit.press.was).toBeTruthy()
+        // Extensions: one read carries every one there is, extensions, tool servers and Tade's own,
+        // each row opening its own page. Turning one on is only ever the press of the page that
+        // shows all of it: its switch opens that, and carries nothing that could be sent.
+        const list = await said('plain', 'extensions', '', PlainSaid)
+        expect(list.why === null || list.parts.length === 0).toBe(true)
+        const listed = list.parts.filter((part) => part.list === true)
+        for (const row of listed.flatMap((part) => part.rows)) {
+          expect(row.to?.page, row.key).toBe('extensions')
+          expect(row.icon, row.key).toBeTruthy()
+        }
+        const ones = listed
+          .flatMap((part) => part.rows)
+          .filter((row) => row.to?.at.startsWith('one/') === true)
+        for (const row of ones) {
+          const one = await said('plain', 'extensions', `at=${row.to?.at}`, PlainSaid)
+          expect(one.name, row.key).toBe(row.name)
+          expect(one.up?.at, row.key).toBe('')
+          const flips = one.parts.flatMap((part) => part.rows).filter((each) => 'switch' in each)
+          for (const flip of flips) {
+            const press = flip.presses[0]
+            if (flip.switch === true)
+              expect(press, row.key).toMatchObject({ verb: 'tool', to: null })
+            else if (press?.off === '')
+              expect(press, row.key).toMatchObject({
+                verb: 'enable',
+                was: '',
+                to: { page: 'extensions', at: row.to?.at.replace(/^one/, 'on') },
+              })
+          }
+        }
         // A page it has not, or a key it does not take, is refused.
         expect((await read('plain', 'nothing', '')).body).toBeNull()
         expect((await read('plain', 'settings', 'x=1')).body).toBeNull()

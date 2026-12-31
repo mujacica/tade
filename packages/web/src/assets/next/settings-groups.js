@@ -32,6 +32,26 @@ const ICONS = {
   appearance: 'thought',
 }
 
+/** What a machine may say a list's row is of (`ExtensionIcon`), each a symbol of the sprite. */
+const LISTED = [
+  'check',
+  'package',
+  'eye',
+  'thought',
+  'diff',
+  'alert',
+  'usage',
+  'globe',
+  'inbox',
+  'file',
+  'forward',
+  'terminal',
+  'edit',
+]
+
+/** The icon of a row the machine lists: the puzzle piece for a word this page does not know. */
+export const listIcon = (word) => (LISTED.includes(word) ? word : 'extensions')
+
 /** The icon a row is drawn with. */
 export const iconOf = (at) => ICONS[at] ?? 'more'
 

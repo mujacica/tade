@@ -331,7 +331,9 @@ export const doneGateExtension: TadeExtension = {
   name: 'done-gate',
   title: 'Done-gate',
   description:
-    'When an agent finishes work that changed a UI, a second look at whether it does what was asked: Claude Code with a browser on your plan, and Impeccable’s free detector.',
+    'When an agent finishes a change you can see, it looks at the screens and compares them with what you asked for. It uses Claude Code, on your plan.',
+  summary: 'Checks finished screens',
+  icon: 'eye',
   workflow: [
     'An agent says it has finished work that changed a UI.',
     'The done-gate shoots it at phone and desktop and runs Impeccable on it.',
@@ -451,12 +453,14 @@ export const doneGateExtension: TadeExtension = {
     {
       key: 'copy',
       kind: 'boolean',
+      unset: true,
       means: 'ask Jev whether the words read as generated or are too many (true unless set false)',
       reach: { reach: 'asked', because: 'on, the words a task added are sent to Jev' },
     },
     {
       key: 'tell',
       kind: 'boolean',
+      unset: true,
       means: 'tell the agent what it found, if it is still there (true unless set false)',
       reach: { reach: 'asked', because: 'it decides whether a second look reaches the agent' },
     },

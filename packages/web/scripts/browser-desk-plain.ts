@@ -243,6 +243,7 @@ const LOOKS: Look[] = [
     path: '?v=devices',
     does: (page) => press(page, 'Show QR and pairing code'),
   },
+  { name: 'plain-one', path: '?v=extensions&at=one/extension/sentry' },
   { name: 'plain-on-here', path: '?v=extensions&at=on/server/linear' },
   { name: 'plain-on-unknown', path: '?v=extensions&at=on/server/shelf' },
   { name: 'plain-on', path: '?v=extensions&at=on/server/linear', passkey: true },
@@ -253,10 +254,9 @@ const LOOKS: Look[] = [
     does: (page) => press(page, 'Turn it on', true),
   },
   {
-    name: 'plain-off-sure',
-    path: '?v=extensions',
-    passkey: true,
-    does: (page) => press(page, 'Turn it off'),
+    name: 'plain-off',
+    path: '?v=extensions&at=one/extension/sentry',
+    does: async (page) => page.click('.plain-screen [role="switch"]'),
   },
   { name: 'plain-publish', path: '?v=templates&at=publish/fix-a-bug', passkey: true },
   {
@@ -735,12 +735,15 @@ async function proved(made: Engine, origin: string, state: object): Promise<void
   })
   const page = await context.newPage()
   await go(page, origin, '?v=extensions')
-  await page.evaluate(
-    `[...document.querySelectorAll('.plain-screen a.btn')].find((one) => one.textContent === 'Turn it on')?.click()`,
-  )
+  await page.click('.set-listing [data-key="server:linear"]')
+  await page.waitForTimeout(600)
+  // The switch of one that is off turns nothing on: it opens all of it.
+  await page.click('.plain-screen [role="switch"]')
   await page.waitForTimeout(600)
   note('shown first', 'proved', page.url().includes('on/server/linear'), page.url())
-  const words = String(await page.evaluate(`document.querySelector('.plain-blocks').innerText`))
+  const words = String(
+    await page.evaluate(`document.querySelector('.set-main .plain-blocks').innerText`),
+  )
   note(
     'all of it',
     'proved',

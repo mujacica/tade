@@ -47,7 +47,7 @@ export const PLACES = [
 ]
 
 /** What a row's title is where the machine does not name it: a screen's own name, shorter. */
-const TITLES = { extensions: 'Extensions', links: 'Projects', setup: 'Set up' }
+const TITLES = { links: 'Projects', setup: 'Set up' }
 
 /** A screen's line before anything about it was read: a few words, never a sentence. */
 const SHORT = {
@@ -60,8 +60,8 @@ const SHORT = {
 /** Appearance's place in Settings: this page's own, so the machine is never asked for it. */
 export const APPEARANCE = 'appearance'
 
-/** One row: its icon, its title and line, and how many are changed. */
-function rowNode() {
+/** One row: its icon, its title and line, and how many are changed or how it stands. */
+export function rowNode() {
   const link = el('a', { class: 'set-group' })
   const words = el('span', { class: 'set-words' })
   into(words, el('b'), el('span', { class: 'quiet' }))
@@ -69,8 +69,8 @@ function rowNode() {
   return link
 }
 
-/** A row drawn from one entry: `{ key, icon, title, said, n, href, on }`. */
-function rowIn(link, one) {
+/** A row drawn from one entry: `{ key, icon, title, said, n, href, on }`, with `state` a word in place of `n`. */
+export function rowIn(link, one) {
   const [mark, words, n] = link.children
   if (mark.dataset.icon !== one.icon) {
     mark.dataset.icon = one.icon
@@ -79,10 +79,12 @@ function rowIn(link, one) {
   textIn(words.firstChild, one.title)
   textIn(words.lastChild, one.said)
   words.lastChild.hidden = one.said === ''
-  textIn(n, one.n)
+  textIn(n, one.state ?? one.n)
+  n.className = one.state === undefined ? 'set-n' : 'set-state'
   if (one.n === '') n.removeAttribute('aria-label')
   else n.setAttribute('aria-label', `${one.n} changed`)
   classOn(link, 'is-warn', one.warn === true)
+  classOn(link, 'is-bad', one.bad === true)
   if (one.on) link.setAttribute('aria-current', 'page')
   else link.removeAttribute('aria-current')
   link.setAttribute('href', one.href)

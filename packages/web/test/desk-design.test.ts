@@ -120,7 +120,10 @@ describe('how a pane and a list are laid out', () => {
 
   it('keeps a Settings section’s title clear of the line above it, and a row’s name whole', () => {
     // Scrolled, a title touched the head's line; and beside a control a Duo broke "Appearanc/e".
-    const title = ruled('next/settings.css', '.settings-home .set-sec-title')
+    const title = ruled(
+      'next/settings.css',
+      '.set-listing .is-list > header,\n.settings-home .set-sec-title',
+    )
     expect(title).toContain('position: sticky')
     expect(title).toContain('padding: var(--s3)')
     expect(ruled('next/settings.css', '.set-words b')).toContain('overflow-wrap: break-word')
@@ -232,8 +235,8 @@ describe('how a pane and a list are laid out', () => {
     expect(ruled('next/picture-view.css', '.picture-close,\n.picture-step')).toContain(
       'border-radius: 50%',
     )
-    expect(ruled('next/settings.css', '.set-switch')).toContain('border-radius: 13px')
-    expect(ruled('next/settings.css', '.set-switch')).toContain('border-radius: 16px')
+    expect(ruled('next/settings.css', '.set-switch::before')).toContain('border-radius: 13px')
+    expect(ruled('next/settings.css', '.set-switch::before')).toContain('border-radius: 16px')
   })
 
   it('gives the narrow orchestrator disclosure a thumb’s box', () => {

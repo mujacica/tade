@@ -234,6 +234,9 @@ export function plainFitted(page: PlainPage, most: number): PlainSaid {
       ...(row.over === undefined ? {} : { over: row.over }),
       ...(row.changed === undefined ? {} : { changed: row.changed }),
       ...(row.edit === undefined ? {} : { edit: { ...row.edit, press: pressOf(row.edit.press) } }),
+      ...(row.icon === undefined ? {} : { icon: row.icon }),
+      ...(row.state === undefined ? {} : { state: row.state }),
+      ...(row.switch === undefined ? {} : { switch: row.switch }),
     }
     const checked = PlainSaid.shape.parts.element.shape.rows.element.safeParse(out)
     if (checked.success) return checked.data
@@ -255,11 +258,13 @@ export function plainFitted(page: PlainPage, most: number): PlainSaid {
       .filter((one) => PlainSaid.shape.parts.element.shape.presses.element.safeParse(one).success),
     ...(part.marks === undefined ? {} : { marks: part.marks.slice(0, 8) }),
     ...(part.folded === undefined ? {} : { folded: part.folded }),
+    ...(part.list === undefined ? {} : { list: part.list }),
   }))
   dropped += page.parts.slice(60).reduce((sum, part) => sum + part.rows.length, 0)
   let said: PlainSaid = {
     page: page.page,
     at: page.at,
+    ...(page.name === undefined ? {} : { name: page.name.slice(0, 200) }),
     tabs: page.tabs.slice(0, 100),
     by: page.by.slice(0, 20),
     said: page.said,

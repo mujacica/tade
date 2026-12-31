@@ -138,6 +138,8 @@ export function resourcesExtension(options: ResourcesOptions = {}): TadeExtensio
     name: 'resources',
     title: 'Resources',
     description: 'What Tade and everything it runs is using, by project, kind, agent and process.',
+    summary: 'Shows CPU and memory use',
+    icon: 'usage',
     workflow: [
       'Answers whether Tade is why the machine is hot (resources_usage).',
       'Breaks it down by agent, where one total hides the worker at a whole core.',
@@ -224,6 +226,7 @@ export function resourcesExtension(options: ResourcesOptions = {}): TadeExtensio
       {
         id: 'usage',
         title: 'Resource usage',
+        press: 'Show',
         tool: 'resources_usage',
         input: { by: 'all' },
         heard: [

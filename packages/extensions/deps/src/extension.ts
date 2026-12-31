@@ -80,7 +80,9 @@ export const depsExtension: TadeExtension = {
   name: 'deps',
   title: 'Dependencies',
   description:
-    'Finds what a project depends on that is out of date, vulnerable or deprecated, and updates it in an agent’s worktree.',
+    'Finds packages your projects use that are out of date or unsafe, and has an agent update them.',
+  summary: 'Updates outdated packages',
+  icon: 'package',
   workflow: [
     'Looks and changes nothing (deps_check): behind, vulnerable or deprecated.',
     'Hands the update to an agent in its own worktree (deps_update).',
@@ -113,6 +115,7 @@ export const depsExtension: TadeExtension = {
     {
       key: 'vulnerabilities',
       kind: 'boolean',
+      unset: true,
       means: 'look up known vulnerabilities in OSV (true unless set false)',
       reach: {
         reach: 'asked',
@@ -123,6 +126,7 @@ export const depsExtension: TadeExtension = {
     {
       key: 'brief',
       kind: 'boolean',
+      unset: false,
       means:
         'mention vulnerable dependencies in the brief (it asks the network, so off unless set)',
       reach: {
@@ -341,17 +345,28 @@ export const depsExtension: TadeExtension = {
     dependencyUpdates,
   ],
   actions: [
-    { id: 'check', title: 'Check dependencies', tool: 'deps_check', project: true },
+    {
+      id: 'check',
+      title: 'Check dependencies',
+      press: 'Check now',
+      about: 'Changes nothing',
+      tool: 'deps_check',
+      project: true,
+    },
     {
       id: 'update',
-      title: 'Update dependencies (minor)',
+      title: 'Update dependencies',
+      press: 'Update',
+      about: 'An agent installs the small updates and runs your checks',
       tool: 'deps_update',
       input: { level: 'minor' },
       project: true,
     },
     {
       id: 'update-major',
-      title: 'Update dependencies (major)',
+      title: 'Update to major releases',
+      press: 'Update',
+      about: 'Big updates too, which may need code changes',
       tool: 'deps_update',
       input: { level: 'major' },
       project: true,

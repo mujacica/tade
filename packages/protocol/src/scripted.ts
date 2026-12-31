@@ -37,6 +37,7 @@ import {
   commentsAsked,
   listsAsked,
   notesAsked,
+  type PlainSaid,
   plainAsked,
   saidFindAsked,
   skillsAsked,
@@ -1293,6 +1294,106 @@ export function readSettingsOf(
 }
 
 /**
+ * The Extensions page as a server's own Tade says it: a list of one that is on and one that is
+ * off, and each one's own page, whose switch turns it off or opens what turning it on would do.
+ */
+function extensionsOf(query: string): PlainSaid {
+  const at = new URLSearchParams(query).get('at') ?? ''
+  const page = {
+    page: 'extensions' as const,
+    at,
+    tabs: [],
+    by: [],
+    said: '',
+    next: null,
+    why: null,
+    dropped: 0,
+  }
+  const row = {
+    key: '',
+    name: '',
+    said: '',
+    tone: '' as const,
+    facts: [],
+    long: '',
+    cut: 0,
+    url: '',
+    to: null,
+    file: null,
+    presses: [],
+  }
+  const part = { key: '', title: '', said: '', blocks: [], rows: [], presses: [] }
+  const all = [
+    { at: 'extension/checks', name: 'Checks', said: 'Runs your tests and checks', on: true },
+    { at: 'server/linear', name: 'Linear', said: 'Issues in Linear', on: false },
+  ]
+  const one = all.find((each) => at === `one/${each.at}`)
+  if (one === undefined)
+    return {
+      ...page,
+      at: '',
+      parts: all.map((each) => ({
+        ...part,
+        key: each.on ? 'extensions' : 'off',
+        title: each.on ? 'Extensions' : 'Off',
+        list: true,
+        rows: [
+          {
+            ...row,
+            key: each.at,
+            name: each.name,
+            said: each.said,
+            icon: each.on ? 'check' : 'globe',
+            state: each.on ? 'On' : 'Off',
+            to: { page: 'extensions' as const, at: `one/${each.at}` },
+          },
+        ],
+      })),
+    }
+  const [kind = '', name = ''] = one.at.split('/')
+  const press = { about: '', asks: [], sure: '', off: '', tade: '' }
+  return {
+    ...page,
+    name: one.name,
+    up: { at: '', words: 'Extensions' },
+    parts: [
+      {
+        ...part,
+        key: 'card',
+        said: one.said,
+        rows: [
+          {
+            ...row,
+            key: 'switch',
+            name: one.on ? 'On' : 'Off',
+            switch: one.on,
+            presses: [
+              one.on
+                ? {
+                    ...press,
+                    verb: 'tool',
+                    words: 'Turn it off',
+                    was: 'eon',
+                    typed: { kind, name, on: false },
+                    to: null,
+                  }
+                : {
+                    ...press,
+                    verb: 'enable',
+                    words: 'Turn it on',
+                    was: '',
+                    typed: {},
+                    to: { page: 'extensions' as const, at: `on/${one.at}` },
+                  },
+            ],
+          },
+        ],
+      },
+    ],
+  }
+}
+
+/**
  * One of `pages.ts`'s reads, as a server's own Tade answers it, for a stand-in in any server's
  * suite: `notes` the notes a test set (each keyed as the window keys one), `plain` a settings
  * group of one row with its `was`, and the rest an answer of nothing that says so — never a key,
@@ -1322,6 +1423,7 @@ export function readPagesOf(notes: readonly { text: string; at: string }[], ask:
     case 'plain': {
       const asked = plainAsked(ask)
       if (asked === null) return refused
+      if (asked.page === 'extensions') return json(extensionsOf(asked.query))
       const press = {
         verb: 'set',
         words: 'Change',

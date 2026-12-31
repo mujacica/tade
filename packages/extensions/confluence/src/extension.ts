@@ -145,6 +145,8 @@ export const confluenceExtension: TadeExtension = {
   connection: true,
   description:
     'The Confluence Cloud pages your Atlassian account may read, kept as documents in the knowledge layer and searched by their words.',
+  summary: 'Searches your team’s pages',
+  icon: 'file',
   workflow: [
     'Give Tade the site, an account and its API token; its pages are known within half an hour',
     'Ask what the docs say: confluence_search finds it by its words',

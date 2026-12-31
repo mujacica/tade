@@ -253,6 +253,8 @@ export function knowledgeExtension(parts: KnowledgeParts): TadeExtension {
     title: 'Knowledge',
     description:
       'Answers questions about your repositories from what the server knows, with every claim cited at a commit.',
+    summary: 'Answers about your code',
+    icon: 'file',
     settings: [
       {
         key: 'cheap_model',

@@ -217,6 +217,8 @@ export const mcpExtension: TadeExtension = {
   name: 'mcp',
   title: 'MCP',
   description: "Tade's own watches over the MCP servers you turned on.",
+  summary: 'Tells you what is new',
+  icon: 'inbox',
   workflow: [
     'Hear about new Linear or PagerDuty items in a thread, without an agent.',
     'Only tools the catalogue marks read-only can be polled.',

@@ -179,7 +179,9 @@ const ctx = {
       go(goneTo(place, null, true) ?? { ...place, item: null, task: null }, 'replace')
     else if (onTree(place)) go(outOf(place), 'replace')
     else if (onShells(place)) go(outOfShells(place), 'replace')
-    else if (onPlain(place) && place.at !== '') go({ ...place, at: '' }, 'replace')
+    // What turning one on would do is inside that one's page (`web-plain-tools.ts`).
+    else if (onPlain(place) && place.at !== '')
+      go({ ...place, at: /^on\//.test(place.at) ? `one${place.at.slice(2)}` : '' }, 'replace')
     // A screen of Settings goes back to Settings, and Settings to the Inbox.
     else if (onPlain(place))
       go(place.view === 'settings' ? HOME : { ...HOME, view: 'settings' }, 'replace')

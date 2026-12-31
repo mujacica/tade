@@ -735,7 +735,7 @@ export const CAPABILITIES = [
    * The window's settings groups and its other plain pages (`place.ts`'s `plain` read,
    * `pages.ts`): agents, checks, queue, models, threads, orchestrator, telemetry, intake, shares,
    * bumps, extensions, updates, folders and the rest — headings, rows of a label and a value, a
-   * switch, a list or a field, and presses naming a verb and its fields, each row with the `was`
+   * switch, a list or a field, a list of rows with icons that open their own pages (Extensions), and presses naming a verb and its fields, each row with the `was`
    * `set` takes. Generic, as away's page draws every one from one shape. Said by a server's
    * welcome where it reads them for a device.
    */

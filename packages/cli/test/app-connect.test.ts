@@ -181,7 +181,7 @@ it.skipIf(process.platform === 'win32')(
     const origin = `http://127.0.0.1:${port}`
     const readPage = async (): Promise<PlainPage | null> => {
       try {
-        const read = await fetch(`${origin}/api/plain/extensions?at=servers`, {
+        const read = await fetch(`${origin}/api/plain/extensions?at=one/server/hosted`, {
           headers: { cookie: COOKIE },
         })
         return read.status === 200 ? ((await read.json()) as PlainPage) : null
@@ -200,8 +200,7 @@ it.skipIf(process.platform === 'win32')(
     let connect: PlainPress | undefined
     await until('the turned-on server offers Connect', async () => {
       const page = await readPage()
-      const row = page?.parts.flatMap((part) => part.rows).find((one) => one.key === 'hosted')
-      connect = row?.presses.find((one) => one.words === 'Connect')
+      connect = page?.parts.flatMap((part) => part.presses).find((one) => one.words === 'Connect')
       return connect !== undefined
     })
     if (!connect)

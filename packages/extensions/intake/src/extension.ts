@@ -39,7 +39,9 @@ export const intakeExtension: TadeExtension = {
   name: 'intake',
   title: 'Intake',
   description:
-    'Work that arrives from outside, on a Tade Server: an issue somebody on your own list labelled on GitHub or in one Linear team, or a /tade command written on an issue or a pull request. All of them go through the same grant, rule, queue and approval, and all of them are polled — a delivery to the server’s /hooks only makes the matching watch look at once.',
+    'Turns an issue you labelled on GitHub or Linear, or a /tade comment, into work. Only people on your list can ask, and each request is still approved.',
+  summary: 'Takes in labelled issues',
+  icon: 'forward',
   workflow: [
     'Somebody on your list puts the label you named on an issue in the project’s own repository.',
     'Or somebody on your list writes /tade and what they want on an issue or a pull request there.',

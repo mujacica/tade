@@ -101,6 +101,9 @@ tools registered by Tade's own pi extensions, which call back to Tade. What only
   (`ExtensionWorkbench.frozen`): Away's own glance, standings and stream lines, cleaned, copied
   once. The done-gate serves it to a phone app on a throwaway `tade/1` that refuses every press
   (`frozen.ts`), so the app is judged against the person's real work and touches none of it.
+- **Say what it does in `summary`**, under 30 characters and with no tool names, and pick its `icon`
+  (`ExtensionIcon`): both are its row on every surface's Extensions list. A `boolean` setting says
+  what it is `unset`, so its switch stands right; an action says its verb in `press`.
 - **Say how it is used, in `workflow`.** A few lines for a person, each one way it is actually
   reached for, in the order somebody would meet them — shown on its page in Extensions, unedited.
   `description` is one sentence and `orchestrator()` / `agents()` are written for models; this is
