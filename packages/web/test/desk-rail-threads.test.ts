@@ -70,12 +70,12 @@ describe('when Tade last started', () => {
   it('is said on the machine figure, so a reload can be seen to have taken', () => {
     const at = new Date(NOW - 3 * 60_000).toISOString()
     expect(startedTip(at, NOW)).toBe(
-      'This machine: processors busy, memory used. Tade started 3 min ago',
+      'This machine: processors busy, memory used, disk free. Tade started 3 min ago',
     )
   })
 
   it('says nothing of it where the machine did not say', () => {
-    expect(startedTip(null, NOW)).toBe('This machine: processors busy, memory used')
-    expect(startedTip('', NOW)).toBe('This machine: processors busy, memory used')
+    expect(startedTip(null, NOW)).toBe('This machine: processors busy, memory used, disk free')
+    expect(startedTip('', NOW)).toBe('This machine: processors busy, memory used, disk free')
   })
 })

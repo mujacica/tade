@@ -116,6 +116,15 @@ const LOOKS = [
     opens: 'dialog.jobs-sheet[open]',
     phone: true,
   },
+  // A phone has no foot: its drawer, opened from the logo, where this machine's row says
+  // its free disk after its line (`phone-drawer.js`), as the desk's foot does beside cpu and mem.
+  {
+    name: 'drawer',
+    path: '/',
+    open: '.phone-brand:visible',
+    opens: 'dialog#phone-drawer[open] .m-row',
+    phoneOnly: true,
+  },
   // Settings' first page, with how this device draws the page: light, dark or the system's.
   { name: 'settings', path: '/?v=settings', waits: '.set-theme' },
   // Somebody on Slack nobody here knows pressed Request access on their Link card: the
@@ -646,6 +655,7 @@ async function run(): Promise<void> {
           // These three also get the desk's edge pass; `measured` stays the dark phone's.
           const phoneGeometry = 'phone' in look && size.name === 'phone' && dark
           if ('phone' in look && !phoneGeometry && size.name !== 'desk') continue
+          if ('phoneOnly' in look && size.name !== 'phone') continue
           const where = `${look.name} @ ${size.name} ${dark ? 'dark' : 'light'}`
           try {
             await page.goto(origin + look.path)
@@ -686,6 +696,17 @@ async function run(): Promise<void> {
             await named(page, where)
             await spoken(page, where)
             if (size.name === 'phone' && look.name === 'machine') await agentRows(page, where)
+            if (size.name === 'phone' && look.name === 'drawer') {
+              const row = await page.evaluate(
+                `document.querySelector('#phone-drawer .m-row[data-place="here"]')?.textContent ?? ''`,
+              )
+              note(
+                'drawer says disk',
+                where,
+                /\d+(\.\d)? [GM]B free/.test(String(row)),
+                String(row),
+              )
+            }
             if (look.name === 'very-long-end') await scrolledUp(page, size, where)
             if (look.name === 'approve' || look.name === 'question') await told(page, where)
             if (look.name === 'long-command') await wrapped(page, where)

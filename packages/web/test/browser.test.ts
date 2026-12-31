@@ -116,6 +116,13 @@ describe('the Desk walk', () => {
       "if (dark && (!('phone' in look) || phoneGeometry)) await measured(page, size, where)",
     )
   })
+
+  it('opens the phone drawer and reads this machine’s free disk there, where a phone has no foot', () => {
+    const desk = script('browser-desk.ts')
+    expect(desk).toContain("name: 'drawer'")
+    expect(desk).toContain("if ('phoneOnly' in look && size.name !== 'phone') continue")
+    expect(desk).toContain("'drawer says disk'")
+  })
 })
 
 describe('the desk talk read-back', () => {

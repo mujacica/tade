@@ -345,7 +345,7 @@ function footOf(ctx) {
     class: 'fb-machine',
     attrs: {
       href: pathOf({ ...HOME, view: 'machine' }),
-      title: 'This machine: processors busy, memory used',
+      title: 'This machine: processors busy, memory used, disk free',
     },
   })
   const grow = el('span', { class: 'fb-grow' })
@@ -618,7 +618,7 @@ function planOf(ctx) {
 
 /** The machine figure's tip: what it shows, and when Tade last started (a reload starts it again). */
 export function startedTip(openedAt, now) {
-  const said = 'This machine: processors busy, memory used'
+  const said = 'This machine: processors busy, memory used, disk free'
   return typeof openedAt === 'string' && openedAt !== ''
     ? `${said}. Tade started ${whenSaid(openedAt, now)}`
     : said

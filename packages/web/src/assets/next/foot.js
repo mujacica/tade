@@ -265,7 +265,7 @@ export function bytesSaid(bytes) {
   return `${Math.round(bytes / 1024 ** 2)} MB`
 }
 
-/** The machine's last readings; a figure not read is left out. */
+/** The machine's last readings, free disk always among them; a figure not read is left out. */
 export function machineSaid(host) {
   if (!host) return null
   const parts = []
@@ -273,8 +273,11 @@ export function machineSaid(host) {
   const memory = host.memory
   const share = memory?.total > 0 ? Math.round((memory.used / memory.total) * 100) : 0
   if (memory?.total > 0) parts.push(`mem ${share}%`)
+  const disk = host.disk
+  if (disk) parts.push(`disk ${bytesSaid(disk.free)} free`)
   if (parts.length === 0) return null
-  return { said: parts.join(' · '), tone: host.cpu >= 90 || share >= 90 ? 'need' : 'quiet' }
+  const tight = host.cpu >= 90 || share >= 90 || (disk && disk.free * 10 < disk.total)
+  return { said: parts.join(' · '), tone: tight ? 'need' : 'quiet' }
 }
 
 /** No connection word while live; a warning otherwise. */
