@@ -21,6 +21,7 @@ import {
   NO_ATTRIBUTION_SHORT,
   NO_ATTRIBUTION_WORDS,
 } from './no-attribution.ts'
+import { OVERRUN_ROWS, OVERRUN_WORDS } from './overrun.ts'
 import { PUSH_BY_DEFAULT, PUSH_MODES, pushDefault } from './project.ts'
 import { KEYS_AND_AGENTS, SEEN_BY_AGENTS } from './secrets.ts'
 import { awayGroup } from './settings-away.ts'
@@ -574,6 +575,18 @@ export function settingsOf(
             ...CLOSE_WHEN_DONE_WORDS,
           ],
         },
+        ...OVERRUN_ROWS.map((one) => ({
+          path: `agents.${one.key}`,
+          saidAs: [...one.saidAs],
+          title: SHARED_TITLES[`agents.${one.key}`],
+          means: one.means,
+          short: one.short,
+          value: String(config.agents[one.key]),
+          fallback: String(one.fallback),
+          type: { kind: 'number' as const, unit: one.unit, from: 0 },
+          live: true,
+          keywords: [...OVERRUN_WORDS],
+        })),
         {
           path: 'agents.no_attribution',
           saidAs: NO_ATTRIBUTION_SAID,

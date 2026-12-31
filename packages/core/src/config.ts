@@ -18,6 +18,11 @@ import { INBOX_ATTENTION } from './inbox-attention.ts'
 import { IntakeSurface } from './intake.ts'
 import { MachineName } from './machine-name.ts'
 import { NotesConfigSchema } from './memory.ts'
+import {
+  FOLLOW_UP_DEPTH_DEFAULT,
+  PAUSE_AFTER_HOURS_DEFAULT,
+  REPORT_AFTER_HOURS_DEFAULT,
+} from './overrun.ts'
 import { PERSONALITIES } from './personality.ts'
 import { PrepareConfigSchema } from './prepare.ts'
 import { ModelPriceSchema } from './prices.ts'
@@ -418,6 +423,10 @@ export const ProjectConfigSchema = z.strictObject({
   max_parallel: z.int().positive().optional(),
   /** Whether this project's finished agents close by themselves, over `agents.close_when_done`. */
   close_when_done: z.enum(CLOSE_WHEN_DONE).optional(),
+  /** When this project's long work is reported, paused and asked about, over the `agents` keys of the same name. */
+  report_after_hours: z.number().min(0).max(720).optional(),
+  pause_after_hours: z.number().min(0).max(720).optional(),
+  follow_up_depth: z.int().min(0).max(100).optional(),
   /** Whether Tade's name stays out of this project's repository and forge, over `agents.no_attribution`. */
   no_attribution: z.enum(NO_ATTRIBUTION).optional(),
   /**
@@ -1042,6 +1051,16 @@ export const ConfigSchema = z
          * good. What holds one open is `idleWaitsOn` (`close-when-done.ts`).
          */
         close_idle_hours: z.number().min(0).max(720).default(CLOSE_IDLE_HOURS_DEFAULT),
+        /**
+         * Hours an agent may work on one task before the person is told, and
+         * before it is paused for them (`overrun.ts`, where the defaults are
+         * argued), for a project that has not said (`overrunLimitsFor`). Work,
+         * not time passed; 0 is never.
+         */
+        report_after_hours: z.number().min(0).max(720).default(REPORT_AFTER_HOURS_DEFAULT),
+        pause_after_hours: z.number().min(0).max(720).default(PAUSE_AFTER_HOURS_DEFAULT),
+        /** How deep follow-ups start follow-ups before the person is asked (`followUpDepthFor`); 0 is no limit. */
+        follow_up_depth: z.int().min(0).max(100).default(FOLLOW_UP_DEPTH_DEFAULT),
         /**
          * Keep Tade's name out of what reaches a repository, a forge or a model
          * (`own-words.ts`, the durable harness's `plain.ts`), for a project that

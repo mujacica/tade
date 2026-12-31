@@ -14,6 +14,7 @@ import {
   projectsTold,
   sameAsGroup,
 } from '../src/groups.ts'
+import { followUpDepthFor, overrunLimitsFor } from '../src/overrun.ts'
 import {
   accountFor,
   closeWhenDoneFor,
@@ -254,6 +255,30 @@ const EVERY: {
     project: 'deep',
     read: (config) => resolveRoute(config, { project: 'app' }).name,
     is: { machine: 'main' },
+  },
+  {
+    key: 'report_after_hours',
+    machine: { agents: { report_after_hours: 9 } },
+    group: 7,
+    project: 5,
+    read: (config) => (overrunLimitsFor(config, 'app').reportMs ?? 0) / 3_600_000,
+    is: { machine: 9 },
+  },
+  {
+    key: 'pause_after_hours',
+    machine: { agents: { pause_after_hours: 9 } },
+    group: 7,
+    project: 5,
+    read: (config) => (overrunLimitsFor(config, 'app').pauseMs ?? 0) / 3_600_000,
+    is: { machine: 9 },
+  },
+  {
+    key: 'follow_up_depth',
+    machine: { agents: { follow_up_depth: 9 } },
+    group: 7,
+    project: 5,
+    read: (config) => followUpDepthFor(config, 'app'),
+    is: { machine: 9 },
   },
   {
     key: 'max_parallel',

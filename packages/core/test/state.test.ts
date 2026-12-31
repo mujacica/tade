@@ -699,6 +699,22 @@ describe('deriveState', () => {
     if (c.stalled !== undefined) expect(got.stalled).toBe(c.stalled)
   })
 
+  it('says why the last turn failed, rather than that it ended', () => {
+    const agents = [lane({ turn: 'idle', turnWhy: 'turn failed: 429 rate limit' })]
+    const at = (dirty: string[], shared = false) =>
+      deriveState({
+        now: NOW,
+        parked: false,
+        git: git({ dirty }),
+        agents,
+        tests: 'unknown',
+        ...(shared ? { workspace: 'checkout' } : {}),
+      } as ProbeBundle).reason
+    expect(at(files(3))).toBe('turn failed: 429 rate limit, with 3 uncommitted files')
+    expect(at([])).toBe('turn failed: 429 rate limit')
+    expect(at([], true)).toBe('turn failed: 429 rate limit')
+  })
+
   it('is pure: same input, same output, input untouched', () => {
     const bundle: ProbeBundle = {
       now: NOW,

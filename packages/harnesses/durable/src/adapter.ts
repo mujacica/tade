@@ -1202,6 +1202,11 @@ export class DurableAdapter implements WorkerAdapter {
     this.send(entry, { type: 'hurry' })
   }
 
+  /** Its turn ended once the calls it is in have ended (`pause.ts`). */
+  async pause(run: RunId): Promise<void> {
+    this.send(this.require(run), { type: 'pause' })
+  }
+
   /**
    * How many messages a lane's agent is owed: sent, and not in its conversation yet. The store
    * decides where a host handoff missed `delivered`; a look that failed keeps the count, rather

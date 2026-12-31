@@ -143,6 +143,42 @@ describe('the window, and what an agent left', () => {
     ).rejects.toThrow("nothing on app/refunds's list is waiting any more")
   })
 
+  it('asks the person before a follow-up goes past the project’s depth, once', async () => {
+    terminal.columns = 120
+    terminal.rows = 60
+    const window = await start()
+    await until('the first frame', () => terminal.written.includes('refunds'))
+    // Three agents deep already: refunds was started by what c found, c by b's, b by a's.
+    for (const [task, by] of [
+      ['app/b', 'agent:app/a'],
+      ['app/c', 'agent:app/b'],
+      ['app/refunds', 'agent:app/c'],
+    ] as const)
+      await client.log.append({ type: 'task_created', task, detail: { by } })
+    await reportLeftovers(client, {
+      run: 'r1',
+      task: 'app/refunds',
+      input: { items: [item('the ledger rounds half down', 'src/ledger.ts:88')] },
+    })
+    const decide = () =>
+      window
+        .queueTools()
+        .leftovers({ task: 'app/refunds', start: [{ items: [1] }], because: 'worth fixing' })
+    await expect(decide()).rejects.toThrow('the person has been asked in their Inbox')
+    await expect(decide()).rejects.toThrow('nothing was started')
+    const asked = await client.events({ types: ['question_asked'] })
+    expect(asked).toHaveLength(1)
+    expect(asked[0]?.detail).toMatchObject({
+      to: 'person',
+      about: 'leftovers:app/refunds',
+      options: ['Start each', 'Leave all'],
+    })
+    expect(await client.events({ types: ['leftovers_decided'] })).toEqual([])
+    // Leaving it is still the orchestrator's, and what the person was asked goes with it.
+    await window.queueTools().leftovers({ task: 'app/refunds', because: 'not worth it' })
+    expect(await client.events({ types: ['question_withdrawn'] })).toHaveLength(1)
+  })
+
   it('refuses a decision it cannot carry out whole, before anything moves', async () => {
     terminal.columns = 120
     terminal.rows = 60

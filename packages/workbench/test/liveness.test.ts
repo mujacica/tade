@@ -44,6 +44,16 @@ describe('runSignal', () => {
     })
   })
 
+  it('carries why its last turn failed, from whoever knows it', async () => {
+    const probe = livenessFrom({
+      lanes: () => [],
+      runs: () => [handle()],
+      pendingApprovals: () => [],
+      turnWhyOf: (task) => (task === 'app/refunds' ? 'turn failed: 429' : undefined),
+    } as Parameters<typeof livenessFrom>[0])
+    expect(await probe.lanes('app/refunds')).toMatchObject([{ turnWhy: 'turn failed: 429' }])
+  })
+
   it('carries waiting approvals so the task reads as blocked', () => {
     const signal = runSignal(handle(), [approval()])
     expect(signal.pendingPermissions).toEqual(['bash: git push --force origin main'])

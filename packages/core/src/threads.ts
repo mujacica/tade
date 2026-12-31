@@ -595,7 +595,8 @@ export function threadOf(
     }
     case 'question_asked': {
       const id = text(detail.id)
-      if (!id) return null
+      // The same item saying how it stands now is not another card.
+      if (!id || detail.updated === true) return null
       // Asked again under the same id is the orchestrator passing it on: the same thread.
       const was = memory.asked.get(id)
       if (was) return routed(was)

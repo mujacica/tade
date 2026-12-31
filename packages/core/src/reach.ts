@@ -351,6 +351,7 @@ const ALLOWED_UNDER: readonly RegExp[] = [
   /^(?:projects|groups)\.[a-z0-9-]+\.workspace$/,
   /^(?:projects|groups)\.[a-z0-9-]+\.max_parallel$/,
   /^(?:projects|groups)\.[a-z0-9-]+\.close_when_done$/,
+  /^(?:projects|groups)\.[a-z0-9-]+\.(?:report_after_hours|pause_after_hours|follow_up_depth)$/,
   /^(?:projects|groups)\.[a-z0-9-]+\.no_attribution$/,
   /^(?:projects|groups)\.[a-z0-9-]+\.sync$/,
   /^(?:projects|groups)\.[a-z0-9-]+\.accounts\.[a-z0-9-]+$/,

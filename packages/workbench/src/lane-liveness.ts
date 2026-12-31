@@ -23,6 +23,7 @@ export function laneSignal(
   background?: BackgroundWork[],
   waiting?: AgentSignal['waiting'],
   stopped = false,
+  turnWhy?: string,
 ): AgentSignal {
   return {
     source: 'lane',
@@ -42,6 +43,7 @@ export function laneSignal(
     exitCode: lane.exitCode,
     // Gone because somebody stopped it, which no exit code says.
     ...(stopped && !lane.alive ? { stopped } : {}),
+    ...(turnWhy && lane.alive ? { turnWhy } : {}),
   }
 }
 
@@ -58,6 +60,7 @@ export function runSignal(
   upInLane: UpInLane | null = null,
   background?: BackgroundWork[],
   waits?: AgentSignal['waiting'],
+  turnWhy?: string,
 ): AgentSignal {
   const waiting = pending.filter((p) => p.run === handle.run)
   const held = waiting.map((p) => p.summary)
@@ -73,6 +76,7 @@ export function runSignal(
     // Its own reason, by which of the three it is (`inLaneReason`), not an approval's.
     upInLane: upInLane === null ? null : { kind: upInLane.kind, says: upInLane.asks },
     ...(background ? { background } : {}),
+    ...(turnWhy ? { turnWhy } : {}),
     ...(waits ? { waiting: waits } : {}),
     consecutiveFailures: 0,
     exitCode: null,
@@ -90,6 +94,8 @@ export interface RunningWork {
   upInLaneOf?(run: string): UpInLane | null
   /** What a run left running past its turn; undefined where its harness cannot say. */
   backgroundOf?(run: string): BackgroundWork[] | undefined
+  /** Why a task's last turn ended other than by itself (`turn-why.ts`). */
+  turnWhyOf?(task: string): string | undefined
   /** What a task's agent said it waits for with `tade_wait`, still open; undefined for nothing. */
   waitingOf?(task: string): AgentSignal['waiting'] | undefined
   /** What each task's agent wrote while this window watched (`Doings`). */
@@ -122,14 +128,15 @@ export function livenessFrom(work: RunningWork): LivenessProbe {
       const up = (run: string) => safely(() => work.upInLaneOf?.(run) ?? null, null)
       const away = (run: string) => safely(() => work.backgroundOf?.(run), undefined)
       const waits = safely(() => work.waitingOf?.(task), undefined)
+      const turnWhy = safely(() => work.turnWhyOf?.(task), undefined)
       const stopped = safely(() => work.stopped?.().has(task) ?? false, false)
       return [
         ...lanes
           .filter((l) => l.kind === 'agent')
-          .map((l) => laneSignal(l, turn(l.id), away(l.id), waits, stopped)),
+          .map((l) => laneSignal(l, turn(l.id), away(l.id), waits, stopped, turnWhy)),
         ...runs
           .filter((r) => r.task === task)
-          .map((r) => runSignal(r, pending, turn(r.run), up(r.run), away(r.run), waits)),
+          .map((r) => runSignal(r, pending, turn(r.run), up(r.run), away(r.run), waits, turnWhy)),
       ]
     },
 
@@ -229,6 +236,8 @@ export async function laneLivenessFromFile(
   waits: ReadonlyMap<string, AgentSignal['waiting']> = new Map(),
   /** The tasks whose agent was stopped on purpose (`stoppedFrom`), out of the journal. */
   stopped: ReadonlySet<string> = new Set(),
+  /** By task: why its last turn failed or was paused (`turnWhysFrom`), out of the journal. */
+  turnWhys: ReadonlyMap<string, string> = new Map(),
 ): Promise<LivenessProbe> {
   const lanes = await readLanes(join(home, 'lanes.json'))
   const live = lanes.map((lane) =>
@@ -246,6 +255,7 @@ export async function laneLivenessFromFile(
             background.get(lane.id),
             waits.get(lane.task),
             stopped.has(lane.task),
+            turnWhys.get(lane.task),
           ),
         )
     },

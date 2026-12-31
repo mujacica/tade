@@ -640,6 +640,18 @@ export const EventType = z.enum([
    */
   'agent_continued',
   /**
+   * An agent worked past its task's limit and was told to stop once the calls
+   * it is in have ended (`overrun.ts`): `workedMs`, and `limitMs`. It waits for
+   * the person's answer to the `question_asked` beside it, and nothing it made
+   * is touched.
+   */
+  'agent_paused',
+  /**
+   * The machine slept with Tade open: `from` and `to` (ms). Written so that
+   * time in an agent's open turn is not read as work it did (`overrun.ts`).
+   */
+  'machine_slept',
+  /**
    * An agent's lane was working with nobody listening for its Tade calls —
    * not supervised at all, or the socket it dials gone from the disk — and
    * what was done about it: listened to again, started again, or neither and
@@ -1662,6 +1674,8 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // anybody goes for lunch — and never blocking, since nothing is waiting on
   // a person: the agent has already been put back to work.
   agent_continued: 'notable',
+  agent_paused: 'notable',
+  machine_slept: 'routine',
   // Notable, not blocking: the window has already mended it, or tried to and
   // tells the orchestrator now (`eventTell`) — nothing waits on a person.
   agent_unheard: 'notable',
