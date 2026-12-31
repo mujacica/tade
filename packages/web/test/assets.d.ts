@@ -2921,8 +2921,20 @@ declare module '*/assets/next/mic.js' {
   ): { node: any; stop(): void }
 }
 
+declare module '*/assets/next/aside.js' {
+  export function asideOn(root?: unknown, changed?: () => void): void
+}
+
+declare module '*/assets/next/shell-grid.js' {
+  export function gridOf(on: { follows(is: boolean): void; back(): void }): {
+    node: unknown
+    draw(held: unknown, changed: unknown): void
+  }
+}
+
 declare module '*/assets/next/inbox-card.js' {
   export const UNDO_MS: number
+  export function doneSaid(held: { row: unknown; word: string; said: string }): string
   export function inboxCardOf(
     ctx: unknown,
     opts: {

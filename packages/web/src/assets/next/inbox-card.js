@@ -43,7 +43,7 @@ export const UNDO_MS = 5_000
 const DONE_MS = 30_000
 
 /** What an answer did, in a few words: the machine's first clause, and that it is for good where it is. */
-function doneSaid({ row, word, said }) {
+export function doneSaid({ row, word, said }) {
   const first = said.split(/\. | · /)[0].replace(/\.$/, '') || word
   const always = row.task?.approval && word.startsWith('Always allow ') ? ' · always' : ''
   return `${first[0].toUpperCase()}${first.slice(1)}${always}`

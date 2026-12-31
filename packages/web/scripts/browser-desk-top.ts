@@ -40,8 +40,8 @@ import {
 
 /** The most ground left between what the phone draws and the first thing under it: a head's, and a bar's own air. */
 const GAP = { head: 4, bar: 10 } as const
-/** How far down each draws at its top: an island or a notch, or a Duo's status pill. */
-const DRAWN = { phone: 51, 'duo-small': 0, 'duo-large-up': 0, 'duo-large': 0 } as const
+/** How far down each keeps for itself: a phone's inset, whose taps are iOS's. A Duo's pill is `PILL`'s. */
+const DRAWN = { phone: 59, 'duo-small': 0, 'duo-large-up': 0, 'duo-large': 0 } as const
 type Name = keyof typeof DRAWN
 /** A Duo's pill, from the right edge of its screen: 52px of the 84px strip. */
 const PILL = { 'duo-small': 186, 'duo-large-up': 131 } as const

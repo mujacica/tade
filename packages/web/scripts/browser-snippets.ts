@@ -179,11 +179,10 @@ export function DUO_SHAPE(
     }
     return false
   }
-  // A Duo's strip holds its status pill at the right end alone (\`has-brow\`), and a phone's
-  // inset is 8px more than its island reaches (\`--head\`, desk.css).
+  // A Duo's strip holds its status pill at the right end alone (\`has-brow\`).
   const brow = document.documentElement.classList.contains('has-brow')
   const pill = brow ? W - (W <= 560 ? 192 : 138) : -Infinity
-  const drawn = brow ? 76 : Math.max(I.top - 8, Math.min(I.top, 20))
+  const drawn = brow ? 76 : I.top
   const bands = (box) => [
     box.t < drawn - 0.5 && box.r > pill + 0.5 ? 'the status bar' : '',
     box.b > H - I.bottom + 0.5 ? 'the home indicator' : '',
