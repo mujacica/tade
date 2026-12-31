@@ -1,0 +1,95 @@
+import type { PlaceKey } from './places.ts'
+import type { Thread, ThreadLine } from './threads.ts'
+
+// What a channel shows: the message each of its threads hangs from, oldest first, as Slack does.
+//
+// **Worked out from the threads, never stored**: a root is a thread's own first line
+// (`Thread.root`), so a channel and its threads cannot say two things. A reply never moves its
+// root — found instead by what is unread, or by sorting on the latest reply — and an archived
+// thread's leaves the stream until a line brings it back.
+//
+// Pure: no I/O, no clock reads, no async.
+
+/** How many messages one look at a channel carries. */
+export const STREAM_PAGE = 50
+
+/** How many who answered are named under a message. */
+export const STREAM_FACES = 3
+
+/** One message of a channel, with what hangs under it. */
+export interface StreamRoot {
+  thread: Thread
+  line: ThreadLine
+  /** Messages under it; null where that is not known. */
+  replies: number | null
+  replied: number | null
+  /** The latest to answer, latest last, at most `STREAM_FACES`. */
+  faces: readonly string[]
+}
+
+/** One look at a channel: its newest messages, or those before a cursor. */
+export interface ChannelStream {
+  roots: StreamRoot[]
+  /** How many came before these, and the cursor that asks for them; null where none did. */
+  left: number
+  before: string | null
+}
+
+/** Where a message stands in its channel: when it was said, then its thread's key where two share that. */
+const orderOf = (thread: Thread, line: ThreadLine): string =>
+  `${String(line.at).padStart(15, '0')}~${thread.key}`
+
+/** Whether a cursor is one (`ChannelStream.before`). */
+export const isStreamCursor = (text: string): boolean => /^\d{15}~[!-~]{1,232}$/.test(text)
+
+/**
+ * A channel's messages: the newest `most`, or the `most` before `before`. A message said between
+ * two looks moves no cursor, so paging back neither repeats nor skips one.
+ */
+export function channelStream(
+  threads: readonly Thread[],
+  channel: PlaceKey,
+  { before = null, most = STREAM_PAGE }: { before?: string | null; most?: number } = {},
+): ChannelStream {
+  const all: { at: string; root: StreamRoot }[] = []
+  for (const thread of threads) {
+    const line = thread.root
+    if (line === null || thread.archived || !thread.channels.includes(channel)) continue
+    const at = orderOf(thread, line)
+    if (before !== null && at >= before) continue
+    const { replies, replied } = thread
+    all.push({
+      at,
+      root: { thread, line, replies, replied, faces: thread.answered.slice(-STREAM_FACES) },
+    })
+  }
+  all.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
+  const page = all.slice(Math.max(0, all.length - most))
+  const left = all.length - page.length
+  return {
+    roots: page.map((one) => one.root),
+    left,
+    before: left > 0 ? (page[0]?.at ?? null) : null,
+  }
+}
+
+/** What is happening in a thread now, for the end of its message's line: the first that is so. */
+export type StreamState = 'asks' | 'failed' | 'thinking' | 'working'
+
+/**
+ * What is happening in a thread, and who it is about: a question to the person first, then an
+ * answer that failed, then somebody asked and not answered yet, then an agent at work. Null where
+ * nothing is.
+ */
+export function streamState(
+  thread: Pick<Thread, 'waiting' | 'asks' | 'agents'>,
+  working: (agent: string) => boolean = () => false,
+): { state: StreamState; who: string | null } | null {
+  if (thread.waiting > 0) return { state: 'asks', who: null }
+  const failed = thread.asks.find((one) => one.failed !== undefined)
+  if (failed) return { state: 'failed', who: failed.to }
+  const asked = thread.asks[0]
+  if (asked) return { state: 'thinking', who: asked.to }
+  const agent = thread.agents.find(working)
+  return agent === undefined ? null : { state: 'working', who: agent }
+}
