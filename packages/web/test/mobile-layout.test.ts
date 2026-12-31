@@ -114,17 +114,18 @@ describe('phone space at iPhone and Android widths', () => {
 // top on a phone while the Threads home is shown, by `.th-one` alone; leaving
 // Threads hides the screen pane and leaves the screen's own `.th-one` as it was,
 // so after one visit the top, project tabs and all, stayed gone on Agents and
-// every project until a reload. Only a shown pane may take the top away, and
-// since every screen with a way back is the top bar there (`is-top`), only a
-// shown screen in it: the ones beside it are kept, hidden, with their heads.
+// every project until a reload. Only a shown pane may take the top away. Since
+// c08e02a3a Threads keeps the rule every screen with a way back does (`pane.css`'s
+// `is-top`) rather than one of its own, so that rule is the one held here.
 describe('the top on a phone after Threads', () => {
-  it('is hidden by a screen that stands in for it only while that screen is shown', () => {
-    const rules = layout(390)
+  it('is hidden by the Threads home only while its pane is shown', () => {
+    expect(read('screens.js')).toMatch(/threads: later\('threads-screen', 'Threads'/)
+    const rules = sheetFor(
+      { width: 390, height: 844, pointer: 'coarse', scope: 'f' },
+      new Set([...HAS, '.screen', '.is-top']),
+    )
       .split('}')
-      .filter(
-        (rule) =>
-          /\.is-top/.test(rule.split('{')[0] ?? '') && /> \.top\s*$/.test(rule.split('{')[0] ?? ''),
-      )
+      .filter((rule) => /> \.top\s*$/.test(rule.split('{')[0] ?? ''))
     expect(rules.length).toBeGreaterThan(0)
     for (const rule of rules) {
       expect(rule).toContain('.screen-pane:not([hidden]) > .screen:not([hidden]) > .mh.is-top')

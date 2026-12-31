@@ -231,7 +231,7 @@ describe('a time says its whole moment', () => {
     return node as StillElement
   }
 
-  it('on a hover and on a held pen, never under a finger, and is reached by the keyboard', () => {
+  it('on a hover, and on a held touch on a phone, and is reached by the keyboard', () => {
     const node = aTime('4m ago')
     expect(node.getAttribute('datetime')).toBe(iso(T0))
     expect(node.getAttribute('tabindex')).toBe('0')
@@ -240,12 +240,7 @@ describe('a time says its whole moment', () => {
     expect(tip()?.textContent).toBe('14:01:00 · Wed 30 Dec')
     fire('pointerout', node, { relatedTarget: doc.body })
     expect(tip()).toBeNull()
-    const held = { isPrimary: true, button: 0, pointerId: 7 }
-    fire('pointerdown', node, { pointerType: 'touch', ...held })
-    vi.advanceTimersByTime(1_000)
-    expect(tip()).toBeNull()
-    fire('pointerup', node, { pointerType: 'touch', ...held })
-    fire('pointerdown', node, { pointerType: 'pen', ...held })
+    fire('pointerdown', node, { pointerType: 'touch', isPrimary: true, button: 0, pointerId: 7 })
     vi.advanceTimersByTime(1_000)
     expect(tip()?.textContent).toBe('14:01:00 · Wed 30 Dec')
   })
