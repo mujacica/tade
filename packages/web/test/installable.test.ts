@@ -1039,6 +1039,10 @@ describe('the real folder', () => {
     // own source counted, which was never in its list: 514,406 bytes, 9,882 under.
     // To-dos by instruction and the documents' gallery, about 15 KiB, with every file compressed
     // as small as brotli makes it (`BROTLI_QUALITY`): 519,112 bytes, 5,176 under.
+    // The same bound with the graph over the orchestrator's conversation and a plain message in a
+    // thread a note: 525,463 bytes, 1,175 over, until Schibsted and Plex went without the glyphs of
+    // fractions and other figures no rule here asks for (`font-variant-numeric` is tabular or
+    // normal): 519,655 bytes, 4,633 under.
     expect(wire).toBeLessThan(512 * 1024)
   })
 })
