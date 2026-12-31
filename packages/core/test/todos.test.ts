@@ -7,6 +7,7 @@ import {
   todoOpen,
   todosFrom,
   todosIn,
+  todosOpenFirst,
   todoTitle,
 } from '../src/todos.ts'
 
@@ -101,13 +102,70 @@ describe('todosFrom', () => {
     expect(todosFrom(untick)[0]?.confirmed).toBeNull()
   })
 
-  it('keeps removed work on the list as removed, and not open', () => {
+  it('keeps a request open when its task is removed with nothing built, until it is ticked', () => {
+    const gone = [
+      line('task_created', 'app/login', 0, {}),
+      line('run_started', 'app/login', 1),
+      line('run_exited', 'app/login', 2),
+      line('task_removed', 'app/login', 3, {}),
+    ]
+    const [item] = todosFrom(gone)
+    expect(item && todoMarks(item)).toEqual(['removed', 'not built'])
+    expect(item && todoOpen(item)).toBe(true)
+    const [ticked] = todosFrom([...gone, line('todo_confirmed', 'app/login', 4, {})])
+    expect(ticked && todoOpen(ticked)).toBe(false)
+  })
+
+  it('takes built work off the open list once it is removed, started again since or not', () => {
+    for (const again of [[], [line('run_started', 'app/login', 2)]]) {
+      const [item] = todosFrom([
+        line('task_created', 'app/login', 0, {}),
+        line('task_done', 'app/login', 1, { by: 'agent' }),
+        ...again,
+        line('task_removed', 'app/login', 3, {}),
+      ])
+      expect(item && todoMarks(item)).toEqual(['removed'])
+      expect(item && todoOpen(item)).toBe(false)
+    }
+  })
+
+  // 30 Dec: #107 merged, its agent never said it was done, and the list read `working` for hours.
+  it('is finished once its review merged, whatever its agent said or was woken for after', () => {
+    const landed = [
+      line('task_created', 'app/login', 0, {}),
+      line('run_started', 'app/login', 1),
+      line('review_settled', 'app/login', 2, { state: 'merged', url: 'https://x/1' }),
+    ]
+    expect(todosFrom(landed).map(todoMarks)).toEqual([['finished', 'merged']])
+    const woken = [...landed, line('run_started', 'app/login', 3)]
+    expect(todosFrom(woken).map(todoMarks)).toEqual([['working', 'merged']])
+    const over = [...woken, line('run_exited', 'app/login', 4)]
+    expect(todosFrom(over).map(todoMarks)).toEqual([['finished', 'merged']])
+  })
+
+  it('says an agent that ended without finishing stopped, and closed unmerged is not built', () => {
     const [item] = todosFrom([
       line('task_created', 'app/login', 0, {}),
-      line('task_removed', 'app/login', 1, {}),
+      line('run_started', 'app/login', 1),
+      line('review_settled', 'app/login', 2, { state: 'closed', url: 'https://x/1' }),
+      line('run_exited', 'app/login', 3),
     ])
-    expect(item?.stage).toBe('removed')
-    expect(item && todoOpen(item)).toBe(false)
+    expect(item && todoMarks(item)).toEqual(['stopped', 'review closed'])
+    expect(item?.built).toBe(false)
+  })
+
+  it('puts what is open first, each half newest first', () => {
+    const items = todosFrom([
+      line('task_created', 'app/old', 0, {}),
+      line('task_created', 'app/ticked', 1, {}),
+      line('todo_confirmed', 'app/ticked', 2, {}),
+      line('task_created', 'app/new', 3, {}),
+    ])
+    expect(todosOpenFirst(items).map((one) => one.task)).toEqual([
+      'app/new',
+      'app/old',
+      'app/ticked',
+    ])
   })
 
   it('leaves out a proposal nobody started, and lists it once it runs', () => {

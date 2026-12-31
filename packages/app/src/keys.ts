@@ -278,6 +278,10 @@ export const THREADS_KEYS = {
   automations: 'a',
   /** Who is in the open thread: whose it is, and the agents called from it with how each stands. */
   info: 'i',
+  /** The open thread across the whole pane, and back beside its channel. */
+  wide: 'w',
+  /** The middle of a long open thread, opened out and folded again. */
+  unfold: 'o',
 } as const
 export type ThreadsKey = keyof typeof THREADS_KEYS
 

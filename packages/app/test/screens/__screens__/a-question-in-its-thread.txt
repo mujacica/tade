@@ -1,6 +1,6 @@
  ▄▀   T A D E    Threads  # releases                                                       ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS  1                     / search  ▕│ # releases                            Tade answers ▾ │ mobile-0-1-0-testflight                       ☆   ×  
+▖ ▄▄▄ │ THREADS  1                     / search  ▕│ # releases                            Tade answers ▾ │ mobile-0-1-0-testflight                ☆   wide   ×  
 ▌  1  │                                          ▕│ links tade-mobile, tade                              │ mobile-0-1-0-testflight answers ▾ · started Sun 13 … 
 ▘ ▀▀▀ │  # general                               ▕│──────────────────────────────────────────────────────│──────────────────────────────────────────────────────
   ▄▄▄ │  # releases                            1 ▕│                                                      │                                                      
@@ -20,7 +20,7 @@
    ▦  │                                          ▕│ ▌ Weekly release notes · 2026-09-…  13:00            │                                                      
    ≡  │                                          ▕│   Weekly release notes                               │ mobile-0-1-0-testflight 13:20  Build 14 is in        
    ○  │                                          ▕│ follows: task:release-* in tade, tade-mobile         │                                TestFlight.           
-      │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ b close · n message the channel · i who · p pin · m… 
+      │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ b close · w wide · n message the channel · i who · … 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

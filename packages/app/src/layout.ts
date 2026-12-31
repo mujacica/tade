@@ -139,11 +139,17 @@ export function railHoldsButtons(railWidth: number, bodyHeight: number): boolean
 }
 
 /**
- * Whether the rail is drawn: a server linked, anything waiting on the person,
- * or the Inbox or Threads open. The one answer the drawing and the lanes are sized by.
+ * Whether the rail is drawn: a server linked, several orchestrators here to choose
+ * between, anything waiting on the person, or the Inbox or Threads open. The one
+ * answer the drawing and the lanes are sized by.
  */
-export function railShown(servers: number, waiting: number, inboxOpen: boolean): boolean {
-  return servers > 0 || waiting > 0 || inboxOpen
+export function railShown(
+  servers: number,
+  waiting: number,
+  inboxOpen: boolean,
+  several = false,
+): boolean {
+  return servers > 0 || several || waiting > 0 || inboxOpen
 }
 
 /**

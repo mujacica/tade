@@ -1,5 +1,5 @@
 import { ago } from '@tade/core/history'
-import { printable, type Todo, todoAskedBy, todoMarks, todoTitle } from '@tade/core/pure'
+import { printable, type Todo, todoAskedBy, todoMarks, todoOpen, todoTitle } from '@tade/core/pure'
 import { sameTarget } from '../../hits.ts'
 import type { Skin } from '../../skin.ts'
 import { blank, box, type Drawn, Row } from '../../ui.ts'
@@ -13,7 +13,7 @@ import { TODO_SCOPES, type TodosPanel, todoChoices } from './state.ts'
 
 /** How a stage is painted: what is still moving, what finished, and what went. */
 function tone(item: Todo, skin: Skin): (text: string) => string {
-  if (item.stage === 'removed') return skin.hint
+  if (item.stage === 'removed') return item.built ? skin.hint : skin.waiting
   if (item.tested === 'failed') return skin.bad
   if (item.stage === 'working') return skin.busy
   if (item.stage === 'finished') return skin.done
@@ -92,7 +92,7 @@ export function todos(panel: TodosPanel, ctx: PanelContext): Drawn {
           : 'No item like that.'
     lines.push(make().space().text(none, skin.hint).build())
   }
-  const open = view.items.filter((one) => one.confirmed === null && one.stage !== 'removed').length
+  const open = view.items.filter(todoOpen).length
   const keys = panel.busy ? 'Saving…' : 'space ticks · tab scope · shift+tab open only'
   const drawn = column(
     {

@@ -163,6 +163,32 @@ function machineRow(ctx) {
   return row
 }
 
+/** One orchestrator under its machine's row: its letter and its name, opened on its conversation. */
+function tadeRow(ctx) {
+  const row = el('a', { class: 'm-row drawer-tade' })
+  const tile = el('span', { class: 'rail-tile rail-tade', attrs: { 'aria-hidden': 'true' } })
+  into(row, into(tile, el('span', { class: 'rail-letter' })), el('span', { class: 'm-words' }))
+  row.addEventListener('click', (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    ctx.closeSheet()
+    ctx.talkOn(row.tadeTalk.place, row.tadeTalk.id)
+  })
+  return row
+}
+
+function tadeRowIn(row, one) {
+  row.tadeTalk = one
+  const [tile, words] = row.children
+  tile.className = `rail-tile rail-tade tone-${one.tone}`
+  tile.firstChild.dataset.drawn = one.mono
+  textIn(words, one.name)
+  classOn(row, 'on', one.on)
+  if (row.getAttribute('href') !== one.href) row.setAttribute('href', one.href)
+  if (one.on) row.setAttribute('aria-current', 'page')
+  else row.removeAttribute('aria-current')
+}
+
 /** The phone's modal left drawer. `seat` moves the one screen nav, not a copy. */
 export function phoneDrawerOf(ctx) {
   const node = el('dialog', {
@@ -236,12 +262,18 @@ export function phoneDrawerOf(ctx) {
         if (on) link.setAttribute('aria-current', 'page')
         else link.removeAttribute('aria-current')
       }
+      // Each machine, then the orchestrators that run on it, as the rail groups them.
+      const all = tiles.flatMap((one) => [
+        { key: one.id, one },
+        ...(one.tades ?? []).map((tade) => ({ key: `${one.id}\u001f${tade.id ?? ''}`, tade })),
+      ])
       keyed(
         rows,
-        tiles,
-        (one) => one.id,
-        () => machineRow(ctx),
-        (row, one) => {
+        all,
+        (each) => each.key,
+        (each) => (each.tade ? tadeRow(ctx) : machineRow(ctx)),
+        (row, { one, tade }) => {
+          if (tade) return tadeRowIn(row, tade)
           row.dataset.place = one.id
           const [tile, words] = row.children
           const [mono, badge] = tile.children

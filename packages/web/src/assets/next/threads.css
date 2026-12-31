@@ -756,6 +756,11 @@ a.th-group-hd.on {
 .th-day.is-new::after {
   border-color: var(--amber);
 }
+/* A long thread's middle, folded to one press between its first message and its newest. */
+.th-lines > .th-fold-row .btn {
+  color: var(--dim);
+  font-size: var(--fs1);
+}
 /* What waits for an answer: who is thinking, or that nobody could, with Try again. */
 .th-lines > li.th-ask {
   display: flex;

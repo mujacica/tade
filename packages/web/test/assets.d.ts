@@ -1906,6 +1906,14 @@ declare module '*/assets/next/threads.js' {
   export const LONG_CHARS: number
   export const LONG_LINES: number
   export function isLong(says: unknown): boolean
+  export const FOLD_OVER: number
+  export const FOLD_KEEPS: number
+  export function foldBefore(
+    messages: readonly { at: string; card?: any }[],
+    firstNew: number,
+    asks: (card: any) => boolean,
+  ): string | null
+  export function inTurn(thread: unknown): boolean
   export function messagesOf(view: Said | null, owners?: Owners | null, now?: number): Message[]
   export function headOf(
     thread: Said | null,
@@ -2137,6 +2145,12 @@ declare module '*/assets/next/talks.js' {
     waiting: number
     said: string
   })[]
+  export function machineTades(
+    tiles: readonly any[],
+    tades: readonly any[],
+    chosen: string,
+    on: boolean,
+  ): any[]
   export function tabsOf(pick: (id: string | null) => void): {
     node: any
     update(tades: readonly any[]): void
@@ -2196,6 +2210,26 @@ declare module '*/assets/next/team.js' {
     rows: readonly any[],
     lines: readonly any[],
   ): { from: string; to: string; tone: string }[]
+}
+
+declare module '*/assets/next/todos.js' {
+  export function todosFor<T extends { project: string; open: boolean }>(
+    todos: readonly T[],
+    projects: readonly string[] | null,
+  ): { open: T[]; over: T[] }
+  export function projectsOfTalk(
+    talks: readonly { id: string | null; projects: string[] }[],
+    id: string,
+  ): string[] | null
+  export function todoList(ctx: any): {
+    node: any
+    count(): number | null
+    update(projects: readonly string[] | null): void
+  }
+  export function todosScreen(
+    ctx: any,
+    shell: any,
+  ): { node: any; title: any; update(view: any): void }
 }
 
 declare module '*/assets/next/team-screen.js' {
@@ -3028,7 +3062,13 @@ declare module '*/assets/next/docs.js' {
     rows: readonly unknown[],
     place: unknown,
     now: number,
+    projects?: readonly string[] | null,
   ): { key: string; word: string; rows: any[] }[]
+  export function projectsUnder(
+    scopes: readonly { id: string; projects: string[] }[],
+    at: string,
+  ): string[] | null
+  export function drawnAs(name: string): 'page' | 'markdown' | 'plain'
   export function readerOf(
     ctx: {
       ask(method: string, path: string): Promise<{ status: number; body: unknown }>

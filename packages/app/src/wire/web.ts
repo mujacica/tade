@@ -199,6 +199,7 @@ import { Shells } from './web-shells.ts'
 import { OrchestratorSignIn } from './web-sign-in.ts'
 import { webSkills } from './web-skills.ts'
 import { thumbOf } from './web-thumbs.ts'
+import { todosOut } from './web-todos.ts'
 import { heard, toldTo } from './web-told.ts'
 import { type TreesWired, treesWired } from './web-trees-half.ts'
 import { workFor } from './web-work.ts'
@@ -1181,6 +1182,16 @@ export class Away implements Subject {
               )
               return typeof read === 'string' ? read : null
             },
+          }),
+      // Everything asked for here, for the to-do list: never on a server, whose users share a journal.
+      ...(this.wire.opts.client.scope !== null
+        ? {}
+        : {
+            todos: () =>
+              todosOut(
+                this.wire,
+                this.lanes.keys(() => knownHere(this.wire, this.config())),
+              ),
           }),
       ...this.workHalf(),
       ...this.documentsHalf(),
@@ -2524,6 +2535,7 @@ export class Away implements Subject {
         home: this.wire.opts.home,
         events: () => this.wire.live?.queueFacts().events ?? null,
         known: () => this.lanes.keys(() => knownHere(this.wire, this.config())),
+        config: () => this.config(),
         places: (task) => this.placesOf(task),
         now: () => this.wire.now(),
         trouble: (task, err) =>

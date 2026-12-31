@@ -342,7 +342,8 @@ export class Threads implements Subject {
   drawn(): string | null {
     const typed = threadTypedInto(this.wire.state)
     if (typed !== null) return typed
-    return this.wire.state.side === 'threads' && this.beside()
+    const { side, threads } = this.wire.state
+    return side === 'threads' && this.beside() && threads.wide !== true
       ? this.wire.state.threads.thread
       : null
   }
@@ -820,6 +821,7 @@ export class Threads implements Subject {
       owned: _owned,
       line: _line,
       reveal: _reveal,
+      unfolded: _unfolded,
       ...kept
     } = state.threads
     const merged = { ...(moved ? kept : state.threads), ...next }
@@ -833,7 +835,7 @@ export class Threads implements Subject {
       ...rest,
       ...(automations === true ? { automations } : {}),
       ...(since !== undefined ? { since } : {}),
-      ...(opening ? { reveal: true as const } : {}),
+      ...(opening ? { reveal: true as const, opened: this.wire.now() } : {}),
       ...(perCompany(this.wire.opts.config) ? { owned: true as const } : {}),
     }
     if (!opening && since === undefined && state.threads.since !== undefined && !moved)
@@ -993,6 +995,19 @@ export class Threads implements Subject {
         const { info: _was, ...rest } = this.wire.state.threads
         const shown = this.wire.state.threads.info === true
         this.wire.put({ ...this.wire.state, threads: shown ? rest : { ...rest, info: true } })
+        this.wire.draw()
+      },
+      [THREADS_ACTIONS.wide]: () => {
+        const { wide, ...rest } = this.wire.state.threads
+        this.wire.put({ ...this.wire.state, threads: wide ? rest : { ...rest, wide: true } })
+        this.wire.draw()
+      },
+      [THREADS_ACTIONS.unfold]: () => {
+        const { unfolded, ...rest } = this.wire.state.threads
+        this.wire.put({
+          ...this.wire.state,
+          threads: unfolded ? rest : { ...rest, unfolded: true },
+        })
         this.wire.draw()
       },
       [THREADS_ACTIONS.pin]: (key) =>

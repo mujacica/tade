@@ -445,6 +445,11 @@ export interface ExtensionWorkbench {
    */
   settling?(project: string): Promise<readonly string[]>
   /**
+   * The tasks in a project that opened a review nobody has said settled yet, each with its
+   * branch, whatever finishes them: that one merged is said on the person's to-do list.
+   */
+  reviewing?(project: string): Promise<readonly { task: string; branch: string }[]>
+  /**
    * That a forge said a task's review was merged or closed, written down once
    * (`review_settled`). A fact and nothing more: the task's own rule is what
    * finishes it, in the window, as every rule does.

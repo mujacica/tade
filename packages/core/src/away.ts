@@ -171,6 +171,7 @@ export const ACTING_IS_NOT_YOU =
   'leave an Inbox item for later or bring it back, say which Inbox items you looked at, ' +
   'hand an Inbox item to its orchestrator now, ' +
   'dismiss a failed or stuck Inbox item, ' +
+  'tick an item on the to-do list or take the tick back, ' +
   'start an agent for each thing an agent left, or leave them all, ' +
   'delete a document for a reason that is written down, ' +
   'and close a project: closing deletes nothing and stops nothing, but the project’s own ' +

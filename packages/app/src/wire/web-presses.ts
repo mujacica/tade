@@ -53,6 +53,7 @@ import type { AwayDeps } from './web-deps.ts'
 import { documentName } from './web-documents.ts'
 import type { FinishDeps } from './web-finish.ts'
 import { revOf, sayRevOf } from './web-reviews.ts'
+import { tickTodo } from './web-todos.ts'
 import { checksOf, treeAt } from './web-trees.ts'
 
 // The window's end of the presses a device was missing (`@tade/web`'s
@@ -77,6 +78,7 @@ import { checksOf, treeAt } from './web-trees.ts'
 // | `hand` | `Decisions.handAs`, DECISIONS' own Hand | the item read again at the rev shown, then sent once as the person's line |
 // | `seen` | `Decisions.seenAs`, DECISIONS' own look | each item read again: only one still waiting, at the rev shown, is written |
 // | `dismiss` | `Decisions.dismissAs`, DECISIONS' own Dismiss | the item read again: still failed or stuck, its agent not moved since |
+// | `todo` | `confirmTodo`, `/todos`' own tick (`web-todos.ts`) | the item read again: as far along as it was drawn |
 // | `leftovers` | `Decisions.leftoversAs`, DECISIONS' Start each / Leave all | the item read again at the rev shown, its open items read again from the journal |
 //
 // Harness is the agent menu's own, beside model and account (`web-agent.ts`).
@@ -303,6 +305,11 @@ export function pressActing(deps: ActingDeps & { presses: PressDoors }): PressAc
       const door = doors.dismiss
       if (door === undefined) throw new NotOffered('nothing here holds the Inbox')
       return alone(`dismiss ${call.item}`, call.was, () => door(call, byOf(from)))
+    },
+    todo: (call, from) => {
+      // A Tade Server's users share a journal, and this list is over the whole of one.
+      if (wire.opts.client.scope !== null) throw new NotOffered('nothing here keeps a to-do list')
+      return alone(`todo ${call.item}`, call.was, () => tickTodo(wire, call, byOf(from)))
     },
     leftovers: (call, from) => {
       const door = doors.leftovers

@@ -73,6 +73,31 @@ describe('thread figures', () => {
   })
 })
 
+describe('a thread agent between turns, in the window', () => {
+  // 30 Dec: `thinking…` hours after the answer. Alive is not working, and neither is a turn
+  // nobody here has heard of since the window opened.
+  const figures = (turn: 'running' | 'idle' | 'unknown', alive = true) =>
+    threadFigures(
+      { lanes: () => [lane('here/k7f2/agent', alive)], turnOf: () => turn },
+      ConfigSchema.parse({}),
+      { modelOf: () => null, channelModel: (c) => model(c) },
+      { threads: [{ key: 'topic:k7f2', home: 'channel:general', waiting: 0 }] as never },
+      [],
+      null,
+    )
+
+  it('works only in a turn: not once it ended, nor after a reload, nor stopped or gone mid-turn', () => {
+    expect(figures('running').agents.get('topic:k7f2')).toBe('working')
+    expect(figures('running').doing.get('topic:k7f2')).toBe('Thinking')
+    for (const turn of ['idle', 'unknown'] as const) {
+      expect(figures(turn).agents.get('topic:k7f2')).toBe('idle')
+      expect(figures(turn).doing.get('topic:k7f2')).toBe('Idle')
+    }
+    expect(figures('running', false).agents.size).toBe(0)
+    expect(figures('running', false).doing.size).toBe(0)
+  })
+})
+
 describe('a thread agent’s state word (design §4.4)', () => {
   const calls = (
     did: { at: number; tool: string; about: string; ok: boolean | null }[],

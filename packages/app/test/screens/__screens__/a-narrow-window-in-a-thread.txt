@@ -26,7 +26,7 @@
    ▦  │                                          ▕│   ok, do that                                             
    ≡  │                                          ▕│                                                           
    ○  │                                          ▕│ ⠋ Tade is thinking                                        
-      │                                          ▕│ b close · n message the channel · i who · p pin · m mute… 
+      │                                          ▕│ b close · w wide · n message the channel · i who · p pin… 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                               
                                                                                                              ▕

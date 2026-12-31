@@ -102,6 +102,25 @@ body.on-talk:has(.top-team:not([hidden])) .top-inbox {
   background: var(--sel);
   color: var(--ink);
 }
+.team-todos {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  min-height: 32px;
+  padding: 0 var(--s2);
+  border-radius: var(--r);
+  color: var(--dim);
+  font: 500 var(--fs2) / 1 var(--ui);
+  text-decoration: none;
+}
+.team-todos[hidden] {
+  display: none;
+}
+.team-todos:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
 .team-talk-menu {
   position: absolute;
   z-index: 31;
@@ -128,6 +147,23 @@ body.on-talk:has(.top-team:not([hidden])) .top-inbox {
     width: 44px;
     height: 44px;
   }
+  .team-todos {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
+}
+
+/* A phone's or a Duo's two lists of the one in front, under its name (`team-screen.js`). */
+.team-links {
+  flex: none;
+  display: flex;
+  gap: var(--s2);
+  padding: var(--s1) var(--s2);
+  border-bottom: 1px solid var(--line);
+}
+.team-links[hidden] {
+  display: none;
 }
 
 /* The head, one line: the letter, the name, its state, and a mark and a figure for each kind. */

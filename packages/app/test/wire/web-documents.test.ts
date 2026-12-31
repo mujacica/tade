@@ -1,13 +1,15 @@
 import { mkdir, symlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { type Document, type TadeEvent, taskDir, taskDocumentsDir } from '@tade/core'
+import { ConfigSchema, type Document, type TadeEvent, taskDir, taskDocumentsDir } from '@tade/core'
 import { DOCUMENT_PICTURE, DOCUMENT_PIECE } from '@tade/web'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import {
   documentName,
+  documentScopes,
   documentsFor,
   documentsHeld,
+  projectsOf,
   readDocumentBrief,
 } from '../../src/wire/web-documents.ts'
 
@@ -18,6 +20,7 @@ const TASK = 'app/plan'
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
 
 let home: string
+let config = ConfigSchema.parse({})
 let lines: TadeEvent[]
 let troubles: string[]
 
@@ -25,6 +28,7 @@ beforeEach(async () => {
   home = await tmp('tade-web-documents')
   lines = []
   troubles = []
+  config = ConfigSchema.parse({ projects: { app: { root: '/app' }, site: { root: '/site' } } })
 })
 
 const at = (n: number) => new Date(Date.parse('2026-12-01T10:00:00Z') + n * 1_000).toISOString()
@@ -52,6 +56,7 @@ const read = (events: () => TadeEvent[] | null = () => lines) =>
     home,
     events,
     known: () => ['s3cret-key-value-1234'],
+    config: () => config,
     places: () => ({ work: null, tade: home, home: '/home/somebody' }),
     now: () => Date.parse('2026-12-03T10:00:00Z'),
     trouble: (task, err) => troubles.push(`${task}: ${err.message}`),
@@ -84,7 +89,7 @@ describe('which there are', () => {
       approved: true,
     })
     say('document_deleted', TASK, { path: first, by: 'you', explained: 'old' })
-    const got = await read().list({ from: 0 })
+    const got = await read().list({ from: 0, of: '' })
     expect(got).toMatchObject({ all: 3, waiting: 1, why: null })
     expect(got.documents.map((one) => [one.name, one.state, one.decided?.by])).toEqual([
       ['b.md', 'written', undefined],
@@ -92,8 +97,8 @@ describe('which there are', () => {
       ['a.md', 'deleted', undefined],
     ])
     expect(got.documents[0]?.asked?.words).toBe('Which? … in …')
-    expect((await read().list({ from: 2 })).documents).toHaveLength(1)
-    expect(await read(() => null).list({ from: 0 })).toMatchObject({ why: 'early', all: 0 })
+    expect((await read().list({ from: 2, of: '' })).documents).toHaveLength(1)
+    expect(await read(() => null).list({ from: 0, of: '' })).toMatchObject({ why: 'early', all: 0 })
   })
 
   it('are called what they are in their folder, and folded once for one list of lines', async () => {
@@ -254,5 +259,84 @@ describe('a picture one shows', () => {
     expect(await picture('lost.png')).toMatchObject({ why: 'gone' })
     expect(await picture('a.png', 'never.md')).toMatchObject({ why: 'none' })
     expect(troubles).toEqual([])
+  })
+})
+
+describe('files beside the documents, that nobody handed over', () => {
+  const beside = async (name: string, text: string, task = TASK) => {
+    const path = pathOf(name, task)
+    await mkdir(dirname(path), { recursive: true })
+    await writeFile(path, text)
+    return path
+  }
+  const names = async (of = '') =>
+    (await read().list({ from: 0, of })).documents.map((one) => [one.name, one.loose === true])
+
+  it('are listed after the documents, never a picture, a hidden file or what a link leads to', async () => {
+    await wrote('a.md', 'a')
+    await beside('mockup.html', '<p>hi</p>')
+    await beside('parts/fix.patch', '+a')
+    await beside('shot.png', 'x')
+    await beside('.DS_Store', 'x')
+    const outside = join(home, 'outside.txt')
+    await writeFile(outside, 'secret')
+    await symlink(outside, pathOf('link.txt'))
+    const got = await names()
+    expect(got[0]).toEqual(['a.md', false])
+    expect(
+      got
+        .slice(1)
+        .map(([name]) => name)
+        .sort(),
+    ).toEqual(['mockup.html', 'parts/fix.patch'])
+    expect(got.slice(1).every(([, loose]) => loose)).toBe(true)
+    // Read like any other, and only what the list would name.
+    expect((await piece('parts/fix.patch')).words).toBe('+a')
+    expect((await piece('link.txt')).why).toBe('none')
+    expect((await piece('.DS_Store')).why).toBe('none')
+    expect(troubles).toEqual([])
+  })
+
+  it('are nobody’s where the project is not open here', async () => {
+    await beside('x.md', 'x', 'closed/one')
+    expect(await names()).toEqual([])
+    expect((await read().piece({ task: 'closed/one', name: 'x.md', from: 0, file: '' })).why).toBe(
+      'none',
+    )
+  })
+})
+
+describe('whose they are', () => {
+  it('is one project’s, a group’s or an orchestrator’s, and nothing of a scope that is gone', async () => {
+    await wrote('a.md', 'a')
+    await wrote('b.md', 'b', 'site/home')
+    const ones = async (of: string) =>
+      (await read().list({ from: 0, of })).documents.map((one) => one.name)
+    expect(await ones('')).toHaveLength(2)
+    expect(await ones('p:site')).toEqual(['b.md'])
+    expect(await ones('gone')).toEqual([])
+    const scopes = [{ id: 'web', name: 'Web', projects: ['site'] }]
+    expect(projectsOf(scopes, 'web')).toEqual(['site'])
+    expect(documentScopes(config)).toEqual([])
+  })
+})
+
+describe('an .html one, as the page it is', () => {
+  const page = (name: string) => read().html({ task: TASK, name })
+
+  it('is whole and cleaned, and no other kind of file is a page', async () => {
+    await wrote('plan.html', '<h1>Plan</h1><p>s3cret-key-value-1234</p>')
+    await wrote('plan.md', '# Plan')
+    const got = await page('plan.html')
+    expect(got.why).toBeNull()
+    expect(got.html).toContain('<h1>Plan</h1>')
+    expect(got.html).not.toContain('s3cret')
+    expect(await page('plan.md')).toEqual({ html: '', why: 'none' })
+    expect(await page('gone.html')).toEqual({ html: '', why: 'none' })
+  })
+
+  it('is not drawn past what a page may be', async () => {
+    await wrote('big.html', 'x'.repeat(2_000_001))
+    expect((await page('big.html')).why).toBe('too long')
   })
 })

@@ -21,6 +21,7 @@ import {
   decidedSaid,
   docPath,
   docSections,
+  projectsUnder,
   readerOf,
   sizeSaid,
   startsOf,
@@ -28,6 +29,7 @@ import {
 } from '../src/assets/next/docs.js'
 import { docsPaneOf } from '../src/assets/next/docs-pane.js'
 import { docsIn, everyRow, sectionsOf } from '../src/assets/next/folds.js'
+import { rowPressOf } from '../src/assets/next/inbox.js'
 import { docsLater } from '../src/assets/next/pane-later.js'
 import { docIdOf, docOf, HOME, pathOf, placeOf } from '../src/assets/next/place.js'
 import { screensOf } from '../src/assets/next/screens.js'
@@ -46,6 +48,7 @@ import {
   row,
   UNDECIDED,
   WORDS,
+  WORDS_MORE,
 } from './desk-docs-world.ts'
 import { fakeTade, noTade } from './fake-tade.ts'
 import { NOW, reach } from './fixtures.ts'
@@ -295,8 +298,9 @@ async function paneWith(
   id: string,
   over: object = {},
   go: (to: unknown, how: string) => void = () => {},
+  world = documentsWorld(),
 ) {
-  const here = machine()
+  const here = machine(world)
   Object.assign(here.ctx, { go })
   const rows = everyRow(here.store)
   const pane = docsPaneOf(here.ctx)
@@ -518,6 +522,63 @@ describe('a document that is open', () => {
       { path: '/api/act/decide', body: { decision: 'answer', said: 'Every hour' } },
     ])
     expect(tade.sent).toEqual([])
+  })
+})
+
+describe('a document drawn as what it is', () => {
+  const HTML = 'doc:atlas-docs/search-plan:mock.html'
+  const PATCH = 'doc:atlas-docs/search-plan:fix.patch'
+  const having = (name: string, words: string, loose = false) => {
+    const world = documentsWorld()
+    WORDS_MORE.set(name, words)
+    world.written.set(`atlas-docs/search-plan ${name}`, aDocument({ name, loose }))
+    return world
+  }
+
+  it('is the page itself where it is .html, in a frame that may do nothing', async () => {
+    const one = await paneWith(HTML, {}, () => {}, having('mock.html', '<h1>x</h1>'))
+    const frame = one.node.querySelector('iframe')
+    expect(frame?.getAttribute('sandbox')).toBe('')
+    expect(frame?.getAttribute('src')).toBe(
+      '/api/document/page?task=atlas-docs%2Fsearch-plan&name=mock.html',
+    )
+    expect(one.node.querySelectorAll('.ui-md')).toHaveLength(0)
+    expect(one.text()).toContain('Its scripts do not run here')
+    // Painted again, it is the same frame: a page being read is never loaded again under it.
+    await one.open()
+    expect(one.node.querySelector('iframe')).toBe(frame)
+  })
+
+  it('is its words as typed where it is neither, and asks nothing where nobody handed it over', async () => {
+    const one = await paneWith(PATCH, {}, () => {}, having('fix.patch', '# not a title\n+a', true))
+    expect(one.node.querySelector('.doc-plain')?.textContent).toBe('# not a title\n+a')
+    expect(one.node.querySelector('.doc-decide')?.hidden).toBe(true)
+    expect(rowPressOf({ doc: { loose: true } })).toBeNull()
+  })
+
+  it('is listed under whose it is, apart from what waits on a decision', () => {
+    const at = (project: string, over = {}) => row(aDocument({ task: `${project}/one`, ...over }))
+    const docs = [at('app'), at('site'), at('app', { name: 'fix.patch', loose: true })]
+    const scopes = [{ id: 'web', projects: ['site'] }]
+    const keys = (of: string) =>
+      docSections(docs, [], HOME, NOW, projectsUnder(scopes, of)).map((one) => [
+        one.key,
+        one.rows.length,
+      ])
+    expect(keys('')).toEqual([
+      ['open', 2],
+      ['loose', 1],
+    ])
+    expect(keys('web')).toEqual([['open', 1]])
+    expect(keys('p:app')).toEqual([
+      ['open', 1],
+      ['loose', 1],
+    ])
+    expect(keys('gone')).toEqual([])
+    expect(placeOf(pathOf({ ...HOME, view: 'docs', at: 'web' }).slice(1))).toMatchObject({
+      view: 'docs',
+      at: 'web',
+    })
   })
 })
 

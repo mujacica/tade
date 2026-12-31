@@ -67,7 +67,10 @@ the agents spent — never graded by the agent that did it, and never remembered
   agents it concerns.
 - **A to-do list of what you asked for.** Every request that became work is an item, in your words,
   with how far it got — working, finished, tested, merged — over a project, its group or everything
-  (`/todos`, `tade todos`). Tade keeps all of it but one box: *confirmed* is yours to tick.
+  (`/todos`, `tade todos`, and To-do beside an orchestrator's agents and in each project's side). Tade keeps all of it but one box: *confirmed* is yours to tick.
+- **What your agents wrote, to read.** The plans, audits and mockups of an orchestrator's, a group's
+  or a project's agents in one list, in the window (`/documents`) and away: Markdown with its tables,
+  an `.html` page drawn with its scripts off, and anything else as text.
 
 ## Inbox and every machine
 

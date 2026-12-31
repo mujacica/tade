@@ -4,7 +4,7 @@
 
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
-import { CLOSE_WORD, docPath, docSections } from './docs.js'
+import { CLOSE_WORD, docPath, docSections, projectsUnder } from './docs.js'
 import { askInTime, LATE } from './in-time.js'
 import { listOf } from './list.js'
 import { button } from './make.js'
@@ -13,10 +13,24 @@ import { whySaid } from './words.js'
 import { hostsOf, momentSaid } from './work.js'
 import { pressOn, standingOn } from './work-acts.js'
 
-const empty = () => ({ documents: [], all: 0, waiting: 0, why: null, reading: false, read: false })
+const empty = (of = '') => ({
+  of,
+  documents: [],
+  scopes: [],
+  all: 0,
+  waiting: 0,
+  why: null,
+  reading: false,
+  read: false,
+})
 
 export function docsScreen(ctx, shell, bar) {
-  into(shell.acts, bar.node)
+  // Whose: every project's, one orchestrator's or one group's, kept in the address.
+  const whose = el('select', { class: 'doc-whose', attrs: { 'aria-label': 'Whose documents' } })
+  whose.addEventListener('change', () =>
+    ctx.go({ ...ctx.place(), view: 'docs', task: null, at: whose.value }, 'push'),
+  )
+  into(shell.acts, whose, bar.node)
   const list = listOf(ctx)
   list.node.classList.add('in-work')
   const more = button('', { does: () => readOn() })
@@ -32,16 +46,20 @@ export function docsScreen(ctx, shell, bar) {
   })
   into(shell.col, several.node, list.node, more, quiet, again)
   /** What the machine's list said. */
-  const mine = empty()
+  let mine = empty()
   let was = null
   let view = null
 
   /** Ask the machine: from the start, or past what it said already. */
   async function read(from) {
     if (mine.reading) return
+    const asked = mine
     mine.reading = true
-    const answer = await askInTime(ctx.ask, docPath('list', { from: String(from) }))
-    mine.reading = false
+    const about = { from: String(from), ...(mine.of === '' ? {} : { of: mine.of }) }
+    const answer = await askInTime(ctx.ask, docPath('list', about))
+    asked.reading = false
+    // Another's was chosen meanwhile: this answer is not its.
+    if (asked !== mine) return
     mine.read = true
     const body = answer.status === 200 ? answer.body : null
     mine.why = answer.late === true ? 'late' : body === null ? 'unread' : body.why
@@ -49,6 +67,7 @@ export function docsScreen(ctx, shell, bar) {
       mine.documents = from === 0 ? body.documents : [...mine.documents, ...body.documents]
       mine.all = body.all
       mine.waiting = body.waiting
+      mine.scopes = body.scopes ?? []
     }
     ctx.paint()
   }
@@ -200,15 +219,47 @@ export function docsScreen(ctx, shell, bar) {
     }
   }
 
+  /** The choice of whose, the one project it was opened from among them where it was. */
+  function whoseIn(at) {
+    const options = [
+      { id: '', name: 'Every project' },
+      ...mine.scopes,
+      ...(at.startsWith('p:') ? [{ id: at, name: at.slice(2) }] : []),
+    ]
+    keyed(
+      whose,
+      options,
+      (one) => one.id,
+      () => el('option'),
+      (option, one) => {
+        option.setAttribute('value', one.id)
+        textIn(option, one.name)
+      },
+    )
+    whose.value = at
+    whose.hidden = options.length < 2
+  }
+
   return {
     node: shell.node,
     title: shell.title,
     update(next) {
       view = next
       const { store, rows, place, now } = view
+      if (mine.of !== place.at) {
+        mine = { ...empty(place.at), scopes: mine.scopes }
+        was = null
+      }
       if (store.had) due(rows)
+      whoseIn(place.at)
       bar.update(place)
-      const sections = docSections(mine.documents, rows, place, now)
+      const sections = docSections(
+        mine.documents,
+        rows,
+        place,
+        now,
+        projectsUnder(mine.scopes, place.at),
+      )
       const open = sections.find((one) => one.key === 'open')?.rows.length ?? 0
       const reading = !store.had || !mine.read
       textIn(

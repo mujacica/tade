@@ -49,6 +49,9 @@ export const CSP = [
   "base-uri 'none'",
   "form-action 'none'",
   "frame-ancestors 'none'",
+  // One frame: a document an agent wrote as a page, answered with `FRAMED_CSP`. Said here too, so a
+  // link pressed inside it can take the frame nowhere but this machine.
+  "frame-src 'self'",
   "object-src 'none'",
   // **Trusted Types: every script sink refuses a string.** Nothing in the page
   // writes `innerHTML` or a script's `src`, so this costs nothing, and the day
@@ -58,6 +61,37 @@ export const CSP = [
   "require-trusted-types-for 'script'",
   'trusted-types tade-worker',
 ].join('; ')
+
+/**
+ * What an `.html` document is drawn under, in the Desk's frame: its own styles and pictures written
+ * into it, and nothing else — no script, no form, nothing loaded from anywhere, this machine included
+ * — in an origin of its own (`sandbox`), so it can read nothing of the Desk's.
+ */
+export const FRAMED_RULES = [
+  "default-src 'none'",
+  "style-src 'unsafe-inline'",
+  'img-src data:',
+  'font-src data:',
+  "base-uri 'none'",
+  "form-action 'none'",
+].join('; ')
+export const FRAMED_CSP = `${FRAMED_RULES}; frame-ancestors 'self'; sandbox`
+
+/**
+ * A framed document with its links out made to ask for a window of their own, which the sandbox
+ * refuses: pressed by hand or by key they do nothing, where one followed in the frame would leave it
+ * on the browser's error (`frame-src`). One to a part of the same page still goes there. Not what
+ * keeps the page in: that is the policy.
+ */
+export const framedHtml = (html: string): string =>
+  html.replace(/<(a|area)(?=\s)(?![^>]*\shref\s*=\s*["']?#)/gi, '<$1 target="_blank"')
+
+/** The headers of a document drawn in the Desk's own frame. */
+export const framedHeaders = (): Record<string, string> => ({
+  ...headersFor('api', 'text/html; charset=utf-8'),
+  'content-security-policy': FRAMED_CSP,
+  'x-frame-options': 'SAMEORIGIN',
+})
 
 /** What a page may ask the browser for: nothing, and on the Desk the microphone for dictation. */
 function permissions(microphone: '' | 'self'): string {
@@ -83,8 +117,8 @@ export const COMPANIONS: Readonly<Record<string, string>> = {
   'cross-origin-resource-policy': 'same-origin',
   'permissions-policy': permissions(''),
   /**
-   * There is no HTML frame in the design and `frame-ancestors` above already
-   * says so. This is here for the browser that does not read the policy, which
+   * Nothing frames the Desk, and `frame-ancestors` above already
+   * says so (`framedHeaders` is the one answer that is framed, by the Desk). This is here for the browser that does not read the policy, which
    * is the whole idea of a backstop having a backstop.
    */
   'x-frame-options': 'DENY',

@@ -1,5 +1,6 @@
 import { stripTerminalSequences } from '@earendil-works/pi-tui'
 import { describe, expect, it } from 'vitest'
+import type { ThreadsFacts } from '../src/frame.ts'
 import { COLOUR } from '../src/skin.ts'
 import { NO_POINTER } from '../src/ui.ts'
 import { DECISIONS_ACTIONS } from '../src/view/decisions.ts'
@@ -12,8 +13,11 @@ import { RELEASE_WAITS, THREAD_LINES, threadsFacts } from './screens/scenarios/t
 // the Inbox's own pick, so either place settles the one item.
 
 const asked = RELEASE_WAITS[0]
-const drawThread = (width: number, height = 30) => {
-  const facts = threadsFacts(THREAD_LINES, ['tade', 'tade-mobile', 'search'], RELEASE_WAITS)
+const drawThread = (width: number, height = 30, over: Partial<ThreadsFacts> = {}) => {
+  const facts = {
+    ...threadsFacts(THREAD_LINES, ['tade', 'tade-mobile', 'search'], RELEASE_WAITS),
+    ...over,
+  }
   const state = {
     ...onThisMac(),
     side: 'threads' as const,
@@ -75,5 +79,22 @@ describe('a card in its thread', () => {
       .join('\n')
     expect(text.split('Wants to push to origin/main').length - 1).toBe(1)
     expect(text.split('also in Inbox ›').length - 1).toBe(1)
+  })
+})
+
+describe('the row under a thread whose agent works', () => {
+  const text = (over: Partial<ThreadsFacts>) =>
+    drawThread(120, 60, over)
+      .rows.map((row) => stripTerminalSequences(row))
+      .join('\n')
+
+  it('is there in a turn, and gone once the turn ends or nobody runs', () => {
+    const doing = new Map([['topic:r060', 'Thinking']])
+    const quiet = { fold: threadsFacts(THREAD_LINES, ['tade'], []).fold }
+    const working = new Map([['topic:r060', 'working' as const]])
+    expect(text({ ...quiet, agents: working, doing })).toContain('thinking…')
+    const idle = new Map([['topic:r060', 'idle' as const]])
+    expect(text({ ...quiet, agents: idle, doing })).not.toContain('thinking…')
+    expect(text({ ...quiet, agents: new Map(), doing: new Map() })).not.toContain('thinking…')
   })
 })

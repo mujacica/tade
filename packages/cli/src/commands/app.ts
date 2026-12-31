@@ -362,6 +362,7 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
           keyVariables: keyVariables(),
           restartThinker: (id) => thinking.restart(id),
           needThinker: (id) => thinking.need(id),
+          skillsBefore: (id, projects, taken) => thinking.skills(id, projects, taken),
           thinkersConfigured: () => thinking.configured(),
           freshThinker: (id) => thinking.fresh(id),
           freshLook: (id) => thinking.freshLook(id),

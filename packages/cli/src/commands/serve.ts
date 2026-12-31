@@ -313,6 +313,7 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
             // the window keeps it (`Keeping`).
             restartThinker: (id) => tools.restart(id),
             needThinker: (id) => tools.need(id),
+            skillsBefore: (id, projects, taken) => tools.skills(id, projects, taken),
             thinkersConfigured: () => tools.configured(),
             freshThinker: (id) => tools.fresh(id),
             freshLook: (id) => tools.freshLook(id),

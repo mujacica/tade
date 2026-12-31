@@ -185,6 +185,7 @@ export function docComments(ctx, parts) {
   return {
     update(row, view, doc) {
       shared = doc === null || doc === undefined ? null : { task: doc.task, document: doc.name }
+      share.hidden = shared === null
       if (shared?.document !== made.tadeOf) made.hidden = true
       made.tadeOf = shared?.document
       const was = at === null ? null : `${at.key}\u001f${at.name}`

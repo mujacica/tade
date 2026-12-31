@@ -275,6 +275,11 @@ function windowActions(
       ready: true,
     },
     {
+      name: '/documents',
+      about: 'what the agents of this project wrote: plans, audits, research',
+      ready: true,
+    },
+    {
       name: '/decisions',
       about: 'what waits on you — questions, approvals, documents, proposals — and who answered',
       ready: true,

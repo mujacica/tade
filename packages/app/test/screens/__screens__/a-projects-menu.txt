@@ -5,11 +5,11 @@
   ▀▀▀ │   ! st│  Move left                it is first ▕│                                                                                                        
   ▄▄▄ │     wa│  Move right                           ▕│                                                                                                        
    #  │       │───────────────────────────────────────▕│                                                                                                        
-  ▀▀▀ │ ▌ ⠋ re│  Configure… settings for this project ▕│                                                                                                        
-──────│ ▌   wo│───────────────────────────────────────▕│                                                                                                        
-▖ ▄▄▄ │       │  Close         an agent keeps working ▕│                                                                                                        
-▌  M  │ ▸ SMAR╰────────────────────────────────────────╯                                                                                                        
-▘ ▀▀▀ │ ▸ AUTOMATIONS         nothing on a clock █│                                                                                                             
+  ▀▀▀ │ ▌ ⠋ re│  Documents      what its agents wrote ▕│                                                                                                        
+──────│ ▌   wo│  Configure… settings for this project ▕│                                                                                                        
+▖ ▄▄▄ │       │───────────────────────────────────────▕│                                                                                                        
+▌  M  │ ▸ SMAR│  Close         an agent keeps working ▕│                                                                                                        
+▘ ▀▀▀ │ ▸ AUTO╰────────────────────────────────────────╯                                                                                                        
       ┃ ▾ CHANGES  3                     vs main █│                                                                                                             
       │  M package.json                    +2 −1 █│                                                                                                             
       │  A src/webhooks.test.ts              +48 █│                                                                                                             

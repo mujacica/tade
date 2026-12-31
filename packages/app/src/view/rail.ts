@@ -2,6 +2,7 @@ import {
   type MachineCount,
   machineCountsOf,
   machineParts,
+  printable,
   type RailLine,
   railText,
 } from '@tade/core/pure'
@@ -9,13 +10,13 @@ import type { Frame } from '../frame.ts'
 import { type Hit, sameTarget, type Target } from '../hits.ts'
 import { RAIL, RAIL_FOOT } from '../layout.ts'
 import { linkLine } from '../machines.ts'
-import { type AppState, SPIN_MS } from '../model.ts'
+import { type AppState, markGlyph, ORCHESTRATOR_TAB, SPIN_MS } from '../model.ts'
 import { MACHINE_TONES, type Skin } from '../skin.ts'
 import { blank, type Drawn, type Pointer, Row, stack } from '../ui.ts'
 import { widthOf } from '../width.ts'
 import { BUTTONS, glyphed } from './foot.ts'
 import { inboxFace, inboxLine, inboxPaint } from './inbox-tile.ts'
-import { chosenView, type MachineView, machineViews } from './machine-view.ts'
+import { chosenView, type MachineView, machineViews, UNREAD } from './machine-view.ts'
 import { paged } from './rows.ts'
 import { noneYet, type ProjectMark } from './standing.ts'
 import { clockOf, shortened } from './text.ts'
@@ -49,6 +50,11 @@ import { clockOf, shortened } from './text.ts'
 // `2 questions · 1 document`, or `clear` — never `3 projects`, which said
 // nothing about now. A server that is not answering says what it last said,
 // quietly, with when (`lineOf`).
+//
+// **The orchestrators stand under the machine they run on**, a row each, where
+// this one has several (`talks.ts`): its letter in the box's columns, what it is
+// doing in the column after, and from `RAIL.named` its name. A server's one is
+// under the server. With one here the machine's own box is it, as it was.
 //
 // **The one shown is laid on the selected ground across its whole tile, and
 // only inside the rail**: both caps, the name and status rows, and the edge are
@@ -332,6 +338,43 @@ interface TileOf {
   /** The line under its name, fitted to the columns it has. */
   line: (room: number) => Said
   marks: { text: string; paint: (text: string) => string }[]
+  /** The orchestrators that run on it, a row each under it. */
+  tades?: readonly TadeOf[]
+}
+
+/** One orchestrator under its machine's tile. */
+interface TadeOf {
+  badge: Badge
+  name: string
+  mark: string
+  on: boolean
+  target: Target
+}
+
+/** The orchestrators on a machine, where this one has several to choose between; none otherwise. */
+function tadesOf(view: MachineView, state: AppState, frame: Frame): TadeOf[] {
+  const here = frame.orchestrators
+  if (here === undefined) return []
+  if (!view.here)
+    return view.talk === null
+      ? []
+      : [
+          {
+            badge: badgesOf([{ name: 'Tade', here: false }])[0] as Badge,
+            name: 'Tade',
+            mark: view.talk.mark,
+            on: state.bottom === view.talk.tab,
+            target: { kind: 'bottom-tab', tab: view.talk.tab },
+          },
+        ]
+  const badges = badgesOf(here.map((one) => ({ name: one.name, here: false })))
+  return here.map((one, i) => ({
+    badge: badges[i] as Badge,
+    name: printable(one.name),
+    mark: one.busy ? markGlyph('working', frame.now ?? 0) : one.fresh ? UNREAD : '',
+    on: one.on && state.bottom === ORCHESTRATOR_TAB,
+    target: { kind: 'action', name: `talk-with:${one.id}` },
+  }))
 }
 
 /**
@@ -418,6 +461,7 @@ export function renderRail(
       name: view.here || up ? view.name : `${view.name} ${view.mark}`,
       line: (room) => lineOf(view, tally, room, clock, skin),
       marks: talk === '' ? [] : [{ text: talk, paint: skin.busy }],
+      tades: tadesOf(view, state, frame),
     })
   })
   const dim = breathesOut(now)
@@ -499,6 +543,21 @@ export function renderRail(
           })
       }
       rows.push(ground(under.build()))
+      for (const one of tile.tades ?? []) {
+        const over = sameTarget(pointer.hover, one.target)
+        const own = new Row(wide, skin, pointer)
+          .space(2)
+          .ownerMark(one.badge.letter, one.badge.tone)
+          .text(one.mark.padEnd(TILE.after), skin.busy)
+        if (named)
+          own.text(shortened(one.name, Math.max(1, room)), one.on ? skin.you : skin.tab, one.target)
+        // The whole row is the press, as a tile's is.
+        const built = own.build()
+        rows.push({
+          text: one.on ? skin.selected(built.text) : over ? skin.hovered(built.text) : built.text,
+          hits: [{ row: 0, from: 0, to: wide - 1, target: one.target }],
+        })
+      }
     })
     return rows
   }

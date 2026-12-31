@@ -14,6 +14,7 @@ import { openJobs } from './frame.js'
 import { handsTo } from './hand.js'
 import { button, topHeading } from './make.js'
 import { outboxOf } from './outbox.js'
+import { HOME } from './place.js'
 import { historyOf } from './said-keys.js'
 import { itemsOf, timesLater, wordsOf } from './talk-items.js'
 import { linesOf } from './talk-lines.js'
@@ -229,6 +230,8 @@ export function talkScreen(ctx, of = { id: null }) {
       items.toFoot()
     },
     stop: () => stopTurn(),
+    // `/todos` opens the list here, as it does at the machine, over this one's projects.
+    todos: () => ctx.go({ ...HOME, view: 'todos', at: of.id ?? '' }, 'push'),
   })
 
   /** Stop the turn, from the box or from the head of the line it folded to. */

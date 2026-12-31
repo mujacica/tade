@@ -307,6 +307,8 @@ export const ROUTES: readonly Route[] = [
   // issues, reviews, as the window's side draws them, narrowed to a project. Read when the side
   // shows one; nothing about the work changes, and each row's action is the `run` verb's.
   { method: 'GET', path: '/api/lists', name: 'lists', needs: 'read', mutates: false },
+  // **The to-do list** (`todos.ts`): everything asked for here and how far it got.
+  { method: 'GET', path: '/api/todos', name: 'todos', needs: 'read', mutates: false },
   // **The Threads place** (`reads.ts`'s `WebThreadReads`): the channels, one channel's threads,
   // one thread's lines, each the very answer `tade/1`'s `places`, `threads` and `thread` reads
   // give, out of the fold the window's Threads place draws. Nothing about the work changes.
@@ -413,6 +415,13 @@ export const ROUTES: readonly Route[] = [
     method: 'GET',
     path: '/api/document/picture',
     name: 'document picture',
+    needs: 'read',
+    mutates: false,
+  },
+  {
+    method: 'GET',
+    path: '/api/document/page',
+    name: 'document page',
     needs: 'read',
     mutates: false,
   },

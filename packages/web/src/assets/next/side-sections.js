@@ -1,4 +1,4 @@
-// What the Agents side draws under AUTOMATIONS, CHANGES, FILES, NOTES and GIT once one is
+// What the Agents side draws under AUTOMATIONS, DOCUMENTS, CHANGES, FILES, NOTES and GIT once one is
 // opened, as the window's side lists them (`view/sidebar.ts`, `view/schedule.ts`): read the
 // first time a section opens or an automation is pressed, never on the first visit. A row
 // chosen here opens its detail in the pane beside, in the same window: a diff, a file, a
@@ -9,13 +9,17 @@ import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { act, deliver } from './acts.js'
 import { actionList } from './agent-action-list.js'
+import { docPath } from './docs.js'
+import { askInTime, readSaid } from './in-time.js'
 import { button, confirmAct } from './make.js'
 import { dialogOf } from './over.js'
 import { sheetRead } from './pane-later.js'
-import { HOME, pathOf, treePlace } from './place.js'
+import { docIdOf, HOME, pathOf, treePlace } from './place.js'
 import { bodyOf, plainPath } from './plain.js'
+import { todoList } from './todos.js'
 import { linesSaid, listReader, shortSha, whySaid } from './trees.js'
 import { undoable } from './undo.js'
+import { agoSaid, whySaid as docWhy } from './words.js'
 import { momentSaid } from './work.js'
 import { standingOn } from './work-acts.js'
 
@@ -295,12 +299,73 @@ function linkRows(list, rows, fill) {
 
 /** git's letter for a change, as the window's CHANGES draws it (`changeRow`). */
 const LETTER = { added: 'A', new: '?', removed: 'D', conflict: 'U', renamed: 'R', changed: 'M' }
+/** How stale DOCUMENTS may be while it is open before it is read again. */
+const DOCS_AGAIN_MS = 15_000
+
 const TONE = { added: 'good', new: 'good', removed: 'bad', conflict: 'bad' }
 
 /** One section's rows, by its key, with their sheet (`side-sections.css`) and the menu's. */
 export function sectionOf(ctx, key) {
   void sheetRead('side-sections-sheet', 'side-sections.css')
-  return { changes, files, notes, git }[key](ctx)
+  return { todos, docs, changes, files, notes, git }[key](ctx)
+}
+
+/** TO-DO: what was asked for in this project (`todos.js`). */
+function todos(ctx) {
+  const list = todoList(ctx)
+  return { node: list.node, update: (view) => list.update([view.project]) }
+}
+
+/** How many documents the side lists before `All documents`. */
+const DOCS_SHOWN = 8
+
+/** DOCUMENTS: what this project's agents wrote, the undecided first, each opening in the pane. */
+function docs(ctx) {
+  const list = el('ul', { class: 'w-rows' })
+  const none = el('p', { class: 'sb-none', attrs: { role: 'status' } })
+  const all = el('a', { class: 'wr wr-up' })
+  const held = { of: null, body: null, at: 0, why: '', reading: false }
+  async function read(project) {
+    held.reading = true
+    held.at = ctx.now()
+    const answer = await askInTime(ctx.ask, docPath('list', { from: '0', of: `p:${project}` }))
+    held.reading = false
+    if (held.of !== project) return ctx.paint()
+    if (answer.status === 200) held.body = answer.body
+    held.why = answer.status === 200 ? '' : readSaid(answer, ctx.sentence)
+    ctx.paint()
+  }
+  return {
+    node: into(el('div'), list, none, all),
+    update({ project }) {
+      if (held.of !== project) Object.assign(held, { of: project, body: null, at: 0, why: '' })
+      if (!held.reading && ctx.now() - held.at >= DOCS_AGAIN_MS) void read(project)
+      const documents = held.body?.documents ?? []
+      const place = { ...HOME, view: 'docs', at: `p:${project}` }
+      linkRows(
+        list,
+        documents.slice(0, DOCS_SHOWN).map((doc) => {
+          const task = docIdOf(doc.task, doc.name)
+          return {
+            key: task,
+            mark: doc.loose || doc.decided !== null ? '' : '!',
+            tone: 'warn',
+            name: doc.title?.words || doc.name,
+            right: agoSaid(Date.parse(doc.at), ctx.now()),
+            on: false,
+            href: pathOf({ ...place, task }),
+          }
+        }),
+      )
+      const why = held.why || (held.body?.why ? docWhy(held.body.why) : '')
+      const said = why || (held.body === null ? 'Loading…' : 'No agent has written one yet.')
+      textIn(none, said)
+      none.hidden = documents.length > 0
+      all.hidden = documents.length === 0
+      textIn(all, `All ${held.body?.all ?? ''} documents`)
+      all.setAttribute('href', pathOf(place))
+    },
+  }
 }
 
 function changes(ctx) {

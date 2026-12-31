@@ -16,7 +16,10 @@ const env = { GITHUB_TOKEN: 'ghp_pretend', PATH: '/usr/bin' }
 type Settled = { task: string; state: string; url: string; number?: number }
 
 /** A window whose `api` tasks waiting on their review are `waiting`, keeping what it is told. */
-function window(waiting: string[]): { tade: ExtensionWorkbench; told: Settled[]; asked: string[] } {
+function window(
+  waiting: string[],
+  reviewing: { task: string; branch: string }[] = [],
+): { tade: ExtensionWorkbench; told: Settled[]; asked: string[] } {
   const told: Settled[] = []
   const asked: string[] = []
   return {
@@ -33,6 +36,7 @@ function window(waiting: string[]): { tade: ExtensionWorkbench; told: Settled[];
         asked.push(project)
         return project === 'api' ? waiting : []
       },
+      reviewing: async (project) => (project === 'api' ? reviewing : []),
       settled: async (task, review) => {
         told.push({ task, ...review })
       },
@@ -99,6 +103,14 @@ describe('a review merged or closed, written down for the task that opened it', 
     const { tade, told } = window(['api/refunds-retry'])
     await look(replay, tade)
     expect(told.map((one) => one.state)).toEqual(['merged'])
+  })
+
+  it('writes down a review merged for a task nothing waits on, by the branch it was opened from', async () => {
+    const replay = githubReplay({ clock: () => NOW })
+    ours(replay, 'MERGED', 'api/refunds')
+    const { tade, told } = window([], [{ task: 'api/refunds', branch: 'tade/refunds-retry' }])
+    expect((await look(replay, tade)).found).toEqual([])
+    expect(told.map((one) => [one.task, one.state])).toEqual([['api/refunds', 'merged']])
   })
 
   it('says nothing of a review still open, or of one naming another task', async () => {

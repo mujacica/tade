@@ -384,6 +384,10 @@ export function endOf(node, ...grows) {
     newer,
     /** Whether its newest is what is on the screen. */
     at: () => at,
+    /** Somebody is reading further up: what is drawn next moves nothing under them. */
+    leave() {
+      at = false
+    },
     /** Another one's list: at its newest again. */
     reset() {
       at = true

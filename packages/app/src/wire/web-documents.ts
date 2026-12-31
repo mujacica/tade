@@ -1,10 +1,18 @@
 import { constants } from 'node:fs'
-import { type FileHandle, open, realpath } from 'node:fs/promises'
+import { type FileHandle, lstat, open, readdir, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import {
+  type Config,
   type Document,
+  documentsDir,
   documentsIn,
+  groupTitle,
+  membersOf,
+  orchestratorFor,
+  orchestratorName,
+  orchestratorsOf,
+  perCompany,
   type TadeEvent,
   taskDir,
   taskDocumentsDir,
@@ -15,12 +23,14 @@ import {
   cleanPiece,
   cleanText,
   DOCUMENT_ASIDE,
+  DOCUMENT_HTML,
   DOCUMENT_PICTURE,
   DOCUMENT_PIECE,
   DOCUMENTS_PAGE,
   type DocumentIn,
   type DocumentPiece,
   type DocumentRow,
+  type DocumentScope,
   documentRow,
   noDocument,
   noDocuments,
@@ -44,6 +54,8 @@ export interface DocumentsHeld {
   /** The journal's lines a fold of the documents reads; null before the window has read them. */
   events(): readonly TadeEvent[] | null
   known(): readonly string[]
+  /** The projects, and whose each is. */
+  config(): Config
   places(task: string): Places
   now(): number
   /** A file that could not be read, said at the machine. */
@@ -60,6 +72,103 @@ export function documentsHeld(events: readonly TadeEvent[]): Document[] {
   const all = documentsIn(events)
   FOLDED.set(events, { size: events.length, all })
   return all
+}
+
+/** Whose documents can be listed apart: each orchestrator's where there are several, then every other group's. */
+export function documentScopes(config: Config): DocumentScope[] {
+  const projects = Object.keys(config.projects)
+  const several = perCompany(config) ? orchestratorsOf(config) : []
+  return [
+    ...several.map((id) => ({
+      id,
+      name: orchestratorName(config, id),
+      projects: projects.filter((one) => orchestratorFor(config, one) === id),
+    })),
+    ...Object.keys(config.groups)
+      .filter((id) => !several.includes(id))
+      .map((id) => ({
+        id,
+        name: groupTitle(config, id),
+        projects: projects.filter((one) => membersOf(config, id).includes(one)),
+      })),
+  ]
+}
+
+/** The projects `of` names: a scope's id, `p:` and a project; null is every one, and none for a scope that is gone. */
+export function projectsOf(scopes: readonly DocumentScope[], of: string): string[] | null {
+  if (of === '') return null
+  if (of.startsWith('p:')) return [of.slice(2)]
+  return scopes.find((one) => one.id === of)?.projects ?? []
+}
+
+/** Drawn by the document that shows them, never listed as documents themselves. */
+const PICTURES = /\.(png|jpe?g|gif|webp|svg|ico|heic)$/i
+/** How many files of one project are looked at, and how far down. */
+const LOOSE_MOST = 500
+const LOOSE_DEEP = 4
+
+/**
+ * The files in these projects' documents folders that no agent handed over, as documents: a second
+ * page, a script or a patch written beside one. No link is followed and no hidden file is one.
+ */
+export async function looseFiles(
+  home: string,
+  projects: readonly string[],
+  known: readonly Pick<Document, 'path'>[],
+): Promise<Document[]> {
+  const had = new Set(known.map((one) => one.path))
+  const all = await Promise.all(projects.map((project) => looseIn(home, project, had)))
+  return all.flat().sort((a, b) => b.at.localeCompare(a.at) || a.path.localeCompare(b.path))
+}
+
+async function looseIn(home: string, project: string, had: ReadonlySet<string>) {
+  const out: Document[] = []
+  const root = documentsDir(home, project)
+  const into = async (folder: string, task: string | null, deep: number): Promise<void> => {
+    const entries = await readdir(folder, { withFileTypes: true }).catch((err: unknown) => {
+      // No document was ever written there, or the folder went while it was read.
+      if (isGone(err)) return []
+      throw err
+    })
+    for (const one of entries) {
+      const path = join(folder, one.name)
+      if (one.name.startsWith('.') || out.length >= LOOSE_MOST) continue
+      if (one.isDirectory() && deep < LOOSE_DEEP)
+        await into(path, task ?? `${project}/${one.name}`, deep + 1)
+      else if (one.isFile() && task !== null && !had.has(path) && !PICTURES.test(one.name)) {
+        const found = await looseAt(task, path)
+        if (found !== null) out.push(found)
+      }
+    }
+  }
+  await into(root, null, 0)
+  return out
+}
+
+/** One such file as a document nobody handed over; null where it is not there. */
+async function looseAt(task: string, path: string): Promise<Document | null> {
+  // Never what a link in its place leads to.
+  const is = await lstat(path).catch((err: unknown) => {
+    if (isGone(err)) return null
+    throw err
+  })
+  if (is === null || !is.isFile()) return null
+  return {
+    task,
+    path,
+    state: 'written',
+    summary: '',
+    at: is.mtime.toISOString(),
+    asked: '',
+    finished: true,
+    removedAt: null,
+    missing: false,
+    bytes: is.size,
+    followed: [],
+    reused: false,
+    triaged: null,
+    deleted: null,
+  }
 }
 
 /**
@@ -131,35 +240,59 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
     const events = held.events()
     return events === null ? null : documentsHeld(events)
   }
-  const found = (task: string, name: string): Document | 'early' | 'none' => {
+  const loose = new WeakSet<Document>()
+  const found = async (task: string, name: string): Promise<Document | 'early' | 'none'> => {
     const every = all()
     if (every === null) return 'early'
-    return (
-      every.findLast((one) => one.task === task && documentName(held.home, one) === name) ?? 'none'
-    )
+    const told = every.findLast((one) => one.task === task && documentName(held.home, one) === name)
+    if (told !== undefined) return told
+    // Beside the documents and never handed over: only in a project there is, and never a hidden one.
+    if (!Object.hasOwn(held.config().projects, task.split('/')[0] ?? '')) return 'none'
+    if (name.split('/').some((part) => part.startsWith('.'))) return 'none'
+    const file = await looseAt(task, join(taskDocumentsDir(held.home, task), name))
+    if (file === null) return 'none'
+    loose.add(file)
+    return file
   }
   const rowOf = (one: Document): DocumentRow =>
-    documentRow(documentIn(held.home, one, held.known()), BUDGET)
+    documentRow(
+      { ...documentIn(held.home, one, held.known()), ...(loose.has(one) ? { loose: true } : {}) },
+      BUDGET,
+    )
   const unread = (task: string, err: unknown) =>
     held.trouble(task, err instanceof Error ? err : new Error(String(err)))
 
   return {
-    async list({ from }) {
-      const every = all()
-      if (every === null) return noDocuments('early')
+    async list({ from, of }) {
+      const told = all()
+      if (told === null) return noDocuments('early')
+      const config = held.config()
+      const scopes = documentScopes(config)
+      const its = projectsOf(scopes, of)
+      const mine = (one: Document) => its === null || its.includes(one.task.split('/')[0] ?? '')
+      const every = told.filter(mine)
       const waiting = new Set(waitingDocuments(every, held.now()))
-      const page = inOrder(every, waiting).slice(from, from + DOCUMENTS_PAGE)
+      const projects = Object.keys(config.projects).filter(
+        (one) => its === null || its.includes(one),
+      )
+      const files = await looseFiles(held.home, projects, told).catch((err: unknown) => {
+        unread('the documents folders', err)
+        return []
+      })
+      for (const one of files) loose.add(one)
+      const listed = [...inOrder(every, waiting), ...files]
       return {
         ...noDocuments(null),
-        documents: page.map(rowOf),
-        all: every.length,
+        documents: listed.slice(from, from + DOCUMENTS_PAGE).map(rowOf),
+        all: listed.length,
         waiting: waiting.size,
         from,
+        scopes,
       }
     },
 
     async piece({ task, name, from, file, most }) {
-      const one = found(task, name)
+      const one = await found(task, name)
       if (typeof one === 'string') return noDocument(one)
       const row = rowOf(one)
       if (one.state !== 'written') return noDocument(one.state, row)
@@ -177,7 +310,7 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
     },
 
     async picture({ task, name, src }) {
-      const one = found(task, name)
+      const one = await found(task, name)
       if (typeof one === 'string' || one.state !== 'written') return noPicture('none')
       try {
         const path = await pictureAt(held.home, one, src)
@@ -193,8 +326,32 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
         return noPicture('unread')
       }
     },
+
+    async html({ task, name }) {
+      const one = await found(task, name)
+      if (typeof one === 'string') return { html: '', why: one }
+      if (one.state !== 'written') return { html: '', why: one.state }
+      if (!HTML.test(name)) return { html: '', why: 'none' }
+      try {
+        if (!(await isOwn(held.home, one))) return { html: '', why: 'gone' }
+        const read = await readWhole(one.path, DOCUMENT_HTML)
+        if (read === null) return { html: '', why: 'too long' }
+        const { text } = cleanPiece(
+          { before: '', piece: read.toString('utf8'), after: '' },
+          held.known(),
+        )
+        return { html: shortenPaths(text, held.places(task)), why: null }
+      } catch (err) {
+        if (isGone(err)) return { html: '', why: 'gone' }
+        unread(task, err)
+        return { html: '', why: 'unread' }
+      }
+    },
   }
 }
+
+/** What is drawn as a page rather than read as words. */
+export const HTML = /\.html?$/i
 
 /**
  * A file, and never what a link in its place leads to: an agent writes these,

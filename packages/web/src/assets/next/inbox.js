@@ -458,6 +458,8 @@ export function questionOf(row) {
  * not opens its sheet (`ask`).
  */
 export function rowPressOf(row) {
+  // A file beside the documents, that nobody handed over: opened by its row, and nothing to press.
+  if (row.doc?.loose) return null
   const group = row.inbox ?? inboxGroupOf(row)
 
   // A question put with `tade_ask`: answered here, by its options or in words.

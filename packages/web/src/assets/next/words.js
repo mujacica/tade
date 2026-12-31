@@ -20,6 +20,7 @@ export const WHYS = {
   'not text': 'it is not text',
   'long line': 'one line of it is too long to read here',
   'too big': 'the picture is too big to send',
+  'too long': 'it is too long to draw as a page',
   unread: 'it could not be read',
   busy: 'too much is being read at once',
 }

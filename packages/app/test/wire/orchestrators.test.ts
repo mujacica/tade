@@ -262,19 +262,32 @@ describe('the ones there are, on screen', () => {
     // Northwind's projects' agents alone, what is active first.
     const items = team?.items({ kind: 'team', orchestrator: 'northwind' }) ?? []
     expect(items.map((item) => [item.id, item.note])).toEqual([
+      // Its own to-do list and documents first, over the projects that are its.
+      ['todos', 'what was asked of it'],
+      ['documents', 'what its agents wrote'],
       ['ledger/refunds', 'working'],
       ['ledger/audit', 'done'],
     ])
     expect(team?.items({ kind: 'team', orchestrator: TADE }).map((item) => item.id)).toEqual([
+      'todos',
+      'documents',
       'notebook/ideas',
     ])
     expect(team?.items({ kind: 'team', orchestrator: 'bluefin' }).map((item) => item.id)).toEqual([
+      'todos',
+      'documents',
       'tides/maps',
     ])
     const opened: string[] = []
     one.all.agentMenu = (task) => opened.push(task)
     await team?.choose({ kind: 'team', orchestrator: 'northwind' }, 'ledger/audit')
     expect(opened).toEqual(['ledger/audit'])
+    one.all.todos = (id) => opened.push(`todos of ${id}`)
+    await team?.choose({ kind: 'team', orchestrator: 'northwind' }, 'todos')
+    expect(opened.at(-1)).toBe('todos of northwind')
+    one.all.documents = (id) => opened.push(`documents of ${id}`)
+    await team?.choose({ kind: 'team', orchestrator: 'northwind' }, 'documents')
+    expect(opened.at(-1)).toBe('documents of northwind')
     // One that nobody works for says so, rather than being an empty menu.
     expect(teamItems([], 0)).toEqual([{ id: '', label: 'No agents work for it', off: '—' }])
   })
