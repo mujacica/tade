@@ -61,6 +61,17 @@ export function windowGroup(config: Config): SettingGroup {
         keywords: ['updates', 'update', 'upgrade', 'out of date', 'current', 'version', 'network'],
       },
       {
+        path: 'surfaces.window.reload_on_commit',
+        title: 'Reload on a new commit',
+        means:
+          'tade serve, run from Tade’s own repository, reloads when the commit checked out there changes its code: after the orchestrator’s turn, and never while it would close a terminal. An installed Tade never does',
+        value: window.reload_on_commit ? 'on' : 'off',
+        fallback: 'on',
+        type: { kind: 'flag' },
+        live: true,
+        keywords: ['reload', 'restart', 'commit', 'checkout', 'repository', 'serve', 'source'],
+      },
+      {
         path: 'surfaces.window.notify',
         saidAs: [
           'desktop notifications',

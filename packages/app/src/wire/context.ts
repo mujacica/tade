@@ -44,6 +44,7 @@ import type { Panel, PanelInputs } from '../panels.ts'
 import type { ServerSource } from '../servers.ts'
 import type { ThinkerEvent } from '../transcript.ts'
 import type { Hold } from './awake.ts'
+import type { Following } from './follow-commit.ts'
 import type { MachineNetwork } from './network.ts'
 import { Outbox } from './outbox.ts'
 import type { RecordDoor } from './record-door.ts'
@@ -432,6 +433,14 @@ export interface AppOptions {
    * The callback should stop the app, release the home lock, and re-exec.
    */
   reloadWindow?: () => Promise<void>
+  /**
+   * Given with `checkout`, a commit there that changes Tade's code is reloaded
+   * onto (`follow-commit.ts`): `tade serve`'s alone, as a window with a screen
+   * is reloaded by whoever is looking at it.
+   */
+  followCommits?: Following
+  /** What went wrong while Tade was starting again, said in the conversation as it opens. */
+  startTrouble?: string
   /**
    * The tools Tade wrote for itself, to list. Whether each is on is a
    * setting, which the window reads and writes like any other.

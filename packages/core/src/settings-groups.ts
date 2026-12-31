@@ -235,6 +235,7 @@ export const ADVANCED: readonly string[] = [
   'surfaces.window.sidebar_width',
   'surfaces.window.strip_height',
   'surfaces.window.check_updates',
+  'surfaces.window.reload_on_commit',
   'surfaces.web.port',
   'surfaces.web.trusted_hosts',
   'surfaces.web.push_key',

@@ -582,3 +582,53 @@ async function paired(home: string): Promise<{ cookie: string; host: string; csr
   const claimedBody = (await claimed.json()) as { csrf: string }
   return { cookie, host: code.host, csrf: claimedBody.csrf }
 }
+
+it.skipIf(!process.execve)(
+  'started by hand, reloads itself from a phone: the same process, address and device, and a signal still ends it',
+  async () => {
+    const repo = mkrepo()
+    repo.commit('first')
+    const home = repo.home
+    const port = await freePort()
+    const config = join(home, 'config.yaml')
+    const good = `surfaces:\n  web:\n    enabled: true\n    network: false\n    port: ${port}\n`
+    writeFileSync(config, good)
+    const serving = tade(['serve'], home)
+    const ups = () => serving.err().split(`${SERVES}, with no screen.`).length - 1
+    await until('it is up', () => ups() === 1)
+    const phone = await paired(home)
+    const restart = async () => {
+      const res = await fetch(`http://${phone.host}/api/restart`, {
+        method: 'POST',
+        headers: {
+          cookie: phone.cookie,
+          origin: `http://${phone.host}`,
+          'content-type': 'application/json',
+          'x-tade-csrf': phone.csrf,
+        },
+        body: JSON.stringify({ stops: 0 }),
+      })
+      return { status: res.status, body: await res.json() }
+    }
+
+    // What would not start is refused while this one still answers.
+    writeFileSync(config, 'surfaces: nonsense\n')
+    expect(await restart()).toMatchObject({ status: 200, body: { restarting: true } })
+    await until('it said why not', () => serving.err().includes('the new Tade would not start'))
+    expect(await answers(port)).toBe(true)
+    writeFileSync(config, good)
+
+    expect(await restart()).toMatchObject({ status: 200, body: { restarting: true } })
+    await until('it is up again', () => ups() === 2)
+    expect(serving.child.exitCode).toBeNull()
+    const read = await fetch(`http://${phone.host}/api/snapshot`, {
+      headers: { cookie: phone.cookie },
+    })
+    expect(read.status).toBe(200)
+    // Settled, so the end that is asked for is the end.
+    serving.child.kill('SIGINT')
+    expect(await serving.exited).toBe(0)
+    expect(serving.err()).toContain('stopped.')
+  },
+  120_000,
+)

@@ -17,10 +17,10 @@ const FRESH = {
   cannot: false,
 }
 
-/** A stream still open this long after *Reloading…* means the reload did not go. */
+/** A stream still open this long after *Reloading…*: it did not go, or is still installing. */
 export const GONE_BY_MS = 30_000
 export const DID_NOT_GO =
-  'Tade said it would reload and has not: what went wrong is said at the machine.'
+  'Tade has not reloaded yet: if something went wrong, the conversation says what.'
 
 /** The press, its answer, and the stream's reconnection. `later` is a test's clock. */
 export function restarter(ctx, paint, later = (fn, ms) => setTimeout(fn, ms)) {

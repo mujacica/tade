@@ -88,7 +88,7 @@ export async function finishWindow(
  * by an earlier image (TADE-1Q). Check immediately before exec. Never close
  * a descriptor by guess: an ordinary exit gives any leftovers back to the OS.
  */
-function mastersLeft(): string | null {
+export function mastersLeft(): string | null {
   const unknown = 'it could not verify that all pseudo-terminal masters were released'
   try {
     const held = mastersHeld()
