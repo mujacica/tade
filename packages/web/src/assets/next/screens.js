@@ -166,7 +166,7 @@ export function screensOf(ctx) {
     move(by) {
       const found = [
         ...screens[now].node.querySelectorAll(
-          'a.row, .qm, a.prow, .file-fold, .ck b a, .entry a, .plain-row a, .plain-row button',
+          'a.row, a.dt, .qm, a.prow, .file-fold, .ck b a, .entry a, .plain-row a, .plain-row button',
         ),
       ]
       const rows = found.filter((one) => one.closest('[hidden]') === null)
