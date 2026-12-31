@@ -222,15 +222,14 @@ describe('words said in a thread from away', () => {
       return heard.length === 1 ? null : 'that thread is gone'
     })
     expect(await said.thread?.(call, from)).toMatchObject({ did: true })
-    // No file went with it and nobody was picked: said as such, never left to be guessed.
-    expect(heard).toEqual([['topic:k7f2', 'Generic', 'k'.repeat(16), DEVICE, undefined, undefined]])
+    expect(heard).toEqual([['topic:k7f2', 'Generic', 'k'.repeat(16), DEVICE]])
     expect(await said.thread?.(call, from)).toMatchObject({
       did: false,
       said: 'that thread is gone',
     })
-    // Whom a picker chose goes with the words, to be checked where they are taken.
-    await said.thread?.({ ...call, to: ['tade/fix'] }, from)
-    expect(heard.at(-1)?.at(-1)).toEqual(['tade/fix'])
+    // And whom a picker chose to answer goes with them.
+    await said.thread?.({ ...call, to: ['tade/ci-cache'] }, from)
+    expect(heard.at(-1)?.slice(3)).toEqual([DEVICE, undefined, ['tade/ci-cache']])
   })
 
   it('are refused from a device no longer paired, and where this machine shows no threads', async () => {

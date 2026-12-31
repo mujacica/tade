@@ -868,7 +868,7 @@ export class Threads implements Subject {
    * instead, with no thread key until the first send. Nothing is written until then.
    */
   newDraft(place?: string, below = false): void {
-    // A project's section is drawn in `#general`, and a message is only ever sent in a channel.
+    // A project is no channel: from its page a new thread goes in the one that project is drawn in.
     const into = place && place !== '' ? channelOf(place as PlaceKey) : placeOpen(this.wire.state)
     const state = this.wire.state
     const { automations: _a, since: _s, draft, ...kept } = state.threads

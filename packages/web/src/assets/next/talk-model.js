@@ -104,6 +104,8 @@ export function chipOf(ctx, beside) {
   let whose = null
   const menu = talkModelMenu(ctx, () => ({ id: whose }))
   const chip = button('', { kind: 'quiet', does: () => menu.open(chip) })
+  // Its name is the model it shows; what that is, is its title.
+  chip.title = 'What it runs on'
   chip.hidden = true
   beside.before(chip)
   return {
@@ -112,8 +114,6 @@ export function chipOf(ctx, beside) {
       chip.hidden = !mine
       const model = (talk?.model ?? '').split('/').pop() || 'Model'
       textIn(chip.querySelector('.btn-words'), `${model} ▾`)
-      // Spoken as it is shown, so it can be asked for by the words on it.
-      chip.setAttribute('aria-label', `${model} ▾ · what it runs on`)
     },
   }
 }
