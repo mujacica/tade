@@ -68,13 +68,29 @@ const child = spawn(spec.shell, spec.args, {
 let timedOut = false
 let stopped = false
 
+/**
+ * Whether a command whose group answered EPERM has ended and is only not reaped yet: macOS answers
+ * that for a group with nothing left alive in it, as it does for one that is not ours. The command
+ * itself tells them apart: one that has ended may be signalled, and one not ours may not. (Ours and
+ * alive, it would have taken the group's signal.) Its `exit` is on its way.
+ */
+function unreaped(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'ESRCH'
+  }
+}
+
 const kill = () => {
   if (child.pid === undefined) return
   try {
     process.kill(-child.pid, 'SIGKILL')
   } catch (err) {
     // The group gone already is what killing it was for; anything else is not.
-    if ((err as NodeJS.ErrnoException).code !== 'ESRCH') throw err
+    const { code } = err as NodeJS.ErrnoException
+    if (code !== 'ESRCH' && !(code === 'EPERM' && unreaped(child.pid))) throw err
   }
 }
 

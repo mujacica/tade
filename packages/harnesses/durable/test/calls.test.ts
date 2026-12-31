@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { createModels } from '@earendil-works/pi-ai/models'
@@ -16,7 +16,15 @@ import { fenceSaid } from '@tade/core/search-fence'
 import { WORKER_ENV } from '@tade/harnesses-core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { gitEnv, mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
-import { alive, fencedLine, keptBash, sweepCalls } from '../src/calls.ts'
+import {
+  alive,
+  fencedLine,
+  keptBash,
+  readExit,
+  readPid,
+  startKept,
+  sweepCalls,
+} from '../src/calls.ts'
 import { CommitsMade } from '../src/commits-made.ts'
 import { Inbox } from '../src/inbox.ts'
 import type { Said } from '../src/said.ts'
@@ -393,6 +401,37 @@ describe('a command a durable agent runs', () => {
     expect(result?.summary).toContain('second')
     // Read on, never run again.
     expect(readFileSync(count, 'utf8').trim().split('\n')).toEqual(['run'])
+  })
+})
+
+describe('the keeper of a command', () => {
+  it('says how it ended where its deadline lands on a command ended and not reaped yet', async () => {
+    const folder = tmp('tade-kept-')
+    // The moment itself, held open: the command ends just before the keeper signals its group, and
+    // the keeper, busy here, has not reaped it. What the signal is then answered is the system's own.
+    const before = join(folder, 'before.mjs')
+    writeFileSync(
+      before,
+      `import { spawnSync } from 'node:child_process'
+      const kill = process.kill.bind(process)
+      process.kill = (pid, signal) => {
+        if (pid < 0) {
+          kill(pid, 'SIGKILL')
+          const stat = () => String(spawnSync('ps', ['-o', 'stat=', '-p', String(-pid)]).stdout)
+          while (!stat().trim().startsWith('Z')) {}
+        }
+        return kill(pid, signal)
+      }`,
+    )
+    await startKept(
+      folder,
+      { shell: 'sleep', args: ['30'], cwd: folder, deadline: Date.now() },
+      { ...(process.env as Record<string, string>), NODE_OPTIONS: `--import=${before}` },
+    )
+    await until(() => existsSync(join(folder, 'pid')))
+    const keeper = (await readPid(folder)) as number
+    await until(() => !alive(keeper))
+    expect(await readExit(folder)).toMatchObject({ signal: 'SIGKILL', timedOut: true })
   })
 })
 
