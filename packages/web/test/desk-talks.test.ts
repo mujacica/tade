@@ -324,6 +324,8 @@ describe('the tabs of them', () => {
     expect(shrink(rule)).toBeGreaterThan(0)
     expect(shrink(terms)).toBeGreaterThan(shrink(rule))
     expect(terms).toContain('min-width: 20px')
+    // On touch `+` is 44px wide, and so is the room kept for it.
+    expect(css).toMatch(/\n {2}\.talk-terms \{\n {4}min-width: 44px;/)
   })
 })
 

@@ -234,6 +234,10 @@ body {
     height: 44px;
     width: 44px;
   }
+  /* `+` is a finger wide here, and still the last to go. */
+  .talk-terms {
+    min-width: 44px;
+  }
 }
 @media (min-width: 721px) {
   body.on-talk .tade {
