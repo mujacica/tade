@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import {
   existsSync,
   lstatSync,
@@ -406,6 +406,69 @@ describe('a background command that will not end by itself', () => {
     await until(() => !alive(keeper) && !alive(group), 'end of the group')
     expect(jobs.all()[0]?.ended).toMatchObject({ how: 'stopped', why: 'asked to stop' })
     await expect(jobs.stop(job.id, 'you')).rejects.toThrow(/no background job/)
+  })
+
+  it('is stopped where its keeper has ended and nobody has reaped it yet', async () => {
+    const { home, jobs, log } = await opened()
+    const folder = join(home, 'runs', 'jobs', 'j-unreaped')
+    mkdirSync(folder, { recursive: true })
+    // `set -m` gives the keeper's stand-in a group of its own; the `sleep` its shell becomes
+    // never reaps it, so it is ended only once the shell is that `sleep`.
+    const parent = spawn(
+      'sh',
+      ['-c', 'set -m; sleep 30 & echo $! > pid.part; mv pid.part pid; exec sleep 30'],
+      { cwd: folder, stdio: 'ignore' },
+    )
+    const ps = (field: string, pid: number | undefined) =>
+      String(spawnSync('ps', ['-o', `${field}=`, '-p', String(pid)]).stdout).trim()
+    let keeper: number | null = null
+    try {
+      await until(() => /sleep$/.test(ps('comm', parent.pid)), 'shell to become its sleep')
+      keeper = await readPid(folder)
+      if (keeper === null) throw new Error('no keeper')
+      expect(ps('pgid', keeper)).toBe(String(keeper))
+      process.kill(keeper, 'SIGKILL')
+      await until(() => ps('stat', keeper ?? 0).startsWith('Z'), 'unreaped keeper')
+      writeFileSync(
+        join(folder, 'exit.json'),
+        JSON.stringify({ code: null, signal: 'SIGKILL', timedOut: false, stopped: true }),
+      )
+      jobs.heard(
+        await log.append({
+          type: 'job_started',
+          detail: {
+            job: 'j-unreaped',
+            kind: 'command',
+            what: 'a',
+            command: 'x',
+            cwd: home,
+            by: 'you',
+          },
+        }),
+      )
+      await jobs.stop('j-unreaped', 'you')
+      expect(jobs.all()[0]?.ended).toMatchObject({ how: 'stopped', why: 'asked to stop' })
+      expect(await log.read({ types: ['job_stopped'] })).toHaveLength(1)
+    } finally {
+      if (keeper !== null && alive(keeper)) process.kill(keeper, 'SIGKILL')
+      parent.kill('SIGKILL')
+    }
+  })
+
+  it('is not said stopped where a live group may not be signalled', async () => {
+    const { jobs, job, keeper } = await held()
+    process.kill(keeper, 'SIGSTOP')
+    const real = process.kill.bind(process)
+    const kill = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+      if (pid === -keeper) throw Object.assign(new Error('kill EPERM'), { code: 'EPERM' })
+      return real(pid, signal)
+    })
+    try {
+      await expect(jobs.stop(job.id, 'you')).rejects.toThrow(/EPERM/)
+      expect(jobs.running().map((one) => one.id)).toEqual([job.id])
+    } finally {
+      kill.mockRestore()
+    }
   })
 
   it('is said lost while Tade is open where its keeper dies without a word', async () => {
