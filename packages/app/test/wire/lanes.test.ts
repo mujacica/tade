@@ -2,6 +2,11 @@ import type { LaneId } from '@tade/core'
 import { ECHO_CHILD } from '@tade/drivers-core/conformance'
 import type { Workbench } from '@tade/workbench'
 import { describe, expect, it } from 'vitest'
+import { type AppState, initialState } from '../../src/model.ts'
+import { PLAIN } from '../../src/skin.ts'
+import type { Wiring } from '../../src/wire/context.ts'
+import { Lanes } from '../../src/wire/lanes.ts'
+import { shellBeside } from '../../src/wire/shell-lane.ts'
 import {
   type FakeTerminal,
   type Repo,
@@ -574,7 +579,10 @@ describe('the window, and the lanes in it', () => {
     click(row.indexOf('+', row.indexOf('orchestrator')), tabRow)
     // One press: a terminal is the one thing opened down here.
     await until('a terminal', () => client.terminals('app').length === 1)
-    await until('its tab', () => terminal.written.includes('terminal 1'))
+    // In front, not only drawn: its tab is there as its lane opens, before the keyboard is in it.
+    await until('its tab, in front', () =>
+      screenOf(terminal.written).some((line) => line.includes('[ terminal 1 ]')),
+    )
     // The keyboard is in it now: typed keys are the shell's.
     for (const char of 'echo tade-$((6 * 7))') terminal.press(char)
     terminal.press('\r')
@@ -583,6 +591,28 @@ describe('the window, and the lanes in it', () => {
       if (Date.now() > deadline) throw new Error('the command never ran')
       await new Promise((resolve) => setTimeout(resolve, 50))
     }
+  })
+
+  it('puts a shell beside an agent in front as a tab of that agent’s pane, never one below', async () => {
+    const app = await start()
+    await until('the first frame', () => terminal.written.includes('refunds'))
+    const id = await shellBeside(client, {
+      // Not the agent in front, whose only lane would be shown without being asked for.
+      task: 'app/search',
+      taken: [],
+      cwd: repo.root,
+      title: 'beside it',
+      cols: 80,
+      rows: 20,
+    })
+    await app.showTerminal(id)
+    const rows = () => screenOf(terminal.written)
+    await until('its tab in the pane, in front', () =>
+      rows().some((row) => row.includes('│ search') && row.includes('[ beside it ]')),
+    )
+    const below = rows().find((row) => row.includes('orchestrator') && row.includes('━')) ?? ''
+    expect(below).toContain('[ orchestrator ]')
+    expect(below).not.toContain('beside it')
   })
 
   // A new terminal's tab is read off the lane registry, which had it before the
@@ -750,5 +780,35 @@ describe('the window, and the lanes in it', () => {
       held = null
       letGo()
     }
+  })
+})
+
+describe('an agent’s lane asked for as a terminal', () => {
+  it('opens its thread in Threads, and puts nothing in front below', async () => {
+    const state = initialState()
+    const put: AppState[] = []
+    const threads: string[] = []
+    const wire = {
+      opts: { client: {} },
+      state,
+      put: (next: AppState) => put.push(next),
+      live: null,
+      draw: () => {},
+    } as unknown as Wiring
+    const lanes = new Lanes(wire, {
+      size: () => ({ columns: 80, rows: 24 }),
+      skin: PLAIN,
+      soonTick: () => {},
+      printed: () => {},
+      say: () => {},
+      openThread: (thread) => {
+        threads.push(thread)
+      },
+    })
+    // A topic's own agent, and a chat from before threads.
+    await lanes.showTerminal('here/k7f2/agent')
+    await lanes.showTerminal('chats/5/agent')
+    expect(threads).toEqual(['topic:k7f2', 'task:chats/5'])
+    expect(put).toEqual([])
   })
 })
