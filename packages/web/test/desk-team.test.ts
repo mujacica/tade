@@ -18,10 +18,8 @@ import {
   lineSaid,
   momentOf,
   parentOf,
-  TOLD_MOST,
   teamIn,
   toldBy,
-  toldSaid,
 } from '../src/assets/next/team.js'
 import { teamKeptIn } from '../src/assets/next/team-kept.js'
 import { teamOn } from '../src/assets/next/team-screen.js'
@@ -82,13 +80,6 @@ describe('what an agent was told', () => {
     expect(toldBy(look, byId(rows))).toBeNull()
     expect(toldBy(steer('2', 1, 'ledger/gone · "hello"'), byId(rows))).toBeNull()
     expect(toldBy(line('3', 'reply', 1), byId(rows))).toBeNull()
-  })
-
-  it('is its start on a closed box, saying it is cut, and all of it on an open one', () => {
-    const long = 'a'.repeat(TOLD_MOST + 40)
-    expect(toldSaid(long, false)).toBe(`${'a'.repeat(TOLD_MOST - 1)}…`)
-    expect(toldSaid(long, true)).toBe(long)
-    expect(toldSaid('short', false)).toBe('short')
   })
 })
 

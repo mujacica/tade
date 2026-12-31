@@ -5,28 +5,28 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assetsDir } from '../src/assets.ts'
 
-// The page's copy of `@tade/core`'s `call-words.ts`, **generated, never written
-// by hand**: a tool call in words, a stretch of calls folded to one line, the
-// chatter that folds into it and the figures a turn is said in — so an agent's
+// The page's copy of `@tade/core`'s `call-fold.ts`, **generated, never written
+// by hand**: a stretch of calls folded to one line, which of them stand alone,
+// and the figures a turn is said in — so an agent's
 // work on the away view reads as its lane in the window does (`Read 20 files,
 // searched 12 times`, `Thinking · 36s`, `↑ 4.0M ↓ 78k tokens`).
 //
 //   node packages/web/scripts/call-words.ts     # rewrite src/assets/call-words.js
 //
 // A browser cannot import a `.ts` file and nothing under `assets/` may be one
-// (`assets.ts`), so the core file is served with its types taken off, its one
-// import pointed at the page's copy of `tool-said.ts` (`tool-said.js`, held to
-// it by `tool-said-client.test.ts`). `test/call-words-client.test.ts` holds the
+// (`assets.ts`), so the core file is served with its types taken off. Each call
+// comes in words already (`src/work.ts`), so `call-words.ts` itself is not here:
+// it was 5 KB on the wire that nothing ran. `test/call-words-client.test.ts` holds the
 // committed file to what this makes now, so changing the core file without
 // running this fails a test rather than saying a call two ways.
 
 /** Where the core module is. */
-export const SOURCE = fileURLToPath(new URL('../../core/src/call-words.ts', import.meta.url))
+export const SOURCE = fileURLToPath(new URL('../../core/src/call-fold.ts', import.meta.url))
 
 /** Where the page's copy is. */
 export const COPY = join(assetsDir(), 'call-words.js')
 
-const HEAD = `// GENERATED from @tade/core's call-words.ts by packages/web/scripts/call-words.ts:
+const HEAD = `// GENERATED from @tade/core's call-fold.ts by packages/web/scripts/call-words.ts:
 // change that file and run the script, never this one. Its types are taken
 // off so a browser can import it, and it is laid out by the formatter.
 `
@@ -38,12 +38,7 @@ const HEAD = `// GENERATED from @tade/core's call-words.ts by packages/web/scrip
  */
 export function wordsSource(core = readFileSync(SOURCE, 'utf8')): string {
   const stripped = stripTypeScriptTypes(core)
-  const from = "from './tool-said.ts'"
-  if (!stripped.includes(from)) throw new Error(`call-words.ts no longer imports ${from}`)
-  const tidy = stripped
-    .replace(from, "from './tool-said.js'")
-    .replace(/[ \t]+$/gm, '')
-    .replace(/\n{3,}/g, '\n\n')
+  const tidy = stripped.replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n')
   return formatted(HEAD + tidy)
 }
 

@@ -174,21 +174,15 @@ declare module '*/assets/rail-said.js' {
 }
 
 declare module '*/assets/call-words.js' {
-  type Words = typeof import('@tade/core/call-words')
+  type Words = typeof import('@tade/core/call-fold')
   export const kindOf: Words['kindOf']
-  export const callWords: Words['callWords']
   export const runSummary: Words['runSummary']
   export const standsAlone: Words['standsAlone']
-  export const chatter: Words['chatter']
   export const took: Words['took']
   export const tokensSaid: Words['tokensSaid']
 }
 
 declare module '*/assets/tool-said.js' {
-  export function toolCalled(
-    tool: string,
-    known?: { server?: string | null; title?: string | null },
-  ): { server: string | null; name: string }
   export interface Tabular {
     columns: string[]
     rows: unknown[][]
@@ -255,7 +249,7 @@ declare module '*/assets/dom.js' {
   export function keyed<R>(
     parent: unknown,
     rows: readonly R[],
-    keyOf: (row: R) => string,
+    keyOf: (row: R) => string | number,
     create: (row: R) => unknown,
     fill: (node: never, row: R) => void,
   ): void
@@ -263,7 +257,7 @@ declare module '*/assets/dom.js' {
     clientWidth: number
     getAttribute(name: string): string | null
     setAttribute(name: string, value: string): void
-  }): (words: string, brief?: string) => void
+  }): (words: string, ...briefs: string[]) => void
 }
 
 declare module '*/assets/shell.js' {
@@ -435,7 +429,6 @@ declare module '*/assets/acts.js' {
     moved: boolean
     trouble: { title: string; fix: string } | null
   }
-  export function confirms(verb: string): boolean
 }
 
 declare module '*/assets/install.js' {
@@ -1011,6 +1004,8 @@ declare module '*/assets/next/work.js' {
     next: boolean
     you: boolean
     docs?: readonly Row[]
+    /** Where it stands by itself, whoever's agents it waits for. */
+    stands?: string
     why: string
   }
   export interface QueueView {
@@ -1155,6 +1150,8 @@ declare module '*/assets/next/queue-graph.js' {
     next: boolean
     you: boolean
     order: number
+    /** The one whose page the picture is on. */
+    here?: boolean
     row: Row | null
   }
   export interface Slot {
@@ -1983,6 +1980,9 @@ declare module '*/assets/next/threads-parts.js' {
     small?: boolean,
   ): any
   export function faceTone(name?: string): number
+  /** Where a cut `most` down may end, of where each line does. */
+  export function cutAt(ends: readonly { bottom: number; no: boolean }[], most: number): number
+  export function boxOf(ctx: unknown, on: never): { node: any; update(...said: unknown[]): void }
 }
 
 declare module '*/assets/next/threads-screen.js' {
@@ -2216,7 +2216,6 @@ declare module '*/assets/next/team.js' {
   }
   export const LEAVES: readonly (number | null)[]
   export const LEAVE: number
-  export const TOLD_MOST: number
   export function toldBy(
     line: any,
     byId: ReadonlyMap<string, any>,
@@ -2242,7 +2241,6 @@ declare module '*/assets/next/team.js' {
     busy: boolean,
     byId: ReadonlyMap<string, any>,
   ): { state: string; tone: string; now: string }
-  export function toldSaid(words: string, open: boolean): string
   export function boxSaid(row: any): { mark: string; state: string; what: string }
   export function lineSaid(row: any): string
   export function headMarks(team: Team): { key: string; n: number }[]
@@ -2588,8 +2586,8 @@ declare module '*/assets/next/agent-head.js' {
     box: any[]
     update(task: any): void
   }
-  export function phoneVitalsOf(task: any, now: number): string
   export function aboutOn(pill: unknown, about: unknown): void
+  export function phoneVitalPartsOf(task: any, now: number): { key: string; text: string }[]
   export function mobileHeaderOf(parts: {
     ctx: unknown
     over: unknown
@@ -3036,7 +3034,7 @@ declare module '*/assets/next/talk-model.js' {
 
 declare module '*/assets/next/composer.js' {
   export const WORDS_MOST: number
-  export function fitWords(field: unknown, input: unknown): void
+  export function fitWords(field: unknown, input: unknown, narrow?: boolean): void
   export function sendSaid(words: string, files: number): { goes: boolean; said: string }
   export function composerOf(
     ctx: unknown,
@@ -3197,6 +3195,53 @@ declare module '*/assets/next/docs.js' {
     retry(): void
     again(): void
     look(): void
+  }
+}
+
+declare module '*/assets/next/queued-page.js' {
+  import type { Row } from '*/assets/next/folds.js'
+  import type { Drawn } from '*/assets/next/queue-graph.js'
+  import type { QueueView } from '*/assets/next/work.js'
+  export const WAITS_SHOWN: number
+  export interface Line {
+    key: string
+    name: string
+    /** Its project, only where it is not the page's own. */
+    project: string
+    why: string
+    met: boolean
+    /** What its row opens, or null where nothing here can. */
+    task: string | null
+    mark: string
+    now: string
+  }
+  export function standsSaid(
+    row: Row,
+    now: number,
+    stands?: string,
+    byId?: ReadonlyMap<string, Row>,
+  ): string
+  export function queuedView(
+    row: Row,
+    rows: readonly Row[],
+    now: number,
+    stands?: string,
+  ): {
+    mark: string
+    stands: string
+    open: Line[]
+    done: Line[]
+    next: Line[]
+    facts: { name: string; said: string }[]
+  }
+  export function chainIn(
+    row: Row,
+    view: QueueView,
+    chainsOf: (view: QueueView, rows: readonly Row[]) => Drawn,
+  ): Drawn | null
+  export function queuedPart(ctx: unknown): {
+    node: any
+    update(row: Row | null, now: number): void
   }
 }
 
@@ -3374,6 +3419,9 @@ declare module '*/assets/next/rail.js' {
     need: number | null
     on: boolean
     line: string
+    /** The same, part by part: the first to keep first, then what goes sooner. */
+    parts: string[]
+    rest: string[]
     /** What is going on there (`machineParts`), or null where nothing was heard. */
     status: { parts: { key: string | null; text: string }[]; sep: string } | null
     /** The one count under its tile, and the tone it is drawn in. */
@@ -3398,6 +3446,13 @@ declare module '*/assets/next/rail.js' {
     counts: ReturnType<typeof import('@tade/core/rail-said').machineCounts>,
     room?: number,
   ): Line
+  export function placeParts(
+    place: PlaceRow,
+    need: number | null,
+    now: number,
+    status?: Line | null,
+  ): { parts: string[]; rest: string[] }
+  export function partsIn(node: unknown, parts: readonly string[]): void
   export function placeLine(
     place: PlaceRow,
     need: number | null,

@@ -5,8 +5,8 @@
 import { shownWhole } from '../acts.js'
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, placeholderOn, textIn } from '../dom.js'
-import { money, shortClockOf } from '../figures.js'
-import { checkMark, originSaid, queueSaid, reviewMark, toolNamed } from '../glyphs.js'
+import { money } from '../figures.js'
+import { checkMark, originSaid, reviewMark, toolNamed } from '../glyphs.js'
 import { icon } from '../icons.js'
 import { primaryOf } from '../pane-primary.js'
 import { maybes, press, standing, sureOf } from './acts.js'
@@ -25,6 +25,7 @@ import { handButtonOf, handLineOf } from './hand-line.js'
 import { button, foldable, markIn, markOf, sureButton, topHeading } from './make.js'
 import { paneFrame } from './pane-later.js'
 import { HOME, pathOf, shellPlace, timelinePlace, treePlace } from './place.js'
+import { queuedLater } from './queued-later.js'
 import { dockSendOn, historyOf, saidKeysOf, sendsNow } from './said-keys.js'
 import { triggerOn } from './trigger.js'
 import { boxesOf, boxName } from './unsent.js'
@@ -145,6 +146,9 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
   })
   const col = el('div', { class: 'col' })
   into(scroll, col)
+  /** Queued work has a page of its own (`queued-page.js`), read when the first one is opened. */
+  const waits = queuedLater(ctx)
+  scroll.append(waits.node)
   /** An agent: what is known of it folds over its work. */
   const about = el('details', { class: 'about' })
   const aboutLine = el('summary')
@@ -779,6 +783,10 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       about.hidden = !agent
       work.node.hidden = !agent
       scroll.hidden = row === null || agent
+      const waiting = !agent && row?.queued != null
+      col.hidden = waiting
+      waits.update(waiting ? row : null, next.now)
+      classOn(over, 'is-queued', waiting)
       frame.show(next)
       topHeading(title, next.alone)
       if (key !== was) {
@@ -940,24 +948,6 @@ export function factsOf(row, now) {
   for (const [at, one] of (row.docs ?? []).entries()) {
     const href = pathOf({ ...HOME, task: one.id })
     add(at === 0 ? 'Wrote' : `Wrote (${at + 1})`, `${one.name}, to decide`, { href })
-  }
-  if (row.queued !== null) {
-    // The queue's own sentence is often the row's Why already: said once.
-    const queue = queueSaid(row.queued.state, shortClockOf)
-    if (queue.toLowerCase() !== (row.what ?? '').toLowerCase()) add('Queue', queue)
-    // What it waits for, each a way to that task, with the reason somebody gave.
-    const open = row.queued.state.kind === 'waiting' ? row.queued.state.on : []
-    for (const one of row.queued.waitsOn ?? []) {
-      const name = one.task.startsWith(`${row.project}/`)
-        ? one.task.slice(row.project.length + 1)
-        : one.task
-      const why = one.why?.words || 'no reason was written down'
-      add(
-        `Waits for ${name}`,
-        open.includes(one.task) ? why : `finished: ${why}`,
-        one.task.includes(':') ? {} : { href: pathOf({ ...HOME, task: one.task }) },
-      )
-    }
   }
   if (row.kind === 'ask') {
     add('From', row.asked.who?.words ?? row.asked.source)

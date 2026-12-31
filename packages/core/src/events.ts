@@ -685,7 +685,8 @@ export const EventType = z.enum([
   /**
    * Words Tade said to a running agent — a steer, an answer, a queued message
    * — handed to its harness: `how` (steer, queue, prompt, typed) and the
-   * words in `said`, like `message_unsent`. Whether its agent read them is
+   * words in `said`, like `message_unsent`; `above` is what Tade put before them,
+   * where the checkout moved while its agent was not at work. Whether its agent read them is
    * `message_delivered`, from a harness that can say; neither is written for
    * an opening, which `run_started` is.
    */
@@ -1178,7 +1179,8 @@ export const EventType = z.enum([
    * `origin`; an older Tade also named another machine), the commits it moved
    * between (`was`, `now`), the files that changed (`files`, the first
    * `FILES_TOLD`, and `more` past them), the agents told to read again
-   * (`told`), and whether only the ref moved because nothing had it checked
+   * (`told`), those not at work and so not woken, which hear with the next thing
+   * they are told (`later`), those not told and why (`untold`), and whether only the ref moved because nothing had it checked
    * out (`byRef`); `merged`, written only by an older Tade, where it moved to a
    * merge it made of two machines' branches. The checkout's HEAD moved under
    * its agents, so it is a record.

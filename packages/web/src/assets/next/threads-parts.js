@@ -7,6 +7,7 @@ import { wordsIn } from '../conversation.js'
 import { classOn, el, into, keyed, placeholderOn, textIn } from '../dom.js'
 import { deliver } from './acts.js'
 import { boxClipOf } from './box-clip.js'
+import { fitWords } from './composer.js'
 import { button, markIn as stateIn, markOf as stateOf } from './make.js'
 import { micOf } from './mic.js'
 import { filesIn } from './talk-row.js'
@@ -292,6 +293,16 @@ export function faceOf({ by, author, owner }, small = false) {
   })
 }
 
+/** The colour of a name over its words, its face's own: an agent's, or Tade's; the person's is none. */
+export const nameTone = ({ by, author, owner }) =>
+  owner
+    ? `tone-${owner.tone}`
+    : by === 'agent'
+      ? `tone-${faceTone(author)}`
+      : by === 'you'
+        ? ''
+        : 'is-tade'
+
 /** Which of the eight colours a name wears: the same name, the same colour, on every screen. */
 export function faceTone(name = '') {
   let n = 0
@@ -306,6 +317,19 @@ export const facedBy = (one, owners) => ({
   owner: owners?.get(one.id),
 })
 
+/** Whether there is more to the right of what scrolls sideways: its edge fades while there is (`is-more`). */
+const edgeOf = ({ target: one }) =>
+  classOn(one, 'is-more', one.scrollWidth - one.clientWidth - one.scrollLeft > 1)
+let edges = null
+const edged = new WeakSet()
+function sideways(one) {
+  if (edged.has(one) || typeof globalThis.ResizeObserver !== 'function') return
+  edged.add(one)
+  edges ??= new globalThis.ResizeObserver((all) => all.forEach(edgeOf))
+  edges.observe(one)
+  one.addEventListener('scroll', edgeOf, { passive: true })
+}
+
 /** Somebody's words as typed, with each name in them that was asked lit; markdown where it is not theirs. */
 export function saidIn(node, says, { markdown, names = [] }) {
   const asked = names.map((one) => one.toLowerCase())
@@ -313,6 +337,7 @@ export function saidIn(node, says, { markdown, names = [] }) {
     ? []
     : mentionsIn(says).filter((one) => asked.includes(one.name.toLowerCase()))
   wordsIn(node, { words: markdown ? slack(says) : says }, markdown)
+  if (markdown) for (const one of node.querySelectorAll('table, .ui-md-code')) sideways(one)
   if (lit.length === 0 || node.querySelector('.th-at') !== null) return
   const pieces = []
   let from = 0
@@ -349,29 +374,127 @@ export function pieceIn(box, { says, files = [], markdown, names, quiet = false 
 }
 
 /**
- * A very long message folded to its first screenful with Show more, which opens all of it — never
- * cut: every word is in the page (`THREAD_LINE_WORDS`), and opened stays open while it is.
+ * Where a cut `most` pixels down may end: at the last whole line that fits (`ends`, top to bottom),
+ * and never one that promises what is not there (`no`) — a heading, a table's own head or its first
+ * row, a code block's first lines. Where nothing fits, `most` itself.
  */
-export function foldLong(box, body, says) {
+export function cutAt(ends, most) {
+  const fit = ends.filter((one) => one.bottom <= most)
+  return (fit.findLast((one) => !one.no) ?? fit.at(-1))?.bottom ?? most
+}
+
+/** Where each line of a message ends, from its top: its words' lines, a table's rows, a code block's lines. */
+function endsOf(body) {
+  if (typeof document.createRange !== 'function') return []
+  const top = body.getBoundingClientRect().top
+  const range = document.createRange()
+  const out = []
+  // One line's words and `code` stand at two heights: its end is the lower of them.
+  const lines = (node, no) => {
+    range.selectNodeContents(node)
+    const from = out.length
+    for (const { top: at, bottom, width } of range.getClientRects()) {
+      if (width === 0) continue
+      const last = out.at(-1)
+      if (out.length > from && at - top < last.bottom - 6)
+        last.bottom = Math.max(last.bottom, bottom - top)
+      else out.push({ bottom: bottom - top, no: no(out.length - from) })
+    }
+  }
+  const walk = (node) => {
+    if (node.nodeType === 1 && node.matches('table'))
+      for (const [n, row] of [...node.querySelectorAll('tr')].entries())
+        out.push({ bottom: row.getBoundingClientRect().bottom - top, no: n < 2 })
+    else if (node.nodeType === 1 && node.matches('pre')) lines(node, (n) => n < 2)
+    else if (node.nodeType === 1 && node.querySelector('p, li, table, pre, h4, h5, h6, blockquote'))
+      for (const one of node.childNodes) walk(one)
+    else if (node.textContent.trim() !== '') {
+      const heading = node.nodeType === 1 && /^H\d$/.test(node.tagName)
+      lines(node, () => heading)
+    }
+  }
+  for (const one of body.childNodes) walk(one)
+  return out.map((one) => ({ ...one, bottom: Math.ceil(one.bottom) + 1 }))
+}
+
+/** What each message was measured as: its words, its width and its height whole. */
+const measured = new WeakMap()
+/** How each message is cut again, by its node: drawn before it is on the page, it has no height yet. */
+const cuts = new WeakMap()
+let laid = null
+
+/**
+ * A message cut to its first `ems` where it is taller than that by more than a few lines, ending at
+ * a whole line; answers whether it was. Measured where its words, its width or its height whole
+ * changed and never for the keyboard's coming, so nothing folds again under a reader.
+ */
+export function cutIn(body, says, ems, whole = false) {
+  if (!cuts.has(body) && typeof globalThis.ResizeObserver === 'function') {
+    laid ??= new globalThis.ResizeObserver((all) => {
+      for (const { target } of all) cuts.get(target)()
+    })
+    laid.observe(body)
+  }
+  cuts.set(body, () => cutIn(body, says, ems, whole))
+  // Too few words to be taller, at any width: nothing is measured.
+  const short = (says?.length ?? 0) < 200 && (says ?? '').split('\n').length < ems / 2
+  let cut = false
+  if (!whole && !short) {
+    const tall = body.scrollHeight || 0
+    const key = `${body.clientWidth}:${tall}`
+    const had = measured.get(body)
+    if (had?.key === key && had.says === says) cut = had.cut
+    else {
+      const em = Number.parseFloat(globalThis.getComputedStyle?.(body)?.fontSize) || 13
+      const room = (globalThis.document?.documentElement?.clientHeight || 900) * 0.45
+      const most = Math.max(Math.min(ems * em, room), Math.min(ems, 9) * em)
+      cut = tall === 0 || tall > most + 4 * em
+      if (cut && tall > 0) body.style.setProperty('--cut', `${cutAt(endsOf(body), most)}px`)
+      measured.set(body, { key, says, cut })
+    }
+  }
+  classOn(body, 'is-folded', cut)
+  return cut
+}
+
+/** How much of a very long message is shown at first, in its own letters' heights. */
+const FOLD_EMS = 22
+
+/**
+ * A very long message folded to its first screenful with Show more, which opens all of it — never
+ * cut: every word is in the page (`THREAD_LINE_WORDS`). One no taller than the fold here is whole,
+ * with no press. **What is open is in `opened`, by its `line`, never on its node**: a node is drawn
+ * again, moved and measured again, and only a press or leaving the thread folds it. `moved` hears
+ * a press.
+ */
+export function foldLong(box, body, { says, line }, opened, moved) {
   let more = childOf(box, 'th-more')
   if (!isLong(says)) {
     more?.remove()
-    classOn(body, 'is-folded', false)
+    cutIn(body, says, FOLD_EMS, true)
     return
   }
   if (more === null) {
-    more = button('Show more', {
-      kind: 'quiet th-more',
-      does: () => {
-        const open = !box.classList.contains('is-open')
-        classOn(box, 'is-open', open)
-        more.querySelector('.btn-words').textContent = open ? 'Show less' : 'Show more'
-        classOn(body, 'is-folded', !open)
-      },
-    })
+    more = button('Show more', { kind: 'quiet th-more', does: () => more.tadeTurn() })
     into(box, more)
   }
-  classOn(body, 'is-folded', !box.classList.contains('is-open'))
+  const fold = () => {
+    const open = opened.has(line)
+    textIn(more.firstChild, open ? 'Show less' : 'Show more')
+    more.hidden = !cutIn(body, says, FOLD_EMS, open) && !open
+    cuts.set(body, fold)
+  }
+  more.tadeTurn = () => {
+    const at = more.getBoundingClientRect().top
+    const open = !opened.delete(line)
+    if (open) opened.add(line)
+    fold()
+    moved()
+    // Opened, it goes on under what was read. Folded, the press and all under it stay where they are.
+    const list = box.closest('.th-lines')
+    if (!open && list) list.scrollTop += more.getBoundingClientRect().top - at
+  }
+  fold()
 }
 
 /** A list kept at its newest until somebody scrolls up, then `↓ N new` over its foot; `grows`, what is in it. */
@@ -432,6 +555,13 @@ export function endOf(node, ...grows) {
 
 // The box under a channel and under a thread: words, who will answer them, what a new agent would
 // run on, and the lists `/` and `@` open over it. One maker for both, so they cannot differ.
+//
+// **It is the orchestrator's box** (`.composer`, `pane.css`): one line at rest — the clip, the words,
+// who they go to, dictation, Send — and past that line the words have the whole width with the
+// presses under them (`fitWords`). Only who answers and what on are its own.
+
+/** A box narrower than this gives its words the whole width once they pass one line. */
+const NARROW = 640
 
 /**
  * `on`: `label`, for a screen reader; `skills()` and `mentions()`, where each list is read, and
@@ -443,7 +573,7 @@ export function boxOf(ctx, on) {
   const node = el('form', { class: 'th-box' })
   const words = el('textarea', { attrs: { rows: '1', placeholder: '', 'aria-label': on.label } })
   const placeholder = placeholderOn(words)
-  const send = button('', { kind: 'main', icon: 'send', label: 'Send' })
+  const send = button('', { kind: 'send is-quiet', icon: 'send', label: 'Send' })
   send.setAttribute('type', 'submit')
   const chip = (klass, does) => {
     const made = button('', { kind: `bare ${klass}`, does: () => void does(made) })
@@ -454,19 +584,17 @@ export function boxOf(ctx, on) {
   const model = chip('th-chip-model', on.model)
   const said = el('p', { class: 'quiet', attrs: { role: 'status' } })
   // Dictation: the words after what is typed, never sent by it.
-  const mic = micOf({ input: words, put: (w) => (words.value = w), say: (w) => textIn(said, w) })
+  const put = (text) => {
+    words.value = text
+    draw()
+  }
+  const mic = micOf({ input: words, put, say: (w) => textIn(said, w) })
   // Pictures and files with the words, handed over first (`box-files.js`).
   const files = boxClipOf(ctx, said)
-  const field = el('div', { class: 'th-field' })
-  const gap = el('span', { class: 'th-gap' })
-  files.into(
-    field,
-    words,
-    into(el('div', { class: 'th-field-go' }), answers, model, gap, mic.node, send),
-  )
-  // The clip with the other presses, under the words.
-  answers.before(field.querySelector('.talk-clip'))
-  into(node, field, said)
+  const field = el('div', { class: 'composer talk-field th-field' })
+  const row = el('div', { class: 'talk-row' })
+  files.intoRow(field, row, field, words, answers, model, mic.node, send)
+  into(node, into(field, row), said)
 
   /** Who can be asked where the words go, once an `@` was typed there. */
   let known = null
@@ -489,10 +617,7 @@ export function boxOf(ctx, on) {
       }),
     ],
     over: field,
-    put: (text) => {
-      words.value = text
-      draw()
-    },
+    put,
     failed: (why) => textIn(said, why),
   })
   words.addEventListener('input', (event) => {
@@ -503,9 +628,24 @@ export function boxOf(ctx, on) {
   words.addEventListener('focus', () => draw())
   words.addEventListener('blur', () => draw())
 
+  /** As tall as its words, asked again only where they, its width or what is beside them changed. */
+  let fitted = ''
+  function fit() {
+    const wide = field.clientWidth || 0
+    const now = [wide, answers.textContent, model.hidden || model.textContent, words.value].join(
+      '\n',
+    )
+    if (now === fitted) return
+    fitted = now
+    // A thread's column on a wide page is as narrow as a phone: its words need the width as much.
+    fitWords(field, words, wide > 0 && wide < NARROW ? true : undefined)
+  }
+
   function draw() {
     const focused = globalThis.document?.activeElement === words && shown.hint !== ''
-    placeholder(focused ? `${shown.box} · ${shown.hint}` : shown.box, shown.box)
+    const brief = shown.brief ?? shown.box
+    if (focused) placeholder(`${shown.box} · ${shown.hint}`, shown.box, brief)
+    else placeholder(shown.box, brief)
     const named = namedIn(words.value, known)
     const who = named.names.length > 0 ? `To ${named.names.join(', ')}` : shown.who
     answers.hidden = who === ''
@@ -518,6 +658,8 @@ export function boxOf(ctx, on) {
     model.title = `${runs}: ${shown.model?.said ?? ''}`
     if (said.textContent === trouble || named.trouble !== '') textIn(said, named.trouble)
     trouble = named.trouble
+    classOn(send, 'is-quiet', words.value.trim() === '')
+    fit()
   }
 
   node.addEventListener('submit', (event) => {

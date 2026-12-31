@@ -2,10 +2,15 @@ import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { sheetFor } from '../scripts/still-css.ts'
 import { StillDocument, type StillElement } from '../scripts/still-dom.ts'
-import { mobileHeaderOf, phoneVitalsOf } from '../src/assets/next/agent-head.js'
+import { mobileHeaderOf, phoneVitalPartsOf } from '../src/assets/next/agent-head.js'
 import { dockRoomOn, phoneNow, seatStop } from '../src/assets/next/agent-phone.js'
 
 const NOW = Date.parse('2026-12-19T09:00:00.000Z')
+/** The pieces the head draws, as one line. */
+const vitalsOf = (one: unknown) =>
+  phoneVitalPartsOf(one, NOW)
+    .map((part) => part.text)
+    .join(' · ')
 const spend = { tokens: 4_078_000, usd: 0.62, usdExact: 0.62, usdEstimated: 0, usdListed: 0 }
 const task = () => ({
   id: 'parcel-api/refill-limiter',
@@ -23,23 +28,23 @@ const task = () => ({
 
 describe('the phone agent vitals', () => {
   it('shows model, thinking, tokens, running time and cost in one line', () => {
-    expect(phoneVitalsOf(task(), NOW)).toBe('opus-5-5 · high · 4.1M tok · 15m 10s · $0.62')
+    expect(vitalsOf(task())).toBe('opus-5-5 · high · 4.1M tok · 15m 10s · $0.62')
   })
 
   it('leaves out money when there is none, and unknown time is a floor', () => {
     const free = task()
     free.vitals.row.spend = { ...spend, tokens: 0, usd: 0, usdExact: 0 }
     Object.assign(free.vitals, { worked: { ms: 60_000, unknown: true, since: null } })
-    expect(phoneVitalsOf(free, NOW)).toBe('opus-5-5 · high · ≥1m 00s')
-    expect(phoneVitalsOf(free, NOW)).not.toContain('$')
+    expect(vitalsOf(free)).toBe('opus-5-5 · high · ≥1m 00s')
+    expect(vitalsOf(free)).not.toContain('$')
     Object.assign(free.vitals, { worked: null })
-    expect(phoneVitalsOf(free, NOW)).toBe('opus-5-5 · high')
+    expect(vitalsOf(free)).toBe('opus-5-5 · high')
   })
 
   it('uses the token fold when no spend row was sent', () => {
     const bare = task()
     Object.assign(bare.vitals, { row: null, worked: null })
-    expect(phoneVitalsOf(bare, NOW)).toBe('opus-5-5 · high · 4.1M tok')
+    expect(vitalsOf(bare)).toBe('opus-5-5 · high · 4.1M tok')
   })
 })
 

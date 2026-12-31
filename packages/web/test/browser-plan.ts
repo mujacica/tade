@@ -98,6 +98,12 @@ export const CUT_ALLOWED: readonly Cut[] = [
   // regions cut a name to their width: each one opens what it names whole.
   // A machine's name under its tile on the rail; its label and title say it whole.
   { selector: '.rail-tip', how: 'ellipsis', mark: null },
+  // One row under a machine's name (asked for by the person, 31 Dec): whole parts go first, so only
+  // one too long by itself ends in dots. The row's title and its spoken name say all of it.
+  { selector: '.line-part', how: 'ellipsis', mark: null },
+  // The machine's own name over it, and an orchestrator's on its row: one row each, titled whole.
+  { selector: '.m-words > b', how: 'ellipsis', mark: null },
+  { selector: '.drawer-tade .m-words', how: 'ellipsis', mark: null },
   // Find's own words on its press, which opens Find.
   { selector: '.find-press .btn-words', how: 'ellipsis', mark: null },
   // A filter's words on its chip, on one line so a project's name never breaks at its
@@ -122,6 +128,9 @@ export const CUT_ALLOWED: readonly Cut[] = [
   { selector: '.qi b', how: 'ellipsis', mark: null },
   { selector: '.qi-why > span:last-child', how: 'ellipsis', mark: null },
   { selector: '.qi-told > span:last-child', how: 'ellipsis', mark: null },
+  // A name in the drawing of a queued task's chain, two lines of a box of one size: pressing the
+  // box opens that task, whose head says it whole, and so does the box's title (`queue-graph.js`).
+  { selector: '.qp-chain .qg-box b', how: 'clamp', mark: null },
   // An automation's name and when down the side; its menu is headed by every word of its name.
   { selector: '.ci-w > *', how: 'ellipsis', mark: null },
   // What a heading says at its right (a branch and its commit beside GIT, `vs main`), opened by it.

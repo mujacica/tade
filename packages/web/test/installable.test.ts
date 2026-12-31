@@ -318,6 +318,9 @@ describe('the real folder', () => {
       'next/question-sheet.js',
       'next/queue-graph.js',
       'next/queue-part.js',
+      // The page of queued work, read when the first one is opened (`queued-later.js`).
+      'next/queued-later.js',
+      'next/queued-page.js',
       // The phone's Machines sheet, read the first time the pill opens it (`sheetLater`).
       'next/rail-sheet.js',
       // ⌘K's acts on an agent at another machine, read with Find (`findable.js`).
@@ -425,6 +428,8 @@ describe('the real folder', () => {
         'next/picture-view.css',
         // The plain screens and the list of terminals, linked as they open (`screens.js`).
         'next/plain.css',
+        // The page of queued work, linked with its script (`queued-later.js`).
+        'next/queued-page.css',
         'next/settings.css',
         // What Share made, linked by `shares.js` on its press.
         'next/shares.css',

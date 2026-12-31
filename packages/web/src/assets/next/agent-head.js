@@ -145,13 +145,6 @@ export function phoneVitalPartsOf(task, now) {
   ].filter((one) => one.text !== '')
 }
 
-/** The same pieces as one line, for callers that do not draw the phone header. */
-export function phoneVitalsOf(task, now) {
-  return phoneVitalPartsOf(task, now)
-    .map((one) => one.text)
-    .join(' · ')
-}
-
 /** What a list draws: a run whose every step runs is the line over the box's. */
 export function shownItems(items) {
   return items.filter(

@@ -900,10 +900,15 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     )
     // And what waits on the person and how each queue stands — the Desk's
     // "For you" and a project's queue — off the away view's own projection.
-    // With each task's checks as the ACTIONS tab last read them; its rail is the hub's (`glances.ts`).
+    // With each task's checks as the ACTIONS tab last read them, and the queued
+    // page's made-at moment and persona; its rail is the hub's (`glances.ts`).
     const beside = heart.away.glanceBeside()
     const unglanced = server.glances.hold(user, async () =>
-      glanceOf(heart.away.own(), { checks: beside.checks, strip: beside.strip }),
+      glanceOf(heart.away.own(), {
+        checks: beside.checks,
+        queuedTasks: beside.queuedTasks,
+        strip: beside.strip,
+      }),
     )
     // And where their phones are pushed (`push` over tade/1): kept among this
     // Tade's own subscriptions, and pushed only to a phone — or a desktop app,

@@ -364,7 +364,16 @@ describe('the phone drawer', () => {
     at.drawer.update(tilesOf(places(), HERE, 2, NOW, []), '', '412 GB free')
     const rows = (at.drawer.node as StillElement).querySelectorAll('.drawer-machine')
     const subs = rows.map((one) => one.querySelector('.sub')?.textContent)
-    expect(subs[0]).toMatch(/ · 412 GB free$/)
+    // What goes first where it does not fit is last: what the badge counts, then the kind.
+    expect(subs[0]).toBe('idle · 412 GB free · 2 need you · this machine')
+    // A node a part, so the stylesheet drops them whole, and all of it stays in the row's words.
+    expect(rows[0]?.querySelectorAll('.line-part').map((one) => one.textContent)).toEqual([
+      'idle',
+      ' · 412 GB free',
+      ' · 2 need you',
+      ' · this machine',
+    ])
+    expect(rows[0]?.title).toBe('laptop · idle · 412 GB free · 2 need you · this machine')
     expect(subs[1]).not.toMatch(/free/)
     // Named by what it shows, so what is said is what is seen (axe's label-content-name-mismatch).
     expect(rows[0]?.getAttribute('aria-label')).toBeNull()

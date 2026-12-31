@@ -1,5 +1,6 @@
 import { noSpend } from '@tade/core'
 import { GlanceJob, GlanceJobEnded, Glance as GlanceSchema } from '@tade/protocol/glance'
+import { snapshotOf } from '@tade/web'
 import type { PlanRow, Snapshot } from '@tade/web/protocol'
 import type { SpendOut } from '@tade/web/spend-out'
 import { describe, expect, it } from 'vitest'
@@ -11,9 +12,11 @@ import {
   elsewhereOf,
   figuresOf,
   footOf,
+  glanceOf,
   inboxSaysOf,
   jobsOf,
   limitsOf,
+  queuedOf,
   spendOf,
   talksOf,
   treesOf,
@@ -663,6 +666,86 @@ describe('what the window’s agent row and SMART QUEUE say, for a device (`figu
       at: 1,
     })
     expect(trees.get('tree/client')?.by.kind).toBe('you')
+  })
+
+  it('says when each queued piece was made and as whom, and leaves both out where not said', () => {
+    const at = '2026-12-30T10:00:00.000Z'
+    const madeAt = Date.parse(at)
+    const row = {
+      task: 'tree/client',
+      project: 'tree',
+      // Finished and not yet approved: it still holds, so it is not said to be over.
+      state: { kind: 'waiting', on: ['tree/plan'], approval: ['tree/plan'] },
+      order: null,
+      place: 0,
+      waitsOn: [
+        { task: 'tree/api', why: null, finishedAt: at },
+        { task: 'tree/plan', why: null, finishedAt: at },
+        { task: 'tree/db', why: null, finishedAt: null },
+      ],
+      needs: ['xcode'],
+      notBefore: null,
+      runs: { size: 'large', model: 'claude-opus-5-5' },
+      rev: 'w1',
+    } as unknown as Snapshot['queue'][number]
+    expect(queuedOf(row, undefined, { createdAt: madeAt, persona: 'implementer' }).page).toEqual({
+      madeAt,
+      persona: 'implementer',
+      finished: [{ task: 'tree/api', at }],
+      needs: ['xcode'],
+      notBefore: null,
+      runs: { size: 'large', model: 'claude-opus-5-5' },
+      rev: 'w1',
+    })
+    const noPersona = queuedOf(row, undefined, { createdAt: madeAt }).page
+    expect(noPersona).toMatchObject({ madeAt })
+    expect(noPersona).not.toHaveProperty('persona')
+    expect(queuedOf(row).page).not.toHaveProperty('madeAt')
+  })
+
+  it('reads when and as whom beside the wire rows that carry neither', () => {
+    const madeAt = Date.parse('2026-12-30T10:00:00.000Z')
+    const snapshot = snapshotOf(
+      {
+        lifetime: { epoch: 'e', rev: 0, openedAt: 0 },
+        reach: { device: 'd' },
+        projects: [],
+        tasks: [],
+        queue: [
+          {
+            task: 'tree/client',
+            project: 'tree',
+            state: { kind: 'ready' },
+            order: null,
+            place: 0,
+            waitsOn: [],
+            rev: 'w1',
+          },
+        ],
+        findings: null,
+        notes: [],
+        intake: [],
+        sources: [],
+        runs: [],
+        talk: null,
+        plans: [],
+        warnings: [],
+        machineUpSince: null,
+        spendSince: null,
+        checks: null,
+      },
+      madeAt,
+    )
+    const withFacts = glanceOf(snapshot, {
+      queuedTasks: () => [{ id: 'tree/client', createdAt: madeAt, persona: 'implementer' }],
+    })
+    if (typeof withFacts === 'string') throw new Error(withFacts)
+    expect(withFacts.queue[0]?.page).toMatchObject({ madeAt, persona: 'implementer' })
+    const withoutFacts = glanceOf(snapshot)
+    if (typeof withoutFacts === 'string') throw new Error(withoutFacts)
+    expect(withoutFacts.queue[0]?.page).toBeDefined()
+    expect(withoutFacts.queue[0]?.page).not.toHaveProperty('madeAt')
+    expect(withoutFacts.queue[0]?.page).not.toHaveProperty('persona')
   })
 })
 

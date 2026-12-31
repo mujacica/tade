@@ -10,6 +10,7 @@ import {
   mergeSlugStem,
   mergeStems,
   mergesKnown,
+  movesAsOne,
   openMerge,
   parseConfig,
   type SyncFacts,
@@ -19,6 +20,8 @@ import {
   syncVerdict,
   type TadeEvent,
   targetOf,
+  withMove,
+  withoutMove,
 } from '../src/index.ts'
 
 // Keeping a branch in step with origin (`sync.ts`): the target, and the six
@@ -208,11 +211,52 @@ describe('what is said', () => {
         now: C,
         files: 2,
         told: ['app/fix', 'app/docs'],
+        later: [],
         byRef: false,
       }),
     ).toBe(
       `app's main was fast-forwarded from ${A.slice(0, 7)} to ${C.slice(0, 7)}, to origin's main (2 files changed); app/fix and app/docs were told to read again before editing.`,
     )
+  })
+
+  it('tells the orchestrator who was not woken and hears later, counting past a few', () => {
+    const news = (told: string[], later: string[]) =>
+      syncedNews({
+        project: 'app',
+        branch: 'main',
+        was: A,
+        now: C,
+        files: 1,
+        told,
+        later,
+        byRef: false,
+      })
+    expect(news(['app/fix'], ['app/idle'])).toContain(
+      'app/fix was told to read again before editing; app/idle was not woken, and hears it with the next thing it is told.',
+    )
+    expect(news(['app/fix'], ['app/a', 'app/b'])).toContain(
+      '; app/a and app/b were not woken, and hear it with the next thing they are told.',
+    )
+    expect(news([], ['a', 'b', 'c', 'd', 'e', 'f', 'g'])).toContain(
+      '; a, b, c, d, e and 2 more were not woken, and hear it',
+    )
+  })
+
+  it('makes moves an agent was told none of into one, each file once', () => {
+    const one = movesAsOne(
+      { branch: 'main', was: A, now: B, files: ['a.ts', 'b.ts'] },
+      { branch: 'main', was: B, now: C, files: ['b.ts', 'c.ts'] },
+    )
+    expect(one).toEqual({ branch: 'main', was: A, now: C, files: ['a.ts', 'b.ts', 'c.ts'] })
+  })
+
+  it('puts a held move above the words, and takes it off again', () => {
+    const move = { branch: 'main', was: A, now: C, files: ['a.ts'] }
+    const said = withMove(move, 'B')
+    expect(said).toContain(syncToldSays(move))
+    expect(said.endsWith('\n\nB')).toBe(true)
+    expect(withoutMove(said)).toBe('B')
+    expect(withoutMove('fix the totals')).toBe('fix the totals')
   })
 
   it('names a merge proposal by its branch and target alone, in a usable task name', () => {

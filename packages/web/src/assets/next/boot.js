@@ -153,11 +153,11 @@ const ctx = {
   byProject: () => go({ ...place, byProject: !place.byProject }, 'replace'),
   /** `keeps`: the pane grown by its own press, with the terminal that is in front of it. */
   screen: (view, keeps = false) => {
-    // Threads opens what was open there last (`threads-screen.js`). Pressed again it is the channels,
-    // where they are not already beside what is open.
-    const again = view === 'threads' && onThreads(place) && place.task === null
-    if (again && !narrow()) return
-    const threads = view === 'threads' ? { of: '', at: '', list: again } : {}
+    // One screen at a time, Threads is its channels every time it is pressed (Amir, 31 Dec). Beside
+    // them it is what was open there last (`threads-screen.js`), and stays as it is pressed again.
+    const one = narrow()
+    if (view === 'threads' && !one && onThreads(place) && place.task === null) return
+    const threads = view === 'threads' ? { of: '', at: '', list: one } : {}
     // Terminals always opens the machine's one list; the project stays only as New terminal's default.
     const next =
       view === 'terminals'

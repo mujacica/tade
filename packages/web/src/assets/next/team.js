@@ -281,11 +281,6 @@ export function doingOf(team, lines, busy, byId) {
   return { state: 'Quiet', tone: 'idle', now: 'Ready for your next message' }
 }
 
-/** What one was told, on a closed box: its start, and all of it once the box is open. */
-export const TOLD_MOST = 160
-export const toldSaid = (words, open) =>
-  open || words.length <= TOLD_MOST ? words : `${words.slice(0, TOLD_MOST - 1).trimEnd()}…`
-
 /** A box's state in a word, by its row's mark. */
 const STATES = {
   need: 'Needs you',

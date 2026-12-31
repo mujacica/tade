@@ -205,6 +205,8 @@ interface Words {
   message: string
   /** A steer to be read now: the turn stopped for it (`Inbox.now`). */
   now: boolean
+  /** News, never the answer to a question it waits on. */
+  aside: boolean
   /** Written to the lane's socket. */
   posted: boolean
   /** The lane said it has them: owed until it says they are in the conversation. */
@@ -1136,7 +1138,12 @@ export class DurableAdapter implements WorkerAdapter {
   async steer(
     run: RunId,
     message: string,
-    opts: { now?: boolean; skill?: SkillSaid; images?: readonly WorkerImage[] } = {},
+    opts: {
+      now?: boolean
+      skill?: SkillSaid
+      images?: readonly WorkerImage[]
+      aside?: boolean
+    } = {},
   ): Promise<void> {
     const entry = this.require(run)
     // Pictures as files its read tool opens, named under the words as an opening's are.
@@ -1145,7 +1152,7 @@ export class DurableAdapter implements WorkerAdapter {
       opts.images,
       this.filesDir(run),
     )
-    await this.tell(entry, 'steer', words, opts.now === true)
+    await this.tell(entry, 'steer', words, opts.now === true, opts.aside === true)
   }
 
   /** Its projects' skills, those its launch file handed it, and those in its account's folder. */
@@ -1250,7 +1257,13 @@ export class DurableAdapter implements WorkerAdapter {
    * for the lane to say `received` — and throws, said in words, when it does not. A lane that
    * never says `received` is one started before lanes did: told as before, and trusted.
    */
-  private tell(entry: Run, type: 'steer' | 'queue', message: string, now = false): Promise<void> {
+  private tell(
+    entry: Run,
+    type: 'steer' | 'queue',
+    message: string,
+    now = false,
+    aside = false,
+  ): Promise<void> {
     if (entry.child) {
       this.send(entry, type === 'steer' && now ? { type, message, now } : { type, message })
       return Promise.resolve()
@@ -1261,6 +1274,7 @@ export class DurableAdapter implements WorkerAdapter {
       type,
       message,
       now,
+      aside,
       posted: false,
       received: false,
       settle: null,
@@ -1280,8 +1294,14 @@ export class DurableAdapter implements WorkerAdapter {
   private post(entry: Run, one: Words): void {
     one.posted = true
     entry.channel?.send(
-      one.type === 'steer' && one.now
-        ? { type: one.type, message: one.message, id: one.id, now: true }
+      one.type === 'steer'
+        ? {
+            type: one.type,
+            message: one.message,
+            id: one.id,
+            ...(one.now ? { now: true } : {}),
+            ...(one.aside ? { aside: true } : {}),
+          }
         : { type: one.type, message: one.message, id: one.id },
     )
   }

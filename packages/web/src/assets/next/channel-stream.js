@@ -6,7 +6,7 @@ import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { askInTime, readSaid } from './in-time.js'
 import { button, markIn, markOf } from './make.js'
 import { ageSaid, clockOf, dayOf, threadsPath } from './threads.js'
-import { endOf, facedBy, faceOf, hrefIn, pieceIn } from './threads-parts.js'
+import { cutIn, endOf, facedBy, faceOf, hrefIn, nameTone, pieceIn } from './threads-parts.js'
 import { exactSaid, timeShown } from './times.js'
 
 /** How often a channel on the screen is read again: its newest page, and the earlier ones opened. */
@@ -161,9 +161,11 @@ export function channelStream(ctx, on) {
       face.replaceWith(drawn)
     const [who, box, foot] = body.children
     textIn(who.children[0], one.author)
+    if (who.children[0].className !== nameTone(one)) who.children[0].className = nameTone(one)
     timeShown(who.children[1], one.at, one.clock, exactSaid(one.at, Date.now()))
     textIn(who.children[2], one.mark)
-    pieceIn(box, one)
+    // Its first lines, ending at a whole one: all of it is in the thread the message opens.
+    cutIn(pieceIn(box, one), one.says, 9)
     classOn(item, 'on', one.key === at)
     classOn(item, 'is-loud', one.loud)
     classOn(item, 'is-sending', one.sending === true)

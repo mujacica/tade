@@ -213,7 +213,13 @@ export function mountRail({
             'span',
             { class: 'm-words' },
             h('b', {}, one.name),
-            h('span', { class: 'sub' }, one.label.slice(one.name.length + 2)),
+            h(
+              'span',
+              { class: 'sub' },
+              ...one.parts.map((part, at) =>
+                h('span', { class: 'line-part' }, at === 0 ? part : ` · ${part}`),
+              ),
+            ),
           ),
         )
         return row

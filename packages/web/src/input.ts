@@ -538,7 +538,20 @@ export interface QueueIn {
   /** Where it stands in its project's queue (`inWrittenOrder`); absent for another machine's. */
   place?: number
   /** What it waits on, and why, as its task file says. `why` is AUTHORED. */
-  waitsOn: readonly { task: string; why: string }[]
+  waitsOn: readonly {
+    task: string
+    why: string
+    /** When it counted as finished (`QueueFacts.finished`); null while it has not, absent where not said. */
+    finishedAt?: number | null
+  }[]
+  /** The labels a machine must carry to run it (`Queued.needs`). Metadata. */
+  needs?: readonly string[]
+  /** Not before this moment, where it was given one. */
+  notBefore?: number | null
+  /** The size and model a start now would run on (`Queued.runs`). Metadata. */
+  runs?: { size: string | null; model: string }
+  /** Moves when what it is told or waits for is changed (`queuedRev`): the page reads its words again. */
+  rev?: string
 }
 
 /** One finding a judge raised about one agent's change. */

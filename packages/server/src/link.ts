@@ -326,6 +326,8 @@ export class ServerBackend implements LinkBackend {
       figures: this.opts.glances !== undefined,
       // And what each task's work would collide with, off the same glance.
       conflicts: this.opts.glances !== undefined,
+      // And what each queued piece's page says before it starts, off the same glance.
+      queuedPages: this.opts.glances !== undefined,
       // Its agents' lanes as cleaned rows to any device (`shells.ts`), drawn here off their nodes' bytes.
       shells: this.opts.shells !== undefined,
       // No company has an orchestrator of its own here: each person has one.

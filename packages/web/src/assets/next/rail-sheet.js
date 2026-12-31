@@ -11,6 +11,7 @@ import {
   HERE,
   inboxFace,
   monogramOf,
+  partsIn,
   placesIn,
   statusIn,
   tileIn,
@@ -83,10 +84,8 @@ export function sheetOf(ctx) {
       if (one.startsWith('mood-') || one.startsWith('edge-')) inboxTile.classList.remove(one)
     inboxTile.classList.add(`mood-${face.mood}`)
     if (face.edge) inboxTile.classList.add(`edge-${face.edge}`)
-    textIn(inboxWords.lastChild, face.line)
+    partsIn(inboxWords.lastChild, face.line.split(' · '))
     classOn(inboxRow, 'on', on)
-    if (inboxRow.getAttribute('aria-label') !== face.said)
-      inboxRow.setAttribute('aria-label', face.said)
     if (inboxRow.title !== face.said) inboxRow.title = face.said
     if (on) inboxRow.setAttribute('aria-current', 'page')
     else inboxRow.removeAttribute('aria-current')
@@ -131,7 +130,9 @@ export function sheetOf(ctx) {
           tile.removeAttribute('title')
           tile.removeAttribute('aria-label')
           textIn(words.firstChild, one.name)
-          textIn(words.lastChild, one.line)
+          partsIn(words.lastChild, [...one.parts, ...one.rest])
+          const said = `${one.name} · ${one.line}`
+          if (row.title !== said) row.title = said
           classOn(row, 'on', one.on)
           if (row.getAttribute('href') !== one.href) row.setAttribute('href', one.href)
           if (one.on) row.setAttribute('aria-current', 'page')

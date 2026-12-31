@@ -26,9 +26,10 @@ import { clockRev, queueRev } from '@tade/web/desk'
 import type { TaskRow } from '@tade/web/protocol'
 import { type ChecksPage, TREE_WHYS } from '@tade/web/trees'
 import type { ScheduleView } from '../model.ts'
+import { queuedRev } from '../queued-rev.ts'
 import { sizesForTask } from './start-size.ts'
 import type { StandingDoors } from './web.ts'
-import { queuedRev, timerRev } from './web-plain-work.ts'
+import { timerRev } from './web-plain-work.ts'
 import { schedulesRev } from './web-presses.ts'
 
 // Where one project stands past its tasks, as a Tade says it over `tade/1` —

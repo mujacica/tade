@@ -4,6 +4,8 @@
    of them, one each side of its hinge: never a column across it. One type scale (words --fs2, a
    title --fs3 semibold, a time --fs1) and one control height: 36px with a mouse, 44px by touch. */
 .th-grid {
+  /* Where a message's words start in its row. */
+  --th-in: calc(var(--s2) + 32px + var(--s3));
   /* As wide as Agents' list, by the same grip (`sizes.js`). */
   --th-side: var(--w-side);
   flex: 1;
@@ -524,14 +526,6 @@ a.th-group-hd.on {
   display: flex;
   flex-direction: column;
 }
-/* Few messages stand at the foot, over the box, as Slack's do. */
-.th-stream > :first-child,
-.th-lines > :first-child {
-  margin-top: auto;
-}
-.th-stream > .th-earlier[hidden] + .th-roots {
-  margin-top: auto;
-}
 .th-earlier {
   align-self: center;
   flex: none;
@@ -548,14 +542,14 @@ a.th-group-hd.on {
   grid-template-columns: 32px minmax(0, 1fr);
   gap: var(--s3);
   margin: 0 var(--s2);
-  padding: var(--s2) var(--s3);
+  padding: var(--s2);
   border-radius: var(--r2);
   font-size: var(--fs2);
-  line-height: 1.5;
+  line-height: 1.45;
   cursor: pointer;
 }
 .th-root + .th-root {
-  margin-top: 2px;
+  margin-top: var(--s1);
 }
 .th-root:hover {
   background: var(--hover);
@@ -574,12 +568,17 @@ a.th-group-hd.on {
   font-size: var(--fs1);
 }
 :is(.th-root, .th-lines > li) > div > p:first-child > b {
-  font-weight: 650;
+  font-size: var(--fs3);
+  font-weight: 800;
+  line-height: 1.25;
 }
-/* A message opens its thread: a very long one is its first lines here, and whole in there. */
-.th-root .th-says {
-  max-height: 9em;
-  overflow: hidden;
+/* Who it is, without reading it: Tade's name in its amber, an agent's in its face's colour, and the
+   person's in the page's own ink. */
+:is(.th-root, .th-lines > li) > div > p > b[class*="tone-"] {
+  color: color-mix(in srgb, var(--tile) 60%, var(--ink));
+}
+:is(.th-root, .th-lines > li) > div > p > b.is-tade {
+  color: var(--st-work);
 }
 .th-root-foot {
   display: flex;
@@ -589,7 +588,8 @@ a.th-group-hd.on {
   max-width: 100%;
   min-width: 0;
   min-height: 28px;
-  margin: var(--s1) 0 0 calc(0px - var(--s1));
+  /* Its faces start where the words over them do. */
+  margin: var(--s1) 0 0 calc(-1px - var(--s1));
   padding: 0 var(--s2) 0 var(--s1);
   border: 1px solid transparent;
   border-radius: var(--r);
@@ -778,9 +778,9 @@ a.th-group-hd.on {
   gap: var(--s3);
   margin: 0 calc(0px - var(--s2));
   padding: var(--s2);
-  border-radius: var(--r);
+  border-radius: var(--r2);
   font-size: var(--fs2);
-  line-height: 1.5;
+  line-height: 1.45;
 }
 .th-lines > li + li:not(.th-day) {
   margin-top: var(--s1);
@@ -788,30 +788,42 @@ a.th-group-hd.on {
 .th-lines > li:not(.th-day, .th-ask, .th-job-row):hover {
   background: var(--hover);
 }
+/* A day is a heading over what was said on it, on a rule of its own, as Slack's. */
 .th-lines > .th-day,
 .th-roots > .th-day {
   display: flex;
   align-items: center;
   gap: var(--s2);
+  margin: var(--s3) var(--s4) var(--s1);
+  padding: 0 0 var(--s1);
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  color: var(--ink);
+  font: 800 var(--fs3) / 1.4 var(--ui);
+}
+.th-lines > .th-day {
+  margin-inline: 0;
+}
+:is(.th-lines, .th-roots) > .th-day:first-child {
+  margin-top: var(--s1);
+}
+/* What stands between messages of one day: a word, then its rule. The first unread is under New,
+   kept until you leave the thread; what came of the first message is under Replies. */
+.th-lines > .th-day:is(.is-new, .is-quiet, .th-fold-row) {
+  margin-block: var(--s1);
+  padding: 0;
+  border: 0;
   color: var(--dim);
-  font: 600 var(--fs1) / 1 var(--ui);
-  letter-spacing: 0.02em;
+  font: 600 var(--fs1) / 1.6 var(--ui);
 }
-.th-roots > .th-day {
-  padding: var(--s3) var(--s4);
+.th-lines > .th-day.is-new {
+  color: var(--st-work);
 }
-.th-day::before,
-.th-day::after {
+.th-day:is(.is-new, .is-quiet, .th-fold-row)::after,
+.th-day.th-fold-row::before {
   content: "";
   flex: 1;
   border-top: 1px solid var(--line);
-}
-/* The first unread, under an amber rule labelled New, kept until you leave the thread. */
-.th-lines > .th-day.is-new {
-  color: var(--st-need);
-}
-.th-day.is-new::before {
-  display: none;
 }
 .th-day.is-new::after {
   border-color: var(--amber);
@@ -826,7 +838,7 @@ a.th-group-hd.on {
   display: flex;
   align-items: center;
   gap: var(--s3);
-  padding-left: calc(var(--s6) + var(--s4));
+  padding-left: var(--th-in);
   color: var(--st-work);
   font-size: var(--fs1);
 }
@@ -843,7 +855,7 @@ a.th-group-hd.on {
 /* Work made here: one card, however much its agent does, opening that agent. */
 .th-lines > li.th-job-row {
   display: block;
-  padding-left: calc(var(--s6) + var(--s4));
+  padding-left: var(--th-in);
 }
 .th-job {
   display: block;
@@ -914,7 +926,7 @@ a.th-group-hd.on {
 }
 /* A message's words: the person's as typed, line breaks kept; markdown with its own gaps. */
 .th-w {
-  margin: 2px 0 0;
+  margin: 1px 0 0;
   overflow-wrap: anywhere;
 }
 .th-w + .th-w {
@@ -931,8 +943,13 @@ a.th-group-hd.on {
 .th-says.ui-md ul,
 .th-says.ui-md ol,
 .th-says.ui-md pre,
-.th-says.ui-md blockquote {
+.th-says.ui-md blockquote,
+.th-says.ui-md :is(h1, h2, h3, h4, h5, h6) {
   margin: 0;
+}
+/* A heading stands nearer what it heads than what is over it. */
+.th-says.ui-md > div + div:has(> :is(h1, h2, h3, h4, h5, h6)) {
+  margin-top: var(--s4);
 }
 .th-says.ui-md > div + div {
   margin-top: var(--s2);
@@ -958,14 +975,30 @@ a.th-group-hd.on {
   overflow-x: auto;
   white-space: pre;
 }
-/* Very long: its first screenful, Show more opens every word of it. */
-.th-says.is-folded {
-  max-height: min(22em, 45dvh);
-  overflow: hidden;
-  mask-image: linear-gradient(var(--ink) 75%, transparent);
+/* More of a table or of code to the right: its edge fades until it is scrolled to its end. */
+.th-says .is-more {
+  mask-image: linear-gradient(to left, transparent, var(--ink) 48px);
 }
-.th-more {
-  margin-top: var(--s1);
+/* Very long: its first screenful, ending at a whole line (`cutIn`), its last two going faint;
+   Show more, under the words it goes on from, opens every word of it. */
+.th-says.is-folded {
+  max-height: var(--cut, 22em);
+  overflow: hidden;
+  mask-image: linear-gradient(
+    var(--ink) calc(100% - 3.2em),
+    color-mix(in srgb, var(--ink) 25%, transparent)
+  );
+}
+.btn.th-more {
+  justify-content: flex-start;
+  min-height: 28px;
+  padding: 0;
+  color: var(--st-here);
+  font-size: var(--fs2);
+  font-weight: 600;
+}
+.th-more[hidden] {
+  display: none;
 }
 .th-files {
   justify-content: flex-start;
@@ -997,7 +1030,7 @@ a.th-group-hd.on {
 .th-newer {
   position: absolute;
   left: 50%;
-  bottom: 96px;
+  bottom: calc(100% + var(--s1));
   z-index: 2;
   transform: translateX(-50%);
   border-radius: var(--r);
@@ -1007,49 +1040,19 @@ a.th-group-hd.on {
   font-weight: 600;
 }
 .th-box {
+  position: relative;
   padding: var(--s2) var(--s4) var(--s3);
 }
-.th-field {
-  display: flex;
-  flex-direction: column;
-  padding: var(--s1);
-  border: 1px solid var(--line2);
-  border-radius: var(--r3);
-  background: var(--card);
-  box-shadow: 0 1px 3px var(--shade);
-}
-.th-field:focus-within {
-  border-color: var(--amber);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--amber) 22%, transparent);
-}
-.th-field-go {
-  display: flex;
-  align-items: center;
-  gap: var(--s1);
-}
-.th-gap {
-  flex: 1;
-}
-.th-field-go .btn.main {
-  min-width: 36px;
-  padding: 0;
-  justify-content: center;
-  border-radius: var(--r2);
-}
+/* The orchestrator's box (`.composer`, `pane.css`): who answers and what on are two small words in
+   its one line, before its presses, and with them under the words as those grow. */
 .btn.th-chip-who,
 .btn.th-chip-model {
   flex: 0 1 auto;
-  min-width: 0;
-  padding: 0 var(--s2);
+  min-width: 44px;
+  max-width: 14em;
+  padding: 0 var(--s1);
   color: var(--dim);
   font-size: var(--fs1);
-  font-weight: 400;
-}
-.btn.th-chip-who {
-  border-color: transparent;
-  border-radius: var(--r);
-  background: var(--raised);
-  color: var(--ink);
   font-weight: 500;
 }
 :is(.th-chip-who, .th-chip-model) .btn-words {
@@ -1061,20 +1064,6 @@ a.th-group-hd.on {
   content: "•";
   color: var(--amber);
 }
-.th-box textarea {
-  min-height: 40px;
-  max-height: 160px;
-  padding: var(--s2);
-  border: 0;
-  outline: 0;
-  background: none;
-  color: var(--ink);
-  font: var(--fs2) / 1.4 var(--ui);
-  resize: none;
-}
-.th-box textarea::placeholder {
-  white-space: nowrap;
-}
 .th-box p {
   margin: var(--s1) 0 0;
 }
@@ -1085,9 +1074,12 @@ a.th-group-hd.on {
   .th-grid .th-box {
     padding-bottom: var(--s1);
   }
+  .th-root,
+  .th-lines > li {
+    font-size: var(--fs3);
+  }
   .th-i,
-  .th-group .th-i,
-  .th-field-go .btn.main {
+  .th-group .th-i {
     min-width: 44px;
     min-height: 44px;
   }
@@ -1103,10 +1095,14 @@ a.th-group-hd.on {
   .th-root-foot.is-bare {
     height: auto;
     min-height: 44px;
-    margin: calc(0px - var(--s2)) 0;
+    margin: calc(0px - var(--s2)) 0 calc(0px - var(--s2)) calc(-1px - var(--s1));
   }
-  .th-side input,
-  .th-box textarea {
+  .btn.th-more {
+    min-height: 44px;
+    margin: calc(0px - var(--s2)) 0;
+    font-size: var(--fs3);
+  }
+  .th-side input {
     min-height: 44px;
   }
   .th-page .th-row {
@@ -1137,7 +1133,7 @@ a.th-group-hd.on {
     min-height: 0;
   }
   .th-box {
-    padding: var(--s2) var(--s3) var(--s3);
+    padding: var(--s1) var(--s3);
   }
   .th-none.is-start {
     padding-inline: var(--s3);

@@ -13,6 +13,7 @@ import {
 } from '@tade/web'
 import type { Workbench } from '@tade/workbench'
 import type { ScheduleView } from '../model.ts'
+import { queuedRev } from '../queued-rev.ts'
 import { why } from './context.ts'
 import { setScheduleSize } from './schedule-size.ts'
 import { setLoud } from './schedules.ts'
@@ -21,7 +22,6 @@ import {
   type Found,
   linesSaying,
   type QueuedShown,
-  queuedRev,
   SEARCH_BYTES,
   SEARCH_FILES,
   timerRev,
