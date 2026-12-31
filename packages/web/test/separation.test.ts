@@ -673,7 +673,7 @@ describe('the sentences', () => {
       later: 'leave an inbox item for later or bring it back',
       seen: 'say which inbox items you looked at',
       hand: 'hand an inbox item to its orchestrator now',
-      dismiss: 'dismiss a failed or stuck inbox item',
+      dismiss: 'dismiss a failed, stuck or blocked inbox item',
       todo: 'tick an item on the to-do list or take the tick back',
       leftovers: 'start an agent for each thing an agent left, or leave them all',
     }
