@@ -707,10 +707,10 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
 }
 /* A thumb's size on a touch screen, at every width (`browser-desk.ts` presses them all). */
 @media (pointer: coarse) {
-  /* The figures' thumb-high row stands on top of the home indicator's band, never
-     in it: its presses are 44px boxes, and one reaching into the band is under it
-     (`browser-desk.ts`'s insets measured `.fb-machine` 13.5px into a 21px band when
-     only 13px of it was kept clear). 1px of top border, 44px, then the whole inset. */
+  /* The default touch rule keeps the whole band. A wide foot takes only the
+     indicator's own clearance below; narrow screens and their bottom bars keep
+     this rule. The earlier partial-inset formula let a 44px press reach 13.5px
+     into a 21px band, so the wide rule is measured rather than restored. */
   body {
     --h-foot: calc(45px + var(--sab));
   }
@@ -766,6 +766,39 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
   .side-add {
     width: 44px;
     height: 44px;
+  }
+}
+/* A wide touch foot is one 44px row and its border, with at most the home
+   indicator's 13px below it. The rest of a larger inset returns to the content.
+   A landscape phone and a closed Duo keep their old bottom bar; an open Duo
+   without a strip is covered by its segment rules (`segments.css`). */
+@media (min-width: 721px) and (min-height: 521px) and (pointer: coarse) {
+  :root:not(.rail-right) body,
+  :root.has-aside body {
+    --foot-clearance: min(var(--sab), var(--home-indicator));
+    --h-foot: calc(45px + var(--foot-clearance));
+  }
+  :root:not(.rail-right) .footbar,
+  :root.has-aside .footbar {
+    padding-bottom: var(--foot-clearance);
+  }
+  :root:not(.rail-right) body > .tabs,
+  :root.has-aside body > .tabs {
+    /* Keep the desk's 8px air when there is no inset; on a banded touch
+       screen the last press ends at the foot row's own bottom. */
+    padding-bottom: max(var(--s2), var(--foot-clearance));
+  }
+  /* The keyboard owns the bottom edge: no safe-area band remains above it. */
+  :root:not(.rail-right).keyboard-up body,
+  :root.has-aside.keyboard-up body {
+    --foot-clearance: 0px;
+    --h-foot: 45px;
+  }
+  :root:not(.rail-right).keyboard-up .footbar,
+  :root.has-aside.keyboard-up .footbar,
+  :root:not(.rail-right).keyboard-up body > .tabs,
+  :root.has-aside.keyboard-up body > .tabs {
+    padding-bottom: 0;
   }
 }
 /* The keys are up: the page is the room above them (`room.js`). */

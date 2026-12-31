@@ -76,6 +76,38 @@
     padding-block: 11px 0;
     margin-block: -11px 0;
   }
+  /* A wide touch foot owns its clearance, rather than adding a body band under
+     it. With the rail beside it there is no hinge to protect, so the account
+     presses keep their 44px boxes inside the foot instead of overflowing it. */
+  @media (min-width: 721px) and (pointer: coarse) {
+    body {
+      --foot-clearance: min(var(--sab), var(--home-indicator));
+      --h-foot: calc(45px + var(--foot-clearance));
+    }
+    body > .tabs {
+      padding-bottom: max(var(--s2), var(--foot-clearance));
+    }
+    .keyboard-up body {
+      --foot-clearance: 0px;
+      --h-foot: 45px;
+    }
+    .keyboard-up body > .tabs {
+      padding-bottom: 0;
+    }
+    :root:not(.has-aside) body:has(> .top) {
+      padding-block-end: 0;
+    }
+    body > .footbar {
+      padding-bottom: var(--foot-clearance);
+    }
+    :root.has-aside body > .footbar > .fb-plan > :is(.fb-step, .fb-acct) {
+      padding-block: 0;
+      margin-block: 0;
+    }
+    .keyboard-up body > .footbar {
+      padding-bottom: 0;
+    }
+  }
 }
 
 /* Keep dialogs off the hinge. */
@@ -140,6 +172,29 @@
   :root:not(.keyboard-up) body > .footbar {
     min-height: 34px;
     padding-bottom: 0;
+  }
+  @media (min-width: 721px) and (pointer: coarse) {
+    body {
+      --foot-clearance: min(var(--sab), var(--home-indicator));
+      --h-foot: calc(45px + var(--foot-clearance));
+    }
+    body > .tabs {
+      padding-bottom: max(var(--s2), var(--foot-clearance));
+    }
+    .keyboard-up body {
+      --foot-clearance: 0px;
+      --h-foot: 45px;
+    }
+    .keyboard-up body > .tabs,
+    .keyboard-up body > .footbar {
+      padding-bottom: 0;
+    }
+    :root:not(.keyboard-up) body:has(> .top) {
+      padding-bottom: 0;
+    }
+    :root:not(.keyboard-up) body > .footbar {
+      padding-bottom: var(--foot-clearance);
+    }
   }
   :root:not(.keyboard-up) body.on-inbox:not(.on-screen) > .list {
     display: flex;

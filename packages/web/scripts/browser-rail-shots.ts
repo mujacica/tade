@@ -14,6 +14,7 @@ import { exitFor, sayReport, said as words, worstOf } from '../test/browser-plan
 import { deskTalk } from '../test/desk-talk-world.ts'
 import { deskInput } from '../test/desk-world.ts'
 import { NOW } from '../test/fixtures.ts'
+import { until } from './browser-until.ts'
 import {
   contextOf,
   DUO_OPEN,
@@ -36,9 +37,49 @@ import {
 // are taken dark and light; `--before` and `--after` name the two sides of a change.
 //
 // Run by hand: `node scripts/browser-rail-shots.ts --shots DIR [--before]`.
+// One foot look: `--look=foot --size=duo-open-side --strip --theme=dark`;
+// add `--keyboard` for the visual-viewport case, or `--size=ipad` for a tablet.
 
 const DESK = SIZES[6] as Size
 const PHONE = SIZES[0] as Size
+
+const FOOT_SIZES = [
+  {
+    name: 'duo-open-side',
+    size: { ...DUO_OPEN, name: 'duo-open-side' },
+    orientation: 'vertical',
+  },
+  {
+    name: 'duo-open-up',
+    size: { ...DUO_OPEN, name: 'duo-open-up', width: 669, height: 951, insets: [84, 0, 34, 0] },
+    orientation: 'horizontal',
+  },
+  {
+    name: 'ipad',
+    size: { name: 'ipad', width: 820, height: 1180, touch: true, insets: [24, 0, 20, 0] },
+    orientation: null,
+  },
+  {
+    name: 'phone-side',
+    size: { name: 'phone-side', width: 844, height: 390, touch: true, insets: [0, 47, 21, 47] },
+    orientation: null,
+  },
+  {
+    name: 'duo-closed',
+    size: { name: 'duo-closed', width: 951, height: 669, touch: true, insets: [0, 0, 21, 0] },
+    orientation: null,
+  },
+  {
+    name: 'duo-closed-up',
+    size: { name: 'duo-closed-up', width: 669, height: 951, touch: true, insets: [84, 0, 34, 0] },
+    orientation: null,
+  },
+  {
+    name: 'desk',
+    size: { name: 'desk', width: 1440, height: 900, touch: false, insets: [0, 0, 0, 0] },
+    orientation: null,
+  },
+] as const
 
 const TALKS: TalkListed[] = [
   {
@@ -160,6 +201,170 @@ const GEOMETRY = `(() => {
   return JSON.stringify({ rail: rect(rail), tiles: rect(tiles), tade: rect(tade), foot: rect(foot), tools: rect(tools), h: innerHeight })
 })()`
 
+interface FootBox {
+  top: number
+  bottom: number
+  left: number
+  right: number
+  width: number
+  height: number
+}
+interface FootSeen {
+  viewport: number
+  room: number
+  foot: FootBox | null
+  paddingBottom: string
+  row: { top: number; bottom: number } | null
+  presses: {
+    name: string
+    bottom: number
+    height: number
+    centerHit: boolean
+    lowerHit: boolean
+  }[]
+  lastTab: FootBox | null
+}
+
+const FOOT_GEOMETRY = `(() => {
+  const box = (q) => { const one = document.querySelector(q); return one?.checkVisibility() ? one : null }
+  const rect = (one) => { if (!one) return null; const r = one.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height } }
+  const foot = box('.footbar')
+  const style = foot ? getComputedStyle(foot) : null
+  const pieces = foot ? [...foot.children].filter((one) => one.checkVisibility() && one.getBoundingClientRect().height > 0) : []
+  const presses = foot ? [...foot.querySelectorAll('a, button')].filter((one) => one.checkVisibility()) : []
+  const tabs = [...document.querySelectorAll('body > .tabs a.tab')].filter((one) => one.checkVisibility())
+  const rows = pieces.map((one) => one.getBoundingClientRect())
+  return {
+    viewport: innerHeight,
+    room: globalThis.visualViewport?.height ?? innerHeight,
+    keyboard: document.documentElement.classList.contains('keyboard-up'),
+    classes: document.documentElement.className,
+    segments: globalThis.viewport?.segments ?? globalThis.visualViewport?.segments ?? [],
+    body: rect(document.body),
+    top: rect(box('.top')),
+    foot: rect(foot),
+    cssHeight: style?.height ?? '',
+    paddingBottom: style?.paddingBottom ?? '',
+    row: rows.length === 0 ? null : { top: Math.min(...rows.map((r) => r.top)), bottom: Math.max(...rows.map((r) => r.bottom)) },
+    presses: presses.map((one) => {
+      const r = one.getBoundingClientRect()
+      const hit = (x, y) => document.elementFromPoint(x, y)?.closest('a, button') === one
+      return {
+        name: one.getAttribute('aria-label') ?? one.textContent.trim(),
+        ...rect(one),
+        centerHit: hit(r.left + r.width / 2, r.top + r.height / 2),
+        lowerHit: hit(r.left + r.width / 2, r.bottom - 1),
+      }
+    }),
+    rail: rect(box('body > .tabs')),
+    lastTab: rect(tabs.at(-1)),
+  }
+})()`
+
+async function foot(made: Engine, origin: string, state: object, tag: string): Promise<void> {
+  const sizeArg = process.argv.find((one) => one.startsWith('--size='))?.slice(7) ?? ''
+  const themeArg = process.argv.find((one) => one.startsWith('--theme='))?.slice(8) ?? ''
+  const keyboard = process.argv.includes('--keyboard')
+  const strip = process.argv.includes('--strip')
+  const view =
+    process.argv.find((one) => one.startsWith('--view='))?.slice(7) ??
+    (keyboard ? 'tade' : 'agents')
+  for (const shape of FOOT_SIZES) {
+    if (sizeArg !== '' && !sizeArg.split(',').includes(shape.name)) continue
+    const size = {
+      ...shape.size,
+      ...(strip
+        ? { insets: [shape.size.insets[0], 64, shape.size.insets[2], shape.size.insets[3]] }
+        : {}),
+    } as unknown as Size
+    for (const dark of [true, false]) {
+      const theme = dark ? 'dark' : 'light'
+      if (themeArg !== '' && !themeArg.split(',').includes(theme)) continue
+      const context = await contextOf(made, size, dark, state)
+      if (keyboard) {
+        await context.addInitScript({
+          content: `(() => {
+            class View extends EventTarget { height = ${size.height}; scale = 1; offsetTop = 0 }
+            const view = new View()
+            Object.defineProperty(window, 'visualViewport', { configurable: true, value: view })
+            Object.defineProperty(window, 'innerHeight', { configurable: true, value: ${size.height}, writable: true })
+            Object.defineProperty(window.screen, 'height', { configurable: true, value: ${size.height} })
+            window.__view = view
+          })()`,
+        })
+      }
+      const page = await context.newPage()
+      const cdp = shape.orientation === null ? null : await context.newCDPSession(page)
+      const fold = async () => {
+        if (cdp === null) return
+        await cdp.send('Emulation.setDeviceMetricsOverride', {
+          width: size.width,
+          height: size.height,
+          screenWidth: size.width,
+          screenHeight: size.height,
+          deviceScaleFactor: 2,
+          mobile: true,
+          displayFeature: { orientation: shape.orientation, offset: 475, maskLength: 0 },
+          devicePosture: { type: 'continuous' },
+        })
+      }
+      const shapeName = `${shape.name}${strip ? '-strip' : ''}`
+      const where = `${shapeName} ${theme}${keyboard ? ' keyboard' : ''}`
+      try {
+        await fold()
+        await page.goto(`${origin}/?v=${view}${view === 'agents' ? '&j=lumen-cli' : ''}`)
+        await page.waitForSelector('body')
+        await page.waitForSelector(keyboard ? '.talk-dock textarea' : '.footbar', {
+          state: 'attached',
+        })
+        await until(page, `document.querySelector('.top')?.checkVisibility() === true`)
+        if (keyboard) {
+          await page.evaluate(
+            `(() => { window.__view.height = ${Math.round(size.height * 0.57)}; window.__view.dispatchEvent(new Event('resize')) })()`,
+          )
+          await until(page, `document.documentElement.classList.contains('keyboard-up')`)
+          await page.fill('.talk-dock textarea', 'typing with the keyboard up')
+        }
+        const seen = (await page.evaluate(FOOT_GEOMETRY)) as FootSeen
+        const near = (one: number, two: number) => Math.abs(one - two) <= 0.01
+        const bottom = keyboard ? seen.room : seen.viewport
+        const noFoot = shape.name === 'duo-open-up' || shape.name === 'duo-closed-up'
+        const legacy = shape.name === 'phone-side' || shape.name === 'duo-closed'
+        const desktop = shape.name === 'desk'
+        const clearance = legacy ? size.insets[2] : keyboard ? 0 : Math.min(size.insets[2], 13)
+        const rowBottom = seen.row?.bottom ?? Number.NaN
+        const footBox = seen.foot
+        const boxOkay =
+          footBox !== null &&
+          near(footBox.height, desktop ? 34 : 45 + clearance) &&
+          near(footBox.bottom, bottom) &&
+          near(Number.parseFloat(seen.paddingBottom), clearance) &&
+          near(rowBottom, bottom - clearance)
+        const hits =
+          seen.presses.length > 0 &&
+          seen.presses.every((press) => press.centerHit && press.lowerHit)
+        // Upright narrow Duos have no foot; landscape phones and the no-hinge
+        // Duo keep their old band and 8px rail gap; a desk keeps its 34px foot.
+        const okay = noFoot
+          ? footBox === null
+          : desktop
+            ? boxOkay && hits && seen.lastTab === null
+            : boxOkay &&
+              hits &&
+              seen.presses.every((press) => press.height >= 44 && near(press.bottom, rowBottom)) &&
+              seen.lastTab !== null &&
+              near(seen.lastTab.bottom, rowBottom - (legacy ? 8 : 0))
+        note('foot geometry', where, okay, JSON.stringify(seen))
+        await uncut(page, where)
+        await fold()
+        await shot(page, `${tag}-foot-${shapeName}-${theme}${keyboard ? '-keyboard' : ''}`, cdp)
+      } finally {
+        await context.close()
+      }
+    }
+  }
+}
+
 async function desk(made: Engine, origin: string, state: object, tag: string): Promise<void> {
   for (const one of [false, true]) {
     alone = one
@@ -248,6 +453,10 @@ async function main(): Promise<void> {
   const { server, origin, tickets } = await serve(home)
   try {
     const state = await paired(made, origin, tickets)
+    if (process.argv.includes('--look=foot')) {
+      await foot(made, origin, state, tag)
+      return
+    }
     await desk(made, origin, state, tag)
     await drawer(made, origin, state, tag)
   } finally {

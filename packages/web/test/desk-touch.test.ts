@@ -253,23 +253,53 @@ describe('a touch screen', () => {
     expect(px(lastOf(desk, '.todo-list', 'max-height'))).toBeLessThanOrEqual(0.26 * 900)
   })
 
-  it('takes the band under it into the foot bar, never under it', () => {
-    const sheet = sheetFor({ width: 951, height: 669, pointer: 'coarse', scope: 'f' }, HAS)
-    expect(lastOf(sheet, '.still-body', '--h-foot')).toContain('var(--sab)')
-    // The whole of it, always: a press in the foot, the way to more accounts included, is never under it.
-    expect(lastOf(sheet, '.still-body', '--h-foot')).toBe('calc(45px + var(--sab))')
-  })
-
-  // browser-desk.ts measured the foot's 44px presses (`.fb-machine`) 13.5px into a
-  // 21px band at duo-large and phone-side while only 13px of it was kept clear.
-  it('stands the foot bar’s presses on top of the whole home indicator band', () => {
+  it('takes only the indicator clearance into a wide foot, not a second band', () => {
+    const root = ':not(.rail-right)'
     for (const size of [
-      { width: 951, height: 669 },
-      { width: 844, height: 390 },
+      { width: 820, height: 1180 },
+      { width: 1180, height: 820 },
     ]) {
       const sheet = sheetFor({ ...size, pointer: 'coarse', scope: 'f' }, HAS)
-      expect(lastOf(sheet, '.footbar', 'padding-bottom')).toBe('var(--sab)')
+      expect(lastOf(sheet, '.still-body', '--foot-clearance', root)).toBe(
+        'min(var(--sab), var(--home-indicator))',
+      )
+      // 1px border + 44px row + min(21px inset, 13px indicator) = 58px.
+      expect(lastOf(sheet, '.still-body', '--h-foot', root)).toBe(
+        'calc(45px + var(--foot-clearance))',
+      )
+      expect(lastOf(sheet, '.footbar', 'padding-bottom', root)).toBe('var(--foot-clearance)')
+      expect(lastOf(sheet, '.still-body > .tabs', 'padding-bottom', root)).toBe(
+        'max(var(--s2), var(--foot-clearance))',
+      )
+    }
+    // A phone, a landscape phone and a closed Duo keep their existing rule.
+    for (const size of [
+      { width: 390, height: 844 },
+      { width: 844, height: 390 },
+      { width: 951, height: 669 },
+    ]) {
+      const sheet = sheetFor({ ...size, pointer: 'coarse', scope: 'f' }, HAS)
+      expect(lastOf(sheet, '.still-body', '--foot-clearance')).toBe('var(--sab)')
       expect(lastOf(sheet, '.still-body', '--h-foot')).toBe('calc(45px + var(--sab))')
+      expect(lastOf(sheet, '.footbar', 'padding-bottom')).toBe('var(--sab)')
+    }
+    // A fine-pointer desk has no band and keeps its original 34px foot.
+    const desk = sheetFor({ width: 1440, height: 900, pointer: 'fine', scope: 'f' }, HAS)
+    expect(lastOf(desk, '.still-body', '--h-foot')).toBe('calc(34px + var(--sab))')
+    expect(lastOf(desk, '.footbar', 'padding')).toBe('0 var(--s3) var(--sab)')
+  })
+
+  it('removes the wide foot clearance while the keyboard is up', () => {
+    const root = ':not(.rail-right).keyboard-up'
+    for (const size of [
+      { width: 820, height: 1180 },
+      { width: 1180, height: 820 },
+    ]) {
+      const sheet = sheetFor({ ...size, pointer: 'coarse', scope: 'f' }, HAS)
+      expect(lastOf(sheet, '.still-body', '--foot-clearance', root)).toBe('0px')
+      expect(lastOf(sheet, '.still-body', '--h-foot', root)).toBe('45px')
+      expect(lastOf(sheet, '.footbar', 'padding-bottom', root)).toBe('0')
+      expect(lastOf(sheet, '.still-body > .tabs', 'padding-bottom', root)).toBe('0')
     }
   })
 })
