@@ -112,6 +112,7 @@ function machine(world = documentsWorld()) {
           '/api/documents': 'list',
           '/api/document/read': 'piece',
           '/api/document/picture': 'picture',
+          '/api/document/tile': 'tile',
         }
         const kind = kinds[url.pathname]
         const wanted = kind === undefined ? null : documentsWanted(kind, url.searchParams)
@@ -455,16 +456,16 @@ describe('a document that is open', () => {
 
   it('answers with words, which go to Tade whether or not its agent is running', async () => {
     const one = await paneWith(PLAN)
-    expect(one.button('Answer its agent')).toMatchObject({ hidden: false, disabled: true })
+    expect(one.button('Answer')).toMatchObject({ hidden: false, disabled: true })
     expect(one.text()).not.toContain('Its agent is not running')
-    await one.press('Answer its agent')
+    await one.press('Answer')
     expect(one.posts()).toEqual([])
     await one.note('x'.repeat(2_001))
     expect(one.text()).toContain('1 character too long to send')
     await one.press('Close, nothing to do')
     expect(one.posts()).toEqual([])
     await one.note('Every hour')
-    await one.press('Answer its agent')
+    await one.press('Answer')
     expect(one.posts()[0]?.body).toMatchObject({ decision: 'answer', said: 'Every hour' })
   })
 
@@ -517,7 +518,7 @@ describe('a document that is open', () => {
     const tade = fakeTade()
     const one = await paneWith(PLAN)
     await one.note('Every hour')
-    await one.press('Answer its agent')
+    await one.press('Answer')
     expect(one.posts()).toMatchObject([
       { path: '/api/act/decide', body: { decision: 'answer', said: 'Every hour' } },
     ])
@@ -609,17 +610,33 @@ describe('the list of documents', () => {
     await paint()
     const screen = node.querySelector('.docs-screen') as StillElement
     expect(screen.textContent).toContain('3 to decide')
-    const names = () => screen.querySelectorAll('a.row b').map((one) => one.textContent)
+    const names = () => screen.querySelectorAll('.dt-n').map((one) => one.textContent)
     expect(names()).toEqual(['plan.md', 'what-is-wrong.md', 'labels.md', 'backfill.md'])
-    const more = screen.querySelectorAll('button').find((one) => one.textContent === 'Show 2 more')
+    const more = screen
+      .querySelectorAll('button')
+      .find((one) => one.textContent === 'Show more, 2 left')
     click(more)
     await settled()
     await paint()
     expect(names()).toHaveLength(6)
-    expect(screen.textContent).not.toContain('Show 2 more')
-    const hrefs = screen.querySelectorAll('a.row').map((one) => one.getAttribute('href'))
+    const hrefs = screen.querySelectorAll('a.dt').map((one) => one.getAttribute('href'))
     expect(hrefs[0]).toBe('/?v=docs&t=doc:atlas-docs/search-plan:plan.md')
-    expect(here.asked.filter((one) => one.path === '/api/documents?from=0')).toHaveLength(1)
+    const lists = here.asked.filter((one) => one.path.startsWith('/api/documents?'))
+    expect(lists.map((one) => one.path)).toEqual([
+      '/api/documents?by=date&only=all&from=0',
+      '/api/documents?by=date&only=all&from=4',
+    ])
+    // A tile is what the machine made small: no document is read whole for one.
+    expect(here.asked.some((one) => one.path.startsWith('/api/document/read'))).toBe(false)
+    const tile = screen.querySelector('.dt-th')
+    expect(tile?.textContent).toContain('How the site is searched')
+    // Narrowed by a press, it is asked for again.
+    click(screen.querySelectorAll('.doc-only button')[1])
+    await paint()
+    await paint()
+    expect(names()).toEqual(['plan.md', 'what-is-wrong.md', 'labels.md'])
+    click(screen.querySelectorAll('.doc-only button')[0])
+    await paint()
   })
 
   it('closes several undecided ones with one press, each by its own act', async () => {

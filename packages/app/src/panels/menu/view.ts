@@ -30,7 +30,8 @@ export function menu(panel: MenuPanel, ctx: PanelContext): Drawn {
   /** Which line the item the keyboard is on ended up on, so it is kept in view. */
   let chosen = 0
   const { width, rows: tall } = panelSize(ctx, {
-    max: Math.min(46, wanted) + BAR,
+    // A file's name with whose it is and where it opens is wider than something to do.
+    max: Math.min(panel.subject.kind === 'documents' ? 84 : 46, wanted) + BAR,
     // A divider is a line of its own, so the count is not the item count.
     needs: ctx.items.length + ctx.items.filter((item) => item.divider).length,
     least: 1,

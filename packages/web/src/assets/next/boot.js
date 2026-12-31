@@ -741,7 +741,9 @@ function draw() {
   if (!screen && !pane.node.hidden)
     pane.update({ row: open, now, none: noPaneSaid(), alone: heads })
   if (pane.node.hidden) pane.rest()
-  docs.update({ row: held.store.had ? read : null, rows, place, now, alone: heads })
+  // Opened from the documents, it has the whole page, and no list beside it to have the heading.
+  const whole = heads || place.view === 'docs'
+  docs.update({ row: held.store.had ? read : null, rows, place, now, alone: whole })
   // Before the conversation's own tabs are drawn: which of them is lit is told by it.
   if (!drawerTerminals) shellsBeside?.update({ project: cross ? null : project, now })
   else shellsBeside?.rest()

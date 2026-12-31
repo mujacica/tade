@@ -92,8 +92,9 @@ export function moved(place) {
 /** Whether a place is cross-project, so its head names the place alone instead of the project tabs. */
 const CROSS_VIEWS = ['you', 'threads', 'tade', 'docs', 'todos', 'machine', 'projects']
 export function crossPlace(place) {
+  // A document opened from its screen is no one project's place either.
   return (
-    place.task === null &&
+    (place.task === null || place.view === 'docs') &&
     (CROSS_VIEWS.includes(place.view) ||
       onPlain(place) ||
       (onShells(place) && (place.project === null || place.list === true)))

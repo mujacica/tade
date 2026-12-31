@@ -2204,14 +2204,44 @@
     }
   },
   {
+    "name": "tade_todo_add",
+    "description": "Put a to-do of the person’s own on their list, or a reminder: something they will do themselves, so no agent is started. Use it when they say \"remind me on Monday to…\", \"put … on my list\" or \"I need to … later\". At its time a reminder goes to the top of the list and into their Inbox. Work for an agent is a task, never this. Pass said, the line of theirs that asks for it, word for word: Tade checks it.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "words": {
+          "type": "string",
+          "description": "what it is, in their words"
+        },
+        "at": {
+          "type": "string",
+          "description": "when to remind them, on their own clock, as 2027-01-04T09:00; leave it off for no time"
+        },
+        "project": {
+          "type": "string",
+          "description": "the project it is about; leave it off for none"
+        },
+        "said": {
+          "type": "string",
+          "description": "the person’s own line asking for it, word for word"
+        }
+      },
+      "required": [
+        "words",
+        "said"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "tade_todo_confirm",
     "description": "Tick an item on the to-do list, or take the tick back (confirmed: false). The tick is the person’s: it says they looked at the work and it is what they wanted, which no check, merge or agent can say. So pass said, the line of theirs that confirms it, word for word — Tade checks it against what they actually said and refuses it otherwise — and never tick something because an agent finished it or CI went green.",
     "parameters": {
       "type": "object",
       "properties": {
-        "task": {
+        "item": {
           "type": "string",
-          "description": "the task, as tade_todos lists it"
+          "description": "the item’s id, as tade_todos lists it, or any task in its work"
         },
         "confirmed": {
           "type": "boolean",
@@ -2223,7 +2253,33 @@
         }
       },
       "required": [
-        "task",
+        "item",
+        "said"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "tade_todo_later",
+    "description": "Leave an item on the to-do list until a time: it goes out of the way, and comes back at the top of the list and in their Inbox. Nothing about its work changes. Only on their word: pass said, the line of theirs that asks for it.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "item": {
+          "type": "string",
+          "description": "the item’s id, as tade_todos lists it, or any task in its work"
+        },
+        "at": {
+          "type": "string",
+          "description": "when it comes back, on their own clock, as 2027-01-04T09:00; leave it off to bring it back now"
+        },
+        "said": {
+          "type": "string",
+          "description": "the person’s own line asking for it, word for word"
+        }
+      },
+      "required": [
+        "item",
         "said"
       ],
       "additionalProperties": false
@@ -2231,7 +2287,7 @@
   },
   {
     "name": "tade_todos",
-    "description": "The to-do list: every piece of work that was asked for — each task, with the words it was asked in — newest first, and how far each got: asked, working, finished or removed, then whether its checks passed (tested), its review merged, and whether the person confirmed it. Use it whenever they ask what they asked for, what is still open, what got lost, or \"what was that important thing from earlier\"; and when they ask for your own list, which is the union of every project you hear of. Name a project, or a group to have every project in it. open leaves out what they already confirmed. Nothing on it is kept by anybody: it is read from what happened, so it is never stale.",
+    "description": "The to-do list: one item for each instruction of theirs, in their words, with every task it was given to (work) and what agents started out of it (followUps), and how far each got: asked, working, stopped, finished or removed, then whether its checks passed (tested), its review merged, and whether the person confirmed it. part says where it stands: look (theirs to look at), working, yours (one they added, with no agent), later (left until a time), agents (started by an agent, asked for by nobody) or done. Use it whenever they ask what they asked for, what is still open, what got lost, or \"what was that important thing from earlier\"; and when they ask for your own list, which is the union of every project you hear of. Name a project, or a group to have every project in it. open leaves out what they already confirmed. Nothing on it is kept by anybody: it is read from what happened, so it is never stale.",
     "parameters": {
       "type": "object",
       "properties": {

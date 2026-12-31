@@ -6,7 +6,7 @@ import {
   type DocumentSaid,
   type DocumentsSaid,
 } from '@tade/protocol/documents'
-import { DOCUMENT_WHYS, type DocumentRow, type WebDocuments } from '@tade/web'
+import { DOCUMENT_WHYS, type DocumentRow, PICTURE_NAME, type WebDocuments } from '@tade/web'
 import type { WebDocumentReads } from '@tade/web/reads'
 
 // The documents agents wrote, as `tade/1` reads them (`documents` and
@@ -75,7 +75,12 @@ export function documentReads(half: () => WebDocuments | undefined): WebDocument
         // The half sorts those waiting on the person first (`waitingDocuments`), and counts them.
         .map((row, at) => ({ row, waiting: at < waitingAll }))
         // The files beside them, last as the half sorts them, only to a device that reads their mark.
-        .filter(({ row }) => (loose || row.loose !== true) && row.task.startsWith(`${project}/`))
+        // A picture beside them is not listed: this protocol reads words, and has none for it.
+        .filter(
+          ({ row }) =>
+            (row.loose !== true || (loose && !PICTURE_NAME.test(row.name))) &&
+            row.task.startsWith(`${project}/`),
+        )
       const page = mine.slice(from, from + DOCUMENTS_READ_PAGE)
       const out = (kept: typeof page): DocumentsSaid => ({
         documents: kept.map(({ row, waiting }) => documentSaid(row, waiting, loose)),

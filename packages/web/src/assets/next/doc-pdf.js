@@ -39,6 +39,7 @@ export async function pdfIn(node, bytes, { scroll, stopped, broke }) {
     useWorkerFetch: false,
     isOffscreenCanvasSupported: false,
     enableXfa: false,
+    verbosity: 0,
   })
   const pdf = await task.promise
   if (stopped()) {

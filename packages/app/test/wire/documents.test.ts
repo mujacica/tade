@@ -62,7 +62,7 @@ async function made() {
 }
 
 describe('the documents menu', () => {
-  it('lists the project in front’s, those to decide first, and files beside them', async () => {
+  it('lists the project in front’s by the day, newest first, and files beside them', async () => {
     const one = await made()
     await one.write('app/plan', 'plan.md')
     await one.write('app/plan', 'mock.html', false)
@@ -70,8 +70,14 @@ describe('the documents menu', () => {
     await one.documents.actions()['/documents']?.('')
     expect(one.menu.title(one.subject())).toBe('Documents · app')
     const items = one.menu.items(one.subject())
-    expect(items.map((each) => each.label)).toEqual(['plan.md', 'mock.html'])
-    expect(items[0]?.note).toBe('plan · asks you · 10m ago')
+    const docs = items.filter((each) => each.off === undefined)
+    expect(docs.map((each) => each.label).sort()).toEqual(['mock.html', 'plan.md'])
+    expect(items[0]).toMatchObject({ off: ' ', divider: false })
+    const note = (name: string) => docs.find((each) => each.label === name)?.note
+    expect(note('plan.md')).toMatch(/^to decide · plan · \d\d:\d\d$/)
+    expect(note('mock.html')).toMatch(/^plan · opens in the browser · \d\d:\d\d$/)
+    // The day is a heading: the keyboard starts on the first document.
+    expect(one.state().panel).toMatchObject({ index: 1 })
   })
 
   it('reads words here, and opens a page in the app that draws one', async () => {
@@ -87,6 +93,20 @@ describe('the documents menu', () => {
       ['show', mock],
     ])
     expect(one.state().panel).toBeNull()
+  })
+
+  it('lists a folder of pictures once, and opens one in its app', async () => {
+    const one = await made()
+    const paths = []
+    for (const n of [1, 2, 3, 4]) paths.push(await one.write('app/plan', `shots/${n}.png`, false))
+    await one.documents.actions()['documents-of:']?.('p:app')
+    const docs = one.menu.items(one.subject()).filter((each) => each.off === undefined)
+    expect(docs).toHaveLength(1)
+    expect(docs[0]?.label).toBe('shots')
+    expect(docs[0]?.note).toContain('4 pictures · plan · opens in its app')
+    one.menu.choose(one.subject(), docs[0]?.id ?? '')
+    expect(one.opened).toEqual([['show', docs[0]?.id]])
+    expect(paths).toContain(docs[0]?.id)
   })
 
   it('says so where nobody wrote one', async () => {

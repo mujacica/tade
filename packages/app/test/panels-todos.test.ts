@@ -1,21 +1,39 @@
-import type { Todo } from '@tade/core'
+import type { Todo, TodoWork } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { todoChoices, todosClick, todosKey, todosPanel } from '../src/panels/todos/state.ts'
 
 // The to-do panel: moving, narrowing, widening the scope, and the tick it
 // hands the window to write.
 
-const item = (task: string, over: Partial<Todo> = {}): Todo => ({
+const workOf = (task: string, stage: TodoWork['stage'], built: boolean): TodoWork => ({
   task,
   project: task.split('/')[0] ?? task,
   asked: `do ${task}`,
   by: 'you',
-  at: '2026-12-30T09:00:00.000Z',
-  stage: 'finished',
+  at: '2026-09-13T13:00:00.000Z',
+  stage,
   finished: null,
   tested: null,
   reviewed: null,
-  built: true,
+  built,
+})
+const item = (
+  task: string,
+  over: Partial<Todo> = {},
+  stage: TodoWork['stage'] = 'finished',
+  built = true,
+): Todo => ({
+  id: task,
+  kind: 'asked',
+  asked: `do ${task}`,
+  by: 'you',
+  at: '2026-12-30T09:00:00.000Z',
+  said: null,
+  project: task.split('/')[0] ?? task,
+  projects: [task.split('/')[0] ?? task],
+  work: [workOf(task, stage, built)],
+  followUps: [],
+  until: null,
   confirmed: null,
   ...over,
 })
@@ -23,7 +41,7 @@ const item = (task: string, over: Partial<Todo> = {}): Todo => ({
 const items = [
   item('app/login'),
   item('app/signup', { confirmed: { at: '2026-12-30T10:00:00.000Z', by: 'you' } }),
-  item('shop/refunds', { stage: 'working' }),
+  item('shop/refunds', {}, 'working'),
 ]
 
 describe('the to-do panel', () => {
@@ -39,11 +57,11 @@ describe('the to-do panel', () => {
 
   it('narrows by what is typed, and shift+tab leaves only what is not confirmed', () => {
     const typed = todosKey(todosPanel(), undefined, 'refund', items).panel
-    expect(typed?.kind === 'todos' && todoChoices(items, typed).map((one) => one.task)).toEqual([
+    expect(typed?.kind === 'todos' && todoChoices(items, typed).map((one) => one.id)).toEqual([
       'shop/refunds',
     ])
     const open = todosKey(todosPanel(), 'shift+tab', '', items).panel
-    expect(open?.kind === 'todos' && todoChoices(items, open).map((one) => one.task)).toEqual([
+    expect(open?.kind === 'todos' && todoChoices(items, open).map((one) => one.id)).toEqual([
       'app/login',
       'shop/refunds',
     ])
@@ -67,5 +85,21 @@ describe('the to-do panel', () => {
     expect(todosClick(todosPanel(), 'close', items).panel).toBeNull()
     const scoped = todosClick(todosPanel(), 'scope:all', items).panel
     expect(scoped?.kind === 'todos' && scoped.scope).toBe('all')
+  })
+
+  it('adds what was typed from the row under what it narrows to, spaces and all', () => {
+    let panel = todosPanel()
+    for (const [key, data] of [
+      [undefined, 'call'],
+      ['space', ' '],
+      [undefined, 'shop'],
+    ] as const) {
+      const next = todosKey(panel, key, data, items)
+      expect(next.submit).toBe(false)
+      if (next.panel?.kind === 'todos') panel = next.panel
+    }
+    expect(panel.query).toBe('call shop')
+    expect(todosKey(panel, 'enter', '', items)).toMatchObject({ submit: true, choice: 'add' })
+    expect(todosClick(todosPanel(), 'add', items).submit).toBe(false)
   })
 })

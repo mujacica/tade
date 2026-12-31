@@ -2,23 +2,23 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ▄▄▄╭─ To-do ────────────────────────────────────────────────────────────────────────────────────────────── esc ─╮     
    ✓ │ over  This project    Its group    Everything                                                              │─────
-  ▀▀▀│  ▏type to narrow by words, task or stage                                                                   │     
+  ▀▀▀│  ▏type to find one, or to add one for yourself                                                             │     
   ▄▄▄│                                                                                                            │     
-   # │  □ Move checkout to Stripe v15                                                                    working ▕│     
-  ▀▀▀│    checkout/stripe-v15 · asked by you · 2m ago                                                            ▕│     
-─────│▌ □ Refunds go through the ledger                                                        finished · tested ▕│     
-▖ ▄▄▄│▌   checkout/refunds · asked by orchestrator · 50m ago                                                     ▕│     
-▌  M │  □ The webhook retries twice                                                        finished · checks red ▕│     
-▘ ▀▀▀│    checkout/webhook-retries · asked by agent checkout/refunds · 3h ago                                    ▕│     
-     │  ■ Paginate the search results                                     finished · tested · merged · confirmed ▕│     
-     │    search/pagination · asked by you · 2h ago                                                              ▕│     
-     │                                                                                                           ▕│     
-     │                                                                                                           ▕│     
-     │                                                                                                           ▕│     
-─────│                                                                                                           ▕│     
-     │                                                                                                           ▕│─╮   
-   ▦ │                                                                                                           ▕│ │   
-   ≡ │                                                                                                           ▕│ │   
+   # │ For you to look at 1                                                                                      ▕│     
+  ▀▀▀│  □ Refunds go through the ledger                                                        finished · tested ▕│     
+─────│    checkout · 50m ago                                                                                     ▕│     
+▖ ▄▄▄│ Working 1                                                                                                 ▕│     
+▌  M │▌ □ Move checkout to Stripe v15                                                            2 of 3 finished ▕│     
+▘ ▀▀▀│▌   checkout, search · 2m ago                                                                              ▕│     
+     │ Yours 1                                                                                                   ▕│     
+     │  □ Call the print shop about the label size                                                         yours ▕│     
+     │    no agent · 1d ago                                                                                      ▕│     
+     │ Later 1                                                                                                   ▕│     
+     │  □ Look at the import costs again                                                                reminder ▕│     
+─────│    no agent · back Wed 16 Sept, 14:00                                                                     ▕│     
+     │ Done 1                                                                                                    ▕│─╮   
+   ▦ │  ■ Paginate the search results                                     finished · tested · merged · confirmed ▕│ │   
+   ≡ │    search · 2h ago                                                                                        ▕│ │   
    ○ │                                                                                                           ▕│─╯   
      │                                                                                                           ▕│     
 ━   o│                                                                                                           ▕│↓   ━
@@ -26,7 +26,7 @@
      │                                                                                                           ▕│    ▕
      │                                                                                                           ▕│    ▕
      │                                                                                                            │    ▕
-     │ space ticks · tab scope · shift+tab open only · 3 open                             □ Open only    Close    │    ▕
+     │ enter ticks · type to find or add · tab scope · shift+tab open only · 4 open       □ Open only    Close    │    ▕
  ❯ wh╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯    ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      

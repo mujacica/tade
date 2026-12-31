@@ -65,12 +65,14 @@ the agents spent — never graded by the agent that did it, and never remembered
   write the Settings page makes, and only when your own words name the setting.
 - **Notes.** *"Remember the staging key rotates on the 1st"* is kept word for word and given to the
   agents it concerns.
-- **A to-do list of what you asked for.** Every request that became work is an item, in your words,
-  with how far it got — working, finished, tested, merged — over a project, its group or everything
-  (`/todos`, `tade todos`, and To-do beside an orchestrator's agents and in each project's side). Tade keeps all of it but one box: *confirmed* is yours to tick.
+- **A to-do list of what you asked for.** Each instruction that became work is one item, in your
+  words, however many agents work on it: opened, it says what came of it. Your own to-dos and
+  reminders are on it too, and start no agent (`/todos`, `tade todo add`, and To-do on the Desk).
+  Tade keeps all of it but one box: it is yours to tick.
 - **What your agents wrote, to read.** The plans, audits and mockups of an orchestrator's, a group's
-  or a project's agents in one list, in the window (`/documents`) and away: Markdown with its tables,
-  an `.html` page drawn with its scripts off, and anything else as text.
+  or a project's agents by the day they were written, in the window (`/documents`) and away, each a
+  small preview: Markdown, pictures, tables, PDFs, and an `.html` page drawn with its scripts off.
+  Anything else downloads.
 
 ## Inbox and every machine
 

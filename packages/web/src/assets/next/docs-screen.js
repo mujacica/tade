@@ -4,13 +4,14 @@
 
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
+import { projectsOf } from '../store.js'
 import { byDay, tilesOf } from './doc-tile.js'
 import { CLOSE_WORD, docSections, projectsUnder } from './docs.js'
 import { docsHeld, docsLeft, readDocsList } from './docs-list.js'
 import { LATE } from './in-time.js'
 import { button } from './make.js'
 import { sheetRead } from './pane-later.js'
-import { docIdOf, HOME, inFilter } from './place.js'
+import { docIdOf, HOME } from './place.js'
 import { whySaid } from './words.js'
 import { hostsOf, momentSaid } from './work.js'
 import { pressOn, standingOn } from './work-acts.js'
@@ -25,14 +26,14 @@ const ONLY = [
   ['pages', 'Pages'],
 ]
 
-export function docsScreen(ctx, shell, bar) {
+export function docsScreen(ctx, shell) {
   void sheetRead('docs-view-sheet', 'docs-view.css')
-  // Whose: every project's, one orchestrator's or one group's, kept in the address.
+  // Whose: every project's, one orchestrator's or group's, or one project's, kept in the address.
   const whose = el('select', { class: 'doc-whose', attrs: { 'aria-label': 'Whose documents' } })
   whose.addEventListener('change', () =>
     ctx.go({ ...ctx.place(), view: 'docs', task: null, at: whose.value }, 'push'),
   )
-  into(shell.acts, whose, bar.node)
+  into(shell.acts, whose)
   let only = 'all'
   const chips = el('div', {
     class: 'doc-only',
@@ -207,12 +208,15 @@ export function docsScreen(ctx, shell, bar) {
     }
   }
 
-  /** The choice of whose, the one project it was opened from among them where it was. */
-  function whoseIn(at, scopes) {
+  /** The choice of whose: all, each orchestrator's and group's, then each project's. */
+  function whoseIn(at, scopes, store) {
+    const names = projectsOf(store).map((one) => one.name)
+    // One that was closed meanwhile is still the one that is open.
+    if (at.startsWith('p:') && !names.includes(at.slice(2))) names.push(at.slice(2))
     const options = [
       { id: '', name: 'All projects' },
       ...scopes,
-      ...(at.startsWith('p:') ? [{ id: at, name: at.slice(2) }] : []),
+      ...names.map((name) => ({ id: `p:${name}`, name })),
     ]
     keyed(
       whose,
@@ -238,17 +242,14 @@ export function docsScreen(ctx, shell, bar) {
         held.of === place.at && held.only === only
           ? held
           : { ...held, documents: [], all: 0, waiting: 0, why: null, read: false }
-      whoseIn(place.at, held.scopes)
-      bar.update(place)
+      whoseIn(place.at, held.scopes, store)
       const projects = projectsUnder(held.scopes, place.at)
       const open =
-        docSections(mine.documents, rows, place, now, projects).find((one) => one.key === 'open')
+        docSections(mine.documents, rows, HOME, now, projects).find((one) => one.key === 'open')
           ?.rows ?? []
       const waits = new Set(rows.filter((row) => row.kind === 'doc').map((row) => row.id))
       const reading = !store.had || !mine.read
-      const shown = mine.documents.filter((doc) =>
-        inFilter(place, { project: doc.task.slice(0, doc.task.indexOf('/')) }),
-      )
+      const shown = mine.documents
       const asks = mine.read ? mine.waiting : 0
       textIn(shell.sub, reading ? '' : asks === 0 ? 'Nothing to decide' : `${asks} to decide`)
       for (const chip of chips.children) {

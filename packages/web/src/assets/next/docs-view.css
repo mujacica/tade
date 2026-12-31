@@ -70,7 +70,6 @@
 }
 .dt-th pre {
   margin: 0;
-  overflow: hidden;
   font: 11px / 1.45 var(--mono);
 }
 .dt-th table {
@@ -78,6 +77,8 @@
 }
 .dt-th td {
   padding: 1px var(--s2) 1px 0;
+  overflow-wrap: normal;
+  white-space: nowrap;
   border-bottom: 1px solid var(--line);
   vertical-align: top;
 }
@@ -159,6 +160,10 @@
   border: 1px solid var(--line);
   border-radius: var(--r);
 }
+.doc-pv h3 {
+  margin: 0;
+  font-size: var(--fs2);
+}
 .doc-beside {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
@@ -201,12 +206,16 @@
   border-radius: var(--r);
 }
 .doc-csv {
+  /* Each column as wide as its words, up to a cell's most: the table scrolls sideways instead. */
+  width: max-content;
+  min-width: 100%;
   border-collapse: separate;
   border-spacing: 0;
   font-size: var(--fs2);
 }
 .doc-csv :is(th, td) {
   max-width: 420px;
+  overflow-wrap: break-word;
   padding: var(--s2) var(--s3);
   border-bottom: 1px solid var(--line);
   text-align: left;

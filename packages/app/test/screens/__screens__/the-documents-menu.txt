@@ -1,0 +1,34 @@
+ ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  ▄▄▄ │ ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +                         
+   ✓  │                                          █│─────────────────────────────────────────────────────────────────────
+  ▀▀▀ │ ▌ ! stripe-v15                880k tok   █│                                                                     
+  ▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│                                                                     
+   #  │                                          █│                                                                     
+  ▀▀▀ │   ⠋ refunds       ╭─ Documents ─────────────────────────────────────────────────────╮                           
+──────│     working       │  Today                                                         ▕│                           
+▖ ▄▄▄ │                   │▌ search-plan.md                     to decide · search · 15:50 ▕│                           
+▌  M  │ ▸ SMART QUEUE     │  checkout-before-after.png checkout · opens in its app · 14:30 ▕│                           
+▘ ▀▀▀ │ ▸ AUTOMATIONS     │  refunds-december.csv                         checkout · 13:30 ▕│                           
+      ┃ ▾ CHANGES  3      │────────────────────────────────────────────────────────────────▕│ignature API changed,      
+      │  M package.json   │  Yesterday                                                     ▕│ructEvent signature.       
+      │  A src/webhooks.te│  label-guide.pdf           checkout · opens in its app · 18:30 ▕│                           
+      │  M src/webhooks.ts│  load-report.html        search · opens in the browser · 17:05 ▕│                           
+      │                   │  settings       6 pictures · search · opens in its app · 14:30 ▕│                           
+──────│ ▾ FILES           ╰─────────────────────────────────────────────────────────────────╯                           
+      │   ▾ src/                                 ▕│  ╭─ wants approval ─────────────────────────────────────────────╮   
+   ▦  │       webhooks.test.ts                   ▕│  │ bash  npm i stripe@15                                        │   
+   ≡  │       webhooks.ts                        ▕│  │   Allow once     Deny                                        │   
+   ○  │   ▸ test/                                ▕│  ╰──────────────────────────────────────────────────────────────╯   
+      │     package.json                         ▕│                                                                     
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                                                        
+                                                                                                                       ▕
+                                                                                                                       ▕
+                                                                                                                       ▕
+                                                                                                                       ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                  ▕
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Ask Tade anything                                                                                                      
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ away off                   claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

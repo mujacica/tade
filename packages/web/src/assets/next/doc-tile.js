@@ -90,7 +90,8 @@ function picturesIn(box, doc, names) {
 /** Draw a tile's preview, once. */
 async function draw(ctx, box, doc) {
   const as = drawnAs(doc.name)
-  if (doc.state !== 'written' || as === 'pdf') return plainTile(box, doc.name)
+  if (doc.state !== 'written' || as === 'pdf' || extOf(doc.name) === 'svg')
+    return plainTile(box, doc.name)
   if (as === 'picture' && !doc.set) return picturesIn(box, doc, [doc.name])
   const answer = await ctx.ask('GET', docPath('tile', { task: doc.task, name: doc.name }))
   const got = answer.status === 200 ? answer.body : null

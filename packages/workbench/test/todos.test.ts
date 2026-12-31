@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
-import { confirmTodo, readTodos } from '../src/todos.ts'
+import { addTodo, changeTodo, confirmTodo, readTodos, stillWorking } from '../src/todos.ts'
 import { Workbench } from '../src/workbench.ts'
 
 // The to-do list's tick: the person's own press, written once, and the
@@ -26,17 +26,17 @@ async function opened(): Promise<Workbench> {
 describe('confirming a to-do item', () => {
   it('reads the list from the journal, and ticks it on the person’s press once', async () => {
     const tade = await opened()
-    expect((await readTodos(tade.log)).map((one) => [one.task, one.stage])).toEqual([
+    expect((await readTodos(tade.log)).map((one) => [one.id, one.work[0]?.stage])).toEqual([
       ['app/login', 'finished'],
     ])
-    const ticked = await confirmTodo(tade.log, { task: 'app/login', confirmed: true, by: 'you' })
+    const ticked = await confirmTodo(tade.log, { item: 'app/login', confirmed: true, by: 'you' })
     expect(ticked.confirmed?.by).toBe('you')
     // A tick already there writes nothing.
-    await confirmTodo(tade.log, { task: 'app/login', confirmed: true, by: 'you' })
+    await confirmTodo(tade.log, { item: 'app/login', confirmed: true, by: 'you' })
     expect(await tade.log.read({ types: ['todo_confirmed'] })).toHaveLength(1)
     expect((await readTodos(tade.log))[0]?.confirmed?.by).toBe('you')
 
-    const back = await confirmTodo(tade.log, { task: 'app/login', confirmed: false, by: 'you' })
+    const back = await confirmTodo(tade.log, { item: 'app/login', confirmed: false, by: 'you' })
     expect(back.confirmed).toBeNull()
     expect((await readTodos(tade.log))[0]?.confirmed).toBeNull()
   })
@@ -44,7 +44,7 @@ describe('confirming a to-do item', () => {
   it('refuses work the list has no item for', async () => {
     const tade = await opened()
     await expect(
-      confirmTodo(tade.log, { task: 'app/nothing', confirmed: true, by: 'you' }),
+      confirmTodo(tade.log, { item: 'app/nothing', confirmed: true, by: 'you' }),
     ).rejects.toThrow(/no to-do item for app\/nothing/)
   })
 
@@ -52,7 +52,7 @@ describe('confirming a to-do item', () => {
     const tade = await opened()
     await expect(
       confirmTodo(tade.log, {
-        task: 'app/login',
+        item: 'app/login',
         confirmed: true,
         by: 'orchestrator',
         said: 'the login fix is good',
@@ -62,11 +62,56 @@ describe('confirming a to-do item', () => {
 
     await tade.log.append({ type: 'said', detail: { text: 'Yes, the login fix is good, tick it' } })
     const ticked = await confirmTodo(tade.log, {
-      task: 'app/login',
+      item: 'app/login',
       confirmed: true,
       by: 'orchestrator',
       said: 'the login fix is good',
     })
     expect(ticked.confirmed?.by).toBe('orchestrator')
+  })
+})
+
+describe('one of their own', () => {
+  it('is added, reworded and left until a time, and starts nothing', async () => {
+    const tade = await opened()
+    const made = await addTodo(tade.log, { words: '  Call the shop ', by: 'you' })
+    expect(made).toMatchObject({ kind: 'yours', asked: 'Call the shop', work: [] })
+    const until = Date.now() + 60_000
+    const after = await changeTodo(tade.log, {
+      item: made.id,
+      words: 'Call them',
+      until,
+      by: 'you',
+    })
+    expect(after).toMatchObject({ id: made.id, asked: 'Call them', until })
+    expect(await tade.log.read({ types: ['task_created'] })).toHaveLength(1)
+    await expect(addTodo(tade.log, { words: ' ', by: 'you' })).rejects.toThrow(/needs words/)
+  })
+
+  it('never rewords what the person said, nor takes one from the orchestrator unasked', async () => {
+    const tade = await opened()
+    await expect(
+      changeTodo(tade.log, { item: 'app/login', words: 'Else', by: 'you' }),
+    ).rejects.toThrow(/its words stay/)
+    await expect(
+      addTodo(tade.log, { words: 'Buy milk', by: 'orchestrator', said: 'remind me to buy milk' }),
+    ).rejects.toThrow()
+    await tade.log.append({ type: 'said', detail: { text: 'remind me to buy milk' } })
+    const made = await addTodo(tade.log, {
+      words: 'Buy milk',
+      by: 'orchestrator',
+      said: 'remind me to buy milk',
+    })
+    expect(made.by).toBe('orchestrator')
+  })
+
+  it('says which agent a tick would be ahead of', async () => {
+    const tade = await opened()
+    const now = async () => (await readTodos(tade.log)).find((one) => one.id === 'app/login')
+    const before = await now()
+    expect(before && stillWorking(before)).toBeNull()
+    await tade.log.append({ type: 'run_started', task: 'app/login', detail: {} })
+    const after = await now()
+    expect(after && stillWorking(after)).toBe('login is still working. Tick it off anyway?')
   })
 })
