@@ -102,7 +102,7 @@ describe('the Desk walk', () => {
     for (const name of ['threads-rail', 'threads-channel', 'threads-thread'])
       expect(desk, name).toContain(`name: '${name}'`)
     for (const path of [
-      '/?v=threads',
+      '/?v=threads&list=1',
       '/?v=threads&w=channel:releases',
       '/?v=threads&w=channel:releases&at=task:parcel-api/webhook-retries',
     ])
