@@ -675,6 +675,8 @@ export const TOOL_CALLED = {
   /** What the preview begins with, and what never reaches it: the lines after the first. */
   begins: 'deploy refused with token',
   stays: 'the whole answer stays on the machine',
+  /** How long it ran, in ms, where the server saw it answer (#109). */
+  took: 4_200,
 } as const
 
 /** A device as the scripted client holds it. */
@@ -1501,6 +1503,7 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(said).not.toContain(TOOL_CALLED.stays)
       // A device that did not say `toolPreview` is handed no field it does not know.
       expect(Object.hasOwn(heard.item.detail, 'preview')).toBe(false)
+      expect(Object.hasOwn(heard.item.detail, 'took')).toBe(false)
     })
 
     it('says what a tool answered in one cleaned line, only to a device that reads it', async () => {
@@ -1527,6 +1530,9 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(preview).not.toMatch(/[\n\r]/)
       expect(preview.length).toBeLessThanOrEqual(TOOL_PREVIEW_MOST)
       expect(preview.endsWith('…')).toBe(true)
+      // How long it ran, where the server saw it answer (#109): never a duration of nothing.
+      const took = toolOf(heard.item)?.took ?? null
+      if (took !== null) expect(took).toBe(TOOL_CALLED.took)
       const said = JSON.stringify(heard.item)
       expect(said).not.toContain(TOOL_CALLED.key)
       expect(said).not.toContain(TOOL_CALLED.stays)

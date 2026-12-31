@@ -684,6 +684,7 @@ serverConformance('a laptop’s Away', async () => {
             result: TOOL_CALLED.answer,
             progress: null,
             at,
+            done: at + TOOL_CALLED.took,
           },
         ],
       })
