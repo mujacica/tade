@@ -2,13 +2,12 @@ import {
   type Askable,
   askableFirst,
   byOf,
-  type ChannelAnswers,
   channelIdFor,
   DEFAULT_PLACE,
+  MENTIONS_ANSWER,
   type OwnerTold,
   type ScheduleHome,
   TADE,
-  type ThreadAnswerer,
   threadAgentOf,
   type Waiting,
 } from '@tade/core'
@@ -90,11 +89,9 @@ export interface ThreadReadsDeps {
   words(agent: string): readonly AgentWordIn[] | null
   /**
    * What is said and asked in threads (`ThreadTalk`): a message in a channel begins one, asked of
-   * whoever answers in it; who answers changed; what nobody could answer asked again; and how many
-   * a question waits behind.
+   * whoever it mentions; what nobody could answer asked again; and how many a question waits behind.
    */
   start(req: StartAsk): Promise<Asked>
-  answerWith?(thread: string, answerer: ThreadAnswerer, by: string): Promise<void>
   retry?(thread: string, line: number | null, by: string): Promise<void>
   ahead?(orchestrator: string, line: number): number
   /** Who can be asked in a thread, or in a new one of a channel (`askable.ts`). */
@@ -135,13 +132,6 @@ export interface ThreadReadsMore {
   doingOf?(thread: { key: string; waiting: number }): string | null
   /** How an agent a thread called stands now (`calledStateOf`); absent, a thread names none. */
   calledState?(task: string): ThreadCalledState
-  /** Who answers a new thread in a channel, and where that was said (`channelAnswersOf`). */
-  answersIn?(channel: string): {
-    answers: ChannelAnswers
-    from: 'channel' | 'threads' | 'default'
-  }
-  /** Write who answers in a channel, through the one path settings are written by; '' as every thread. */
-  channelAnswersSet?(channel: string, answers: string, by: string): Promise<string>
   /** What is known of an agent, for its card in the thread that made it. */
   jobOf?(task: string): JobIn
   /** What a topic's own agent knows (design §9.2): read from the journal, the notes and its channel's files. */
@@ -267,9 +257,6 @@ export class ThreadReads implements WebThreadReads {
               : {}),
             ...(m.calledState
               ? { calledState: (task: string) => m.calledState?.(task) ?? 'unknown' }
-              : {}),
-            ...(m.answersIn
-              ? { answersIn: (channel: string) => m.answersIn?.(channel) as never }
               : {}),
             ...(m.jobOf ? { jobOf: (task: string) => m.jobOf?.(task) as JobIn } : {}),
             ahead: (to: string, line: number) => this.deps.ahead?.(to, line) ?? 0,
@@ -461,7 +448,7 @@ export class ThreadReads implements WebThreadReads {
         : {
             channelmodel: (call: ChannelModelCall, from: From) => this.channelModel(call, from),
             channelanswers: (call: ChannelAnswersCall, from: From) =>
-              this.channelAnswers(call, from),
+              Promise.reject(new NotThere(MENTIONS_ANSWER)),
           }),
     }
   }
@@ -478,17 +465,6 @@ export class ThreadReads implements WebThreadReads {
       { model: call.model, account: call.account, thinking: call.thinking },
       byOf(from),
     )
-    return { did: true, rev: await this.channelRev(call.channel), said: said.slice(0, 300) }
-  }
-
-  /** Who answers new threads in a channel, a setting written through the one path (`channelanswers`). */
-  private async channelAnswers(call: ChannelAnswersCall, from: From): Promise<Outcome> {
-    const set = this.deps.more?.channelAnswersSet
-    if (set === undefined) throw new NotThere('this machine lets no device say who answers')
-    const rev = await this.channelRev(call.channel)
-    if (rev === 'gone') throw new NotThere(`there is no channel ${call.channel} here`)
-    if (rev !== call.was) throw new Moved('that channel changed since your screen showed it', rev)
-    const said = await set.call(this.deps.more, call.channel, call.answers, byOf(from))
     return { did: true, rev: await this.channelRev(call.channel), said: said.slice(0, 300) }
   }
 
@@ -570,14 +546,8 @@ export class ThreadReads implements WebThreadReads {
       case 'seen':
         if (thread.unread === 0) return same('nothing in it was new')
         return done('thread_seen', 'seen', { upTo: thread.last, surface: 'device' })
-      case 'with': {
-        const { answerWith } = this.deps
-        if (answerWith === undefined || call.with === undefined)
-          throw new NotThere('this machine lets no device say who answers')
-        if (call.with === thread.with) return same('they answer in it already')
-        await answerWith(thread.key, call.with as ThreadAnswerer, byOf(from))
-        return { did: true, rev: await this.threadRev(thread.key), said: 'they answer from now on' }
-      }
+      case 'with':
+        throw new NotThere(MENTIONS_ANSWER)
       case 'retry': {
         const { retry } = this.deps
         if (retry === undefined) throw new NotThere('this machine asks nothing again for a device')
@@ -647,7 +617,7 @@ export class ThreadReads implements WebThreadReads {
   /**
    * A message typed in a channel on a device, which begins a thread (`ThreadTalk.start`): titled
    * by its first words unless told, on the model it names or its channel's, and asked of whoever
-   * answers in it — nobody where `agent` is false. Answered once it is written: what whoever it
+   * it mentions — nobody where `agent` is false. Answered once it is written: what whoever it
    * asked says comes in the thread.
    */
   private async start(call: ThreadCall, from: From): Promise<Outcome> {
@@ -655,6 +625,9 @@ export class ThreadReads implements WebThreadReads {
     const channel = placeIn(input.area, call.channel)
     if (channel === null || channel.archived)
       throw new NotThere(`there is no channel ${call.channel} here to start it in`)
+    // Kept as a note, words sent to be answered would look sent.
+    if (call.with !== undefined && call.with !== 'nobody' && !call.to?.length)
+      throw new NotThere(MENTIONS_ANSWER)
     const m = this.deps.more
     const asksMore = call.model !== '' || call.account !== '' || call.thinking !== ''
     if ((asksMore || call.files !== undefined) && m === undefined)
@@ -673,7 +646,6 @@ export class ThreadReads implements WebThreadReads {
       by: byOf(from),
       quiet: !call.agent,
       files,
-      ...(call.with === undefined ? {} : { with: call.with as ChannelAnswers }),
       ...(call.to === undefined ? {} : { to: call.to }),
       ...(asksMore
         ? { model: { model: call.model, account: call.account, thinking: call.thinking } }

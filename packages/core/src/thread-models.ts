@@ -1,7 +1,6 @@
 import { OWN_SIGN_IN, signsInAs } from './borrows.ts'
 import { accountsOfCompany } from './companies.ts'
 import {
-  type ChannelAnswers,
   type ChannelConfig,
   type Config,
   THREAD_ARCHIVE_DAYS,
@@ -272,24 +271,6 @@ export function threadNotifyOf(
  */
 export function replyTells(answer: ThreadNotifyAnswer, thread: { followed: boolean }): boolean {
   return answer.notify === 'all' && thread.followed
-}
-
-/**
- * Who answers a new thread in `channel` where its first message mentions nobody: its channel's
- * `answers`, else every thread's, else the channel's orchestrator, which knows the projects and
- * can start work — a thread's own agent can do neither.
- */
-export function channelAnswersOf(
-  config: Pick<Config, 'threads' | 'channels'>,
-  channel: string | null | undefined,
-): { answers: ChannelAnswers; from: Exclude<ThreadModelFrom, 'thread'> } {
-  const id = channelConfigId(channel)
-  const own = id === null ? undefined : config.channels[id]?.answers
-  if (own !== undefined) return { answers: own, from: 'channel' }
-  const every = config.threads.answers
-  return every === undefined
-    ? { answers: 'orchestrator', from: 'default' }
-    : { answers: every, from: 'threads' }
 }
 
 /** What names a new thread: the route its small call goes to, or null where `off` keeps the first words. */

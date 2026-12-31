@@ -847,7 +847,9 @@ export class Orchestrator implements Subject {
     void typed(thread, said)
       .then((went) =>
         this.didInThread(
-          went.to === 'tade'
+          went.to === 'nobody'
+            ? `noted in ${thread}: nobody was asked`
+            : went.to === 'tade'
             ? `filed in ${thread}${went.answer?.trim() ? '' : ': nothing was answered'}`
             : `told ${went.to}, from ${thread}`,
         ),

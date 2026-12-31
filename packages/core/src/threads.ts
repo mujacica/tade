@@ -19,7 +19,6 @@ import {
   projectOfPlace,
   sectionOf,
   startedNamed,
-  type ThreadAnswerer,
   type ThreadModelTold,
   type ThreadNotify,
   type ThreadTitled,
@@ -866,8 +865,6 @@ export interface Thread {
    * or called from here, as the journal says. What state each is in is asked where it is drawn.
    */
   agents: string[]
-  /** Who answers in it where a message mentions nobody. */
-  with: ThreadAnswerer
   /**
    * The message it hangs from, kept however long the thread grows: what its channel shows. Null
    * for one told and never said in.
@@ -1202,7 +1199,6 @@ export class ThreadFolder {
       automations: 0,
       titled: 'first-words',
       agents: [],
-      with: 'orchestrator',
       root: null,
       replies: 0,
       replied: null,
@@ -1398,7 +1394,6 @@ export class ThreadFolder {
       thread.pinned = pins.has(thread.key)
       // Unfollowed by hand wins over having written in it, until it is followed again.
       thread.followed = told.followed || (told.unfollowed !== true && thread.wrote)
-      thread.with = told.answerer ?? answererBefore(thread)
       thread.muted = told.muted
       // Archived by Tade for going quiet, and spoken in since: back, by any line (design addendum).
       const quietSince = told.autoArchivedAt
@@ -1440,13 +1435,13 @@ function rootless(thread: Pick<Thread, 'root' | 'title' | 'replies'>): boolean {
 }
 
 /**
- * Who answers in a thread from before anybody said: a task's own its agent, a topic with an
- * agent of its own that one, and every other its channel's orchestrator, as each did.
+ * The agent a thread is of, by its id: a task's own, or the one a topic has had of its own. Null
+ * where it has none, and its orchestrator's skills are the ones `/` lists there.
  */
-function answererBefore(thread: Pick<Thread, 'key' | 'kind' | 'agents'>): ThreadAnswerer {
-  if (thread.kind === 'task') return threadName(thread.key) as ThreadAnswerer
-  const own = threadAgentOf(thread.key)
-  return own !== null && thread.agents.includes(own) ? 'agent' : 'orchestrator'
+export function agentOfThread(key: string, agents: readonly string[] = []): string | null {
+  if (key.startsWith('task:')) return key.slice('task:'.length)
+  const own = threadAgentOf(key)
+  return own !== null && agents.includes(own) ? own : null
 }
 
 /** What a line does to what waits for an answer in its thread: asks, answers, says why not, or asks again. */

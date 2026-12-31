@@ -977,12 +977,6 @@ export async function openThreadAgent(
   })
   const opened = threadAgentInfo(record)
   if (!opened) throw new Error(`${agent} did not start in ${cwd}`)
-  // An agent of its own answers in its thread from now on, whoever began it.
-  if (placesFrom(said).threads.get(key)?.answerer !== 'agent')
-    await on.log?.append({
-      type: 'thread_with',
-      detail: { thread: key, answerer: 'agent', by: 'tade' },
-    })
   return opened
 }
 
