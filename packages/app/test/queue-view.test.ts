@@ -472,6 +472,36 @@ describe('the smart queue down the side', () => {
     expect(clicks.length).toBeGreaterThan(0)
   })
 
+  it('says a long name and a long hold whole, under a heading that has to cut them', () => {
+    const title = 'Email the customer when a refund goes through, with how much came back and when'
+    const because = `it could not start: ${'the folder is in the way '.repeat(5)}and stays there`
+    const state = focusTask(queued(), 'checkout/refund-emails')
+    const panes = state.panes.map((pane) =>
+      pane.task === 'checkout/refund-emails' && pane.queued
+        ? {
+            ...pane,
+            title,
+            queued: {
+              ...pane.queued,
+              state: { kind: 'held' as const, on: null, because, changed: [], by: [] },
+            },
+          }
+        : pane,
+    )
+    const drawn = draw({ ...state, panes }, { ...frame({ width: 120, height: 44 }) })
+    const page = drawn.rows
+      .map((row) =>
+        plain(row)
+          .replace(/^.*?[▕█]│/, '')
+          .replace(/[█▕]\s*$/, ''),
+      )
+      .join(' ')
+      .replace(/\s+/g, ' ')
+    expect(page).toContain(title)
+    expect(page).toContain(because)
+    for (const row of drawn.rows) expect(visibleWidth(row)).toBe(120)
+  })
+
   it('says why it waits as the chain it is, in the order it runs', () => {
     const drawn = draw(focusTask(queued(), 'checkout/refund-emails'), {
       ...frame({ width: 140, height: 44 }),

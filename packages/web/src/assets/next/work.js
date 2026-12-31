@@ -125,6 +125,7 @@ export function queueView(host, rows, now) {
     next: paused === null && ready[0] === row,
     you: (row.queued.state.approval ?? []).length > 0,
     docs: docsFor(row, rows),
+    stands: whySaid(row, { ...about, turn: ready.indexOf(row) }),
     why: parts([whySaid(row, { ...about, turn: ready.indexOf(row) }), planned.get(row.id) ?? '']),
   }))
   const view = {

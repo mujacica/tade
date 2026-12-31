@@ -12,7 +12,6 @@ declare module '*/assets/setup-row.js' {
     failed?: string | null
     locked?: string | null
   }): SetupState
-  export function setupPress(state: SetupState, connection?: boolean): string | null
 }
 
 declare module '*/next/setup-board.js' {

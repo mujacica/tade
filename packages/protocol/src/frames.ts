@@ -691,6 +691,14 @@ export const CAPABILITIES = [
    */
   'conflicts',
   /**
+   * What the page of a queued piece says before it starts (`GlanceQueued.page`): when it was made
+   * and the persona it was told as, when each task it waited for finished, what it needs of a
+   * machine, not before when, and the size and model it would run on. Said by a
+   * server's welcome, read by a device whose hello says it; an older device gets
+   * no `page` on any piece.
+   */
+  'queuedPages',
+  /**
    * One agent's menu (`place.ts`'s `menu` read, `menus.ts`): the window's own list for it — open,
    * start, stop, start fresh, mark finished, rename, model, thinking, account, park, remove and the
    * rest — each with its window's word for why not where it cannot be done now, the choices under

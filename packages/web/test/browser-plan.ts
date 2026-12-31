@@ -124,6 +124,9 @@ export const CUT_ALLOWED: readonly Cut[] = [
   { selector: '.qi b', how: 'ellipsis', mark: null },
   { selector: '.qi-why > span:last-child', how: 'ellipsis', mark: null },
   { selector: '.qi-told > span:last-child', how: 'ellipsis', mark: null },
+  // A name in the drawing of a queued task's chain, two lines of a box of one size: pressing the
+  // box opens that task, whose head says it whole, and so does the box's title (`queue-graph.js`).
+  { selector: '.qp-chain .qg-box b', how: 'clamp', mark: null },
   // An automation's name and when down the side; its menu is headed by every word of its name.
   { selector: '.ci-w > *', how: 'ellipsis', mark: null },
   // What a heading says at its right (a branch and its commit beside GIT, `vs main`), opened by it.

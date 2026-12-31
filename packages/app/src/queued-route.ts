@@ -6,10 +6,22 @@ export interface QueuedWithRoute extends Queued {
   planned?: string
 }
 
+/** The size and model a start would run on now, whoever asked for it: what its page says before it starts. */
+export function queuedRuns(
+  task: Task,
+  preview: ModelPreview,
+): { size: string | null; model: string } {
+  return { size: task.size ?? null, model: modelOf(task, preview) }
+}
+
 /** Read the task's size, never today's size on the schedule that made it. */
 export function queuedRoute(task: Task, preview: ModelPreview): string | undefined {
   if (!task.start || taskOrigin(task.by).kind !== 'schedule') return undefined
-  const model = previewLabel(
+  return `${plannedSizeLabel(task.size ?? null)} · ${modelOf(task, preview)}`
+}
+
+function modelOf(task: Task, preview: ModelPreview): string {
+  return previewLabel(
     preview,
     {
       project: task.project,
@@ -18,7 +30,6 @@ export function queuedRoute(task: Task, preview: ModelPreview): string | undefin
       size: task.size,
     },
     task.harness,
-    task.start.model,
+    task.start?.model,
   )
-  return `${plannedSizeLabel(task.size ?? null)} · ${model}`
 }

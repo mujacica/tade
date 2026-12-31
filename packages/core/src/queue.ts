@@ -35,6 +35,8 @@ export interface Queued {
   by?: string
   /** The labels a machine must carry to run it, as its task file says (`TaskFile.needs`). */
   needs?: readonly string[]
+  /** The size and model a start now would run on, as the window last worked them out; null size is the route's own. */
+  runs?: { size: string | null; model: string }
 }
 
 export interface QueueFacts {

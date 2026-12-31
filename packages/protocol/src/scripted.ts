@@ -145,6 +145,7 @@ export class ScriptedBackend implements LinkBackend {
     models: true,
     figures: true,
     conflicts: true,
+    queuedPages: true,
     attachments: true,
     hands: true,
     steerFiles: true,

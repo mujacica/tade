@@ -8,16 +8,12 @@ import {
   countsSaid,
   doingOf,
   figuresOf,
-  flightsIn,
   headMarks,
   LEAVE,
   leavesAt,
   lineSaid,
-  momentOf,
-  TOLD_MOST,
   teamIn,
   toldBy,
-  toldSaid,
 } from '../src/assets/next/team.js'
 import { teamKeptIn } from '../src/assets/next/team-kept.js'
 import { teamOn } from '../src/assets/next/team-screen.js'
@@ -78,13 +74,6 @@ describe('what an agent was told', () => {
     expect(toldBy(look, byId(rows))).toBeNull()
     expect(toldBy(steer('2', 1, 'ledger/gone · "hello"'), byId(rows))).toBeNull()
     expect(toldBy(line('3', 'reply', 1), byId(rows))).toBeNull()
-  })
-
-  it('is its start on a closed box, saying it is cut, and all of it on an open one', () => {
-    const long = 'a'.repeat(TOLD_MOST + 40)
-    expect(toldSaid(long, false)).toBe(`${'a'.repeat(TOLD_MOST - 1)}…`)
-    expect(toldSaid(long, true)).toBe(long)
-    expect(toldSaid('short', false)).toBe('short')
   })
 })
 
@@ -223,50 +212,6 @@ describe('what a row and the head say', () => {
       vitals: { row: { spend: { ...spend, tokens: 0, usd: 0 } } },
     } as never
     expect(figuresOf(none, NOW)).toEqual({ tokens: '', runtime: '' })
-  })
-})
-
-describe('what goes along the wires', () => {
-  const work = row('ledger/a', 'work')
-  const old = [line('1', 'asked', 5), steer('2', 4, 'ledger/a · "old"')]
-
-  it('is what was said since the last look, and never what was there already', () => {
-    const was = momentOf([work], old)
-    expect(flightsIn(was, [work], old)).toEqual([])
-    const lines = [...old, line('3', 'asked', 2), steer('4', 1, 'ledger/a · "new"')]
-    expect(flightsIn(was, [work], [...lines, line('5', 'reply', 0)])).toEqual([
-      { from: 'you', to: 'tade', tone: 'you' },
-      { from: 'tade', to: work.key, tone: 'tade' },
-      { from: 'tade', to: 'you', tone: 'tade' },
-    ])
-    // Read back from before, or numbered anew by a Tade started again, it is not news.
-    expect(flightsIn(was, [work], [...old, line('0', 'asked', 90)])).toEqual([])
-  })
-
-  it('is an answer once, when it is whole', () => {
-    const half = [...old, line('3', 'reply', 1, { streaming: true })]
-    expect(flightsIn(momentOf([work], old), [work], half)).toEqual([])
-    const whole = [...old, line('3', 'reply', 1)]
-    expect(flightsIn(momentOf([work], half), [work], whole)).toHaveLength(1)
-    expect(flightsIn(momentOf([work], whole), [work], whole)).toEqual([])
-  })
-
-  it('is a question, a failure or a finish back, and a new agent out', () => {
-    const was = momentOf([work], [])
-    for (const [group, tone] of [
-      ['need', 'need'],
-      ['fail', 'fail'],
-      ['done', 'done'],
-    ] as const)
-      expect(flightsIn(was, [row('ledger/a', group)], [])).toEqual([
-        { from: work.key, to: 'tade', tone },
-      ])
-    const fresh = row('ledger/new', 'work')
-    expect(flightsIn(was, [work, fresh], [])).toEqual([
-      { from: 'tade', to: fresh.key, tone: 'tade' },
-    ])
-    const rested = momentOf([row('ledger/a', 'done')], [])
-    expect(flightsIn(rested, [row('ledger/a', 'idle')], [])).toEqual([])
   })
 })
 

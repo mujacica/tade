@@ -113,7 +113,8 @@ export function keyed(parent, rows, keyOf, create, fill) {
   }
   let at = 0
   for (const row of rows) {
-    const key = keyOf(row)
+    // As the page keeps it: a number's node was never found, and was made anew at every draw.
+    const key = String(keyOf(row))
     let node = held.get(key)
     if (node === undefined) {
       node = create(row)
@@ -150,7 +151,7 @@ export function felt() {
 /** Fit `input`'s placeholder again on every resize. */
 export function placeholderOn(input) {
   let full = input.getAttribute('placeholder') ?? ''
-  let short = full
+  let briefs = []
   let pen = null
   const fit = () => {
     const style = globalThis.getComputedStyle?.(input)
@@ -160,20 +161,21 @@ export function placeholderOn(input) {
       (Number.parseFloat(style?.paddingRight) || 0) -
       2
     let words = full
-    if (room > 0 && short !== full) {
+    if (room > 0 && briefs.length > 0) {
       pen ??= globalThis.document?.createElement('canvas')?.getContext?.('2d') ?? null
       if (pen !== null) {
         pen.font = `${style?.fontStyle ?? ''} ${style?.fontWeight ?? ''} ${style?.fontSize ?? ''} ${style?.fontFamily ?? ''}`
-        if (pen.measureText(full).width > room) words = short
+        const fits = (one) => pen.measureText(one).width <= room
+        words = [full, ...briefs].find(fits) ?? briefs.at(-1)
       }
     }
     if (input.getAttribute('placeholder') !== words) input.setAttribute('placeholder', words)
   }
   if (typeof globalThis.ResizeObserver === 'function')
     new globalThis.ResizeObserver(fit).observe(input)
-  return (words, brief = words) => {
+  return (words, ...shorter) => {
     full = words
-    short = brief
+    briefs = shorter
     fit()
   }
 }

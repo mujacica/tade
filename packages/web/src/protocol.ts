@@ -468,7 +468,22 @@ export const QueueRowSchema = z.strictObject({
    * at it: what `place` moves it from. Absent for another machine's.
    */
   place: z.int().nonnegative().optional(),
-  waitsOn: z.array(z.strictObject({ task: z.string(), why: SaidSchema.nullable() })),
+  waitsOn: z.array(
+    z.strictObject({
+      task: z.string(),
+      why: SaidSchema.nullable(),
+      /** When that one finished; null while it has not. Absent from an older Tade, which is not said. */
+      finishedAt: z.string().nullable().optional(),
+    }),
+  ),
+  /** The labels a machine must carry to run it (`TaskFile.needs`). Absent where it needs none. */
+  needs: z.array(z.string()).optional(),
+  /** Not before this moment. Absent where it was given none. */
+  notBefore: z.string().optional(),
+  /** The size and model a start now would run on; a null size is the route's own. */
+  runs: z.strictObject({ size: z.string().nullable(), model: z.string() }).optional(),
+  /** Moves when what it is told or waits for changes (`queuedRev`): its words are read again. */
+  rev: z.string().optional(),
 })
 export type QueueRow = z.infer<typeof QueueRowSchema>
 

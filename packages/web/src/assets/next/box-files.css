@@ -3,6 +3,3 @@
 .box-files {
   padding: var(--s1) var(--s1) 0;
 }
-.th-field > .box-files {
-  padding: 0 0 var(--s1);
-}

@@ -1406,7 +1406,7 @@ async function onPhone(made: Engine, origin: string, state: object): Promise<voi
     await page.waitForSelector('.th-root')
     await page.click('.th-chan .th-box textarea')
     await page.keyboard.type('from my phone')
-    await page.click('.th-chan .th-box .btn.main')
+    await page.click('.th-chan .th-box .send')
     await page.waitForSelector(
       '.th-root:last-child:not(.is-sending) .th-says:has-text("from my phone")',
     )
@@ -1440,31 +1440,36 @@ async function onPhone(made: Engine, origin: string, state: object): Promise<voi
     note('phone', 'back', (await where('chan')) === 'chan', `back to ${await show()}`)
     await page.click('.threads-screen > .mh .back')
     note('phone', 'back again', (await where('side')) === 'side', `back to ${await show()}`)
-    // What was open is where Threads opens again, and pressed again it is the channels.
-    const to = () => ask('location.search')
-    await page.click('a.th-group-hd >> nth=1')
-    await where('chan')
-    const left = await to()
+    // Pressed, Threads is its channels every time, from another place and from inside it. Read
+    // again, a page is where it was.
+    const press = () =>
+      ask(`[...document.querySelectorAll('body > .tabs a')]
+      .find((one) => one.getAttribute('aria-label') === 'Threads').click()`)
+    const inside = async () => {
+      await page.click('a.th-group-hd >> nth=1')
+      await where('chan')
+    }
+    await inside()
+    await page.reload()
+    await page.waitForSelector('.th-grid')
+    note('phone', 'read again', (await where('chan')) === 'chan', `showing ${await show()}`)
+    await press()
+    note('phone', 'pressed inside', (await where('side')) === 'side', `showing ${await show()}`)
+    await inside()
     await page.goto(`${origin}/?v=agents`)
     await page.waitForSelector('body > .tabs')
+    await press()
+    await page.waitForSelector('.th-grid')
+    note('phone', 'pressed', (await where('side')) === 'side', `showing ${await show()}`)
     await page.goto(`${origin}/?v=threads`)
-    await page.waitForSelector('.th-chan:not([hidden])')
-    note('phone', 'opens where it was', (await to()) === left, `${await to()}, left at ${left}`)
-    await ask(`[...document.querySelectorAll('body > .tabs a')]
-      .find((one) => one.getAttribute('aria-label') === 'Threads').click()`)
-    note('phone', 'pressed again', (await where('side')) === 'side', `showing ${await show()}`)
+    await page.waitForSelector('.th-grid')
+    note('phone', 'the bare address', (await where('side')) === 'side', `showing ${await show()}`)
     // A link names its thread: it wins, and ‹ goes up from it, not to where it was pressed.
     await page.goto(`${origin}/?v=threads&w=channel:general&at=topic:login`)
     await page.waitForSelector('.th-grid')
     note('phone', 'a link', (await where('main')) === 'main', `opened to ${await show()}`)
     await page.click('.threads-screen > .mh .back')
     note('phone', 'up from a link', (await where('chan')) === 'chan', `back to ${await show()}`)
-    // One that is gone is the first channel.
-    await ask(`localStorage.setItem('tade.next.threads',
-      JSON.stringify({ sort: {}, side: false, last: { of: 'channel:nowhere', at: '' } }))`)
-    await page.goto(`${origin}/?v=threads`)
-    const first = await soon(page, to, (now) => `${now}`.includes('channel:general'))
-    note('phone', 'gone', `${first}`.includes('channel:general'), `${first}`)
     // Empty: a starter is words in the box, and nothing is sent.
     await page.goto(`${origin}/?v=threads&w=channel:ideas`)
     await page.click('.th-starts button')

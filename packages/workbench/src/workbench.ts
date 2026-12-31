@@ -48,6 +48,7 @@ import {
   goneChannels,
   groupTitle,
   HERE,
+  type HeadMove,
   harnessNow,
   hasLinks,
   hereProblem,
@@ -320,6 +321,7 @@ import {
   type HarnessOptions,
   heldByHarnesses,
 } from './harnesses.ts'
+import { heldMoveError } from './held-moves.ts'
 import { takeBackOwnIgnore } from './ignore.ts'
 import { type Taken, takeIntake } from './intake.ts'
 import {
@@ -3940,11 +3942,12 @@ export class Workbench {
     const fence = await fenceEnv(this.config, req.task, req.cwd)
     // Where its project's builds go, and the lock they wait for (`builds.ts`): declared, never sniffed.
     const builds = buildsEnv(this.config, this.home, req.task)
+    const opening = await this.workers.opening(req.task, req.prompt, resuming)
     const spec = {
       run: lane as RunId,
       task: req.task,
       cwd: req.cwd,
-      prompt: req.prompt,
+      prompt: opening.prompt,
       ...(chosen ? { title: chosen } : {}),
       ...(called ? { called } : {}),
       ...(extras ? { extras } : {}),
@@ -3976,8 +3979,9 @@ export class Workbench {
     // Listen before launching: the channel has to exist for the agent's very
     // first signal, and its path is derived from the run id so both halves
     // agree without being told.
-    await this.workers.start({
+    const starting = this.workers.start({
       ...req,
+      prompt: opening.prompt,
       run: lane as RunId,
       ...(size ? { size } : {}),
       ...(over ? { over } : {}),
@@ -3986,6 +3990,12 @@ export class Workbench {
       ...(spec.thinking ? { thinking: spec.thinking } : {}),
       harness: adapterKey(harness, account),
       ...(extras ? { extras } : {}),
+    })
+    await starting.catch(async (err: unknown) => {
+      await opening.unsent().catch((also: unknown) => {
+        throw heldMoveError(err, also)
+      })
+      throw err
     })
     const launch = adapter.launchSpec(spec)
     await this.namesInStart(req, account)
@@ -4017,6 +4027,9 @@ export class Workbench {
     } catch (err) {
       // Nothing to supervise after all.
       await this.workers.stop(lane as RunId).catch(() => {})
+      await opening.unsent().catch((also: unknown) => {
+        throw heldMoveError(err, also)
+      })
       throw err
     }
   }
@@ -5902,6 +5915,17 @@ export class Workbench {
       await this.workers.sent(lane as RunId, 'typed', words, task as TaskId)
       return null
     }
+  }
+
+  /**
+   * A task's checkout moved under its agent: said now to one in a turn, and held for any other
+   * until it is next told something (`WorkerSupervisor.checkoutMoved`) — a stopped one too, whose
+   * conversation is brought back. One that never had an agent reads the tree as it is then.
+   */
+  async checkoutMoved(task: string, move: HeadMove): Promise<'told' | 'later'> {
+    const lane = `${task}/agent` as LaneId
+    if (!this.registry.get(lane)) throw new Error(`no agent has worked on ${task}`)
+    return this.workers.checkoutMoved(task as TaskId, lane as RunId, move)
   }
 
   /** Plain steers still unread a while after they were said, each once (`WorkerSupervisor.steersUnread`). */

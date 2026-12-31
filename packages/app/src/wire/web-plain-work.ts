@@ -11,6 +11,7 @@ import {
   rowOf,
 } from '@tade/web'
 import type { ScheduleView } from '../model.ts'
+import { queuedRev } from '../queued-rev.ts'
 import { plannedSizeLabel, type StartSizeChoice } from '../start-size.ts'
 import type { AgentBranch } from './web-agent-branch.ts'
 import { hushPress, newSchedulePart } from './web-plain-presses.ts'
@@ -44,16 +45,15 @@ export interface QueuedShown {
   planned?: string
 }
 
-export const queuedRev = (start: StartCondition): string =>
-  revOf('w', [start.prompt, start.after, start.touches])
-
 export function queuedPage(
   queued: readonly QueuedShown[],
   projects: readonly string[],
   wanted: PlainWanted,
 ): PlainPage {
-  const at = openIn(projects, wanted.at)
-  const shown = queued.filter((one) => at === '' || one.project === at)
+  // One piece by its task's id: what its own page reads its words from (`queued-page.js`).
+  const one = queued.find((each) => each.task === wanted.at)
+  const at = one ? wanted.at : openIn(projects, wanted.at)
+  const shown = one ? [one] : queued.filter((each) => at === '' || each.project === at)
   return {
     ...plainNone('queued', null),
     at,

@@ -277,8 +277,28 @@ describe('the queue', () => {
 
   it('carries the reason somebody wrote for waiting, in their words', () => {
     expect(queueIn([queued()], facts())[0]?.waitsOn).toEqual([
-      { task: 'shop/first', why: 'the contracts come first' },
+      { task: 'shop/first', why: 'the contracts come first', finishedAt: null },
     ])
+  })
+
+  it('carries when a wait finished, and what a start would need and run on', () => {
+    const at = '2026-10-08T12:00:00.000Z'
+    const start = { ...queued().start, at: '2026-10-09T01:00:00.000Z' }
+    const [one] = queueIn(
+      [queued({ start, needs: ['xcode'], runs: { size: null, model: 'opus' } })],
+      { ...facts(), finished: new Map([['shop/first', { at }]]) } as unknown as QueueFacts,
+    )
+    expect(one?.waitsOn[0]?.finishedAt).toBe(Date.parse(at))
+    expect(one).toMatchObject({
+      needs: ['xcode'],
+      notBefore: Date.parse(start.at),
+      runs: { size: null, model: 'opus' },
+    })
+    // The words of it are read again only when they, or what it waits for, move.
+    const rev = (over: object) =>
+      queueIn([queued({ start: { ...start, ...over } })], facts())[0]?.rev
+    expect(rev({})).toBe(one?.rev)
+    expect(rev({ prompt: 'other words' })).not.toBe(one?.rev)
   })
 })
 

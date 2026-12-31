@@ -34,19 +34,21 @@ const RESIZE_MS = 40
  * presses a row of their own under them (`is-tall`, `pane.css`). Whether they
  * pass it is asked of the one row every time, never of the wide one: words that
  * fit only the wide one would go back and forth at each letter.
+ * `narrow` says so of a box in a narrow column of a wide page (`threads-parts.js`).
  */
-export function fitWords(field, input) {
+export function fitWords(field, input, narrow = isNarrow()) {
   classOn(field, 'is-tall', false)
   // Empty, it is one line by its own rule: nothing hidden has a height to read.
   input.style.height = ''
   if (input.value === '') return
-  const narrow = onPocket() || globalThis.matchMedia?.('(max-width: 720px)')?.matches === true
   const line = input.clientHeight
   if (narrow && line > 0 && input.scrollHeight > line + 2) classOn(field, 'is-tall', true)
   // Its border is the air over and under tall words, which a scroll never goes into.
   const edges = Math.max(0, input.offsetHeight - input.clientHeight) || 0
   input.style.height = `${Math.min(input.scrollHeight + edges, TALLEST)}px`
 }
+
+const isNarrow = () => onPocket() || globalThis.matchMedia?.('(max-width: 720px)')?.matches === true
 
 /** Said under the box where the browser keeps nothing. */
 export const NOT_KEPT = 'This browser is not keeping this. Closing the page loses it.'
