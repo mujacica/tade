@@ -709,7 +709,7 @@ const HEIGHTS = `[...document.querySelectorAll('.threads-screen .btn')]
   .map((one) => Math.round(one.getBoundingClientRect().height))`
 
 const LOOKS = [
-  { name: 'channels', path: '/?v=threads', waits: '.th-group' },
+  { name: 'channels', path: '/?v=threads&list=1', waits: '.th-group' },
   { name: 'channel', path: '/?v=threads&w=channel:general', waits: '.th-root' },
   {
     name: 'thread',
@@ -933,7 +933,7 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
       const { context, page } = await opened(made, state, size, dark)
       const where = `alone @ ${size.name} ${dark ? 'dark' : 'light'}`
       try {
-        await page.goto(`${origin}/?v=threads`)
+        await page.goto(`${origin}/?v=threads&list=1`)
         await page.waitForSelector('.th-group a.th-group-hd', { timeout: 8_000 })
         await page.waitForTimeout(450)
         await oneHead(page, 'channels', where)
@@ -1009,13 +1009,12 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
           if (size.touch && size.name !== 'duo-open' && size.name !== 'phone-side')
             await oneHead(page, look.name, where)
           if (size.name === 'duo-open' && look.name !== 'channels') {
-            // A thread on the right and its channel on the left, or a channel and the list; nothing
-            // across the hinge.
-            const [left, right] = look.name.startsWith('channel')
-              ? ['.th-side', '.th-chan']
-              : ['.th-chan', '.th-main']
-            const one = await box(page, left as string)
-            const two = await box(page, right as string)
+            // The channels on the left, and the channel or the thread open on the right, as Agents
+            // is; nothing across the hinge.
+            const left = '.th-side'
+            const right = look.name.startsWith('channel') ? '.th-chan' : '.th-main'
+            const one = await box(page, left)
+            const two = await box(page, right)
             note(
               'hinge',
               where,
@@ -1044,7 +1043,7 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
 }
 
 const OWNED = [
-  { name: 'owned-list', path: '/?v=threads', waits: '.is-owner' },
+  { name: 'owned-list', path: '/?v=threads&list=1', waits: '.is-owner' },
   { name: 'owned-page', path: '/?v=threads&w=channel:northwind', waits: '.th-root' },
   { name: 'owned-gone', path: '/?v=threads&w=channel:harbor', waits: '.th-owner' },
   {
@@ -1091,7 +1090,7 @@ async function owned(made: Engine, origin: string, state: object): Promise<void>
           String(box) === 'To Northwind ▾ in NNorthwind › # northwind',
           String(box),
         )
-        await page.goto(`${origin}/?v=threads`)
+        await page.goto(`${origin}/?v=threads&list=1`)
         await page.waitForSelector('.is-owner')
         await page.waitForTimeout(300)
         const heads = await ask(
@@ -1377,7 +1376,8 @@ async function pressed(made: Engine, origin: string, state: object): Promise<voi
     await page.keyboard.press('Meta+k')
     await page.waitForSelector('.find[open] input')
     await page.keyboard.type('Regal')
-    await page.waitForSelector('.find[open] .hit:has-text("Regal")')
+    // The thread's own row: the one that looks through the conversations says the word before it comes.
+    await page.waitForSelector('.find[open] .hit.on:has-text("Regal plan scrutiny")')
     await page.keyboard.press('Enter')
     await until(page, `location.search.includes('topic:regal')`)
     note('find', '⌘K', true, 'went to the thread by its name')
@@ -1395,10 +1395,11 @@ async function onPhone(made: Engine, origin: string, state: object): Promise<voi
   const { context, page } = await opened(made, state, SIZES[0] as Size, true)
   const show = async () =>
     `${await page.evaluate(`document.querySelector('.th-grid').dataset.show`)}`
+  const ask = (script: string) => page.evaluate(script)
   /** Where it is, once that is `wanted`. */
   const where = (wanted: string) => soon(page, show, (now) => now === wanted)
   try {
-    await page.goto(`${origin}/?v=threads`)
+    await page.goto(`${origin}/?v=threads&list=1`)
     await page.waitForSelector('a.th-group-hd')
     await page.waitForTimeout(400)
     await page.click('a.th-group-hd')
@@ -1439,6 +1440,36 @@ async function onPhone(made: Engine, origin: string, state: object): Promise<voi
     note('phone', 'back', (await where('chan')) === 'chan', `back to ${await show()}`)
     await page.click('.threads-screen > .mh .back')
     note('phone', 'back again', (await where('side')) === 'side', `back to ${await show()}`)
+    // What was open is where Threads opens again, and pressed again it is the channels.
+    const to = () => ask('location.search')
+    await page.click('a.th-group-hd >> nth=1')
+    await where('chan')
+    const left = await to()
+    await page.goto(`${origin}/?v=agents`)
+    await page.waitForSelector('body > .tabs')
+    await page.goto(`${origin}/?v=threads`)
+    await page.waitForSelector('.th-chan:not([hidden])')
+    note('phone', 'opens where it was', (await to()) === left, `${await to()}, left at ${left}`)
+    await ask(`[...document.querySelectorAll('body > .tabs a')]
+      .find((one) => one.getAttribute('aria-label') === 'Threads').click()`)
+    note('phone', 'pressed again', (await where('side')) === 'side', `showing ${await show()}`)
+    // A link names its thread: it wins, and ‹ goes up from it, not to where it was pressed.
+    await page.goto(`${origin}/?v=threads&w=channel:general&at=topic:login`)
+    await page.waitForSelector('.th-grid')
+    note('phone', 'a link', (await where('main')) === 'main', `opened to ${await show()}`)
+    await page.click('.threads-screen > .mh .back')
+    note('phone', 'up from a link', (await where('chan')) === 'chan', `back to ${await show()}`)
+    // One that is gone is the first channel.
+    await ask(`localStorage.setItem('tade.next.threads',
+      JSON.stringify({ sort: {}, side: false, last: { of: 'channel:nowhere', at: '' } }))`)
+    await page.goto(`${origin}/?v=threads`)
+    const first = await soon(page, to, (now) => `${now}`.includes('channel:general'))
+    note('phone', 'gone', `${first}`.includes('channel:general'), `${first}`)
+    // Empty: a starter is words in the box, and nothing is sent.
+    await page.goto(`${origin}/?v=threads&w=channel:ideas`)
+    await page.click('.th-starts button')
+    const typed = await ask(`document.querySelector('.th-chan .th-box textarea').value`)
+    note('phone', 'a starter', `${typed}` !== '', `the box says: ${typed}`)
   } catch (problem) {
     if (shots !== null)
       await page.screenshot({ path: join(shots, 'pressed-phone-failed.png') }).catch(() => {})
@@ -1446,6 +1477,105 @@ async function onPhone(made: Engine, origin: string, state: object): Promise<voi
   } finally {
     await context.close()
   }
+}
+
+/** Every shape Agents and Threads are compared at: the Duo with its hinge said (`duo-open`) and, as iOS has it, not. */
+const BESIDE: readonly Size[] = [
+  SIZES[0], // phone
+  SIZES[1], // the Duo closed
+  SIZES[5], // the Duo open, its browser saying nothing of two screens
+  DUO_OPEN,
+  SIZES[4], // the Duo open, upright
+  { name: 'ipad', width: 1024, height: 768, touch: true, insets: [24, 0, 20, 0] },
+  { name: 'ipad-wide', width: 1366, height: 1024, touch: true, insets: [24, 0, 20, 0] },
+  SIZES[6], // desk
+]
+const BESIDE_LOOKS = [
+  { name: 'agents', path: '/?v=agents&j=parcel-api', waits: '.side' },
+  {
+    name: 'agents-open',
+    path: '/?v=agents&j=parcel-api&t=parcel-api/refill-limiter',
+    waits: '.pane .dock',
+  },
+  { name: 'threads', path: '/?v=threads&list=1', waits: '.th-group' },
+  { name: 'threads-channel', path: '/?v=threads&w=channel:general', waits: '.th-root' },
+  {
+    name: 'threads-thread',
+    path: '/?v=threads&w=channel:general&at=topic:login',
+    waits: '.th-lines li',
+  },
+  {
+    name: 'threads-empty',
+    path: '/?v=threads&w=channel:ideas',
+    waits: '.th-none:not([hidden])',
+  },
+] as const
+
+/** Where the list ends, where the box ends and where what is under it begins, as drawn. */
+const STANDS = `(() => {
+  const seen = (what) => [...document.querySelectorAll(what)].find((one) => one.checkVisibility())
+  const edge = (one, side) => one ? Math.round(one.getBoundingClientRect()[side]) : null
+  const grip = seen('.grip-side')
+  // What is under it: the orchestrator's strip or its line where one is, else the foot.
+  const foot = seen('body > .tade') ?? seen('.footbar') ?? [...document.querySelectorAll('body > .tabs')]
+    .find((one) => one.checkVisibility() && one.getBoundingClientRect().width > innerWidth / 2)
+  return {
+    list: edge(seen('.side, .th-side'), 'right'),
+    pane: edge(seen('.pane:not(.screen-pane), .th-chan, .th-main'), 'left'),
+    grip: grip ? edge(grip, 'left') + 4 : null,
+    box: edge(seen('.th-field'), 'bottom'),
+    foot: foot ? edge(foot, 'top') : null,
+  }
+})()`
+
+/** Threads beside Agents at every shape: the same split, the same grip, and the box on the foot. */
+async function beside(made: Engine, origin: string, state: object): Promise<void> {
+  for (const size of BESIDE)
+    for (const dark of [false, true]) {
+      const { context, page, fold, cdp } = await opened(made, state, size, dark)
+      let agents: { list: number | null; grip: number | null } | null = null
+      for (const look of BESIDE_LOOKS) {
+        const where = `${look.name} @ ${size.name} ${dark ? 'dark' : 'light'}`
+        try {
+          await fold()
+          await page.goto(origin + look.path)
+          await page.waitForSelector(look.waits, { state: 'attached', timeout: 8_000 })
+          await page.waitForTimeout(450)
+          const stands = (await page.evaluate(STANDS)) as {
+            [part in 'list' | 'pane' | 'grip' | 'box' | 'foot']: number | null
+          }
+          if (look.name === 'agents-open') agents = stands
+          else if (look.name.startsWith('threads-')) {
+            note(
+              'splits as Agents',
+              where,
+              stands.list === agents?.list && stands.grip === agents?.grip,
+              `list to ${stands.list}, grip at ${stands.grip}; Agents ${agents?.list}, ${agents?.grip}`,
+            )
+            if (stands.foot !== null && stands.box !== null)
+              note(
+                'box on the foot',
+                where,
+                stands.foot - stands.box <= 16,
+                `${stands.foot - stands.box}px between them`,
+              )
+          }
+          if (shots === null) continue
+          await mkdir(shots, { recursive: true })
+          const path = join(shots, `${size.name}-${dark ? 'dark' : 'light'}-${look.name}.png`)
+          if (cdp === null) await page.screenshot({ path })
+          else {
+            const { data } = (await cdp.send('Page.captureScreenshot', { format: 'png' })) as {
+              data: string
+            }
+            await writeFile(path, Buffer.from(data, 'base64'))
+          }
+        } catch (problem) {
+          note('drawn', where, false, said(problem))
+        }
+      }
+      await context.close()
+    }
 }
 
 async function run(): Promise<void> {
@@ -1456,6 +1586,7 @@ async function run(): Promise<void> {
   const { server, origin, tickets } = await serve(home)
   try {
     const state = await paired(made, origin, tickets)
+    if (process.argv.includes('--beside')) return await beside(made, origin, state)
     if (!process.argv.includes('--presses') && !process.argv.includes('--owned'))
       await looked(made, origin, state)
     if (!process.argv.includes('--looks')) await owned(made, origin, state)

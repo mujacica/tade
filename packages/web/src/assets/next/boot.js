@@ -59,12 +59,14 @@ import {
   onCard,
   onPlain,
   onShells,
+  onThreads,
   onTimeline,
   onTree,
   pathOf,
   placeAt,
   placeOf,
   shellList,
+  threadsUp,
 } from './place.js'
 import {
   alone,
@@ -152,9 +154,16 @@ const ctx = {
   byProject: () => go({ ...place, byProject: !place.byProject }, 'replace'),
   /** `keeps`: the pane grown by its own press, with the terminal that is in front of it. */
   screen: (view, keeps = false) => {
+    // Threads opens what was open there last (`threads-screen.js`). Pressed again it is the channels,
+    // where they are not already beside what is open.
+    const again = view === 'threads' && onThreads(place) && place.task === null
+    if (again && !narrow()) return
+    const threads = view === 'threads' ? { of: '', at: '', list: again } : {}
     // Terminals always opens the machine's one list; the project stays only as New terminal's default.
     const next =
-      view === 'terminals' ? shellList(place) : { ...place, view, task: null, item: null }
+      view === 'terminals'
+        ? shellList(place)
+        : { ...place, ...threads, view, task: null, item: null }
     go(view === 'agents' ? agentsAt.back(next, place) : next, 'push', keeps)
   },
   talkWith: (id) => {
@@ -174,7 +183,13 @@ const ctx = {
   /** The Inbox's tile on the rail: every machine's Inbox, on this machine's page. */
   inbox: () => go({ ...HOME, projects: place.projects, byProject: place.byProject }, 'push'),
   back: () => {
-    if (!backToList(place) && history.state?.opened === true) history.back()
+    // Out of a thread is its channel, then the channels, wherever it was opened from; the step
+    // before is taken back only where it was that very level.
+    if (onThreads(place) && (place.at !== '' || place.of !== '')) {
+      const up = threadsUp(place)
+      if (history.state?.from === pathOf(up)) history.back()
+      else go(up, 'replace')
+    } else if (!backToList(place) && history.state?.opened === true) history.back()
     else if (place.item !== null || place.task !== null)
       go(goneTo(place, null, true) ?? { ...place, item: null, task: null }, 'replace')
     else if (onTree(place)) go(outOf(place), 'replace')
@@ -187,9 +202,6 @@ const ctx = {
       go(place.view === 'settings' ? HOME : { ...HOME, view: 'settings' }, 'replace')
     else if (place.view === 'todos') ctx.screen('tade')
     else if (place.view === 'machine') go(HOME, 'replace')
-    // A thread goes back to its channel, a channel to the Threads place.
-    else if (place.view === 'threads' && (place.at !== '' || place.of !== ''))
-      go({ ...place, at: '', of: place.at === '' ? '' : place.of }, 'replace')
     // An agent's Timeline goes back to the agent.
     else if (onTimeline(place)) go({ ...HOME, task: place.of }, 'replace')
     else go({ ...place, view: 'projects', project: null }, 'replace')
@@ -400,6 +412,7 @@ function go(asked, how, keeps = false) {
   if (besideDesk(next) && shellsBeside !== null) return shellsBeside.to(next)
   if (next.view === 'tade' && !keeps) shellsBeside?.leave()
   const path = pathOf(next)
+  const from = pathOf(place)
   place = next
   follow()
   const opened =
@@ -414,7 +427,7 @@ function go(asked, how, keeps = false) {
     onTree(next) ||
     onShells(next) ||
     onPlain(next)
-  if (how === 'push') history.pushState({ opened }, '', path)
+  if (how === 'push') history.pushState({ opened, from }, '', path)
   else if (how === 'replace') history.replaceState(history.state, '', path)
   paint()
 }

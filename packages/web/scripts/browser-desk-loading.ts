@@ -149,7 +149,12 @@ async function serve(home: string) {
 const HELD = ['**/api/threads*', '**/api/plain/**', '**/api/stream*']
 
 const LOOKS = [
-  { name: 'threads-home', path: '/?v=threads', after: '.th-group a.th-group-hd', stream: false },
+  {
+    name: 'threads-home',
+    path: '/?v=threads&list=1',
+    after: '.th-group a.th-group-hd',
+    stream: false,
+  },
   { name: 'threads-channel', path: '/?v=threads&w=channel:general', after: '.th-rows li' },
   {
     name: 'threads-thread',

@@ -60,19 +60,30 @@ export const hrefIn = (link, href) =>
   link.getAttribute('href') !== href && link.setAttribute('href', href)
 
 /** What a column says with nothing in it: a mark, why, and the one thing to do there. */
-export function emptyOf(glyph) {
+export function emptyOf(glyph, pick = () => {}) {
   const head = el('b')
   const sub = el('p', { class: 'quiet' })
+  const starts = el('div', { class: 'th-starts' })
   const node = into(
     el('div', { class: 'th-none' }),
     el('span', { class: 'th-g', text: glyph }),
     head,
     sub,
+    starts,
   )
   return {
     node,
-    say(on, said, under = '') {
+    /** `offers`: words a press puts in the box, one ending in a space left to be finished. */
+    say(on, said, under = '', offers = []) {
       node.hidden = !on
+      classOn(node, 'is-start', offers.length > 0)
+      keyed(
+        starts,
+        offers,
+        (one) => one,
+        (one) => button(one.endsWith(' ') ? `${one.trim()}…` : one, { does: () => pick(one) }),
+        () => {},
+      )
       textIn(head, said)
       textIn(sub, under)
     },
@@ -465,6 +476,8 @@ export function boxOf(ctx, on) {
   let at = null
   const unsent = new Map()
   let shown = { box: '', hint: '', who: '', to: '', model: null }
+  /** The words a starter put here, which another starter replaces while they are untouched. */
+  let started = ''
 
   const list = triggerOn(words, {
     opens: /^\s*\/|(?:^|\s)@/,
@@ -550,6 +563,15 @@ export function boxOf(ctx, on) {
     node,
     words,
     focus: () => words.focus(),
+    /** Words offered, put in to be finished or sent: after what was typed, never over it. */
+    start(text) {
+      const typed = words.value === started ? '' : words.value.trimEnd()
+      words.value = typed === '' ? text : `${typed}\n${text}`
+      started = typed === '' ? text : ''
+      draw()
+      words.focus()
+      words.setSelectionRange?.(words.value.length, words.value.length)
+    },
     say: (text) => textIn(said, text),
     /** What it is on and what it says there: the words left unsent in each place wait in it. */
     update(place, says) {

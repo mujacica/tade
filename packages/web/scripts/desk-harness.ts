@@ -44,7 +44,13 @@ export const DUO_OPEN = {
   touch: true,
   insets: [0, 0, 21, 0],
 } as const
-export type Size = (typeof SIZES)[number] | typeof DUO_OPEN
+export interface Size {
+  readonly name: string
+  readonly width: number
+  readonly height: number
+  readonly touch: boolean
+  readonly insets: readonly [number, number, number, number]
+}
 
 export const findings: Finding[] = []
 export const note = (check: string, where: string, ok: boolean, what: string) =>

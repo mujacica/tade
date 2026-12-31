@@ -15,7 +15,7 @@ const SIZES_KEY = 'tade.next.sizes'
  */
 export const SIZES = {
   rail: { prop: '--w-rail', min: 56, max: 120, start: 64, axis: 'x', word: 'the machines' },
-  side: { prop: '--w-side', min: 208, max: 520, start: 280, axis: 'x', word: 'the agents' },
+  side: { prop: '--w-side', min: 208, max: 520, start: 280, axis: 'x', word: 'the sidebar' },
   list: { prop: '--w-list', min: 280, max: 680, start: 400, axis: 'x', word: 'the Inbox list' },
   orch: { prop: '--h-orch', min: 104, max: 2_000, start: 192, axis: 'y', word: 'the orchestrator' },
   orchw: { prop: '--w-orch', min: 320, max: 900, start: 400, axis: 'x', word: 'the orchestrator' },

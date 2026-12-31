@@ -671,12 +671,13 @@ declare module '*/assets/next/place.js' {
     projects: readonly string[]
     byProject: boolean
     machine?: string
-    /** The whole machine's terminals, with project only as New terminal's default (`?list=1`). */
+    /** The whole machine's terminals, or the Threads place's channels themselves (`?list=1`). */
     list?: boolean
   }
   export const DESK: string
   export const HOME: Place
   export function crossPlace(place: Place): boolean
+  export function threadsUp(place: Place): Place
   export function onCard(place: Place): boolean
   export function placeOf(search: string): Place
   export function placeAt(pathname: string, search: string): Place
@@ -1844,8 +1845,15 @@ declare module '*/assets/next/threads.js' {
   export function notifySaid(thread: Said | null | undefined): string
   export function typingOf(thread: Said | null | undefined): string
   export function knowsOf(knows: Said | null | undefined): ({ head: string } | { row: string })[]
-  export function threadsKept(): { sort: Record<string, string>; side: boolean }
-  export function keepThreads(kept: { sort: Record<string, string>; side: boolean }): void
+  type ThreadsKept = {
+    sort: Record<string, string>
+    side: boolean
+    /** What was open last: a channel, and a thread or none. */
+    last?: { of: string; at: string }
+  }
+  export function threadsKept(): ThreadsKept
+  export function keepThreads(kept: ThreadsKept): void
+  export function startsOf(who: string | null): string[]
   type Channel = {
     key: string
     glyph: string

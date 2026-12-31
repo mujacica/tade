@@ -47,7 +47,10 @@ export function threadsPath(of, query = {}) {
 /** A count, small: none at nought, and never past 99. */
 export const smallCount = (n) => (n > 0 ? String(Math.min(n, 99)) : '')
 
-/** What this device keeps of the Threads place: each channel's sort, the sidebar put away. */
+/**
+ * What this device keeps of the Threads place: each channel's sort, the sidebar put away, and what
+ * was open there last (`last`: a channel, and a thread or none), where Threads opens again.
+ */
 const THREADS_KEY = 'tade.next.threads'
 
 /** What was kept, or nothing where the browser keeps nothing. */
@@ -57,6 +60,9 @@ export function threadsKept() {
     return {
       sort: read?.sort && typeof read.sort === 'object' ? read.sort : {},
       side: read?.side === true,
+      ...(typeof read?.last?.of === 'string' && typeof read.last.at === 'string'
+        ? { last: { of: read.last.of, at: read.last.at } }
+        : {}),
     }
   } catch {
     // Not JSON, or a private window: nothing kept.
@@ -72,6 +78,14 @@ export function keepThreads(kept) {
     // Not kept.
   }
 }
+
+/** What an empty channel offers to write, by who answers there: words for its box, never sent. */
+const STARTS = {
+  orchestrator: ['What is running now?', 'What needs me?', 'Start an agent to '],
+  agent: ['Look into ', 'Compare ', 'Write a plan for '],
+  nobody: ['Idea: ', 'Decision: ', 'To do: '],
+}
+export const startsOf = (who) => STARTS[who] ?? STARTS.orchestrator
 
 /** The channels as the side lists them, `#general` first, muted ones counting nothing. */
 export function railOf(places) {

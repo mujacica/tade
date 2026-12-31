@@ -69,7 +69,7 @@ const LOOKS = [
   { name: 'machine-agent', path: '/?v=agents&j=parcel-api&t=parcel-api/refill-limiter' },
   // Threads: the channels, one channel's page, and one thread. On a phone
   // these are three screens, one column at a time (`browser-desk-threads.ts` has the rest).
-  { name: 'threads-rail', path: '/?v=threads', waits: '.th-group a', phone: true },
+  { name: 'threads-rail', path: '/?v=threads&list=1', waits: '.th-group a', phone: true },
   {
     name: 'threads-channel',
     path: '/?v=threads&w=channel:releases',
