@@ -125,10 +125,43 @@ describe('dismissing what failed or got stuck', () => {
   })
 
   it('dismisses nothing that asks for an answer', () => {
-    const asks = task({ task: 'tade/a', mark: 'needs-you', reason: 'turn ended', since: T0 })
-    const [item] = fold([], [asks])
-    expect(item && dismissable(item)).toBe(false)
-    expect(fold([dismissed(item?.rev ?? '', 5, item?.key)], [asks])).toHaveLength(1)
+    for (const reason of ['asks you: which?', 'wants permission', 'wants approval: Bash']) {
+      const asks = task({ task: 'tade/a', mark: 'needs-you', reason, since: T0 })
+      const [item] = fold([], [asks])
+      expect(item && dismissable(item)).toBe(false)
+      expect(fold([dismissed(item?.rev ?? '', 5, item?.key)], [asks])).toHaveLength(1)
+    }
+  })
+
+  const files = (count: number, since = T0) =>
+    task({
+      task: 'tade/a',
+      mark: 'needs-you',
+      reason: `turn ended with ${count} uncommitted files`,
+      since,
+    })
+
+  it('dismisses a turn that ended on uncommitted files, until a later turn ends', () => {
+    const [item] = fold([], [files(64)])
+    expect(item && dismissable(item)).toBe(true)
+    const line = dismissed(item?.rev ?? '', 5, 'blocked:tade/a')
+    expect(fold([line], [files(64)])).toEqual([])
+    expect(fold([line], [files(63)])).toEqual([])
+    expect(fold([line], [files(64, T0 + 6 * MINUTE)])).toHaveLength(1)
+    // A question put since is never hidden with it.
+    expect(fold([line], [task({ ...files(64), reason: 'asks you: which?' })])).toHaveLength(1)
+  })
+
+  it('dismisses one that came back from Tade unsettled', () => {
+    const lines = [
+      event('inbox_handed', null, { keys: ['blocked:tade/a'], said: 'settle it' }, 2),
+      event('inbox_back', null, { keys: ['blocked:tade/a'] }, 3),
+    ]
+    const [item] = fold(lines, [files(64)])
+    expect(item).toMatchObject({ back: true, owner: 'person' })
+    expect(item && dismissable(item)).toBe(true)
+    const line = dismissed(item?.rev ?? '', 5, 'blocked:tade/a')
+    expect(fold([...lines, line], [files(64)])).toEqual([])
   })
 })
 

@@ -1022,6 +1022,11 @@ export class App {
     return this.heart.watchTools()
   }
 
+  /** Put away a stopped agent's Inbox item the person handed to this orchestrator. */
+  dismissHanded(task: string, because: string, id: string): Promise<string> {
+    return this.heart.dismissHanded(task, because, id)
+  }
+
   /** Remove a batch of agents through the same hidden, parallel path as the window. */
   removeAgents(tasks: readonly string[]): Promise<readonly (string | null)[]> {
     return this.heart.removeAgents(tasks)

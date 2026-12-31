@@ -78,6 +78,7 @@ describe('the tools the orchestrator has', () => {
       'tade_done',
       'tade_env_move',
       'tade_inbox',
+      'tade_inbox_dismiss',
       'tade_intake',
       'tade_intake_show',
       'tade_leftovers_decide',

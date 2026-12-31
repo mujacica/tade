@@ -511,7 +511,8 @@ export const EventType = z.enum([
    */
   'inbox_later',
   /**
-   * The person dismissed a failed or stuck item: `key`, the `rev` it was at, `surface` and `by`. It
+   * A failed, stuck or blocked item was dismissed, by the person or by the orchestrator they handed
+   * it to (with `why`): `key`, the `rev` it was at, `surface` and `by`. It
    * is out of the Inbox until its agent has started or stopped again (`waitingItems`); the task,
    * its folder and its files are as they were.
    */

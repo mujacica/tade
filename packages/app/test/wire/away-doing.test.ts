@@ -1,6 +1,7 @@
 import { homedir } from 'node:os'
 import type { TadeEvent, Task, Workspace } from '@tade/core'
 import { projector, reachOf } from '@tade/web'
+import { HELD_ON } from '@tade/workbench'
 import { describe, expect, it } from 'vitest'
 import { awayCollections } from '../../src/away.ts'
 import { SINCE_LINES, StateSince, sinceOf } from '../../src/away-since.ts'
@@ -174,5 +175,11 @@ describe('since when an agent is in its state', () => {
     expect(fold.of('a/one')).toBe(40_000)
     expect(fold.of('a/two')).toBeNull()
     expect([...SINCE_LINES]).toContain('run_exited')
+    // Only the window going and coming back is not the agent's state beginning again.
+    fold.add(line('lane_exited', 50_000, { lane: 'a/one/agent', detail: { reason: HELD_ON } }))
+    fold.add(line('run_started', 60_000, { detail: { back: true } }))
+    expect(fold.of('a/one')).toBe(40_000)
+    fold.add(line('run_started', 70_000))
+    expect(fold.of('a/one')).toBe(70_000)
   })
 })

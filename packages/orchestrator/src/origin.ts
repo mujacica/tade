@@ -293,6 +293,7 @@ export const REMOTE_TOOLS: Readonly<Record<string, Reaching>> = {
   tade_answer: { kind: 'local', because: DECIDES_FOR_SOMEBODY },
   // Takes an item out of the person's Inbox, which from away is one they never saw go.
   tade_ask_withdraw: { kind: 'local', because: DECIDES_FOR_SOMEBODY },
+  tade_inbox_dismiss: { kind: 'local', because: DECIDES_FOR_SOMEBODY },
   // An agent's own words, and what was answered: wider than a device's view.
   tade_inbox: { kind: 'local', because: READS_WIDE },
   // Takes the person's own words out of what every agent is told, on a line of
@@ -428,6 +429,7 @@ export const REMOTE_METHODS: Readonly<Record<string, Reaching>> = {
   'inbox/ask': never(DECIDES_FOR_SOMEBODY),
   'inbox/answer': never(DECIDES_FOR_SOMEBODY),
   'inbox/withdraw': never(DECIDES_FOR_SOMEBODY),
+  'inbox/dismiss': never(DECIDES_FOR_SOMEBODY),
   'inbox/list': never(READS_WIDE),
   'documents/delete': never(CONFIRMS),
   'documents/cleanup': never(CONFIRMS),

@@ -100,6 +100,8 @@ export interface ToolHostOptions {
    * sentence saying where, and the pictures among them.
    */
   handOff?: (task: string) => Promise<{ note: string; images: readonly WorkerImage[] }>
+  /** Put away a stopped agent's Inbox item the person handed over, with why: what came of it. */
+  dismissHanded?: (task: string, because: string) => Promise<string>
   /** Remove a batch through the window's own agent subject: each one's error, or null, in order. */
   removeAgents?: (tasks: readonly string[]) => Promise<readonly (string | null)[]>
   /**
@@ -326,6 +328,12 @@ export class ToolHost {
       ...documentMethods(tade),
       // Questions as Inbox items: `host-inbox.ts`.
       ...inboxMethods(tade),
+      'inbox/dismiss': async (p) => {
+        if (!opts.dismissHanded) throw new Error('the Inbox needs the Tade window open')
+        const reason = String(p.reason ?? '').trim()
+        if (!reason) throw new Error('say why it needs nothing more from them, in a sentence')
+        return opts.dismissHanded(String(p.task ?? ''), reason.slice(0, 600))
+      },
       // Updating what Tade runs and reloading the window: `host-machine.ts`.
       ...machineMethods(() => opts.updates),
       ...inventoryMethods(() => opts.inventory),

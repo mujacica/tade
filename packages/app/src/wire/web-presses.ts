@@ -77,7 +77,7 @@ import { checksOf, treeAt } from './web-trees.ts'
 // | `later` | `Decisions.laterAs`, DECISIONS' own Later | the item read again: still waiting, at the rev shown |
 // | `hand` | `Decisions.handAs`, DECISIONS' own Hand | the item read again at the rev shown, then sent once as the person's line |
 // | `seen` | `Decisions.seenAs`, DECISIONS' own look | each item read again: only one still waiting, at the rev shown, is written |
-// | `dismiss` | `Decisions.dismissAs`, DECISIONS' own Dismiss | the item read again: still failed or stuck, its agent not moved since |
+// | `dismiss` | `Decisions.dismissAs`, DECISIONS' own Dismiss | the item read again: still failed, stuck or blocked, its agent not moved since |
 // | `todo` | `confirmTodo`, `/todos`' own tick (`web-todos.ts`) | the item read again: as far along as it was drawn |
 // | `leftovers` | `Decisions.leftoversAs`, DECISIONS' Start each / Leave all | the item read again at the rev shown, its open items read again from the journal |
 //
@@ -102,7 +102,7 @@ export interface PressDoors {
   hand?(call: HandCall, from: From): Promise<Outcome>
   /** Inbox items looked at on a device, written as DECISIONS writes a look (`Decisions.seenAs`). */
   seen?(call: SeenCall, by: string): Promise<Outcome>
-  /** A failed or stuck item put away, as DECISIONS does (`Decisions.dismissAs`). */
+  /** A failed, stuck or blocked item put away, as DECISIONS does (`Decisions.dismissAs`). */
   dismiss?(call: DismissCall, by: string): Promise<Outcome>
   /** An agent's leftovers started each or all left, as DECISIONS does (`Decisions.leftoversAs`). */
   leftovers?(call: LeftoversCall, by: string): Promise<Outcome>

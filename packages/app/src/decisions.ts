@@ -82,7 +82,7 @@ export function handedSays(items: readonly Waiting[]): string {
   return [
     `The person handed you ${items.length === 1 ? 'this' : `these ${items.length}`} from the Inbox, to settle with what they say next:`,
     ...lines,
-    'Settle each with the tool for it — tade_approve or tade_deny for an approval, tade_steer for an agent that asked or stopped, for a document what they say it is — its agent told with tade_steer, follow-up queued naming its task in follows, or nothing — then tade_document_triage once, tade_proposal_decide for a proposal, tade_answer for a question put with tade_ask — then say in a line which you settled, and name any you could not.',
+    'Settle each with the tool for it — tade_approve or tade_deny for an approval, tade_steer for an agent that asked or stopped — or tade_inbox_dismiss for one that stopped and needs nothing more — for a document what they say it is — its agent told with tade_steer, follow-up queued naming its task in follows, or nothing — then tade_document_triage once, tade_proposal_decide for a proposal, tade_answer for a question put with tade_ask — then say in a line which you settled, and name any you could not.',
   ].join('\n')
 }
 

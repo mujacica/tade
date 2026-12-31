@@ -1419,24 +1419,53 @@ export class Decisions implements Subject {
    * One `inbox_dismissed` line, for the card and for a device alike: the item
    * out of the Inbox until its agent has moved again. Nothing else is touched.
    */
-  private async dismissWrite(item: Waiting, surface: 'window' | 'away', by: string): Promise<void> {
+  private async dismissWrite(
+    item: Waiting,
+    surface: 'window' | 'away' | 'orchestrator',
+    by: string,
+    because?: string,
+  ): Promise<void> {
     await this.wire.opts.client.log.append({
       type: 'inbox_dismissed',
       task: item.task,
-      detail: { key: item.key, rev: item.rev, surface, by },
+      detail: { key: item.key, rev: item.rev, surface, by, ...(because ? { why: because } : {}) },
     })
     await this.refreshed()
   }
 
   /**
-   * A failed or stuck item dismissed from a paired device (the `dismiss`
+   * A stopped agent's item the person handed over, put away by the orchestrator that has it
+   * (`tade_inbox_dismiss`): only while it is with it, and never one a gate holds or that asks
+   * something, each of which has its own way to be settled.
+   */
+  async dismissHanded(task: string, because: string, id: string): Promise<string> {
+    const item = this.waiting().find(
+      (one) => one.key === `blocked:${task}` || one.key === `stuck:${task}`,
+    )
+    if (item === undefined)
+      return `${task} has no stopped agent waiting in the Inbox: nothing to do`
+    if (item.handed === null || item.owner !== 'orchestrator' || this.whose(item) !== id)
+      throw new Error(
+        `${task} is with the person, not you: only what they handed you is yours to put away`,
+      )
+    if (this.wire.live?.queueFacts().gated?.has(task))
+      throw new Error(`${task} is held by a gate: settle the gate instead`)
+    if (!dismissable({ ...item, owner: 'person' }))
+      throw new Error(`${task} waits for an answer: give it one instead`)
+    await this.dismissWrite(item, 'orchestrator', 'orchestrator', because)
+    return `${task} is out of the Inbox until its agent moves again. Its agent, files and branch are as they were.`
+  }
+
+  /**
+   * A failed, stuck or blocked item dismissed from a paired device (the `dismiss`
    * verb): read again here by its key, and refused where it is gone, cannot be
    * dismissed, or its agent has moved since the page drew it.
    */
   async dismissAs(call: DismissCall, by: string): Promise<Outcome> {
     const item = this.waiting().find((one) => one.key === call.item)
     if (item === undefined) throw new NotThere('that one is not waiting any more')
-    if (!dismissable(item)) throw new NotOffered('only what failed or got stuck can be dismissed')
+    if (!dismissable(item))
+      throw new NotOffered('that one waits for an answer: it cannot be dismissed')
     const now = dismissRev(item)
     if (now !== call.was) throw new Moved('that one has changed since it was drawn', now)
     await this.dismissWrite(item, 'away', by)
