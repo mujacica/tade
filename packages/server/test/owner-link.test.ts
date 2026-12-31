@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
+import { until } from '@tade/integrations-core/conformance'
 import { makeDeviceKey } from '@tade/protocol/keys'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
@@ -158,9 +159,12 @@ describe('an owner link', () => {
       .map((line) => JSON.parse(line) as { kind: string; rpId?: string })
       .filter((line) => line.kind === 'made')
     expect(made.map((line) => line.rpId)).toEqual(['127.0.0.1', 'localhost'])
-    const proved = await server.journal.read({ types: ['web_proved'] })
-    expect(proved.map((line) => line.detail.what)).toContain(
-      'the owner made another passkey, at localhost, with an owner link',
+    // The desk answers without waiting for its journal line, so the line may land after the reply.
+    await until('the new passkey journalled', async () =>
+      (await server.journal.read({ types: ['web_proved'] })).some(
+        (line) =>
+          line.detail.what === 'the owner made another passkey, at localhost, with an owner link',
+      ),
     )
   })
 
