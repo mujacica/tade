@@ -126,6 +126,9 @@ export const CUT_ALLOWED: readonly Cut[] = [
   { selector: '.wr-n', how: 'ellipsis', mark: null },
   { selector: '.wb-w > *', how: 'ellipsis', mark: null },
   { selector: '.w-facts dd', how: 'ellipsis', mark: null },
+  // The phone agent's model or thinking value: a long one ends in an ellipsis;
+  // its press opens the list, where the current choice and every choice read whole.
+  { selector: '.agent-bar .vital-said', how: 'ellipsis', mark: null },
   // The phone's compact agent title: the whole name is its title and the
   // heading of its menu, while the strip keeps every action one finger away.
   { selector: '.agent-bar.is-compact .mh h2', how: 'ellipsis', mark: null },
