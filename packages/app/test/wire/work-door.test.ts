@@ -156,12 +156,14 @@ describe('the thread agents’ records are read on', () => {
     )
     const record = async () => JSON.parse((await door.ask(job(), never)) as string).record
     expect(await record()).toBe('1')
-    const late = Date.now() + 10_000
-    // A new thread counts from one again.
-    while ((await record()) !== '1' && Date.now() < late) {
+    // A new thread counts from one again. Bounded by asks and not by a clock: starting
+    // that thread took over 10 s on a loaded CI runner, and its answer was right.
+    let last = await record()
+    for (let asks = 0; last !== '1' && asks < 50; asks += 1) {
       await new Promise((done) => setTimeout(done, 20))
+      last = await record()
     }
-    expect(Date.now()).toBeLessThan(late)
+    expect(last).toBe('1')
   })
 
   it('never holds the window up for a line of many megabytes, or ten agents at once', async () => {
