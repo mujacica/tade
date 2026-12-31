@@ -5,20 +5,20 @@
   ▀▀│ □ Changed only           5  │                                                                                │    
   ▄▄│                             │  push never · approvals bypass · checks before push · red hold · wakes 8 · …   │    
    #│▌ Agents                    ▕│                                                                                │    
-  ▀▀│▌   push never · approvals… ▕│ EVERY THREAD                                                                  ▕│    
-────│▌                           ▕│ Model for threads                medium — Default model               ▾       ▕│    
+  ▀▀│▌   push never · approvals… ▕│                                                                               ▕│    
+────│▌                           ▕│ Thinking for threads             as medium tasks (the harness decide… ▾       ▕│    
 ▖ ▄▄│  Talking to Tade           ▕│                                                                               ▕│    
-▌  M│    Tade on its default · … ▕│ Thinking for threads             as medium tasks (the harness decide… ▾       ▕│    
+▌  M│    Tade on its default · … ▕│ Account for threads              as medium tasks (own sign-in)        ▾       ▕│    
 ▘ ▀▀│                            ▕│                                                                               ▕│    
-    │  Away & notifications    ● ▕│ Account for threads              as medium tasks (own sign-in)        ▾       ▕│    
+    │  Away & notifications    ● ▕│ Name new threads with            small — Default model                ▾       ▕│    
     │    away off · reach loopb… ▕│                                                                               █│    
-    │                            ▕│ Name new threads with            small — Default model                ▾       █│    
+    │                            ▕│ Archive quiet threads after       ‹   14   ›                                  █│    
     │  Projects              ▲ 1 ▕│                                                                               ▕│    
-    │    2 differ from machine   ▕│ Archive quiet threads after       ‹   14   ›                                  ▕│    
+    │    2 differ from machine   ▕│ Tell me when a thread replies    all, in threads you started or wrot… ▾       ▕│    
 ────│                            ▕│                                                                               ▕│    
-    │  Project groups            ▕│ Tell me when a thread replies    all, in threads you started or wrot… ▾       ▕│╮   
-   ▦│    none yet                ▕│                                                                               ▕││   
-   ≡│                            ▕│ IN #GENERAL                                                                   ▕││   
+    │  Project groups            ▕│ IN #GENERAL                                                                   ▕│╮   
+   ▦│    none yet                ▕│ Who answers in #general          as every thread (the channel’s orch… ▾       ▕││   
+   ≡│                            ▕│                                                                               ▕││   
    ○│  This machine            ● ▕│ Model in #general                as every thread (medium — Default m… ▾       ▕│╯   
     │    laptop · awake          ▕│                                                                               ▕│    
 ━   │                            ▕│▌Thinking in #general             as every thread (the harness decide… ▾       ▕│   ━

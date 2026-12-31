@@ -6,7 +6,12 @@ import { ChannelActBody, threadsToldTo } from '../src/threads.ts'
 
 const told = (name: string, body: unknown, threadOwners: boolean, threadModels = true) =>
   JSON.parse(
-    threadsToldTo(name, JSON.stringify(body), { threadModels, threadOwners, attachments: true }),
+    threadsToldTo(name, JSON.stringify(body), {
+      threadModels,
+      threadOwners,
+      attachments: true,
+      channelStream: true,
+    }),
   )
 const owners = [{ id: 'northwind', name: 'Northwind', accounts: ['nw-team'] }]
 

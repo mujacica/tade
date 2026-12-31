@@ -218,6 +218,8 @@ export function threadBelow(
       facts.owners?.all,
       replies,
       () => false,
+      () => null,
+      { facts, now },
     ),
   )
   if (lines.length === 0)

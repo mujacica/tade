@@ -141,10 +141,6 @@ body.on-talk:has(.top-team:not([hidden])) .top-inbox {
   .top-team {
     max-width: 55%;
   }
-  /* A phone's row is the project tabs' too: the mark, its word in its label. */
-  .team-todos > span {
-    display: none;
-  }
 }
 @media (pointer: coarse) {
   .team-talk-more {
@@ -156,6 +152,18 @@ body.on-talk:has(.top-team:not([hidden])) .top-inbox {
     min-height: 44px;
     justify-content: center;
   }
+}
+
+/* A phone's or a Duo's two lists of the one in front, under its name (`team-screen.js`). */
+.team-links {
+  flex: none;
+  display: flex;
+  gap: var(--s2);
+  padding: var(--s1) var(--s2);
+  border-bottom: 1px solid var(--line);
+}
+.team-links[hidden] {
+  display: none;
 }
 
 /* The head, one line: the letter, the name, its state, and a mark and a figure for each kind. */

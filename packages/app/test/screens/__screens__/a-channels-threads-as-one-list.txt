@@ -1,38 +1,38 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS  3                     / search  ▕│ # general                                                                                     ✎ New thread  
-▌  1  │                                          ▕│ Tade answers · new threads on Opus 5.5                                                                      
-▘ ▀▀▀ │  # general                             2 ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+▖ ▄▄▄ │ THREADS  3                     / search  ▕│ # general                                                                                    Tade answers ▾ 
+▌  1  │                                          ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+▘ ▀▀▀ │  # general                             2 ▕│                                                                                                             
   ▄▄▄ │  # releases                            1 ▕│                                                                                                             
-   #  │  # incidents                             ▕│  ● ★ Fan noise on the laptop                                                                   1 new  10m   
-  ▀▀▀ │                                          ▕│    Tade: Window at 0.2 cores, agents idle. Something outside Tade. Started an agent here to lo…  ◆ working  
+   #  │  # incidents                             ▕│                                                                                                             
+  ▀▀▀ │                                          ▕│                                                                                                             
 ──────│  + Add channel                           ▕│                                                                                                             
-▖ ▄▄▄ │                                          ▕│  ● Disk space in Downloads                                                                     1 new  49m   
-▌  M  │                                          ▕│    agent: 41 GB in 212 files older than a year, most of it .dmg installers.                                 
+▖ ▄▄▄ │                                          ▕│                                                                                                             
+▌  M  │                                          ▕│                                                                                                             
 ▘ ▀▀▀ │                                          ▕│                                                                                                             
-      │                                          ▕│    Regal plan scrutiny                                                                              12:22   
-      │                                          ▕│    You: ok, write it up as a one-pager                                                                      
       │                                          ▕│                                                                                                             
-      │                                          ▕│  ▸ Archived · 1                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
       │                                          ▕│                                                                                                             
       │                                          ▕│                                                                                                             
       ┃                                          ▕│                                                                                                             
+      │                                          ▕│  ▸ Archived · 1                                                                                             
       │                                          ▕│                                                                                                             
+      │                                          ▕│ ────────────────────────────────────────────────── Today ────────────────────────────────────────────────── 
       │                                          ▕│                                                                                                             
+      │                                          ▕│ ▌ you  12:20                                                                                                
+      │                                          ▕│   read the Regal plan and tell me what is weak in it                                                        
+      │                                          ▕│   └ 1 reply · 12:22                                                                                         
       │                                          ▕│                                                                                                             
+      │                                          ▕│ ▌ you  13:10                                                                                                
+      │                                          ▕│   what is taking all the space in Downloads?                                                                
+──────│                                          ▕│ ● └ its agent · 1 reply · 49m                                                                               
       │                                          ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
-──────│                                          ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
-   ▦  │                                          ▕│                                                                                                             
-   ≡  │                                          ▕│                                                                                                             
-   ○  │                                          ▕│                                                                                                             
-      │                                          ▕│ j/k move · enter open · J/K unread · [ ] channel · n new thread · s sort · a automations · / search         
+   ▦  │                                          ▕│ ▌ you  13:48  ★                                                                                             
+   ≡  │                                          ▕│   why is my laptop’s fan going?                                                                             
+   ○  │                                          ▕│ ● └ Tade · 1 reply · 12m · ⠋ its agent working                                                              
+      │                                          ▕│ j/k move · enter open · J/K unread · [ ] channel · n message · s sort · a automations · / search            
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕
@@ -40,7 +40,7 @@
                                                                                                                                                                ▕
                                                                                                                                                                ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
-────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Ask Tade anything                                                                                                                                              
+─ ↳ # general ─ Tade answers ▾ ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Message # general · @ asks somebody else · / commands                                                                                                          
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

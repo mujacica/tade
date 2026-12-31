@@ -1,26 +1,26 @@
  ▄▀   T A D E    Threads  # releases                                                       ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS  1                     / search  ▕│ # releases                   ✎ New thread  │ ‹ # releases  Release 0.6.0  ? asks you              ★   wide  
-▌  1  │                                          ▕│ Tade answers · links tade-mobile, tade     │ Tade answers · 6 msgs · started Sun 13 Sep 12:10 · task tade/… 
-▘ ▀▀▀ │  # general                               ▕│────────────────────────────────────────────│────────────────────────────────────────────────────────────────
-  ▄▄▄ │  # releases                            1 ▕│                                            │ ▌ you  12:10                                                  █
-   #  │  # incidents                             ▕│ ▌? ★ Release 0.6.0            1 new  20m   │   Cut 0.6.0 once the two agents land. Track it here.          █
-  ▀▀▀ │                                          ▕│ ▌  Tade: Made Weekly release…  ? asks you  │                                                               █
-──────│  + Add channel                           ▕│                                            │ Tade 12:12  tade/release-0-6-0 was made here                  █
-▖ ▄▄▄ │                                          ▕│    mobile-0-1-0-testflight           40m   │                                                               █
-▌  M  │                                          ▕│    nothing said yet                        │ Tade 12:12  Tag tade 0.6.0 and push it                        █
-▘ ▀▀▀ │                                          ▕│                                            │                                                               █
-      ┃                                          ▕│    Weekly release notes · 2026-09… 13:00   │ ▌ Tade  12:13                                                 █
-      │                                          ▕│    nothing said yet                        │   release-0-6-0 in tade; linked it here.                      █
-      │                                          ▕│                                            │                                                               █
-      │                                          ▕│                                            │ ▌ you  12:40                                                  █
-      │                                          ▕│                                            │   @mobile-0-1-0-testflight is the build up?                   ▕
-──────│                                          ▕│                                            │                                                               ▕
-      │                                          ▕│                                            │ ▌ Tade  12:41                                                 ▕
-   ▦  │                                          ▕│                                            │   Yes: build 14 is in TestFlight.                             ▕
-   ≡  │                                          ▕│                                            │                                                               ▕
-   ○  │                                          ▕│ follows: task:release-* in tade, tade-mob… │ ▌ you  12:44                                                  ▕
-      │                                          ▕│ j/k move · enter open · J/K unread · [ ] … │ b back · w wide · i who · M model · p pin · m mute · f follow… 
+▖ ▄▄▄ │ THREADS  1                     / search  ▕│ # releases                            Tade answers ▾ │ Release 0.6.0  ? asks you              ★   wide   ×  
+▌  1  │                                          ▕│ links tade-mobile, tade                              │ Tade answers ▾ · 6 msgs · started Sun 13 Sep 12:10 … 
+▘ ▀▀▀ │  # general                               ▕│──────────────────────────────────────────────────────│──────────────────────────────────────────────────────
+  ▄▄▄ │  # releases                            1 ▕│                                                      │   @mobile-0-1-0-testflight is the build up?         ▕
+   #  │  # incidents                             ▕│                                                      │                                                     ▕
+  ▀▀▀ │                                          ▕│                                                      │ ▌ Tade  12:41                                       ▕
+──────│  + Add channel                           ▕│                                                      │   Yes: build 14 is in TestFlight.                   ▕
+▖ ▄▄▄ │                                          ▕│ ────────────────────── Today ─────────────────────── │                                                     ▕
+▌  M  │                                          ▕│                                                      │ ▌ you  12:44                                        ▕
+▘ ▀▀▀ │                                          ▕│ ▌ you  12:10  ★                                      │   /every fri 16:00 post merged PRs here             ▕
+      ┃                                          ▕│   Cut 0.6.0 once the two agents land. Track it       │                                                     █
+      │                                          ▕│   here.                                              │ ▌ Tade  12:45                                       █
+      │                                          ▕│ ● └ Tade · 5 replies · 12:45 · ? asks you            │   Made Weekly release notes: posts a thread here    █
+      │                                          ▕│                                                      │   each Friday.                                      █
+      │                                          ▕│ ▌ Tade  12:20                                        │                                                     █
+──────│                                          ▕│   Ship Tade Mobile 0.1.0 to TestFlight               │   ╭─ asks you ──────────────────────────────────    █
+      │                                          ▕│                                                      │   │ ? Wants to push to origin/main: git push        █
+   ▦  │                                          ▕│ ▌ Weekly release notes · 2026-09-…  13:00            │   │   --follow-tags origin main                     █
+   ≡  │                                          ▕│   Weekly release notes                               │   │ 1   Allow   ★  2   Deny…    3   Always          █
+   ○  │                                          ▕│ follows: task:release-* in tade, tade-mobile         │   ╰ also in Inbox ›                                 █
+      │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ b close · w wide · n message the channel · i who · … 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕
@@ -28,7 +28,7 @@
                                                                                                                                                                ▕
                                                                                                                                                                ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
-─ ↳ Release 0.6.0 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Reply to the agent · @tade asks Tade · / commands                                                                                                              
+─ ↳ # releases › Release 0.6.0 ─ To Tade ▾ ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Reply · @ asks somebody else · / commands                                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

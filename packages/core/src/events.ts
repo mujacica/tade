@@ -1289,7 +1289,8 @@ export const EventType = z.enum([
   /**
    * A topic thread begun by the person or the orchestrator: `thread`
    * (`topic:<id>`, minted once), `home` (a place), `title`, and `said`, the
-   * words it began with, verbatim.
+   * words it began with, verbatim. `answerer` is who answers in it from then on
+   * (`ThreadAnswerer`), and `to` whom its first words asked, by id.
    */
   'thread_started',
   /**
@@ -1327,8 +1328,17 @@ export const EventType = z.enum([
    * Nobody is answering in a thread as they should (`thread`, `why`): its own
    * agent did not start, or its orchestrator could not answer. `says` is drawn
    * in the thread, so nobody waits on what is not there; `with` is whose it is.
+   * `answers` and `from` are the line that asked and who could not answer it.
    */
   'thread_trouble',
+  /**
+   * Who answers in a thread from now on (`thread`, `answerer`: `orchestrator`,
+   * `agent`, `nobody`, or a task's id, `by`), chosen on its box. A mention asks
+   * for one message and never writes this (`who-answers.ts`).
+   */
+  'thread_with',
+  /** What nobody could answer in a thread, asked again (`thread`, `answers`: the line's seq, `to`, `by`). */
+  'thread_retried',
   /** A summary beside a thread (`thread`, `upTo`, `n`, `text`), never in place of a word. */
   'thread_summary',
   /**
@@ -1828,6 +1838,8 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   thread_seen: 'routine',
   // Routine: its thread says it, where the person is reading, and its answer follows.
   thread_trouble: 'routine',
+  thread_with: 'routine',
+  thread_retried: 'routine',
   thread_summary: 'routine',
   thread_model: 'routine',
   thread_notify: 'routine',

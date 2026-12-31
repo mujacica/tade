@@ -1,12 +1,12 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS  3                     / search  ▕│ ✎ New thread  # general                                                                         Opus 5.5 ▾  
+▖ ▄▄▄ │ THREADS  3                     / search  ▕│ # general                                                                                    Tade answers ▾ 
 ▌  1  │                                          ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ▘ ▀▀▀ │  # general                             2 ▕│                                                                                                             
   ▄▄▄ │  # releases                            1 ▕│                                                                                                             
-   #  │  # incidents                             ▕│  Say what it is about on the line below: the first thing you send starts it,                                
-  ▀▀▀ │                                          ▕│  with an agent of its own on this model, and names it from your words.                                      
-──────│  + Add channel                           ▕│  Nothing is kept until then — leave it and it is gone.                                                      
+   #  │  # incidents                             ▕│                                                                                                             
+  ▀▀▀ │                                          ▕│                                                                                                             
+──────│  + Add channel                           ▕│                                                                                                             
 ▖ ▄▄▄ │                                          ▕│                                                                                                             
 ▌  M  │                                          ▕│                                                                                                             
 ▘ ▀▀▀ │                                          ▕│                                                                                                             
@@ -17,22 +17,22 @@
       │                                          ▕│                                                                                                             
       │                                          ▕│                                                                                                             
       ┃                                          ▕│                                                                                                             
+      │                                          ▕│  ▸ Archived · 1                                                                                             
       │                                          ▕│                                                                                                             
+      │                                          ▕│ ────────────────────────────────────────────────── Today ────────────────────────────────────────────────── 
       │                                          ▕│                                                                                                             
+      │                                          ▕│ ▌ you  12:20                                                                                                
+      │                                          ▕│   read the Regal plan and tell me what is weak in it                                                        
+      │                                          ▕│   └ 1 reply · 12:22                                                                                         
       │                                          ▕│                                                                                                             
+      │                                          ▕│ ▌ you  13:10                                                                                                
+      │                                          ▕│   what is taking all the space in Downloads?                                                                
+──────│                                          ▕│ ● └ its agent · 1 reply · 49m                                                                               
       │                                          ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
-──────│                                          ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
-   ▦  │                                          ▕│                                                                                                             
-   ≡  │                                          ▕│                                                                                                             
-   ○  │                                          ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
+   ▦  │                                          ▕│ ▌ you  13:48                                                                                                
+   ≡  │                                          ▕│   why is my laptop’s fan going?                                                                             
+   ○  │                                          ▕│ ● └ Tade · 1 reply · 12m · ⠋ its agent working                                                              
+      │                                          ▕│ j/k move · enter open · J/K unread · [ ] channel · n message · s sort · a automations · / search            
 ━   orchestrator     ✎ New thread      +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕
@@ -40,7 +40,7 @@
                                                                                                                                                                ▕
                                                                                                                                                                ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
-───────────────────────────────────────────────────────────────────────────────────────────────────────  enter sends · shift+enter new line · ↑ ctrl+r history ─
- ▏                                                                                                                                                              
+─ ↳ # general ─ a new agent answers ▾ on Opus 5.5 ▾ ─────────────────────────────────────────  enter sends · shift+enter new line · ctrl+c clears, again quits ─
+ why is my fan so loud?▏                                                                                                                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

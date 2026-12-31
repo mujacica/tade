@@ -114,34 +114,49 @@ export function threadsFind(ctx, parts) {
     }, REST_MS)
   }
 
-  /** The open channel's order, kept for it on this device. */
-  async function sortMenu() {
-    const channel = parts.open()
-    if (channel === '' || !(await sheet())) return
-    if (!menu.open(parts.sortPress, 'Sort threads')) return
-    const now = parts.kept.sort[channel] ?? 'recent'
-    menu.draw([
-      SORTS.map((one) => ({
-        label: one.said,
-        glyph: 'filter',
-        on: one.key === now,
-        pick() {
-          if (one.key === 'recent') delete parts.kept.sort[channel]
-          else parts.kept.sort[channel] = one.key
-          parts.keep()
-          parts.paint()
-        },
-      })),
-    ])
+  /** A channel's ⋯: how it is read, who answers in it, what a new agent runs on, its bell. */
+  async function channelMenu(from, channel, { answers, mute, model }) {
+    if (!channel || !(await sheet()) || !menu.open(from, `# ${channel.name}`)) return
+    const now = parts.kept.sort[channel.key] ?? 'sent'
+    const places = parts.places()
+    const runs = channel.model?.label ?? places?.model?.label
+    menu.draw(
+      [
+        SORTS.map((one) => ({
+          label: one.said,
+          glyph: one.key === 'sent' ? 'talk' : 'filter',
+          value: one.key === now ? '✓' : '',
+          on: one.key === now,
+          pick() {
+            if (one.key === 'sent') delete parts.kept.sort[channel.key]
+            else parts.kept.sort[channel.key] = one.key
+            parts.keep()
+            parts.paint()
+          },
+        })),
+        answers,
+        runs
+          ? [{ label: 'New agents here run on', glyph: 'thought', value: runs, pick: model }]
+          : [],
+        [{ label: channel.muted ? 'Unmute' : 'Mute', glyph: 'inbox', pick: mute }],
+      ].filter((group) => group.length > 0),
+      now === 'sent' ? '' : 'Its archived threads and automations are at the foot of the list.',
+    )
+  }
+
+  /** Who answers, chosen from `rows` at the press that says it. */
+  async function answersMenu(from, title, rows) {
+    if (!(await sheet()) || !menu.open(from, title)) return
+    menu.draw([rows])
   }
 
   /** What a thread runs on: as its channel, a size, a model, then thinking and the account (§5.3). */
-  async function modelMenu(chip, { thread, pick }) {
+  async function modelMenu(chip, { thread, chosen = null, channel: of = '', pick }) {
     if (!(await sheet())) return
     if (!menu.open(chip, 'What it runs on')) return
     const places = parts.places()
-    const channel = places?.channels?.find((each) => each.key === (thread?.home ?? parts.open()))
-    const mine = thread?.model
+    const channel = places?.channels?.find((each) => each.key === (thread?.home ?? of))
+    const mine = chosen ?? thread?.model
     const told = mine?.from === 'thread'
     const choice = (over) => ({
       model: mine?.asked ?? '',
@@ -269,14 +284,6 @@ export function threadsFind(ctx, parts) {
     )
   }
 
-  /** Who is in a thread (`whoOf`): who answers in it, then every agent called from it and how it stands. */
-  async function whoMenu(press, view, owners, open) {
-    const who = whoGroups(view, owners, open)
-    if (who.groups.length === 0 || !(await sheet()) || !menu.open(press, 'Who is in this thread'))
-      return
-    menu.draw(who.groups, who.note)
-  }
-
   /** A channel's Archived: folded at its foot, each a row; a new message brings one back. */
   function archived(answer, href, now) {
     const node = parts.archived
@@ -325,5 +332,5 @@ export function threadsFind(ctx, parts) {
     )
   }
 
-  return { search, sortMenu, modelMenu, threadMenu, ownerMenu, whoMenu, archived }
+  return { search, channelMenu, answersMenu, modelMenu, threadMenu, ownerMenu, archived }
 }

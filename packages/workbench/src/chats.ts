@@ -32,6 +32,7 @@ import {
   type TadeEvent,
   type TaskId,
   type ThinkingLevel,
+  type ThreadTold,
   threadAgentNotes,
   threadAgentOf,
   threadModelOf,
@@ -707,9 +708,25 @@ export const TOLD_THE_THREAD =
  * characters, oldest first. Its words are the thread's, so they are what it
  * carries on from rather than an instruction to act on now.
  */
-export function threadSoFar(title: string, lines: readonly ThreadWord[]): string {
+export function threadSoFar(
+  title: string,
+  lines: readonly ThreadWord[],
+  /** The words it was begun with, which its journal line keeps and its file does not. */
+  began?: { said: string; at: number },
+): string {
   // A summary beside the words is a line of the file too, and is told like them.
-  const said = lines.filter((one) => one.text.trim() !== '')
+  const first: ThreadWord[] = began?.said
+    ? [
+        {
+          n: 0,
+          at: new Date(began.at).toISOString(),
+          author: 'you',
+          surface: 'tade',
+          text: began.said,
+        },
+      ]
+    : []
+  const said = [...first, ...lines].filter((one) => one.text.trim() !== '')
   const kept: string[] = []
   let size = 0
   for (const one of said.slice(-TOLD_LINES).reverse()) {
@@ -725,6 +742,15 @@ export function threadSoFar(title: string, lines: readonly ThreadWord[]): string
     ...(left > 0 ? [`(${left} earlier line${left === 1 ? '' : 's'} not shown)`] : []),
     ...kept.reverse(),
   ].join('\n')
+}
+
+/**
+ * The person's words a thread began with, for its agent: none where the orchestrator began it, and
+ * none where there are several orchestrators, since those words may have been said to another.
+ */
+function beganWith(told: ThreadTold | undefined, several: boolean) {
+  const { started } = told ?? {}
+  return started && !several && started.by !== 'orchestrator' ? started : undefined
 }
 
 /**
@@ -770,40 +796,6 @@ export async function channelSummariesFor(
       out.push({ thread: key, title: told.title ?? told.started?.title ?? key, summary: said })
   }
   return out
-}
-
-/**
- * A thread agent's last words in a turn, filed as a line of its thread
- * (design §4.3): the words to the thread's file, its `said_back` with
- * `author: 'agent'` and `n`, never the words. What could not be written is a
- * `warning` in words, never silence; one the journal cannot take either is thrown.
- */
-export async function agentReplied(
-  home: string,
-  log: { append(input: EventInput): Promise<TadeEvent> },
-  task: string,
-  text: string,
-  /** Whose the thread is, where there are several orchestrators (`forOrchestrator`). */
-  whose: { with?: string } = {},
-): Promise<void> {
-  const topic = topicOfAgent(task)
-  if (topic === null) return
-  try {
-    await replyInThread(home, (input) => log.append(input), topic, text, {
-      author: 'agent',
-      surface: 'tade',
-      ...whose,
-    })
-  } catch (err) {
-    // Said where it was lost; a journal that cannot take even that is the window's to report.
-    await log.append({
-      type: 'warning',
-      task,
-      detail: {
-        message: `what ${task} said could not be filed in its thread: ${err instanceof Error ? err.message : String(err)}`,
-      },
-    })
-  }
 }
 
 export type OpenThreadAgentRequest = OpenChatRequest
@@ -985,6 +977,12 @@ export async function openThreadAgent(
   })
   const opened = threadAgentInfo(record)
   if (!opened) throw new Error(`${agent} did not start in ${cwd}`)
+  // An agent of its own answers in its thread from now on, whoever began it.
+  if (placesFrom(said).threads.get(key)?.answerer !== 'agent')
+    await on.log?.append({
+      type: 'thread_with',
+      detail: { thread: key, answerer: 'agent', by: 'tade' },
+    })
   return opened
 }
 
@@ -1071,7 +1069,11 @@ export async function bringBackThreadAgent(
     const record = await startWithoutTask(on, {
       task,
       cwd: heard.cwd,
-      prompt: threadSoFar(told?.title ?? told?.started?.title ?? '', words),
+      prompt: threadSoFar(
+        told?.title ?? told?.started?.title ?? '',
+        words,
+        beganWith(told, owner !== null),
+      ),
       ...runsOn,
       openedAt: heard.openedAt,
     })
@@ -1132,7 +1134,11 @@ export async function freshThreadAgent(
   const record = await startWithoutTask(on, {
     task,
     cwd: heard.cwd,
-    prompt: threadSoFar(told?.title ?? told?.started?.title ?? '', words),
+    prompt: threadSoFar(
+      told?.title ?? told?.started?.title ?? '',
+      words,
+      beganWith(told, owner !== null),
+    ),
     ...threadAgentOn(on.config, places, key, owner?.id),
     openedAt: heard.openedAt,
   })

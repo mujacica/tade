@@ -1,11 +1,11 @@
  ▄▀   T A D E    Threads  # northwind                                                      ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS  4                     / search  ▕│ # northwind                                                                                   ✎ New thread  
-▌  1  │                                          ▕│  N  Northwind answers ▾                                                                                     
-▘ ▀▀▀ │  T  Tade                             +   ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+▖ ▄▄▄ │ THREADS  4                     / search  ▕│ # northwind                                                             N  Northwind ▾  Northwind answers ▾ 
+▌  1  │                                          ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+▘ ▀▀▀ │  T  Tade                             +   ▕│                                                                                                             
   ▄▄▄ │  # general                             2 ▕│                                                                                                             
-   #  │  # releases                            1 ▕│  ● Where do you live                                                                            1 new  5m   
-  ▀▀▀ │  # incidents                             ▕│    Northwind: With Northwind: I look after ledger, and hear of nothing else.                                
+   #  │  # releases                            1 ▕│                                                                                                             
+  ▀▀▀ │  # incidents                             ▕│                                                                                                             
 ──────│                                          ▕│                                                                                                             
 ▖ ▄▄▄ │  N  Northwind                        +   ▕│                                                                                                             
 ▌  M  │  # northwind                           1 ▕│                                                                                                             
@@ -27,12 +27,12 @@
       │                                          ▕│                                                                                                             
       │                                          ▕│                                                                                                             
       │                                          ▕│                                                                                                             
-──────│                                          ▕│                                                                                                             
+──────│                                          ▕│ ────────────────────────────────────────────────── Today ────────────────────────────────────────────────── 
       │                                          ▕│                                                                                                             
-   ▦  │                                          ▕│                                                                                                             
-   ≡  │                                          ▕│                                                                                                             
-   ○  │                                          ▕│                                                                                                             
-      │                                          ▕│ j/k move · enter open · J/K unread · [ ] channel · n new thread · s sort · a automations · / search         
+   ▦  │                                          ▕│ ▌ you  13:53                                                                                                
+   ≡  │                                          ▕│   where do you live                                                                                         
+   ○  │                                          ▕│ ● └ Northwind · 1 reply · 5m                                                                                
+      │                                          ▕│ j/k move · enter open · J/K unread · [ ] channel · n message · s sort · a automations · / search            
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕
@@ -40,7 +40,7 @@
                                                                                                                                                                ▕
                                                                                                                                                                ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
-────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Ask Tade anything                                                                                                                                              
+─ ↳ # northwind ─ Northwind answers ▾ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Message # northwind · @ asks somebody else · / commands                                                                                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

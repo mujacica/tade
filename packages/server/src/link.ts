@@ -363,6 +363,8 @@ export class ServerBackend implements LinkBackend {
       settings: true,
       // And the threads, as its person's own Tade folds them (`threads.ts`): read and pressed there.
       threads: true,
+      // And a channel as its messages, who may be asked there and who answers, by that same Tade.
+      channelStream: true,
       // And what a project's work has come to and usage over a window, its person's own Tade's
       // reads of its own (`readsHere`'s tree and usage halves): reviews, checks, logs and
       // findings in projects the person may read; usage across what that Tade runs.
@@ -576,13 +578,16 @@ export class ServerBackend implements LinkBackend {
     conversation: ConversationId,
     text: string,
     key: string,
+    _files?: readonly string[],
+    /** Whom a picker chose to answer it, by id: that Tade checks each again. */
+    to?: readonly string[],
   ): Promise<{ seq: number; again: boolean } | string> {
     // A thread by its key — a topic, a channel's run, a task's filed in a channel — is
     // its person's Tade's to keep, as its window's Threads place takes it (`ThreadTalk`);
     // `thread:<task>`, as a Server has always said it, is the server's.
     const thread = conversation.startsWith('thread:') ? conversation.slice('thread:'.length) : null
     if (thread !== null && threadKind(thread) !== null)
-      return this.opts.acts.threadSay(asker, thread, text, key)
+      return this.opts.acts.threadSay(asker, thread, text, key, to)
     if (orchestratorOf(conversation)?.talk != null) return Promise.resolve(NO_COMPANY_TALKS)
     return this.opts.conversations.say(conversation, text, {
       user: asker.user,

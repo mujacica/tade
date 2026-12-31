@@ -8,6 +8,7 @@ import {
   topicOfAgent,
 } from './chat.ts'
 import type { TadeEvent } from './events.ts'
+import { THEIR_WORDS } from './origin.ts'
 import {
   channelOf,
   DEFAULT_PLACE,
@@ -18,6 +19,7 @@ import {
   projectOfPlace,
   sectionOf,
   startedNamed,
+  type ThreadAnswerer,
   type ThreadModelTold,
   type ThreadNotify,
   type ThreadTitled,
@@ -25,6 +27,7 @@ import {
   toldOf,
 } from './places.ts'
 import type { SchedulePosts } from './schedule.ts'
+import { TADE } from './tade-id.ts'
 import type { Waiting } from './waiting.ts'
 
 // Threads: one conversation about one subject, with one home, linked — never
@@ -182,6 +185,26 @@ export interface ThreadLine {
    * this line. Absent where the wait was not read — never a wait of nothing.
    */
   waited?: number
+  /** Who said it, by id, where somebody answered: an orchestrator's, or an agent's (`tade/fix`). */
+  from?: string
+  /** Whom it asked, by id; empty where it asked nobody. Absent on a line from before that was written. */
+  to?: string[]
+  /** The line it answers, by its seq. */
+  answers?: number
+  /** Whom it answered in place of, by id, where they could not (a thread's own agent that did not start). */
+  instead?: string
+}
+
+/** A question put in a thread and not answered yet: worked out from its lines, never remembered. */
+export interface ThreadAsk {
+  /** The line that asked it. */
+  seq: number
+  /** Whom it asked, by id. */
+  to: string
+  /** When it was asked, or asked again (ms). */
+  at: number
+  /** Why nobody answered it, in words, where that was said: it waits for Try again, not for them. */
+  failed?: string
 }
 
 /** A file said with a line of a thread: its id, its own name, and whether a device may draw it. */
@@ -371,7 +394,7 @@ export interface RouteMemory {
    * The person's newest words in each thread (`said`, a topic begun with them), until the agent
    * they were handed to is told them: its `message_sent` is that copy, never a line of Tade's.
    */
-  handed: Map<string, string>
+  handed: Map<string, { words: string; to: Set<string> }>
 }
 
 /** An empty memory, for routing from the start of a journal. */
@@ -394,7 +417,7 @@ export function routeMemory(places?: Places): RouteMemory {
 /** Words as compared for being the same said twice: a mention off the front, spacing folded. */
 const handedWords = (words: string): string =>
   words
-    .replace(/^\s*@[\w./-]+[.,:;]*\s+/, '')
+    .replace(/^(?:\s*@[\w./-]+[.,:;]*\s+)+/, '')
     .replace(/\s+/g, ' ')
     .trim()
 
@@ -402,7 +425,10 @@ const handedWords = (words: string): string =>
  * Whether Tade's words to an agent (`message_sent`) are the person's own, handed on: the same
  * words, with at most where their pictures are kept added after them (`ThreadTalk.typed`).
  */
-function handedOn(person: string, told: string): boolean {
+function handedOn(person: string, words: string): boolean {
+  // Told in a thread of somebody else's, they are under their heading, with the thread above it.
+  const at = words.lastIndexOf(`${THEIR_WORDS}\n`)
+  const told = at < 0 ? words : words.slice(at + THEIR_WORDS.length + 1)
   const said = handedWords(person)
   const sent = handedWords(told)
   return said !== '' && (sent === said || sent.startsWith(`${said} (`))
@@ -655,7 +681,7 @@ export function threadOf(
       if (threadKind(said) === null || said === ORCHESTRATORS) return null
       if (event.type === 'said') {
         memory.lastWrote = said as ThreadKey
-        memory.handed.set(said, text(detail.text))
+        memory.handed.set(said, { words: text(detail.text), to: new Set() })
       }
       return routed(said as ThreadKey)
     }
@@ -663,7 +689,8 @@ export function threadOf(
       const thread = text(detail.thread)
       if (!thread.startsWith('topic:') || threadKind(thread) === null) return null
       // The words it was begun with are handed to its agent as its opening prompt.
-      if (text(detail.said) !== '') memory.handed.set(thread, text(detail.said))
+      if (text(detail.said) !== '')
+        memory.handed.set(thread, { words: text(detail.said), to: new Set() })
       return routed(thread as ThreadKey, text(detail.title))
     }
     case 'message_sent': {
@@ -676,12 +703,18 @@ export function threadOf(
       const own = threadOfTask(event.task, memory)
       for (const thread of [own, memory.lastWrote]) {
         const person = thread === null ? undefined : memory.handed.get(thread)
-        if (thread === null || person === undefined || !handedOn(person, text(detail.said)))
-          continue
-        memory.handed.delete(thread)
+        if (thread === null || person === undefined) continue
+        // Once each: a message may ask several, and the same words told one again are Tade's own.
+        if (person.to.has(event.task) || !handedOn(person.words, text(detail.said))) continue
+        person.to.add(event.task)
         return { ...routed(thread), relay: true }
       }
-      return onTask()
+      // What Tade tells a task's agent is that agent's conversation. In the thread its task was
+      // made in, only its card, its questions and its answers are said.
+      const at = onTask()
+      return at?.thread.startsWith('topic:') && own !== topicOfAgent(event.task)
+        ? { ...at, relay: true }
+        : at
     }
     case 'conversation_attached': {
       const thread = text(detail.thread)
@@ -695,6 +728,7 @@ export function threadOf(
       memory.taskHome.set(event.task, thread as ThreadKey)
       return routed(thread as ThreadKey)
     }
+    case 'thread_retried':
     case 'thread_trouble':
     case 'thread_summary': {
       const thread = text(detail.thread)
@@ -758,6 +792,7 @@ export const THREAD_READS = [
   'failed',
   'thread_message',
   'thread_trouble',
+  'thread_retried',
   // Placed nowhere: when a wait on CI began, which its `ci_settled` line says it waited from.
   'agent_waiting',
 ] as const
@@ -831,6 +866,23 @@ export interface Thread {
    * or called from here, as the journal says. What state each is in is asked where it is drawn.
    */
   agents: string[]
+  /** Who answers in it where a message mentions nobody. */
+  with: ThreadAnswerer
+  /**
+   * The message it hangs from, kept however long the thread grows: what its channel shows. Null
+   * for one told and never said in.
+   */
+  root: ThreadLine | null
+  /** Messages under its root (`countsMessage`): never the root itself, never a notice. Null unknown. */
+  replies: number | null
+  /** When the last of those was said (ms), or null where there is none. */
+  replied: number | null
+  /** Who answered in it, by id, the latest last, at most `THREAD_AGENTS_MOST`. */
+  answered: string[]
+  /** What was asked in it and is not answered yet, oldest first. */
+  asks: ThreadAsk[]
+  /** The person began it or wrote in it, from any device: what follows it by itself. */
+  wrote: boolean
 }
 
 /** The most agents a thread names (`Thread.agents`): the first seen, as it began. */
@@ -893,7 +945,7 @@ function byOf(event: TadeEvent): ThreadBy {
 function lineOf(event: TadeEvent): Omit<ThreadLine, 'seq' | 'at' | 'type'> {
   const words = wordsOf(event)
   const { n, with: whose } = event.detail
-  const line = {
+  const line: Omit<ThreadLine, 'seq' | 'at' | 'type'> = {
     ...words,
     ...(typeof n === 'number' && Number.isInteger(n) && n > 0 && 'thread' in event.detail
       ? { n }
@@ -902,10 +954,38 @@ function lineOf(event: TadeEvent): Omit<ThreadLine, 'seq' | 'at' | 'type'> {
       ? { owner: whose }
       : {}),
   }
+  if (event.type === 'said_back') {
+    const { answers, instead } = event.detail
+    return {
+      ...line,
+      from: answeredBy(event),
+      ...(typeof answers === 'number' ? { answers } : {}),
+      ...(typeof instead === 'string' ? { instead } : {}),
+    }
+  }
   // What went with the person's words, by id (`said`, a topic begun with them).
   if (event.type !== 'said' && event.type !== 'thread_started') return line
+  const to = askedOf(event)
+  if (to !== null) line.to = to
   const files = threadFilesOf(event.detail.files)
   return files.length === 0 ? line : { ...line, files }
+}
+
+/** Whom a line asked, by id, or null where it does not say (every line from before that was written). */
+function askedOf(event: Pick<TadeEvent, 'detail'>): string[] | null {
+  const { to } = event.detail
+  return Array.isArray(to) ? to.filter((one): one is string => typeof one === 'string') : null
+}
+
+/**
+ * Who a reply is from, by id: as it says, else a topic's own agent for an agent's, else the
+ * orchestrator it was said with.
+ */
+function answeredBy(event: Pick<TadeEvent, 'detail'>): string {
+  const { from, thread, with: whose, author } = event.detail
+  if (typeof from === 'string' && from !== '') return from
+  if (author === 'agent') return threadAgentOf(text(thread)) ?? 'agent'
+  return text(whose) || TADE
 }
 
 /** A line's words and kind, without what went with them. */
@@ -1005,6 +1085,8 @@ function wordsOf(event: TadeEvent): Omit<ThreadLine, 'seq' | 'at' | 'type'> {
       return of('notice', d.state === 'passed' ? 'CI passed' : 'CI failed', { by: 'tade' })
     case 'message_sent':
       return of('said', text(d.said), { by: 'tade' })
+    case 'thread_retried':
+      return of('notice', 'asked again', { by: 'tade' })
     case 'thread_trouble':
       return of('notice', text(d.says) || text(d.why) || 'nobody could answer', { by: 'tade' })
     case 'failed':
@@ -1120,6 +1202,13 @@ export class ThreadFolder {
       automations: 0,
       titled: 'first-words',
       agents: [],
+      with: 'orchestrator',
+      root: null,
+      replies: 0,
+      replied: null,
+      answered: [],
+      asks: [],
+      wrote: false,
     }
     this.all.set(key, thread)
     return thread
@@ -1147,6 +1236,12 @@ export class ThreadFolder {
         thread.messages === null || own.messages === null ? null : thread.messages + own.messages
       thread.first = Math.min(own.first || at, thread.first || at)
       for (const one of own.agents) noteAgent(thread, one)
+      for (const one of own.answered) noteAnswered(thread, one)
+      thread.asks = [...own.asks, ...thread.asks]
+      thread.wrote ||= own.wrote
+      if (thread.replies !== null)
+        thread.replies = own.replies === null ? null : thread.replies + own.replies
+      thread.replied = Math.max(own.replied ?? 0, thread.replied ?? 0) || null
       all.delete(own.key)
     }
     if (event.task) noteAgent(thread, event.task)
@@ -1176,12 +1271,29 @@ export class ThreadFolder {
       thread.task = event.task
     thread.first = thread.first === 0 ? at : Math.min(thread.first, at)
     thread.last = Math.max(thread.last, at)
-    if (countsMessage(event) && thread.messages !== null) thread.messages++
+    // Work made here is one card (`conversation_attached`), never that and a notice it was asked for.
+    // One begun on another platform is said by its notices, as before.
+    const made = `${event.task ?? 'a task'} was made here`
+    const carded = (line: ThreadLine) => line.type === 'conversation_attached' && line.says === made
+    if (event.type === 'task_created' && thread.lines.some(carded)) return
+    if (event.type === 'conversation_attached' && text(event.detail.integration) === 'tade')
+      thread.lines = thread.lines.filter(
+        (line) => line.type !== 'task_created' || line.task !== event.task,
+      )
+    const message = countsMessage(event)
+    if (message && thread.messages !== null) thread.messages++
     const line: ThreadLine = { seq: event.seq, at, type: event.type, ...lineOf(event) }
     if (event.type === 'ci_settled') {
       const from = memory.waitedFrom.get(text(event.detail.wait))
       if (from !== undefined && at >= from) line.waited = at - from
     }
+    if (line.by === 'you' || line.by === 'device') thread.wrote = true
+    if (rootless(thread)) thread.root = line
+    else if (message) {
+      if (thread.replies !== null) thread.replies++
+      thread.replied = at
+    }
+    asksMoved(thread, event, line)
     thread.lines.push(line)
     if (thread.lines.length > THREAD_LINES_KEPT) {
       thread.lines.shift()
@@ -1284,7 +1396,9 @@ export class ThreadFolder {
       thread.linkedInto = linked
       thread.subjects = told.subjects
       thread.pinned = pins.has(thread.key)
-      thread.followed = told.followed || thread.lines.some((line) => line.by === 'you')
+      // Unfollowed by hand wins over having written in it, until it is followed again.
+      thread.followed = told.followed || (told.unfollowed !== true && thread.wrote)
+      thread.with = told.answerer ?? answererBefore(thread)
       thread.muted = told.muted
       // Archived by Tade for going quiet, and spoken in since: back, by any line (design addendum).
       const quietSince = told.autoArchivedAt
@@ -1312,6 +1426,69 @@ export class ThreadFolder {
     )
     return { threads, byKey: all, threadOfTask: ofTask, threadOfAsked: ofAsked }
   }
+}
+
+/**
+ * Whether a thread's next line is its root: it has none, or the one it has is only the title the
+ * orchestrator gave it as it began, whose words are the first it says there.
+ */
+function rootless(thread: Pick<Thread, 'root' | 'title' | 'replies'>): boolean {
+  const { root } = thread
+  if (root === null) return true
+  if (root.type !== 'thread_started' || thread.replies !== 0) return false
+  return root.says === '' || (root.by === 'orchestrator' && root.says === thread.title)
+}
+
+/**
+ * Who answers in a thread from before anybody said: a task's own its agent, a topic with an
+ * agent of its own that one, and every other its channel's orchestrator, as each did.
+ */
+function answererBefore(thread: Pick<Thread, 'key' | 'kind' | 'agents'>): ThreadAnswerer {
+  if (thread.kind === 'task') return threadName(thread.key) as ThreadAnswerer
+  const own = threadAgentOf(thread.key)
+  return own !== null && thread.agents.includes(own) ? 'agent' : 'orchestrator'
+}
+
+/** What a line does to what waits for an answer in its thread: asks, answers, says why not, or asks again. */
+function asksMoved(thread: Thread, event: TadeEvent, line: ThreadLine): void {
+  const { answers } = event.detail
+  if (event.type === 'said' || event.type === 'thread_started') {
+    for (const to of line.to ?? []) thread.asks.push({ seq: line.seq, to, at: line.at })
+    return
+  }
+  if (event.type === 'said_back' && line.from !== undefined) {
+    noteAnswered(thread, line.from)
+    // One that names no line answers everything that one was asked here: an agent's last words.
+    const also = Array.isArray(event.detail.also) ? event.detail.also : []
+    thread.asks = thread.asks.filter(
+      (one) =>
+        (one.to !== line.from && one.to !== line.instead) ||
+        (typeof answers === 'number' && answers !== one.seq && !also.includes(one.seq)),
+    )
+    return
+  }
+  if (event.type === 'thread_trouble' && typeof answers === 'number') {
+    const from = text(event.detail.from)
+    thread.asks = thread.asks.map((one) =>
+      one.seq === answers && (from === '' || one.to === from) ? { ...one, failed: line.says } : one,
+    )
+    return
+  }
+  if (event.type === 'thread_retried' && typeof answers === 'number') {
+    const to = askedOf(event)
+    thread.asks = thread.asks.map((one) =>
+      one.seq === answers && (to === null || to.includes(one.to))
+        ? { seq: one.seq, to: one.to, at: line.at }
+        : one,
+    )
+  }
+}
+
+/** Somebody who answered in a thread, moved to the end: the latest last. */
+function noteAnswered(thread: Pick<Thread, 'answered'>, who: string): void {
+  thread.answered = [...thread.answered.filter((one) => one !== who), who].slice(
+    -THREAD_AGENTS_MOST,
+  )
 }
 
 /** An agent whose line landed in a thread, named once, first seen first. */
@@ -1410,6 +1587,8 @@ export interface PlaceView {
   threads: readonly Thread[]
   /** How many of its threads have words unread: threads, never lines. */
   unread: number
+  /** Of those, the ones the person follows: the number a channel wears. The rest only make it bold. */
+  unreadFollowed: number
   /** What in it waits on the person: counted by the Inbox, never drawn here as a second count. */
   waiting: number
   muted: boolean
@@ -1461,6 +1640,9 @@ export function threadArea(fold: ThreadFold, places: Places): ThreadArea {
       kind: 'channel',
       threads,
       unread: one.muted ? 0 : threads.filter((t) => !t.muted && t.unread > 0).length,
+      unreadFollowed: one.muted
+        ? 0
+        : threads.filter((t) => !t.muted && t.followed && t.unread > 0).length,
       waiting: threads.reduce((sum, t) => sum + t.waiting, 0),
       muted: one.muted,
       archived: one.archived,

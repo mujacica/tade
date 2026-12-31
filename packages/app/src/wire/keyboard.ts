@@ -11,6 +11,7 @@ import {
   type TuiInputListenerResult,
 } from '@earendil-works/pi-tui'
 import type { LaneId } from '@tade/core'
+import type { Askable } from '@tade/core/pure'
 import { remembered, SAID_MOST } from '@tade/core/pure'
 import {
   asPaste,
@@ -71,6 +72,7 @@ import type { Skin } from '../skin.ts'
 import { terminalSplitShown } from '../split.ts'
 import { AUTOMATIONS_ACTIONS } from '../view/automations.ts'
 import { boxWidth, cardWidth, DECISIONS_ACTIONS } from '../view/decisions.ts'
+import { mentionTyped, withMention } from '../view/mentions.ts'
 import { besideFirst } from '../view/split.ts'
 import { channelStep, THREADS_ACTIONS, threadsStep } from '../view/threads.ts'
 import { type Subject, saidDetail, type Wiring } from './context.ts'
@@ -155,6 +157,8 @@ export interface KeyboardDeps {
   threads(): Frame['threads']
   /** The skills the `/` menu lists after the commands, which tab completes too (`slash-skills.ts`). */
   skills?(): readonly Action[]
+  /** Who fits the name being typed after an `@` (`wire/mentions.ts`): what the arrows, enter and tab choose among. */
+  mentioned?(): readonly Askable[]
 }
 
 export class Keyboard implements Subject {
@@ -338,6 +342,9 @@ export class Keyboard implements Subject {
     const led = this.wire.state.leading && !isKeyRelease(data)
     if (led) this.wire.put({ ...this.wire.state, leading: false })
 
+    // A name being typed after an `@`: tab picks it, as enter does, rather than moving on.
+    if (this.wire.state.dictation !== null && key === 'tab' && this.pickName(false))
+      return { consume: true }
     // What the key does is the keymap's (`keymap.ts`), which a phone drawing
     // its own copy of the window runs too; what it asks done is carried out by
     // the one path a phone's act reaches as well (`wire/intents.ts`).
@@ -760,6 +767,15 @@ export class Keyboard implements Subject {
       this.wire.draw()
       return
     }
+    if ((key === 'up' || key === 'down') && (this.deps.mentioned?.() ?? []).length > 0) {
+      const found = this.deps.mentioned?.() ?? []
+      const reach = this.deps.reach('menu')
+      const shown = scrollable(reach) ? reach.shown : found.length
+      this.wire.put(menuPicked(this.wire.state, key === 'up' ? -1 : 1, found.length, shown))
+      this.wire.draw()
+      return
+    }
+    if (key === 'enter' && this.pickName(true)) return
     if (key === 'enter') {
       const typed = this.wire.state.dictation ?? ''
       if (isAction(typed) && this.wire.state.menuPick > 0 && !/\s/.test(typed.trim())) {
@@ -791,6 +807,26 @@ export class Keyboard implements Subject {
     }
     this.wire.put(setDictation(this.wire.state, this.editor.getText()))
     this.wire.draw()
+  }
+
+  /**
+   * The name picked after an `@` put on the line, and whether the key was spent on it. With enter
+   * (`sends`) a name already typed whole is sent rather than picked again; one that may not be
+   * asked there is spent and puts nothing, its row saying why.
+   */
+  private pickName(sends: boolean): boolean {
+    const typed = mentionTyped(this.wire.state)
+    const found = this.deps.mentioned?.() ?? []
+    const one = found[Math.min(this.wire.state.menuPick, found.length - 1)]
+    if (typed === null || one === undefined) return false
+    if (sends && typed.q.toLowerCase() === one.says.toLowerCase()) return false
+    if (one.why !== null) return true
+    const said = withMention(this.wire.state.dictation ?? '', typed.from, one)
+    this.selection.letGo()
+    this.editor.setText(said)
+    this.wire.put(setDictation(this.wire.state, said))
+    this.wire.draw()
+    return true
   }
 
   /**

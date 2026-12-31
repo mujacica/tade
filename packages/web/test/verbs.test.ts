@@ -216,6 +216,7 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
     account: '',
     thinking: '',
   },
+  channelanswers: { ...MACHINE, channel: 'channel:releases', answers: 'agent' },
   // Settings' card pages (`verbs-cards.ts`): an account renamed, a link taken away.
   accounts: { ...MACHINE, press: { do: 'rename', account: 'work', name: 'office' } },
   projects: { ...MACHINE, press: { do: 'unlink', project: 'tade', account: 'work' } },
@@ -407,6 +408,7 @@ describe('the verb table', () => {
         ['threadagent', 'agents'],
         // A channel's default model is a setting, as `set` is.
         ['channelmodel', 'projects'],
+        ['channelanswers', 'projects'],
         // What accounts run as and which projects they carry are the config's, as `set` is.
         ['accounts', 'projects'],
         ['projects', 'projects'],
@@ -739,6 +741,7 @@ describe('the lifecycle verbs', () => {
       'channel',
       'threadagent',
       'channelmodel',
+      'channelanswers',
       'accounts',
       'projects',
     ])
@@ -1245,6 +1248,7 @@ describe('the route table', () => {
       '/api/act/channel',
       '/api/act/threadagent',
       '/api/act/channelmodel',
+      '/api/act/channelanswers',
       '/api/act/accounts',
       '/api/act/projects',
     ])

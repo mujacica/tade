@@ -1,0 +1,278 @@
+import {
+  type Askable,
+  channelStream,
+  type StreamState,
+  streamState,
+  type ThreadAnswerer,
+  type ThreadLine,
+} from '@tade/core/pure'
+import {
+  type FileOut,
+  isoOf,
+  type LineOut,
+  lineOut,
+  type ThreadCalledState,
+  type ThreadsIn,
+  threadRev,
+  whoSaid,
+  wordsOfLine,
+} from './threads-out.ts'
+
+// Channels as Slack has them, said to a device (`tade/1`'s `channelStream`, `threads.ts`): a
+// channel's messages with what hangs under each, who may be asked there, who answers, what waits
+// for an answer and the work made in a thread. Pure, and beside `threads-out.ts` for its budget.
+//
+// Every word is cleaned as that file's are; the protocol's shapes are said again here because
+// this package does not import it.
+
+/** Who answers in a thread or a new one: who, and what the box calls them. */
+export interface WithOut {
+  who: ThreadAnswerer
+  name: string
+}
+
+export interface RootOut {
+  thread: string
+  title: string
+  by: ThreadLine['by']
+  who: string
+  from?: string
+  at: string
+  says: string
+  files?: FileOut[]
+  with: WithOut
+  faces: { id: string; name: string }[]
+  replies: number | null
+  replied: string | null
+  state: { is: StreamState; who: string | null } | null
+  unread: boolean
+  followed: boolean
+  muted: boolean
+  pinned: boolean
+  rev: string
+}
+
+export interface ChannelOut {
+  channel: string
+  roots: RootOut[]
+  left: number
+  before: string | null
+  why: string | null
+}
+
+export interface MentionOut extends Omit<Askable, 'state'> {
+  state: ThreadCalledState | null
+}
+
+export interface MentionsOut {
+  who: MentionOut[]
+  left: number
+  why: string | null
+}
+
+/** What was asked in a thread and waits, as `ThreadAskSaid`. */
+export interface AskOut {
+  line: number
+  to: string
+  name: string
+  at: string
+  ahead?: number
+  failed?: string
+}
+
+/** Work made in a thread, as `ThreadJobSaid`. */
+export interface JobOut {
+  task: string
+  title: string
+  state: ThreadCalledState
+  doing?: string
+  model?: string
+  at: string
+}
+
+/** What the window knows of one agent for its card: all that is known of it now. */
+export interface JobIn {
+  title: string | null
+  doing: string | null
+  model: string | null
+}
+
+const SAYS_MOST = 2_000
+const MENTIONS_MOST = 50
+const ASKS_MOST = 20
+const JOBS_MOST = 20
+
+const cut = (text: string, most: number) =>
+  text.length <= most ? text : `${text.slice(0, most - 1)}…`
+
+/** What somebody is called by their id: an orchestrator by its own name, an agent by its task's. */
+export function nameOf(id: string, more: ThreadsIn['more']): string {
+  if (id.startsWith('here/')) return 'Agent'
+  if (id.includes('/')) return cut(id.slice(id.indexOf('/') + 1), 120)
+  return cut(more?.owners?.name(id) ?? 'Tade', 120)
+}
+
+/** Who answers in a thread, with their name: whose it is where its orchestrator does. */
+export function withOut(who: ThreadAnswerer, owner: string, more: ThreadsIn['more']): WithOut {
+  if (who === 'nobody') return { who, name: 'Nobody' }
+  if (who === 'agent') return { who, name: 'Agent' }
+  return { who, name: nameOf(who === 'orchestrator' ? owner : who, more) }
+}
+
+/** A channel's messages, newest page or those before `before`. Null for a channel the area does not know. */
+export function channelOut(
+  input: ThreadsIn,
+  channel: string,
+  before: string | null,
+  most?: number,
+): ChannelOut | null {
+  const known = [...input.area.channels, ...input.area.archived].some((one) => one.key === channel)
+  if (!known) return null
+  const { more, clean } = input
+  const page = channelStream(input.fold.threads, channel as never, {
+    before,
+    ...(most === undefined ? {} : { most }),
+  })
+  const working = (agent: string) => more?.calledState?.(agent) === 'working'
+  return {
+    channel,
+    roots: page.roots.map(({ thread, line, replies, replied, faces }): RootOut => {
+      const owner = more?.owners?.ofThread(thread.key) ?? ''
+      const state = streamState(thread, working)
+      const from = line.from ?? (line.by === 'agent' ? (line.task ?? thread.task) : null)
+      return {
+        thread: thread.key,
+        title: cut(clean(thread.title), 300),
+        by: line.by,
+        who: cut(clean(rootSaidBy(line, thread, more)), 120),
+        ...(from ? { from } : {}),
+        at: isoOf(line.at),
+        says: cut(clean(wordsOfLine(line, thread.key, more)), SAYS_MOST),
+        ...(line.files?.length
+          ? {
+              files: line.files.slice(0, 10).map((one) => ({
+                id: one.id,
+                name: cut(clean(one.name), 200),
+                picture: one.picture,
+              })),
+            }
+          : {}),
+        with: withOut(thread.with, owner, more),
+        faces: faces.map((id) => ({ id, name: nameOf(id, more) })),
+        replies,
+        replied: replied === null ? null : isoOf(replied),
+        state:
+          state === null
+            ? null
+            : { is: state.state, who: state.who === null ? null : nameOf(state.who, more) },
+        unread: thread.unread > 0,
+        followed: thread.followed,
+        muted: thread.muted,
+        pinned: thread.pinned,
+        rev: threadRev(thread, input.agents.get(thread.key)),
+      }
+    }),
+    left: page.left,
+    before: page.before,
+    why: null,
+  }
+}
+
+/** Who a channel's message is by: an automation's by what it is called, where it says. */
+function rootSaidBy(
+  line: ThreadLine,
+  thread: Parameters<typeof whoSaid>[1],
+  more: ThreadsIn['more'],
+): string {
+  return line.from === undefined ? whoSaid(line, thread, more?.owners) : nameOf(line.from, more)
+}
+
+/** Who may be asked, in the order a picker draws them, bounded. */
+export function mentionsOut(who: readonly Askable[], clean: (text: string) => string): MentionsOut {
+  const kept = who.slice(0, MENTIONS_MOST)
+  return {
+    who: kept.map((one) => ({
+      ...one,
+      name: cut(clean(one.name), 120),
+      state: one.state as ThreadCalledState | null,
+      why: one.why === null ? null : cut(clean(one.why), 300),
+    })),
+    left: who.length - kept.length,
+    why: null,
+  }
+}
+
+/** The newest thing said in any of a channel's threads, for a phone's row. */
+export function newestIn(
+  threads: readonly ThreadsIn['fold']['threads'][number][],
+  input: Pick<ThreadsIn, 'clean' | 'more'>,
+): LineOut | null {
+  let at = 0
+  let out: LineOut | null = null
+  for (const thread of threads) {
+    const line = thread.lines.findLast((one) => one.kind === 'said')
+    if (line === undefined || line.at <= at) continue
+    at = line.at
+    out = lineOut(line, thread, input)
+  }
+  return out
+}
+
+/** What a line of a thread says beyond its words: who by id and name, whom it asked, what it answers, the work made at it. */
+export function lineMoreOut(
+  line: ThreadLine,
+  thread: Parameters<typeof whoSaid>[1],
+  input: Pick<ThreadsIn, 'clean' | 'more'>,
+): { from?: string; who: string; to?: string[]; answers?: number; job?: string } {
+  return {
+    ...(line.from === undefined ? {} : { from: line.from }),
+    who: cut(input.clean(rootSaidBy(line, thread, input.more)), 120),
+    ...(line.to?.length ? { to: line.to.slice(0, 4) } : {}),
+    ...(line.answers === undefined ? {} : { answers: line.answers }),
+    ...(line.type === 'conversation_attached' && line.task ? { job: line.task } : {}),
+  }
+}
+
+/** What waits for an answer in a thread, oldest first, each with what it waits behind or why it failed. */
+export function asksOut(
+  thread: ThreadsIn['fold']['threads'][number],
+  input: Pick<ThreadsIn, 'clean' | 'more'>,
+  ahead: (to: string, line: number) => number,
+): AskOut[] {
+  return thread.asks.slice(-ASKS_MOST).map((one) => {
+    const behind = one.failed === undefined && !one.to.includes('/') ? ahead(one.to, one.seq) : 0
+    return {
+      line: one.seq,
+      to: one.to,
+      name: nameOf(one.to, input.more),
+      at: isoOf(one.at),
+      ...(behind > 0 ? { ahead: behind } : {}),
+      ...(one.failed === undefined ? {} : { failed: cut(input.clean(one.failed), 400) }),
+    }
+  })
+}
+
+/** The work made in a thread: one card each, however much its agent does. */
+export function jobsOut(
+  thread: ThreadsIn['fold']['threads'][number],
+  input: Pick<ThreadsIn, 'clean' | 'more'>,
+  jobOf: (task: string) => JobIn,
+): JobOut[] {
+  const made = new Map<string, number>()
+  for (const line of thread.lines)
+    if (line.type === 'conversation_attached' && line.task && !made.has(line.task))
+      made.set(line.task, line.at)
+  return [...made].slice(0, JOBS_MOST).map(([task, at]) => {
+    const { title, doing, model } = jobOf(task)
+    const state = input.more?.calledState?.(task) ?? 'unknown'
+    const said = doing === null ? '' : input.clean(doing).replace(/\s+/g, ' ').trim()
+    return {
+      task,
+      title: cut(input.clean(title ?? task.slice(task.indexOf('/') + 1)), 300),
+      state,
+      ...(state === 'working' && said !== '' ? { doing: cut(said, 120) } : {}),
+      ...(model ? { model: cut(model, 40) } : {}),
+      at: isoOf(at),
+    }
+  })
+}

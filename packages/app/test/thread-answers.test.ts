@@ -1,7 +1,6 @@
 import { stripTerminalSequences } from '@earendil-works/pi-tui'
 import { describe, expect, it } from 'vitest'
 import type { ThreadsFacts } from '../src/frame.ts'
-import { addressed } from '../src/router.ts'
 import { COLOUR } from '../src/skin.ts'
 import { NO_POINTER } from '../src/ui.ts'
 import { DECISIONS_ACTIONS } from '../src/view/decisions.ts'
@@ -11,8 +10,7 @@ import { onThisMac } from './screens/scenarios/machines.ts'
 import { RELEASE_WAITS, THREAD_LINES, threadsFacts } from './screens/scenarios/threads.ts'
 
 // THREADS.md row 1.6: a question drawn in its thread is answered there with
-// the Inbox's own pick, so either place settles the one item; and a line typed
-// in a thread goes to whom its mention, or else the thread's kind, says.
+// the Inbox's own pick, so either place settles the one item.
 
 const asked = RELEASE_WAITS[0]
 const drawThread = (width: number, height = 30, over: Partial<ThreadsFacts> = {}) => {
@@ -98,48 +96,5 @@ describe('the row under a thread whose agent works', () => {
     const idle = new Map([['topic:r060', 'idle' as const]])
     expect(text({ ...quiet, agents: idle, doing })).not.toContain('thinking…')
     expect(text({ ...quiet, agents: new Map(), doing: new Map() })).not.toContain('thinking…')
-  })
-})
-
-describe('who a line in a thread is for', () => {
-  const tasks = ['tade/apns-push-sender', 'tade/intake-webhooks', 'search/fix-typeerror']
-
-  it('steers the task’s own agent in its thread, and Tade everywhere else', () => {
-    expect(addressed('go on', 'task:tade/intake-webhooks', tasks)).toEqual({
-      to: { to: 'agent', task: 'tade/intake-webhooks' },
-      text: 'go on',
-    })
-    expect(addressed('go on', 'channel:releases', tasks).to).toEqual({ to: 'tade' })
-    expect(addressed('go on', 'general:tade', tasks).to).toEqual({ to: 'tade' })
-    expect(addressed('go on', null, tasks).to).toEqual({ to: 'tade' })
-  })
-
-  it('lets @tade and @<task> override the thread', () => {
-    expect(addressed('@tade what is left?', 'task:tade/intake-webhooks', tasks)).toEqual({
-      to: { to: 'tade' },
-      text: 'what is left?',
-    })
-    expect(addressed('@apns-push-sender ship it', 'channel:releases', tasks)).toEqual({
-      to: { to: 'agent', task: 'tade/apns-push-sender' },
-      text: 'ship it',
-    })
-    expect(addressed('@search/fix-typeerror look again', 'topic:r060', tasks).to).toEqual({
-      to: 'agent',
-      task: 'search/fix-typeerror',
-    })
-  })
-
-  it('reads only a leading mention of something known', () => {
-    expect(addressed('mail me@example.com', 'channel:releases', tasks)).toEqual({
-      to: { to: 'tade' },
-      text: 'mail me@example.com',
-    })
-    expect(addressed('@nobody hello', 'task:tade/intake-webhooks', tasks)).toEqual({
-      to: { to: 'agent', task: 'tade/intake-webhooks' },
-      text: '@nobody hello',
-    })
-    // A name two projects share names neither.
-    const twice = [...tasks, 'checkout/intake-webhooks']
-    expect(addressed('@intake-webhooks hi', 'channel:releases', twice).to).toEqual({ to: 'tade' })
   })
 })

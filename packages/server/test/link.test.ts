@@ -42,7 +42,7 @@ import {
   readSettingsOf,
   readTreesOf,
 } from '@tade/protocol/scripted'
-import { ScriptedThreads } from '@tade/protocol/scripted-threads'
+import { SCRIPTED_AGENT, ScriptedThreads } from '@tade/protocol/scripted-threads'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { SoftAuthenticator } from '../../web/test/authenticator.ts'
@@ -261,6 +261,8 @@ serverConformance('Tade Server', async () => {
   const kept = new Map<string, Map<string, string>>()
   // Which transitions each device chose, as the person's Tade keeps it beside its tokens.
   const chose = new Map<string, readonly string[]>()
+  /** The threads the person's Tade holds, once `threading` made them. */
+  let threads: ScriptedThreads | null = null
   server.pushes.hold('u_1', async (device, ask) => {
     const held = kept.get(device) ?? new Map<string, string>()
     kept.set(device, held)
@@ -524,6 +526,8 @@ serverConformance('Tade Server', async () => {
     // read through its reads, pressed through its thread verbs, and said in by its words.
     threading: async () => {
       const held = new ScriptedThreads()
+      threads = held
+      const heard = new Set<string>()
       const home = held.channel(THREADED_CHANNEL)
       const topic = `topic:t${Math.random().toString(16).slice(2, 9)}`
       held.file(topic, { home, title: THREADED_TITLE, lines: ['what goes in it?'] })
@@ -538,12 +542,26 @@ serverConformance('Tade Server', async () => {
           thread: acted('thread'),
           channel: acted('channel'),
           threadagent: acted('threadagent'),
+          channelanswers: acted('channelanswers'),
         },
-        say: async (thread, text) =>
-          held.said(thread, text) ? { seq: 1, again: false } : 'there is no such thread',
+        // Once per key, as a Tade's own words in a thread are (`saidInThread`).
+        say: async (thread, text, key, _device, to) => {
+          if (heard.has(key)) return { seq: 1, again: true }
+          if (!held.said(thread, text, undefined, to)) return 'there is no such thread'
+          heard.add(key)
+          return { seq: 1, again: false }
+        },
       })
       return { topic }
     },
+    // Whom that Tade asks in those threads, and how they answer.
+    answering: async () => ({
+      agent: SCRIPTED_AGENT,
+      elsewhere: 'northwind',
+      failing: (on) => {
+        if (threads) threads.failing = on
+      },
+    }),
     // The person's Tade, holding its notifications' details off, quiet hours, and a key beside them.
     setting: async () => {
       const rows = new Map([

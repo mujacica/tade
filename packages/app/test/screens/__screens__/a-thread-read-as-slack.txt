@@ -1,38 +1,38 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS  4                     / search  ▕│ # general                    ✎ New thread  │ ‹ # general  Which tests are slow                    ☆   wide  
-▌  1  │                                          ▕│ Tade answers · new threads on Opus 5.5     │ Tade answers · 3 msgs · started Sun 13 Sep 13:40 · 1 agent · … 
-▘ ▀▀▀ │  # general                             3 ▕│────────────────────────────────────────────│────────────────────────────────────────────────────────────────
-  ▄▄▄ │  # releases                            1 ▕│                                            │                                                                
-   #  │  # incidents                             ▕│  ● Fan noise on the laptop    1 new  10m   │                                                                
-  ▀▀▀ │                                          ▕│    Tade: Window at 0.2 cores,…  ◆ working  │                                                                
-──────│  + Add channel                           ▕│                                            │                                                                
-▖ ▄▄▄ │                                          ▕│ ▌● Which tests are slow       1 new  14m   │                                                                
-▌  M  │                                          ▕│ ▌  You: @speed-up-heart-tests can you l…   │                                                                
-▘ ▀▀▀ │                                          ▕│                                            │                                                                
-      │                                          ▕│  ● Disk space in Downloads    1 new  49m   │                                                                
-      │                                          ▕│    agent: 41 GB in 212 files older than…   │ ▌ you  13:40                                                   
-      │                                          ▕│                                            │   which of our test files are slowest?                         
-      │                                          ▕│    Regal plan scrutiny             12:22   │                                                                
-      │                                          ▕│    You: ok, write it up as a one-pager     │     ▌ s1ak  13:44                                              
-      │                                          ▕│                                            │       Three files take most of the time — see run 41           
-      ┃                                          ▕│  ▸ Archived · 1                            │       (https://ci.example/run/41):                             
-      │                                          ▕│                                            │       - heart.test.ts waits on a real git repo                 
-      │                                          ▕│                                            │       - screens.test.ts draws every scenario                   
-      │                                          ▕│                                            │                                                                
-      │                                          ▕│                                            │       ┌─────────────────┬─────────┐                            
-      │                                          ▕│                                            │       │ File            │ Seconds │                            
-      │                                          ▕│                                            │       ├─────────────────┼─────────┤                            
-      │                                          ▕│                                            │       │ heart.test.ts   │ 41      │                            
-      │                                          ▕│                                            │       ├─────────────────┼─────────┤                            
-      │                                          ▕│                                            │       │ screens.test.ts │ 18      │                            
-      │                                          ▕│                                            │       ├─────────────────┼─────────┤                            
-──────│                                          ▕│                                            │       │ live.test.ts    │ 9       │                            
-      │                                          ▕│                                            │       └─────────────────┴─────────┘                            
-   ▦  │                                          ▕│                                            │                                                                
-   ≡  │                                          ▕│                                            │ ▌ you  13:46                                                   
-   ○  │                                          ▕│                                            │   @speed-up-heart-tests can you look at the first one?         
-      │                                          ▕│ j/k move · enter open · J/K unread · [ ] … │ b back · w wide · i who · M model · p pin · m mute · f follow… 
+▖ ▄▄▄ │ THREADS  4                     / search  ▕│ # general                             Tade answers ▾ │ Which tests are slow                   ☆   wide   ×  
+▌  1  │                                          ▕│──────────────────────────────────────────────────────│ its agent answers ▾ · 3 msgs · started Sun 13 Sep 1… 
+▘ ▀▀▀ │  # general                             3 ▕│                                                      │──────────────────────────────────────────────────────
+  ▄▄▄ │  # releases                            1 ▕│                                                      │                                                      
+   #  │  # incidents                             ▕│                                                      │                                                      
+  ▀▀▀ │                                          ▕│                                                      │                                                      
+──────│  + Add channel                           ▕│                                                      │                                                      
+▖ ▄▄▄ │                                          ▕│                                                      │                                                      
+▌  M  │                                          ▕│                                                      │                                                      
+▘ ▀▀▀ │                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │ ▌ you  13:40                                         
+      │                                          ▕│                                                      │   which of our test files are slowest?               
+      │                                          ▕│  ▸ Archived · 1                                      │                                                      
+      │                                          ▕│                                                      │ ▌ s1ak  13:44                                        
+      │                                          ▕│ ────────────────────── Today ─────────────────────── │   Three files take most of the time — see run 41     
+      │                                          ▕│                                                      │   (https://ci.example/run/41):                       
+      ┃                                          ▕│ ▌ you  12:20                                         │   - heart.test.ts waits on a real git repo           
+      │                                          ▕│   read the Regal plan and tell me what is weak in    │   - screens.test.ts draws every scenario             
+      │                                          ▕│   it                                                 │                                                      
+      │                                          ▕│   └ 1 reply · 12:22                                  │   ┌─────────────────┬─────────┐                      
+      │                                          ▕│                                                      │   │ File            │ Seconds │                      
+      │                                          ▕│ ▌ you  13:10                                         │   ├─────────────────┼─────────┤                      
+      │                                          ▕│   what is taking all the space in Downloads?         │   │ heart.test.ts   │ 41      │                      
+      │                                          ▕│ ● └ its agent · 1 reply · 49m                        │   ├─────────────────┼─────────┤                      
+      │                                          ▕│                                                      │   │ screens.test.ts │ 18      │                      
+      │                                          ▕│ ▌ you  13:40                                         │   ├─────────────────┼─────────┤                      
+      │                                          ▕│   which of our test files are slowest?               │   │ live.test.ts    │ 9       │                      
+──────│                                          ▕│ ● └ its agent · 2 replies · 14m                      │   └─────────────────┴─────────┘                      
+      │                                          ▕│                                                      │                                                      
+   ▦  │                                          ▕│ ▌ you  13:48                                         │ ▌ you  13:46                                         
+   ≡  │                                          ▕│   why is my laptop’s fan going?                      │   @speed-up-heart-tests can you look at the first    
+   ○  │                                          ▕│ ● └ Tade · 1 reply · 12m · ⠋ its agent working       │   one?                                               
+      │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ b close · w wide · n message the channel · i who · … 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕
@@ -40,7 +40,7 @@
                                                                                                                                                                ▕
                                                                                                                                                                ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
-─ ↳ Which tests are slow ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Reply to the agent · @tade asks Tade · / commands                                                                                                              
+─ ↳ # general › Which tests are slow ─ To its agent ▾ ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Reply · @ asks somebody else · / commands                                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

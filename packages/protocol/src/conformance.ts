@@ -86,6 +86,9 @@ import { ShellLinesSaid, ShellLook, ShellsSaid } from './shells.ts'
 import { SPAN_KINDS } from './spans.ts'
 import type { TaskStartSizes } from './standing.ts'
 import {
+  CHANNEL_PAGE,
+  ChannelSaid,
+  MentionsSaid,
   PlacesSaid,
   RecentThreadsSaid,
   ThreadSearchSaid,
@@ -301,6 +304,18 @@ export interface ServerUnderTest {
    * server can say the time, else however long it took. Absent on a server whose threads say no waits.
    */
   threadWaiting?(topic: string): Promise<void>
+  /**
+   * Who is asked in the threads `threading` made, and how they answer (`channelStream`): `agent` is
+   * a task's agent at work that may be mentioned as `@<its name>`, answering what it is asked with
+   * words of its own; `elsewhere` an orchestrator that may not answer there; and `failing(true)`
+   * makes the thread's orchestrator answer nothing until `failing(false)`. Tade's own answers every
+   * question with `heard: ` and its words. Absent on a server that does not say `channelStream`.
+   */
+  answering?(): Promise<{
+    agent: string
+    elsewhere: string
+    failing(on: boolean): void
+  }>
   /**
    * Make the server's own Tade hold its notifications' details off
    * (`surfaces.web.push_details` false), its quiet hours `SETTING_QUIET`, and
@@ -3666,6 +3681,7 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
           thread: '',
           channel: channel?.key,
           text: 'why is the fan so loud on this laptop today',
+          ...(newer.welcome.caps.channelStream === true ? { with: 'agent' } : {}),
           was: '-',
         },
       })
@@ -3688,6 +3704,324 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(fresh.thread?.agent?.state).toBe('running')
       expect(fresh.lines.some((line) => line.says.startsWith('why is the fan'))).toBe(true)
       expect(newer.raw.closed).toBeNull()
+    })
+
+    describe('a channel as its messages (channelStream)', () => {
+      const CAPS = {
+        streams: true,
+        says: true,
+        acts: true,
+        threadModels: true,
+        channelStream: true,
+      }
+      /** A device in `#THREADED_CHANNEL`, reading and pressing as its page does; null where there is none. */
+      const inChannel = async () => {
+        const token = await sessionOf(server, await linkDevice(server))
+        const { raw, welcome } = await socket(token, CAPS)
+        if (!server.threading || !server.answering || welcome.caps.channelStream !== true) {
+          expect(welcome.caps.channelStream).not.toBe(true)
+          expect(welcome.why.channelStream).toBeTruthy()
+          raw.send({
+            t: 'read',
+            id: 'n0',
+            place: 'here',
+            ask: readOf('channel', 'channel=channel%3Ageneral'),
+          })
+          const refused = await raw.next('readed', (frame) => frame.id === 'n0')
+          expect(refused.body).toBeNull()
+          expect(refused.refused).toBeTruthy()
+          return null
+        }
+        const { topic } = await server.threading()
+        const who = await server.answering()
+        let asked = 0
+        const read = async (name: string, query: string) => {
+          const id = `r${++asked}`
+          raw.send({ t: 'read', id, place: 'here', ask: readOf(name, query) })
+          const got = await raw.next('readed', (frame) => frame.id === id)
+          expect(got.refused).toBeNull()
+          return JSON.parse(got.body ?? '{}')
+        }
+        const places = async () => PlacesSaid.parse(await read('places', ''))
+        const channel =
+          (await places()).channels.find((one) => one.name === THREADED_CHANNEL)?.key ?? ''
+        const stream = async (before?: string) =>
+          ChannelSaid.parse(
+            await read(
+              'channel',
+              new URLSearchParams({ channel, ...(before ? { before } : {}) }).toString(),
+            ),
+          )
+        const view = async (thread: string) =>
+          ThreadViewSaid.parse(await read('thread', new URLSearchParams({ thread }).toString()))
+        const act = async (verb: string, body: Record<string, unknown>) => {
+          const id = `a${++asked}`
+          raw.send({ t: 'act', id, verb, body: { machine: 'here', key: key(), rev: 0, ...body } })
+          return raw.next('acted', (frame) => frame.id === id)
+        }
+        const start = async (text: string, more: Record<string, unknown> = {}) => {
+          const done = await act('thread', {
+            change: 'start',
+            thread: '',
+            channel,
+            text,
+            was: '-',
+            ...more,
+          })
+          return {
+            rev: done.outcome?.rev ?? '',
+            did: done.outcome?.did ?? false,
+            why: done.outcome?.said ?? done.refused,
+          }
+        }
+        const say = async (thread: string, text: string, more: Record<string, unknown> = {}) => {
+          const id = `y${++asked}`
+          raw.send({ t: 'say', id, conversation: `thread:${thread}`, text, key: key(), ...more })
+          const at = await raw.heard(
+            (frame) => (frame.t === 'said' || frame.t === 'refused') && frame.id === id,
+            `an answer to ${text}`,
+          )
+          return raw.frames.splice(at, 1)[0] as ServerFrame
+        }
+        /** The thread once everybody asked in it has answered, or said why not. */
+        const answered = async (thread: string) => {
+          for (let look = 0; look < 200; look++) {
+            const now = await view(thread)
+            const waits = now.asks?.filter((one) => one.failed === undefined) ?? []
+            if (waits.length === 0 && now.lines.length > 1) return now
+            await new Promise((resolve) => setTimeout(resolve, 10))
+          }
+          throw new Error(`nobody answered in ${thread}`)
+        }
+        return {
+          raw,
+          token,
+          topic,
+          who,
+          channel,
+          read,
+          places,
+          stream,
+          view,
+          act,
+          start,
+          say,
+          answered,
+        }
+      }
+      const readOf = (name: string, query: string) => ({ name, task: 'here', n: null, query })
+
+      it('is said to no device whose hello does not read it, and its other reads still parse', async () => {
+        const on = await inChannel()
+        if (on === null) return
+        await on.answered((await on.start('anybody there?')).rev)
+        const { raw } = await socket(on.token, { streams: true, says: true, threadModels: true })
+        const read = async (id: string, name: string, query: string) => {
+          raw.send({ t: 'read', id, place: 'here', ask: readOf(name, query) })
+          return raw.next('readed', (frame) => frame.id === id)
+        }
+        for (const name of ['channel', 'mentions']) {
+          const got = await read(name, name, `channel=${encodeURIComponent(on.channel)}`)
+          expect(got.body).toBeNull()
+          expect(got.refused).toBeTruthy()
+        }
+        const places = PlacesSaid.parse(JSON.parse((await read('p', 'places', '')).body ?? '{}'))
+        for (const one of places.channels)
+          for (const field of ['answers', 'unreadFollowed', 'newest'])
+            expect(one).not.toHaveProperty(field)
+        const query = `thread=${encodeURIComponent(on.topic)}`
+        const view = ThreadViewSaid.parse(
+          JSON.parse((await read('v', 'thread', query)).body ?? '{}'),
+        )
+        expect(view.thread).not.toHaveProperty('with')
+        expect(view).not.toHaveProperty('asks')
+        expect(view).not.toHaveProperty('jobs')
+        for (const line of view.lines)
+          for (const field of ['from', 'who', 'to', 'answers', 'job'])
+            expect(line).not.toHaveProperty(field)
+      })
+
+      it('shows a message typed there, with its answer only in its thread', async () => {
+        const on = await inChannel()
+        if (on === null) return
+        const { rev: thread } = await on.start('what is eating my disk?')
+        expect(thread).toMatch(/^topic:/)
+        const view = await on.answered(thread)
+        const { roots } = await on.stream()
+        const root = roots.at(-1)
+        expect(root).toMatchObject({
+          thread,
+          says: 'what is eating my disk?',
+          replies: 1,
+          with: { who: 'orchestrator' },
+          state: null,
+        })
+        expect(root?.faces).toHaveLength(1)
+        expect(roots.some((one) => one.says.startsWith('heard: '))).toBe(false)
+        const [asked, answer] = view.lines.filter((line) => line.kind === 'said')
+        expect(asked?.to).toHaveLength(1)
+        expect(answer).toMatchObject({
+          says: 'heard: what is eating my disk?',
+          from: asked?.to?.[0],
+          answers: asked?.seq,
+        })
+      })
+
+      it('answers two messages sent back to back each in its own thread', async () => {
+        const on = await inChannel()
+        if (on === null) return
+        const [first, second] = await Promise.all([on.start('the first'), on.start('the second')])
+        for (const [{ rev }, words] of [
+          [first, 'the first'],
+          [second, 'the second'],
+        ] as const) {
+          const said = (await on.answered(rev)).lines.filter((line) => line.by === 'orchestrator')
+          expect(said.map((line) => line.says)).toEqual([`heard: ${words}`])
+        }
+      })
+
+      it('files a mentioned agent’s answer in the thread that asked, and changes no answerer by it', async () => {
+        const on = await inChannel()
+        if (on === null) return
+        const { rev: thread } = await on.start('how is it going?')
+        await on.answered(thread)
+        const name = on.who.agent.slice(on.who.agent.indexOf('/') + 1)
+        expect((await on.say(thread, `how far is it, @${name}?`)).t).toBe('said')
+        const view = await on.answered(thread)
+        const last = view.lines.filter((line) => line.kind === 'said').at(-1)
+        expect(last).toMatchObject({ by: 'agent', from: on.who.agent, who: name })
+        expect(view.thread?.with?.who).toBe('orchestrator')
+        // Picked by its id rather than typed, it is asked the same.
+        await on.say(thread, 'and now?', { to: [on.who.agent] })
+        const again = await on.answered(thread)
+        expect(again.lines.filter((line) => line.from === on.who.agent)).toHaveLength(2)
+        // `with` is what changes who answers.
+        const was = again.thread?.rev
+        const done = await on.act('thread', { change: 'with', thread, was, with: on.who.agent })
+        expect(done.outcome?.did).toBe(true)
+        await on.say(thread, 'and again?')
+        const told = await on.answered(thread)
+        expect(told.thread?.with?.who).toBe(on.who.agent)
+        expect(told.lines.at(-1)?.from).toBe(on.who.agent)
+      })
+
+      it('asks nobody in a thread of notes, but whoever is mentioned there', async () => {
+        const on = await inChannel()
+        if (on === null) return
+        const { rev: thread } = await on.start('ask Regal about the price', { with: 'nobody' })
+        const view = await on.view(thread)
+        expect(view.thread?.with?.who).toBe('nobody')
+        expect(view.asks).toEqual([])
+        expect(view.lines).toHaveLength(1)
+        await on.say(thread, '@tade remind me of this')
+        expect((await on.answered(thread)).lines.at(-1)?.says).toContain('heard: ')
+      })
+
+      it('lists who may not answer there with why, and refuses them where they are sent', async () => {
+        const on = await inChannel()
+        if (on === null) return
+        const query = new URLSearchParams({ channel: on.channel }).toString()
+        const { who } = MentionsSaid.parse(await on.read('mentions', query))
+        expect(who.find((one) => one.id === on.who.agent)?.why).toBeNull()
+        expect(who.find((one) => one.id === on.who.elsewhere)?.why).toBeTruthy()
+        const { rev: thread } = await on.start('hello')
+        await on.answered(thread)
+        const lines = (await on.view(thread)).lines.length
+        expect((await on.say(thread, 'and you?', { to: [on.who.elsewhere] })).t).toBe('refused')
+        expect((await on.say(thread, 'and you?', { to: ['tade/not-here'] })).t).toBe('refused')
+        const refused = await on.start('hello there', { to: [on.who.elsewhere] })
+        expect(refused.did).toBe(false)
+        // Refused, nothing was written.
+        expect((await on.view(thread)).lines).toHaveLength(lines)
+        const within = MentionsSaid.parse(
+          await on.read('mentions', new URLSearchParams({ thread, q: 'tade' }).toString()),
+        )
+        expect(within.who[0]?.inThread).toBe(true)
+      })
+
+      it('asks once where the same words arrive twice', async () => {
+        const on = await inChannel()
+        if (on === null) return
+        const { rev: thread } = await on.start('hello')
+        await on.answered(thread)
+        const same = { key: `twice${key()}`.slice(0, 40) }
+        await on.say(thread, 'only once', same)
+        expect(await on.say(thread, 'only once', same)).toMatchObject({ t: 'said', again: true })
+        const said = (await on.answered(thread)).lines.map((line) => line.says)
+        expect(said.filter((says) => says === 'heard: only once')).toHaveLength(1)
+      })
+
+      it('says a failed answer in its thread, and asks once more on retry', async () => {
+        const on = await inChannel()
+        if (on === null) return
+        on.who.failing(true)
+        const { rev: thread } = await on.start('are we done?')
+        const failed = await on.answered(thread)
+        expect(failed.asks).toHaveLength(1)
+        expect(failed.asks?.[0]?.failed).toBeTruthy()
+        expect((await on.stream()).roots.at(-1)?.state?.is).toBe('failed')
+        on.who.failing(false)
+        const was = failed.thread?.rev
+        const line = failed.asks?.[0]?.line
+        const again = await on.act('thread', { change: 'retry', thread, was, answers: line })
+        expect(again.outcome?.did).toBe(true)
+        const view = await on.answered(thread)
+        expect(view.asks).toEqual([])
+        expect(view.lines.filter((one) => one.says === 'heard: are we done?')).toHaveLength(1)
+        expect(view.lines.filter((one) => one.says === 'are we done?')).toHaveLength(1)
+      })
+
+      it('pages back without repeating or skipping a message', async () => {
+        const on = await inChannel()
+        if (on === null) return
+        for (let i = 0; i < 53; i++) await on.start(`note ${i}`, { with: 'nobody' })
+        const newest = await on.stream()
+        expect(newest.roots.length).toBeLessThanOrEqual(CHANNEL_PAGE)
+        await on.start('said meanwhile', { with: 'nobody' })
+        const said = [...newest.roots]
+        let { before, left } = newest
+        while (before !== null) {
+          expect(left).toBeGreaterThan(0)
+          const page = await on.stream(before)
+          said.unshift(...page.roots)
+          before = page.before
+          left = page.left
+        }
+        expect(left).toBe(0)
+        const notes = said.map((one) => one.says).filter((says) => says.startsWith('note '))
+        expect(notes).toEqual(Array.from({ length: 53 }, (_, i) => `note ${i}`))
+        expect(new Set(said.map((one) => one.thread)).size).toBe(said.length)
+      })
+
+      it('follows a thread started from a device, and holds an unfollow after writing in it', async () => {
+        const on = await inChannel()
+        if (on === null) return
+        const { rev: thread } = await on.start('tell me when it is done')
+        const view = await on.answered(thread)
+        expect(view.thread?.followed).toBe(true)
+        const channel = (await on.places()).channels.find((one) => one.key === on.channel)
+        expect(channel?.unreadFollowed).toBeGreaterThan(0)
+        expect(channel?.newest?.says).toBe('heard: tell me when it is done')
+        await on.act('thread', { change: 'unfollow', thread, was: view.thread?.rev })
+        await on.say(thread, 'one more thing')
+        expect((await on.answered(thread)).thread?.followed).toBe(false)
+      })
+
+      it('takes who answers in a channel as a setting, for the threads begun after', async () => {
+        const on = await inChannel()
+        if (on === null) return
+        const now = async () => (await on.places()).channels.find((one) => one.key === on.channel)
+        const before = await now()
+        expect(before?.answers).toMatchObject({ who: 'orchestrator', from: 'default' })
+        const set = { channel: on.channel, answers: 'nobody' }
+        const stale = await on.act('channelanswers', { ...set, was: 'not-the-rev' })
+        expect(stale.outcome?.did ?? false).toBe(false)
+        const done = await on.act('channelanswers', { ...set, was: before?.rev })
+        expect(done.outcome?.did).toBe(true)
+        expect((await now())?.answers).toMatchObject({ who: 'nobody', from: 'channel' })
+        const { rev: thread } = await on.start('a note')
+        expect((await on.view(thread)).thread?.with?.who).toBe('nobody')
+      })
     })
 
     it('archives a quiet thread by itself, finds it still, and brings it back with a new line', async () => {

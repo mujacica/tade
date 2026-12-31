@@ -461,8 +461,8 @@ describe('threadsFrom: every thread, a fold', () => {
     expect(topic?.lines.map((one) => one.type)).toEqual([
       'thread_started',
       'said',
+      // Its card, and no notice beside it that it was asked for.
       'conversation_attached',
-      'task_created',
       'task_done',
       'said_back',
     ])

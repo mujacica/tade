@@ -513,7 +513,13 @@ export interface WebServer {
    */
   linkThread(
     device: Device,
-    words: { thread: string; text: string; key: string; files: readonly string[] },
+    words: {
+      thread: string
+      text: string
+      key: string
+      files: readonly string[]
+      to?: readonly string[]
+    },
     door: LinkAt,
   ): Promise<LinkCarried>
   /** A `tade/1` device's stop for the turn in flight, carried as a page's is (`carryAsk`'s `stop`); of `to`'s where it names one. */

@@ -82,9 +82,9 @@ the agents spent — never graded by the agent that did it, and never remembered
   from every project and machine, answered with a number.
 - **Every machine on a rail.** Link a Tade Server and stand on it from your laptop: its projects, its
   agents and its own orchestrator.
-- **Threads under the Inbox.** Channels — `#general` for what is nobody's project, and your own —
-  each listing its threads with who spoke last, and the open one as a whole conversation. A task is
-  in a channel only when it is filed there; a question stays in the Inbox and is drawn once.
+- **Channels and threads.** Type in a channel and the answer comes in a thread under it, from Tade,
+  a new agent, or whoever you `@` mention. Work started there shows as a card in its thread, on the
+  terminal, in a browser and on a phone alike. `#general` is there from the start; add your own.
 
 ## Away and Tade Server
 

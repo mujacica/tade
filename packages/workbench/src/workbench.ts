@@ -88,6 +88,7 @@ import {
   type Owners,
   onOwnSignIn,
   orchestratorAccount,
+  orchestratorOfThread,
   orchestratorSettings,
   otherFolders,
   ownAnswers,
@@ -171,6 +172,7 @@ import {
   type ThinkingLevel,
   taskBudgetUsd,
   taskOrigin,
+  threadIs,
   threadNamed,
   topicOfAgent,
   trailerWarning,
@@ -270,7 +272,7 @@ import { guardBudget } from './budget.ts'
 import { buildsEnv } from './builds.ts'
 import { checksQueueWait, externalProblem, stoppedInstruction } from './bump-detectors.ts'
 import { carryPiece, mcpForBox } from './carried.ts'
-import { agentReplied, channelSummariesFor, reopenChat } from './chats.ts'
+import { channelSummariesFor, reopenChat } from './chats.ts'
 import { boxSetup, checksGate, checksTold, sharesCheckout } from './checks.ts'
 import {
   type CiSettledReport,
@@ -434,6 +436,7 @@ import {
   type TerminalInfo,
   terminalsFrom,
 } from './terminals.ts'
+import { ThreadAsks } from './thread-asks.ts'
 import { type ThreadDrafters, ThreadTitles } from './thread-titles.ts'
 import { keyOf, stillUnheard, unheardLanes, unheardSaid } from './unheard.ts'
 import {
@@ -645,6 +648,8 @@ export interface CreateTaskRequest {
    * and for the document's own agent (`followsProblem`).
    */
   follows?: readonly string[]
+  /** Whoever makes it puts it in a thread they name (`conversation_attached`): never in the one being answered. */
+  inThread?: boolean
 }
 
 /**
@@ -741,6 +746,13 @@ export class Workbench {
   /** Whose each channel and topic is and was (`thread-owners.ts`), kept as each line is written. */
   readonly owners: Owners
   private readonly stopOwners: Unsubscribe
+  /** What agents were asked in threads and have not answered (`thread-asks.ts`). */
+  readonly threadAsks: ThreadAsks
+  /**
+   * The thread whose question the orchestrator is answering now, and its channel: the work it
+   * makes meanwhile is that thread's. Told by whatever holds the threads.
+   */
+  heardIn: (() => { thread: string; place: string | null } | null) | null = null
   /** Naming and summarising threads on the small route (`thread-titles.ts`); null where nothing reaches a model. */
   readonly titles: ThreadTitles | null
   private readonly stoppingAgents = new Set<string>()
@@ -849,6 +861,7 @@ export class Workbench {
 
   private constructor(opts: {
     owners: Owners
+    threadAsks: ThreadAsks
     home: string
     version: string
     driver: WorkspaceDriver
@@ -944,6 +957,7 @@ export class Workbench {
           { types: [RUN_AGENT_LINES[0]] },
         )
     this.owners = opts.owners
+    this.threadAsks = opts.threadAsks
     this.stopOwners = this.log.subscribe(
       (event) => {
         if (forScope(event, opts.scope?.user)) this.owners.add(event)
@@ -1119,6 +1133,18 @@ export class Workbench {
       const defaultHarness = config.workers.routes[config.workers.default]?.harness ?? 'durable'
       const fallback = adapters[defaultHarness] ?? adapters.pi
       if (!fallback) throw new Error(`no harness called ${defaultHarness}`)
+      const threadAsks = new ThreadAsks({
+        home: opts.home,
+        append: (input) => log.append(input),
+        whose: (thread) => workbench.whoseAsked(thread),
+        trouble: (task, message) => {
+          log
+            .append({ type: 'warning', task, detail: { message } })
+            .catch((error: unknown) =>
+              opts.report?.trouble({ error, where: 'an answer in a thread', task }),
+            )
+        },
+      })
       const workers = new WorkerSupervisor({
         home: opts.home,
         adapter: fallback,
@@ -1147,14 +1173,8 @@ export class Workbench {
         onTitle: (task, title, named) => {
           void takeTitle(opts.home, task, title, named).catch(() => {})
         },
-        // A thread agent's last words in a turn are a line of its thread (design §4.3), so they
-        // count as unread, notify and show as its last line like an orchestrator's reply.
-        onThreadReply: (task, text) => {
-          agentReplied(opts.home, log, task, text, workbench.whoseThread(task)).catch(
-            (error: unknown) =>
-              opts.report?.trouble({ error, where: 'a thread agent’s reply', task }),
-          )
-        },
+        // What an agent says to what a thread asked it is a line of that thread.
+        threadAsks,
         // A tool an agent calls runs in this process: Tade's own, or an extension's.
         onExtensionCall: (call) =>
           answerAgentTool(
@@ -1163,6 +1183,7 @@ export class Workbench {
               log,
               tasks: () => workbench,
               said: () => workbench.said,
+              asks: () => threadAsks,
               threads: () => workbench,
             },
             call,
@@ -1182,6 +1203,7 @@ export class Workbench {
       // changes it from here on is heard by the workbench itself (`thread-owners.ts`).
       const owned = await log.read({ types: [...OWNER_LINES] })
       const workbench = new Workbench({
+        threadAsks,
         owners: ownersFrom(owned.filter((line) => forScope(line, opts.held?.user?.user))),
         home: opts.home,
         version: opts.version ?? '0.0.0',
@@ -1208,6 +1230,7 @@ export class Workbench {
               log,
               tasks: () => workbench,
               said: () => workbench.said,
+              asks: () => threadAsks,
               threads: () => workbench,
             },
             call,
@@ -1303,6 +1326,16 @@ export class Workbench {
           },
         }),
       )
+      await threadAsks
+        .recall((types) => log.read({ types: [...types] as never }))
+        .catch((err: unknown) =>
+          log.append({
+            type: 'warning',
+            detail: {
+              message: `what agents were asked in threads was not read back, so an answer to one stays in its agent's own conversation: ${err instanceof Error ? err.message : String(err)}`,
+            },
+          }),
+        )
       await workbench.rememberStucks().catch((err: unknown) =>
         log.append({
           type: 'warning',
@@ -2680,6 +2713,14 @@ export class Workbench {
         ...preparedDetail(task.prepared),
       },
     })
+    // Made while a thread's question was being answered: that thread's from now on, by rule.
+    const heardAt = req.by === 'orchestrator' && !req.inThread ? this.heardIn?.() : null
+    if (heardAt)
+      await this.log.append({
+        type: 'conversation_attached',
+        task: task.id,
+        detail: { integration: 'tade', ...heardAt, by: 'orchestrator' },
+      })
     return task
   }
 
@@ -3671,6 +3712,16 @@ export class Workbench {
     return topic === null
       ? {}
       : forOrchestrator(this.config, ownerId(this.config, this.owners.topic(topic) ?? null))
+  }
+
+  /** Whose any thread is, as a line in it says; nothing with one orchestrator. */
+  whoseAsked(thread: string): { with?: string } {
+    const is = threadIs(thread)
+    const project = thread.startsWith('topic:') || is === 'here' ? null : (is.split('/')[0] ?? null)
+    return forOrchestrator(
+      this.config,
+      orchestratorOfThread(this.config, { key: thread, project }, this.owners),
+    )
   }
 
   /** Why a task's agent may not be sent where it would go, and nothing was started; null where it may. */

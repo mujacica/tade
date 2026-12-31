@@ -12,9 +12,12 @@ import type {
   WatchLook,
 } from '@tade/core'
 import {
+  channelOf,
+  DEFAULT_PLACE,
   isChatLane,
   markOf,
   historyMatch as matchSaid,
+  type PlaceKey,
   printable,
   searchStep,
   startSearch,
@@ -363,12 +366,18 @@ export interface AppState {
     thread: string | null
     automations?: boolean
     /**
-     * A new thread nobody has sent anything in yet (design §3.1): kept only
-     * here, on this face, in the channel it will go to and with the model
-     * chosen for it. The first send writes the thread; leaving it drops it,
-     * with no journal line, so an abandoned one is never in the list.
+     * What the box chose for the next message in a channel: who answers it and the model
+     * a new agent runs on. Kept only here, on this face; sent with that message, and dropped
+     * where the channel is left.
      */
-    draft?: { place: string; model?: string }
+    draft?: { place: string; model?: string; with?: 'orchestrator' | 'agent' | 'nobody' }
+    /**
+     * The line is the channel's though a thread is open beside it: a message was just sent there,
+     * and the next one is another message rather than a reply. Entering the thread takes it back.
+     */
+    line?: 'channel'
+    /** The channel's messages are drawn round the open thread's until somebody scrolls them. */
+    reveal?: true
     /**
      * When the first line the person had not seen was said, as the thread was
      * opened: the `─ New ─` rule sits above it until they leave the thread,
@@ -577,16 +586,15 @@ export interface TerminalTab {
 export const ORCHESTRATOR_TAB = 'orchestrator'
 
 /**
- * How a channel's threads are ordered down the side (design addendum): newest
- * activity first by default, as Claude Desktop does (D3); then what has
- * something unread first, newest begun first, or by name. `s` steps through them.
+ * How a channel is ordered: its messages in the order they were sent, as Slack's; or its threads
+ * as a list, by latest reply, unread first, newest begun, or by name. `s` steps through them.
  */
-export const THREAD_SORTS = ['recent', 'unread', 'created', 'name'] as const
+export const THREAD_SORTS = ['sent', 'recent', 'unread', 'created', 'name'] as const
 export type ThreadSort = (typeof THREAD_SORTS)[number]
 
 /** The order after `sort`, as `s` and the heading's chip step through them. */
 export function nextThreadSort(sort: ThreadSort | undefined): ThreadSort {
-  const at = THREAD_SORTS.indexOf(sort ?? 'recent')
+  const at = THREAD_SORTS.indexOf(sort ?? 'sent')
   return THREAD_SORTS[(at + 1) % THREAD_SORTS.length] as ThreadSort
 }
 
@@ -1723,13 +1731,20 @@ export function offsetOf(
     case 'page':
       return state.page.of === pageOf(state)
         ? Math.max(0, Math.min(state.page.offset, total - shown))
-        : 0
+        : // A thread is a conversation: read from its newest line until somebody scrolls.
+          state.side === 'threads' && state.threads.thread !== null
+          ? Math.max(0, total - shown)
+          : 0
     // The same, for the request its bar was drawn for.
     case 'card':
       return state.card.of === of ? Math.max(0, Math.min(state.card.offset, total - shown)) : 0
-    // Counted from the top, as a list down the side is.
+    // A channel's messages are read from the newest, its threads as a list from the top.
     case 'list':
-      return Math.max(0, Math.min(state.listScroll, total - shown))
+      // Where the drawing put it, round the thread just opened (`threads.reveal`).
+      if (drawn !== undefined) return Math.max(0, Math.min(drawn, total - shown))
+      return streamed(state)
+        ? back(state.listScroll)
+        : Math.max(0, Math.min(state.listScroll, total - shown))
   }
 }
 
@@ -1941,11 +1956,16 @@ export function atOffset(
     case 'plan':
       return state
     case 'page':
-      return { ...state, page: { of: pageOf(state), offset } }
+      // At a conversation's end it is let go of again, so what is said next is still in view.
+      return state.side === 'threads' && state.threads.thread !== null && back === 0
+        ? { ...state, page: { of: '', offset: 0 } }
+        : { ...state, page: { of: pageOf(state), offset } }
     case 'card':
       return { ...state, card: { of: reach.of ?? '', offset } }
-    case 'list':
-      return { ...state, listScroll: offset }
+    case 'list': {
+      const { reveal: _shown, ...threads } = state.threads
+      return { ...state, threads, listScroll: streamed(state) ? back : offset }
+    }
   }
 }
 
@@ -2434,12 +2454,32 @@ export function escapeMeans(state: AppState): EscapeMeans {
  */
 export function threadTypedInto(state: {
   side: string
-  threads: { thread: string | null }
+  threads: { thread: string | null; line?: 'channel' }
   bottom?: string
   bottomThread?: string | null
 }): string | null {
   if (state.bottom === THREAD_TAB && state.bottomThread) return state.bottomThread
-  return state.side === 'threads' ? state.threads.thread : null
+  return state.side === 'threads' && state.threads.line !== 'channel' ? state.threads.thread : null
+}
+
+/**
+ * The channel a line begins a thread in, by its key: the Threads place's open one where no thread
+ * takes the line, or an unsent new thread's in the lower pane. Null where the line is a thread's
+ * or the orchestrator's.
+ */
+export function channelTypedInto(
+  state: Pick<AppState, 'side' | 'threads' | 'bottom' | 'bottomThread'>,
+): string | null {
+  if (threadTypedInto(state) !== null) return null
+  if (state.bottom === THREAD_TAB && state.threads.draft) return state.threads.draft.place
+  if (state.side !== 'threads') return null
+  return channelOf((state.threads.place ?? DEFAULT_PLACE) as PlaceKey)
+}
+
+/** Whether the open channel is its messages in the order sent, rather than its threads as a list. */
+export function streamed(state: Pick<AppState, 'threads'>): boolean {
+  const place = channelOf((state.threads.place ?? DEFAULT_PLACE) as PlaceKey)
+  return (state.threads.sorts?.[place] ?? 'sent') === 'sent'
 }
 
 /** Whether there is anything on the orchestrator's line to throw away. */

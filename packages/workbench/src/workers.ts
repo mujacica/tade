@@ -7,7 +7,6 @@ import {
   type Caution,
   decideApproval,
   type InLaneKind,
-  isThreadAgent,
   modelDetail,
   modelIdentity,
   type PastLimit,
@@ -45,6 +44,7 @@ import type { EventStore } from './events.ts'
 import { adapterParts } from './harnesses.ts'
 import { PERSON_ANSWERED, personAnswered, plainWords, sameWords } from './person-answered.ts'
 import { producedDetail } from './tasks.ts'
+import type { ThreadTurns } from './thread-asks.ts'
 
 // Runs agents and decides what they may do. Every tool call arrives here held;
 // the approval policy answers it, and the log records what happened either
@@ -201,11 +201,11 @@ export interface WorkerSupervisorOptions {
   onChanged?: (run: RunId) => void
   onBoundary?: (task: TaskId) => void
   /**
-   * A thread agent (`here/<topic>`) finished a turn having said something: the
-   * last thing it said in it, for its thread (design §4.3). Not awaited by the
-   * turn's end; what it throws is its own to say.
+   * Each agent's turns, for what it was asked in a thread (`thread-asks.ts`): one begun, words it
+   * has read, one ended with the last thing it said in it — which a thread's own agent says in
+   * its thread (design §4.3) — and the agent gone. Never awaited; what fails is its own to say.
    */
-  onThreadReply?: (task: TaskId, text: string) => void
+  threadAsks?: ThreadTurns
   /** Where Tade's own trouble goes, and what times its agents' turns. */
   report?: Reporter
   /**
@@ -329,7 +329,7 @@ export class WorkerSupervisor {
   private readonly onExtensionCall: WorkerSupervisorOptions['onExtensionCall']
   private readonly onChanged: WorkerSupervisorOptions['onChanged']
   private readonly onBoundary: WorkerSupervisorOptions['onBoundary']
-  private readonly onThreadReply: WorkerSupervisorOptions['onThreadReply']
+  private readonly threadAsks: ThreadTurns | undefined
   /** By run: the last thing a thread agent said in the turn it is in, for its thread at the end. */
   private readonly lastSaid = new Map<string, string>()
   private readonly checks: WorkerSupervisorOptions['checks']
@@ -463,7 +463,7 @@ export class WorkerSupervisor {
     this.onExtensionCall = opts.onExtensionCall
     this.onChanged = opts.onChanged
     this.onBoundary = opts.onBoundary
-    this.onThreadReply = opts.onThreadReply
+    this.threadAsks = opts.threadAsks
     this.checks = opts.checks
     this.askCaution = opts.caution
     this.timing = agentTurns(opts.report ?? noReporter())
@@ -880,6 +880,7 @@ export class WorkerSupervisor {
     const spent = this.takeUsage(run)
     this.forget(run)
     if (task) this.vitalsByTask.delete(task)
+    if (task) this.threadAsks?.gone(task)
     const unsent = adapter.takeUnsent?.(run) ?? []
     // The harness holds the run too, and would refuse to supervise it again.
     // Its process is already gone, so stopping it only lets go.
@@ -1097,10 +1098,10 @@ export class WorkerSupervisor {
           signal.reason || (signal.status === 'error' ? this.problems.get(run) : undefined)
         this.inTurn.delete(run)
         this.problems.delete(run)
-        // A thread agent's last words in the turn are its reply in its thread, however it ended.
+        // Its last words in the turn answer what it was asked in a thread, however it ended.
         const reply = this.lastSaid.get(run)
         this.lastSaid.delete(run)
-        if (task && reply !== undefined) this.onThreadReply?.(task, reply)
+        if (task) this.threadAsks?.ended(task, reply ?? null)
         // A question is never left up past its turn.
         this.upInLane.delete(run)
         if (signal.signedOut || (reason && externalProblem(reason))) this.doing.outside(run)
@@ -1145,6 +1146,7 @@ export class WorkerSupervisor {
         }
         // Seen from its start, so whether it got anywhere can be said at its end.
         if (began) this.doing.started(run)
+        if (began && task) this.threadAsks?.began(task)
         this.inTurn.add(run)
         this.turns.set(run, 'running')
         if (task) {
@@ -1194,6 +1196,7 @@ export class WorkerSupervisor {
       }
       case 'delivered':
         this.steerRead(run, signal.words)
+        if (task) this.threadAsks?.read(task, signal.words)
         await this.log.append({
           type: 'message_delivered',
           task,
@@ -1397,9 +1400,8 @@ export class WorkerSupervisor {
         })
         return
       case 'message':
-        // Only a thread agent's, and only the newest: what it ends its turn on is its reply.
-        if (task && isThreadAgent(task) && signal.text.trim() !== '')
-          this.lastSaid.set(run, signal.text.trim())
+        // Only the newest: what it ends its turn on is what answers a thread that asked.
+        if (task && signal.text.trim() !== '') this.lastSaid.set(run, signal.text.trim())
         return
       case 'problem':
         // The durable harness says a model's error here as well as on `turn_done`; an older or

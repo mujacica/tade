@@ -3,7 +3,7 @@ import type { SkillSaid, SkillsHere } from '@tade/harnesses-core'
 import { inTime } from '@tade/web'
 import { type Action, actions, isAction } from '../commands.ts'
 import type { Frame } from '../frame.ts'
-import { type AppState, initialState, threadTypedInto } from '../model.ts'
+import { type AppState, channelTypedInto, initialState, threadTypedInto } from '../model.ts'
 import { talkingTo } from '../talk-tab.ts'
 import { notify, type Subject, type Wiring } from './context.ts'
 import { skillFor } from './web-skills.ts'
@@ -28,20 +28,36 @@ const ABOUT_MOST = 160
 
 /** Where a line typed now goes, as far as its skills are concerned. */
 export type SkillsAt =
-  | { to: 'talk'; id: string; thread: string | null }
+  | { to: 'talk'; id: string; thread: string | null; channel?: string }
   | { to: 'agent'; task: string; thread: string | null }
 
 /**
  * Where a line typed now goes, as `say` sends it (`app.ts`): another machine's tab is that
- * machine's, and no skill of this one goes there; a thread's line is its agent's where the thread
- * is a task's or a topic with an agent, and its orchestrator's otherwise (`thread-talk.ts`); and
- * the line is the orchestrator's in front elsewhere. `whose` says whose a thread is.
+ * machine's, and no skill of this one goes there; a thread's line is whoever answers there's, a
+ * channel's its orchestrator's (`thread-talk.ts`); and the line is the orchestrator's in front
+ * elsewhere. `whose` says whose a thread or a channel is.
  */
-export function skillsAt(state: AppState, whose: (thread: string) => string): SkillsAt | null {
+export function skillsAt(
+  state: AppState,
+  whose: (where: string) => string,
+  /** Who answers in a thread (`Thread.with`); absent, as it was before anybody said. */
+  answers: (thread: string) => string | undefined = () => undefined,
+): SkillsAt | null {
   if (talkingTo(state) !== null) return null
   const thread = threadTypedInto(state)
-  if (thread === null) return { to: 'talk', id: state.talking, thread: null }
-  const own = thread.startsWith('task:') ? thread.slice('task:'.length) : threadAgentOf(thread)
+  if (thread === null) {
+    const channel = channelTypedInto(state)
+    if (channel === null) return { to: 'talk', id: state.talking, thread: null }
+    return { to: 'talk', id: whose(channel), thread: null, channel }
+  }
+  const answerer = answers(thread)
+  const own = answerer?.includes('/')
+    ? answerer
+    : answerer === 'orchestrator' || answerer === 'nobody'
+      ? null
+      : thread.startsWith('task:')
+        ? thread.slice('task:'.length)
+        : threadAgentOf(thread)
   if (own) return { to: 'agent', task: own, thread }
   return { to: 'talk', id: whose(thread), thread }
 }

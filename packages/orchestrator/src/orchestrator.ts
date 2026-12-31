@@ -637,6 +637,19 @@ export interface FromAway {
   skill?: SkillSaid
 }
 
+/** How words that are a turn of their own are sent (`Orchestrator.askAlone`). */
+export interface Alone {
+  /** The skill the words call, which goes to the model under them. */
+  skill?: SkillSaid | undefined
+  /** Told as their turn begins, which may be long after they were handed over. */
+  began?: () => void
+  /** Whether they may begin here, asked as their turn comes: false leaves them unsent (`NotAsked`). */
+  may?: () => boolean
+}
+
+/** Words that never reached the model: nothing of them was done, so they may be asked again as they are. */
+export class NotAsked extends Error {}
+
 export class Orchestrator {
   private readonly adapter: WorkerAdapter
   private readonly messageListeners = new Set<(text: string) => void>()
@@ -694,6 +707,12 @@ export class Orchestrator {
   private holding: Holding | null = null
   /** The last of a device's words waiting for the turn before them to be over (`behind`). */
   private waiting: Promise<void> | null = null
+  /**
+   * The words the turn in flight is about, where it is a turn of their own
+   * (`askAlone`): nothing said elsewhere is steered or queued into it, because
+   * everything it says is filed as the answer to them. Null for any other turn.
+   */
+  private apart: { heard: Unanswered | null } | null = null
   /** Whoever is waiting for the turn in flight to be over: `idle`, a compaction's end, or the harness gone. */
   private freed: Array<() => void> = []
   /**
@@ -929,6 +948,7 @@ export class Orchestrator {
         // one moment the lease can be let go without re-widening the host
         // while a call from the turn is still in the air.
         orchestrator.leased = null
+        orchestrator.apart = null
         orchestrator.working = false
         // Nothing is queued at an `idle`, so every word of theirs said before it
         // was heard: one this turn spoke after is answered.
@@ -947,12 +967,14 @@ export class Orchestrator {
         orchestrator.flushHeld()
       } else if (signal.type === 'failed') {
         orchestrator.leased = null
+        orchestrator.apart = null
         orchestrator.working = false
         orchestrator.gone = signal.error
         emit({ type: 'failed', reason: signal.error })
         orchestrator.free()
       } else if (signal.type === 'exited') {
         orchestrator.leased = null
+        orchestrator.apart = null
         orchestrator.working = false
         orchestrator.gone ??=
           signal.code === 0 ? 'it stopped' : `it exited with code ${signal.code}`
@@ -1040,16 +1062,33 @@ export class Orchestrator {
   }
 
   /**
-   * A turn readied, where it is not one already under way. A device's words
-   * waiting for the turn before them (`waiting`) go first, so nothing said
-   * here meanwhile is steered into theirs.
+   * A turn readied, where it is not one already under way that others' words
+   * may go into. What was waiting for the turn before it (`waiting`) goes
+   * first, so nothing said here meanwhile is steered into theirs, and a turn
+   * that is one thread's own (`apart`) is waited out. It takes its place in
+   * that same line, so what is asked after it waits behind it: whoever called
+   * hands the place on (what this answers) once it has said it is working.
    */
-  private async opened(): Promise<void> {
-    if (this.working) return
-    if (this.waiting) {
-      await Promise.allSettled([this.waiting])
-      return this.opened()
-    }
+  private async opened(): Promise<() => void> {
+    if (this.working && this.apart === null) return () => {}
+    const ahead = this.waiting
+    let pass: () => void = () => {}
+    this.inLine(
+      new Promise<void>((resolve) => {
+        pass = resolve
+      }),
+    )
+    if (ahead) await Promise.allSettled([ahead])
+    while (this.apart !== null && !this.gone) await this.turnOver()
+    return pass
+  }
+
+  /** The last place in the line of what waits for its turn (`waiting`). */
+  private inLine(going: Promise<void>): void {
+    this.waiting = going
+    void going.finally(() => {
+      if (this.waiting === going) this.waiting = null
+    })
   }
 
   /**
@@ -1105,9 +1144,10 @@ export class Orchestrator {
     const carried = this.carried
     this.briefing = null
     this.carried = null
-    const owed =
-      this.unansweredOwed && this.unanswered.length > 0 ? unansweredSays(this.unanswered) : null
-    this.unansweredOwed = false
+    const owing = this.owing()
+    const owed = this.unansweredOwed && owing.length > 0 ? unansweredSays(owing) : null
+    // In a turn that is one thread's own the others' stay owed, to the next that is not.
+    this.unansweredOwed &&= owing.length < this.unanswered.length
     const before = this.heard
     const notes = this.notesNow()
     // Taken as heard before it is sent, so a prompt said meanwhile does not
@@ -1164,6 +1204,12 @@ export class Orchestrator {
     return one
   }
 
+  /** The unanswered words the turn in flight may be told again: its own alone, where it is `apart`. */
+  private owing(): readonly Unanswered[] {
+    const apart = this.apart
+    return apart === null ? this.unanswered : this.unanswered.filter((one) => one === apart.heard)
+  }
+
   /** Words that never reached it are nobody's to answer. */
   private unheard(one: Unanswered | null): void {
     if (one) this.unanswered = this.unanswered.filter((each) => each !== one)
@@ -1171,7 +1217,7 @@ export class Orchestrator {
 
   /** It said a whole message: a reply to the person's words it had read, and what Tade held may go. */
   private spoke(): void {
-    for (const one of this.unanswered) {
+    for (const one of this.owing() as Unanswered[]) {
       if ((one.skip ?? 0) > 0) one.skip = (one.skip ?? 0) - 1
       else one.spokenSince = true
     }
@@ -1210,9 +1256,10 @@ export class Orchestrator {
     void (async () => {
       try {
         await this.afterCompacting()
-        await this.opened()
+        const pass = await this.opened()
         const was = this.working
         this.working = true
+        pass()
         try {
           await this.say(heldSays(texts), [], { whenBusy: 'queue' })
         } catch (err) {
@@ -1258,11 +1305,11 @@ export class Orchestrator {
   private async remind(): Promise<void> {
     await this.afterCompacting()
     // Said already, with whatever went to it meanwhile.
-    if (!this.unansweredOwed || this.unanswered.length === 0) return
+    if (!this.unansweredOwed || this.owing().length === 0) return
     // Never into a narrowed device's turn: said after it, as a turn of their own.
     while (this.leased?.how === 'remote' && !this.gone) await this.turnOver()
     if (this.gone) throw new Error(`The orchestrator is not running: ${this.gone}`)
-    if (!this.unansweredOwed) return
+    if (!this.unansweredOwed || this.owing().length === 0) return
     const was = this.working
     this.working = true
     try {
@@ -1347,8 +1394,9 @@ export class Orchestrator {
       timer.unref?.()
     })
     try {
-      await this.opened()
+      const pass = await this.opened()
       this.working = true
+      pass()
       try {
         await this.say(ask, [], { whenBusy: 'queue' })
       } catch (err) {
@@ -1368,6 +1416,8 @@ export class Orchestrator {
     } finally {
       this.compacting = null
       handed()
+      // A thread's words that waited for it have a turn now (`askAlone`).
+      if (!this.inFlight) this.free()
       clearTimeout(timer)
       offIdle()
       offError()
@@ -1390,8 +1440,9 @@ export class Orchestrator {
     if (this.working)
       throw new Error('the orchestrator is answering, and compacts only between turns')
     // A compaction writes to its conversation like a turn does.
-    await this.opened()
+    const pass = await this.opened()
     this.working = true
+    pass()
     // How full it was is about the conversation before the summary, and a
     // harness may say nothing new until its next turn ends (Pi Durable): kept,
     // it reads as still full and is compacted again on every beat. Not said is
@@ -1437,12 +1488,13 @@ export class Orchestrator {
 
   /**
    * Say something, with pictures if there are any. Replies arrive through `onMessage`. `skill`:
-   * the one the words call (`Orchestrator.skills`), which goes to the model under them.
+   * the one the words call (`Orchestrator.skills`), which goes to the model under them. `began`:
+   * told as they go, after any turn that is a thread's own (`askAlone`).
    */
   async ask(
     text: string,
     images: readonly WorkerImage[] = [],
-    opts: { skill?: SkillSaid } = {},
+    opts: { skill?: SkillSaid; began?: () => void } = {},
   ): Promise<void> {
     if (this.gone) throw new Error(`The orchestrator is not running: ${this.gone}`)
     // The person's words: mid-turn they are steered into the turn, which its
@@ -1451,10 +1503,12 @@ export class Orchestrator {
     this.personWaiting += 1
     try {
       await this.afterCompacting()
-      await this.opened()
+      const pass = await this.opened()
       // Kept before it is sent, so a reply quicker than the send is counted.
       const heard = this.heardFromPerson(text, null, this.working)
       this.working = true
+      pass()
+      opts.began?.()
       try {
         await this.say(text, images, opts.skill ? { skill: opts.skill } : undefined)
       } catch (err) {
@@ -1464,6 +1518,104 @@ export class Orchestrator {
     } finally {
       this.personWaiting -= 1
       this.flushHeld()
+    }
+  }
+
+  /**
+   * Say something as a turn of its own, and wait for all it says back: what a
+   * thread asks, whose answer is filed there. After whatever is in flight and
+   * whatever came before it, and nothing said meanwhile goes into it — two
+   * questions steered into one turn were each filed the same words, in two
+   * threads. **No time limit**: an answer that takes an hour is filed in an
+   * hour. `text` is made as its turn begins, so what it says of now is so.
+   *
+   * Throws `NotAsked` where the words never reached the model, and any other
+   * error, in words, where a turn began and nothing was answered.
+   */
+  async askAlone(
+    text: () => string | Promise<string>,
+    images: readonly WorkerImage[] = [],
+    opts: Alone = {},
+  ): Promise<string> {
+    if (this.gone) throw new NotAsked(`The orchestrator is not running: ${this.gone}`)
+    const ahead = this.waiting
+    this.personWaiting += 1
+    let waited = true
+    const over = () => {
+      if (!waited) return
+      waited = false
+      this.personWaiting -= 1
+      this.flushHeld()
+    }
+    const going = (async () => {
+      if (ahead) await Promise.allSettled([ahead])
+      while ((this.inFlight || this.compacting !== null) && !this.gone) await this.turnOver()
+      if (this.gone) throw new NotAsked(`The orchestrator is not running: ${this.gone}`)
+      if (opts.may?.() === false) throw new NotAsked('the orchestrator is starting again')
+      return this.alone(text, images, opts, over)
+    })()
+    // The turn and not only its sending: whoever is behind it waits until it is over.
+    this.inLine(Promise.allSettled([going]).then(() => {}))
+    try {
+      return await going
+    } finally {
+      over()
+    }
+  }
+
+  /** One turn that is these words' own, from its prompt to its end (`askAlone`). */
+  private async alone(
+    make: () => string | Promise<string>,
+    images: readonly WorkerImage[],
+    opts: Alone,
+    sent: () => void,
+  ): Promise<string> {
+    const said: string[] = []
+    const errors: string[] = []
+    const quiet: string[] = []
+    const offs = [
+      this.onMessage((part) => {
+        if (part.trim() !== '') said.push(part.trim())
+      }),
+      this.onError((reason) => errors.push(reason)),
+      this.onEvent((event) => {
+        if (event.type === 'quiet') quiet.push(event.tool)
+      }),
+    ]
+    const over = this.turnOver()
+    this.working = true
+    let heard: Unanswered | null = null
+    this.apart = { heard }
+    try {
+      opts.began?.()
+      try {
+        const text = await make()
+        heard = this.heardFromPerson(text, null, false)
+        this.apart = { heard }
+        await this.say(text, images, opts.skill ? { skill: opts.skill } : undefined)
+      } catch (err) {
+        // Never started, so no `idle` will end it.
+        this.apart = null
+        this.working = false
+        this.free()
+        throw new NotAsked(err instanceof Error ? err.message : String(err))
+      }
+      sent()
+      await over
+      if (said.length > 0) return said.join('\n\n')
+      if (this.gone) throw new Error(`it stopped: ${this.gone}`)
+      const reason = errors.at(-1)
+      if (reason !== undefined) throw new Error(reason)
+      const ended = quiet.at(-1)
+      throw new Error(
+        ended === undefined
+          ? 'it was stopped before it said anything'
+          : `it ran ${ended} and ended without saying anything`,
+      )
+    } finally {
+      // Whoever asked says what became of them, so they are never owed to another turn.
+      this.unheard(heard)
+      for (const off of offs) off()
     }
   }
 
@@ -1581,6 +1733,7 @@ export class Orchestrator {
       arm.how === 'owner' &&
       arm.theirs === true &&
       this.working &&
+      this.apart === null &&
       this.compacting === null &&
       this.waiting === null &&
       this.leased?.how !== 'remote'
@@ -1645,10 +1798,7 @@ export class Orchestrator {
         }
       }
     })()
-    this.waiting = going
-    void going.finally(() => {
-      if (this.waiting === going) this.waiting = null
-    })
+    this.inLine(going)
   }
 
   /**
@@ -1734,8 +1884,9 @@ export class Orchestrator {
       return
     }
     await this.afterCompacting()
-    await this.opened()
+    const pass = await this.opened()
     this.working = true
+    pass()
     await this.say(text, [], { whenBusy: 'queue' })
   }
 
@@ -1833,7 +1984,7 @@ export class Orchestrator {
     text: string,
     timeoutMs = 120_000,
     images: readonly WorkerImage[] = [],
-    opts: { skill?: SkillSaid } = {},
+    opts: { skill?: SkillSaid; began?: () => void } = {},
   ): Promise<string> {
     // Listened for only once a compaction is over: whatever it does is not
     // this answer, and its end is not this answer's end. The person's words
@@ -1850,14 +2001,23 @@ export class Orchestrator {
     // so what the callback does is push rather than assign: a captured `let`
     // narrows to its initial value at the read and the answer is lost.
     const quiet: string[] = []
-    const offMessage = this.onMessage((part) => parts.push(part))
-    const offError = this.onError((reason) => errors.push(reason))
-    const offEvent = this.onEvent((event) => {
-      if (event.type === 'quiet') quiet.push(event.tool)
-    })
-    let offIdle: Unsubscribe = () => {}
+    const offs: Unsubscribe[] = []
     const settled = new Promise<void>((resolve) => {
-      offIdle = this.onIdle(resolve)
+      // Listened for only as its words go: what a thread's own turn says before that is the
+      // thread's answer, and its end is not this one's.
+      opts = {
+        ...opts,
+        began: () => {
+          offs.push(
+            this.onMessage((part) => parts.push(part)),
+            this.onError((reason) => errors.push(reason)),
+            this.onEvent((event) => {
+              if (event.type === 'quiet') quiet.push(event.tool)
+            }),
+            this.onIdle(resolve),
+          )
+        },
+      }
     })
     try {
       await this.ask(text, images, opts)
@@ -1884,10 +2044,7 @@ export class Orchestrator {
       if (answer === '' && ended) return wentQuiet(ended)
       return answer
     } finally {
-      offError()
-      offEvent()
-      offMessage()
-      offIdle()
+      for (const off of offs) off()
     }
   }
 
@@ -1922,5 +2079,8 @@ export class Orchestrator {
 
   async stop(): Promise<void> {
     await this.adapter.shutdown()
+    // Whoever waits for a turn of it would wait forever, whether or not its harness said it ended.
+    this.gone ??= 'it was stopped'
+    this.free()
   }
 }

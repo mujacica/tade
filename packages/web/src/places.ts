@@ -270,6 +270,8 @@ export interface PlaceReadAsk {
     | 'thread'
     | 'thread search'
     | 'recent threads'
+    | 'channel'
+    | 'mentions'
     | 'attachment'
     | 'accounts'
     | 'projects'

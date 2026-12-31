@@ -353,7 +353,7 @@ describe('on the page', () => {
       else Object.defineProperty(globalThis, name, value)
   })
 
-  it('lists no orchestrator on the rail: they are the conversation’s tabs', () => {
+  it('lists no orchestrator on the rail where no machine is drawn to stand under', () => {
     const ctx = { screen: () => {}, inbox: () => {}, talkWith: () => {} }
     const rail = railOf(ctx)
     const face = inboxFace({ total: 0, unseen: 0, tade: 0 })
@@ -474,6 +474,31 @@ describe('on the page', () => {
     expect((node as unknown as { hidden: boolean }).hidden).toBe(true)
     expect((bar as unknown as { hidden: boolean }).hidden).toBe(true)
     expect((slot as unknown as { hidden: boolean }).hidden).toBe(true)
+  })
+
+  it('keeps its To-do and Documents beside the tabs on a desk, and under its name where the row is narrow', () => {
+    const ctx = { session: () => ({}), paint: () => {}, now: () => NOW }
+    const node = new StillDocument().createElement('aside') as unknown as StillElement
+    const slot = new StillDocument().createElement('div') as unknown as StillElement
+    const own = [{ ...TALKS[0], on: true }]
+    const talk = {
+      type: () => {},
+      here: () => true,
+      shown: () => own,
+      store: (one: unknown) => one,
+    }
+    const team = teamOn(ctx, node, talk, slot)
+    const store = Object.assign(emptyStore(), { had: true })
+    const look = () => team.look({ on: true, rows: [], store, now: NOW })
+    const counts = () => [slot, node].map((one) => one.querySelectorAll('.team-todos').length)
+    look()
+    expect(counts()).toEqual([2, 0])
+    put('matchMedia', () => ({ matches: true }))
+    look()
+    expect(counts()).toEqual([0, 2])
+    put('matchMedia', () => ({ matches: false }))
+    look()
+    expect(counts()).toEqual([2, 0])
   })
 
   it('switches on another tab in one press, then opens the team on the selected tab', () => {

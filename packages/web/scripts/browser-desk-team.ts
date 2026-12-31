@@ -232,9 +232,9 @@ async function opened(
 }
 
 // The conversation keeps its tab line on a desk. The top bar has the same orchestrators as the
-// project tabs' own component; the rail and drawer list none.
+// project tabs' own component; the rail and the drawer list each once, under its machine.
 const NAMES = `[...document.querySelectorAll('.talk-tab-h')].filter((one) => one.checkVisibility()).map((one) => one.firstChild.children[1].textContent).join(', ')`
-const ELSEWHERE = `document.querySelectorAll('.rail-tade, .rail-tades, .talks .talk-tab').length`
+const UNDER = `['.rail .rail-tades > .rail-tade', '.phone-drawer .drawer-tade'].map((one) => document.querySelectorAll(one).length).join()`
 const BOXES = `[...document.querySelectorAll('.team-agent .ag-1 > b')].map((one) => one.textContent).join(', ')`
 const SELECTED = '.team-talks .ptab.on'
 const TEAM_NAMES = `[...document.querySelectorAll('.team-talks .ptab-name')].map((one) => one.textContent).join(', ')`
@@ -265,10 +265,10 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
       await page.waitForSelector('.tade', { state: 'attached', timeout: 8_000 })
       await page.waitForTimeout(500)
       note(
-        'listed nowhere else',
+        'listed under its machine',
         where,
-        (await page.evaluate(ELSEWHERE)) === 0,
-        String(await page.evaluate(ELSEWHERE)),
+        /^([1-9]\d*),\1$/.test(String(await page.evaluate(UNDER))),
+        `on the rail and in the drawer: ${await page.evaluate(UNDER)}`,
       )
       if (direct) {
         await shot(page, `talk-${size.name}-${dark ? 'dark' : 'light'}`)

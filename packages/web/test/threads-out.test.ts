@@ -33,6 +33,13 @@ const thread = (title: string): Thread =>
     automations: 0,
     titled: 'tade',
     agents: [],
+    with: 'orchestrator',
+    root: null,
+    replies: 0,
+    replied: null,
+    answered: [],
+    asks: [],
+    wrote: false,
   }) as Thread
 
 describe('a rev', () => {

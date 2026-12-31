@@ -16,6 +16,7 @@ import {
 import { selectAgent } from '../machines.ts'
 import {
   activeTerminal,
+  channelTypedInto,
   leaveLine,
   openLine,
   removeAttachment,
@@ -105,7 +106,7 @@ export class Images implements Subject {
    * thread open, what is attached goes with what is said in it (`Heart.sayInThreadWith`).
    */
   private whoFor(): readonly MenuItem[] {
-    const thread = threadTypedInto(this.wire.state)
+    const thread = threadTypedInto(this.wire.state) ?? channelTypedInto(this.wire.state)
     const items = imageMenuItems({
       agents: this.wire.state.panes
         .filter((pane) => pane.project === this.wire.state.project)
@@ -121,7 +122,11 @@ export class Images implements Subject {
       ? items
       : items.map((item) =>
           item.id === 'orchestrator'
-            ? { ...item, label: 'This thread', note: 'sent with what you say in it' }
+            ? {
+                ...item,
+                label: threadTypedInto(this.wire.state) === null ? 'This channel' : 'This thread',
+                note: 'sent with what you say in it',
+              }
             : item,
         )
   }
@@ -208,7 +213,7 @@ export class Images implements Subject {
     const readable = paths.filter((path) => readImage(path) !== null)
     const machine = this.wire.state.machine
     // With a thread open the line is that thread's: it stays in front, and they go with its words.
-    const thread = threadTypedInto(this.wire.state)
+    const thread = threadTypedInto(this.wire.state) ?? channelTypedInto(this.wire.state)
     this.wire.put({
       ...openLine(this.wire.state),
       attached: [...new Set([...this.wire.state.attached, ...paths])],
@@ -216,7 +221,7 @@ export class Images implements Subject {
       notice:
         thread === null
           ? attachedSays(machine, paths.length, paths.length - readable.length)
-          : `${paths.length === 1 ? 'it goes' : 'they go'} with what you say in this thread`,
+          : `${paths.length === 1 ? 'it goes' : 'they go'} with what you say here`,
     })
     this.wire.draw()
   }

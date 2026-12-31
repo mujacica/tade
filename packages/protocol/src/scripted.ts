@@ -52,7 +52,7 @@ import type {
   Readed,
   Viewed,
 } from './place.ts'
-import { THREAD_MODEL_READS, THREAD_READS } from './place.ts'
+import { CHANNEL_READS, THREAD_MODEL_READS, THREAD_READS } from './place.ts'
 import type { PushAsk } from './push-tokens.ts'
 import { ScriptedThreads } from './scripted-threads.ts'
 import {
@@ -146,6 +146,7 @@ export class ScriptedBackend implements LinkBackend {
     steerFiles: true,
     threadModels: true,
     threadOwners: true,
+    channelStream: true,
     toolPreview: true,
     hunks: true,
     settings: true,
@@ -438,6 +439,7 @@ export class ScriptedBackend implements LinkBackend {
     text: string,
     key: string,
     files?: readonly string[],
+    to?: readonly string[],
   ): Promise<{ seq: number; again: boolean } | string> {
     if (files?.some((id) => !this.handed.has(id))) return 'a file that came with it is not here'
 
@@ -450,6 +452,10 @@ export class ScriptedBackend implements LinkBackend {
       return before.text === text
         ? { seq: before.seq, again: true }
         : 'that key was used for other words'
+    // Whoever may not be asked there refuses the words before they are written.
+    const threaded = conversation.startsWith('thread:') ? conversation.slice(7) : null
+    const cannot = threaded === null ? null : this.threads.refused(threaded, text, to)
+    if (cannot !== null) return cannot
     // What came with it: each handed file named on the line, as a laptop names a page's (`Message.files`).
     const at = Date.now()
     const named: AttachmentFile[] = (files ?? []).map((id, which) => {
@@ -481,7 +487,7 @@ export class ScriptedBackend implements LinkBackend {
     })
     this.saids.set(key, { seq: said.seq, text })
     // Words in a thread are its lines too (`scripted-threads.ts`).
-    if (conversation.startsWith('thread:')) this.threads.said(conversation.slice(7), text)
+    if (threaded !== null) this.threads.said(threaded, text, undefined, to)
     if (!conversation.startsWith('orchestrator:')) return { seq: said.seq, again: false }
     if (this.turns.has(conversation)) return { seq: said.seq, again: false }
     const began = this.turn(asker.user, conversation, true)
@@ -895,7 +901,7 @@ export class ScriptedBackend implements LinkBackend {
   private readHere(ask: ReadAsk, by: string): Readed {
     if (ask.name === 'hunks') return readHunksOf(this.diffs, ask)
     if (ask.name === 'attachment') return this.readAttachment(ask)
-    if (THREAD_READS.includes(ask.name) || THREAD_MODEL_READS.includes(ask.name))
+    if ([...THREAD_READS, ...THREAD_MODEL_READS, ...CHANNEL_READS].includes(ask.name))
       return this.threads.read(ask)
     if (ask.name === 'settings')
       return readSettingsOf(this.settings, ask, this.happenings.get(by) ?? NOTICE_HAPPENINGS)

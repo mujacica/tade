@@ -1679,7 +1679,13 @@ export function webServer(opts: ServerOptions): WebServer {
   /** A `tade/1` device's words in a thread with its files (`hands`): `carryAsk`'s `thread`, as a page's. */
   async function linkThread(
     device: Device,
-    words: { thread: string; text: string; key: string; files: readonly string[] },
+    words: {
+      thread: string
+      text: string
+      key: string
+      files: readonly string[]
+      to?: readonly string[]
+    },
     door: LinkAt,
   ): Promise<LinkCarried> {
     const asking = opts.asking
@@ -1698,6 +1704,7 @@ export function webServer(opts: ServerOptions): WebServer {
         thread: words.thread,
         said: words.text,
         files: [...words.files],
+        ...(words.to ? { to: [...words.to] } : {}),
       },
       { asking, ...given },
     )

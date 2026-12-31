@@ -314,15 +314,15 @@ describe('the card’s keys and Later, on the page', () => {
     Reflect.set(globalThis, 'matchMedia', was.match)
   })
 
-  async function cardWith(row: Row = asked(), queue: Row[] = [row]) {
+  async function cardWith(row: Row = asked(), queue: Row[] = [row], said = 'Done.') {
     const { inboxCardOf } = await import('../src/assets/next/inbox-card.js')
     const posted: [string, Record<string, unknown>][] = []
     const ctx = {
       ask: async (_m: string, path: string, body: Record<string, unknown>) => {
         posted.push([path, body])
-        return { status: 200, body: { said: 'Done.' } }
+        return { status: 200, body: { said } }
       },
-      sentence: () => 'Done.',
+      sentence: () => said,
       announce: () => {},
       session: () => ({ device: 'one' }),
       revOf: () => 0,
@@ -384,6 +384,51 @@ describe('the card’s keys and Later, on the page', () => {
     expect(did.querySelector('span')?.textContent).toBe('Done')
     expect(did.querySelector('span')?.getAttribute('title')).toContain('Done.')
     expect(did.textContent).not.toContain('sending')
+  })
+
+  it('says an approval allowed for good is always, once Always allow is sent', async () => {
+    const approval = asked({
+      kind: 'task',
+      key: keyOf('approval:app/build:req1'),
+      id: 'app/build',
+      project: 'app',
+      task: {
+        id: 'app/build',
+        rev: 'r1',
+        can: [{ verb: 'answer' }],
+        approval: { id: 'req1', tool: 'bash', command: { text: 'npm ci', notShown: 0 } },
+      },
+      waiting: {
+        key: 'approval:app/build:req1',
+        rev: 'req1',
+        kind: 'approval',
+        always: { tool: 'bash', was: 'unset', change: 'Tools that never ask: unset → bash' },
+        says: { words: 'Run npm ci?' },
+        later: null,
+        returned: false,
+      },
+    })
+    const said = 'allowed bash. Tools that never ask: unset → bash.'
+    const at = await cardWith(approval, [approval], said)
+    // Allow once, Deny, Always allow bash.
+    at.card.pick(2)
+    await at.sent()
+    expect(at.posted).toEqual([
+      ['/api/act/answer', expect.objectContaining({ allow: true, keep: 'unset' })],
+    ])
+    const words = at.node.querySelector('.card-did span') as StillElement
+    expect(words.textContent).toBe('Allowed bash · always')
+    expect(words.getAttribute('title')).toContain(said)
+  })
+
+  it('says only the first clause of what was done, the rest kept in its title', async () => {
+    const said = 'Answered: A page · Approvals: bypass → policy.'
+    const at = await cardWith(asked(), undefined, said)
+    at.card.pick(1)
+    await at.sent()
+    const words = at.node.querySelector('.card-did span') as StillElement
+    expect(words.textContent).toBe('Answered: A page')
+    expect(words.getAttribute('title')).toContain(said)
   })
 
   it('lists its agent’s other questions, and Take all holds their recommendations as one answer', async () => {

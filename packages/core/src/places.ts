@@ -106,10 +106,25 @@ export interface ThreadModelTold {
   thinking?: string
 }
 
+/**
+ * Who answers in a thread: its channel's orchestrator, the thread's own agent, nobody (notes), or
+ * one task's agent by its id. Written as `answerer`; a line's `with` is the company it was said to.
+ */
+export type ThreadAnswerer = 'orchestrator' | 'agent' | 'nobody' | `${string}/${string}`
+
+/** An answerer as a line wrote it, or null where it is not one. */
+export function answererSaid(value: unknown): ThreadAnswerer | null {
+  const said = text(value)
+  if (said === 'orchestrator' || said === 'agent' || said === 'nobody') return said
+  return /^[^/\s:@]+\/[^/\s]+$/.test(said) ? (said as ThreadAnswerer) : null
+}
+
 /** What the person told about one thread. Every field is absent where nothing was. */
 export interface ThreadTold {
   /** A topic's, from `thread_started`: where it was begun, its title and the words it began with. */
   started?: { home: PlaceKey; title: string; said: string; by: string; at: number }
+  /** Who answers in it, as it was begun or last changed; absent on a thread from before anybody said. */
+  answerer?: ThreadAnswerer
   /** Its title, as last renamed. */
   title?: string
   /**
@@ -128,6 +143,8 @@ export interface ThreadTold {
   /** What it was linked to by hand: `pr:…`, `sentry:…`, `linear:…`, `doc:…`. */
   subjects: readonly string[]
   followed: boolean
+  /** Unfollowed by hand: nothing said in it follows it again, only a follow does. */
+  unfollowed?: true
   muted: boolean
   archived: boolean
   /**
@@ -192,6 +209,7 @@ export const PLACE_LINES = [
   'thread_summary',
   'thread_model',
   'thread_notify',
+  'thread_with',
   'conversation_attached',
 ] as const
 
@@ -427,8 +445,10 @@ export function placesFrom(events: readonly TadeEvent[]): Places {
         // A topic is the one thread a person starts: every other thread's subject made it.
         if (!key.startsWith('topic:') || key === 'topic:' || home === null) break
         if (thread(key).started) break
+        const answerer = answererSaid(detail.answerer)
         put(key, {
           started: { home, title: text(detail.title), said: text(detail.said), by, at },
+          ...(answerer === null ? {} : { answerer }),
         })
         break
       }
@@ -475,7 +495,10 @@ export function placesFrom(events: readonly TadeEvent[]): Places {
       case 'thread_followed':
       case 'thread_unfollowed': {
         const key = text(detail.thread)
-        if (key !== '') put(key, { followed: event.type === 'thread_followed' })
+        if (key === '') break
+        const { unfollowed: _was, ...rest } = thread(key)
+        const followed = event.type === 'thread_followed'
+        threads.set(key, { ...rest, followed, ...(followed ? {} : { unfollowed: true as const }) })
         break
       }
       case 'thread_muted':
@@ -519,6 +542,12 @@ export function placesFrom(events: readonly TadeEvent[]): Places {
         const model = toldModel(detail)
         const { model: _was, ...rest } = thread(key)
         threads.set(key, model === null ? rest : { ...rest, model })
+        break
+      }
+      case 'thread_with': {
+        const key = text(detail.thread)
+        const answerer = answererSaid(detail.answerer)
+        if (key !== '' && answerer !== null) put(key, { answerer })
         break
       }
       case 'thread_notify': {

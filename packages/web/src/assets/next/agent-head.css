@@ -617,6 +617,20 @@
   .agent-dock-stop:not([hidden]) ~ .send {
     margin-left: var(--s1);
   }
+  /* With its model and thinking beside them the presses leave a phone no room to write in: the
+     words have the first line to themselves, the presses the one under it, Stop and Send at its end. */
+  .pane .talk-row:has(> .run-pick:not([hidden])) {
+    flex-wrap: wrap;
+  }
+  .pane .talk-row:has(> .run-pick:not([hidden])) > textarea {
+    order: -1;
+    flex: 1 0 100%;
+    padding-left: var(--s2);
+  }
+  .run-pick ~ .agent-dock-stop:not([hidden]),
+  .run-pick ~ .agent-dock-stop[hidden] ~ .send {
+    margin-left: auto;
+  }
 }
 
 @media (max-width: 720px) {

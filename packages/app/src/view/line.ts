@@ -1,13 +1,15 @@
-import { printable } from '@tade/core/pure'
+import { printable, TADE } from '@tade/core/pure'
 import type { Frame } from '../frame.ts'
-import { type Hit, rowHit, shift, type Target } from '../hits.ts'
-import { type AppState, somethingTyped, THREAD_TAB, threadTypedInto } from '../model.ts'
+import { type Hit, pointingIn, rowHit, shift, type Target } from '../hits.ts'
+import { type AppState, channelTypedInto, somethingTyped, threadTypedInto } from '../model.ts'
 import type { Skin } from '../skin.ts'
 import { talkingTo } from '../talk-tab.ts'
 import { type Drawn, fit, type Pointer, Row } from '../ui.ts'
+import { widthOf } from '../width.ts'
+import { answererName, answersHere, goesTo } from './channel-stream.ts'
 import { ownerShown } from './owner-marks.ts'
 import { shortened } from './text.ts'
-import { placeLabel } from './threads.ts'
+import { DRAFT_MODEL, placeLabel, THREADS_ACTIONS } from './threads.ts'
 
 // The line you type to Tade on, and the box drawn around it.
 //
@@ -21,86 +23,81 @@ import { placeLabel } from './threads.ts'
 // what an empty line invites, and where a click in it puts the caret — none of
 // which is the conversation above it (`view/strip.ts`).
 
-/**
- * The thread a line typed now goes into, named as its tab names it — or null
- * where it goes to the orchestrator in front. A server's orchestrator on the
- * lower pane takes the line before any thread does (`App`'s `say`).
- */
-function threadOf(state: AppState, frame: Frame): string | null {
-  const key = threadTypedInto(state)
-  if (key === null || talkingTo(state) !== null) return null
-  const facts = frame.threads
-  const one = facts === undefined || 'loading' in facts ? undefined : facts.fold.byKey.get(key)
-  const title = one ? printable(one.title) : ''
-  return title === '' ? key : title
-}
-
-/** The thread a line goes into, said with its channel: `# releases › Release 0.6.0`. */
-function threadPlace(state: AppState, frame: Frame): string | null {
-  const key = threadTypedInto(state)
-  const facts = frame.threads
-  if (key === null || facts === undefined || 'loading' in facts) return null
-  const one = facts.fold.byKey.get(key)
-  if (one === undefined) return null
-  const home = one.channels[0]
-  const title = printable(one.title)
-  return home === undefined ? title : `${placeLabel(home, facts.area)} › ${title}`
+/** Where a line typed now goes, and who answers it there: what the box says before anything is sent. */
+interface GoesIn {
+  /** `# general`, or `# general › Safari login fails`. */
+  place: string
+  /** `Tade answers`, `To ci-cache`: who the words on the line go to as they are. */
+  who: string
+  /** Why it would not go as written: a name nobody has, or somebody who may not answer there. */
+  trouble: string | null
+  /** The menu that changes who answers, and what a new agent would run on. */
+  change: Target | null
+  model: { label: string; target: Target } | null
 }
 
 /**
- * What an empty line invites. In the lower pane's Threads tab it says who a
- * bare line goes to (THREADS-FLOW.md §6): the agent, where the thread has one
- * — a task's, or a topic's own, running or brought back by typing — and Tade
- * elsewhere; and how to name the other.
+ * Where the line goes: the thread open, or the channel, whose message begins one — or null where
+ * it is the orchestrator's in front. A server's orchestrator on the lower pane takes the line
+ * before any thread does (`App`'s `say`).
  */
-function invite(state: AppState, frame: Frame, thread: string | null): string {
-  const facts = frame.threads
-  const folded = facts === undefined || 'loading' in facts ? undefined : facts
-  // A draft (design §3.1): where the first send starts it, and on what.
-  const draft = state.side === 'threads' && thread === null ? state.threads.draft : undefined
-  if (draft !== undefined && talkingTo(state) === null) {
-    const model = folded?.models?.get('draft')?.label
-    return `Start a thread in ${placeLabel(draft.place, folded?.area ?? null)}${model ? ` · ${model}` : ''} · the first thing you send names it`
+function goesIn(state: AppState, frame: Frame): GoesIn | null {
+  if (talkingTo(state) !== null) return null
+  const thread = threadTypedInto(state)
+  const channel = channelTypedInto(state)
+  const read = frame.threads
+  const facts = read === undefined || 'loading' in read ? null : read
+  const text = state.dictation ?? ''
+  if (thread !== null) {
+    const one = facts?.fold.byKey.get(thread)
+    if (one === undefined || facts === null)
+      return { place: thread, who: 'this thread', trouble: null, change: null, model: null }
+    const home = one.channels[0]
+    const title = printable(one.title) || thread
+    const whose = facts.owners?.of.get(thread) ?? TADE
+    const { to, trouble } = goesTo(text, answererName(one.with, whose, facts), frame.askable, facts)
+    return {
+      place: home === undefined ? title : `${placeLabel(home, facts.area)} › ${title}`,
+      who: `To ${to}`,
+      trouble,
+      change: { kind: 'action', name: `${THREADS_ACTIONS.answers}${thread}` },
+      model: null,
+    }
   }
-  if (thread === null)
+  if (channel === null) return null
+  const { who, name } = answersHere(state, facts, channel)
+  const { to, trouble } = goesTo(text, name, frame.askable, facts)
+  const drafted =
+    state.threads.draft?.place === channel ? facts?.models?.get(DRAFT_MODEL) : undefined
+  const model = who === 'agent' ? (drafted ?? facts?.models?.get(channel)) : undefined
+  return {
+    place: placeLabel(channel, facts?.area ?? null),
+    who: to === 'nobody' ? 'Just a note' : `${to} ${to.includes(', ') ? 'answer' : 'answers'}`,
+    trouble,
+    change: { kind: 'action', name: `${THREADS_ACTIONS.answersNext}${channel}` },
+    model:
+      model === undefined
+        ? null
+        : {
+            label: `${model.label}${model.account ? ` · ${model.account}` : ''} ▾`,
+            target: { kind: 'action', name: `${THREADS_ACTIONS.model}${DRAFT_MODEL}` },
+          },
+  }
+}
+
+/** What an empty line invites, where it goes: who answers is on the rule above it. */
+function invite(state: AppState, frame: Frame, goes: GoesIn | null): string {
+  if (goes === null)
     return `Ask ${(talkingTo(state) === null && talkedTo(frame)) || 'Tade'} anything`
-  // In the Threads place (design §10): a topic's bare line is its own agent's, a task's its task's.
-  if (state.bottom !== THREAD_TAB) {
-    const key = threadTypedInto(state)
-    const own = key !== null && (key.startsWith('topic:') || key.startsWith('task:'))
-    const whose = ownerShown(folded ?? {}, folded?.owners?.of.get(key ?? ''))
-    if (whose?.gone) return 'Nobody answers here: /owner says whose the channel is'
-    return own
-      ? `Reply to the agent · @tade asks ${frame.threadAsks ?? 'Tade'} · / commands`
-      : `Ask Tade anything · in ${threadPlace(state, frame) ?? thread}`
-  }
-  const one = folded?.fold.byKey.get(thread)
-  const key = state.bottomThread
-  const own = frame.threadTab?.thread === key ? frame.threadTab?.agent : null
-  const agent =
-    (one?.task ?? '') !== '' ||
-    key?.startsWith('task:') === true ||
-    (own != null && own.state !== 'none')
-  return agent
-    ? `Steer the agent · @tade asks ${frame.threadAsks ?? 'Tade'} · / commands`
-    : `Ask ${frame.threadAsks ?? 'Tade'} · @<task> · / commands`
-}
-
-/**
- * The model chip at the foot of the Threads place: the open topic's, or a
- * draft's, with its account where it is not the harness's own — `Opus 5.5 ·
- * personal ▾`. Null anywhere else, and for a thread with no agent of its own.
- */
-function modelChip(state: AppState, frame: Frame): { label: string; target: Target } | null {
-  if (state.side !== 'threads' || state.bottom === THREAD_TAB || talkingTo(state) !== null)
-    return null
   const facts = frame.threads
-  if (facts === undefined || 'loading' in facts) return null
-  const key = state.threads.thread ?? (state.threads.draft ? 'draft' : null)
-  const model = key === null ? undefined : facts.models?.get(key)
-  if (model === undefined || key === null) return null
-  const label = `${model.label}${model.account ? ` · ${model.account}` : ''} ▾`
-  return { label, target: { kind: 'action', name: `threads-model:${key}` } }
+  const key = threadTypedInto(state)
+  if (key !== null && facts !== undefined && !('loading' in facts)) {
+    const whose = ownerShown(facts, facts.owners?.of.get(key))
+    if (whose?.gone) return 'Nobody answers here: /owner says whose the channel is'
+  }
+  return key === null
+    ? `Message ${goes.place} · @ asks somebody else · / commands`
+    : `Reply · @ asks somebody else · / commands`
 }
 
 /** The orchestrator in front, by name, where there are several (`talks.ts`). */
@@ -128,18 +125,32 @@ export function inputBox(
   const open = state.dictation !== null
   const rule = open ? skin.signal : skin.chrome
   const hits: Hit[] = []
-  const thread = threadOf(state, frame)
+  const goes = goesIn(state, frame)
 
   // The top rule: pictures going with the message on the left, and the way
   // back to the newest line on the right.
   const top = new Row(width, skin, pointer)
   // Where the line goes, before anything is typed: with a thread open it is
   // that thread's (`threadTyping`), not the conversation drawn above it.
-  if (thread !== null) {
+  if (goes !== null) {
     top
       .text('─ ', rule)
-      .text(`↳ ${shortened(thread, Math.max(8, Math.floor(width / 3)))}`, skin.where)
-      .text(' ', rule)
+      .text(`↳ ${shortened(goes.place, Math.max(8, Math.floor(width / 3)))}`, skin.where)
+      .text(' ─ ', rule)
+    // Who answers it, worked out from the words as they are typed, and pressed to change it.
+    const lit = goes.change !== null && pointingIn(pointer.hover, [goes.change])
+    top.text(
+      `${shortened(goes.who, Math.max(8, Math.floor(width / 4)))}${goes.change ? ' ▾' : ''}`,
+      lit ? skin.link : skin.you,
+      goes.change ?? undefined,
+    )
+    if (goes.model !== null)
+      top.text(' on ', skin.hint).text(goes.model.label, skin.where, goes.model.target)
+    if (goes.trouble !== null)
+      top
+        .text('  ', rule)
+        .text(shortened(goes.trouble, Math.max(8, width - top.used - 4)), skin.waiting)
+    top.text(' ', rule)
   } else if (talkingTo(state) === null) {
     // Whom it goes to, where there are several to talk to.
     const name = talkedTo(frame)
@@ -176,7 +187,10 @@ export function inputBox(
       // something — beside the spinner — and never here, because here it
       // leaves the line alone.
       const last = somethingTyped(state) ? 'ctrl+c clears, again quits ' : '↑ ctrl+r history '
-      r.text(` enter sends · shift+enter new line · ${last}`, skin.hint).text('─', rule)
+      const keys = ` enter sends · shift+enter new line · ${last}`
+      // Where the line goes comes first: what the keys do gives way to it, never the other way.
+      const fits = top.used + widthOf(keys) + 2 <= width
+      r.text(fits ? keys : ' enter sends ', skin.hint).text('─', rule)
     }
   }
   const probe = new Row(width, skin)
@@ -214,10 +228,7 @@ export function inputBox(
     } else if (state.held) {
       line.text(`◌ ${state.held}▏`, skin.hint)
     } else {
-      line.text(invite(state, frame, thread), skin.hint)
-      // What a thread's agent runs on, at the foot where the line is (design §10): the chip.
-      const chip = modelChip(state, frame)
-      if (chip !== null) line.right((r) => r.chip(chip.label, chip.target).space())
+      line.text(invite(state, frame, goes), skin.hint)
     }
     const built = line.build()
     hits.push(...shift(built.hits, content.length + 1))

@@ -1806,20 +1806,19 @@ declare module '*/assets/next/threads.js' {
     pinned: boolean
     who: string
     says: string
-    meta: { said: string; tone: string; group?: string; live?: boolean }[]
+    meta: { said: string; tone: string; group?: string }[]
     tip: string
   }
   type Message = {
     key: string
     author: string
     by: string
-    agent: boolean
     at: string
     clock: string
     /** Its whole moment, which a hover or a held touch on its clock says: `14:05:12 · Wed 30 Dec`. */
     exact: string
-    reply: boolean
-    words: { kind: string; says: string }[]
+    words: { kind: string; says: string; files: Said[]; names: string[] }[]
+    job?: Said
     owner?: OwnerMarked
     card?: { waiting: string; rev: string }
   }
@@ -1831,39 +1830,26 @@ declare module '*/assets/next/threads.js' {
     thread: Said | null,
     channel: Said | null | undefined,
     owners: Owners | null,
-  ): { owner: OwnerMarked; said: string; box: string; hint: string } | null
+  ): { owner: OwnerMarked; said: string; box: string } | null
   export function threadsPath(of: string, query?: Record<string, string | null | undefined>): string
   export function smallCount(n: number): string
   export function enterSends(box: unknown, send: () => unknown, list?: unknown): void
   export function notifySaid(thread: Said | null | undefined): string
   export function typingOf(thread: Said | null | undefined): string
   export function knowsOf(knows: Said | null | undefined): ({ head: string } | { row: string })[]
-  export function threadsKept(): {
-    sort: Record<string, string>
-    folded: string[]
-    side: boolean
-    wide: boolean
+  export function threadsKept(): { sort: Record<string, string>; side: boolean }
+  export function keepThreads(kept: { sort: Record<string, string>; side: boolean }): void
+  type Channel = {
+    key: string
+    glyph: string
+    name: string
+    n: number
+    loud: boolean
+    muted: boolean
+    newest: Said | null
+    owner?: string
   }
-  export function keepThreads(kept: {
-    sort: Record<string, string>
-    folded: string[]
-    side: boolean
-    wide: boolean
-  }): void
-  export function railOf(places: Said | null): {
-    unread: number
-    pinned: { kind: string; key: string; glyph: string; name: string; n: number }[]
-    channels: {
-      key: string
-      glyph: string
-      name: string
-      n: number
-      muted: boolean
-      owner?: string
-    }[]
-  }
-  export function markOf(thread: Said, done?: boolean): { glyph: string; tone: string }
-  export function agoOf(at: string | null | undefined, now: number): string
+  export function railOf(places: Said | null): { channels: Channel[] }
   export function ageSaid(at: string | null | undefined, now: number): string
   export function authorOf(line: Said, thread: Said | null, owners?: Owners | null): string
   export function whoOf(
@@ -1880,26 +1866,32 @@ declare module '*/assets/next/threads.js' {
     thread: Said,
   ): { mark: string; said: string; tone: string; group: string } | null
   export function factsOf(thread: Said, now: number): Facts
-  export function groupOf<T extends Said>(
-    threads: readonly T[],
-    most?: number,
-  ): { shown: T[]; more: number }
   export function pinnedFirst<T extends Said>(threads: readonly T[]): T[]
   export function sectionsOf(
     rail: ReturnType<typeof railOf>,
-    recent: Said | null,
-    listed: (channel: string) => Said | null | undefined,
-    how: { one: boolean; now: number; most?: number; owners?: Owners | null },
+    how: { one: boolean; now: number; owners?: Owners | null },
   ): {
     key: string
     name: string
-    threads: Said[]
-    fold: boolean
-    channel?: Said
+    channel?: Channel
     owner?: OwnerMarked
-    more?: number
     under?: string
+    age?: string
   }[]
+  export function answersSaid(
+    answers: { who: string; name: string } | null | undefined,
+    fresh?: boolean,
+  ): string
+  export function mentionsIn(text: string): { name: string; from: number; length: number }[]
+  export function namedIn(
+    text: string,
+    known: { who: Said[]; left: number } | null,
+  ): { to: string[]; names: string[]; trouble: string }
+  export function asksOf(view: Said | null): { line: number; failed: boolean; said: string }[]
+  export function jobOf(
+    job: Said,
+    now: number,
+  ): { name: string; group: string; said: string; tone: string; doing: string; about: string }
   export function spanned(
     snippet: string,
     span: { from: number; length: number } | null | undefined,
@@ -1911,7 +1903,6 @@ declare module '*/assets/next/threads.js' {
     places: Said | null,
   ): { said: string; told: boolean; pending: boolean } | null
   export function clockOf(at: string): string
-  export function isReply(line: Said, thread: Said | null): boolean
   export const LONG_CHARS: number
   export const LONG_LINES: number
   export function isLong(says: unknown): boolean
@@ -1922,6 +1913,7 @@ declare module '*/assets/next/threads.js' {
     firstNew: number,
     asks: (card: any) => boolean,
   ): string | null
+  export function inTurn(thread: unknown): boolean
   export function messagesOf(view: Said | null, owners?: Owners | null, now?: number): Message[]
   export function headOf(
     thread: Said | null,
@@ -1939,8 +1931,20 @@ declare module '*/assets/next/threads.js' {
   ): { key: string; name: string; project: string }[]
 }
 
+declare module '*/assets/next/channel-stream.js' {
+  type Said = Record<string, any>
+  export function happening(
+    state: { is: string; who: string | null } | null | undefined,
+  ): { said: string; tone: string; group: string } | null
+  export function rootOf(
+    root: Said,
+    now: number,
+    owners?: ReadonlyMap<string, unknown> | null,
+  ): Said
+  export function rootsOf(pages: readonly (Said | null)[]): Said[]
+}
+
 declare module '*/assets/next/threads-screen.js' {
-  export const DRAFT: string
   export function threadsScreen(
     ctx: unknown,
     shell: unknown,
@@ -2353,6 +2357,7 @@ declare module '*/assets/next/trigger-list.js' {
     about: string
     from: string
     off: string | null
+    group?: string
   }
   export interface Source {
     char: string
@@ -2366,7 +2371,8 @@ declare module '*/assets/next/trigger-list.js' {
     sources: readonly Pick<Source, 'char' | 'at'>[],
   ): { source: Pick<Source, 'char' | 'at'>; from: number; typed: string } | null
   export function narrowed(rows: readonly Row[], typed: string): Row[]
-  export function slashOf(ctx: unknown, path: () => string): Source
+  export function slashOf(ctx: unknown, path: () => string, takes?: boolean): Source
+  export function mentionsOf(ctx: unknown, path: () => string, heard: (got: any) => void): Source
   export function triggerList(
     input: unknown,
     on: { sources: readonly Source[]; over: unknown; put(words: string): void },

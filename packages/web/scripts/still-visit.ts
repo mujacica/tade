@@ -4,6 +4,7 @@ import { keepingOf } from '../src/installable.ts'
 import { passkeyStanding } from '../src/passkeys.ts'
 import { isPlain, plainNone, plainOut, plainWanted } from '../src/plain.ts'
 import { projector } from '../src/reading.ts'
+import { THREAD_READ_NAMES } from '../src/reads.ts'
 import { OFF, type Origin, reachOf, type Surface } from '../src/surface.ts'
 import { noWork } from '../src/work.ts'
 import { type Still, type Visit, type World, worldAt } from './still.ts'
@@ -219,8 +220,7 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
     // The Threads place: the read `of` names, answered as the window's half answers it.
     if (url.pathname === '/api/threads') {
       const of = url.searchParams.get('of')
-      const reads = ['places', 'threads', 'thread', 'thread search', 'recent threads']
-      if (of === null || !reads.includes(of)) return answered(400, null)
+      if (of === null || !THREAD_READ_NAMES.some((one) => one === of)) return answered(400, null)
       const said = world.threads?.(of, url.searchParams)
       return answered(200, said ?? { why: 'this Tade does not show its threads to a device' })
     }

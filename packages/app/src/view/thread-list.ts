@@ -19,7 +19,8 @@ import type { ThreadSort } from '../model.ts'
 
 /** How a sort is said in a channel's heading: one short word. */
 export const SORT_WORDS: Readonly<Record<ThreadSort, string>> = {
-  recent: 'recent',
+  sent: 'as sent',
+  recent: 'by latest reply',
   unread: 'unread',
   created: 'newest',
   name: 'a–z',
@@ -33,6 +34,14 @@ export function sortThreads(threads: readonly Thread[], sort: ThreadSort): Threa
   const loud = (one: Thread) => (one.unread > 0 && !one.muted ? 1 : 0)
   const all = [...threads]
   switch (sort) {
+    // Its messages, oldest first, as its stream draws them; one with nothing said yet has none.
+    case 'sent':
+      return all
+        .filter((one) => one.root !== null)
+        .sort(
+          (a, b) =>
+            (a.root?.at ?? 0) - (b.root?.at ?? 0) || (a.root?.seq ?? 0) - (b.root?.seq ?? 0),
+        )
     case 'unread':
       return all.sort((a, b) => loud(b) - loud(a) || tie(a, b))
     case 'created':

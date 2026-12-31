@@ -98,6 +98,8 @@ export interface ThreadSay {
   typedAt?: number
   /** What went with the words, by the id each was handed over as: written on the `said` line, never a path. */
   files?: readonly { id: string; name: string; picture: boolean }[]
+  /** Whom the words ask, by id (`who-answers.ts`): what the thread waits for. */
+  to?: readonly string[]
 }
 
 export class ThreadWords {
@@ -177,6 +179,7 @@ export class ThreadWords {
           surface: from.surface,
           ...(from.typedAt === undefined ? {} : { typedAt: from.typedAt }),
           ...(from.files && from.files.length > 0 ? { files: from.files } : {}),
+          ...(from.to === undefined ? {} : { to: from.to }),
           ...whose,
         },
       })
@@ -192,11 +195,7 @@ export class ThreadWords {
    * Tade says something back in a thread: the words to its file, then the
    * `said_back` line saying so, with `n` and never the words.
    */
-  async reply(
-    thread: string,
-    text: string,
-    by: { author: string; surface: string },
-  ): Promise<TadeEvent> {
+  async reply(thread: string, text: string, by: Omit<ThreadBy, 'with'>): Promise<TadeEvent> {
     return replyInThread(this.home, this.append, thread, text, { ...by, ...this.whose(thread) })
   }
 
@@ -228,6 +227,13 @@ export interface ThreadBy {
   surface: string
   /** The orchestrator it was said with, where there are several. */
   with?: string
+  /** Who said it, by id: an orchestrator's, or an agent's. */
+  from?: string
+  /** The line it answers, by its seq, and any others it answers with it. */
+  answers?: number
+  also?: readonly number[]
+  /** Whom it answers in place of, who could not. */
+  instead?: string
 }
 
 /**

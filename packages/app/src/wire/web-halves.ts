@@ -82,6 +82,8 @@ export interface Halving {
     key: string,
     device: string,
     files?: readonly ThreadSaidFile[],
+    /** Whom a picker chose, by id: checked again as the words are taken. */
+    to?: readonly string[],
   ) => Promise<string | null>
   talking: () => boolean
   /** The devices as they are **now**, so a grant narrowed a second ago counts. */

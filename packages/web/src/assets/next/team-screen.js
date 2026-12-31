@@ -131,7 +131,9 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
   into(body, list, foot)
   // The device's own edges, measured as the page's CSS has them (`--sat`…`--sal`).
   const probe = el('span', { class: 'team-probe', attrs: { 'aria-hidden': 'true' } })
-  into(node, boss, body, probe)
+  // On a phone or a Duo the top row has room for the tabs alone: its two lists are here, under its name.
+  const links = el('div', { class: 'team-links' })
+  into(node, boss, links, body, probe)
 
   const selected = () => switcher.node.querySelector('.ptab.on')
 
@@ -435,6 +437,12 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
       const of = all.length < 2 ? '' : (tade.id ?? '@tade')
       const wrote = pathOf({ ...HOME, view: 'docs', at: of })
       if (docs.getAttribute('href') !== wrote) docs.setAttribute('href', wrote)
+      const narrow = globalThis.matchMedia?.('(max-width: 1100px)').matches === true
+      if (narrow !== (todos.parentNode === links)) {
+        if (narrow) links.append(todos, docs)
+        else menu.before(todos, docs)
+      }
+      links.hidden = !narrow
       // Another machine's lists are read on it.
       todos.hidden = docs.hidden = !talk.here(store)
       // One being removed is gone while its Undo is held, as it is from the sidebar.
