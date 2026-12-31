@@ -93,6 +93,26 @@ describe('a phone on its side', () => {
   })
 })
 
+describe('a terminal renamed with the keyboard up', () => {
+  // A phone, a phone on its side, and a closed Duo both ways up.
+  it.each([
+    [390, 844],
+    [844, 390],
+    [466, 678],
+    [678, 466],
+  ])('keeps the name’s box and puts only the presses away at %i×%i', (width, height) => {
+    const has = new Set([...HAS, '.btn'])
+    const css = sheetFor({ width, height, pointer: 'coarse', scope: 'f' }, has)
+    const away = [...css.matchAll(/([^{}]*)\{\s*display: none;?\s*\}/g)]
+      .flatMap((one) => (one[1] ?? '').split(/,\s*(?=\.)/))
+      .filter((one) => one.includes('.keyboard-up') && one.includes('.acts'))
+      .map((one) => one.trim().replace(/^.*\.acts/, '.acts'))
+    expect(new Set(away)).toEqual(
+      new Set(['.acts:not(:has(> .term-name:not([hidden])))', '.acts > .btn']),
+    )
+  })
+})
+
 describe('phone space at iPhone and Android widths', () => {
   it.each([390, 412])('keeps the agent controls in one sideways strip at %ipx', (width) => {
     const sheet = layout(width)

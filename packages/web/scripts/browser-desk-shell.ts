@@ -37,6 +37,7 @@ import {
 // closed.
 // Run as `browser-desk.ts` is, by hand and never in CI. The terminal here is a
 // stand-in that prints what it is typed; `web-shells.test.ts` has a real one.
+// `--rename` is only a terminal renamed with a phone's keyboard up.
 
 const PROJECT = 'fieldnotes-ios'
 const TASK = 'fieldnotes-ios/camera-crash'
@@ -714,6 +715,7 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   )
   await context.close()
   await touched(made, origin, state)
+  await renamed(made, origin, state)
 }
 
 /** A phone: its keyboard's own letters, a ctrl that is held, and a press that keeps the keyboard up. */
@@ -744,6 +746,73 @@ async function touched(made: Engine, origin: string, state: object): Promise<voi
   const up = await page.evaluate(`document.activeElement.className`)
   note('keyboard stays', 'touched', up === 'term-type', String(up))
   await context.close()
+}
+
+/**
+ * Renamed with the keyboard up, on a phone and a closed Duo either way up: the box that is typed
+ * into and its Save are there, above the keys. iOS keeps the window's height and shrinks only what
+ * is on the glass (`room.js`), so that is what is moved here.
+ */
+async function renamed(made: Engine, origin: string, state: object): Promise<void> {
+  for (const name of ['phone', 'phone-side', 'duo-small', 'duo-small-side']) {
+    fresh()
+    acted.length = 0
+    const size = SIZES.find((one) => one.name === name) as Size
+    const context = await contextOf(made, size, true, state)
+    await context.addInitScript({
+      content: `(() => {
+        class View extends EventTarget { height = ${size.height}; scale = 1; offsetTop = 0 }
+        const view = new View()
+        Object.defineProperty(window, 'visualViewport', { configurable: true, value: view })
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: ${size.height}, writable: true })
+        window.__view = view
+      })()`,
+    })
+    const page = await context.newPage()
+    await go(page, origin, `?v=terminals&j=${PROJECT}`)
+    await press(page, 'Rename…')
+    const room = Math.round(size.height * 0.57)
+    await page.evaluate(
+      `(() => { __view.height = ${room}; __view.dispatchEvent(new Event('resize')) })()`,
+    )
+    await until(page, `document.documentElement.classList.contains('keyboard-up')`, 8_000)
+    await page.waitForTimeout(300)
+    const seen = (await page.evaluate(`(() => {
+      const hit = (one) => {
+        const r = one.getBoundingClientRect()
+        return r.width > 0 && r.top >= 0 && r.bottom <= ${room} && r.right <= innerWidth &&
+          one.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2))
+      }
+      const box = document.querySelector('.term-name input')
+      return { box: hit(box), save: hit(document.querySelector('.term-name .btn')),
+        focused: document.activeElement === box, wide: Math.round(box.getBoundingClientRect().width),
+        others: [...document.querySelectorAll('.terminals-screen .mh .acts > .btn')].filter((one) => one.checkVisibility()).length,
+        screen: Math.round(document.querySelector('.term-screen').getBoundingClientRect().height) }
+    })()`)) as Record<string, unknown>
+    note(
+      'the name box with the keys up',
+      name,
+      seen.box === true && seen.save === true && seen.focused === true && seen.others === 0,
+      JSON.stringify(seen),
+    )
+    if (shots !== null) await page.screenshot({ path: join(shots, `rename-${name}.png`) })
+    if (seen.box === true) {
+      await page.fill('.term-name input', 'build watcher')
+      await page.keyboard.press('Enter')
+      await page.waitForTimeout(300)
+    }
+    note(
+      'renamed with the keys up',
+      name,
+      acted.some((one) => one.do === 'rename' && one.name === 'build watcher'),
+      JSON.stringify(acted.at(-1) ?? null),
+    )
+    const after = await page.evaluate(
+      `document.querySelector('.terminals-screen .mh .acts').checkVisibility()`,
+    )
+    note('and the presses step aside again', name, after === false, String(after))
+    await context.close()
+  }
 }
 
 /** The entry is at most two presses from every kind of page, on desk, phone and Duo. */
@@ -854,6 +923,10 @@ async function run(): Promise<void> {
   const { server, origin, tickets } = await serve(home)
   try {
     const state = await paired(made, origin, tickets)
+    if (process.argv.includes('--rename')) {
+      await renamed(made, origin, state)
+      return
+    }
     const reach = process.argv.includes('--reach')
     const shotsOnly = process.argv.includes('--shots-only')
     const names = process.argv.filter((one) => one.startsWith('--size=')).map((one) => one.slice(7))
