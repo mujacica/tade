@@ -80,7 +80,7 @@ describe("the away page's named stills", async () => {
     )
     const said = words(machines)
     // A server that answers says what is going on there, not `up` (`rail-said.ts`).
-    expect(said).toContain('Tade Server · 1 running · 1 waiting · 1 needs you')
+    expect(said).toContain('1 running · 1 waiting · 1 needs you · Tade Server')
     expect(said).toContain('Draft the 4.2 release notes')
     expect(said).toContain('Find why the login e2e test flakes')
     expect(said).toContain('Mac Studio')

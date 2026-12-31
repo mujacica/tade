@@ -97,6 +97,7 @@ declare module '*/desk/rail.js' {
     on: boolean
     badge: { dot: boolean; text: string } | null
     label: string
+    parts: string[]
   }[]
   export function elsewhere(places: RailPlace[], chosen: string, here: number | null): number
   export function heardAt(asOf: string | null, now?: number): string

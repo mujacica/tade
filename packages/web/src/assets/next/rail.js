@@ -140,25 +140,34 @@ export const hereAgentsOf = (rows) =>
 export const statusOf = (counts, room) => machineParts(counts, room)
 
 /**
- * How a place stands, after its name: kind, what is going on there (`status`,
- * as its tile says it), how its link stands where it is not live — what is
- * said is then what it last said — and what needs you there.
+ * How a place stands, part by part and the first to keep first, for a line one row high drops
+ * whole parts from its end (`partsIn`): how its link stands where it is not live and when it was
+ * last heard, then what is going on there (`status`, as its tile says it) — after when, so it is
+ * never said as if it were now. `rest` is what goes sooner: what needs you, which the tile's badge
+ * counts, then its kind. A machine's free disk is said between the two (`phone-drawer.js`).
  */
-export function placeLine(place, need, now, status = null) {
-  const parts = [KIND_WORDS[place.kind] ?? place.kind]
-  if (place.state === 'live') parts.push(status === null ? 'up' : railText(status))
+export function placeParts(place, need, now, status = null) {
+  const parts = []
+  const going = status === null ? [] : status.parts.map((one) => one.text)
+  if (place.state === 'live') parts.push(...(status === null ? ['up'] : going))
   else {
     const at = place.asOf === null ? null : Date.parse(place.asOf)
     const ago = at === null || Number.isNaN(at) ? '' : agoSaid(at, now)
-    const heard =
-      ago === '' ? '' : ago === 'now' ? ', last heard just now' : `, last heard ${ago} ago`
-    parts.push(`${place.state === 'stale' ? 'reconnecting' : (place.said ?? 'down')}${heard}`)
-    // What it last said, after when it said it: never as if it were now.
-    if (status !== null && place.projects.length > 0) parts.push(railText(status))
+    parts.push(place.state === 'stale' ? 'reconnecting' : (place.said ?? 'down'))
+    if (ago !== '') parts.push(ago === 'now' ? 'last heard just now' : `last heard ${ago} ago`)
+    if (place.projects.length > 0) parts.push(...going)
   }
-  if (need === null) parts.push('cannot count what needs you')
-  else if (need > 0) parts.push(`${need} ${need === 1 ? 'needs' : 'need'} you`)
-  return parts.join(' · ')
+  const rest = []
+  if (need === null) rest.push('cannot count what needs you')
+  else if (need > 0) rest.push(`${need} ${need === 1 ? 'needs' : 'need'} you`)
+  rest.push(KIND_WORDS[place.kind] ?? place.kind)
+  return { parts, rest }
+}
+
+/** All of it in one line: a tile's spoken name, and a row's title. */
+export function placeLine(place, need, now, status = null) {
+  const { parts, rest } = placeParts(place, need, now, status)
+  return [...parts, ...rest].join(' · ')
 }
 
 /** How many tones the machines are painted in: `skin.ts`' `MACHINE_TONES`, `--m-0`…`--m-7`. */
@@ -312,6 +321,7 @@ export function tilesOf(places, chosen, hereNeed, now, hereAgents = []) {
       need,
       on: place.id === chosen,
       line: placeLine(place, need, now, heard ? status : null),
+      ...placeParts(place, need, now, heard ? status : null),
       status: heard ? status : null,
       tip: heard || server ? railText(tip) : '',
       // Its tone: what its one count counts, quiet where it is not live (what it last said).
@@ -399,6 +409,19 @@ export function statusIn(node, text, tone) {
   node.hidden = text === ''
   const said = tone ?? 'quiet'
   if (node.dataset.tone !== said) node.dataset.tone = said
+}
+
+/**
+ * The line under a name in a list of machines, a node a part, each with the dot before it: the
+ * stylesheet keeps one row and what does not fit goes whole (`.m-words .sub`), while every part
+ * stays in the row's own words, which are its name to a screen reader.
+ */
+export function partsIn(node, parts) {
+  while (node.children.length > parts.length) node.lastChild.remove()
+  parts.forEach((text, at) => {
+    if (node.children[at] === undefined) node.append(el('span', { class: 'line-part' }))
+    textIn(node.children[at], at === 0 ? text : ` · ${text}`)
+  })
 }
 
 /** The class a tile's tone and edge are drawn with. */

@@ -129,9 +129,9 @@ describe('the machine rail', () => {
       ['lab', null, false],
     ])
     expect(tiles[2]?.said).toBe(
-      'lab · Tade Server · reconnecting, last heard 12 min ago · cannot count what needs you',
+      'lab · reconnecting · last heard 12 min ago · cannot count what needs you · Tade Server',
     )
-    expect(tiles[1]?.said).toBe('ipax · Tade Server · 1 running · 1 waiting · 4 need you')
+    expect(tiles[1]?.said).toBe('ipax · 1 running · 1 waiting · 4 need you · Tade Server')
   })
 
   it('says under each tile what is going on there, as the window’s rail does', () => {
@@ -140,7 +140,7 @@ describe('the machine rail', () => {
       { mark: 'working', stalled: true },
       { mark: 'queued' },
     ])
-    expect(tiles[0]?.line).toBe('this machine · 1 running · 1 failing · 1 queued')
+    expect(tiles[0]?.line).toBe('1 running · 1 failing · 1 queued · this machine')
     // Under the tile, one count, what matters most, in its own tone.
     expect([tiles[0]?.tip, tiles[0]?.tipTone]).toEqual(['1 failing', 'failing'])
     expect([tiles[1]?.tip, tiles[1]?.tipTone]).toEqual(['1 waiting', 'waiting'])
@@ -154,7 +154,7 @@ describe('the machine rail', () => {
     const stale = { ...ipax!, state: 'stale' as const }
     const tiles = tilesOf([here, stale], HERE, 0, NOW)
     expect(tiles[1]?.line).toBe(
-      'Tade Server · reconnecting, last heard 1 min ago · 1 running · 1 waiting · 4 need you',
+      'reconnecting · last heard 1 min ago · 1 running · 1 waiting · 4 need you · Tade Server',
     )
     expect([tiles[1]?.tip, tiles[1]?.tipTone]).toEqual(['1 waiting', null])
   })
