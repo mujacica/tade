@@ -671,12 +671,13 @@ declare module '*/assets/next/place.js' {
     projects: readonly string[]
     byProject: boolean
     machine?: string
-    /** The whole machine's terminals, with project only as New terminal's default (`?list=1`). */
+    /** The whole machine's terminals, or the Threads place's channels themselves (`?list=1`). */
     list?: boolean
   }
   export const DESK: string
   export const HOME: Place
   export function crossPlace(place: Place): boolean
+  export function threadsUp(place: Place): Place
   export function onCard(place: Place): boolean
   export function placeOf(search: string): Place
   export function placeAt(pathname: string, search: string): Place
@@ -1283,10 +1284,15 @@ declare module '*/assets/next/sizes.js' {
     room?: number,
     after?: boolean,
   ): number
-  export function sizesOn(body: unknown): {
+  export const TABLET_ORCH: number
+  export function sizesOn(
+    body: unknown,
+    tablet?: boolean,
+  ): {
     now(name: string): number
     shown(name: string): number
     dock(): Dock
+    tabletShape(on: boolean): void
     dockTo(at: Dock): void
     set(name: string, px: number, kept?: boolean): number
     reset(name: string): number
@@ -1420,10 +1426,8 @@ declare module '*/assets/next/agents.js' {
     now: number,
     hideFinished?: boolean,
     scope?: string,
-    openTerminals?: number,
   ): {
     project: string
-    terminals: { count: number; href: string }
     agents: {
       key: string
       group: string
@@ -1563,6 +1567,16 @@ declare module '*/assets/next/frame.js' {
     screen?: { width?: number; height?: number },
   ): boolean
   export function foldScreen(screen?: { width?: number; height?: number }): boolean
+  export function pocketScreen(at?: {
+    coarse?: boolean
+    right?: boolean
+    screen?: { width?: number; height?: number }
+  }): boolean
+  export function terminalsInDrawer(at?: {
+    coarse?: boolean
+    right?: boolean
+    screen?: { width?: number; height?: number }
+  }): boolean
 }
 
 declare module '*/assets/next/agents-at.js' {
@@ -1609,11 +1623,14 @@ declare module '*/assets/next/picture-open.js' {
 
 declare module '*/assets/next/settings-home.js' {
   export const PLACES: readonly { view: string; icon: string }[]
+  export const APPEARANCE: string
+  export function appearancePage(changed: () => void): any
   export function homeRows(view: {
     tabs?: readonly any[]
     screens?: readonly any[]
     facts?: Record<string, any>
     isServer?: boolean
+    at?: string
   }): { key: string; title: string; rows: { key: string; title?: string; said?: string }[] }[]
   export function settingsHome(): {
     node: any
@@ -1626,6 +1643,7 @@ declare module '*/assets/next/settings-home.js' {
       on: boolean
       home: boolean
       isServer?: boolean
+      at?: string
     }): void
   }
 }
@@ -1647,7 +1665,12 @@ declare module '*/assets/next/phone-drawer.js' {
     open(): void
     close(): void
     screens(tabs: unknown): void
-    update(tiles: readonly unknown[], view?: string, disk?: string | null): void
+    update(
+      tiles: readonly unknown[],
+      view?: string,
+      disk?: string | null,
+      terminals?: { count: number; shown: boolean },
+    ): void
   }
 }
 
@@ -1840,8 +1863,15 @@ declare module '*/assets/next/threads.js' {
   export function notifySaid(thread: Said | null | undefined): string
   export function typingOf(thread: Said | null | undefined): string
   export function knowsOf(knows: Said | null | undefined): ({ head: string } | { row: string })[]
-  export function threadsKept(): { sort: Record<string, string>; side: boolean }
-  export function keepThreads(kept: { sort: Record<string, string>; side: boolean }): void
+  type ThreadsKept = {
+    sort: Record<string, string>
+    side: boolean
+    /** What was open last: a channel, and a thread or none. */
+    last?: { of: string; at: string }
+  }
+  export function threadsKept(): ThreadsKept
+  export function keepThreads(kept: ThreadsKept): void
+  export function startsOf(who: string | null): string[]
   type Channel = {
     key: string
     glyph: string
@@ -2027,6 +2057,7 @@ declare module '*/assets/tade-mark.js' {
 }
 
 declare module '*/assets/next/settings-groups.js' {
+  export function listIcon(word: string | undefined): string
   export function iconOf(at: string): string
   export const MACHINE_SCREENS: readonly string[]
   export function changedSaid(tab: { n?: number }): string
@@ -2095,6 +2126,7 @@ declare module '*/assets/next/jobs-sheet.js' {
 
 declare module '*/assets/next/talk.js' {
   export const COMPACT: string
+  export function compactTalk(): boolean
   export function lineOf(words: string): string
   export function talkScreen(
     ctx: unknown,
@@ -2551,6 +2583,7 @@ declare module '*/assets/next/agent-head.js' {
     tools: unknown
     title: unknown
     row: () => unknown
+    on?: { model?(from: any): void; thinking?(from: any): void }
     now?: () => number
   }): any
   export function shownItems(items: readonly any[]): any[]
@@ -2988,6 +3021,7 @@ declare module '*/assets/next/talk-model.js' {
 
 declare module '*/assets/next/composer.js' {
   export const WORDS_MOST: number
+  export function fitWords(field: unknown, input: unknown): void
   export function sendSaid(words: string, files: number): { goes: boolean; said: string }
   export function composerOf(
     ctx: unknown,
@@ -3015,6 +3049,21 @@ declare module '*/assets/next/mic.js' {
     on: { input: any; put(words: string): void; say(words: string, bad?: boolean): void },
     world?: object,
   ): { node: any; stop(): void }
+}
+
+declare module '*/assets/next/box-clip.js' {
+  export function boxClipOf(
+    ctx: unknown,
+    came: (said: string) => void,
+  ): {
+    intoRow(
+      into: unknown,
+      row: unknown,
+      strip: unknown,
+      input: unknown,
+      ...rest: unknown[]
+    ): unknown
+  }
 }
 
 declare module '*/assets/next/aside.js' {
@@ -3456,6 +3505,7 @@ declare module '*/assets/next/times.js' {
 }
 
 declare module '*/assets/next/make.js' {
+  export function onPocket(): boolean
   export const MARK_GLYPHS: Record<string, string>
   export const KEEP_IT: string
   export const SHEET_SWIPE: number
@@ -3628,4 +3678,11 @@ declare module '*/assets/next/side-lists.js' {
     ctx: unknown,
     fold: (word: string, open?: boolean) => { node: any; body: any; count(n: number): void },
   ): { node: any; update(project: string | null): void }
+}
+
+declare module '*/assets/next/threads-find.js' {
+  export function threadsFind(
+    ctx: unknown,
+    parts: unknown,
+  ): { threadMenu(from: unknown, view: unknown, does: object): Promise<void> }
 }

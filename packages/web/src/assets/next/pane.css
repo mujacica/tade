@@ -228,6 +228,28 @@
 .send:hover {
   background: var(--main);
 }
+/* Words past their first line where there is little width (`fitWords`): the box's whole width is
+   theirs and the presses have the row under it, each where it was. The air over and under them is
+   a border, so what scrolls stops short of the pictures above; and the cap is whole lines, five or
+   what the room over the keys has, so none is cut in half. */
+.composer.is-tall .talk-row {
+  flex-wrap: wrap;
+}
+.composer.is-tall .talk-row > textarea {
+  order: -1;
+  flex: 1 0 100%;
+  min-height: 0;
+  padding: 0 var(--s2);
+  border: solid transparent;
+  border-width: 7px 0;
+  max-height: calc(
+    max(2 * 1.45em, min(5 * 1.45em, round(down, var(--room, 100dvh) - 330px, 1.45em))) +
+    14px
+  );
+}
+.composer.is-tall .talk-clip {
+  margin-right: auto;
+}
 /* Dictation beside a box (`mic.js`): quiet until it listens, then lit while it does. */
 .talk-mic {
   color: var(--dim);
@@ -468,8 +490,19 @@
 .top-back {
   display: none;
 }
+@media (min-width: 721px) and (max-width: 1100px) {
+  /* Terminals opens from the pocket drawer at every pointer here. Its list is the screen, so
+     the top bar keeps ‹ even where another screen's own head would carry the way back. */
+  body:has(> .screen-pane:not([hidden]) > .terminals-screen:not([hidden]) > .mh.is-top) .top-back {
+    display: inline-flex;
+    min-width: 44px;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+  }
+}
 @media (min-width: 721px) and (max-width: 1100px) and (pointer: coarse) {
-  /* Threads and Terminals are places of their own on the bar of screens, not inside another. */
+  /* Threads is a place of its own on the bar of screens; Terminals has the rule above. */
   body:has(
       > .screen-pane:not([hidden])
         > .screen:not([hidden], .threads-screen, .terminals-screen)
@@ -541,7 +574,7 @@
     min-width: 44px;
     justify-content: center;
   }
-  .acts:empty {
+  .acts:not(:has(> :not([hidden]))) {
     display: none;
   }
   .scroll,
@@ -570,7 +603,8 @@
     padding-top: 2px;
     padding-bottom: 2px;
   }
-  body.pushed .mh {
+  /* An agent's two-line head has the strip on its own bar (`agent-head.css`): never here again. */
+  body.pushed .mh:not(.agent-bar.is-compact > *) {
     min-height: calc(46px + var(--sat));
     padding-top: calc(2px + var(--sat));
   }

@@ -115,14 +115,24 @@ describe('how a pane and a list are laid out', () => {
     expect(ruled('next/settings.css', '.plain-screen')).toContain('container: plain / inline-size')
     expect(sheet).toMatch(/@container plain \(min-width: 820px\) \{\s*\.col\.is-settings \{/)
     expect(sheet).toMatch(/@container plain \(width < 820px\) \{/)
+    // Even if the first page was read before the pane narrowed, the home keeps
+    // only its list; a group or a search still opens in the main half.
+    expect(ruled('next/settings.css', '.col.is-home > .set-main')).toContain('display: none')
     expect(sheet).not.toMatch(/@media \((min|max)-width: (899|900)px\)/)
   })
 
-  it('draws Settings’ appearance as a row of its list, never pinned over the rows above it', () => {
-    // It was a loose control stuck to the pane's foot, over whatever row was under it.
-    const sheet = read('next/settings.css')
-    expect(sheet).not.toContain('.theme-choice')
-    expect(ruled('next/settings.css', '.set-seg')).not.toContain('sticky')
+  it('keeps a Settings section’s title clear of the line above it, and a row’s name whole', () => {
+    // Scrolled, a title touched the head's line; and beside a control a Duo broke "Appearanc/e".
+    const title = ruled(
+      'next/settings.css',
+      '.set-listing .is-list > header,\n.settings-home .set-sec-title',
+    )
+    expect(title).toContain('position: sticky')
+    expect(title).toContain('padding: var(--s3)')
+    expect(ruled('next/settings.css', '.set-words b')).toContain('overflow-wrap: break-word')
+    expect(read('next/settings.css')).not.toContain('.set-seg')
+    // Presses all hidden are no presses: a head kept an empty line for them.
+    expect(read('next/pane.css')).toContain('.acts:not(:has(> :not([hidden])))')
   })
 
   it('makes Settings’ filters a thumb’s size where the pointer is coarse, and only there', () => {
@@ -228,8 +238,27 @@ describe('how a pane and a list are laid out', () => {
     expect(ruled('next/picture-view.css', '.picture-close,\n.picture-step')).toContain(
       'border-radius: 50%',
     )
-    expect(ruled('next/settings.css', '.set-switch')).toContain('border-radius: 13px')
-    expect(ruled('next/settings.css', '.set-switch')).toContain('border-radius: 16px')
+    expect(ruled('next/settings.css', '.set-switch::before')).toContain('border-radius: 13px')
+    expect(ruled('next/settings.css', '.set-switch::before')).toContain('border-radius: 16px')
+  })
+
+  it('shares the machine tile’s rounded square across orchestrator letters, and keeps dots circular', () => {
+    const shared = read('next/desk.css').replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(shared).toMatch(
+      /\.rail-tile\.rail-tade,\s*\.team-tile,\s*\.th-own\s*\{[^}]*border-radius:\s*var\(--r\)/,
+    )
+    for (const [name, selector] of [
+      ['next/frame.css', '.rail-tades .rail-tade'],
+      ['next/phone.css', '.phone-drawer .rail-tade'],
+      ['next/team.css', '.team-tile'],
+      ['next/threads.css', '.th-own'],
+    ] as const)
+      expect(ruled(name, selector), `${name} ${selector}`).not.toContain('border-radius: 50%')
+    expect(ruled('next/frame.css', '.rail-tile')).toContain('border-radius: var(--r2)')
+    expect(ruled('next/threads.css', '.th-av')).toContain('border-radius: var(--r2)')
+    expect(ruled('next/threads.css', '.th-av.is-small')).toContain('border-radius: var(--r)')
+    expect(ruled('next/frame.css', '.rail-badge.is-dot')).toContain('border-radius: 50%')
+    expect(ruled('next/threads.css', '.th-dot')).toContain('border-radius: 50%')
   })
 
   it('gives the narrow orchestrator disclosure a thumb’s box', () => {

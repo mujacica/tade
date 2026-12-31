@@ -188,15 +188,25 @@ export function serversRev(names: readonly string[]): string {
 }
 
 /** The actions the extensions offer now. */
-export function actionsHere(
-  wire: Wiring,
-): { extension: string; id: string; title: string; project: boolean }[] {
+export function actionsHere(wire: Wiring): ActionHere[] {
   return (wire.opts.extensions?.actions() ?? []).map(({ extension, action }) => ({
     extension: extension.name,
     id: action.id,
     title: action.title,
     project: action.project === true,
+    ...(action.press === undefined ? {} : { press: action.press }),
+    ...(action.about === undefined ? {} : { about: action.about }),
   }))
+}
+
+/** One thing an extension can do now, as a page draws its row and its press. */
+export interface ActionHere {
+  extension: string
+  id: string
+  title: string
+  project: boolean
+  press?: string
+  about?: string
 }
 
 /** One action as it is offered now: its title and whether it works on a project. */

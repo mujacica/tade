@@ -244,7 +244,8 @@ export function threadsFind(ctx, parts) {
    * A thread's ⋯, as an agent's head has one: pin, who answers, the bell (§7.3), another channel,
    * its task's agent, then Start fresh and what its agent knows (§9.2) — in away's line icons.
    */
-  async function threadMenu(from, view, { act, agentAct, pin, link, agent, owners, open }) {
+  async function threadMenu(from, view, does) {
+    const { act, agentAct, pin, link, agent, owners, open, runs, model } = does
     const thread = view?.thread
     const notify = async (notify) =>
       ctx.announce((await act(thread, 'notify', '', { notify })).said)
@@ -258,6 +259,9 @@ export function threadsFind(ctx, parts) {
         [
           { label: thread.pinned ? 'Unpin' : 'Pin', glyph: 'check', on: thread.pinned, pick: pin },
           ...(agent ? [{ label: 'Open agent', glyph: 'forward', href: agent }] : []),
+          ...(runs
+            ? [{ label: 'What it runs on', glyph: 'thought', value: runs.said, pick: model }]
+            : []),
         ],
         ...who.groups,
         Object.entries(BELL).map(([value, label]) => ({

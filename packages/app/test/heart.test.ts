@@ -121,6 +121,19 @@ describe('what is said where nothing draws it', () => {
     expect(saidSince([one, two], [before, one, two, asked])).toEqual([asked])
   })
 
+  it('is a reply that came whole above a line said while it was being written', () => {
+    const arriving: Entry = {
+      kind: 'said',
+      text: 'On i',
+      streaming: true,
+      by: 'orchestrator',
+      at: 1,
+    }
+    const whole: Entry = { ...arriving, text: 'On it.', streaming: false }
+    const between = tade('refunds is done', 2)
+    expect(saidSince([arriving, between], [whole, between])).toEqual([whole])
+  })
+
   it("is the orchestrator's words once they are whole, and a tool once it has answered", () => {
     const arriving: Entry = {
       kind: 'said',
@@ -1052,13 +1065,11 @@ describe('the heart, with no screen', () => {
     // The page is this heart's own: the row is drawn, with Connect on it and
     // no switch — the door handed over turns nothing on or off, so that press
     // is not drawn (`offeredBy`).
-    const page = await get(port, '/api/plain/extensions?at=servers')
+    const page = await get(port, '/api/plain/extensions?at=one/server/figma')
     expect(page.status).toBe(200)
-    const row = (JSON.parse(page.text) as PlainPage).parts
-      .flatMap((part) => part.rows)
-      .find((each) => each.key === 'figma')
-    expect(row?.presses.map((press) => press.words)).toEqual(['Connect'])
-    const connect = row?.presses[0]
+    const presses = pressesOf(page.text)
+    expect(presses.map((press) => press.words)).toEqual(['Connect'])
+    const connect = presses[0]
     expect(connect).toMatchObject({ verb: 'connect', typed: { name: 'figma' }, was: 'unsigned' })
     // The press reaches the door through the heart's own acting, and answers
     // what the door said.
@@ -1087,11 +1098,8 @@ describe('the heart, with no screen', () => {
     expect(begun).toEqual(['figma'])
     // Once a sign-in is kept, the row offers nothing to connect.
     signedIn = true
-    const after = await get(port, '/api/plain/extensions?at=servers')
-    const kept = (JSON.parse(after.text) as PlainPage).parts
-      .flatMap((part) => part.rows)
-      .find((each) => each.key === 'figma')
-    expect(kept?.presses.map((press) => press.words)).toEqual([])
+    const after = await get(port, '/api/plain/extensions?at=one/server/figma')
+    expect(pressesOf(after.text)).toEqual([])
   })
 
   it('says the Tool servers page is off, and refuses a sign-in, when no door is handed over', async () => {
@@ -1116,6 +1124,13 @@ describe('the heart, with no screen', () => {
     expect(sent.status).toBe(404)
   })
 })
+
+/** Every press of a page's answer, its parts' and its rows'. */
+const pressesOf = (text: string) =>
+  (JSON.parse(text) as PlainPage).parts.flatMap((part) => [
+    ...part.presses,
+    ...part.rows.flatMap((row) => row.presses),
+  ])
 
 /** One read, as a paired phone makes it. */
 function get(port: number, path: string): Promise<{ status: number; text: string }> {

@@ -107,6 +107,8 @@ export async function treeAt(opts: {
   project: string
   root: string
   commit: string
+  /** Another tree of Tade's own for the project, in place of the batch's. */
+  dir?: string
 }): Promise<BatchTree> {
   const at = await checkedOutAt(opts)
   if ('problem' in at) return at
@@ -119,8 +121,9 @@ export async function checkedOutAt(opts: {
   project: string
   root: string
   commit: string
+  dir?: string
 }): Promise<BatchTree> {
-  const dir = batchDir(opts.home, opts.project)
+  const dir = opts.dir ?? batchDir(opts.home, opts.project)
   // Never the checkout, and never outside Tade's own folder for the project:
   // what follows checks out over and cleans whatever is here.
   const own = resolve(projectDir(opts.home, opts.project)) + sep

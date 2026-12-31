@@ -145,6 +145,42 @@ describe('the orchestrator on Pi Durable', () => {
     expect(offered).toContain('"bash"')
   }, 120_000)
 
+  // 31 December: the words were drawn as they were written, the call under them, and then the same
+  // words whole under the call, while it thought about what the tool said.
+  it('says words it wrote before a call once, before the call, while it thinks on after', async () => {
+    const words = 'The cause is clear.'
+    const events: OrchestratorEvent[] = []
+    let think = () => {}
+    const thought = new Promise<void>((resolve) => {
+      think = resolve
+    })
+    const drawn = () => events.some((event) => event.type === 'delta')
+    const chat = await start({
+      tool: { name: 'tade_run_stop', arguments: { task: 'app/nothing-here' } },
+      before: { text: words, written: () => until(drawn) },
+      hold: async () => {
+        if ((model?.requests.length ?? 0) > 1) await thought
+      },
+      finalText: 'Nothing to stop.',
+    })
+    chat.onEvent((event) => events.push(event))
+    try {
+      await chat.ask('why?')
+      await until(() => (model?.requests.length ?? 0) > 1)
+      await until(() => events.some((event) => event.type === 'tool_done'))
+      const order = events.flatMap((event) =>
+        ['message', 'tool', 'tool_done'].includes(event.type) ? [event.type] : [],
+      )
+      expect(order).toEqual(['message', 'tool', 'tool_done'])
+      expect(events.flatMap((event) => (event.type === 'message' ? [event.text] : []))).toEqual([
+        words,
+      ])
+    } finally {
+      think()
+    }
+    await until(() => events.some((event) => event.type === 'idle'))
+  }, 120_000)
+
   it('has none of its own tools where it is told so, only Tade’s', async () => {
     const chat = await start({ finalText: 'ok' }, { ownTools: false })
     await chat.askFor('hello', 60_000)

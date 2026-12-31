@@ -24,6 +24,10 @@ import { vlistOf } from './vlist.js'
 
 /** Where the window has no room for the conversation beside the work (`side.css`): it is one line there. */
 export const COMPACT = '(max-width: 1100px), (pointer: coarse)'
+/** Compact except on a tablet, whose orchestrator shares its panel with the terminal tabs. */
+export const compactTalk = () =>
+  globalThis.matchMedia?.(COMPACT).matches === true &&
+  globalThis.document?.documentElement?.classList.contains('terminals-tablet') !== true
 
 /**
  * What was said, as one line for the head it folds to: its prose, without a table's rows or
@@ -47,7 +51,7 @@ const NAMED = { asked: 'You', tool: 'Step' }
 /** `of` says which orchestrator's it is (`talks.js`): its `id`, null for Tade's, and `name()`. */
 export function talkScreen(ctx, of = { id: null }) {
   const node = el('section', { class: 'tade', attrs: { tabindex: '-1', 'aria-label': 'Tade' } })
-  // On a phone the visible head is gone; the same heading stays for a screen reader.
+  // Where the visible head is gone, the same heading stays for a screen reader.
   const phoneHeading = el('div', { class: 'sr-only talk-phone-heading' })
   const head = el('header', { class: 'mh' })
   const back = button('', {
@@ -67,9 +71,10 @@ export function talkScreen(ctx, of = { id: null }) {
   })
   jobsHead.hidden = true
   jobsHead.addEventListener('click', () => openJobs(ctx))
-  // One line, as the window's `orchestrator  +` row: a tab per orchestrator (`talks.js` fills
-  // `tabsAt`), the newest line said where the box is folded away, then its presses — Stop only
-  // while a turn runs and the box is not there to hold it, ▾ to fold, ⤢ the whole page.
+  // One line, as the window's `orchestrator  +` row: the chosen orchestrator's tab (`talks.js`
+  // fills `tabsAt`), then any terminals, the newest line said where the box is folded away, and
+  // its presses — Stop only while a turn runs and the box is not there to hold it, ▾ to fold, ⤢
+  // the whole page.
   const tabsAt = el('div', { class: 'talk-tabs-at' })
   const newest = el('span', { class: 'talk-newest' })
   const hstop = button('', {
@@ -106,7 +111,7 @@ export function talkScreen(ctx, of = { id: null }) {
   // (`dock.js`), or its own page where the window has no room for it beside the work.
   head.addEventListener('click', (event) => {
     if (!node.classList.contains('is-line') || event.target.closest?.('button, a') != null) return
-    if (globalThis.matchMedia?.(COMPACT).matches === true) ctx.screen('tade')
+    if (compactTalk()) ctx.screen('tade')
   })
   const scroll = el('div', {
     class: 'scroll talk-scroll',
@@ -537,7 +542,13 @@ export function talkScreen(ctx, of = { id: null }) {
       if (node.getAttribute('aria-label') !== name) node.setAttribute('aria-label', name)
       // With the screen to itself the list is hidden at every width, so this is the page's heading.
       topHeading(title, next.on)
-      if (next.alone) phoneHeading.append(title)
+      // Where navigation replaces the head (`nav-orchestrator.css`); terminals beside it keep it.
+      const headGone =
+        next.alone ||
+        (next.on &&
+          document.documentElement?.classList.contains('nav-tade') === true &&
+          document.documentElement?.classList.contains('terminals-tablet') === false)
+      if (headGone) phoneHeading.append(title)
       else if (title.parentNode !== head) back.after(title)
       const talk = talkOf(next.store)
       const at = next.store.fresh?.at ?? ''
@@ -579,7 +590,7 @@ export function talkScreen(ctx, of = { id: null }) {
       classOn(newest, 'is-busy', now)
       const folded = document.body.classList.contains('tade-folded')
       // One line along the bottom: folded on a desk, or wherever the work has the room to itself.
-      const compact = globalThis.matchMedia?.(COMPACT).matches === true
+      const compact = compactTalk()
       classOn(node, 'is-line', !next.on && (folded || compact))
       classOn(node, 'is-compact', compact)
       const fl = folded ? `Show ${name} (⌘J)` : `Fold ${name} to one line (⌘J)`

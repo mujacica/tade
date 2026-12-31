@@ -177,12 +177,18 @@ export const EventType = z.enum([
   /**
    * What a gate's look came to: `gate`, `run`, `state` (the check row's),
    * `summary`, `points` (a short line each), `shots` (outside the task's
-   * folder). Only `failed` holds the task from counting as finished.
+   * folder), `decides` (`orchestrator` or `person`: who settles a red). Only
+   * `failed` holds the task from counting as finished.
    */
   'gate_judged',
+  /** The orchestrator passed a red that was its to decide on to the person: `gate`, `run`, `why`. */
+  'gate_passed',
   /**
-   * A person settled a gate's red verdict: `gate`, `run`, `how` (`overruled` or
-   * `sent back`), `by`. The task counts as finished again, or is worked again.
+   * A gate's red verdict settled: `gate`, `run`, `how` (`overruled` or `sent
+   * back`), `said`, `by` (who carried it out), `decided` (whose decision it
+   * was, `orchestrator` or `person`; older lines do not say) and `looked`, what
+   * an overruling orchestrator looked at. The task counts as finished again,
+   * or is worked again.
    */
   'gate_settled',
   /**
@@ -1537,6 +1543,7 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   gate_checking: 'notable',
   // Notable: what it found is said in the task's thread; the Inbox item is its own line.
   gate_judged: 'notable',
+  gate_passed: 'notable',
   gate_settled: 'notable',
   // Notable: an agent ending, by rule, with nobody having pressed anything.
   agent_closed: 'notable',

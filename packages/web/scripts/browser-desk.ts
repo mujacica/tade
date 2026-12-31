@@ -69,7 +69,7 @@ const LOOKS = [
   { name: 'machine-agent', path: '/?v=agents&j=parcel-api&t=parcel-api/refill-limiter' },
   // Threads: the channels, one channel's page, and one thread. On a phone
   // these are three screens, one column at a time (`browser-desk-threads.ts` has the rest).
-  { name: 'threads-rail', path: '/?v=threads', waits: '.th-group a', phone: true },
+  { name: 'threads-rail', path: '/?v=threads&list=1', waits: '.th-group a', phone: true },
   {
     name: 'threads-channel',
     path: '/?v=threads&w=channel:releases',
@@ -126,7 +126,7 @@ const LOOKS = [
     phoneOnly: true,
   },
   // Settings' first page, with how this device draws the page: light, dark or the system's.
-  { name: 'settings', path: '/?v=settings', waits: '.set-theme' },
+  { name: 'settings', path: '/?v=settings', waits: '.settings-home [data-key="tade"]' },
   // Somebody on Slack nobody here knows pressed Request access on their Link card: the
   // admin's question, a row of the Inbox among what asks them (`Surfaces.askForAccess`).
   { name: 'access-request', path: '/', waits: 'a.row:has-text("asks for access")' },
@@ -992,20 +992,20 @@ async function themed(made: Engine, origin: string, state: object): Promise<void
         `getComputedStyle(document.body).backgroundColor + ' ' + (document.documentElement.getAttribute('data-theme') ?? 'system')`,
       )) as string
     try {
-      await page.goto(`${origin}/?v=settings`)
-      await page.waitForSelector('.set-theme', { state: 'attached', timeout: 8_000 })
+      await page.goto(`${origin}/?v=settings&at=appearance`)
+      await page.waitForSelector('.set-choices', { state: 'attached', timeout: 8_000 })
       const before = await ground()
-      await page.click('.set-theme [role="radio"]:nth-child(2)')
+      await page.click('.set-choices [role="radio"]:nth-child(2)')
       const pressed = await ground()
       await page.goto(`${origin}/`)
       await page.waitForSelector('.row', { state: 'attached', timeout: 8_000 })
       const kept = await ground()
-      await page.goto(`${origin}/?v=settings`)
-      await page.waitForSelector('.set-theme', { state: 'attached', timeout: 8_000 })
+      await page.goto(`${origin}/?v=settings&at=appearance`)
+      await page.waitForSelector('.set-choices', { state: 'attached', timeout: 8_000 })
       const checked = (await page.evaluate(
-        `[...document.querySelectorAll('.set-theme [aria-checked="true"]')].map((one) => one.textContent).join()`,
+        `[...document.querySelectorAll('.set-choices [aria-checked="true"] b')].map((one) => one.textContent).join()`,
       )) as string
-      await page.click('.set-theme [role="radio"]:nth-child(1)')
+      await page.click('.set-choices [role="radio"]:nth-child(1)')
       const back = await ground()
       // The system is dark here: #16171a dark, #fafafb light (`desk.css`'s `--bg`).
       const DARK = 'rgb(22, 23, 26)'

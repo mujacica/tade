@@ -22,7 +22,16 @@ export interface ExtensionRow {
   means: string
   /** What is written now, as it would be typed. */
   value: string
+  /** For a boolean, what it is where nothing is written, where the extension says. */
+  unset?: boolean
 }
+
+/** What a row says it does where nothing is set and the extension did not say. */
+export const AS_IT_SAYS = 'what the extension does unless set, as it says'
+
+/** A boolean as every other flag is held, `true` or `false`: an extension's is handed over as typed. */
+const flagged = (row: ExtensionRow): string =>
+  row.kind !== 'boolean' || row.value === '' ? row.value : String(row.value === 'on')
 
 /** How each kind an extension declares is typed back. */
 function typeOf(kind: ExtensionRow['kind']): SettingKind {
@@ -51,8 +60,8 @@ export function extensionsGroup(
         path: row.path,
         title: `${row.title} ${row.key.replace(/_/g, ' ')}`,
         means: row.means,
-        value: row.value,
-        fallback: 'what the extension does unless set, as it says',
+        value: flagged(row),
+        fallback: row.unset === undefined ? AS_IT_SAYS : String(row.unset),
         type: typeOf(row.kind),
         // The host is handed the config on every write (`reconfigure`).
         live: true,

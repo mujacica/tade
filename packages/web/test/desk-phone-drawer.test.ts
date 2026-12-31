@@ -2,7 +2,14 @@ import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import { composerOf } from '../src/assets/next/composer.js'
-import { ASIDE_PX, asideOf, foldScreen, frameOf, railRight } from '../src/assets/next/frame.js'
+import {
+  ASIDE_PX,
+  asideOf,
+  foldScreen,
+  frameOf,
+  railRight,
+  terminalsInDrawer,
+} from '../src/assets/next/frame.js'
 import { DRAWER_SWIPE, FOOT, MORE, phoneDrawerOf } from '../src/assets/next/phone-drawer.js'
 import { HOME } from '../src/assets/next/place.js'
 import { HERE, tilesOf } from '../src/assets/next/rail.js'
@@ -92,6 +99,7 @@ function made() {
   let drawer: ReturnType<typeof phoneDrawerOf>
   const ctx = {
     find: () => {},
+    place: () => HOME,
     openSheet: () => {
       opened += 1
       drawer.open()
@@ -114,7 +122,10 @@ function made() {
   drawer = phoneDrawerOf(ctx)
   document.body.append(frame.top.node, drawer.node)
   frame.update(view())
-  drawer.update(tilesOf(places(), HERE, 2, NOW, []))
+  drawer.update(tilesOf(places(), HERE, 2, NOW, []), '', undefined, {
+    count: 2,
+    shown: true,
+  })
   drawer.screens(frame.drawerTabs.node)
   return {
     frame,
@@ -139,7 +150,7 @@ describe('the phone drawer', () => {
     expect(at.drawer.node.open).toBe(true)
   })
 
-  it('puts machines above the Inbox, Threads, Agents and Tade nav, then Usage and Settings at its foot, and no projects: they are along the top', () => {
+  it('puts machines above Inbox, Threads, Agents, Tade and Terminals, then Usage and Settings at its foot, and no projects: they are along the top', () => {
     const at = made()
     const node = at.drawer.node as StillElement
     expect(node.querySelectorAll('.drawer-machine')).toHaveLength(2)
@@ -154,7 +165,7 @@ describe('the phone drawer', () => {
       'drawer-nav',
       'drawer-foot',
     ])
-    // Nothing under the four places but Usage, Extensions and Settings: Automations and Branches
+    // Nothing under the five places but Usage, Extensions and Settings: Automations and Branches
     // are the Agents side's, Proposed work the Inbox's (asked for by the person, 30 Dec).
     expect(MORE.every((view) => FOOT.some((one) => one.view === view))).toBe(true)
     expect(node.querySelector('.drawer-more')).toBeNull()
@@ -166,8 +177,16 @@ describe('the phone drawer', () => {
       '/?v=settings',
     ])
     const links = (at.frame.drawerTabs.node as StillElement).querySelectorAll('a.tab')
-    expect(links.map((one) => one.textContent)).toEqual(['Inbox 3', 'Threads ', 'Agents ', 'Tade '])
+    expect(links.map((one) => one.textContent)).toEqual([
+      'Inbox 3',
+      'Threads ',
+      'Agents ',
+      'Tade ',
+      'Terminals 2',
+    ])
     expect(links[0]?.querySelector('.n')?.textContent).toBe('3')
+    expect(links[4]?.querySelector('.ic')?.getAttribute('class')).toContain('ic')
+    expect(links[4]?.querySelector('.n')?.getAttribute('class')).toBe('n terminal-count')
   })
 
   it('lights Settings at the drawer’s foot on every screen that is a setting, and Usage on its own', () => {
@@ -225,21 +244,46 @@ describe('the phone drawer', () => {
   it('never draws a 0 on a screen: only a count that is not nought', () => {
     const at = made()
     at.frame.update(view(0))
-    for (const nav of [at.frame.tabs.node, at.frame.drawerTabs.node] as StillElement[]) {
-      expect(nav.querySelectorAll('.n').map((one) => one.textContent)).toEqual(Array(4).fill(''))
-      expect(nav.querySelectorAll('a.tab')[0]?.getAttribute('aria-label')).toBe('Inbox')
+    at.drawer.update([], '', undefined, { count: 0, shown: true })
+    for (const [nav, counts] of [
+      [at.frame.tabs.node, 4],
+      [at.frame.drawerTabs.node, 5],
+    ] as const) {
+      expect((nav as StillElement).querySelectorAll('.n').map((one) => one.textContent)).toEqual(
+        Array(counts).fill(''),
+      )
+      expect((nav as StillElement).querySelectorAll('a.tab')[0]?.getAttribute('aria-label')).toBe(
+        'Inbox',
+      )
     }
   })
 
-  it('keeps Terminals out of the drawer and Duo nav even while terminals are open', () => {
+  it('opens the machine’s one Terminals list after Tade, and hides the row on a desk or tablet', () => {
     const at = made()
-    at.frame.update({ ...view(0), terminals: 2 })
-    for (const nav of [at.frame.tabs.node, at.frame.drawerTabs.node] as StillElement[]) {
-      expect(nav.querySelectorAll('a.tab')).toHaveLength(4)
-      expect(
-        nav.querySelectorAll('a.tab').some((one) => one.textContent.startsWith('Terminals')),
-      ).toBe(false)
-    }
+    const row = (at.frame.drawerTabs.node as StillElement).querySelector(
+      '.drawer-terminals',
+    ) as StillElement
+    expect(row.hidden).toBe(false)
+    expect(row.getAttribute('href')).toBe('/?v=terminals&list=1')
+    expect(row.getAttribute('aria-label')).toBe('Terminals 2')
+    const held = event('click', row, { metaKey: true })
+    row.dispatchEvent(held)
+    expect(held.defaultPrevented).toBe(false)
+    expect(at.screened()).toBe('')
+    row.click()
+    expect(at.screened()).toBe('terminals')
+    expect(at.closed()).toBe(1)
+    expect((at.frame.tabs.node as StillElement).querySelector('.drawer-terminals')).toBeNull()
+
+    at.drawer.update([], 'terminals', undefined, { count: 0, shown: true })
+    expect(row.querySelector('.n')?.textContent).toBe('')
+    expect((row.querySelector('.n') as StillElement).hidden).toBe(true)
+    expect(row.getAttribute('aria-label')).toBe('Terminals')
+    expect(row.getAttribute('aria-current')).toBe('page')
+
+    at.drawer.update([], 'agents', undefined, { count: 2, shown: false })
+    expect(row.hidden).toBe(true)
+    expect(row.getAttribute('aria-current')).toBeNull()
   })
 
   it('keeps the same four down the right, and Groups, Projects and Accounts off it: they are Settings’', () => {
@@ -534,5 +578,68 @@ describe('whether the screens stand down the right on a narrow screen', () => {
       { left: 475, top: 0, width: 475 },
     ]
     expect(railRight(asideOf({ segments: flat }), flat)).toBe(false)
+  })
+})
+
+describe('where Terminals lives', () => {
+  it('is in the drawer on a phone and a Duo closed, in either orientation', () => {
+    // iOS can report no inset and no segments even on the Duo; the short edge still says pocket.
+    for (const screen of [
+      { width: 390, height: 844 },
+      { width: 844, height: 390 },
+      { width: 466, height: 678 },
+      { width: 678, height: 466 },
+      { width: 669, height: 951 },
+      { width: 951, height: 669 },
+    ])
+      expect(terminalsInDrawer({ coarse: true, right: false, screen })).toBe(true)
+  })
+
+  it('is beside the orchestrator on an iPad in either orientation and on a wide fine-pointer desk', () => {
+    for (const screen of [
+      { width: 744, height: 1133 },
+      { width: 820, height: 1180 },
+      { width: 1180, height: 820 },
+      { width: 1440, height: 900 },
+    ])
+      expect(terminalsInDrawer({ coarse: true, right: false, screen })).toBe(false)
+    expect(
+      terminalsInDrawer({
+        coarse: false,
+        right: false,
+        screen: { width: 1440, height: 900 },
+      }),
+    ).toBe(false)
+  })
+
+  it('uses the drawer in a narrow fine-pointer window, including a still phone with no pointer', () => {
+    for (const screen of [
+      { width: 360, height: 744 },
+      { width: 700, height: 900 },
+      { width: 1024, height: 768 },
+    ])
+      expect(terminalsInDrawer({ coarse: false, right: false, screen })).toBe(true)
+  })
+
+  it('does not make a wide fine-pointer window a pocket just for its short edge', () => {
+    const screen = { width: 1180, height: 670 }
+    expect(terminalsInDrawer({ coarse: false, right: false, screen })).toBe(false)
+    expect(terminalsInDrawer({ coarse: false, right: true, screen })).toBe(false)
+  })
+
+  it('uses the open fold’s own geometry where its short edge cannot distinguish it from a tablet', () => {
+    const screen = { width: 1180, height: 820 }
+    expect(terminalsInDrawer({ coarse: true, right: true, screen })).toBe(true)
+    expect(terminalsInDrawer({ coarse: true, right: false, screen })).toBe(false)
+  })
+
+  it('says the ambiguous small-tablet case: a short edge of 720px or less gets the drawer', () => {
+    expect(
+      terminalsInDrawer({
+        coarse: true,
+        right: false,
+        screen: { width: 600, height: 960 },
+      }),
+    ).toBe(true)
   })
 })

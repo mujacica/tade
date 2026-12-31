@@ -257,6 +257,8 @@ export function connectorsExtension(options: { idleMs?: number } = {}): TadeExte
     title: 'claude.ai connectors',
     description:
       'The connectors on your claude.ai account (Jira, Slack, Drive and the rest), called directly rather than through a conversation of their own.',
+    summary: 'Slack, Jira, Drive and more',
+    icon: 'globe',
     // It reaches what a person's whole account does, which is theirs to say yes to.
     offByDefault: true,
     workflow: [
@@ -269,6 +271,7 @@ export function connectorsExtension(options: { idleMs?: number } = {}): TadeExte
       {
         key: 'agents_write',
         kind: 'boolean',
+        unset: false,
         means:
           'whether agents may use connector tools that change something, as you: a comment, a message, a ticket. Off unless set; the orchestrator may either way',
         reach: {

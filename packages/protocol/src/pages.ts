@@ -141,6 +141,12 @@ export const PlainRowSaid = z.strictObject({
       reset: Words(300),
     })
     .optional(),
+  /** In a part with `list`: what its icon is of (`check`, `package`, `globe`); one not known is a plain one. */
+  icon: Words(40).optional(),
+  /** In a list: how it stands, at the row's end: `On`. */
+  state: Words(80).optional(),
+  /** A switch, and which way it stands: flipping it is its first press, sent as it is or opened by its `to`. */
+  switch: z.boolean().optional(),
 })
 export type PlainRowSaid = z.infer<typeof PlainRowSaid>
 
@@ -155,6 +161,8 @@ export const PlainPartSaid = z.strictObject({
   presses: z.array(PlainPressSaid).max(12),
   marks: z.array(Words(80)).max(8).optional(),
   folded: z.boolean().optional(),
+  /** Its rows are drawn as Settings' home's: icon, name, line, state and ›. */
+  list: z.boolean().optional(),
 })
 export type PlainPartSaid = z.infer<typeof PlainPartSaid>
 
@@ -162,6 +170,8 @@ export type PlainPartSaid = z.infer<typeof PlainPartSaid>
 export const PlainSaid = z.strictObject({
   page: z.enum(PLAIN_READ_PAGES),
   at: Words(300),
+  /** What this place is called, where it is one thing's own page: an extension's. */
+  name: Words(200).optional(),
   tabs: z.array(PlainTabSaid).max(100),
   by: z.array(PlainTabSaid).max(20),
   said: Words(2_000),

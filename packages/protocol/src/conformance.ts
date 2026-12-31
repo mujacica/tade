@@ -229,11 +229,13 @@ export interface ServerUnderTest {
    * the person, and an unfinished agent that says what it runs on: what each
    * is, as the server names them. The document's words are `DOCUMENT_WORDS_SAID`
    * repeated `repeats` times, a line each, and the agent's model, thinking
-   * level and tokens are `VITALS_SAID`'s. Absent on a server that reads no
+   * level and tokens are `VITALS_SAID`'s. Beside the document, in its folder, is
+   * `beside`, a file nobody handed over. Absent on a server that reads no
    * documents, which must then say so in its welcome and refuse one in words.
    */
   documenting?(): Promise<{
     document: { task: string; project: string; name: string; title: string; repeats: number }
+    beside: string
     agent: string
   }>
   /**
@@ -1881,6 +1883,36 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         const rows = group.parts.flatMap((part) => part.rows)
         expect(rows.length).toBeGreaterThan(0)
         for (const one of rows) if (one.edit) expect(one.edit.press.was).toBeTruthy()
+        // Extensions: one read carries every one there is, extensions, tool servers and Tade's own,
+        // each row opening its own page. Turning one on is only ever the press of the page that
+        // shows all of it: its switch opens that, and carries nothing that could be sent.
+        const list = await said('plain', 'extensions', '', PlainSaid)
+        expect(list.why === null || list.parts.length === 0).toBe(true)
+        const listed = list.parts.filter((part) => part.list === true)
+        for (const row of listed.flatMap((part) => part.rows)) {
+          expect(row.to?.page, row.key).toBe('extensions')
+          expect(row.icon, row.key).toBeTruthy()
+        }
+        const ones = listed
+          .flatMap((part) => part.rows)
+          .filter((row) => row.to?.at.startsWith('one/') === true)
+        for (const row of ones) {
+          const one = await said('plain', 'extensions', `at=${row.to?.at}`, PlainSaid)
+          expect(one.name, row.key).toBe(row.name)
+          expect(one.up?.at, row.key).toBe('')
+          const flips = one.parts.flatMap((part) => part.rows).filter((each) => 'switch' in each)
+          for (const flip of flips) {
+            const press = flip.presses[0]
+            if (flip.switch === true)
+              expect(press, row.key).toMatchObject({ verb: 'tool', to: null })
+            else if (press?.off === '')
+              expect(press, row.key).toMatchObject({
+                verb: 'enable',
+                was: '',
+                to: { page: 'extensions', at: row.to?.at.replace(/^one/, 'on') },
+              })
+          }
+        }
         // A page it has not, or a key it does not take, is refused.
         expect((await read('plain', 'nothing', '')).body).toBeNull()
         expect((await read('plain', 'settings', 'x=1')).body).toBeNull()
@@ -3043,6 +3075,61 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(climbed.body).toBeNull()
       expect(climbed.refused).toBeTruthy()
       expect(raw.closed).toBeNull()
+    })
+
+    it('lists the files beside its documents, marked, only to a device whose hello says looseDocuments', async () => {
+      const device = await linkDevice(server)
+      const token = await sessionOf(server, device)
+      const newer = await socket(token, { looseDocuments: true })
+      if (!server.documenting) {
+        expect(newer.welcome.caps.looseDocuments).not.toBe(true)
+        return
+      }
+      const { document, beside } = await server.documenting()
+      const read = async (
+        raw: Raw,
+        id: string,
+        name: 'documents' | 'document piece',
+        query: string,
+      ) => {
+        const task = name === 'documents' ? document.project : document.task
+        raw.send({ t: 'read', id, place: 'here', ask: { name, task, n: null, query } })
+        const said = await raw.next('readed', (frame) => frame.id === id)
+        expect(said.refused).toBeNull()
+        return JSON.parse(said.body ?? '{}')
+      }
+      const piece = new URLSearchParams({ name: beside, from: '0', file: '' }).toString()
+      const listed = DocumentsSaid.parse(await read(newer.raw, 'l1', 'documents', 'from=0'))
+      const loose = listed.documents.filter((one) => one.loose === true)
+      if (newer.welcome.caps.looseDocuments !== true) {
+        expect(newer.welcome.why.looseDocuments).toBeTruthy()
+        expect(loose).toEqual([])
+        return
+      }
+      // After every document, with nothing to decide, and counted with them but never as waiting.
+      expect(loose).toMatchObject([
+        { task: document.task, name: beside, waiting: false, decided: null, asked: null },
+      ])
+      expect(listed.documents.at(-1)?.loose).toBe(true)
+      expect(listed.documents[0]).not.toHaveProperty('loose')
+      expect(listed.waiting).toBe(listed.documents.filter((one) => one.waiting).length)
+      const read1 = DocumentPieceSaid.parse(await read(newer.raw, 'l2', 'document piece', piece))
+      expect(read1.document).toMatchObject({ name: beside, loose: true })
+      expect(read1.words).not.toBe('')
+      // An older device reads the list it always did, however it asks: no such row, no such count, no mark.
+      const older = await socket(token, {})
+      for (const [id, query] of [
+        ['o1', 'from=0'],
+        ['o2', 'from=0&loose=1'],
+      ] as const) {
+        const body = await read(older.raw, id, 'documents', query)
+        expect(body.all).toBe(listed.all - loose.length)
+        expect(body.documents.map((one: { name: string }) => one.name)).not.toContain(beside)
+        expect(JSON.stringify(body)).not.toContain('"loose"')
+      }
+      expect(JSON.stringify(await read(older.raw, 'o3', 'document piece', piece))).not.toContain(
+        '"loose"',
+      )
     })
 
     it('reads its own to-do list a frame-bounded page at a time, only to a device whose hello says todos', async () => {

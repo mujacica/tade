@@ -208,6 +208,8 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     // this Mac — decided on the window's beat beside its pushes (`web-push.ts`).
     notices: deps.push !== undefined,
     documents: deps.read !== undefined,
+    // And the files beside them that nobody handed over, marked, as its Documents screen lists them.
+    looseDocuments: deps.read !== undefined,
     todos: deps.read !== undefined,
     commits: deps.read !== undefined,
     hunks: deps.read !== undefined,
@@ -290,6 +292,7 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
       ...(deps.read === undefined
         ? {
             documents: NOT_DOCUMENTS,
+            looseDocuments: NOT_DOCUMENTS,
             todos: NOT_TODOS,
             commits: NOT_COMMITS,
             hunks: NOT_HUNKS,

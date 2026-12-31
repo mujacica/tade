@@ -11,7 +11,7 @@ import { webServer } from '../src/server.ts'
 import { OFF } from '../src/surface.ts'
 import type { TalkListed } from '../src/talks.ts'
 import { Tickets } from '../src/tickets.ts'
-import { exitFor, sayReport, said as words, worstOf } from '../test/browser-plan.ts'
+import { exitFor, insideSafeArea, sayReport, said as words, worstOf } from '../test/browser-plan.ts'
 import { said, used } from '../test/desk-talk-world.ts'
 import { deskInput, deskTasks } from '../test/desk-world.ts'
 import { task as made, NOW } from '../test/fixtures.ts'
@@ -40,6 +40,22 @@ import {
 // Run by hand, as `browser-desk.ts` is: `node scripts/browser-desk-team.ts --shots DIR`.
 
 const DESK = SIZES[6] as Size
+const DUO_OPEN_UP = {
+  name: 'duo-open-up',
+  width: 669,
+  height: 951,
+  touch: true,
+  insets: [84, 0, 34, 0],
+} as const
+const IPAD = {
+  name: 'ipad',
+  width: 820,
+  height: 1180,
+  touch: true,
+  insets: [24, 0, 20, 0],
+} as const
+type TeamSize = Size | typeof DUO_OPEN_UP | typeof IPAD
+const FIND_SIZES: TeamSize[] = [DUO_OPEN, DUO_OPEN_UP, IPAD, DESK]
 const LISTED: TalkListed[] = [
   {
     id: null,
@@ -66,6 +82,14 @@ const LISTED: TalkListed[] = [
     projects: ['kestrel-etl', 'orbit-infra'],
   },
 ]
+
+/** Enough long names to make the measured row disclose even on a desk. */
+const crowded = (): TalkListed[] =>
+  Array.from({ length: 6 }, (_, at) => ({
+    ...LISTED[at % LISTED.length]!,
+    id: at === 0 ? null : `crowded-${at}`,
+    name: at === 0 ? 'Tade' : `Orchestrator ${at} with a long name`,
+  }))
 
 const ago = (minutes: number) => NOW - minutes * 60_000
 /** The desk's world, with one that has just finished and one that did days ago. */
@@ -194,18 +218,21 @@ async function opened(
   made: Engine,
   origin: string,
   state: object,
-  size: Size,
+  size: TeamSize,
   path: string,
   dark = true,
 ) {
-  const context = await contextOf(made, size, dark, state)
+  const context = await contextOf(made, size as Size, dark, state)
   const page = await context.newPage()
   const noise: string[] = []
   page.on('pageerror', (one) => noise.push(one.message ?? ''))
   page.on('console', (one) => {
     if (one.type?.() === 'error' && !one.text?.().includes('404')) noise.push(one.text?.() ?? '')
   })
-  const cdp = size.name === 'duo-open' ? await context.newCDPSession(page) : null
+  const cdp =
+    size.name === 'duo-open' || size.name === 'duo-open-up'
+      ? await context.newCDPSession(page)
+      : null
   // A screenshot puts Chromium's own metrics back, so every look after one asks for the fold again.
   const fold = async () => {
     await cdp?.send('Emulation.setDeviceMetricsOverride', {
@@ -215,7 +242,11 @@ async function opened(
       screenHeight: size.height,
       deviceScaleFactor: 2,
       mobile: true,
-      displayFeature: { orientation: 'vertical', offset: 475, maskLength: 0 },
+      displayFeature: {
+        orientation: size.name === 'duo-open-up' ? 'horizontal' : 'vertical',
+        offset: 475,
+        maskLength: 0,
+      },
       devicePosture: { type: 'continuous' },
     })
     if (cdp !== null) {
@@ -231,17 +262,97 @@ async function opened(
   return { context, page, noise, fold, cdp }
 }
 
-// The conversation keeps its tab line on a desk. The top bar has the same orchestrators as the
+// The conversation keeps its chosen tab on a desk. The top bar has every orchestrator as the
 // project tabs' own component; the rail and the drawer list each once, under its machine.
-const NAMES = `[...document.querySelectorAll('.talk-tab-h')].filter((one) => one.checkVisibility()).map((one) => one.firstChild.children[1].textContent).join(', ')`
+const NAMES = `[...document.querySelectorAll('.talk-tabs > .talk-tab-h')].filter((one) => one.checkVisibility()).map((one) => one.firstChild.children[1].textContent).join(', ')`
 const UNDER = `['.rail .rail-tades > .rail-tade', '.phone-drawer .drawer-tade'].map((one) => document.querySelectorAll(one).length).join()`
 const BOXES = `[...document.querySelectorAll('.team-agent .ag-1 > b')].map((one) => one.textContent).join(', ')`
 const SELECTED = '.team-talks .ptab.on'
 const TEAM_NAMES = `[...document.querySelectorAll('.team-talks .ptab-name')].map((one) => one.textContent).join(', ')`
-const pressed = (name: string) =>
-  `(() => { const one = [...document.querySelectorAll('.talk-tab-h')].filter((x) => x.checkVisibility()).find((x) => x.textContent.includes('${name}')); one?.click(); return one !== undefined })()`
+
+interface FindLayout {
+  shown: boolean
+  left: number
+  right: number
+  edge: number
+  teamLeft: number
+  projects: number
+  lists: number
+  tabs: number
+  allTabs: number
+  compact: boolean
+  more: boolean
+  label: string
+  labelClipped: boolean
+}
+const FIND_LAYOUT = `(() => {
+  const top = document.querySelector('.top')
+  const find = document.querySelector('.find-press')
+  const team = document.querySelector('.top-team')
+  if (!top || !find || !team) return null
+  const bar = top.getBoundingClientRect()
+  const at = find.getBoundingClientRect()
+  const words = find.querySelector('.btn-words')
+  const visible = (one) => one.checkVisibility()
+  return {
+    shown: visible(find),
+    left: at.left,
+    right: at.right,
+    edge: bar.right - (Number.parseFloat(getComputedStyle(top).paddingRight) || 0),
+    teamLeft: team.getBoundingClientRect().left,
+    projects: [...document.querySelectorAll('.top-tabs .ptab')].filter(visible).length,
+    lists: [...document.querySelectorAll('.top-team .team-todos')].filter(visible).length,
+    tabs: [...document.querySelectorAll('.team-talks .ptab')].filter(visible).length,
+    allTabs: document.querySelectorAll('.team-talks .ptab').length,
+    compact: document.querySelector('.team-talks-wrap').classList.contains('is-compact'),
+    more: document.querySelector('.team-talk-more')?.checkVisibility() === true,
+    label: words?.textContent ?? '',
+    labelClipped: words ? words.scrollWidth > words.clientWidth + 1 : false,
+  }
+})()`
+async function findLayout(page: Page): Promise<FindLayout | null> {
+  return (await page.evaluate(FIND_LAYOUT)) as FindLayout | null
+}
+function noteFind(at: FindLayout | null, where: string, required = true): void {
+  if (required || at?.shown === true) {
+    note(
+      'Find at the right end',
+      where,
+      at?.shown === true && Math.abs(at.right - at.edge) <= 1,
+      at === null
+        ? 'no top bar'
+        : `Find ends at ${Math.round(at.right)}; the bar's content edge is ${Math.round(at.edge)}`,
+    )
+  }
+  note(
+    'only orchestrator tabs at the left',
+    where,
+    at !== null && at.projects === 0 && at.lists === 0 && (!at.shown || at.teamLeft < at.left),
+    at === null
+      ? 'no top bar'
+      : `${at.projects} project tabs, ${at.lists} top-bar lists; switcher starts ${Math.round(at.teamLeft)}, Find ${Math.round(at.left)}`,
+  )
+}
 const teamPressed = (name: string) =>
   `(() => { const one = [...document.querySelectorAll('.team-talks .ptab, .team-talk-menu .ptab')].filter((x) => x.checkVisibility()).find((x) => x.querySelector('.ptab-name')?.textContent === '${name}'); one?.click(); return one !== undefined })()`
+
+/** Every visible orchestrator identity letter wears the shared small tile's 6px corner. */
+async function boxyTiles(page: Page, where: string): Promise<void> {
+  const seen =
+    (await page.evaluate(`[...document.querySelectorAll('.rail-tade, .team-tile, .th-own')]
+    .filter((one) => one.checkVisibility())
+    .map((one) => ({
+      tile: one.className,
+      width: Math.round(one.getBoundingClientRect().width),
+      radius: getComputedStyle(one).borderRadius
+    }))`)) as { tile: string; width: number; radius: string }[]
+  note(
+    'orchestrator identity tiles are rounded squares',
+    where,
+    seen.length > 0 && seen.every((one) => one.radius === '6px'),
+    JSON.stringify(seen),
+  )
+}
 
 /** Every size: who there is to talk to, on a project's own page too, and who works for the one open. */
 async function looked(made: Engine, origin: string, state: object): Promise<void> {
@@ -273,15 +384,27 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
       if (direct) {
         await shot(page, `talk-${size.name}-${dark ? 'dark' : 'light'}`)
       } else {
-        // A desk keeps the conversation's tabs, which name every orchestrator and select one.
+        // A desk keeps one chosen orchestrator tab; the top bar chooses the others.
         const names = await page.evaluate(NAMES)
-        note('named', where, names === 'Tade, Northwind, Bluefin', String(names))
+        note('named', where, names === 'Tade', String(names))
+        if (size.width > 1100) await boxyTiles(page, where)
         await shot(page, `project-${size.name}-${dark ? 'dark' : 'light'}`)
-        note('pressed', where, (await page.evaluate(pressed('Northwind'))) === true, 'Northwind')
         // ⤢ gives the conversation the page, where who works for it is.
         if (size.width > 1100) await page.click('.tade .talk-full')
       }
       await until(page, `document.querySelector('${SELECTED}')?.checkVisibility() === true`)
+      if (!direct) {
+        note(
+          'pressed in the top bar',
+          where,
+          (await page.evaluate(teamPressed('Northwind'))) === true,
+          'Northwind',
+        )
+        await until(
+          page,
+          `document.querySelector('${SELECTED} .ptab-name')?.textContent === 'Northwind'`,
+        )
+      }
       await page.waitForTimeout(400)
       note(
         'named in the top bar',
@@ -307,6 +430,7 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
       await page.click(SELECTED)
       await until(page, `document.querySelectorAll('.team-agent').length > 0`)
       await page.waitForTimeout(300)
+      await boxyTiles(page, where)
       const boxes = String(await page.evaluate(BOXES))
       note(
         'its agents',
@@ -351,7 +475,7 @@ async function played(made: Engine, origin: string, state: object): Promise<void
   const { context, page, noise } = await opened(made, origin, state, DESK, '/?v=tade')
   await until(page, `document.querySelector('.talk-tab-h') !== null`)
   await until(page, `document.querySelector('${SELECTED}')?.checkVisibility() === true`)
-  await page.evaluate(pressed('Northwind'))
+  await page.evaluate(teamPressed('Northwind'))
   await until(page, `document.querySelector('${SELECTED} .ptab-name')?.textContent === 'Northwind'`)
   await page.click(SELECTED)
   await until(page, `!document.querySelector('.team').hidden`)
@@ -398,9 +522,9 @@ async function played(made: Engine, origin: string, state: object): Promise<void
   await context.close()
 }
 
-/** Two orchestrators on a phone, Duo and desk: one tab press switches, and the next press on the
- * selected tab opens the team. Their row starts where Agents' project row starts, with the projects
- * beside it. Where the upright row does not fit, ▾ lists the other in the same project tabs. */
+/** Two orchestrators on a phone, Duo and desk: one top-bar tab press switches, and the next press on the
+ * selected tab opens the team. Their row starts where Agents' project row starts; Tade's own bar
+ * keeps only that row at the left and Find at the right. Where it does not fit, ▾ lists the others. */
 async function switched(made: Engine, origin: string, state: object): Promise<void> {
   world()
   talks = LISTED.slice(0, 2)
@@ -425,6 +549,7 @@ async function switched(made: Engine, origin: string, state: object): Promise<vo
           await writeFile(join(shots, `${name}.png`), Buffer.from(data, 'base64'))
         }
         await fold()
+        await painted(page)
       }
       await until(page, `document.querySelector('.top-tabs .ptab')?.checkVisibility() === true`)
       await painted(page)
@@ -474,25 +599,16 @@ async function switched(made: Engine, origin: string, state: object): Promise<vo
       await until(page, `document.querySelectorAll('.team-talks .ptab').length === 2`)
       await painted(page)
       const laid = (await page.evaluate(`(() => {
-        const box = (one) => { const r = one.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right } }
+        const tab = document.querySelector('.team-talks .ptab').getBoundingClientRect()
         return {
-          orchestrator: box(document.querySelector('.team-talks .ptab')),
-          project: box(document.querySelector('.top-tabs .ptab')),
-          row: box(document.querySelector('.top-tabs .ptabs-row')),
-          find: box(document.querySelector('.find-press')),
-          findLabel: document.querySelector('.find-press .btn-words').textContent,
-          team: box(document.querySelector('.top-team')),
+          orchestrator: { left: tab.left, top: tab.top },
           heading: getComputedStyle(document.querySelector('.top-inbox')).display,
         }
       })()`)) as {
         orchestrator: { left: number; top: number }
-        project: { left: number; top: number; right: number }
-        row: { left: number; right: number }
-        find: { left: number; right: number }
-        findLabel: string | null
-        team: { right: number }
         heading: string
       }
+      const find = await findLayout(page)
       note(
         'the Agents project row’s left edge',
         where,
@@ -500,30 +616,19 @@ async function switched(made: Engine, origin: string, state: object): Promise<vo
           Math.abs(laid.orchestrator.top - projectAt.top) <= 1,
         `orchestrator ${Math.round(laid.orchestrator.left)},${Math.round(laid.orchestrator.top)}; Agents project ${Math.round(projectAt.left)},${Math.round(projectAt.top)}`,
       )
-      note(
-        'beside the project row',
-        where,
-        Math.abs(laid.orchestrator.top - laid.project.top) <= 1 &&
-          laid.project.left >= laid.team.right,
-        `project ${Math.round(laid.project.left)},${Math.round(laid.project.top)}; switcher ends ${Math.round(laid.team.right)}`,
-      )
+      noteFind(find, where, size.name === 'duo-open' || size.name === 'desk')
       if (size.name === 'duo-open') {
-        const whole =
-          laid.project.left >= laid.row.left - 1 && laid.project.right <= laid.row.right + 1
-        note(
-          'a project tab whole beside Find',
-          where,
-          whole,
-          `project ${Math.round(laid.project.left)}…${Math.round(laid.project.right)}; row ${Math.round(laid.row.left)}…${Math.round(laid.row.right)}; Find ${Math.round(laid.find.right - laid.find.left)}px`,
-        )
         note(
           'Find is a named icon on the open Duo',
           where,
-          laid.find.right - laid.find.left === 44 && laid.findLabel === 'Find or do anything',
-          `${Math.round(laid.find.right - laid.find.left)}px · ${laid.findLabel}`,
+          find?.shown === true &&
+            find.right - find.left === 44 &&
+            find.label === 'Find or do anything',
+          find === null ? 'no Find' : `${Math.round(find.right - find.left)}px · ${find.label}`,
         )
       }
       note('no duplicate Tade heading', where, laid.heading === 'none', laid.heading)
+      await picture(`switch-0-two-${size.name}-${dark ? 'dark' : 'light'}`)
       const compact = (await page.evaluate(
         `document.querySelector('.team-talks-wrap').classList.contains('is-compact')`,
       )) as boolean
@@ -539,7 +644,6 @@ async function switched(made: Engine, origin: string, state: object): Promise<vo
             )) as boolean),
         compact ? 'selected tab and ▾' : 'both tabs visible',
       )
-      await picture(`switch-0-two-${size.name}-${dark ? 'dark' : 'light'}`)
       const same = (await page.evaluate(`(() => {
         const project = document.querySelector('.top-tabs .ptab')
         const orchestrator = document.querySelector('${SELECTED}')
@@ -555,7 +659,7 @@ async function switched(made: Engine, origin: string, state: object): Promise<vo
         'height, radius, dot, font, padding and gap agree',
       )
       if (compact) {
-        if (size.name === 'duo-open') {
+        if (size.name.startsWith('duo-')) {
           // Playwright cannot synthesise a click in this fold emulation; prove the hit target here.
           const hit = (await page.evaluate(`(() => {
             const one = document.querySelector('.team-talk-more')
@@ -591,12 +695,70 @@ async function switched(made: Engine, origin: string, state: object): Promise<vo
       )
       await picture(`switch-2-northwind-${size.name}-${dark ? 'dark' : 'light'}`)
       // The next press is on the tab already selected: it opens the panel as it was.
-      if (size.name === 'duo-open')
+      if (size.name.startsWith('duo-'))
         await page.evaluate(`document.querySelector('${SELECTED}').click()`)
       else await page.click(SELECTED)
       await until(page, `!document.querySelector('.team').hidden`)
       note('the selected tab opens the team', where, true, 'second tab press')
       await picture(`switch-3-team-${size.name}-${dark ? 'dark' : 'light'}`)
+      note('quiet', where, noise.length === 0, noise.join('; ') || 'nothing thrown')
+      await context.close()
+    }
+  }
+}
+
+/** Find stays at the top bar's right end with one orchestrator, several, and the measured ▾ row:
+ * on the open Duo both ways up, an iPad and a desk. Project tabs and the top-bar lists stay out. */
+async function findRight(made: Engine, origin: string, state: object): Promise<void> {
+  for (const size of FIND_SIZES) {
+    for (const kind of ['one', 'several', 'compact'] as const) {
+      world()
+      talks = kind === 'one' ? [] : kind === 'several' ? LISTED.slice(0, 2) : crowded()
+      beat()
+      const where = `${size.name} ${kind}`
+      const expected = kind === 'one' ? 1 : kind === 'several' ? 2 : 6
+      const { context, page, noise, fold, cdp } = await opened(
+        made,
+        origin,
+        state,
+        size,
+        '/?v=tade',
+      )
+      await until(page, `document.querySelector('${SELECTED}')?.checkVisibility() === true`)
+      await until(page, `document.querySelectorAll('.team-talks .ptab').length === ${expected}`)
+      if (kind === 'compact') {
+        await until(
+          page,
+          `document.querySelector('.team-talks-wrap').classList.contains('is-compact') && document.querySelector('.team-talk-more')?.checkVisibility() === true`,
+        )
+      }
+      await painted(page)
+      const at = await findLayout(page)
+      noteFind(at, where)
+      if (size.name === 'duo-open-up') {
+        note(
+          'Find’s whole name is drawn',
+          where,
+          at?.shown === true && !at.labelClipped,
+          at === null ? 'no Find' : `label clipped: ${at.labelClipped}`,
+        )
+      }
+      let row = at !== null && at.allTabs === expected
+      if (at !== null && kind === 'compact') row = row && at.compact && at.more && at.tabs === 1
+      else if (at !== null && kind === 'one') row = row && !at.compact && !at.more && at.tabs === 1
+      else if (at !== null) {
+        row = row && (at.compact ? at.more && at.tabs === 1 : at.tabs === 2)
+      }
+      note('the orchestrator row', where, row, JSON.stringify(at))
+      const name = `find-${kind}-${size.name}-dark`
+      if (cdp === null) await shot(page, name)
+      else if (shots !== null) {
+        const { data } = (await cdp.send('Page.captureScreenshot', { format: 'png' })) as {
+          data: string
+        }
+        await writeFile(join(shots, `${name}.png`), Buffer.from(data, 'base64'))
+      }
+      await fold()
       note('quiet', where, noise.length === 0, noise.join('; ') || 'nothing thrown')
       await context.close()
     }
@@ -621,7 +783,13 @@ async function panel(made: Engine, origin: string, state: object): Promise<void>
   world()
   talks = []
   beat()
-  const left = [...SIZES, DUO_OPEN].flatMap((size) => [true, false].map((dark) => ({ size, dark })))
+  const all = [...SIZES, DUO_OPEN]
+  const asked = process.argv.find((one) => one.startsWith('--panel='))
+  const names = asked?.slice('--panel='.length).split(',')
+  const sizes = names === undefined ? all : all.filter((size) => names.includes(size.name))
+  const unknown = names?.filter((name) => !all.some((size) => size.name === name)) ?? []
+  if (unknown.length > 0) throw new Error(`unknown panel size: ${unknown.join(', ')}`)
+  const left = sizes.flatMap((size) => [true, false].map((dark) => ({ size, dark })))
   const some = async () => {
     for (let next = left.shift(); next !== undefined; next = left.shift()) {
       const { size, dark } = next
@@ -652,7 +820,6 @@ async function panel(made: Engine, origin: string, state: object): Promise<void>
       await until(page, `document.querySelectorAll('.team-agent').length > 0`)
       await page.waitForTimeout(300)
       await fold()
-      const [top, right, bottom, leftInset] = size.insets
       const got = (await page.evaluate(`(() => {
         const box = (one) => one?.checkVisibility() ? one.getBoundingClientRect() : null
         const panel = box(document.querySelector('.team'))
@@ -661,7 +828,8 @@ async function panel(made: Engine, origin: string, state: object): Promise<void>
         const field = box(document.querySelector('.tade .talk-field'))
         const rows = [...document.querySelectorAll('.team-agent')].map(box).filter(Boolean)
         const seen = rows.filter((r) => r.top >= panel.top && r.bottom <= panel.bottom + 1).length
-        return { panel, press, tabs, field, seen, all: rows.length,
+        const brow = document.documentElement.classList.contains('has-brow')
+        return { panel, press, tabs, field, seen, all: rows.length, brow,
           heights: [...new Set(rows.map((r) => Math.round(r.height)))] }
       })()`)) as {
         panel: Box
@@ -670,14 +838,11 @@ async function panel(made: Engine, origin: string, state: object): Promise<void>
         field: Box | null
         seen: number
         all: number
+        brow: boolean
         heights: number[]
       }
       const p = got.panel
-      const inside =
-        p.left >= leftInset &&
-        p.top >= top &&
-        p.right <= size.width - right + 0.5 &&
-        p.bottom <= size.height - bottom + 0.5
+      const inside = insideSafeArea(p, size, got.brow)
       note(
         'in the safe area',
         where,
@@ -729,8 +894,10 @@ async function main(): Promise<void> {
   const { server, origin, tickets } = await serve(home)
   try {
     const state = await paired(made, origin, tickets)
-    // One flow alone, for its pictures: `--panel`, `--switch`.
-    if (process.argv.includes('--panel')) return await panel(made, origin, state)
+    // One flow alone, for its pictures: `--find`, `--panel[=size,…]`, `--switch`.
+    if (process.argv.includes('--find')) return await findRight(made, origin, state)
+    if (process.argv.some((one) => one === '--panel' || one.startsWith('--panel=')))
+      return await panel(made, origin, state)
     if (process.argv.includes('--switch')) return await switched(made, origin, state)
     // Either alone, so the flows and sizes may run beside each other: `--flow`, `--sizes`.
     if (!process.argv.includes('--sizes')) {

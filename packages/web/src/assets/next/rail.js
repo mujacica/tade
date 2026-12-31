@@ -429,7 +429,7 @@ export function tileIn(node, tile) {
 }
 
 /**
- * One orchestrator's tile, small and round under the machine it runs on: its letter, a dot where
+ * One orchestrator's tile, a small rounded square under its machine: its letter, a dot where
  * something new was said in it, and its name. Its machine's tile over it says what waits there.
  */
 function tadeIn(node, one) {

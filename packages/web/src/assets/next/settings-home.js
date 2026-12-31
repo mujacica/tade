@@ -4,7 +4,7 @@
 // it stands, and how many are changed — under the titled sections of
 // `settings-groups.js`. The machine's groups are its page's `tabs`, its screens
 // `screens`; Devices, Shares and Accounts say theirs from the doors the page has
-// (`facts`). How this page looks on this device is a row too, its control in it.
+// (`facts`). How this page looks on this device is a row too, to a page of its own.
 // On a wide screen it stays beside what is open; on a phone it is the first page.
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
@@ -47,7 +47,7 @@ export const PLACES = [
 ]
 
 /** What a row's title is where the machine does not name it: a screen's own name, shorter. */
-const TITLES = { extensions: 'Extensions', links: 'Projects', setup: 'Set up' }
+const TITLES = { links: 'Projects', setup: 'Set up' }
 
 /** A screen's line before anything about it was read: a few words, never a sentence. */
 const SHORT = {
@@ -57,8 +57,11 @@ const SHORT = {
   updates: 'What Tade runs',
 }
 
-/** One row: its icon, its title and line, how many are changed, and room for a control. */
-function rowNode() {
+/** Appearance's place in Settings: this page's own, so the machine is never asked for it. */
+export const APPEARANCE = 'appearance'
+
+/** One row: its icon, its title and line, and how many are changed or how it stands. */
+export function rowNode() {
   const link = el('a', { class: 'set-group' })
   const words = el('span', { class: 'set-words' })
   into(words, el('b'), el('span', { class: 'quiet' }))
@@ -66,8 +69,8 @@ function rowNode() {
   return link
 }
 
-/** A row drawn from one entry: `{ key, icon, title, said, n, href, on }`. */
-function rowIn(link, one) {
+/** A row drawn from one entry: `{ key, icon, title, said, n, href, on }`, with `state` a word in place of `n`. */
+export function rowIn(link, one) {
   const [mark, words, n] = link.children
   if (mark.dataset.icon !== one.icon) {
     mark.dataset.icon = one.icon
@@ -76,48 +79,59 @@ function rowIn(link, one) {
   textIn(words.firstChild, one.title)
   textIn(words.lastChild, one.said)
   words.lastChild.hidden = one.said === ''
-  textIn(n, one.n)
+  textIn(n, one.state ?? one.n)
+  n.className = one.state === undefined ? 'set-n' : 'set-state'
   if (one.n === '') n.removeAttribute('aria-label')
   else n.setAttribute('aria-label', `${one.n} changed`)
   classOn(link, 'is-warn', one.warn === true)
+  classOn(link, 'is-bad', one.bad === true)
   if (one.on) link.setAttribute('aria-current', 'page')
   else link.removeAttribute('aria-current')
   link.setAttribute('href', one.href)
 }
 
+/** What this device chose, for the Appearance row: `Dark · on this device`. */
+export const themeSaid = (chosen = themeKept()) =>
+  `${THEMES.find((one) => one.value === chosen)?.word ?? 'System'} · on this device`
+
+/** What each choice does, in a line under its word. */
+const THEME_LINES = {
+  system: 'Follows this device',
+  light: 'Always light',
+  dark: 'Always dark',
+}
+
 /**
- * How this page looks on this device: light, dark or the system's, as a row
- * whose control is a segmented switch in it. Not one of the machine's settings,
- * so its search does not find it: each device keeps its own (`theme.js`).
+ * Appearance's page: how this page looks on this device, a row each, the chosen
+ * one ticked and drawn at once. Not one of the machine's settings, so its search
+ * does not find it: each device keeps its own (`theme.js`). `changed` hears a choice.
  */
-function themeRow() {
-  const node = el('div', { class: 'set-group set-theme' })
-  const words = into(
-    el('span', { class: 'set-words' }),
-    el('b', { text: 'Appearance' }),
-    el('span', { class: 'quiet', text: 'On this device' }),
-  )
-  const presses = el('span', {
-    class: 'set-seg',
+export function appearancePage(changed) {
+  const node = el('div', {
+    class: 'set-groups set-choices',
     attrs: { role: 'radiogroup', 'aria-label': 'Appearance on this device' },
   })
   const made = THEMES.map((one) => {
-    const press = el('button', {
-      class: 'set-seg-press',
-      text: one.word,
-      attrs: { type: 'button', role: 'radio' },
+    const press = el('button', { class: 'set-group', attrs: { type: 'button', role: 'radio' } })
+    into(
+      press,
+      into(
+        el('span', { class: 'set-words' }),
+        el('b', { text: one.word }),
+        el('span', { class: 'quiet', text: THEME_LINES[one.value] }),
+      ),
+      into(el('span', { class: 'set-tick' }), icon('check')),
+    )
+    press.addEventListener('click', () => {
+      drawn(keepTheme(document.documentElement, one.value))
+      changed()
     })
-    press.addEventListener('click', () => drawn(keepTheme(document.documentElement, one.value)))
     return press
   })
-  presses.append(...made)
-  into(node, into(el('span', { class: 'set-icon' }), icon(iconOf('appearance'))), words, presses)
+  node.append(...made)
   const drawn = (chosen) => {
-    for (const [at, one] of THEMES.entries()) {
-      const on = one.value === chosen
-      made[at].setAttribute('aria-checked', on ? 'true' : 'false')
-      classOn(made[at], 'is-on', on)
-    }
+    for (const [at, one] of THEMES.entries())
+      made[at].setAttribute('aria-checked', one.value === chosen ? 'true' : 'false')
   }
   drawn(themeKept())
   return node
@@ -138,7 +152,7 @@ function setupCard() {
 }
 
 /** The rows of the list, in their sections, out of what the machine and the doors said. */
-export function homeRows({ tabs = [], screens = [], facts = {}, isServer = false }) {
+export function homeRows({ tabs = [], screens = [], facts = {}, isServer = false, at = '' }) {
   const rows = []
   for (const tab of tabs) {
     // A group with a card page (`menu`) is its place's row (`PLACES`), listed by its tab only while open.
@@ -208,7 +222,15 @@ export function homeRows({ tabs = [], screens = [], facts = {}, isServer = false
       warn: needs.length > 0,
     })
   }
-  rows.push({ key: 'appearance' })
+  rows.push({
+    key: APPEARANCE,
+    icon: iconOf(APPEARANCE),
+    title: 'Appearance',
+    said: themeSaid(),
+    n: '',
+    href: settingsAt(APPEARANCE),
+    on: at === APPEARANCE,
+  })
   return SECTIONS.map((section) => ({
     ...section,
     rows: rows
@@ -235,7 +257,6 @@ export function settingsHome() {
   const node = el('nav', { class: 'settings-home', attrs: { 'aria-label': 'Settings' } })
   const chips = el('div', { class: 'set-chips' })
   const sections = el('div', { class: 'set-secs' })
-  const theme = themeRow()
   const setup = setupCard()
   setup.node.hidden = true
   // A Tade Server's own screens, where this page is a server's (`you.server`), as rows.
@@ -267,9 +288,19 @@ export function settingsHome() {
      * screens' lines; `facts` the answers of `/api/away`, `/api/accounts` and
      * `/api/shares` and the rail's `places`, each absent until read; `typed`
      * what is in the search; `on` whether it is drawn at all, and `home`
-     * whether it is the page rather than beside one.
+     * whether it is the page rather than beside one; `at` the page of it that is open.
      */
-    update({ tabs, chips: filters, screens = [], facts = {}, typed, on, home, isServer = false }) {
+    update({
+      tabs,
+      chips: filters,
+      screens = [],
+      facts = {},
+      typed,
+      on,
+      home,
+      isServer = false,
+      at = '',
+    }) {
       node.hidden = !on
       if (!on) return
       server.hidden = !isServer
@@ -293,22 +324,13 @@ export function settingsHome() {
       )
       keyed(
         sections,
-        homeRows({ tabs, screens, facts, isServer }),
+        homeRows({ tabs, screens, facts, isServer, at }),
         (one) => one.key,
         sectionNode,
         (section, one) => {
           const [title, rows] = section.children
           textIn(title, one.title)
-          // How this page looks is Tade itself's own row, after its screens (`SECTIONS`).
-          keyed(
-            rows,
-            one.rows,
-            (row) => row.key,
-            (row) => (row.key === 'appearance' ? theme : rowNode()),
-            (link, row) => {
-              if (row.key !== 'appearance') rowIn(link, row)
-            },
-          )
+          keyed(rows, one.rows, (row) => row.key, rowNode, rowIn)
         },
       )
     },

@@ -433,6 +433,13 @@ export const CAPABILITIES = [
    */
   'documents',
   /**
+   * The files beside the documents that no agent handed over (`DocumentSaid.loose`), after them in
+   * a `documents` read, counted in its `all`, and read by a `document piece`: read only. Said by a
+   * server's welcome where it says `documents` and lists them, read by a device whose hello says
+   * it; an older device, which would offer to decide about one, is told of none.
+   */
+  'looseDocuments',
+  /**
    * The machine's to-do list (`place.ts`'s `todos` read, `todos.ts`): a
    * server that says it in its welcome answers it for its own place (`here`),
    * a page at a time, out of the rows its own Away's `/api/todos` answers
@@ -728,7 +735,7 @@ export const CAPABILITIES = [
    * The window's settings groups and its other plain pages (`place.ts`'s `plain` read,
    * `pages.ts`): agents, checks, queue, models, threads, orchestrator, telemetry, intake, shares,
    * bumps, extensions, updates, folders and the rest — headings, rows of a label and a value, a
-   * switch, a list or a field, and presses naming a verb and its fields, each row with the `was`
+   * switch, a list or a field, a list of rows with icons that open their own pages (Extensions), and presses naming a verb and its fields, each row with the `was`
    * `set` takes. Generic, as away's page draws every one from one shape. Said by a server's
    * welcome where it reads them for a device.
    */

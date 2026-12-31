@@ -309,6 +309,8 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
     // The visit's viewport, as a browser's window says it: what a grip may be dragged to reads it (`sizes.js`).
     innerWidth: visit.width,
     innerHeight: visit.height,
+    // And its screen, which it fills: whether it is a phone's is read off it (`aside.js`).
+    screen: { width: visit.width, height: visit.height },
     // A still has no stylesheet to compute, so a node's style is what is written on it; without one
     // the page leaves out what only a browser that styles adds, as `aside.js`'s probe.
     getComputedStyle: (node: StillElement) => node.style,

@@ -105,6 +105,15 @@ export interface PlainRow {
   changed?: boolean
   /** Changed where it stands and saved as it changes, where the row is one value. */
   edit?: PlainEdit
+  /** In a part drawn as a list: what its icon is of, in a word (`ExtensionIcon`'s and the page's own). */
+  icon?: string
+  /** In a list: how it stands, in a word, at the row's end: `On`. */
+  state?: string
+  /**
+   * A switch, and which way it stands. Its first press is what flipping it does:
+   * sent as it is, or opened where it has a `to`; `off` on it is why not.
+   */
+  switch?: boolean
 }
 
 /**
@@ -141,12 +150,16 @@ export interface PlainPart {
   marks?: string[]
   /** Drawn closed, behind its title: what is rarely worth reading past. */
   folded?: boolean
+  /** Drawn as Settings' home draws its rows: an icon, a name, a line, a state and ›, each opening its `to`. */
+  list?: boolean
 }
 
 export interface PlainPage {
   page: PlainName
   /** Where in it this is: a tab, a name. Opaque to the page. */
   at: string
+  /** What this place is called, where it is one thing's own page: `Dependencies`. */
+  name?: string
   tabs: PlainTab[]
   /** A second row of them, where there are two things to choose. */
   by: PlainTab[]
@@ -391,6 +404,7 @@ export function plainOut(page: PlainPage, known: readonly string[]): PlainPage {
     by: page.by.map(tab),
     ...(page.chips === undefined ? {} : { chips: page.chips.map(tab) }),
     ...(page.screens === undefined ? {} : { screens: page.screens.map(tab) }),
+    ...(page.name === undefined ? {} : { name: clean(page.name) }),
     ...(page.up === undefined ? {} : { up: { ...page.up, words: clean(page.up.words) } }),
     ...(page.usage === undefined ? {} : { usage: cleanAll(page.usage, clean) }),
     said: clean(page.said),
@@ -410,6 +424,7 @@ export function plainOut(page: PlainPage, known: readonly string[]): PlainPage {
         ...row,
         name: clean(row.name),
         said: clean(row.said),
+        ...(row.state === undefined ? {} : { state: clean(row.state) }),
         long: clean(row.long),
         ...(row.over === undefined ? {} : { over: clean(row.over) }),
         file: row.file !== null && clean(row.file.path) === row.file.path ? row.file : null,

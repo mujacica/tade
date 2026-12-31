@@ -54,6 +54,9 @@ import { githubTickets } from './tickets.ts'
 // (`appPush`). Whether it may is read off the installation, never a setting, so
 // a read-only App on a laptop never writes; and a merge is never asked of it.
 
+/** The largest picture GitHub keeps, as `gh` holds itself to. */
+const MOST_PICTURE_BYTES = 10 * 1024 * 1024
+
 const DEFAULT_TOKEN_VARS = ['GITHUB_TOKEN', 'GH_TOKEN']
 
 /** An installation of the App on a repository: its token, whose it is, and what it may write. */
@@ -89,6 +92,10 @@ export function makeGithubForge(options: ForgeOptions): Forge {
     // `APPROVE` event, at the commit that was read.
     approve: true,
     since: true,
+    // Where a picture dragged into a comment goes, which is where `gh pr edit
+    // --attach` puts one (gh 2.99): github.com and GHE.com, never an
+    // enterprise server.
+    pictures: host === 'github.com' || host.endsWith('.ghe.com'),
     tickets: true,
     patches: true,
     // GitHub's own word for a batch of line comments is "a review", and
@@ -302,6 +309,8 @@ export function makeGithubForge(options: ForgeOptions): Forge {
     init: {
       method?: string
       body?: unknown
+      /** Bytes sent as they are, in place of `body`. */
+      raw?: Uint8Array
       /** Conditional-request headers: `if-none-match`, and nothing secret. */
       headers?: Record<string, string>
       /**
@@ -359,9 +368,11 @@ export function makeGithubForge(options: ForgeOptions): Forge {
           accept: 'application/vnd.github+json',
           'user-agent': 'tade',
           ...(init.body === undefined ? {} : { 'content-type': 'application/json' }),
+          ...(init.raw === undefined ? {} : { 'content-type': 'application/octet-stream' }),
           ...init.headers,
         },
         ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+        ...(init.raw === undefined ? {} : { body: new Uint8Array(init.raw) }),
       })
     } catch (err) {
       throw new ForgeError('network', `could not reach ${host}`, {
@@ -985,6 +996,65 @@ export function makeGithubForge(options: ForgeOptions): Forge {
         })
       }
       return receipts
+    },
+
+    async describe(ref, change) {
+      const url = rest(`/repos/${ref.repo}/pulls/${ref.number}`)
+      const read = (await request(url, { about: ref.repo })).body as { body?: unknown } | null
+      const now = typeof read?.body === 'string' ? read.body : ''
+      const next = change(now)
+      if (next === now) return
+      await request(url, {
+        method: 'PATCH',
+        body: { body: next },
+        about: ref.repo,
+        write: 'pull_requests',
+      })
+    },
+
+    async attach(repo, picture) {
+      if (!capabilities.pictures) {
+        throw new ForgeError('unsupported', `${host} takes no pictures from outside its own pages`)
+      }
+      if (picture.bytes.length === 0 || picture.bytes.length > MOST_PICTURE_BYTES) {
+        throw new ForgeError(
+          'refused',
+          `${picture.name} is empty, or over the 10 MB a picture may be`,
+        )
+      }
+      // The endpoint `gh` itself posts to (cli/cli `internal/attachments`),
+      // which names a repository by its number and answers with the address.
+      const about = (await request(rest(`/repos/${repo}`), { about: repo })).body as {
+        id?: unknown
+      } | null
+      if (typeof about?.id !== 'number') {
+        throw new ForgeError('server', `${host} did not say which repository ${repo} is`)
+      }
+      const query = new URLSearchParams({
+        name: picture.name,
+        content_type: picture.type,
+        repository_id: String(about.id),
+      })
+      const put = await request(`https://uploads.${host}/user-attachments/assets?${query}`, {
+        method: 'POST',
+        raw: picture.bytes,
+        about: repo,
+        write: 'pull_requests',
+      }).catch((err: unknown) => {
+        // It answers 404 where the sign-in may not write, and for most apps' tokens.
+        if (err instanceof ForgeError && err.trouble === 'missing') {
+          throw new ForgeError(
+            'auth',
+            `${host} takes pictures only from somebody who may write to ${repo}`,
+          )
+        }
+        throw err
+      })
+      const url = (put.body as { url?: unknown } | null)?.url
+      if (typeof url !== 'string' || !url.startsWith('https://')) {
+        throw new ForgeError('server', `${host} did not say where it kept ${picture.name}`)
+      }
+      return url
     },
 
     async mark(ref, what) {

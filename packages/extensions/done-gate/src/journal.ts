@@ -15,7 +15,17 @@ import type { TadeEvent } from '@tade/core'
 // will not parse is skipped, never thrown over.
 
 /** The kinds of line kept, by the text every one of them has. */
-export const KEPT = ['task_done', 'task_created', 'person_answered', 'plan_said'] as const
+export const KEPT = [
+  'task_done',
+  'task_created',
+  'person_answered',
+  'plan_said',
+  // The person's own words and presses, and what they handed over: whose a decision was (`decide.ts`).
+  'said',
+  'question_answered',
+  'document_triaged',
+  'inbox_handed',
+] as const
 const PIECES = KEPT.map((type) => `"type":"${type}"`)
 
 /** Where a home's journal is. */

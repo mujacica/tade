@@ -9,6 +9,7 @@ import {
   pathOf,
   placeAt,
   placeOf,
+  threadsUp,
   timelinePlace,
   toggled,
 } from '../src/assets/next/place.js'
@@ -33,6 +34,19 @@ describe('the Desk’s address', () => {
       { ...HOME, view: 'project', project: 'tade', task: 'tade/fix' },
     ]
     for (const place of places) expect(at(pathOf(place)), pathOf(place)).toEqual(place)
+  })
+
+  it('goes up from a thread to its channel, then to the channels asked for by name', () => {
+    const thread = { ...HOME, view: 'threads', of: 'channel:a', at: 'topic:b' }
+    const channel = threadsUp(thread)
+    expect(pathOf(channel)).toBe('/?v=threads&w=channel:a')
+    const list = threadsUp(channel)
+    expect(pathOf(list)).toBe('/?v=threads&list=1')
+    expect(at('/?v=threads&list=1')).toEqual(list)
+    // The channels are only themselves: an address that names one says no list.
+    expect(pathOf({ ...list, of: 'channel:a' })).toBe('/?v=threads&w=channel:a')
+    // A thread whose link named no channel is the channels' next.
+    expect(threadsUp({ ...thread, of: '' })).toEqual(list)
   })
 
   it('holds the Inbox item on the card, and only on the Inbox with no agent open', () => {

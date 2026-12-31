@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { StillDocument, type StillElement } from '../scripts/still-dom.ts'
-import { homeRows, PLACES, settingsHome } from '../src/assets/next/settings-home.js'
+import { appearancePage, homeRows, PLACES, settingsHome } from '../src/assets/next/settings-home.js'
 
 // Settings' home: its Changed and Safety filters are links, so the one that is
 // on is said as current. `aria-pressed` is a button's, and not read on a link.
@@ -147,6 +147,40 @@ describe('Settings is one list', () => {
     // Nothing read yet is nothing known: no card.
     draw({})
     expect(card()?.hidden).toBe(true)
+  })
+
+  it('draws Appearance as every other row, saying what this device chose, to a page of its own', () => {
+    put('localStorage', { getItem: () => 'dark', setItem() {} })
+    const home = settingsHome()
+    home.update({ tabs, chips: [], typed: '', on: true, home: false, at: 'appearance' })
+    const row = home.node.querySelector('[data-key="appearance"]')
+    expect(row?.getAttribute('href')).toBe('/?v=settings&at=appearance')
+    expect(row?.getAttribute('aria-current')).toBe('page')
+    expect(row?.querySelector('.quiet')?.textContent).toBe('Dark · on this device')
+    expect(home.node.querySelectorAll('[role="radio"]')).toHaveLength(0)
+  })
+
+  it('ticks the chosen appearance, and draws and keeps another at once', () => {
+    const kept: string[] = []
+    put('localStorage', {
+      getItem: () => null,
+      setItem: (_: string, one: string) => kept.push(one),
+    })
+    let heard = 0
+    const page = appearancePage(() => heard++)
+    const presses = page.querySelectorAll('[role="radio"]')
+    const ticked = () => presses.map((one: StillElement) => one.getAttribute('aria-checked'))
+    expect(presses.map((one: StillElement) => one.querySelector('b')?.textContent)).toEqual([
+      'System',
+      'Light',
+      'Dark',
+    ])
+    expect(ticked()).toEqual(['true', 'false', 'false'])
+    presses[2]?.click()
+    expect(ticked()).toEqual(['false', 'false', 'true'])
+    const { documentElement } = (globalThis as unknown as { document: StillDocument }).document
+    expect(documentElement.getAttribute('data-theme')).toBe('dark')
+    expect([kept, heard]).toEqual([['dark'], 1])
   })
 
   it('never says a nought: a chip that holds none is its word', () => {

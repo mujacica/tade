@@ -445,14 +445,17 @@ export function thinking(transcript: Transcript, at: number): Transcript {
  * thing you say carries on from exactly this point. A tool that was still
  * running never answered, and saying it is still running is the one thing
  * that would now be untrue.
+ *
+ * Words it was still writing are left arriving: the harness says what was
+ * written of them, whole, a moment after the stop, and then goes idle. Settled
+ * here, that whole was a second line.
  */
 export function interrupted(transcript: Transcript): Transcript {
-  const settled = settleStreaming(transcript)
   return {
-    ...settled,
+    ...transcript,
     thinking: null,
     stopped: true,
-    entries: settled.entries.map((entry) =>
+    entries: transcript.entries.map((entry) =>
       entry.kind === 'tool' && entry.state === 'running'
         ? { ...entry, state: 'failed', result: 'you stopped it before it answered', progress: null }
         : entry,
@@ -592,10 +595,9 @@ export function fromThinker(transcript: Transcript, event: ThinkerEvent, at: num
   const entries = transcript.entries
   const last = entries.at(-1)
   switch (event.type) {
-    case 'delta':
-      if (last?.kind === 'said' && last.streaming) {
-        return replaceLast(transcript, { ...last, text: last.text + event.text })
-      }
+    case 'delta': {
+      const { at: where, entry } = arriving(transcript)
+      if (entry) return replaceAt(transcript, where, { ...entry, text: entry.text + event.text })
       return push(thinking(transcript, at), {
         kind: 'said',
         text: event.text,
@@ -603,11 +605,12 @@ export function fromThinker(transcript: Transcript, event: ThinkerEvent, at: num
         by: 'orchestrator',
         at,
       })
-    case 'message':
+    }
+    case 'message': {
       // The whole block, which is the truth about what the parts added up to.
-      if (last?.kind === 'said' && last.streaming) {
-        return replaceLast(transcript, { ...last, text: event.text, streaming: false })
-      }
+      const { at: where, entry } = arriving(transcript)
+      if (entry)
+        return replaceAt(transcript, where, { ...entry, text: event.text, streaming: false })
       return push(transcript, {
         kind: 'said',
         text: event.text,
@@ -615,6 +618,7 @@ export function fromThinker(transcript: Transcript, event: ThinkerEvent, at: num
         by: 'orchestrator',
         at,
       })
+    }
     case 'tool':
       return push(thinking(settleStreaming(transcript), at), {
         kind: 'tool',
@@ -682,8 +686,9 @@ export function fromThinker(transcript: Transcript, event: ThinkerEvent, at: num
       return transcript
     case 'problem':
       // Its own sentence, and not "could not answer": the turn may well have
-      // answered — without the tools it would have answered with.
-      return push(settleStreaming(transcript), { kind: 'problem', text: event.text, at })
+      // answered — without the tools it would have answered with. What it is
+      // writing goes on above it.
+      return push(transcript, { kind: 'problem', text: event.text, at })
     case 'exited': {
       const running = entries.some((entry) => entry.kind === 'tool' && entry.state === 'running')
       let next: Transcript = { ...settleStreaming(transcript), thinking: null }
@@ -831,15 +836,28 @@ function lastYou(entries: readonly Entry[]): number {
   return -1
 }
 
-function replaceLast(transcript: Transcript, entry: Entry): Transcript {
-  return { ...transcript, entries: [...transcript.entries.slice(0, -1), entry] }
+function replaceAt(transcript: Transcript, at: number, entry: Entry): Transcript {
+  const entries = [...transcript.entries]
+  entries[at] = entry
+  return { ...transcript, entries }
+}
+
+/**
+ * The words still being written, wherever they are: not always the last line, since you, a device
+ * or Tade may say something under them meanwhile, and that neither cuts them in two nor ends them.
+ */
+function arriving(transcript: Transcript): {
+  at: number
+  entry: Extract<Entry, { kind: 'said' }> | null
+} {
+  const at = transcript.entries.findLastIndex((entry) => entry.kind === 'said' && entry.streaming)
+  const entry = transcript.entries[at]
+  return { at, entry: entry?.kind === 'said' ? entry : null }
 }
 
 function settleStreaming(transcript: Transcript): Transcript {
-  const last = transcript.entries.at(-1)
-  return last?.kind === 'said' && last.streaming
-    ? replaceLast(transcript, { ...last, streaming: false })
-    : transcript
+  const { at, entry } = arriving(transcript)
+  return entry ? replaceAt(transcript, at, { ...entry, streaming: false }) : transcript
 }
 
 function updateTool(

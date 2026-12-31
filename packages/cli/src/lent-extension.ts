@@ -81,6 +81,8 @@ export function lentExtension(opts: {
   return {
     name: LENT_EXTENSION,
     title: 'Tools held by a Tade Server',
+    summary: 'Your server’s tools, here',
+    icon: 'globe',
     // What each server said when it lent nothing, read as the page reads it.
     get description() {
       const why = opts.servers.unlent().map((one) => `${one.server}: ${one.why}`)

@@ -8,18 +8,25 @@ import {
   partOf,
   plainNone,
   plainPaged,
-  pressOf,
   rowOf,
-  signedRev,
 } from '@tade/web'
 import type { McpServerShown } from '../panels/extensions/state.ts'
 import type { PlainFace } from './web-plain.ts'
 import { newServerPart } from './web-plain-presses.ts'
+import {
+  extensionSeen,
+  type Kind,
+  serverSeen,
+  type ToolSeen,
+  type ToolsAround,
+  toolPage,
+  writtenSeen,
+} from './web-plain-tool.ts'
 import { type Whole, wholePart } from './web-plain-whole.ts'
 
-// Extensions, tool servers and what Tade wrote for itself, for a page: what
-// each is, whether it is on, what it offers, and the one switch. What one is
-// given — a key among it — is a setting, and is changed there.
+// Extensions, tool servers and what Tade wrote for itself, for a page: one list,
+// what needs the person first, each row opening a page of its own
+// (`web-plain-tool.ts`), and the page that shows all of one before it is on.
 
 export interface ToolsShown {
   extensions: readonly LoadedExtension[]
@@ -76,77 +83,122 @@ export function offeredBy(page: PlainPage, tools: PlainFace['tools']): PlainPage
     parts: page.parts.map((part) => ({
       ...part,
       presses: kept(part.presses),
-      rows: part.rows.map((row) => ({ ...row, presses: kept(row.presses) })),
+      rows: part.rows.map((row) => {
+        const { switch: on, ...rest } = row
+        const presses = kept(row.presses)
+        // A switch whose door is not here is a word, not a control.
+        return on === undefined || presses.length > 0 ? { ...row, presses } : { ...rest, presses }
+      }),
     })),
   }
 }
 
+/** Every one there is, as the list and its page read it: extensions, tool servers, what Tade wrote. */
+function seenOf(shown: ToolsShown): ToolSeen[] {
+  return [
+    ...shown.extensions.filter((one) => one.source !== 'mcp').map(extensionSeen),
+    ...shown.servers.map((one) =>
+      serverSeen(
+        one,
+        shown.extensions.find((each) => each.source === 'mcp' && each.name === `mcp-${one.name}`),
+      ),
+    ),
+    ...shown.written.map(writtenSeen),
+  ]
+}
+
+/** The page a new tool server is written down on. */
+export const ADD_AT = 'add'
+
+/**
+ * One list, or the page of one of them (`one/<kind>/<name>`). What needs the
+ * person comes first, then what is on, then what is off, then what could be
+ * added; an older address of a tab is the list.
+ */
 export function extensionsPage(
   shown: ToolsShown,
   wanted: PlainWanted,
-  more: { servers: readonly string[]; actions: PlainPart } | null = null,
+  around: ToolsAround | null = null,
 ): PlainPage {
-  const servers = wanted.at === 'servers'
-  const written = wanted.at === 'written'
-  const rows = servers
-    ? shown.servers.map((one) => serverRow(one))
-    : written
-      ? shown.written.map((one) => writtenRow(one))
-      : shown.extensions.filter((one) => one.source !== 'mcp').map((one) => extensionRow(one))
-  // A tool server of your own is written down on its tab, and what the
-  // extensions offer to run is under them (`web-plain-presses.ts`).
-  const before = more !== null && servers ? [newServerPart(more.servers)] : []
-  const after = more !== null && !servers && !written ? [more.actions] : []
+  const seen = seenOf(shown)
+  const asked = addressIn('one', wanted.at)
+  if (asked !== null) {
+    const one = seen.find((each) => each.kind === asked.kind && each.name === asked.name)
+    return one === undefined
+      ? { ...plainNone('extensions', 'It is not here any more.'), at: wanted.at, up: LIST }
+      : toolPage(one, around)
+  }
+  if (wanted.at === ADD_AT && around !== null)
+    return {
+      ...plainNone('extensions', null),
+      at: ADD_AT,
+      name: 'Add a tool server',
+      up: LIST,
+      parts: [{ ...newServerPart(around.servers), said: 'It stays off until you turn it on.' }],
+    }
+  const needs = seen.filter((one) => one.needs !== null)
+  const rest = seen.filter((one) => one.needs === null)
+  const has = (source: ToolSeen['source'][], on: boolean) =>
+    rest.filter((one) => source.includes(one.source) && one.on === on && one.decided)
+  const add = rowOf(ADD_AT, 'Add your own', {
+    said: 'A program on this machine, or an address',
+    icon: 'edit',
+    to: { page: 'extensions', at: ADD_AT },
+  })
+  const listed = (key: string, title: string, rows: readonly ToolSeen[], also: PlainRow[] = []) => {
+    const all = [...rows.map(listRow), ...also]
+    return all.length === 0 ? [] : [partOf(key, title, { list: true, rows: all })]
+  }
   return {
     ...plainNone('extensions', null),
-    at: wanted.at === 'servers' || wanted.at === 'written' ? wanted.at : '',
-    tabs: tabsOf(servers ? 'servers' : written ? 'written' : ''),
     ...plainPaged(
       [
-        ...before,
-        partOf('all', '', { said: rows.length === 0 ? 'There are none.' : '', rows }),
-        ...after,
+        ...listed('needs', 'Needs you', needs),
+        ...listed('extensions', 'Extensions', has(['tade', 'yours'], true)),
+        ...listed('servers', 'Tool servers', has(['server'], true)),
+        ...listed('written', 'Written by Tade', [
+          ...has(['written'], true),
+          ...has(['written'], false),
+        ]),
+        ...listed('off', 'Off', has(['tade', 'yours', 'server'], false)),
+        ...listed(
+          'more',
+          'More tool servers',
+          rest.filter((one) => !one.decided),
+          around === null ? [] : [add],
+        ),
       ],
       wanted.from,
     ),
   }
 }
 
-/**
- * Connect, on a server that is on, signs in only through a browser and has no
- * sign-in kept: the same press its row has in the window (`extensionControls`).
- */
-function connectOf(one: McpServerShown): PlainPress[] {
-  if (one.auth !== 'oauth' || !one.on || one.signedIn) return []
-  return [pressOf('connect', 'Connect', signedRev(false), { typed: { name: one.name } })]
-}
+const LIST = { at: '', words: 'Extensions' }
 
-/** Whether one is on, in the word the page shows and a press is checked against. */
-export const onRev = (kind: 'extension' | 'server', on: boolean): string =>
-  `${kind[0]}${on ? 'on' : 'off'}`
-
-/** Off at once; on is read first, all of it, on a page of its own. */
-function switchOf(kind: 'extension' | 'server', name: string, on: boolean): PlainPress {
-  if (!on) {
-    return pressOf('enable', 'Turn it on', '', {
-      to: { page: 'extensions', at: `on/${kind}/${name}` },
-    })
-  }
-  return pressOf('tool', 'Turn it off', onRev(kind, on), {
-    typed: { kind, name, on: false },
+/** A row of the list: what it does or what it needs, and how it stands. */
+function listRow(one: ToolSeen): PlainRow {
+  return rowOf(`${one.source}:${one.name}`, one.title, {
+    said: one.needs ?? one.line,
+    tone: one.needs === null ? '' : one.state === 'Broken' ? 'bad' : 'warn',
+    icon: one.icon,
+    ...(one.state === '' ? {} : { state: one.state }),
+    to: { page: 'extensions', at: `one/${one.kind}/${one.name}` },
   })
 }
 
 /** Which one a page is asked to show all of, or null where it is asked for none. */
-export function switchAt(at: string): { kind: 'extension' | 'server'; name: string } | null {
-  const found = /^on\/(extension|server)\/([A-Za-z0-9_-]+)$/.exec(at)
-  if (found === null) return null
-  return { kind: found[1] === 'server' ? 'server' : 'extension', name: found[2] ?? '' }
+export const switchAt = (at: string): { kind: Kind; name: string } | null => addressIn('on', at)
+
+/** The one an address names: `one/<kind>/<name>` its page, `on/<kind>/<name>` turning it on. */
+function addressIn(page: 'on' | 'one', at: string): { kind: Kind; name: string } | null {
+  const found = /^(on|one)\/(extension|server)\/([A-Za-z0-9_-]+)$/.exec(at)
+  if (found === null || found[1] !== page) return null
+  return { kind: found[2] === 'server' ? 'server' : 'extension', name: found[3] ?? '' }
 }
 
 /** All of one, and the press that turns it on. */
 export function turnOnPage(
-  asked: { kind: 'extension' | 'server'; name: string },
+  asked: { kind: Kind; name: string },
   whole: Whole,
   wanted: PlainWanted,
   known: readonly string[],
@@ -154,70 +206,20 @@ export function turnOnPage(
   return {
     ...plainNone('extensions', null),
     at: wanted.at,
-    tabs: tabsOf(asked.kind === 'server' ? 'servers' : ''),
+    name: `Turn on ${whole.title}`,
+    up: { at: `one/${asked.kind}/${asked.name}`, words: whole.title },
+    said: whole.done || whole.off !== '' ? '' : 'All it does and brings. Turn it on at the end.',
+    // Its name is the page's.
     parts: [
-      wholePart(whole, known, {
-        verb: 'enable',
-        words: 'Turn it on',
-        typed: asked,
-        done: 'It is on.',
-      }),
-    ],
-  }
-}
-
-const tabsOf = (at: string) =>
-  [
-    { at: '', words: 'Extensions' },
-    { at: 'servers', words: 'Tool servers' },
-    { at: 'written', words: 'Written by Tade' },
-  ].map((one) => ({ ...one, on: one.at === at }))
-
-function extensionRow(one: LoadedExtension): PlainRow {
-  const on = one.state !== 'off'
-  return rowOf(one.name, one.title, {
-    said: one.state === 'off' ? 'Off' : one.state === 'ready' ? 'On' : `${one.state}`,
-    tone: one.state === 'broken' ? 'bad' : one.state === 'needs setup' ? 'warn' : '',
-    facts: [
-      { name: 'From', words: one.source === 'yours' ? 'your folder' : 'Tade', tone: '' },
-      ...(one.problem === null
-        ? []
-        : [{ name: 'Problem', words: one.problem, tone: 'bad' as const }]),
-      { name: 'Tools', words: one.tools.map((tool) => tool.name).join(', ') || 'none', tone: '' },
-    ],
-    long: one.description,
-    presses: one.state === 'broken' ? [] : [switchOf('extension', one.name, on)],
-  })
-}
-
-function serverRow(one: McpServerShown): PlainRow {
-  return rowOf(one.name, one.title, {
-    said: one.on ? 'On' : one.decided ? 'Off' : 'Not turned on yet',
-    tone: one.problem !== null && one.on ? 'bad' : '',
-    facts: [
-      { name: 'Runs', words: one.how, tone: '' },
-      ...(one.problem === null
-        ? []
-        : [{ name: 'Problem', words: one.problem, tone: 'bad' as const }]),
-      ...(one.install === null
-        ? []
-        : [{ name: 'To install it', words: one.install, tone: '' as const }]),
       {
-        name: 'Tools',
-        words: one.tools.map((tool) => tool.name).join(', ') || 'none asked yet',
-        tone: '',
+        ...wholePart(whole, known, {
+          verb: 'enable',
+          words: 'Turn it on',
+          typed: asked,
+          done: 'It is on.',
+        }),
+        title: '',
       },
     ],
-    long: [one.description, one.note ?? ''].filter((each) => each !== '').join('\n\n'),
-    presses: [...connectOf(one), switchOf('server', one.name, one.on)],
-  })
-}
-
-function writtenRow(one: ToolsShown['written'][number]): PlainRow {
-  return rowOf(one.name, one.name, {
-    said: one.on ? 'On' : 'Off',
-    facts: [{ name: 'File', words: one.path, tone: '' }],
-    long: one.why,
-    presses: [switchOf('extension', one.name, one.on)],
-  })
+  }
 }

@@ -10,7 +10,7 @@
 import { classOn, el, into, keyed, placeholderOn, textIn } from '../dom.js'
 import { isLogin, signInSheet } from '../sign-in.js'
 import { draftStore, reasonFor } from '../talk.js'
-import { button } from './make.js'
+import { button, onPocket } from './make.js'
 import { micOf } from './mic.js'
 
 /** The press beside every box, an agent's too (`pane.js`), which reads it from here. */
@@ -27,6 +27,26 @@ export const WORDS_MOST = 4_000
 const TALLEST = 200
 /** How long a width change is allowed to settle before the box is measured. */
 const RESIZE_MS = 40
+
+/**
+ * A box as tall as its words. Where there is little width — a phone, a Duo, a
+ * narrow window — words past their first line take the box's whole width, the
+ * presses a row of their own under them (`is-tall`, `pane.css`). Whether they
+ * pass it is asked of the one row every time, never of the wide one: words that
+ * fit only the wide one would go back and forth at each letter.
+ */
+export function fitWords(field, input) {
+  classOn(field, 'is-tall', false)
+  // Empty, it is one line by its own rule: nothing hidden has a height to read.
+  input.style.height = ''
+  if (input.value === '') return
+  const narrow = onPocket() || globalThis.matchMedia?.('(max-width: 720px)')?.matches === true
+  const line = input.clientHeight
+  if (narrow && line > 0 && input.scrollHeight > line + 2) classOn(field, 'is-tall', true)
+  // Its border is the air over and under tall words, which a scroll never goes into.
+  const edges = Math.max(0, input.offsetHeight - input.clientHeight) || 0
+  input.style.height = `${Math.min(input.scrollHeight + edges, TALLEST)}px`
+}
 
 /** Said under the box where the browser keeps nothing. */
 export const NOT_KEPT = 'This browser is not keeping this. Closing the page loses it.'
@@ -134,9 +154,7 @@ export function composerOf(ctx, on) {
       parent.style.setProperty('--dock-h', `${Math.ceil(node.getBoundingClientRect().height)}px`)
   }
   const fit = () => {
-    const tall = input.value !== ''
-    input.style.height = ''
-    if (tall) input.style.height = `${Math.min(input.scrollHeight, TALLEST)}px`
+    fitWords(field, input)
     dockRoom()
   }
   // Hidden, as it is when a draft is put back, it has no height to read. It is read
@@ -360,10 +378,13 @@ export function composerOf(ctx, on) {
       const ask = `Ask ${name}`
       placeholder(stop.hidden ? `Ask or tell ${name}` : ask, ask)
       input.setAttribute('aria-label', `Ask or tell ${name}`)
-      // What it runs on, beside the microphone, read with its first box (`talk-model.js`).
-      model ??= import('./talk-model.js').then((read) => read.chipOf(ctx, mic.node ?? stop))
-      model.then(
-        (chip) => chip.update(talk, id, mine),
+      // What it runs on, beside the microphone, read with its first box (`talk-model.js`). A phone
+      // and a Duo have no room for it and never read it: there it is Settings' Talking to Tade.
+      const switcher = !onPocket()
+      if (switcher)
+        model ??= import('./talk-model.js').then((read) => read.chipOf(ctx, mic.node ?? stop))
+      model?.then(
+        (chip) => chip.update(talk, id, mine && switcher),
         (err) => say(`${err}`, true),
       )
       why.hidden = reason === ''

@@ -4,7 +4,8 @@
    of them, one each side of its hinge: never a column across it. One type scale (words --fs2, a
    title --fs3 semibold, a time --fs1) and one control height: 36px with a mouse, 44px by touch. */
 .th-grid {
-  --th-side: 240px;
+  /* As wide as Agents' list, by the same grip (`sizes.js`). */
+  --th-side: var(--w-side);
   flex: 1;
   min-height: 0;
   display: grid;
@@ -121,7 +122,6 @@
   place-items: center;
   width: 18px;
   height: 18px;
-  border-radius: 5px;
   background: var(--tile, var(--m-off));
   color: var(--main-ink);
   font: 600 var(--fs1) / 1 var(--mono);
@@ -734,6 +734,31 @@ a.th-group-hd.on {
 .th-none p {
   margin: 0;
 }
+/* An empty channel starts at its box: the words, then what to write, just above where it goes. */
+.th-none.is-start {
+  align-items: flex-start;
+  width: 100%;
+  max-width: none;
+  margin: auto 0 0;
+  padding: var(--s5) var(--s4) var(--s2);
+  gap: var(--s1);
+  text-align: left;
+}
+.th-none.is-start > .th-g {
+  display: none;
+}
+.th-starts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-top: var(--s3);
+}
+.th-starts:empty {
+  display: none;
+}
+.th-starts > .btn {
+  border-radius: var(--r3);
+}
 /* The conversation, as Slack draws one, and the box at its foot. */
 .th-grid .th-lines {
   flex: 1;
@@ -1056,6 +1081,10 @@ a.th-group-hd.on {
 
 /* By touch every press is a thumb's: 44px, as the Inbox's and Agents' are. */
 @media (pointer: coarse) {
+  /* On the foot, as an agent's box is. */
+  .th-grid .th-box {
+    padding-bottom: var(--s1);
+  }
   .th-i,
   .th-group .th-i,
   .th-field-go .btn.main {
@@ -1085,10 +1114,10 @@ a.th-group-hd.on {
   }
 }
 
-/* One screen — a phone either way up, a foldable closed — as Slack's app: the
+/* One screen — where Agents is one: a phone upright, a foldable closed — as Slack's app: the
    channel list, then a channel's page, then a thread, under one head whose back
    arrow goes up. A foldable open is not one screen: the two columns stand. */
-@media (max-width: 1100px) {
+@media (max-width: 720px) {
   .th-grid {
     border-top: 0;
   }
@@ -1109,6 +1138,9 @@ a.th-group-hd.on {
   }
   .th-box {
     padding: var(--s2) var(--s3) var(--s3);
+  }
+  .th-none.is-start {
+    padding-inline: var(--s3);
   }
   /* The home as Slack's: headings, then a row a channel. */
   .th-one .th-group-top {
@@ -1194,7 +1226,7 @@ a.th-group-hd.on {
   display: none;
 }
 /* One screen: its head is the page's only one, with Tade's mark and compose; the top bar steps aside. */
-@media (max-width: 1100px) {
+@media (max-width: 720px) {
   .screen.th-one > .mh {
     flex-wrap: nowrap;
     gap: var(--s2);
@@ -1271,20 +1303,43 @@ a.th-group-hd.on {
     display: inline-flex;
   }
 }
-/* A touch screen's columns end above its home band, so nothing scrolled is ever under it. */
-@media (pointer: coarse) {
+/* A phone's columns end above its home band, so nothing scrolled is ever under it. Wider, the foot
+   under them has the band already: taken twice it was a gap under the box. */
+@media (max-width: 720px) and (pointer: coarse) {
   .th-grid {
     margin-bottom: var(--sab);
   }
 }
 /* Two columns: the sidebar heads itself, so the screen's own head is not drawn. */
-@media (min-width: 1101px), (horizontal-viewport-segments: 2) {
+@media (min-width: 721px), (horizontal-viewport-segments: 2) {
   .screen.threads-screen > .mh {
     display: none;
   }
+  /* Agents' own grip, over the same edge. */
+  body.on-screen:has(
+      > .screen-pane:not([hidden])
+        > .threads-screen:not([hidden])
+        > .th-grid[data-show^="side"]:not([data-cols="fold"])
+    )
+    > .grip-side {
+    display: block;
+  }
+  /* The orchestrator at a side gives way to the channels as it does to Agents (`dock.css`). */
+  body.tade-side.on-screen:has(
+    > .screen-pane:not([hidden]) > .threads-screen:not([hidden]) > .th-grid[data-show^="side"]
+  ) {
+    --beside: var(--w-side);
+    --beside-least: 208px;
+    > .screen-pane {
+      grid-column: side-start / main-end;
+    }
+    .th-grid {
+      --th-side: var(--w-col);
+    }
+  }
 }
 /* A foldable open: the Threads screen spans both of its screens, a column on each and the hinge
-   between (`segments.css`'s edges): the channel and its thread, or the channels and the open one. */
+   between (`segments.css`'s edges): the channels, and the channel or the thread open. */
 /* biome-ignore lint/correctness/noUnknownMediaFeatureName: CSS Viewport Segments and the Duo's legacy query. */
 @media (horizontal-viewport-segments: 2), (spanning: single-fold-vertical) {
   :root:not(.has-aside) body:has(> .screen-pane > .threads-screen:not([hidden])) > .screen-pane {

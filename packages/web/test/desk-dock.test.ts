@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import { dockOf, standsAt } from '../src/assets/next/dock.js'
 import { landingAt, landingBox, moverOf } from '../src/assets/next/dock-move.js'
-import { type Dock, sizesOn } from '../src/assets/next/sizes.js'
+import { type Dock, sizesOn, TABLET_ORCH } from '../src/assets/next/sizes.js'
 
 // Where the orchestrator's panel stands, where a drag of it lands, and what is
 // kept of both. How it looks at each place is `scripts/browser-desk-dock.ts`'s.
@@ -108,6 +108,38 @@ describe('where it stands', () => {
     const dock = dockOf({}, sizesOn(doc.body), { head, through: (does: () => void) => does() })
     dock.update(false, false)
     expect(doc.querySelector('.dock-sheet')).toBeNull()
+  })
+})
+
+describe('a tablet’s panel', () => {
+  it('fits the terminal and follows a turn while its height is automatic', () => {
+    vi.stubGlobal('innerWidth', 820)
+    vi.stubGlobal('innerHeight', 1180)
+    const sizes = sizesOn(doc.body, true)
+    expect(sizes.now('orch')).toBe(280)
+    vi.stubGlobal('innerWidth', 1180)
+    vi.stubGlobal('innerHeight', 820)
+    sizes.tabletShape(true)
+    expect(sizes.now('orch')).toBe(TABLET_ORCH)
+    expect(doc.body.style.getPropertyValue('--h-orch')).toBe(`${TABLET_ORCH}px`)
+    sizes.tabletShape(false)
+    expect(sizes.now('orch')).toBe(197)
+  })
+
+  it('does not draw a kept height small enough to put the keys over the foot', () => {
+    stored.set(KEY, '{"orch":180}')
+    const sizes = sizesOn(doc.body, true)
+    expect(sizes.now('orch')).toBe(TABLET_ORCH)
+    sizes.tabletShape(false)
+    expect(sizes.now('orch')).toBe(180)
+    sizes.tabletShape(true)
+    expect(sizes.now('orch')).toBe(TABLET_ORCH)
+  })
+
+  it('holds a drag to the same minimum and keeps the larger height', () => {
+    const sizes = sizesOn(doc.body, true)
+    expect(sizes.set('orch', 180)).toBe(TABLET_ORCH)
+    expect(kept().orch).toBe(TABLET_ORCH)
   })
 })
 

@@ -18,7 +18,7 @@ import { menuTrigger } from './agent-row-actions.js'
 import { agentWork } from './agent-work.js'
 import { askFormOf, commandIn, isOne, pressable } from './asking.js'
 import { boxClipOf } from './box-clip.js'
-import { micOf, NOT_KEPT } from './composer.js'
+import { fitWords, micOf, NOT_KEPT } from './composer.js'
 import { GROUPS, MARK_WORDS, rowMark } from './folds.js'
 import { handedFrom, handing, handSaid, handTo, wantSaid } from './hand.js'
 import { handButtonOf, handLineOf } from './hand-line.js'
@@ -36,6 +36,8 @@ import { agoSaid, STEER_MOST } from './words.js'
  * 450px — two lines of head, the tabs and the box left the work under 72px.
  */
 const LOW = '(max-width: 1100px) and (max-height: 700px)'
+/** A small Duo on its side or in a tab: as low, and too narrow for that line. */
+const LOW_NARROW = '(max-width: 720px) and (max-height: 520px)'
 /** Longer than fits beside the presses on that line in two rows. */
 const LONG_NAME = 30
 
@@ -97,6 +99,11 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
   let runs = null
   let mobile = null
   let stopSeat = null
+  /** Its model and thinking, each onto its own list, wherever the head says them. */
+  const picks = {
+    model: (from) => menu.open(row, from, { own: ownActs(), at: 'model' }),
+    thinking: (from) => menu.open(row, from, { own: ownActs(), at: 'thinking' }),
+  }
   const runsNow = (task) => {
     // Nothing to hide and no agent open: `agent-head.js` is not read for it.
     if (task === null && runs === null && row?.kind !== 'task') return
@@ -105,7 +112,16 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     })
     if (made === null) return
     if (mobile === null) {
-      mobile = made.mobileHeaderOf({ ctx, over, head, about, tools, title, row: () => row })
+      mobile = made.mobileHeaderOf({
+        ctx,
+        over,
+        head,
+        about,
+        tools,
+        title,
+        row: () => row,
+        on: picks,
+      })
       made.aboutOn(statePill, about)
       // Said now, not at the next paint: a page opened on an agent and one turned
       // into it are drawn the same (`on-agent`), whichever came first.
@@ -113,10 +129,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       seat()
     }
     if (runs === null) {
-      runs = made.runsOf({
-        model: (from) => menu.open(row, from, { own: ownActs(), at: 'model' }),
-        thinking: (from) => menu.open(row, from, { own: ownActs(), at: 'thinking' }),
-      })
+      runs = made.runsOf(picks)
       acts.before(runs.node)
       stopSeat.before(...runs.box)
     }
@@ -457,11 +470,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     into(box, field, said.node, long, came, loosely, why, foot)
     dockRoomOn(box)
     const draftOf = (key) => boxes.words(boxName(key))
-    const fit = () => {
-      // Empty, it is one line by its own rule: nothing hidden has a height to read.
-      input.style.height = ''
-      if (input.value !== '') input.style.height = `${Math.min(input.scrollHeight, 200)}px`
-    }
+    const fit = () => fitWords(field, input)
     /** Why it takes no message from here, where Tade can take it instead; null where it does. */
     const asleep = () => {
       if (row === null || row.kind !== 'task' || !handing()) return null
@@ -595,6 +604,8 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     // change: the head may be read after the line was laid out (`agent-head.js`),
     // and a page turned into this shape is drawn as one that opened in it.
     classOn(over, 'is-line', one)
+    // What it asks is laid out close there, and scrolls in itself (`agent.css`).
+    classOn(decide.node, 'is-tight', one || globalThis.matchMedia?.(LOW_NARROW).matches === true)
     if (one) {
       if (title.parentNode !== aboutName) aboutName.prepend(title)
       if (over.firstChild !== about) over.prepend(about, work.todo)

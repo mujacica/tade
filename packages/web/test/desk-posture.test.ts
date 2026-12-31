@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { StillDocument, type StillElement } from '../scripts/still-dom.ts'
 import { asideOn } from '../src/assets/next/aside.js'
-import { frameOf } from '../src/assets/next/frame.js'
+import { frameOf, terminalsInDrawer } from '../src/assets/next/frame.js'
 import { doneSaid } from '../src/assets/next/inbox-card.js'
 import { gridOf } from '../src/assets/next/shell-grid.js'
 import { contrast } from './colour.ts'
@@ -16,7 +16,7 @@ const css = (name: string) =>
   readFileSync(new URL(`../src/assets/next/${name}`, import.meta.url), 'utf8')
 
 /** A screen that can be folded: what it says of itself, and each way it can say it changed. */
-function device() {
+function device(nav = false) {
   const now = { screen: { width: 390, height: 844 }, top: 0, right: 0, segments: [] as object[] }
   const heard = new Map<string, Set<() => void>>()
   const hears = (from: string) => ({
@@ -34,7 +34,10 @@ function device() {
   vi.stubGlobal('addEventListener', window.addEventListener)
   vi.stubGlobal('navigator', { devicePosture: hears('posture') })
   vi.stubGlobal('visualViewport', hears('viewport'))
-  vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, ...hears(`(${query})`) }))
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: nav && (query.includes('max-width: 1100px') || query.includes('pointer: coarse')),
+    ...hears(`(${query})`),
+  }))
   vi.stubGlobal('getComputedStyle', () => ({
     paddingTop: `${now.top}px`,
     paddingLeft: '0px',
@@ -49,6 +52,7 @@ function device() {
   const root = {
     classList: {
       toggle: (name: string, on: boolean) => void (on ? classes.add(name) : classes.delete(name)),
+      contains: (name: string) => classes.has(name),
     },
     style: { setProperty: () => {}, removeProperty: () => {} },
   }
@@ -104,6 +108,59 @@ describe('a Duo folded and opened under the page', () => {
     ]
     at.tell(halves[1] as string)
     expect(at.classes.has('rail-right')).toBe(true)
+  })
+
+  it('keeps nav-tade on an open Duo both ways up, where the navigation still has Tade', () => {
+    const side = device(true)
+    side.now.screen = { width: 951, height: 669 }
+    side.now.segments = [
+      { left: 0, top: 0, width: 475 },
+      { left: 476, top: 0, width: 475 },
+    ]
+    side.tell('window resize')
+    asideOn(side.root)
+    expect(side.classes.has('rail-right')).toBe(true)
+    expect(side.classes.has('nav-tade')).toBe(true)
+
+    const upright = device(true)
+    upright.now.screen = { width: 669, height: 951 }
+    upright.now.segments = [
+      { left: 0, top: 0, width: 669 },
+      { left: 0, top: 476, width: 669 },
+    ]
+    upright.tell('window resize')
+    asideOn(upright.root)
+    expect(upright.classes.has('rail-right')).toBe(true)
+    expect(upright.classes.has('nav-tade')).toBe(true)
+    expect(terminalsInDrawer({ coarse: true, right: true, screen: side.now.screen })).toBe(true)
+  })
+
+  it('keeps terminals beside a tablet, but in a phone’s drawer on its side', () => {
+    const tablet = device(true)
+    tablet.now.screen = { width: 820, height: 1180 }
+    tablet.tell('window resize')
+    asideOn(tablet.root)
+    expect(tablet.classes.has('nav-tade')).toBe(true)
+    expect(
+      terminalsInDrawer({
+        coarse: true,
+        right: tablet.classes.has('rail-right'),
+        screen: tablet.now.screen,
+      }),
+    ).toBe(false)
+
+    const phone = device(true)
+    phone.now.screen = { width: 844, height: 390 }
+    phone.tell('window resize')
+    asideOn(phone.root)
+    expect(phone.classes.has('nav-tade')).toBe(true)
+    expect(
+      terminalsInDrawer({
+        coarse: true,
+        right: phone.classes.has('rail-right'),
+        screen: phone.now.screen,
+      }),
+    ).toBe(true)
   })
 
   it('never takes a phone’s own top inset for a Duo’s strip', () => {

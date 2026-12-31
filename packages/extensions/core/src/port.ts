@@ -1,5 +1,6 @@
 import type { DeclaredReach, Door, Holds, Routing } from '@tade/core'
 import type { Advice, AdviseRequest } from './advise.ts'
+import type { DescribeRequest, Section } from './describe.ts'
 import type { Hold, HoldRequest } from './hold.ts'
 import type { ExtensionWatch } from './watch.ts'
 
@@ -57,6 +58,20 @@ export type Caller =
 /** Who a tool is offered to. */
 export type Audience = 'orchestrator' | 'agent'
 
+/** What an extension's icon is of, for any surface to draw in its own set: never a picture of its own. */
+export type ExtensionIcon =
+  | 'check'
+  | 'package'
+  | 'eye'
+  | 'thought'
+  | 'diff'
+  | 'alert'
+  | 'usage'
+  | 'globe'
+  | 'inbox'
+  | 'file'
+  | 'forward'
+
 /** One setting an extension reads from `extensions.<name>` in the config. */
 export interface ExtensionSetting {
   key: string
@@ -73,6 +88,8 @@ export interface ExtensionSetting {
    * the two can never disagree about which is live.
    */
   kind: 'string' | 'boolean' | 'number' | 'list' | 'map' | 'secret'
+  /** For a `boolean`: what it is where nothing is set, so a switch can be drawn as it stands. */
+  unset?: boolean
   /**
    * For a `secret`: the environment variable it has always been read from,
    * or several, in order. Whatever is set there wins over what was pasted, so
@@ -153,6 +170,10 @@ export interface ExtensionAction {
   id: string
   /** What it does, as a button says it: "Check dependencies". */
   title: string
+  /** The verb its press says beside its title, where `Run` is not it: `Update`, `Show`. */
+  press?: string
+  /** What pressing it does, in a plain line. */
+  about?: string
   tool: string
   input?: Record<string, unknown>
   /** It works on a project, which is the one you are in. */
@@ -478,6 +499,8 @@ export interface ExtensionWorkbench {
    * a window with no boxes may leave it out.
    */
   inBox?(task: string): Promise<BoxShell | null>
+  /** Whether its agents work in boxes (a Tade Server): their code is never run outside one. */
+  boxes?(): boolean
   /**
    * Say a few words to a task's agent where it is running, as Tade's own and
    * never the person's: false where no agent is there to read them. Material
@@ -602,17 +625,30 @@ export type GateSaid =
       points: readonly string[]
       /** Where the shots and the whole verdict are, outside the task's folder; null for none. */
       shots: string | null
+      /** Who settles a red: unsaid, the person. */
+      decides?: 'orchestrator' | 'person'
       gate?: string
     }
   | {
-      /** A person overruled its red verdict, or sent the task back: it holds no more. */
+      /** The orchestrator passed a red that was its to decide on to the person. */
+      kind: 'passed'
+      run: string
+      why: string
+      gate?: string
+    }
+  | {
+      /** Its red verdict overruled, or the task sent back: it holds no more. */
       kind: 'settled'
       run: string
       how: 'overruled' | 'sent back'
-      /** Their words, as they said them. */
+      /** The words of whoever decided. */
       said: string
-      /** Who asked: `orchestrator`, `you`, an agent's task. */
+      /** Whose decision it was: an agent's never is. */
+      decided: 'orchestrator' | 'person'
+      /** Who carried it out: `orchestrator`, `you`. */
       by: string
+      /** What the orchestrator looked at before it overruled. */
+      looked?: string
       gate?: string
     }
 
@@ -935,6 +971,8 @@ export interface ToolContext extends ExtensionContext {
   holding?(
     request: Omit<HoldRequest, 'signal'>,
   ): Promise<{ wait: string | null; problems: readonly string[] }>
+  /** Whether any extension here adds sections to a review's description (`describe.ts`). */
+  describes?: boolean
 }
 
 export interface TadeExtension {
@@ -950,6 +988,13 @@ export interface TadeExtension {
   title: string
   /** What it is for, in a sentence. */
   description: string
+  /**
+   * What it does for a person in a few plain words, for a row of a list: no
+   * tool names, under 30 characters so it fits beside its state. The first of `description` where absent.
+   */
+  summary?: string
+  /** The line icon its row wears (`ExtensionIcon`); the puzzle piece where absent. */
+  icon?: ExtensionIcon
   /**
    * How it is actually used, for a person: a handful of lines, each one way it
    * is reached for, in the order somebody would meet them. Written for the
@@ -1006,6 +1051,12 @@ export interface TadeExtension {
   caution?(ctx: ExtensionContext, request: CautionRequest): Promise<CautionAnswer | null>
   /** What should happen before an act reaches anybody — a review opened, an agent started (`hold.ts`). Only ever a wait. */
   hold?(ctx: ExtensionContext, request: HoldRequest): Promise<Hold | null>
+  /**
+   * A section it adds to the description of a review Tade opened, asked after
+   * it is open and again after each push (`describe.ts`). Null adds nothing
+   * and leaves what is there.
+   */
+  describe?(ctx: ExtensionContext, request: DescribeRequest): Promise<Section | null>
   /**
    * What it would say about an act that has already happened — a plan kept,
    * queued work held — as lines beside the answer (`advise.ts`). Never a

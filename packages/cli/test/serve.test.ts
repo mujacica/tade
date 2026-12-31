@@ -223,7 +223,7 @@ it('answers Tool servers and a Connect URL for an oauth server turned on after i
   expect(await enabling.exited).toBe(0)
   const phone = await paired(home)
   const readPage = async (): Promise<PlainPage> => {
-    const read = await fetch(`http://${phone.host}/api/plain/extensions?at=servers`, {
+    const read = await fetch(`http://${phone.host}/api/plain/extensions?at=one/server/hosted`, {
       headers: { cookie: phone.cookie },
     })
     expect(read.status).toBe(200)
@@ -238,8 +238,9 @@ it('answers Tool servers and a Connect URL for an oauth server turned on after i
     serving.err().includes('hosted was turned on from a terminal'),
   )
   const page = await readPage()
-  const row = page.parts.flatMap((part) => part.rows).find((one) => one.key === 'hosted')
-  const connect: PlainPress | undefined = row?.presses.find((one) => one.words === 'Connect')
+  const connect: PlainPress | undefined = page.parts
+    .flatMap((part) => part.presses)
+    .find((one) => one.words === 'Connect')
   if (!connect) throw new Error('Connect was not offered')
   const answered = await fetch(`http://${phone.host}/api/act/connect`, {
     method: 'POST',

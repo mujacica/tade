@@ -563,7 +563,7 @@ describe('what only a window has', () => {
   it('turns a server off, and only one that is on and named', async () => {
     const { plain, done } = face()
     const one = await ready({ plain })
-    const off = pressIn(await read(one, 'extensions', '?at=servers'), 'Turn it off')
+    const off = pressIn(await read(one, 'extensions', '?at=one/server/linear'), 'Turn it off')
     expect((await send(one, { ...off, was: 'soff' })).status).toBe(409)
     expect((await send(one, { ...off, typed: { ...off.typed, name: 'other' } })).status).not.toBe(
       200,
@@ -594,12 +594,12 @@ describe('what only a window has', () => {
     const signedIn: Record<string, boolean> = {}
     const { plain, done } = face(signedIn)
     const one = await ready({ plain })
-    const page = await read(one, 'extensions', '?at=servers')
+    const page = await read(one, 'extensions', '?at=one/server/figma')
     const connect = pressIn(page, 'Connect')
     expect(connect).toMatchObject({ verb: 'connect', typed: { name: 'figma' }, was: 'unsigned' })
-    // Only the browser-signed one: Linear's row has no Connect.
-    const linear = page.parts.flatMap((part) => part.rows).find((row) => row.key === 'linear')
-    expect(linear?.presses.map((press) => press.words)).not.toContain('Connect')
+    // Only the browser-signed one: Linear's page has no Connect.
+    const linear = await read(one, 'extensions', '?at=one/server/linear')
+    expect(pressesIn(linear).map((press) => press.words)).not.toContain('Connect')
     expect((await send(one, { ...connect, was: 'signed' })).status).toBe(409)
     expect((await send(one, { ...connect, typed: { name: 'linear' } })).status).not.toBe(200)
     expect(done).toEqual([])
@@ -608,11 +608,10 @@ describe('what only a window has', () => {
       said: expect.stringContaining('opened in a browser'),
     })
     expect(done).toEqual(['connect figma'])
-    // Once a sign-in is kept the row offers nothing to connect.
+    // Once a sign-in is kept its page offers nothing to connect.
     signedIn.figma = true
-    const after = await read(one, 'extensions', '?at=servers')
-    const figma = after.parts.flatMap((part) => part.rows).find((row) => row.key === 'figma')
-    expect(figma?.presses.map((press) => press.words)).not.toContain('Connect')
+    const after = await read(one, 'extensions', '?at=one/server/figma')
+    expect(pressesIn(after).map((press) => press.words)).not.toContain('Connect')
   })
 
   it('draws only the presses a handed-over door can carry out, and refuses a crafted one in words', async () => {
@@ -624,13 +623,14 @@ describe('what only a window has', () => {
     const one = await ready({
       plain: { tools: { shown: tools.shown, connect: tools.connect } },
     })
-    const page = await read(one, 'extensions', '?at=servers')
+    const page = await read(one, 'extensions', '?at=one/server/figma')
     // Connect is drawn, because its door is; the switch is not, because its
     // door was not handed over — a control nothing could carry out is never
     // drawn.
-    const figma = rowIn(page, 'figma')
-    expect(figma.presses.map((press) => press.words)).toEqual(['Connect'])
-    expect(rowIn(page, 'linear').presses.map((press) => press.words)).toEqual([])
+    expect(pressesIn(page).map((press) => press.words)).toEqual(['Connect'])
+    // Its row is the word it stands at, never a switch that would do nothing.
+    expect(rowIn(page, 'switch')).not.toHaveProperty('switch')
+    expect(pressesIn(await read(one, 'extensions', '?at=one/server/linear'))).toEqual([])
     const connect = pressIn(page, 'Connect')
     expect((await send(one, connect)).body).toMatchObject({ did: true })
     expect(done).toEqual(['connect figma'])

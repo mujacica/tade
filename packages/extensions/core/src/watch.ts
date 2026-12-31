@@ -5,6 +5,7 @@ import type {
   LookTrouble,
   WatchDoorbell,
 } from '@tade/core'
+import type { DescribeRequest, Section } from './describe.ts'
 import type { ExtensionContext, ExtensionWorkbench, JsonSchema, Link, ProjectRef } from './port.ts'
 
 // The watch half of the port: a cheap look on a clock, what it finds, and the
@@ -36,6 +37,12 @@ export interface Finding {
   covers?: readonly string[]
   /** More about it, for the agent that starts on it: written into its context. */
   detail?: string
+  /**
+   * Where it is the orchestrator's to decide rather than the person's to be
+   * told: what each answer does, in words it can act on. It is then told this
+   * finding with its `detail`, and never to put it to the person first.
+   */
+  yours?: string
   links?: readonly Link[]
   /**
    * What arrived from outside this machine, where this finding is one: the
@@ -220,6 +227,14 @@ export interface WatchContext extends ExtensionContext {
    * could call is reached this way. Absent where the window has no host to ask.
    */
   brokered?(tool: string, input: Readonly<Record<string, unknown>>): Promise<string>
+  /**
+   * Ask every extension that has one for its section of a review's description
+   * (`describe.ts`), and what could not be asked. Minutes, so never awaited
+   * inside a look. Absent where no extension here has one.
+   */
+  describing?(
+    request: Omit<DescribeRequest, 'signal' | 'tade'>,
+  ): Promise<{ sections: readonly Section[]; problems: readonly string[] }>
   signal: AbortSignal
 }
 

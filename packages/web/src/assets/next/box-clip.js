@@ -30,7 +30,8 @@ export function boxClipOf(ctx, came) {
     field = into
     input = given
     chips = strip
-    row.append(clip, input, ...rest)
+    // No microphone where the browser has no dictation: an append would write the word null.
+    row.append(clip, input, ...rest.filter((one) => one != null))
     input.addEventListener('paste', (event) => {
       const files = [...(event.clipboardData?.files ?? [])]
       if (files.length === 0 || real !== null) return

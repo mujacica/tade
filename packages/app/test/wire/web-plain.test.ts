@@ -11,6 +11,7 @@ import {
   intakePage,
   startPage,
 } from '../../src/wire/web-plain-rest.ts'
+import { needsLine, serverSeen } from '../../src/wire/web-plain-tool.ts'
 import { extensionsPage, offeredBy } from '../../src/wire/web-plain-tools.ts'
 import { updatesPage, updatesRev } from '../../src/wire/web-plain-updates.ts'
 import { usagePage } from '../../src/wire/web-plain-usage.ts'
@@ -519,6 +520,9 @@ describe('usage', () => {
   })
 })
 
+/** A key as a config holds one, which no page may carry. */
+const KEY = 'sntryu_not-to-be-said'
+
 describe('extensions and tool servers', () => {
   const extension = (name: string, state: string, problem: string | null = null) => ({
     name,
@@ -526,7 +530,8 @@ describe('extensions and tool servers', () => {
     state,
     source: 'tade',
     problem,
-    tools: [{ name: `${name}_look` }],
+    tools: [{ name: `${name}_look`, description: 'Looks.' }],
+    unknownSettings: [],
     description: 'What it is',
   })
   const shown = {
@@ -563,37 +568,294 @@ describe('extensions and tool servers', () => {
       switches: ['server'],
       switchOff: reason,
     }
-    // Both an on row's press and an off row's link to its whole page carry a
-    // kind, in the typed fields or in the address; neither kind but server is
-    // offered here.
-    expect(pressesOf(offeredBy(extensionsPage(shown, WANTED), tools))).toEqual([])
-    const server = offeredBy(extensionsPage(shown, { ...WANTED, at: 'servers' }), tools)
-    expect(pressesOf(server)).toMatchObject([{ words: 'Turn it on', off: reason, to: null }])
+    const at = (kind: string, name: string) =>
+      offeredBy(extensionsPage(shown, { ...WANTED, at: `one/${kind}/${name}` }), tools)
+    // An extension's switch has no door here: its row is the word it stands at.
+    for (const name of ['sentry', 'weather']) {
+      expect(pressesOf(at('extension', name)), name).toEqual([])
+      expect(rowsOf(at('extension', name))[0]).not.toHaveProperty('switch')
+    }
+    expect(rowsOf(at('server', 'linear'))[0]).toMatchObject({
+      switch: false,
+      presses: [{ words: 'Turn it on', off: reason, to: null }],
+    })
   })
 
-  it('are turned off at once, and on from a page that shows all of one', () => {
+  it('are one list, what needs the person first, each row opening its own page', () => {
     const page = extensionsPage(shown, WANTED)
-    expect(rowsOf(page).map((row) => row.name)).toEqual(['sentry', 'weather', 'bad'])
-    const [on, off, broken] = rowsOf(page)
-    expect(on?.presses).toMatchObject([{ words: 'Turn it off', typed: { on: false }, off: '' }])
-    // No press here turns one on: it is a way to where all of it is shown.
-    expect(off?.presses).toMatchObject([
-      { was: '', typed: {}, to: { page: 'extensions', at: 'on/extension/weather' } },
+    expect(page.tabs).toEqual([])
+    expect(
+      page.parts.map((part) => [part.title, part.list, part.rows.map((row) => row.name)]),
+    ).toEqual([
+      ['Needs you', true, ['bad']],
+      ['Extensions', true, ['sentry']],
+      ['Written by Tade', true, ['Mine']],
+      ['Off', true, ['weather']],
+      ['More tool servers', true, ['Linear']],
     ])
-    expect(broken).toMatchObject({ tone: 'bad', presses: [] })
-    const server = rowsOf(extensionsPage(shown, { ...WANTED, at: 'servers' }))[0]
-    // The whole command, whoever turns it on.
-    expect(server?.facts).toContainEqual({
+    expect(rowsOf(page)[0]).toMatchObject({
+      said: 'It could not start',
+      tone: 'bad',
+      state: 'Broken',
+    })
+    // Nothing is flipped from the list, and an older address of a tab is the list.
+    expect(pressesOf(page)).toEqual([])
+    expect(rowsOf(page).every((row) => row.to?.at.startsWith('one/') && row.icon)).toBe(true)
+    expect(extensionsPage(shown, { ...WANTED, at: 'servers' }).parts).toEqual(page.parts)
+    // No tool is named before its own page.
+    expect(JSON.stringify(page)).not.toContain('sentry_look')
+    expect(extensionsPage(shown, { ...WANTED, at: 'one/server/gone' }).why).toContain('not here')
+  })
+
+  it('are turned off at once, and on only from the page that shows all of one', () => {
+    const page = (at: string) => extensionsPage(shown, { ...WANTED, at })
+    const switched = (at: string) => rowsOf(page(at))[0]
+    expect(switched('one/extension/sentry')).toMatchObject({
+      switch: true,
+      presses: [{ verb: 'tool', words: 'Turn it off', typed: { on: false }, to: null }],
+    })
+    // No press here turns one on: it is a way to where all of it is shown.
+    expect(switched('one/extension/weather')).toMatchObject({
+      switch: false,
+      presses: [{ was: '', typed: {}, to: { page: 'extensions', at: 'on/extension/weather' } }],
+    })
+    expect(switched('one/server/linear')?.presses[0]?.to?.at).toBe('on/server/linear')
+    expect(switched('one/extension/bad')).toMatchObject({ said: 'Broken', presses: [] })
+    // The whole command, whoever turns it on, and the tools, each behind its folded title.
+    const details = page('one/server/linear').parts.find((part) => part.key === 'details')
+    expect(details?.folded).toBe(true)
+    expect(details?.rows[0]?.facts).toContainEqual({
       name: 'Runs',
       words: 'npx linear --all-of-it',
       tone: '',
     })
-    expect(server).toMatchObject({
-      said: 'Not turned on yet',
-      presses: [{ to: { page: 'extensions', at: 'on/server/linear' } }],
+    expect(page('one/extension/sentry').parts.at(-1)).toMatchObject({
+      title: 'Tools · 1',
+      folded: true,
     })
-    const written = rowsOf(extensionsPage(shown, { ...WANTED, at: 'written' }))
-    expect(written).toMatchObject([{ name: 'mine', said: 'On' }])
+  })
+})
+
+describe('what one needs, in a line', () => {
+  it('is its first clause in plain words, without the name its row has already', () => {
+    for (const [problem, title, line] of [
+      [
+        'Jev needs a TypeSafe API key: paste one into Extensions',
+        'Jev',
+        'Needs a TypeSafe API key',
+      ],
+      ['context7 needs a credential: paste one, or set $KEY', 'Context7', 'Needs a key'],
+      [
+        'which Sentry organization? set extensions.sentry.org',
+        'Sentry',
+        'Which Sentry organization?',
+      ],
+      [
+        'git is needed to find a project’s manifests',
+        '',
+        'Git is needed to find a project’s manifests',
+      ],
+      // A path, or more than a line, says only that there is something to do.
+      ['the runner is not installed in /Users/me/.tade: press it', '', 'Needs setting up'],
+      [`it ${'really '.repeat(20)}does not work`, '', 'Needs setting up'],
+    ] as const)
+      expect(needsLine(problem, title), problem).toBe(line)
+  })
+})
+
+describe('a tool server, as its row and its page read it', () => {
+  type Server = Parameters<typeof serverSeen>[0]
+  type Loaded = NonNullable<Parameters<typeof serverSeen>[1]>
+  const seen = (over: Partial<Server>, loaded?: Partial<Loaded>) =>
+    serverSeen(
+      {
+        name: 'linear',
+        title: 'Linear',
+        description: 'Issues in Linear. And more.',
+        on: true,
+        decided: true,
+        problem: null,
+        how: 'https://mcp.linear.app',
+        install: null,
+        note: null,
+        tools: [],
+        dropped: [],
+        fetches: false,
+        auth: 'none',
+        signedIn: false,
+        ...over,
+      } as Server,
+      loaded as Loaded | undefined,
+    )
+
+  it('asks for a sign-in with Connect, until one is kept', () => {
+    const signs = seen({ auth: 'oauth' }, { state: 'needs setup', problem: 'not signed in' })
+    expect(signs.needs).toBe('Sign in to use it')
+    expect(signs.presses.map((one) => one.words)).toEqual(['Turn it off', 'Connect'])
+    const signed = seen({ auth: 'oauth', signedIn: true }, { state: 'ready', problem: null })
+    expect(signed.needs).toBeNull()
+    expect(signed.presses.map((one) => one.words)).toEqual(['Turn it off'])
+  })
+
+  it('says what is missing as the server made of it says, and a restart where there is none yet', () => {
+    const key = seen({}, { state: 'needs setup', problem: 'Linear needs a credential: paste one' })
+    expect([key.needs, key.problem]).toEqual([
+      'Needs a key',
+      'Linear needs a credential: paste one',
+    ])
+    // Turned on since Tade started: nothing connected it, whatever the row was before.
+    expect(seen({}).needs).toBe('Connects when Tade restarts')
+    expect(seen({}, { state: 'off', problem: 'turned on' }).needs).toBe(
+      'Connects when Tade restarts',
+    )
+    // Its own declaration being wrong comes before either.
+    expect(seen({ problem: 'nothing says where' }).needs).toBe('Nothing says where')
+  })
+
+  it('needs nothing while it is off, and says no state where nobody decided', () => {
+    expect(seen({ on: false, problem: 'nothing says where', auth: 'oauth' })).toMatchObject({
+      needs: null,
+      problem: null,
+      state: 'Off',
+      presses: [{ verb: 'enable' }],
+    })
+    expect(seen({ on: false, decided: false }).state).toBe('')
+  })
+
+  it('wears a globe for an address and a terminal for a program', () => {
+    expect(seen({}).icon).toBe('globe')
+    expect(seen({ how: 'npx linear' }).icon).toBe('terminal')
+    expect(seen({}).line).toBe('Issues in Linear')
+  })
+})
+
+describe('one extension’s page', () => {
+  const setting = (key: string, over: object = {}) => ({
+    path: `extensions.sentry.${key}`,
+    title: `Sentry ${key.replace(/_/g, ' ')}`,
+    means: 'Its long and technical words; and more of them',
+    value: '',
+    fallback: '$SENTRY_ORG, or sentry-cli’s default',
+    type: { kind: 'text', placeholder: '' },
+    live: true,
+    ...over,
+  })
+  const loaded = {
+    name: 'sentry',
+    title: 'Sentry',
+    description: 'Reads errors.',
+    summary: 'Finds errors in production',
+    icon: 'alert',
+    source: 'built-in',
+    state: 'needs setup',
+    problem: 'which Sentry organization? set extensions.sentry.org, or $SENTRY_ORG',
+    path: null,
+    tools: [],
+    unknownSettings: [],
+  }
+  const around = {
+    servers: [],
+    projects: ['app', 'web'],
+    settings: [
+      {
+        id: 'telemetry',
+        settings: [
+          setting('org'),
+          setting('brief', { type: { kind: 'flag' }, fallback: 'true' }),
+          setting('attempts'),
+          setting('enabled', { type: { kind: 'flag' } }),
+        ],
+      },
+      // As Settings hands a key over: in the credentials' own group, its value in the clear.
+      { id: 'credentials', settings: [setting('token', { value: KEY, fallback: 'not set' })] },
+    ],
+    fields: () => ({
+      org: { label: 'Organization', line: 'its name in the address', hint: 'acme' },
+      brief: { label: 'In the brief', line: '', hint: '' },
+    }),
+    watches: [
+      { extension: 'sentry', title: 'New errors', means: 'looks', on: ['app'], paused: ['web'] },
+      { extension: 'deps', title: 'Not its own', means: '', on: [], paused: [] },
+    ],
+    actions: [
+      { extension: 'sentry', id: 'new', title: 'New issues', project: true, press: 'Show' },
+      { extension: 'deps', id: 'check', title: 'Not its own', project: true },
+    ],
+  }
+  const pageOf = (over: object = {}, near: object = {}) =>
+    extensionsPage(
+      { extensions: [{ ...loaded, ...over }], servers: [], written: [] } as never,
+      { ...WANTED, at: 'one/extension/sentry' },
+      { ...around, ...near } as never,
+    )
+  const partIn = (page: ReturnType<typeof pageOf>, key: string) =>
+    page.parts.find((part) => part.key === key)
+
+  it('asks for what it needs where it says so, in plain words', () => {
+    const needs = partIn(pageOf(), 'needs')
+    expect(needs?.said).toBe('Which Sentry organization?')
+    expect(needs?.rows).toMatchObject([
+      { name: 'Organization', long: 'Its name in the address', edit: { hint: 'acme' } },
+    ])
+    // It is asked for once, and the whole of what is wrong is kept in Details.
+    expect(partIn(pageOf(), 'settings')?.rows.map((row) => row.name)).not.toContain('Organization')
+    expect(partIn(pageOf(), 'details')?.rows[0]?.facts.at(-1)?.words).toContain('$SENTRY_ORG')
+    expect(partIn(pageOf({ state: 'ready', problem: null }), 'needs')).toBeUndefined()
+  })
+
+  it('never says a key, only whether one is set', () => {
+    const page = pageOf()
+    expect(JSON.stringify(page)).not.toContain(KEY)
+    const token = partIn(page, 'settings')?.rows.find((row) => row.key.endsWith('.token'))
+    expect(token).toMatchObject({
+      said: 'Set',
+      presses: [{ asks: [{ kind: 'secret', value: '' }] }, {}],
+    })
+  })
+
+  it('draws a yes or no as a switch as it stands, and folds what its setup never asks for', () => {
+    const page = pageOf()
+    const brief = partIn(page, 'settings')?.rows.find((row) => row.name === 'In the brief')
+    expect(brief?.edit).toMatchObject({ kind: 'switch', value: 'true' })
+    expect(partIn(page, 'rare')).toMatchObject({
+      title: 'More settings · 1',
+      folded: true,
+      rows: [{ name: 'Attempts', edit: { hint: 'Not set' } }],
+    })
+    // Its own switch is the page's, never a second one among its settings.
+    expect(rowsOf(page).some((row) => row.key.endsWith('.enabled'))).toBe(false)
+  })
+
+  it('says where its own watches are on, and gives each thing it can do its verb', () => {
+    const page = pageOf()
+    expect(partIn(page, 'watches')?.rows.map((row) => [row.name, row.said])).toEqual([
+      ['New errors', 'On in app · Paused in web'],
+    ])
+    const where = (on: string[], paused: string[]) =>
+      partIn(
+        pageOf({}, { watches: [{ extension: 'sentry', title: 'w', means: 'x', on, paused }] }),
+        'watches',
+      )
+    expect(where(['app', 'web'], [])?.rows[0]?.said).toBe('On in app, web')
+    expect(where([], ['web'])?.rows[0]?.said).toBe('Paused in web')
+    // On nowhere is said, with the way to turn one on.
+    expect(where([], [])?.rows[0]?.said).toBe('Off')
+    expect(where([], [])?.said).toContain('Ask Tade')
+    const actions = partIn(page, 'actions')?.rows ?? []
+    expect(actions.map((row) => [row.name, row.presses[0]?.words])).toEqual([
+      ['New issues', 'Show'],
+    ])
+    expect(actions[0]?.presses[0]?.asks).toHaveLength(1)
+    // With one project open there is nothing to ask, and with none it says why not.
+    const alone = partIn(pageOf({}, { projects: ['app'] }), 'actions')?.rows[0]?.presses[0]
+    expect(alone).toMatchObject({ asks: [], typed: { project: 'app' }, off: '' })
+    const none = partIn(pageOf({}, { projects: [] }), 'actions')?.rows[0]?.presses[0]
+    expect(none?.off).toBe('Open a project first.')
+  })
+
+  it('leaves out a fact with nothing in it', () => {
+    for (const row of rowsOf(pageOf({ unknownSettings: [], path: '' })))
+      for (const fact of row.facts) expect(fact.words.trim(), fact.name).not.toBe('')
   })
 })
 

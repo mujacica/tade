@@ -155,6 +155,12 @@ describe('the terminals beside the orchestrator', () => {
     expect(on.beside.on()).toBe(false)
   })
 
+  it('keeps `+` in the row when no terminal is open', () => {
+    const on = desk([])
+    expect(on.tabs()).toHaveLength(0)
+    expect((on.node.querySelector('.term-add') as StillElement).hidden).toBe(false)
+  })
+
   it('follows an address: the one it names, the project’s first, or the `+` where there is none', async () => {
     const on = desk()
     on.beside.to(shellPlace('ledger', '', at(TWO)))

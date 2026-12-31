@@ -113,6 +113,20 @@ describe('the watcher', () => {
     })
   })
 
+  // Its calls were said first, so whatever drew the words as they came found a call under them when
+  // the whole arrived, and drew the whole again below it (31 December, the orchestrator's window).
+  it('says a message’s words before the calls it makes after them, as it wrote them', () => {
+    const watcher = new Watcher({ now: () => 1 })
+    watcher.step(idle([]))
+    const text = { type: 'text', text: 'The cause is clear.' }
+    const run = { run: { taskId: 't', inputs: [], turns: 0 } }
+    const writing = watcher.step(idle([], { ...run, generation: { message: { content: [text] } } }))
+    expect(types(writing.said)).toEqual(['turn_started', 'message_delta'])
+    const call = { type: 'toolCall', id: 'c1', name: 'tade_plan', arguments: {} }
+    const made = watcher.step(idle([assistant('1', [text, call])], run))
+    expect(types(made.said)).toEqual(['message', 'tool_call', 'usage', 'context'])
+  })
+
   it('says a plan’s turn as tokens a plan paid for, never as money', () => {
     const watcher = new Watcher({ now: () => 1, windowOf: () => 200 })
     watcher.step(idle([]))

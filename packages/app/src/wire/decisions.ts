@@ -966,7 +966,7 @@ export class Decisions implements Subject {
           const tasks = kept.map((key) => waiting.get(key)?.task ?? key).join(', ')
           await this.deps
             .tell(
-              `The person handed you ${tasks}, held by a gate, and your turn ended without settling it. It stays with you, not them: settle it on their words (done_gate_send_back or done_gate_overrule), or say plainly what stops you.`,
+              `The person handed you ${tasks}, held by a gate, and your turn ended without settling it. It stays with you, not them: settle it as they said, or as you judge where they left it to you (done_gate_send_back or done_gate_overrule), or say plainly what stops you.`,
               id,
             )
             .catch((err: unknown) => notify(this.wire, `Could not tell Tade: ${why(err)}`))

@@ -461,9 +461,19 @@ function todoOf() {
   const [word, far, now] = ['word', 'far', 'now'].map((part) =>
     el('span', { class: `todo-${part}` }),
   )
-  into(node, into(line, icon('chevron'), into(el('span'), word, far, now)), list)
+  const more = el('span', {
+    class: 'todo-more',
+    text: 'More below',
+    attrs: { 'aria-hidden': 'true' },
+  })
+  // The list stays last: the pane moves that child onto its low-screen line.
+  into(node, into(line, icon('chevron'), into(el('span'), word, far, now)), more, list)
   node.hidden = true
+  more.hidden = true
   let held = []
+  const showMore = () => {
+    more.hidden = list.scrollHeight - list.scrollTop - list.clientHeight < 2
+  }
   const draw = () => {
     if (!node.open) return
     keyed(
@@ -483,8 +493,12 @@ function todoOf() {
         textIn(item.lastChild, state.word)
       },
     )
+    showMore()
   }
   node.addEventListener('toggle', draw)
+  list.addEventListener('scroll', showMore, { passive: true })
+  if (typeof globalThis.ResizeObserver === 'function')
+    new globalThis.ResizeObserver(showMore).observe(list)
   return {
     node,
     update(todo) {

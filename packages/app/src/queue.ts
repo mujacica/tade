@@ -272,28 +272,37 @@ export function describeSchedule(view: ScheduleView, clock: (at: number) => stri
 
 /**
  * What the orchestrator is told when a watch finds something it is to be told
- * about: what, where to look, and that deciding is the person's.
+ * about: what, where to look, and that deciding is the person's — or, for a
+ * finding that says so (`Finding.yours`), the orchestrator's own, with all of it.
  */
 export function foundMessage(req: {
   name: string
   watch: string
   project: string
   who: string
-  found: readonly { title: string; links?: readonly { title: string; url: string }[] }[]
+  found: readonly {
+    title: string
+    detail?: string
+    /** Set where it is the orchestrator's to decide (`Finding.yours`). */
+    yours?: string
+    links?: readonly { title: string; url: string }[]
+  }[]
   left: number
 }): string {
   const lines = [
     `"${req.name}", a watch ${req.who} turned on in ${req.project} (${req.watch}), found ${req.found.length === 1 ? 'something new' : `${req.found.length} new things`}:`,
     ...req.found.map(
       (one) =>
-        `- ${one.title}${(one.links ?? []).length > 0 ? ` (${(one.links ?? []).map((link) => link.url).join(', ')})` : ''}`,
+        `- ${one.title}${(one.links ?? []).length > 0 ? ` (${(one.links ?? []).map((link) => link.url).join(', ')})` : ''}${one.yours ? `\n${[one.detail, one.yours].filter(Boolean).join('\n')}` : ''}`,
     ),
   ]
   if (req.left > 0)
     lines.push(`${req.left} more ${req.left === 1 ? 'waits' : 'wait'} for its next look.`)
-  lines.push(
-    'Tell the person what it found and what you would do about each, and start work only on what they ask for.',
-  )
+  const theirs = req.found.filter((one) => !one.yours).length
+  if (theirs > 0)
+    lines.push(
+      `Tell the person what it found and what you would do about each${theirs < req.found.length ? ' of the others' : ''}, and start work only on what they ask for.`,
+    )
   return lines.join('\n')
 }
 

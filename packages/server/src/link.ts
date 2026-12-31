@@ -353,6 +353,8 @@ export class ServerBackend implements LinkBackend {
       work: true,
       // And the documents its agents wrote, which its own Tade answers too, in projects the person may read.
       documents: true,
+      // And the files beside them that nobody handed over, marked (`DocumentSaid.loose`).
+      looseDocuments: true,
       // A to-do list belongs to one machine, never this server's shared journal. A linked
       // laptop answers its own through the relay above; the server's own place says none.
       todos: false,

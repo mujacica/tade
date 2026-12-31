@@ -12,7 +12,7 @@ import { sayTo } from './hand.js'
 import { markIn, markOf } from './make.js'
 import { sheetRead } from './pane-later.js'
 import { badgesOf, countsOf, HERE, hereAgentsOf, statusOf, TIP_ROOM } from './rail.js'
-import { COMPACT, talkScreen } from './talk.js'
+import { compactTalk, talkScreen } from './talk.js'
 
 /** The orchestrators as this machine last said them; none where there is one. */
 export const talksOf = (store) => store.you?.talks ?? []
@@ -98,11 +98,10 @@ export function machineTades(tiles, tades, chosen, on) {
 }
 
 /**
- * The tabs at the head of the conversation, as the window's `orchestrator` row: one per
- * orchestrator on this machine, the one in front lit, a mark for what it is doing (turning while
- * it thinks, `!` while something of its waits) and how many wait only where any do — never a 0.
- * The top bar chooses through the same `pick`, and the rail and the drawer have each one under the
- * machine it runs on (`machineTades`).
+ * The chosen orchestrator's tab at the head of the conversation, as the window's `orchestrator`
+ * row: a mark for what it is doing (turning while it thinks, `!` while something of its waits)
+ * and how many wait only where any do — never a 0. The top bar chooses through the same `pick`,
+ * and the rail and the drawer have each one under the machine it runs on (`machineTades`).
  */
 export function tabsOf(pick) {
   const node = el('div', {
@@ -159,14 +158,14 @@ export function talksIn(ctx, deps) {
   /** The terminals beside it, on a desk (`shell-beside.js`): one of them may be in front. */
   let beside = null
 
-  /** The tabs at its head and in the top bar: pressed, that one is in front, and where the panel
-   * is only its line, opened. */
+  /** The chosen tab at its head; the top bar picks another, and where the panel is only its line,
+   * a press opens it. */
   const tabs = tabsOf(pick)
 
   function pick(id) {
-    // Where it is always its one line (no room beside the work), a tab opens that one's page;
-    // on a desk it is put in front where it stands, and a folded line comes back with it.
-    if (globalThis.matchMedia?.(COMPACT).matches === true) return ctx.talkWith(id)
+    // Where the one terminal rule leaves only its line, a tab opens that one's page; where the
+    // terminals are beside it, the choice stays in front and a folded line comes back with it.
+    if (compactTalk()) return ctx.talkWith(id)
     api.choose(id)
     front().toFoot()
     if (document.body.classList.contains('tade-folded')) ctx.foldTade()
@@ -272,13 +271,18 @@ export function talksIn(ctx, deps) {
       if (looking && now !== undefined && now.last !== null) seen.set(chosen, now.last)
       const store = chosen === null ? view.store : others.get(chosen).store
       front().update({ ...view, store, talks })
-      // Another machine's conversation is the one tab, by its name; this machine's, each of them.
+      // Another machine's conversation is the one tab, by its name. On this machine the head is
+      // not a second switcher: the top bar and the rail choose the others. Keep just the chosen
+      // tab here, before a terminal in front clears its lit state, so the row is that tab, then
+      // the terminals and `+`, including when no terminal is open.
       const busy = talkOf(store)?.busy === true
       const shown = here ? api.shown() : []
-      // One is named as the window's one tab is, `orchestrator`; several, each by its own name.
       const one = shown.length === 0
+      const listedTabs = tadesOf(shown, view.rows, busy, '')
+      const selected = listedTabs.find((each) => each.on) ?? listedTabs[0]
+      const atTabs = shown.length > 1 && selected !== undefined ? [selected] : listedTabs
       tabs.update(
-        tadesOf(shown, view.rows, busy, '').map((each) =>
+        atTabs.map((each) =>
           one
             ? { ...each, name: 'orchestrator', on: !beside?.on() }
             : { ...each, on: each.on && !beside?.on() },

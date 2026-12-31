@@ -41,6 +41,8 @@ export function modelAdvisor(): TadeExtension {
     name: 'models',
     title: 'Model Advisor',
     description: 'Compares OpenRouter models by published benchmarks and estimated API cost.',
+    summary: 'Compares models and prices',
+    icon: 'usage',
     workflow: [
       'Open Settings › Models for three suggestions per model slot.',
       'Ask Tade to compare models with models_suggest.',

@@ -28,6 +28,7 @@ import { branchChecks } from './branch.ts'
 import { checkoutReview } from './checkout.ts'
 import { ciWaits } from './ci-waits.ts'
 import { reviewConflicts } from './conflicts.ts'
+import { described, trackReview } from './describing.ts'
 import {
   asLookFailed,
   credentialProblem,
@@ -105,6 +106,8 @@ export const reviewExtension: TadeExtension = {
   title: 'Reviews',
   description:
     'What is out for review: your open pull requests, what waits on you, what CI says, and the comments nobody has answered.',
+  summary: 'Follows your pull requests',
+  icon: 'diff',
   workflow: [
     'Puts an agent’s work up for review, published, with its task trailer (review_open).',
     'Says where everything stands, out of one shared poll (review_list).',
@@ -179,6 +182,7 @@ export const reviewExtension: TadeExtension = {
     {
       key: 'draft',
       kind: 'boolean',
+      unset: false,
       means:
         'open reviews as drafts rather than published; off, because an agent opens one on work it has already seen green',
       reach: {
@@ -212,6 +216,7 @@ export const reviewExtension: TadeExtension = {
     {
       key: 'brief',
       kind: 'boolean',
+      unset: true,
       means: 'mention reviews in the brief',
       reach: {
         reach: 'asked',
@@ -759,9 +764,23 @@ export const reviewExtension: TadeExtension = {
                 (err: Error) => ` (it is open, and whose it is could not be kept: ${err.message})`,
               )
             : ''
+        // What other extensions add to it comes after, by itself: opening waits on none of it.
+        const unlooked = ctx.describes
+          ? await trackReview(ctx, {
+              project: where.project.name,
+              ref: made.ref,
+              branch,
+              base,
+              task,
+            }).then(
+              () => '',
+              (err: Error) =>
+                ` (it is open, and what extensions add to its description will not be: ${err.message})`,
+            )
+          : ''
         forget()
         return {
-          text: `Opened ${where.forge.words.short} ${where.forge.words.number(made.ref.number)}${draft ? ' as a draft' : ''}: ${made.url}${unasked}${unkept}${older}`,
+          text: `Opened ${where.forge.words.short} ${where.forge.words.number(made.ref.number)}${draft ? ' as a draft' : ''}: ${made.url}${unasked}${unkept}${unlooked}${older}`,
           said: `Opened ${where.forge.words.number(made.ref.number)}`,
           data: made,
           links: [{ title: made.title, url: made.url }],
@@ -1122,6 +1141,7 @@ export const reviewExtension: TadeExtension = {
     {
       id: 'mine',
       title: 'My open reviews',
+      press: 'Show',
       tool: 'review_list',
       input: { who: 'mine' },
       heard: [
@@ -1132,6 +1152,7 @@ export const reviewExtension: TadeExtension = {
     {
       id: 'waiting',
       title: 'Reviews waiting on me',
+      press: 'Show',
       tool: 'review_list',
       input: { who: 'waiting on you' },
       heard: [/^what('s| is)? waiting on me\??$/i],
@@ -1144,6 +1165,7 @@ export const reviewExtension: TadeExtension = {
     // watch that ever sees the run deciding whether the branch everybody else
     // pulls is broken.
     branchChecks,
+    described,
     {
       id: 'checks-failed',
       title: 'Failing checks on your reviews',

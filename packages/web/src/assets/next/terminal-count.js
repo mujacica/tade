@@ -1,5 +1,5 @@
-// The open terminals on the machine in view: the Agents side's quiet count on a phone, and the tabs
-// beside the orchestrator on a desk (`shell-beside.js`). A failed look keeps the last list that could
+// The open terminals on the machine in view: the drawer's quiet count on a phone or Duo, and the tabs
+// beside the orchestrator on a desk or tablet (`shell-beside.js`). A failed look keeps the last list that could
 // be read; an answer from the machine just left never paints this one.
 
 /** Opened in the window or by the orchestrator, one is a tab here about this long after. */

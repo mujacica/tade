@@ -527,6 +527,7 @@ describe('on the page', () => {
       'Northwind',
     ])
     expect(tabs.map((one) => one.querySelector('.ptab-n')?.textContent)).toEqual(['⠿1', '⠿1!1'])
+    expect(tabs[1]?.title).toBe('Switch to Northwind, 1 running, 1 waiting')
     expect(tabs[0]?.querySelector('.pdot')?.getAttribute('class')).toContain('pdot accent-')
     expect(tabs[0]?.getAttribute('aria-current')).toBe('page')
     tabs[1]?.dispatchEvent(new StillEvent('click'))

@@ -4,17 +4,17 @@
    │  vulnerab▏        │ Dependencies  built-in                      ready  │───
  ▌ │                   │ 2 tools · 2 watches · 2 settings                   │new
  ▌ │ ● Dependenci…    ▕│                                                    │   
-   │                  ▕│ Finds what a project depends on that is out of    █│   
-   │                  ▕│ date, vulnerable or deprecated, and updates it in █│   
-   │                  ▕│ an agent’s worktree.                              █│   
-   │                  ▕│                                                   ▕│╮  
- ▸ │                  ▕│   Settings…     Check dependencies                ▕││  
+   │                  ▕│ Finds packages your projects use that are out of  █│   
+   │                  ▕│ date or unsafe, and has an agent update them.     █│   
+   │                  ▕│                                                   █│   
+   │                  ▕│   Settings…     Check dependencies                ▕│╮  
  ▸ │                  ▕│                                                   ▕││  
- ▾ │                  ▕│   Update dependencies (minor)                     ▕│╯  
-  M│                  ▕│                                                   ▕│   
-━  │                  ▕│   Update dependencies (major)     Turn off        ▕│  ━
-   │                  ▕│                                                   ▕│   
-   │                  ▕│ HOW IT IS USED                                    ▕│  ▕
+ ▸ │                  ▕│   Update dependencies                             ▕││  
+ ▾ │                  ▕│                                                   ▕│╯  
+  M│                  ▕│   Update to major releases     Turn off           ▕│   
+━  │                  ▕│                                                   ▕│  ━
+   │                  ▕│ HOW IT IS USED                                    ▕│   
+   │                  ▕│ · Looks and changes nothing (deps_check):         ▕│  ▕
    │                  ▕│                                                    │  ▕
    │                  ▕│ tab moves · ↑↓ reads · enter presses       Done    │  ▕
  ❯ ╰────────────────────────────────────────────────────────────────────────╯  ▕

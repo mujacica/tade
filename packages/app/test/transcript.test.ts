@@ -333,6 +333,56 @@ describe('a turn that said nothing', () => {
   })
 })
 
+describe('a message the orchestrator writes', () => {
+  const said = (current: Transcript) =>
+    current.entries.flatMap((entry) => (entry.kind === 'said' ? [entry.text] : []))
+  const asked = () => thinking(youSaid(emptyTranscript(), 'why?', 0), 0)
+
+  it('is one line, though somebody or Tade says something while it is being written', () => {
+    const between: ((current: Transcript) => Transcript)[] = [
+      (current) => tadeDid(current, 'refunds is done', 2),
+      (current) => youSaid(current, 'and the other one?', 2),
+      (current) => deviceSaid(current, 'and the other one?', 2, '00aa'),
+      (current) => fromThinker(current, { type: 'problem', text: 'a server is down' }, 2),
+    ]
+    for (const say of between) {
+      let current = fromThinker(asked(), { type: 'delta', text: 'The cause ' }, 1)
+      current = say(current)
+      current = fromThinker(current, { type: 'delta', text: 'is clear.' }, 3)
+      expect(said(current)).toEqual(['The cause is clear.'])
+      current = fromThinker(current, { type: 'message', text: 'The cause is clear.' }, 4)
+      expect(said(current)).toEqual(['The cause is clear.'])
+      expect(current.entries.some((entry) => entry.kind === 'said' && entry.streaming)).toBe(false)
+    }
+  })
+
+  // The harness says what was written of it, whole, after the stop.
+  it('is one line when you stop it half-way', () => {
+    let current = fromThinker(asked(), { type: 'delta', text: 'The cause ' }, 1)
+    current = tadeDid(interrupted(current), 'stopped the orchestrator', 2)
+    current = fromThinker(current, { type: 'message', text: 'The cause ' }, 3)
+    current = fromThinker(current, { type: 'idle' }, 4)
+    expect(said(current)).toEqual(['The cause '])
+    expect(current.entries.some((entry) => entry.kind === 'said' && entry.streaming)).toBe(false)
+  })
+
+  it('is not left arriving when its turn ends with something said under it', () => {
+    let current = fromThinker(asked(), { type: 'delta', text: 'The cause ' }, 1)
+    current = fromThinker(tadeDid(current, 'refunds is done', 2), { type: 'idle' }, 3)
+    expect(current.entries.some((entry) => entry.kind === 'said' && entry.streaming)).toBe(false)
+  })
+
+  it('is said again where the same words were said again on purpose', () => {
+    let current = asked()
+    for (const id of ['1', '2']) {
+      current = fromThinker(current, { type: 'delta', text: 'Checking.' }, 1)
+      current = fromThinker(current, { type: 'message', text: 'Checking.' }, 1)
+      current = fromThinker(current, { type: 'tool', id, tool: 'tade_status', input: {} }, 1)
+    }
+    expect(said(current)).toEqual(['Checking.', 'Checking.'])
+  })
+})
+
 describe('a turn you stopped', () => {
   it('keeps everything it said, and stops saying it is thinking', () => {
     let current = thinking(youSaid(emptyTranscript(), 'run the webhook tests', 0), 0)

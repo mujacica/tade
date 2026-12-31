@@ -278,7 +278,7 @@ it('lets the owner turn a tool server off and on through the held heart’s writ
   const tade = await openServerTade({ server, agents: boxes, trouble: () => {} })
   closing.push(() => tade.close())
 
-  const off = pressIn(await plainPage(tade, 'servers'), 'hosted', 'Turn it off')
+  const off = pressIn(await plainPage(tade, 'one/server/hosted'), 'hosted', 'Turn it off')
   expect(off.off).toBe('')
   const turnedOff = await pressed(device1, off)
   expect(turnedOff.refused).toBeNull()
@@ -366,7 +366,7 @@ it('shows a member the switch disabled with why, and refuses their crafted press
   closing.push(() => tade.close())
 
   const reason = 'Only the server’s owner can turn tool servers on or off.'
-  const page = await plainPage(tade, 'servers')
+  const page = await plainPage(tade, 'one/server/hosted')
   const off = pressIn(page, 'hosted', 'Turn it off')
   expect(off.off).toBe(reason)
   expect(pressIn(page, 'hosted', 'Connect').off).toBe('')
