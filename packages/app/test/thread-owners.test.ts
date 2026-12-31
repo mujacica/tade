@@ -134,10 +134,10 @@ describe('a line in a company’s channel', () => {
     await tell('thread_linked', { thread: 'topic:t1', into: 'channel:secret-launch' })
     await topic('topic:t1', 'channel:northwind', 'The cut')
     await heart.threadTalk.typed('topic:t1', '@northwind is it time?')
-    await heart.threadTalk.typed('topic:t1', 'and now?', { device: 'phone1', key: 'k1' })
+    await heart.threadTalk.typed('topic:t1', '@northwind and now?', { device: 'phone1', key: 'k1' })
     const begun = await heart.threadTalk.start({
       channel: 'channel:northwind',
-      text: 'a new one',
+      text: '@northwind a new one',
       by: 'you',
     })
     await begun.answered
@@ -160,8 +160,8 @@ describe('a line in a company’s channel', () => {
     const lines = await heart.threads.asked('northwind')
     expect(lines.filter((one) => one.text !== 'The cut')).toMatchObject([
       { text: '@northwind is it time?', from: 'you', in: at },
-      { text: 'and now?', from: 'device phone1', in: at },
-      { text: 'a new one', from: 'you', in: { fresh: true } },
+      { text: '@northwind and now?', from: 'device phone1', in: at },
+      { text: '@northwind a new one', from: 'you', in: { fresh: true } },
     ])
     expect(await heart.threads.asked('bluefin')).toEqual([])
   })
