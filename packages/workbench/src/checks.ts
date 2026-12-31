@@ -266,6 +266,8 @@ export async function runProjectChecks(opts: {
   task?: string | null
   commit: string
   by: string
+  /** Whose change a clean tree held, where the caller verified that ownership. */
+  attributeTo?: string
   /** $HOME, so a tail says `~` rather than where you live. */
   home: string
   /** Tade's own home, where what ran here is written down. */
@@ -351,6 +353,7 @@ export async function runProjectChecks(opts: {
     checks: plan,
     commit: opts.commit,
     by: opts.by,
+    ...(opts.attributeTo ? { task: opts.attributeTo } : {}),
     home: opts.home,
     waitMs: opts.waitMs ?? 0,
     // The machine's answer and never a project's: a bound each project set for

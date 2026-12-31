@@ -161,6 +161,37 @@ describe('writing down what was produced', () => {
     })
   })
 
+  it('attributes a project check run by its recorded tree task, never by who asked alone', async () => {
+    mkdirSync(join(home, 'projects', 'shop'), { recursive: true })
+    const runs = [
+      { id: 'abc1234', task: 'shop/refunds', by: 'shop/refunds' },
+      { id: 'def5678', by: 'shop/refunds' },
+      { id: 'ghi9012', task: 'shop/other', by: 'shop/refunds' },
+      { id: 'jkl3456', task: 'other/refunds', by: 'other/refunds' },
+    ].map((run) =>
+      JSON.stringify({
+        ...run,
+        check: 'types',
+        commit: run.id,
+        state: 'passed',
+        where: { kind: 'here', runner: 'local', host: '' },
+        required: true,
+        startedAt: '2026-09-20T10:00:00.000Z',
+        finishedAt: '2026-09-20T10:00:04.000Z',
+        code: 0,
+        summary: '',
+        tail: '',
+      }),
+    )
+    writeFileSync(join(home, 'projects', 'shop', 'checks.jsonl'), `${runs.join('\n')}\n`, 'utf8')
+
+    tade = await open()
+    await tade.lookAtChecks()
+
+    const ran = await tade.events({ types: ['check_ran'] })
+    expect(ran.map((one) => one.task)).toEqual(['shop/refunds', null, null, null])
+  })
+
   it('writes a check run down once when two looks overlap', async () => {
     // The window looks again every minute whether or not the last look has
     // finished, and on a stalled machine one look outlives several beats: each

@@ -41,6 +41,8 @@ export interface RunRequest {
   commit: string
   /** Who asked: a task, the orchestrator, you, a rule. */
   by: string
+  /** Whose change the tree held, where that was verified separately from `by`. */
+  task?: string
   signal?: AbortSignal
   /** Tade's home, so a tail says `~` rather than where you live. */
   home?: string
@@ -106,7 +108,7 @@ export async function runChecks(request: RunRequest): Promise<CheckLog[]> {
   for (const run of skipped) request.onRun?.(run)
   const toRun = plan.filter((check) => !check.skip)
   if (toRun.length === 0) {
-    const all = covering(skipped, await coveredBy(request), plan)
+    const all = covering(skipped, await coveredBy(request), plan, request.task)
     return await record(records, all, request)
   }
 
@@ -286,6 +288,7 @@ export async function runChecks(request: RunRequest): Promise<CheckLog[]> {
       [...skipped, ...ran.map((run) => kept(logged(run), trouble))],
       covered,
       plan,
+      request.task,
     )
     return await record(records, all, request)
   } finally {
@@ -372,10 +375,12 @@ function covering(
   runs: readonly CheckLog[],
   covered: Covered | null,
   plan: readonly Check[],
+  task?: string,
 ): CheckLog[] {
   const ran = new Map(plan.map((check) => [check.id, check.run]))
   return runs.map((run) => ({
     ...run,
+    ...(task ? { task } : {}),
     ...(covered ? { covered } : {}),
     ...(run.ran ? {} : { ran: ran.get(run.check) ?? '' }),
   }))

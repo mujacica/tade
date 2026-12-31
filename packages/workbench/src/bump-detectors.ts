@@ -151,8 +151,8 @@ export function sameCheck(
   // Records may be picked up later and in another order than the runs ended.
   for (const line of [...lines].sort((a, b) => at(a) - at(b) || a.seq - b.seq)) {
     const { check, required, by, where, state, startedAt, infrastructure } = line.detail
-    // For shared checkouts the task field is null; by alone says who invoked
-    // the suite, not whose tree it checked.
+    // A shared checkout has a task only where the run recorded whose tree it
+    // checked; by alone says who invoked the suite, not whose tree it checked.
     if (
       line.type !== 'check_ran' ||
       line.task !== task ||

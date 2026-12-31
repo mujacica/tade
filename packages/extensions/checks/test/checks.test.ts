@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { readAttribution } from '@tade/core'
 import { type BoxShell, ExtensionHost, type ExtensionWorkbench } from '@tade/extensions-core'
@@ -356,6 +356,38 @@ describe('the related run', () => {
     expect(answer.said).toContain('the full checks are still to run')
     const log = await host.call('checks_log', { check: 'related' }, { caller })
     expect(log.text).toContain('related to: src/a file.ts src/b.ts')
+  })
+
+  it('records a clean shared tree’s task only when one writer owns every named path', async () => {
+    const where = related()
+    writeFileSync(join(where.root, 'mine.ts'), 'mine\n')
+    writeFileSync(join(where.root, 'theirs.ts'), 'theirs\n')
+    const host = await load(where)
+    const caller = { kind: 'agent' as const, task: 'demo/one', project: 'demo', cwd: where.root }
+    const tade = {
+      wrote: () =>
+        new Map<string, { path: string; at: number }[]>([
+          ['demo/one', [{ path: join(where.root, 'mine.ts'), at: 1_000 }]],
+          ['demo/two', [{ path: join(where.root, 'theirs.ts'), at: 1_000 }]],
+        ]),
+    } as unknown as ExtensionWorkbench
+
+    for (const path of ['mine.ts', 'theirs.ts', 'unknown.ts']) {
+      await host.call('checks_run', { related: true, paths: [path] }, { caller, tade })
+    }
+
+    const runs = readFileSync(join(where.home, 'projects', 'demo', 'checks.jsonl'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as { task?: string })
+    expect(runs.map((run) => run.task)).toEqual([
+      'demo/one',
+      'demo/one',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ])
   })
 
   it('runs the commit hook on the index a commit of the paths would have, not what others staged', async () => {

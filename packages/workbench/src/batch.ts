@@ -565,6 +565,8 @@ export async function runBatch(opts: {
   commit: string
   /** Who asked: `batch` for the window's batch, a task for an agent's run. */
   by?: string
+  /** Whose change the clean tree held, where the caller verified that ownership. */
+  attributeTo?: string
   only?: readonly string[]
   /** The related run of these, as they are in the checkout, instead of the full checks. */
   paths?: readonly string[]
@@ -611,6 +613,7 @@ export async function runBatch(opts: {
       runIn: tree.dir,
       commit,
       by: opts.by ?? BATCH_BY,
+      ...(opts.attributeTo ? { attributeTo: opts.attributeTo } : {}),
       home: opts.userHome,
       tadeHome: opts.home,
       waitMs: Math.max(0, deadline - Date.now()),

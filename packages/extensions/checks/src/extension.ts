@@ -287,6 +287,10 @@ export const checksExtension: TadeExtension = {
         const wrote: WroteBy[] = [...(ctx.tade?.wrote?.() ?? [])].flatMap(([task, files]) =>
           files.map((one) => ({ task, path: one.path, at: one.at })),
         )
+        const attributeTo =
+          pathsAlone && solelyWrittenBy({ root: where.worktree, task: by, paths, wrote })
+            ? by
+            : null
         if (message !== '') {
           const theirs = notOwnPaths({ root: where.worktree, task: by, paths, wrote })
           if (theirs.length > 0) {
@@ -322,6 +326,7 @@ export const checksExtension: TadeExtension = {
             commit: where.commit,
             by,
             only,
+            ...(attributeTo ? { attributeTo } : {}),
             ...(pathsAlone ? { paths } : {}),
             waitMs: wait,
             ownOnly,
@@ -692,6 +697,25 @@ function pathsOf(given: unknown, related: boolean, root: string): string[] {
     if (from === '..' || from.startsWith(`..${sep}`) || isAbsolute(from)) throw notAPath(path)
     return isAbsolute(path) ? from || '.' : path
   })
+}
+
+/** Whether every named path has a recorded writer, and no writer but this task. */
+function solelyWrittenBy(opts: {
+  root: string
+  task: string
+  paths: readonly string[]
+  wrote: readonly WroteBy[]
+}): boolean {
+  return (
+    opts.paths.length > 0 &&
+    opts.paths.every((path) => {
+      const named = relative(opts.root, resolve(opts.root, path))
+      const writers = opts.wrote.filter(
+        (one) => relative(opts.root, resolve(opts.root, one.path)) === named,
+      )
+      return writers.length > 0 && writers.every((one) => one.task === opts.task)
+    })
+  )
 }
 
 const notAPath = (path: string): Error =>

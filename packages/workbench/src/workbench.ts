@@ -1890,15 +1890,15 @@ export class Workbench {
     }
     // Every folder that could hold runs: each project's own, and each agent's
     // in `worktree` mode, where its checks actually ran.
-    const roots = new Map<string, string | null>()
+    const roots = new Map<string, { task: string | null; project: string }>()
     for (const name of Object.keys(this.config.projects))
-      roots.set(recordsDir(this.home, name), null)
+      roots.set(recordsDir(this.home, name), { task: null, project: name })
     for (const lane of this.registry.list()) {
       const project = lane.task.split('/')[0] ?? ''
       if (lane.kind !== 'agent' || sharesCheckout(this.config, project, lane.spec.cwd)) continue
-      roots.set(recordsDir(this.home, project, lane.task), lane.task)
+      roots.set(recordsDir(this.home, project, lane.task), { task: lane.task, project })
     }
-    for (const [root, task] of roots) {
+    for (const [root, { task, project }] of roots) {
       // Less their tails, which this never says: what is kept of a record
       // that has not changed is read instead of it, even by a window opened
       // tomorrow (`readRunsWithoutTails`).
@@ -1906,6 +1906,11 @@ export class Workbench {
       for (const run of runs) {
         if (seen.has(run.id)) continue
         seen.add(run.id)
+        const attributed =
+          task ??
+          (typeof run.task === 'string' && run.task === run.by && run.task.split('/')[0] === project
+            ? run.task
+            : null)
         const started = Date.parse(run.startedAt ?? '')
         const finished = Date.parse(run.finishedAt ?? '')
         const ms =
@@ -1915,7 +1920,7 @@ export class Workbench {
         await this.log
           .append({
             type: 'check_ran',
-            task,
+            task: attributed,
             detail: {
               run: run.id,
               check: run.check,

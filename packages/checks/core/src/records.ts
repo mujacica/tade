@@ -575,6 +575,7 @@ function asRun(value: unknown): CheckLog | null {
     code: typeof raw.code === 'number' ? raw.code : null,
     summary: typeof raw.summary === 'string' ? raw.summary : null,
     by: typeof raw.by === 'string' ? raw.by : null,
+    ...(typeof raw.task === 'string' && raw.task !== '' ? { task: raw.task } : {}),
     // What it ran, where the record says. A record written before this existed
     // cannot be followed through a rename, which is honest: the file is
     // append-only, so the only cure for that is time.

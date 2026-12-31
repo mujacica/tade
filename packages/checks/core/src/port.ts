@@ -242,6 +242,11 @@ export interface CheckRun {
   /** Who asked: an agent's task, the orchestrator, you, a rule, or the forge. */
   by: string | null
   /**
+   * Whose change the tree held, where that is known separately from who asked.
+   * Absent where ownership cannot be said, and on every older record.
+   */
+  task?: string
+  /**
    * The command it ran, so retitling the step it came from does not orphan it:
    * `followRenames` reads a run whose id is gone back onto the check that runs
    * this command. Absent on a forge's run, and on every run recorded before
