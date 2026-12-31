@@ -118,6 +118,7 @@ describe('a read of a place, by name', () => {
       'work find',
       'documents',
       'document piece',
+      'todos',
       'commits',
       'hunks',
       'settings',
