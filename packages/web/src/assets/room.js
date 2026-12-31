@@ -21,7 +21,16 @@
 // translucent status bar iOS starts the page at the very top and still takes the
 // bar's height off it, so `100dvh` and `bottom: 0` both end that much above the
 // foot (440 × 956 laid out 894 tall, 62 of status bar) with nothing under the tab
-// bar. `--short` is what was taken, and `--tall` (`desk.css`) the glass with it.
+// bar. `--glass` is the screen's own height, and the document is made that tall.
+//
+// **iOS answers that**: once the document reaches the glass's foot it gives the page
+// the whole glass, so `innerHeight`, `100dvh`, `bottom: 0` and the body all grow by the
+// same 62, and it takes them back when the document shrinks (seen on iOS 27.2). A gap
+// judged by any of those is judged by its own answer: what was given back came and went
+// without end and the page jumped with it (31 Dec). The root's `clientHeight` stays 894
+// through all of it, so the gap is read off that. And what is given is the screen's height
+// in pixels, never a viewport unit with the gap added: `dvh` moves with the answer, and
+// `svh` was 894 in one page and 956 in another on the same phone.
 
 /** How much of the window the visual viewport must have lost to be a keyboard rather than a toolbar. */
 const KEYBOARD_PX = 120
@@ -31,6 +40,10 @@ const STRIP_PX = 96
 
 /** How long a viewport change is allowed to settle before the room is fitted. */
 const FIT_MS = 40
+
+/** How often `--glass` may change at one width before it is left off: once to be given, once to be
+ * let go. A band under the bar is better than a page that never stands still. */
+const SHORT_MOVES = 2
 
 /** The glass's full height in this orientation, not the layout viewport's height.
  * Mobile Safari can scale that layout height up when content is wide; remembering
@@ -53,16 +66,17 @@ function glassHeight(tallest = globalThis.innerHeight) {
   return landscape ? Math.min(width, height) : Math.max(width, height)
 }
 
-/** What iOS took off a home-screen app's page: the status bar's height exactly, or
- * nothing. Any other difference is a window that is not the whole screen (an iPad's),
+/** The glass's height where iOS laid a home-screen app's page out short of it by the
+ * status bar's height exactly, or nought. Any other difference is a window that is not the whole screen (an iPad's),
  * and Safari's own tab ends at its toolbar. */
-function shortBy(root, given) {
+function glassOf(root) {
   if (globalThis.navigator?.standalone !== true) return 0
   if (typeof getComputedStyle !== 'function') return 0
   const bar = Number.parseFloat(getComputedStyle(root).getPropertyValue('--sat')) || 0
-  // The body as drawn, less what it was already given back.
-  const gap = glassHeight() - (document.body.offsetHeight - given)
-  return bar > 0 && Math.abs(gap - bar) <= 1 ? gap : 0
+  // The one height `--glass` cannot move (the top of this file). On another screen, no gap.
+  const laid = root.clientHeight
+  const glass = glassHeight(laid)
+  return bar > 0 && Math.abs(glass - laid - bar) <= 1 ? glass : 0
 }
 
 /** The shell fitted to the room above the keyboard, now and whenever that changes. */
@@ -76,14 +90,18 @@ export function roomOn(root = document.documentElement) {
   let tallest = 0
   let room = ''
   let keys = ''
-  let short = 0
+  let glass = 0
+  let moves = 0
   const home = () => {
     if (globalThis.scrollY !== 0 || view.offsetTop !== 0) globalThis.scrollTo(0, 0)
   }
   const fit = () => {
     due = null
     const zoomed = view.scale > 1.01
-    if (globalThis.innerWidth !== wide) tallest = 0
+    if (globalThis.innerWidth !== wide) {
+      tallest = 0
+      moves = 0
+    }
     wide = globalThis.innerWidth
     if (!zoomed) tallest = Math.max(tallest, view.height)
     const tall = glassHeight(tallest)
@@ -91,18 +109,21 @@ export function roomOn(root = document.documentElement) {
     const up = coarse && !zoomed && tall - view.height > KEYBOARD_PX
     const changed = was !== up
     const closing = was === true && !up
+    const keysMoved = changed && was !== null
     if (changed) {
       root.classList.toggle('keyboard-up', up)
       // Said once a change, for what lays itself out again around the keys (`talkPart`).
-      if (was !== null) globalThis.dispatchEvent?.(new Event('tade:room'))
+      if (keysMoved) globalThis.dispatchEvent?.(new Event('tade:room'))
     }
     was = up
     // With the keys up the room above them is the height, and nothing is held to the glass's foot.
-    const nextShort = up ? 0 : shortBy(root, short)
-    if (nextShort !== short) {
-      if (nextShort === 0) root.style.removeProperty('--short')
-      else root.style.setProperty('--short', `${nextShort}px`)
-      short = nextShort
+    const nextGlass = up ? 0 : glassOf(root)
+    // The keys coming and going are a person's, so what they move is not counted.
+    if (nextGlass !== glass && (keysMoved || moves < SHORT_MOVES)) {
+      if (!keysMoved) moves += 1
+      if (nextGlass === 0) root.style.removeProperty('--glass')
+      else root.style.setProperty('--glass', `${nextGlass}px`)
+      glass = nextGlass
     }
     if (!up) {
       if (room !== '') root.style.removeProperty('--room')
@@ -130,5 +151,11 @@ export function roomOn(root = document.documentElement) {
   view.addEventListener('scroll', later, { passive: true })
   // iOS can give the page its whole height back with a turn, and the glass's not move.
   globalThis.addEventListener?.('resize', later, { passive: true })
+  // Back from the background is a new start: iOS may have laid the page out again meanwhile.
+  globalThis.document?.addEventListener?.('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return
+    moves = 0
+    later()
+  })
   fit()
 }
