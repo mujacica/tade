@@ -4,6 +4,7 @@ import { ConfigSchema, type Document, type TadeEvent, taskDir, taskDocumentsDir 
 import { DOCUMENT_PICTURE, DOCUMENT_PIECE, DOCUMENT_TILE, type DocumentOnly } from '@tade/web'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { documentReads } from '../../src/wire/document-reads.ts'
 import {
   documentName,
   documentScopes,
@@ -314,6 +315,19 @@ describe('files beside the documents, that nobody handed over', () => {
     expect(sets).toHaveLength(2)
     const tile = await read().tile({ task: TASK, name: 'shots/1.png' })
     expect(tile.pictures.sort()).toEqual([1, 2, 3, 4].map((n) => `shots/${n}.png`))
+  })
+
+  it('go to a tade/1 device without the pictures, which it could only read as words', async () => {
+    await wrote('a.md', 'a')
+    await beside('mock.html', '<p>hi</p>')
+    await beside('one.png', 'x')
+    const reads = documentReads(() => read())
+    const list = async (loose: boolean) =>
+      (
+        JSON.parse(await reads.list('app', 0, 60_000, loose)) as { documents: { name: string }[] }
+      ).documents.map((one) => one.name)
+    expect(await list(true)).toEqual(['a.md', 'mock.html'])
+    expect(await list(false)).toEqual(['a.md'])
   })
 
   it('are nobody’s where the project is not open here', async () => {
