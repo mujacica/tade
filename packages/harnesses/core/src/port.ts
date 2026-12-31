@@ -527,13 +527,15 @@ export const WorkerCommand = z.discriminatedUnion('type', [
   /**
    * Deliver into the running turn. `id` asks for a `received`, then a
    * `delivered`, from a side that says it gives them. `now`: stop the turn
-   * and say it at once, rather than at the turn's next boundary.
+   * and say it at once, rather than at the turn's next boundary. `aside`: it
+   * answers nothing, so an agent waiting on a question goes on waiting.
    */
   z.object({
     type: z.literal('steer'),
     message: z.string(),
     id: z.string().optional(),
     now: z.boolean().optional(),
+    aside: z.boolean().optional(),
   }),
   /** Deliver once the current turn finishes; `id` as for `steer`. */
   z.object({ type: z.literal('queue'), message: z.string(), id: z.string().optional() }),
@@ -1340,11 +1342,18 @@ export interface WorkerAdapter {
    * `skill`: the one the message calls, sent under its words (`withSkill`).
    * `images`: pictures sent with it, as `prompt`'s are — a harness that reads them by path
    * writes each where its agent opens it and names it under the words (`promptWithImages`).
+   * `aside`: news and no answer — where the agent waits on a question it asked, it is read
+   * after the answer rather than taken for it.
    */
   steer(
     run: RunId,
     message: string,
-    opts?: { now?: boolean; skill?: SkillSaid; images?: readonly WorkerImage[] },
+    opts?: {
+      now?: boolean
+      skill?: SkillSaid
+      images?: readonly WorkerImage[]
+      aside?: boolean
+    },
   ): Promise<void>
   /**
    * The skills a person may invoke by name in this run's conversation: those of the projects in

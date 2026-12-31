@@ -80,7 +80,8 @@ description: Add a new signal to `tade status` (e.g. test results, context usage
   fast-forward** (`projects.<name>.sync`: `origin`, the default, `ask` or `off`). The rules are
   core's `sync.ts` (pure: `targetOf`, `syncVerdict`), the git is `src/sync.ts` (`lookSync`,
   `moveSync`), and the beat, the checks' run lock across the move, `project_synced`, the tell to
-  every agent in the checkout and a parted branch's parked merge proposal are the heart's
+  every agent in the checkout (at once in a turn; otherwise held in its task's folder and put above
+  the next thing it is told, `workbench/src/held-moves.ts`, so a push wakes nobody) and a parted branch's parked merge proposal are the heart's
   `app/src/wire/project-sync.ts`. A look fetches only origin's branch into its own remote-tracking
   ref, reads uncommitted work with the probe's own environment (never the index lock), and never
   moves without `--ff-only`; anything it cannot read waits or holds rather than reading as clean. A

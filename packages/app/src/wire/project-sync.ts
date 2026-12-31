@@ -5,6 +5,7 @@ import {
   type Config,
   FILES_TOLD,
   formerMergeStem,
+  type HeadMove,
   LINES_LOOKED_BACK,
   MERGE_READS,
   type MergeKnown,
@@ -25,7 +26,6 @@ import {
   shortSha,
   syncedNews,
   syncFor,
-  syncToldSays,
   syncVerdict,
   type Workspace,
 } from '@tade/core'
@@ -107,8 +107,11 @@ export interface ProjectSyncDeps {
     type: 'project_synced' | 'project_sync_held'
     detail: Record<string, unknown>
   }): Promise<void>
-  /** Said to a running agent, into its turn; throws where none is running. */
-  steer(task: string, message: string): Promise<void>
+  /**
+   * An agent's checkout moved: said now where it is in a turn, or held until it is next told
+   * something, so a push wakes nobody. Throws where no agent ever worked there.
+   */
+  moved(task: string, move: HeadMove): Promise<'told' | 'later'>
   /** Every merge proposed of this branch here, and what became of it (`mergesKnown`). */
   known(of: MergesOf): Promise<readonly MergeKnown[]>
   /** Whether agents in the project may push at all: its `push`, or `agents.push`, is not `never`. */
@@ -372,18 +375,20 @@ export class ProjectSync {
     this.asked.delete(project.name)
     const files = facts.incoming.map((one) => one.path)
     const told: string[] = []
-    // Each one that could not be told, and why: most often no agent is running
+    // Not at work, so not woken: each hears with the next thing it is told.
+    const later: string[] = []
+    // Each one that could not be told, and why: most often no agent ever worked
     // there, and one that starts later reads the tree as it is then.
     const untold: string[] = []
     if (!verdict.byRef && facts.at.kind === 'checkout') {
       const dir = facts.at.dir
-      const message = syncToldSays({ branch, was, now: verdict.target, files })
+      const move = { branch, was, now: verdict.target, files }
       // Only an agent that works in this checkout: one in a box was woken
       // after every fast-forward of a server's checkout, and spent a turn each
       // time saying nothing had changed for it — because nothing had.
       for (const task of project.tasks.filter((one) => one.dir === dir && !one.boxed)) {
-        await this.deps.steer(task.id, message).then(
-          () => told.push(task.id),
+        await this.deps.moved(task.id, move).then(
+          (when) => (when === 'told' ? told : later).push(task.id),
           (err: unknown) =>
             untold.push(`${task.id}: ${err instanceof Error ? err.message : String(err)}`),
         )
@@ -400,6 +405,7 @@ export class ProjectSync {
         files: files.slice(0, FILES_TOLD),
         ...(files.length > FILES_TOLD ? { more: files.length - FILES_TOLD } : {}),
         told,
+        ...(later.length > 0 ? { later } : {}),
         ...(untold.length > 0 ? { untold } : {}),
         byRef: verdict.byRef,
       },
@@ -411,6 +417,7 @@ export class ProjectSync {
       now: verdict.target,
       files: files.length,
       told,
+      later,
       byRef: verdict.byRef,
     })
     this.deps.news(news, project.name)
@@ -612,9 +619,7 @@ export function projectSyncFor(
     append: async (line) => {
       await client.log.append({ type: line.type, task: null, detail: line.detail })
     },
-    steer: async (task, message) => {
-      await client.steerAgent(task, message)
-    },
+    moved: (task, move) => client.checkoutMoved(task, move),
     known: async (of) => {
       const own = await client.log.read({ types: [...MERGE_READS] })
       return mergesKnown(ownLines(own), of)
