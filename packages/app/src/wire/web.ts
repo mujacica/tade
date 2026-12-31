@@ -1193,10 +1193,11 @@ export class Away implements Subject {
       ...(this.wire.opts.client.scope !== null
         ? {}
         : {
-            todos: () =>
+            todos: (item: string | null) =>
               todosOut(
                 this.wire,
                 this.lanes.keys(() => knownHere(this.wire, this.config())),
+                item,
               ),
           }),
       ...this.workHalf(),

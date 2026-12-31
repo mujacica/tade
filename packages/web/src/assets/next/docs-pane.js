@@ -5,13 +5,25 @@
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { markdownIn } from '../markdown.js'
-import { CLOSE_WORD, decidedSaid, docPath, drawnAs, readerOf, startsOf, wroteSaid } from './docs.js'
+import { downloadIs, downloadOf, noPreview, previewOf } from './doc-preview.js'
+import {
+  CLOSE_WORD,
+  decidedSaid,
+  docPath,
+  drawnAs,
+  readerOf,
+  sizeSaid,
+  startsOf,
+  wroteSaid,
+} from './docs.js'
+import { besideIn, docsHeld, readDocsList } from './docs-list.js'
 import { nameOf } from './folds.js'
 import { handedFrom } from './hand.js'
 import { handLineOf } from './hand-line.js'
 import { button, foldable, linkButton, sureButton, topHeading } from './make.js'
+import { sheetRead } from './pane-later.js'
 import { opensPicture } from './picture-open.js'
-import { HOME, pathOf } from './place.js'
+import { docIdOf, HOME, pathOf } from './place.js'
 import { whySaid } from './words.js'
 import { hostsOf, parts } from './work.js'
 import { pressOn, standingOn } from './work-acts.js'
@@ -32,6 +44,7 @@ export function docsPaneOf(
   ctx,
   node = el('main', { class: 'pane doc-pane', attrs: { tabindex: '-1' } }),
 ) {
+  void sheetRead('docs-view-sheet', 'docs-view.css')
   node.hidden = true
   const head = el('header', { class: 'mh' })
   const back = button('', {
@@ -43,10 +56,12 @@ export function docsPaneOf(
   const title = el('h2')
   const sub = el('span', { class: 'sub' })
   const acts = el('div', { class: 'acts' })
-  const agent = el('a', { class: 'btn', text: 'Open its agent' })
+  const newer = el('a', { class: 'btn', text: 'Newer' })
+  const older = el('a', { class: 'btn', text: 'Older' })
+  const save = downloadOf()
   const all = el('a', { class: 'btn to-all', text: 'All documents' })
   const link = linkButton(ctx, () => doc() && { ...doc(), kind: 'document' })
-  into(acts, agent, link, all)
+  into(acts, all, newer, older, save, link)
   into(head, back, title, sub, acts)
   const scroll = el('div', {
     class: 'scroll',
@@ -64,7 +79,8 @@ export function docsPaneOf(
   const foot = el('div', { class: 'doc-foot', attrs: { role: 'status' } })
   const footSaid = el('p', { class: 'quiet' })
   const retry = button('Try again', { does: () => reader.retry() })
-  into(foot, footSaid, retry)
+  const onward = button('Show more', { does: () => reader.more() })
+  into(foot, footSaid, onward, retry)
   into(col, meta, again, pages, foot)
   into(scroll, col)
   const decide = decideOf()
@@ -73,6 +89,8 @@ export function docsPaneOf(
   let row = null
   let view = null
   let drawn = null
+  /** The one that is not read as words, drawn by its type (`doc-preview.js`). */
+  let shown = null
   // Comments on its passages, read when one is first opened (`doc-comments.js`).
   let notes = null
   let unnoted = ''
@@ -96,7 +114,8 @@ export function docsPaneOf(
   scroll.addEventListener('scroll', () => near(), { passive: true })
 
   function near() {
-    if (row === null || node.hidden || drawnAs(row.of.name) === 'page') return
+    // Markdown is read on as it is scrolled; a long file of any other kind, by a press.
+    if (row === null || node.hidden || drawnAs(row.of.name) !== 'markdown') return
     if (scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < NEAR) reader.more()
   }
 
@@ -126,10 +145,47 @@ export function docsPaneOf(
     return is.length > 0
   }
 
+  /** One drawn by its type: whether it is, once how it stands is known. */
+  function previewed(held, as) {
+    if (held.row?.state !== 'written' || held.failed) return false
+    const { task, name } = row.of
+    const key = `${task} ${name} ${held.row.at}`
+    if (shown?.key !== key) {
+      shown?.close()
+      const { bytes } = held.row
+      const { view: from, at } = view.place
+      const more = () => reader.more()
+      shown = {
+        key,
+        ...previewOf(ctx, {
+          as,
+          of: { task, name },
+          bytes,
+          scroll,
+          more,
+          place: { view: from, at },
+        }),
+      }
+      pages.replaceChildren(shown.node)
+    }
+    shown.update(held)
+    again.hidden = !written()
+    // A table is words, and may be none: the reader's own line says why.
+    foot.hidden = as !== 'table' || held.why === null
+    textIn(
+      footSaid,
+      held.why === null ? '' : `There is nothing to read here: ${whySaid(held.why)}.`,
+    )
+    onward.hidden = retry.hidden = true
+    return true
+  }
+
   function wordsIn() {
     const held = reader.held()
     const as = drawnAs(row.of.name)
     classOn(node, 'is-page', as === 'page')
+    classOn(node, 'is-wide', ['picture', 'pdf', 'table'].includes(as))
+    if (['picture', 'pdf', 'table'].includes(as) && previewed(held, as)) return
     if (as === 'page' && pageIn(held)) {
       again.hidden = !written()
       foot.hidden = true
@@ -149,6 +205,14 @@ export function docsPaneOf(
       },
     )
     again.hidden = !written()
+    // What is not words has no preview here: its type, and the file itself.
+    if (held.why === 'not text') {
+      pages.replaceChildren(noPreview(row.of, held.row?.bytes ?? null))
+      foot.hidden = true
+      return
+    }
+    const past = as === 'plain' && held.next !== null && held.pieces.length > 0
+    onward.hidden = !past || held.reading
     const why = held.failed
       ? 'The machine did not answer.'
       : held.why !== null
@@ -157,7 +221,9 @@ export function docsPaneOf(
           ? 'Loading…'
           : held.next === null && held.pieces.length === 0
             ? 'It is empty.'
-            : ''
+            : past
+              ? `First ${sizeSaid(held.next)} of ${sizeSaid(held.bytes)}`
+              : ''
     textIn(footSaid, why)
     classOn(footSaid, 'ld-s', why === 'Loading…')
     foot.hidden = why === ''
@@ -247,7 +313,7 @@ export function docsPaneOf(
     const line = el('div', { class: 'row-btn' })
     const came = el('p', { class: 'came', attrs: { role: 'status' } })
     came.hidden = true
-    const answer = button('Answer its agent', { does: () => void go('answer') })
+    const answer = button('Answer', { does: () => void go('answer') })
     const yes = el('span', { class: 'slot-btn' })
     // One press: closing one keeps it, and it is read again in the list of what was decided.
     const nothing = button(CLOSE_WORD, { does: () => void go('nothing') })
@@ -433,7 +499,7 @@ export function docsPaneOf(
         drop.firstChild.disabled = off || typed === '' || typed.length > WHY_MOST
         drop.firstChild.title = typed === '' ? 'Write why it should go first' : ''
       }
-      const hint = reply ? 'Answer its agent, or add a note' : 'Add a note'
+      const hint = reply ? 'Answer, or add a note' : 'Add a note'
       if (input.getAttribute('placeholder') !== hint) input.setAttribute('placeholder', hint)
       handed.update(row.key)
     }
@@ -456,29 +522,53 @@ export function docsPaneOf(
     }
   }
 
+  function closed() {
+    shown?.close()
+    shown = null
+  }
+
+  /** The list it is one of, asked for where none was read: what is newer and older is by it. */
+  let asked = null
+  function listed(of) {
+    const held = docsHeld()
+    if (held.of === of && (held.read || held.reading)) return held.documents
+    if (asked !== of) {
+      asked = of
+      void readDocsList(ctx, { of })
+    }
+    return []
+  }
+
   // ── the paint ─────────────────────────────────────────────────────────────
 
   function draw() {
     const is = doc()
     textIn(title, row.of.name)
-    textIn(sub, `${row.project}, by ${nameOf(row.of.task)}`)
-    const known = view.rows.some((one) => one.kind === 'task' && one.id === row.of.task)
-    agent.hidden = !known
-    agent.setAttribute('href', pathOf({ ...view.place, task: row.of.task }))
     const from = view.place.view === 'docs' ? view.place.at : ''
     all.setAttribute('href', pathOf({ ...HOME, view: 'docs', at: from }))
+    downloadIs(save, row.of)
+    save.hidden = is === null || is.state !== 'written'
+    const beside = besideIn(listed(from), docIdOf(row.of.task, row.of.name))
+    for (const [to, id] of [
+      [newer, beside.newer],
+      [older, beside.older],
+    ]) {
+      to.hidden = id === null
+      if (id !== null)
+        to.setAttribute('href', pathOf({ ...HOME, view: 'docs', at: from, task: id }))
+    }
+    wordsIn()
+    textIn(
+      sub,
+      is === null
+        ? row.project
+        : [wroteSaid(is, view.now), shown?.note() ?? ''].filter(Boolean).join(' · '),
+    )
     textIn(
       meta,
-      is === null
-        ? ''
-        : parts([
-            wroteSaid(is, view.now),
-            drawnAs(row.of.name) === 'page' ? 'Its scripts do not run here' : '',
-            unnoted,
-          ]),
+      parts([drawnAs(row.of.name) === 'page' ? 'Scripts and links out are off' : '', unnoted]),
     )
-    meta.hidden = is === null
-    wordsIn()
+    meta.hidden = meta.textContent === ''
     decide.update()
     noted()
     // With its own words in, whether there is room for the next.
@@ -497,11 +587,13 @@ export function docsPaneOf(
       if (row === null) {
         notes?.then((one) => one?.update(null))
         if (was !== null) reader.close()
+        closed()
         drawn = null
         return
       }
       if (was?.key !== row.key) {
         scroll.scrollTop = 0
+        closed()
         pages.replaceChildren()
         decide.reset()
         reader.open(row.of)

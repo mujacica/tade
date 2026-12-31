@@ -99,6 +99,8 @@ export const NEEDS = {
   seen: 'steer',
   dismiss: 'steer',
   todo: 'steer',
+  todoadd: 'steer',
+  todochange: 'steer',
   hand: 'steer',
   leftovers: 'steer',
   // The Threads place's (`verbs-threads.ts`).

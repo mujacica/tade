@@ -52,6 +52,8 @@ const documents: WebDocuments = {
   }),
   html: async () => ({ html: '', why: 'none' }),
   picture: async () => ({ type: '', data: '', why: 'none' }),
+  tile: async () => ({ words: '', pictures: [], why: 'none' }),
+  file: async () => null,
 }
 
 const asked: string[] = []

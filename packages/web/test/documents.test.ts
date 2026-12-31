@@ -1,6 +1,8 @@
+import { Readable } from 'node:stream'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   type DocumentIn,
+  documentKind,
   documentRev,
   documentRow,
   documentsWanted,
@@ -49,7 +51,12 @@ describe('what may be asked', () => {
       from: 9,
       file: '1.2.3',
     })
-    expect(documentsWanted('list', query(''))).toEqual({ from: 0, of: '' })
+    expect(documentsWanted('list', query(''))).toEqual({
+      from: 0,
+      of: '',
+      by: 'waiting',
+      only: 'all',
+    })
     expect(documentsWanted('picture', query('task=app/plan&name=p.md&src=x.png'))).toEqual({
       task: 'app/plan',
       name: 'p.md',
@@ -168,10 +175,56 @@ function windowOf(asked: unknown[]): WebDocuments {
       asked.push(wanted)
       return { html: '<h1>Plan</h1><script>steal()</script>', why: null }
     },
+    tile: async (wanted) => {
+      asked.push(wanted)
+      return { words: 'Plan', pictures: [], why: null }
+    },
+    file: async (wanted) => {
+      asked.push(wanted)
+      if (wanted.name === 'none.md') return null
+      return { name: 'plän "1".html', bytes: 11, read: Readable.from([Buffer.from('<h1>hi</h1>')]) }
+    },
   }
 }
 
 const read = (answer: Answer) => JSON.parse(answer.text)
+
+describe('a document’s own file', () => {
+  it('is only ever saved: bytes under its name, and nothing where there is none', async () => {
+    const one = await start({}, { documents: windowOf([]) })
+    const { cookie } = await pair(one)
+    const headers = { cookie }
+    const at = (name: string) => `/api/document/file?task=app/plan&name=${name}`
+    const got = await ask(one, at('plan.html'), { headers })
+    expect(got.status).toBe(200)
+    expect(got.text).toBe('<h1>hi</h1>')
+    expect(got.headers['content-type']).toBe('application/octet-stream')
+    expect(got.headers['content-disposition']).toBe(
+      `attachment; filename="pl_n _1_.html"; filename*=UTF-8''pl%C3%A4n%20%221%22.html`,
+    )
+    expect((await ask(one, at('none.md'), { headers })).status).toBe(404)
+    expect((await ask(one, at('plan.html'))).status).toBe(401)
+  })
+})
+
+describe('what a document is by its name', () => {
+  it('is one kind a list is narrowed to, or none', () => {
+    const kinds = [
+      'a.md',
+      'a.log',
+      'LICENSE',
+      'a.PNG',
+      'a.svg',
+      'a.csv',
+      'a.html',
+      'a.pdf',
+      'a.sketch',
+    ]
+    expect(kinds.map(documentKind)).toEqual([
+      ...['text', 'text', 'text', 'pictures', 'pictures', 'tables', 'pages', 'pages', null],
+    ])
+  })
+})
 
 describe('the routes', () => {
   it('answer a paired device, and nobody else', async () => {

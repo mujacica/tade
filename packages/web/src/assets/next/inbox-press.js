@@ -98,6 +98,13 @@ export function rowPress(ctx, row, type) {
       ],
     }
   }
+  if (one.kind === 'tick') {
+    if (actsOf(ctx.session()).steer !== true) return { word: 'Look', does: open }
+    return {
+      word: one.word,
+      does: () => void dismissOn(ctx, row).then((came) => said(came.said)),
+    }
+  }
   if (one.kind === 'propose') {
     if (actsOf(ctx.session()).steer !== true) return { word: 'Look', does: open }
     const go = (decision) => () => void propose(ctx, row, decision).then((came) => said(came.said))
@@ -142,6 +149,8 @@ export function cardActsOf(ctx, row) {
     // Send to agent, Dismiss: the machine's own press (`shares.js`).
     for (const [at, word] of row.waiting.options.entries())
       add(word, () => import('./shares.js').then((m) => m.guestPress(ctx, row, at)), !at)
+  } else if (row.kind === 'reminder') {
+    if (steers) add('Tick it off', () => dismissOn(ctx, row), true)
   } else if (question !== null && !documentButtons) {
     if (steers) {
       // Starred only where one is recommended: a guess of the page's is nobody's advice.
@@ -208,7 +217,7 @@ export function cardActsOf(ctx, row) {
   }
   // Nothing on the card answers it: the press its row has, unless that only opens it.
   const asks = answers.length === 0 && words === null ? rowPressOf(row) : null
-  const opens = asks === null || ['open', 'answer', 'decide', 'ask'].includes(asks.kind)
+  const opens = asks === null || ['open', 'answer', 'decide', 'ask', 'tick'].includes(asks.kind)
   const door = opens ? null : rowPress(ctx, row, () => {})
   // A question Tade put about nobody's task has no place of its own: null, and no door.
   const open =
@@ -218,7 +227,14 @@ export function cardActsOf(ctx, row) {
         ? null
         : pathOf({ ...HOME, task: row.id })
   const agent = row.kind === 'task' || (row.kind === 'asked' && row.id !== null)
-  const where = row.kind === 'doc' ? 'Read it' : agent ? 'Open agent' : 'Open'
+  const where =
+    row.kind === 'doc'
+      ? 'Read it'
+      : row.kind === 'reminder'
+        ? 'Open the to-do'
+        : agent
+          ? 'Open agent'
+          : 'Open'
   // Where opening it is how it is answered, the open door is the main one and says so.
   const openWord = asks !== null && opens ? asks.word : where
   return { answers, words, main: door, open, openWord, opens: asks !== null && opens }
@@ -413,7 +429,7 @@ export function laterOf(ctx, row) {
 }
 
 /**
- * Put a failed, stuck or blocked item away: the `dismiss` verb, at when its agent began the state it is in
+ * Put a failed, stuck or blocked item away, or tick off a reminder: the `dismiss` verb, at when its agent began the state it is in
  * (`@tade/web`'s `dismissRev`), so one that moved since is refused at the machine.
  */
 export function dismissOn(ctx, row) {

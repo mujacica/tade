@@ -61,10 +61,23 @@ const readThreads = async () =>
     ])
   )[0].threadsScreen
 const readDocs = async () => {
-  const { docsScreen } = await import('./docs-screen.js')
-  return (ctx, shell) => docsScreen(ctx, shell, filterBar(ctx))
+  const [{ docsScreen }] = await Promise.all([
+    import('./docs-screen.js'),
+    import('./docs-list.js'),
+    import('./doc-tile.js'),
+    import('./csv.js'),
+  ])
+  return (ctx, shell) => docsScreen(ctx, shell)
 }
-const readTodos = async () => (await import('./todos.js')).todosScreen
+const readTodos = async () =>
+  (
+    await Promise.all([
+      import('./todos.js'),
+      import('./todo-form.js'),
+      import('./todo-page.js'),
+      import('./todo-words.js'),
+    ])
+  )[0].todosScreen
 const readTree = async () => (await Promise.all(treeFiles()))[0].treeScreen
 const readPlain = async () =>
   (

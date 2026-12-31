@@ -171,10 +171,12 @@ import {
   type TaskSource,
   THINKING_LEVELS,
   type ThinkingLevel,
+  TODO_MATCH_READS,
   taskBudgetUsd,
   taskOrigin,
   threadIs,
   threadNamed,
+  todoFor,
   topicOfAgent,
   trailerWarning,
   UNSIZED,
@@ -2702,6 +2704,28 @@ export class Workbench {
       // On a server with users, filed as whose it is unless that is its owner.
       ...(this.scope && !this.scope.owner ? { for: this.scope.user } : {}),
     })
+    // Which of the person's instructions it is for, kept as it is made so that nothing has to be
+    // matched later (`todosFrom`). A list that cannot be read costs the note, never the task.
+    const todo = await this.log
+      .read({ types: [...TODO_MATCH_READS] })
+      .then((lines) =>
+        todoFor(lines, {
+          task: task.id,
+          intent: req.intent,
+          at: new Date().toISOString(),
+          ...(req.by ? { by: req.by } : {}),
+          ...(req.effort ? { effort: req.effort } : {}),
+        }),
+      )
+      .catch(async (err: unknown) => {
+        const why = err instanceof Error ? err.message : String(err)
+        await this.log.append({
+          type: 'warning',
+          task: task.id,
+          detail: { message: `which to-do this work is for could not be read: ${why}` },
+        })
+        return null
+      })
     await this.log.append({
       type: 'task_created',
       task: task.id,
@@ -2712,6 +2736,7 @@ export class Workbench {
         base: task.base,
         // The journal is where "what was that about" gets answered.
         intent_spoken: req.intent,
+        ...(todo ? { todo } : {}),
         ...(req.effort ? { effort: req.effort } : {}),
         ...(req.by ? { by: req.by } : {}),
         ...(req.asked ? { asked: req.asked } : {}),

@@ -40,7 +40,8 @@ const PAGES = [...ROUTES, ...SHARED]
 //   browser does.
 // - **No third-party file.** `pnpm notices` is generated from the lockfile and
 //   cannot see a committed `.js`, so a vendored library would make the notices
-//   file quietly untrue.
+//   file quietly untrue. The one there is, the PDF reader, is in `vendor/` with
+//   its licence beside it, and is served from there (`VENDORED`).
 
 /**
  * The one file in the folder that is **not** served as a file.
@@ -142,6 +143,15 @@ export function lean(text: string): string {
     .join('\n')
 }
 
+/**
+ * The PDF reader (`vendor/pdfjs`), by the path each file is served at. Fetched the first time
+ * somebody opens a PDF (`next/doc-pdf.js`), so no part of what is kept on a phone (`shellOf`).
+ */
+export const VENDORED: Readonly<Record<string, string>> = {
+  'vendor/pdf.min.mjs': 'pdfjs/pdf.min.mjs',
+  'vendor/pdf.worker.min.mjs': 'pdfjs/pdf.worker.min.mjs',
+}
+
 const LEAN = /\.(?:js|css)$/
 
 /** Every file under `assets/`, keyed by the path it is served at, as it is sent. */
@@ -158,6 +168,11 @@ export async function readAssets(dir = assetsDir()): Promise<Map<string, Asset>>
     const bytes = LEAN.test(name) ? Buffer.from(lean(held.toString('utf8')), 'utf8') : held
     out.set(name, { path: name, bytes, type, etag: etagOf(bytes) })
   }
+  if (dir === assetsDir())
+    for (const [name, at] of Object.entries(VENDORED)) {
+      const bytes = await readFile(fileURLToPath(new URL(`../vendor/${at}`, import.meta.url)))
+      out.set(name, { path: name, bytes, type: TYPES['.js'] ?? '', etag: etagOf(bytes) })
+    }
   return out
 }
 

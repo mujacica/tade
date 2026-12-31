@@ -1,30 +1,42 @@
 import type { TadeEvent } from './events.ts'
 import { taskOrigin } from './model.ts'
+import { THEIR_WORDS_TYPES, theirWords } from './reach.ts'
+import { TADE } from './tade-id.ts'
 
-// The to-do list: one item for every piece of work that was asked for, and how
-// far each has got.
+// The to-do list: one item for every instruction of the person's that started work, what came
+// of each, and what they put on it for themselves.
 //
 // Somebody asks for something important, then ten more things, and an hour
 // later cannot say what the important one was or whether it ever finished.
 // This answers that, and it is **a fold over the journal, never a list kept
-// beside it**: every task's `task_created` is an item, carrying the words it
-// was asked in (`intent_spoken`, verbatim), and every stage after it is a line
-// Tade already writes — a run starting, `task_done`, a check passing, its
-// review merging. Nothing here can drift from what happened, and a journal from
-// before this existed has a to-do list already.
+// beside it**: a task says the words it was asked in (`task_created`), the
+// person's own lines say when they said them (`theirWords`), and every stage
+// after is a line Tade already writes.
 //
-// **The one thing Tade is told rather than works out is the person's tick**
-// (`todo_confirmed`): that they looked at the work and it is what they wanted.
-// Nothing Tade sees can say that, so nothing here infers it — not a merge, not
-// a green check, not an agent saying it finished — and it is taken back by the
-// work being started again, because what was confirmed is not what is there.
+// **One item is one instruction, never one agent.** An instruction is one
+// message plus the words taken out of it: four agents started from one sentence
+// are one item, two requests in one message are two, and the same words said on
+// another day are another message, so they are never merged. A task says which
+// item it is for as it is made (`task_created`'s `todo`); one from before that
+// is matched to the message it came from, and where none is found only the same
+// words in the same `effort` are taken for one instruction.
 //
-// **Work taken away before anything came of it is still asked for.** The list is
-// there so a request is not lost, and removing its task is the commonest way to
-// lose one: it stays open, said as removed and not built, until it is ticked.
+// **Work an agent started is not the person's instruction.** It is followed
+// back through `by: agent:<task>` to the one it came from and folded under it
+// (`followUps`), uncounted; one that leads back to nothing they said is an item
+// of its own, of kind `agents`.
 //
-// A proposal (`proposed`) is work a schedule or a watch *would* start, put to
-// the orchestrator; nobody asked for it, so it is an item only once it runs.
+// **The person's tick is the one thing that completes an item**
+// (`todo_confirmed`): nothing Tade sees can say the work is what they wanted, so
+// nothing here infers it — not a merge, not a green check, not an agent saying it
+// finished. Finished work started again, or another agent started for it, takes
+// the tick back; one that was still working when they ticked does not.
+//
+// **Work taken away before anything came of it is still asked for.** It stays
+// open, said as removed and not built, until it is ticked.
+//
+// What they add for themselves needs no agent (`todo_added`, `todo_changed`), and
+// anything on the list may be left until a time (`until`).
 //
 // Pure: events in, items out.
 
@@ -38,7 +50,24 @@ export const TODO_READS = [
   'check_ran',
   'review_settled',
   'todo_confirmed',
+  'todo_added',
+  'todo_changed',
+  ...THEIR_WORDS_TYPES,
 ] as const
+
+/** What says which instruction a task is for (`todoFor`), without what became of any of them. */
+export const TODO_MATCH_READS = ['task_created', 'todo_added', ...THEIR_WORDS_TYPES] as const
+
+/** What the Inbox needs to say what came back (`remindersIn`). */
+export const REMINDER_READS = ['todo_added', 'todo_changed', 'todo_confirmed'] as const
+
+/** What the person added themselves is named with this; every other item by its first task. */
+export const OWN_TODO = 'todo:'
+/** The most one of their own may say. */
+export const TODO_MOST = 4_000
+
+/** Records of something done on the spot (`TaskKind`): no agent works on one, so nobody reviews it. */
+const NO_AGENT: ReadonlySet<unknown> = new Set(['operate', 'answer'])
 
 /**
  * How far a piece of work has got, by what Tade saw. Confirmation is beside it, never one of
@@ -46,7 +75,8 @@ export const TODO_READS = [
  */
 export type TodoStage = 'asked' | 'working' | 'stopped' | 'finished' | 'removed'
 
-export interface Todo {
+/** One task's share of an item. */
+export interface TodoWork {
   /** The task it is: `<project>/<name>`. */
   task: string
   project: string
@@ -68,30 +98,246 @@ export interface Todo {
   reviewed: { state: string; url: string } | null
   /** Something came of it: it was once finished, or its review merged. Never taken back. */
   built: boolean
-  /** The person's tick, and when; null where they have not, or the work started again since. */
+}
+
+export interface Todo {
+  /** What a tick names: the first task made for it, or `todo:<id>` for what they added. */
+  id: string
+  /** `asked` is their instruction, `yours` what they added, `agents` what nobody asked for. */
+  kind: 'asked' | 'yours' | 'agents'
+  /** The instruction, verbatim, with whatever they wrote under its first line; empty where nothing said it. */
+  asked: string
+  by: string
+  /** When it was said, or added (ISO). */
+  at: string
+  /** The whole message it was taken from, where the journal has it. */
+  said: { at: string; words: string } | null
+  /** Its project, or empty for one of theirs about none. */
+  project: string
+  /** Every project its work is in. */
+  projects: string[]
+  /** Whose list one about no project is on, where there are several orchestrators. */
+  with?: string
+  work: TodoWork[]
+  /** What agents started out of it, which nobody asked for. */
+  followUps: TodoWork[]
+  /** Left until then (ms): out of the way before it, at the top after. */
+  until: number | null
+  /** The person's tick, and when; null where they have not, or it was taken back. */
   confirmed: { at: string; by: string } | null
 }
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
+const plain = (words: string): string => words.toLowerCase().replace(/\s+/g, ' ').trim()
+
+/** An instruction while it is put together: what its tasks and ticks are filed under. */
+interface Group extends Todo {
+  /** Their tick on the whole of it, and the tasks still at work when they gave it. */
+  carried: Set<string>
+}
+
+/** Each instruction, by every name it goes by: its own id and each task made for it. */
+function groupsIn(events: readonly TadeEvent[]): {
+  groups: Set<Group>
+  of: Map<string, Group>
+  birth: Map<string, TadeEvent>
+} {
+  const groups = new Set<Group>()
+  const of = new Map<string, Group>()
+  const birth = new Map<string, TadeEvent>()
+  const messages: { seq: number; at: string; words: string; plain: string }[] = []
+  /** The untold: an instruction by its message, or its effort, and its words. */
+  const same = new Map<string, Group>()
+  const started = new Set(
+    events.filter((one) => one.type === 'run_started').map((one) => one.task ?? ''),
+  )
+  const make = (over: Pick<Group, 'id' | 'kind' | 'asked' | 'by' | 'at'> & Partial<Group>) => {
+    const group: Group = {
+      said: null,
+      project: '',
+      projects: [],
+      work: [],
+      followUps: [],
+      until: null,
+      confirmed: null,
+      carried: new Set(),
+      ...over,
+    }
+    groups.add(group)
+    of.set(group.id, group)
+    return group
+  }
+  const followed: TadeEvent[] = []
+  for (const event of events) {
+    const { detail } = event
+    if (event.type === 'todo_added') {
+      const id = text(detail.todo)
+      if (!id || of.has(id)) continue
+      make({
+        id,
+        kind: 'yours',
+        asked: text(detail.words),
+        by: text(detail.by) || 'you',
+        at: event.ts,
+        project: text(detail.project),
+        until: untilOf(detail.until),
+        ...(text(detail.with) ? { with: text(detail.with) } : {}),
+      })
+      continue
+    }
+    if (event.type !== 'task_created') {
+      const { said, pressed } = theirWords([event])
+      for (const words of [...said, ...pressed])
+        messages.push({ seq: event.seq, at: event.ts, words, plain: plain(words) })
+      continue
+    }
+    const task = event.task
+    if (!task || NO_AGENT.has(detail.kind)) continue
+    // A proposal (`proposed`) is work a schedule or a watch *would* start: an item once it runs.
+    if (detail.proposed === true && !started.has(task)) continue
+    birth.set(task, event)
+    const by = text(detail.by) || 'you'
+    const origin = taskOrigin(by)
+    if (origin.kind !== 'you' && origin.kind !== 'orchestrator') {
+      followed.push(event)
+      continue
+    }
+    const asked = text(detail.intent_spoken)
+    const words = plain(asked)
+    const told = text(detail.todo)
+    const from =
+      words === '' ? undefined : messages.findLast((message) => message.plain.includes(words))
+    const effort = text(detail.effort)
+    const key =
+      words === ''
+        ? null
+        : from !== undefined
+          ? `m${from.seq} ${words}`
+          : effort && origin.kind === 'orchestrator'
+            ? `e${effort} ${words}`
+            : null
+    const named = aboutTodo(asked) ?? aboutTodo(from?.words ?? '')
+    const group =
+      (told ? of.get(told) : undefined) ??
+      (named === null ? undefined : of.get(named)) ??
+      (key === null ? undefined : same.get(key)) ??
+      make({
+        id: told || task,
+        kind: 'asked',
+        asked,
+        by,
+        at: from?.at ?? event.ts,
+        said: from === undefined ? null : { at: from.at, words: from.words },
+      })
+    if (key !== null && !same.has(key)) same.set(key, group)
+    of.set(task, group)
+  }
+  // What an agent started, followed back to the instruction it came out of.
+  for (const event of followed) {
+    const task = event.task ?? ''
+    const seen = new Set([task])
+    let up = text(event.detail.by)
+    let root: Group | undefined
+    for (;;) {
+      const origin = taskOrigin(up)
+      if (origin.kind !== 'agent' || seen.has(origin.name)) break
+      seen.add(origin.name)
+      root = of.get(origin.name)
+      if (root !== undefined) break
+      up = text(birth.get(origin.name)?.detail.by)
+    }
+    if (root === undefined)
+      make({
+        id: task,
+        kind: 'agents',
+        asked: text(event.detail.intent_spoken),
+        by: text(event.detail.by),
+        at: event.ts,
+      })
+    else of.set(task, root)
+  }
+  return { groups, of, birth }
+}
+
+/**
+ * How a message says which item it is about, where it was begun from one (Ask for a change, Give
+ * it to Tade): the work it starts is for that item, rather than for one of its own.
+ */
+export const todoNamed = (id: string): string => `(to-do ${id})`
+const aboutTodo = (words: string): string | null => /\(to-do ([^\s()]+)\)/.exec(words)?.[1] ?? null
+
+const untilOf = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
+
+/**
+ * The item a task about to be made is for, as `task_created`'s `todo` keeps it: the one its
+ * words were already taken for, or itself. Null for work nobody instructed.
+ */
+export function todoFor(
+  events: readonly TadeEvent[],
+  made: { task: string; intent: string; by?: string; effort?: string; at: string },
+): string | null {
+  const origin = taskOrigin(made.by)
+  if (origin.kind !== 'you' && origin.kind !== 'orchestrator') return null
+  const line = {
+    seq: Number.MAX_SAFE_INTEGER,
+    ts: made.at,
+    type: 'task_created',
+    task: made.task,
+    detail: {
+      intent_spoken: made.intent,
+      ...(made.by ? { by: made.by } : {}),
+      ...(made.effort ? { effort: made.effort } : {}),
+    },
+  } as unknown as TadeEvent
+  return groupsIn([...events, line]).of.get(made.task)?.id ?? null
+}
 
 /** The to-do list, newest first. */
 export function todosFrom(events: readonly TadeEvent[]): Todo[] {
-  const items = new Map<string, Todo>()
-  const proposed = new Set<string>()
+  const { groups, of, birth } = groupsIn(events)
+  const works = new Map<string, TodoWork>()
+  /** Ticks from when every task was a row of its own: an item is ticked by them once all are. */
+  const rows = new Map<string, { at: string; by: string }>()
   const checks = new Map<string, Map<string, string>>()
   for (const event of events) {
     // A check an agent ran in a shared checkout is written with no task, and
     // says whose it was in `by` (as `evaluationsFrom` reads it).
     const by = text(event.detail.by)
     const task = event.task ?? (event.type === 'check_ran' && by.includes('/') ? by : null)
+    if (event.type === 'todo_changed' || event.type === 'todo_confirmed') {
+      const told = text(event.detail.todo)
+      const group = of.get(told || (task ?? ''))
+      if (group === undefined) continue
+      if (event.type === 'todo_changed') {
+        if (group.kind === 'yours' && text(event.detail.words))
+          group.asked = text(event.detail.words)
+        if (event.detail.until !== undefined) group.until = untilOf(event.detail.until)
+        continue
+      }
+      const tick = event.detail.confirmed === false ? null : { at: event.ts, by: by || 'you' }
+      if (!told) {
+        // One row's, from before an item was an instruction.
+        if (tick) rows.set(task ?? '', tick)
+        else rows.delete(task ?? '')
+        continue
+      }
+      group.confirmed = tick
+      if (tick === null) for (const work of group.work) rows.delete(work.task)
+      else group.until = null
+      group.carried = new Set(
+        group.work.filter((work) => work.stage === 'working').map((work) => work.task),
+      )
+      continue
+    }
     if (!task) continue
+    const group = of.get(task)
     if (event.type === 'task_created') {
       // A name is never used twice, so a second creation is a journal from
-      // before that rule: the newer one is the item.
-      checks.delete(task)
-      if (event.detail.proposed === true) proposed.add(task)
-      else proposed.delete(task)
-      items.set(task, {
+      // before that rule: the newer one is the work.
+      if (group === undefined || birth.get(task) !== event) continue
+      const origin = taskOrigin(by)
+      const work: TodoWork = {
         task,
         project: task.split('/')[0] ?? task,
         asked: text(event.detail.intent_spoken),
@@ -102,95 +348,161 @@ export function todosFrom(events: readonly TadeEvent[]): Todo[] {
         tested: null,
         reviewed: null,
         built: false,
-        confirmed: null,
-      })
+      }
+      works.set(task, work)
+      const theirs = origin.kind === 'you' || origin.kind === 'orchestrator'
+      if (theirs || group.id === task) {
+        group.work.push(work)
+        // More was started for it, so what was ticked is not all there is.
+        group.confirmed = null
+      } else group.followUps.push(work)
       continue
     }
-    const item = items.get(task)
-    if (!item) continue
+    const work = works.get(task)
+    if (!work || !group) continue
     switch (event.type) {
       case 'run_started':
-        proposed.delete(task)
-        if (item.stage !== 'removed') item.stage = 'working'
-        item.finished = null
-        // What was confirmed is not what is there any more.
-        item.confirmed = null
+        // What was confirmed is not what is there any more — but one still at
+        // work as they ticked was known to be, and carries on.
+        rows.delete(task)
+        if (group.work.includes(work) && !group.carried.has(task)) group.confirmed = null
+        if (work.stage !== 'removed') work.stage = 'working'
+        work.finished = null
         break
       case 'run_exited':
         // One woken after its review merged and stopped again left the work where it was.
-        if (item.stage === 'working') item.stage = merged(item) ? 'finished' : 'stopped'
+        if (work.stage === 'working') work.stage = merged(work) ? 'finished' : 'stopped'
         break
       case 'task_done':
-        if (item.stage !== 'removed') item.stage = 'finished'
-        item.finished = {
-          at: event.ts,
-          by: by || 'unknown',
-          summary: text(event.detail.summary),
-        }
-        item.built = true
+        if (work.stage !== 'removed') work.stage = 'finished'
+        work.finished = { at: event.ts, by: by || 'unknown', summary: text(event.detail.summary) }
+        work.built = true
+        group.carried.delete(task)
         break
       case 'task_removed':
-        item.stage = 'removed'
+        work.stage = 'removed'
         break
       case 'check_ran': {
         const runs = checks.get(task) ?? new Map<string, string>()
         checks.set(task, runs)
         runs.set(text(event.detail.check) || 'unknown', text(event.detail.state))
-        item.tested = testedOf(runs)
+        work.tested = testedOf(runs)
         break
       }
       case 'review_settled':
-        item.reviewed = { state: text(event.detail.state), url: text(event.detail.url) }
+        work.reviewed = { state: text(event.detail.state), url: text(event.detail.url) }
         // Merged is landed, whether or not its agent ever said so.
-        if (merged(item)) {
-          item.built = true
-          if (item.stage !== 'removed') item.stage = 'finished'
+        if (merged(work)) {
+          work.built = true
+          if (work.stage !== 'removed') work.stage = 'finished'
         }
-        break
-      case 'todo_confirmed':
-        item.confirmed = event.detail.confirmed === false ? null : { at: event.ts, by: by || 'you' }
         break
       default:
         break
     }
   }
-  return [...items.values()]
-    .filter((item) => !proposed.has(item.task))
-    .sort((a, b) => b.at.localeCompare(a.at) || a.task.localeCompare(b.task))
+  return [...groups]
+    .map(({ carried: _, ...todo }): Todo => {
+      const projects = [
+        ...new Set([todo.project, ...todo.work.map((work) => work.project)].filter(Boolean)),
+      ]
+      const ticks = todo.work.map((work) => rows.get(work.task))
+      const last = ticks.reduce((a, b) => (a && b && a.at > b.at ? a : b), ticks[0])
+      const every = ticks.length > 0 && ticks.every((tick) => tick !== undefined)
+      return {
+        ...todo,
+        project: projects[0] ?? '',
+        projects,
+        confirmed: todo.confirmed ?? (every && last ? last : null),
+      }
+    })
+    .filter((todo) => todo.kind === 'yours' || todo.work.length > 0)
+    .sort((a, b) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id))
 }
 
-const merged = (item: Todo): boolean => item.reviewed?.state === 'merged'
+const merged = (work: TodoWork): boolean => work.reviewed?.state === 'merged'
 
 /** What a task's checks say by each one's latest run. */
-function testedOf(runs: ReadonlyMap<string, string>): Todo['tested'] {
+function testedOf(runs: ReadonlyMap<string, string>): TodoWork['tested'] {
   const states = [...runs.values()]
   if (states.some((state) => state === 'failed' || state === 'timed out')) return 'failed'
   return states.some((state) => state === 'passed') ? 'passed' : null
 }
 
-/** Still somebody's to look at: not ticked, and not taken away once something had come of it. */
+/** Its agent, or the queue, still has it: nothing to look at yet. */
+export const todoWorking = (work: TodoWork): boolean =>
+  work.stage === 'working' || work.stage === 'asked'
+
+/** The agents at work on what was asked for: what a tick now would be ahead of. */
+export const todoAtWork = (item: Todo): TodoWork[] =>
+  item.work.filter((work) => work.stage === 'working')
+
+/**
+ * Still somebody's to look at: not ticked, their own, and not all taken away once something had
+ * come of it.
+ */
 export function todoOpen(item: Todo): boolean {
-  return item.confirmed === null && (item.stage !== 'removed' || !item.built)
+  if (item.confirmed !== null || item.kind === 'agents') return false
+  return item.work.length === 0 || item.work.some((work) => work.stage !== 'removed' || !work.built)
 }
 
-/** The list as it is read down: what is open first, each half in the order it was in. */
-export function todosOpenFirst(items: readonly Todo[]): Todo[] {
-  return [...items.filter(todoOpen), ...items.filter((item) => !todoOpen(item))]
+/** The parts of the list, in the order they are read down. */
+export const TODO_PARTS = [
+  { id: 'look', label: 'For you to look at' },
+  { id: 'working', label: 'Working' },
+  { id: 'yours', label: 'Yours' },
+  { id: 'later', label: 'Later' },
+  { id: 'agents', label: 'Started by agents' },
+  { id: 'done', label: 'Done' },
+] as const
+export type TodoPart = (typeof TODO_PARTS)[number]['id']
+
+/** Its time came: at the top of the list, and in the Inbox. */
+export const todoDue = (item: Todo, now: number): boolean =>
+  todoOpen(item) && item.until !== null && item.until <= now
+
+/** Which part of the list it is in now. */
+export function todoPart(item: Todo, now: number): TodoPart {
+  if (item.kind === 'agents') return item.confirmed === null ? 'agents' : 'done'
+  if (!todoOpen(item)) return 'done'
+  if (item.until !== null) return item.until <= now ? 'look' : 'later'
+  if (item.work.length === 0) return 'yours'
+  return item.work.some(todoWorking) ? 'working' : 'look'
 }
 
-/** The items in these projects; every item where `projects` is null. */
-export function todosIn(items: readonly Todo[], projects: ReadonlySet<string> | null): Todo[] {
-  return projects === null ? [...items] : items.filter((item) => projects.has(item.project))
+/** The list as it is read down: part by part, what came due first, each otherwise as it was. */
+export function todosInOrder(items: readonly Todo[], now: number): Todo[] {
+  const rank = (item: Todo) =>
+    TODO_PARTS.findIndex((part) => part.id === todoPart(item, now)) * 2 +
+    (todoDue(item, now) ? 0 : 1)
+  return [...items].sort((a, b) => rank(a) - rank(b))
+}
+
+/**
+ * The items with work in these projects; every item where `projects` is null. One about no
+ * project is on `whose` list alone, which is Tade's where the item names nobody.
+ */
+export function todosIn(
+  items: readonly Todo[],
+  projects: ReadonlySet<string> | null,
+  whose?: string,
+): Todo[] {
+  if (projects === null) return [...items]
+  return items.filter((item) =>
+    item.projects.length === 0
+      ? whose !== undefined && (item.with ?? TADE) === whose
+      : item.projects.some((project) => projects.has(project)),
+  )
 }
 
 /** What it is in one line: the first line of what was asked, or its task's name. */
-export function todoTitle(item: Todo): string {
+export function todoTitle(item: Pick<Todo, 'asked' | 'id'>): string {
   const first = item.asked.split('\n').find((line) => line.trim() !== '')
-  return first?.trim() || item.task.split('/').slice(1).join('/') || item.task
+  return first?.trim() || item.id.split('/').slice(1).join('/') || item.id
 }
 
 /** Who asked, in a word: `you`, `orchestrator`, or the kind and name that made it. */
-export function todoAskedBy(item: Todo): string {
+export function todoAskedBy(item: Pick<Todo, 'by'>): string {
   const origin = taskOrigin(item.by)
   return origin.kind === 'you' || origin.kind === 'orchestrator'
     ? origin.kind
@@ -198,15 +510,74 @@ export function todoAskedBy(item: Todo): string {
 }
 
 /**
- * Where it stands, as words in order: how far it got, then what its checks,
- * its review and the person said. Only what is so is said — nothing is a
- * stage it has not reached.
+ * Where one piece of work stands, as words in order: how far it got, then what its checks and
+ * its review said. Only what is so is said — nothing is a stage it has not reached.
  */
+export function workMarks(work: TodoWork): string[] {
+  const marks: string[] = [work.stage]
+  if (work.stage === 'removed' && !work.built) marks.push('not built')
+  if (work.tested) marks.push(work.tested === 'passed' ? 'tested' : 'checks red')
+  if (work.reviewed) marks.push(work.reviewed.state === 'merged' ? 'merged' : 'review closed')
+  return marks
+}
+
+/** Where an item stands, in words: its one task's own, or how many of several finished. */
 export function todoMarks(item: Todo): string[] {
-  const marks: string[] = [item.stage]
-  if (item.stage === 'removed' && !item.built) marks.push('not built')
-  if (item.tested) marks.push(item.tested === 'passed' ? 'tested' : 'checks red')
-  if (item.reviewed) marks.push(item.reviewed.state === 'merged' ? 'merged' : 'review closed')
+  const [only] = item.work
+  const marks: string[] = []
+  if (only === undefined) marks.push(item.until === null ? 'yours' : 'reminder')
+  else if (item.work.length === 1) marks.push(...workMarks(only))
+  else {
+    const done = item.work.filter((work) => work.stage === 'finished' || work.built).length
+    marks.push(`${done} of ${item.work.length} finished`)
+    const stopped = item.work.filter((work) => work.stage === 'stopped').length
+    if (stopped > 0) marks.push(`${stopped} stopped`)
+    if (item.work.some((work) => work.tested === 'failed')) marks.push('checks red')
+  }
+  // The person's own line, and none of it kept: worth saying, never worth guessing about.
+  if (item.kind === 'asked' && item.said === null && taskOrigin(item.by).kind === 'orchestrator')
+    marks.push('message not found')
   if (item.confirmed) marks.push('confirmed')
   return marks
+}
+
+/** Something left until a time, as the Inbox reads it. */
+export interface Reminder {
+  /** The item it is (`Todo.id`). */
+  id: string
+  words: string
+  project: string
+  until: number
+  with?: string
+}
+
+/**
+ * Everything left until a time and not ticked, out of the lines that say so alone
+ * (`REMINDER_READS`): each carries its item's words, so nothing else has to be read.
+ */
+export function remindersIn(events: readonly TadeEvent[]): Reminder[] {
+  const out = new Map<string, Omit<Reminder, 'until'> & { until: number | null }>()
+  for (const event of events) {
+    const { detail } = event
+    const id = text(detail.todo)
+    if (!id) continue
+    if (event.type === 'todo_confirmed') {
+      const one = out.get(id)
+      if (one && detail.confirmed !== false) one.until = null
+      continue
+    }
+    if (event.type !== 'todo_added' && event.type !== 'todo_changed') continue
+    const was = out.get(id)
+    const whose = text(detail.with) || was?.with
+    out.set(id, {
+      id,
+      words: text(detail.words) || was?.words || id,
+      project: text(detail.project) || was?.project || '',
+      until: detail.until === undefined ? (was?.until ?? null) : untilOf(detail.until),
+      ...(whose ? { with: whose } : {}),
+    })
+  }
+  return [...out.values()].flatMap((one) =>
+    one.until === null ? [] : [{ ...one, until: one.until }],
+  )
 }

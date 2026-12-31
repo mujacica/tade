@@ -32,6 +32,7 @@ import {
   noDocument,
   noDocuments,
   noPicture,
+  noTile,
 } from './documents.ts'
 import { chatHere } from './earlier.ts'
 import { bodyOf, type Refusal, refuse, refuseUnread } from './errors.ts'
@@ -745,6 +746,12 @@ export function webServer(opts: ServerOptions): WebServer {
         return documents('picture', req, res)
       case 'document page':
         return documentPage(req, res)
+      case 'document tile':
+        return documents('tile', req, res)
+      case 'document small':
+        return documentSmall(req, res)
+      case 'document file':
+        return documentFile(req, res)
       case 'open roots':
         return json(res, opened() === null ? { roots: [] } : (opened()?.roots() ?? { roots: [] }))
       case 'open piece': {
@@ -814,7 +821,19 @@ export function webServer(opts: ServerOptions): WebServer {
         return body === null ? answer(res, refuse('malformed')) : jsonText(res, body)
       }
       case 'todos':
-        return json(res, (await opts.todos?.()) ?? { todos: [], left: 0, why: 'off' })
+        return json(
+          res,
+          (await opts.todos?.(
+            queryOf(req.url ?? '/')
+              .get('item')
+              ?.slice(0, 300) || null,
+          )) ?? {
+            todos: [],
+            parts: [],
+            left: 0,
+            why: 'off',
+          },
+        )
       case 'threads': {
         const wanted = threadsWanted(queryOf(req.url ?? '/'))
         if (wanted === null) return answer(res, refuse('malformed'))
@@ -1396,7 +1415,7 @@ export function webServer(opts: ServerOptions): WebServer {
 
   /** The documents of this machine's work (`documents.ts`). */
   async function documents(
-    kind: Exclude<DocumentsKind, 'html'>,
+    kind: Exclude<DocumentsKind, 'html' | 'file'>,
     req: IncomingMessage,
     res: Res,
   ): Promise<void> {
@@ -1415,6 +1434,10 @@ export function webServer(opts: ServerOptions): WebServer {
         const wanted = documentsWanted('picture', query)
         return wanted === null ? null : (half?.picture(wanted) ?? noPicture('off'))
       },
+      tile: async () => {
+        const wanted = documentsWanted('tile', query)
+        return wanted === null ? null : (half?.tile(wanted) ?? noTile('off'))
+      },
     }
     const got = await read[kind]()
     return got === null ? answer(res, refuse('malformed')) : json(res, got)
@@ -1428,6 +1451,39 @@ export function webServer(opts: ServerOptions): WebServer {
     const why = got.why === null ? null : (DOCUMENT_WHYS[got.why as DocumentWhy] ?? 'unread')
     res.writeHead(200, framedHeaders())
     res.end(why === null ? framedHtml(got.html) : `<p>There is nothing to show here: ${why}.</p>`)
+  }
+
+  /** A picture that is a document, made small: the gallery's. */
+  async function documentSmall(req: IncomingMessage, res: Res): Promise<void> {
+    const wanted = documentsWanted('tile', queryOf(req.url ?? '/'))
+    if (wanted === null) return answer(res, refuse('malformed'))
+    const src = encodeURIComponent(wanted.name.split('/').at(-1) ?? '')
+    const got = await opts.documents?.picture({ ...wanted, src })
+    if (got === undefined || got.why !== null) return pictured(res, null)
+    const picture = { type: got.type, bytes: Buffer.from(got.data, 'base64') }
+    return pictured(res, opts.thumb ? await opts.thumb(picture) : picture)
+  }
+
+  /**
+   * A document's own bytes, as a file to save: never drawn by the browser from here, whatever its
+   * name says it is (`attachment`, and no type but bytes). Read as it is sent, so its length costs
+   * no memory.
+   */
+  async function documentFile(req: IncomingMessage, res: Res): Promise<void> {
+    const wanted = documentsWanted('file', queryOf(req.url ?? '/'))
+    if (wanted === null) return answer(res, refuse('malformed'))
+    const file = (await opts.documents?.file(wanted)) ?? null
+    if (file === null) return answer(res, refuse('no_such'))
+    const plain = file.name.replace(/[^\w. -]/g, '_')
+    res.writeHead(200, {
+      ...headersFor('api', 'application/octet-stream'),
+      'content-length': String(file.bytes),
+      'content-disposition': `attachment; filename="${plain}"; filename*=UTF-8''${encodeURIComponent(file.name).replace(/['()*]/g, (one) => `%${one.charCodeAt(0).toString(16).toUpperCase()}`)}`,
+    })
+    // One that stops half way ends the answer, which is then shorter than it said: the browser says so.
+    file.read.on('error', () => res.destroy())
+    res.on('close', () => file.read.destroy())
+    file.read.pipe(res)
   }
 
   /** The picture made small where `?thumb=1` asks (`Serving.thumb`), and as it is where nothing makes one. */

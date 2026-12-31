@@ -1,39 +1,59 @@
-// Every document on the machine, the undecided first: what waits on a person
-// is live, and what was decided is read when the screen is opened. Old ones
+// Every document on the machine by the day it was written, each a small preview (`doc-tile.js`): a
+// project's, an orchestrator's or all of them. What waits on a person is marked, and live. Old ones
 // that nothing follows from are closed several at a time, with one press.
 
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
-import { CLOSE_WORD, docPath, docSections, projectsUnder } from './docs.js'
-import { askInTime, LATE } from './in-time.js'
-import { listOf } from './list.js'
+import { projectsOf } from '../store.js'
+import { byDay, tilesOf } from './doc-tile.js'
+import { CLOSE_WORD, docSections, projectsUnder } from './docs.js'
+import { docsHeld, docsLeft, readDocsList } from './docs-list.js'
+import { LATE } from './in-time.js'
 import { button } from './make.js'
-import { HOME } from './place.js'
+import { sheetRead } from './pane-later.js'
+import { docIdOf, HOME } from './place.js'
 import { whySaid } from './words.js'
 import { hostsOf, momentSaid } from './work.js'
 import { pressOn, standingOn } from './work-acts.js'
 
-const empty = (of = '') => ({
-  of,
-  documents: [],
-  scopes: [],
-  all: 0,
-  waiting: 0,
-  why: null,
-  reading: false,
-  read: false,
-})
+/** What the list is narrowed to, a press each (`src/documents.ts`'s `DOCUMENT_ONLY`). */
+const ONLY = [
+  ['all', 'All'],
+  ['decide', 'To decide'],
+  ['text', 'Text'],
+  ['pictures', 'Pictures'],
+  ['tables', 'Tables'],
+  ['pages', 'Pages'],
+]
 
-export function docsScreen(ctx, shell, bar) {
-  // Whose: every project's, one orchestrator's or one group's, kept in the address.
+export function docsScreen(ctx, shell) {
+  void sheetRead('docs-view-sheet', 'docs-view.css')
+  // Whose: every project's, one orchestrator's or group's, or one project's, kept in the address.
   const whose = el('select', { class: 'doc-whose', attrs: { 'aria-label': 'Whose documents' } })
   whose.addEventListener('change', () =>
     ctx.go({ ...ctx.place(), view: 'docs', task: null, at: whose.value }, 'push'),
   )
-  into(shell.acts, whose, bar.node)
-  const list = listOf(ctx)
-  list.node.classList.add('in-work')
-  const more = button('', { does: () => readOn() })
+  into(shell.acts, whose)
+  let only = 'all'
+  const chips = el('div', {
+    class: 'doc-only',
+    attrs: { role: 'group', 'aria-label': 'Which documents' },
+  })
+  for (const [key, word] of ONLY) {
+    const chip = button(word, {
+      does: () => {
+        only = key
+        was = null
+        ctx.paint()
+      },
+    })
+    chip.tadeOnly = key
+    chips.append(chip)
+  }
+  const days = el('div', { class: 'doc-days' })
+  const tiles = tilesOf(ctx, shell.scroll)
+  shell.col.classList.add('is-wide')
+  const more = button('', { does: () => void readDocsList(ctx, { of: list().of, only, on: true }) })
   const quiet = el('p', { class: 'quiet', attrs: { role: 'status' } })
   const several = severalOf()
   into(shell.acts, several.toggle)
@@ -44,48 +64,17 @@ export function docsScreen(ctx, shell, bar) {
       ctx.paint()
     },
   })
-  into(shell.col, several.node, list.node, more, quiet, again)
-  /** What the machine's list said. */
-  let mine = empty()
+  into(shell.col, chips, several.node, days, more, quiet, again)
   let was = null
-  let view = null
-
-  /** Ask the machine: from the start, or past what it said already. */
-  async function read(from) {
-    if (mine.reading) return
-    const asked = mine
-    mine.reading = true
-    const about = { from: String(from), ...(mine.of === '' ? {} : { of: mine.of }) }
-    const answer = await askInTime(ctx.ask, docPath('list', about))
-    asked.reading = false
-    // Another's was chosen meanwhile: this answer is not its.
-    if (asked !== mine) return
-    mine.read = true
-    const body = answer.status === 200 ? answer.body : null
-    mine.why = answer.late === true ? 'late' : body === null ? 'unread' : body.why
-    if (mine.why === null) {
-      mine.documents = from === 0 ? body.documents : [...mine.documents, ...body.documents]
-      mine.all = body.all
-      mine.waiting = body.waiting
-      mine.scopes = body.scopes ?? []
-    }
-    ctx.paint()
-  }
-
-  /** How many the machine has that are not read yet. */
-  const left = () => (mine.why === null ? Math.max(0, mine.all - mine.documents.length) : 0)
-
-  function readOn() {
-    if (left() > 0) void read(mine.documents.length)
-  }
+  const list = () => docsHeld()
 
   /** Read again where what waits on a person moved. */
-  function due(rows) {
+  function due(rows, of) {
     const waits = rows.filter((row) => row.kind === 'doc').map((row) => `${row.key}${row.doc.rev}`)
-    const is = JSON.stringify(waits)
+    const is = JSON.stringify([waits, of, only])
     if (is === was) return
     was = is
-    void read(0)
+    void readDocsList(ctx, { of, only })
   }
 
   /** Choosing several undecided ones and closing them at once, by the same press one at a time. */
@@ -219,12 +208,15 @@ export function docsScreen(ctx, shell, bar) {
     }
   }
 
-  /** The choice of whose, the one project it was opened from among them where it was. */
-  function whoseIn(at) {
+  /** The choice of whose: all, each orchestrator's and group's, then each project's. */
+  function whoseIn(at, scopes, store) {
+    const names = projectsOf(store).map((one) => one.name)
+    // One that was closed meanwhile is still the one that is open.
+    if (at.startsWith('p:') && !names.includes(at.slice(2))) names.push(at.slice(2))
     const options = [
-      { id: '', name: 'Every project' },
-      ...mine.scopes,
-      ...(at.startsWith('p:') ? [{ id: at, name: at.slice(2) }] : []),
+      { id: '', name: 'All projects' },
+      ...scopes,
+      ...names.map((name) => ({ id: `p:${name}`, name })),
     ]
     keyed(
       whose,
@@ -243,50 +235,69 @@ export function docsScreen(ctx, shell, bar) {
   return {
     node: shell.node,
     title: shell.title,
-    update(next) {
-      view = next
-      const { store, rows, place, now } = view
-      if (mine.of !== place.at) {
-        mine = { ...empty(place.at), scopes: mine.scopes }
-        was = null
-      }
-      if (store.had) due(rows)
-      whoseIn(place.at)
-      bar.update(place)
-      const sections = docSections(
-        mine.documents,
-        rows,
-        place,
-        now,
-        projectsUnder(mine.scopes, place.at),
-      )
-      const open = sections.find((one) => one.key === 'open')?.rows.length ?? 0
+    update({ store, rows, place, now }) {
+      if (store.had) due(rows, place.at)
+      const held = list()
+      const mine =
+        held.of === place.at && held.only === only
+          ? held
+          : { ...held, documents: [], all: 0, waiting: 0, why: null, read: false }
+      whoseIn(place.at, held.scopes, store)
+      const projects = projectsUnder(held.scopes, place.at)
+      const open =
+        docSections(mine.documents, rows, HOME, now, projects).find((one) => one.key === 'open')
+          ?.rows ?? []
+      const waits = new Set(rows.filter((row) => row.kind === 'doc').map((row) => row.id))
       const reading = !store.had || !mine.read
-      textIn(
-        shell.sub,
-        open === 0 && reading ? '' : open === 0 ? 'Nothing to decide' : `${open} to decide`,
+      const shown = mine.documents
+      const asks = mine.read ? mine.waiting : 0
+      textIn(shell.sub, reading ? '' : asks === 0 ? 'Nothing to decide' : `${asks} to decide`)
+      for (const chip of chips.children) {
+        const on = chip.tadeOnly === only
+        classOn(chip, 'is-on', on)
+        chip.setAttribute('aria-pressed', String(on))
+        if (chip.tadeOnly === 'decide')
+          textIn(chip.querySelector('.btn-words'), asks === 0 ? 'To decide' : `To decide ${asks}`)
+      }
+      several.update(open, now)
+      const rest = mine.read ? docsLeft() : 0
+      const groups = byDay(shown, now)
+      keyed(
+        days,
+        groups,
+        (day) => day.key,
+        () =>
+          into(
+            el('section', { class: 'doc-day' }),
+            into(el('h3'), el('span'), el('span', { class: 'td-n' })),
+            el('div', { class: 'doc-tiles' }),
+          ),
+        (node, day) => {
+          const [head, grid] = node.children
+          textIn(head.firstChild, day.key)
+          // The last day may go on in what is not read yet: it has no count until it is.
+          textIn(head.lastChild, rest > 0 && day === groups.at(-1) ? '' : day.documents.length)
+          keyed(
+            grid,
+            day.documents,
+            (doc) => docIdOf(doc.task, doc.name),
+            tiles.make,
+            (tile, doc) =>
+              tiles.fill(tile, doc, {
+                at: place.at,
+                waits: waits.has(docIdOf(doc.task, doc.name)),
+              }),
+          )
+        },
       )
-      several.update(sections.find((one) => one.key === 'open')?.rows ?? [], now)
-      list.update({
-        sections,
-        place,
-        open: null,
-        now,
-        none: reading ? 'Loading documents…' : 'No agent has written a document yet.',
-        reading,
-      })
-      const rest = left()
       more.hidden = rest === 0
-      textIn(more.querySelector('.btn-words'), `Show ${rest} more`)
+      textIn(more.querySelector('.btn-words'), `Show more, ${rest} left`)
       const said = 'The documents could not be read'
       const bad =
-        mine.why === null
-          ? ''
-          : mine.why === 'late'
-            ? `${said}: ${LATE}`
-            : `${said}: ${whySaid(mine.why)}.`
-      textIn(quiet, bad)
-      quiet.hidden = bad === ''
+        mine.why === null ? '' : `${said}: ${mine.why === 'late' ? LATE : `${whySaid(mine.why)}.`}`
+      const none = only === 'all' ? 'No document has been written yet.' : 'None of this kind.'
+      textIn(quiet, bad || (shown.length > 0 ? '' : reading ? 'Loading documents…' : none))
+      quiet.hidden = quiet.textContent === ''
       again.hidden = bad === ''
     },
   }

@@ -1,5 +1,5 @@
-import type { Document } from '@tade/core'
-import { ago } from '@tade/core/history'
+import { type Document, waitingDocuments } from '@tade/core'
+import { PICTURE_NAME } from '@tade/web'
 import { type MenuItem, menuPanel } from '../panels/menu/state.ts'
 import { type Actions, type Menus, notify, type Subject, type Wiring, why } from './context.ts'
 import {
@@ -7,14 +7,17 @@ import {
   documentScopes,
   documentsHeld,
   HTML,
+  inSets,
   looseFiles,
+  type PictureSet,
   projectsOf,
 } from './web-documents.ts'
 
 // The documents agents wrote, as a menu in the window: `/documents` over the project in front, an
 // orchestrator's `≡` over the projects that are its, a project's own menu over that one. The same
-// documents the Desk lists (`web-documents.ts`), read when the menu is opened. Markdown and text
-// open in the window's own reader; an `.html` one in the browser, since no terminal draws a page.
+// documents the Desk lists (`web-documents.ts`), by the day they were written as it does, read when the
+// menu is opened. Words and tables open in the window's own reader; a picture and a PDF in their app and
+// an `.html` one in the browser, since no terminal draws them.
 
 export interface DocumentsDeps {
   read(path: string): void
@@ -22,13 +25,30 @@ export interface DocumentsDeps {
   show(path: string): void
 }
 
-/** How many a menu lists: the newest, those still to decide first. */
+/** How many a menu lists: the newest. */
 const MOST = 100
+
+/** What no terminal draws, and where it opens instead; empty for one that is read here. */
+function elsewhere(path: string): string {
+  if (HTML.test(path) || /\.svg$/i.test(path)) return 'opens in the browser'
+  return PICTURE_NAME.test(path) || /\.pdf$/i.test(path) ? 'opens in its app' : ''
+}
+
+/** The day one was written, as the heading over it says it. */
+function dayOf(at: number, now: number): string {
+  const day = (when: number) => new Date(when).setHours(0, 0, 0, 0)
+  const days = Math.round((day(now) - day(at)) / (24 * 60 * 60_000))
+  if (days <= 0) return 'Today'
+  if (days === 1) return 'Yesterday'
+  const date = new Date(at)
+  const said = `${date.toLocaleDateString('en-GB', { weekday: 'long' })} ${date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}`
+  return date.getFullYear() === new Date(now).getFullYear() ? said : `${said} ${date.getFullYear()}`
+}
 
 export class Documents implements Subject {
   private readonly wire: Wiring
   private readonly deps: DocumentsDeps
-  private shown: readonly Document[] = []
+  private shown: readonly { one: Document; set: PictureSet | null; waits: boolean }[] = []
 
   constructor(wire: Wiring, deps: DocumentsDeps) {
     this.wire = wire
@@ -53,7 +73,7 @@ export class Documents implements Subject {
         items: () => this.items(),
         choose: (_subject, path) => {
           this.wire.put({ ...this.wire.state, panel: null })
-          if (HTML.test(path)) this.deps.show(path)
+          if (elsewhere(path) !== '') this.deps.show(path)
           else this.deps.read(path)
         },
       },
@@ -66,7 +86,10 @@ export class Documents implements Subject {
     return scope === undefined ? 'Documents' : `Documents · ${scope.name}`
   }
 
+  private of = ''
+
   private async open(of: string): Promise<void> {
+    this.of = of
     const events = this.wire.live?.queueFacts().events ?? null
     if (events === null) {
       notify(this.wire, 'Tade has not read the documents yet.')
@@ -86,14 +109,19 @@ export class Documents implements Subject {
     const there = told.filter(
       (one) => one.state === 'written' && mine(one.task.split('/')[0] ?? ''),
     )
-    const newest = (all: readonly Document[]) => [...all].sort((a, b) => b.at.localeCompare(a.at))
-    this.shown = [
-      ...newest(there.filter((one) => one.triaged === null)),
-      ...newest([...there.filter((one) => one.triaged !== null), ...loose]),
-    ]
+    const waiting = new Set(waitingDocuments(there, this.wire.now()))
+    const sets = inSets(home, loose)
+    this.shown = [...there, ...sets.keys()]
+      .sort((a, b) => b.at.localeCompare(a.at) || a.path.localeCompare(b.path))
+      .slice(0, MOST)
+      .map((one) => ({ one, set: sets.get(one) ?? null, waits: waiting.has(one) }))
     this.wire.put({
       ...this.wire.state,
-      panel: menuPanel({ kind: 'documents', of }, this.titled(of)),
+      // The first line is a day, which is no document.
+      panel: {
+        ...menuPanel({ kind: 'documents', of }, this.titled(of)),
+        index: this.shown.length === 0 ? 0 : 1,
+      },
     })
     this.wire.draw()
   }
@@ -102,16 +130,28 @@ export class Documents implements Subject {
     if (this.shown.length === 0)
       return [{ id: '', label: 'No agent has written one yet', off: ' ' }]
     const now = this.wire.now()
-    return this.shown.slice(0, MOST).map((one) => ({
-      id: one.path,
-      label: documentName(this.wire.opts.home, one),
-      note: [
-        one.task.split('/').slice(1).join('/'),
-        one.asked !== '' && one.triaged === null ? 'asks you' : '',
-        ago(now - Date.parse(one.at)),
-      ]
-        .filter(Boolean)
-        .join(' · '),
-    }))
+    const items: MenuItem[] = []
+    let day = ''
+    for (const { one, set, waits } of this.shown) {
+      const its = dayOf(Date.parse(one.at), now)
+      if (its !== day) items.push({ id: `day:${its}`, label: its, off: ' ', divider: day !== '' })
+      day = its
+      const [project, ...task] = one.task.split('/')
+      const at = new Date(one.at)
+      items.push({
+        id: one.path,
+        label: set?.name ?? documentName(this.wire.opts.home, one),
+        note: [
+          waits ? 'to decide' : '',
+          set === null ? '' : `${set.pictures.length} pictures`,
+          this.of.startsWith('p:') ? task.join('/') : project,
+          elsewhere(one.path),
+          [at.getHours(), at.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':'),
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      })
+    }
+    return items
   }
 }

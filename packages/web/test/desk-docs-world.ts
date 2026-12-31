@@ -1,5 +1,14 @@
+import { Readable } from 'node:stream'
 import type { DocumentIn, DocumentRow, WebDocuments } from '../src/documents.ts'
-import { documentRow, noDocument, noDocuments, noPicture } from '../src/documents.ts'
+import {
+  DOCUMENT_TILE,
+  documentKind,
+  documentRow,
+  noDocument,
+  noDocuments,
+  noPicture,
+  noTile,
+} from '../src/documents.ts'
 import type { SnapshotInput } from '../src/input.ts'
 import { deskInput } from './desk-world.ts'
 import { NOW, queued } from './fixtures.ts'
@@ -148,15 +157,26 @@ export function documentsWorld(most = 1_200): WebDocuments & { written: Map<stri
   const at = (asked: { task: string; name: string }) => written.get(`${asked.task} ${asked.name}`)
   return {
     written,
-    list: async ({ from }) => {
-      const all = [...written.values()].sort(
-        (a, b) => Number(a.decided !== null) - Number(b.decided !== null) || b.at - a.at,
-      )
+    list: async ({ from, by = 'waiting', only = 'all' }) => {
+      const every = [...written.values()]
+      const all = every
+        .filter((one) =>
+          only === 'all'
+            ? true
+            : only === 'decide'
+              ? one.decided === null
+              : documentKind(one.name) === only,
+        )
+        .sort(
+          (a, b) =>
+            (by === 'date' ? 0 : Number(a.decided !== null) - Number(b.decided !== null)) ||
+            b.at - a.at,
+        )
       return {
         ...noDocuments(null),
         documents: all.slice(from, from + 4).map(row),
         all: all.length,
-        waiting: all.filter((one) => one.decided === null).length,
+        waiting: every.filter((one) => one.decided === null).length,
         from,
       }
     },
@@ -178,6 +198,18 @@ export function documentsWorld(most = 1_200): WebDocuments & { written: Map<stri
         file: is,
         why: null,
       }
+    },
+    tile: async (asked) => {
+      const one = at(asked)
+      if (one === undefined || one.state !== 'written') return noTile(one?.state ?? 'none')
+      const words = WORDS[asked.name] ?? WORDS_MORE.get(asked.name) ?? ''
+      return { ...noTile(null), words: words.slice(0, DOCUMENT_TILE) }
+    },
+    file: async (asked) => {
+      const one = at(asked)
+      if (one?.state !== 'written') return null
+      const bytes = Buffer.from(WORDS[asked.name] ?? WORDS_MORE.get(asked.name) ?? '')
+      return { name: asked.name, bytes: bytes.length, read: Readable.from([bytes]) }
     },
     html: async ({ name }) => ({ html: WORDS[name] ?? '', why: null }),
     picture: async ({ src }) =>

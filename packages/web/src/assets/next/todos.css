@@ -1,4 +1,5 @@
-/* The to-do list (`todos.js`): a box that is the person's, the words asked, and how far it got. */
+/* The to-do list (`todos.js`) and one of them opened (`todo-page.js`): a box that is the person's,
+   the words asked, and how far it got. */
 .todos {
   display: grid;
   margin: 0;
@@ -10,6 +11,10 @@
   grid-template-columns: 28px minmax(0, 1fr);
   align-items: start;
   padding: var(--s1) var(--s2) var(--s1) 0;
+  border-radius: var(--r);
+}
+.todo.on {
+  background: var(--sel);
 }
 .todo + .todo {
   border-top: 1px solid var(--line);
@@ -49,13 +54,232 @@ a.todo-w[href]:hover {
 .todo.is-over .todo-w > :first-child {
   color: var(--dim);
 }
+.todo-s b {
+  font-weight: 600;
+}
+.todo-s .t-need {
+  color: var(--st-need);
+}
+.todo-s .t-work {
+  color: var(--st-work);
+}
+.todo-s .t-fail {
+  color: var(--st-fail);
+}
+.todo-s .t-done {
+  color: var(--st-done);
+}
+.todo-box[hidden] + .todo-w {
+  grid-column: 1 / -1;
+  padding-left: var(--s2);
+}
+
+/* The page: the list, and the opened one beside it. */
+.td-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(300px, 2fr) minmax(0, 3fr);
+}
+.td-grid [hidden] {
+  display: none;
+}
+.td-list,
+.td-page {
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--s3) var(--s4) var(--s6);
+}
+.td-list {
+  border-right: 1px solid var(--line);
+}
+.td-page {
+  padding: var(--s5) var(--s5) var(--s6);
+}
+.td-parts,
+.td-one {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s4);
+}
+.td-one {
+  max-width: var(--col);
+}
+.td-part-h {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  width: 100%;
+  min-height: 36px;
+  font-size: var(--fs2);
+  text-align: left;
+}
+.td-part-h b {
+  font-weight: 650;
+}
+.td-n {
+  color: var(--dim);
+  font-size: var(--fs2);
+  font-weight: 400;
+}
+.td-turn {
+  width: 12px;
+  color: var(--dim);
+  text-align: center;
+}
+.td-part-h[aria-expanded="true"] .td-turn {
+  transform: rotate(90deg);
+}
+.td-title {
+  margin: 0;
+  font-size: var(--fs5);
+  font-weight: 650;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.td-one h4 {
+  display: inline;
+  margin: 0;
+  font-size: var(--fs3);
+  font-weight: 650;
+}
+.td-one p {
+  margin: 0;
+}
+.td-rest,
+.td-message {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.td-message {
+  padding: var(--s1) 0 var(--s1) var(--s3);
+  border-left: 3px solid var(--line2);
+  color: var(--dim);
+}
+.td-link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.td-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+.td-when,
+.td-back,
+.td-edit,
+.td-form {
+  display: grid;
+  gap: var(--s3);
+}
+.td-back > .btn {
+  justify-self: start;
+}
+.td-form {
+  margin-bottom: var(--s4);
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.td-form p:empty {
+  display: none;
+}
+:is(.td-form, .td-edit, .td-when) :is(textarea, select, input) {
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 var(--s2);
+  border: 1px solid var(--line2);
+  border-radius: var(--r);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+}
+:is(.td-form, .td-edit) textarea {
+  width: 100%;
+  padding: var(--s2);
+  resize: vertical;
+}
+.td-works {
+  margin: var(--s2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.td-work {
+  display: grid;
+  gap: var(--s1);
+  padding: var(--s3) 0;
+  border-top: 1px solid var(--line);
+}
+.td-work-h {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+}
+.td-work-h b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.td-pj,
+.td-work-f {
+  color: var(--dim);
+  font-size: var(--fs2);
+}
+.td-work-h .pill {
+  margin-left: auto;
+}
+.td-work-s {
+  overflow-wrap: anywhere;
+}
+.td-work-f a[href] {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.td-follow summary {
+  min-height: 36px;
+  cursor: pointer;
+  font-size: var(--fs2);
+}
+/* Room for one of the two: the list, or the one that is open. */
+@media (max-width: 900px) {
+  .td-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .td-list {
+    border-right: 0;
+  }
+  .td-grid[data-open="page"] .td-list,
+  .td-grid[data-open="list"] .td-page {
+    display: none;
+  }
+  .td-page {
+    padding: var(--s4) var(--s4) var(--s6);
+  }
+  .td-title {
+    font-size: var(--fs4);
+  }
+}
 @media (pointer: coarse) {
   .todo {
     grid-template-columns: 44px minmax(0, 1fr);
   }
   .todo-box,
   .todo-w,
-  .todos-more {
+  .td-part-h,
+  .td-link,
+  .td-follow summary {
     min-height: 44px;
+  }
+  .td-work-f a[href] {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  :is(.td-form, .td-edit, .td-when) :is(textarea, select, input) {
+    min-height: 44px;
+    font-size: var(--field);
   }
 }

@@ -10,6 +10,8 @@ import {
   EXECUTIVE_SUMMARY_MOST,
   overrunQuestion,
   proposalsIn,
+  REMINDER_READS,
+  remindersIn,
   resolveAbout,
   type TadeEvent,
   type Waiting,
@@ -57,6 +59,7 @@ const LINES = [
 const ABOUT_LINES = [
   ...LINES,
   ...DOCUMENT_EVENTS,
+  ...REMINDER_READS,
   'watch_found',
   'schedule_fired',
   'task_created',
@@ -134,6 +137,7 @@ export function inboxMethods(
       documents: documentsIn(lines),
       proposals: proposalsIn(lines),
       asked: askedIn(lines),
+      reminders: remindersIn(lines),
       now: now(),
     })
   }

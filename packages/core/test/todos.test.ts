@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import type { TadeEvent } from '../src/events.ts'
 import {
+  REMINDER_READS,
+  remindersIn,
   TODO_READS,
   todoAskedBy,
+  todoDue,
   todoMarks,
+  todoNamed,
   todoOpen,
+  todoPart,
   todosFrom,
   todosIn,
-  todosOpenFirst,
+  todosInOrder,
   todoTitle,
 } from '../src/todos.ts'
 
@@ -42,12 +47,14 @@ describe('todosFrom', () => {
       }),
       line('task_created', 'shop/refunds', 5, { intent_spoken: 'Refunds', by: 'orchestrator' }),
     ])
-    expect(items.map((one) => one.task)).toEqual(['shop/refunds', 'app/login'])
+    expect(items.map((one) => one.id)).toEqual(['shop/refunds', 'app/login'])
     expect(items[1]?.asked).toBe('Fix the login\nit drops the session')
     expect(items[1]?.project).toBe('app')
     expect(todoTitle(items[1] ?? ({} as never))).toBe('Fix the login')
     expect(todoAskedBy(items[0] ?? ({} as never))).toBe('orchestrator')
-    expect(items.every((one) => one.stage === 'asked' && one.confirmed === null)).toBe(true)
+    expect(items.every((one) => one.work[0]?.stage === 'asked' && one.confirmed === null)).toBe(
+      true,
+    )
   })
 
   it('follows the work through working, finished, tested and merged, saying only what is so', () => {
@@ -60,10 +67,10 @@ describe('todosFrom', () => {
       line('task_done', 'app/login', 4, { by: 'agent', summary: 'fixed' }),
       line('review_settled', 'app/login', 5, { state: 'merged', url: 'https://x/1' }),
     ])
-    expect(item?.stage).toBe('finished')
-    expect(item?.finished).toEqual({ at: at(4), by: 'agent', summary: 'fixed' })
-    expect(item?.tested).toBe('passed')
-    expect(item?.reviewed).toEqual({ state: 'merged', url: 'https://x/1' })
+    expect(item?.work[0]?.stage).toBe('finished')
+    expect(item?.work[0]?.finished).toEqual({ at: at(4), by: 'agent', summary: 'fixed' })
+    expect(item?.work[0]?.tested).toBe('passed')
+    expect(item?.work[0]?.reviewed).toEqual({ state: 'merged', url: 'https://x/1' })
     expect(item && todoMarks(item)).toEqual(['finished', 'tested', 'merged'])
     // Merged and green is not the person saying it is what they wanted.
     expect(item?.confirmed).toBeNull()
@@ -75,7 +82,7 @@ describe('todosFrom', () => {
       line('task_created', 'app/login', 0, {}),
       line('check_ran', null, 1, { by: 'app/login', check: 'tests', state: 'failed' }),
     ])
-    expect(item?.tested).toBe('failed')
+    expect(item?.work[0]?.tested).toBe('failed')
     expect(item && todoMarks(item)).toContain('checks red')
   })
 
@@ -84,7 +91,7 @@ describe('todosFrom', () => {
       line('task_created', 'app/login', 0, {}),
       line('check_ran', 'app/login', 1, { check: 'tests', state: 'skipped' }),
     ])
-    expect(item?.tested).toBeNull()
+    expect(item?.work[0]?.tested).toBeNull()
   })
 
   it('takes the tick from the person, and back when the work starts again', () => {
@@ -97,7 +104,7 @@ describe('todosFrom', () => {
     expect(todoOpen(todosFrom(ticked)[0] ?? ({} as never))).toBe(false)
     const again = [...ticked, line('run_started', 'app/login', 3)]
     expect(todosFrom(again)[0]?.confirmed).toBeNull()
-    expect(todosFrom(again)[0]?.stage).toBe('working')
+    expect(todosFrom(again)[0]?.work[0]?.stage).toBe('working')
     const untick = [...ticked, line('todo_confirmed', 'app/login', 4, { confirmed: false })]
     expect(todosFrom(untick)[0]?.confirmed).toBeNull()
   })
@@ -151,17 +158,17 @@ describe('todosFrom', () => {
       line('run_exited', 'app/login', 3),
     ])
     expect(item && todoMarks(item)).toEqual(['stopped', 'review closed'])
-    expect(item?.built).toBe(false)
+    expect(item?.work[0]?.built).toBe(false)
   })
 
-  it('puts what is open first, each half newest first', () => {
+  it('puts what is done last, each part newest first', () => {
     const items = todosFrom([
       line('task_created', 'app/old', 0, {}),
       line('task_created', 'app/ticked', 1, {}),
       line('todo_confirmed', 'app/ticked', 2, {}),
       line('task_created', 'app/new', 3, {}),
     ])
-    expect(todosOpenFirst(items).map((one) => one.task)).toEqual([
+    expect(todosInOrder(items, Date.parse(at(9))).map((one) => one.id)).toEqual([
       'app/new',
       'app/old',
       'app/ticked',
@@ -198,9 +205,135 @@ describe('todosIn', () => {
       line('task_created', 'docs/c', 2, {}),
     ])
     expect(todosIn(items, null)).toHaveLength(3)
-    expect(todosIn(items, new Set(['app', 'shop'])).map((one) => one.task)).toEqual([
+    expect(todosIn(items, new Set(['app', 'shop'])).map((one) => one.id)).toEqual([
       'shop/b',
       'app/a',
     ])
+  })
+})
+
+const said = (minute: number, words: string) => line('said', null, minute, { text: words })
+const started = (task: string, minute: number, words: string, more: object = {}) =>
+  line('task_created', task, minute, { intent_spoken: words, by: 'orchestrator', ...more })
+
+describe('one instruction is one item', () => {
+  it('is one item for the words of one message, whatever it was split into', () => {
+    const items = todosFrom([
+      said(0, 'The checkout is broken on a phone, fix it everywhere'),
+      started('app/checkout', 1, 'The checkout is broken on a phone'),
+      started('shop/totals', 2, 'the checkout is  broken on a phone'),
+    ])
+    expect(items).toHaveLength(1)
+    expect(items[0]?.work.map((one) => one.task)).toEqual(['app/checkout', 'shop/totals'])
+    expect(items[0]?.projects).toEqual(['app', 'shop'])
+    expect(items[0]?.said?.words).toContain('everywhere')
+    expect(items[0] && todoMarks(items[0])).toEqual(['0 of 2 finished'])
+  })
+
+  it('keeps two requests of one message, and the same words said twice, apart', () => {
+    const one = todosFrom([
+      said(0, 'Fix the login. And update the docs'),
+      started('app/login', 1, 'Fix the login'),
+      started('app/docs', 1, 'update the docs'),
+    ])
+    expect(one).toHaveLength(2)
+    const twice = todosFrom([
+      said(0, 'Fix the login'),
+      started('app/login', 1, 'Fix the login'),
+      said(5, 'Fix the login'),
+      started('app/login-2', 6, 'Fix the login'),
+    ])
+    expect(twice).toHaveLength(2)
+  })
+
+  it('groups work with no message only under one plan, and says the message is not there', () => {
+    const items = todosFrom([
+      started('app/a', 1, 'Fix the login', { effort: 'login' }),
+      started('shop/a', 1, 'Fix the login', { effort: 'login' }),
+      started('app/b', 2, 'Fix the login'),
+    ])
+    expect(items.map((one) => one.work.length).sort()).toEqual([1, 2])
+    expect(items.every((one) => todoMarks(one).includes('message not found'))).toBe(true)
+  })
+
+  it('folds what an agent started under the instruction it came out of, and never counts it', () => {
+    const items = todosFrom([
+      said(0, 'Fix the login'),
+      started('app/login', 1, 'Fix the login'),
+      line('task_created', 'app/test', 2, { intent_spoken: 'Add a test', by: 'agent:app/login' }),
+      line('task_created', 'app/lost', 3, { intent_spoken: 'Odd job', by: 'agent:app/gone' }),
+    ])
+    const [lost, login] = items
+    expect(login?.work.map((one) => one.task)).toEqual(['app/login'])
+    expect(login?.followUps.map((one) => one.task)).toEqual(['app/test'])
+    expect(lost?.kind).toBe('agents')
+    expect(lost && todoPart(lost, 0)).toBe('agents')
+  })
+
+  it('is ticked by old ticks once every row of it was, and unticked by more work for it', () => {
+    const made = [
+      said(0, 'Fix the login'),
+      started('app/login', 1, 'Fix the login'),
+      started('shop/login', 1, 'Fix the login'),
+      line('todo_confirmed', 'app/login', 2, { confirmed: true, by: 'you' }),
+    ]
+    expect(todosFrom(made)[0]?.confirmed).toBeNull()
+    const all = [...made, line('todo_confirmed', 'shop/login', 3, { confirmed: true, by: 'you' })]
+    expect(todosFrom(all)[0]?.confirmed).not.toBeNull()
+    const now = [...made, line('todo_confirmed', null, 4, { todo: 'app/login', confirmed: true })]
+    expect(todosFrom(now)[0]?.confirmed).not.toBeNull()
+    const more = [...now, started('docs/login', 5, 'Fix the login', { todo: 'app/login' })]
+    expect(todosFrom(more)).toHaveLength(1)
+    expect(todosFrom(more)[0]?.confirmed).toBeNull()
+  })
+
+  it('stays ticked where an agent known to be at work carries on', () => {
+    const ticked = [
+      said(0, 'Fix the login'),
+      started('app/login', 1, 'Fix the login'),
+      line('run_started', 'app/login', 2),
+      line('todo_confirmed', null, 3, { todo: 'app/login', confirmed: true }),
+      line('run_exited', 'app/login', 4),
+      line('run_started', 'app/login', 5),
+    ]
+    expect(todosFrom(ticked)[0]?.confirmed).not.toBeNull()
+    const again = [
+      ...ticked,
+      line('task_done', 'app/login', 6),
+      line('run_started', 'app/login', 7),
+    ]
+    expect(todosFrom(again)[0]?.confirmed).toBeNull()
+  })
+})
+
+describe('one of their own', () => {
+  const now = Date.parse(at(30))
+  const mine = line('todo_added', null, 0, { todo: 'todo:1', words: 'Call the shop', by: 'you' })
+
+  it('has no agent, and is theirs until it is given to Tade', () => {
+    const [item] = todosFrom([mine])
+    expect(item).toMatchObject({ id: 'todo:1', kind: 'yours', work: [], project: '' })
+    expect(item && todoPart(item, now)).toBe('yours')
+    const [given] = todosFrom([
+      mine,
+      said(1, `Call the shop ${todoNamed('todo:1')}`),
+      started('app/shop', 2, 'Call the shop'),
+    ])
+    expect(given).toMatchObject({ id: 'todo:1', kind: 'yours' })
+    expect(given?.work.map((one) => one.task)).toEqual(['app/shop'])
+  })
+
+  it('is later until its time, then due at the top, and gone from there once ticked', () => {
+    const later = line('todo_changed', null, 1, { todo: 'todo:1', until: now })
+    const [item] = todosFrom([mine, later])
+    if (item === undefined) throw new Error('no item')
+    expect([todoPart(item, now - 1), todoPart(item, now)]).toEqual(['later', 'look'])
+    expect(todoDue(item, now)).toBe(true)
+    expect(remindersIn([mine, later])).toEqual([
+      { id: 'todo:1', words: 'Call the shop', project: '', until: now },
+    ])
+    const ticked = line('todo_confirmed', null, 2, { todo: 'todo:1', confirmed: true })
+    expect(remindersIn([mine, later, ticked])).toEqual([])
+    expect(REMINDER_READS).toContain('todo_confirmed')
   })
 })

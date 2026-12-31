@@ -9,6 +9,7 @@
       "!**/test/golden",
       "!images",
       "!packages/harnesses/durable/vendor",
+      "!packages/web/vendor",
       "!packages/web/src/assets/tade-mark.js"
     ]
   },

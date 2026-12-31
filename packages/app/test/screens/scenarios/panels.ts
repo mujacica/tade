@@ -1,4 +1,4 @@
-import type { Todo } from '@tade/core'
+import type { Todo, TodoWork } from '@tade/core'
 import { initialState, withProjects } from '../../../src/model.ts'
 import {
   branchMenuItems,
@@ -269,33 +269,73 @@ export const PANEL_SCREENS: Scenario[] = [
     }),
   },
   {
+    name: 'the-documents-menu',
+    about:
+      '/documents: what agents wrote, by the day it was written, with what waits on a decision marked. Words and tables are read here, a picture and a PDF open in their app and a page in the browser.',
+    state: {
+      ...base(),
+      panel: { ...menuPanel({ kind: 'documents', of: '' }, 'Documents'), index: 1 },
+    },
+    frame: frame({
+      panel: {
+        items: [
+          { id: 'day:Today', label: 'Today', off: ' ', divider: false },
+          { id: '1', label: 'search-plan.md', note: 'to decide · search · 15:50' },
+          {
+            id: '2',
+            label: 'checkout-before-after.png',
+            note: 'checkout · opens in its app · 14:30',
+          },
+          { id: '3', label: 'refunds-december.csv', note: 'checkout · 13:30' },
+          { id: 'day:Yesterday', label: 'Yesterday', off: ' ', divider: true },
+          { id: '4', label: 'label-guide.pdf', note: 'checkout · opens in its app · 18:30' },
+          { id: '5', label: 'load-report.html', note: 'search · opens in the browser · 17:05' },
+          {
+            id: '6',
+            label: 'settings',
+            note: '6 pictures · search · opens in its app · 14:30',
+          },
+        ],
+      },
+    }),
+  },
+  {
     name: 'the-to-do-list',
     about:
-      '/todos: every piece of work that was asked for, newest first, in the words it was asked in, and how far each got — asked, working, finished, tested, merged — with the one box that is yours to tick. Tab widens it from the project to its group and everything; typing narrows it.',
+      '/todos: every instruction of yours, one row each however many agents work on it, by where it stands: for you to look at, working, your own, later and done. The box is yours to tick, typing narrows it and adds one of your own, and tab widens it from the project to its group and everything.',
     state: { ...base(), panel: { ...todosPanel('all'), index: 1 } },
     frame: frame({
       panel: {
         todos: {
           over: null,
           reading: false,
+          now: NOW,
           items: [
-            todo('checkout/stripe-v15', 'Move checkout to Stripe v15', 2, { stage: 'working' }),
-            todo('checkout/refunds', 'Refunds go through the ledger', 50, {
-              stage: 'finished',
-              tested: 'passed',
-              by: 'orchestrator',
+            todo('Refunds go through the ledger', 50, [
+              { task: 'checkout/refunds', stage: 'finished', tested: 'passed' },
+            ]),
+            todo('Move checkout to Stripe v15', 2, [
+              { task: 'checkout/stripe-v15', stage: 'finished', tested: 'passed' },
+              { task: 'search/stripe-links', stage: 'finished' },
+              { task: 'checkout/receipts', stage: 'working' },
+            ]),
+            todo('Call the print shop about the label size', 1500, []),
+            todo('Look at the import costs again', 1600, [], {
+              until: NOW + 3 * 24 * 60 * 60_000,
             }),
-            todo('search/pagination', 'Paginate the search results', 120, {
-              stage: 'finished',
-              tested: 'passed',
-              reviewed: { state: 'merged', url: 'https://github.com/acme/search/pull/88' },
-              confirmed: { at: '2026-09-13T13:00:00.000Z', by: 'you' },
-            }),
-            todo('checkout/webhook-retries', 'The webhook retries twice', 200, {
-              stage: 'finished',
-              tested: 'failed',
-              by: 'agent:checkout/refunds',
-            }),
+            todo(
+              'Paginate the search results',
+              120,
+              [
+                {
+                  task: 'search/pagination',
+                  stage: 'finished',
+                  tested: 'passed',
+                  reviewed: { state: 'merged', url: 'https://github.com/acme/search/pull/88' },
+                },
+              ],
+              { confirmed: { at: '2026-09-13T13:00:00.000Z', by: 'you' } },
+            ),
           ],
         },
       },
@@ -587,19 +627,41 @@ export const PANEL_SCREENS: Scenario[] = [
   },
 ]
 
-/** One to-do item, asked `minutes` before the screens' clock. */
-function todo(task: string, asked: string, minutes: number, over: Partial<Todo> = {}): Todo {
+/** One to-do item, asked `minutes` before the screens' clock; with no work it is the person's own. */
+function todo(
+  asked: string,
+  minutes: number,
+  work: readonly (Partial<TodoWork> & { task: string })[],
+  over: Partial<Todo> = {},
+): Todo {
+  const at = new Date(NOW - minutes * 60_000).toISOString()
+  const all = work.map(
+    (one): TodoWork => ({
+      project: one.task.split('/')[0] ?? one.task,
+      asked,
+      by: 'you',
+      at,
+      stage: 'asked',
+      finished: null,
+      tested: null,
+      reviewed: null,
+      built: false,
+      ...one,
+    }),
+  )
+  const projects = [...new Set(all.map((one) => one.project))]
   return {
-    task,
-    project: task.split('/')[0] ?? task,
+    id: all[0]?.task ?? `todo:${minutes}`,
+    kind: all.length === 0 ? 'yours' : 'asked',
     asked,
     by: 'you',
-    at: new Date(NOW - minutes * 60_000).toISOString(),
-    stage: 'asked',
-    finished: null,
-    tested: null,
-    reviewed: null,
-    built: false,
+    at,
+    said: null,
+    project: projects[0] ?? '',
+    projects,
+    work: all,
+    followUps: [],
+    until: null,
     confirmed: null,
     ...over,
   }

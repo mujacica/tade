@@ -2,6 +2,7 @@ import { constants } from 'node:fs'
 import { type FileHandle, lstat, open, readdir, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { Readable } from 'node:stream'
 import {
   type Config,
   type Document,
@@ -26,15 +27,20 @@ import {
   DOCUMENT_HTML,
   DOCUMENT_PICTURE,
   DOCUMENT_PIECE,
+  DOCUMENT_TILE,
+  DOCUMENT_TILE_READ,
   DOCUMENTS_PAGE,
   type DocumentIn,
   type DocumentPiece,
   type DocumentRow,
   type DocumentScope,
+  documentKind,
   documentRow,
   noDocument,
   noDocuments,
   noPicture,
+  noTile,
+  PICTURE_NAME,
   type Places,
   pictureType,
   pieceEnd,
@@ -101,15 +107,15 @@ export function projectsOf(scopes: readonly DocumentScope[], of: string): string
   return scopes.find((one) => one.id === of)?.projects ?? []
 }
 
-/** Drawn by the document that shows them, never listed as documents themselves. */
-const PICTURES = /\.(png|jpe?g|gif|webp|svg|ico|heic)$/i
+/** From how many pictures in one folder they are listed as the folder, once, and not one by one. */
+export const SET_FROM = 4
 /** How many files of one project are looked at, and how far down. */
 const LOOSE_MOST = 500
 const LOOSE_DEEP = 4
 
 /**
  * The files in these projects' documents folders that no agent handed over, as documents: a second
- * page, a script or a patch written beside one. No link is followed and no hidden file is one.
+ * page, a picture, a script or a patch written beside one. No link is followed and no hidden file is one.
  */
 export async function looseFiles(
   home: string,
@@ -135,7 +141,7 @@ async function looseIn(home: string, project: string, had: ReadonlySet<string>) 
       if (one.name.startsWith('.') || out.length >= LOOSE_MOST) continue
       if (one.isDirectory() && deep < LOOSE_DEEP)
         await into(path, task ?? `${project}/${one.name}`, deep + 1)
-      else if (one.isFile() && task !== null && !had.has(path) && !PICTURES.test(one.name)) {
+      else if (one.isFile() && task !== null && !had.has(path)) {
         const found = await looseAt(task, path)
         if (found !== null) out.push(found)
       }
@@ -144,6 +150,36 @@ async function looseIn(home: string, project: string, had: ReadonlySet<string>) 
   await into(root, null, 0)
   return out
 }
+
+/** The pictures of one folder, listed once: the newest stands for them, and is what opens. */
+export interface PictureSet {
+  name: string
+  pictures: Document[]
+}
+
+/** Files newest first, each folder of many pictures as its newest one, with what it stands for. */
+export function inSets(home: string, files: readonly Document[]): Map<Document, PictureSet | null> {
+  const folders = new Map<string, Document[]>()
+  for (const one of files) {
+    if (!PICTURE_NAME.test(one.path)) continue
+    const folder = dirname(one.path)
+    folders.set(folder, [...(folders.get(folder) ?? []), one])
+  }
+  const out = new Map<Document, PictureSet | null>()
+  for (const one of files) {
+    const folder = dirname(one.path)
+    const its = PICTURE_NAME.test(one.path) ? (folders.get(folder) ?? []) : []
+    if (its.length < SET_FROM) out.set(one, null)
+    else if (its[0] === one) {
+      // One beside the documents is the task's own folder, and has its name.
+      const inside = relative(taskDocumentsDir(home, one.task), folder)
+      out.set(one, { name: inside === '' ? taskName(one.task) : inside, pictures: its })
+    }
+  }
+  return out
+}
+
+const taskName = (task: string): string => task.slice(task.indexOf('/') + 1)
 
 /** One such file as a document nobody handed over; null where it is not there. */
 async function looseAt(task: string, path: string): Promise<Document | null> {
@@ -254,16 +290,35 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
     loose.add(file)
     return file
   }
-  const rowOf = (one: Document): DocumentRow =>
+  const rowOf = (one: Document, set: PictureSet | null = null): DocumentRow =>
     documentRow(
-      { ...documentIn(held.home, one, held.known()), ...(loose.has(one) ? { loose: true } : {}) },
+      {
+        ...documentIn(held.home, one, held.known()),
+        ...(loose.has(one) ? { loose: true } : {}),
+        ...(set === null ? {} : { set: { name: set.name, pictures: set.pictures.length } }),
+      },
       BUDGET,
     )
+  /** The pictures in one's folder, newest first: what a set of them is, by name. */
+  const beside = async (one: Document): Promise<string[]> => {
+    const folder = dirname(one.path)
+    const entries = await readdir(folder, { withFileTypes: true })
+    const names = entries.filter(
+      (each) => each.isFile() && !each.name.startsWith('.') && PICTURE_NAME.test(each.name),
+    )
+    const files = await Promise.all(
+      names.slice(0, LOOSE_MOST).map((each) => looseAt(one.task, join(folder, each.name))),
+    )
+    return files
+      .filter((each) => each !== null)
+      .sort((a, b) => b.at.localeCompare(a.at) || a.path.localeCompare(b.path))
+      .map((each) => documentName(held.home, each))
+  }
   const unread = (task: string, err: unknown) =>
     held.trouble(task, err instanceof Error ? err : new Error(String(err)))
 
   return {
-    async list({ from, of }) {
+    async list({ from, of, by = 'waiting', only = 'all' }) {
       const told = all()
       if (told === null) return noDocuments('early')
       const config = held.config()
@@ -280,10 +335,23 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
         return []
       })
       for (const one of files) loose.add(one)
-      const listed = [...inOrder(every, waiting), ...files]
+      const sets = inSets(held.home, files)
+      const narrowed = [...inOrder(every, waiting), ...sets.keys()].filter((one) =>
+        only === 'all'
+          ? true
+          : only === 'decide'
+            ? waiting.has(one)
+            : documentKind(one.path) === only,
+      )
+      const listed =
+        by === 'date'
+          ? narrowed.sort((a, b) => b.at.localeCompare(a.at) || a.path.localeCompare(b.path))
+          : narrowed
       return {
         ...noDocuments(null),
-        documents: listed.slice(from, from + DOCUMENTS_PAGE).map(rowOf),
+        documents: listed
+          .slice(from, from + DOCUMENTS_PAGE)
+          .map((one) => rowOf(one, sets.get(one))),
         all: listed.length,
         waiting: waiting.size,
         from,
@@ -331,7 +399,8 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
       const one = await found(task, name)
       if (typeof one === 'string') return { html: '', why: one }
       if (one.state !== 'written') return { html: '', why: one.state }
-      if (!HTML.test(name)) return { html: '', why: 'none' }
+      // An `.svg` can carry a script: it is drawn in the same closed frame, never as a picture.
+      if (!HTML.test(name) && !/\.svg$/i.test(name)) return { html: '', why: 'none' }
       try {
         if (!(await isOwn(held.home, one))) return { html: '', why: 'gone' }
         const read = await readWhole(one.path, DOCUMENT_HTML)
@@ -347,7 +416,66 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
         return { html: '', why: 'unread' }
       }
     },
+
+    async tile({ task, name }) {
+      const one = await found(task, name)
+      if (typeof one === 'string') return noTile(one)
+      if (one.state !== 'written') return noTile(one.state)
+      try {
+        if (!(await isOwn(held.home, one))) return noTile('gone')
+        if (PICTURE_NAME.test(name)) return { ...noTile(null), pictures: await beside(one) }
+        const got = await pieceOf(one.path, 0, '', DOCUMENT_TILE_READ)
+        if (typeof got === 'string') return noTile(got)
+        const { text } = cleanPiece(got, held.known())
+        const said = shortenPaths(HTML.test(name) ? wordsOf(text) : text, held.places(task))
+        return { ...noTile(null), words: said.trimStart().slice(0, DOCUMENT_TILE) }
+      } catch (err) {
+        if (isGone(err)) return noTile('gone')
+        unread(task, err)
+        return noTile('unread')
+      }
+    },
+
+    async file({ task, name }) {
+      const one = await found(task, name)
+      if (typeof one === 'string' || one.state !== 'written') return null
+      try {
+        if (!(await isOwn(held.home, one))) return null
+        const handle = await opened(one.path)
+        try {
+          const { size } = await fileIn(handle)
+          // No more than it said it was, where it is written on while it is sent.
+          const read =
+            size === 0
+              ? Readable.from([])
+              : handle.createReadStream({ start: 0, end: size - 1, autoClose: true })
+          if (size === 0) await handle.close()
+          return { name: name.split('/').at(-1) ?? name, bytes: size, read }
+        } catch (err) {
+          await handle.close().catch((also: unknown) => unread(task, also))
+          throw err
+        }
+      } catch (err) {
+        if (!isGone(err)) unread(task, err)
+        return null
+      }
+    },
   }
+}
+
+/** What an `.html` page says at its start, for its small preview: no tag, script or style of it. */
+function wordsOf(html: string): string {
+  return html
+    .replace(/<(script|style|head)\b[\s\S]*?(<\/\1\s*>|$)/gi, ' ')
+    .replace(/<!--[\s\S]*?(-->|$)/g, ' ')
+    .replace(/<\/(p|div|h[1-6]|li|tr|table|section|header)\s*>|<br\b[^>]*>/gi, '\n')
+    .replace(/<[^>]*(>|$)/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\s*\n\s*/g, '\n')
 }
 
 /** What is drawn as a page rather than read as words. */

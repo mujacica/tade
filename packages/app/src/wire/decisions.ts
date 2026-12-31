@@ -25,6 +25,7 @@ import {
   inboxLaterIn,
   inboxPulseAt,
   inboxSeenIn,
+  isReminder,
   LATER_CHOICES,
   LATER_WORDS,
   LEFTOVERS_KEY,
@@ -37,6 +38,8 @@ import {
   overridesFrom,
   overrunQuestion,
   proposalsIn,
+  REMINDER_KEY,
+  remindersIn,
   type SetChange,
   seenMark,
   setsAt,
@@ -84,7 +87,7 @@ import {
   type WebSharing,
 } from '@tade/web'
 import { waitingPlaces } from '@tade/web/threads-out'
-import { triageDocument } from '@tade/workbench'
+import { changeTodo, confirmTodo, triageDocument } from '@tade/workbench'
 import { laneReasonOut } from '../away.ts'
 import { handedLine, handedSays, proposalsStanding, waitingTasksOf } from '../decisions.ts'
 import type { Frame } from '../frame.ts'
@@ -388,6 +391,7 @@ export class Decisions implements Subject {
         dismissed: inboxDismissedIn(events),
         guests: this.deps.sharing?.store.live() ?? [],
         capped: this.capped(),
+        reminders: remindersIn(events),
         gated: this.wire.live?.queueFacts().gated ?? new Set(),
         now: this.wire.now(),
       }),
@@ -1356,6 +1360,12 @@ export class Decisions implements Subject {
     by: string,
   ): Promise<void> {
     const until = when === 'back' ? 0 : laterUntil(when, this.wire.now())
+    // A reminder is put off on the to-do list it is on: gone from here until then, like there.
+    if (isReminder(item) && until !== null && until > 0) {
+      const id = item.key.slice(REMINDER_KEY.length)
+      await changeTodo(this.wire.opts.client.log, { item: id, until, by })
+      return
+    }
     await this.wire.opts.client.log.append({
       type: 'inbox_later',
       task: item.task,
@@ -1435,6 +1445,16 @@ export class Decisions implements Subject {
     await this.refreshed()
   }
 
+  /** A reminder ticked off the to-do list from the Inbox: the same tick the list writes. */
+  private async tickReminder(item: Waiting, by: string): Promise<void> {
+    await confirmTodo(this.wire.opts.client.log, {
+      item: item.key.slice(REMINDER_KEY.length),
+      confirmed: true,
+      by,
+    })
+    await this.refreshed()
+  }
+
   /**
    * A stopped agent's item the person handed over, put away by the orchestrator that has it
    * (`tade_inbox_dismiss`): only while it is with it, and never one a gate holds or that asks
@@ -1466,10 +1486,15 @@ export class Decisions implements Subject {
   async dismissAs(call: DismissCall, by: string): Promise<Outcome> {
     const item = this.waiting().find((one) => one.key === call.item)
     if (item === undefined) throw new NotThere('that one is not waiting any more')
-    if (!dismissable(item))
+    const reminder = isReminder(item)
+    if (!reminder && !dismissable(item))
       throw new NotOffered('that one waits for an answer: it cannot be dismissed')
     const now = dismissRev(item)
     if (now !== call.was) throw new Moved('that one has changed since it was drawn', now)
+    if (reminder) {
+      await this.tickReminder(item, by)
+      return { did: true, rev: now, said: 'Ticked off.' }
+    }
     await this.dismissWrite(item, 'away', by)
     return { did: true, rev: now, said: 'Dismissed.' }
   }
@@ -1657,6 +1682,10 @@ export class Decisions implements Subject {
       const kept = await this.wire.opts.client.changeSchedule({ id, change: 'resume', by: 'you' })
       this.forget()
       return `${kept?.name ?? id} is back on`
+    }
+    if (isReminder(item)) {
+      await this.tickReminder(item, 'you')
+      return 'ticked off'
     }
     if (dismissable(item)) {
       // Read again: an agent that moved while the press was held has something new to say.

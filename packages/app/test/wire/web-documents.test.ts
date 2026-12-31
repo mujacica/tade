@@ -1,9 +1,10 @@
 import { mkdir, symlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { ConfigSchema, type Document, type TadeEvent, taskDir, taskDocumentsDir } from '@tade/core'
-import { DOCUMENT_PICTURE, DOCUMENT_PIECE } from '@tade/web'
+import { DOCUMENT_PICTURE, DOCUMENT_PIECE, DOCUMENT_TILE, type DocumentOnly } from '@tade/web'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { documentReads } from '../../src/wire/document-reads.ts'
 import {
   documentName,
   documentScopes,
@@ -272,7 +273,7 @@ describe('files beside the documents, that nobody handed over', () => {
   const names = async (of = '') =>
     (await read().list({ from: 0, of })).documents.map((one) => [one.name, one.loose === true])
 
-  it('are listed after the documents, never a picture, a hidden file or what a link leads to', async () => {
+  it('are listed after the documents, never a hidden file or what a link leads to', async () => {
     await wrote('a.md', 'a')
     await beside('mockup.html', '<p>hi</p>')
     await beside('parts/fix.patch', '+a')
@@ -288,7 +289,7 @@ describe('files beside the documents, that nobody handed over', () => {
         .slice(1)
         .map(([name]) => name)
         .sort(),
-    ).toEqual(['mockup.html', 'parts/fix.patch'])
+    ).toEqual(['mockup.html', 'parts/fix.patch', 'shot.png'])
     expect(got.slice(1).every(([, loose]) => loose)).toBe(true)
     // Read like any other, and only what the list would name.
     expect((await piece('parts/fix.patch')).words).toBe('+a')
@@ -297,12 +298,74 @@ describe('files beside the documents, that nobody handed over', () => {
     expect(troubles).toEqual([])
   })
 
+  it('are listed by date or by kind, and a folder of pictures once', async () => {
+    await wrote('a.md', 'a')
+    await beside('t.csv', 'a,b')
+    for (const n of [1, 2, 3, 4]) await beside(`shots/${n}.png`, 'x')
+    await beside('one.png', 'x')
+    const list = async (only: DocumentOnly) =>
+      (await read().list({ from: 0, of: '', by: 'date', only })).documents
+    const all = await list('all')
+    expect(all).toHaveLength(4)
+    expect(all.at(-1)?.name).toBe('a.md')
+    expect((await list('tables')).map((one) => one.name)).toEqual(['t.csv'])
+    expect((await list('text')).map((one) => one.name)).toEqual(['a.md'])
+    const sets = (await list('pictures')).map((one) => one.set ?? null)
+    expect(sets).toContainEqual({ name: 'shots', pictures: 4 })
+    expect(sets).toHaveLength(2)
+    const tile = await read().tile({ task: TASK, name: 'shots/1.png' })
+    expect(tile.pictures.sort()).toEqual([1, 2, 3, 4].map((n) => `shots/${n}.png`))
+  })
+
+  it('go to a tade/1 device without the pictures, which it could only read as words', async () => {
+    await wrote('a.md', 'a')
+    await beside('mock.html', '<p>hi</p>')
+    await beside('one.png', 'x')
+    const reads = documentReads(() => read())
+    const list = async (loose: boolean) =>
+      (
+        JSON.parse(await reads.list('app', 0, 60_000, loose)) as { documents: { name: string }[] }
+      ).documents.map((one) => one.name)
+    expect(await list(true)).toEqual(['a.md', 'mock.html'])
+    expect(await list(false)).toEqual(['a.md'])
+  })
+
   it('are nobody’s where the project is not open here', async () => {
     await beside('x.md', 'x', 'closed/one')
     expect(await names()).toEqual([])
     expect((await read().piece({ task: 'closed/one', name: 'x.md', from: 0, file: '' })).why).toBe(
       'none',
     )
+  })
+})
+
+describe('a small preview, and the file itself', () => {
+  const tile = (name: string) => read().tile({ task: TASK, name })
+
+  it('is a document’s first words, cleaned, and a page’s without its tags', async () => {
+    await wrote('a.md', `# Plan s3cret-key-value-1234\n${'word '.repeat(9_000)}`)
+    await wrote('a.html', '<style>p{}</style><h1>Plan</h1><script>x()</script><p>One &amp; two</p>')
+    const words = (await tile('a.md')).words
+    expect(words).toMatch(/^# Plan /)
+    expect(words).not.toContain('s3cret')
+    expect(words.length).toBeLessThanOrEqual(DOCUMENT_TILE)
+    expect((await tile('a.html')).words.trim()).toBe('Plan\nOne & two')
+    expect(await tile('none.md')).toMatchObject({ words: '', why: 'none' })
+  })
+
+  it('is the file’s own bytes, and never what a link leads to', async () => {
+    await wrote('a.pdf', PNG)
+    await wrote('empty.csv', '')
+    const file = (name: string) => read().file({ task: TASK, name })
+    const got = await file('a.pdf')
+    expect(got).toMatchObject({ name: 'a.pdf', bytes: PNG.length })
+    expect(Buffer.concat((await got?.read.toArray()) ?? [])).toEqual(PNG)
+    expect(await (await file('empty.csv'))?.read.toArray()).toEqual([])
+    const outside = join(home, 'outside.txt')
+    await writeFile(outside, 'secret')
+    await symlink(outside, pathOf('link.txt'))
+    expect(await file('link.txt')).toBeNull()
+    expect(await file('none.md')).toBeNull()
   })
 })
 

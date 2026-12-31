@@ -1,3 +1,4 @@
+import type { Readable } from 'node:stream'
 import { z } from 'zod'
 import { type Budget, textOf } from './page.ts'
 import { type Said, SaidSchema } from './said.ts'
@@ -36,6 +37,8 @@ export interface DocumentIn {
   decided: { by: string; words: string; at: number; approved: boolean } | null
   /** In its task's documents folder and never handed over: read here, and nothing to decide. */
   loose?: boolean
+  /** A folder of pictures said as its newest one: the folder's name, and how many. */
+  set?: { name: string; pictures: number } | null
 }
 
 export const DocumentRowSchema = z.strictObject({
@@ -60,6 +63,8 @@ export const DocumentRowSchema = z.strictObject({
     .nullable(),
   /** A file beside the documents that nobody handed over. Absent for one that was. */
   loose: z.boolean().optional(),
+  /** A folder of pictures, listed as its newest one. Absent for anything else. */
+  set: z.strictObject({ name: z.string(), pictures: z.int().positive() }).optional(),
   /** What deciding about it must still find true. Opaque, like a task's. */
   rev: z.string(),
 })
@@ -115,6 +120,7 @@ export function documentRow(one: DocumentIn, budget: Pick<Budget, 'text'>): Docu
             approved: one.decided.approved,
           },
     ...(one.loose === true ? { loose: true } : {}),
+    ...(one.set ? { set: one.set } : {}),
     rev: documentRev(one),
   }
 }
@@ -140,7 +146,26 @@ export const DOCUMENT_WHYS = {
 } as const
 export type DocumentWhy = keyof typeof DOCUMENT_WHYS
 
-/** One answer of the list: undecided first, newest first in each half. */
+/** The kinds a list can be narrowed to, by a file's name. */
+export const DOCUMENT_KINDS = ['text', 'pictures', 'tables', 'pages'] as const
+export type DocumentKind = (typeof DOCUMENT_KINDS)[number]
+/** What a list is narrowed to: everything, what waits on the person, or one kind. */
+export const DOCUMENT_ONLY = ['all', 'decide', ...DOCUMENT_KINDS] as const
+export type DocumentOnly = (typeof DOCUMENT_ONLY)[number]
+
+export const PICTURE_NAME = /\.(png|jpe?g|gif|webp|svg|ico|heic)$/i
+const TEXT_NAME =
+  /(^|\/)[^./]+$|\.(md|markdown|mdx|txt|log|jsonl?|ya?ml|toml|xml|[cm]?[jt]sx?|py|rb|rs|go|java|kt|swift|c|h|cpp|sh|zsh|sql|css|patch|diff|tsv|ini|conf|env)$/i
+
+/** What kind a file is by its name; null for one the page only names. */
+export function documentKind(name: string): DocumentKind | null {
+  if (PICTURE_NAME.test(name)) return 'pictures'
+  if (/\.csv$/i.test(name)) return 'tables'
+  if (/\.(html?|pdf)$/i.test(name)) return 'pages'
+  return TEXT_NAME.test(name) ? 'text' : null
+}
+
+/** One answer of the list: undecided first, newest first in each half; newest first where asked `by` date. */
 export interface DocumentsPage {
   documents: DocumentRow[]
   /** How many there are, and how many of them nobody has decided about. */
@@ -179,6 +204,28 @@ export interface DocumentPicture {
   why: DocumentWhy | string | null
 }
 
+/**
+ * What a small preview of one draws: its first words, cleaned and with an `.html` one's tags out,
+ * and for a picture the names of every one in its folder, newest first. A picture's own is its
+ * route (`document small`), so the list never carries one.
+ */
+export interface DocumentTile {
+  words: string
+  pictures: string[]
+  why: DocumentWhy | string | null
+}
+
+/** The most words a small preview has, and the most of a file read for them. */
+export const DOCUMENT_TILE = 900
+export const DOCUMENT_TILE_READ = 4 * 1024
+
+/** A document's own bytes, to be saved or read by the page's PDF reader: never cleaned, and never held whole. */
+export interface DocumentFile {
+  name: string
+  bytes: number
+  read: Readable
+}
+
 /** An `.html` document, whole and cleaned, for the frame it is drawn in (`headers.ts`'s `FRAMED_CSP`). */
 export interface DocumentHtml {
   html: string
@@ -197,6 +244,7 @@ export const noDocument = (
   why: DocumentPiece['why'],
   row: DocumentRow | null = null,
 ): DocumentPiece => ({ row, words: '', from: 0, next: null, bytes: 0, file: '', why })
+export const noTile = (why: DocumentTile['why']): DocumentTile => ({ words: '', pictures: [], why })
 export const noPicture = (why: DocumentPicture['why']): DocumentPicture => ({
   type: '',
   data: '',
@@ -222,7 +270,12 @@ export type DocumentAsked = z.infer<typeof DocumentAsked>
 /** Whose: a scope's id, `p:` and one project's name, or nothing for every one. */
 const Of = z.string().max(200).default('')
 
-const ListWanted = z.strictObject({ from: Whole.default('0'), of: Of })
+const ListWanted = z.strictObject({
+  from: Whole.default('0'),
+  of: Of,
+  by: z.enum(['waiting', 'date']).default('waiting'),
+  only: z.enum(DOCUMENT_ONLY).default('all'),
+})
 const PieceWanted = z.strictObject({
   task: ID,
   name: Name,
@@ -231,9 +284,9 @@ const PieceWanted = z.strictObject({
 })
 const PictureWanted = z.strictObject({ task: ID, name: Name, src: z.string().min(1).max(500) })
 
-export type DocumentsKind = 'list' | 'piece' | 'picture' | 'html'
+export type DocumentsKind = 'list' | 'piece' | 'picture' | 'html' | 'tile' | 'file'
 export interface DocumentsWanted {
-  list: { from: number; of: string }
+  list: { from: number; of: string; by?: 'waiting' | 'date'; only?: DocumentOnly }
   /**
    * `most`, where set, is the bytes of the file one piece takes in place of
    * `DOCUMENT_PIECE`: what a read that must fit a frame asks (`tade/1`'s
@@ -242,6 +295,8 @@ export interface DocumentsWanted {
   piece: { task: string; name: string; from: number; file: string; most?: number }
   picture: { task: string; name: string; src: string }
   html: { task: string; name: string }
+  tile: { task: string; name: string }
+  file: { task: string; name: string }
 }
 
 /** What a request's query asks for, or null where it asks for nothing there is. */
@@ -255,6 +310,8 @@ export function documentsWanted<K extends DocumentsKind>(
     piece: PieceWanted,
     picture: PictureWanted,
     html: DocumentAsked,
+    tile: DocumentAsked,
+    file: DocumentAsked,
   }[kind].safeParse(given)
   if (!read.success) return null
   const { from, ...rest } = read.data as { from?: string }
@@ -267,6 +324,9 @@ export interface WebDocuments {
   piece(wanted: DocumentsWanted['piece']): Promise<DocumentPiece>
   picture(wanted: DocumentsWanted['picture']): Promise<DocumentPicture>
   html(wanted: DocumentsWanted['html']): Promise<DocumentHtml>
+  tile(wanted: DocumentsWanted['tile']): Promise<DocumentTile>
+  /** Null where there is no such file to read. */
+  file(wanted: DocumentsWanted['file']): Promise<DocumentFile | null>
 }
 
 /**

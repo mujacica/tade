@@ -7,6 +7,7 @@ import { overrunQuestion } from './overrun.ts'
 import { type Document, waitingDocuments } from './produces.ts'
 import type { ProposalStanding } from './proposals.ts'
 import { GUEST_ANSWERS, GUEST_KEY, type GuestComment, guestSays, type Share } from './shares.ts'
+import type { Reminder } from './todos.ts'
 import { CAPPED_KEY, type CappedWatch, cappedLine } from './watch-cap.ts'
 
 // What waits on somebody, in one list, for every surface: the window's
@@ -477,6 +478,12 @@ export function inboxDismissedIn(events: readonly TadeEvent[]): Map<string, Dism
 /** A stopped agent's reason that is a request: a yes/no or a question, up in its own lane. */
 const REQUESTS = /^(?:wants approval|wants permission|asks you)\b/
 
+/** Whether an item is a reminder of the person's own: ticked off its list, and answered no other way. */
+export const isReminder = (item: Pick<Waiting, 'key'>): boolean => item.key.startsWith(REMINDER_KEY)
+
+/** What a reminder is answered with, wherever the Inbox is drawn. */
+export const TICK_IT_OFF = 'Tick it off'
+
 /**
  * Whether the person may dismiss an item: an agent that failed, got stuck or ended its turn
  * blocked, which nothing here answers. One that asks something is answered instead.
@@ -619,6 +626,9 @@ function taskItem(
   return null
 }
 
+/** The key a reminder that came due goes by in the Inbox, before its item's id. */
+export const REMINDER_KEY = 'reminder:'
+
 /**
  * Everything that waits, oldest first within each group, groups in the order
  * they are answered. `seen` is `inboxSeenIn`'s set; `documents` is
@@ -634,6 +644,8 @@ export function waitingItems(input: {
   requests?: readonly WaitingRequest[]
   /** Watches paused past their hourly cap (`cappedWatches`): one `stuck` item each, until resumed. */
   capped?: readonly CappedWatch[]
+  /** What the person left until a time (`remindersIn`): one item each once its time came. */
+  reminders?: readonly Reminder[]
   /** The live shares (`sharesFrom`): one item each whose readers left comments waiting. */
   guests?: readonly Pick<Share, 'id' | 'what' | 'waiting'>[]
   asked?: readonly Asked[]
@@ -760,6 +772,23 @@ export function waitingItems(input: {
       says: `${one.name} is ${cappedLine(one.cap)}`,
       options: [],
       recommended: null,
+    })
+  }
+  // A reminder whose time came. `held` as a capped watch is, and told apart by its key: a kind of
+  // its own is one a device from before it could not read.
+  for (const one of input.reminders ?? []) {
+    if (one.until > input.now) continue
+    items.push({
+      key: `${REMINDER_KEY}${one.id}`,
+      rev: String(one.until),
+      kind: 'held',
+      project: one.project,
+      task: null,
+      since: one.until,
+      says: one.words,
+      options: [],
+      recommended: null,
+      ...(one.with === undefined ? {} : { with: one.with }),
     })
   }
   // A reader's comments on one share, all of them one item: Tade's words say how

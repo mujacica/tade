@@ -199,6 +199,8 @@ const ctx = {
     // A screen of Settings goes back to Settings, and Settings to the Inbox.
     else if (onPlain(place))
       go(place.view === 'settings' ? HOME : { ...HOME, view: 'settings' }, 'replace')
+    else if (place.view === 'todos' && place.at.startsWith('p:'))
+      go({ ...HOME, view: 'agents', project: place.at.slice(2) }, 'replace')
     else if (place.view === 'todos') ctx.screen('tade')
     else if (place.view === 'machine') go(HOME, 'replace')
     // An agent's Timeline goes back to the agent.
@@ -656,7 +658,10 @@ function draw() {
   // stays beside what is open from it: `on-screen` takes the side's room for every other screen.
   const beside =
     onTree(place) && place.of === '' && ['changes', 'files', 'commits'].includes(place.view)
-  document.body.classList.toggle('on-screen', (onScreen() && !beside) || onTalk())
+  document.body.classList.toggle(
+    'on-screen',
+    (onScreen() && !beside) || onTalk() || (read !== null && place.view === 'docs'),
+  )
   document.body.classList.toggle('on-beside', beside)
   document.body.classList.toggle('on-talk', onTalk())
   document.body.classList.toggle('on-inbox', place.view === 'you')
@@ -736,7 +741,9 @@ function draw() {
   if (!screen && !pane.node.hidden)
     pane.update({ row: open, now, none: noPaneSaid(), alone: heads })
   if (pane.node.hidden) pane.rest()
-  docs.update({ row: held.store.had ? read : null, rows, place, now, alone: heads })
+  // Opened from the documents, it has the whole page, and no list beside it to have the heading.
+  const whole = heads || place.view === 'docs'
+  docs.update({ row: held.store.had ? read : null, rows, place, now, alone: whole })
   // Before the conversation's own tabs are drawn: which of them is lit is told by it.
   if (!drawerTerminals) shellsBeside?.update({ project: cross ? null : project, now })
   else shellsBeside?.rest()

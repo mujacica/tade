@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import { HOME, pathOf, placeOf } from '../src/assets/next/place.js'
+import { backAt, standsSaid, wordsSplit } from '../src/assets/next/todo-words.js'
 import { projectsOfTalk, todoList, todosFor, todosScreen } from '../src/assets/next/todos.js'
+import { emptyStore } from '../src/assets/store.js'
 import type { TodoOut } from '../src/todos.ts'
 
 // The to-do list on the Desk (30 Dec: "it is not in the UI? lets add them in the UI"): beside an
@@ -17,12 +19,23 @@ const item = (task: string, over: Partial<TodoOut> = {}): TodoOut => ({
   open: true,
   confirmed: false,
   rev: `r-${task}`,
+  kind: 'asked',
+  part: over.open === false ? 'done' : 'working',
+  projects: [task.split('/')[0] ?? ''],
+  with: null,
+  until: null,
+  asks: null,
   ...over,
 })
 const TODOS = [
   item('ledger/refunds'),
   item('tides/maps', { marks: ['removed', 'not built'] }),
   item('ledger/old', { open: false, confirmed: true, marks: ['finished', 'confirmed'] }),
+]
+const PARTS = [
+  { id: 'look', label: 'For you to look at' },
+  { id: 'working', label: 'Working' },
+  { id: 'done', label: 'Done' },
 ]
 const TALKS = [
   { id: null, name: 'Tade', projects: ['notebook'] },
@@ -42,13 +55,13 @@ const settled = async () => {
   for (let n = 0; n < 40; n += 1) await Promise.resolve()
 }
 
-function page(machine = 'here') {
+function page(machine = 'here', place: object = {}, todos = TODOS, one?: object) {
   const asked: { method: string; path: string; body?: Record<string, unknown> }[] = []
   const ctx = {
     ask: async (method: string, path: string, body?: Record<string, unknown>) => {
       asked.push({ method, path, ...(body ? { body } : {}) })
       if (method === 'POST') return { status: 200, body: { did: true, said: 'Ticked off.' } }
-      return { status: 200, body: { todos: TODOS, left: 0, why: null } }
+      return { status: 200, body: { todos, parts: PARTS, left: 0, one, why: null } }
     },
     now: () => now,
     paint: () => {},
@@ -56,7 +69,8 @@ function page(machine = 'here') {
     sentence: () => 'no',
     announce: vi.fn(),
     rows: () => [{ id: 'ledger/refunds' }],
-    place: () => ({ ...HOME, machine }),
+    place: () => ({ ...HOME, machine, ...place }),
+    session: () => ({ acts: { steer: true } }),
   }
   return { ctx, asked }
 }
@@ -85,21 +99,21 @@ describe('whose items a list holds', () => {
 })
 
 describe('the list', () => {
-  it('says what was asked and how far it got, hides what is done, and ticks as the person', async () => {
+  it('says what was asked and where it stands, opens the to-do and no agent, and ticks', async () => {
     const { ctx, asked } = page()
     const list = todoList(ctx)
-    list.update(['ledger'])
+    list.update('ledger')
     await settled()
-    list.update(['ledger'])
+    list.update('ledger')
     expect(words(list.node)).toEqual(['do ledger/refunds'])
     const node = list.node as StillElement
-    expect(node.querySelector('.todo-s')?.textContent).toMatch(/^working · \d+ (min|h)$/)
-    expect(node.querySelector('.todo-w')?.getAttribute('href')).toContain('ledger/refunds')
-    const more = node.querySelector('.todos-more') as StillElement
-    expect(more.textContent).toBe('Show 1 done')
-    more.dispatchEvent(new StillEvent('click'))
-    list.update(['ledger'])
-    expect(words(list.node)).toEqual(['do ledger/refunds', 'do ledger/old'])
+    expect(node.querySelector('.todo-s')?.textContent).toMatch(/^Working · /)
+    const href = node.querySelector('.todo-w')?.getAttribute('href') ?? ''
+    expect(placeOf(href.slice(1))).toMatchObject({
+      view: 'todos',
+      item: 'ledger/refunds',
+      task: null,
+    })
     node.querySelector('input')?.dispatchEvent(new StillEvent('change'))
     await settled()
     expect(asked.find((one) => one.method === 'POST')).toMatchObject({
@@ -109,25 +123,105 @@ describe('the list', () => {
     expect(ctx.announce).toHaveBeenCalledWith('Ticked off.')
   })
 
-  it('is headed by its orchestrator, with how many are open', async () => {
-    const { ctx } = page()
-    const make = (tag: string) => doc.createElement(tag)
-    const shell = { node: make('div'), col: make('div'), title: make('h2'), sub: make('span') }
-    const screen = todosScreen(ctx, shell)
-    const view = { store: { you: { talks: TALKS } }, place: { ...HOME, at: 'northwind' } }
+  it('is by part, each with its count, what is done folded', async () => {
+    const { ctx } = page('here', { view: 'todos', at: 'northwind' })
+    const { screen, shell, view } = screenOf(ctx, { at: 'northwind' })
     screen.update(view)
     await settled()
     screen.update(view)
-    expect(shell.title.textContent).toBe('To-do · Northwind')
-    expect(shell.sub.textContent).toBe('1 open')
+    expect(shell.title.textContent).toBe('To-do')
+    expect(shell.sub.textContent).toBe('Northwind · 1 open')
+    const parts = (screen.node as StillElement).querySelectorAll('.td-part-h')
+    expect(parts.map((one) => one.textContent)).toEqual(['›Working1', '›Done1'])
+    expect(parts.map((one) => one.getAttribute('aria-expanded'))).toEqual(['true', 'false'])
+    expect(words(screen.node)).toEqual(['do ledger/refunds'])
+  })
+
+  it('shows the one the address names beside it, with what came of it', async () => {
+    const work = (task: string, stage: string) => ({
+      ...{ task, project: 'ledger', stage, summary: '', tested: null, reviewed: null, from: null },
+    })
+    const one = {
+      ...item('ledger/refunds'),
+      words: 'Refund twice',
+      by: 'you',
+      said: { at: '2026-12-30T11:00:00.000Z', words: 'Refund twice, please' },
+      work: [work('ledger/refunds', 'working'), work('ledger/refunds-2', 'finished')],
+      followUps: [work('ledger/tests', 'finished')],
+      names: '(to-do ledger/refunds)',
+    }
+    const at = { view: 'todos', at: 'p:ledger', item: 'ledger/refunds' }
+    const { ctx, asked } = page('here', at, TODOS, one)
+    const { screen, view } = screenOf(ctx, at)
+    screen.update(view)
+    await settled()
+    screen.update(view)
+    expect(asked[0]?.path).toBe('/api/todos?item=ledger%2Frefunds')
+    const node = screen.node as StillElement
+    expect(node.querySelector('.td-title')?.textContent).toBe('Refund twice')
+    expect(node.querySelector('.td-came')?.textContent).toContain('1 of 2 finished')
+    expect(node.querySelector('.td-follow')?.textContent).toContain('ledger')
+    expect(node.querySelectorAll('.td-work')).toHaveLength(3)
   })
 
   it('never draws this machine’s list as another’s', () => {
     const { ctx, asked } = page('build-box')
     const list = todoList(ctx)
-    list.update(null)
+    list.update('ledger')
     expect(words(list.node)).toEqual([])
     expect((list.node as StillElement).textContent).toContain('is read on it')
     expect(asked).toEqual([])
   })
 })
+
+describe('what is said of one', () => {
+  const at = new Date(2026, 11, 30, 12).getTime()
+  const said = (over: Partial<TodoOut>) => standsSaid(item('ledger/a', over), at)
+
+  it('is where it stands, and a reminder that came due first of all', () => {
+    expect(said({ confirmed: true }).said).toBe('Done')
+    expect(said({ kind: 'yours', marks: ['yours'] }).said).toBe('Yours, no agent')
+    expect(said({ until: new Date(2026, 11, 31, 9).getTime() }).said).toBe('Back tomorrow 09:00')
+    const due = new Date(2026, 11, 30, 9).getTime()
+    expect(said({ kind: 'yours', until: due })).toEqual({
+      said: 'Reminder, due today 09:00',
+      tone: 'need',
+    })
+    expect(said({ marks: ['stopped'] }).tone).toBe('fail')
+  })
+
+  it('comes back at nine tomorrow, and never on the Monday it already is', () => {
+    expect(new Date(backAt('morning', at))).toEqual(new Date(2026, 11, 31, 9))
+    expect(new Date(backAt('monday', at))).toEqual(new Date(2027, 0, 4, 9))
+    expect(new Date(backAt('monday', new Date(2027, 0, 4, 12).getTime()))).toEqual(
+      new Date(2027, 0, 11, 9),
+    )
+    expect(backAt('hour', at)).toBe(at + 3_600_000)
+  })
+
+  it('is headed by its first line, a long one cut and whole below', () => {
+    expect(wordsSplit('One\ntwo\nthree')).toEqual({ title: 'One', rest: 'two\nthree' })
+    const long = wordsSplit('x'.repeat(300))
+    expect(long.title).toHaveLength(200)
+    expect(long.rest).toHaveLength(300)
+  })
+})
+
+function screenOf(ctx: unknown, at: object) {
+  const make = (tag: string) => doc.createElement(tag)
+  const shell = {
+    node: make('div'),
+    scroll: make('div'),
+    acts: make('div'),
+    title: make('h2'),
+    sub: make('span'),
+  }
+  shell.node.append(shell.scroll)
+  const screen = todosScreen(ctx, shell)
+  const view = {
+    store: { ...emptyStore(), you: { talks: TALKS } },
+    place: { ...HOME, view: 'todos', ...at },
+    now,
+  }
+  return { screen, shell, view }
+}

@@ -2283,6 +2283,7 @@ declare module '*/assets/next/todos.js' {
   export function todosFor<T extends { project: string; open: boolean }>(
     todos: readonly T[],
     projects: readonly string[] | null,
+    whose?: string | null,
   ): { open: T[]; over: T[] }
   export function projectsOfTalk(
     talks: readonly { id: string | null; projects: string[] }[],
@@ -2290,13 +2291,39 @@ declare module '*/assets/next/todos.js' {
   ): string[] | null
   export function todoList(ctx: any): {
     node: any
-    count(): number | null
-    update(projects: readonly string[] | null): void
+    update(project: string): void
   }
   export function todosScreen(
     ctx: any,
     shell: any,
   ): { node: any; title: any; update(view: any): void }
+}
+
+declare module '*/assets/next/todo-words.js' {
+  export function backAt(when: string, now: number): number
+  export function standsSaid(one: any, now: number): { said: string; tone: string }
+  export function wordsSplit(words: string): { title: string; rest: string }
+}
+
+declare module '*/assets/next/csv.js' {
+  export function csvReader(): { feed(text: string): string[][]; end(): string[][] }
+  export function csvRows(text: string): string[][]
+}
+
+declare module '*/assets/next/doc-tile.js' {
+  export function dayHead(at: number, now: number): string
+  export function byDay<T extends { at: string }>(
+    documents: readonly T[],
+    now: number,
+  ): { key: string; documents: T[] }[]
+  export function linesOf(words: string): { head: boolean; words: string }[]
+}
+
+declare module '*/assets/next/docs-list.js' {
+  export function besideIn(
+    documents: readonly { task: string; name: string }[],
+    id: string,
+  ): { newer: string | null; older: string | null }
 }
 
 declare module '*/assets/next/team-screen.js' {
@@ -3195,7 +3222,8 @@ declare module '*/assets/next/docs.js' {
     scopes: readonly { id: string; projects: string[] }[],
     at: string,
   ): string[] | null
-  export function drawnAs(name: string): 'page' | 'markdown' | 'plain'
+  export function drawnAs(name: string): 'page' | 'markdown' | 'plain' | 'picture' | 'pdf' | 'table'
+  export function extOf(name: string): string
   export function readerOf(
     ctx: {
       ask(method: string, path: string): Promise<{ status: number; body: unknown }>

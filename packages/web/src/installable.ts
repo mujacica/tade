@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { type Asset, etagOf, WORKER_FILE } from './assets.ts'
+import { type Asset, etagOf, VENDORED, WORKER_FILE } from './assets.ts'
 import { NOT_NOTIFYING, type Notifying, notifyingOf } from './pushing.ts'
 
 // What makes the away view a thing a phone can keep: the static shell, the
@@ -148,7 +148,8 @@ export function shellOf(assets: ReadonlyMap<string, Asset>, opts: { serving: boo
   // `readdir` makes no promise about order, and a version that depended on it
   // would differ between two machines holding identical files.
   for (const [name, asset] of [...assets].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    if (name === WORKER_FILE || pages.includes(name) || READERS.includes(name)) continue
+    if (name === WORKER_FILE || pages.includes(name) || READERS.includes(name) || name in VENDORED)
+      continue
     keep(`/assets/${name}`, asset)
   }
   if (!opts.serving) return named({ version: OFF_VERSION, files: [], serving: false })

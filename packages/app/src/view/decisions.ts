@@ -6,12 +6,14 @@ import {
   CAPPED_KEY,
   dismissable,
   documentOf,
+  isReminder,
   LATER_CHOICES,
   LATER_WORDS,
   LEFTOVERS_KEY,
   printable,
   printableLines,
   setChangeSays,
+  TICK_IT_OFF,
   WAITING_GROUP_WORDS,
   WAITING_GROUPS,
   type Waiting,
@@ -141,9 +143,10 @@ export const DECISIONS_ACTIONS = {
 } as const
 
 /** The glyph a kind is known by, the same on every surface. */
-export function waitingGlyph(item: Pick<Waiting, 'kind' | 'owner'>): string {
+export function waitingGlyph(item: Pick<Waiting, 'key' | 'kind' | 'owner'>): string {
   if (item.owner === 'later') return '◷'
   if (item.owner === 'orchestrator') return '◆'
+  if (isReminder(item)) return '◷'
   switch (item.kind) {
     case 'asked':
       return '?'
@@ -239,6 +242,7 @@ export function waitingAnswers(item: Waiting): string[] {
   if (item.key.startsWith(CAPPED_KEY)) return ['Resume']
   // An agent that failed or stopped: nothing here answers it, so it can be put away (`dismissable`).
   if (dismissable(item)) return ['Dismiss']
+  if (isReminder(item)) return [TICK_IT_OFF]
   return []
 }
 

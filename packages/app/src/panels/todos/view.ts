@@ -1,28 +1,38 @@
 import { ago } from '@tade/core/history'
-import { printable, type Todo, todoAskedBy, todoMarks, todoOpen, todoTitle } from '@tade/core/pure'
+import {
+  printable,
+  TODO_PARTS,
+  type Todo,
+  type TodoPart,
+  todoMarks,
+  todoOpen,
+  todoPart,
+  todoTitle,
+} from '@tade/core/pure'
 import { sameTarget } from '../../hits.ts'
 import type { Skin } from '../../skin.ts'
 import { blank, box, type Drawn, Row } from '../../ui.ts'
 import { cap } from '../cells.ts'
 import type { PanelContext } from '../context.ts'
 import { BAR, column, type Line, panelSize, rowLook, searchRow, tabRow } from '../frame.ts'
-import { TODO_SCOPES, type TodosPanel, todoChoices } from './state.ts'
+import { TODO_SCOPES, type TodosPanel, todoAdds, todoChoices } from './state.ts'
 
 // What the to-do list looks like. What a key does to it is beside this in
 // `state.ts`.
 
 /** How a stage is painted: what is still moving, what finished, and what went. */
 function tone(item: Todo, skin: Skin): (text: string) => string {
-  if (item.stage === 'removed') return item.built ? skin.hint : skin.waiting
-  if (item.tested === 'failed') return skin.bad
-  if (item.stage === 'working') return skin.busy
-  if (item.stage === 'finished') return skin.done
-  return skin.waiting
+  const { work } = item
+  if (work.length === 0) return skin.hint
+  if (work.some((one) => one.tested === 'failed')) return skin.bad
+  if (work.some((one) => one.stage === 'working')) return skin.busy
+  if (work.every((one) => one.stage === 'finished')) return skin.done
+  return work.every((one) => one.stage === 'removed' && one.built) ? skin.hint : skin.waiting
 }
 
 /**
  * An item in two rows: the box that is yours to tick and what was asked, with
- * where it stands at the right; under it its task, who asked and when.
+ * where it stands at the right; under it its projects and when it was said, or when it comes back.
  */
 function item(todo: Todo, at: number, panel: TodosPanel, width: number, ctx: PanelContext) {
   const { skin } = ctx
@@ -47,7 +57,17 @@ function item(todo: Todo, at: number, panel: TodosPanel, width: number, ctx: Pan
     .text(
       cap(
         printable(
-          `${todo.task} · asked by ${todoAskedBy(todo)}${Number.isFinite(when) ? ` · ${ago(ctx.now - when)}` : ''}`,
+          [
+            todo.projects.join(', '),
+            todo.kind === 'yours' ? 'no agent' : '',
+            todo.until === null
+              ? Number.isFinite(when)
+                ? ago(ctx.now - when)
+                : ''
+              : `${todo.until <= ctx.now ? 'due since' : 'back'} ${momentWords(todo.until)}`,
+          ]
+            .filter(Boolean)
+            .join(' · '),
         ),
         width - 5,
       ),
@@ -63,26 +83,55 @@ function item(todo: Todo, at: number, panel: TodosPanel, width: number, ctx: Pan
   )
 }
 
+/** When something comes back, in this machine's own clock: `Mon 4 Jan, 09:00`. */
+function momentWords(at: number): string {
+  const day = new Date(at)
+  const date = day.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+  return `${date}, ${day.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
+}
+
 /**
- * Everything that was asked for, newest first, and how far each got: asked,
- * working, finished or removed, then tested, merged and — the one box that is
- * yours — confirmed. Tab moves the scope from this project to its group to
+ * Every instruction of yours, part by part, and how far each got: working, yours to look
+ * at, one of your own, left until later or done — with the one box that is yours. Tab moves the scope from this project to its group to
  * everything; typing narrows; space ticks.
  */
 export function todos(panel: TodosPanel, ctx: PanelContext): Drawn {
   const { skin } = ctx
-  const view = ctx.todos ?? { items: [], over: null, reading: true }
+  const view = ctx.todos ?? { items: [], now: ctx.now, over: null, reading: true }
   const { width, rows: tall } = panelSize(ctx, { max: 110 })
   const inner = width - 2 - BAR
   const make = () => new Row(inner, skin, ctx.pointer)
   const choices = todoChoices(view.items, panel)
   const lines: Line[] = []
   let chosen: { from: number; to: number } | null = null
+  let part: TodoPart | null = null
   choices.forEach((one, at) => {
+    const its = todoPart(one, view.now)
+    if (its !== part) {
+      part = its
+      const label = TODO_PARTS.find((each) => each.id === its)?.label ?? its
+      const many = choices.filter((each) => todoPart(each, view.now) === its).length
+      lines.push(
+        make().space().text(label, skin.label).space().text(String(many), skin.hint).build(),
+      )
+    }
     if (at === panel.index) chosen = { from: lines.length, to: lines.length + 1 }
     lines.push(...item(one, at, panel, inner, ctx))
   })
-  if (choices.length === 0) {
+  if (todoAdds(panel)) {
+    const at = choices.length
+    if (panel.index >= at) chosen = { from: lines.length, to: lines.length }
+    const add = make()
+      .marker(panel.index >= at)
+      .space()
+      .text(cap(`+ Add “${printable(panel.query.trim())}” to your list`, inner - 4), skin.hint, {
+        kind: 'control',
+        id: 'add',
+      })
+      .build()
+    lines.push({ ...add, text: rowLook(add.text, skin, { on: panel.index >= at, pointed: false }) })
+  }
+  if (choices.length === 0 && !todoAdds(panel)) {
     const none = view.reading
       ? 'Reading what was asked…'
       : view.items.length === 0
@@ -93,7 +142,9 @@ export function todos(panel: TodosPanel, ctx: PanelContext): Drawn {
     lines.push(make().space().text(none, skin.hint).build())
   }
   const open = view.items.filter(todoOpen).length
-  const keys = panel.busy ? 'Saving…' : 'space ticks · tab scope · shift+tab open only'
+  const keys = panel.busy
+    ? 'Saving…'
+    : 'enter ticks · type to find or add · tab scope · shift+tab open only'
   const drawn = column(
     {
       head: [
@@ -102,7 +153,7 @@ export function todos(panel: TodosPanel, ctx: PanelContext): Drawn {
           text: panel.query,
           says: 'type to narrow',
           caret: true,
-          ...(panel.query ? {} : { ghost: 'type to narrow by words, task or stage' }),
+          ...(panel.query ? {} : { ghost: 'type to find one, or to add one for yourself' }),
         }),
         blank(inner),
       ],

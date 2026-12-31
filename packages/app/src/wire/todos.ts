@@ -4,13 +4,16 @@ import {
   membersOf,
   orchestratorFor,
   orchestratorName,
+  TADE,
   TODO_READS,
   type Todo,
   todoOpen,
+  todoPart,
   todosFrom,
   todosIn,
+  todosInOrder,
 } from '@tade/core'
-import { confirmTodo } from '@tade/workbench'
+import { addTodo, confirmTodo, stillWorking } from '@tade/workbench'
 import type { Frame } from '../frame.ts'
 import { type TodosPanel, type TodosView, todoChoices, todosPanel } from '../panels/todos/state.ts'
 import type { PanelInputs } from '../panels.ts'
@@ -47,7 +50,7 @@ export class Todos implements Subject {
       todos: () => this.show(),
       // From an orchestrator's `≡`: the list over the projects that are its.
       'todos-of:': (id) => this.show(id),
-      'todo-tick:': (task) => this.tick(task),
+      'todo-tick:': (id) => this.tick(id),
     }
   }
 
@@ -60,7 +63,10 @@ export class Todos implements Subject {
     if (project === null || side !== 'agents' || !this.wire.live) return {}
     this.freshen(SIDE_MS)
     if (this.readAt === null) return { todos: null }
-    return { todos: todosIn(this.items, new Set([project])).filter(todoOpen) }
+    const now = this.wire.now()
+    const open = todosIn(this.items, new Set([project])).filter(todoOpen)
+    // What was left until a time is out of the way until then.
+    return { todos: todosInOrder(open, now).filter((one) => todoPart(one, now) !== 'later') }
   }
 
   panel(): Frame['panel'] {
@@ -78,12 +84,31 @@ export class Todos implements Subject {
   submits(): Submits {
     return {
       todos: async (panel: TodosPanel, choice) => {
+        const adds = choice === 'add'
         const at = Number(String(choice ?? '').replace(/^tick:/, ''))
-        const item = todoChoices(this.view(panel).items, panel)[at]
-        const error = item ? await this.confirm(item) : null
+        const item = adds ? undefined : todoChoices(this.view(panel).items, panel)[at]
+        // One an agent is still at work on asks once: the second press on it is the answer.
+        const asks = item && item.confirmed === null ? stillWorking(item) : null
+        const sure = asks !== null && panel.sure !== item?.id ? { id: item?.id, asks } : null
+        const error = adds
+          ? await this.add(panel)
+          : sure
+            ? `${sure.asks} Press again to tick it.`
+            : item
+              ? await this.confirm(item)
+              : null
         const now = this.wire.state.panel
         if (now?.kind === 'todos')
-          this.wire.put({ ...this.wire.state, panel: { ...now, busy: false, error } })
+          this.wire.put({
+            ...this.wire.state,
+            panel: {
+              ...now,
+              busy: false,
+              error,
+              sure: sure?.id ?? null,
+              ...(adds && error === null ? { query: '' } : {}),
+            },
+          })
       },
     }
   }
@@ -92,7 +117,7 @@ export class Todos implements Subject {
   private async confirm(item: Todo): Promise<string | null> {
     try {
       await confirmTodo(this.wire.opts.client.log, {
-        task: item.task,
+        item: item.id,
         confirmed: item.confirmed === null,
         by: 'you',
       })
@@ -103,9 +128,27 @@ export class Todos implements Subject {
     }
   }
 
-  /** The box on the side's row. */
-  private async tick(task: string): Promise<void> {
-    const item = this.items.find((one) => one.task === task)
+  /** What was typed, put on the list as one of their own; why it could not be, or null. */
+  private async add(panel: TodosPanel): Promise<string | null> {
+    const { project } = this.wire.state
+    try {
+      await addTodo(this.wire.opts.client.log, {
+        words: panel.query,
+        ...(panel.scope === 'project' && project ? { project } : {}),
+        ...(panel.orchestrator === undefined ? {} : { with: panel.orchestrator }),
+        by: 'you',
+      })
+      await this.read()
+      return null
+    } catch (err) {
+      return why(err)
+    }
+  }
+
+  /** The box on the side's row. One an agent is still at work on is asked about in the panel. */
+  private async tick(id: string): Promise<void> {
+    const item = this.items.find((one) => one.id === id)
+    if (item && item.confirmed === null && stillWorking(item) !== null) return this.show()
     const error = item ? await this.confirm(item) : null
     if (error !== null) this.wire.note(error)
   }
@@ -144,8 +187,10 @@ export class Todos implements Subject {
             : panel.scope === 'group' && project
               ? { projects: new Set([project]), over: `${project} (in no group)` }
               : { projects: null, over: null }
+    const now = this.wire.now()
     return {
-      items: todosIn(this.items, scoped.projects),
+      items: todosInOrder(todosIn(this.items, scoped.projects, id ?? TADE), now),
+      now,
       over: scoped.over,
       reading: this.readAt === null,
     }
