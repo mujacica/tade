@@ -1832,13 +1832,14 @@ async function turned(made: Engine, origin: string, state: object): Promise<void
           direction: nav ? getComputedStyle(nav).flexDirection : '',
           words: links.map((one) => one.children[1]?.textContent ?? ''), first: linkBox(links[0]), last: linkBox(links.at(-1)),
           foot: box('.footbar'), footWords: document.querySelector('.footbar')?.textContent ?? '',
-          footButtons: document.querySelectorAll('.footbar a.fb-b, .footbar button').length,
+          footPages: [...document.querySelectorAll('.footbar .fb-set')].filter((one) => one.checkVisibility()).map((one) => one.getAttribute('aria-label')).join(),
           body: document.body.getBoundingClientRect().bottom,
           aside: document.documentElement.classList.contains('has-aside'),
-          top: box('.top-tabs .ptabs') !== null, pill: box('.machine-pill') !== null,
+          top: box('.top-tabs .ptabs') !== null, tades: box('.top-team .ptab.on') !== null, pill: box('.machine-pill') !== null,
           brand: box('.phone-brand') !== null,
           links: document.querySelectorAll('.tade > .mh a').length,
-          title: parseFloat(getComputedStyle(document.querySelector('.tade .mh h2') ?? document.body).fontSize),
+          title: box('.tade .mh h2')?.width ?? 0,
+          tab: parseFloat(getComputedStyle(document.querySelector('.top-team .ptab.on .ptab-name') ?? document.body).fontSize),
           code }
       })()`)) as {
         side: boolean
@@ -1850,14 +1851,16 @@ async function turned(made: Engine, origin: string, state: object): Promise<void
         last: Rect | null
         foot: Rect | null
         footWords: string
-        footButtons: number
+        footPages: string
         body: number
         aside: boolean
         top: boolean
+        tades: boolean
         pill: boolean
         brand: boolean
         links: number
         title: number
+        tab: number
       }
       note(
         `${way.name} whole page`,
@@ -1865,7 +1868,8 @@ async function turned(made: Engine, origin: string, state: object): Promise<void
         !seen.side && seen.tade !== null,
         `sidebar ${seen.side}`,
       )
-      const narrow = way.width <= 720
+      // A Duo's menu is down its right side; a phone's is along the bottom.
+      const narrow = way.name === 'phone-standalone'
       const right = way.width - way.insets[1]
       note(
         `${way.name} ${narrow ? 'bottom bar' : 'screen rail'}`,
@@ -1886,18 +1890,19 @@ async function turned(made: Engine, origin: string, state: object): Promise<void
       note(
         `${way.name} top lane`,
         way.name,
-        // A touch screen keeps the project tabs along the top at every size (`frame.css`).
-        seen.brand && seen.top && !seen.pill,
-        `drawer ${seen.brand}, project tabs ${seen.top}, pill ${seen.pill}`,
+        // Tade is every project's: its orchestrators' tabs stand where the projects' do (`team.css`).
+        seen.brand && seen.tades && !seen.top && !seen.pill,
+        `drawer ${seen.brand}, orchestrator tabs ${seen.tades}, project tabs ${seen.top}, pill ${seen.pill}`,
       )
       note(
         `${way.name} status strip`,
         way.name,
         (seen.foot !== null) === way.foot &&
           (way.foot ? (seen.foot?.bottom ?? 0) >= way.height - 1 : true) &&
-          seen.footButtons === 0 &&
+          // The two pages whose one home on a wide screen is the foot, as icons (`frame.js`).
+          seen.footPages === (way.foot ? 'Extensions,Settings' : '') &&
           !/\b(Extensions|Settings|Usage)\b/.test(seen.footWords),
-        `foot ${seen.foot?.bottom ?? 'none'}, ${seen.footButtons} page buttons`,
+        `foot ${seen.foot?.bottom ?? 'none'}, pages in it: ${seen.footPages || 'none'}`,
       )
       note(
         `${way.name} page at the foot`,
@@ -1908,8 +1913,9 @@ async function turned(made: Engine, origin: string, state: object): Promise<void
       note(
         `${way.name} title`,
         way.name,
-        seen.links === 0 && seen.title <= 15,
-        `${seen.links} links, ${seen.title}px`,
+        // The name is the tab's; the heading is there for a screen reader alone (`talk.css`).
+        seen.links === 0 && seen.title <= 1 && seen.tab <= 15,
+        `${seen.links} links, heading ${seen.title}px wide, tab's words ${seen.tab}px`,
       )
       if (shots !== null) await page.screenshot({ path: join(shots, `${way.name}.png`) })
     } finally {
