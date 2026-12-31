@@ -28,7 +28,7 @@
    mds_stores at 180% for 20 min: Spotlight is reind│  New thread with an agent  ▕│ude it?                                                                     ▕
                                                     ╰─────────────────────────────╯                                                                            ▕
  k7f2 13:50  asked you in the Inbox: Wants to run sudo mdutil -i off ~/Library/Developer                                                                       █
-─ ↳ Fan noise on the laptop ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Steer the agent · @tade asks Tade · / commands                                                                                                                 
+─ ↳ # general › Fan noise on the laptop ─ To its agent ▾ ───────────────────────────────────────────────────────────────────────────────────────────────────────
+ Reply · @ asks somebody else · / commands                                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

@@ -18,7 +18,10 @@ import { emptyShown } from './view/empty.ts'
  * and whether the pane is the empty one (`emptyShown`) with its mark free to
  * turn.
  */
-export type Shown = Pick<Frame, 'actions' | 'waiting' | 'schedules' | 'reduceMotion' | 'terminal'>
+export type Shown = Pick<
+  Frame,
+  'actions' | 'waiting' | 'schedules' | 'reduceMotion' | 'terminal' | 'threads'
+>
 
 /**
  * Whether anything on screen turns: the orchestrator on a turn, one of its
@@ -41,6 +44,10 @@ export function turning(state: AppState, shown: Shown = {}): boolean {
   if (state.panes.some((pane) => markOf(pane) === 'working' && pane.stalled !== true)) return true
   // Another machine's orchestrator on a turn turns on its tab, in front or not.
   if (state.talkBusy.length > 0) return true
+  // Somebody asked in a thread is thinking, and the Threads place says so.
+  const threads = shown.threads
+  if (state.side === 'threads' && threads && !('loading' in threads) && threads.thinking)
+    return true
   // A command running in the terminal in front turns the mark on its tab.
   if (activeTerminal(state) && shown.terminal?.view?.busy === true) return true
   const actions = shown.actions

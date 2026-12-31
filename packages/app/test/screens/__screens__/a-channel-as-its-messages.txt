@@ -1,0 +1,46 @@
+ ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+▖ ▄▄▄ │ THREADS  2                     / search  ▕│ # general                             Tade answers ▾ │ Safari login fails                            ☆   ×  
+▌  1  │                                          ▕│──────────────────────────────────────────────────────│ Tade answers ▾ · 4 msgs · started Sun 13 Sep 13:00 … 
+▘ ▀▀▀ │  # general                             1 ▕│                                                      │──────────────────────────────────────────────────────
+  ▄▄▄ │  # releases                            1 ▕│                                                      │                                                      
+   #  │  # incidents                             ▕│                                                      │                                                      
+  ▀▀▀ │                                          ▕│                                                      │                                                      
+──────│  + Add channel                           ▕│                                                      │                                                      
+▖ ▄▄▄ │                                          ▕│                                                      │                                                      
+▌  M  │                                          ▕│                                                      │                                                      
+▘ ▀▀▀ │                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │ ▌ you  13:00                                         
+      │                                          ▕│                                                      │   login fails on Safari since this morning, can you  
+      │                                          ▕│ ────────────────────── Today ─────────────────────── │   get it fixed?                                      
+      │                                          ▕│                                                      │                                                      
+      ┃                                          ▕│ ▌ you  12:02                                         │   ┌ login-safari ────────────────────────────────┐   
+      │                                          ▕│   what is eating my disk in ~/Downloads?             │   │ ⠋ working · Running the tests · Opus 5.5 · … │   
+      │                                          ▕│   └ Tade · 1 reply · 12:04                           │   └──────────────────────────────────────────────┘   
+      │                                          ▕│                                                      │                                                      
+      │                                          ▕│ ▌ you  12:20                                         │ ▌ Tade  13:02                                        
+      │                                          ▕│   note: ask Regal about the annual price before      │   The cookie lost SameSite in #612. I started an     
+      │                                          ▕│   Friday                                             │   agent on it; it reports here.                      
+      │                                          ▕│                                                      │─ New ────────────────────────────────────────────────
+      │                                          ▕│ ▌ you  13:00                                         │ ▌ Tade  13:52                                        
+      │                                          ▕│   login fails on Safari since this morning, can you  │   I would keep the old cookie for one release:       
+      │                                          ▕│   get it fixed?                                      │   nobody notices.                                    
+──────│                                          ▕│ ● └ Tade · 3 replies · 2m · ⠋ Tade is thinking       │                                                      
+      │                                          ▕│                                                      │ ▌ you  13:58                                         
+   ▦  │                                          ▕│ ▌ you  13:20                                         │   ok, do that                                        
+   ≡  │                                          ▕│   @ci-cache how far is the cache work?               │                                                      
+   ○  │                                          ▕│   └ ci-cache · 1 reply · 39m                         │ ⠋ Tade is thinking                                   
+      │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ b close · n message the channel · i who · p pin · m… 
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                                                                                                
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
+─ ↳ # general ─ Tade answers ▾ ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Message # general · @ asks somebody else · / commands                                                                                                          
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

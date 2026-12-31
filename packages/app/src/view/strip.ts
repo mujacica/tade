@@ -1,5 +1,5 @@
 import { printable } from '@tade/core/pure'
-import { type Action, isAction, matchActions } from '../commands.ts'
+import { isAction } from '../commands.ts'
 import type { Frame } from '../frame.ts'
 import { type Hit, rowHit, sameTarget, shift } from '../hits.ts'
 import { type AppState, activeTerminal, THREAD_TAB, threadDraft } from '../model.ts'
@@ -10,12 +10,12 @@ import { terminalSplitShown } from '../split.ts'
 import { type TalkShown, talkingTo } from '../talk-tab.ts'
 import { type Line, transcriptLines } from '../transcript-view.ts'
 import { blank, type Drawn, fit, type Pointer, Row, shiftRegions } from '../ui.ts'
-import { widthOf } from '../width.ts'
 import { bottomTabs, terminalBody } from './foot.ts'
 import { pointedIn, typingIn } from './lane.ts'
 import { inputBox, inputRows } from './line.ts'
 import { machineViews } from './machine-view.ts'
 import { barBeside } from './rows.ts'
+import { lineMenu } from './slash-menu.ts'
 import { splitView } from './split.ts'
 import { clockOf, wrapWords } from './text.ts'
 import { threadBelow } from './thread-below.ts'
@@ -25,6 +25,10 @@ import { threadBelow } from './thread-below.ts'
 //
 // It runs along the window above the tabs and is never closeable — it is how
 // you know what Tade heard.
+
+/** Whether a menu is open over the conversation: a command being typed, or a name after an `@`. */
+const listing = (state: AppState, frame: Pick<Frame, 'mention'>): boolean =>
+  isAction(state.dictation) || frame.mention !== undefined
 
 export function renderStrip(
   state: AppState,
@@ -163,7 +167,7 @@ export function renderStrip(
     }
   }
 
-  if (frame.orchestrator !== undefined && !isAction(state.dictation)) {
+  if (frame.orchestrator !== undefined && !listing(state, frame)) {
     for (const line of frame.orchestrator.split('\n').slice(-room)) {
       hits.push(rowHit(rows.length, width, { kind: 'orchestrator' }))
       rows.push(fit(line, width))
@@ -210,23 +214,23 @@ export function renderStrip(
   const bodyRoom = Math.max(0, room - inputHeight)
   // Scrolled back through the conversation, the newest lines wait below; the
   // box's top rule says so, and takes you back to them.
-  const scroll = isAction(state.dictation)
+  const scroll = listing(state, frame)
     ? 0
     : Math.min(state.transcriptScroll, Math.max(0, body.length - bodyRoom))
 
   const end = body.length - scroll
-  const shown = isAction(state.dictation) ? [] : body.slice(Math.max(0, end - bodyRoom), end)
+  const shown = listing(state, frame) ? [] : body.slice(Math.max(0, end - bodyRoom), end)
   const conversation: { text: string; hits: Hit[] }[] = []
   for (let gap = bodyRoom - shown.length; gap > 0; gap--) conversation.push(blank(inner))
   for (const line of shown) conversation.push({ text: line.text, hits: [...line.hits] })
   // Listing commands is not reading the conversation: there is nothing to
   // scroll through, and the bar says so.
-  const lines = isAction(state.dictation) ? bodyRoom : body.length
+  const lines = listing(state, frame) ? bodyRoom : body.length
   // The conversation's own lines, so a selection dragged over it is anchored
   // in them rather than in the rows on screen: what scrolls away then stays
   // selected, and copying gives the whole of it. Never while the commands are
   // listed — that is a list of what you could type, not something to read.
-  const region: Regions = isAction(state.dictation)
+  const region: Regions = listing(state, frame)
     ? {}
     : {
         transcript: {
@@ -238,9 +242,9 @@ export function renderStrip(
         },
       }
   // Choosing a command: the commands that fit, best first, in place of the
-  // conversation, and scrolled with the pick (`slashMenu`).
-  const listed = isAction(state.dictation)
-    ? slashMenu(state, frame, width, bodyRoom, skin, pointer)
+  // conversation, and scrolled with the pick (`lineMenu`).
+  const listed = listing(state, frame)
+    ? lineMenu(state, frame, width, bodyRoom, skin, pointer)
     : null
   for (const row of listed ?? []) {
     hits.push(rowHit(rows.length, width, { kind: 'scroll', area: 'menu' }))
@@ -297,8 +301,8 @@ function threadTab(
   const rows: string[] = []
   const hits: Hit[] = []
   let regions: Regions = {}
-  if (isAction(state.dictation)) {
-    for (const row of slashMenu(state, frame, width, bodyRoom, skin, pointer)) {
+  if (listing(state, frame)) {
+    for (const row of lineMenu(state, frame, width, bodyRoom, skin, pointer)) {
       hits.push(rowHit(rows.length, width, { kind: 'scroll', area: 'menu' }))
       hits.push(...shift(row.hits, rows.length))
       rows.push(row.text)
@@ -332,87 +336,5 @@ function talkRows(talk: TalkShown, width: number, skin: Skin): string[] {
   for (const [n, part] of wrapWords(talk.says.said, Math.max(10, width - 4)).entries()) {
     rows.push(tone(`${n === 0 ? ' ◇ ' : '   '}${part}`))
   }
-  return rows
-}
-
-/** One row of the `/` menu: its name and what it does, quiet where it cannot be done now. */
-function actionRow(action: Action, skin: Skin, picked = false): string {
-  const line = `${picked ? '›' : ' '}${action.name.padEnd(10)} ${action.about}`
-  const said = action.ready ? line : skin.hint(line)
-  return picked ? skin.selected(said) : said
-}
-
-/**
- * What is below the `/` menu's window, said on its last row: how many more,
- * and of which kind, since the skills come after every command and a list
- * that ends at the room it has reads as the whole of it. `↓ 12 skills`,
- * `↓ 3 commands · 12 skills`, and `↑ 4` before it where rows went off the top.
- */
-export function menuMore(above: number, below: readonly Action[]): string {
-  const skills = below.filter((one) => one.skill).length
-  const commands = below.length - skills
-  const parts: string[] = []
-  if (commands > 0) parts.push(`${commands} ${commands === 1 ? 'command' : 'commands'}`)
-  if (skills > 0) parts.push(`${skills} ${skills === 1 ? 'skill' : 'skills'}`)
-  const down = parts.length > 0 ? `↓ ${parts.join(' · ')}` : ''
-  const up = above > 0 ? `↑ ${above}` : ''
-  return [up, down].filter((one) => one !== '').join('   ')
-}
-
-/**
- * The `/` menu in `room` rows: the commands that fit what is typed, then the
- * skills, best first and drawn from the foot up as before. Where they are more
- * than the room it is a window over them that follows the pick (`menuPick`,
- * moved by the arrows) and the wheel, a bar beside it, and its last row saying
- * what is out of view (`menuMore`).
- */
-export function slashMenu(
-  state: AppState,
-  frame: Frame,
-  width: number,
-  room: number,
-  skin: Skin,
-  pointer: Pointer,
-): { text: string; hits: Hit[] }[] {
-  const found = matchActions(state, state.dictation ?? '', frame.slashSkills)
-  const rows: { text: string; hits: Hit[] }[] = []
-  if (room <= 0) return rows
-  const pick = Math.min(state.menuPick, Math.max(0, found.length - 1))
-  if (found.length <= room) {
-    const lines = found.map((action, i) =>
-      fit(actionRow(action, skin, i === pick && state.menuPick > 0), width),
-    )
-    if (found.length === 0) lines.push(fit(skin.hint('  no command like that'), width))
-    for (let gap = room - lines.length; gap > 0; gap--) rows.push(blank(width))
-    for (const text of lines) rows.push({ text, hits: [] })
-    return rows
-  }
-  // A row for what is out of view, and a column for the bar.
-  const shown = Math.max(1, room - 1)
-  const inner = width - BAR
-  const top = Math.max(
-    0,
-    Math.min(found.length - shown, Math.max(pick - shown + 1, Math.min(state.menuTop, pick))),
-  )
-  const window = found.slice(top, top + shown).map((action, i) => ({
-    text: fit(actionRow(action, skin, top + i === pick && state.menuPick > 0), inner),
-    hits: [],
-  }))
-  rows.push(
-    ...barBeside(
-      window,
-      { total: found.length, shown, offset: top, rows: shown },
-      'menu',
-      inner,
-      state,
-      skin,
-      { at: top },
-    ),
-  )
-  const more = menuMore(top, found.slice(top + shown))
-  const keys = 'arrows to pick · tab or enter to choose'
-  const line = new Row(width, skin, pointer).space().text(more, skin.hint)
-  if (line.used + widthOf(keys) + 4 <= width) line.right((r) => r.text(keys, skin.hint).space())
-  rows.push(line.build())
   return rows
 }

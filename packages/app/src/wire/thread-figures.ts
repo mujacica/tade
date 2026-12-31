@@ -1,5 +1,6 @@
 import {
   type Config,
+  channelAnswersOf,
   chatNumberOf,
   isThreadAgent,
   type Marked,
@@ -141,6 +142,7 @@ export function threadFigures(
   agents: NonNullable<ThreadsFacts['agents']>
   doing: NonNullable<ThreadsFacts['doing']>
   called: NonNullable<ThreadsFacts['called']>
+  answers: NonNullable<ThreadsFacts['answers']>
 } {
   const out = new Map<string, ThreadModelShown>()
   for (const thread of fold.threads) {
@@ -177,5 +179,8 @@ export function threadFigures(
   for (const thread of fold.threads)
     for (const task of thread.agents ?? [])
       if (!called.has(task)) called.set(task, calledStateOf(client, tasks, task))
-  return { models: out, agents, doing, called }
+  const answers = new Map(
+    channels.map((one) => [one, channelAnswersOf(config, one).answers] as const),
+  )
+  return { models: out, agents, doing, called, answers }
 }

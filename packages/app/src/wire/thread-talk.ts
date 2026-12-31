@@ -243,6 +243,8 @@ export interface StartAsk {
   to?: readonly string[]
   model?: { model: string; account: string; thinking: string }
   files?: readonly SaidWithFile[]
+  /** The skill its words call, one of its channel's orchestrator's. */
+  skill?: SkillSaid
   /** Ask nobody about these words: a thread only made. */
   quiet?: boolean
 }
@@ -446,6 +448,7 @@ export class ThreadTalk {
         words,
         files: files.map((one) => one.path),
         ...(req.by.startsWith('device ') ? { device: req.by.slice('device '.length) } : {}),
+        ...(req.skill ? { skill: req.skill, skillOf: this.ownerOfPlace(channel.key) } : {}),
       }),
     }
   }

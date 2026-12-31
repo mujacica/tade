@@ -67,7 +67,7 @@ describe('the Threads tab', () => {
     expect(body).toContain('release-0-6-0 in tade; linked it here.')
     expect(body).toContain('Yes: build 14 is in TestFlight.')
     // Coming to it opens the line in it; closed, the line says who a bare line goes to.
-    expect(body).toContain('↳ Release 0.6.0')
+    expect(body).toContain('↳ # releases › Release 0.6.0 ─ To Tade ▾')
     expect(strip(setDictation(onTopic(), null)).join('\n')).toContain(
       'Ask Tade · @<task> · / commands',
     )
@@ -93,7 +93,7 @@ describe('the Threads tab', () => {
     const body = strip(closed, { threadTab: { thread: 'topic:r060', agent } }, 200).join('\n')
     expect(body).toContain('agent here/r060 stopped · type to bring it back')
     expect(body).toContain('Start agent')
-    expect(body).toContain('Steer the agent · @tade asks Tade · / commands')
+    expect(body).toContain('Reply · @ asks somebody else · / commands')
   })
 
   it('says a running agent has no task, how long and where, with Stop', () => {

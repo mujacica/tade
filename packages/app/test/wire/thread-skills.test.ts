@@ -22,14 +22,14 @@ const one = (word: string): Invocable => ({
 })
 const here = (word: string): SkillsHere => ({ skills: [one(word)], why: null })
 
-function deps(agents: readonly string[] = []) {
+function deps(answers: Readonly<Record<string, string>> = {}) {
   const asked: string[] = []
   const of: ThreadSkillsDeps = {
     agent: async (task) => {
       asked.push(`agent ${task}`)
       return here('agent-skill')
     },
-    hasAgent: async (thread) => agents.includes(thread),
+    answers: async (thread) => answers[thread] ?? null,
     talk: async (thread) => {
       asked.push(`talk ${thread}`)
       return here('talk-skill')
@@ -39,15 +39,21 @@ function deps(agents: readonly string[] = []) {
 }
 
 describe('the skills a thread’s line may call', () => {
-  it('are a task’s agent’s in its thread, a topic’s agent’s where it has one, else its orchestrator’s', async () => {
-    const { asked, of } = deps(['topic:k7f2'])
+  it('are the agent’s that answers in it — a task’s, its own, one chosen — else its orchestrator’s', async () => {
+    const { asked, of } = deps({
+      'task:harbor/berths': 'harbor/berths',
+      'topic:k7f2': 'here/k7f2',
+      'topic:asked': 'harbor/tides',
+    })
     await threadSkills('task:harbor/berths', of)
     await threadSkills('topic:k7f2', of)
+    await threadSkills('topic:asked', of)
     await threadSkills('topic:quiet', of)
     await threadSkills('channel:general', of)
     expect(asked).toEqual([
       'agent harbor/berths',
       'agent here/k7f2',
+      'agent harbor/tides',
       'talk topic:quiet',
       'talk channel:general',
     ])

@@ -195,8 +195,8 @@ const THREADS_TONE = 179
 function threadsTile(frame: Frame, skin: Skin): Pick<TileOf, 'label' | 'tone' | 'edge' | 'line'> {
   const facts = frame.threads
   const area = facts === undefined || 'loading' in facts ? null : facts.area
-  // Threads with words new since you looked, never lines; what waits on you is the Inbox's count, never here.
-  const unread = area === null ? 0 : area.channels.reduce((sum, one) => sum + one.unread, 0)
+  // Threads you follow with words new since you looked, never lines; what waits on you is the Inbox's count, never here.
+  const unread = area === null ? 0 : area.channels.reduce((sum, one) => sum + one.unreadFollowed, 0)
   return {
     label: '#',
     tone: THREADS_TONE,

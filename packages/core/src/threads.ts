@@ -1271,6 +1271,15 @@ export class ThreadFolder {
       thread.task = event.task
     thread.first = thread.first === 0 ? at : Math.min(thread.first, at)
     thread.last = Math.max(thread.last, at)
+    // Work made here is one card (`conversation_attached`), never that and a notice it was asked for.
+    // One begun on another platform is said by its notices, as before.
+    const made = `${event.task ?? 'a task'} was made here`
+    const carded = (line: ThreadLine) => line.type === 'conversation_attached' && line.says === made
+    if (event.type === 'task_created' && thread.lines.some(carded)) return
+    if (event.type === 'conversation_attached' && text(event.detail.integration) === 'tade')
+      thread.lines = thread.lines.filter(
+        (line) => line.type !== 'task_created' || line.task !== event.task,
+      )
     const message = countsMessage(event)
     if (message && thread.messages !== null) thread.messages++
     const line: ThreadLine = { seq: event.seq, at, type: event.type, ...lineOf(event) }

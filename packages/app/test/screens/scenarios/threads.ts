@@ -1,5 +1,6 @@
 import type { TadeEvent } from '@tade/core'
 import {
+  type Askable,
   type ChannelOwner,
   placesFrom,
   TADE,
@@ -223,6 +224,140 @@ export const SLACK_LINES: TadeEvent[] = [
 ]
 
 /**
+ * A morning in #general as Slack draws one: what the person typed there, each with what hangs
+ * under it — answered by Tade, by a task's agent asked with `@`, a note nobody answers, an
+ * automation's — and a fix whose agent works in the thread it was asked for in, with a question.
+ */
+export const STREAM_LINES: TadeEvent[] = [
+  line(2, 'thread_started', null, {
+    thread: 'topic:d15k',
+    home: 'channel:general',
+    title: 'Disk space in Downloads',
+    said: 'what is eating my disk in ~/Downloads?',
+    by: 'you',
+    answerer: 'orchestrator',
+    to: [TADE],
+  }),
+  line(4, 'said_back', null, {
+    text: '41 GB in 212 files older than a year, most of it .dmg installers.',
+    thread: 'topic:d15k',
+    from: TADE,
+  }),
+  line(20, 'thread_started', null, {
+    thread: 'topic:n0te',
+    home: 'channel:general',
+    title: 'Regal annual price',
+    said: 'note: ask Regal about the annual price before Friday',
+    by: 'you',
+    answerer: 'nobody',
+    to: [],
+  }),
+  line(60, 'thread_started', null, {
+    thread: 'topic:l0gin',
+    home: 'channel:general',
+    title: 'Safari login fails',
+    said: 'login fails on Safari since this morning, can you get it fixed?',
+    by: 'you',
+    answerer: 'orchestrator',
+    to: [TADE],
+  }),
+  line(61, 'task_created', 'tade/login-safari', {
+    intent_spoken: 'Keep SameSite on the session cookie',
+    by: 'orchestrator',
+  }),
+  line(61, 'conversation_attached', 'tade/login-safari', {
+    integration: 'tade',
+    thread: 'topic:l0gin',
+    place: 'channel:general',
+    by: 'orchestrator',
+  }),
+  line(62, 'said_back', null, {
+    text: 'The cookie lost `SameSite` in #612. I started an agent on it; it reports here.',
+    thread: 'topic:l0gin',
+    from: TADE,
+  }),
+  line(80, 'thread_started', null, {
+    thread: 'topic:cache',
+    home: 'channel:general',
+    title: 'CI cache progress',
+    said: '@ci-cache how far is the cache work?',
+    by: 'you',
+    answerer: 'tade/ci-cache',
+    to: ['tade/ci-cache'],
+  }),
+  line(81, 'said_back', null, {
+    text: 'Half way: restore works, save is slow on macOS.',
+    thread: 'topic:cache',
+    author: 'agent',
+    from: 'tade/ci-cache',
+  }),
+  line(90, 'thread_seen', null, { thread: 'topic:d15k', upTo: NOW - 60 * MINUTE }),
+  line(90, 'thread_seen', null, { thread: 'topic:cache', upTo: NOW - 30 * MINUTE }),
+  line(90, 'thread_seen', null, { thread: 'topic:l0gin', upTo: NOW - 50 * MINUTE }),
+  line(112, 'said_back', null, {
+    text: 'I would keep the old cookie for one release: nobody notices.',
+    thread: 'topic:l0gin',
+    from: TADE,
+  }),
+  line(118, 'said', null, { text: 'ok, do that', thread: 'topic:l0gin', to: [TADE] }),
+]
+const streamFacts = (): ThreadsFacts => {
+  const facts = threadsFacts([...THREAD_LINES, ...STREAM_LINES], PROJECTS, RELEASE_WAITS)
+  return {
+    ...facts,
+    ...figures(),
+    called: new Map([
+      ['tade/login-safari', 'working'],
+      ['tade/ci-cache', 'idle'],
+      ['tade/release-0-6-0', 'needs-you'],
+    ]),
+    jobs: new Map([
+      ['tade/login-safari', { title: null, doing: 'Running the tests', model: 'Opus 5.5' }],
+    ]),
+    thinking: true,
+  }
+}
+/** Who can be asked in the login thread, as the window hands them once an `@` is typed. */
+export const ASKABLE: Askable[] = [
+  {
+    id: 'tade/login-safari',
+    says: 'login-safari',
+    kind: 'agent',
+    project: 'tade',
+    state: 'working',
+    inThread: true,
+    why: null,
+  },
+  {
+    id: TADE,
+    says: 'tade',
+    kind: 'orchestrator',
+    project: null,
+    state: null,
+    inThread: true,
+    why: null,
+  },
+  {
+    id: 'northwind',
+    says: 'northwind',
+    kind: 'orchestrator',
+    project: null,
+    state: null,
+    inThread: false,
+    why: 'answers only in its own channels',
+  },
+  {
+    id: 'tade/ci-cache',
+    says: 'ci-cache',
+    kind: 'agent',
+    project: 'tade',
+    state: 'idle',
+    inThread: false,
+    why: null,
+  },
+].map((one) => ({ ...one, name: one.says }) as Askable)
+
+/**
  * Several orchestrators: #northwind is that company's, its thread's agent could not start and
  * its orchestrator answered; #harbor's group is gone; the rest are Tade's.
  */
@@ -438,6 +573,46 @@ const inFanTab = (): AppState => ({
 
 export const THREAD_SCREENS: Scenario[] = [
   {
+    name: 'a-channel-as-its-messages',
+    about:
+      'Slack for agents: #general is what was typed in it, newest at the foot, each message with who ' +
+      'answered, how many replies and what is happening there. Its thread stands beside it — the ' +
+      'answer, the agent it started as one card, what came since you looked, and Tade thinking. The ' +
+      'line is the channel’s, and says who will answer.',
+    state: {
+      ...inThreads('channel:general', 'topic:l0gin'),
+      threads: {
+        place: 'channel:general',
+        thread: 'topic:l0gin',
+        since: NOW - 8 * MINUTE,
+        line: 'channel',
+      },
+    },
+    frame: tall({ threads: streamFacts(), waiting: RELEASE_WAITS }),
+  },
+  {
+    name: 'a-name-picked-after-an-at',
+    about:
+      'An @ on a thread’s line: who can be asked there, those in the thread first, then ' +
+      'orchestrators, then agents. Northwind answers only in its own channels, so it is listed with ' +
+      'why and cannot be picked. The rule above the line says who the words go to as they stand.',
+    state: { ...inThreads('channel:general', 'topic:l0gin'), dictation: 'is this right, @' },
+    frame: tall({
+      threads: streamFacts(),
+      waiting: RELEASE_WAITS,
+      askable: ASKABLE,
+      mention: { q: '', who: ASKABLE },
+    }),
+  },
+  {
+    name: 'a-narrow-window-in-a-thread',
+    about:
+      'Under 140 columns a thread takes its channel’s place: ‹ # general goes back, and its line ' +
+      'says it goes to Tade in this thread.',
+    state: inThreads('channel:general', 'topic:l0gin'),
+    frame: frame({ width: 110, height: 40, threads: streamFacts(), waiting: RELEASE_WAITS }),
+  },
+  {
     name: 'a-channels-threads-as-one-list',
     about:
       'Slack’s shape (Amir, 31 Dec): the side is the channels and nothing else, # general lit; the ' +
@@ -568,21 +743,26 @@ export const THREAD_SCREENS: Scenario[] = [
   {
     name: 'a-new-thread-draft',
     about:
-      'n in Threads: a new thread is a draft on this face alone — a ✎ New thread row at the top ' +
-      'of its channel, an empty page saying the first send starts it and names it, and its model ' +
-      'chip. Nothing is in the journal until something is sent; leaving it drops it.',
+      'n in Threads: the line, on the open channel — typing there is a new thread. The box says a ' +
+      'new agent answers this one, chosen from its menu, and what it will run on. Nothing is in the ' +
+      'journal until it is sent.',
     state: {
       ...inThreads('channel:general', null),
-      threads: { place: 'channel:general', thread: null, draft: { place: 'channel:general' } },
-      dictation: '',
+      threads: {
+        place: 'channel:general',
+        thread: null,
+        line: 'channel',
+        draft: { place: 'channel:general', with: 'agent' },
+      },
+      dictation: 'why is my fan so loud?',
     },
     frame: tall({ threads: generalFacts(), waiting: RELEASE_WAITS }),
   },
   {
     name: 'a-channel-page-sorted',
     about:
-      'A channel’s threads sorted by name: s cycles recent, unread, newest and a–z, said once in ' +
-      'the head only where it is not recent. Archived is one entry at the foot of the list, ' +
+      'A channel’s threads as a list by name: s goes from its messages as sent through latest reply, ' +
+      'unread, newest and a–z, said in the head only where it is not as sent. Archived is one entry at the foot of the list, ' +
       'opened here in place.',
     state: {
       ...inThreads('channel:general', null),

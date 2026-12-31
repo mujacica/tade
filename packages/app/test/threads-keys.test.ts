@@ -79,15 +79,23 @@ describe('the Threads place’s keys', () => {
     const open = (thread: string | null) => at({ place, thread })
     const keys = placeThreads(busiest as never).map((one) => one.key)
     expect(keys.length).toBeGreaterThan(2)
+    // Its messages, read from the newest at the foot: j and k go down and up the screen.
     const [first, second] = keys as [string, string]
-    expect(threadsStep(open(null), shown, 0)).toBe(`${THREADS_ACTIONS.thread}${first}`)
-    expect(threadsStep(open(null), shown, 1)).toBe(`${THREADS_ACTIONS.thread}${first}`)
-    expect(threadsStep(open(null), shown, -1)).toBe(`${THREADS_ACTIONS.thread}${keys.at(-1)}`)
+    const last = keys.at(-1) as string
+    for (const by of [0, 1, -1] as const)
+      expect(threadsStep(open(null), shown, by)).toBe(`${THREADS_ACTIONS.thread}${last}`)
     expect(threadsStep(open(first), shown, 1)).toBe(`${THREADS_ACTIONS.thread}${second}`)
     expect(threadsStep(open(second), shown, -1)).toBe(`${THREADS_ACTIONS.thread}${first}`)
-    // Past either end, and enter on what is already open, open nothing.
+    // Past either end, and enter on what the line is in already, open nothing.
     expect(threadsStep(open(first), shown, -1)).toBeNull()
     expect(threadsStep(open(first), shown, 0)).toBeNull()
+    // Lit beside the channel's own line, enter goes into it.
+    const beside = at({ place, thread: first, line: 'channel' })
+    expect(threadsStep(beside, shown, 0)).toBe(`${THREADS_ACTIONS.thread}${first}`)
+    // As a list, by latest reply, it starts at the top.
+    const listed = at({ place, thread: null, sorts: { [place]: 'recent' } })
+    const top = placeThreads(busiest as never, 'recent')[0]?.key
+    expect(threadsStep(listed, shown, 1)).toBe(`${THREADS_ACTIONS.thread}${top}`)
   })
 
   it('steps a channel at a time down the side on [ and ]', () => {
