@@ -101,8 +101,17 @@
 .doc-pane .doc-decide {
   padding-bottom: var(--s4);
 }
+/* A task list's hidden words are placed in what scrolls, never in the pane: there they made
+   it taller than the screen, and opening Decide scrolled its head under the status bar. */
+.doc-pane > .scroll {
+  position: relative;
+}
 .doc-decide .asked-of {
   min-height: 44px;
+}
+/* A long question scrolls in itself, its presses never pushed out of the pane. */
+.doc-decide .in > .asked-of {
+  flex: 0 1 auto;
 }
 .doc-top {
   display: flex;
@@ -219,6 +228,10 @@ fieldset.ask + fieldset.ask {
   }
 }
 @media (max-width: 720px) {
+  /* No foot under it here: the document and its presses end above the home indicator. */
+  :root:not(.keyboard-up) .doc-pane {
+    margin-bottom: var(--sab);
+  }
   .doc-pane .mh .sub {
     padding-left: var(--s2);
   }
@@ -241,8 +254,15 @@ fieldset.ask + fieldset.ask {
   .doc-pane .doc-decide {
     padding-bottom: var(--s2);
   }
+  .doc-pane:has(> .is-open) {
+    overflow-y: auto;
+  }
   .doc-pane:has(> .is-open) > .scroll {
     flex: 1 0 180px;
+  }
+  .doc-pane > .doc-decide.is-open {
+    flex-shrink: 0;
+    max-height: none;
   }
 }
 /* What came of a press handed to Tade (`hand-line.js`), said where it was pressed. */
