@@ -1,0 +1,46 @@
+ ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+▖ ▄▄▄ │ THREADS  4                     / search  ▕│ ‹ # general  Which tests are slow                                                                        ☆  
+▌  1  │                                          ▕│ Tade answers · 3 msgs · started Sun 13 Sep 13:40 · 1 agent · i who                                          
+▘ ▀▀▀ │  # general                             3 ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ▄▄▄ │  # releases                            1 ▕│                                                                                                             
+   #  │  # incidents                             ▕│                                                                                                             
+  ▀▀▀ │                                          ▕│                                                                                                             
+──────│  + Add channel                           ▕│                                                                                                             
+▖ ▄▄▄ │                                          ▕│                                                                                                             
+▌  M  │                                          ▕│                                                                                                             
+▘ ▀▀▀ │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│ ▌ you  13:40                                                                                                
+      │                                          ▕│   which of our test files are slowest?                                                                      
+      │                                          ▕│                                                                                                             
+      │                                          ▕│     ▌ s1ak  13:44                                                                                           
+      ┃                                          ▕│       Three files take most of the time — see run 41 (https://ci.example/run/41):                           
+      │                                          ▕│       - heart.test.ts waits on a real git repo                                                              
+      │                                          ▕│       - screens.test.ts draws every scenario                                                                
+      │                                          ▕│                                                                                                             
+      │                                          ▕│       ┌─────────────────┬─────────┐                                                                         
+      │                                          ▕│       │ File            │ Seconds │                                                                         
+      │                                          ▕│       ├─────────────────┼─────────┤                                                                         
+      │                                          ▕│       │ heart.test.ts   │ 41      │                                                                         
+      │                                          ▕│       ├─────────────────┼─────────┤                                                                         
+      │                                          ▕│       │ screens.test.ts │ 18      │                                                                         
+      │                                          ▕│       ├─────────────────┼─────────┤                                                                         
+──────│                                          ▕│       │ live.test.ts    │ 9       │                                                                         
+      │                                          ▕│       └─────────────────┴─────────┘                                                                         
+   ▦  │                                          ▕│                                                                                                             
+   ≡  │                                          ▕│ ▌ you  13:46                                                                                                
+   ○  │                                          ▕│   @speed-up-heart-tests can you look at the first one?                                                      
+      │                                          ▕│ b back · i who · M model · p pin · m mute · f follow · r rename · ⌫ archive · @tade asks Tade               
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                                                                                                
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
+─ ↳ Which tests are slow ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Reply to the agent · @tade asks Tade · / commands                                                                                                              
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

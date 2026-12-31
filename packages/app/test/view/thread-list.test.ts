@@ -6,7 +6,6 @@ import {
   factsOf,
   firstUnreadAt,
   lastWords,
-  recentThreads,
   sortThreads,
 } from '../../src/view/thread-list.ts'
 import { NOW, utcDate } from '../screens/scenarios/fixtures.ts'
@@ -74,25 +73,6 @@ describe('a channel’s order', () => {
   it('is newest begun first, then by name ignoring case', () => {
     expect(keys('created')).toEqual(['topic:a', 'topic:c', 'topic:b'])
     expect(keys('name')).toEqual(['topic:a', 'topic:b', 'topic:c'])
-  })
-})
-
-describe('RECENT', () => {
-  it('is the threads you wrote in or read, newest first, never an archived one, at most five', () => {
-    const wrote = thread('topic:w', { lines: [said(NOW - 3 * MINUTE, 'you', 'hello')] })
-    const read = thread('topic:r')
-    const archived = thread('topic:x', {
-      archived: true,
-      lines: [said(NOW - MINUTE, 'you', 'gone')],
-    })
-    const never = thread('topic:n', { lines: [said(NOW - MINUTE, 'agent', 'nobody asked')] })
-    const many = Array.from({ length: 6 }, (_, i) =>
-      thread(`topic:m${i}`, { lines: [said(NOW - (10 + i) * MINUTE, 'device', 'from the phone')] }),
-    )
-    const fold = { threads: [wrote, read, archived, never, ...many] } as never
-    const seen = new Map([['topic:r', NOW - 2 * MINUTE]])
-    const recent = recentThreads({ fold, seen }).map((one) => one.thread.key)
-    expect(recent).toEqual(['topic:r', 'topic:w', 'topic:m0', 'topic:m1', 'topic:m2'])
   })
 })
 

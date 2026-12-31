@@ -1,33 +1,33 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │  3  THREADS                   ✎ new   /  ▕│ ✎ New thread  # general                                                                         Opus 5.5 ▾  
+▖ ▄▄▄ │ THREADS  3                     / search  ▕│ ✎ New thread  # general                                                                         Opus 5.5 ▾  
 ▌  1  │                                          ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-▘ ▀▀▀ │ ▾ RECENT                                 ▕│                                                                                                             
-  ▄▄▄ │ ● Fan noise on the laptop            10m ▕│                                                                                                             
-   #  │ ● Disk space in Downloads            49m ▕│  Say what it is about on the line below: the first thing you send starts it,                                
-  ▀▀▀ │ ? Release 0.6.0                      20m ▕│  with an agent of its own on this model, and names it from your words.                                      
-──────│   Regal plan scrutiny              12:22 ▕│  Nothing is kept until then — leave it and it is gone.                                                      
+▘ ▀▀▀ │  # general                             2 ▕│                                                                                                             
+  ▄▄▄ │  # releases                            1 ▕│                                                                                                             
+   #  │  # incidents                             ▕│  Say what it is about on the line below: the first thing you send starts it,                                
+  ▀▀▀ │                                          ▕│  with an agent of its own on this model, and names it from your words.                                      
+──────│  + Add channel                           ▕│  Nothing is kept until then — leave it and it is gone.                                                      
 ▖ ▄▄▄ │                                          ▕│                                                                                                             
-▌  M  │ ▾ PINNED                                 ▕│                                                                                                             
-▘ ▀▀▀ │  # releases                            1 ▕│                                                                                                             
-      │ ★ Release 0.6.0                      20m ▕│                                                                                                             
+▌  M  │                                          ▕│                                                                                                             
+▘ ▀▀▀ │                                          ▕│                                                                                                             
       │                                          ▕│                                                                                                             
-      │ ▾ # general  2             recent    +   ▕│                                                                                                             
-      │ ✎ New thread                             ▕│                                                                                                             
-      │ ● Fan noise on the laptop            10m ▕│                                                                                                             
-      │ ● Disk space in Downloads            49m ▕│                                                                                                             
-      ┃   Regal plan scrutiny              12:22 ▕│                                                                                                             
-      │   ▸ Archived 1                           ▕│                                                                                                             
       │                                          ▕│                                                                                                             
-      │ ▾ # releases  1            recent    +   ▕│                                                                                                             
-      │ ? Release 0.6.0                      20m ▕│                                                                                                             
-      │   mobile-0-1-0-testflight            40m ▕│                                                                                                             
-      │   Weekly release notes · 2026-09-… 13:00 ▕│                                                                                                             
       │                                          ▕│                                                                                                             
-      │ ▾ # incidents              recent    +   ▕│                                                                                                             
-      │   TypeError: rank is undefined in r… 30m ▕│                                                                                                             
       │                                          ▕│                                                                                                             
-──────│ ▸ ARCHIVED CHANNELS                  +   ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      ┃                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+──────│                                          ▕│                                                                                                             
       │                                          ▕│                                                                                                             
    ▦  │                                          ▕│                                                                                                             
    ≡  │                                          ▕│                                                                                                             

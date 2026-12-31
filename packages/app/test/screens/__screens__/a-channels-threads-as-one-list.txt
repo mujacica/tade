@@ -1,0 +1,46 @@
+ ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+▖ ▄▄▄ │ THREADS  3                     / search  ▕│ # general                                                                                     ✎ New thread  
+▌  1  │                                          ▕│ Tade answers · new threads on Opus 5.5                                                                      
+▘ ▀▀▀ │  # general                             2 ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ▄▄▄ │  # releases                            1 ▕│                                                                                                             
+   #  │  # incidents                             ▕│  ● ★ Fan noise on the laptop                                                                   1 new  10m   
+  ▀▀▀ │                                          ▕│    Tade: Window at 0.2 cores, agents idle. Something outside Tade. Started an agent here to lo…  ◆ working  
+──────│  + Add channel                           ▕│                                                                                                             
+▖ ▄▄▄ │                                          ▕│  ● Disk space in Downloads                                                                     1 new  49m   
+▌  M  │                                          ▕│    agent: 41 GB in 212 files older than a year, most of it .dmg installers.                                 
+▘ ▀▀▀ │                                          ▕│                                                                                                             
+      │                                          ▕│    Regal plan scrutiny                                                                              12:22   
+      │                                          ▕│    You: ok, write it up as a one-pager                                                                      
+      │                                          ▕│                                                                                                             
+      │                                          ▕│  ▸ Archived · 1                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      ┃                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+──────│                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+   ▦  │                                          ▕│                                                                                                             
+   ≡  │                                          ▕│                                                                                                             
+   ○  │                                          ▕│                                                                                                             
+      │                                          ▕│ j/k move · enter open · J/K unread · [ ] channel · n new thread · s sort · a automations · / search         
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                                                                                                
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Ask Tade anything                                                                                                                                              
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

@@ -1,26 +1,26 @@
  ▄▀   T A D E    Threads  # releases                                                       ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │  4  THREADS                   ✎ new   /  █│ Release 0.6.0   T  Tade › # releases  ? asks you                                            Opus 5.5 ▾   ★  
-▌  1  │                                          █│ 6 msgs · started Sun 13 Sep 12:10 · task tade/release-0-6-0                                                 
-▘ ▀▀▀ │ ▾ RECENT                                 █│ answers here Tade                                                                                           
-  ▄▄▄ │ ●  N  Where do you live               5m █│   tade/release-0-6-0  task                                                                       ? asks you 
-   #  │ ●  T  Fan noise on the laptop        10m █│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ▀▀▀ │ ●  T  Disk space in Downloads        49m █│ ▌ you  12:10                                                                                               █
-──────│ ?  T  Release 0.6.0                  20m █│   Cut 0.6.0 once the two agents land. Track it here.                                                       █
-▖ ▄▄▄ │    T  Regal plan scrutiny          12:22 █│                                                                                                            █
-▌  M  │                                          █│ Tade 12:12  tade/release-0-6-0 was made here                                                               █
-▘ ▀▀▀ │ ▾ PINNED                                 █│                                                                                                            █
-      ┃  # releases                            1 █│ Tade 12:12  Tag tade 0.6.0 and push it                                                                     █
-      │ ★  T  Release 0.6.0                  20m █│                                                                                                            █
-      │                                          ▕│ ▌ Tade  12:13                                                                                              █
-      │  T  Tade                             +   ▕│   release-0-6-0 in tade; linked it here.                                                                   █
-      │ ▾ # general  2             recent    +   ▕│                                                                                                            ▕
-──────│ ● Fan noise on the laptop            10m ▕│ ▌ you  12:40                                                                                               ▕
-      │ ● Disk space in Downloads            49m ▕│   @mobile-0-1-0-testflight is the build up?                                                                ▕
-   ▦  │   Regal plan scrutiny              12:22 ▕│                                                                                                            ▕
-   ≡  │   ▸ Archived 1                           ▕│ ▌ Tade  12:41                                                                                              ▕
+▖ ▄▄▄ │ THREADS  4                     / search  ▕│ ‹ # releases  Release 0.6.0   T   ? asks you                                                Opus 5.5 ▾   ★  
+▌  1  │                                          ▕│ 6 msgs · started Sun 13 Sep 12:10 · task tade/release-0-6-0                                                 
+▘ ▀▀▀ │  T  Tade                             +   ▕│ answers here Tade                                                                                           
+  ▄▄▄ │  # general                             2 ▕│   tade/release-0-6-0  task                                                                       ? asks you 
+   #  │  # releases                            1 ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ▀▀▀ │  # incidents                             ▕│ ▌ you  12:10                                                                                               █
+──────│                                          ▕│   Cut 0.6.0 once the two agents land. Track it here.                                                       █
+▖ ▄▄▄ │  N  Northwind                        +   ▕│                                                                                                            █
+▌  M  │  # northwind                           1 ▕│ Tade 12:12  tade/release-0-6-0 was made here                                                               █
+▘ ▀▀▀ │                                          ▕│                                                                                                            █
+      ┃  B  Bluefin                          +   ▕│ Tade 12:12  Tag tade 0.6.0 and push it                                                                     █
+      │                                          ▕│                                                                                                            █
+      │  ?  Harbor · nobody answers              ▕│ ▌ Tade  12:13                                                                                              █
+      │  # harbor                                ▕│   release-0-6-0 in tade; linked it here.                                                                   █
+      │                                          ▕│                                                                                                            ▕
+──────│                                          ▕│ ▌ you  12:40                                                                                               ▕
+      │                                          ▕│   @mobile-0-1-0-testflight is the build up?                                                                ▕
+   ▦  │                                          ▕│                                                                                                            ▕
+   ≡  │                                          ▕│ ▌ Tade  12:41                                                                                              ▕
    ○  │                                          ▕│   Yes: build 14 is in TestFlight.                                                                          ▕
-      │ ▾ # releases  1            recent    +   ▕│ i who · M model · p pin · m mute · f follow · r rename · ⌫ archive · @tade asks Tade                        
+      │                                          ▕│ b back · i who · M model · p pin · m mute · f follow · r rename · ⌫ archive · @tade asks Tade               
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕
