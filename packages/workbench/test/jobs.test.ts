@@ -412,18 +412,23 @@ describe('a background command that will not end by itself', () => {
     const { home, jobs, log } = await opened()
     const folder = join(home, 'runs', 'jobs', 'j-unreaped')
     mkdirSync(folder, { recursive: true })
-    // `set -m` gives the keeper's stand-in a group of its own; the `sleep` its shell becomes
-    // never reaps it, so it is ended only once the shell is that `sleep`.
+    // The keeper's stand-in is started as the keeper is, detached, so it leads a group of its own;
+    // its parent then blocks, so it never reaps it.
     const parent = spawn(
-      'sh',
-      ['-c', 'set -m; sleep 30 & echo $! > pid.part; mv pid.part pid; exec sleep 30'],
+      process.execPath,
+      [
+        '-e',
+        `const { pid } = require('node:child_process').spawn('sleep', ['30'], { detached: true, stdio: 'ignore' })
+        require('node:fs').writeFileSync('pid', String(pid))
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30_000)`,
+      ],
       { cwd: folder, stdio: 'ignore' },
     )
-    const ps = (field: string, pid: number | undefined) =>
+    const ps = (field: string, pid: number) =>
       String(spawnSync('ps', ['-o', `${field}=`, '-p', String(pid)]).stdout).trim()
     let keeper: number | null = null
     try {
-      await until(() => /sleep$/.test(ps('comm', parent.pid)), 'shell to become its sleep')
+      await until(async () => (await readPid(folder)) !== null, 'keeper')
       keeper = await readPid(folder)
       if (keeper === null) throw new Error('no keeper')
       expect(ps('pgid', keeper)).toBe(String(keeper))
