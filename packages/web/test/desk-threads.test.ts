@@ -1363,7 +1363,7 @@ describe('the screen', () => {
     expect(posts(m, '/api/ask/thread')).toEqual([])
     enter(type(m, MAIN, 'thanks'))
     await vi.waitUntil(() => posts(m, '/api/ask/thread').length === 1)
-    expect(posts(m, '/api/ask/thread')[0]).toMatchObject({ text: 'thanks', to: [] })
+    expect(posts(m, '/api/ask/thread')[0]).toMatchObject({ said: 'thanks', to: [] })
   })
 
   it('keeps what is unsent in each place it was typed', async () => {

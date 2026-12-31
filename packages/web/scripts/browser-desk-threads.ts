@@ -1056,7 +1056,7 @@ const OWNED = [
 
 /**
  * Several orchestrators: each heads its own channels, a new one belongs to the company its name
- * says or whose `+` was pressed, a channel is given to another, and a thread says who answers.
+ * says or whose `+` was pressed, a channel is given to another.
  */
 async function owned(made: Engine, origin: string, state: object): Promise<void> {
   companies = true

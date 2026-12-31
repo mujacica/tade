@@ -571,7 +571,7 @@ export function boxOf(ctx, on) {
     const typed = words.value.trim()
     const asks = named.to.length > 0
     // `/` with nobody asked is a command, or refused in words: never called a note.
-    const said_ =
+    const heads =
       named.unread.length > 0
         ? 'Reading who is here'
         : asks
@@ -579,7 +579,7 @@ export function boxOf(ctx, on) {
           : typed === '' || typed.startsWith('/') || named.stops
             ? ''
             : 'A note'
-    textIn(goes, said_)
+    textIn(goes, heads)
     classOn(goes, 'is-asked', asks)
     model.hidden =
       shown.model === null || !(shown.runs || named.to.some((id) => id.startsWith('here/')))
