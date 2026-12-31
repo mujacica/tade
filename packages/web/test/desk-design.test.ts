@@ -115,6 +115,9 @@ describe('how a pane and a list are laid out', () => {
     expect(ruled('next/settings.css', '.plain-screen')).toContain('container: plain / inline-size')
     expect(sheet).toMatch(/@container plain \(min-width: 820px\) \{\s*\.col\.is-settings \{/)
     expect(sheet).toMatch(/@container plain \(width < 820px\) \{/)
+    // Even if the first page was read before the pane narrowed, the home keeps
+    // only its list; a group or a search still opens in the main half.
+    expect(ruled('next/settings.css', '.col.is-home > .set-main')).toContain('display: none')
     expect(sheet).not.toMatch(/@media \((min|max)-width: (899|900)px\)/)
   })
 

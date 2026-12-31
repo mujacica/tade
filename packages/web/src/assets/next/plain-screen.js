@@ -139,10 +139,11 @@ export function plainScreen(ctx, shell) {
   let facts = {}
   /** Extensions' list as it was last read: kept beside each one opened from it. */
   let listed = []
-  /** Which of them stands beside the list while the address names none, where there is room for both. */
+  /** Which first page stands beside the list while the address names none, where there is room for both. */
   let first = ''
   let filling = false
   const roomy = () => (shell.node.clientWidth ?? 0) >= TWO_COLUMNS
+  let roomed = roomy()
   async function readFacts() {
     const [away, accounts] = await Promise.all([
       ctx.ask('POST', '/api/away', {}),
@@ -239,12 +240,22 @@ export function plainScreen(ctx, shell) {
         roomy() && first !== '' ? await askInTime(ctx.ask, plainPath(name, { at: first })) : null
       return beside?.status === 200 ? beside.body : { ...list.body, parts: [] }
     },
-    // Appearance is this device's: the machine is asked only for the list beside it.
     async settings(name) {
-      if (place?.at !== APPEARANCE) return machine(name)
-      const answer = await askInTime(ctx.ask, plainPath(name))
-      const { tabs = [], chips, screens } = answer.status === 200 ? answer.body : {}
-      return { ...EMPTY, tabs, chips, screens }
+      // Appearance is this device's: the machine is asked only for the list beside it.
+      if (place?.at === APPEARANCE) {
+        const answer = await askInTime(ctx.ask, plainPath(name))
+        const { tabs = [], chips, screens } = answer.status === 200 ? answer.body : {}
+        return { ...EMPTY, tabs, chips, screens }
+      }
+      if (place?.at !== '' || wanted !== '' || !roomy()) return machine(name)
+      // With room for both, the home opens its first group beside the list.
+      const list = await askInTime(ctx.ask, plainPath(name))
+      if (list.status !== 200) return bad(list)
+      first = list.body.tabs[0]?.at ?? ''
+      const beside = first === '' ? null : await askInTime(ctx.ask, plainPath(name, { at: first }))
+      return beside?.status === 200
+        ? { ...beside.body, screens: list.body.screens }
+        : { ...list.body, parts: [] }
     },
     async links() {
       const answer = await ctx.ask('POST', '/api/projects', PROJECTS_ASKED)
@@ -954,6 +965,7 @@ export function plainScreen(ctx, shell) {
     // Extensions is laid out as Settings is: its list, and the one that is open.
     const lists = isListed()
     const onHome = (settings || lists) && place.at === '' && wanted === ''
+    const firstBeside = settings && onHome && first !== '' && roomy() && shown.length > 0
     classOn(shell.col, 'is-cards', lists)
     classOn(shell.node, 'has-cards', lists)
     classOn(shell.col, 'is-settings', settings || lists)
@@ -990,7 +1002,7 @@ export function plainScreen(ctx, shell) {
     up.hidden = !inSettings && !inOne && (!settings || (page.up ?? null) === null)
     const group = settings && up.hidden ? page.tabs.find((one) => one.on) : undefined
     const called = onLooks ? 'Appearance' : (page.name ?? group?.words ?? '')
-    named.hidden = called === '' || (onHome && !lists)
+    named.hidden = called === '' || (onHome && !lists && !firstBeside)
     textIn(named, called)
     // On a phone the head's ‹ is the way to Settings already (`pane.css`'s `is-top`).
     classOn(up, 'is-head', inSettings)
@@ -1031,8 +1043,8 @@ export function plainScreen(ctx, shell) {
       partIn,
     )
     more.hidden = page.next === null
-    // Settings' home is its groups: the machine sends no rows for it.
-    parts.hidden = onHome && settings
+    // Settings' home is its groups until its first group is read beside them.
+    parts.hidden = onHome && settings && !firstBeside
     if (onHome) {
       more.hidden = true
       // Its groups are the page's own, and only Tade's mark says the rest is being read.
@@ -1055,19 +1067,24 @@ export function plainScreen(ctx, shell) {
       if (moved) handed.clear()
       const was = place?.view ?? null
       place = next
+      const room = roomy()
+      const resized = room !== roomed
+      roomed = room
       findBox.hidden = !FINDS.includes(next.view)
       find.setAttribute(
         'placeholder',
         next.view === 'settings' ? 'Find a setting, or say what you want' : 'Find here',
       )
       if (!moved) {
-        // Opened out, a Duo has room for the one that needs you beside the list.
-        if (isListed() && place.at === '' && page.parts.length === 0 && roomy() && !filling) {
+        // Opened out, a Duo has room for the first page beside the list.
+        const listHome =
+          (isListed() || place.view === 'settings') && place.at === '' && wanted === ''
+        if (listHome && page.parts.length === 0 && roomy() && !filling) {
           filling = true
           void read().finally(() => {
             filling = false
           })
-        } else if (Math.floor(ctx.now() / 60_000) !== drawnAt) draw()
+        } else if (resized || Math.floor(ctx.now() / 60_000) !== drawnAt) draw()
         return
       }
       open = null

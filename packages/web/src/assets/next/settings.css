@@ -42,6 +42,9 @@
   .col.is-settings:not(.is-home) :is(.settings-home, .set-listing) {
     display: none;
   }
+  .col.is-home > .set-main {
+    display: none;
+  }
   .plain-screen:has(.is-settings:not(.is-home, .is-found)) .back {
     display: inline-flex;
   }

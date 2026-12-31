@@ -258,17 +258,8 @@ const LOOKS: Look[] = [
     path: '?v=extensions&at=one/extension/sentry',
     does: async (page) => page.click('.plain-screen [role="switch"]'),
   },
-  { name: 'plain-publish', path: '?v=templates&at=publish/fix-a-bug', passkey: true },
-  {
-    name: 'plain-publish-sure',
-    path: '?v=templates&at=publish/fix-a-bug',
-    passkey: true,
-    does: (page) => press(page, 'Publish it', true),
-  },
   { name: 'plain-account', path: '?v=accounts', does: (page) => press(page, 'Add an account') },
   // The presses a device was missing (the Away spike's piece 4).
-  { name: 'plain-proposal-start', path: '?v=proposals', does: (page) => press(page, 'Start it') },
-  { name: 'plain-proposal-hand', path: '?v=proposals', does: (page) => press(page, 'Hand to') },
   { name: 'plain-finished-sure', path: '?v=finished', does: (page) => press(page, 'Close all') },
   { name: 'plain-link', path: '?v=devices', does: (page) => press(page, 'Link one', true) },
   { name: 'plain-linking', path: '?v=devices', does: (page) => linked(page) },
@@ -654,9 +645,16 @@ async function halved(made: Engine, origin: string, state: object): Promise<void
         await page.evaluate(
           `document.querySelector('.plain-screen').style.marginRight = '${docked}px'`,
         )
-        if (at === 'find') await page.fill('.plain-screen .find-in', 'push')
-        else if (at !== '') await go(`/?v=settings&at=${at}`)
-        await page.waitForTimeout(at === 'find' ? 500 : 250)
+        if (at === 'find') {
+          await page.fill('.plain-screen .find-in', 'push')
+          await page.waitForSelector('.plain-screen .is-found .set-main .plain-row', {
+            state: 'attached',
+            timeout: 8_000,
+          })
+        } else {
+          if (at !== '') await go(`/?v=settings&at=${at}`)
+          await page.waitForTimeout(250)
+        }
         for (const down of [0, 300]) {
           await page.evaluate(`document.querySelector('.plain-screen .scroll').scrollTop = ${down}`)
           const seen = (await page.evaluate(HALVES)) as {
