@@ -262,9 +262,9 @@ async function opened(
   return { context, page, noise, fold, cdp }
 }
 
-// The conversation keeps its tab line on a desk. The top bar has the same orchestrators as the
+// The conversation keeps its chosen tab on a desk. The top bar has every orchestrator as the
 // project tabs' own component; the rail and the drawer list each once, under its machine.
-const NAMES = `[...document.querySelectorAll('.talk-tab-h')].filter((one) => one.checkVisibility()).map((one) => one.firstChild.children[1].textContent).join(', ')`
+const NAMES = `[...document.querySelectorAll('.talk-tabs > .talk-tab-h')].filter((one) => one.checkVisibility()).map((one) => one.firstChild.children[1].textContent).join(', ')`
 const UNDER = `['.rail .rail-tades > .rail-tade', '.phone-drawer .drawer-tade'].map((one) => document.querySelectorAll(one).length).join()`
 const BOXES = `[...document.querySelectorAll('.team-agent .ag-1 > b')].map((one) => one.textContent).join(', ')`
 const SELECTED = '.team-talks .ptab.on'
@@ -333,8 +333,6 @@ function noteFind(at: FindLayout | null, where: string, required = true): void {
       : `${at.projects} project tabs, ${at.lists} top-bar lists; switcher starts ${Math.round(at.teamLeft)}, Find ${Math.round(at.left)}`,
   )
 }
-const pressed = (name: string) =>
-  `(() => { const one = [...document.querySelectorAll('.talk-tab-h')].filter((x) => x.checkVisibility()).find((x) => x.textContent.includes('${name}')); one?.click(); return one !== undefined })()`
 const teamPressed = (name: string) =>
   `(() => { const one = [...document.querySelectorAll('.team-talks .ptab, .team-talk-menu .ptab')].filter((x) => x.checkVisibility()).find((x) => x.querySelector('.ptab-name')?.textContent === '${name}'); one?.click(); return one !== undefined })()`
 
@@ -368,15 +366,26 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
       if (direct) {
         await shot(page, `talk-${size.name}-${dark ? 'dark' : 'light'}`)
       } else {
-        // A desk keeps the conversation's tabs, which name every orchestrator and select one.
+        // A desk keeps one chosen orchestrator tab; the top bar chooses the others.
         const names = await page.evaluate(NAMES)
-        note('named', where, names === 'Tade, Northwind, Bluefin', String(names))
+        note('named', where, names === 'Tade', String(names))
         await shot(page, `project-${size.name}-${dark ? 'dark' : 'light'}`)
-        note('pressed', where, (await page.evaluate(pressed('Northwind'))) === true, 'Northwind')
         // ⤢ gives the conversation the page, where who works for it is.
         if (size.width > 1100) await page.click('.tade .talk-full')
       }
       await until(page, `document.querySelector('${SELECTED}')?.checkVisibility() === true`)
+      if (!direct) {
+        note(
+          'pressed in the top bar',
+          where,
+          (await page.evaluate(teamPressed('Northwind'))) === true,
+          'Northwind',
+        )
+        await until(
+          page,
+          `document.querySelector('${SELECTED} .ptab-name')?.textContent === 'Northwind'`,
+        )
+      }
       await page.waitForTimeout(400)
       note(
         'named in the top bar',
@@ -446,7 +455,7 @@ async function played(made: Engine, origin: string, state: object): Promise<void
   const { context, page, noise } = await opened(made, origin, state, DESK, '/?v=tade')
   await until(page, `document.querySelector('.talk-tab-h') !== null`)
   await until(page, `document.querySelector('${SELECTED}')?.checkVisibility() === true`)
-  await page.evaluate(pressed('Northwind'))
+  await page.evaluate(teamPressed('Northwind'))
   await until(page, `document.querySelector('${SELECTED} .ptab-name')?.textContent === 'Northwind'`)
   await page.click(SELECTED)
   await until(page, `!document.querySelector('.team').hidden`)
@@ -493,7 +502,7 @@ async function played(made: Engine, origin: string, state: object): Promise<void
   await context.close()
 }
 
-/** Two orchestrators on a phone, Duo and desk: one tab press switches, and the next press on the
+/** Two orchestrators on a phone, Duo and desk: one top-bar tab press switches, and the next press on the
  * selected tab opens the team. Their row starts where Agents' project row starts; Tade's own bar
  * keeps only that row at the left and Find at the right. Where it does not fit, ▾ lists the others. */
 async function switched(made: Engine, origin: string, state: object): Promise<void> {
@@ -520,6 +529,7 @@ async function switched(made: Engine, origin: string, state: object): Promise<vo
           await writeFile(join(shots, `${name}.png`), Buffer.from(data, 'base64'))
         }
         await fold()
+        await painted(page)
       }
       await until(page, `document.querySelector('.top-tabs .ptab')?.checkVisibility() === true`)
       await painted(page)
@@ -598,6 +608,7 @@ async function switched(made: Engine, origin: string, state: object): Promise<vo
         )
       }
       note('no duplicate Tade heading', where, laid.heading === 'none', laid.heading)
+      await picture(`switch-0-two-${size.name}-${dark ? 'dark' : 'light'}`)
       const compact = (await page.evaluate(
         `document.querySelector('.team-talks-wrap').classList.contains('is-compact')`,
       )) as boolean
@@ -613,7 +624,6 @@ async function switched(made: Engine, origin: string, state: object): Promise<vo
             )) as boolean),
         compact ? 'selected tab and ▾' : 'both tabs visible',
       )
-      await picture(`switch-0-two-${size.name}-${dark ? 'dark' : 'light'}`)
       const same = (await page.evaluate(`(() => {
         const project = document.querySelector('.top-tabs .ptab')
         const orchestrator = document.querySelector('${SELECTED}')
@@ -629,7 +639,7 @@ async function switched(made: Engine, origin: string, state: object): Promise<vo
         'height, radius, dot, font, padding and gap agree',
       )
       if (compact) {
-        if (size.name === 'duo-open') {
+        if (size.name.startsWith('duo-')) {
           // Playwright cannot synthesise a click in this fold emulation; prove the hit target here.
           const hit = (await page.evaluate(`(() => {
             const one = document.querySelector('.team-talk-more')
@@ -665,7 +675,7 @@ async function switched(made: Engine, origin: string, state: object): Promise<vo
       )
       await picture(`switch-2-northwind-${size.name}-${dark ? 'dark' : 'light'}`)
       // The next press is on the tab already selected: it opens the panel as it was.
-      if (size.name === 'duo-open')
+      if (size.name.startsWith('duo-'))
         await page.evaluate(`document.querySelector('${SELECTED}').click()`)
       else await page.click(SELECTED)
       await until(page, `!document.querySelector('.team').hidden`)

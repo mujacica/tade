@@ -21,7 +21,7 @@ import { forgetUnsent } from '../unsent.js'
 import { reconcileRemovals } from './acts.js'
 import { agentsSideOf, agentsView, projectNow, projectTabsOf, tabsView } from './agents.js'
 import { agentsAtHeld, backToList, goneTo } from './agents-at.js'
-import { layoutOn, overInbox, SPLIT } from './aside.js'
+import { layoutOn, overInbox, SPLIT, terminalRowShape } from './aside.js'
 import { asker, sentence, stream } from './ask.js'
 import { copyBarOf } from './copy-hidden.js'
 import { dockOf } from './dock.js'
@@ -529,7 +529,7 @@ const terminals = terminalsHeld({ ask, place: () => held.place(), paint: () => p
 /** The terminals beside the orchestrator (`shell-beside.js`), read where it has a pane of its own. */
 let shellsBeside = null
 let besideDue = 0
-const wide = () => globalThis.matchMedia?.(COMPACT).matches === false
+const wide = () => globalThis.matchMedia?.(COMPACT).matches === false || terminalRowShape()
 /** A terminal's address, or their list's, where they are beside the orchestrator: never an agent's own. */
 const besideDesk = (one) => onShells(one) && one.of === '' && wide()
 function besideRead() {

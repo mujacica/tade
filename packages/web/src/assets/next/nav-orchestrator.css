@@ -1,13 +1,16 @@
 /* The screens' own navigation has a Tade button (`aside.js`'s `nav-tade`), so
    off Tade's page the collapsed orchestrator line is a second way to the same
-   place. It goes on a phone's bottom tabs and a folded Duo's right rail alike.
-   Tade's own page, a desk and an open Duo keep the line and its full screen.
+   place. It goes on a phone's bottom tabs, a narrow window and a Duo's right
+   rail alike, open or closed. On Tade's own page the head is a second switcher
+   too: it goes, and the conversation's flex scroll takes its row. A desk and the
+   terminal-row shape keep their head and terminal row (`terminalRowShape`, aside.js).
    This sheet follows `segments.css`: zeroing the line's row reclaims its space
    in the phone, compact and segmented grids rather than leaving a gap. */
-:root.nav-tade body:not(.on-talk) {
+:root.nav-tade:not(.terminal-row) body:not(.on-talk) {
   --h-line: 0px;
 }
-:root.nav-tade body:not(.on-talk) > .tade,
-:root.nav-tade body:not(.on-talk) > .grip-orch {
+:root.nav-tade:not(.terminal-row) body:not(.on-talk) > .tade,
+:root.nav-tade:not(.terminal-row) body:not(.on-talk) > .grip-orch,
+:root.nav-tade:not(.terminal-row) body.on-talk > .tade > .mh {
   display: none;
 }

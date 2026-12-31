@@ -30,8 +30,8 @@ body {
   border-top: 1px solid var(--line);
   background: var(--side);
 }
-/* Its head is one line, as the window's `orchestrator  +` row: a tab per orchestrator, the newest
-   line said where it is folded, then ⧗ jobs, Stop while a turn runs, ▾ fold and ⤢ the whole page.
+/* Its head is one line, as the window's `orchestrator  +` row: the chosen orchestrator's tab,
+   the newest line said where it is folded, then ⧗ jobs, Stop while a turn runs, ▾ fold and ⤢ the whole page.
    28px drawn; a press keeps a 44px reach on touch by its margin, never by being drawn bigger. */
 .tade .mh {
   flex-wrap: nowrap;
@@ -149,10 +149,10 @@ body {
   display: flex;
   min-width: 0;
 }
-/* Docked narrow, the terminals' tabs give way and scroll; the orchestrator's keeps its name. */
+/* No percentage cap: a docked row can be wide while this flex item is narrow. The terminals
+   give way and scroll when the row itself is full; the chosen name stays whole until then. */
 .talk-tabs:has(+ .talk-terms) {
   flex: none;
-  max-width: 60%;
 }
 .talk-terms-in {
   overflow-x: auto;

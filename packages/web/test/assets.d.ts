@@ -3023,7 +3023,9 @@ declare module '*/assets/next/mic.js' {
 }
 
 declare module '*/assets/next/aside.js' {
+  export const TERMINAL_ROW: string
   export function asideOn(root?: unknown, changed?: () => void): void
+  export function terminalRowShape(root?: unknown): boolean
 }
 
 declare module '*/assets/next/shell-grid.js' {

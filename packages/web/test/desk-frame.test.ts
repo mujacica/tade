@@ -167,6 +167,26 @@ describe('the top heading, on a phone and beside the list', () => {
     expect(at(false, true)).toEqual([])
   })
 
+  it('keeps the orchestrator heading when navigation hides a wide conversation head', () => {
+    const doc = (globalThis as unknown as { document: StillDocument }).document
+    doc.documentElement.classList.add('nav-tade')
+    const talk = talkScreen(ctx)
+    talk.update({ store, rows, now: NOW, on: true, alone: false })
+    expect(talk.node.querySelector('.talk-phone-heading [aria-level="1"]')?.textContent).toBe(
+      'orchestrator',
+    )
+    expect(talk.node.querySelector('.mh [aria-level="1"]')).toBeNull()
+  })
+
+  it('keeps the visible heading on the shape that keeps its terminal row', () => {
+    const doc = (globalThis as unknown as { document: StillDocument }).document
+    doc.documentElement.classList.add('nav-tade', 'terminal-row')
+    const talk = talkScreen(ctx)
+    talk.update({ store, rows, now: NOW, on: true, alone: false })
+    expect(talk.node.querySelector('.talk-phone-heading [aria-level="1"]')).toBeNull()
+    expect(talk.node.querySelector('.mh [aria-level="1"]')?.textContent).toBe('orchestrator')
+  })
+
   it('says over its box how many jobs it left in the background, each with its age, and nothing with none', () => {
     const talk = talkScreen(ctx)
     const line = () => talk.node.querySelector('.talk-bg') as StillElement

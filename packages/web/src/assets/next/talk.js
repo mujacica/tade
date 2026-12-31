@@ -47,7 +47,7 @@ const NAMED = { asked: 'You', tool: 'Step' }
 /** `of` says which orchestrator's it is (`talks.js`): its `id`, null for Tade's, and `name()`. */
 export function talkScreen(ctx, of = { id: null }) {
   const node = el('section', { class: 'tade', attrs: { tabindex: '-1', 'aria-label': 'Tade' } })
-  // On a phone the visible head is gone; the same heading stays for a screen reader.
+  // Where the visible head is gone, the same heading stays for a screen reader.
   const phoneHeading = el('div', { class: 'sr-only talk-phone-heading' })
   const head = el('header', { class: 'mh' })
   const back = button('', {
@@ -67,9 +67,10 @@ export function talkScreen(ctx, of = { id: null }) {
   })
   jobsHead.hidden = true
   jobsHead.addEventListener('click', () => openJobs(ctx))
-  // One line, as the window's `orchestrator  +` row: a tab per orchestrator (`talks.js` fills
-  // `tabsAt`), the newest line said where the box is folded away, then its presses — Stop only
-  // while a turn runs and the box is not there to hold it, ▾ to fold, ⤢ the whole page.
+  // One line, as the window's `orchestrator  +` row: the chosen orchestrator's tab (`talks.js`
+  // fills `tabsAt`), then any terminals, the newest line said where the box is folded away, and
+  // its presses — Stop only while a turn runs and the box is not there to hold it, ▾ to fold, ⤢
+  // the whole page.
   const tabsAt = el('div', { class: 'talk-tabs-at' })
   const newest = el('span', { class: 'talk-newest' })
   const hstop = button('', {
@@ -537,7 +538,13 @@ export function talkScreen(ctx, of = { id: null }) {
       if (node.getAttribute('aria-label') !== name) node.setAttribute('aria-label', name)
       // With the screen to itself the list is hidden at every width, so this is the page's heading.
       topHeading(title, next.on)
-      if (next.alone) phoneHeading.append(title)
+      // Where navigation replaces the head (`nav-orchestrator.css`); the terminal-row shape keeps it.
+      const headGone =
+        next.alone ||
+        (next.on &&
+          document.documentElement?.classList.contains('nav-tade') === true &&
+          document.documentElement?.classList.contains('terminal-row') === false)
+      if (headGone) phoneHeading.append(title)
       else if (title.parentNode !== head) back.after(title)
       const talk = talkOf(next.store)
       const at = next.store.fresh?.at ?? ''

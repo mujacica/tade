@@ -53,8 +53,12 @@ const SEGMENTED = [SPLIT, '(vertical-viewport-segments: 2), (spanning: single-fo
 
 /** Where the screens' own navigation is drawn, with its Tade button beside the work. */
 const NAV_TADE = '(max-width: 1100px), (pointer: coarse)'
+/** A touch shape with room for the terminals' row, not a phone, Duo or short landscape. */
+export const TERMINAL_ROW = '(min-width: 721px) and (min-height: 521px) and (pointer: coarse)'
+export const terminalRowShape = (root = document.documentElement) =>
+  globalThis.matchMedia?.(TERMINAL_ROW)?.matches === true && !root.classList.contains('rail-right')
 
-/** `has-aside`, `rail-right`, `has-brow`, `nav-tade` and `--aside` on the root, now and whenever the screen changes; `changed` hears each change. */
+/** `has-aside`, `rail-right`, `has-brow`, `nav-tade`, `terminal-row` and `--aside` on the root, now and whenever the screen changes; `changed` hears each change. */
 export function asideOn(root = document.documentElement, changed = () => {}) {
   if (typeof getComputedStyle !== 'function') return
   const probe = document.createElement('div')
@@ -79,17 +83,18 @@ export function asideOn(root = document.documentElement, changed = () => {}) {
     const right = railRight(width, segments, globalThis.screen)
     // A Duo's strip along the top: the status pill at its right, the rest the page's to draw in.
     const brow = insets.top >= ASIDE_PX && foldScreen(globalThis.screen)
-    // An open fold keeps its collapsed line on the second half; every other
-    // layout with the screens' own navigation already has a Tade button there.
-    const open = width === 0 && globalThis.matchMedia?.(SPLIT)?.matches === true
-    const navTade = globalThis.matchMedia?.(NAV_TADE)?.matches === true && !open
-    const shape = `${width} ${right} ${navTade} ${brow}`
+    // Phones, Duo and narrow windows already have a Tade button in their navigation. The
+    // terminal-row shape is the exception: its navigation keeps the row beside the work.
+    const terminalRow = globalThis.matchMedia?.(TERMINAL_ROW)?.matches === true && !right
+    const navTade = globalThis.matchMedia?.(NAV_TADE)?.matches === true
+    const shape = `${width} ${right} ${navTade} ${brow} ${terminalRow}`
     if (shape === was) return
     was = shape
     root.classList.toggle('has-aside', width > 0)
     root.classList.toggle('rail-right', right)
     root.classList.toggle('has-brow', brow)
     root.classList.toggle('nav-tade', navTade)
+    root.classList.toggle('terminal-row', terminalRow)
     if (width > 0) root.style.setProperty('--aside', `${width}px`)
     else root.style.removeProperty('--aside')
     changed()
@@ -100,7 +105,7 @@ export function asideOn(root = document.documentElement, changed = () => {}) {
   // A fold can come with the page away, and its events with it: looked at again on the way back.
   document.addEventListener('visibilitychange', fit)
   globalThis.navigator?.devicePosture?.addEventListener?.('change', fit)
-  for (const query of [...SEGMENTED, NAV_TADE])
+  for (const query of [...SEGMENTED, NAV_TADE, TERMINAL_ROW])
     globalThis.matchMedia?.(query)?.addEventListener?.('change', fit)
   fit()
 }
