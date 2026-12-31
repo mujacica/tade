@@ -249,7 +249,7 @@ declare module '*/assets/dom.js' {
   export function keyed<R>(
     parent: unknown,
     rows: readonly R[],
-    keyOf: (row: R) => string,
+    keyOf: (row: R) => string | number,
     create: (row: R) => unknown,
     fill: (node: never, row: R) => void,
   ): void
@@ -257,7 +257,7 @@ declare module '*/assets/dom.js' {
     clientWidth: number
     getAttribute(name: string): string | null
     setAttribute(name: string, value: string): void
-  }): (words: string, brief?: string) => void
+  }): (words: string, ...briefs: string[]) => void
 }
 
 declare module '*/assets/shell.js' {
@@ -1980,6 +1980,9 @@ declare module '*/assets/next/threads-parts.js' {
     small?: boolean,
   ): any
   export function faceTone(name?: string): number
+  /** Where a cut `most` down may end, of where each line does. */
+  export function cutAt(ends: readonly { bottom: number; no: boolean }[], most: number): number
+  export function boxOf(ctx: unknown, on: never): { node: any; update(...said: unknown[]): void }
 }
 
 declare module '*/assets/next/threads-screen.js' {
@@ -3010,7 +3013,7 @@ declare module '*/assets/next/talk-model.js' {
 
 declare module '*/assets/next/composer.js' {
   export const WORDS_MOST: number
-  export function fitWords(field: unknown, input: unknown): void
+  export function fitWords(field: unknown, input: unknown, narrow?: boolean): void
   export function sendSaid(words: string, files: number): { goes: boolean; said: string }
   export function composerOf(
     ctx: unknown,
