@@ -332,7 +332,10 @@ export class Threads implements Subject {
   heard(event: TadeEvent): void {
     if (!READ.has(event.type) || !this.mine(event)) return
     if (this.folder === null) return
-    this.lines.push(event)
+    // Heard twice where it was written here (`told`, then the subscription): held once, in order.
+    const before = this.lines.findLastIndex((one) => one.seq <= event.seq)
+    if (this.lines[before]?.seq === event.seq) return
+    this.lines.splice(before + 1, 0, event)
     this.folder.add(event)
     // Said in the thread somebody is looking at now: seen as it is drawn, never a dot beside it.
     if (event.type !== 'said_back' || event.detail.thread !== this.drawn()) return
