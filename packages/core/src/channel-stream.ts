@@ -73,6 +73,43 @@ export function channelStream(
   }
 }
 
+/** The newest thing said in any of these threads, and the thread it was said in. */
+export function newestSaid(
+  threads: readonly Thread[],
+): { thread: Thread; line: ThreadLine } | null {
+  let newest: { thread: Thread; line: ThreadLine } | null = null
+  for (const thread of threads) {
+    const line = thread.lines.findLast((one) => one.kind === 'said')
+    if (line !== undefined && line.at > (newest?.line.at ?? 0)) newest = { thread, line }
+  }
+  return newest
+}
+
+/** What waits for an answer in a thread: the line that asked, whom, and what it waits behind. */
+export interface AskWaiting {
+  line: number
+  to: string
+  at: number
+  /** How many an orchestrator answers before it; 0 where none, and for an agent, which has no line. */
+  ahead: number
+  failed?: string
+}
+
+/** The latest `most` of a thread's open questions, oldest first; `ahead` counts what a line waits behind. */
+export function asksWaiting(
+  thread: Pick<Thread, 'asks'>,
+  most: number,
+  ahead: (to: string, line: number) => number,
+): AskWaiting[] {
+  return thread.asks.slice(-most).map(({ seq, to, at, failed }) => ({
+    line: seq,
+    to,
+    at,
+    ahead: failed === undefined && !to.includes('/') ? ahead(to, seq) : 0,
+    ...(failed === undefined ? {} : { failed }),
+  }))
+}
+
 /** What is happening in a thread now, for the end of its message's line: the first that is so. */
 export type StreamState = 'asks' | 'failed' | 'thinking' | 'working'
 

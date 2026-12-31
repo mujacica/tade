@@ -1,6 +1,8 @@
 import {
   type Askable,
+  asksWaiting,
   channelStream,
+  newestSaid,
   type StreamState,
   streamState,
   type ThreadAnswerer,
@@ -207,15 +209,8 @@ export function newestIn(
   threads: readonly ThreadsIn['fold']['threads'][number][],
   input: Pick<ThreadsIn, 'clean' | 'more'>,
 ): LineOut | null {
-  let at = 0
-  let out: LineOut | null = null
-  for (const thread of threads) {
-    const line = thread.lines.findLast((one) => one.kind === 'said')
-    if (line === undefined || line.at <= at) continue
-    at = line.at
-    out = lineOut(line, thread, input)
-  }
-  return out
+  const newest = newestSaid(threads)
+  return newest === null ? null : lineOut(newest.line, newest.thread, input)
 }
 
 /** What a line of a thread says beyond its words: who by id and name, whom it asked, what it answers, the work made at it. */
@@ -239,17 +234,14 @@ export function asksOut(
   input: Pick<ThreadsIn, 'clean' | 'more'>,
   ahead: (to: string, line: number) => number,
 ): AskOut[] {
-  return thread.asks.slice(-ASKS_MOST).map((one) => {
-    const behind = one.failed === undefined && !one.to.includes('/') ? ahead(one.to, one.seq) : 0
-    return {
-      line: one.seq,
-      to: one.to,
-      name: nameOf(one.to, input.more),
-      at: isoOf(one.at),
-      ...(behind > 0 ? { ahead: behind } : {}),
-      ...(one.failed === undefined ? {} : { failed: cut(input.clean(one.failed), 400) }),
-    }
-  })
+  return asksWaiting(thread, ASKS_MOST, ahead).map((one) => ({
+    line: one.line,
+    to: one.to,
+    name: nameOf(one.to, input.more),
+    at: isoOf(one.at),
+    ...(one.ahead > 0 ? { ahead: one.ahead } : {}),
+    ...(one.failed === undefined ? {} : { failed: cut(input.clean(one.failed), 400) }),
+  }))
 }
 
 /** The work made in a thread: one card each, however much its agent does. */
