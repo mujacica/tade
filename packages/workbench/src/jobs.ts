@@ -168,6 +168,21 @@ async function commandOf(keeper: number): Promise<{ groups: number[]; pids: numb
   }
 }
 
+/**
+ * Whether everything in a group has ended, though its parent has not reaped it yet: macOS answers
+ * a signal to such a group with EPERM, as it does for a live one that is not ours. `E` is macOS's
+ * mark for a process on its way out. False where `ps` could not say.
+ */
+async function groupEnded(group: number): Promise<boolean> {
+  const out = await quietly('ps', ['-A', '-o', 'pgid=,stat='])
+  if (out === null) return false
+  return out
+    .split('\n')
+    .map((line) => line.trim().split(/\s+/))
+    .filter(([pgid]) => Number(pgid) === group)
+    .every(([, stat]) => /^Z|E/.test(stat ?? ''))
+}
+
 /** A group's memory: footprint where the machine has `footprint`, else RSS. Null where unread. */
 export async function groupMemory(pids: readonly number[]): Promise<number | null> {
   if (pids.length === 0) return null
@@ -588,7 +603,8 @@ export class Jobs {
             process.kill(pid, 'SIGKILL')
           } catch (err) {
             // Gone already is what killing it was for.
-            if ((err as NodeJS.ErrnoException).code !== 'ESRCH') throw err
+            const { code } = err as NodeJS.ErrnoException
+            if (code !== 'ESRCH' && !(code === 'EPERM' && (await groupEnded(-pid)))) throw err
           }
         }
       }
