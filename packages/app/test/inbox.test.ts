@@ -189,6 +189,12 @@ describe('news for the orchestrator', () => {
     expect(stillUp(client(null, ['app/other']), 'app/refunds')).toBe(false)
   })
 
+  it('never says an agent closed for being idle had finished', () => {
+    const idle = agentEnded(event({ type: 'agent_closed', detail: { idle_ms: 7_200_000 } }))
+    expect(idle?.why).toContain('not marked done')
+    expect(idle?.why).not.toContain('it finished')
+  })
+
   it('says an agent is gone however it went', () => {
     // Stopped: the window's /stop, its cleanup, tade_run_stop, tade_run_cleanup.
     expect(agentEnded(event({ type: 'run_exited', detail: { stopped: true } }))).toEqual({

@@ -1,38 +1,38 @@
  ▄▀   T A D E    Threads  # northwind                                                      ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │  4  THREADS                   ✎ new   /  █│ # northwind    Threads     Autos                                                         sorted recent   +  
-▌  1  │                                          █│  N  Northwind ▾                                                                                             
-▘ ▀▀▀ │ ▾ RECENT                                 █│                                                                                                             
-  ▄▄▄ │ ●  N  Where do you live               5m █│  ● Where do you live                                                                                   5m   
-   #  │ ●  T  Fan noise on the laptop        10m █│    Northwind: With Northwind: I look after ledger, and hear of nothing else.                                
-  ▀▀▀ │ ●  T  Disk space in Downloads        49m █│    2 msgs                                                                                                   
-──────│ ?  T  Release 0.6.0                  20m █│                                                                                                             
-▖ ▄▄▄ │    T  Regal plan scrutiny          12:22 █│                                                                                                             
-▌  M  │                                          █│                                                                                                             
-▘ ▀▀▀ │ ▾ PINNED                            ╭─ New channel ────────────────────────────────────────────────── esc ─╮                                            
-      │  # releases                         │                                                                      │                                            
-      │ ★  T  Release 0.6.0                 │ NAME                                                                 │                                            
-      │                                     │  northwind-refunds▏                                                  │                                            
-      │  T  Tade                            │                                                                      │                                            
-      │ ▾ # general  2             recent   │ BELONGS TO                                                           │                                            
-      │ ● Fan noise on the laptop           │  T    ○ Tade                                                         │                                            
-      ┃ ● Disk space in Downloads           │  N    ◉ Northwind                                                    │                                            
-      │   Regal plan scrutiny              1│  B    ○ Bluefin                                                      │                                            
-      │   ▸ Archived 1                      │                                                                      │                                            
+▖ ▄▄▄ │ THREADS  4                     / search  ▕│ # northwind                                                                                   ✎ New thread  
+▌  1  │                                          ▕│  N  Northwind answers ▾                                                                                     
+▘ ▀▀▀ │  T  Tade                             +   ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ▄▄▄ │  # general                             2 ▕│                                                                                                             
+   #  │  # releases                            1 ▕│  ● Where do you live                                                                            1 new  5m   
+  ▀▀▀ │  # incidents                             ▕│    Northwind: With Northwind: I look after ledger, and hear of nothing else.                                
+──────│                                          ▕│                                                                                                             
+▖ ▄▄▄ │  N  Northwind                        +   ▕│                                                                                                             
+▌  M  │  # northwind                           1 ▕│                                                                                                             
+▘ ▀▀▀ │                                     ╭─ New channel ────────────────────────────────────────────────── esc ─╮                                            
+      │  B  Bluefin                         │                                                                      │                                            
+      │                                     │ NAME                                                                 │                                            
+      │  ?  Harbor · nobody answers         │  northwind-refunds▏                                                  │                                            
+      │  # harbor                           │                                                                      │                                            
+      │                                     │ BELONGS TO                                                           │                                            
+      │                                     │  T    ○ Tade                                                         │                                            
+      ┃                                     │  N    ◉ Northwind                                                    │                                            
+      │                                     │  B    ○ Bluefin                                                      │                                            
+      │                                     │                                                                      │                                            
       │                                     │                                                  Cancel     Save ⏎   │                                            
-      │ ▾ # releases  1            recent   ╰──────────────────────────────────────────────────────────────────────╯                                            
-      │ ? Release 0.6.0                      20m █│                                                                                                             
-      │   mobile-0-1-0-testflight            40m █│                                                                                                             
-      │   Weekly release notes · 2026-09-… 13:00 █│                                                                                                             
-      │                                          █│                                                                                                             
-      │ ▾ # incidents              recent    +   █│                                                                                                             
-      │   TypeError: rank is undefined in r… 30m █│                                                                                                             
-──────│                                          █│                                                                                                             
-      │  N  Northwind                        +   █│                                                                                                             
-   ▦  │ ▾ # northwind  1           recent    +   ▕│                                                                                                             
-   ≡  │ ● Where do you live                   5m ▕│                                                                                                             
+      │                                     ╰──────────────────────────────────────────────────────────────────────╯                                            
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+──────│                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+   ▦  │                                          ▕│                                                                                                             
+   ≡  │                                          ▕│                                                                                                             
    ○  │                                          ▕│                                                                                                             
-      │  B  Bluefin                          +   ▕│ j/k move · J/K unread · n new · s sort · / search · a autos                                                 
+      │                                          ▕│ j/k move · enter open · J/K unread · [ ] channel · n new thread · s sort · a automations · / search         
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

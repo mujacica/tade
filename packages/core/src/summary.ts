@@ -69,8 +69,8 @@ export interface WorkSummary {
    * person's took it over, or handed it here (`task_moved`, `task_taken`).
    */
   moved: string | null
-  /** That its agent was closed once it had finished (`agent_closed`), which an agent gone does not say. */
-  closed: boolean
+  /** Why its agent was closed by itself (`agent_closed`), which an agent gone does not say. */
+  closed: 'done' | 'idle' | null
   /** A gate's red verdict on its finished work that nobody has settled (`gate_judged`), as its lines say. */
   gate?: string | null
   /**
@@ -105,7 +105,7 @@ export function summariseWork(
     left: [],
     listed: 0,
     moved: null,
-    closed: false,
+    closed: null,
     answered: false,
     state: null,
     lastAt: null,
@@ -292,10 +292,10 @@ export function summariseWork(
         if (typeof event.detail.says === 'string') summary.notable.push(event.detail.says)
         break
       case 'agent_closed':
-        summary.closed = true
+        summary.closed = event.detail.idle_ms === undefined ? 'done' : 'idle'
         break
       case 'run_started':
-        summary.closed = false
+        summary.closed = null
         summary.answered = false
         break
       case 'task_moved':
@@ -356,8 +356,10 @@ export function describeWork(summary: WorkSummary, now: number): string {
   if (summary.scratch) sentences.push(summary.scratch)
   if (summary.failed) sentences.push(`It failed: ${summary.failed}.`)
   if (summary.moved) sentences.push(summary.moved)
-  if (summary.closed)
+  if (summary.closed === 'done')
     sentences.push('Its agent was closed once it had finished; it can be opened again.')
+  if (summary.closed === 'idle')
+    sentences.push('Its agent was closed after doing nothing for a while; it can be opened again.')
   if (summary.answered) sentences.push('The person answered it in its own lane.')
   if (summary.waiting) sentences.push(`It is waiting on ${summary.waiting}.`)
   if (summary.gate) sentences.push(summary.gate)

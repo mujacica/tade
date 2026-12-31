@@ -511,7 +511,15 @@ export class AwayBackend implements LinkBackend {
    * what it answered as one cleaned line (`preview`) — never the answer itself.
    */
   async tool(
-    call: { tool: string; named?: string; input?: unknown; state: string; result?: string },
+    call: {
+      tool: string
+      named?: string
+      input?: unknown
+      state: string
+      result?: string
+      at?: number
+      done?: number
+    },
     known: readonly string[],
     places: Places,
     talk: string | null = null,

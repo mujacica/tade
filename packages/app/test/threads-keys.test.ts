@@ -4,7 +4,14 @@ import { describe, expect, it } from 'vitest'
 import type { ThreadsFacts } from '../src/frame.ts'
 import { THREADS_KEYS, threadsKeyOf } from '../src/keys.ts'
 import { type AppState, initialState, withProjects } from '../src/model.ts'
-import { sideOrder, THREADS_ACTIONS, threadsStep } from '../src/view/threads.ts'
+import {
+  channelStep,
+  channelsInOrder,
+  placeThreads,
+  sideOrder,
+  THREADS_ACTIONS,
+  threadsStep,
+} from '../src/view/threads.ts'
 
 // The Threads place's keys (THREADS.md §8 row 1.5): which key is which, and
 // what `j`, `k` and enter open, over the fixture journal's fold — the rows the
@@ -55,15 +62,22 @@ describe('the Threads place’s keys', () => {
     expect(threadsKeyOf('shift+m')).toBe('model')
     expect(threadsKeyOf('s')).toBe('sort')
     expect(threadsKeyOf('/')).toBe('search')
+    // Slack's shape: a channel at a time with [ and ], and back from a thread to its list.
+    expect(threadsKeyOf('[')).toBe('previousChannel')
+    expect(threadsKeyOf(']')).toBe('nextChannel')
+    expect(threadsKeyOf('b')).toBe('back')
     // `t` is a word starting, and up is what you said.
     for (const other of ['t', 'x', 'up', 'down']) expect(threadsKeyOf(other)).toBeNull()
     expect(new Set(Object.values(THREADS_KEYS)).size).toBe(Object.values(THREADS_KEYS).length)
   })
 
-  it('steps through the threads down the side in the order they are drawn, as a click opens each', () => {
+  it('steps through the open channel’s list in the order it is drawn, as a click opens each', () => {
     const shown = facts()
-    const open = (thread: string | null) => at({ place: null, thread })
-    const keys = sideOrder(open(null), shown).map((one) => one.key)
+    // The channel with the most threads in the fixture: its list is what j and k walk.
+    const busiest = [...shown.area.channels].sort((a, b) => b.threads.length - a.threads.length)[0]
+    const place = busiest?.key ?? 'channel:general'
+    const open = (thread: string | null) => at({ place, thread })
+    const keys = placeThreads(busiest as never).map((one) => one.key)
     expect(keys.length).toBeGreaterThan(2)
     const [first, second] = keys as [string, string]
     expect(threadsStep(open(null), shown, 0)).toBe(`${THREADS_ACTIONS.thread}${first}`)
@@ -74,6 +88,17 @@ describe('the Threads place’s keys', () => {
     // Past either end, and enter on what is already open, open nothing.
     expect(threadsStep(open(first), shown, -1)).toBeNull()
     expect(threadsStep(open(first), shown, 0)).toBeNull()
+  })
+
+  it('steps a channel at a time down the side on [ and ]', () => {
+    const shown = facts()
+    const all = channelsInOrder(shown).map((one) => one.key)
+    expect(all.length).toBeGreaterThan(1)
+    const on = (place: string) => at({ place, thread: null })
+    expect(channelStep(on(all[0] as string), shown, 1)).toBe(`${THREADS_ACTIONS.place}${all[1]}`)
+    expect(channelStep(on(all[1] as string), shown, -1)).toBe(`${THREADS_ACTIONS.place}${all[0]}`)
+    expect(channelStep(on(all[0] as string), shown, -1)).toBeNull()
+    expect(channelStep(on(all.at(-1) as string), shown, 1)).toBeNull()
   })
 
   it('crosses every channel’s group, a thread linked into two counted once', () => {
@@ -91,9 +116,11 @@ describe('the Threads place’s keys', () => {
     const busiest = [...shown.area.channels].sort((a, b) => b.threads.length - a.threads.length)[0]
     const key = busiest?.key ?? 'channel:general'
     const named = { ...state, threads: { ...state.threads, sorts: { [key]: 'name' as const } } }
-    const titles = sideOrder(named, shown)
-      .filter((one) => one.channels[0] === key)
-      .map((one) => one.title)
+    const mine = sideOrder(named, shown).filter((one) => one.channels[0] === key)
+    // The pinned first, as Slack keeps them at the top; then the rest a–z.
+    const pinned = mine.findIndex((one) => !one.pinned)
+    expect(mine.slice(pinned).every((one) => !one.pinned)).toBe(true)
+    const titles = mine.slice(pinned).map((one) => one.title)
     expect(titles.length).toBeGreaterThan(1)
     expect(titles).toEqual(
       [...titles].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })),

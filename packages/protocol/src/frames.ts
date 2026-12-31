@@ -263,7 +263,9 @@ export function turnOf(item: Pick<Item, 'type' | 'detail'>): { busy: boolean } |
  * away page and the window draw under the call — a failure's sentence or the
  * answer's own summary, credentials out, on one line, at most
  * `TOOL_PREVIEW_MOST` characters; null where it answered nothing — and that
- * only to a device whose hello says `toolPreview`. An older device reads the
+ * only to a device whose hello says `toolPreview`, with `took`, how long the
+ * call ran in ms where the machine saw it answer (#109; absent on a call read
+ * back from its record, never a duration of nothing). An older device reads the
  * line as one more with no message, which breaks nothing.
  */
 export const TOOL_TYPE = 'orchestrator_tool'
@@ -291,9 +293,11 @@ export function toolOf(item: Pick<Item, 'type' | 'detail'>): {
   preview: string | null
   /** What its whole answer is read by (`answer` read, `answers`); null where none was said. */
   call: string | null
+  /** How long it ran, in ms (`toolPreview`); null where the machine did not see it answer. */
+  took: number | null
 } | null {
   if (item.type !== TOOL_TYPE) return null
-  const { tool, named, brief, outcome, preview, call } = item.detail
+  const { tool, named, brief, outcome, preview, call, took } = item.detail
   if (typeof tool !== 'string' || tool === '') return null
   if (outcome !== 'ok' && outcome !== 'failed' && outcome !== 'unknown') return null
   return {
@@ -303,6 +307,7 @@ export function toolOf(item: Pick<Item, 'type' | 'detail'>): {
     outcome,
     preview: typeof preview === 'string' && preview !== '' ? preview : null,
     call: typeof call === 'string' && call !== '' && call.length <= 200 ? call : null,
+    took: typeof took === 'number' && Number.isInteger(took) && took >= 0 ? took : null,
   }
 }
 

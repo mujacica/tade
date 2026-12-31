@@ -2517,12 +2517,14 @@ class Peer {
       // to a device whose hello reads it, at a server that says it.
       const preview = this.readsToolPreview && this.saysToolPreview
       const call = this.readsAnswers && this.readsPage('answers')
-      const { preview: said, call: key, ...detail } = item.detail
+      const { preview: said, call: key, took, ...detail } = item.detail
       return {
         ...item,
         detail: {
           ...detail,
           ...(preview && Object.hasOwn(item.detail, 'preview') ? { preview: said } : {}),
+          // How long it ran (#109), beside its answer's line and to the same devices.
+          ...(preview && typeof took === 'number' ? { took } : {}),
           ...(call && typeof key === 'string' ? { call: key } : {}),
         },
       }

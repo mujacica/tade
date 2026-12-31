@@ -5,25 +5,25 @@
   ▀▀│ □ Changed only           5  │                                                                                │    
   ▄▄│                             │  push never · approvals bypass · checks before push · red hold · wakes 8 · …   │    
    #│▌ Agents                    ▕│                                                                                │    
-  ▀▀│▌   push never · approvals… ▕│                                                                               ▕│    
-────│▌                           ▕│ Thinking for threads             as medium tasks (the harness decide… ▾       ▕│    
+  ▀▀│▌   push never · approvals… ▕│ EVERY THREAD                                                                  ▕│    
+────│▌                           ▕│ Model for threads                medium — Default model               ▾       ▕│    
 ▖ ▄▄│  Talking to Tade           ▕│                                                                               ▕│    
-▌  M│    Tade on its default · … ▕│ Account for threads              as medium tasks (own sign-in)        ▾       ▕│    
+▌  M│    Tade on its default · … ▕│ Thinking for threads             as medium tasks (the harness decide… ▾       ▕│    
 ▘ ▀▀│                            ▕│                                                                               ▕│    
-    │  Away & notifications    ● ▕│ Name new threads with            small — Default model                ▾       ▕│    
+    │  Away & notifications    ● ▕│ Account for threads              as medium tasks (own sign-in)        ▾       ▕│    
     │    away off · reach loopb… ▕│                                                                               █│    
-    │                            ▕│ Archive quiet threads after       ‹   14   ›                                  █│    
+    │                            ▕│ Name new threads with            small — Default model                ▾       █│    
     │  Projects              ▲ 1 ▕│                                                                               ▕│    
-    │    2 differ from machine   ▕│ Tell me when a thread replies    all, in threads you started or wrot… ▾       ▕│    
+    │    2 differ from machine   ▕│ Archive quiet threads after       ‹   14   ›                                  ▕│    
 ────│                            ▕│                                                                               ▕│    
-    │  Project groups            ▕│ IN #GENERAL                                                                   ▕│╮   
-   ▦│    none yet                ▕│ Model in #general                as every thread (medium — Default m… ▾       ▕││   
-   ≡│                            ▕│                                                                               ▕││   
-   ○│  This machine            ● ▕│ Thinking in #general             as every thread (the harness decide… ▾       ▕│╯   
+    │  Project groups            ▕│ Tell me when a thread replies    all, in threads you started or wrot… ▾       ▕│╮   
+   ▦│    none yet                ▕│                                                                               ▕││   
+   ≡│                            ▕│ IN #GENERAL                                                                   ▕││   
+   ○│  This machine            ● ▕│ Model in #general                as every thread (medium — Default m… ▾       ▕│╯   
     │    laptop · awake          ▕│                                                                               ▕│    
-━   │                            ▕│▌Account in #general              as every thread (own sign-in)        ▾       ▕│   ━
-    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│▌                                which of your sign-ins a thread’s agent runs  ▕│    
-    │  Tade itself               ▕│▌                                as; empty is as every thread (own sign-in)    ▕│   ▕
+━   │                            ▕│▌Thinking in #general             as every thread (the harness decide… ▾       ▕│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│▌                                how hard a thread’s agent thinks; empty is as ▕│    
+    │  Tade itself               ▕│▌                                every thread (the harness decides)            ▕│   ▕
     │    telemetry · extensions… ▕│▌                                                                              ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕

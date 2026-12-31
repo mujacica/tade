@@ -23,6 +23,7 @@ import {
   notifySaid,
   ownerNamed,
   ownersOf,
+  pinnedFirst,
   pressesOf,
   railOf,
   sectionsOf,
@@ -249,34 +250,40 @@ describe('a channel’s order and groups', () => {
     expect(group.more).toBe(3)
   })
 
-  it('lays a phone’s home out as Slack’s: Recent, Pinned, Channels, then a row a channel with its newest thread', () => {
+  it('lays the side out as Slack’s: the channels alone, never a Recent list or a thread twice', () => {
     const rail = railOf(PLACES)
-    const recent = { threads: [{ thread: at(2), at: ago(2), how: 'wrote' }] }
     const listed = (key: string) => (key === 'channel:general' ? { threads: [at(4), at(9)] } : null)
-    const phone = sectionsOf(rail, recent, listed, { one: true, now: NOW })
+    const phone = sectionsOf(rail, null, listed, { one: true, now: NOW })
     expect(phone.map((one) => one.key)).toEqual([
-      'recent',
-      'pinned',
       'channels',
       'channel:general',
       'channel:releases',
       'channel:quiet',
     ])
-    // A channel's row folds no threads under it: it says its newest, and opens its page.
+    // A channel's row folds no threads under it: on a phone it says its newest, and opens its page.
     const general = phone.find((one) => one.key === 'channel:general')
     expect(general).toMatchObject({ threads: [], more: 0, under: 'topic:t4 · 4m' })
     expect(phone.find((one) => one.key === 'channel:releases')?.under).toBe('')
-    // A desk has no Channels heading: each channel is a group of its newest threads.
-    const desk = sectionsOf(rail, recent, listed, { one: false, now: NOW })
-    expect(desk.map((one) => one.key)).not.toContain('channels')
-    expect(desk.find((one) => one.key === 'channel:general')?.threads).toHaveLength(2)
-    // Amir's case: one channel, nothing pinned or recent.
+    // A desk is the same rows, without the heading and the line under each.
+    const desk = sectionsOf(rail, null, listed, { one: false, now: NOW })
+    expect(desk.map((one) => one.key)).toEqual([
+      'channel:general',
+      'channel:releases',
+      'channel:quiet',
+    ])
+    expect(desk.every((one) => one.threads.length === 0 && !one.under)).toBe(true)
+    // Amir's case: one channel, nothing in it yet.
     const alone = railOf({ default: 'channel:general', channels: [place('general')] })
     const home = sectionsOf(alone, null, () => ({ threads: [] }), { one: true, now: NOW })
     expect(home.map((one) => [one.key, one.under ?? ''])).toEqual([
       ['channels', ''],
       ['channel:general', 'No threads yet'],
     ])
+  })
+
+  it('lists a channel’s pinned threads first, as Slack keeps them, the rest in the order asked', () => {
+    const list = [at(1), at(2, { pinned: true }), at(3)]
+    expect(pinnedFirst(list).map((one) => one.key)).toEqual(['topic:t2', 'topic:t1', 'topic:t3'])
   })
 
   it('keeps each channel’s sort, the folded groups and the sidebar put away, under one key', () => {
@@ -751,9 +758,9 @@ describe('the screen', () => {
     await settle(m, {})
     const node = m.shell.node
     expect(doc.head.querySelector('link')?.getAttribute('href')).toBe('/assets/next/threads.css')
-    // Recent, then Pinned, then each channel as a group with its count: no project anywhere.
+    // The channels alone, each with its count: no Recent, no Pinned, no project anywhere.
     const heads = texts(node.querySelectorAll('.th-group-hd'))
-    expect(heads).toEqual(['Recent', 'Pinned', '#general2', '#releases3', '#quiet'])
+    expect(heads).toEqual(['#general2', '#releases3', '#quiet'])
     expect(node.querySelector('select')).toBeNull()
     expect(node.querySelector('.th-main')?.dataset.showing).toBe('page')
     // The page's rows, newest activity first, three lines each.
@@ -766,21 +773,19 @@ describe('the screen', () => {
     )
     expect(node.querySelector('.th-said')?.textContent).toBe('2 earlier threads are not shown.')
     const gets = m.asked.filter((one) => one.method === 'GET').map((one) => one.path)
-    expect(gets.slice(0, 2)).toEqual(['/api/threads?of=places', '/api/threads?of=recent+threads'])
+    expect(gets[0]).toBe('/api/threads?of=places')
+    expect(gets).not.toContain('/api/threads?of=recent+threads')
     expect(new Set(gets).size).toBe(gets.length)
-    // A row of the sidebar opens its thread in the channel it lives in, wherever it is listed.
-    expect(node.querySelector('.th-group-rows a')?.getAttribute('href')).toBe(
-      '/?v=threads&w=channel:releases&at=task:tade/apns-push-sender',
-    )
+    // The side lists no thread: a channel's threads are its page's.
+    expect(node.querySelector('.th-group-rows a')).toBeNull()
   })
 
-  it('puts the sort order’s visible words at the start of its accessible name', async () => {
+  it('keeps the sort out of the way: its icon alone while recent, its order said where not', async () => {
     const m = machine()
     await settle(m, {})
     const sort = m.shell.node.querySelector('.th-sort') as StillElement
-    const shown = sort.querySelector('.btn-words')?.textContent ?? ''
-    expect(shown).toBe('Recent activity')
-    expect(sort.getAttribute('aria-label')).toBe(`${shown} · Sort threads`)
+    expect(sort.querySelector('.btn-words')?.textContent).toBe('')
+    expect(sort.getAttribute('aria-label')).toBe('Sort threads · Recent activity')
   })
 
   it('opens on the channel list on a phone, then one level at a time as far as the address goes', async () => {
@@ -815,8 +820,8 @@ describe('the screen', () => {
     expect(node.querySelector('.th-box textarea')?.getAttribute('placeholder')).toBe(
       'Start a thread in # releases',
     )
-    // Shown dim at the top of the channel it will go to, and nothing asked of the machine.
-    expect(node.querySelector('.th-row.is-draft')?.textContent).toContain('New thread')
+    // The side lists channels, never the draft; and nothing is asked of the machine.
+    expect(node.querySelector('.th-row.is-draft')).toBeNull()
     expect(node.querySelector('.th-make input[aria-label="Name"], .th-agent')).toBeNull()
     expect(m.asked.some((one) => one.method === 'POST')).toBe(false)
     // Left with nothing sent: gone, with nothing written.

@@ -357,7 +357,15 @@ export class Conversations {
    */
   async tool(
     user: string,
-    call: { tool: string; named?: string; input?: unknown; state: string; result?: string },
+    call: {
+      tool: string
+      named?: string
+      input?: unknown
+      state: string
+      result?: string
+      at?: number
+      done?: number
+    },
     known: readonly string[],
     places: Places,
     talk: string | null = null,

@@ -419,6 +419,8 @@ serverConformance('Tade Server', async () => {
           input: TOOL_CALLED.input,
           state: 'failed',
           result: TOOL_CALLED.answer,
+          at: 1_000,
+          done: 1_000 + TOOL_CALLED.took,
         },
         [TOOL_CALLED.key],
         { work: null, tade: home, home: null },

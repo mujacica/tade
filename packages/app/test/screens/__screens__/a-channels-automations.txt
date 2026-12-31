@@ -1,26 +1,26 @@
  ▄▀   T A D E    Threads  # releases                                                       ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │  1  THREADS                   ✎ new   /  ▕│                                                                                                             
+▖ ▄▄▄ │ THREADS  1                     / search  ▕│                                                                                                             
 ▌  1  │                                          ▕│  # releases   Threads   Automations 2                                                                       
-▘ ▀▀▀ │ ▾ RECENT                                 ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ▄▄▄ │ ? Release 0.6.0                      20m ▕│                                                                                                             
-   #  │                                          ▕│ ON A CLOCK 1                                                                                                
-  ▀▀▀ │ ▾ PINNED                                 ▕│                                                                                                             
-──────│  # releases                            1 ▕│  ↻ Weekly release notes  every Friday at 16:00                                                              
-▖ ▄▄▄ │ ★ Release 0.6.0                      20m ▕│    asks the orchestrator · a thread each run in #releases                                                   
+▘ ▀▀▀ │  # general                               ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ▄▄▄ │  # releases                            1 ▕│                                                                                                             
+   #  │  # incidents                             ▕│ ON A CLOCK 1                                                                                                
+  ▀▀▀ │                                          ▕│                                                                                                             
+──────│  + Add channel                           ▕│  ↻ Weekly release notes  every Friday at 16:00                                                              
+▖ ▄▄▄ │                                          ▕│    asks the orchestrator · a thread each run in #releases                                                   
 ▌  M  │                                          ▕│     Pause   Run now  next 16:00                                                                             
-▘ ▀▀▀ │ ▾ # general                recent    +   ▕│                                                                                                             
-      ┃   nothing yet — + starts one             ▕│                                                                                                             
+▘ ▀▀▀ │                                          ▕│                                                                                                             
+      ┃                                          ▕│                                                                                                             
       │                                          ▕│ PAUSED 1                                                                                                    
-      │ ▾ # releases  1            recent    +   ▕│                                                                                                             
-      │ ? Release 0.6.0                      20m ▕│  ‖ Tags pushed  every day at 09:00                                                                          
-      │   mobile-0-1-0-testflight            40m ▕│    asks the orchestrator · posts in #releases                                                               
-──────│   Weekly release notes · 2026-09-… 13:00 ▕│     Resume  paused                                                                                          
       │                                          ▕│                                                                                                             
-   ▦  │ ▾ # incidents              recent    +   ▕│                                                                                                             
-   ≡  │   TypeError: rank is undefined in r… 30m ▕│   Every…   Watch…   or /every fri 16:00 what to do · /watch a watch                                         
+      │                                          ▕│  ‖ Tags pushed  every day at 09:00                                                                          
+      │                                          ▕│    asks the orchestrator · posts in #releases                                                               
+──────│                                          ▕│     Resume  paused                                                                                          
+      │                                          ▕│                                                                                                             
+   ▦  │                                          ▕│                                                                                                             
+   ≡  │                                          ▕│   Every…   Watch…   or /every fri 16:00 what to do · /watch a watch                                         
    ○  │                                          ▕│                                                                                                             
-      │ ▸ ARCHIVED CHANNELS                  +   ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

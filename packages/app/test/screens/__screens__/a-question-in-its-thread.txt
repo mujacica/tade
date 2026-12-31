@@ -1,26 +1,26 @@
  ▄▀   T A D E    Threads  # releases                                                       ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │  1  THREADS                   ✎ new   /  ▕│ mobile-0-1-0-testflight  # releases                                                                      ☆  
-▌  1  │                                          ▕│ started Sun 13 Sep 12:20 · task tade-mobile/mobile-0-1-0-testflight · 1 agent · i who                       
-▘ ▀▀▀ │ ▾ RECENT                                 ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ▄▄▄ │ ? Release 0.6.0                      20m ▕│                                                                                                             
-   #  │                                          ▕│                                                                                                             
-  ▀▀▀ │ ▾ PINNED                                 ▕│                                                                                                             
-──────│  # releases                            1 ▕│                                                                                                             
-▖ ▄▄▄ │ ★ Release 0.6.0                      20m ▕│                                                                                                             
+▖ ▄▄▄ │ THREADS  1                     / search  ▕│ ‹ # releases  mobile-0-1-0-testflight                                                                    ☆  
+▌  1  │                                          ▕│ Tade answers · started Sun 13 Sep 12:20 · task tade-mobile/mobile-0-1-0-testflight · 1 agent · i who        
+▘ ▀▀▀ │  # general                               ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ▄▄▄ │  # releases                            1 ▕│                                                                                                             
+   #  │  # incidents                             ▕│                                                                                                             
+  ▀▀▀ │                                          ▕│                                                                                                             
+──────│  + Add channel                           ▕│                                                                                                             
+▖ ▄▄▄ │                                          ▕│                                                                                                             
 ▌  M  │                                          ▕│                                                                                                             
-▘ ▀▀▀ │ ▾ # general                recent    +   ▕│                                                                                                             
-      ┃   nothing yet — + starts one             ▕│                                                                                                             
+▘ ▀▀▀ │                                          ▕│                                                                                                             
+      ┃                                          ▕│                                                                                                             
       │                                          ▕│                                                                                                             
-      │ ▾ # releases  1            recent    +   ▕│                                                                                                             
-      │ ? Release 0.6.0                      20m ▕│                                                                                                             
-      │   mobile-0-1-0-testflight            40m ▕│                                                                                                             
-──────│   Weekly release notes · 2026-09-… 13:00 ▕│                                                                                                             
       │                                          ▕│                                                                                                             
-   ▦  │ ▾ # incidents              recent    +   ▕│ Tade 12:20  Ship Tade Mobile 0.1.0 to TestFlight                                                            
-   ≡  │   TypeError: rank is undefined in r… 30m ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+──────│                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+   ▦  │                                          ▕│ Tade 12:20  Ship Tade Mobile 0.1.0 to TestFlight                                                            
+   ≡  │                                          ▕│                                                                                                             
    ○  │                                          ▕│ mobile-0-… 13:20  Build 14 is in TestFlight.                                                                
-      │ ▸ ARCHIVED CHANNELS                  +   ▕│ i who · M model · p pin · m mute · f follow · r rename · ⌫ archive · @tade asks Tade                        
+      │                                          ▕│ b back · i who · M model · p pin · m mute · f follow · r rename · ⌫ archive · @tade asks Tade               
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

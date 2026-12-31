@@ -55,6 +55,7 @@ describe('agents that close when done', () => {
   const working = async (
     over: { agents?: object; project?: object; tell?: (text: string) => Promise<void> } = {},
   ) => {
+    ahead = 0
     const told: { text: string; alive: boolean | undefined }[] = []
     const window = await start({
       now,
@@ -288,6 +289,49 @@ describe('agents that close when done', () => {
     } finally {
       await after.close()
     }
+  })
+
+  const HOURS = 3 * 3_600_000
+  const oneTurn = async () => {
+    await client.log.append({ type: 'turn_started', task: T, detail: {} })
+    await client.log.append({ type: 'turn_done', task: T, detail: { status: 'ok' } })
+  }
+
+  it('closes one that went quiet without finishing, and does not call it finished', async () => {
+    await working({ agents: {} })
+    await oneTurn()
+    await beats(3)
+    expect(lane()?.alive).toBe(true)
+    ahead += HOURS
+    await until('the close', async () => (await closedLines()).length === 1, SPAWNING_MS)
+    const [line] = await closedLines()
+    expect(line?.detail.setting).toBe('agents.close_idle_hours')
+    expect(line?.detail.idle_ms).toBeGreaterThan(2 * 3_600_000)
+    expect(line?.detail.done_by).toBeUndefined()
+    expect(lane()?.alive).toBe(false)
+    // Only the lane: nothing says the task is done, and its work is all here.
+    expect(await client.events({ types: ['task_done', 'task_removed'] })).toEqual([])
+    expect(existsSync(worktree())).toBe(true)
+  })
+
+  it('leaves a quiet one open where it asked something', async () => {
+    await working({ agents: {} })
+    await client.log.append({ type: 'turn_started', task: T, detail: {} })
+    await client.log.append({ type: 'document_ready', task: T, detail: { asked: 'A or B?' } })
+    await client.log.append({ type: 'turn_done', task: T, detail: { status: 'ok' } })
+    ahead += HOURS
+    await beats(3)
+    expect(lane()?.alive).toBe(true)
+    expect(await closedLines()).toEqual([])
+  })
+
+  it('never closes a quiet one where the limit is 0', async () => {
+    await working({ agents: { close_idle_hours: 0 } })
+    await oneTurn()
+    ahead += HOURS
+    await beats(3)
+    expect(lane()?.alive).toBe(true)
+    expect(await closedLines()).toEqual([])
   })
 
   it('on a server, finishes a task when its review closes, and closes its agent with the setting off', async () => {

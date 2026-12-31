@@ -383,7 +383,7 @@ function answerRows(config: Config, place: Place, boxed: boolean): Setting[] {
       path: `${at}.close_when_done`,
       saidAs: CLOSE_WHEN_DONE_SAID,
       title: SHARED_TITLES['agents.close_when_done'],
-      means: `on: ${who}'s finished agents close by themselves; off: they stay open; unset follows the Agents setting. ${CLOSE_WHEN_DONE_MEANS}`,
+      means: `on: ${who}'s finished agents close by themselves; off: they stay open until they are idle too long; unset follows the Agents setting. ${CLOSE_WHEN_DONE_MEANS}`,
       short: `on or off for ${who}'s finished agents; unset follows the Agents setting`,
       value: own.close_when_done ?? '',
       fallback: config.agents.close_when_done ? 'on' : 'off',

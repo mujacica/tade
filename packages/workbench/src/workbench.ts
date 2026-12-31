@@ -5518,7 +5518,7 @@ export class Workbench {
       again: async (lane) => {
         const now = this.registry.get(lane.id as LaneId) ?? lane
         if (isChatLane(now.id) || topicOfAgent(now.id) !== null) await reopenChat(this, now)
-        else await this.reopenAgent({ task: now.task as TaskId, cwd: now.spec.cwd })
+        else await this.reopenAgent({ task: now.task as TaskId, cwd: now.spec.cwd, back: true })
       },
       setLaneAccount: (lane, name) => this.registry.setAccount(lane.id as LaneId, name),
       write: (writes, asked) => this.writeConfigs(writes, asked),

@@ -130,6 +130,8 @@ export interface StartRunRequest {
    * `max_parallel` rather than being refused (`guardParallel`).
    */
   pastLimit?: boolean
+  /** Tade brought it back by itself and nobody asked it for anything (`run_started`'s `back`). */
+  back?: boolean
   /** Written by the workbench when it did: the limit, and how many now run. */
   over?: PastLimit
   /** Which of its project's links it starts on, and those passed over with why (`link-start.ts`). */
@@ -596,6 +598,7 @@ export class WorkerSupervisor {
         approvals: this.approvals.mode,
         // A person's start past `max_parallel`, and by how much, so it is never silent.
         ...(request.over ? { over: request.over } : {}),
+        ...(request.back ? { back: true } : {}),
         ...(request.link ? { link: request.link } : {}),
         // Told something, so its conversation is one to come back to (`wasTold`).
         ...(request.prompt ? { told: true } : {}),

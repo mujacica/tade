@@ -30,6 +30,7 @@ import {
   THREADED_TITLE,
   TOOL_CALLED,
   VITALS_SAID,
+  WAITED_MS,
 } from '../src/conformance.ts'
 import { sessionProof } from '../src/frames.ts'
 import type { GlanceTask } from '../src/glance.ts'
@@ -256,6 +257,7 @@ serverConformance('scripted', async () => {
         brief: `"deploy --token [key] ${'refunds '.repeat(30)}`.slice(0, 159) + '…',
         outcome: 'failed',
         preview: `${TOOL_CALLED.begins} [key] ${'because '.repeat(30)}`.slice(0, 99) + '…',
+        took: TOOL_CALLED.took,
       })
     },
     pushTokens: async (device) => [...(server.backend.pushTokens.get(device)?.values() ?? [])],
@@ -303,6 +305,9 @@ serverConformance('scripted', async () => {
     },
     quieting: async (topic) => {
       server.backend.threads.sweep(topic)
+    },
+    threadWaiting: async (topic) => {
+      server.backend.threads.settled(topic, WAITED_MS)
     },
     threadPicturing: async (topic) => {
       server.backend.threads.said(topic, 'this one', [

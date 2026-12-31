@@ -105,6 +105,8 @@ export interface Section {
   banded?: boolean
   /** Whose the sections under it are: a name and a mark over them, never folded and with no rows. */
   owner?: OwnerShown
+  /** Its rows alone, with no heading over them: what goes under an `owner`'s name. */
+  bare?: true
 }
 
 /** An item down the side: its rows, drawn as a tab, and how it is lit. */
