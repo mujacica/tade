@@ -20,10 +20,21 @@ afterEach(async () => {
   for (const one of open.splice(0)) await one.close()
 })
 
+/**
+ * The time, never the same twice. Lines of two conversations written in one millisecond are
+ * ordered by the conversation's name, so a fast runner found them out of the order they were said.
+ */
+let last = 0
+const clock = () => {
+  last = Math.max(last + 1, Date.now())
+  return last
+}
+
 async function server(home = tmp('tade-said-server-'), over: Partial<ServerOptions> = {}) {
   const one = await Server.open({
     home,
     socket: false,
+    clock,
     journal: { batch: { events: 64, ms: 1 } },
     ...over,
   })
