@@ -211,6 +211,23 @@ describe('the Screenshots of a review', () => {
     expect(broken?.problem).toBeTruthy()
   })
 
+  it('gives the next its turn after one that threw, and says what threw to its own asker', async () => {
+    const w = world()
+    const broken = w.ask({
+      tade: {
+        boxes: () => {
+          throw new Error('the window went')
+        },
+      } as unknown as DescribeRequest['tade'],
+    })
+    const next = w.ask()
+    expect(await broken).toMatchObject({
+      markdown: expect.stringContaining('None: making them did not work.'),
+      problem: 'the window went',
+    })
+    expect((await next)?.markdown).toContain('| Before | After |')
+  })
+
   it('never draws a box’s work outside it', async () => {
     const w = world()
     const tade = { boxes: () => true } as unknown as DescribeRequest['tade']

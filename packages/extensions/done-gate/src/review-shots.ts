@@ -59,15 +59,20 @@ export function screenshots(ctx: Ctx, request: DescribeRequest): Promise<Section
   const controller = new AbortController()
   request.signal.addEventListener('abort', () => controller.abort(), { once: true })
   const own = { ...request, signal: controller.signal }
-  const mine = turn.then(() => {
-    own.signal.throwIfAborted()
-    return section(ctx, own)
+  // Whatever went wrong, the review says there are none; what it was stays here.
+  const failed = (err: unknown) =>
+    said('None: making them did not work.', err instanceof Error ? err.message : String(err))
+  // It never rejects, so one that failed is said to whoever asked and the next still has its turn.
+  const mine = turn.then(async () => {
+    try {
+      own.signal.throwIfAborted()
+      return await section(ctx, own)
+    } catch (err) {
+      return failed(err)
+    }
   })
-  turn = mine.catch(() => {})
-  return inTime(mine, MOST_MS, 'they took too long', controller).catch((err: unknown) =>
-    // Whatever went wrong, the review says there are none; what it was stays here.
-    said('None: making them did not work.', err instanceof Error ? err.message : String(err)),
-  )
+  turn = mine
+  return inTime(mine, MOST_MS, 'they took too long', controller).catch(failed)
 }
 
 const said = (words: string, problem?: string): Section => ({

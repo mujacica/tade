@@ -24,6 +24,8 @@ function world(
   options: ReplayOptions & {
     say?: (request: DescribeRequest) => Promise<Section | null>
     alone?: boolean
+    /** Asking about the repository itself is rate limited while this says so. */
+    unread?: () => boolean
   } = {},
 ) {
   const { repo } = project()
@@ -49,7 +51,11 @@ function world(
     config: { extensions: { review: {} }, projects: { api: { root: repo.root } } },
     home: tmp('tade-describing-'),
     env: { GITHUB_TOKEN: 'ghp_pretend', PATH: '/usr/bin' },
-    fetch: replay.fetch,
+    fetch: (async (input, init) => {
+      if (options.unread?.() && String(input).endsWith('/repos/acme/api'))
+        return new Response(JSON.stringify({ message: 'API rate limit exceeded' }), { status: 403 })
+      return replay.fetch(input, init)
+    }) as typeof fetch,
     exec: async (command: string, args: readonly string[]) =>
       command === 'gh' ? replay.exec(command, args) : reallyExec(command, args),
   })
@@ -155,6 +161,38 @@ describe('a section another extension keeps in a review', () => {
     await open.look()
     expect(seen).toEqual([false])
     expect(open.node().body).toContain('(https://github.com/user-attachments/assets/1)')
+  })
+
+  it('treats one it cannot read as public, and says why where the watch is read', async () => {
+    const w = world({ privateRepos: ['acme/api'], unread: () => true })
+    await w.open()
+    await w.look()
+    expect(w.asked[0]?.private).toBeNull()
+    expect((await w.look()).said).toMatch(
+      /#999: whether acme\/api is private could not be read \(.*rate limiting.*\), so it was treated as public/,
+    )
+    // On this machine alone: the review says nothing of why.
+    expect(w.node().body).not.toContain('rate limiting')
+  })
+
+  it('says why a private one could not be read again before a picture went up', async () => {
+    let unread = false
+    let refused = ''
+    const w = world({
+      privateRepos: ['acme/api'],
+      unread: () => unread,
+      say: async (request) => {
+        unread = true
+        await request.attach?.(picture).catch((err: Error) => {
+          refused = err.message
+        })
+        return null
+      },
+    })
+    await w.open()
+    await w.look()
+    expect(refused).toMatch(/can no longer be told to be private: .*rate limiting/)
+    expect(w.replay.calls.some((call) => call.includes('user-attachments'))).toBe(false)
   })
 
   it('keeps no picture once a private repository can no longer be told to be private', async () => {

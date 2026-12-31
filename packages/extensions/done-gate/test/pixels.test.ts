@@ -25,6 +25,13 @@ describe('a picture’s pixels', () => {
     const whole = png(9, 12, shade)
     expect(pixelsOf(Buffer.from('not a picture'))).toBeNull()
     expect(pixelsOf(whole.subarray(0, whole.length - 30))).toBeNull()
+    // Its own bytes spoilt, and more in it than it says.
+    const spoilt = Buffer.from(whole)
+    spoilt.fill(255, 45, 55)
+    expect(pixelsOf(spoilt)).toBeNull()
+    const larger = Buffer.from(whole)
+    larger.writeUInt32BE(3, 20)
+    expect(pixelsOf(larger)).toBeNull()
     const lying = Buffer.from(whole)
     lying.writeUInt32BE(4_000_000, 16)
     expect(pixelsOf(lying)).toBeNull()

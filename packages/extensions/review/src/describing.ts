@@ -210,8 +210,7 @@ async function describe(
   const from = await beganAt(ctx, root, one, head)
   if ('problem' in from) return [from.problem]
   // First of all, and never guessed: what cannot be told is treated as public.
-  const asked = () => where.forge.isPrivate(one.ref.repo).catch(() => null)
-  const isPrivate = await asked()
+  const { isPrivate, unread } = await visibilityOf(where, one.ref.repo)
   const { sections, problems } = (await ctx.describing?.({
     project: where.project.name,
     root,
@@ -223,13 +222,16 @@ async function describe(
     attach: where.forge.capabilities.pictures
       ? async (picture) => {
           // Minutes may have gone since, and a picture attached is there for good.
-          if (isPrivate === true && (await asked()) !== true)
-            throw new Error(`${one.ref.repo} can no longer be told to be private`)
+          const now = isPrivate === true ? await visibilityOf(where, one.ref.repo) : null
+          if (now && now.isPrivate !== true)
+            throw new Error(
+              `${one.ref.repo} can no longer be told to be private${now.unread ? `: ${now.unread}` : ''}`,
+            )
           return where.forge.attach(one.ref.repo, picture)
         }
       : null,
   })) ?? { sections: [], problems: [] }
-  const out = [...problems]
+  const out = [...(unread ? [`${unread}, so it was treated as public`] : []), ...problems]
   const kept = sections.filter((section) => {
     // The rules `review_open` holds a description to, for words it did not write.
     const wrong = hostNameIn(section.markdown)
@@ -246,6 +248,29 @@ async function describe(
     )
   }
   return out
+}
+
+/**
+ * Whether a repository is private, and where that could not be told, why.
+ * The forge's own answer to not knowing is null with no reason (`isPrivate`),
+ * so the reason is asked of `access`, which says every way of not seeing one.
+ */
+async function visibilityOf(
+  where: Where,
+  repo: string,
+): Promise<{ isPrivate: boolean | null; unread: string | null }> {
+  const unread = (why: string) => ({
+    isPrivate: null,
+    unread: `whether ${repo} is private could not be read (${why})`,
+  })
+  try {
+    const isPrivate = await where.forge.isPrivate(repo)
+    if (isPrivate !== null) return { isPrivate, unread: null }
+    const seen = await where.forge.access(repo)
+    return unread('said' in seen ? seen.said : 'the forge did not say')
+  } catch (err) {
+    return unread(err instanceof Error ? err.message : String(err))
+  }
 }
 
 /** The commit a review's change begins from, both commits fetched where they are not here. */

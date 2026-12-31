@@ -45,9 +45,11 @@ export function pixelsOf(bytes: Uint8Array): Pixels | null {
   let raw: Buffer
   try {
     raw = inflateSync(Buffer.concat(parts), { maxOutputLength: (line + 1) * height })
-  } catch {
-    // Torn or not what it says it is: not a picture this reads.
-    return null
+  } catch (err) {
+    // Torn, or more than it says it is: not a picture this reads. Anything else is not about it.
+    const code = String((err as NodeJS.ErrnoException).code)
+    if (code.startsWith('Z_') || code === 'ERR_BUFFER_TOO_LARGE') return null
+    throw err
   }
   if (raw.length !== (line + 1) * height) return null
   const data = new Uint8Array(line * height)
