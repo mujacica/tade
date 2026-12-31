@@ -111,6 +111,8 @@ export interface TaskExtra {
   since?: number | null
   /** Its agent's newest tool call the window saw, cleaned as a command is (`doingFrom`). */
   doing?: DoingIn | null
+  /** What was said when it finished, cleaned as a command is; null where nothing was. */
+  finishSaid?: string | null
   /** What the window says over and under its agent's lane (`AgentVitalsIn`); absent where not read. */
   vitals?: AgentVitalsIn
 }
@@ -447,6 +449,7 @@ export function taskIn(
     movedAt: movedAt(task),
     since: extra.since ?? null,
     doing: extra.doing ?? null,
+    finishSaid: extra.finishSaid ?? null,
     title: task.title ?? '',
     intent: task.intent_spoken,
     branch: task.branch,

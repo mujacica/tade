@@ -118,6 +118,10 @@ export const CUT_ALLOWED: readonly Cut[] = [
   // it: the row's label and the press's title say each whole (`team-screen.js`).
   { selector: '.team-row .team-project', how: 'ellipsis', mark: null },
   { selector: '.team-boss > b', how: 'ellipsis', mark: null },
+  // An agent's name under its circle in the graph over a conversation: its press's title says it
+  // whole, and so does the box it opens. What the orchestrator does is in its own title.
+  { selector: '.tg-name', how: 'ellipsis', mark: null },
+  { selector: '.tg-now', how: 'ellipsis', mark: null },
   // Queued work down the side, as the window's tree: the row opens it, where why it waits and
   // what its agent will be told are whole.
   { selector: '.qi b', how: 'ellipsis', mark: null },

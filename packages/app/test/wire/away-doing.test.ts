@@ -131,6 +131,32 @@ describe('what an agent is doing, on its row', () => {
   })
 })
 
+describe('what an agent said when it finished', () => {
+  const finished = (summary: string) => () => ({
+    tasks: new Map(),
+    finished: new Map([
+      ['checkout/stripe', { at: new Date(NOW).toISOString(), by: 'agent', summary }],
+    ]),
+    events: [],
+    now: NOW,
+  })
+
+  it('crosses as a command is let out, and not at all where it cannot be cleaned', () => {
+    const queueFacts = finished(`Wrote ${WORK}/pay.ts with key sk-fake-Xg7kQ2mPvR4tLz8w`)
+    const said = rowFor(held({ queueFacts, commandOf: commandsFrom(wire()) })).finishSaid
+    expect(said?.words).toContain('pay.ts')
+    expect(said?.words).not.toContain(homedir())
+    expect(said?.words).not.toContain('sk-fake-Xg7kQ2mPvR4tLz8w')
+    expect(rowFor(held({ queueFacts })).finishSaid).toBeNull()
+  })
+
+  it('is null where nothing was said', () => {
+    expect(rowFor(held()).finishSaid).toBeNull()
+    const queueFacts = finished('  ')
+    expect(rowFor(held({ queueFacts, commandOf: commandsFrom(wire()) })).finishSaid).toBeNull()
+  })
+})
+
 describe('since when an agent is in its state', () => {
   it('is the newest of the journal’s lines, an approval waiting, and the journal saying finished', () => {
     const turn = NOW - 20 * 60_000

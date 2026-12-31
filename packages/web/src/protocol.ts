@@ -183,6 +183,8 @@ export type CheckTrackOut = z.infer<typeof CheckTrackOutSchema>
 
 /** The most collisions one task carries, and the most files each names. */
 export const CONFLICTS_MOST = 16
+/** How much of what a finished agent said goes with its row; all of it is in its conversation. */
+export const FINISH_SAID_MOST = 600
 export const CONFLICT_FILES_MOST = 24
 
 /** One collision the forecast says a task's work is in: with what, and over which files. */
@@ -294,6 +296,8 @@ export const TaskRowSchema = z.strictObject({
     })
     .nullable()
     .optional(),
+  /** What was said when it finished (`TaskIn.finishSaid`); optional for `since`'s reason. */
+  finishSaid: SaidSchema.nullable().optional(),
   title: SaidSchema.nullable(),
   intent: SaidSchema.nullable(),
   /** A branch name is not a path. Null where it has none. */

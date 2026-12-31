@@ -209,12 +209,14 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     where.hidden = words === ''
   }
 
-  async function does(verb, typed, where, key = undefined) {
+  /** `to` is the agent, where it is not the open one: `where` is then its own line. */
+  async function does(verb, typed, where, key = undefined, to = null) {
     saidIn(where, 'Sending…', true)
-    const mine = row.key
-    const came = await press(ctx, row, verb, typed, key)
+    const of = to ?? row
+    const mine = of.key
+    const came = await press(ctx, of, verb, typed, key)
     // Said on the agent it was about, and nowhere else.
-    if (row?.key === mine) saidIn(where, came.said, came.ok)
+    if (to !== null || row?.key === mine) saidIn(where, came.said, came.ok)
     // Nobody could clear what was typed to one that is gone.
     if (came.ok && verb === 'remove') boxes.forget(boxName(mine))
     return came
@@ -236,8 +238,8 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
    * Words of the box `name` are written down there first, so a page closed before
    * the answer still knows they may have gone, and by which key.
    */
-  async function told(words, where, name, done = '', now = false, files = []) {
-    const to = row
+  async function told(words, where, name, done = '', now = false, files = [], other = null) {
+    const to = other ?? row
     const kept = boxes.of(name)
     const typed = boxes.words(name)
     const before = [lost.get(to.key), ...kept.waiting()]
@@ -247,10 +249,10 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     for (const one of kept.waiting()) if (one.key !== key) kept.drop(one.key)
     const one = { key, words, at: Date.now(), files: 0, maybe: true, state: 'maybe', said: '' }
     if (typed !== '' && kept.keys()?.has(key) === false) kept.add(one)
-    const mark = work.mark()
+    const mark = row?.key === to.key ? work.mark() : -1
     inAir.add(key)
     // `now`: read at once, its turn stopped (ctrl+enter or ctrl+s); `files` by id (`steerFiles`).
-    const got = await does('steer', { said: words, now, files }, where, key)
+    const got = await does('steer', { said: words, now, files }, where, key, other)
     inAir.delete(key)
     // Handed to Tade, it is the conversation's to say, and never waited for in its record.
     if (got.handed !== undefined) {
@@ -265,13 +267,30 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     if (got.lost !== true && got.unsure !== true) kept.drop(key)
     // What was typed since is kept.
     if (got.ok && boxes.words(name) === typed) boxes.keep(name, '')
-    const here = row?.key === to.key
+    const here = other !== null || row?.key === to.key
     if (here && got.lost === true) saidIn(where, `${got.said} Your words are still here.`, false)
     if (here && got.unsure === true)
       saidIn(where, `${got.said} Look whether it is above before you send it again.`, false)
     if (!got.ok) return got
     work.sent(to.key, words, key, mark)
     if (here && done !== '') saidIn(where, `${done}: ${words}`, true)
+    return got
+  }
+
+  /** Why an agent takes no message from here, where Tade can take it instead; null where it does. */
+  function asleep(of) {
+    if (of === null || of.kind !== 'task' || !handing()) return null
+    const can = standing(of, 'steer', ctx.session())
+    return can.kind !== 'yes' && can.why !== '' ? can.why : null
+  }
+
+  /** Words to one that takes none from here, handed to Tade to start it again with them. */
+  function throughTade(to, words, came) {
+    const want = `${wantSaid('steer', { said: words }, { task: to.id })}. It cannot take a message from the Desk now (${asleep(to)}), so start it again with this, or tell me why it cannot be`
+    const got = handTo(handSaid({ project: to.project, want }), to.project)
+    handedFrom(to.key, got.key)
+    saidIn(came, got.said, got.ok)
+    if (got.ok) boxes.keep(boxName(to.key), '')
     return got
   }
 
@@ -475,25 +494,13 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     dockRoomOn(box)
     const draftOf = (key) => boxes.words(boxName(key))
     const fit = () => fitWords(field, input)
-    /** Why it takes no message from here, where Tade can take it instead; null where it does. */
-    const asleep = () => {
-      if (row === null || row.kind !== 'task' || !handing()) return null
-      const can = standing(row, 'steer', ctx.session())
-      return can.kind !== 'yes' && can.why !== '' ? can.why : null
-    }
     const go = async (now = false) => {
       const words = input.value
       if (!steerSaid(words).goes || send.disabled || row === null) return
       slash.close()
       const to = row
-      const why = asleep()
-      if (why !== null) {
-        const want = `${wantSaid('steer', { said: words }, { task: to.id })}. It cannot take a message from the Desk now (${why}), so start it again with this, or tell me why it cannot be`
-        const got = handTo(handSaid({ project: to.project, want }), to.project)
-        handedFrom(to.key, got.key)
-        saidIn(came, got.said, got.ok)
-        if (got.ok) {
-          boxes.keep(boxName(to.key), '')
+      if (asleep(to) !== null) {
+        if (throughTade(to, words, came).ok) {
           input.value = ''
           fit()
         }
@@ -522,7 +529,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       const can = steerSaid(input.value)
       saidIn(long, can.said, false)
       classOn(send, 'is-quiet', !can.goes)
-      sendNowShown = can.goes && row?.group === 'work' && asleep() === null
+      sendNowShown = can.goes && row?.group === 'work' && asleep(row) === null
     }
     input.addEventListener('keydown', (event) => {
       if (slash.key(event) || said.key(event)) return
@@ -569,7 +576,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
         const can = row === null ? { kind: 'no', why: '' } : standing(row, 'steer', ctx.session())
         const live = row?.kind === 'task' && !historyOnly(row)
         box.hidden = !live || (can.kind !== 'yes' && can.why === '')
-        const tade = asleep() !== null
+        const tade = asleep(row) !== null
         field.hidden = can.kind !== 'yes' && !tade
         why.hidden = can.kind === 'yes'
         textIn(
@@ -842,6 +849,27 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     deny: () => decide.no(),
     type: () => dock.focus(),
     put: (key, words) => dock.put(key, words),
+    /**
+     * Its box, drawn somewhere else (`team-graph.js`): the same draft, and the same way of sending
+     * it. `say` puts what came of it in `came`, and keeps the words where they did not go.
+     */
+    boxFor: {
+      asleep,
+      goes: steerSaid,
+      words: (key) => boxes.words(boxName(key)),
+      keep(key, words) {
+        boxes.keep(boxName(key), words)
+        if (row?.key === key) dock.again()
+      },
+      async say(to, words, came) {
+        const got =
+          asleep(to) !== null
+            ? throughTade(to, words, came)
+            : await told(words, came, boxName(to.key), '', false, [], to)
+        if (row?.key === to.key) dock.again()
+        return got
+      },
+    },
     search: (words) => work.search(words),
     cleanup: (rows) => cleanupAgents(ctx, rows, (key) => boxes.forget(boxName(key))),
     rowMenu: (one, href, from, edge) => menu.open(one, from, { href, edge }),

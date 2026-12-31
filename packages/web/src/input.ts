@@ -242,6 +242,11 @@ export interface TaskIn {
    * the window's memory, never the journal (`Doings`). Absent is null.
    */
   doing?: DoingIn | null
+  /**
+   * What was said when it finished (`task_done`'s summary), let out only as `commandOut` lets a
+   * command out: credentials taken out, paths shortened. Absent or null for nothing said.
+   */
+  finishSaid?: string | null
   /** AUTHORED: what the work is called. Empty for nothing said. */
   title: string
   /** AUTHORED, verbatim: `intent_spoken`. Empty for nothing said. */

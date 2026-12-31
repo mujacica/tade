@@ -158,6 +158,7 @@ export function pasted(): TaskIn {
     title: `fix the thing in ${PRIVATE.root}/src/a.ts <script>alert(1)</script> 🔧`,
     intent: `use ${PRIVATE.credential} and read ${PRIVATE.windows}\\notes.txt — ${PRIVATE.opaque}`,
     account: `${PRIVATE.opaque}@example.invalid`,
+    finishSaid: `it is in ${PRIVATE.root}/src/a.ts, with ${PRIVATE.opaque}`,
   })
 }
 

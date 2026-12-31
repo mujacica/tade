@@ -490,6 +490,9 @@ export function beatParts(
         doing: doingOut(live.doing?.get(task.id), (about) =>
           live.commandOf ? live.commandOf(about, task.worktree) : '',
         ),
+        finishSaid: finishOut(queueFacts.finished.get(task.id)?.summary, (said) =>
+          live.commandOf ? live.commandOf(said, task.worktree) : '',
+        ),
         ...(live.vitals
           ? { vitals: live.vitals(task.id, ran.get(task.id) ?? nothingKnown().ran) }
           : {}),
@@ -741,6 +744,15 @@ export function runTasks(
     }
   }
   return tasks
+}
+
+/** What was said when a task finished, let out as a command is, or null where nothing was. */
+export function finishOut(
+  summary: string | undefined,
+  clean: (said: string) => string,
+): string | null {
+  const said = summary?.trim() ?? ''
+  return said === '' ? null : clean(said) || null
 }
 
 /**

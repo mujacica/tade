@@ -1,3 +1,278 @@
+/* The orchestrator and its agents over its conversation (`team-graph.js`): one line for the
+   orchestrator, and under it the graph `graphOf` laid out, which scrolls inside its own height so
+   the conversation keeps the page. A circle is 30px and its name 16 under it (`CELL`). */
+.tg {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-bottom: 1px solid var(--line);
+}
+.tg[hidden],
+.tg [hidden] {
+  display: none;
+}
+.tg-root {
+  position: relative;
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s2);
+  height: 34px;
+  padding: 0 var(--s3);
+}
+.tg-start {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+.tg-marks {
+  display: inline-flex;
+  gap: var(--s2);
+}
+.tg-rest {
+  min-height: 0;
+  height: 28px;
+  padding: 0 var(--s1);
+  white-space: nowrap;
+  color: var(--dim);
+  font-size: var(--fs2);
+}
+.tg-root > .team-tile {
+  width: 24px;
+  height: 24px;
+}
+/* The orchestrator's own end of the line down to its agents. */
+.tg-root:has(+ .tg-body:not([hidden]))::after {
+  content: "";
+  position: absolute;
+  top: 29px;
+  bottom: 0;
+  left: calc(50% - 1px);
+  width: 2px;
+  background: var(--line2);
+}
+.tg-about {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  min-width: 0;
+  white-space: nowrap;
+  font-size: var(--fs2);
+}
+.tg-now {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--dim);
+}
+.tg-root.is-work .tg-now {
+  color: var(--st-work);
+}
+.tg-root.is-need .tg-now {
+  color: var(--st-need);
+}
+.tg-body {
+  flex: 0 1 auto;
+  max-height: 226px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable both-edges;
+  padding: 0 var(--s2);
+}
+.tg-canvas {
+  position: relative;
+}
+.tg-lines > i {
+  position: absolute;
+  background: var(--line2);
+}
+.tg-agent {
+  position: absolute;
+}
+.tg-press {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  width: 100%;
+  height: 50px;
+  padding: 0 2px;
+}
+.tg-circle {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 2px solid var(--st-idle);
+  border-radius: 50%;
+  background: var(--card);
+}
+.tg-agent:is(.is-work, .is-stall) .tg-circle {
+  border-color: var(--st-work);
+}
+.tg-agent.is-need .tg-circle {
+  border-color: var(--st-need);
+}
+.tg-agent.is-fail .tg-circle {
+  border-color: var(--st-fail);
+}
+.tg-agent.is-done .tg-circle {
+  border-color: var(--st-done);
+}
+.tg-press:hover .tg-circle {
+  background: var(--hover);
+}
+.tg-press:focus-visible {
+  outline: none;
+}
+.tg-press:focus-visible .tg-circle {
+  box-shadow: 0 0 0 2px var(--focus);
+}
+.tg-agent.is-open .tg-circle {
+  background: var(--sel);
+  box-shadow: 0 0 0 2px var(--focus);
+}
+.tg-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dim);
+  font-size: var(--fs1);
+  line-height: 16px;
+}
+.tg-agent.is-need .tg-name,
+.tg-agent.is-open .tg-name {
+  color: var(--ink);
+}
+.tg-dot {
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--amber);
+  pointer-events: none;
+}
+.tg-dot.is-need {
+  background: var(--st-need);
+}
+.tg-dot.is-fail {
+  background: var(--st-fail);
+}
+.tg-dot.is-done {
+  background: var(--st-done);
+}
+
+/* The box of the one pressed: what it is, what it said, and the line to say something to it on. */
+.tg-say {
+  flex: none;
+  display: grid;
+  gap: var(--s1);
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: var(--s1) var(--s3) var(--s2);
+}
+.tg-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  font-size: var(--fs2);
+}
+.tg-head > b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tg-state {
+  flex: none;
+  color: var(--dim);
+}
+.tg-state.is-need {
+  color: var(--st-need);
+}
+.tg-state.is-fail {
+  color: var(--st-fail);
+}
+.tg-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  margin-left: auto;
+}
+.tg-words {
+  max-height: 60px;
+  overflow: auto;
+  color: var(--dim);
+  font-size: var(--fs2);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.tg-field {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s2);
+}
+.tg-field textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  max-height: 120px;
+  padding: var(--s2) var(--s3);
+  resize: none;
+  border: 1px solid var(--line2);
+  border-radius: var(--r);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+}
+.tg-field textarea::placeholder {
+  color: var(--dim);
+  white-space: nowrap;
+}
+@media (max-width: 720px) {
+  .tg-body {
+    max-height: 166px;
+  }
+}
+/* A low screen: the row of the first ones, and the rest under it. */
+@media (max-height: 520px) {
+  .tg-body {
+    max-height: 72px;
+  }
+  /* No room there for both: the box of the one pressed stands where the graph was. */
+  .tg:has(.tg-say) > .tg-body {
+    display: none;
+  }
+  .tg-words {
+    max-height: 40px;
+  }
+}
+@media (pointer: coarse) {
+  .tg-rest {
+    height: 34px;
+  }
+  .tg-link {
+    min-height: 44px;
+    padding: 0 var(--s2);
+  }
+  .tg-field textarea {
+    min-height: 44px;
+    font-size: var(--field);
+  }
+}
+/* While the keys are up the words above them need the room: the box stays, the graph goes. */
+.keyboard-up .tg:has(.tg-say) > :is(.tg-root, .tg-body),
+.keyboard-up .tg:not(:has(.tg-say)) {
+  display: none;
+}
+
 /* The orchestrator switcher is the Agents page's own project-tab component and classes
    (`projectTabsOf`, `frame.css`'s `.ptab`): another tab switches, the selected one opens the team.
    Only the narrow fallback and its ▾ are drawn here. The panel is a dropdown under the selected tab

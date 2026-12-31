@@ -5,13 +5,19 @@ import { inboxFace, railOf } from '../src/assets/next/rail.js'
 import { rowsOfTalk, tadesOf } from '../src/assets/next/talks.js'
 import {
   boxSaid,
+  CELL,
   countsSaid,
   doingOf,
   figuresOf,
+  flightsIn,
+  graphOf,
   headMarks,
+  isActive,
   LEAVE,
   leavesAt,
   lineSaid,
+  momentOf,
+  parentOf,
   teamIn,
   toldBy,
 } from '../src/assets/next/team.js'
@@ -215,6 +221,114 @@ describe('what a row and the head say', () => {
   })
 })
 
+describe('the graph over the conversation', () => {
+  const from = (id: string, parent: string, kind = 'agent') => {
+    const one = row(id, 'work')
+    one.task = { ...one.task, origin: { kind, name: parent } } as never
+    return one
+  }
+  const at = (graph: ReturnType<typeof graphOf>, name: string) => {
+    const cell = graph.cells.find((one) => one.row.name === name)
+    if (cell === undefined) throw new Error(`no ${name}`)
+    return cell
+  }
+
+  it('hangs an agent under the one that is recorded as having made it, and only there', () => {
+    const rows = [
+      row('ledger/a', 'work'),
+      from('ledger/b', 'ledger/a'),
+      from('ledger/c', 'ledger/gone'),
+      from('ledger/d', 'orchestrator', 'orchestrator'),
+    ]
+    expect(parentOf(rows[1], byId(rows))).toBe(rows[0])
+    expect(parentOf(rows[2], byId(rows))).toBeNull()
+    expect(parentOf(rows[3], byId(rows))).toBeNull()
+    const graph = graphOf(rows, 700)
+    expect(at(graph, 'b').y).toBe(at(graph, 'a').y + CELL.high + CELL.gap)
+    expect(at(graph, 'b').x).toBe(at(graph, 'a').x)
+    expect(at(graph, 'c').y).toBe(at(graph, 'a').y)
+    // What is sent to it goes by its parent's own way.
+    expect(graph.ways.get(rows[1]!.key)?.at(-1)).toEqual([at(graph, 'b').x, at(graph, 'b').y])
+  })
+
+  it('draws every agent once where two are recorded as each other’s', () => {
+    const rows = [from('ledger/a', 'ledger/b'), from('ledger/b', 'ledger/a')]
+    expect(graphOf(rows, 700).cells).toHaveLength(2)
+  })
+
+  it('wraps onto further lines, inside its room, with no two in one place', () => {
+    const rows = Array.from({ length: 13 }, (_, n) => row(`ledger/a${n}`, 'work'))
+    for (const room of [280, 366, 720, 1200]) {
+      const graph = graphOf(rows, room)
+      expect(graph.cells).toHaveLength(13)
+      expect(new Set(graph.cells.map((one) => `${one.x},${one.y}`)).size).toBe(13)
+      for (const { x } of graph.cells) {
+        expect(x - graph.wide / 2).toBeGreaterThanOrEqual(0)
+        expect(x + graph.wide / 2).toBeLessThanOrEqual(room)
+      }
+      // No line runs through a name or a circle of another row.
+      for (const line of graph.lines.filter((one) => one.w > 2))
+        for (const { y } of graph.cells)
+          expect(line.y >= y + CELL.high || line.y + line.h <= y).toBe(true)
+    }
+    expect(graphOf([], 700)).toMatchObject({ cells: [], lines: [], high: 0 })
+  })
+
+  it('is one line where nobody is at work', () => {
+    expect(isActive(teamIn([], seeing()))).toBe(false)
+    expect(isActive(teamIn([row('ledger/a', 'idle'), row('ledger/b', 'review')], seeing()))).toBe(
+      false,
+    )
+    expect(isActive(teamIn([row('ledger/a', 'idle'), row('ledger/b', 'work')], seeing()))).toBe(
+      true,
+    )
+  })
+})
+
+describe('what goes along the wires', () => {
+  const work = row('ledger/a', 'work')
+  const old = [line('1', 'asked', 5), steer('2', 4, 'ledger/a · "old"')]
+
+  it('is what was said since the last look, and never what was there already', () => {
+    const was = momentOf([work], old)
+    expect(flightsIn(was, [work], old)).toEqual([])
+    const lines = [...old, line('3', 'asked', 2), steer('4', 1, 'ledger/a · "new"')]
+    expect(flightsIn(was, [work], [...lines, line('5', 'reply', 0)])).toEqual([
+      { from: 'you', to: 'tade', tone: 'you' },
+      { from: 'tade', to: work.key, tone: 'tade' },
+      { from: 'tade', to: 'you', tone: 'tade' },
+    ])
+    // Read back from before, or numbered anew by a Tade started again, it is not news.
+    expect(flightsIn(was, [work], [...old, line('0', 'asked', 90)])).toEqual([])
+  })
+
+  it('is an answer once, when it is whole', () => {
+    const half = [...old, line('3', 'reply', 1, { streaming: true })]
+    expect(flightsIn(momentOf([work], old), [work], half)).toEqual([])
+    const whole = [...old, line('3', 'reply', 1)]
+    expect(flightsIn(momentOf([work], half), [work], whole)).toHaveLength(1)
+    expect(flightsIn(momentOf([work], whole), [work], whole)).toEqual([])
+  })
+
+  it('is a question, a failure or a finish back, and a new agent out', () => {
+    const was = momentOf([work], [])
+    for (const [group, tone] of [
+      ['need', 'need'],
+      ['fail', 'fail'],
+      ['done', 'done'],
+    ] as const)
+      expect(flightsIn(was, [row('ledger/a', group)], [])).toEqual([
+        { from: work.key, to: 'tade', tone },
+      ])
+    const fresh = row('ledger/new', 'work')
+    expect(flightsIn(was, [work, fresh], [])).toEqual([
+      { from: 'tade', to: fresh.key, tone: 'tade' },
+    ])
+    const rested = momentOf([row('ledger/a', 'done')], [])
+    expect(flightsIn(rested, [row('ledger/a', 'idle')], [])).toEqual([])
+  })
+})
+
 describe('what is kept on the device', () => {
   it('is how long they stay and when each was seen, and where it starts for anything else', () => {
     expect(teamKeptIn('{"minutes":30,"seen":{"a":5,"b":"x"}}')).toEqual({
@@ -318,7 +432,14 @@ describe('on the page', () => {
       now: () => NOW,
     }
     const node = new StillDocument().createElement('aside') as unknown as StillElement
-    const talk = { type: () => {}, here: () => true, shown: () => [], store: (one: unknown) => one }
+    const talk = {
+      type: () => {},
+      here: () => true,
+      over: () => {},
+      through: (does: () => void) => does(),
+      shown: () => [],
+      store: (one: unknown) => one,
+    }
     const pane = { rowQuick: vi.fn(), rowMenu: vi.fn() }
     const team = teamOn(ctx, node, talk, null, pane)
     const store = Object.assign(emptyStore(), { had: true })
@@ -354,6 +475,71 @@ describe('on the page', () => {
     expect(node.querySelectorAll('.team-agent')).toHaveLength(0)
   })
 
+  it('opens an agent’s own box on its circle, with what it said, and sends as its page does', async () => {
+    const ctx = {
+      session: () => ({ device: 'dev_7f3a9c21', acting: true }),
+      paint: () => {},
+      now: () => NOW,
+    }
+    const node = new StillDocument().createElement('aside') as unknown as StillElement
+    let graph: StillElement | null = null
+    const talk = {
+      type: () => {},
+      here: () => true,
+      over: (one: StillElement) => {
+        graph = one
+      },
+      through: (does: () => void) => does(),
+      shown: () => [],
+      store: (one: unknown) => one,
+    }
+    const say = vi.fn(async () => ({ ok: true }))
+    const keep = vi.fn()
+    const box = {
+      asleep: () => null,
+      goes: (words: string) => ({ goes: words !== '', said: '' }),
+      words: () => '',
+      keep,
+      say,
+    }
+    const pane = { rowMenu: vi.fn(), boxFor: async () => box }
+    const team = teamOn(ctx, node, talk, null, pane)
+    const store = Object.assign(emptyStore(), { had: true })
+    const done = row('ledger/a', 'done')
+    done.task = {
+      ...done.task,
+      can: [{ verb: 'steer', how: 'now' }],
+      cannot: [],
+      finishSaid: { words: 'The export is one file a day.', more: false },
+    } as never
+    const look = (rows: unknown[], over = {}) =>
+      team.look({ on: true, rows, store, now: NOW, ...over })
+    look([done])
+    const all = () => graph as unknown as StillElement
+    const press = all().querySelector('.tg-press') as StillElement
+    expect(press.getAttribute('aria-label')).toBe('Message a, Done')
+    press.dispatchEvent(new StillEvent('click'))
+    await vi.waitFor(() =>
+      expect(all().querySelector('.tg-words')?.textContent).toBe('The export is one file a day.'),
+    )
+    const input = all().querySelector('.tg-field textarea') as StillElement
+    input.value = 'and its totals'
+    input.dispatchEvent(new StillEvent('input'))
+    expect(keep).toHaveBeenCalledWith(done.key, 'and its totals')
+    ;(all().querySelector('.tg-say') as StillElement).dispatchEvent(new StillEvent('submit'))
+    await vi.waitFor(() => expect(input.value).toBe(''))
+    expect(say).toHaveBeenCalledWith(done, 'and its totals', expect.anything())
+    // Gone from the machine, its box goes with it, and the graph is one line.
+    look([])
+    expect(all().querySelector('.tg-say')).toBeNull()
+    expect((all().querySelector('.tg-body') as unknown as { hidden: boolean }).hidden).toBe(true)
+    // Docked at a side it is drawn too; along the bottom it is not.
+    look([done], { on: false, side: true })
+    expect((all() as unknown as { hidden: boolean }).hidden).toBe(false)
+    look([done], { on: false })
+    expect((all() as unknown as { hidden: boolean }).hidden).toBe(true)
+  })
+
   it('moves its top-bar slot before the flexible project row', () => {
     const ctx = { session: () => ({}), paint: () => {}, now: () => NOW }
     const dom = new StillDocument()
@@ -366,7 +552,14 @@ describe('on the page', () => {
     find.className = 'find-press'
     top.append(projects, slot, find)
     const node = dom.createElement('aside') as unknown as StillElement
-    const talk = { type: () => {}, here: () => true, shown: () => [], store: (one: unknown) => one }
+    const talk = {
+      type: () => {},
+      here: () => true,
+      over: () => {},
+      through: (does: () => void) => does(),
+      shown: () => [],
+      store: (one: unknown) => one,
+    }
 
     teamOn(ctx, node, talk, slot)
 
@@ -382,7 +575,14 @@ describe('on the page', () => {
       { ...TALKS[0], on: false },
       { ...TALKS[1], on: true },
     ]
-    const talk = { type, here: () => true, shown: () => own, store: (one: unknown) => one }
+    const talk = {
+      type,
+      here: () => true,
+      over: () => {},
+      through: (does: () => void) => does(),
+      shown: () => own,
+      store: (one: unknown) => one,
+    }
     const slot = new StillDocument().createElement('div') as unknown as StillElement
     const team = teamOn(ctx, node, talk, slot)
     const store = Object.assign(emptyStore(), { had: true })
@@ -429,6 +629,8 @@ describe('on the page', () => {
     const talk = {
       type: () => {},
       here: () => true,
+      over: () => {},
+      through: (does: () => void) => does(),
       shown: () => own,
       store: (one: unknown) => one,
     }
@@ -459,6 +661,8 @@ describe('on the page', () => {
       type: () => {},
       pick,
       here: () => true,
+      over: () => {},
+      through: (does: () => void) => does(),
       shown: () => own,
       store: (one: unknown) => one,
     }
@@ -498,6 +702,8 @@ describe('on the page', () => {
       type: () => {},
       pick,
       here: () => true,
+      over: () => {},
+      through: (does: () => void) => does(),
       shown: () => TALKS,
       store: (one: unknown) => one,
     }
@@ -531,7 +737,14 @@ describe('on the page', () => {
     const ctx = { session: () => ({}), paint: () => {}, now: () => NOW }
     const node = new StillDocument().createElement('aside') as unknown as StillElement
     const slot = new StillDocument().createElement('div') as unknown as StillElement
-    const talk = { type: () => {}, here: () => true, shown: () => [], store: (one: unknown) => one }
+    const talk = {
+      type: () => {},
+      here: () => true,
+      over: () => {},
+      through: (does: () => void) => does(),
+      shown: () => [],
+      store: (one: unknown) => one,
+    }
     const team = teamOn(ctx, node, talk, slot)
     team.look({ on: true, rows: [], store: Object.assign(emptyStore(), { had: true }), now: NOW })
     const bar = slot.querySelector('.team-talks-wrap') as unknown as { hidden: boolean }
