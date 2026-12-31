@@ -435,6 +435,10 @@ export type GlanceQueueTree = z.infer<typeof GlanceQueueTree>
  * drawn as none.
  */
 export const GlanceQueuedPage = z.strictObject({
+  /** When the task was made, in epoch milliseconds; absent where its row did not say. */
+  madeAt: z.int().nonnegative().optional(),
+  /** The persona its agent is told as, by name; absent where it has none. */
+  persona: z.string().max(64).optional(),
   /** The waits of `waitsOn` that are over, and when each finished. One not here still holds, or was not said. */
   finished: z.array(z.strictObject({ task: z.string().max(300), at: z.iso.datetime() })).max(16),
   /** The labels a machine must carry to run it, as they are written: `os-macos`, `xcode`. */

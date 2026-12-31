@@ -10,6 +10,7 @@ import {
   type GlanceElsewhere,
   type GlanceLimit,
   type GlancePlace,
+  type GlanceQueued,
   Glance as GlanceSchema,
   type GlanceTask,
   glanceFor,
@@ -395,5 +396,54 @@ describe('what each option of a question changes on a glance', () => {
     expect(GlanceSchema.parse(newer)).toEqual(newer)
     // A device that reads no questions reads none of their changes either.
     expect(glanceFor(with_, { ...none, asks: false, asksSets: true })).not.toHaveProperty('asked')
+  })
+})
+
+describe('a queued task’s page on a glance', () => {
+  const queued = (
+    n: number,
+    facts: { madeAt?: number; persona?: string } = {
+      madeAt: 1_798_624_800_000,
+      persona: 'implementer',
+    },
+  ): GlanceQueued => ({
+    task: `demo/queued-${n}`,
+    project: 'demo',
+    state: { kind: 'ready' },
+    order: null,
+    place: n,
+    waitsOn: [],
+    page: { ...facts, finished: [], needs: [], notBefore: null, rev: `q${n}` },
+  })
+  const reads = { asks: false, documents: false, vitals: false }
+
+  it('carries when it was made and as whom only behind queuedPages, and leaves both out where absent', () => {
+    const whole: Glance = { ...glance(0, 0), queue: [queued(0), queued(1, {})] }
+    const older = glanceFor(whole, reads)
+    expect(older.queue.every((one) => one.page === undefined)).toBe(true)
+    const newer = glanceFor(whole, { ...reads, queuedPages: true })
+    expect(newer.queue).toEqual(whole.queue)
+    expect(newer.queue[0]?.page).toMatchObject({
+      madeAt: 1_798_624_800_000,
+      persona: 'implementer',
+    })
+    expect(newer.queue[1]?.page).toBeDefined()
+    expect(newer.queue[1]?.page).not.toHaveProperty('madeAt')
+    expect(newer.queue[1]?.page).not.toHaveProperty('persona')
+    expect(GlanceSchema.parse(newer)).toEqual(newer)
+  })
+
+  it('still trims a crowded glance and counts every queued row it leaves out', () => {
+    const crowded: Glance = {
+      ...glance(0, 0),
+      queue: Array.from({ length: 500 }, (_, n) => queued(n)),
+    }
+    expect(size(crowded)).toBeGreaterThan(ROOM)
+    const out = fitGlance(crowded, ROOM)
+    expect(size(out)).toBeLessThanOrEqual(ROOM)
+    expect(out.queue.length).toBeLessThan(500)
+    expect(out.queueMore).toBe(500 - out.queue.length)
+    expect(out.queue[0]?.task).toBe('demo/queued-0')
+    expect(GlanceSchema.parse(out)).toEqual(out)
   })
 })

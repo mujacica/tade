@@ -239,6 +239,8 @@ serverConformance('scripted', async () => {
             waitsOn: [{ task: FIGURED.agent, why: null }],
             tree: { parent: null, depth: 1, ahead: 1, by, told: FIGURED.told, at: 0 },
             page: {
+              madeAt: FIGURED.madeAt,
+              persona: FIGURED.persona,
               finished: [],
               needs: [FIGURED.needs],
               notBefore: null,
@@ -254,6 +256,7 @@ serverConformance('scripted', async () => {
             place: 1,
             waitsOn: [{ task: FIGURED.front, why: null }],
             tree: { parent: FIGURED.front, depth: 2, ahead: 1, by, told: null, at: 1 },
+            page: { finished: [], needs: [], notBefore: null },
           },
         ],
       }

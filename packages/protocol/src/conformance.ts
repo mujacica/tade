@@ -557,6 +557,8 @@ export const FIGURED = {
   behind: 'tree/client',
   told: 'Build the API on the new schema',
   needs: 'xcode',
+  madeAt: 1_798_624_800_000,
+  persona: 'implementer',
 } as const
 
 /** What a server under test holds for two agents whose work would collide (`clashing`). */
@@ -2861,7 +2863,15 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       }
       if (!server.figuring || glance === null) return
       const front = glance.queue.find((one) => one.task === FIGURED.front)
-      expect(front?.page?.needs).toEqual([FIGURED.needs])
+      const behind = glance.queue.find((one) => one.task === FIGURED.behind)
+      expect(front?.page).toMatchObject({
+        needs: [FIGURED.needs],
+        madeAt: FIGURED.madeAt,
+        persona: FIGURED.persona,
+      })
+      expect(behind?.page).toBeDefined()
+      expect(behind?.page).not.toHaveProperty('madeAt')
+      expect(behind?.page).not.toHaveProperty('persona')
       // Only what is over is in `finished`: what still holds it is said by its absence.
       const open = front?.state.kind === 'waiting' ? front.state.on : []
       for (const one of front?.page?.finished ?? []) expect(open).not.toContain(one.task)
