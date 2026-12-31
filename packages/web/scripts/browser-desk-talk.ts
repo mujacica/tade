@@ -1461,7 +1461,7 @@ async function agentLayout(
       JSON.stringify(vitals),
     )
     const aligned = (await page.evaluate(`(() => {
-      const buttons = [...document.querySelectorAll('.agent-bar .agent-machine, .agent-bar .back, .agent-bar .mtools > .btn')]
+      const buttons = [...document.querySelectorAll('.agent-bar .back, .agent-bar .mtools > .btn')]
         .filter((one) => one.getClientRects().length > 0)
         .map((one) => {
           const r = one.getBoundingClientRect()
@@ -1472,7 +1472,8 @@ async function agentLayout(
     note(
       'phone agent header controls align and stay on screen',
       where,
-      aligned.buttons.length >= 4 &&
+      // Tade's mark is in the middle of both lines instead (`browser-desk-top.ts`).
+      aligned.buttons.length >= 3 &&
         aligned.buttons.every(
           (one) =>
             Math.abs(one.middle - aligned.buttons[0]!.middle) <= 2 &&

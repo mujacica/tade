@@ -468,7 +468,7 @@
   }
 }
 /* The Duo's small screen: the pill has 192px of 466, so an agent's presses go to the line
-   of its vitals, which starts where the strip ends. */
+   of its vitals, which starts where the strip ends. Both lines start past Tade's mark. */
 @media (max-width: 560px) {
   :root.has-brow {
     --brow: 192px;
@@ -519,19 +519,18 @@
     > .mh
     > .agent-name
     > .agent-vitals {
-    grid-column: 1 / 4;
+    grid-column: 3;
     align-self: center;
     margin-top: 0;
-    padding-left: calc(var(--ctx-w) + var(--s4));
+    padding-right: 0;
   }
   :root.has-brow
     body:not(:has(> .bars > .note))
     .agent-bar.is-compact
     > .mh
     > .mruns:not([hidden]) {
-    grid-column: 1 / 4;
     align-self: center;
-    margin: 0 0 0 var(--s2);
+    margin: 0;
   }
 }
 /* Short, the bar is a row of icons alone: their names are still what is read out. */

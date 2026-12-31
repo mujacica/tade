@@ -453,6 +453,15 @@
     grid-column: 1;
     grid-row: 1;
   }
+  /* Beside two lines it is in the middle of the head, whose foot has 4px of its own under them. */
+  .agent-bar.is-compact
+    > .mh:has(> .agent-name > .agent-vitals:not([hidden]):not(:empty))
+    > .agent-machine {
+    grid-row: 1 / -1;
+    align-self: center;
+    position: relative;
+    top: calc(var(--s1) / 2);
+  }
   .agent-bar.is-compact .back {
     grid-column: 2;
     grid-row: 1;

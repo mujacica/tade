@@ -394,6 +394,29 @@ describe('one navigation model', () => {
     )
   })
 
+  // Amir's closed Duo (2026-12-31): the mark stood level with the name, above the middle of a
+  // head of two lines.
+  it.each([
+    [390, 844],
+    [466, 678],
+    [669, 951],
+  ])('centres Tade’s mark on both lines of an agent’s head at %i×%i', (width, height) => {
+    const sheet = sheetFor(
+      { width, height, pointer: 'coarse', scope: 'f' },
+      new Set([
+        ...HAS,
+        ...['.agent-bar', '.is-compact', '.mh', '.agent-machine', '.agent-name', '.agent-vitals'],
+        ...['.has-brow', '.bars', '.note'],
+      ]),
+    ).replace(/\s+/g, ' ')
+    const mark =
+      '.agent-bar.is-compact > .mh:has(> .agent-name > .agent-vitals:not([hidden]):not(:empty)) > .agent-machine'
+    expect(lastOf(sheet, mark, 'grid-row')).toBe('1 / -1')
+    expect(lastOf(sheet, mark, 'align-self')).toBe('center')
+    // And nothing of the second line is under it.
+    expect(sheet).not.toMatch(/\.agent-vitals\s*\{[^}]*grid-column: 1/)
+  })
+
   // The done-gate's phone shot (2026-12-30): the head's tokens and time were cut off under
   // its presses, the context bar squeezed beside the name; the words sat 18px in from the
   // cards and the composer, and a code block ran off the right edge.
