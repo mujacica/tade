@@ -381,7 +381,8 @@ describe('the card’s keys and Later, on the page', () => {
       ['/api/act/question', expect.objectContaining({ id: 'q1', picked: 1 })],
     ])
     const did = at.node.querySelector('.card-did') as StillElement
-    expect(did.textContent).toContain('Done.')
+    expect(did.querySelector('span')?.textContent).toBe('Done')
+    expect(did.querySelector('span')?.getAttribute('title')).toContain('Done.')
     expect(did.textContent).not.toContain('sending')
   })
 

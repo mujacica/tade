@@ -75,6 +75,9 @@ export const CUT_ALLOWED: readonly Cut[] = [
   // line (the Away spike's piece 8, the look the person chose on 16 Dec): the row
   // opens the agent, where its name is whole.
   { selector: '.row-1', how: 'ellipsis', mark: null },
+  // What the last answer did, one line over the Inbox's next card (asked for on 31 Dec): its title
+  // is all the machine said and where, and one it refused wraps, whole.
+  { selector: '.card-did:not(.is-bad) > span', how: 'ellipsis', mark: null },
   // What an item Up next on the Inbox's card asks, on one line under its name, as
   // the design the person chose for the Inbox on 17 Dec draws it: the row puts
   // that item on the card, where every word of it is (`inbox-card.js`).
