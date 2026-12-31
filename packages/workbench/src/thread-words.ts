@@ -177,6 +177,7 @@ export class ThreadWords {
           n: line.n,
           key: from.key,
           surface: from.surface,
+          ...(author.startsWith('device ') ? { device: author.slice('device '.length) } : {}),
           ...(from.typedAt === undefined ? {} : { typedAt: from.typedAt }),
           ...(from.files && from.files.length > 0 ? { files: from.files } : {}),
           ...(from.to === undefined ? {} : { to: from.to }),

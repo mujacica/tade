@@ -666,6 +666,8 @@ export interface ChatIn {
   files?: readonly SaidFileIn[]
   /** Said from away while another turn is in flight: its own has not begun, so nothing yet answers it. */
   waits?: boolean
+  /** The thread it was asked in, where it was: its key, its channel (`#releases`) and its name, null where unknown. */
+  inThread?: { key: string; channel: string | null; title: string | null; fresh: boolean }
   /** When a tool line's call answered, where that was seen (ms): what its duration is read from. */
   done?: number
   /** How long the turn that ended on this line took (ms), where it was kept. */

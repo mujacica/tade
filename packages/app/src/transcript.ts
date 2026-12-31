@@ -6,6 +6,7 @@ import {
   printable,
   resultTable,
   tableLines,
+  threadKind,
   toolSaid,
   wentQuiet,
 } from '@tade/core/pure'
@@ -34,6 +35,26 @@ export type ToolState = 'running' | 'ok' | 'failed' | 'unknown'
 
 /** Who is speaking: the model you talk to, or Tade answering from its own grammar and its own work. */
 export type Speaker = 'orchestrator' | 'tade'
+
+/** The thread a question was asked in, as the conversation of the orchestrator it went to says it. */
+export interface InThread {
+  /** The thread's key: what a press opens. */
+  key: string
+  /** Its channel as somebody reads it (`#releases`); null where that is not known, or not this orchestrator's to know. */
+  channel: string | null
+  /** What it is called; null where it has no name yet. */
+  title: string | null
+  /** The question is the one it began with. */
+  fresh: boolean
+}
+
+/** What the person said in a thread, as the journal has it (`wire/thread-asked.ts`). */
+export interface AskedLine {
+  at: number
+  text: string
+  from: string
+  in: InThread
+}
 
 export type Entry = EntryOf & {
   /**
@@ -71,6 +92,11 @@ type EntryOf =
        */
       key?: string
       waits?: true
+      /**
+       * Asked in a thread, and put here as its turn began (`threadAsked`): so only what an
+       * orchestrator was really asked is here, and only in the conversation of the one asked.
+       */
+      thread?: InThread
     }
   /** Where Tade's own grammar sent it, and why: `start · checkout/refunds`. */
   | { kind: 'routed'; text: string; at: number }
@@ -255,6 +281,8 @@ export function withEarlier(
   items: readonly HistoryItem[],
   cursor: string | null,
   theirs: (text: string) => boolean,
+  /** What was said in threads, which a question asked in one is told apart by. */
+  asked: readonly AskedLine[] = [],
 ): Transcript {
   const entries: Entry[] = []
   for (const item of items) {
@@ -293,13 +321,17 @@ export function withEarlier(
         at: item.at,
       })
     } else {
-      const { news, heading, words } = unwrapped(item.text)
+      const { news, heading, words, above } = unwrapped(item.text)
       const at = item.at
       if (news.length > 0) {
         entries.push({ kind: 'tade', text: `told the orchestrator: ${news.join('; ')}`, at })
       }
       const mine = heading === 'them' || (heading === null && theirs(words))
-      if (mine || heading === 'away') {
+      const inThread = heading === 'them' ? askedAmong(asked, above, words, at) : null
+      if (inThread !== null) {
+        const { from, in: thread } = inThread
+        entries.push({ kind: 'you', text: words, images: item.images, at, from, thread })
+      } else if (mine || heading === 'away') {
         const from = mine ? 'you' : 'a paired device'
         entries.push({ kind: 'you', text: words, images: item.images, at, from })
       } else if (words.trim() !== '') {
@@ -317,6 +349,38 @@ export function withEarlier(
     entries: [...entries.map((entry): Entry => ({ ...entry, read: true })), ...transcript.entries],
     earlier: cursor ? { cursor, asking: false } : null,
   }
+}
+
+/** Whether what was sent was said in a thread: a thread's key is over the words. */
+export function saidInThread(item: HistoryItem): boolean {
+  if (item.kind !== 'sent') return false
+  const keys = unwrapped(item.text).above.matchAll(/\(([a-z]+:[^()\s]+)\)/g)
+  return [...keys].some(([, key]) => threadKind(key ?? '') !== null)
+}
+
+/**
+ * The line in a thread these words were, or null: the newest by then that said them in a thread
+ * whose key Tade put over them. The key alone is looked for, never the sentence around it, and
+ * words the journal has in no such thread are drawn as they always were.
+ */
+function askedAmong(
+  asked: readonly AskedLine[],
+  above: string,
+  words: string,
+  at: number,
+): AskedLine | null {
+  if (above === '') return null
+  const said = words.trim()
+  return (
+    asked.findLast(
+      (one) =>
+        one.at <= at &&
+        above.includes(`(${one.in.key})`) &&
+        // A mention it began with said who it was for, and never went to them (`withoutMentions`).
+        (one.text.trim() === said ||
+          (one.text.trimStart().startsWith('@') && one.text.trim().endsWith(said))),
+    ) ?? null
+  )
 }
 
 /** The page before what is shown is being read. */
@@ -349,7 +413,7 @@ export function lastWords(transcript: Transcript, now: number): LastWords | null
     if (entry?.kind === 'said' && entry.by === 'orchestrator') {
       at = Math.max(at ?? 0, entry.streaming ? now : entry.at)
       if (!answered && /\?(?=[\s"')\]*_`]|$)/.test(entry.text)) asked = true
-    } else if (entry?.kind === 'you' && n < entries.length - 1) {
+    } else if (entry?.kind === 'you' && !entry.thread && n < entries.length - 1) {
       const next = entries.slice(n + 1).find((one) => one.kind !== 'tade')
       if (next?.kind !== 'routed') answered = true
     }
@@ -368,6 +432,26 @@ export function youSaid(
   return push(
     { ...transcript, stopped: false },
     { kind: 'you', text, images: [...images], at, from: 'you' },
+  )
+}
+
+/** A question asked in a thread, as the turn that hears it begins. */
+export function threadAsked(
+  transcript: Transcript,
+  asked: Pick<AskedLine, 'text' | 'from' | 'in'>,
+  at: number,
+  images: readonly string[] = [],
+): Transcript {
+  return push(
+    { ...transcript, stopped: false },
+    {
+      kind: 'you',
+      text: asked.text,
+      images: [...images],
+      at,
+      from: asked.from,
+      thread: asked.in,
+    },
   )
 }
 

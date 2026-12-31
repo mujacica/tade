@@ -13,7 +13,7 @@ import type { Frame } from '../frame.ts'
 import { type AgentPane, markGlyph, markOf, shownName, showOrchestrator } from '../model.ts'
 import { type MenuItem, menuPanel } from '../panels/menu/state.ts'
 import { begunAgain, lastTold, type OrchestratorShown, talkingWith, talkOf } from '../talks.ts'
-import { onATurn } from '../transcript.ts'
+import { type AskedLine, onATurn } from '../transcript.ts'
 import type { Actions, Menus, Subject, Wiring } from './context.ts'
 import { Earlier } from './earlier.ts'
 import type { Tellable } from './handed.ts'
@@ -46,6 +46,8 @@ export class Orchestrators implements Subject {
   private readonly seen = new Map<string, number>()
   /** Whose the thread open is, by id: whom a line typed in it goes to. */
   threadWhose: () => string | undefined = () => undefined
+  /** What was said in the threads one may hear of (`Threads.asked`), for its record read back. */
+  threadsAsked: (id: string) => Promise<readonly AskedLine[]> = async () => []
   /** An agent's own menu, opened where the person was: what choosing one from `team` does. */
   agentMenu: (task: string) => void = () => {}
   /** An orchestrator's to-do list, over the projects that are its. */
@@ -69,7 +71,11 @@ export class Orchestrators implements Subject {
     if (found) return found
     const wire = talkWire(this.wire, id)
     const one = new Orchestrator(wire, { ...this.depsFor(id), id })
-    const made = { one, told: this.tellableFor(one), earlier: new Earlier(wire, id) }
+    const made = {
+      one,
+      told: this.tellableFor(one),
+      earlier: new Earlier(wire, id, () => this.threadsAsked(id)),
+    }
     this.made.set(id, made)
     return made
   }
@@ -178,6 +184,7 @@ export class Orchestrators implements Subject {
       transcript: () => talkOf(this.wire.state, id).transcript,
       earlier: () => this.earlierOf(id).more(),
       theirs: () => this.earlierOf(id).said(),
+      asked: () => this.earlierOf(id).asked(),
     }
   }
 

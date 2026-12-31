@@ -24,6 +24,7 @@ import {
   type Transcript,
   tadeDid,
   thinking,
+  threadAsked,
   youSaid,
 } from '../../../src/transcript.ts'
 import { readKey, scrollKey } from '../../../src/view/approval.ts'
@@ -600,6 +601,60 @@ export const WINDOW_SCREENS: Scenario[] = [
         ],
       },
     }),
+  },
+  {
+    name: 'asked-in-threads',
+    about:
+      'What the orchestrator was asked in threads, in its own conversation: over the words, the ' +
+      'channel, whether it began a thread or which it was, and who asked — a press opens it. What ' +
+      'was typed to it here stands as it always did.',
+    state: {
+      ...quietPane(),
+      sizes: { stripHeight: 16 },
+      transcript: [
+        (t: Transcript) => youSaid(t, 'what needs me?', nowAt(0)),
+        (t: Transcript) =>
+          fromThinker(t, { type: 'message', text: 'Nothing: both agents are working.' }, nowAt(4)),
+        (t: Transcript) =>
+          threadAsked(
+            t,
+            {
+              text: 'is the 2.4 tag safe to cut today?',
+              from: 'you',
+              in: { key: 'topic:c0t24', channel: '#releases', title: null, fresh: true },
+            },
+            nowAt(60),
+          ),
+        (t: Transcript) =>
+          fromThinker(
+            t,
+            { type: 'message', text: 'Yes: CI is green on it, and nothing waits on review.' },
+            nowAt(66),
+          ),
+        (t: Transcript) =>
+          threadAsked(
+            t,
+            {
+              text: 'and who tells support?',
+              from: 'you',
+              in: {
+                key: 'topic:c0t24',
+                channel: '#releases',
+                title: 'Cutting the 2.4 tag',
+                fresh: false,
+              },
+            },
+            nowAt(120),
+          ),
+        (t: Transcript) =>
+          fromThinker(
+            t,
+            { type: 'message', text: 'Nobody yet. I can write them a note.' },
+            nowAt(125),
+          ),
+      ].reduce((t, step) => step(t), emptyTranscript()),
+    },
+    frame: frame({ screen: '' }),
   },
   {
     name: 'a-setting-changed-on-your-words',

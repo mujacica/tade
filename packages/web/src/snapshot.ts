@@ -446,9 +446,19 @@ export function chatRows(
           })),
         }),
     ...(line.waits === true ? { waits: true } : {}),
+    ...(line.inThread === undefined ? {} : { inThread: threadOut(line.inThread, known) }),
     ...(line.done === undefined ? {} : { done: ISO(line.done) }),
     ...(line.turn === undefined ? {} : { turn: Math.max(0, Math.round(line.turn)) }),
   }))
+}
+
+/** The thread a question was asked in, its names cleaned as a line's own words are. */
+function threadOut(
+  { key, channel, title, fresh }: NonNullable<ChatIn['inThread']>,
+  known: readonly string[],
+) {
+  const clean = (name: string | null) => (name === null ? null : chatWords(name, known))
+  return { key, channel: clean(channel), title: clean(title), fresh }
 }
 
 /** The name of the device a line was said on, and nothing else about it. */

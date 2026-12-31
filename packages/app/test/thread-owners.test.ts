@@ -8,6 +8,7 @@ import { endDurableHost } from '../../../test/fixtures/durable.ts'
 import { claudeHas, defaultOf, fakeClaude, OPUS_55 } from '../../../test/fixtures/fake-claude.ts'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { Heart } from '../src/heart.ts'
+import { talkOf } from '../src/talks.ts'
 import type { ThreadAct } from '../src/wire/thread-talk.ts'
 import { until } from './wire/harness.ts'
 
@@ -126,6 +127,42 @@ describe('a line in a company’s channel', () => {
       ['topic:t2', TADE],
       ['topic:t2', TADE],
     ])
+  })
+
+  it('shows in the conversation of the one asked alone, once, with its thread and who asked', async () => {
+    await open()
+    await channel('northwind', 'northwind')
+    await channel('secret-launch')
+    await tell('thread_linked', { thread: 'topic:t1', into: 'channel:secret-launch' })
+    await topic('topic:t1', 'channel:northwind', 'The cut')
+    await heart.threadTalk.typed('topic:t1', '@northwind is it time?')
+    await heart.threadTalk.typed('topic:t1', 'and now?', { device: 'phone1', key: 'k1' })
+    const begun = await heart.threadTalk.start({
+      channel: 'channel:northwind',
+      text: 'a new one',
+      by: 'you',
+    })
+    await begun.answered
+    const entries = (id: string) => talkOf(heart.wire.state, id).transcript.entries
+    const at = { key: 'topic:t1', channel: '#northwind', title: 'The cut', fresh: false }
+    const mine = entries('northwind').filter((one) => one.kind === 'you')
+    expect(mine).toMatchObject([
+      { text: 'is it time?', from: 'you', thread: at },
+      { text: 'and now?', from: 'device phone1', thread: at },
+      { text: 'a new one', from: 'you', thread: { channel: '#northwind', fresh: true } },
+    ])
+    expect(JSON.stringify(entries('northwind'))).not.toContain('secret-launch')
+    expect(entries(TADE)).toEqual([])
+    expect(entries('bluefin')).toEqual([])
+
+    // Read back, from the journal: the same, and nothing of it for another company.
+    const lines = await heart.threads.asked('northwind')
+    expect(lines.filter((one) => one.text !== 'The cut')).toMatchObject([
+      { text: '@northwind is it time?', from: 'you', in: at },
+      { text: 'and now?', from: 'device phone1', in: at },
+      { text: 'a new one', from: 'you', in: { fresh: true } },
+    ])
+    expect(await heart.threads.asked('bluefin')).toEqual([])
   })
 
   it('goes to the new owner once the channel is given on, or the thread is moved', async () => {

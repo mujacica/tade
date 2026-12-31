@@ -9,6 +9,7 @@ import {
   FOLLOW_KINDS,
   type FollowKind,
   HERE,
+  mayHearPlace,
   mayHearThread,
   type OldChatThread,
   orchestratorAbout,
@@ -59,6 +60,7 @@ import {
   menuPanel,
 } from '../panels/menu/state.ts'
 import { ownerPicked, type PromptPanel, promptPanel } from '../panels/small/state.ts'
+import type { AskedLine } from '../transcript.ts'
 import { AUTOMATIONS_ACTIONS } from '../view/automations.ts'
 import { firstUnreadAt } from '../view/thread-list.ts'
 import { DRAFT_MODEL, placeOpen, sortOf, THREADS_ACTIONS } from '../view/threads.ts'
@@ -72,6 +74,7 @@ import {
   type Wiring,
   why,
 } from './context.ts'
+import { askedLines, saidBy } from './thread-asked.ts'
 import type { ThreadFileWords } from './thread-file-words.ts'
 
 /** What `/notify` was told: `all`, `asks`, `off` (or `none`, `mute`), or `channel` (`''`); null for anything else. */
@@ -474,17 +477,33 @@ export class Threads implements Subject {
   whose(thread: string): string {
     const { config, client } = this.wire.opts
     if (!perCompany(config)) return TADE
-    return orchestratorOfThread(config, this.asked(thread), client.owners)
+    return orchestratorOfThread(config, this.whichIs(thread), client.owners)
+  }
+
+  /** Who said the line `seq`, where it was read; null where it was not. */
+  whoSaid(seq: number): string | null {
+    const event = this.lines.findLast((one) => one.seq === seq)
+    return event === undefined ? null : saidBy(event)
+  }
+
+  /** What was said in the threads an orchestrator may hear of, for its record read back. */
+  async asked(id: string): Promise<AskedLine[]> {
+    const shown = await this.ready()
+    const { config, client } = this.wire.opts
+    return askedLines(this.lines, shown, {
+      thread: (key) => this.hears(id, key),
+      place: (key) => mayHearPlace(config, id, key, client.owners),
+    })
   }
 
   /** Whether an orchestrator may hear of a thread (`mayHearThread`). */
   hears(id: string, thread: string): boolean {
     const { config, client } = this.wire.opts
-    return mayHearThread(config, id, this.asked(thread), client.owners)
+    return mayHearThread(config, id, this.whichIs(thread), client.owners)
   }
 
   /** A thread as whose it is is asked: with its project and home, as the fold has them. */
-  private asked(key: string): ThreadAsked {
+  private whichIs(key: string): ThreadAsked {
     const one = this.shown()?.fold.byKey.get(key)
     if (one) return { key, project: one.project, home: one.home }
     const is = threadIs(key)

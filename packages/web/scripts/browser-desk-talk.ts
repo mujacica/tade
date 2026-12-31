@@ -17,7 +17,7 @@ import { chatRows } from '../src/snapshot.ts'
 import { OFF } from '../src/surface.ts'
 import { Tickets } from '../src/tickets.ts'
 import { exitFor, said as problemSaid, sayReport, worstOf } from '../test/browser-plan.ts'
-import { deskLines, deskTalk, manyLines, said, used } from '../test/desk-talk-world.ts'
+import { deskLines, deskTalk, manyLines, said, threadLines, used } from '../test/desk-talk-world.ts'
 import { deskInput } from '../test/desk-world.ts'
 import { NOW } from '../test/fixtures.ts'
 import {
@@ -330,6 +330,11 @@ const LOOKS = [
       used('Bash', 7, { command: `node scripts/run.mjs ${'--only-this-one '.repeat(40)}` }),
       said('reply', 6, `It is in \`${'packages/web/src/assets/'.repeat(9)}talk.js\`, whole.`),
     ],
+  },
+  {
+    // Asked in threads, and heard here: where and by whom over the words, and the way there.
+    name: 'talk-threads',
+    lines: () => threadLines(),
   },
   { name: 'talk-none', lines: () => [] },
   { name: 'talk-off', lines: () => deskLines(), mine: false },
@@ -1649,6 +1654,7 @@ async function run(): Promise<void> {
     for (const size of SIZES) {
       for (const dark of [true, false]) await looked(made, origin, state, size, dark)
     }
+    if (process.argv.includes('--look')) return
     await written(made, origin, state)
     await readBack(made, origin, state)
     await found(made, origin, state)
@@ -2025,7 +2031,9 @@ async function looked(
   page.on('console', (one) => {
     if (one.type?.() === 'error') noise.push(one.text?.() ?? '')
   })
-  for (const look of LOOKS) {
+  // `--look NAME` draws that one alone.
+  const only = process.argv.includes('--look') ? process.argv.at(-1) : null
+  for (const look of LOOKS.filter((one) => only === null || one.name === only)) {
     const where = `${look.name} @ ${size.name} ${dark ? 'dark' : 'light'}`
     try {
       world(look.lines(), {
@@ -2065,6 +2073,11 @@ async function looked(
       await spoken(page, where)
       if (dark) await measured(page, size, where)
       if (look.name === 'talk-long') await foldsWhole(page, where)
+      if (look.name === 'talk-threads') {
+        await page.click('.asked-in:not([hidden])')
+        await page.waitForTimeout(200)
+        note('opens its thread', where, page.url().includes('&at=topic:c0t24'), page.url())
+      }
       // Only what is near the screen is on the page, so the rest is scrolled to and asked too.
       if (look.name === 'talk' || look.name === 'talk-long') await uncutUp(page, where)
     } catch (problem) {

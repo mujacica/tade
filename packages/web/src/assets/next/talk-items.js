@@ -4,7 +4,7 @@
 // out (`test/desk-talk.test.ts`).
 
 import { toolNamed } from '../glyphs.js'
-import { notFromYou } from '../talk-words.js'
+import { askedInThread, notFromYou } from '../talk-words.js'
 
 /**
  * The items, oldest first. `waiting` is what was typed here and is not in the
@@ -128,6 +128,14 @@ export function fromSaid(line, device) {
   const from = line.from ?? ''
   if (from === '' || from === 'you' || from === device || from === `device ${device}`) return ''
   return notFromYou(line.device ?? 'another device')
+}
+
+/** Where a question asked in a thread was asked, and by whom: its own device is the person's own `you`. */
+export function threadSaid(line, device) {
+  const from = line.from ?? ''
+  const mine = from === 'you' || from === device || from === `device ${device}`
+  const who = mine ? 'you' : from.startsWith('device ') ? (line.device ?? 'another device') : from
+  return askedInThread(line.inThread, who)
 }
 
 /** The longest one of a call's values runs on its line, as the window's `toolDetail` cuts it. */

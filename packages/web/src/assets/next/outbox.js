@@ -289,6 +289,8 @@ export const lostSaid = (n) =>
     : `The ${n} pictures or files with it were not kept. Add them again.`
 
 function saidBy(line, one, device) {
+  // Asked in a thread, never from this box.
+  if (line.inThread) return false
   if (typeof line.key === 'string') return line.key === one.key
   if (one.state !== 'sent') return false
   const mine = line.from === device || line.from === `device ${device}`

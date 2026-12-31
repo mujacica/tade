@@ -2513,6 +2513,7 @@ export class Away implements Subject {
       transcript: () => one?.transcript() ?? this.wire.state.transcript,
       reads: this.wire.opts.history !== undefined,
       theirs: (one ? () => one.theirs() : this.deps.theirs) ?? (async () => new Set()),
+      asked: (one ? () => one.asked() : this.deps.asked) ?? (async () => []),
       known: () => this.lanes.keys(() => knownHere(this.wire, this.config())),
       places: { work: null, tade: this.wire.opts.home, home: homedir() },
       trouble: (err) => this.wire.note(err),

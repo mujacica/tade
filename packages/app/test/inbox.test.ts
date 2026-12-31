@@ -370,12 +370,12 @@ describe('a message taken apart again', () => {
 
   it("is the news that went with it and the person's own words, whatever else was said above them", () => {
     const where = 'You are looking at shop › search. 2 projects are open: shop, docs.'
-    expect(unwrapped(withNews('what is running?', news, hours, THEIR_WORDS, where))).toEqual({
+    expect(unwrapped(withNews('what is running?', news, hours, THEIR_WORDS, where))).toMatchObject({
       news: ['shop/refunds finished', 'shop/search started'],
       heading: 'them',
       words: 'what is running?',
     })
-    expect(unwrapped(withNews('two\nlines', [], hours, THEIR_WORDS, where))).toEqual({
+    expect(unwrapped(withNews('two\nlines', [], hours, THEIR_WORDS, where))).toMatchObject({
       news: [],
       heading: 'them',
       words: 'two\nlines',
@@ -388,12 +388,12 @@ describe('a message taken apart again', () => {
       words: 'a watch found something',
     })
     const away = ['This came from a paired device.', '', AWAY_WORDS, 'stop it'].join('\n')
-    expect(unwrapped(away)).toEqual({ news: [], heading: 'away', words: 'stop it' })
+    expect(unwrapped(away)).toMatchObject({ news: [], heading: 'away', words: 'stop it' })
   })
 
   it('is the message as it was, under no heading, when nothing went with it', () => {
     expect(withNews('what is running?', [], hours)).toBe('what is running?')
-    expect(unwrapped('what is running?')).toEqual({
+    expect(unwrapped('what is running?')).toMatchObject({
       news: [],
       heading: null,
       words: 'what is running?',

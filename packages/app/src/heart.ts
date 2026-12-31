@@ -24,6 +24,7 @@ import {
   titlesOf,
   writtenFor,
 } from '@tade/core'
+import { askedInThread } from '@tade/core/talk-words'
 import { machineWatch } from '@tade/extension-resources'
 import { type ExtensionWorkbench, gatedOf } from '@tade/extensions-core'
 import type { SkillSaid } from '@tade/harnesses-core'
@@ -449,7 +450,7 @@ export function saidLine(line: Said): string {
       case 'said':
         return line.by === 'orchestrator' ? `orchestrator: ${line.text}` : line.text
       case 'you':
-        return `${line.from}: ${line.text}`
+        return `${line.thread ? askedInThread(line.thread, line.from) : line.from}: ${line.text}`
       case 'tool': {
         const what = [line.tool, line.detail].filter(Boolean).join(' ')
         return `orchestrator ran ${what}: ${line.state === 'ok' ? 'done' : `failed${line.result ? ` — ${line.result}` : ''}`}`
@@ -1133,6 +1134,7 @@ export class Heart {
         void this.wire.opts.client.log.append({ type: 'warning', detail: { message } })
       },
     })
+    this.orchestrators.threadsAsked = (id) => this.threads.asked(id)
     this.orchestrators.threadWhose = () => {
       const thread = threadTypedInto(this.wire.state)
       if (thread !== null) return this.threads.whose(thread)
@@ -1172,8 +1174,10 @@ export class Heart {
           `${task} was not told: ${sent === 'untold' ? 'it was never started' : sent === 'nowhere' ? 'Tade does not know where it works' : 'it is being opened already'}`,
         )
       },
-      ask: (message, above, thread, skill, files, began) =>
-        this.orchestrators.of(threadIn(thread)).askAlone(message, above, files, skill, began),
+      ask: (message, above, thread, skill, files, began, asked) =>
+        this.orchestrators
+          .of(threadIn(thread))
+          .askAlone(message, above, files, skill, began, asked),
       said: (text, thread, as) => this.orchestrators.of(as ?? threadIn(thread)).didInThread(text),
       whose: () => this.threadsWhose(),
       // A topic's own agent is the workbench's, by the topic (`threadAgentIn`).
@@ -1348,6 +1352,7 @@ export class Heart {
       // What the orchestrator left running and what ended lately, for the page and the glance.
       background: () => this.background.shown(),
       theirs: () => this.orchestrators.earlierOf().said(),
+      asked: () => this.orchestrators.earlierOf().asked(),
       said: () => this.saidReading,
       inbox: (known) => this.decisions.forAway(known),
       reloadOwed: () => this.facelessUpdates().facts().updates?.reload === true,
@@ -2083,18 +2088,14 @@ export class Heart {
     if (attached.length > 0) this.wire.put({ ...this.wire.state, attached: [] })
     this.orchestrators
       .of(this.threads.whose(thread))
-      .sayInThread(
-        thread,
-        said,
-        async (key, line) =>
-          this.threadTalk.typed(
-            key,
-            line,
-            undefined,
-            skill,
-            await keptForThread(this.wire.opts.home, attached),
-          ),
-        attached,
+      .sayInThread(thread, said, async (key, line) =>
+        this.threadTalk.typed(
+          key,
+          line,
+          undefined,
+          skill,
+          await keptForThread(this.wire.opts.home, attached),
+        ),
       )
   }
 

@@ -855,6 +855,7 @@ export function chatLines(transcript: Transcript): ChatIn[] {
       // Read back out of the record, rather than said here as it happened.
       ...(entry.read === true ? { read: true } : {}),
       ...(entry.kind === 'you' && entry.waits === true ? { waits: true } : {}),
+      ...(entry.kind === 'you' && entry.thread ? { inThread: entry.thread } : {}),
       // How long it took: the call's answer and the turn's length, where each was seen here.
       ...(entry.kind === 'tool' && entry.done !== undefined ? { done: entry.done } : {}),
       ...turnIn(transcript, entry),

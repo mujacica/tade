@@ -5,6 +5,7 @@ import {
 } from '@earendil-works/pi-tui/dist/utils.js'
 import { printable, printableLines } from '@tade/core/pure'
 import {
+  askedInThread,
   notFromYou,
   READING_BEFORE,
   SAID_BEFORE,
@@ -28,6 +29,8 @@ import {
   turnOf,
 } from './transcript.ts'
 import { fit, type Pointer, Row } from './ui.ts'
+import { shortened } from './view/text.ts'
+import { THREADS_ACTIONS } from './view/threads.ts'
 import { markdownLines, markdownTints } from './viewer.ts'
 
 // The conversation with the orchestrator, laid out like a terminal you read:
@@ -142,7 +145,11 @@ export function transcriptLines(
     const first = lines.length
     for (const line of entryLines(entry, width, skin, now)) {
       if (line.linkable) linked(line.text)
-      else if (line.target) {
+      else if (line.opens) {
+        const row = new Row(width, skin, pointer).text(line.text, (text) => text, line.opens)
+        const built = row.build()
+        lines.push({ text: built.text, hits: built.hits })
+      } else if (line.target) {
         const row = new Row(width, skin, pointer)
         row.text(line.text)
         row.right((r) => r.button(line.button ?? SUGGESTION_ASKS, line.target as Target).space())
@@ -186,6 +193,8 @@ interface Drawn {
   text: string
   /** Links and file references in it can be clicked. */
   linkable?: boolean
+  /** What pressing the line itself does. */
+  opens?: Target
   /** A button at the end of it, for a suggestion. */
   target?: Target
   /** What the button says: `ask` unless said. */
@@ -195,17 +204,24 @@ interface Drawn {
 function entryLines(entry: Entry, width: number, skin: Skin, now: number): Drawn[] {
   switch (entry.kind) {
     case 'you': {
-      const lead = `${skin.you('❯')} `
+      const { thread } = entry
+      const lead = thread ? '  ' : `${skin.you('❯')} `
       const out: Drawn[] = wrapped(entry.text, width, lead, skin.you).map((text) => ({
         text,
       }))
+      // Asked in a thread: where and by whom, over the words, and a press that opens it.
+      if (thread) {
+        const words = shortened(printable(askedInThread(thread, entry.from)), width - 2)
+        const target: Target = { kind: 'action', name: `${THREADS_ACTIONS.thread}${thread.key}` }
+        out.unshift({ text: `${skin.you('❯')} ${skin.link(words)}`, opens: target })
+      }
       // **Whose words these are, drawn where somebody reads them.** Only when
       // they are not the person's own: a line saying *you* above everything
       // the person typed is noise on every exchange, and the one case that
       // needs saying is the one that would otherwise read as theirs. The id is
       // what the journal and the device list name a phone by, so the line
       // joins up with both.
-      if (entry.from !== '' && entry.from !== 'you') {
+      if (!thread && entry.from !== '' && entry.from !== 'you') {
         out.push({ text: `  ${skin.hint(notFromYou(printable(entry.from)))}` })
       }
       for (const image of entry.images) {

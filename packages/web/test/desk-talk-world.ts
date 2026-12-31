@@ -46,6 +46,25 @@ export function used(
   })
 }
 
+/** What Tade was asked in threads, among what was typed to it here. */
+export function threadLines(): ChatIn[] {
+  const cut = { key: 'topic:c0t24', channel: '#releases', title: 'Cutting the 2.4 tag' }
+  return [
+    said('asked', 40, 'What needs me?'),
+    said('reply', 39, 'Nothing: both agents are working.'),
+    said('asked', 21, 'Is the 2.4 tag safe to cut today?', {
+      inThread: { ...cut, title: null, fresh: true },
+    }),
+    used('tade_status', 20.8, { project: 'parcel-api' }),
+    said('reply', 20, 'Yes: CI is green on it, and nothing waits on review.'),
+    said('asked', 6, 'And who tells support?', {
+      from: 'you',
+      inThread: { ...cut, fresh: false },
+    }),
+    said('reply', 5, 'Nobody yet. I can write them a note.'),
+  ]
+}
+
 /** The two days, oldest first. */
 export function deskLines(): ChatIn[] {
   return [

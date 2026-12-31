@@ -1801,6 +1801,7 @@ describe('tade/1 at a laptop’s Away: a company’s orchestrator', () => {
     const acme: TalkWith = {
       transcript: () => transcript,
       earlier: async () => true,
+      asked: async () => [],
       theirs: async () => new Set(),
       talk: {
         arm: () => ({ how: 'local' }),

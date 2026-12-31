@@ -629,6 +629,17 @@ body.on-talk .talk-tabs-at {
   margin-top: var(--s3);
 }
 
+/* Where a question asked in a thread was asked, over its words: a press that opens the thread. */
+.tade .asked-in {
+  color: var(--dim);
+  font-size: var(--fs2);
+  overflow-wrap: anywhere;
+}
+.tade .asked-in:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
 /* The box. */
 .talk-field {
   display: block;
@@ -744,6 +755,11 @@ body.on-talk .talk-tabs-at {
   }
   .ref {
     min-height: 46px;
+  }
+  .tade .asked-in:not([hidden]) {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
   }
   .talk-row .btn,
   .chip .btn,

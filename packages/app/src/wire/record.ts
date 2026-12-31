@@ -17,7 +17,7 @@ import {
   withCalls,
 } from '@tade/web'
 import { chatLines } from '../away.ts'
-import { emptyTranscript, withEarlier } from '../transcript.ts'
+import { type AskedLine, emptyTranscript, withEarlier } from '../transcript.ts'
 
 // Searching the orchestrator's record, and reading one stretch of it.
 //
@@ -60,6 +60,8 @@ interface OnRecord extends Cleaning {
   first: number | null
   /** What the person is known to have said (`Earlier`). */
   theirs: readonly string[]
+  /** What was said in threads it may hear of (`Earlier.asked`). */
+  asked?: readonly AskedLine[]
 }
 
 export type RecordJob =
@@ -236,6 +238,7 @@ async function pageOf(
     got.items.filter((item) => item.at < first),
     null,
     (text) => theirs.has(text),
+    job.asked,
   )
   const lines = chatLines(drawn).map((line) =>
     // A picture is read from the lines the window holds, which this one is not: named, not drawn.

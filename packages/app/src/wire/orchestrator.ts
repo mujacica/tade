@@ -59,6 +59,7 @@ import {
 } from '../model.ts'
 import { ownTalkInFront } from '../talk-tab.ts'
 import {
+  type AskedLine,
   deviceSaid,
   deviceTurn,
   fromThinker,
@@ -71,6 +72,7 @@ import {
   type ThinkerEvent,
   tadeDid,
   thinking,
+  threadAsked,
   toolOpened,
   youSaid,
 } from '../transcript.ts'
@@ -770,6 +772,8 @@ export class Orchestrator implements Subject {
     files: readonly string[] = [],
     skill?: SkillSaid,
     began: () => void = () => {},
+    /** The question as this conversation draws it, asked for as its turn begins. */
+    asked?: () => Pick<AskedLine, 'text' | 'from' | 'in'>,
   ): Promise<string> {
     await this.needed()
     if (!this.thinker) await this.arrives()
@@ -784,9 +788,10 @@ export class Orchestrator implements Subject {
         this.answering = files
         this.answeringDevice = true
       }
-      this.wire.put(
-        withTranscript(this.wire.state, thinking(this.wire.state.transcript, this.wire.now())),
-      )
+      const now = this.wire.now()
+      const { transcript } = this.wire.state
+      const heard = asked ? threadAsked(transcript, asked(), now, files) : transcript
+      this.wire.put(withTranscript(this.wire.state, thinking(heard, now)))
       this.wire.draw()
       began()
     }
@@ -826,32 +831,26 @@ export class Orchestrator implements Subject {
   }
 
   /**
-   * A line the person typed in a thread (`thread-talk.ts`): shown at once as
-   * theirs, handed on by whom it names, and what became of it said with `↳`
-   * and where — so the main conversation stays complete. The `said` line is
-   * the thread's (`ThreadWords.say`), so it is not written again here.
+   * A line the person typed in a thread (`thread-talk.ts`), handed on by whom
+   * it names. **The words are not put here**: a question this orchestrator is
+   * asked is, as its turn begins (`askAlone`), and a line that asks it nothing
+   * is the thread's alone. What went to an agent, or was not answered, is said
+   * with `↳` and where. The `said` line is the thread's (`ThreadWords.say`).
    */
   sayInThread(
     thread: string,
     said: string,
     typed: (thread: string, line: string) => Promise<{ to: string; answer?: string }>,
-    /** The pictures and files attached at the line, which went with it. */
-    attached: readonly string[] = [],
   ): void {
     if (said === '') return
-    const front = ownTalkInFront(this.wire.state)
-    this.wire.put(
-      withTranscript(front, youSaid(this.wire.state.transcript, said, this.wire.now(), attached)),
-    )
+    this.wire.put(ownTalkInFront(this.wire.state))
     this.wire.draw()
     void typed(thread, said)
-      .then((went) =>
-        this.didInThread(
-          went.to === 'tade'
-            ? `filed in ${thread}${went.answer?.trim() ? '' : ': nothing was answered'}`
-            : `told ${went.to}, from ${thread}`,
-        ),
-      )
+      .then(({ to, answer }) => {
+        if (to === 'nobody') return
+        if (to !== 'tade') this.didInThread(`told ${to}, from ${thread}`)
+        else if (!answer?.trim()) this.didInThread(`nothing was answered in ${thread}`)
+      })
       .catch((err: unknown) => {
         this.wire.put(
           withTranscript(
