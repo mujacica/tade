@@ -10,9 +10,12 @@ export interface Archive {
 }
 
 /** An archive's path on this machine: downloaded once and checked every time. */
-export async function fetched({ url, sha256 }: Archive): Promise<string> {
+export async function fetched(
+  { url, sha256 }: Archive,
+  dir = join(ROOT, 'dist/archives'),
+): Promise<string> {
   const name = url.slice(url.lastIndexOf('/') + 1)
-  const path = join(ROOT, 'dist/archives', name)
+  const path = join(dir, name)
   if (!existsSync(path)) {
     const got = await fetch(url, { signal: AbortSignal.timeout(900_000) })
     if (!got.ok) throw new Error(`${url} answered ${got.status}`)

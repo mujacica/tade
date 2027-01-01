@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
+import { fetched } from '../scripts/release/archive.ts'
 import {
   bundle,
   isMachO,
@@ -72,6 +73,18 @@ describe('what is in the folder', () => {
     expect(UNUSED).toContain('sentry')
   })
 
+  it('takes a download only where it is the one pinned, and keeps no other', async () => {
+    const dir = join(scratch, 'archives')
+    const url = 'data:text/plain,hello'
+    const sha256 = '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824'
+    const path = await fetched({ url, sha256 }, dir)
+    expect(readFileSync(path, 'utf8')).toBe('hello')
+    // One changed since is found out the next time it is asked for.
+    writeFileSync(path, 'other')
+    await expect(fetched({ url, sha256 }, dir)).rejects.toThrow('not the one pinned')
+    expect(existsSync(path)).toBe(false)
+  })
+
   it('is never made over a folder that is something else', async () => {
     const out = join(scratch, 'mine')
     mkdirSync(out)
@@ -126,7 +139,7 @@ describe('what is in it on Windows', () => {
     const each = packages.trim().split('\n\n').slice(1)
     expect(each.length).toBeGreaterThan(100)
     expect(each.filter((one) => !/\n {2}Source: https:\/\/\S+/.test(one))).toEqual([])
-    expect(each.filter((one) => !/\n {2}Licence: [A-Za-z]/.test(one))).toEqual([])
+    expect(each.filter((one) => !/\n {2}Licence: [A-Za-z0-9]/.test(one))).toEqual([])
     for (const said of packages.matchAll(/\[(\d+)\]/g)) expect(git).toContain(`\n[${said[1]}]\n`)
     const notices = readFileSync(join(ROOT, 'THIRD_PARTY_NOTICES.md'), 'utf8')
     expect(notices).toContain(`(https://gitforwindows.org) ${GIT_VERSION}`)
