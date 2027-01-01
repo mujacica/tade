@@ -399,17 +399,30 @@ export class Live {
   private async gateRows(): Promise<ReadonlyMap<string, readonly string[]>> {
     const now = this.now()
     const rows = new Map<string, readonly string[]>()
+    const unread: string[] = []
     for (const [task, one] of this.gates) {
       if (!gateHolds(one, now)) continue
       // Only one being checked has a step to say; one that cannot be read has none, and is still checking.
       const looks =
-        one.kind === 'checking' ? await readLooks(this.opts.tadeHome, task).catch(() => []) : []
+        one.kind === 'checking'
+          ? await readLooks(this.opts.tadeHome, task).catch((err: unknown) => {
+              const why = err instanceof Error ? err.message : String(err)
+              unread.push(`what ${one.gate} is doing on ${task} could not be read: ${why}`)
+              return []
+            })
+          : []
       const row = gateRow(one, looks.at(-1))
       if (row) rows.set(task, row)
     }
+    const { fresh, standing } = saidOnce(this.gatesUnread, unread)
+    this.gatesUnread = standing
+    for (const why of fresh) this.opts.onWarning?.(why)
     this.gateWords = rows
     return rows
   }
+
+  /** The gates' steps that could not be read, as said: once while it stands (`saidOnce`). */
+  private gatesUnread: ReadonlySet<string> = new Set()
 
   /** What the last look's rows said of each task a gate holds: for Away's rows and a device's. */
   gateWords: ReadonlyMap<string, readonly string[]> = new Map()

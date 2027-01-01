@@ -151,10 +151,18 @@ const LOOK_MS = 1_000
 /** How many of those apart one going on is read whole, for a window that went away. */
 const ALIVE_EVERY = 5
 
-/** Tell `heard` a task's looks now and each time they change, until the function handed back is called. */
-export function followLooks(path: string, heard: (looks: GateLook[]) => void): () => void {
+/**
+ * Tell `heard` a task's looks now and each time they change, until the function handed back is
+ * called. `failed` is told why they cannot be read, once until they can be again.
+ */
+export function followLooks(
+  path: string,
+  heard: (looks: GateLook[]) => void,
+  failed: (why: string) => void,
+): () => void {
   let stood = ''
   let going = false
+  let unread = ''
   let turn = 0
   let busy = false
   let over = false
@@ -165,17 +173,24 @@ export function followLooks(path: string, heard: (looks: GateLook[]) => void): (
       turn++
       const now = await stat(path).then(
         (at) => `${at.mtimeMs} ${at.size} ${at.ino}`,
-        () => '',
+        (err: unknown) => {
+          if ((err as NodeJS.ErrnoException).code === 'ENOENT') return ''
+          throw err
+        },
       )
       if (over || (now === stood && !(going && turn % ALIVE_EVERY === 0))) return
       stood = now
       const looks = now === '' ? [] : await readLooksAt(path)
       if (over) return
       going = looks.some(looking)
+      unread = ''
       heard(looks)
-    } catch {
-      // Not readable just now: what was shown stands, and the next turn reads again.
+    } catch (err) {
+      // What was shown stands, and the next turn reads again.
       stood = ''
+      const why = err instanceof Error ? err.message : String(err)
+      if (!over && why !== unread) failed(why)
+      unread = why
     } finally {
       busy = false
     }

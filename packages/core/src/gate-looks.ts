@@ -61,20 +61,20 @@ export function changeLooks(
 ): Promise<void> {
   const path = looksFile(home, task)
   const before = writing.get(path) ?? Promise.resolve()
-  const mine = before
-    .catch(() => {})
-    .then(async () => {
-      const next = change(await readLooksAt(path))
-      if (next === null) return
-      const looks = next.slice(-LOOKS_MOST).map(({ lost, ...one }) => ({
-        ...one,
-        ...(one.ended || lost ? {} : { pid: process.pid }),
-      }))
-      await mkdir(dirname(path), { recursive: true })
-      const fresh = `${path}.${process.pid}.tmp`
-      await writeFile(fresh, `${JSON.stringify({ looks })}\n`, { mode: 0o600 })
-      await rename(fresh, path)
-    })
+  const write = async () => {
+    const next = change(await readLooksAt(path))
+    if (next === null) return
+    const looks = next.slice(-LOOKS_MOST).map(({ lost, ...one }) => ({
+      ...one,
+      ...(one.ended || lost ? {} : { pid: process.pid }),
+    }))
+    await mkdir(dirname(path), { recursive: true })
+    const fresh = `${path}.${process.pid}.tmp`
+    await writeFile(fresh, `${JSON.stringify({ looks })}\n`, { mode: 0o600 })
+    await rename(fresh, path)
+  }
+  // After the one before it, written or not: one that failed was handed back to whoever asked for it.
+  const mine = before.then(write, write)
   writing.set(path, mine)
   const over = () => {
     if (writing.get(path) === mine) writing.delete(path)

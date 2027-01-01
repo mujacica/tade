@@ -444,16 +444,18 @@ export function taskRow(
   // What it is doing keeps its first `DOING_FIRST` columns; the figures get the rest.
   const figureRoom = Math.max(0, width - TAB_EDGES - 3 - Math.min(widthOf(whole), DOING_FIRST) - 2)
   const runtime = secondFigure(spent, now, figureRoom)
-  // A gate's words are the longest that fit whole beside the figures, never a piece of them.
-  const left = width - TAB_EDGES - 3 - (runtime === '' ? 0 : widthOf(runtime) + 2)
-  const said = task.gate
-    ? printable(task.gate.find((one) => widthOf(one) <= left) ?? task.gate.at(-1) ?? whole)
-    : whole
+  // A gate's words are the longest that fit whole, never a piece of them: beside the figures, else
+  // in their place. Where not even the shortest fits, the mark before the name says it alone.
+  const left = width - TAB_EDGES - 3 - 1
+  const fits = (room: number) => task.gate?.find((one) => widthOf(one) <= room)
+  const beside = fits(left - (runtime === '' ? 0 : widthOf(runtime) + 1))
+  const said = task.gate ? printable(beside ?? fits(left) ?? '') : whole
+  const figures = task.gate && beside === undefined && said !== '' ? '' : runtime
   return {
     rows: [
       tabbed(width, skin, band, inner.build(), target),
       // What it is doing, its worked time and any cost, under its name and tokens.
-      secondRow(width, skin, pointer, band, said, target, 3, runtime),
+      secondRow(width, skin, pointer, band, said, target, 3, figures),
     ],
     band,
   }

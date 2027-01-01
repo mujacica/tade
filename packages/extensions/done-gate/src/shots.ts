@@ -139,9 +139,13 @@ export function chosen(files: readonly string[], most = MOST): Shot[] {
 /** How often the pictures so far are counted while a project shoots itself. */
 const COUNT_MS = 1_000
 
-/** Say the pictures in a folder each time there are more, until the function handed back is called. */
-function watched(out: string, taken: (files: string[]) => void): () => void {
+/**
+ * Say the pictures in a folder each time there are more, until the function handed back is called:
+ * it answers why they could not be counted, or null.
+ */
+function watched(out: string, taken: (files: string[]) => void): () => string | null {
   let seen = 0
+  let trouble: string | null = null
   let over = false
   const timer = setInterval(() => {
     readdir(out).then(
@@ -151,14 +155,16 @@ function watched(out: string, taken: (files: string[]) => void): () => void {
         seen = pictures.length
         taken(pictures)
       },
-      // Not there yet, or gone: the whole read after the program ends says which.
-      () => {},
+      (err: unknown) => {
+        trouble = err instanceof Error ? err.message : String(err)
+      },
     )
   }, COUNT_MS)
   timer.unref?.()
   return () => {
     over = true
     clearInterval(timer)
+    return trouble
   }
 }
 
@@ -195,6 +201,7 @@ export async function shoot(
   await mkdir(opts.out, { recursive: true })
   const { taken } = opts
   const watch = taken ? watched(opts.out, taken) : null
+  let uncounted: string | null = null
   const ran = await ctx
     .exec(scriptShell(), ['-c', line], {
       cwd: opts.root,
@@ -206,7 +213,9 @@ export async function shoot(
         ...opts.env,
       },
     })
-    .finally(() => watch?.())
+    .finally(() => {
+      uncounted = watch?.() ?? null
+    })
   const files = await readdir(opts.out).catch((err: unknown) => {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [] as string[]
     throw err
@@ -214,7 +223,10 @@ export async function shoot(
   const loads = files.includes(LOADS_FILE)
     ? loadsIn(await readFile(join(opts.out, LOADS_FILE), 'utf8'))
     : null
-  const unread = files.includes(LOADS_FILE) && loads === null ? ` ${LOADS_FILE} did not read.` : ''
+  const unread = [
+    files.includes(LOADS_FILE) && loads === null ? ` ${LOADS_FILE} did not read.` : '',
+    uncounted === null ? '' : ` They could not be counted as they were taken: ${uncounted}.`,
+  ].join('')
   const mapped =
     screensSaid(ctx.settings, opts.project) ??
     (existsSync(join(opts.root, TADE_HARNESS)) ? TADE_SCREENS : null)

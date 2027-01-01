@@ -176,6 +176,9 @@ describe('a read of a place, by name', () => {
       'document share',
       'document download',
       'link address',
+      // A gate's looks at a task's work, and one of a look's pictures.
+      'gate looks',
+      'gate picture',
     ])
     const body = 'x'.repeat(READ_MOST)
     const answer = { t: 'readed', id: 'd1', body, refused: null }

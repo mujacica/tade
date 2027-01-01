@@ -190,7 +190,8 @@ describe('the message and the row', () => {
     // Nothing of it whole is read before somebody opens it.
     expect(asked).toEqual([PATH])
 
-    stands = [look({ step: 'verdict' })]
+    // The gate says a new step without the count of the one before (`steps.ts`).
+    stands = [look({ step: 'verdict', count: undefined })]
     await looks.look(true, 103_000)
     draw(68_000)
     expect(words('.look-step')).toBe('writing its verdict · 1m 3s')

@@ -113,6 +113,8 @@ describe('a gate’s looks, read', () => {
   it('say why where this Tade holds no gate', async () => {
     const reads = pageReads({})
     const ask = { name: 'gate looks', task: TASK, n: null, query: '' } as never
-    expect(await reads.read(ask, '', 56 * 1024, signal)).toEqual({ off: expect.any(String) })
+    expect(await reads.read(ask, '', 56 * 1024, signal)).toEqual({
+      refused: 'this machine does not show its checks of finished work to a device',
+    })
   })
 })

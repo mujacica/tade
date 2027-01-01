@@ -1,3 +1,4 @@
+import { mkdirSync, rmdirSync } from 'node:fs'
 import { changeLooks, type GateLook, looksFile } from '@tade/core'
 import { describe, expect, it, vi } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
@@ -100,11 +101,36 @@ describe('the looks a lane follows', () => {
   it('are heard as the file changes, and no more once it is let go', async () => {
     const home = tmp('tade-follow-')
     const steps: (string | undefined)[] = []
-    const stop = followLooks(looksFile(home, 'shop/plans'), (looks) => steps.push(looks[0]?.step))
+    const failed: string[] = []
+    const stop = followLooks(
+      looksFile(home, 'shop/plans'),
+      (looks) => steps.push(looks[0]?.step),
+      (why) => failed.push(why),
+    )
     await changeLooks(home, 'shop/plans', () => [look()])
     await vi.waitFor(() => expect(steps.at(-1)).toBe('pictures'), 10_000)
     await changeLooks(home, 'shop/plans', () => [look({ step: 'verdict', count: 12 })])
     await vi.waitFor(() => expect(steps.at(-1)).toBe('verdict'), 10_000)
+    expect(failed).toEqual([])
+    stop()
+  }, 30_000)
+
+  it('says once why they cannot be read, and hears them again once they can', async () => {
+    const home = tmp('tade-follow-')
+    const path = looksFile(home, 'shop/plans')
+    mkdirSync(path, { recursive: true })
+    const steps: (string | undefined)[] = []
+    const failed: string[] = []
+    const stop = followLooks(
+      path,
+      (looks) => steps.push(looks[0]?.step),
+      (why) => failed.push(why),
+    )
+    await vi.waitFor(() => expect(failed).toHaveLength(1), 10_000)
+    rmdirSync(path)
+    await changeLooks(home, 'shop/plans', () => [look()])
+    await vi.waitFor(() => expect(steps.at(-1)).toBe('pictures'), 10_000)
+    expect(failed).toEqual([expect.stringContaining('EISDIR')])
     stop()
   }, 30_000)
 })

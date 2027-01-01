@@ -285,20 +285,31 @@ describe('an agent a gate holds', () => {
 
 describe('an agent a gate is checking', () => {
   const gate = ['done-gate · taking pictures', 'taking pictures']
-  const on = (width: number, over: object) =>
+  const on = (width: number, over: object, spent?: Parameters<typeof taskRow>[4]) =>
     stripTerminalSequences(
-      taskRow(width, COLOUR, NO_POINTER, { ...pane, focused: false, ...over }, undefined, 0).rows[1]
+      taskRow(width, COLOUR, NO_POINTER, { ...pane, focused: false, ...over }, spent, 0).rows[1]
         ?.text ?? '',
     )
 
   it('says the longest of its words that fits whole, and never a piece of them', () => {
     const reason = 'checking · done-gate: it checks the finished work'
     expect(on(50, { gate, reason })).toContain('done-gate · taking pictures')
-    for (let width = 22; width <= 50; width++) {
-      const said = on(width, { gate, reason })
+    // Its tab's ends, the indent and a column of air leave its fifteen columns from 23 on.
+    for (let width = 23; width <= 50; width++)
+      expect(on(width, { gate, reason }), String(width)).toContain('taking pictures')
+    for (let width = 12; width < 23; width++)
+      expect(on(width, { gate, reason }).trim(), String(width)).toBe('')
+    expect(on(50, {})).not.toContain('done-gate')
+  })
+
+  it('stands in the figures’ place where it fits only without them', () => {
+    const spent = { tokens: 1_000, usd: 0, worked: { ms: 160_000, unknown: false, since: null } }
+    for (let width = 23; width <= 50; width++) {
+      const said = on(width, { gate }, spent)
       expect(said, String(width)).toContain('taking pictures')
       expect(said, String(width)).not.toContain('…')
     }
-    expect(on(50, {})).not.toContain('done-gate')
+    expect(on(50, { gate }, spent)).toContain('2m')
+    expect(on(23, { gate }, spent)).not.toContain('2m')
   })
 })

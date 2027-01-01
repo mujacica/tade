@@ -1,6 +1,6 @@
-import { renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ConfigSchema, type LaneId, type Task, type Workspace } from '@tade/core'
+import { ConfigSchema, type LaneId, looksFile, type Task, type Workspace } from '@tade/core'
 import {
   git,
   gitLoad,
@@ -436,6 +436,7 @@ describe('the last look at a task, read without starting one', () => {
   it('reads a finished task a gate holds as not finished, its row saying it is checked or red', async () => {
     const repo = mkrepo()
     repo.addTask('plans', { project: 'app', intent: 'order the plans' })
+    const warnings: string[] = []
     const home = tmp('tade-live-gate-')
     writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)
     const client = await Workbench.open({ home })
@@ -446,6 +447,7 @@ describe('the last look at a task, read without starting one', () => {
       tadeHome: repo.home,
       pollMs: 600_000,
       gated: () => 'done-gate',
+      onWarning: (warning) => warnings.push(warning),
     })
     opened.push({ live, client })
     await live.looked
@@ -453,6 +455,12 @@ describe('the last look at a task, read without starting one', () => {
     // Finished, in a gated project: waiting for its gate's word, never done.
     expect(live.queueFacts().finished.has('app/plans')).toBe(false)
     expect(live.queueFacts().gated?.has('app/plans')).toBe(true)
+    // Steps that cannot be read leave it checking, and why is said once however often it is looked at.
+    mkdirSync(looksFile(repo.home, 'app/plans'), { recursive: true })
+    await live.refresh()
+    await live.refresh()
+    expect(live.gateWords.get('app/plans')).toEqual(['done-gate · checking', 'checking'])
+    expect(warnings.filter((one) => one.includes('is doing on app/plans'))).toHaveLength(1)
     await client.log.append({
       type: 'gate_judged',
       task: 'app/plans',

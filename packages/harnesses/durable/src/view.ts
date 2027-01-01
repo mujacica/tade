@@ -191,7 +191,11 @@ term.listen({
 // A gate's looks at this agent's work, drawn where each began.
 if (launch.looks) {
   const folder = dirname(launch.looks).replace(homedir(), '~')
-  followLooks(launch.looks, (looks) => term.looked(looks, folder))
+  followLooks(
+    launch.looks,
+    (looks) => term.looked(looks, folder),
+    (why) => show({ kind: 'problem', text: `a check of this work cannot be shown: ${why}` }),
+  )
 }
 
 void connected()
