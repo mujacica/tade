@@ -79,11 +79,12 @@ describe('removing an agent whose work main lacks', () => {
     const task = await w.made('untracked')
     writeFileSync(join(task.worktree, 'a note.txt'), 'mine\n')
     writeFileSync(join(task.worktree, 'built'), 'again\n')
+    const blob = runGit(task.worktree, 'hash-object', 'a note.txt').trim()
     expect(await w.remove(task)).toMatchObject({ removed: true, kept: { files: 1, commits: 0 } })
     const copy = await keptFor(w.home, task.id)
     // It may be a key: nobody else's to read, and not in the repository.
     expect(statSync(copy?.path ?? '').mode & 0o777).toBe(0o700)
-    expect(w.refs()).toBe('')
+    expect(() => runGit(w.repo.root, 'cat-file', '-e', blob)).toThrow()
     const back = await w.back(task)
     expect(readFileSync(join(back.at, 'a note.txt'), 'utf8')).toBe('mine\n')
     expect(existsSync(join(back.at, 'built'))).toBe(false)

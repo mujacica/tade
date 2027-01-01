@@ -211,7 +211,11 @@ describe('removeTask', () => {
     writeFileSync(join(task.worktree, 'wip.ts'), 'also dirty')
 
     const result = await remove(repo, task, true)
-    expect(result).toEqual({ removed: true, branchDeleted: true })
+    expect(result).toMatchObject({
+      removed: true,
+      branchDeleted: true,
+      kept: { files: 1, commits: 1 },
+    })
     expect(existsSync(task.worktree)).toBe(false)
   })
 

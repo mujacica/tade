@@ -455,6 +455,8 @@ const ALLOWED: Record<string, number> = {
   'packages/web/src/qr.ts': 1,
   'packages/web/src/receipts.ts': 4,
   'packages/web/src/reloading.ts': 1,
+  // A repeat that waited on a first press which broke: the first says why, and this one says it cannot tell.
+  'packages/web/src/share-act.ts': 1,
   // `lineOf`: a line of shares.jsonl that is not JSON is a torn write or a hand
   // edit, skipped as a journal's bad line is; what it was about opens nothing.
   'packages/web/src/share-store.ts': 1,
