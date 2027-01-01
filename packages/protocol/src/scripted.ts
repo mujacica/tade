@@ -206,6 +206,7 @@ export class ScriptedBackend implements LinkBackend {
       devices: 'a scripted Tade lists no devices to a device',
       roots: 'a scripted Tade opens no project from a device',
       docComments: 'a scripted Tade keeps no comments on documents',
+      jobOpen: 'a scripted Tade runs no background jobs of its own to open',
       changed: 'a scripted Tade says nothing when a glance moves: glance again',
     },
   }

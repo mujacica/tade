@@ -169,6 +169,8 @@ describe('a read of a place, by name', () => {
       'shares',
       'roots',
       'comments',
+      // One background job opened, by its id (`jobOpen`).
+      'job',
     ])
     const body = 'x'.repeat(READ_MOST)
     const answer = { t: 'readed', id: 'd1', body, refused: null }

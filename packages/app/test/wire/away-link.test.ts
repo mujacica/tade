@@ -56,6 +56,7 @@ import {
 import { type Item, LINK_PATH, PROTOCOL, sessionProof } from '@tade/protocol/frames'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { askToLink, pollOnce } from '@tade/protocol/linking'
+import { JobSaid } from '@tade/protocol/pages'
 import type { Asker } from '@tade/protocol/serve'
 import { TODOS_READ_PAGE } from '@tade/protocol/todos'
 import { WorkKept } from '@tade/web'
@@ -208,6 +209,7 @@ async function laptop(
     stop?: () => Promise<boolean>
     talks?: AwayDeps['talks']
     talkWith?: AwayDeps['talkWith']
+    jobOpened?: AwayDeps['jobOpened']
   } = {},
 ): Promise<Machine> {
   const one: Machine = await machine({
@@ -1448,6 +1450,65 @@ describe('tade/1 at a laptop’s Away: what only a laptop’s door is', () => {
       await new Promise((done) => setTimeout(done, 10))
     expect(one.away.macPosts()).toBe(false)
     quiet.close()
+  })
+
+  it('opens a background job over tade/1, its output read then and no key in it', async () => {
+    const key = 'sk-ant-api03-QpZ7xT2mVb9LcR4nWd8KsY1gHf6JtE3u'
+    const asked: unknown[] = []
+    const one = await laptop({
+      jobOpened: async (id, ask) => {
+        asked.push({ id, ...ask })
+        if (id !== 'j-0a1b2c') return null
+        return {
+          job: {
+            id,
+            kind: 'command',
+            what: 'the tests',
+            command: 'pnpm test',
+            agent: null,
+            asked: null,
+            cwd: '/work/app',
+            at: 0,
+            limit: 1_800,
+            ended: null,
+          },
+          command: 'pnpm test --run the-whole-line',
+          out: {
+            before: '',
+            text: `one\ntoken ${key}\n`,
+            open: 'thr',
+            after: '',
+            from: 0,
+            next: 60,
+            size: 63,
+            more: false,
+          },
+        }
+      },
+    })
+    const url = `http://127.0.0.1:${one.port}`
+    const { token } = await linked(one, url)
+    const ws = await hello(url, token)
+    const welcome = await frame(ws, (got) => got.t === 'welcome')
+    expect((welcome.caps as Record<string, boolean>).jobOpen).toBe(true)
+    // The glance that lists the jobs opens none of them.
+    ws.send(JSON.stringify({ t: 'glance', id: 'g1' }))
+    await frame(ws, (got) => got.id === 'g1')
+    expect(asked).toEqual([])
+    const read = async (id: string, query: string) => {
+      const ask = { name: 'job', task: 'here', n: null, query }
+      ws.send(JSON.stringify({ t: 'read', id, place: 'here', ask }))
+      return frame(ws, (got) => got.t === 'readed' && got.id === id)
+    }
+    const got = await read('j1', 'id=j-0a1b2c')
+    expect(got.body).not.toContain(key)
+    const said = JobSaid.parse(JSON.parse(String(got.body)))
+    expect(said).toMatchObject({ command: 'pnpm test --run the-whole-line', limit: 1_800 })
+    expect(said.out).toMatchObject({ says: 'words', open: 'thr', from: 0, next: 60 })
+    expect(asked).toEqual([{ id: 'j-0a1b2c' }])
+    const none = await read('j2', 'id=j-ffffff&from=4')
+    expect(none).toMatchObject({ body: null, refused: 'this job is not listed any more' })
+    ws.close()
   })
 
   it('writes a setting read over tade/1 with the was the read said, and refuses a was that is not', async () => {

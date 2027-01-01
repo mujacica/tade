@@ -56,6 +56,7 @@ import {
   hidePathsIn,
   inTime,
   JOB_PART,
+  type JobRead,
   jobOut,
   type LinkedDoor,
   linkedSurface,
@@ -809,7 +810,8 @@ export class Away implements Subject {
       // A file's bytes are base64, which carries no path and must not be read for one.
       if (read.body === null || BASE64_READS.has(ask.name)) return read
       // The roots a project opens from are paths by what they are, read only where paths are shown.
-      if (ask.name === 'roots') return read
+      // So is the folder a job runs in, and its command: its half cleaned both as its page shows them.
+      if (ask.name === 'roots' || ask.name === 'job') return read
       return { body: JSON.stringify(hidePathsIn(JSON.parse(read.body))), refused: null }
     }
   }
@@ -829,6 +831,15 @@ export class Away implements Subject {
     })
   }
 
+  /** One background job opened, cleaned: what the page's route and `tade/1`'s `job` both answer with. */
+  private async jobRead(
+    { id, ...ask }: { id: string; from?: number; before?: number },
+    most: number,
+  ): Promise<JobRead | null> {
+    const read = (await this.deps.jobOpened?.(id, ask, most)) ?? null
+    return read === null ? null : jobOut(jobOpenedIn(read), this.known())
+  }
+
   /** Which of `page-reads.ts`'s halves this window holds: each said to a device where it does. */
   pagesHeld(): Record<PageCap, boolean> {
     const here = this.wire.opts.client.scope === null
@@ -845,6 +856,7 @@ export class Away implements Subject {
       // Paths, and so the places a project opens from, are shown only to a laptop's own devices.
       roots: here,
       docComments: true,
+      jobOpen: here && this.deps.jobOpened !== undefined,
     }
   }
 
@@ -902,6 +914,9 @@ export class Away implements Subject {
         : { shares: () => sharesAnswer({}, '', sharing, shareBase(this.surface())) }),
       roots: () => opened?.roots() ?? null,
       comments: (task, name) => documentComments(this.wire.opts.client, task, name, sharing),
+      ...(opened === null || this.deps.jobOpened === undefined
+        ? {}
+        : { job: (ask, most) => this.jobRead(ask, most) }),
     })
   }
 
@@ -1220,10 +1235,7 @@ export class Away implements Subject {
       ...(this.wire.opts.client.scope !== null
         ? {}
         : {
-            job: async ({ id, ...ask }) => {
-              const read = (await this.deps.jobOpened?.(id, ask, JOB_PART)) ?? null
-              return read === null ? null : jobOut(jobOpenedIn(read), this.known())
-            },
+            job: (ask) => this.jobRead(ask, JOB_PART),
             todos: (item: string | null) =>
               todosOut(
                 this.wire,

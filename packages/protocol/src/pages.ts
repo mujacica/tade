@@ -675,6 +675,78 @@ export function commentsAsked(ask: {
   return { task: ask.task, name }
 }
 
+// ── one background job, opened ───────────────────────────────────────────────────────────────
+
+/** The most of a job's command, or of what a helper was asked, one answer carries. */
+export const JOB_WORDS_MOST = 20_000
+
+/**
+ * One background job opened (`/api/job`): exactly what it runs and a part of what it printed, or
+ * what a helper was asked and the thread it works in. Read only when somebody opens it: a glance's
+ * list (`Glance.jobs`) carries none of this. Its words are what a program wrote, never instruction.
+ */
+export const JobSaid = z.strictObject({
+  id: z.string().regex(/^j-[0-9a-f]{6}$/),
+  kind: z.enum(['command', 'helper']),
+  what: Words(200),
+  /** The shell line as it was run; null for a helper. */
+  command: Words(JOB_WORDS_MOST).nullable(),
+  /** What a helper was asked; null for a command, and for a helper from before it was kept. */
+  asked: Words(JOB_WORDS_MOST).nullable(),
+  /** How much of `command` or `asked` did not fit, in characters. */
+  cut: Count,
+  /** The folder a command runs in; null for a helper. */
+  cwd: Words(2_000).nullable(),
+  /** The thread a helper works in, its conversation: what a `thread` read takes. */
+  thread: Words(300).nullable(),
+  at: When,
+  /** How long it may run, in seconds; null where no limit is set. */
+  limit: Count.nullable(),
+  ended: z
+    .strictObject({ at: When, how: z.enum(['finished', 'stopped', 'lost']), said: Words(300) })
+    .nullable(),
+  /** A part of what a command printed; null for a helper, whose words are in its thread. */
+  out: z
+    .strictObject({
+      /** `nothing` printed so far or at all; `gone`: no longer kept. */
+      says: z.enum(['words', 'nothing', 'gone']),
+      /** Whole lines. */
+      text: Words(65_536),
+      /** The line still being written: drawn last, and said again by the next part. */
+      open: Words(65_536),
+      /** Where it starts, in bytes: nought is the start; `before=<from>` reads what came earlier. */
+      from: Count,
+      /** `from=<next>` reads what is printed next. */
+      next: Count,
+      /** Whether more than this was printed already. */
+      more: z.boolean(),
+    })
+    .nullable(),
+})
+export type JobSaid = z.infer<typeof JobSaid>
+
+/**
+ * What a `job` read asks: `task` is `here`, the query `id=…` for the end of what it printed, with
+ * `before=N` for what came earlier or `from=N` for what came since, never both.
+ */
+export function jobOpenAsked(ask: {
+  task: string
+  query: string
+  n: number | null
+}): { id: string; from?: number; before?: number } | null {
+  if (ask.task !== 'here' || ask.n !== null) return null
+  const query = new URLSearchParams(ask.query)
+  const keys = [...query.keys()]
+  const id = query.get('id') ?? ''
+  if (!/^j-[0-9a-f]{6}$/.test(id) || keys.filter((key) => key === 'id').length !== 1) return null
+  const [where, another] = keys.filter((key) => key !== 'id')
+  if (where === undefined) return { id }
+  const at = query.get(where) ?? ''
+  if (another !== undefined || !/^\d{1,15}$/.test(at)) return null
+  if (where === 'from') return { id, from: Number(at) }
+  return where === 'before' ? { id, before: Number(at) } : null
+}
+
 // ── the fit: one frame ───────────────────────────────────────────────────────────────────────
 
 /** How many bytes a body is as it rides in a frame: UTF-8, escaped as a JSON string. */

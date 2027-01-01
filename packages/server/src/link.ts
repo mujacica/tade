@@ -411,6 +411,8 @@ export class ServerBackend implements LinkBackend {
       saidFind: true,
       lists: true,
       docComments: true,
+      // A background job's command and output are one machine's, as its to-do list is.
+      jobOpen: false,
       devices: this.opts.devicesOf !== undefined,
       // A share is kept by the laptop that made it, and a server opens no project from a device.
       roots: false,
@@ -419,6 +421,8 @@ export class ServerBackend implements LinkBackend {
       why: {
         talks: NO_COMPANY_TALKS,
         todos: 'a Tade Server’s people share one journal, so each machine keeps its own to-do list',
+        jobOpen:
+          'a Tade Server’s people share one journal, so a background job opens only on its own machine',
         inThread: 'a Tade Server keeps what was asked in a thread in the thread itself',
         roots: 'a Tade Server opens no project from a device: its owner adds one on its desk',
         ...(this.opts.devicesOf ? {} : { devices: 'this server lists no devices to a device' }),

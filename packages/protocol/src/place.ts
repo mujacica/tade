@@ -498,6 +498,7 @@ export const READS = [
   'shares',
   'roots',
   'comments',
+  'job',
 ] as const
 export type ReadName = (typeof READS)[number]
 
@@ -518,6 +519,7 @@ export const PAGE_READS = {
   shares: 'devices',
   roots: 'roots',
   comments: 'docComments',
+  job: 'jobOpen',
 } as const satisfies Partial<Record<ReadName, string>>
 export type PageRead = keyof typeof PAGE_READS
 export type PageCap = (typeof PAGE_READS)[PageRead]

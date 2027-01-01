@@ -373,6 +373,7 @@ const NOT_HELD: Readonly<Record<(typeof PAGE_CAPS)[number], string>> = {
   devices: 'this machine shows its devices and shares on its Away page',
   roots: 'this machine opens no project from a device',
   docComments: 'this machine shows the comments on its documents on its Away page',
+  jobOpen: 'this machine opens its background jobs only on its own screens',
 }
 const NOT_USAGE = 'this machine shows what its agents used on its Away page'
 

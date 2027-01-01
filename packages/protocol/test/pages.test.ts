@@ -6,6 +6,7 @@ import {
   chatFindAsked,
   chatPageAsked,
   commentsAsked,
+  jobOpenAsked,
   listsAsked,
   notesAsked,
   plainAsked,
@@ -73,6 +74,20 @@ describe('the rest of what a device reads', () => {
     })
     expect(commentsAsked(ask('app/plan', 'name=../secrets'))).toBeNull()
     expect(commentsAsked(ask('app', 'name=plan.md'))).toBeNull()
+  })
+
+  it('opens a background job by its id, and reads what it printed from one place only', () => {
+    expect(jobOpenAsked(ask('here', 'id=j-0a1b2c'))).toEqual({ id: 'j-0a1b2c' })
+    expect(jobOpenAsked(ask('here', 'id=j-0a1b2c&from=12'))).toEqual({ id: 'j-0a1b2c', from: 12 })
+    expect(jobOpenAsked(ask('here', 'id=j-0a1b2c&before=0'))).toEqual({
+      id: 'j-0a1b2c',
+      before: 0,
+    })
+    for (const query of ['', 'id=x', 'from=1', 'id=j-0a1b2c&from=-1', 'id=j-0a1b2c&from='])
+      expect(jobOpenAsked(ask('here', query)), query).toBeNull()
+    for (const query of ['from=1&before=2', 'id=j-0a1b2c', 'from=1&from=2', 'path=/etc'])
+      expect(jobOpenAsked(ask('here', `id=j-0a1b2c&${query}`)), query).toBeNull()
+    expect(jobOpenAsked(ask('app/a', 'id=j-0a1b2c'))).toBeNull()
   })
 
   it('nudges with a frame that carries nothing of what moved', () => {

@@ -15,6 +15,9 @@ import {
   DevicesSaid,
   framed,
   hereAsked,
+  JOB_WORDS_MOST,
+  JobSaid,
+  jobOpenAsked,
   LIST_ROWS_MOST,
   LISTS_READ_MOST,
   ListsSaid,
@@ -40,6 +43,7 @@ import type {
   CallAnswer,
   ChatPlace,
   FoundPage,
+  JobRead,
   PlainPage,
   PlainWanted,
   SaidPage,
@@ -97,6 +101,11 @@ export interface PageDoors {
   roots?: () => { roots: readonly { at: string; documents: boolean }[] } | null
   /** The comments sent to a task's agent on its document, and a reader's waiting there. */
   comments?: (task: string, name: string) => Promise<Omit<CommentsSaid, 'task' | 'name' | 'why'>>
+  /** One background job opened, with `most` bytes of what it printed (`jobOut`); null for none by that id. */
+  job?: (
+    ask: { id: string; from?: number; before?: number },
+    most: number,
+  ) => Promise<JobRead | null>
 }
 
 /**
@@ -188,6 +197,8 @@ export function pageReads(doors: PageDoors): WebPageReads {
           return rootsRead(doors, ask)
         case 'comments':
           return commentsRead(doors, ask)
+        case 'job':
+          return jobRead(doors, ask, most)
         default:
           return null
       }
@@ -662,4 +673,43 @@ async function commentsRead(doors: PageDoors, ask: PlaceReadAsk): Answer {
     why: null,
   }
   return JSON.stringify(CommentsSaid.parse(said))
+}
+
+/** How much of what a job printed is read first: less than a frame, since its escapes take room. */
+const JOB_PART_FIRST = 40 * 1024
+const JOB_PART_LEAST = 1024
+
+/**
+ * One background job opened, fitted to a frame by asking for a shorter part rather than cutting
+ * one: where a part starts and the next begins stay what the file says, so none is lost between two.
+ */
+async function jobRead(doors: PageDoors, ask: PlaceReadAsk, most: number): Answer {
+  const asked = jobOpenAsked(ask)
+  if (asked === null) return null
+  if (doors.job === undefined) return off('what its background jobs run')
+  let words = JOB_WORDS_MOST
+  for (let part = JOB_PART_FIRST; ; ) {
+    const got = await doors.job(asked, part)
+    if (got === null) return { refused: 'this job is not listed any more' }
+    const command = got.command === null ? null : cut(got.command, words)
+    const wanted = got.asked === null ? null : cut(got.asked, words)
+    const said: JobSaid = {
+      ...got,
+      what: got.what.slice(0, 200),
+      command: command?.text ?? null,
+      asked: wanted?.text ?? null,
+      cut: (command?.cut ?? 0) + (wanted?.cut ?? 0),
+      cwd: got.cwd === null ? null : got.cwd.slice(0, 2_000),
+      ended: got.ended === null ? null : { ...got.ended, said: got.ended.said.slice(0, 300) },
+    }
+    if (framed(said) <= most || (part === JOB_PART_LEAST && words < 1_000))
+      return JSON.stringify(JobSaid.parse(said))
+    // What it printed gives way first: there is always more of it to ask for.
+    if (got.out !== null && part > JOB_PART_LEAST)
+      part = Math.max(JOB_PART_LEAST, Math.floor(part / 2))
+    else {
+      part = JOB_PART_LEAST
+      words = Math.floor(words / 2)
+    }
+  }
 }

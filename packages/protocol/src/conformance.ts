@@ -2051,6 +2051,14 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         const roots = await said('roots', 'here', '', RootsSaid)
         expect(roots.roots.length > 0 || roots.why !== null).toBe(true)
       }
+      if (welcome.caps.jobOpen === true) {
+        // A job is opened by its id and nothing else: none by that id is said, never an empty one.
+        const none = await read('job', 'here', 'id=j-000000')
+        expect(none.body).toBeNull()
+        expect(none.refused).toBeTruthy()
+        for (const query of ['', 'id=../x', 'id=j-000000&from=1&before=2', 'id=j-000000&path=/etc'])
+          expect((await read('job', 'here', query)).body, query).toBeNull()
+      }
       expect(raw.closed).toBeNull()
     })
 

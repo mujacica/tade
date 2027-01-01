@@ -877,6 +877,11 @@ export const CAPABILITIES = [
    */
   'docComments',
   /**
+   * One background job opened (`job` read, `pages.ts`'s `JobSaid`): what it runs or was asked,
+   * and what it printed a part at a time. Said by a server's welcome where it reads them for a device.
+   */
+  'jobOpen',
+  /**
    * A nudge that what a glance would say has moved (`changed`), so a device glances again then
    * rather than every few seconds. Sent only to a device whose hello says it, at most once a
    * second; a device still glances on its own now and then, since a nudge may be missed.

@@ -337,6 +337,7 @@ const PAGE_READ_CAPS: Readonly<Record<string, PageCapName>> = {
   shares: 'devices',
   roots: 'roots',
   comments: 'docComments',
+  job: 'jobOpen',
 }
 
 /** Why a device is sent no `changed`: its machine does not say when a glance moves. */
@@ -362,6 +363,8 @@ export const NO_PAGE_HERE: Readonly<Record<PageCapName, string>> = {
   roots: 'that Tade opens no project from a device',
   docComments:
     'that Tade is older than this device and reads no comments on a document for it: update it',
+  jobOpen:
+    'that Tade is older than this device and opens no background job for it: update it, or open it on its Away page',
 }
 
 /** Why a look says no project's queue or schedules' revision: the server's welcome does not say `queuePresses`. */

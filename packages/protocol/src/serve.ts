@@ -530,6 +530,8 @@ export interface BackendCapabilities {
   roots?: boolean
   /** Whether it answers what was said about a document (`comments`, `docComments`). */
   docComments?: boolean
+  /** Whether it opens one of its orchestrator's background jobs (`job`, `jobOpen`). */
+  jobOpen?: boolean
   /**
    * Whether it nudges a device when what a glance says has moved (`changed`): it calls the
    * function `LinkServer.changed` hands its embedder, and the server sends `changed` frames.

@@ -224,6 +224,8 @@ export interface Machine {
 export interface MachineOptions {
   /** The orchestrators a page may choose between, and each one's conversation (`Orchestrators`). */
   talks?: AwayDeps['talks']
+  /** One of the orchestrator's background jobs, opened (`Jobs.opened`). */
+  jobOpened?: AwayDeps['jobOpened']
   talkWith?: AwayDeps['talkWith']
   acting?: boolean
   /** The factory floor, where a test wants requests, doors, runs or workflows in it. */
@@ -616,6 +618,7 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     ...(over.cards === undefined ? {} : over.cards(wire)),
     ...(over.rail === true ? { places: railSource(() => rail) } : {}),
     ...(over.talks === undefined ? {} : { talks: over.talks }),
+    ...(over.jobOpened === undefined ? {} : { jobOpened: over.jobOpened }),
     ...(over.talkWith === undefined ? {} : { talkWith: over.talkWith }),
     host: () => host,
     foot: () => footLines,

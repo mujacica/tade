@@ -230,7 +230,7 @@ export interface WebUsageReads {
  * The rest of what a device reads of this machine (`tade/1`'s `pages.ts`): its settings groups
  * and plain pages, notes, the slash list, a call's whole answer, Tade's conversation found and
  * paged, what agents said, the extensions' sections, the devices and shares, the roots a project
- * opens from and a document's comments — each out of the very half its away view's own route
+ * opens from, a document's comments and a background job opened — each out of the very half its away view's own route
  * answers a page with, said in the protocol's words and fitted to `most` there. `by` is the
  * device that asked. Null for a read it does not take; `refused` for one it will not answer now.
  */
@@ -257,6 +257,7 @@ export const PAGE_READ_NAMES: ReadonlySet<PlaceReadAsk['name']> = new Set([
   'shares',
   'roots',
   'comments',
+  'job',
 ] as const)
 
 /** Why one of them is not read here: this Tade shows it only on its page. */

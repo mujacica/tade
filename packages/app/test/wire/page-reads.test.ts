@@ -1,13 +1,19 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import {
   CommentsSaid,
+  framed,
+  JobSaid,
   ListsSaid,
   NotesSaid,
   PLAIN_READ_PAGES,
   PlainSaid,
 } from '@tade/protocol/pages'
 import { PAGE_READS } from '@tade/protocol/place'
-import { PLAIN_PAGES, type PlainPage, partOf, plainNone, pressOf, rowOf } from '@tade/web'
+import { jobOut, PLAIN_PAGES, type PlainPage, partOf, plainNone, pressOf, rowOf } from '@tade/web'
 import { PAGE_READ_NAMES } from '@tade/web/reads'
+import { outPart } from '@tade/workbench/job-out'
 import { describe, expect, it } from 'vitest'
 import { documentComments, pageReads, plainFitted } from '../../src/wire/page-reads.ts'
 import { extensionsPage } from '../../src/wire/web-plain-tools.ts'
@@ -228,6 +234,100 @@ describe('page reads', () => {
     })
     expect(await reads.read(ask('lists', 'here'), '', 56 * 1024, signal)).toEqual({
       refused: 'its extensions’ sections could not be read now: the host stopped answering',
+    })
+  })
+
+  it('opens a job a frame at a time, losing no line between two parts and letting no key out', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'tade-job-read-'))
+    try {
+      const key = 'sk-ant-api03-QpZ7xT2mVb9LcR4nWd8KsY1gHf6JtE3u'
+      // Quotes and escapes, which ride in a frame at several times their size.
+      const lines = Array.from({ length: 6_000 }, (_, n) => `"${n}"\\\t"ok" ${'"'.repeat(20)}`)
+      lines[3_000] = `token ${key}`
+      const path = join(dir, 'out')
+      await writeFile(path, `${lines.join('\n')}\n`)
+      const job = {
+        id: 'j-0a1b2c',
+        kind: 'command' as const,
+        what: 'the tests',
+        asked: null,
+        cwd: '/work/app',
+        at: 0,
+        limit: 1_800,
+      }
+      const reads = pageReads({
+        job: async ({ id, ...where }, most) =>
+          id !== job.id
+            ? null
+            : jobOut(
+                {
+                  job,
+                  ended: { at: 1_000, how: 'finished', said: 'exit 0' },
+                  thread: null,
+                  command: `TOKEN=${key} pnpm test # ${'x'.repeat(30_000)}`,
+                  out: await outPart(path, where, most, true),
+                },
+                [],
+                (text) => text,
+              ),
+      })
+      const read = async (query: string) => {
+        const body = await reads.read(ask('job', 'here', query), '', 56 * 1024, signal)
+        expect(framed(JSON.parse(body as string))).toBeLessThanOrEqual(56 * 1024)
+        expect(body).not.toContain(key)
+        return JobSaid.parse(JSON.parse(body as string))
+      }
+      const first = await read('id=j-0a1b2c&from=0')
+      expect(first.command).toContain('pnpm test')
+      // The command that did not fit is counted, never cut in silence.
+      expect(first.cut).toBeGreaterThan(9_000)
+      let all = first.out?.text ?? ''
+      let at = first.out
+      while (at?.more) {
+        const next = await read(`id=j-0a1b2c&from=${at.next}`)
+        expect(next.out?.from).toBe(at.next)
+        all += next.out?.text ?? ''
+        at = next.out
+      }
+      const got = all.trimEnd().split('\n')
+      expect(got).toHaveLength(lines.length)
+      // A tab is drawn as two spaces, as every screen is cleaned; only the key's line differs.
+      const shown = lines.map((line) => line.replaceAll('\t', '  '))
+      expect(got.flatMap((line, n) => (line === shown[n] ? [] : [n]))).toEqual([3_000])
+      // Opened with no place, it is the end, and what came before is asked for from there.
+      const end = await read('id=j-0a1b2c')
+      expect(end.out?.text.trimEnd().endsWith(shown.at(-1) as string)).toBe(true)
+      const earlier = await read(`id=j-0a1b2c&before=${end.out?.from}`)
+      expect(earlier.out?.next).toBe(end.out?.from)
+      expect(await reads.read(ask('job', 'here', 'id=j-ffffff'), '', 56 * 1024, signal)).toEqual({
+        refused: 'this job is not listed any more',
+      })
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('says a helper by what it was asked and its thread, with no output of its own', async () => {
+    const job = {
+      id: 'j-0a1b2c',
+      kind: 'helper' as const,
+      what: 'retries',
+      asked: 'How often does it retry?',
+      cwd: '/work',
+      at: 0,
+      limit: 600,
+    }
+    const reads = pageReads({
+      job: async () =>
+        jobOut({ job, ended: null, thread: 'topic:abc', command: null, out: null }, []),
+    })
+    const body = await reads.read(ask('job', 'here', 'id=j-0a1b2c'), '', 56 * 1024, signal)
+    expect(JobSaid.parse(JSON.parse(body as string))).toMatchObject({
+      asked: 'How often does it retry?',
+      thread: 'topic:abc',
+      command: null,
+      cwd: null,
+      out: null,
     })
   })
 

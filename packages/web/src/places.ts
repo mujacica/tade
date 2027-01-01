@@ -303,6 +303,7 @@ export interface PlaceReadAsk {
     | 'shares'
     | 'roots'
     | 'comments'
+    | 'job'
   task: string
   n: number | null
   query: string

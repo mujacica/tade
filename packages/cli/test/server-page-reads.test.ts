@@ -106,6 +106,9 @@ it('reads its own trees, usage and pages for a phone, and nudges it when a glanc
   // A share is the laptop's that made it, and a server opens no project from a device: said why.
   expect(phone.welcome?.caps.roots).toBe(false)
   expect(phone.welcome?.why.roots).toBeTruthy()
+  // A background job's command and output are one machine's own.
+  expect(phone.welcome?.caps.jobOpen).toBe(false)
+  expect(phone.welcome?.why.jobOpen).toContain('its own machine')
   const read = (name: string, task: string, query = '') =>
     phone.read('here', { name: name as never, task, n: null, query })
   // The devices are the server's own list, whatever runs.
