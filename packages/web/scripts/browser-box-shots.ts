@@ -25,6 +25,7 @@ import {
   SCRATCH,
   type Size,
   shots,
+  toTalk,
 } from './desk-harness.ts'
 
 // The box words are typed in — Tade's, an agent's and a thread's — on a phone, a
@@ -337,7 +338,7 @@ async function run(made: Engine, origin: string, state: object): Promise<void> {
         })
       try {
         await tall(screen.height)
-        await page.goto(`${origin}${box.path}`)
+        await toTalk(page, origin, box.path)
         const input = `${box.field} textarea`
         await page.waitForSelector(input)
         if (box.name === 'thread') await page.waitForSelector('.th-lines li')

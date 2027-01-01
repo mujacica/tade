@@ -21,6 +21,7 @@ import {
   SCRATCH,
   type Size,
   shots,
+  toTalk,
 } from './desk-harness.ts'
 
 // Each background job opened, on a desk, a phone and a Duo closed and open: what
@@ -242,7 +243,7 @@ async function run(): Promise<void> {
         const context = await contextOf(made, size, dark, state)
         const page = await context.newPage()
         page.on('pageerror', (one) => note('no trouble', size.name, false, one.message ?? ''))
-        await page.goto(`${origin}/?v=tade`)
+        await toTalk(page, origin)
         await page.waitForSelector('.talk-bg', { state: 'visible' })
         await page.click('.talk-bg:visible')
         await page.waitForSelector('dialog.jobs-sheet[open]')

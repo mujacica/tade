@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import { startedTip } from '../src/assets/next/frame.js'
-import { inboxFace, railOf } from '../src/assets/next/rail.js'
+import { HERE, inboxFace, railOf } from '../src/assets/next/rail.js'
 import { NOW } from './fixtures.ts'
 
 // On a desk (wider than 1100px, with a mouse) the screens down the right are
@@ -63,6 +63,67 @@ describe('the desk’s rail', () => {
     rail.update([], face, true, false)
     expect(threads.classList.contains('on')).toBe(false)
     expect(threads.getAttribute('aria-current')).toBeNull()
+  })
+})
+
+describe('a machine on the rail', () => {
+  const tile = (over: object) => ({
+    id: HERE,
+    name: 'laptop',
+    mono: 'L',
+    tone: 0,
+    edge: null,
+    state: 'live',
+    need: 0,
+    on: false,
+    tip: 'idle',
+    tipTone: null,
+    said: 'laptop',
+    href: '/',
+    tades: [],
+    talk: null,
+    ...over,
+  })
+  const tade = (name: string, place: string, on = false) => ({
+    id: name === 'Tade' ? null : name.toLowerCase(),
+    name,
+    mono: name[0],
+    tone: 1,
+    place,
+    on,
+    fresh: false,
+    said: name,
+    href: '/?v=tade',
+  })
+
+  it('is one box that is chosen whole, with its orchestrators in it where it has several', () => {
+    const asked: unknown[] = []
+    const rail = railOf({
+      screen: () => {},
+      inbox: () => {},
+      talkOn: (...at: unknown[]) => asked.push(at),
+    })
+    rail.update(
+      [
+        tile({ on: true, tades: [tade('Tade', HERE), tade('Northwind', HERE, true)] }),
+        tile({ id: 'tade', name: 'tade', talk: tade('Tade', 'tade') }),
+      ],
+      face,
+    )
+    const [here, server] = (rail.node as StillElement).querySelectorAll('.machine')
+    expect(here?.classList.contains('on')).toBe(true)
+    expect(server?.classList.contains('on')).toBe(false)
+    const listed = here?.querySelectorAll('.rail-tade') ?? []
+    expect(listed.map((one) => one.classList.contains('on'))).toEqual([false, true])
+    expect(listed[1]?.getAttribute('aria-current')).toBe('page')
+    expect(here?.querySelector('.machine-talk')?.hidden).toBe(true)
+    expect(server?.querySelector('.rail-tade')).toBeNull()
+    expect(server?.querySelector('.rail-tades')?.hidden).toBe(true)
+    const talk = server?.querySelector('.machine-talk') as StillElement
+    expect(talk.hidden).toBe(false)
+    expect(talk.getAttribute('aria-label')).toBe('Talk to Tade on tade')
+    talk.dispatchEvent(new StillEvent('click'))
+    expect(asked).toEqual([['tade', null]])
   })
 })
 

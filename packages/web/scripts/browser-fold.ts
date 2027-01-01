@@ -11,7 +11,7 @@ import { deskTalk } from '../test/desk-talk-world.ts'
 import { deskAgent, deskInput } from '../test/desk-world.ts'
 import { NOW } from '../test/fixtures.ts'
 import { until } from './browser-until.ts'
-import { engine, findings, note, type Page, paired, shots } from './desk-harness.ts'
+import { engine, findings, note, type Page, paired, shots, toTalk } from './desk-harness.ts'
 
 // A device metrics override, not just a wide viewport: Chromium exposes the
 // very same segment media queries and env() variables it does on a foldable.
@@ -206,7 +206,7 @@ async function run() {
       filter.left >= 344 && filter.right <= 678,
       `filter is ${filter.left}–${filter.right}`,
     )
-    await page.goto(`${origin}/?v=tade`)
+    await toTalk(page, origin)
     await page.waitForSelector('.talk-scroll .ti')
     const talk = await rect(page, '.tade')
     const beside = await rect(page, '.side')
@@ -375,7 +375,7 @@ async function run() {
       document.documentElement.style.getPropertyValue('--room') === '' &&
       scrollY === 0 && visualViewport.offsetTop === 0`
     await metrics(669, 951)
-    await page.goto(`${origin}/?v=tade`)
+    await toTalk(page, origin)
     await page.waitForSelector('.talk-scroll .ti')
     for (const [orientation, width, full] of [
       ['upright', 669, 951],

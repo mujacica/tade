@@ -30,6 +30,7 @@ import {
   SIZES,
   type Size,
   shots,
+  toTalk,
   uncut,
 } from './desk-harness.ts'
 
@@ -256,7 +257,7 @@ async function opened(
     }
   }
   await fold()
-  await page.goto(origin + path)
+  await toTalk(page, origin, path)
   return { context, page, noise, fold, cdp }
 }
 
@@ -592,7 +593,7 @@ async function switched(made: Engine, origin: string, state: object): Promise<vo
         )
       }
       await picture(`switch-project-${size.name}-${dark ? 'dark' : 'light'}`)
-      await page.goto(`${origin}/?v=tade`)
+      await toTalk(page, origin)
       await until(page, `document.querySelector('${SELECTED}')?.checkVisibility() === true`)
       await until(page, `document.querySelectorAll('.team-talks .ptab').length === 2`)
       await painted(page)
@@ -810,7 +811,7 @@ async function panel(made: Engine, origin: string, state: object): Promise<void>
           devicePosture: { type: 'continuous' },
         })
       await fold()
-      await page.goto(`${origin}/?v=tade`)
+      await toTalk(page, origin)
       await until(page, `document.querySelector('${SELECTED}')?.checkVisibility() === true`)
       await page.waitForTimeout(300)
       await shot(page, `one-${size.name}-${dark ? 'dark' : 'light'}`)

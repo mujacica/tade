@@ -26,6 +26,7 @@ import {
   SIZES,
   type Size,
   shots,
+  toTalk,
   uncut,
 } from './desk-harness.ts'
 
@@ -303,7 +304,7 @@ async function folded(made: Engine, origin: string, state: object): Promise<void
     )
   }
   for (const look of ['/?v=tade', '/']) {
-    await page.goto(origin + look)
+    await toTalk(page, origin, look)
     await page.waitForSelector(look === '/' ? '.list a.row' : '.tade .ti', { timeout: 8_000 })
     await to(OPEN)
     for (const at of FOLDS) {

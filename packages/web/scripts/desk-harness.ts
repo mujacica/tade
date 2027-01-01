@@ -13,6 +13,7 @@ import {
 } from '../test/browser-plan.ts'
 import { NOW } from '../test/fixtures.ts'
 import { AXE, CUT, DUO_SHAPE } from './browser-snippets.ts'
+import { until } from './browser-until.ts'
 
 // What every look at the Desk in a real browser shares (`browser-desk.ts`,
 // `browser-desk-talk.ts`): the sizes it is for, a browser with that size's own
@@ -167,6 +168,25 @@ export async function paired(made: Engine, origin: string, tickets: Tickets): Pr
 
 /** Every stylesheet, which `contextOf` rewrites for the foldable's insets. */
 export const STYLESHEETS = '**/assets/**/*.css'
+
+/**
+ * The conversation with the whole page. A phone has it at its address; on a desk that address is
+ * the agents with the panel open beside them, and ⤢ is the one thing that makes it whole.
+ */
+export async function toTalk(page: Page, origin: string, path = '/?v=tade'): Promise<void> {
+  await page.goto(origin + path)
+  if (path.includes('v=tade')) await wholeTalk(page)
+}
+
+/** ⤢, where the address left the conversation in its panel. */
+export async function wholeTalk(page: Page): Promise<void> {
+  const settled = `document.body.classList.contains('on-talk') || (!location.search.includes('v=tade') && document.querySelector('.tade .talk-full') !== null)`
+  await until(page, settled)
+  await page.evaluate(
+    `document.body.classList.contains('on-talk') || document.querySelector('.tade .talk-full').click()`,
+  )
+  await until(page, `document.body.classList.contains('on-talk')`)
+}
 
 export async function contextOf(
   made: Engine,

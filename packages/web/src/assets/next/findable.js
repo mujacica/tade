@@ -248,7 +248,7 @@ export function findableOf(ctx, { opened, chosen, pane, screens, talk }) {
         name: 'Tade',
         said: 'The conversation with Tade',
         group: 'Screen',
-        does: () => ctx.screen('tade'),
+        does: () => ctx.toTalk(),
       },
       {
         key: 'go:terminals',

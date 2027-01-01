@@ -41,6 +41,7 @@ import {
   STYLESHEETS,
   shots,
   spoken,
+  toTalk,
   uncut,
 } from './desk-harness.ts'
 
@@ -665,7 +666,7 @@ async function run(): Promise<void> {
           if ('phoneOnly' in look && size.name !== 'phone') continue
           const where = `${look.name} @ ${size.name} ${dark ? 'dark' : 'light'}`
           try {
-            await page.goto(origin + look.path)
+            await toTalk(page, origin, look.path)
             await page.waitForSelector('waits' in look ? look.waits : '.row', {
               state: 'attached',
               timeout: 8_000,
@@ -1230,18 +1231,14 @@ async function ruleRoom(page: Page, where: string): Promise<void> {
   const room = (await page.evaluate(`(() => {
     const rule = document.querySelector('.rail-rule').getBoundingClientRect()
     const threads = document.querySelector('.rail-threads .rail-tip').getBoundingClientRect()
-    const tile = document.querySelector('.rail-tiles .rail-tile')
-    const box = tile.getBoundingClientRect()
-    const lengths = [...getComputedStyle(tile).boxShadow.matchAll(/(-?[\\d.]+)px/g)]
-      .map((one) => Number(one[1]))
-    const ring = Math.max(0, ...lengths)
-    return { above: rule.top - threads.bottom, below: box.top - ring - rule.bottom }
+    const box = document.querySelector('.rail-tiles .machine').getBoundingClientRect()
+    return { above: rule.top - threads.bottom, below: box.top - rule.bottom }
   })()`)) as { above: number; below: number }
   note(
     'rule room',
     where,
     Math.abs(room.above - room.below) < 0.1,
-    `${room.above.toFixed(1)} px from Threads to the rule, ${room.below.toFixed(1)} px from the rule to the ring`,
+    `${room.above.toFixed(1)} px from Threads to the rule, ${room.below.toFixed(1)} px from the rule to the machine’s box`,
   )
 }
 
@@ -1257,7 +1254,7 @@ async function railed(made: Engine, origin: string, state: object): Promise<void
     const nav = document.querySelector('body > .tabs')
     const navBox = nav?.getBoundingClientRect() ?? null
     const status = document.querySelector('.footbar')
-    const tiles = [...document.querySelectorAll('.rail-tiles .rail-tile')].map((one) => one.getBoundingClientRect())
+    const tiles = [...document.querySelectorAll('.rail-tiles .machine')].map((one) => one.getBoundingClientRect())
     const card = document.querySelector('.card-pane:not([hidden]) .icard')?.getBoundingClientRect() ?? null
     const pane = box('.card-pane:not([hidden])')
     return {
@@ -1299,7 +1296,7 @@ async function railed(made: Engine, origin: string, state: object): Promise<void
     footWords: string
   }
   note('inbox tabs', 'desk', !inbox.tabs, inbox.tabs ? 'project tabs drawn' : 'none drawn')
-  note('tile room', 'desk', (inbox.gap ?? 0) >= 28, `${inbox.gap} px between two machines' tiles`)
+  note('tile room', 'desk', (inbox.gap ?? 0) >= 8, `${inbox.gap} px between two machines’ boxes`)
   note('inbox wide', 'desk', (inbox.card ?? 0) > 0.85, `the card is ${inbox.card} of its pane`)
   // On a desk the screens are where they were before the one navigation model:
   // the Inbox's tile on the machine rail, and nothing down the right.

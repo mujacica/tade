@@ -1,15 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
+  agentsIn,
   chosenPlace,
-  keptOn,
   machineAtHeld,
   machineAtIn,
   onMachine,
 } from '../src/assets/next/machine-at.js'
 import { HOME, type Place, pathOf } from '../src/assets/next/place.js'
 
-// Each machine on the rail keeps where it was left on this device — its
-// project, its agent, the Work screen open — so choosing it again lands there.
+// A press on a machine on the rail is its list of agents, whatever page you are
+// on (Amir, 1 Jan), with the project and the agent it was left at on this device.
 // Amir, 23 Dec: "Clicking on laptop in the sidebar opens an agent, then I click
 // on server open an agent, click on laptop and server back and no agent is
 // selected". Switching machines must never clear what was chosen on the one left.
@@ -46,8 +46,8 @@ afterEach(() => {
 })
 
 /** What the page does on a press of a machine's tile: choose it, and land where `chosenPlace` says. */
-function press(at: ReturnType<typeof machineAtHeld>, id: string, now: Place): Place {
-  const next = chosenPlace(at, id, null, now, () => history)
+function press(at: ReturnType<typeof machineAtHeld>, id: string, now: Place, beside = true): Place {
+  const next = chosenPlace(at, id, null, now, () => history, beside)
   at.seen(next)
   return next
 }
@@ -82,15 +82,55 @@ describe('where each machine on the rail was left', () => {
 
   it('keeps it on this device past the page, and a machine never left lands on its agents', () => {
     const one = machineAtHeld()
-    one.seen({ ...HOME, view: 'changes', project: 'web', of: '', machine: 'ipax' })
+    one.seen({ ...HOME, view: 'agents', project: 'web', machine: 'ipax' })
     const again = machineAtHeld()
-    expect(pathOf(again.back('ipax'))).toBe('/?m=ipax&v=changes&j=web')
+    expect(pathOf(again.back('ipax'))).toBe('/?m=ipax&v=agents&j=web')
     expect(again.back('build-box')).toMatchObject({ view: 'agents', machine: 'build-box' })
   })
 
+  it('opens the agents from every screen, the machine you are on pressed again included', () => {
+    for (const id of ['here', 'ipax'])
+      for (const view of ['you', 'tade', 'threads', 'settings', 'docs', 'todos', 'projects']) {
+        const at = machineAtHeld()
+        at.seen({ ...HOME, view: 'agents', project: 'web', machine: id })
+        const now = { ...HOME, view, machine: id }
+        at.seen(now)
+        const next = press(at, id, now)
+        expect(next, `${view} on ${id}`).toMatchObject({ view: 'agents', project: 'web' })
+        expect(pathOf(next)).toBe(id === 'here' ? '/?v=agents&j=web' : '/?m=ipax&v=agents&j=web')
+      }
+  })
+
+  it('opens the agents from a document opened from an Inbox card, the card left behind', () => {
+    const now: Place = { ...HOME, view: 'you', item: 'web/page', task: 'doc:web/page:plan' }
+    for (const beside of [true, false])
+      expect(press(machineAtHeld(), 'here', now, beside)).toMatchObject({
+        view: 'agents',
+        item: null,
+        machine: 'here',
+      })
+  })
+
+  it('keeps the agent open beside the list, and on a phone is the list alone', () => {
+    const at = machineAtHeld()
+    const now = { ...HOME, view: 'agents', project: 'web', task: 'web/page', machine: 'here' }
+    at.seen(now)
+    expect(press(at, 'here', now)).toMatchObject({ view: 'agents', task: 'web/page' })
+    expect(press(at, 'here', now, false)).toMatchObject({ view: 'agents', task: null })
+  })
+
+  it('reads an address an older page kept of another screen as that machine’s agents', () => {
+    page.localStorage?.setItem(
+      'tade.next.machineAt',
+      JSON.stringify({ ipax: '/?m=ipax&v=tade', box: '/?m=box&v=changes&j=web' }),
+    )
+    const at = machineAtHeld()
+    expect(pathOf(at.back('ipax'))).toBe('/?m=ipax&v=agents')
+    expect(pathOf(at.back('box'))).toBe('/?m=box&v=agents&j=web')
+  })
+
   it('never keeps the Inbox, which is every machine’s, and reads back only addresses of this page', () => {
-    expect(keptOn({ ...HOME, view: 'you' })).toBe(false)
-    expect(keptOn({ ...HOME, view: 'agents' })).toBe(true)
+    expect(agentsIn({ ...HOME, view: 'you' })).toBe(null)
     expect(
       machineAtIn(JSON.stringify({ ipax: '/?m=ipax&v=agents', evil: 'https://x.invalid/' })),
     ).toEqual(new Map([['ipax', '/?m=ipax&v=agents']]))

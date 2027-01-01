@@ -62,9 +62,15 @@ export function tadesOf(shown, rows, busy = false, machine = 'this machine') {
 }
 
 /**
- * The machines' tiles, each with the orchestrators that run on it (`tades`, for the rail and the
- * drawer): this machine's own, and the one a Tade Server has for whoever is linked to it. `on` is
- * whether the conversation is the screen, and `chosen` the machine it is of.
+ * The machines' tiles, each with what the rail and the drawer say of its orchestrators: this
+ * machine's own, and the one a Tade Server has for whoever is linked to it. `chosen` is the
+ * machine the conversation is of.
+ *
+ * Counted for each machine: `tades` lists them only where there are several to choose between, as
+ * one alone is the machine said twice (Amir, 1 Jan). One alone is `talk` instead, a press on the
+ * machine itself, so another machine's conversation is no further than it was in the list; the
+ * machine you are on has none, since the page's own Tade is that conversation. `on` is where the
+ * conversation is in front: in the panel, or on the page Tade has where there is no panel.
  */
 export function machineTades(tiles, tades, chosen, on) {
   return tiles.map((tile) => {
@@ -85,14 +91,16 @@ export function machineTades(tiles, tades, chosen, on) {
             },
           ]
         : []
+    const all = its.map((one) => ({
+      ...one,
+      place: tile.id,
+      on: on && chosen === tile.id && one.on,
+      href: here ? '/?v=tade' : `/?m=${encodeURIComponent(tile.id)}&v=tade`,
+    }))
     return {
       ...tile,
-      tades: its.map((one) => ({
-        ...one,
-        place: tile.id,
-        on: on && chosen === tile.id && one.on,
-        href: here ? '/?v=tade' : `/?m=${encodeURIComponent(tile.id)}&v=tade`,
-      })),
+      tades: all.length > 1 ? all : [],
+      talk: all.length === 1 && chosen !== tile.id ? all[0] : null,
     }
   })
 }

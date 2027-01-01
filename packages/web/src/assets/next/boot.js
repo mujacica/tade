@@ -88,6 +88,7 @@ import { offerReload } from './reload-offer.js'
 import { keepRestartHidden, restartHiddenKept, restartPutAway } from './restart-hidden.js'
 import { PANE_VIEWS, readShells, screensOf } from './screens.js'
 import { sizesOn } from './sizes.js'
+import { deskHere, panelHere } from './talk.js'
 import { machineTades, tadesOf, talksIn, teamBeside } from './talks.js'
 import { TERMINAL_LIST_MS, terminalsHeld } from './terminal-count.js'
 import { themeKept, themeOn } from './theme.js'
@@ -167,19 +168,43 @@ const ctx = {
         : { ...place, ...threads, view, task: null, item: null }
     go(view === 'agents' ? agentsAt.back(next, place) : next, 'push', keeps)
   },
-  talkWith: (id) => {
-    // They are this machine's, and named while another's is drawn.
-    if (chosen !== HERE) choose(HERE)
-    talk.choose(id)
+  /** They are this machine's, and named while another's is drawn. */
+  talkWith: (id) => ctx.talkOn(HERE, id),
+  /** Tade by its key or from Find: the conversation in front, with the cursor in it on a desk. */
+  toTalk: () => {
     ctx.screen('tade')
+    if (deskHere()) typeBy = Date.now() + TYPE_MS
+  },
+  /**
+   * An orchestrator's tile on the rail or in the drawer: its conversation, on the machine it runs
+   * on. Where there is a panel that is its tab there, opened where it was folded, with the cursor
+   * in it and the page behind as it was — never a page of its own, which has no way back to the
+   * agents (Amir, 1 Jan). Another machine's brings that machine's agents behind it.
+   */
+  talkOn: (machine, id) => {
+    const panel = panelHere()
+    const whole = panel && onTalk()
+    if (chosen !== machine) {
+      choose(machine)
+      if (whole) wholeOver(place)
+    }
+    if (machine === HERE) talk.choose(id)
+    if (!panel) ctx.screen('tade')
+    else {
+      showTalk()
+      typeBy = Date.now() + TYPE_MS
+    }
     talk.toFoot()
   },
-  /** An orchestrator's tile on the rail or in the drawer: its conversation, on the machine it runs on. */
-  talkOn: (machine, id) => {
-    if (machine === HERE) return ctx.talkWith(id)
-    if (chosen !== machine) choose(machine)
-    ctx.screen('tade')
-    talk.toFoot()
+  /** Out of the whole page ⤢ gave the conversation: what was behind it, else the agents. */
+  unfull: () => {
+    const { behind, from } = history.state ?? {}
+    if (behind !== undefined && behind === from) return history.back()
+    if (behind === undefined) return choose(place.machine ?? HERE)
+    place = placeOf(behind.slice(DESK.length))
+    history.replaceState({}, '', behind)
+    follow()
+    paint()
   },
   /** The Inbox's tile on the rail: every machine's Inbox, on this machine's page. */
   inbox: () => go({ ...HOME, projects: place.projects, byProject: place.byProject }, 'push'),
@@ -214,8 +239,10 @@ const ctx = {
       go(place.view === 'settings' ? HOME : { ...HOME, view: 'settings' }, 'replace')
     else if (place.view === 'todos' && place.at.startsWith('p:'))
       go({ ...HOME, view: 'agents', project: place.at.slice(2) }, 'replace')
-    else if (place.view === 'todos') ctx.screen('tade')
-    else if (place.view === 'machine') go(HOME, 'replace')
+    else if (place.view === 'todos') {
+      if (deskHere()) choose(place.machine ?? HERE)
+      else ctx.screen('tade')
+    } else if (place.view === 'machine') go(HOME, 'replace')
     // An agent's Timeline goes back to the agent.
     else if (onTimeline(place)) go({ ...HOME, task: place.of }, 'replace')
     else go({ ...place, view: 'projects', project: null }, 'replace')
@@ -395,11 +422,27 @@ drawer.screens(frame.drawerTabs.node)
 let chosen = HERE
 /** This machine's orchestrators, for the navbar (`tadesOf`). */
 let tades = []
-/** Choose a machine: where it was left, drawn from its own store (`machine-at.js`). */
+/** Choose a machine: its list of agents, drawn from its own store (`machine-at.js`). */
 function choose(id, agent = null) {
-  place = chosenPlace(machineAt, id, agent, place, () => history)
+  typeBy = 0
+  place = chosenPlace(machineAt, id, agent, place, () => history, !narrow())
   follow()
   paint()
+}
+/** How long the cursor waits for a conversation that is still being read from its machine. */
+const TYPE_MS = 10_000
+/** Until when an orchestrator just pressed takes the cursor, once it is drawn; 0 is never. */
+let typeBy = 0
+/** The conversation in the panel, in front and open, with the page behind it left as it is. */
+function showTalk() {
+  shellsBeside?.leave()
+  if (!onTalk() && document.body.classList.contains('tade-folded')) dock?.fold(false, false)
+  paint()
+}
+/** The conversation still on the whole page, over another machine's agents now. */
+function wholeOver(behind) {
+  place = { ...HOME, view: 'tade', machine: behind.machine }
+  history.replaceState({ behind: pathOf(behind) }, '', pathOf(place))
 }
 /** A stream beside this machine's own: another machine's, or one orchestrator's conversation. */
 const following = (store, on) =>
@@ -437,6 +480,12 @@ function go(asked, how, keeps = false) {
   const next = onMachine(asked, place)
   // On a desk the terminals are beside the orchestrator, and where you are stays.
   if (besideTalk(next) && shellsBeside !== null) return shellsBeside.to(next)
+  if (how === 'push') typeBy = 0
+  // Nor is the conversation a page there: only ⤢ gives it the whole of it (`keeps`).
+  if (next.view === 'tade' && next.task === null && !keeps && deskHere()) {
+    if ((next.machine ?? HERE) !== (place.machine ?? HERE)) choose(next.machine ?? HERE)
+    return showTalk()
+  }
   if (next.view === 'tade' && !keeps) shellsBeside?.leave()
   const path = pathOf(next)
   const from = pathOf(place)
@@ -455,7 +504,9 @@ function go(asked, how, keeps = false) {
     onTree(next) ||
     onShells(next) ||
     onPlain(next)
-  if (how === 'push') history.pushState({ opened, from }, '', path)
+  // `behind` is the page ⤢ was pressed on, so a reload keeps it whole and an old link does not.
+  const whole = keeps && next.view === 'tade' ? { behind: from } : {}
+  if (how === 'push') history.pushState({ opened, from, ...whole }, '', path)
   else if (how === 'replace') history.replaceState(history.state, '', path)
   paint()
 }
@@ -513,7 +564,7 @@ function wireLinks() {
     else if (next.task !== null && narrow())
       (docOf(next.task) === null ? pane : docs).node.focus({ preventScroll: true })
     else if (next.view !== 'you' && next.task === null)
-      (onTalk() ? talk.front() : screens).node.focus({ preventScroll: true })
+      (next.view === 'tade' ? talk.front() : screens).node.focus({ preventScroll: true })
   })
   addEventListener('popstate', () => {
     place = placeOf(location.search)
@@ -646,6 +697,12 @@ function draw() {
     place = { ...HOME, view: 'agents', project: asked.project, machine: asked.machine }
     history.replaceState(history.state, '', pathOf(place))
     shellsBeside.to(asked)
+  }
+  // An old address of the conversation on a desk: that machine's agents, with the panel open on it.
+  if (onTalk() && deskHere() && history.state?.behind === undefined) {
+    place = machineAt.back(place.machine ?? HERE)
+    history.replaceState({}, '', pathOf(place))
+    showTalk()
   }
   // Grouped by the machine's own fold where it sends one (`foldedRows`).
   offered.due(now)
@@ -794,6 +851,13 @@ function draw() {
   if (!drawerTerminals) shellsBeside?.update({ project: cross ? null : project, now })
   else shellsBeside?.rest()
   talk.update({ store: held.store, rows, now, on: onTalk(), alone, open })
+  // Once the one pressed is drawn: what is hidden, or still being read, takes no cursor.
+  if (typeBy > 0 && talkOf(talk.store(held.store))) {
+    // Never out of something somebody has begun to type in since.
+    const field = document.activeElement?.closest?.('input, textarea, [contenteditable]')
+    if (Date.now() < typeBy && (field ?? null) === null) talk.type()
+    typeBy = 0
+  }
   team.update({ store: held.store, rows, now, on: onTalk() })
   // The title, badge, pulse and notification over what waits (`inbox-held.js`).
   const crossedSaid = inbox.heed(
@@ -824,7 +888,10 @@ function railIn(need, now, total, terminalView) {
   // Said in each one's name where it runs, so `Tade` is never read as a Tade Server named so.
   const own = places.find((one) => one.id === HERE)?.name ?? 'this machine'
   tades = tadesOf(talk.shown(), ownRows, talkOf(held.own)?.busy === true, own)
-  const talking = onTalk()
+  // The one open is the one in the panel, where there is one: not folded, nor behind a terminal.
+  const talking =
+    onTalk() ||
+    (panelHere() && !document.body.classList.contains('tade-folded') && shellsBeside?.on() !== true)
   const grouped = (all) => machineTades(all, tades, chosen, talking)
   const tiles = grouped(tilesOf(places, onInbox ? '' : chosen, need, now, ownAgents))
   // One machine alone is still named above the screens in the phone's drawer, and on the rail where

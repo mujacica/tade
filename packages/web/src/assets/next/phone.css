@@ -90,47 +90,70 @@
 .drawer-machines {
   padding-top: var(--s3);
 }
+/* A machine's box: its row with the press for its only orchestrator, then, where it has several,
+   theirs inside it. The box is what is chosen (`frame.css`), so the row has no ground of its own. */
+.phone-drawer .machine {
+  position: relative;
+}
+/* Less the box's edge, so the words have the width a row without one has. */
 .phone-drawer .drawer-machine {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
-  align-items: center;
-  gap: var(--s3);
-  min-height: 56px;
-  padding: var(--s2);
+  padding: calc(var(--s2) - 1px);
   border-radius: var(--r2);
-  color: var(--ink);
 }
 .phone-drawer .drawer-machine.on {
-  background: var(--sel);
+  background: none;
+}
+/* Beside the name alone: what the machine is doing keeps the whole row under it, as a machine
+   with no press has (`browser-machine-line.ts`). */
+.phone-drawer .machine-talk {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: var(--tap);
+  height: var(--tap);
+  padding-bottom: var(--s2);
+}
+.phone-drawer .machine:has(> .machine-talk:not([hidden])) .drawer-machine .m-words > b {
+  margin-right: var(--s5);
+}
+.phone-drawer .machine-talk .ic {
+  width: 20px;
+  height: 20px;
 }
 .phone-drawer .rail-tile {
   width: 40px;
   height: 40px;
-  margin-bottom: 0;
 }
-.phone-drawer .rail-tip,
-.phone-drawer .rail-status {
-  display: none;
-}
-/* An orchestrator, in from the machine it runs on. */
-.phone-drawer .drawer-tade {
+.drawer-tades {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
-  align-items: center;
-  gap: var(--s3);
-  min-height: 44px;
-  /* In from its machine's row: past the letter's edge. */
-  margin-left: calc(var(--s6) + var(--s4));
+  gap: 2px;
+  /* In from its machine's row, under its name. */
+  margin: 0 3px 3px calc(var(--s6) + var(--s5) - var(--s1));
+  padding-top: 3px;
+  border-top: 1px solid var(--line2);
+}
+.phone-drawer .drawer-tade {
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  min-height: var(--tap);
   padding: var(--s1) var(--s2);
-  border-radius: var(--r2);
-  color: var(--ink);
+  border: 1px solid transparent;
+  border-radius: var(--r);
 }
 .phone-drawer .drawer-tade.on {
-  background: var(--sel);
+  border-color: var(--line2);
+  background: var(--bg);
+}
+.drawer-tade.on .m-words {
+  font-weight: 650;
+}
+.tade-open {
+  display: grid;
+  color: var(--dim);
 }
 .phone-drawer .rail-tade {
   width: 28px;
-  height: 28px;
+  height: 24px;
+  font-size: var(--fs2);
 }
 .drawer-tade .m-words {
   display: block;

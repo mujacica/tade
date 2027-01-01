@@ -27,6 +27,7 @@ import {
   SIZES,
   type Size,
   shots,
+  toTalk,
   uncut,
 } from './desk-harness.ts'
 
@@ -157,7 +158,7 @@ async function opened(
   page.on('console', (one) => {
     if (one.type?.() === 'error' && !one.text?.().includes('404')) noise.push(one.text?.() ?? '')
   })
-  await page.goto(origin + path)
+  await toTalk(page, origin, path)
   await page.waitForSelector('.tade .ti', { state: 'attached', timeout: 8_000 })
   // Tade's own page is the panel whole: there is nowhere to move it, and nothing to move it by.
   if (path !== '/?v=tade') await until(page, `document.querySelector('.dock-press') !== null`)

@@ -29,6 +29,13 @@ export const compactTalk = () =>
   globalThis.matchMedia?.(COMPACT).matches === true &&
   globalThis.document?.documentElement?.classList.contains('terminals-tablet') !== true
 
+/** A wide page too short for the panel (`talk.css`): the conversation is one line there too. */
+const SHORT = '(min-width: 721px) and (max-height: 520px)'
+/** Whether the page has the panel at all: a desk, or a tablet. Everywhere else Tade is a page. */
+export const panelHere = () => !compactTalk() && globalThis.matchMedia?.(SHORT).matches !== true
+/** A desk: the panel, and no Tade among the screens' own tabs. */
+export const deskHere = () => panelHere() && globalThis.matchMedia?.(COMPACT).matches !== true
+
 /**
  * What was said, as one line for the head it folds to: its prose, without a table's rows or
  * the marks markdown draws with, so `| Plan | Used |` is never what is read there.
@@ -91,20 +98,10 @@ export function talkScreen(ctx, of = { id: null }) {
     icon: 'chevron',
     does: () => ctx.foldTade(),
   })
-  /** Whether ⤢ took it to the whole page, so pressed again it goes back where it was. */
-  let wentFull = false
   const full = button('', {
     kind: 'bare talk-full',
     icon: 'full',
-    does: () => {
-      if (view?.on !== true) {
-        wentFull = true
-        return ctx.screen('tade', true)
-      }
-      if (wentFull) history.back()
-      else ctx.screen('you')
-      wentFull = false
-    },
+    does: () => (view?.on === true ? ctx.unfull() : ctx.screen('tade', true)),
   })
   into(head, back, title, tabsAt, newest, jobsHead, hstop, fold, full)
   // Where it is only its line (`is-line`), the line is a press: back where it was on a desk folded
@@ -599,7 +596,6 @@ export function talkScreen(ctx, of = { id: null }) {
       const wl = next.on ? `Put ${name} back beside the work` : `${name} on the whole page`
       if (full.getAttribute('aria-label') !== wl) full.setAttribute('aria-label', wl)
       classOn(full, 'on', next.on)
-      if (!next.on) wentFull = false
       if (busy && !now) ctx.announce(`${name} answered.`)
       busy = now
       if (now && ticking === null)

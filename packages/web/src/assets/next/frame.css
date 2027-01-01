@@ -267,61 +267,26 @@ body.on-inbox .grip-side {
 .rail-brand {
   margin-bottom: var(--s2);
 }
-/* Leave air after the status and before the next tile's selection ring,
-   without making the letter boxes any bigger. The top padding matches the air
-   above the rule: the rail's gap and the ring cancel out, leaving the tile's
-   bottom room less the Threads label's line. */
 .rail-tiles {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
   align-items: center;
-  gap: var(--s3);
+  gap: var(--s2);
   min-height: 0;
   overflow-y: auto;
-  padding-top: calc(var(--s4) + var(--s4) + var(--s1) - 2px - var(--fs1) * 1.2);
   width: 100%;
-}
-/* A machine, and under it the orchestrators that run on it: one ground says they belong together. */
-.rail-group {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  align-items: center;
-  width: 100%;
-}
-.rail-tades {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--s2);
-  width: calc(100% - var(--s2));
-  margin-bottom: var(--s2);
-  padding: var(--s2) 0 var(--s1);
-  border-radius: var(--r2);
-  background: var(--hover);
-}
-.rail-tades[hidden] {
-  display: none;
-}
-.rail-tades .rail-tade {
-  width: 24px;
-  height: 24px;
-  margin-bottom: calc(var(--s4) + 2px);
-  font-size: var(--fs1);
-}
-.rail-tades .rail-tade.on {
-  box-shadow: 0 0 0 2px var(--amber);
-}
-.rail-tades .rail-tade::before {
-  display: none;
 }
 .rail-rule {
   flex: none;
   width: 28px;
   height: 1px;
+  /* As far from the first machine's box as from the word over it, with Threads' less air below. */
+  margin-bottom: calc(var(--s1) + 1px);
   background: var(--line2);
 }
+/* The square a letter is drawn in, in the drawer and the sheet: a machine's, or smaller an
+   orchestrator's. On the rail it is the letter inside the press that has these (below). */
 .rail-tile {
   position: relative;
   flex: none;
@@ -334,41 +299,82 @@ body.on-inbox .grip-side {
   color: var(--main-ink);
   font: 600 var(--fs3) / 1 var(--mono);
   text-decoration: none;
-  /* Room for the ring, the name and the line under it in either state: selecting
-     paints a shadow outside the tile, so it moves neither the tile nor its words. */
-  margin-bottom: calc(var(--s4) + var(--s4) + var(--s1) - 2px);
 }
-.rail-tile:hover {
-  filter: brightness(1.08);
-}
-.rail-tip {
-  position: absolute;
-  /* The ring takes --s1 of air and 2px; the name follows close under it. */
-  top: calc(100% + var(--s1) + 2px);
-  left: 50%;
-  transform: translateX(-50%);
-  width: calc(var(--w-rail) - var(--s2));
+.rail-tip,
+.rail-status {
+  max-width: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   text-align: center;
   font: 500 var(--fs1) / 1.2 var(--ui);
   color: var(--dim);
+}
+.rail-tip {
+  text-overflow: ellipsis;
+}
+/* One place on the rail is one box: its square, its name and its state are its press, as wide as
+   the box, and where you are is drawn on the box and never as a ring around the square alone. Its
+   edge is there unchosen too, without a colour, so choosing one moves nothing. */
+.rail > .rail-tile,
+.machine {
+  border: 1px solid transparent;
+  border-radius: var(--r2);
+}
+.rail > .rail-tile,
+.rail .machine {
+  flex: none;
+  width: calc(100% - var(--s1));
+}
+.rail > .rail-tile.on,
+.machine.on {
+  border-color: var(--line2);
+  background: var(--card);
+}
+.rail > .rail-tile:not(.on):hover,
+.rail .machine:not(.on):has(> .rail-tile:hover) {
+  background: var(--hover);
+}
+.rail .rail-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  height: auto;
+  padding: var(--s2) 0;
+  background: none;
+  color: var(--dim);
+}
+.rail > .rail-tile {
+  width: calc(100% - var(--s1));
+}
+.rail > .rail-threads {
+  padding-bottom: var(--s1);
+}
+.rail .rail-letter,
+.rail-threads > .ic {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-bottom: var(--s1);
+  border-radius: var(--r2);
+  background: var(--tile, var(--m-off));
+  color: var(--main-ink);
+}
+.rail-threads > .ic {
+  padding: var(--s2);
+  color: inherit;
+}
+.rail .tone-off .rail-letter {
+  color: var(--dim);
+}
+/* The Inbox's word comes before its count, for its name (`railOf`), and is drawn under it. */
+.rail-inbox .rail-letter {
+  order: -1;
 }
 /* What is going on there, under its name: one count, in the tone of what it
    counts, as the window's rail says it (`rail.js` `statusIn`). */
-.rail-status {
-  position: absolute;
-  top: calc(100% + var(--s4) + var(--s1));
-  left: 50%;
-  transform: translateX(-50%);
-  width: calc(var(--w-rail) - var(--s2));
-  overflow: hidden;
-  white-space: nowrap;
-  text-align: center;
-  font: 500 var(--fs1) / 1.2 var(--ui);
-  color: var(--dim);
-}
 .rail-status[data-tone="running"],
 .rail-status[data-tone="tade"] {
   color: var(--st-work);
@@ -393,25 +399,102 @@ body.on-inbox .grip-side {
 }
 .rail-tile.on .rail-tip {
   color: var(--ink);
-}
-/* Where you are: an equal gap on every side, then a 2px ring. A shadow is
-   centred on the tile and paints outside its box, so selection changes no layout. */
-.rail-tile.on {
-  box-shadow:
-    0 0 0 var(--s1) var(--rail),
-    0 0 0 calc(var(--s1) + 2px) var(--line2);
+  font-weight: 650;
 }
 /* The edge says what is happening there, in the tone the marks are drawn in. */
 .rail-tile::before {
   content: "";
   position: absolute;
-  left: calc((32px - var(--w-rail)) / 2);
-  top: 50%;
-  bottom: auto;
-  height: calc(100% - var(--s3));
-  transform: translateY(-50%);
+  top: calc(var(--s2) + var(--s1));
+  left: -3px;
   width: 3px;
+  height: 24px;
   border-radius: 0 2px 2px 0;
+}
+/* A machine that is not answering is drawn from what it last said: its square is dashed. */
+.rail .rail-tile:is(.stale, .down) > .rail-letter,
+.m-row .rail-tile:is(.stale, .down) {
+  outline: 1px dashed var(--line2);
+  outline-offset: 1px;
+}
+
+/* A machine's orchestrators, where it has several: in its own box, under a hairline. Each is a
+   speech bubble, as Tade's own screen is, so none is read as a machine with the same letter; the
+   one open has a box of its own inside the machine's. */
+.rail-tades {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 1px;
+  padding-top: 1px;
+  border-top: 1px solid var(--line2);
+}
+.rail .rail-tade {
+  padding: var(--s2) 0 var(--s1);
+}
+.rail .rail-tade .rail-letter {
+  width: 24px;
+  height: 20px;
+  margin-bottom: calc(var(--s1) + 2px);
+  border-radius: var(--r);
+  font-size: var(--fs1);
+}
+.rail-tade::before {
+  display: none;
+}
+.rail .rail-tade .rail-letter::after,
+.drawer-tade .rail-tile::after {
+  content: "";
+  position: absolute;
+  top: calc(100% - 1px);
+  left: 5px;
+  width: 7px;
+  height: 5px;
+  background: inherit;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+.rail-tade:hover {
+  background: var(--hover);
+}
+/* Its edge is a shadow inside it, so a name has the whole width of the box. */
+.rail .rail-tade.on {
+  background: var(--rail);
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+.rail-tade.on .rail-tip {
+  font-weight: 500;
+}
+/* A machine's only orchestrator, a press from the machine (`rail.js` `talkPress`). On a desk its
+   conversation is under the page once the machine is chosen, so the rail has the press only where
+   it would not be: folded away, behind a terminal, or on a screen with no room for it — and where it
+   has the whole page, which choosing the machine ends and this press keeps. The drawer
+   always has it (`phone.css`). */
+.machine-talk {
+  display: grid;
+  place-items: center;
+  border-radius: var(--r);
+  color: var(--dim);
+}
+.machine-talk:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.rail .machine-talk {
+  height: 28px;
+  margin: 0 3px 3px;
+}
+@media (min-height: 521px) {
+  :root:not(.nav-tade:not(.terminals-tablet))
+    body:not(.tade-folded, .on-talk, :has(> .tade.on-shell))
+    .rail
+    .machine-talk {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  .rail .machine-talk {
+    height: var(--tap);
+  }
 }
 .rail-tile.edge-need::before {
   background: var(--st-need);
@@ -476,7 +559,9 @@ body.on-inbox .grip-side {
 .rail-threads:hover {
   color: var(--ink);
 }
-.rail-tile.stale {
+/* Fainter where it is only what was last said: the square, never the words under it. */
+.m-row .rail-tile.stale,
+.rail .stale > .rail-letter {
   opacity: 0.7;
 }
 .rail-badge {
@@ -500,6 +585,20 @@ body.on-inbox .grip-side {
   border-radius: 50%;
   top: -3px;
   right: -3px;
+}
+/* On the rail the press is as wide as its box, so a badge is placed from the middle of it. */
+.rail .rail-badge {
+  top: 2px;
+  right: auto;
+  left: calc(50% + 5px);
+  box-shadow: 0 0 0 2px var(--rail);
+}
+.rail .on > .rail-badge {
+  box-shadow: 0 0 0 2px var(--card);
+}
+.rail .rail-badge.is-dot {
+  top: 5px;
+  left: calc(50% + 9px);
 }
 
 /* Along the top: the machine's name (a phone's), the project tabs, and Find. */

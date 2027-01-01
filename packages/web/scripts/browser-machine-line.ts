@@ -162,7 +162,8 @@ const ROWS = (sheet: string) => `[...document.querySelectorAll('${sheet} .m-row'
   return {
     name: name.textContent, line: line?.textContent ?? '', shown: drawn.map((one) => one.textContent).join(''),
     nameRows: rows(name), lineRows: !line ? 1 : parts.length > 0 ? new Set(drawn.map((one) => Math.round(box(one).top))).size : rows(line), height: box(row).height,
-    square: Math.abs(tile.width - tile.height) < 0.5,
+    // A machine's tile is square; an orchestrator's is a bubble, a little wider than it is tall.
+    square: row.matches('.drawer-tade') ? tile.width > tile.height : Math.abs(tile.width - tile.height) < 0.5,
     half: drawn.slice(1).some((one) => one.scrollWidth > one.clientWidth + 1 || box(one).right > box(line).right + 1),
     over: row.scrollWidth > row.clientWidth + 1,
   }

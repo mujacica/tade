@@ -423,7 +423,7 @@ describe('the orchestrators under the machine they run on', () => {
   }
   const vps = linked(server('vps', { projects: [] }))
 
-  it('are a row each: this machine’s under it, and a server’s one under the server', () => {
+  it('are a row each where the machine has several, and a server’s only one is not listed', () => {
     const rows = railOf(world(), { ...several, ...vps }, RAIL.most).map((row) => row.trimEnd())
     expect(rows.slice(7)).toEqual([
       '',
@@ -434,7 +434,6 @@ describe('the orchestrators under the machine they run on', () => {
       '',
       '  [V] vps',
       '      idle',
-      '  [T] Tade',
     ])
     // Folded to the boxes, the letters stay in the boxes' columns.
     expect(railOf(world(), { ...several, ...vps }, RAIL.boxes)[11]).toBe('  [N]•')
@@ -452,7 +451,9 @@ describe('the orchestrators under the machine they run on', () => {
     const at = (row: number) =>
       hits.find((hit) => hit.row === row && hit.target.kind !== 'scroll')?.target
     expect(at(11)).toEqual({ kind: 'action', name: 'talk-with:northwind' })
-    expect(at(15)).toEqual({ kind: 'bottom-tab', tab: talkTab('vps') })
+    // The server's own conversation is a press on the server: standing on it puts it at the foot.
+    expect(at(13)).toEqual({ kind: 'machine', machine: 'vps' })
+    expect(at(15)).toBeUndefined()
   })
 
   it('draw the rail with one machine and nothing waiting, and none is listed where there is one', () => {
@@ -463,6 +464,8 @@ describe('the orchestrators under the machine they run on', () => {
         .join('\n'),
     ).toContain('[N]•')
     expect(railOf(world(), vps, RAIL.most).join('\n')).not.toContain('Tade')
+    const one = { orchestrators: several.orchestrators.slice(0, 1) }
+    expect(railOf(world(), { ...one, ...vps }, RAIL.most).join('\n')).not.toContain('Tade')
   })
 })
 

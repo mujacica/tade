@@ -10,9 +10,6 @@
     display: inline-flex;
   }
 }
-.places-sheet .rail-tile {
-  margin-bottom: 0;
-}
 .places-sheet .rail-tip,
 .places-sheet .rail-status {
   display: none;
@@ -112,22 +109,13 @@
 .m-row .rail-tile {
   width: 44px;
   height: 44px;
-  margin-bottom: 0;
 }
-/* The row owns the selection and hover: the tile is square
-   whatever the words beside it, and its edge is as tall as it is. */
-.m-row .rail-tile.on {
-  box-shadow: none;
-}
-.m-row .rail-tile:hover {
-  filter: none;
-}
+/* The tile is square whatever the words beside it, and its edge is as tall as it is. */
 .m-row .rail-tile::before {
   top: 0;
   bottom: 0;
   left: calc(-1 * var(--s2));
   height: auto;
-  transform: none;
 }
 .m-words {
   display: grid;

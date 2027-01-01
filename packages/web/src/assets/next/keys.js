@@ -77,7 +77,7 @@ export function wireKeys(ctx, { moving, pane, docs, screens, talk, card, onTalk,
     else if (!after && !card.node.hidden && cardKey(card, key, event)) return
     else if (after && key === 'h') ctx.screen('you')
     else if (after && key === 'p') ctx.screen('projects')
-    else if (after && key === 't') ctx.screen('tade')
+    else if (after && key === 't') ctx.toTalk()
     else if (after && key === 'd') ctx.screen('docs')
     else if (key === 'g') g = performance.now()
     else if (key === '/') ctx.find()

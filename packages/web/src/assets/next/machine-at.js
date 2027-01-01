@@ -4,6 +4,7 @@
 // keeps it for this page alone.
 
 import { emptyStore } from '../store.js'
+import { backToList } from './agents-at.js'
 import { DESK, HOME, pathOf, placeOf } from './place.js'
 
 const MACHINE_AT_KEY = 'tade.next.machineAt'
@@ -11,9 +12,16 @@ const MACHINE_AT_KEY = 'tade.next.machineAt'
 /** The most machines kept: far more than anybody links, and a bound on what a device holds. */
 const MOST = 32
 
-/** Whether an address is somewhere to come back to on a machine: anything but its Inbox, which is every machine's. */
-export function keptOn(place) {
-  return place.view !== 'you'
+/**
+ * The agents of where somebody is: that project's list, with the agent open there. Null where the
+ * place has neither, as the Inbox and every other screen that is no machine's agents.
+ */
+export function agentsIn(place) {
+  const agent = backToList(place) ? place.task : null
+  if (agent === null && place.view !== 'agents' && place.project === null) return null
+  const [, project = place.project] = /^([^/:]+)\/[^/]+$/.exec(agent ?? '') ?? []
+  const { projects, byProject, machine } = place
+  return { ...HOME, projects, byProject, machine, view: 'agents', project, task: agent }
 }
 
 /** What is kept, as read: machine id to address, each one this page may go to. */
@@ -58,11 +66,12 @@ function keep(all) {
 export function machineAtHeld() {
   const held = kept()
   return {
-    /** Where the page is now, written down under its machine. */
+    /** The agents the page is at, written down under their machine: any other screen leaves the last. */
     seen(place) {
-      if (!keptOn(place)) return
+      const agents = agentsIn(place)
+      if (agents === null) return
       const id = place.machine ?? 'here'
-      const at = pathOf(place)
+      const at = pathOf(agents)
       if (held.get(id) === at) return
       held.delete(id)
       held.set(id, at)
@@ -73,8 +82,9 @@ export function machineAtHeld() {
     back(id, fallback = { ...HOME, view: 'agents', machine: id }) {
       const at = held.get(id)
       if (at === undefined) return fallback
-      const place = placeOf(at.slice(DESK.length))
-      return { ...place, machine: id }
+      // An older page kept whichever screen it was: what is come back to is the agents.
+      const place = agentsIn(placeOf(at.slice(DESK.length)))
+      return place === null ? fallback : { ...place, machine: id }
     },
   }
 }
@@ -91,23 +101,22 @@ export function storesFor() {
 }
 
 /**
- * Where choosing a machine lands, written into the address so a reload and
- * Back land there: where it was left on this device, else its agents — the
- * agent named, where one is — and never this machine's Inbox, which is every
- * machine's and its own tile.
+ * Where a press on a machine lands, its address pushed: always its list of agents, the machine you
+ * are on included, whatever screen it was left at (Amir, 1 Jan). The agent left open there is beside
+ * the list (23 Dec) where there is a beside; `beside` false, a phone, is the list alone. `agent`
+ * names one instead, as a row of the Inbox does.
  */
-export function chosenPlace(at, id, agent, now, history) {
+export function chosenPlace(at, id, agent, now, history, beside = true) {
+  const mine = (now.machine ?? 'here') === id ? agentsIn(now) : null
   const back =
     agent === null
-      ? at.back(id)
+      ? (mine ?? at.back(id))
       : { ...HOME, view: 'agents', project: agent.project, task: agent.task }
-  const next = { ...(back.view === 'you' ? { ...back, view: 'agents' } : back), machine: id }
+  const next = { ...back, task: agent === null && !beside ? null : back.task, machine: id }
   const path = pathOf(next)
   const here = `${globalThis.location?.pathname ?? ''}${globalThis.location?.search ?? ''}`
   if (here !== path) history().pushState({}, '', path)
-  return next.task === null && now.machine === id && now.view !== 'you'
-    ? { ...now, machine: id }
-    : next
+  return next
 }
 
 /**

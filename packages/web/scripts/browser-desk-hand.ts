@@ -26,6 +26,7 @@ import {
   SIZES,
   type Size,
   shots,
+  toTalk,
   uncut,
 } from './desk-harness.ts'
 
@@ -141,7 +142,7 @@ async function handed(made: Engine, origin: string, state: object, size: Size): 
   })
   // Type first, then leave the conversation for the Inbox. The hand-over
   // must not put its own words into this draft or clear it.
-  await page.goto(`${origin}/?v=tade`)
+  await toTalk(page, origin)
   await page.waitForSelector('.talk-dock textarea', { timeout: 8_000 })
   await page.fill('.talk-dock textarea', 'keep this unsent')
   await page.goto(`${origin}/?i=${encodeURIComponent(ITEM)}`)

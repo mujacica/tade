@@ -352,22 +352,14 @@ interface TadeOf {
   target: Target
 }
 
-/** The orchestrators on a machine, where this one has several to choose between; none otherwise. */
+/**
+ * The orchestrators on a machine, where that machine has several to choose between; none where it
+ * has one, which its own tile says and standing on it puts at the foot. A server has one for
+ * whoever is linked to it, so none is ever listed under one.
+ */
 function tadesOf(view: MachineView, state: AppState, frame: Frame): TadeOf[] {
-  const here = frame.orchestrators
-  if (here === undefined) return []
-  if (!view.here)
-    return view.talk === null
-      ? []
-      : [
-          {
-            badge: badgesOf([{ name: 'Tade', here: false }])[0] as Badge,
-            name: 'Tade',
-            mark: view.talk.mark,
-            on: state.bottom === view.talk.tab,
-            target: { kind: 'bottom-tab', tab: view.talk.tab },
-          },
-        ]
+  const here = view.here ? (frame.orchestrators ?? []) : []
+  if (here.length < 2) return []
   const badges = badgesOf(here.map((one) => ({ name: one.name, here: false })))
   return here.map((one, i) => ({
     badge: badges[i] as Badge,

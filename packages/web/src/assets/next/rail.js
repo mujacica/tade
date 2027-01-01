@@ -26,6 +26,7 @@ import {
   machineParts,
   railText,
 } from '../rail-said.js'
+import { HOME, pathOf } from './place.js'
 import { agoSaid } from './words.js'
 
 /** This machine's id on the rail: `places.ts`' `HERE`. */
@@ -327,7 +328,8 @@ export function tilesOf(places, chosen, hereNeed, now, hereAgents = []) {
       // Its tone: what its one count counts, quiet where it is not live (what it last said).
       tipTone: heard && place.state === 'live' ? (tip.parts[0]?.key ?? null) : null,
       said: tileSaid(place, need, now, heard ? status : null),
-      href: placePath(place.id),
+      // What the press does (`chosenPlace`), for a new tab: that machine's agents.
+      href: pathOf({ ...HOME, view: 'agents', machine: place.id }),
     }
   })
 }
@@ -466,18 +468,48 @@ function tadeIn(node, one) {
   classOn(badge, 'is-dot', one.fresh)
 }
 
-/** Each machine's tile with the orchestrators that run on it under it (`machineTades`). */
+/** A machine's only orchestrator, one press from the machine: its conversation (`machineTades`).
+ * `first` is what a drawer does before it is opened: close. */
+export function talkPress(ctx, first = () => {}) {
+  const node = el('a', { class: 'machine-talk' })
+  node.addEventListener('click', (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    first()
+    ctx.talkOn(node.tadeTalk.place, node.tadeTalk.id)
+  })
+  return into(node, icon('talk'))
+}
+
+/** The press, named by whose it is; none on the machine you are on, or where several are listed. */
+export function talkPressIn(node, tile) {
+  const talk = tile.talk ?? null
+  node.hidden = talk === null
+  if (talk === null) return
+  node.tadeTalk = talk
+  const said = `Talk to ${talk.name} on ${tile.name}`
+  if (node.getAttribute('href') !== talk.href) node.setAttribute('href', talk.href)
+  if (node.getAttribute('aria-label') !== said) node.setAttribute('aria-label', said)
+  if (node.title !== said) node.title = said
+}
+
+/**
+ * One machine and what belongs to it, one box: its tile, name and state, then the orchestrators
+ * that run on it where it has several (`machineTades`). Being chosen is drawn on the box.
+ */
 function groupNode(ctx) {
   const tades = el('div', {
     class: 'rail-tades',
     attrs: { role: 'group' },
   })
-  return into(el('div', { class: 'rail-group' }), tileNode(ctx), tades)
+  return into(el('div', { class: 'machine rail-group' }), tileNode(ctx), talkPress(ctx), tades)
 }
 
 function groupIn(ctx, node, tile) {
-  const [machine, tades] = node.children
+  const [machine, talk, tades] = node.children
   tileIn(machine, tile)
+  talkPressIn(talk, tile)
+  classOn(node, 'on', tile.on)
   const its = tile.tades ?? []
   tades.hidden = its.length === 0
   tades.setAttribute('aria-label', `Orchestrators on ${tile.name}`)
@@ -492,8 +524,8 @@ function groupIn(ctx, node, tile) {
 
 /**
  * The rail, top to bottom: Tade's mark, the Inbox's tile — what waits on you on
- * every machine — Threads, then under a rule each machine, this one first, with the
- * orchestrators that run on it under it, which the top bar's tabs choose between too.
+ * every machine — Threads, then under a rule each machine, this one first, with its
+ * orchestrators in the same box where it has several, which the top bar's tabs choose between too.
  * Extensions and Settings are the foot bar's pair on a desk and the drawer's on a phone. It runs
  * the window's whole height (`frame.css`), as the window's rail does while anything
  * waits or a server is linked.

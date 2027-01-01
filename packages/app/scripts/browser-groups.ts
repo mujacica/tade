@@ -27,6 +27,7 @@ import {
   SIZES,
   type Size,
   shots,
+  toTalk,
   uncut,
 } from '../../web/scripts/desk-harness.ts'
 import { projector } from '../../web/src/reading.ts'
@@ -373,7 +374,7 @@ async function played(made: Engine, origin: string, state: object): Promise<void
   await until(page, `location.search.includes('v=groups')`)
 
   // One of several orchestrators, by its name, with its own projects along the top.
-  await page.goto(`${origin}/?v=tade`)
+  await toTalk(page, origin)
   await until(page, `document.querySelectorAll('.rail-tade').length > 1`)
   await page.evaluate(
     `[...document.querySelectorAll('.rail-tade')].find((one) => one.textContent.includes('Northwind')).click()`,

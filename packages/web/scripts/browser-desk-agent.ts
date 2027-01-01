@@ -38,6 +38,7 @@ import {
   type Size,
   shots,
   spoken,
+  toTalk,
   uncut,
 } from './desk-harness.ts'
 
@@ -1522,7 +1523,7 @@ async function phoneFixes(made: Engine, origin: string, state: object): Promise<
         )
         await shot('agent-fixed')
 
-        await page.goto(`${origin}/?v=tade`)
+        await toTalk(page, origin)
         await page.waitForSelector('.talk-dock textarea', { timeout: 8_000 })
         await page.waitForTimeout(400)
         const talk = (await page.evaluate(placeholder('.talk-dock textarea'))) as {
@@ -1632,7 +1633,7 @@ async function composerPairs(made: Engine, origin: string, state: object): Promi
           .map((one) => one.querySelector('.action-label')?.textContent ?? '')`)) as string[]
         await shot('agent-menu')
 
-        await page.goto(`${origin}/?v=tade`)
+        await toTalk(page, origin)
         await page.waitForSelector('.talk-dock textarea', { timeout: 8_000 })
         await page.setInputFiles('.talk-dock input[type=file]', [
           { name: 'composer.png', mimeType: 'image/png', buffer: pictureOf(800, 500) },

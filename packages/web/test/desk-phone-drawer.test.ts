@@ -212,33 +212,44 @@ describe('the phone drawer', () => {
     }
   })
 
-  it('lists each machine’s orchestrators under it, and opens one on the machine it runs on', () => {
+  it('draws a machine and its orchestrators as one box, and a lone one as a press on it', () => {
     const at = made()
-    const tade = (place: string, id: string | null, name: string) => ({
+    const tade = (place: string, id: string | null, name: string, on = false) => ({
       id,
       name,
       place,
       tone: 1,
       mono: name[0],
-      on: false,
+      on,
       href: '/?v=tade',
     })
     const [here, server] = tilesOf(places(), HERE, 2, NOW, [])
     at.drawer.update([
-      { ...here, tades: [tade(HERE, null, 'Tade'), tade(HERE, 'northwind', 'Northwind')] },
-      { ...server, tades: [tade('server', null, 'Tade')] },
+      {
+        ...here,
+        tades: [tade(HERE, null, 'Tade'), tade(HERE, 'northwind', 'Northwind', true)],
+        talk: null,
+      },
+      { ...server, tades: [], talk: tade('server', null, 'Tade') },
     ])
-    const rows = (at.drawer.node as StillElement).querySelector('.drawer-machines')!.children
-    expect(rows.map((one: StillElement) => one.querySelector('.m-words')?.textContent)).toEqual([
-      expect.stringContaining('laptop'),
-      'Tade',
-      'Northwind',
-      expect.stringContaining('build-box'),
-      'Tade',
+    const boxes = (at.drawer.node as StillElement).querySelector('.drawer-machines')!.children
+    expect(
+      boxes.map((box: StillElement) =>
+        box.querySelectorAll('.m-words').map((one) => one.textContent),
+      ),
+    ).toEqual([
+      [expect.stringContaining('laptop'), 'Tade', 'Northwind'],
+      [expect.stringContaining('build-box')],
     ])
-    rows[2]?.click()
+    expect(boxes.map((box: StillElement) => box.classList.contains('on'))).toEqual([true, false])
+    // The open one is marked with more than its colour.
+    expect(boxes[0]!.querySelectorAll('.tade-open').map((one) => one.hidden)).toEqual([true, false])
+    boxes[0]!.querySelectorAll('.drawer-tade')[1]?.click()
     expect(at.talked()).toEqual([HERE, 'northwind'])
     expect(at.closed()).toBe(1)
+    boxes[1]!.querySelector('.machine-talk')?.click()
+    expect(at.talked()).toEqual(['server', null])
+    expect(at.closed()).toBe(2)
   })
 
   it('never draws a 0 on a screen: only a count that is not nought', () => {

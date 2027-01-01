@@ -2202,6 +2202,8 @@ declare module '*/assets/next/job-open.js' {
 declare module '*/assets/next/talk.js' {
   export const COMPACT: string
   export function compactTalk(): boolean
+  export function panelHere(): boolean
+  export function deskHere(): boolean
   export function lineOf(words: string): string
   export function talkScreen(
     ctx: unknown,
@@ -3807,7 +3809,7 @@ declare module '*/assets/next/shares.js' {
 
 declare module '*/assets/next/machine-at.js' {
   type Place = import('*/assets/next/place.js').Place
-  export function keptOn(place: Place): boolean
+  export function agentsIn(place: Place): Place | null
   export function machineAtIn(kept: unknown): Map<string, string>
   export function machineAtHeld(): {
     seen(place: Place): void
@@ -3820,6 +3822,7 @@ declare module '*/assets/next/machine-at.js' {
     agent: { project: string; task: string } | null,
     now: Place,
     history: () => { pushState(state: unknown, title: string, path: string): void },
+    beside?: boolean,
   ): Place
   export function followIn(held: unknown, place: Place, open: unknown): void
   export function onMachine(next: Place, now: Place): Place

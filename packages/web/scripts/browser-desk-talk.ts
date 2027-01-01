@@ -33,6 +33,7 @@ import {
   SIZES,
   shots,
   spoken,
+  toTalk,
   uncut,
 } from './desk-harness.ts'
 
@@ -386,7 +387,7 @@ async function keyboard(
     } | null
   try {
     world(deskLines())
-    await page.goto(origin + OPEN)
+    await toTalk(page, origin, OPEN)
     await ready(page)
     await page.evaluate(
       `(() => { window.__view.height = ${Math.round(size.height * 0.57)}; window.__view.dispatchEvent(new Event('resize')) })()`,
@@ -609,7 +610,7 @@ async function phoneLayout(made: Engine, origin: string, state: object): Promise
       await until(`document.querySelector('.phone-drawer').hidden === true`)
     }
 
-    await page.goto(origin + OPEN)
+    await toTalk(page, origin, OPEN)
     await ready(page)
     await page.waitForTimeout(300)
     note('phone Tade keeps its composer', 'phone', await shown('.talk-dock'), 'Tade')
@@ -885,7 +886,7 @@ async function shortLayout(made: Engine, origin: string, state: object): Promise
     one.inputBottom <= one.bottom + 1
   try {
     world(deskLines(), { busy: true, since: NOW - 72_000, whose: mine })
-    await page.goto(origin + OPEN)
+    await toTalk(page, origin, OPEN)
     await ready(page)
     const tade = await keyboard('.talk-dock', '.talk-dock textarea')
     note(
@@ -1572,7 +1573,7 @@ async function laptopLayout(made: Engine, origin: string, state: object): Promis
       await mkdir(shots, { recursive: true })
       await page.screenshot({ path: join(shots, 'laptop-inbox.png') })
     }
-    await page.goto(origin + OPEN)
+    await toTalk(page, origin, OPEN)
     await ready(page)
     const header = await shown('.tade > .mh')
     const notes = !(await shown('.tade > .mh a'))
@@ -1698,7 +1699,7 @@ async function closed(made: Engine, origin: string, state: object, at: number): 
     note(check, where, ok(said), said.slice(0, 160))
   }
   const again = async () => {
-    await page.goto(origin + OPEN)
+    await toTalk(page, origin, OPEN)
     await ready(page)
     await page.waitForTimeout(600)
   }
@@ -1796,7 +1797,7 @@ async function signedOut(made: Engine, origin: string, state: object): Promise<v
   await page.evaluate(
     `localStorage.setItem('tade.next.unsent', JSON.stringify({ v: 1, device: 'x', talks: {} }))`,
   )
-  await page.goto(origin + OPEN)
+  await toTalk(page, origin, OPEN)
   await page.waitForTimeout(800)
   note('signed out', 'the Desk opened after', (await kept()) === 'nothing', await kept())
   await page.evaluate(`localStorage.setItem('tade.next.unsent', 'left')`)
@@ -1825,7 +1826,7 @@ async function turned(made: Engine, origin: string, state: object): Promise<void
     const context = await contextOf(made, size, true, state)
     const page = await context.newPage()
     try {
-      await page.goto(origin + OPEN)
+      await toTalk(page, origin, OPEN)
       await ready(page)
       await page.waitForTimeout(300)
       const seen = (await page.evaluate(`(() => {
@@ -1962,7 +1963,7 @@ async function shortApp(made: Engine, origin: string, state: object): Promise<vo
       const where = `${app ? 'home-screen app' : 'Safari tab'} @ ${width}x${glass}`
       const foot = app ? glass : laid
       try {
-        await page.goto(origin + OPEN)
+        await toTalk(page, origin, OPEN)
         await ready(page)
         await page.waitForTimeout(300)
         const at = (await page.evaluate(`(() => {
@@ -2011,7 +2012,7 @@ const open = async (made: Engine, origin: string, state: object, at = 6) => {
   page.on('console', (one) => {
     if (one.type?.() === 'error') noise.push(one.text?.() ?? '')
   })
-  await page.goto(origin + OPEN)
+  await toTalk(page, origin, OPEN)
   await ready(page)
   await page.waitForTimeout(300)
   return { context, page, noise }
@@ -2040,7 +2041,7 @@ async function looked(
         ...('busy' in look ? { busy: true, since: NOW - 72_000, whose: mine } : {}),
         ...('mine' in look ? { mine: false } : {}),
       })
-      await page.goto(origin + OPEN)
+      await toTalk(page, origin, OPEN)
       await ready(page)
       await page.waitForTimeout(400)
       if ('type' in look) {
@@ -2484,10 +2485,12 @@ async function sent(made: Engine, origin: string, state: object): Promise<void> 
   await page.keyboard.press('t')
   await page.waitForTimeout(250)
   const still = await page.evaluate(`document.querySelector('.talk-dock textarea').value`)
+  // `g t` is the panel with the cursor in it, over the page it was pressed on.
+  const typing = await page.evaluate(`document.activeElement?.closest?.('.talk-dock') != null`)
   note(
     'and is there after',
     'desk',
-    page.url().includes('v=tade') && still === 'half a thought',
+    !page.url().includes('v=tade') && still === 'half a thought' && typing === true,
     String(still),
   )
   // A message too long is said, and none of it is cut.
@@ -2688,7 +2691,7 @@ async function wide(made: Engine, origin: string, state: object): Promise<void> 
   const draft = await page.evaluate(
     `document.querySelector('.talk-dock textarea').value + '|' + document.querySelectorAll('.tade').length + '|' + document.body.classList.contains('on-talk')`,
   )
-  note('the same one', 'wide', draft === 'typed in the strip|1|true', String(draft))
+  note('the same one', 'wide', draft === 'typed in the strip|1|false', String(draft))
   const off = Number(
     await page.evaluate(
       `(() => { const one = document.querySelector('.talk-scroll'); return one.scrollHeight - one.scrollTop - one.clientHeight })()`,

@@ -11,7 +11,7 @@ import { icon } from '../icons.js'
 import { button, sheetGestures } from './make.js'
 import { HOME, pathOf, shellList } from './place.js'
 import { PLAIN_VIEWS } from './plain.js'
-import { partsIn } from './rail.js'
+import { partsIn, talkPress, talkPressIn } from './rail.js'
 
 /** The screens that are not settings, here rather than in Settings: Usage, at the foot. */
 export const MORE = ['usage']
@@ -169,7 +169,13 @@ function machineRow(ctx) {
 function tadeRow(ctx) {
   const row = el('a', { class: 'm-row drawer-tade' })
   const tile = el('span', { class: 'rail-tile rail-tade', attrs: { 'aria-hidden': 'true' } })
-  into(row, into(tile, el('span', { class: 'rail-letter' })), el('span', { class: 'm-words' }))
+  const open = into(el('span', { class: 'tade-open' }), icon('check'))
+  into(
+    row,
+    into(tile, el('span', { class: 'rail-letter' })),
+    el('span', { class: 'm-words' }),
+    open,
+  )
   row.addEventListener('click', (event) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
@@ -181,7 +187,8 @@ function tadeRow(ctx) {
 
 function tadeRowIn(row, one) {
   row.tadeTalk = one
-  const [tile, words] = row.children
+  const [tile, words, open] = row.children
+  open.hidden = !one.on
   tile.className = `rail-tile rail-tade tone-${one.tone}`
   tile.firstChild.dataset.drawn = one.mono
   textIn(words, one.name)
@@ -190,6 +197,16 @@ function tadeRowIn(row, one) {
   if (row.getAttribute('href') !== one.href) row.setAttribute('href', one.href)
   if (one.on) row.setAttribute('aria-current', 'page')
   else row.removeAttribute('aria-current')
+}
+
+/**
+ * A machine as the rail draws it, one box (`rail.js`'s `groupNode`): its row, the press for its
+ * only orchestrator, and where it has several a row each under it.
+ */
+function machineNode(ctx) {
+  const tades = el('div', { class: 'drawer-tades', attrs: { role: 'group' } })
+  const press = talkPress(ctx, () => ctx.closeSheet())
+  return into(el('div', { class: 'machine' }), machineRow(ctx), press, tades)
 }
 
 /** The phone's modal left drawer. `seat` moves the one screen nav, not a copy. */
@@ -289,18 +306,25 @@ export function phoneDrawerOf(ctx) {
         if (on) link.setAttribute('aria-current', 'page')
         else link.removeAttribute('aria-current')
       }
-      // Each machine, then the orchestrators that run on it, as the rail groups them.
-      const all = tiles.flatMap((one) => [
-        { key: one.id, one },
-        ...(one.tades ?? []).map((tade) => ({ key: `${one.id}\u001f${tade.id ?? ''}`, tade })),
-      ])
       keyed(
         rows,
-        all,
-        (each) => each.key,
-        (each) => (each.tade ? tadeRow(ctx) : machineRow(ctx)),
-        (row, { one, tade }) => {
-          if (tade) return tadeRowIn(row, tade)
+        tiles,
+        (one) => one.id,
+        () => machineNode(ctx),
+        (node, one) => {
+          const [row, talk, tades] = node.children
+          const its = one.tades ?? []
+          classOn(node, 'on', one.on)
+          talkPressIn(talk, one)
+          tades.hidden = its.length === 0
+          tades.setAttribute('aria-label', `Orchestrators on ${one.name}`)
+          keyed(
+            tades,
+            its,
+            (tade) => tade.id ?? 'own',
+            () => tadeRow(ctx),
+            tadeRowIn,
+          )
           row.dataset.place = one.id
           const [tile, words] = row.children
           const [mono, badge] = tile.children

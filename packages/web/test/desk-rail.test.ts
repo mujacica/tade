@@ -328,22 +328,30 @@ describe('the orchestrators under the machine they run on', () => {
   const drawn = (list: PlaceRow[], chosen: string, talking = true) =>
     machineTades(tilesOf(list, chosen, 0, NOW), two, chosen, talking)
 
-  it('are this machine’s own under it, and a Tade Server’s one under the server', () => {
+  it('are listed only on a machine that has several, each machine by its own count', () => {
     const [here, ipax] = drawn(places(), HERE)
     expect(here.tades.map((one: any) => [one.name, one.place, one.on])).toEqual([
       ['Tade', HERE, true],
       ['Northwind', HERE, false],
     ])
-    expect(ipax.tades.map((one: any) => [one.name, one.place, one.on, one.href])).toEqual([
-      ['Tade', 'ipax', false, '/?m=ipax&v=tade'],
-    ])
-    expect(ipax.tades[0].said).toBe('Tade, orchestrator on ipax')
+    expect(ipax.tades).toEqual([])
+    const one = machineTades(tilesOf(places(), HERE, 0, NOW), tadesOf([], []), HERE, true)
+    expect(one.map((tile) => tile.tades)).toEqual([[], [], []])
+  })
+
+  it('leave another machine’s only one a press away, and none on the machine you are on', () => {
+    const press = (all: any[]) => all.map((tile) => tile.talk?.href ?? null)
+    expect(press(drawn(places(), HERE))).toEqual([null, '/?m=ipax&v=tade', '/?m=lab&v=tade'])
+    // Several are listed, so this machine has no press either.
+    expect(press(drawn(places(), 'ipax'))).toEqual([null, null, '/?m=lab&v=tade'])
+    const one = machineTades(tilesOf(places(), 'ipax', 0, NOW), tadesOf([], []), 'ipax', true)
+    expect(press(one)).toEqual(['/?v=tade', null, '/?m=lab&v=tade'])
   })
 
   it('light the one whose conversation is the screen, on the machine it is of', () => {
     const lit = (all: any[]) =>
       all.flatMap((tile) => tile.tades.filter((one: any) => one.on).map(() => tile.id))
-    expect(lit(drawn(places(), 'ipax'))).toEqual(['ipax'])
+    expect(lit(drawn(places(), 'ipax'))).toEqual([])
     expect(lit(drawn(places(), HERE))).toEqual([HERE])
     expect(lit(drawn(places(), HERE, false))).toEqual([])
   })

@@ -170,7 +170,11 @@ describe('how a pane and a list are laid out', () => {
     expect(tile).toContain('width: 32px')
     expect(tile).toContain('height: 32px')
     expect(tile).toContain('place-items: center')
-    expect(ruled('next/frame.css', '.rail-tiles')).toContain('gap: var(--s3)')
+    expect(ruled('next/frame.css', '.rail-tiles')).toContain('gap: var(--s2)')
+    // Of Tade's one radius, and no letter square is a circle or a pill.
+    expect(ruled('next/frame.css', '.rail > .rail-tile,\n.machine')).toContain(
+      'border-radius: var(--r2)',
+    )
   })
 
   it('keeps a machine row’s tile square whatever its words, and its line one row', () => {
@@ -181,36 +185,43 @@ describe('how a pane and a list are laid out', () => {
     const tile = ruled('next/rail.css', '.m-row .rail-tile')
     expect(tile).toContain('width: 44px')
     expect(tile).toContain('height: 44px')
-    expect(tile).toContain('margin-bottom: 0')
     const edge = ruled('next/rail.css', '.m-row .rail-tile::before')
     expect(edge).toContain('top: 0')
     expect(edge).toContain('bottom: 0')
     expect(edge).toContain('height: auto')
-    expect(edge).toContain('transform: none')
     expect(ruled('next/rail.css', '.m-row:hover')).toContain('background: var(--hover)')
     const drawn = ruled('next/phone.css', '.phone-drawer .rail-tile')
     expect(drawn).toContain('width: 40px')
     expect(drawn).toContain('height: 40px')
   })
 
-  it('rings a selected rail tile without moving the tile or its labels', () => {
-    const selected = ruled('next/frame.css', '.rail-tile.on')
-    expect(selected).toContain('0 0 0 var(--s1) var(--rail)')
-    expect(selected).toContain('0 0 0 calc(var(--s1) + 2px) var(--line2)')
-    expect(selected).not.toMatch(
-      /(^|\s)(margin|padding|top|right|bottom|left|width|height|transform)\s*:/,
+  it('draws where you are on the whole machine, never as a ring around its tile, and moves nothing', () => {
+    const frame = read('next/frame.css')
+    const on = ruled('next/frame.css', '.rail > .rail-tile.on,\n.machine.on')
+    expect(on).toContain('border-color: var(--line2)')
+    expect(on).not.toMatch(/(^|\s)(margin|padding|top|right|bottom|left|width|height|border)\s*:/)
+    // The edge is there unchosen, without a colour, so a box is as big either way.
+    expect(ruled('next/frame.css', '.rail > .rail-tile,\n.machine')).toContain(
+      'border: 1px solid transparent',
     )
-    expect(ruled('next/frame.css', '.rail-tile')).toContain(
-      'margin-bottom: calc(var(--s4) + var(--s4) + var(--s1) - 2px)',
+    expect(frame).not.toMatch(/(^|\n)\.rail-tile\.on \{/)
+    expect(ruled('next/phone.css', '.phone-drawer .drawer-machine.on')).toContain(
+      'background: none',
     )
-    expect(ruled('next/frame.css', '.rail-tip')).toContain('top: calc(100% + var(--s1) + 2px)')
-    expect(ruled('next/frame.css', '.rail-status')).toContain(
-      'top: calc(100% + var(--s4) + var(--s1))',
+    // The one open among its orchestrators has a box of its own, inside the machine's.
+    expect(ruled('next/frame.css', '.rail .rail-tade.on')).toContain('inset 0 0 0 1px var(--line2)')
+    expect(ruled('next/phone.css', '.phone-drawer .drawer-tade.on')).toContain(
+      'border-color: var(--line2)',
     )
-    const edge = ruled('next/frame.css', '.rail-tile::before')
-    expect(edge).toContain('top: 50%')
-    expect(edge).toContain('height: calc(100% - var(--s3))')
-    expect(edge).toContain('transform: translateY(-50%)')
+  })
+
+  it('gives every press in the drawer’s machines a thumb’s size', () => {
+    const talk = ruled('next/phone.css', '.phone-drawer .machine-talk')
+    expect(talk).toContain('width: var(--tap)')
+    expect(talk).toContain('height: var(--tap)')
+    expect(ruled('next/phone.css', '.phone-drawer .drawer-tade')).toContain(
+      'min-height: var(--tap)',
+    )
   })
 
   it('gives chrome pills the standard button radius, and keeps deliberate circles', () => {

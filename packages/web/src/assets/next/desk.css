@@ -245,8 +245,8 @@ summary {
 summary::-webkit-details-marker {
   display: none;
 }
-/* An orchestrator's letter is the machine tile's rounded square, with the small radius on
-   these small identity tiles. Status and project dots keep their own circular rules. */
+/* An orchestrator's letter has the small radius on its small identity tile; beside a machine
+   it has a bubble's tail too (`frame.css`). Status and project dots keep their own circular rules. */
 .rail-tile.rail-tade,
 .team-tile,
 .th-own {

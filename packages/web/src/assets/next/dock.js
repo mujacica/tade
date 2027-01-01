@@ -50,15 +50,16 @@ export function dockOf(ctx, sizes, talk) {
     )
   }
 
-  /** ⌘J, ▾, or its line pressed: folded to one line along the bottom, or back where and as big as it was. */
-  function fold(on = !sizes.folded()) {
+  /** ⌘J, ▾, or its line pressed: folded to one line along the bottom, or back where and as big as it was.
+   * `types`: whether coming back puts the cursor in its box. */
+  function fold(on = !sizes.folded(), types = true) {
     sizes.fold(on)
     talk.through(() => classOn(document.body, 'tade-folded', on))
     ctx.announce(on ? 'Tade is folded: ⌘J brings it back.' : '')
     // Back from its line: at the newest of what was said, as any other way of opening it.
     if (!on) {
       talk.toFoot()
-      talk.type()
+      if (types) talk.type()
     }
     ctx.paint()
   }
