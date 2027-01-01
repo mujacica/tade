@@ -389,7 +389,9 @@ describe('a schedule that posts in a channel', () => {
     await channel('northwind', 'northwind')
     await nightly('here', '#northwind', 'news')
     await heart.schedules.runNow('news', false)
-    expect(asked.northwind?.join()).toContain('sum up the day')
+    // Told behind the run, once what it says is looked at again.
+    const times = () => asked.northwind?.filter((one) => one.includes('sum up the day')).length
+    await until('its owner was asked', () => times() === 1)
     expect(asked[TADE]?.join() ?? '').not.toContain('sum up the day')
 
     await nightly('ledger', '#northwind')
@@ -397,6 +399,7 @@ describe('a schedule that posts in a channel', () => {
     await heart.schedules.runNow('nightly', false)
     const fired = (await client.log.read({ types: ['schedule_fired'] })).at(-1)
     expect(fired?.detail).not.toHaveProperty('home')
+    await until('the project’s own was asked', () => times() === 2)
     expect(asked.bluefin?.join() ?? '').not.toContain('sum up the day')
   })
 })
