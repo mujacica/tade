@@ -131,6 +131,7 @@ it('says what waits on the person and how the queue stands, off the projection t
   expect(desk.welcome?.why.inThread).toBeTruthy()
   expect(desk.welcome?.why.todoParts).toBeTruthy()
   expect(desk.welcome?.why.todoWork).toBeTruthy()
+  expect(desk.welcome?.why.todoKept).toBeTruthy()
   // Before its Tade runs, nothing can be said: in words, never "nothing needs you".
   await expect(desk.glance()).rejects.toThrow(NOBODY_GLANCING)
 

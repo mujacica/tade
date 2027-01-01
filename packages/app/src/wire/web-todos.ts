@@ -16,6 +16,7 @@ import {
 } from '@tade/core'
 import {
   fitTodosSaid,
+  TODO_KEPT_SAID,
   TODO_RESULT_SAID,
   TODO_WORK_SAID,
   TODOS_READ_PAGE,
@@ -91,9 +92,9 @@ const workOf = (work: TodoWork, known: readonly string[]): TodoWorkOut => ({
 })
 
 /** One piece of work as a `tade/1` row says it: the page's own, its project never empty. */
-const workSaidOf = (work: TodoWork, known: readonly string[]): TodoWorkSaid => {
-  // What was kept is this page's: a `tade/1` row is strict, and an older device would refuse it.
-  const { kept: _, ...out } = workOf(work, known)
+const workSaidOf = (work: TodoWork, known: readonly string[], keeps: boolean): TodoWorkSaid => {
+  // What was kept only where it was asked: the row is strict, and an older device would refuse it.
+  const { kept, ...out } = workOf(work, known)
   return {
     ...out,
     project: out.project || NO_PROJECT,
@@ -103,6 +104,7 @@ const workSaidOf = (work: TodoWork, known: readonly string[]): TodoWorkSaid => {
         ? null
         : { state: cut(out.reviewed.state, 40), url: out.reviewed.url.slice(0, 500) },
     from: out.from === null ? null : out.from.slice(0, 300),
+    ...(keeps ? { kept: kept === null ? null : cut(kept, TODO_KEPT_SAID) } : {}),
   }
 }
 
@@ -141,14 +143,14 @@ export async function todosOut(
 /** The same rows as a frame-bounded `tade/1` read, a page at a time, in the shape every device reads. */
 export function todoReads(wire: Wiring, known: () => readonly string[]): WebTodoReads {
   return {
-    async list(from, most, parts = false, work = false) {
+    async list(from, most, parts = false, work = false, kept = false) {
       const all = todosInOrder(await read(wire), wire.now())
       const todos = all.slice(from, from + TODOS_READ_PAGE).map((item) => {
         const row = rowOf(item, wire.now(), known())
         const { task, project, asked, at, marks, open, confirmed, rev } = row
         // What came of it as the opened one on the page draws it (`oneOf`), bounded for a frame.
         const works = (of: TodoWork[]) =>
-          of.slice(0, TODO_WORK_SAID).map((one) => workSaidOf(one, known()))
+          of.slice(0, TODO_WORK_SAID).map((one) => workSaidOf(one, known(), kept))
         return {
           task,
           project: project || NO_PROJECT,

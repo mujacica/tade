@@ -90,9 +90,10 @@ export interface WebDocumentReads {
 export interface WebTodoReads {
   /**
    * One page of the whole machine's list, open first; `parts` with which part of it each row is
-   * in, `work` with what came of each, its follow-ups and when it comes back.
+   * in, `work` with what came of each, its follow-ups and when it comes back, `kept` with what
+   * removing each piece of that work kept.
    */
-  list(from: number, most: number, parts?: boolean, work?: boolean): Promise<string>
+  list(from: number, most: number, parts?: boolean, work?: boolean, kept?: boolean): Promise<string>
 }
 
 /**
@@ -493,23 +494,31 @@ export async function readHere(
   }
   if (ask.name === 'todos') {
     // The machine's whole list, a page from `from`, each row's part where `parts=1` asks it, and
-    // what came of each where `work=1` does.
+    // what came of each where `work=1` does, with what its removal kept where `kept=1` does.
     const from = query.get('from') ?? '0'
     const parts = query.getAll('parts')
     const work = query.getAll('work')
+    const kept = query.getAll('kept')
     const once = (said: string[]) => said.length === 0 || (said.length === 1 && said[0] === '1')
     if (
       ask.task !== 'here' ||
       ask.n !== null ||
       !WHOLE.test(from) ||
-      [...query.keys()].some((key) => key !== 'from' && key !== 'parts' && key !== 'work') ||
+      [...query.keys()].some((key) => !['from', 'parts', 'work', 'kept'].includes(key)) ||
       query.getAll('from').length > 1 ||
       !once(parts) ||
-      !once(work)
+      !once(work) ||
+      !once(kept)
     )
       return malformed
     if (!todos) return { body: null, refused: NO_TODO_READS }
-    const body = await todos.list(Number(from), most, parts.length === 1, work.length === 1)
+    const body = await todos.list(
+      Number(from),
+      most,
+      parts.length === 1,
+      work.length === 1,
+      kept.length === 1,
+    )
     return { body, refused: null }
   }
   if (

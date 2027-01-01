@@ -80,6 +80,12 @@ describe('the to-do list for a page', () => {
       JSON.parse(await todoReads(wire, () => []).list(0, READ_MOST, true, true)),
     )
     expect(said.todos[0]?.task).toBe('app/login')
+    expect(said.todos[0]?.work?.[0]).not.toHaveProperty('kept')
+    // One that asks is told it in the page's own words.
+    const keeps = TodosSaid.parse(
+      JSON.parse(await todoReads(wire, () => []).list(0, READ_MOST, false, true, true)),
+    )
+    expect(keeps.todos[0]?.work?.[0]?.kept).toBe(item?.work[0]?.kept)
     const by = byOf({ how: 'remote', device: 'd1' })
     const call = { item: 'app/login', was: item?.rev ?? '', back: 'app/other' }
     await expect(changeTodoAs(wire, call, by)).rejects.toThrow(/nothing of app\/other is kept/)
@@ -147,7 +153,7 @@ describe('the to-do list for a page', () => {
     expect(login?.followUps?.map((one) => [one.task, one.from])).toEqual([
       ['app/test', 'app/login'],
     ])
-    // The same words the page's opened one draws, keys out. What a removal kept is the page's alone.
+    // The same words the page's opened one draws, keys out. What a removal kept is said only where it is asked.
     const one = (await todosOut(wire, ['sekret-key-123456'], 'app/login')).one
     expect(login?.work?.map((work) => ({ ...work, kept: null }))).toEqual(one?.work)
   })

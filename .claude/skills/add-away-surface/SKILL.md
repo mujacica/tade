@@ -1200,6 +1200,9 @@ first.** What breaks quietly:
   waiting row is about, taken off for anybody else in `glanceFor`. `todoWork` is `todoParts` again with three fields at once
   (`work`, `followUps`, `until`), asked as `work=1`, and a lone row too big for its frame loses its
   follow-ups' words, then its work's, then half of each (`fitTodosSaid`).
+  `todoKept` is one field inside that work (`kept`, what a removal kept), asked as `kept=1` beside
+  `work=1` and offered only to a device that reads `todoWork` too. Bringing it back is no new verb:
+  the page's `todochange` with `back`, which `linkAct` already carries.
 - **A stream's epoch changes only when its history is lost** (`bumpEpoch`), never at a start: it is
   kept in `server.json`, so a restarted server's clients resume by cursor. Minting one per start
   makes every client read everything again, which looks like nothing is wrong.

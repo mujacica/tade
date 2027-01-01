@@ -65,6 +65,7 @@ import {
   NO_THREAD_OWNERS_HERE,
   NO_THREAD_UPDATES_HERE,
   NO_THREADS_HERE,
+  NO_TODO_KEPT,
   NO_TODO_PARTS,
   NO_TODO_WORK,
   NO_TODOS_HERE,
@@ -230,6 +231,8 @@ const HERE_PLACE = 'here'
 
 /** Why a device that did not declare `todos` is offered or sent no to-do list. */
 const NO_TODOS_DEVICE = 'this device did not say it reads the to-do list (todos)'
+/** Why a device that did not declare `todoWork` is told nothing a removal kept: it is said on that work. */
+const NO_TODO_WORK_DEVICE = 'this device did not say it reads what came of a to-do (todoWork)'
 const NO_DOCUMENT_GALLERY_DEVICE =
   'this device did not say it draws the documents as a gallery (documentGallery)'
 const NO_HANDED_OVER_DEVICE =
@@ -507,6 +510,8 @@ export interface BackendCapabilities {
   todoParts?: boolean
   /** Whether its own to-do rows say what came of each, its follow-ups and its time (`TodoSaid.work`), beside `todos`. */
   todoWork?: boolean
+  /** Whether that work says what removing it kept (`TodoWorkSaid.kept`), beside `todoWork`. */
+  todoKept?: boolean
   /** Whether it puts the whole Inbox on a glance (`Glance.waiting`): every kind and group. */
   inbox?: boolean
   /** Whether it answers one agent's menu as its window builds it (`MENU_READS`, `menus`). */
@@ -1782,6 +1787,7 @@ export class LinkServer {
           inThread: frame.caps.inThread === true,
           todoParts: frame.caps.todoParts === true,
           todoWork: frame.caps.todoWork === true,
+          todoKept: frame.caps.todoKept === true,
           inbox: frame.caps.inbox === true,
           queuePresses: frame.caps.queuePresses === true,
           attachments: frame.caps.attachments === true,
@@ -1926,6 +1932,8 @@ class Peer {
   private readsTodoParts = false
   /** Older clients read `TodoSaid.work` as malformed, and an older Tade refuses to be asked it (`todoWork`). */
   private readsTodoWork = false
+  /** Older clients read `TodoWorkSaid.kept` as malformed, and an older Tade refuses to be asked it (`todoKept`). */
+  private readsTodoKept = false
   /** Whether its device reads the whole Inbox on a glance (`inbox`), which no other is sent. */
   private readsInbox = false
   /** Whether its device reads a look's whole-project presses (`queuePresses`), which no other is sent. */
@@ -2099,6 +2107,7 @@ class Peer {
       inThread?: boolean
       todoParts?: boolean
       todoWork?: boolean
+      todoKept?: boolean
       inbox?: boolean
       queuePresses?: boolean
       attachments?: boolean
@@ -2159,6 +2168,7 @@ class Peer {
     this.readsInThread = offers.inThread === true
     this.readsTodoParts = offers.todoParts === true
     this.readsTodoWork = offers.todoWork === true
+    this.readsTodoKept = offers.todoKept === true
     this.readsInbox = offers.inbox === true
     this.readsQueuePresses = offers.queuePresses === true
     this.readsAttachments = offers.attachments === true
@@ -2214,6 +2224,7 @@ class Peer {
         inThread: this.saysInThread,
         todoParts: this.saysTodoParts,
         todoWork: this.saysTodoWork,
+        todoKept: this.saysTodoKept,
         inbox: this.saysOnGlance('inbox'),
         menus: this.readsOwnMenus,
         trees: this.readsOwn('trees'),
@@ -2412,6 +2423,19 @@ class Peer {
                 (this.readsOwnTodos && !this.readsTodos
                   ? NO_TODOS_DEVICE
                   : (caps.why.todos ?? NO_TODO_WORK)),
+            }),
+        ...(this.saysTodoKept
+          ? {}
+          : {
+              todoKept:
+                caps.why.todoKept ??
+                (!this.readsOwnTodos
+                  ? (caps.why.todos ?? NO_TODO_KEPT)
+                  : !this.readsTodos
+                    ? NO_TODOS_DEVICE
+                    : this.saysTodoWork && !this.readsTodoWork
+                      ? NO_TODO_WORK_DEVICE
+                      : NO_TODO_KEPT),
             }),
         ...(this.saysOnGlance('inbox') ? {} : { inbox: caps.why.inbox ?? NO_INBOX }),
         ...(this.readsOwnMenus ? {} : { menus: caps.why.menus ?? NO_MENUS_HERE }),
@@ -2709,6 +2733,11 @@ class Peer {
     return this.saysTodos && this.backend.capabilities.todoWork === true
   }
 
+  /** Whether that work says what removing it kept (`todoKept`), to a device that reads the work it is on. */
+  private get saysTodoKept(): boolean {
+    return this.saysTodoWork && this.readsTodoWork && this.backend.capabilities.todoKept === true
+  }
+
   /** Whether its orchestrators' lines say the thread they were asked in (`inThread`). */
   private get saysInThread(): boolean {
     return this.backend.capabilities.inThread === true
@@ -2998,16 +3027,17 @@ class Peer {
           reject(error)
         },
       })
-      // That Tade is asked a to-do's part, and what came of it, only where its hello knows the
-      // word (`todoParts`, `todoWork`); what it does not know is left off the query.
+      // That Tade is asked a to-do's part, what came of it and what was kept, only where its hello
+      // knows the word (`todoParts`, `todoWork`, `todoKept`); what it does not know is left off the query.
       const query = new URLSearchParams(ask.query)
       const known =
-        this.readsTodoParts && this.readsTodoWork
+        this.readsTodoParts && this.readsTodoWork && this.readsTodoKept
           ? ask
           : todosAskOf(
               ask,
               this.readsTodoParts && query.get('parts') === '1',
               this.readsTodoWork && query.get('work') === '1',
+              this.readsTodoKept && query.get('kept') === '1',
             )
       this.out({ t: 'read', id, ask: known, by })
     })
@@ -3602,6 +3632,7 @@ class Peer {
             frame.ask,
             this.readsTodoParts && this.saysTodoParts,
             this.readsTodoWork && this.saysTodoWork,
+            this.readsTodoKept && this.saysTodoKept,
           )
           const readed = await this.backend.read(this.asker, frame.place, ask)
           return this.out({
@@ -3981,7 +4012,7 @@ class Peer {
         const readed = await this.backend.read(
           this.asker,
           frame.place,
-          todosAskOf(frame.ask, this.readsTodoParts, this.readsTodoWork),
+          todosAskOf(frame.ask, this.readsTodoParts, this.readsTodoWork, this.readsTodoKept),
         )
         return this.out({
           t: 'readed',

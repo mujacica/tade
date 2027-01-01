@@ -286,6 +286,13 @@ export interface ServerUnderTest {
    */
   todoing?(): Promise<{ all: number }>
   /**
+   * Make the server's own Tade hold a to-do whose one agent was removed with
+   * work main lacked: the to-do's `task`, and the removed task whose work is
+   * kept. Absent on a server whose own list is not read, which must say why in
+   * its welcome and bring nothing back.
+   */
+  keeping?(): Promise<{ item: string; task: string }>
+  /**
    * Make the server's own Tade hold a task with `COMMITTED_MOST` commits of
    * its own — subjects `COMMIT_SUBJECT_SAID` and a number, newest the highest —
    * and one with none: what each is, as the server names it. Absent on a
@@ -3895,6 +3902,82 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(newer.raw.closed).toBeNull()
     })
 
+    it('says what removing an agent kept only to a device whose hello says todoKept, and brings it back once', async () => {
+      const device = await linkDevice(server)
+      const token = await sessionOf(server, device)
+      const reads = { acts: true, todos: true, todoWork: true }
+      const { raw, welcome } = await socket(token, { ...reads, todoKept: true })
+      const back = async (id: string, item: string, task: string, was: string, once = key()) => {
+        const body = { machine: 'here', item, back: task, was, key: once, rev: 0 }
+        raw.send({ t: 'act', id, verb: 'todochange', body })
+        return raw.next('acted', (frame) => frame.id === id)
+      }
+      if (!server.keeping) {
+        expect(welcome.caps.todoKept).not.toBe(true)
+        expect(welcome.why.todoKept).toBeTruthy()
+        const none = await back('k0', 'demo/kept', 'demo/kept', 'r0')
+        expect(none.outcome?.did ?? false).toBe(false)
+        expect(none.refused ?? none.outcome?.said).toBeTruthy()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      expect(welcome.caps.todoKept).toBe(true)
+      const { item, task } = await server.keeping()
+      const rowOn = async (on: Raw, id: string, query = 'from=0') => {
+        const ask = { name: 'todos', task: 'here', n: null, query }
+        on.send({ t: 'read', id, place: 'here', ask })
+        const { body } = await on.next('readed', (frame) => frame.id === id)
+        const row = TodosSaid.parse(JSON.parse(body ?? '{}')).todos.find((one) => one.task === item)
+        if (row === undefined) throw new Error(`${item} is not on the list`)
+        return row
+      }
+      const worksOf = (row: Awaited<ReturnType<typeof rowOn>>) => [
+        ...(row.work ?? []),
+        ...(row.followUps ?? []),
+      ]
+
+      // A device that did not say it is sent no such field, whatever it asks.
+      const older = await socket(token, reads)
+      const plain = await rowOn(older.raw, 'k1', 'from=0&work=1&kept=1')
+      expect(worksOf(plain).map((one) => one.task)).toContain(task)
+      for (const one of worksOf(plain)) expect(one).not.toHaveProperty('kept')
+      expect(older.raw.closed).toBeNull()
+      // It is said on the work, so a device that does not read that is told why there is none.
+      const alone = await socket(token, { todos: true, todoKept: true })
+      expect(alone.welcome.caps.todoKept).not.toBe(true)
+      expect(alone.welcome.why.todoKept).toBeTruthy()
+      expect(await rowOn(alone.raw, 'k2')).not.toHaveProperty('work')
+
+      const row = await rowOn(raw, 'k3')
+      expect(worksOf(row).find((one) => one.task === task)?.kept).toBeTruthy()
+      // Nothing is brought back for a screen that is behind, or of work that kept nothing.
+      const stale = await back('k4', item, task, 'not-its-rev')
+      expect(stale.outcome?.did ?? false).toBe(false)
+      const other = await back('k5', item, 'demo/never-kept', row.rev)
+      expect(other.outcome?.did ?? false).toBe(false)
+      expect(other.refused ?? other.outcome?.said).toBeTruthy()
+
+      const once = key()
+      const done = await back('k6', item, task, row.rev, once)
+      expect(done).toMatchObject({ again: false, refused: null, outcome: { did: true } })
+      // The same key again is the first answer, and makes no second task.
+      expect(await back('k7', item, task, row.rev, once)).toMatchObject({
+        again: true,
+        outcome: done.outcome,
+      })
+      const after = await rowOn(raw, 'k8')
+      expect(after.rev).toBe(done.outcome?.rev)
+      for (const one of worksOf(after)) expect(one.kept).toBeNull()
+      const had = worksOf(row).map((one) => one.task)
+      const made = worksOf(after).filter((one) => !had.includes(one.task))
+      expect(made).toHaveLength(1)
+      expect(done.outcome?.said).toContain(made[0]?.task)
+      // And there is nothing left of it to bring back.
+      const over = await back('k9', item, task, after.rev)
+      expect(over.outcome?.did ?? false).toBe(false)
+      expect(raw.closed).toBeNull()
+    })
+
     it('says which machine each task is on and each task’s checks as rows, only to a device whose hello reads them', async () => {
       const device = await linkDevice(server, 'phone')
       const token = await sessionOf(server, device)
@@ -6744,6 +6827,51 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       // A place asks no read up for another: a read only ever goes down to it.
       there.send({ t: 'read', id: 'd4', place: place.device, ask })
       expect((await there.next('readed', (frame) => frame.id === 'd4')).refused).toBeTruthy()
+    })
+
+    it('asks a place what a removal kept only where its hello and the device’s both say todoKept', async () => {
+      const hello = async (held: Held, caps: Record<string, boolean>) => {
+        const raw = new Raw(server.url)
+        sockets.push(raw)
+        await raw.opened()
+        raw.send({
+          t: 'hello',
+          v: PROTOCOL,
+          session: await sessionOf(server, held),
+          caps: { streams: true, todos: true, todoWork: true, ...caps },
+          why: {},
+        })
+        return { raw, welcome: await raw.next('welcome') }
+      }
+      const place = { hub: true, reads: true }
+      const newer = await hello(await linkDevice(server), { ...place, todoKept: true })
+      const places = server.places
+      // A server that relays no read is held to saying so above.
+      if (!places || newer.welcome.caps.reads !== true) return
+      const older = await hello(await linkDevice(server), place)
+      const phone = await hello(await linkDevice(server, 'phone'), { todoKept: true })
+      const plain = await hello(await linkDevice(server, 'phone'), {})
+      for (const { welcome } of [newer, older])
+        await until(() => places.held(welcome.device)?.read !== undefined, 'the place held')
+      const body = JSON.stringify({ todos: [], all: 0, from: 0, next: null, why: null })
+      const asks = [
+        { from: phone, to: newer, kept: '1' },
+        { from: phone, to: older, kept: null },
+        { from: plain, to: newer, kept: null },
+      ]
+      for (const [n, { from, to, kept }] of asks.entries()) {
+        const id = `kept${n}`
+        // Whatever the device wrote: only the two hellos decide it.
+        const ask = { name: 'todos', task: 'here', n: null, query: 'from=0&kept=1' }
+        from.raw.send({ t: 'read', id, place: to.welcome.device, ask })
+        const down = await to.raw.next('read')
+        const query = new URLSearchParams(down.ask.query)
+        expect(query.get('work')).toBe('1')
+        expect(query.get('kept')).toBe(kept)
+        to.raw.send({ t: 'readed', id: down.id, body, refused: null })
+        const readed = await from.raw.next('readed', (frame) => frame.id === id)
+        expect(readed).toMatchObject({ body, refused: null })
+      }
     })
 
     it('keeps the shares a place puts up, whole, and relays a reader’s read of one down to it alone', async () => {

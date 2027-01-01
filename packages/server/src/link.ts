@@ -378,6 +378,7 @@ export class ServerBackend implements LinkBackend {
       todos: false,
       todoParts: false,
       todoWork: false,
+      todoKept: false,
       // What is said in a person's thread is on the thread's own stream here, never their orchestrator's.
       inThread: false,
       // And a task's newest commits, which its own Tade reads, in projects the person may read.

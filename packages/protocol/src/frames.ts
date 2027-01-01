@@ -786,6 +786,13 @@ export const CAPABILITIES = [
    */
   'todoWork',
   /**
+   * What removing each piece of a to-do's work kept (`TodoWorkSaid.kept`), as Away's opened to-do
+   * says it, which the `todochange` verb's `back` brings back. Said by a server's welcome where it
+   * says `todoWork` to a device that reads that, read by a device whose hello says it; an older
+   * device gets no `kept` on any work.
+   */
+  'todoKept',
+  /**
    * One agent's menu (`place.ts`'s `menu` read, `menus.ts`): the window's own list for it — open,
    * start, stop, start fresh, mark finished, rename, model, thinking, account, park, remove and the
    * rest — each with its window's word for why not where it cannot be done now, the choices under

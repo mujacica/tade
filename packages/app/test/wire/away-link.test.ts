@@ -1158,6 +1158,25 @@ serverConformance('a laptop’s Away', async () => {
       const items = todosFrom(await one.client.eventsAway({ types: [...TODO_READS] }))
       return { all: items.length }
     },
+    // An agent removed with a file main never had: kept by the workbench itself, as any removal is.
+    keeping: async () => {
+      const made = await one.client.createTask({
+        project: 'app',
+        slug: 'refunds',
+        intent: 'Fix the refunds',
+        workspace: 'worktree',
+      })
+      writeFileSync(join(made.worktree, 'refunds.md'), 'half done\n')
+      await one.client.removeTask({
+        root: one.root,
+        worktree: made.worktree,
+        branch: made.branch,
+        task: made.id,
+        force: true,
+      })
+      await one.refresh()
+      return { item: made.id, task: made.id }
+    },
     // This laptop's rail with a Tade Server it is linked to, and what its foot draws:
     // a plan read, one nobody could read, and what a key billed today.
     glancing: async () => {

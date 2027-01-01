@@ -272,6 +272,10 @@ export const NO_TODO_PARTS =
 export const NO_TODO_WORK =
   'that Tade is older than this device and does not say what came of a to-do: update it'
 
+/** Why no to-do's work says what its removal kept: the server's welcome does not say `todoKept`. */
+export const NO_TODO_KEPT =
+  'that Tade is older than this device and does not say what removing an agent kept: update it'
+
 /** Why a tool line carries no preview: the server's welcome does not say `toolPreview`. */
 export const NO_TOOL_PREVIEW_HERE =
   'that Tade is older than this device and says no line of what a tool answered: update it'
@@ -1522,6 +1526,8 @@ export class LinkClient {
           todoParts: true,
           // And what came of each, its follow-ups and when it comes back (`TodoSaid.work`).
           todoWork: true,
+          // And what removing each piece of that work kept (`TodoWorkSaid.kept`).
+          todoKept: true,
           // And the whole Inbox, every kind and group, with the answers each card offers (`inbox`).
           inbox: true,
           // And a project's queue and its schedules' revision on a look (`queuePresses`).

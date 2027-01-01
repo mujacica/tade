@@ -95,7 +95,13 @@ import {
 } from './serve.ts'
 import { settingsAsked, settingsSaid } from './settings.ts'
 import type { ProjectStanding } from './standing.ts'
-import { fitTodosSaid, TODOS_READ_PAGE, type TodoSaid, type TodosSaid } from './todos.ts'
+import {
+  fitTodosSaid,
+  TODOS_READ_PAGE,
+  type TodoSaid,
+  type TodosSaid,
+  type TodoWorkSaid,
+} from './todos.ts'
 import { treeAsked } from './trees.ts'
 import { USAGE_BY, USAGE_WINDOWS, usageAsked } from './usage.ts'
 
@@ -186,6 +192,7 @@ export class ScriptedBackend implements LinkBackend {
     inThread: true,
     todoParts: true,
     todoWork: true,
+    todoKept: true,
     attachments: true,
     hands: true,
     steerFiles: true,
@@ -694,6 +701,7 @@ export class ScriptedBackend implements LinkBackend {
     if (verb === 'quit') return this.quit(asker, body)
     if (verb === 'steer') return this.steer(body)
     if (verb === SHARE_VERB) return this.share(body)
+    if (verb === 'todochange') return this.bringBack(body)
     const call = body as { task?: unknown; was?: unknown; key?: unknown; parked?: unknown } | null
     const fields = new Set(['task', 'was', 'key', 'rev', 'parked'])
     if (
@@ -726,6 +734,74 @@ export class ScriptedBackend implements LinkBackend {
         actor: asker.user,
         detail: { verb, device: asker.device, rev: outcome.rev },
       })
+    }
+    this.acted.set(call.key, outcome)
+    return { outcome, again: false, refused: null }
+  }
+
+  /**
+   * What a removal kept brought back (`todochange` with `back`), as the away view's verb table
+   * reads it — `{machine: 'here', item, back, was, key, rev}` — and as a laptop's window does it
+   * (`changeTodoAs`): a new task on the same to-do, nothing kept on the old one any more, no agent
+   * started, once per key. Rewording one and leaving one until later are not scripted.
+   */
+  private bringBack(body: unknown): {
+    outcome: Outcome | null
+    again: boolean
+    refused: string | null
+  } {
+    const call = body as Record<string, unknown> | null
+    const fields = new Set(['machine', 'item', 'back', 'was', 'key', 'rev'])
+    if (
+      call === null ||
+      typeof call !== 'object' ||
+      Object.keys(call).some((field) => !fields.has(field)) ||
+      call.machine !== 'here' ||
+      typeof call.item !== 'string' ||
+      typeof call.back !== 'string' ||
+      typeof call.was !== 'string' ||
+      typeof call.key !== 'string'
+    )
+      return { outcome: null, again: false, refused: 'malformed' }
+    const before = this.acted.get(call.key)
+    if (before) return { outcome: before, again: true, refused: null }
+    const at = this.todos.findIndex((one) => one.task === call.item)
+    const item = this.todos[at]
+    if (item === undefined)
+      return { outcome: null, again: false, refused: 'that one is not on the to-do list' }
+    let outcome: Outcome
+    if (call.was !== item.rev)
+      outcome = { did: false, rev: item.rev, said: 'that one has moved on since it was drawn' }
+    else {
+      const old = [...(item.work ?? []), ...(item.followUps ?? [])].find(
+        (one) => one.task === call.back && typeof one.kept === 'string',
+      )
+      if (old === undefined)
+        return {
+          outcome: null,
+          again: false,
+          refused: `nothing of ${call.back} is kept to bring back`,
+        }
+      const made: TodoWorkSaid = {
+        task: `${old.task}-back`,
+        project: old.project,
+        stage: 'asked',
+        summary: '',
+        tested: null,
+        reviewed: null,
+        from: null,
+      }
+      const without = (works: TodoWorkSaid[] | undefined) =>
+        (works ?? []).map((one) => (one === old ? { ...one, kept: null } : one))
+      const rev = `${item.rev}.back`
+      this.todos[at] = {
+        ...item,
+        rev,
+        marks: item.marks.filter((mark) => mark !== 'work kept'),
+        work: [...without(item.work), made],
+        followUps: without(item.followUps),
+      }
+      outcome = { did: true, rev, said: `Back as ${made.task}.` }
     }
     this.acted.set(call.key, outcome)
     return { outcome, again: false, refused: null }
@@ -1290,20 +1366,23 @@ export function readTodosOf(todos: readonly TodoSaid[], ask: ReadAsk): Readed {
     ask.task !== 'here' ||
     ask.n !== null ||
     !/^\d{1,12}$/.test(from) ||
-    [...query.keys()].some((key) => key !== 'from' && key !== 'parts' && key !== 'work') ||
+    [...query.keys()].some((key) => !['from', 'parts', 'work', 'kept'].includes(key)) ||
     query.getAll('from').length > 1
   )
     return { body: null, refused: 'that read was not one this machine answers' }
   const at = Number(from)
-  // A row's part, and what came of it, only where each is asked for (`todosAskOf`).
+  // A row's part, what came of it and what its removal kept, only where each is asked for (`todosAskOf`).
   const parts = query.get('parts') === '1'
   const work = query.get('work') === '1'
+  const keeps = query.get('kept') === '1'
+  const works = (of: readonly TodoWorkSaid[] | undefined): TodoWorkSaid[] =>
+    (of ?? []).map(({ kept: was, ...one }) => ({ ...one, ...(keeps ? { kept: was ?? null } : {}) }))
   const kept = todos
     .slice(at, at + TODOS_READ_PAGE)
     .map(({ part, work: came, followUps, until, ...row }) => ({
       ...row,
       ...(parts && part !== undefined ? { part } : {}),
-      ...(work ? { work: came ?? [], followUps: followUps ?? [], until: until ?? null } : {}),
+      ...(work ? { work: works(came), followUps: works(followUps), until: until ?? null } : {}),
     }))
   const page: TodosSaid = {
     todos: kept,

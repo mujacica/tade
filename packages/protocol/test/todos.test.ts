@@ -73,6 +73,12 @@ describe('asking a Tade for each to-do’s part of the list', () => {
     expect(todosAskOf(ask('from=0&work=1'), false, false).query).toBe('from=0')
   })
 
+  it('asks what a removal kept only beside what came of each, where the hello reads both', () => {
+    expect(todosAskOf(ask('from=0'), false, true, true).query).toBe('from=0&work=1&kept=1')
+    expect(todosAskOf(ask('from=0&kept=1'), false, true, false).query).toBe('from=0&work=1')
+    expect(todosAskOf(ask('from=0&kept=1'), false, false, true).query).toBe('from=0')
+  })
+
   it('leaves every other read as it came', () => {
     expect(todosAskOf(ask('parts=1', 'documents'), false)).toEqual(ask('parts=1', 'documents'))
   })
@@ -99,6 +105,8 @@ describe('what came of one to-do, fitted to a frame', () => {
     expect(TodoSaid.parse(big)).toEqual(big)
     expect(TodoSaid.parse(row(1))).toEqual(row(1))
     expect(() => TodoSaid.parse({ ...big, work: [{ ...work(0), stage: 'gone' }] })).toThrow()
+    const kept = { ...big, work: [{ ...work(0), kept: '1 commit' }] }
+    expect(TodoSaid.parse(kept)).toEqual(kept)
   })
 
   it('says less of it where one row alone is too long, the follow-ups first, never losing the row', () => {

@@ -18,6 +18,9 @@ export const TODO_RESULT_SAID = 400
 /** The most pieces of work, and of follow-ups, one row carries: far past what one instruction starts. */
 export const TODO_WORK_SAID = 24
 
+/** The most of what a removal kept one piece of work says: counts and a size, in a few words. */
+export const TODO_KEPT_SAID = 200
+
 /** The parts of the list, in the order they are read down: core's `TODO_PARTS`, by id. */
 export const TODO_PARTS_SAID = ['look', 'working', 'yours', 'later', 'agents', 'done'] as const
 
@@ -39,6 +42,12 @@ export const TodoWorkSaid = z.strictObject({
   reviewed: z.strictObject({ state: z.string().max(40), url: z.string().max(500) }).nullable(),
   /** The agent that started it, as its task, for work nobody asked for; null for the person's own. */
   from: z.string().max(300).nullable(),
+  /**
+   * What removing it kept because main did not have it, in words, until it is brought back or main
+   * has it; null where nothing is. Brought back by the `todochange` verb, `back` naming this task.
+   * Only to a hello that says `todoKept` beside `todoWork` (`todosAskOf`).
+   */
+  kept: z.string().max(TODO_KEPT_SAID).nullable().optional(),
 })
 export type TodoWorkSaid = z.infer<typeof TodoWorkSaid>
 
@@ -87,17 +96,19 @@ export type TodosSaid = z.infer<typeof TodosSaid>
 /**
  * A `todos` read's query as the Tade that holds the list is asked it: with `parts=1` where the
  * device reads each row's part (`todoParts`), and `work=1` where it reads what came of each
- * (`todoWork`), and never otherwise, whatever the device wrote. An older Tade refuses a query it
- * does not know, so one is asked it only where its hello says so.
+ * (`todoWork`), with `kept=1` beside that where it reads what a removal kept (`todoKept`), and never
+ * otherwise, whatever the device wrote. An older Tade refuses a query it does not know, so one is
+ * asked it only where its hello says so.
  */
 export function todosAskOf<Ask extends { name: string; query: string }>(
   ask: Ask,
   reads: boolean,
   work = false,
+  kept = false,
 ): Ask {
   if (ask.name !== 'todos') return ask
   const query = new URLSearchParams(ask.query)
-  const wants = { parts: reads, work }
+  const wants = { parts: reads, work, kept: work && kept }
   if (Object.entries(wants).every(([key, on]) => !on && !query.has(key))) return ask
   for (const [key, on] of Object.entries(wants)) {
     query.delete(key)

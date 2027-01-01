@@ -579,6 +579,33 @@ serverConformance('scripted', async () => {
       )
       return { all }
     },
+    // A to-do whose agent was removed with work main lacked.
+    keeping: async () => {
+      const task = 'demo/kept'
+      server.backend.todos.push({
+        task,
+        project: 'demo',
+        asked: 'Fix the refunds',
+        at: '2026-12-31T09:00:00.000Z',
+        marks: ['removed', 'not built', 'work kept'],
+        open: true,
+        confirmed: false,
+        rev: 'kept.removed',
+        work: [
+          {
+            task,
+            project: 'demo',
+            stage: 'removed',
+            summary: '',
+            tested: null,
+            reviewed: null,
+            from: null,
+            kept: '2 uncommitted files and 1 commit, 12 KB',
+          },
+        ],
+      })
+      return { item: task, task }
+    },
     // What its strip says: Scripted holds no window, so the foot a real one's glance carries.
     footing: async () => {
       server.backend.glanced = {
