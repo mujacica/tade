@@ -537,11 +537,16 @@ export class Updates implements Subject {
       { lines: 1, onExit: () => settle('closed') },
     )
     try {
-      await client.runInTerminal(id, typedFor(step.command, nonce))
+      await client.runInTerminal(id, typedFor(step.command, nonce, process.platform))
       const ended = (await within(ending, STEP_MS)) ?? 'waited'
       const lines =
         ended === 'failed'
-          ? failureLines(await client.readTerminal(id, 200).catch(() => ''), nonce)
+          ? failureLines(
+              await client.readTerminal(id, 200).catch(() => ''),
+              nonce,
+              4,
+              process.platform,
+            )
           : []
       return { step, ended, lines }
     } finally {

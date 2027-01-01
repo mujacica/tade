@@ -328,7 +328,11 @@ export class DurableAdapter implements WorkerAdapter {
       versionArgs: ['--version'],
       install: {
         npm: '@anthropic-ai/claude-code',
-        script: 'curl -fsSL https://claude.ai/install.sh | bash',
+        script: {
+          darwin: 'curl -fsSL https://claude.ai/install.sh | bash',
+          linux: 'curl -fsSL https://claude.ai/install.sh | bash',
+          win32: 'irm https://claude.ai/install.ps1 | iex',
+        },
       },
       optional: true,
       // pi-claude-code runs `claude -p` (vendor/pi-claude-code/claude-cli.ts), which bare mode

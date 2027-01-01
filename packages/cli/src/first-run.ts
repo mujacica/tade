@@ -3,6 +3,7 @@ import {
   belowOldest,
   type Config,
   type InstallCommand,
+  installLaunch,
   parseVersion,
   resolveCommand,
   runProgram,
@@ -165,7 +166,7 @@ async function lookAtHarness(
         state: 'missing',
         version: null,
         said: 'Claude Code is not on this computer. It is how a Claude plan is signed in to.',
-        fix: fixOf(one?.install),
+        fix: fixOf(one?.install, machine),
       }
   if (one?.signedIn || other.length > 0)
     return [
@@ -198,16 +199,18 @@ async function lookAtHarness(
   ]
 }
 
-function fixOf(install: InstallCommand | undefined): Fix {
+function fixOf(install: InstallCommand | undefined, machine: Machine): Fix {
   if (install === undefined || 'cannot' in install)
     return {
       kind: 'tell',
       says: install?.cannot ?? 'claude.com/claude-code says how to install it',
     }
-  return {
-    kind: 'run',
-    command: existsSync('/bin/bash') ? '/bin/bash' : '/bin/sh',
-    args: ['-c', install.command],
-    says: `Runs \`${install.command}\`.`,
-  }
+  const launch =
+    machine.platform === 'win32'
+      ? installLaunch(install.command, { platform: 'win32', env: machine.env })
+      : {
+          command: existsSync('/bin/bash') ? '/bin/bash' : '/bin/sh',
+          args: ['-c', install.command],
+        }
+  return { kind: 'run', ...launch, says: `Runs \`${install.command}\`.` }
 }

@@ -73,6 +73,21 @@ describe('what a first run is missing', () => {
     })
   })
 
+  it('runs the Windows install fix in PowerShell', async () => {
+    const line = 'irm https://claude.ai/install.ps1 | iex'
+    const found = await by(machine({ platform: 'win32' }, { install: { command: line } }))
+    expect(found).toMatchObject({
+      harness: {
+        fix: {
+          kind: 'run',
+          command: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
+          args: ['-NoLogo', '-Command', line],
+          says: `Runs \`${line}\`.`,
+        },
+      },
+    })
+  })
+
   it('never runs the Mac’s stand-in git, which would open Apple’s installer', async () => {
     const asked: string[] = []
     const found = await by(

@@ -85,6 +85,24 @@ describe('the line typed, and how it ended', () => {
     expect(endedIn(`$ ${typed}\r\nError: no\r\ntade-update-ab12-failed\r\n`, 'ab12')).toBe('failed')
   })
 
+  it('uses PowerShell on Windows and never reads its echoed line as the ending', () => {
+    const command = 'irm https://claude.ai/install.ps1 | iex'
+    const typed = typedFor(command, 'ab12', 'win32')
+    expect(typed.startsWith(`${command}; if ($?)`)).toBe(true)
+    expect(typed).toContain('Write-Output')
+    expect(endedIn(`PS> ${typed}\r\n`, 'ab12')).toBeNull()
+    expect(endedIn(`PS> ${typed}\r\ntade-update-ab12-ok\r\n`, 'ab12')).toBe('ok')
+    expect(endedIn(`PS> ${typed}\r\ntade-update-ab12-failed\r\n`, 'ab12')).toBe('failed')
+    expect(
+      failureLines(
+        `PS> ${typed}\r\nthe installer failed\r\ntade-update-ab12-failed\r\n`,
+        'ab12',
+        4,
+        'win32',
+      ),
+    ).toEqual(['the installer failed'])
+  })
+
   it('reads only its own ending, never an earlier run’s', () => {
     expect(endedIn('tade-update-9999-ok\n', 'ab12')).toBeNull()
   })

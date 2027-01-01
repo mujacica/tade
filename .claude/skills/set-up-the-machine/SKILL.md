@@ -14,6 +14,7 @@ and setting up ends by actually opening a lane — because every other check is 
 | Path | What |
 |---|---|
 | `packages/core/src/programs.ts` | the vocabulary, all pure: `RequiredProgram`, `HowToInstall`, `TADE_PROGRAMS`, `Declared`, `ProgramNeed`, `neededPrograms`, `Install`, `InstallManager`, `ProgramPlace`, `installOf`, `updateWith`, `installWith`, `InstallersHere`, `parseVersion`, `compareVersions`, `isBehind`, `declarationProblems` |
+| `packages/core/src/shells.ts` | `commandShell`, `scriptShell`, `terminalShell`, `installLaunch` — which shell runs an agent, a Tade script, a person's terminal and a program's install line |
 | `packages/core/src/readiness.ts` | `StepId`, `Step`, `ReadinessFacts`, `readiness`, `worksStep`, `isReady`, `nextStep`, `NativeTrouble`, `MissingProgram`, `WantedKey`, `LaneProof` |
 | `packages/workbench/src/programs.ts` | the I/O half: `programsNeeded`, `whereIs`, `lookAtPrograms`, `askWhatIsCurrent`, `lookAtTade`, `lookAtUpdates`, `ProgramLook`, `TadeLook`, `UpdateLook`, `tadeRoot` |
 | `packages/workbench/src/machine.ts` | `installersHere`, `missingFrom`, `nativeProblems`, `NativeProblem`, `lookAtHarnesses`, `HarnessHere` |
@@ -149,9 +150,11 @@ in under Tade by `programsNeeded`: `PROCESSES_PROGRAMS` (`ps`, `status/src/proce
   which the agent host's are.
 - **Nothing installs anything.** The exact command is on the page or on the checklist **before** it
   runs, and running it types that command into a terminal somebody is looking at
-  (`watchCommand`, `offerInstall` → `ui.run`). An installer handed the terminal is an installer whose
-  output you cannot see and whose questions you cannot answer, because Tade is still holding the
-  keyboard. A command that fails says so and the answer is no, never a failure.
+  (`watchCommand`, `offerInstall` → `ui.run`, through `installLaunch`). An installer handed the
+  terminal is an installer whose output you cannot see and whose questions you cannot answer,
+  because Tade is still holding the keyboard. Setup and the app's first-run fix run the line in
+  PowerShell on Windows and the same Unix shell as before elsewhere. A command that fails says so
+  and the answer is no, never a failure.
 - **A project's own install in its own worktree is not installing a program.** "Nothing installs
   anything" is about the *machine*: a program on PATH that Tade or a port needs, which goes through
   `programs`, the page and a person pressing the button. `pnpm install` in a new worktree is the
@@ -164,8 +167,9 @@ in under Tade by `programsNeeded`: `PROCESSES_PROGRAMS` (`ps`, `status/src/proce
 - **An update runs one way** (`Updates.run`): the strip's chip, a button on the Updates page and
   `tade_updates_run` all come through it. Each step is the page's exact command typed into the
   `updates` terminal, put in front first, followed by an ending it prints under a tag of its own
-  (`typedFor`: `&&`/`||` and a `printf` that assembles the tag, so the line the shell echoes is never
-  read as the ending — `proveALane`'s rule). How it ended is read off what that terminal printed
+  (`typedFor`: `&&`/`||` and `printf` on Unix, `if ($?)` and `Write-Output` in the Windows
+  terminal's PowerShell; both assemble the tag so the echoed line is never read as the ending —
+  `proveALane`'s rule). How it ended is read off what that terminal printed
   (`endedIn`), with a deadline per step, a closed terminal read as stopped, and a failure said in the
   conversation with its command and the last of what it printed (`failureLines`). What is current is
   then asked again, and what came of it is told to the orchestrator as news.
@@ -185,11 +189,13 @@ in under Tade by `programsNeeded`: `PROCESSES_PROGRAMS` (`ps`, `status/src/proce
   `cask` with no `brew` name — the two shapes that read as an offer and are not one.
 - **Every platform gets its own answer, never another's** (`PerPlatform`). `instead` is one clause
   where it is true everywhere, or one per `process.platform` where it is not: git's
-  `xcode-select --install` is `{ darwin }` only, because it was said to Linux. `installWith` names
-  only managers of this platform in its refusal, never a cask on Linux, and where nothing answers
-  for it says `cannot be installed here: nothing says how on Linux`. A `brew` with nothing for
-  Linux — no apt, dnf, npm or Linux clause — is refused: a lone brew line is a Mac's answer said
-  to every machine.
+  `xcode-select --install` is `{ darwin }` only, because it was said to Linux. `script` is either
+  the unchanged Unix line or one line per platform; a bare string is never offered on Windows,
+  which needs its own `{ win32 }` PowerShell line. `installWith` names only managers of this
+  platform in its refusal, never a cask on Linux or a Unix manager on Windows, and where nothing
+  answers for it says `cannot be installed here: nothing says how on Windows` (or the other
+  platform). A `brew` with nothing for Linux — no apt, dnf, npm, Linux script or clause — is
+  refused: a lone brew line is a Mac's answer said to every machine.
 - **Too old is missing, and is said where missing is.** `missingFrom` lists one below `oldest`
   with `tooOld` beside the one not here, so the checklist, `--check`, the wizard, Settings › Updates
   and `tade update` all say `too old: 3.1, needs 3.2`, never a tick. Its line is `upgradeWith`: the
@@ -322,8 +328,8 @@ same `tade setup`. What changes is decided by facts about *this process*, never 
   own `signInHere`, in a terminal somebody types into there.
 - **The exact apt line** is `installWith`'s: `apt-get update &&` first, because a fresh box's lists
   are stale and a container's are empty, and `sudo` only where this is not root
-  (`InstallersHere.root`). So `offerInstall` runs every line through `/bin/sh -c` — the line that
-  runs is the line that was shown, `&&` and all.
+  (`InstallersHere.root`). So `offerInstall` runs a Unix line through `/bin/sh -c`, and a Windows
+  line through `installLaunch`'s PowerShell `-Command` — the line that runs is the line shown.
 - **The server step** (`unattended`) exists only where `unattendedHere()` answers: Linux, systemd as
   init (`/run/systemd/system`, how `sd_booted` asks), no browser. Linger is a file per user under
   `/var/lib/systemd/linger`, and the unit is `~/.config/systemd/user/tade.service` (or under
@@ -610,7 +616,8 @@ Code and the sign-in, each with a `fix` the app can carry out. Two things it may
 Mac's `/usr/bin/git` before asking `xcode-select -p`, which would open Apple's installer over
 whatever is on screen, and say *missing* of what it could not read. Its PATH is the login shell's
 (`app-path.ts`), because an app opened from the Finder has neither Homebrew nor `~/.local/bin`.
-What installs a program without npm is `HowToInstall.script`, its makers' own.
+What installs a program without npm is `HowToInstall.script`, its makers' own: the Unix line on
+Mac and Linux, its `{ win32 }` PowerShell line on Windows, run by `installLaunch`.
 
 ## What a machine has
 

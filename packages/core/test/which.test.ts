@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   commandShell,
+  installLaunch,
   isTerminalShell,
   NO_GIT_BASH,
   type ShellOn,
@@ -129,5 +130,28 @@ describe('a terminal a person opens', () => {
     expect(terminalShell(at)).toEqual({ command: '/bin/zsh', args: ['-l'] })
     expect(isTerminalShell(['-l']) && isTerminalShell(['-NoLogo'])).toBe(true)
     expect(isTerminalShell(['-c', 'x']) || isTerminalShell(undefined)).toBe(false)
+  })
+})
+
+describe('the shell a program install line runs in', () => {
+  it('is PowerShell on Windows, with the exact line as one argument', () => {
+    const old = 'C:\\bin\\powershell.exe'
+    const line = 'irm https://claude.ai/install.ps1 | iex'
+    expect(installLaunch(line, { ...windows(old), env })).toEqual({
+      command: old,
+      args: ['-NoLogo', '-Command', line],
+    })
+  })
+
+  it('is /bin/sh elsewhere, exactly as before', () => {
+    const line = 'curl -fsSL https://claude.ai/install.sh | bash'
+    expect(installLaunch(line, { platform: 'darwin' })).toEqual({
+      command: '/bin/sh',
+      args: ['-c', line],
+    })
+    expect(installLaunch(line, { platform: 'linux' })).toEqual({
+      command: '/bin/sh',
+      args: ['-c', line],
+    })
   })
 })

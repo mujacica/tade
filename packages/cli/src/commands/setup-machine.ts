@@ -2,11 +2,12 @@ import type { Ui } from '@tade/app'
 import {
   defaultConfigPath,
   type InstallCommand,
+  installLaunch,
   installSaid,
   type MissingProgram,
   type NativeTrouble,
   programTrouble,
-  scriptShell,
+  type ShellOn,
 } from '@tade/core'
 import { signInLasts } from '@tade/harnesses-core'
 import type { HarnessHere } from '@tade/workbench/machine'
@@ -41,6 +42,7 @@ export async function offerInstall(
   ui: Ui,
   what: string,
   install: InstallCommand,
+  on: ShellOn = {},
 ): Promise<boolean> {
   if ('cannot' in install) {
     ui.say(`  ${what}: ${install.cannot}`)
@@ -54,9 +56,10 @@ export async function offerInstall(
   }
   // In the window, like everything else: an installer handed the terminal is
   // an installer whose output you cannot see and whose questions you cannot
-  // answer, because Tade is still holding the keyboard. Through a shell, so
-  // the line that runs is the line that was shown, `&&` and all.
-  const code = await ui.run(command, scriptShell(), ['-c', command])
+  // answer, because Tade is still holding the keyboard. Through the shell
+  // this platform's line belongs to, so what runs is what was shown.
+  const launch = installLaunch(command, on)
+  const code = await ui.run(command, launch.command, launch.args)
   if (code !== 0) {
     ui.say(`  that did not work — run \`${command}\` yourself and try again`)
     return false

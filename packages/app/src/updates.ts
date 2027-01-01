@@ -113,10 +113,16 @@ const tagOf = (nonce: string) => `tade-update-${nonce}`
  * echoes — `tade-update-ab12 ok` — is never the line it prints,
  * `tade-update-ab12-ok`: the word that comes out is never a word that went in,
  * which is `proveALane`'s rule for the same reason. `&&` and `||` because they
- * read the same in sh, bash, zsh and fish, where `$?` does not.
+ * read the same in sh, bash, zsh and fish, where `$?` does not. Windows'
+ * terminal is PowerShell, so it gets `if ($?)` and `Write-Output`, with the
+ * tag assembled from parts so its echoed line is not read as an ending too.
  */
-export function typedFor(command: string, nonce: string): string {
+export function typedFor(command: string, nonce: string, platform?: NodeJS.Platform): string {
   const tag = tagOf(nonce)
+  if (platform === 'win32') {
+    const part = `'tade-update-' + '${nonce}'`
+    return `${command}; if ($?) { Write-Output (${part} + '-ok') } else { Write-Output (${part} + '-failed') }`
+  }
   return `${command} && printf '%s-%s\\n' ${tag} ok || printf '%s-%s\\n' ${tag} failed`
 }
 
@@ -132,12 +138,24 @@ export function endedIn(printed: string, nonce: string): 'ok' | 'failed' | null 
  * The last lines a failed step printed, for the conversation: what came out
  * before its ending, at most `most` of them — the end of an error is where the
  * reason is. The line typed is left out wherever the terminal wrapped it, by
- * what only it has in it: the tag, and the `printf` that prints it.
+ * what only it has in it: the tag, and the `printf` or `Write-Output` that
+ * prints it.
  */
-export function failureLines(screen: string, nonce: string, most = 4): string[] {
+export function failureLines(
+  screen: string,
+  nonce: string,
+  most = 4,
+  platform?: NodeJS.Platform,
+): string[] {
   const tag = tagOf(nonce)
   const lines = screen.split('\n').map((line) => line.trim())
-  const typed = (line: string) => line.includes(tag) || line.includes("printf '%s-%s")
+  const typed = (line: string) =>
+    line.includes(tag) ||
+    line.includes("printf '%s-%s") ||
+    (platform === 'win32' &&
+      line.includes('Write-Output') &&
+      line.includes('tade-update-') &&
+      line.includes(nonce))
   const found = lines.findIndex((line) => line.includes(`${tag}-failed`))
   const end = found >= 0 ? found : lines.length
   // After the last of the line typed, so what an earlier command left in the

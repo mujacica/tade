@@ -397,6 +397,8 @@ describe('what a port may declare', () => {
       { apt: 'gh' },
       { dnf: 'gh' },
       { npm: 'gh' },
+      { script: 'curl -fsSL https://example.com/install.sh | bash' },
+      { script: { linux: 'curl -fsSL https://example.com/install.sh | bash' } },
       { instead: 'cli.github.com has the package for your system' },
       { instead: { linux: 'build it' } },
     ]) {
@@ -409,6 +411,16 @@ describe('what a port may declare', () => {
     expect(declarationProblems([{ ...gh, install: { instead: {} } }])).toEqual([
       'gh: says how to install it and names nothing to install',
     ])
+    expect(
+      declarationProblems([
+        { ...gh, install: { script: { win32: 'irm https://example.com/install.ps1 | iex' } } },
+      ]),
+    ).toEqual([])
+    expect(
+      declarationProblems([
+        { ...gh, install: { instead: { win32: 'use its Windows installer' } } },
+      ]),
+    ).toEqual([])
   })
 
   it('holds Tade’s own declarations to the same rule', () => {
@@ -437,6 +449,34 @@ describe('what would install a program that is not here', () => {
       command: 'npm install --global a-harness',
     })
     expect(installWith(how, machine([]))).toEqual({ command: how.script })
+  })
+
+  it('uses a declaration’s own Windows line, with or without npm, and never its Unix line', () => {
+    const unix = 'curl -fsSL https://example.com/install.sh | bash'
+    const windows = 'irm https://example.com/install.ps1 | iex'
+    const how = { npm: 'a-harness', script: { darwin: unix, linux: unix, win32: windows } }
+    expect(installWith(how, machine(['npm'], 'win32'))).toEqual({
+      command: 'npm install --global a-harness',
+    })
+    expect(installWith(how, machine([], 'win32'))).toEqual({ command: windows })
+    // The same declaration keeps its exact Mac and Linux answers.
+    expect(installWith(how, machine([]))).toEqual({ command: unix })
+    expect(installWith(how, machine([], 'linux'))).toEqual({ command: unix })
+
+    const noWindows = { script: { darwin: unix, linux: unix } }
+    expect(installWith(noWindows, machine([], 'win32'))).toEqual({
+      cannot: 'cannot be installed here: nothing says how on Windows',
+    })
+    expect(installWith({ script: unix }, machine([], 'win32'))).toEqual({
+      cannot: 'cannot be installed here: nothing says how on Windows',
+    })
+    // Even a Unix manager answering on PATH is not offered on Windows.
+    expect(
+      installWith(
+        { brew: 'a-harness', apt: 'a-harness', dnf: 'a-harness', script: unix },
+        machine(['brew', 'apt-get', 'dnf'], 'win32'),
+      ),
+    ).toEqual({ cannot: 'cannot be installed here: nothing says how on Windows' })
   })
 
   it('gives a server the exact line it can run: the package lists first, and sudo only where it is needed', () => {
@@ -605,6 +645,14 @@ describe('a program that is here and too old', () => {
     // A Mac's own copy moves only with macOS, so a newer one goes beside it.
     expect(upgradeWith({ ...debian, where: '/usr/bin/git' }, { brew: 'git' }, mac)).toEqual({
       command: 'brew install git',
+    })
+  })
+
+  it('never offers a Unix system update on Windows', () => {
+    const windows = { platform: 'win32', managers: ['apt-get', 'dnf'] }
+    expect(updateWith(debian, how, windows)).toEqual({ cannot: 'Windows updates it' })
+    expect(upgradeWith(debian, how, windows)).toEqual({
+      cannot: 'cannot be installed here: nothing says how on Windows',
     })
   })
 

@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Ui } from '@tade/app'
-import { type InstallersHere, neededPrograms } from '@tade/core'
+import { type InstallersHere, neededPrograms, type ShellOn } from '@tade/core'
 import { type HarnessHere, missingFrom, serviceUnitPath } from '@tade/workbench/machine'
 import type { ProgramLook } from '@tade/workbench/programs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -130,6 +130,28 @@ describe('offering to install something', () => {
     const line = 'sudo apt-get update && sudo apt-get install -y tmux'
     expect(await offerInstall(ui, 'tmux', { command: line })).toBe(true)
     expect(raw).toEqual([['/bin/sh', '-c', line]])
+  })
+
+  it('runs a Windows line in PowerShell, not Git Bash', async () => {
+    const raw: string[][] = []
+    const ui: Ui = {
+      ...recorder({ confirm: [true] }),
+      run: async (_title: string, command: string, args: string[]) => {
+        raw.push([command, ...args])
+        return 0
+      },
+    }
+    const on: ShellOn = { platform: 'win32', env: {}, runs: () => false, exists: () => false }
+    const line = 'irm https://claude.ai/install.ps1 | iex'
+    expect(await offerInstall(ui, 'Claude Code', { command: line }, on)).toBe(true)
+    expect(raw).toEqual([
+      [
+        'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
+        '-NoLogo',
+        '-Command',
+        line,
+      ],
+    ])
   })
 
   it('runs nothing when the answer is no, and says how to do it later', async () => {

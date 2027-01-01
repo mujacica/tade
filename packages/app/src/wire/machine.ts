@@ -402,7 +402,7 @@ export class Machine implements Subject {
     )
     let timer: NodeJS.Timeout | undefined
     try {
-      await client.runInTerminal(id, typedFor(command, nonce))
+      await client.runInTerminal(id, typedFor(command, nonce, process.platform))
       const ended = await Promise.race([
         ending,
         new Promise<'waited'>((resolve) => {
@@ -413,7 +413,7 @@ export class Machine implements Subject {
       if (ended !== 'failed') return { ended, lines: [] }
       // What it printed, for the reason: a terminal that cannot be read says so.
       const lines = await client.readTerminal(id, 200).then(
-        (screen) => failureLines(screen, nonce),
+        (screen) => failureLines(screen, nonce, 4, process.platform),
         (err: unknown) => [`its terminal could not be read back: ${why(err)}`],
       )
       return { ended, lines }

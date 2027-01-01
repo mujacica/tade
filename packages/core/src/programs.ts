@@ -110,11 +110,13 @@ export interface HowToInstall {
   /** A package installed globally with npm, which is the same on every platform. */
   npm?: string
   /**
-   * Its makers' own installer, as one line for a shell, for a Mac or a Linux
-   * box with none of the managers above: what somebody who has never had npm
-   * installs it with. Only one they publish for exactly this, over https.
+   * Its makers' own installer, as one line for a shell, for a machine with
+   * none of the managers above: what somebody who has never had npm installs
+   * it with. A string is the Unix line, never offered on Windows; a
+   * `PerPlatform` names each platform's own line, including PowerShell on
+   * Windows. Only one they publish for exactly this, over https.
    */
-  script?: string
+  script?: string | PerPlatform
   /**
    * Where there is nothing to run: what to do instead, as a clause. One clause
    * where it is true everywhere (`cli.github.com has the package for your
@@ -130,11 +132,18 @@ export interface HowToInstall {
 export interface PerPlatform {
   darwin?: string
   linux?: string
+  win32?: string
 }
 
-/** A platform as a person calls it: `macOS`, `Linux`. */
+/** A platform as a person calls it: `macOS`, `Linux`, `Windows`. */
 export function platformSaid(platform: string): string {
-  return platform === 'darwin' ? 'macOS' : platform === 'linux' ? 'Linux' : platform
+  return platform === 'darwin'
+    ? 'macOS'
+    : platform === 'linux'
+      ? 'Linux'
+      : platform === 'win32'
+        ? 'Windows'
+        : platform
 }
 
 /** What `instead` says on this platform, where it says anything. */
@@ -142,6 +151,13 @@ function insteadOn(how: HowToInstall, platform: string): string | undefined {
   const instead = how.instead
   if (typeof instead === 'string') return instead.trim() ? instead : undefined
   return instead?.[platform as keyof PerPlatform]?.trim() || undefined
+}
+
+/** The maker's install line on this platform. A bare string is Unix-only. */
+function scriptOn(how: HowToInstall, platform: string): string | undefined {
+  const script = how.script
+  if (typeof script === 'string') return platform !== 'win32' && script.trim() ? script : undefined
+  return script?.[platform as keyof PerPlatform]?.trim() || undefined
 }
 
 /**
@@ -607,20 +623,24 @@ export function installWith(
   if (!how) return { cannot: 'nothing here says how to install it' }
   const has = (command: string) => machine.managers.includes(command)
   const mac = machine.platform === 'darwin'
+  const linux = machine.platform === 'linux'
+  const windows = machine.platform === 'win32'
   // A cask is a macOS application, and Homebrew on Linux has none to install.
-  if (how.brew && has('brew') && (mac || !how.cask)) {
+  // None of these Unix package managers is an answer on Windows, even if a
+  // Unix environment on PATH answers to its name.
+  if (!windows && how.brew && has('brew') && (mac || !how.cask)) {
     return { command: `brew install ${how.cask ? '--cask ' : ''}${how.brew}` }
   }
   const sudo = machine.root ? '' : 'sudo '
-  if (how.apt && has('apt-get')) return { command: aptInstall(how.apt, sudo) }
-  if (how.dnf && has('dnf')) return { command: `${sudo}dnf install -y ${how.dnf}` }
+  if (!windows && how.apt && has('apt-get')) return { command: aptInstall(how.apt, sudo) }
+  if (!windows && how.dnf && has('dnf')) return { command: `${sudo}dnf install -y ${how.dnf}` }
   if (how.npm && has('npm')) return { command: `npm install --global ${how.npm}` }
-  if (how.script) return { command: how.script }
+  const script = scriptOn(how, machine.platform)
+  if (script) return { command: script }
   const instead = insteadOn(how, machine.platform)
   if (instead) return { cannot: instead }
   // Only what installs on this platform is named: Homebrew is no answer to a
   // Linux box that has not got it, and apt none to a Mac.
-  const linux = machine.platform === 'linux'
   const offered = [
     how.brew && mac ? 'Homebrew' : '',
     how.apt && linux ? 'apt' : '',
@@ -645,6 +665,7 @@ export function installWith(
  * is `upgrade`.
  */
 function systemUpgrade(how: HowToInstall, machine: InstallersHere): InstallCommand | null {
+  if (machine.platform === 'win32') return null
   const has = (command: string) => machine.managers.includes(command)
   const sudo = machine.root ? '' : 'sudo '
   if (how.apt && has('apt-get')) return { command: aptInstall(how.apt, sudo) }
@@ -794,8 +815,11 @@ export function declarationProblems(programs: readonly RequiredProgram[] | undef
     // An install nobody can run and that says nothing instead is the one
     // shape that reads as an offer and is not one.
     const how = program.install
-    const instead = how && (insteadOn(how, 'darwin') ?? insteadOn(how, 'linux'))
-    if (how && !(how.brew || how.apt || how.dnf || how.npm || instead)) {
+    const instead =
+      how && (insteadOn(how, 'darwin') ?? insteadOn(how, 'linux') ?? insteadOn(how, 'win32'))
+    const script =
+      how && (scriptOn(how, 'darwin') ?? scriptOn(how, 'linux') ?? scriptOn(how, 'win32'))
+    if (how && !(how.brew || how.apt || how.dnf || how.npm || script || instead)) {
       problems.push(`${said}: says how to install it and names nothing to install`)
     }
     if (how?.cask && !how.brew) {
@@ -808,7 +832,10 @@ export function declarationProblems(programs: readonly RequiredProgram[] | undef
     // A Homebrew line and nothing else is a Mac's answer said to every
     // machine: a Linux box is owed its own line, its own steps, or a plain
     // word that there is none.
-    if (how?.brew && !(how.apt || how.dnf || how.npm || insteadOn(how, 'linux'))) {
+    if (
+      how?.brew &&
+      !(how.apt || how.dnf || how.npm || scriptOn(how, 'linux') || insteadOn(how, 'linux'))
+    ) {
       problems.push(`${said}: says how to install it with Homebrew and nothing for Linux`)
     }
   }

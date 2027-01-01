@@ -2,10 +2,11 @@ import { existsSync } from 'node:fs'
 import { win32 } from 'node:path'
 import { envNamed, type LookedOn, resolveCommand } from './which.ts'
 
-// Which shell runs what. An agent's commands, and every line Tade runs itself,
-// are written for a Unix shell: on Windows that is Git Bash, which comes with
-// Git. A terminal somebody opens is theirs: their login shell, and PowerShell
-// on Windows.
+// Which shell runs what. An agent's commands, and Tade's own Unix lines, run
+// in Git Bash on Windows. A program's install line is the exception: its
+// declaration may name PowerShell, so setup runs it in PowerShell there. A
+// terminal somebody opens is theirs: their login shell, and PowerShell on
+// Windows.
 
 /** A machine to choose a shell on: this one, unless a test says another. */
 export interface ShellOn extends LookedOn {
@@ -97,6 +98,15 @@ export function terminalShell(on: ShellOn = {}): { command: string; args: string
     command: found ?? win32.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
     args: ['-NoLogo'],
   }
+}
+
+/** How setup runs a program's install line: PowerShell on Windows, `/bin/sh` elsewhere. */
+export function installLaunch(line: string, on: ShellOn = {}): { command: string; args: string[] } {
+  if ((on.platform ?? process.platform) === 'win32') {
+    const shell = terminalShell(on)
+    return { command: shell.command, args: [...shell.args, '-Command', line] }
+  }
+  return { command: scriptShell(on), args: ['-c', line] }
 }
 
 /** Whether a lane was started as `terminalShell` starts one: by its arguments, on any machine. */
