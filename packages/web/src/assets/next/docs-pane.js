@@ -33,6 +33,8 @@ import { pressOn, standingOn } from './work-acts.js'
 /** What going ahead is called; closing is `CLOSE_WORD` (`docs.js`), which the list says too. */
 export const GO_WORD = 'Go ahead'
 
+/** What is drawn by its type rather than as words (`doc-preview.js`). */
+const BY_TYPE = ['picture', 'pdf', 'table', 'film']
 /** How near its end the next piece is read. */
 const NEAR = 1_600
 /** How many bytes of one are read without being scrolled to: past it, a phone holds what was reached. */
@@ -201,12 +203,12 @@ export function docsPaneOf(
     const held = reader.held()
     const as = drawnAs(row.of.name)
     classOn(node, 'is-page', as === 'page')
-    classOn(node, 'is-wide', ['picture', 'pdf', 'table'].includes(as))
+    classOn(node, 'is-wide', BY_TYPE.includes(as))
     if (as !== 'markdown') {
       page.draw(false)
       page.house(null)
     }
-    if (['picture', 'pdf', 'table'].includes(as) && previewed(held, as)) return
+    if (BY_TYPE.includes(as) && previewed(held, as)) return
     if (as === 'page' && pageIn(held)) {
       again.hidden = !written()
       foot.hidden = true
@@ -618,7 +620,7 @@ export function docsPaneOf(
 
   function draw() {
     const is = doc()
-    textIn(title, row.of.name)
+    textIn(title, is?.title?.words ?? row.of.name)
     const from = view.place.view === 'docs' ? view.place.at : ''
     // Asked for as it is drawn, so what is newer and older is there when the menu opens.
     listed(from)

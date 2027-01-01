@@ -65,6 +65,7 @@ const readDocs = async () => {
     import('./docs-screen.js'),
     import('./docs-list.js'),
     import('./doc-tile.js'),
+    import('./doc-page.js'),
     import('./csv.js'),
   ])
   return (ctx, shell) => docsScreen(ctx, shell)

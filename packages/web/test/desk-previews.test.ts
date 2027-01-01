@@ -1,21 +1,31 @@
 import { describe, expect, it } from 'vitest'
 import { csvReader, csvRows } from '../src/assets/next/csv.js'
-import { byDay, dayHead, linesOf } from '../src/assets/next/doc-tile.js'
+import { byDay, dayHead } from '../src/assets/next/doc-tile.js'
 import { drawnAs, extOf } from '../src/assets/next/docs.js'
 import { besideIn } from '../src/assets/next/docs-list.js'
 import { VENDORED } from '../src/assets.ts'
 
-// What a document's preview is worked out from: which reader it has, a table's rows, a tile's first
-// lines, and the days of the gallery.
+// What a document's preview is worked out from: which reader it has, a table's rows,
+// and the days of the gallery.
 
 const NOW = new Date(2026, 11, 31, 10).getTime()
 const day = (n: number, hour = 9) => new Date(2026, 11, 31 - n, hour).toISOString()
 
 describe('which reader a document has', () => {
   it('is by its name, and as typed where it is none of them', () => {
-    const names = ['a.md', 'a.HTML', 'a.svg', 'a.png', 'a.pdf', 'a.csv', 'a.log', 'LICENSE']
+    const names = [
+      'a.md',
+      'a.HTML',
+      'a.svg',
+      'a.png',
+      'a.pdf',
+      'a.csv',
+      'a.MP4',
+      'a.log',
+      'LICENSE',
+    ]
     expect(names.map(drawnAs)).toEqual([
-      ...['markdown', 'page', 'page', 'picture', 'pdf', 'table', 'plain', 'plain'],
+      ...['markdown', 'page', 'page', 'picture', 'pdf', 'table', 'film', 'plain', 'plain'],
     ])
     expect(['a/b.Tar.GZ', 'LICENSE', '.env'].map(extOf)).toEqual(['gz', '', ''])
   })
@@ -52,14 +62,6 @@ describe('the gallery', () => {
       ['Tuesday 22 December', 1],
     ])
     expect(dayHead(new Date(2025, 0, 1).getTime(), NOW)).toBe('Wednesday 1 January 2025')
-  })
-
-  it('says a document’s first lines without markdown’s marks', () => {
-    expect(linesOf('# The *plan*\n\n---\n- [x] Read [this](x.md)\n| a | b |')).toEqual([
-      { head: true, words: 'The  plan' },
-      { head: false, words: 'Read this' },
-      { head: false, words: 'a   b' },
-    ])
   })
 
   it('knows what is newer and older than the open one, and neither where it is not listed', () => {

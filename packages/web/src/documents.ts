@@ -29,7 +29,7 @@ export interface DocumentIn {
   /** AUTHORED by its agent: what it asked the person, and what it said it was. */
   asked: string
   summary: string
-  /** Its `# title`, read with its Summary when it was handed over; absent where none was. */
+  /** Its title: as it was handed over, else as its file says it; absent where it says none. */
   title?: string | null
   /** Its task has finished, rather than waiting on the person. */
   finished: boolean
@@ -50,7 +50,7 @@ export const DocumentRowSchema = z.strictObject({
   bytes: z.int().nonnegative().nullable(),
   asked: SaidSchema.nullable(),
   summary: SaidSchema.nullable(),
-  /** Its `# title`, where it was handed over with one. Absent from an older Tade. */
+  /** Its title, where it has one. Absent from an older Tade. */
   title: SaidSchema.nullable().optional(),
   finished: z.boolean(),
   followed: z.array(z.string()),
@@ -107,7 +107,7 @@ export function documentRow(one: DocumentIn, budget: Pick<Budget, 'text'>): Docu
     bytes: one.bytes,
     asked: said(one.asked, budget),
     summary: said(one.summary, budget),
-    // Only where it was handed over with one: a row that has none is as it always was.
+    // Only where it has one: a row that has none is as it always was.
     ...(one.title ? { title: said(one.title, budget) } : {}),
     finished: one.finished,
     followed: [...one.followed],
@@ -148,13 +148,15 @@ export const DOCUMENT_WHYS = {
 export type DocumentWhy = keyof typeof DOCUMENT_WHYS
 
 /** The kinds a list can be narrowed to, by a file's name. */
-export const DOCUMENT_KINDS = ['text', 'pictures', 'tables', 'pages'] as const
+export const DOCUMENT_KINDS = ['text', 'pictures', 'tables', 'pages', 'videos'] as const
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number]
 /** What a list is narrowed to: everything, what waits on the person, or one kind. */
 export const DOCUMENT_ONLY = ['all', 'decide', ...DOCUMENT_KINDS] as const
 export type DocumentOnly = (typeof DOCUMENT_ONLY)[number]
 
 export const PICTURE_NAME = /\.(png|jpe?g|gif|webp|svg|ico|heic)$/i
+/** A film the page plays (`document film`). */
+export const FILM_NAME = /\.(mp4|m4v)$/i
 const TEXT_NAME =
   /(^|\/)[^./]+$|\.(md|markdown|mdx|txt|log|jsonl?|ya?ml|toml|xml|[cm]?[jt]sx?|py|rb|rs|go|java|kt|swift|c|h|cpp|sh|zsh|sql|css|patch|diff|tsv|ini|conf|env)$/i
 
@@ -163,6 +165,7 @@ export function documentKind(name: string): DocumentKind | null {
   if (PICTURE_NAME.test(name)) return 'pictures'
   if (/\.csv$/i.test(name)) return 'tables'
   if (/\.(html?|pdf)$/i.test(name)) return 'pages'
+  if (FILM_NAME.test(name)) return 'videos'
   return TEXT_NAME.test(name) ? 'text' : null
 }
 
@@ -218,15 +221,55 @@ export interface DocumentTile {
   why: DocumentWhy | string | null
 }
 
-/** The most words a small preview has, and the most of a file read for them. */
+/** The most words a small preview has, and the most of a file read for them or for its title. */
 export const DOCUMENT_TILE = 900
 export const DOCUMENT_TILE_READ = 4 * 1024
+/** The longest title a row says. */
+export const DOCUMENT_TITLE = 300
 
 /** A document's own bytes, to be saved or read by the page's PDF reader: never cleaned, and never held whole. */
 export interface DocumentFile {
   name: string
   bytes: number
   read: Readable
+}
+
+/**
+ * A film, open to be read from anywhere in it and never held whole. `read` is asked once, and ends
+ * what was opened; `close` is for one that is not read after all.
+ */
+export interface DocumentFilm {
+  bytes: number
+  /** Which writing of the file this is, so the rest of one is never joined onto another. */
+  file: string
+  /** Its bytes from `from` to `to`, both included. */
+  read(from: number, to: number): Readable
+  close(): Promise<void>
+}
+
+/**
+ * The bytes a `Range` asks for of `size`, both ends included; `whole` where it asks for none this
+ * answers (several at once, or words that are no range, are answered with all of it, as HTTP has
+ * it), and null where it starts past the end.
+ */
+export function rangeOf(
+  said: string | undefined,
+  size: number,
+): { from: number; to: number } | 'whole' | null {
+  const [, first, last] = /^bytes=(\d{0,15})-(\d{0,15})$/.exec(said ?? '') ?? []
+  if (first === undefined || last === undefined || (first === '' && last === '')) return 'whole'
+  // The last so many: `bytes=-500`.
+  const from = first === '' ? Math.max(0, size - Number(last)) : Number(first)
+  const to = first === '' || last === '' ? size - 1 : Math.min(Number(last), size - 1)
+  if (first !== '' && last !== '' && Number(last) < Number(first)) return 'whole'
+  return from > to ? null : { from, to }
+}
+
+/** A film's captions as WebVTT, whichever of the two kinds of file they came in. */
+export function captionsOf(words: string): string {
+  const text = words.replace(/^\uFEFF/, '').trimStart()
+  if (/^WEBVTT(\s|$)/.test(text)) return text
+  return `WEBVTT\n\n${text.replace(/(\d{2}:\d{2}),(\d{3})/g, '$1.$2')}`
 }
 
 /** An `.html` document, whole and cleaned, for the frame it is drawn in (`headers.ts`'s `FRAMED_CSP`). */
@@ -278,6 +321,8 @@ const ListWanted = z.strictObject({
   of: Of,
   by: z.enum(['waiting', 'date']).default('waiting'),
   only: z.enum(DOCUMENT_ONLY).default('all'),
+  /** Words each of which its title, its name, its task or what was said of it has. */
+  q: z.string().max(200).default(''),
 })
 const PieceWanted = z.strictObject({
   task: ID,
@@ -287,9 +332,10 @@ const PieceWanted = z.strictObject({
 })
 const PictureWanted = z.strictObject({ task: ID, name: Name, src: z.string().min(1).max(500) })
 
-export type DocumentsKind = 'list' | 'piece' | 'picture' | 'html' | 'tile' | 'file'
+export type DocumentsKind =
+  'list' | 'piece' | 'picture' | 'html' | 'tile' | 'file' | 'film' | 'captions'
 export interface DocumentsWanted {
-  list: { from: number; of: string; by?: 'waiting' | 'date'; only?: DocumentOnly }
+  list: { from: number; of: string; by?: 'waiting' | 'date'; only?: DocumentOnly; q?: string }
   /**
    * `most`, where set, is the bytes of the file one piece takes in place of
    * `DOCUMENT_PIECE`: what a read that must fit a frame asks (`tade/1`'s
@@ -300,6 +346,8 @@ export interface DocumentsWanted {
   html: { task: string; name: string }
   tile: { task: string; name: string }
   file: { task: string; name: string }
+  film: { task: string; name: string }
+  captions: { task: string; name: string }
 }
 
 /** What a request's query asks for, or null where it asks for nothing there is. */
@@ -315,6 +363,8 @@ export function documentsWanted<K extends DocumentsKind>(
     html: DocumentAsked,
     tile: DocumentAsked,
     file: DocumentAsked,
+    film: DocumentAsked,
+    captions: DocumentAsked,
   }[kind].safeParse(given)
   if (!read.success) return null
   const { from, ...rest } = read.data as { from?: string }
@@ -330,6 +380,10 @@ export interface WebDocuments {
   tile(wanted: DocumentsWanted['tile']): Promise<DocumentTile>
   /** Null where there is no such file to read. */
   file(wanted: DocumentsWanted['file']): Promise<DocumentFile | null>
+  /** Null where there is no such film. */
+  film(wanted: DocumentsWanted['film']): Promise<DocumentFilm | null>
+  /** The captions in the file beside a film, as WebVTT (`captionsOf`); null where there is none. */
+  captions(wanted: DocumentsWanted['captions']): Promise<string | null>
 }
 
 /**

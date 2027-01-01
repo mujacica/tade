@@ -2308,7 +2308,6 @@ declare module '*/assets/next/doc-tile.js' {
     documents: readonly T[],
     now: number,
   ): { key: string; documents: T[] }[]
-  export function linesOf(words: string): { head: boolean; words: string }[]
 }
 
 declare module '*/assets/next/doc-page.js' {

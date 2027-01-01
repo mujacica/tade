@@ -22,6 +22,8 @@ export function docPath(kind, asked) {
     tile: '/api/document/tile',
     small: '/api/document/small',
     file: '/api/document/file',
+    film: '/api/document/film',
+    captions: '/api/document/captions',
   }[kind]
   return `${path}?${new URLSearchParams(asked)}`
 }
@@ -33,6 +35,7 @@ const DRAWN = [
   ['picture', /\.(png|jpe?g|gif|webp|ico|heic)$/i],
   ['pdf', /\.pdf$/i],
   ['table', /\.csv$/i],
+  ['film', /\.(mp4|m4v)$/i],
 ]
 
 /** How one is drawn, by its name: a page as itself, markdown as it reads, anything else as typed. */

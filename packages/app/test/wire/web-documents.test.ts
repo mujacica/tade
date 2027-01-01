@@ -378,6 +378,14 @@ describe('a small preview, and the file itself', () => {
     expect(words).not.toContain('s3cret')
     expect(words.length).toBeLessThanOrEqual(DOCUMENT_TILE)
     expect((await tile('a.html')).words.trim()).toBe('Plan\nOne & two')
+    // Behind more styling than a few pieces of it, and no key cut at the preview's end.
+    await wrote(
+      'styled.html',
+      `<head><style>${'p{color:red}'.repeat(9_000)}</style></head><body><h1>Far down</h1><p>${'w '.repeat(DOCUMENT_TILE / 2 - 10)}s3cret-key-value-1234</p>`,
+    )
+    const far = (await tile('styled.html')).words
+    expect(far).toMatch(/^Far down\n/)
+    expect(far).not.toContain('s3cr')
     expect(await tile('none.md')).toMatchObject({ words: '', why: 'none' })
   })
 
@@ -394,6 +402,87 @@ describe('a small preview, and the file itself', () => {
     await symlink(outside, pathOf('link.txt'))
     expect(await file('link.txt')).toBeNull()
     expect(await file('none.md')).toBeNull()
+  })
+})
+
+describe('what one is called', () => {
+  const titles = async (q = '') =>
+    Object.fromEntries(
+      (await read().list({ from: 0, of: '', q })).documents.map((one) => [
+        one.name,
+        one.title?.words ?? null,
+      ]),
+    )
+
+  it('is the title it was handed over with, else its file’s own, else nothing', async () => {
+    await wrote('told.md', '# In the file', TASK, { documentTitle: 'As handed over' })
+    await wrote('a.md', '---\nkind: plan\n---\n\n# The *plan* s3cret-key-value-1234\nx')
+    await wrote('b.md', 'Words first\n# a comment')
+    await wrote(
+      'a.html',
+      '<title>\n A page &amp; more &#8212; &quot;it&quot;</title><h1>Other</h1>',
+    )
+    await wrote('b.html', `<style>${'p{}'.repeat(9_000)}</style><h1>Its <i>heading</i></h1>`)
+    await wrote('x.csv', '# no title,b')
+    expect(await titles()).toEqual({
+      'told.md': 'As handed over',
+      'a.md': 'The plan …',
+      'b.md': null,
+      'a.html': 'A page & more — "it"',
+      'b.html': 'Its heading',
+      'x.csv': null,
+    })
+  })
+
+  it('is read again where the file was written again', async () => {
+    const one = read()
+    const title = async () => (await one.list({ from: 0, of: '' })).documents[0]?.title?.words
+    await wrote('a.md', '# One')
+    expect(await title()).toBe('One')
+    await wrote('a.md', '# Another')
+    expect(await title()).toBe('Another')
+  })
+
+  it('is what a search reads, with its name, its task and what was said of it', async () => {
+    await wrote('a.md', '# Ways to pay', TASK, { asked: 'Which of the three?' })
+    await wrote('b.md', 'nothing s3cret-key-value-1234', 'site/checkout')
+    const found = async (q: string) => Object.keys(await titles(q))
+    expect(await found('PAY ways')).toEqual(['a.md'])
+    expect(await found('three')).toEqual(['a.md'])
+    expect(await found('checkout')).toEqual(['b.md'])
+    expect(await found('pay checkout')).toEqual([])
+    expect(await found('  ')).toHaveLength(2)
+  })
+})
+
+describe('a film', () => {
+  const asked = (name: string) => ({ task: TASK, name })
+
+  it('is read in parts, and never what a link leads to or another kind of file', async () => {
+    await wrote('a.mp4', '0123456789')
+    await wrote('a.md', 'a')
+    const film = await read().film(asked('a.mp4'))
+    expect(film?.bytes).toBe(10)
+    expect(Buffer.concat((await film?.read(2, 4).toArray()) ?? []).toString()).toBe('234')
+    const again = await read().film(asked('a.mp4'))
+    expect(again?.file).toBe(film?.file)
+    await again?.close()
+    await symlink(pathOf('a.mp4'), pathOf('link.mp4'))
+    for (const name of ['a.md', 'link.mp4', 'none.mp4'])
+      expect(await read().film(asked(name)), name).toBeNull()
+    expect(troubles).toEqual([])
+  })
+
+  it('has the captions beside it, cleaned, and none where there are none', async () => {
+    await wrote('a.mp4', 'x')
+    await wrote('b.mp4', 'x')
+    await wrote('a.srt', '1\n00:00:01,000 --> 00:00:02,000\nkey s3cret-key-value-1234\n')
+    expect(await read().captions(asked('a.mp4'))).toBe(
+      'WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\nkey …\n',
+    )
+    expect(await read().captions(asked('b.mp4'))).toBeNull()
+    expect(await read().captions(asked('a.srt'))).toBeNull()
+    expect(troubles).toEqual([])
   })
 })
 

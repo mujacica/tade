@@ -664,6 +664,23 @@ describe('the list of documents', () => {
     expect(names()).toEqual(['plan.md', 'what-is-wrong.md', 'labels.md'])
     click(screen.querySelectorAll('.doc-only button')[0])
     await paint()
+    // And by what is typed, over every one the machine has.
+    const find = screen.querySelector('.doc-find') as StillElement
+    find.value = ' Labels '
+    find.dispatchEvent(new StillEvent('input'))
+    await vi.waitUntil(async () => {
+      await paint()
+      return names().length === 1
+    })
+    expect(names()).toEqual(['labels.md'])
+    expect(here.asked.some((one) => one.path.endsWith('&from=0&q=Labels'))).toBe(true)
+    find.value = 'no such words'
+    find.dispatchEvent(new StillEvent('input'))
+    await vi.waitUntil(async () => {
+      await paint()
+      return screen.textContent.includes('Nothing matches “no such words”.')
+    })
+    expect(names()).toEqual([])
   })
 
   it('closes several undecided ones with one press, each by its own act', async () => {

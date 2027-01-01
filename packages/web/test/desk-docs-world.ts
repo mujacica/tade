@@ -151,13 +151,16 @@ ${LONG}`,
 /** What a test says a document of its own holds. */
 export const WORDS_MORE = new Map<string, string>()
 
+/** What a test says a film of its own is. */
+export const FILMS = new Map<string, Buffer>()
+
 /** The window's half, over those words, a piece at a time. */
 export function documentsWorld(most = 1_200): WebDocuments & { written: Map<string, DocumentIn> } {
   const written = new Map([...UNDECIDED, ...DECIDED].map((one) => [`${one.task} ${one.name}`, one]))
   const at = (asked: { task: string; name: string }) => written.get(`${asked.task} ${asked.name}`)
   return {
     written,
-    list: async ({ from, by = 'waiting', only = 'all' }) => {
+    list: async ({ from, by = 'waiting', only = 'all', q = '' }) => {
       const every = [...written.values()]
       const all = every
         .filter((one) =>
@@ -166,6 +169,9 @@ export function documentsWorld(most = 1_200): WebDocuments & { written: Map<stri
             : only === 'decide'
               ? one.decided === null
               : documentKind(one.name) === only,
+        )
+        .filter((one) =>
+          `${one.title ?? ''} ${one.name} ${one.task}`.toLowerCase().includes(q.toLowerCase()),
         )
         .sort(
           (a, b) =>
@@ -211,7 +217,18 @@ export function documentsWorld(most = 1_200): WebDocuments & { written: Map<stri
       const bytes = Buffer.from(WORDS[asked.name] ?? WORDS_MORE.get(asked.name) ?? '')
       return { name: asked.name, bytes: bytes.length, read: Readable.from([bytes]) }
     },
-    html: async ({ name }) => ({ html: WORDS[name] ?? '', why: null }),
+    film: async (asked) => {
+      const bytes = FILMS.get(asked.name)
+      if (at(asked) === undefined || bytes === undefined) return null
+      return {
+        bytes: bytes.length,
+        file: 'film',
+        read: (from, to) => Readable.from([bytes.subarray(from, to + 1)]),
+        close: async () => {},
+      }
+    },
+    captions: async ({ name }) => WORDS_MORE.get(name.replace(/\.mp4$/, '.vtt')) ?? null,
+    html: async ({ name }) => ({ html: WORDS[name] ?? WORDS_MORE.get(name) ?? '', why: null }),
     picture: async ({ src }) =>
       src === 'search-box.png' ? { type: 'image/png', data: PNG, why: null } : noPicture('gone'),
   }

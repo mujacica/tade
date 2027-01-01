@@ -1,6 +1,7 @@
 import { Readable } from 'node:stream'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  captionsOf,
   type DocumentIn,
   documentKind,
   documentRev,
@@ -10,6 +11,7 @@ import {
   noDocuments,
   pictureType,
   pieceEnd,
+  rangeOf,
   type WebDocuments,
 } from '../src/documents.ts'
 import { CSP, framedHtml } from '../src/headers.ts'
@@ -56,6 +58,7 @@ describe('what may be asked', () => {
       of: '',
       by: 'waiting',
       only: 'all',
+      q: '',
     })
     expect(documentsWanted('picture', query('task=app/plan&name=p.md&src=x.png'))).toEqual({
       task: 'app/plan',
@@ -184,6 +187,18 @@ function windowOf(asked: unknown[]): WebDocuments {
       if (wanted.name === 'none.md') return null
       return { name: 'plän "1".html', bytes: 11, read: Readable.from([Buffer.from('<h1>hi</h1>')]) }
     },
+    film: async (wanted) => {
+      asked.push(wanted)
+      if (wanted.name === 'none.mp4') return null
+      const bytes = Buffer.from(wanted.name === 'empty.mp4' ? '' : '0123456789')
+      return {
+        bytes: bytes.length,
+        file: '1.2.3',
+        read: (from, to) => Readable.from([bytes.subarray(from, to + 1)]),
+        close: async () => void asked.push('closed'),
+      }
+    },
+    captions: async ({ name }) => (name === 'a.mp4' ? 'WEBVTT\n' : null),
   }
 }
 
@@ -207,6 +222,62 @@ describe('a document’s own file', () => {
   })
 })
 
+describe('a film', () => {
+  it('is sent in the parts a player asks for, and only to a paired device', async () => {
+    const asked: unknown[] = []
+    const one = await start({}, { documents: windowOf(asked) })
+    const { cookie } = await pair(one)
+    const at = (name: string) => `/api/document/film?task=app/plan&name=${name}`
+    const part = async (more: Record<string, string>, name = 'a.mp4') => {
+      const got = await ask(one, at(name), { headers: { cookie, ...more } })
+      return [got.status, got.text, got.headers['content-range']]
+    }
+    const all = await ask(one, at('a.mp4'), { headers: { cookie } })
+    expect([all.status, all.text]).toEqual([200, '0123456789'])
+    expect(all.headers['accept-ranges']).toBe('bytes')
+    expect(all.headers['content-type']).toBe('video/mp4')
+    expect(await part({ range: 'bytes=2-4' })).toEqual([206, '234', 'bytes 2-4/10'])
+    expect(await part({ range: 'bytes=7-' })).toEqual([206, '789', 'bytes 7-9/10'])
+    expect(await part({ range: 'bytes=-3' })).toEqual([206, '789', 'bytes 7-9/10'])
+    expect(await part({ range: 'bytes=10-' })).toEqual([416, '', 'bytes */10'])
+    expect(asked.at(-1)).toBe('closed')
+    expect(await part({}, 'empty.mp4')).toEqual([416, '', 'bytes */0'])
+    // Written again since the first part: all of the new one, never its end on the old one.
+    expect(await part({ range: 'bytes=7-', 'if-range': '"older"' })).toEqual([
+      ...[200, '0123456789', undefined],
+    ])
+    expect((await part({}, 'none.mp4'))[0]).toBe(404)
+    expect((await ask(one, at('a.mp4'))).status).toBe(401)
+  })
+
+  it('has the captions beside it, or an empty answer', async () => {
+    const one = await start({}, { documents: windowOf([]) })
+    const { cookie } = await pair(one)
+    const at = (name: string) =>
+      ask(one, `/api/document/captions?task=app/plan&name=${name}`, { headers: { cookie } })
+    const got = await at('a.mp4')
+    expect([got.status, got.text]).toEqual([200, 'WEBVTT\n'])
+    expect(got.headers['content-type']).toContain('text/vtt')
+    expect((await at('b.mp4')).status).toBe(204)
+  })
+
+  it('reads a range as HTTP has it', () => {
+    expect(rangeOf(undefined, 10)).toBe('whole')
+    for (const odd of ['bytes=-', 'bytes=1-2,4-5', 'lines=1-2', 'bytes=4-2'])
+      expect(rangeOf(odd, 10), odd).toBe('whole')
+    expect(rangeOf('bytes=3-99', 10)).toEqual({ from: 3, to: 9 })
+    expect(rangeOf('bytes=-99', 10)).toEqual({ from: 0, to: 9 })
+    expect(rangeOf('bytes=-0', 10)).toBeNull()
+  })
+
+  it('has its captions as WebVTT, whichever kind of file they are', () => {
+    expect(captionsOf('WEBVTT\n\n00:01.000 --> 00:02.000\nHi')).toMatch(/^WEBVTT\n\n00:01/)
+    expect(captionsOf('1\n00:00:01,000 --> 00:00:02,500\nHi, you')).toBe(
+      'WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.500\nHi, you',
+    )
+  })
+})
+
 describe('what a document is by its name', () => {
   it('is one kind a list is narrowed to, or none', () => {
     const kinds = [
@@ -218,10 +289,22 @@ describe('what a document is by its name', () => {
       'a.csv',
       'a.html',
       'a.pdf',
+      'a.mp4',
       'a.sketch',
     ]
     expect(kinds.map(documentKind)).toEqual([
-      ...['text', 'text', 'text', 'pictures', 'pictures', 'tables', 'pages', 'pages', null],
+      ...[
+        'text',
+        'text',
+        'text',
+        'pictures',
+        'pictures',
+        'tables',
+        'pages',
+        'pages',
+        'videos',
+        null,
+      ],
     ])
   })
 })

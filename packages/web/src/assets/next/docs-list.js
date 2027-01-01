@@ -5,9 +5,10 @@ import { docPath } from './docs.js'
 import { askInTime } from './in-time.js'
 import { docIdOf } from './place.js'
 
-const empty = (of, only) => ({
+const empty = (of, only, q) => ({
   of,
   only,
+  q,
   documents: [],
   all: 0,
   waiting: 0,
@@ -16,7 +17,7 @@ const empty = (of, only) => ({
   read: false,
 })
 
-let held = { ...empty('', 'all') }
+let held = { ...empty('', 'all', '') }
 let scopes = []
 
 /** What is held, and whose lists there are. */
@@ -27,15 +28,21 @@ export const docsLeft = () =>
   held.why === null ? Math.max(0, held.all - held.documents.length) : 0
 
 /** Ask for a list: from its start, or `on` past what is held of it. */
-export async function readDocsList(ctx, { of, only = 'all', on = false }) {
-  if (held.of !== of || held.only !== only) held = empty(of, only)
+export async function readDocsList(ctx, { of, only = 'all', q = '', on = false }) {
+  if (held.of !== of || held.only !== only || held.q !== q) held = empty(of, only, q)
   if (held.reading) return
   const asked = held
   held.reading = true
   const from = on ? held.documents.length : 0
   const answer = await askInTime(
     ctx.ask,
-    docPath('list', { by: 'date', only, from: String(from), ...(of === '' ? {} : { of }) }),
+    docPath('list', {
+      by: 'date',
+      only,
+      from: String(from),
+      ...(of === '' ? {} : { of }),
+      ...(q === '' ? {} : { q }),
+    }),
   )
   asked.reading = false
   // Another was chosen meanwhile: this answer is not its.

@@ -33,6 +33,7 @@ import {
   noDocuments,
   noPicture,
   noTile,
+  rangeOf,
 } from './documents.ts'
 import { chatHere } from './earlier.ts'
 import { bodyOf, type Refusal, refuse, refuseUnread } from './errors.ts'
@@ -752,6 +753,10 @@ export function webServer(opts: ServerOptions): WebServer {
         return documentSmall(req, res)
       case 'document file':
         return documentFile(req, res)
+      case 'document film':
+        return documentFilm(req, res)
+      case 'document captions':
+        return documentCaptions(req, res)
       case 'open roots':
         return json(res, opened() === null ? { roots: [] } : (opened()?.roots() ?? { roots: [] }))
       case 'open piece': {
@@ -1415,7 +1420,7 @@ export function webServer(opts: ServerOptions): WebServer {
 
   /** The documents of this machine's work (`documents.ts`). */
   async function documents(
-    kind: Exclude<DocumentsKind, 'html' | 'file'>,
+    kind: Exclude<DocumentsKind, 'html' | 'file' | 'film' | 'captions'>,
     req: IncomingMessage,
     res: Res,
   ): Promise<void> {
@@ -1484,6 +1489,48 @@ export function webServer(opts: ServerOptions): WebServer {
     file.read.on('error', () => res.destroy())
     res.on('close', () => file.read.destroy())
     file.read.pipe(res)
+  }
+
+  /**
+   * A film, for the page's own player: the part of it that was asked for, read from the file as it
+   * is sent, so neither its length nor a jump to its end costs any memory.
+   */
+  async function documentFilm(req: IncomingMessage, res: Res): Promise<void> {
+    const wanted = documentsWanted('film', queryOf(req.url ?? '/'))
+    if (wanted === null) return answer(res, refuse('malformed'))
+    const film = (await opts.documents?.film(wanted)) ?? null
+    if (film === null) return answer(res, refuse('no_such'))
+    const etag = `"${film.file}"`
+    // The rest of a film written again meanwhile is another film's: it is sent from its start.
+    const same = [undefined, etag].includes(req.headers['if-range'] as string | undefined)
+    const range = same ? rangeOf(req.headers.range, film.bytes) : 'whole'
+    const headers = { ...headersFor('api', 'video/mp4'), 'accept-ranges': 'bytes', etag }
+    if (range === null || film.bytes === 0) {
+      await film.close()
+      res.writeHead(416, { ...headers, 'content-range': `bytes */${film.bytes}` })
+      res.end()
+      return
+    }
+    const { from, to } = range === 'whole' ? { from: 0, to: film.bytes - 1 } : range
+    res.writeHead(range === 'whole' ? 200 : 206, {
+      ...headers,
+      'content-length': String(to - from + 1),
+      ...(range === 'whole' ? {} : { 'content-range': `bytes ${from}-${to}/${film.bytes}` }),
+    })
+    const read = film.read(from, to)
+    read.on('error', () => res.destroy())
+    // A player that jumps elsewhere drops this answer, and what it was reading with it.
+    res.on('close', () => read.destroy())
+    read.pipe(res)
+  }
+
+  /** The captions beside a film, for the player's own track; nothing where there are none. */
+  async function documentCaptions(req: IncomingMessage, res: Res): Promise<void> {
+    const wanted = documentsWanted('captions', queryOf(req.url ?? '/'))
+    if (wanted === null) return answer(res, refuse('malformed'))
+    const words = (await opts.documents?.captions(wanted)) ?? null
+    res.writeHead(words === null ? 204 : 200, headersFor('api', 'text/vtt; charset=utf-8'))
+    res.end(words ?? undefined)
   }
 
   /** The picture made small where `?thumb=1` asks (`Serving.thumb`), and as it is where nothing makes one. */

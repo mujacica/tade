@@ -16,6 +16,9 @@ import { whySaid } from './words.js'
 import { hostsOf, momentSaid } from './work.js'
 import { pressOn, standingOn } from './work-acts.js'
 
+/** How long after the last key a search is asked for. */
+const TYPED_MS = 250
+
 /** What the list is narrowed to, a press each (`src/documents.ts`'s `DOCUMENT_ONLY`). */
 const ONLY = [
   ['all', 'All'],
@@ -24,10 +27,13 @@ const ONLY = [
   ['pictures', 'Pictures'],
   ['tables', 'Tables'],
   ['pages', 'Pages'],
+  ['videos', 'Videos'],
 ]
 
 export function docsScreen(ctx, shell) {
   void sheetRead('docs-view-sheet', 'docs-view.css')
+  // A document's small preview is its own page, made small.
+  void sheetRead('doc-page-sheet', 'doc-page.css').catch(() => {})
   // Whose: every project's, one orchestrator's or group's, or one project's, kept in the address.
   const whose = el('select', { class: 'doc-whose', attrs: { 'aria-label': 'Whose documents' } })
   whose.addEventListener('change', () =>
@@ -50,10 +56,32 @@ export function docsScreen(ctx, shell) {
     chip.tadeOnly = key
     chips.append(chip)
   }
+  // By title, name, task and what was said of it, over every one the machine has (`web-documents.ts`).
+  const find = el('input', {
+    class: 'doc-find',
+    attrs: {
+      type: 'search',
+      maxlength: '200',
+      'aria-label': 'Search documents',
+      placeholder: 'Search documents',
+    },
+  })
+  let q = ''
+  let typing
+  find.addEventListener('input', () => {
+    clearTimeout(typing)
+    typing = setTimeout(() => {
+      if (find.value.trim() === q) return
+      q = find.value.trim()
+      ctx.paint()
+    }, TYPED_MS)
+  })
   const days = el('div', { class: 'doc-days' })
   const tiles = tilesOf(ctx, shell.scroll)
   shell.col.classList.add('is-wide')
-  const more = button('', { does: () => void readDocsList(ctx, { of: list().of, only, on: true }) })
+  const more = button('', {
+    does: () => void readDocsList(ctx, { of: list().of, only, q, on: true }),
+  })
   const quiet = el('p', { class: 'quiet', attrs: { role: 'status' } })
   const several = severalOf()
   into(shell.acts, several.toggle)
@@ -64,17 +92,25 @@ export function docsScreen(ctx, shell) {
       ctx.paint()
     },
   })
-  into(shell.col, chips, several.node, days, more, quiet, again)
+  into(
+    shell.col,
+    into(el('div', { class: 'doc-narrow' }), chips, find),
+    several.node,
+    days,
+    more,
+    quiet,
+    again,
+  )
   let was = null
   const list = () => docsHeld()
 
   /** Read again where what waits on a person moved. */
   function due(rows, of) {
     const waits = rows.filter((row) => row.kind === 'doc').map((row) => `${row.key}${row.doc.rev}`)
-    const is = JSON.stringify([waits, of, only])
+    const is = JSON.stringify([waits, of, only, q])
     if (is === was) return
     was = is
-    void readDocsList(ctx, { of, only })
+    void readDocsList(ctx, { of, only, q })
   }
 
   /** Choosing several undecided ones and closing them at once, by the same press one at a time. */
@@ -239,7 +275,7 @@ export function docsScreen(ctx, shell) {
       if (store.had) due(rows, place.at)
       const held = list()
       const mine =
-        held.of === place.at && held.only === only
+        held.of === place.at && held.only === only && held.q === q
           ? held
           : { ...held, documents: [], all: 0, waiting: 0, why: null, read: false }
       whoseIn(place.at, held.scopes, store)
@@ -295,7 +331,12 @@ export function docsScreen(ctx, shell) {
       const said = 'The documents could not be read'
       const bad =
         mine.why === null ? '' : `${said}: ${mine.why === 'late' ? LATE : `${whySaid(mine.why)}.`}`
-      const none = only === 'all' ? 'No document has been written yet.' : 'None of this kind.'
+      const none =
+        q !== ''
+          ? `Nothing matches “${q}”.`
+          : only === 'all'
+            ? 'No document has been written yet.'
+            : 'None of this kind.'
       textIn(quiet, bad || (shown.length > 0 ? '' : reading ? 'Loading documents…' : none))
       quiet.hidden = quiet.textContent === ''
       again.hidden = bad === ''

@@ -448,6 +448,21 @@ export const ROUTES: readonly Route[] = [
     needs: 'read',
     mutates: false,
   },
+  // A film, in the ranges the browser's player asks for, and the captions beside it.
+  {
+    method: 'GET',
+    path: '/api/document/film',
+    name: 'document film',
+    needs: 'read',
+    mutates: false,
+  },
+  {
+    method: 'GET',
+    path: '/api/document/captions',
+    name: 'document captions',
+    needs: 'read',
+    mutates: false,
+  },
   // **A file opened from a path the person's own device was shown** (`opened.ts`):
   // the one route that takes a path, answered only where paths are shown at all
   // (`pathsShown`) and only for a file the window finds, links followed, inside

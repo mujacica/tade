@@ -1,5 +1,5 @@
-// A document that is not read as words, drawn by its type: a picture, a PDF's pages, a table, or the
-// line that there is no preview of it. Each is drawn in the document's own page (`docs-pane.js`), and
+// A document that is not read as words, drawn by its type: a picture, a PDF's pages, a table, a film,
+// or the line that there is no preview of it. Each is drawn in the document's own page (`docs-pane.js`), and
 // Download is there for all of them.
 
 import { el, into, keyed, textIn } from '../dom.js'
@@ -133,6 +133,50 @@ export function previewOf(ctx, { as, of, bytes, scroll, more, place }) {
     noted(made.pages === 1 ? '1 page' : `${made.pages} pages`)
   }
 
+  /**
+   * A film, in the browser's own player and its full screen, read in parts as it plays; with its
+   * captions on where a file of them is beside it.
+   */
+  async function film() {
+    const heard = await fetch(docPath('captions', of), { credentials: 'same-origin' })
+    if (over) return
+    const player = el('video', {
+      class: 'doc-film',
+      attrs: {
+        controls: '',
+        playsinline: '',
+        preload: 'metadata',
+        'aria-label': lastOf(of.name),
+      },
+    })
+    if (heard.status === 200)
+      player.append(
+        el('track', {
+          attrs: {
+            kind: 'captions',
+            label: 'Captions',
+            default: '',
+            src: docPath('captions', of),
+          },
+        }),
+      )
+    player.addEventListener('loadedmetadata', () => {
+      const all = Math.round(player.duration)
+      noted(
+        `${Math.floor(all / 60)}:${String(all % 60).padStart(2, '0')} · ${player.videoWidth} × ${player.videoHeight}`,
+      )
+    })
+    player.addEventListener('error', () => none('It could not be played here'))
+    player.setAttribute('src', docPath('film', of))
+    // Stopped, and what it was reading let go, where another document is opened.
+    close = () => {
+      player.pause()
+      player.removeAttribute('src')
+      player.load()
+    }
+    node.replaceChildren(player)
+  }
+
   function table() {
     const reader = csvReader()
     const rows = []
@@ -193,6 +237,7 @@ export function previewOf(ctx, { as, of, bytes, scroll, more, place }) {
   let draws = null
   if (as === 'picture') picture().catch(failed)
   else if (as === 'pdf') pdf().catch(failed)
+  else if (as === 'film') film().catch(failed)
   else draws = table()
 
   return {

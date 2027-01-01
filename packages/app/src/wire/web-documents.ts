@@ -24,6 +24,7 @@ import {
 } from '@tade/core'
 import {
   BUDGET,
+  captionsOf,
   cleanPiece,
   cleanText,
   DOCUMENT_ASIDE,
@@ -32,6 +33,7 @@ import {
   DOCUMENT_PIECE,
   DOCUMENT_TILE,
   DOCUMENT_TILE_READ,
+  DOCUMENT_TITLE,
   DOCUMENTS_PAGE,
   type DocumentIn,
   type DocumentPiece,
@@ -39,6 +41,7 @@ import {
   type DocumentScope,
   documentKind,
   documentRow,
+  FILM_NAME,
   noDocument,
   noDocuments,
   noPicture,
@@ -293,10 +296,39 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
     loose.add(file)
     return file
   }
+  /**
+   * What one is called by its own file, where nothing was recorded of it: read once for each writing
+   * of it. Only a page or Markdown has one; anything else goes by its name.
+   */
+  const titles = new Map<string, { of: string; title: string | null }>()
+  const titled = async (one: Document): Promise<void> => {
+    const of = `${one.at} ${one.bytes}`
+    if (one.documentTitle || one.state !== 'written' || titles.get(one.path)?.of === of) return
+    if (!HTML.test(one.path) && !MARKDOWN.test(one.path)) return
+    try {
+      const title = (await isOwn(held.home, one)) ? await titleIn(one.path) : null
+      titles.set(one.path, { of, title })
+    } catch (err) {
+      // Asked again the next time it is listed, and listed by its name until then.
+      if (!isGone(err)) unread(one.task, err)
+    }
+  }
+  const allTitled = async (ones: readonly Document[]): Promise<void> => {
+    const left = ones.values()
+    const some = async () => {
+      for (const one of left) await titled(one)
+    }
+    await Promise.all(Array.from({ length: TITLES_AT_ONCE }, some))
+  }
+  const titleOf = (one: Document): string | null => {
+    const title = one.documentTitle || titles.get(one.path)?.title
+    return title ? cleanText(title, held.known()).text.slice(0, DOCUMENT_TITLE) : null
+  }
   const rowOf = (one: Document, set: PictureSet | null = null): DocumentRow =>
     documentRow(
       {
         ...documentIn(held.home, one, held.known()),
+        ...(titleOf(one) === null ? {} : { title: titleOf(one) }),
         ...(loose.has(one) ? { loose: true } : {}),
         ...(set === null ? {} : { set: { name: set.name, pictures: set.pictures.length } }),
       },
@@ -332,8 +364,28 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
   const unread = (task: string, err: unknown) =>
     held.trouble(task, err instanceof Error ? err : new Error(String(err)))
 
+  /** A document's file, open to be sent and how long it is; null where it is not one to be read. */
+  const wholeOf = async (task: string, name: string) => {
+    const one = await found(task, name)
+    if (typeof one === 'string' || one.state !== 'written') return null
+    try {
+      if (!(await isOwn(held.home, one))) return null
+      const handle = await opened(one.path)
+      try {
+        const stat = await fileIn(handle)
+        return { handle, size: stat.size, file: writingOf(stat) }
+      } catch (err) {
+        await handle.close().catch((also: unknown) => unread(task, also))
+        throw err
+      }
+    } catch (err) {
+      if (!isGone(err)) unread(task, err)
+      return null
+    }
+  }
+
   return {
-    async list({ from, of, by = 'waiting', only = 'all' }) {
+    async list({ from, of, by = 'waiting', only = 'all', q = '' }) {
       const told = all()
       if (told === null) return noDocuments('early')
       const config = held.config()
@@ -358,15 +410,26 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
             ? waiting.has(one)
             : documentKind(one.path) === only,
       )
+      const wanted = q.toLowerCase().split(/\s+/).filter(Boolean)
+      if (wanted.length > 0) await allTitled(narrowed)
+      // Only in what a row says of one, cleaned: what was taken out of it is not found either.
+      const has = (one: Document): boolean => {
+        const { name, asked, summary } = documentIn(held.home, one, held.known())
+        const said = [titleOf(one), sets.get(one)?.name, name, one.task, asked, summary]
+          .join('\n')
+          .toLowerCase()
+        return wanted.every((word) => said.includes(word))
+      }
+      const found = wanted.length === 0 ? narrowed : narrowed.filter(has)
       const listed =
         by === 'date'
-          ? narrowed.sort((a, b) => b.at.localeCompare(a.at) || a.path.localeCompare(b.path))
-          : narrowed
+          ? found.sort((a, b) => b.at.localeCompare(a.at) || a.path.localeCompare(b.path))
+          : found
+      const page = listed.slice(from, from + DOCUMENTS_PAGE)
+      await allTitled(page)
       return {
         ...noDocuments(null),
-        documents: listed
-          .slice(from, from + DOCUMENTS_PAGE)
-          .map((one) => rowOf(one, sets.get(one))),
+        documents: page.map((one) => rowOf(one, sets.get(one))),
         all: listed.length,
         waiting: waiting.size,
         from,
@@ -377,6 +440,7 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
     async piece({ task, name, from, file, most }) {
       const one = await found(task, name)
       if (typeof one === 'string') return noDocument(one)
+      await titled(one)
       const row = rowOf(one)
       if (one.state !== 'written') return noDocument(one.state, row)
       try {
@@ -454,10 +518,12 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
       try {
         if (!(await isOwn(held.home, one))) return noTile('gone')
         if (PICTURE_NAME.test(name)) return { ...noTile(null), pictures: await beside(one) }
-        const got = await pieceOf(one.path, 0, '', DOCUMENT_TILE_READ)
+        const got = HTML.test(name)
+          ? await pageWords(one.path)
+          : await pieceOf(one.path, 0, '', DOCUMENT_TILE_READ)
         if (typeof got === 'string') return noTile(got)
         const { text } = cleanPiece(got, held.known())
-        const said = shortenPaths(HTML.test(name) ? wordsOf(text) : text, held.places(task))
+        const said = shortenPaths(text, held.places(task))
         return { ...noTile(null), words: said.trimStart().slice(0, DOCUMENT_TILE) }
       } catch (err) {
         if (isGone(err)) return noTile('gone')
@@ -467,31 +533,102 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
     },
 
     async file({ task, name }) {
-      const one = await found(task, name)
-      if (typeof one === 'string' || one.state !== 'written') return null
-      try {
-        if (!(await isOwn(held.home, one))) return null
-        const handle = await opened(one.path)
-        try {
-          const { size } = await fileIn(handle)
-          // No more than it said it was, where it is written on while it is sent.
-          const read =
-            size === 0
-              ? Readable.from([])
-              : handle.createReadStream({ start: 0, end: size - 1, autoClose: true })
-          if (size === 0) await handle.close()
-          return { name: name.split('/').at(-1) ?? name, bytes: size, read }
-        } catch (err) {
-          await handle.close().catch((also: unknown) => unread(task, also))
-          throw err
-        }
-      } catch (err) {
-        if (!isGone(err)) unread(task, err)
-        return null
+      const got = await wholeOf(task, name)
+      if (got === null) return null
+      const { handle, size } = got
+      // No more than it said it was, where it is written on while it is sent.
+      const read =
+        size === 0
+          ? Readable.from([])
+          : handle.createReadStream({ start: 0, end: size - 1, autoClose: true })
+      if (size === 0) await handle.close()
+      return { name: name.split('/').at(-1) ?? name, bytes: size, read }
+    },
+
+    async film({ task, name }) {
+      if (!FILM_NAME.test(name)) return null
+      const got = await wholeOf(task, name)
+      if (got === null) return null
+      const { handle, size, file } = got
+      return {
+        bytes: size,
+        file,
+        read: (from, to) => handle.createReadStream({ start: from, end: to, autoClose: true }),
+        close: () => handle.close(),
       }
+    },
+
+    async captions({ task, name }) {
+      const one = FILM_NAME.test(name) ? await found(task, name) : 'none'
+      if (typeof one === 'string' || one.state !== 'written') return null
+      for (const ending of ['.vtt', '.srt']) {
+        try {
+          if (!(await isOwn(held.home, one))) return null
+          const read = await readWhole(one.path.replace(FILM_NAME, ending), DOCUMENT_HTML)
+          if (read === null) continue
+          const piece = captionsOf(read.toString('utf8'))
+          const { text } = cleanPiece({ before: '', piece, after: '' }, held.known())
+          return shortenPaths(text, held.places(task))
+        } catch (err) {
+          if (!isGone(err)) unread(task, err)
+        }
+      }
+      return null
     },
   }
 }
+
+/** How many files are read for their titles at once. */
+const TITLES_AT_ONCE = 16
+/** How much of a page is read for its first words, more where that much says too few: styling comes first. */
+const PAGE_READS = [64 * 1024, 512 * 1024, DOCUMENT_HTML]
+
+/** The first of a file, no more than `most` of it. */
+async function startOf(path: string, most: number): Promise<{ text: string; whole: boolean }> {
+  const handle = await opened(path)
+  try {
+    const { size } = await fileIn(handle)
+    const buffer = Buffer.alloc(Math.min(size, most))
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
+    return { text: buffer.toString('utf8', 0, bytesRead), whole: size <= most }
+  } finally {
+    await handle.close()
+  }
+}
+
+/** A page's first words as a piece of it, with what follows them, so no key is cut in two. */
+async function pageWords(path: string): Promise<Pick<Read, 'before' | 'piece' | 'after'>> {
+  let words = ''
+  for (const most of PAGE_READS) {
+    const { text, whole } = await startOf(path, most)
+    words = wordsOf(text).trimStart()
+    if (whole || words.length > DOCUMENT_TILE + DOCUMENT_ASIDE) break
+  }
+  const end = words.indexOf('\n', DOCUMENT_TILE) + 1 || words.length
+  return {
+    before: '',
+    piece: words.slice(0, end),
+    after: words.slice(end, end + DOCUMENT_ASIDE),
+  }
+}
+
+/** What a file says it is called: a page's `<title>`, else its first heading; Markdown's `# title`. */
+async function titleIn(path: string): Promise<string | null> {
+  if (HTML.test(path)) {
+    const { text } = await startOf(path, PAGE_READS[0] as number)
+    const said = [/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i, /<h1\b[^>]*>([\s\S]*?)<\/h1\s*>/i]
+    const words = said.map((one) => wordsOf(one.exec(text)?.[1] ?? ''))
+    return words.map(onOneLine).find((one) => one !== '') ?? null
+  }
+  const got = await pieceOf(path, 0, '', DOCUMENT_TILE_READ)
+  if (typeof got === 'string') return null
+  const body = got.piece.replace(/^\uFEFF?---\r?\n[\s\S]*?\n---\r?\n/, '')
+  // Only where it opens with it: a `#` further down may be a comment in code.
+  const head = /^\s*#[ \t]+(.+)/.exec(body)?.[1] ?? ''
+  return onOneLine(head.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*`]+/g, '')) || null
+}
+
+const onOneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
 /** What an `.html` page says at its start, for its small preview: no tag, script or style of it. */
 function wordsOf(html: string): string {
@@ -503,13 +640,44 @@ function wordsOf(html: string): string {
     .replace(/&nbsp;/g, ' ')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
+    .replace(/&#(\d{1,6}|x[\da-f]{1,5});/gi, (said, code: string) => letterOf(code) ?? said)
+    .replace(/&([a-z]+);/gi, (said, name: string) => NAMED[name] ?? said)
     .replace(/&amp;/g, '&')
     .replace(/[ \t]+/g, ' ')
     .replace(/\s*\n\s*/g, '\n')
 }
 
+/** The names a page writes its own marks by, beside the four above. */
+const NAMED: Readonly<Record<string, string>> = {
+  quot: '"',
+  apos: "'",
+  middot: '·',
+  mdash: '—',
+  ndash: '–',
+  hellip: '…',
+  rsquo: '’',
+  lsquo: '‘',
+  rdquo: '”',
+  ldquo: '“',
+  rarr: '→',
+  larr: '←',
+  times: '×',
+}
+
+function letterOf(code: string): string | null {
+  const at = /^x/i.test(code) ? Number.parseInt(code.slice(1), 16) : Number(code)
+  return at >= 32 && at <= 0x10ffff && !(at >= 0xd800 && at <= 0xdfff)
+    ? String.fromCodePoint(at)
+    : null
+}
+
 /** What is drawn as a page rather than read as words. */
 export const HTML = /\.html?$/i
+const MARKDOWN = /\.(md|markdown|mdx)$/i
+
+/** Which writing of a file this is. */
+const writingOf = ({ ino, size, mtimeMs }: { ino: number; size: number; mtimeMs: number }) =>
+  `${ino}.${size}.${Math.trunc(mtimeMs)}`
 
 /**
  * A file, and never what a link in its place leads to: an agent writes these,
@@ -550,8 +718,9 @@ async function pieceOf(
 ): Promise<Read | 'moved' | 'not text' | 'long line'> {
   const handle = await opened(path)
   try {
-    const { size, mtimeMs, ino } = await fileIn(handle)
-    const which = `${ino}.${size}.${Math.trunc(mtimeMs)}`
+    const stat = await fileIn(handle)
+    const { size } = stat
+    const which = writingOf(stat)
     if (file !== '' && file !== which) return 'moved'
     const start = Math.min(from, size)
     const first = Math.max(0, start - DOCUMENT_ASIDE)

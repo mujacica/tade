@@ -1,11 +1,14 @@
 // One document in the gallery: a small preview by its type, its name, and whose it is. The preview
-// is what the machine makes small (`/api/document/tile` for words, `/small` for a picture), asked for
-// once a tile is near being seen: never the file whole, and never the PDF reader.
+// is the document made small: Markdown's first words in the one template (`doc-page.js`), a page in the
+// closed frame it opens in, a film stopped near its start, a picture as the machine makes it small
+// (`/small`). Asked for once a tile is near being seen, and a page or a film let go once it is not:
+// never the PDF reader.
 
 import { classOn, el, into, textIn } from '../dom.js'
 import { shortClockOf } from '../figures.js'
 import { icon } from '../icons.js'
 import { csvRows } from './csv.js'
+import { docPage } from './doc-page.js'
 import { docPath, drawnAs, extOf } from './docs.js'
 import { docIdOf, HOME, pathOf } from './place.js'
 
@@ -31,21 +34,8 @@ export function byDay(documents, now) {
   return days
 }
 
-/** Markdown's first lines as a preview says them: `{ head, words }`, its marks taken off. */
-export function linesOf(words) {
-  const out = []
-  for (const line of words.split('\n')) {
-    const head = /^#{1,6}\s+(.*)$/.exec(line)
-    const text = (head?.[1] ?? line)
-      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-      .replace(/^\s*(?:[-*+]|\d+\.|>)\s+(?:\[[ xX]\]\s+)?/, '')
-      .replace(/[*_`|]+/g, ' ')
-      .trim()
-    if (/[\p{L}\p{N}]/u.test(text)) out.push({ head: head !== null, words: text })
-    if (out.length >= 12) break
-  }
-  return out
-}
+/** The longest page drawn small: past it, its first words are the preview and not all of it. */
+const PAGE_MOST = 600_000
 
 /** A tile with nothing to draw: its type. */
 const plainTile = (box, name) =>
@@ -63,11 +53,45 @@ function wordsIn(box, doc, words) {
     return box.replaceChildren(table)
   }
   if (as === 'plain') return box.replaceChildren(el('pre', { text: words }))
+  const pages = el('div', { class: 'doc-pages' })
+  const page = docPage(pages)
+  // A page's words are its own lines, and none of them Markdown's marks.
+  const piece = el('div', { class: 'ui-md' })
+  pages.append(piece)
+  page.words(piece, as === 'markdown' ? words : words.replace(/^[^\p{L}\p{N}]+/gmu, ''))
+  page.draw()
+  classOn(box, 'is-doc', true)
+  box.replaceChildren(into(el('div', { class: 'dt-mini' }), page.node))
+}
+
+/** A page as it is, made small: it runs nothing, as the one that opens does not (`docs-pane.js`). */
+function pageSmall(box, doc) {
+  classOn(box, 'is-page', true)
+  const { task, name } = doc
   box.replaceChildren(
-    ...linesOf(words).map((line) =>
-      el(line.head ? 'b' : 'span', { class: 'dt-l', text: line.words }),
-    ),
+    el('iframe', {
+      attrs: { sandbox: '', title: '', tabindex: '-1', src: docPath('page', { task, name }) },
+    }),
   )
+}
+
+/** A film stopped near its start, past what it fades in from: its first bytes and no more. */
+function filmSmall(box, doc) {
+  const { task, name } = doc
+  const film = el('video', {
+    attrs: {
+      muted: '',
+      playsinline: '',
+      preload: 'metadata',
+      tabindex: '-1',
+      src: `${docPath('film', { task, name })}#t=1.5`,
+    },
+  })
+  film.addEventListener('error', () => {
+    if (film.parentNode !== null) plainTile(box, name)
+  })
+  classOn(box, 'is-film', true)
+  box.replaceChildren(film, into(el('span', { class: 'dt-play' }), el('span')))
 }
 
 function picturesIn(box, doc, names) {
@@ -90,13 +114,17 @@ function picturesIn(box, doc, names) {
 /** Draw a tile's preview, once. */
 async function draw(ctx, box, doc) {
   const as = drawnAs(doc.name)
-  if (doc.state !== 'written' || as === 'pdf' || extOf(doc.name) === 'svg')
-    return plainTile(box, doc.name)
+  if (doc.state !== 'written' || as === 'pdf') return plainTile(box, doc.name)
+  if (as === 'film') return filmSmall(box, doc)
+  if (extOf(doc.name) === 'svg' && !doc.set && doc.bytes <= PAGE_MOST) return pageSmall(box, doc)
   if (as === 'picture' && !doc.set) return picturesIn(box, doc, [doc.name])
   const answer = await ctx.ask('GET', docPath('tile', { task: doc.task, name: doc.name }))
   const got = answer.status === 200 ? answer.body : null
   if (got === null || got.why !== null) return plainTile(box, doc.name)
+  if (box.tadeFar) return
   if (got.pictures.length > 0) return picturesIn(box, doc, got.pictures)
+  // One with no words of its own is drawn by a script, which does not run here: it would be blank.
+  if (as === 'page' && got.words.trim() !== '' && doc.bytes <= PAGE_MOST) return pageSmall(box, doc)
   wordsIn(box, doc, got.words)
 }
 
@@ -106,10 +134,12 @@ export function tilesOf(ctx, scroll) {
       ? null
       : new IntersectionObserver(
           (all) => {
-            for (const one of all) {
-              if (!one.isIntersecting) continue
-              near.unobserve(one.target)
-              void draw(ctx, one.target.firstChild, one.target.tadeDoc)
+            for (const { target, isIntersecting } of all) {
+              const box = target.firstChild
+              box.tadeFar = !isIntersecting
+              if (isIntersecting) {
+                if (box.firstChild === null) void draw(ctx, box, target.tadeDoc)
+              } else if (box.matches('.is-page, .is-film')) box.replaceChildren()
             }
           },
           { root: scroll, rootMargin: '400px' },
@@ -118,7 +148,7 @@ export function tilesOf(ctx, scroll) {
     make: () =>
       into(
         el('a', { class: 'dt' }),
-        el('span', { class: 'dt-th', attrs: { 'aria-hidden': 'true' } }),
+        el('span', { class: 'dt-th', attrs: { 'aria-hidden': 'true', inert: '' } }),
         el('b', { class: 'dt-n' }),
         into(
           el('span', { class: 'dt-f' }),
@@ -141,7 +171,8 @@ export function tilesOf(ctx, scroll) {
           near.observe(node)
         }
       }
-      textIn(name, doc.set?.name ?? doc.name)
+      textIn(name, doc.set?.name ?? doc.title?.words ?? doc.name)
+      node.title = doc.name
       const project = doc.task.slice(0, doc.task.indexOf('/'))
       const gone = doc.state === 'written' ? '' : ' · file is gone'
       textIn(

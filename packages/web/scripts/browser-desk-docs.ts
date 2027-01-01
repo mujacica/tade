@@ -17,6 +17,7 @@ import {
   aDocument,
   docsInput,
   documentsWorld,
+  FILMS,
   UNDECIDED,
   WORDS,
   WORDS_MORE,
@@ -51,10 +52,14 @@ const given = (flag: string) =>
   process.argv.filter((one) => one.startsWith(flag)).map((one) => one.slice(flag.length))
 const ONLY = { looks: given('--look='), sizes: given('--size=') }
 
-/** `--doc=<path>.md`, as often as wanted: a Markdown file of yours, photographed as a document. */
+/**
+ * `--doc=<path>`, as often as wanted: a file of yours, photographed as a document — Markdown, a page,
+ * a table or an `.mp4`, whose captions are another `--doc`. A film needs a browser with its codec
+ * (`TADE_BROWSER`).
+ */
 const MINE = given('--doc=').map((path) => ({
   name: basename(path),
-  words: readFileSync(path, 'utf8'),
+  bytes: readFileSync(path),
 }))
 
 const PLAN = 'doc:atlas-docs/search-plan:plan.md'
@@ -107,6 +112,8 @@ async function serve(home: string) {
       html: (wanted) => documents.html(wanted),
       tile: (wanted) => documents.tile(wanted),
       file: (wanted) => documents.file(wanted),
+      film: (wanted) => documents.film(wanted),
+      captions: (wanted) => documents.captions(wanted),
     },
     readingFor: (reach: Reach) => {
       const made = held.get(reach.device) ?? projector(deleting(docsInput({ reach })), NOW)
@@ -124,9 +131,19 @@ async function serve(home: string) {
 
 function world(): void {
   documents = documentsWorld(MINE.length === 0 ? 6_000 : DOCUMENT_PIECE)
-  for (const { name, words } of MINE) {
-    WORDS_MORE.set(name, words)
-    const of = { task: 'atlas-docs/search-plan', name, bytes: words.length }
+  for (const { name, bytes } of MINE) {
+    const words = /\.mp4$/.test(name) ? '' : bytes.toString('utf8')
+    if (words === '') FILMS.set(name, bytes)
+    else WORDS_MORE.set(name, words)
+    if (/\.vtt$/.test(name)) continue
+    const title = /^# (.+)|<title>([^<]+)/m.exec(words)
+    const of = {
+      task: 'atlas-docs/search-plan',
+      name,
+      bytes: bytes.length,
+      decided: { by: 'you', words: '', at: NOW, approved: true },
+      ...(title === null ? {} : { title: title[1] ?? title[2] ?? '' }),
+    }
     documents.written.set(`${of.task} ${name}`, aDocument(of))
   }
   record = deskWork({ question: true })
@@ -169,6 +186,14 @@ const LOOKS: { name: string; path: string; before?(): void; does?(page: Page): P
     path: '?v=docs',
     does: async (page) => {
       await press(page, 'button', 'Show ')
+    },
+  },
+  {
+    name: 'docs-search',
+    path: '?v=docs',
+    does: async (page) => {
+      await page.fill('.doc-find', 'safari')
+      await page.waitForTimeout(700)
     },
   },
   { name: 'docs-none', path: '?v=docs&p=signal-bot' },
@@ -288,21 +313,24 @@ const LOOKS: { name: string; path: string; before?(): void; does?(page: Page): P
 ]
 
 for (const { name } of MINE) {
-  const path = `?t=doc:atlas-docs/search-plan:${name}`
-  const short = name.replace(/\.md$/, '')
-  LOOKS.push(
-    { name: `mine-${short}`, path },
-    {
-      name: `mine-${short}-table`,
-      path,
-      does: async (page) => {
-        await page.evaluate(
-          `[...document.querySelectorAll('.doc-pages table')].find((one) => one.rows[0].cells.length > 2)?.scrollIntoView({ block: 'start' })`,
-        )
-        await page.waitForTimeout(200)
-      },
+  const path = `?v=docs&t=doc:atlas-docs/search-plan:${name}`
+  const short = name.replace(/\.\w+$/, '')
+  if (/\.vtt$/.test(name)) continue
+  LOOKS.push({ name: `mine-${short}`, path })
+  if (/\.mp4$/.test(name)) {
+    LOOKS.push({ name: `mine-${short}-plays`, path, does: (page) => plays(page, name) })
+    continue
+  }
+  LOOKS.push({
+    name: `mine-${short}-table`,
+    path,
+    does: async (page) => {
+      await page.evaluate(
+        `[...document.querySelectorAll('.doc-pages table')].find((one) => one.rows[0].cells.length > 2)?.scrollIntoView({ block: 'start' })`,
+      )
+      await page.waitForTimeout(200)
     },
-  )
+  })
 }
 
 async function press(page: Page, selector: string, words: string): Promise<void> {
@@ -310,6 +338,33 @@ async function press(page: Page, selector: string, words: string): Promise<void>
     `[...document.querySelectorAll(${JSON.stringify(selector)})].find((one) => one.checkVisibility() && one.textContent.startsWith(${JSON.stringify(words)}))?.click()`,
   )
   await page.waitForTimeout(250)
+}
+
+/** A film played from its middle, by what was asked for: parts of it, and its captions where it has them. */
+async function plays(page: Page, name: string): Promise<void> {
+  const got = (await page.evaluate(`(async () => {
+    const film = document.querySelector('.doc-film')
+    film.muted = true
+    film.currentTime = 2
+    await film.play()
+    await new Promise((done) => setTimeout(done, 700))
+    film.pause()
+    const at = film.currentTime
+    film.currentTime = film.duration - 1
+    await new Promise((done) => film.addEventListener('seeked', done, { once: true }))
+    film.currentTime = 4
+    await new Promise((done) => film.addEventListener('seeked', done, { once: true }))
+    await new Promise((done) => setTimeout(done, 300))
+    return {
+      at,
+      said: film.textTracks[0]?.activeCues?.[0]?.text ?? '',
+      full: document.fullscreenEnabled && typeof film.requestFullscreen === 'function',
+    }
+  })()`)) as { at: number; said: string; full: boolean }
+  const captioned = WORDS_MORE.has(name.replace(/\.mp4$/, '.vtt'))
+  note('plays', name, got.at > 2.2, `at ${got.at} s after 0.7 s from 2 s`)
+  note('captions', name, captioned === (got.said !== ''), got.said || 'none')
+  note('full screen', name, got.full, 'the player can fill the screen')
 }
 
 async function toFoot(page: Page): Promise<void> {
@@ -370,8 +425,8 @@ async function looked(
       note('drawn', where, false, said(problem))
     }
   }
-  // What was refused is a 409, which the browser says itself.
-  const loud = noise.filter((one) => !/status of 4/.test(one))
+  // What was refused is a 409, and a page's script is kept from running: the browser says both itself.
+  const loud = noise.filter((one) => !/status of 4|^Blocked script execution/.test(one))
   note(
     'quiet',
     `${size.name} ${dark ? 'dark' : 'light'}`,
