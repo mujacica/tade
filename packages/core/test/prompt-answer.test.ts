@@ -18,6 +18,8 @@ const facts = (tool: string, effect: ToolEffect, input: unknown): PromptFacts =>
   scratch: ['/tmp/claude-*', '/private/tmp/claude-*', TMP],
   cwd: WORK,
   home: HOME,
+  // As macOS and Linux write them, whatever machine this runs on.
+  style: 'posix',
 })
 const bash = (command: string) => answerPrompt(facts('Bash', 'exec', { command }))
 const write = (file_path: string) => answerPrompt(facts('Write', 'write', { file_path }))
@@ -245,11 +247,18 @@ describe('answerPrompt counts the agent’s own places in Tade’s home, and whe
 describe('policy.ts', () => {
   // A Claude Code hook answers by this rule on its own when Tade cannot be
   // asked, and a hook runs under Claude Code's module resolution, where
-  // nothing of ours resolves: so the file it imports takes only Node's own.
-  it('imports nothing but Node built-ins', () => {
-    const source = readFileSync(new URL('../src/policy.ts', import.meta.url), 'utf8')
-    const from = [...source.matchAll(/^import[^'"]*['"]([^'"]+)['"]/gm)].map((one) => one[1])
-    expect(from.length).toBeGreaterThan(0)
-    for (const specifier of from) expect(specifier).toMatch(/^node:/)
+  // nothing of ours resolves by name: so the file it imports takes only Node's
+  // own, and a file beside it that imports nothing at all.
+  const importsOf = (file: string) =>
+    [
+      ...readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8').matchAll(
+        /^(?:import|export)[^'"\n;=(]*(?:\{[^}]*\}[^'"\n;=(]*)?['"]([^'"]+)['"]/gm,
+      ),
+    ].map((one) => one[1] ?? '')
+
+  it('imports nothing but Node built-ins, and the path check, which imports nothing', () => {
+    const from = importsOf('policy.ts').filter((one) => !one.startsWith('node:'))
+    expect(from).toEqual(['./paths.ts'])
+    expect(importsOf('paths.ts')).toEqual([])
   })
 })

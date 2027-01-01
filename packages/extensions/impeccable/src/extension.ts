@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
-import { isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { houseStyleOf, taskDocumentsDir } from '@tade/core'
+import { join, relative, resolve } from 'node:path'
+import { houseStyleOf, isBelow, taskDocumentsDir } from '@tade/core'
 import {
   type ExtensionContext,
   type ExtensionTool,
@@ -28,10 +28,8 @@ const INSTALL_TITLE = 'Install Impeccable'
 export const TOLD =
   'You changed a page or its styles: before you say you have finished, run impeccable_check on your work and fix what it gets right. It is advice from fixed rules, so leave what is meant.'
 
-const inside = (folder: string, path: string): string | null => {
-  const at = relative(folder, path)
-  return at === '' || at === '..' || at.startsWith(`..${sep}`) || isAbsolute(at) ? null : at
-}
+const inside = (folder: string, path: string): string | null =>
+  isBelow(path, folder) ? relative(folder, path) : null
 
 /** The project's UI files, as the done-gate is told to know them. */
 const patterns = (ctx: Pick<ExtensionContext, 'beside'>) =>

@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process'
 import { readFileSync, realpathSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { ConfigSchema } from '../packages/core/src/config.ts'
@@ -13,6 +13,7 @@ import { tmp } from './fixtures/mkrepo.ts'
 import {
   forgetPersonsTadeSpawns,
   HANDED_DOWN,
+  homeNames,
   inPersonsTade,
   PROVIDER_KEYS,
   personsTadeSpawns,
@@ -46,6 +47,15 @@ describe("a test never reaches the person's own Tade home", () => {
     expect(inPersonsTade(extensionsRoot(tadeHome(), unset))).toBe(false)
     expect(inPersonsTade(join(tadeHome(), 'skills'))).toBe(false)
     for (const name of ['TADE_HOME', 'TADE_EXTENSIONS']) expect(process.env[name]).toBeUndefined()
+  })
+
+  it('moves every name the home is read from, on Windows too', () => {
+    expect(homeNames('win32')).toEqual(['USERPROFILE', 'HOME'])
+    expect(homeNames('darwin')).toEqual(['HOME'])
+    expect(homeNames('linux')).toEqual(['HOME'])
+    for (const name of homeNames()) expect(process.env[name]).toBe(homedir())
+    expect(basename(homedir())).toMatch(/^tade-test-home-/)
+    expect(homedir()).not.toBe(userInfo().homedir)
   })
 
   it("starts a zsh that reads no startup file of the person's", () => {

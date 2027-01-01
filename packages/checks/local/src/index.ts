@@ -22,7 +22,7 @@ import {
   STANDS_ASIDE,
   summaryOf,
 } from '@tade/checks-core'
-import { type GivesWay, givesWay, loweredLine, machineLabel } from '@tade/core'
+import { type GivesWay, givesWay, loweredLine, machineLabel, scriptShell } from '@tade/core'
 import { awakeAt, startAwake } from './awake.ts'
 import { type GroupCpu, groupCpu } from './cpu.ts'
 import { type SpaceLeft, spaceLeft, watchDisk } from './disk.ts'
@@ -302,7 +302,8 @@ async function one(
   // ordinary case is the line the project wrote and nothing else.
   const cwd = check.cwd ? join(project.root, check.cwd) : project.root
   const child = spawn(loweredLine(check.run, opts.giveWay), {
-    shell: true,
+    // `true` is `cmd.exe` on Windows, and a check is a line written for a Unix shell.
+    shell: process.platform === 'win32' ? scriptShell() : true,
     cwd,
     detached: true,
     stdio: ['ignore', 'pipe', 'pipe'],

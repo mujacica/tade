@@ -4,6 +4,7 @@ import {
   type BriefItem,
   type ExtensionContext,
   HOOK_SECRETS,
+  isBelow,
   type Link,
   NO_SUCH_PROJECT,
   number,
@@ -52,8 +53,8 @@ function api(ctx: ExtensionContext): SentryApi {
   // A refusal says where the token came from, which may be another project's folder.
   const elsewhere =
     agentProject(ctx) !== null &&
-    !ctx.projects.some((project) => found.from.startsWith(`${project.root}/`)) &&
-    ctx.roots?.().some((root) => found.from.startsWith(`${root}/`))
+    !ctx.projects.some((project) => isBelow(found.from, project.root)) &&
+    ctx.roots?.().some((root) => isBelow(found.from, root))
   return new SentryApi(
     elsewhere ? { ...found, from: 'a .sentryclirc on this machine' } : found,
     ctx.fetch,

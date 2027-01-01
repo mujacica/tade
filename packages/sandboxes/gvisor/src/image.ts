@@ -1,5 +1,6 @@
 import { existsSync, lstatSync, mkdirSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { isInside } from '@tade/core'
 import { isMissing } from '@tade/sandboxes-core'
 import { type Bind, EGRESS_DIR_INSIDE } from './runsc.ts'
 
@@ -109,7 +110,7 @@ export function dropMountPoint(image: HostImage, path: string, kept: ReadonlySet
     EGRESS_DIR_INSIDE,
     ...image.binds.map((bind) => bind.destination ?? bind.source),
   ]
-  const imageNeeds = (at: string) => own.some((one) => one === at || one.startsWith(`${at}/`))
+  const imageNeeds = (at: string) => own.some((one) => isInside(one, at, 'posix'))
   // Never a folder at the top of the root: those are the image's shape.
   for (let at = path; dirname(at) !== '/' && at !== '/'; at = dirname(at)) {
     if (kept.has(at) || imageNeeds(at)) return

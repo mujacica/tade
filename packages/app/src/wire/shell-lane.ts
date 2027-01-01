@@ -1,4 +1,4 @@
-import type { LaneId } from '@tade/core'
+import { isTerminalShell, type LaneId, terminalShell } from '@tade/core'
 import type { LaneRecord, Workbench } from '@tade/workbench'
 import { isAttachedLane } from '@tade/workbench/attached'
 import { shellBesideOf } from '@tade/workbench/terminals'
@@ -28,8 +28,7 @@ export async function shellBeside(
     task: asked.task as never,
     kind: 'shell',
     cwd: asked.cwd,
-    command: process.env.SHELL ?? '/bin/sh',
-    args: ['-l'],
+    ...terminalShell(),
     cols: asked.cols,
     rows: asked.rows,
     title: asked.title,
@@ -57,7 +56,7 @@ export function shellOf(
   if (!lane.alive || isAttachedLane(lane.id)) return null
   const [project = '', task = '', name = '', more] = lane.id.split('/')
   if (more !== undefined || !projects.has(project)) return null
-  if (lane.spec.args?.length !== 1 || lane.spec.args[0] !== '-l') return null
+  if (!isTerminalShell(lane.spec.args)) return null
   if (task === 'terminals' && lane.kind === 'terminal' && /^\d+$/.test(name)) {
     return { project, task: '' }
   }

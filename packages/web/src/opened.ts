@@ -1,3 +1,4 @@
+import { isBelow } from '@tade/core'
 import { z } from 'zod'
 import type { SaidPicture } from './handed.ts'
 
@@ -157,7 +158,7 @@ export function opensAt(path: string, roots: readonly OpenRoot[]): OpenRoot | nu
   let best: OpenRoot | null = null
   for (const root of roots) {
     const at = root.at.replace(/\/+$/, '')
-    if (!path.startsWith(`${at}/`) || path.length === at.length + 1) continue
+    if (!isBelow(path, at, 'posix') || path.length === at.length + 1) continue
     if (root.documents) {
       const rest = path.slice(at.length + 1).split('/')
       if (rest.length < 3 || rest[1] !== 'documents') continue

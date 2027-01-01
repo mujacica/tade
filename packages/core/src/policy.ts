@@ -1,4 +1,12 @@
-import { isAbsolute, normalize, resolve } from 'node:path'
+import { posix, win32 } from 'node:path'
+import {
+  fromGitBash,
+  hasShortName,
+  isWholeDisk,
+  PATHS_HERE,
+  type PathStyle,
+  under,
+} from './paths.ts'
 
 // What may an agent do without asking, what needs a word, and what needs you
 // to say the command back.
@@ -32,6 +40,8 @@ export interface ToolCallFacts {
   worktree: string | null
   /** What the tool does, from its harness. Absent, it is judged by pi's tool names. */
   effect?: ToolEffect
+  /** How the machine it runs on writes a path: this one's, unless a test says another. */
+  style?: PathStyle
 }
 
 export interface PolicyDecision {
@@ -252,18 +262,18 @@ export function classifyToolCall(
   const effect = facts.effect ?? effectByName(facts.tool)
 
   if (effect === 'read') {
-    if (path && mentionsCredentials(path)) {
+    if (path && mentionsCredentials(path, facts.style)) {
       return { tier: Tier.hard, rule: 'credentials', reason: 'reads credentials' }
     }
     return { tier: Tier.auto, rule: 'read-only', reason: `${facts.tool} only reads` }
   }
 
   if (effect === 'write') {
-    if (path && mentionsCredentials(path)) {
+    if (path && mentionsCredentials(path, facts.style)) {
       return { tier: Tier.hard, rule: 'credentials', reason: 'writes credentials' }
     }
     if (!path) return { tier: Tier.soft, rule: 'write-unknown-path', reason: 'writes a file' }
-    return inside(path, facts.worktree)
+    return inside(path, facts.worktree, facts.style)
       ? { tier: Tier.auto, rule: 'write-in-worktree', reason: 'edits its own worktree' }
       : { tier: Tier.hard, rule: 'write-outside-worktree', reason: `writes outside the worktree` }
   }
@@ -279,9 +289,10 @@ export function classifyToolCall(
 /** What Tade makes of a command on its own, before your rules are consulted. */
 function classifyCommand(command: string, facts: ToolCallFacts): PolicyDecision {
   for (const rule of HARD_COMMANDS) {
-    if (rule.test.test(command)) return { tier: Tier.hard, rule: rule.rule, reason: rule.reason }
+    if (says(rule.test, command, facts.style))
+      return { tier: Tier.hard, rule: rule.rule, reason: rule.reason }
   }
-  const recursiveDelete = deletesOutside(command, facts.worktree)
+  const recursiveDelete = deletesOutside(command, facts.worktree, facts.style)
   if (recursiveDelete) {
     return { tier: Tier.hard, rule: 'recursive-delete', reason: `deletes ${recursiveDelete}` }
   }
@@ -302,26 +313,61 @@ function firstString(input: Record<string, unknown>, keys: string[]): string | n
   return null
 }
 
-function mentionsCredentials(text: string): boolean {
-  return /(^|[\s"'/=])(\.env(\.[\w-]+)?|id_rsa|id_ed25519|\.ssh\/|\.aws\/|\.netrc)(\s|$|["'])/.test(
+function mentionsCredentials(text: string, style?: PathStyle): boolean {
+  return says(
+    /(^|[\s"'/=])(\.env(\.[\w-]+)?|id_rsa|id_ed25519|\.ssh\/|\.aws\/|\.netrc)(\s|$|["'])/,
     `${text} `,
+    style,
   )
 }
 
+/**
+ * Words as the rules about names read them. Windows opens `.env` for `.ENV`,
+ * `x\\.env` and `.env.`, so there they are put as the rules are written.
+ */
+const asRead = (words: string, style: PathStyle = PATHS_HERE): string =>
+  style === 'windows'
+    ? words
+        .replaceAll('\\', '/')
+        .toLowerCase()
+        .replace(/[. ]*(?:::?\$data)?(?=[\s/"']|$)/g, '')
+    : words
+
+/** Whether a rule about names is met, by the words as written or as Windows reads them. */
+const says = (rule: RegExp, words: string, style?: PathStyle): boolean =>
+  rule.test(words) || rule.test(asRead(words, style))
+
+const pathsOf = (style: PathStyle) => (style === 'windows' ? win32 : posix)
+
 /** True when `path` resolves inside `worktree`. Unknown worktree means no. */
-export function inside(path: string, worktree: string | null): boolean {
+export function inside(
+  path: string,
+  worktree: string | null,
+  style: PathStyle = PATHS_HERE,
+): boolean {
   if (!worktree) return false
   if (path.startsWith('~')) return false
+  const { isAbsolute, normalize, resolve } = pathsOf(style)
+  // `C:x` is read from wherever the process stands on that drive.
+  if (style === 'windows' && /^[a-z]:(?![\\/])/i.test(path)) return false
   const absolute = isAbsolute(path) ? normalize(path) : resolve(worktree, path)
   const root = normalize(worktree)
-  return absolute === root || absolute.startsWith(`${root}/`)
+  // A whole disk is nobody's own.
+  if (isWholeDisk(root, style)) return absolute === root
+  const rest = under(absolute, root, style)
+  // `GIT~1` may be any file, a key among them, and only the disk could say.
+  return rest !== null && !(style === 'windows' && hasShortName(rest))
 }
 
 /**
  * `rm -rf build` inside a task's worktree is routine. The same command aimed
  * anywhere else is not, so the target decides the tier, not the flags.
  */
-function deletesOutside(command: string, worktree: string | null): string | null {
+function deletesOutside(
+  command: string,
+  worktree: string | null,
+  style?: PathStyle,
+): string | null {
   const match = /\brm\s+(-[a-zA-Z]+\s+)*(-[a-zA-Z]*[rR][a-zA-Z]*)\s+(.+)$/.exec(command)
   if (!match) return null
   const targets = (match[3] ?? '')
@@ -331,7 +377,8 @@ function deletesOutside(command: string, worktree: string | null): string | null
   for (const target of targets) {
     const cleaned = target.replace(/^["']|["']$/g, '')
     if (cleaned === '/' || cleaned === '/*') return 'the filesystem root'
-    if (!inside(cleaned, worktree)) return cleaned
+    const place = (style ?? PATHS_HERE) === 'windows' ? fromGitBash(cleaned) : cleaned
+    if (!inside(place, worktree, style)) return cleaned
   }
   return null
 }
@@ -372,6 +419,8 @@ export interface PromptFacts {
   cwd?: string | null
   /** The home folder of whoever runs the agent: off limits outside `roots`. */
   home: string | null
+  /** How the machine it runs on writes a path: this one's, unless a test says another. */
+  style?: PathStyle
 }
 
 export interface PromptAnswer {
@@ -432,22 +481,31 @@ export function answerPrompt(facts: PromptFacts): PromptAnswer {
     // Only what the command itself says: a heredoc's body and a quoted script
     // are text the program reads, not places the command names — an import
     // path inside a Python edit was refused, live, before they were dropped.
-    const { skeleton, words } = argumentsOf(command)
+    const { skeleton, words: said } = argumentsOf(command)
+    // Inside quotes Git Bash takes `C:\\x` and `/c/x` alike: both are read as `C:/x`.
+    const words =
+      (facts.style ?? PATHS_HERE) === 'windows'
+        ? said.map((word) => fromGitBash(word.replaceAll('\\', '/')))
+        : said
     for (const rule of REFUSED_COMMANDS) {
       if (rule.test.test(skeleton)) return refuse(rule.rule, rule.reason)
     }
     for (const word of words) {
-      if (CREDENTIAL_PLACES.test(` ${word} `)) {
+      if (says(CREDENTIAL_PLACES, ` ${word} `, facts.style)) {
         return refuse('credentials', `it touches keys or credentials (${word})`)
       }
-      if (SHELL_RC.test(` ${word} `)) {
+      if (says(SHELL_RC, ` ${word} `, facts.style)) {
         return refuse('shell-rc', `it changes a shell's startup files (${word})`)
       }
     }
     // A command that moves first has paths read from where it moved to,
     // which no reading of its words can be sure of: those are let be.
     const moves = /(^|[\s;&|(])(cd|pushd|popd)(\s|$)/.test(skeleton)
-    return placesAnswer(pathsIn(words, moves ? null : (facts.cwd ?? null)), facts, facts.cwd)
+    return placesAnswer(
+      pathsIn(words, moves ? null : (facts.cwd ?? null), facts.style),
+      facts,
+      facts.cwd,
+    )
   }
   const path = firstString(input, ['file_path', 'path', 'filePath', 'file', 'notebook_path'])
   return placesAnswer(path ? [path] : [], facts, facts.cwd ?? facts.roots[0] ?? null)
@@ -465,20 +523,20 @@ function placesAnswer(
 ): PromptAnswer {
   for (const path of paths) {
     if (HARMLESS.has(path)) continue
-    if (CREDENTIAL_PLACES.test(` ${path} `)) {
+    if (says(CREDENTIAL_PLACES, ` ${path} `, facts.style)) {
       return refuse('credentials', `it touches keys or credentials (${path})`)
     }
-    if (SHELL_RC.test(` ${path} `)) {
+    if (says(SHELL_RC, ` ${path} `, facts.style)) {
       return refuse('shell-rc', `it changes a shell's startup files (${path})`)
     }
     const absolute = placeOf(path, facts, from ?? null)
     if (absolute === null) {
       return refuse('home', `it reaches into the home folder (${path})`)
     }
-    if (facts.roots.some((root) => inside(absolute, root))) continue
-    if (ownCwd(facts) && inside(absolute, facts.cwd ?? null)) continue
-    if ((facts.scratch ?? []).some((place) => inScratch(absolute, place))) continue
-    if (facts.home && inside(absolute, facts.home)) {
+    if (facts.roots.some((root) => inside(absolute, root, facts.style))) continue
+    if (ownCwd(facts) && inside(absolute, facts.cwd ?? null, facts.style)) continue
+    if ((facts.scratch ?? []).some((place) => inScratch(absolute, place, facts.style))) continue
+    if (facts.home && inside(absolute, facts.home, facts.style)) {
       return refuse('home', `it reaches into the home folder, outside the project (${path})`)
     }
     return refuse('outside', `it reaches outside the project (${path})`)
@@ -494,8 +552,8 @@ function placesAnswer(
  */
 function ownCwd(facts: PromptFacts): boolean {
   const cwd = facts.cwd
-  if (!cwd || !isAbsolute(cwd)) return false
-  return !(facts.home && inside(facts.home, cwd))
+  if (!cwd || !pathsOf(facts.style ?? PATHS_HERE).isAbsolute(cwd)) return false
+  return !(facts.home && inside(facts.home, cwd, facts.style))
 }
 
 /**
@@ -503,12 +561,16 @@ function ownCwd(facts: PromptFacts): boolean {
  * in `*`, inside any folder whose name starts with what comes before the `*`.
  * The path is already normalised, so no `..` can climb back out of one.
  */
-function inScratch(absolute: string, place: string): boolean {
-  if (!place.endsWith('*')) return inside(absolute, place)
+function inScratch(absolute: string, place: string, style: PathStyle = PATHS_HERE): boolean {
+  if (!place.endsWith('*')) return inside(absolute, place, style)
+  const { dirname, basename, normalize } = pathsOf(style)
   const prefix = normalize(place.slice(0, -1))
-  if (prefix.endsWith('/') || !absolute.startsWith(prefix)) return false
-  const name = absolute.slice(prefix.lastIndexOf('/') + 1).split('/')[0] ?? ''
-  return name.length > prefix.length - prefix.lastIndexOf('/') - 1
+  if (/[\\/]$/.test(prefix)) return false
+  const name = (under(absolute, dirname(prefix), style) ?? '').split('/')[0] ?? ''
+  const starts = basename(prefix)
+  return style === 'windows'
+    ? name.length > starts.length && name.toLowerCase().startsWith(starts.toLowerCase())
+    : name.length > starts.length && name.startsWith(starts)
 }
 
 /**
@@ -517,6 +579,7 @@ function inScratch(absolute: string, place: string): boolean {
  * home is known, which is refused rather than guessed at.
  */
 function placeOf(path: string, facts: PromptFacts, from: string | null): string | null {
+  const { isAbsolute, normalize, resolve } = pathsOf(facts.style ?? PATHS_HERE)
   const home = /^(~|\$HOME|\$\{HOME\})(?=\/|$)/.exec(path)
   if (home) return facts.home ? normalize(`${facts.home}${path.slice(home[0].length)}`) : null
   if (path.startsWith('~')) return null
@@ -532,7 +595,11 @@ function placeOf(path: string, facts: PromptFacts, from: string | null): string 
  * address (`https://…`) is not a path, and a word built from anything but
  * `$HOME` (`$OUT/x`, `$(pwd)/y`) cannot be read, so it is let be.
  */
-function pathsIn(words: readonly string[], cwd: string | null): string[] {
+function pathsIn(
+  words: readonly string[],
+  cwd: string | null,
+  style: PathStyle = PATHS_HERE,
+): string[] {
   const out: string[] = []
   for (const word of words) {
     if (/^[a-z][a-z0-9+.-]*:\/\//i.test(word)) continue
@@ -542,7 +609,7 @@ function pathsIn(words: readonly string[], cwd: string | null): string[] {
     // A pattern, not a place: a regex or a glob (`/\\B`, `/src/*.ts`) cannot
     // be placed, so it is let be.
     if (/[\\*?[\]{}^|+]/.test(value)) continue
-    if (value.startsWith('/') || value.startsWith('~') || /^\$\{?HOME\b/.test(value)) {
+    if (/^(?:[/~]|\$\{?HOME\b)/.test(value) || (style === 'windows' && /^[a-z]:/i.test(value))) {
       out.push(value)
     } else if (cwd && /(^|\/)\.\.(\/|$)/.test(value)) {
       out.push(value)

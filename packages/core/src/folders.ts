@@ -5,6 +5,7 @@ import { allowedTo } from './given.ts'
 import { documentsDir, expandHome, runtimeDir, taskDir } from './home.ts'
 import { accountSaid, hasLinks, type Linking } from './links.ts'
 import { accountDir } from './own-sign-in.ts'
+import { isInside } from './paths.ts'
 
 // Which folders an agent of a linked project (`links.ts`) has no business in.
 //
@@ -73,8 +74,7 @@ export function otherFolders(config: Linking, project: string): OtherFolders {
 }
 
 /** Whether a path is a folder or in it. */
-export const isWithin = (path: string, root: string): boolean =>
-  path === root || path.startsWith(root === '/' ? root : `${root}/`)
+export const isWithin = (path: string, root: string): boolean => isInside(path, root)
 
 /** Where a path really is, links followed; of one that is not there, as far as it is. */
 export function realPath(path: string): string {

@@ -1,4 +1,4 @@
-import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   type CheckLog,
@@ -23,11 +23,13 @@ import {
   type Config,
   ConfigSchema,
   carriesTrailer,
+  isInside,
   loadConfig,
   OVERRIDE_LIMIT_MS,
   overrideProblem,
   recordAttribution,
   runsBefore,
+  slashed,
 } from '@tade/core'
 import {
   agentProject,
@@ -698,9 +700,10 @@ function pathsOf(given: unknown, related: boolean, root: string): string[] {
   const bad = paths.find((path) => path.startsWith('-') || /[\0\n\r]/.test(path))
   if (bad !== undefined) throw notAPath(bad)
   return paths.map((path) => {
-    const from = relative(root, resolve(root, path))
-    if (from === '..' || from.startsWith(`..${sep}`) || isAbsolute(from)) throw notAPath(path)
-    return isAbsolute(path) ? from || '.' : path
+    const whole = resolve(root, path)
+    if (!isInside(whole, root)) throw notAPath(path)
+    const from = relative(root, whole)
+    return slashed(isAbsolute(path) ? from || '.' : path)
   })
 }
 

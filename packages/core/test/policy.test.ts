@@ -9,14 +9,17 @@ import {
   withCaution,
 } from '../src/policy.ts'
 
+// Paths as macOS and Linux write them, whatever machine this runs on; Windows' are in
+// `policy-windows.test.ts`.
+const style = 'posix' as const
 const WORKTREE = '/work/wt/checkout-refunds'
 
-const bash = (command: string) => ({ tool: 'bash', input: { command }, worktree: WORKTREE })
-const file = (tool: string, path: string) => ({ tool, input: { path }, worktree: WORKTREE })
+const bash = (command: string) => ({ tool: 'bash', input: { command }, worktree: WORKTREE, style })
+const file = (tool: string, path: string) => ({ tool, input: { path }, worktree: WORKTREE, style })
 
 interface Case {
   name: string
-  facts: { tool: string; input: unknown; worktree: string | null }
+  facts: { tool: string; input: unknown; worktree: string | null; style: 'posix' }
   want: Tier
   rule?: string
 }
@@ -26,7 +29,7 @@ const cases: Case[] = [
   { name: 'read a file', facts: file('read', `${WORKTREE}/src/app.ts`), want: 'auto' },
   {
     name: 'grep',
-    facts: { tool: 'grep', input: { pattern: 'refund' }, worktree: WORKTREE },
+    facts: { tool: 'grep', input: { pattern: 'refund' }, worktree: WORKTREE, style },
     want: 'auto',
   },
   { name: 'edit inside the worktree', facts: file('edit', `${WORKTREE}/src/app.ts`), want: 'auto' },
@@ -65,12 +68,12 @@ const cases: Case[] = [
   { name: 'rm -rf a relative path', facts: bash('rm -rf build'), want: 'soft' },
   {
     name: 'a tool nobody has heard of',
-    facts: { tool: 'deploy', input: {}, worktree: WORKTREE },
+    facts: { tool: 'deploy', input: {}, worktree: WORKTREE, style },
     want: 'soft',
   },
   {
     name: 'write with no path given',
-    facts: { tool: 'write', input: {}, worktree: WORKTREE },
+    facts: { tool: 'write', input: {}, worktree: WORKTREE, style },
     want: 'soft',
   },
 
@@ -168,7 +171,7 @@ const cases: Case[] = [
   { name: 'write to the home directory', facts: file('edit', '~/.zshrc'), want: 'hard' },
   {
     name: 'edit with no worktree known',
-    facts: { tool: 'edit', input: { path: 'a.ts' }, worktree: null },
+    facts: { tool: 'edit', input: { path: 'a.ts' }, worktree: null, style },
     want: 'hard',
   },
 ]
@@ -216,6 +219,7 @@ describe('what a tool does, as its harness says', () => {
     tool,
     input,
     worktree: '/wt/refunds',
+    style,
     effect,
   })
 
@@ -283,14 +287,14 @@ describe('decideApproval', () => {
 
 describe('inside', () => {
   it('accepts paths in the worktree and rejects everything else', () => {
-    expect(inside(`${WORKTREE}/src/a.ts`, WORKTREE)).toBe(true)
-    expect(inside('src/a.ts', WORKTREE)).toBe(true)
-    expect(inside(WORKTREE, WORKTREE)).toBe(true)
-    expect(inside('/work/wt/checkout-refunds-other/a.ts', WORKTREE)).toBe(false)
-    expect(inside('../escape.ts', WORKTREE)).toBe(false)
-    expect(inside(`${WORKTREE}/../escape.ts`, WORKTREE)).toBe(false)
-    expect(inside('~/secrets', WORKTREE)).toBe(false)
-    expect(inside('/etc/hosts', null)).toBe(false)
+    expect(inside(`${WORKTREE}/src/a.ts`, WORKTREE, style)).toBe(true)
+    expect(inside('src/a.ts', WORKTREE, style)).toBe(true)
+    expect(inside(WORKTREE, WORKTREE, style)).toBe(true)
+    expect(inside('/work/wt/checkout-refunds-other/a.ts', WORKTREE, style)).toBe(false)
+    expect(inside('../escape.ts', WORKTREE, style)).toBe(false)
+    expect(inside(`${WORKTREE}/../escape.ts`, WORKTREE, style)).toBe(false)
+    expect(inside('~/secrets', WORKTREE, style)).toBe(false)
+    expect(inside('/etc/hosts', null, style)).toBe(false)
   })
 })
 
@@ -300,7 +304,7 @@ describe('inside', () => {
 // a floor rather than a default, so yours can tighten it and never loosen it.
 
 describe('rules of your own', () => {
-  const facts = (command: string) => ({ tool: 'bash', input: { command }, worktree: '/wt' })
+  const facts = (command: string) => ({ tool: 'bash', input: { command }, worktree: '/wt', style })
 
   it('holds something only you know is dangerous here', () => {
     const decided = classifyToolCall(facts('terraform apply -auto-approve'), {

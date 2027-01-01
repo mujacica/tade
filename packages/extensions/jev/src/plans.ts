@@ -1,5 +1,6 @@
 import { appendFileSync, chmodSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { isInside } from '@tade/core'
 import type { AdvisedPair } from '@tade/extensions-core'
 import type { Judgement, Question } from '@tade/judges-core'
 import type { Asking } from './ask.ts'
@@ -59,7 +60,7 @@ export interface PlanAgent {
 function overlaps(one: string, other: string): boolean {
   const a = one.replace(/\/+$/, '')
   const b = other.replace(/\/+$/, '')
-  return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`)
+  return isInside(a, b, 'posix') || isInside(b, a, 'posix')
 }
 
 /**

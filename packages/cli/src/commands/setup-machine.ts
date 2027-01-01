@@ -5,9 +5,8 @@ import {
   installSaid,
   type MissingProgram,
   type NativeTrouble,
-  OutsideDoor,
   programTrouble,
-  tadeHome,
+  scriptShell,
 } from '@tade/core'
 import { signInLasts } from '@tade/harnesses-core'
 import type { HarnessHere } from '@tade/workbench/machine'
@@ -57,7 +56,7 @@ export async function offerInstall(
   // an installer whose output you cannot see and whose questions you cannot
   // answer, because Tade is still holding the keyboard. Through a shell, so
   // the line that runs is the line that was shown, `&&` and all.
-  const code = await ui.run(command, '/bin/sh', ['-c', command])
+  const code = await ui.run(command, scriptShell(), ['-c', command])
   if (code !== 0) {
     ui.say(`  that did not work — run \`${command}\` yourself and try again`)
     return false

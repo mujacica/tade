@@ -1,6 +1,6 @@
 import { createReadStream, createWriteStream } from 'node:fs'
 import { lstat, readdir, readFile, rm, utimes } from 'node:fs/promises'
-import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { isAbsolute, join, relative, resolve } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { createGzip } from 'node:zlib'
 import { holderAt } from '@tade/checks-core'
@@ -23,6 +23,7 @@ import {
   expandHome,
   finishedTasks,
   GATE_READS,
+  isBelow,
   pastKeeping,
   projectDir,
   pruneOf,
@@ -32,6 +33,7 @@ import {
   type SweptTally,
   savedDir,
   sharedBuildFolders,
+  slashed,
   type TadeEvent,
   type TaskId,
   taskDocumentsDir,
@@ -288,7 +290,7 @@ class Pass {
     for (const one of idle) {
       if (this.ask.signal.aborted) return
       if (looked.held.has(one.folder)) continue
-      if (mounts.some((at) => at.startsWith(`${one.folder}/`))) continue
+      if (mounts.some((at) => isBelow(at, one.folder))) continue
       const task = keys.get(one.session) ?? null
       const left = await this.settleFolder(one.folder, task).catch((err: unknown) => {
         kept += 1
@@ -329,9 +331,7 @@ class Pass {
       if (this.ask.signal.aborted) return
       const folder = taskDocumentsDir(this.deps.home, task)
       // Its versions are no picture beside it: they stay while it does, and go once it is gone.
-      const files = (await filesIn(folder)).filter(
-        (one) => !one.path.startsWith(join(VERSIONS_FOLDER, sep)),
-      )
+      const files = (await filesIn(folder)).filter((one) => !isBelow(one.path, VERSIONS_FOLDER))
       for (const one of produced) {
         if (one.task !== task || (one.state !== 'gone' && one.state !== 'deleted')) continue
         for (const copy of await versionsOf(this.deps.home, task, one.path)) {
@@ -341,7 +341,9 @@ class Pass {
       }
       // What a task named as its document is never a picture to prune, whatever it is.
       const theirs = new Set(
-        produced.filter((one) => one.task === task).map((one) => relative(folder, one.path)),
+        produced
+          .filter((one) => one.task === task)
+          .map((one) => slashed(relative(folder, one.path))),
       )
       const texts: string[] = []
       for (const one of files) {
@@ -757,7 +759,7 @@ async function filesIn(folder: string): Promise<{ path: string; bytes: number }[
       if (one.isDirectory()) await walk(path)
       else if (one.isFile()) {
         const stat = await lstat(path).catch(ifMissing(null))
-        if (stat) out.push({ path: relative(folder, path), bytes: stat.size })
+        if (stat) out.push({ path: slashed(relative(folder, path)), bytes: stat.size })
       }
     }
   }

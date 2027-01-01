@@ -1,5 +1,5 @@
 import { lstat } from 'node:fs/promises'
-import { type RunResult, runProgram, savedDir, stringEnv, type TaskId } from '@tade/core'
+import { isBelow, type RunResult, runProgram, savedDir, stringEnv, type TaskId } from '@tade/core'
 import { ifMissing, type WorkerAdapter } from '@tade/harnesses-core'
 import type { EventStore } from './events.ts'
 import type { LaneRecord } from './registry.ts'
@@ -272,7 +272,7 @@ async function guardItself(one: Scratch): Promise<void> {
 
 /** No disk is mounted inside it: deleting would go on into that disk. */
 async function guardMounts(folder: string, signal: AbortSignal): Promise<void> {
-  if ((await mountsIn(signal)).some((at) => at.startsWith(`${folder}/`))) {
+  if ((await mountsIn(signal)).some((at) => isBelow(at, folder))) {
     throw new Error('a disk is mounted inside it')
   }
 }

@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { isBelow } from '../packages/core/src/paths.ts'
 import {
   FLOOR,
   LOADED,
@@ -180,7 +181,7 @@ describe('the floors', () => {
     // machines that run it and is skipped.
     const pkg = Object.keys(MOVES)[0]!
     const wide = onTheFloor().map((file) =>
-      file.path.startsWith(`${pkg}/`) ? at(file.path, FLOOR[pkg]! + SLACK + 10) : file,
+      isBelow(file.path, pkg, 'posix') ? at(file.path, FLOOR[pkg]! + SLACK + 10) : file,
     )
     expect(problemsOf(wide)).toEqual([])
   })

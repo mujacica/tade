@@ -1,0 +1,24 @@
+language js
+
+// Whether a path is in a folder is asked of `packages/core/src/paths.ts`, never
+// of `path.startsWith(root + '/')`: on Windows a path has `\`, a drive and no case.
+// Ids, URLs and git refs are `a/b` too, so a `/` is refused only where a name says path.
+`$path.startsWith($prefix)` where {
+  // No capture groups: Grit binds each group to a variable.
+  or {
+    $prefix <: r"(?s).*\bsep\b.*",
+    and {
+      $prefix <: or {
+        r"(?s).*`\$\{[^`]*\}/`.*",
+        r"(?s).*\+\s*['\x22`]/['\x22`]"
+      },
+      // A route of Tade's own is a constant (`${PREFIX}/`).
+      ! $prefix <: r"`\$\{[A-Z_]+\}/`",
+      or {
+        $path <: r"(?s).*(?:\b[Pp]ath|Path|\bdir|Dir|\bfolder|Folder|\breal|\babsolute|\bcwd|\bhome|\broot|\bhere|\bat)\??",
+        $prefix <: r"(?s).*(?:[Pp]ath|[Dd]ir|[Ff]older|[Rr]oot|[Hh]ome|[Ww]orktree|cwd|Cwd)\b(?:\}|\(|\)|\s*\+).*"
+      }
+    }
+  },
+  register_diagnostic(span=$path, message="Paths: ask isInside, isBelow or under (packages/core/src/paths.ts), never startsWith(root + '/').")
+}

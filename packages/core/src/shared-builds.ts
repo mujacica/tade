@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { join, resolve } from 'node:path'
+import { isFullPath } from './paths.ts'
 import { shellQuoted } from './search-fence.ts'
 
 // One build folder per project (`projects.<name>.builds.shared`).
@@ -183,7 +184,7 @@ export function buildsIn(text: string | undefined): HandedBuilds | null {
       /^[A-Za-z_][A-Za-z0-9_-]*$/.test(one.program) &&
       (one.option === null || typeof one.option === 'string') &&
       typeof one.folder === 'string' &&
-      one.folder.startsWith('/') &&
+      isFullPath(one.folder) &&
       (one.lock === null || typeof one.lock === 'string') &&
       Array.isArray(one.asWritten) &&
       one.asWritten.every((word: unknown) => typeof word === 'string'),

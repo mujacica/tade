@@ -1,6 +1,6 @@
 import { constants } from 'node:fs'
 import { type FileHandle, lstat, open, readdir, realpath } from 'node:fs/promises'
-import { dirname, join, sep } from 'node:path'
+import { dirname, join } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 import { logPath, pendingWords, readRuns, runningIn, settled } from '@tade/checks-core'
 import {
@@ -10,6 +10,7 @@ import {
   readAttribution,
   recordsDir,
   type TadeEvent,
+  under,
 } from '@tade/core'
 import { git, gitBytes } from '@tade/status'
 import {
@@ -694,8 +695,8 @@ export async function wholeOf(real: string): Promise<Buffer> {
  */
 export async function within(root: string, path: string): Promise<string | null> {
   const real = await realpath(join(root, path)).catch(gone)
-  if (real === null || !real.startsWith(join(root, sep))) return null
-  const inside = real.slice(join(root, sep).length)
+  const inside = real === null ? null : under(real, root)
+  if (!inside) return null
   return /^\.git(?:\/|$)/i.test(inside) ? null : real
 }
 

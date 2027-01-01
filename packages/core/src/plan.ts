@@ -1,6 +1,7 @@
 import { waitThereProblem } from './fleet-waits.ts'
 import type { DoneRule } from './model.ts'
 import { needsProblem } from './needs.ts'
+import { isBelow } from './paths.ts'
 import { producesProblem } from './produces.ts'
 import { joined, type Wait } from './queue.ts'
 import type { TaskSize } from './task-size.ts'
@@ -425,7 +426,7 @@ export function wholePackage(path: string, packages: readonly string[]): boolean
   const above = folder.replace(/(^|\/)(src|lib)$/, '')
   return packages
     .map(clean)
-    .some((one) => one === folder || one === above || one.startsWith(`${folder}/`))
+    .some((one) => one === folder || one === above || isBelow(one, folder, 'posix'))
 }
 
 /**
@@ -558,7 +559,7 @@ function sharedSays(
   theirs: { name: string; touches: readonly string[] },
 ): string | null {
   const clean = (path: string) => path.replace(/^\.\//, '').replace(/\/+$/, '')
-  const inside = (path: string, folder: string) => clean(path).startsWith(`${clean(folder)}/`)
+  const inside = (path: string, folder: string) => isBelow(clean(path), clean(folder), 'posix')
   const items: string[] = []
   const say = (item: string) => {
     if (!items.includes(item)) items.push(item)

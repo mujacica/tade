@@ -1,5 +1,5 @@
 import { readFile, realpath, stat } from 'node:fs/promises'
-import { isAbsolute, join, relative, resolve } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 import {
   accountsLinked,
   companyOfAccount,
@@ -9,6 +9,7 @@ import {
   expandHome,
   forOrchestrator,
   hearsAll,
+  isInside,
   mayHear,
   mayHearPlace,
   mayHearTask,
@@ -586,12 +587,9 @@ export async function readForIt(
   )
   const inside =
     real !== null &&
-    roots.some((root) => {
-      const at = root === null ? null : relative(root, real)
-      return at !== null && !at.startsWith('..') && !isAbsolute(at)
-    }) &&
+    roots.some((root) => root !== null && isInside(real, root)) &&
     // A project kept inside another's folder is still that project's.
-    !others.some((root) => `${real}/`.startsWith(`${root}/`))
+    !others.some((root) => isInside(real, root))
   if (!inside || real === null) throw new Error('there is no such file in your projects')
   const found = await stat(real)
   if (!found.isFile()) throw new Error(`${given} is not a file`)

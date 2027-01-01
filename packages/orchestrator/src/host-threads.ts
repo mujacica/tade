@@ -1,5 +1,5 @@
 import { homedir } from 'node:os'
-import { PLACE_LINES, type PlaceKey, placesFrom, threadKind } from '@tade/core'
+import { PLACE_LINES, type PlaceKey, placesFrom, threadKind, withTilde } from '@tade/core'
 import { stopThreadAgent, threadAgentIn, threadAgentsKnown, type Workbench } from '@tade/workbench'
 
 // The `ToolHost` methods behind `tade_thread` and `tade_threads`
@@ -82,8 +82,7 @@ const NO_WINDOW = 'the threads are the window’s, and no window is open'
 
 /** A folder as somebody reads it: under their home folder, `~`. */
 const tilde = (path: string): string => {
-  const home = homedir()
-  return path === home ? '~' : path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path
+  return withTilde(path, homedir())
 }
 
 export function threadMethods(

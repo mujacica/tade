@@ -1,6 +1,6 @@
 import { readdir, readFile, realpath, stat } from 'node:fs/promises'
-import { isAbsolute, relative, resolve, sep } from 'node:path'
-import { documentsDir, taskDir } from '@tade/core'
+import { isAbsolute, resolve } from 'node:path'
+import { documentsDir, isInside, taskDir } from '@tade/core'
 
 // What an agent in a box reads of Tade's home: its task's own folder — its
 // context file and attachments — and its project's documents, where what the
@@ -115,6 +115,5 @@ export async function readForBox(home: string, call: ReadCall): Promise<string> 
 
 /** Whether `path` is `root` or inside it, by the names alone. */
 function within(root: string, path: string): boolean {
-  const inside = relative(resolve(root), resolve(path))
-  return inside === '' || (inside !== '..' && !inside.startsWith(`..${sep}`) && !isAbsolute(inside))
+  return isInside(resolve(path), resolve(root))
 }

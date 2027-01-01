@@ -3,6 +3,7 @@ import { realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { afterAll } from 'vitest'
+import { isInside } from '../packages/core/src/paths.ts'
 import { madeByThisProcess } from './own-tmp.ts'
 
 // A test file ends the agent hosts it started, when it ends.
@@ -62,9 +63,7 @@ function inside(dir: string, made: ReadonlySet<string>): boolean {
   } catch {
     // Its folder gone already: only the name it was started with can be compared.
   }
-  return [...made].some((one) =>
-    [dir, real].some((path) => path === one || path.startsWith(`${one}/`)),
-  )
+  return [...made].some((one) => [dir, real].some((path) => isInside(path, one)))
 }
 
 /**

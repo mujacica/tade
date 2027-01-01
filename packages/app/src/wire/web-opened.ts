@@ -1,7 +1,15 @@
 import { constants } from 'node:fs'
 import { type FileHandle, open, realpath } from 'node:fs/promises'
 import { join, relative, resolve, sep } from 'node:path'
-import { type Document, documentsDir, taskDocumentsDir } from '@tade/core'
+import {
+  type Document,
+  documentsDir,
+  isBelow,
+  isFullPath,
+  taskDocumentsDir,
+  under,
+  withTilde,
+} from '@tade/core'
 import {
   cleanPiece,
   DOCUMENT_ASIDE,
@@ -51,10 +59,10 @@ export interface OpenedHeld {
   trouble(err: Error): void
 }
 
-const isInside = (folder: string, path: string): boolean => path.startsWith(join(folder, sep))
+const isInside = (folder: string, path: string): boolean => isBelow(path, folder)
 
 /** A path as a page sees it: the home folder `~`. */
-const shownAs = (home: string, path: string): string => homeShortened(path, home)
+const shownAs = (home: string, path: string): string => withTilde(path, home)
 
 /** The places, as the page is shown them. Documents first: a project's folder under the home is not its documents. */
 export function rootsOf(held: Pick<OpenedHeld, 'home' | 'tade' | 'places'>): OpenRoot[] {
@@ -93,7 +101,7 @@ async function realRoots(held: OpenedHeld): Promise<{ at: string; documents: boo
 export async function allowedPath(held: OpenedHeld, asked: string): Promise<string | null> {
   if (/[\\\0]/.test(asked)) return null
   const absolute = asked.startsWith('~/') ? join(held.home, asked.slice(2)) : asked
-  if (!absolute.startsWith('/')) return null
+  if (!isFullPath(absolute)) return null
   const lexical = resolve(absolute)
   if (sensitive(lexical)) return null
   let real: string
@@ -122,7 +130,8 @@ function documentAt(
   for (const one of held.documents() ?? []) {
     if (one.state !== 'written') continue
     const folder = taskDocumentsDir(held.tade, one.task)
-    const path = one.path.startsWith(held.tade) ? realTade + one.path.slice(held.tade.length) : null
+    const below = under(one.path, held.tade)
+    const path = below === null ? null : join(realTade, below)
     if (one.path !== real && path !== real) continue
     const inside = relative(folder, one.path)
     if (inside === '' || inside.startsWith('..')) continue

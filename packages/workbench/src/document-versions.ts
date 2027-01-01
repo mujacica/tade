@@ -6,6 +6,7 @@ import {
   type Compactable,
   type Config,
   type EventInput,
+  isBelow,
   taskDir,
   taskDocumentsDir,
 } from '@tade/core'
@@ -203,7 +204,7 @@ async function isInside(home: string, task: string, folder: string): Promise<boo
     realpath(taskDocumentsDir(home, task)).catch(ifGone),
     realpath(folder).catch(ifGone),
   ])
-  return !!root && !!real && real.startsWith(join(root, sep))
+  return !!root && !!real && isBelow(real, root)
 }
 
 async function hashOf(path: string): Promise<string> {

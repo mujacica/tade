@@ -12,11 +12,13 @@ import {
   type HouseLook,
   houseLook,
   houseStyleOf,
+  isBelow,
   membersOf,
   orchestratorFor,
   orchestratorName,
   orchestratorsOf,
   perCompany,
+  slashed,
   type TadeEvent,
   type Triage,
   taskDir,
@@ -301,7 +303,7 @@ export function inSets(home: string, files: readonly Document[]): Map<Document, 
     if (its.length < SET_FROM) out.set(one, null)
     else if (its[0] === one) {
       // One beside the documents is the task's own folder, and has its name.
-      const inside = relative(taskDocumentsDir(home, one.task), folder)
+      const inside = slashed(relative(taskDocumentsDir(home, one.task), folder))
       out.set(one, { name: inside === '' ? taskName(one.task) : inside, pictures: its })
     }
   }
@@ -1079,7 +1081,7 @@ function plain(src: string): string | null {
   }
 }
 
-const isInside = (folder: string, path: string): boolean => path.startsWith(join(folder, sep))
+const isInside = (folder: string, path: string): boolean => isBelow(path, folder)
 
 /** A whole file of at most `most` bytes; null where it is longer. */
 async function readWhole(path: string, most: number): Promise<Buffer | null> {

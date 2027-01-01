@@ -20,6 +20,7 @@ import {
   type RunResult,
   servicePath,
   shownRepository,
+  withTilde,
 } from '@tade/core'
 import {
   type BackupPlace,
@@ -70,9 +71,7 @@ export interface BackupDeps {
 
 /** A path as it is said: the home folder as `~`. */
 function tilde(path: string, home = process.env.HOME ?? ''): string {
-  return home !== '' && (path === home || path.startsWith(`${home}/`))
-    ? `~${path.slice(home.length)}`
-    : path
+  return withTilde(path, home)
 }
 
 /** Work that is on this machine alone, a line each. */

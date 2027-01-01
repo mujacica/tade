@@ -1,6 +1,7 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { accessSync, constants, mkdirSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
+import { namesFile } from '@tade/core'
 import {
   type CallContext,
   McpError,
@@ -107,7 +108,7 @@ export function scratch(home: string, name: string): string {
 
 /** Whether a program is here, the way `which` answers it: the declaration, and the filesystem. */
 export function found(command: string, env: Readonly<Record<string, string>>): boolean {
-  if (command.includes('/')) return runnable(command)
+  if (namesFile(command)) return runnable(command)
   const path = env.PATH ?? ''
   return path
     .split(delimiter)

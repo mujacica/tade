@@ -7,7 +7,14 @@ import {
   type SystemMessage,
   type Tool,
 } from '@earendil-works/pi-ai'
-import { AWAY_WORDS, ownWords, readOwnWordsAgain, THEIR_WORDS } from '@tade/core'
+import {
+  AWAY_WORDS,
+  isFullPath,
+  isInside,
+  ownWords,
+  readOwnWordsAgain,
+  THEIR_WORDS,
+} from '@tade/core'
 import { inPlainWords, namesTade, OWN_TOOL, PLAIN_HERE, PLAIN_TOOL } from '@tade/core/plain-words'
 import type { ToolSpec } from './tools.ts'
 
@@ -418,7 +425,7 @@ function meant(value: unknown, way: Way, tool: string): unknown {
 
 /** Whether `path` is in `folder`. */
 function within(folder: string, path: string): boolean {
-  return path === folder || path.startsWith(folder.endsWith('/') ? folder : `${folder}/`)
+  return folder === '' ? isFullPath(path) : isInside(path, folder)
 }
 
 /** A result none of whose words are Tade's but what was added under it. */

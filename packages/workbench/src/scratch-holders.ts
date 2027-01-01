@@ -1,6 +1,6 @@
 import { readdir, readFile, readlink, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { runProgram, stringEnv } from '@tade/core'
+import { isInside, runProgram, stringEnv } from '@tade/core'
 import { WORKER_ENV } from '@tade/harnesses-core'
 
 // Whether anything still runs that a removed task's temporary folder belongs to.
@@ -30,7 +30,7 @@ export async function heldBy(task: string, folder: string, signal: AbortSignal):
   }
 }
 
-const inside = (path: string, folder: string) => path === folder || path.startsWith(`${folder}/`)
+const inside = (path: string, folder: string) => isInside(path, folder)
 
 /** macOS: `ps` for the environments, `lsof` for what is open. */
 async function heldHere(task: string, folder: string, signal: AbortSignal): Promise<Held> {

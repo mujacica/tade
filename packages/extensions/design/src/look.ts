@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, realpath, rm } from 'node:fs/promises'
 import { basename, dirname, extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { type HouseStyleHeld, houseLook, located } from '@tade/core'
+import { type HouseStyleHeld, houseLook, located, namesFile } from '@tade/core'
 import { runnerDir, runnerInstall } from '@tade/extension-done-gate'
 import { detect } from '@tade/extension-impeccable'
 import type { ExtensionContext } from '@tade/extensions-core'
@@ -182,7 +182,7 @@ async function videoLook(
   const captions = await captionsBeside(file)
   if (captions === null) unread.push('no captions file (.vtt or .srt) is beside it')
   else findings.push(...judgeCaptions(cuesIn(captions)))
-  if (!located('ffmpeg', ctx.env).includes('/')) {
+  if (!namesFile(located('ffmpeg', ctx.env))) {
     unread.push('ffmpeg is not installed, so its frames and its sound were not looked at')
     return { findings, unread, shots: [] }
   }

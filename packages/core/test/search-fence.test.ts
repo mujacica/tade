@@ -4,7 +4,9 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
+import { PATHS_HERE, slashed } from '../src/paths.ts'
 import { fenceIn, fencePrelude, fenceSaid, searchFenceFor, within } from '../src/search-fence.ts'
+import { shellRun } from '../src/shells.ts'
 
 // The search fence, run in a real bash: the check is meant to run after the
 // shell expanded the command, so only a shell can say whether it holds.
@@ -12,7 +14,7 @@ import { fenceIn, fencePrelude, fenceSaid, searchFenceFor, within } from '../src
 const run = promisify(execFile)
 
 function world() {
-  const root = realpathSync(tmp('tade-fence-'))
+  const root = realpathSync.native(tmp('tade-fence-'))
   const home = join(root, 'home')
   const mine = join(root, 'mine')
   const theirs = join(root, 'theirs')
@@ -26,8 +28,14 @@ function world() {
   return { root, home, mine, theirs, fence }
 }
 
+/** As a command names a folder: a shell drops a bare `\\`. */
+const typed = (path: string) => slashed(path)
+/** As the fence says one back: Windows' without case. */
+const told = (path: string) => (PATHS_HERE === 'windows' ? typed(path).toLowerCase() : path)
+
 async function bash(prelude: string, command: string, cwd: string) {
-  return run('/bin/bash', ['-c', `${prelude}${command}`], { cwd }).then(
+  const ran = shellRun(`${prelude}${command}`)
+  return run(ran.shell, ran.args, { cwd, env: { ...process.env, ...ran.env } }).then(
     () => ({ code: 0, err: '' }),
     (err: { code: number; stderr: string }) => ({ code: err.code, err: err.stderr }),
   )
@@ -39,8 +47,8 @@ describe('the search fence', () => {
     const paths = w.fence.map((one) => one.path)
     expect(paths).toContain('/')
     expect(paths).toContain(w.home)
-    expect(paths).toContain(join(w.home, 'Library', 'CloudStorage'))
-    expect(paths).toContain(join(w.home, 'Library', 'Mobile Documents'))
+    expect(paths).toContain(`${w.home}/Library/CloudStorage`)
+    expect(paths).toContain(`${w.home}/Library/Mobile Documents`)
     expect(paths).toContain(w.theirs)
     expect(paths).not.toContain(w.mine)
     expect(within(join(w.mine, 'a'), w.mine)).toBe(true)
@@ -63,9 +71,13 @@ describe('the search fence', () => {
     const refused = await bash(pre, 'rg -g "*.ts" foo $(dirname /x)/..', w.mine)
     expect(refused.code).toBe(2)
     expect(refused.err).toContain('Tade refused a recursive rg from /: it is the whole disk')
-    expect((await bash(pre, `grep -rn foo ${w.home}`, w.mine)).err).toContain('your home folder')
+    expect((await bash(pre, `grep -rn foo ${typed(w.home)}`, w.mine)).err).toContain(
+      'your home folder',
+    )
     expect((await bash(pre, 'rg foo ../theirs/', w.mine)).err).toContain('project theirs')
-    expect((await bash(pre, `du -sh ${w.root}`, w.mine)).err).toContain(`it holds ${w.home}`)
+    expect((await bash(pre, `du -sh ${typed(w.root)}`, w.mine)).err).toContain(
+      `it holds ${told(w.home)}`,
+    )
     expect((await bash(pre, 'cd /; find', w.mine)).code).toBe(2)
   })
 
@@ -73,11 +85,11 @@ describe('the search fence', () => {
     const w = world()
     const pre = fencePrelude(w.fence)
     for (const command of [
-      `rg foo ${join(w.home, 'notes')}`,
+      `rg foo ${typed(join(w.home, 'notes'))}`,
       'rg foo .',
-      `grep foo ${w.home}/notes/none`,
+      `grep foo ${typed(w.home)}/notes/none`,
       'ls /',
-      `find ${join(w.home, 'notes')}`,
+      `find ${typed(join(w.home, 'notes'))}`,
     ]) {
       expect((await bash(pre, command, w.mine)).err, command).not.toContain('Tade refused')
     }

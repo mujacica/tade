@@ -6,6 +6,7 @@ import {
   printable,
   setupSaid,
   type Workspace,
+  withTilde,
 } from '@tade/core'
 
 // Human-readable `tade status`. Terse on purpose: one line per task, one
@@ -68,6 +69,5 @@ function sessions(list: AgentSignal[]): string {
 }
 
 function tilde(p: string): string {
-  const h = homedir()
-  return p === h || p.startsWith(`${h}/`) ? `~${p.slice(h.length)}` : p
+  return withTilde(p, homedir())
 }

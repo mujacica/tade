@@ -1,4 +1,5 @@
 import type { Linking } from './links.ts'
+import { isInside } from './paths.ts'
 
 // What a linked project's agents reached for outside it (`folder_reached`, written where its
 // folders are held: `harnesses/durable/src/folder-block.ts`), as the person reads it beside the
@@ -29,10 +30,8 @@ const text = (value: unknown): string => (typeof value === 'string' ? value : ''
 
 /** Whether a path is what was allowed or inside it, as the config writes it (from `/` or `~/`). */
 const allowedAt = (path: string, open: readonly string[]): boolean =>
-  open.some((one) => {
-    const root = one.length > 1 ? one.replace(/\/+$/, '') : one
-    return path === root || path.startsWith(root === '/' ? root : `${root}/`)
-  })
+  // `~/` is no place to Windows, so those are compared as they are written.
+  open.some((one) => isInside(path, one) || isInside(path, one, 'posix'))
 
 /**
  * A project's reports, newest first, each place and program once, at most

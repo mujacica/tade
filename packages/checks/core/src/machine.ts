@@ -1,5 +1,6 @@
 import { readdir } from 'node:fs/promises'
-import { join, sep } from 'node:path'
+import { join } from 'node:path'
+import { isBelow, withTilde } from '@tade/core'
 import { claim, holderAt, type LockHolder, type RunLock } from './lock.ts'
 import { joinQueue, type Place, takeBack, waitingAhead } from './turn.ts'
 
@@ -172,7 +173,7 @@ export async function insideHeldSlot(
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<boolean> {
   const path = env[SLOT_ENV]
-  if (!path?.startsWith(`${slotsDir(home)}${sep}`)) return false
+  if (!path || !isBelow(path, slotsDir(home))) return false
   return (await holderAt(path)) !== null
 }
 
@@ -196,7 +197,5 @@ export function holdersSaid(ahead: Holders, home?: string, only?: string): strin
 }
 
 function tilde(path: string, home: string | undefined): string {
-  return home && (path === home || path.startsWith(`${home}${sep}`))
-    ? `~${path.slice(home.length)}`
-    : path
+  return withTilde(path, home ?? '')
 }

@@ -573,6 +573,8 @@ export function setupLine(opts: {
   root: string
   /** The Node that runs Tade. */
   node: string
+  /** The shell its lines run in: `scriptShell()`, `/bin/sh` unless said. */
+  shell?: string
   /**
    * The variables it runs under, by name, and its `PATH`, where the project
    * says which (`given.ts`): all the lane has otherwise. Names and never
@@ -589,6 +591,7 @@ export function setupLine(opts: {
   // `for` rebuilds the arguments with the last one told first: its list is
   // expanded once, before the `set --` inside it empties them. Each ending's
   // sentence is an argument, from `$9`, in `TOLD`'s order; any other exit says nothing.
+  const shell = opts.shell ?? '/bin/sh'
   const which = TOLD.map((how, i) => `${SETUP_TOLD_EXIT[how]}) note=\${${9 + i}};;`).join(' ')
   const script = [
     `trap : INT; "$1" -e "$2" "$3" "$4" "$5" "$6" "$7" "$8"; s=$?; trap - INT`,
@@ -597,18 +600,17 @@ export function setupLine(opts: {
     'exec "$@"',
   ].join('\n')
   return {
-    command: '/bin/sh',
+    command: shell,
     args: [
       '-c',
       script,
       'tade-prepare',
       opts.node,
-      opts.given
-        ? SETUP_JS.replace(
-            'const given = null',
-            () => `const given = ${JSON.stringify(opts.given)}`,
-          )
-        : SETUP_JS,
+      SETUP_JS.replace("spawn('/bin/sh'", () =>
+        shell === '/bin/sh' ? "spawn('/bin/sh'" : `spawn(${JSON.stringify(shell)}`,
+      ).replace('const given = null', () =>
+        opts.given ? `const given = ${JSON.stringify(opts.given)}` : 'const given = null',
+      ),
       opts.setup.command,
       opts.setup.from,
       String(opts.setup.deadline_s),

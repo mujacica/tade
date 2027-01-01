@@ -1,3 +1,4 @@
+import { isTerminalShell } from '@tade/core'
 import { isAttachedLane } from './attached.ts'
 import type { LaneRecord } from './registry.ts'
 
@@ -58,8 +59,7 @@ export function shellsFrom(lanes: readonly LaneRecord[], project?: string): Term
         lane.alive &&
         !isAttachedLane(lane.id) &&
         shellBesideOf(lane.id) !== null &&
-        lane.spec.args?.length === 1 &&
-        lane.spec.args[0] === '-l',
+        isTerminalShell(lane.spec.args),
     )
     .map((lane) => ({
       id: lane.id as string,

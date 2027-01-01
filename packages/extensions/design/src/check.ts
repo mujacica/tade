@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
-import { basename, join, sep } from 'node:path'
-import { houseStyleOf, type TadeEvent, taskDir, taskDocumentsDir } from '@tade/core'
+import { basename, join } from 'node:path'
+import { houseStyleOf, isBelow, type TadeEvent, taskDir, taskDocumentsDir } from '@tade/core'
 import { journalLines } from '@tade/extension-done-gate'
 import type { Finding as Found, WatchContext } from '@tade/extensions-core'
 import { settleDraft } from './approve.ts'
@@ -61,7 +61,7 @@ async function isOwn(home: string, one: Handed): Promise<boolean> {
   const real = await realpath(one.path)
   for (const folder of [taskDocumentsDir(home, one.task), taskDir(home, one.task)]) {
     if (!existsSync(folder)) continue
-    if (real.startsWith((await realpath(folder)) + sep)) return true
+    if (isBelow(real, await realpath(folder))) return true
   }
   return false
 }

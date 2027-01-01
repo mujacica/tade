@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isInside } from './paths.ts'
 import type { RequiredProgram } from './programs.ts'
 import { IN_CONFIG } from './secrets.ts'
 
@@ -210,7 +211,7 @@ export function manifestOf(value: unknown): BackupManifest | null {
 
 /** Whether `path` is `folder` or inside it. */
 function within(path: string, folder: string): boolean {
-  return path === folder || path.startsWith(folder.endsWith('/') ? folder : `${folder}/`)
+  return isInside(path, folder)
 }
 
 /**

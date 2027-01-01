@@ -1,7 +1,7 @@
 import { constants } from 'node:fs'
 import { lstat, mkdir, open, realpath, rename, rm } from 'node:fs/promises'
-import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
-import { producesPath, producesProblem, taskDocumentsDir } from '@tade/core'
+import { dirname, isAbsolute, resolve } from 'node:path'
+import { isInside, producesPath, producesProblem, taskDocumentsDir } from '@tade/core'
 import { readTaskFile } from './tasks.ts'
 
 // What an agent in a box writes into Tade's home: the one document its task
@@ -139,6 +139,5 @@ export async function writeForBox(home: string, call: WriteCall): Promise<string
 
 /** Whether `path` is `root` or inside it, by the names alone. */
 function within(root: string, path: string): boolean {
-  const inside = relative(root, path)
-  return inside === '' || (inside !== '..' && !inside.startsWith(`..${sep}`) && !isAbsolute(inside))
+  return isInside(resolve(path), resolve(root))
 }

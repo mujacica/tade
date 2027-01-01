@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -14,6 +13,7 @@ import {
   revivedCommand,
   type Setup,
   type SetupGiven,
+  scriptShell,
   setupLine,
   taskDir,
 } from '@tade/core'
@@ -376,6 +376,7 @@ export class LaneRegistry {
     // deadline is said before (`setupLine`).
     const prepared = req.before
       ? setupLine({
+          shell: scriptShell(),
           ...req.before,
           node: lastingNode(),
           line,

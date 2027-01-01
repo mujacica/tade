@@ -1,4 +1,4 @@
-import { isText, printableLines } from '@tade/core'
+import { isText, printableLines, under } from '@tade/core'
 import { ELIDED, homeShortened, pathRoots, shownUnder } from './fields.ts'
 import { withoutCredentials } from './screen.ts'
 
@@ -242,8 +242,8 @@ function closingQuote(text: string, from: number, quote: string): number | null 
 function rewritten(path: string, roots: readonly Root[]): string {
   for (const root of roots) {
     if (path === root.at) return root.as
-    if (!path.startsWith(`${root.at}/`)) continue
-    const rest = path.slice(root.at.length + 1)
+    const rest = under(path, root.at, 'posix')
+    if (rest === null) continue
     // The rest again, because a quoted span can hold a second path after a space.
     if (!climbs(rest)) return `${root.as}/${shortened(rest, roots)}`
   }

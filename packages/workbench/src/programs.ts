@@ -12,6 +12,7 @@ import {
   installOf,
   installWith,
   isBehind,
+  isBelow,
   neededPrograms,
   npxKeyOf,
   type ProgramNeed,
@@ -281,7 +282,7 @@ export function whereIs(
     path,
     realPath,
     package: packageAbove(realPath),
-    withinTade: within !== null && realPath.startsWith(`${within}/`),
+    withinTade: within !== null && isBelow(realPath, within),
   })
 }
 

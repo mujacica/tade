@@ -41,6 +41,7 @@ import {
   readAttribution,
   readingOf,
   recordsDir,
+  resolveCommand,
   runProgram,
   shellQuote,
   type Tried,
@@ -310,6 +311,9 @@ export function missingProgram(command: string, path = process.env.PATH ?? ''): 
   while (word !== undefined && /^[A-Za-z_][A-Za-z0-9_]*=/.test(word)) word = words.shift()
   if (word === undefined || !/^[A-Za-z0-9][A-Za-z0-9._+-]*$/.test(word) || SHELL_OWN.has(word))
     return null
+  // A program's file has an ending there (`PATHEXT`).
+  if (process.platform === 'win32')
+    return resolveCommand(word, { ...process.env, Path: undefined, PATH: path }) ? null : word
   const dirs = path.split(':').filter((dir) => dir !== '')
   return dirs.some((dir) => existsSync(join(dir, word))) ? null : word
 }

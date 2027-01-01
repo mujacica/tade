@@ -11,6 +11,7 @@ import {
   namesSystemdReads,
   runProgram,
   SOURCE_LINE,
+  withTilde,
 } from '@tade/core'
 import { shellFiles } from './env-scan.ts'
 import { placeSaid } from './inventory.ts'
@@ -371,8 +372,7 @@ function sameBytes(a: Buffer | null, b: Buffer | null): boolean {
 
 /** A path as a person reads it, under their home. */
 function said(path: string): string {
-  const home = process.env.HOME
-  return home && path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path
+  return withTilde(path, process.env.HOME ?? '')
 }
 
 /** What a login shell is started with: a fresh one, not Tade's environment. */

@@ -27,8 +27,14 @@ function lint(source: string) {
   // biome itself, never `pnpm exec`: under the suite's empty home corepack has
   // no pnpm of its own and goes to the registry for one, which hung the run.
   const r = spawnSync(
-    join(root, 'node_modules', '.bin', 'biome'),
-    ['lint', '--colors=off', `--config-path=${probeDir}`, file],
+    process.execPath,
+    [
+      join(root, 'node_modules', '@biomejs', 'biome', 'bin', 'biome'),
+      'lint',
+      '--colors=off',
+      `--config-path=${probeDir}`,
+      file,
+    ],
     { cwd: root, encoding: 'utf8' },
   )
   const out = `${r.stdout}${r.stderr}`
@@ -77,5 +83,36 @@ describe('R3 lint rule', () => {
 
   it('allows id comparisons on non-port objects', () => {
     expect(lint("export const f = (task: { id: string }) => task.id === 'x'\n")).not.toContain('R3')
+  })
+})
+
+// One check says whether a path is in a folder (`packages/core/src/paths.ts`).
+describe('the path rule', () => {
+  const said = 'ask isInside, isBelow or under'
+  const f = (body: string) =>
+    lint(`export const f = (path: string, root: string, sep: string) => ${body}\n`)
+
+  it.each([
+    'path.startsWith(`${root}/`)',
+    "path.startsWith(root + '/')",
+    'path.startsWith(root + sep)',
+    'path.startsWith(`${root}${sep}`)',
+    "path.startsWith(root.endsWith('/') ? root : `${root}/`)",
+  ])('refuses %s', (body) => {
+    expect(f(body)).toContain(said)
+  })
+
+  it('leaves ids, refs, routes and plain prefixes alone', () => {
+    expect(
+      lint(
+        [
+          'export const a = (task: string, project: string) => task.startsWith(`${project}/`)',
+          'export const b = (model: string, provider: string) => model.startsWith(`${provider}/`)',
+          'export const c = (url: { pathname: string }, CALLBACK: string) => url.pathname.startsWith(`${CALLBACK}/`)',
+          "export const d = (path: string) => path.startsWith('~/')",
+          '',
+        ].join('\n'),
+      ),
+    ).not.toContain(said)
   })
 })

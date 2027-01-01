@@ -1,5 +1,5 @@
 import { getBuiltinModels } from '@earendil-works/pi-ai/providers/all'
-import { runProgram, THINKING_LEVELS, type ThinkingLevel } from '@tade/core'
+import { runProgram, scriptShell, THINKING_LEVELS, type ThinkingLevel } from '@tade/core'
 import type { AccountModel } from '@tade/core/account-models'
 import { discoverClaudeModels } from '../vendor/pi-claude-code/claude-cli.ts'
 import { CLAUDE_CODE_MODELS, claudeModel } from '../vendor/pi-claude-code/model-catalog.ts'
@@ -94,7 +94,7 @@ export async function askAnthropic(
   key: string | undefined,
   opts: { fetch?: typeof fetch } = {},
 ): Promise<AccountModel[]> {
-  const printed = key ? await runProgram('/bin/sh', ['-c', key], { timeoutMs: ASK_MS }) : null
+  const printed = key ? await runProgram(scriptShell(), ['-c', key], { timeoutMs: ASK_MS }) : null
   const secret = printed?.code === 0 ? printed.stdout.trim() : ''
   if (secret === '') throw new Error('this account has no API key yet')
   const answer = await (opts.fetch ?? fetch)(`${ANTHROPIC}/v1/models?limit=1000`, {

@@ -6,6 +6,7 @@ import type { Account, Config, HarnessId } from './config.ts'
 import { answersFor, ownAnswers } from './groups.ts'
 import { expandHome, typedHome } from './home.ts'
 import { linkedTo } from './links.ts'
+import { isInside } from './paths.ts'
 import { accountFor, isOwnSignIn, orchestratorAccount } from './project.ts'
 import { TASK_SIZES } from './task-size.ts'
 
@@ -72,7 +73,7 @@ export function folderTrouble(
   if (real === realFolder(join(homedir(), '.claude')))
     return `${said} is your own sign-in's folder (~/.claude), which is not an added account's to have`
   const ours = realFolder(join(home, 'accounts'))
-  if (ours !== null && (real === ours || real.startsWith(`${ours}/`)))
+  if (ours !== null && isInside(real, ours))
     return `${said} is one Tade made: leave the folder unset to use it`
   for (const [other, account] of Object.entries(config.accounts)) {
     if (other !== name && real === realFolder(accountDir(home, other, account)))

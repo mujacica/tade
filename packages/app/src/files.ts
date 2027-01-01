@@ -5,6 +5,7 @@
 // is left out, how deep it goes — is tested without a disk. The disk, and how
 // often it is read, is `live.ts`'s business.
 
+import { isBelow } from '@tade/core/pure'
 export interface FileEntry {
   /** Relative to the folder the tree is of, with `/` between parts. */
   path: string
@@ -118,7 +119,7 @@ export function marksOf(xy: Readonly<Record<string, string>>): Record<string, st
  * change, then only new files — the one that most needs looking at.
  */
 export function folderMark(folder: string, marks: Readonly<Record<string, string>>): string | null {
-  const inside = Object.entries(marks).filter(([path]) => path.startsWith(`${folder}/`))
+  const inside = Object.entries(marks).filter(([path]) => isBelow(path, folder, 'posix'))
   if (inside.length === 0) return null
   const has = (mark: string) => inside.some(([, one]) => one === mark)
   if (has('!')) return '!'

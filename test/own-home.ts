@@ -1,9 +1,10 @@
 import { ChildProcess } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync } from 'node:fs'
 import { tmpdir, userInfo } from 'node:os'
-import { join, resolve, sep } from 'node:path'
+import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, expect } from 'vitest'
+import { isInside } from '../packages/core/src/paths.ts'
 
 // A test's home directory is an empty one of its own, never the home of
 // whoever runs the suite.
@@ -175,11 +176,23 @@ export const HANDED_DOWN = [
   'TADE_CLI_ARGS',
 ] as const
 
+/**
+ * The variables `os.homedir()` and the programs a test starts read the home
+ * from. Node reads `USERPROFILE` alone on Windows, so `HOME` moved by itself
+ * left every test there in the person's own.
+ */
+export const homeNames = (platform: NodeJS.Platform = process.platform): readonly string[] =>
+  platform === 'win32' ? ['USERPROFILE', 'HOME'] : ['HOME']
+
+/** The home as the person has it, read before it moves. */
+const THEIRS = process.env[homeNames()[0] as string]
+
 /** The person's own Tade home, every way it can be named, read before anything here moves it. */
 const PERSONS_TADE = [
   process.env.TADE_HOME,
   process.env.TADE_EXTENSIONS,
   process.env.HOME && join(process.env.HOME, '.tade'),
+  THEIRS && join(THEIRS, '.tade'),
   passwdHome() && join(passwdHome() ?? '', '.tade'),
 ].flatMap((one) => (one ? [...new Set([resolve(one), real(one)])] : []))
 
@@ -187,16 +200,16 @@ const PERSONS_TADE = [
 const OWN_CHECKOUT = real(fileURLToPath(new URL('..', import.meta.url)))
 
 /** pi's agent folder as the person has it, read before anything here moves it. */
-const PERSONS_PI =
-  process.env.PI_CODING_AGENT_DIR || (process.env.HOME && join(process.env.HOME, '.pi', 'agent'))
+const PERSONS_PI = process.env.PI_CODING_AGENT_DIR || (THEIRS && join(THEIRS, '.pi', 'agent'))
 
 /** Claude Code's folder as the person has it, read before anything here moves it: the live test's sign-in. */
 const PERSONS_CLAUDE = process.env.CLAUDE_CONFIG_DIR
 
 /** The person's Tade home as `LIVE` would name it, read before anything here moves it. */
-const PERSONS_HOME = process.env.TADE_HOME ?? (process.env.HOME && join(process.env.HOME, '.tade'))
+const PERSONS_HOME = process.env.TADE_HOME ?? (THEIRS && join(THEIRS, '.tade'))
 
-process.env.HOME = realpathSync(mkdtempSync(join(tmpdir(), 'tade-test-home-')))
+const emptyHome = realpathSync.native(mkdtempSync(join(tmpdir(), 'tade-test-home-')))
+for (const name of homeNames()) process.env[name] = emptyHome
 delete process.env.PI_CODING_AGENT_DIR
 delete process.env.PI_CODING_AGENT_SESSION_DIR
 delete process.env.CLAUDE_CONFIG_DIR
@@ -211,7 +224,7 @@ if (process.env.TADE_LIVE !== '1') {
 } else {
   if (PERSONS_PI) {
     process.env.PI_CODING_AGENT_DIR = PERSONS_PI
-    process.env.PI_CODING_AGENT_SESSION_DIR = join(process.env.HOME, '.pi', 'agent', 'sessions')
+    process.env.PI_CODING_AGENT_SESSION_DIR = join(emptyHome, '.pi', 'agent', 'sessions')
   }
   if (PERSONS_HOME) process.env.TADE_LIVE_HOME = PERSONS_HOME
   // The one test with a real model signs in as the person: Claude Code's folder where they set
@@ -219,8 +232,8 @@ if (process.env.TADE_LIVE !== '1') {
   if (PERSONS_CLAUDE) process.env.CLAUDE_CONFIG_DIR = PERSONS_CLAUDE
   const keychains = join(passwdHome() ?? '', 'Library', 'Keychains')
   if (process.platform === 'darwin' && existsSync(keychains)) {
-    mkdirSync(join(process.env.HOME, 'Library'), { recursive: true })
-    symlinkSync(keychains, join(process.env.HOME, 'Library', 'Keychains'))
+    mkdirSync(join(emptyHome, 'Library'), { recursive: true })
+    symlinkSync(keychains, join(emptyHome, 'Library', 'Keychains'))
   }
 }
 
@@ -241,8 +254,7 @@ function real(path: string): string {
   }
 }
 
-const within = (path: string, root: string) =>
-  path === root || path.startsWith(root.endsWith(sep) ? root : root + sep)
+const within = (path: string, root: string) => isInside(path, root)
 
 /** Whether a folder is the person's Tade home or inside it, and not this suite's own checkout. */
 export function inPersonsTade(dir: string, roots: readonly string[] = PERSONS_TADE): boolean {

@@ -1,8 +1,9 @@
 import { constants } from 'node:fs'
 import { open, realpath } from 'node:fs/promises'
-import { dirname, isAbsolute, relative, sep } from 'node:path'
+import { dirname } from 'node:path'
 import {
   checkOpeningSummary,
+  isBelow,
   type OpeningSummaryCheck,
   taskDir,
   taskDocumentsDir,
@@ -56,6 +57,5 @@ export async function readExecutiveSummary(
 }
 
 function within(folder: string, path: string): boolean {
-  const name = relative(folder, path)
-  return name !== '' && name !== '..' && !name.startsWith(`..${sep}`) && !isAbsolute(name)
+  return isBelow(path, folder)
 }

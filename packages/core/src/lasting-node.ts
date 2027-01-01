@@ -1,5 +1,6 @@
 import { accessSync, constants, realpathSync, statSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
+import { namesFile } from './which.ts'
 
 // Which Node to write into anything that outlives this moment.
 //
@@ -86,7 +87,7 @@ export function nodeStillThere(execPath: string = process.execPath): boolean {
  * other command is handed back as it was.
  */
 export function revivedCommand(command: string): string {
-  if (!command.includes('/') || runnable(command)) return command
+  if (!namesFile(command) || runnable(command)) return command
   const link = kegLink(command)
   return link && runnable(link) ? link : command
 }

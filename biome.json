@@ -13,7 +13,7 @@
       "!packages/web/src/assets/tade-mark.js"
     ]
   },
-  "plugins": ["./biome/no-port-id-check.grit"],
+  "plugins": ["./biome/no-port-id-check.grit", "./biome/no-path-prefix.grit"],
   "formatter": {
     "indentStyle": "space",
     "indentWidth": 2,

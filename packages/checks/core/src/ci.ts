@@ -1,5 +1,6 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join, posix } from 'node:path'
+import { isInside } from '@tade/core'
 import { parse as parseYaml } from 'yaml'
 import { idFor } from './identity.ts'
 import type { Check, Preparation } from './port.ts'
@@ -84,7 +85,8 @@ export interface Reading {
   unread: readonly string[]
 }
 
-const WORKFLOWS = join('.github', 'workflows')
+/** Said and recorded, so `/` on every system: only opening one uses `join`. */
+const WORKFLOWS = '.github/workflows'
 
 /** No `timeout-minutes` anywhere: long enough for a suite, short enough to end a hang. */
 const DEFAULT_MINUTES = 20
@@ -792,7 +794,7 @@ async function placeOf(
   }
   // Even when the folder is here: what is in it is whatever a run here last
   // left, and not what the action puts there on the runner.
-  const by = made.find((one) => at === one.path || at.startsWith(`${one.path}/`))
+  const by = made.find((one) => isInside(at, one.path, 'posix'))
   if (by) return `it runs in ${at}, which the action ${by.by} makes`
   try {
     if ((await stat(join(root, at))).isDirectory()) return null

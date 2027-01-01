@@ -9,7 +9,7 @@ import type { ToolExecutionApi, ToolRegistration } from '@earendil-works/pi-dura
 import { StreamDecoder } from '@earendil-works/pi-durable/env'
 import { createBashTool } from '@earendil-works/pi-durable/tools'
 import { str } from '@earendil-works/pi-schema'
-import { lastingNode } from '@tade/core'
+import { commandShell, lastingNode, shellRun } from '@tade/core'
 import { fenceIn, fencePrelude } from '@tade/core/search-fence'
 import { buildsIn, buildsPrelude } from '@tade/core/shared-builds'
 import { WORKER_ENV } from '@tade/harnesses-core'
@@ -68,12 +68,6 @@ export interface KeptOptions {
   held?: (shell: string, args: readonly string[]) => Promise<{ shell: string; args: string[] }>
   /** Writes down the commits a command makes, where nothing in them may say whose they are. */
   commits?: CommitsMade | null
-}
-
-/** A shell to run a command line in, as Pi Durable chooses one on a Unix. */
-function shell(): { shell: string; args: string[] } {
-  if (existsSync('/bin/bash')) return { shell: '/bin/bash', args: ['-c'] }
-  return { shell: 'sh', args: ['-c'] }
 }
 
 export function alive(pid: number): boolean {
@@ -246,7 +240,7 @@ export function describedArguments(base: { parameters: unknown }) {
  * with neither declared.
  */
 export function fencedLine(command: string, env: Record<string, string>, program: string): string {
-  if (!program.endsWith('bash')) return command
+  if (!/bash(?:\.exe)?$/i.test(program)) return command
   return `${fencePrelude(fenceIn(env[WORKER_ENV.fence]))}${buildsPrelude(buildsIn(env[WORKER_ENV.builds]))}${command}`
 }
 
@@ -272,10 +266,10 @@ export function keptBash(opts: KeptOptions): ToolRegistration {
       let exit = await readExit(folder)
       if (!exit && !(await started(folder))) {
         const env = api.env as { cwd?: string } | undefined
-        const { shell: program, args: lead } = shell()
         const runs = opts.envOf(String(api.conversationId))
-        const words = [...lead, fencedLine(args.command, runs, program)]
-        const line = (await opts.held?.(program, words)) ?? { shell: program, args: words }
+        const program = commandShell()
+        const run = shellRun(fencedLine(args.command, runs, program), program)
+        const line = (await opts.held?.(program, run.args)) ?? { shell: program, args: run.args }
         await startKept(
           folder,
           {
@@ -283,7 +277,7 @@ export function keptBash(opts: KeptOptions): ToolRegistration {
             cwd: env?.cwd ?? process.cwd(),
             deadline: args.timeout === undefined ? null : Date.now() + args.timeout * 1000,
           },
-          { ...runs, ...opts.commits?.env },
+          { ...runs, ...opts.commits?.env, ...run.env },
         )
       }
       const decoder = new StreamDecoder()

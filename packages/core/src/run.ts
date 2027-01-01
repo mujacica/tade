@@ -2,7 +2,7 @@ import { type ChildProcess, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { constants } from 'node:os'
 import { setImmediate } from 'node:timers'
-import { resolveCommand } from './which.ts'
+import { envNamed, namesFile, resolveCommand } from './which.ts'
 
 // Running a program: the one way Tade starts one it waits for.
 //
@@ -74,13 +74,13 @@ export function located(
   command: string,
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): string {
-  if (command.includes('/')) return command
-  const path = env.PATH ?? ''
+  if (namesFile(command)) return command
+  const path = envNamed(env, 'PATH') ?? ''
   const key = `${command}\0${path}`
   const now = Date.now()
   const known = looked.get(key)
   if (known && now - known.at < LOOKUP_MS) return known.path ?? command
-  const found = resolveCommand(command, { PATH: path })
+  const found = resolveCommand(command, { PATH: path, PATHEXT: envNamed(env, 'PATHEXT') })
   looked.set(key, { path: found, at: now })
   return found ?? command
 }
@@ -264,8 +264,8 @@ export function runProgram(
       child.on('error', (failed: NodeJS.ErrnoException) => {
         // ENOENT is a program that is not there or a folder that is not: which is said.
         // A bare name here is one `located` found nowhere on PATH.
-        if (failed.code === 'ENOENT') looked.delete(`${command}\0${env.PATH ?? ''}`)
-        const missing = failed.code === 'ENOENT' && (!file.includes('/') || !existsSync(file))
+        if (failed.code === 'ENOENT') looked.delete(`${command}\0${envNamed(env, 'PATH') ?? ''}`)
+        const missing = failed.code === 'ENOENT' && (!namesFile(file) || !existsSync(file))
         const nowhere = failed.code === 'ENOENT' && options.cwd && !existsSync(options.cwd)
         finish({
           code: missing ? 127 : 126,

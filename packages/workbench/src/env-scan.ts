@@ -8,6 +8,7 @@ import {
   runProgram,
   SERVICE,
   unitIn,
+  withTilde,
 } from '@tade/core'
 
 // Where each key a person's environment sets is set, on this machine: the
@@ -187,7 +188,7 @@ export async function scanEnv(opts: EnvScanOpts): Promise<EnvScan> {
         const path = written.replace(/^-/, '').replace(/^%h(?=\/)/, opts.homeDir)
         return {
           path,
-          said: path.startsWith(`${opts.homeDir}/`) ? `~${path.slice(opts.homeDir.length)}` : path,
+          said: withTilde(path, opts.homeDir),
           format: 'envfile' as const,
           read: 'service' as const,
         }

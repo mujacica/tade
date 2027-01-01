@@ -23,6 +23,7 @@ import {
   PAUSE_AFTER_HOURS_DEFAULT,
   REPORT_AFTER_HOURS_DEFAULT,
 } from './overrun.ts'
+import { isFullPath } from './paths.ts'
 import { PERSONALITIES } from './personality.ts'
 import { PrepareConfigSchema } from './prepare.ts'
 import { ModelPriceSchema } from './prices.ts'
@@ -503,7 +504,7 @@ export const ProjectConfigSchema = z.strictObject({
       shared: z
         .string()
         .min(1)
-        .refine((path) => path.startsWith('/') || path === '~' || path.startsWith('~/'), {
+        .refine((path) => isFullPath(path) || path === '~' || path.startsWith('~/'), {
           message: 'a shared build folder is a full path, or one under ~',
         })
         .optional(),

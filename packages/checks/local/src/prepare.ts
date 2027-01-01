@@ -3,7 +3,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { isAbsolute, join, relative, resolve } from 'node:path'
+import { delimiter, isAbsolute, join, relative, resolve } from 'node:path'
 import {
   type Check,
   holds,
@@ -15,6 +15,7 @@ import {
   runnerOs,
   type StepContext,
 } from '@tade/checks-core'
+import { envNamed, scriptShell, slashed } from '@tade/core'
 import { stop } from './stop.ts'
 
 // Running what CI does before a check, and handing on what it leaves.
@@ -99,7 +100,7 @@ export function makePreparer(opts: {
   })
 
   const handed = (job: Job): Record<string, string> => {
-    const path = [...job.paths, opts.env.PATH ?? ''].filter(Boolean).join(':')
+    const path = [...job.paths, envNamed(opts.env, 'PATH') ?? ''].filter(Boolean).join(delimiter)
     return { ...job.env, ...(job.paths.length > 0 ? { PATH: path } : {}) }
   }
 
@@ -218,7 +219,9 @@ export function makePreparer(opts: {
     ])
     const shell =
       step.shell === 'sh' ? ['sh', '-e'] : ['bash', '--noprofile', '--norc', '-eo', 'pipefail']
-    const code = await runOne(shell[0] as string, [...shell.slice(1), script], {
+    // A bare `bash` on Windows is the one that starts Linux.
+    const program = process.platform === 'win32' ? scriptShell() : (shell[0] as string)
+    const code = await runOne(program, [...shell.slice(1), slashed(script)], {
       cwd: step.cwd ? join(opts.root, step.cwd) : opts.root,
       env: {
         ...base,

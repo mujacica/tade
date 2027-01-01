@@ -40,6 +40,7 @@ export function opensAt(path, roots) {
   let best = null
   for (const root of roots) {
     const at = root.at.replace(/\/+$/, '')
+    // biome-ignore lint/plugin: runs in the browser, on paths the server wrote
     if (!path.startsWith(`${at}/`) || path.length === at.length + 1) continue
     if (root.documents) {
       const rest = path.slice(at.length + 1).split('/')

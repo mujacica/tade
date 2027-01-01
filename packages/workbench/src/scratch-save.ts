@@ -3,7 +3,7 @@ import { lstat, mkdir, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
-import { bytesSaid, type RunResult, runProgram, stringEnv } from '@tade/core'
+import { bytesSaid, isInside, type RunResult, runProgram, slashed, stringEnv } from '@tade/core'
 import { ifMissing } from '@tade/harnesses-core'
 
 // Saving what is unfinished in a folder about to be deleted, as patches.
@@ -102,7 +102,7 @@ async function isBare(dir: string): Promise<boolean> {
   return (await there('HEAD')) && (await there('refs'))
 }
 
-const inside = (path: string, folder: string) => path === folder || path.startsWith(`${folder}/`)
+const inside = (path: string, folder: string) => isInside(path, folder)
 
 /** What a program that failed said, in its own first line. */
 function said(ran: RunResult): string {
@@ -248,7 +248,7 @@ class Saving {
     await repo.git(['update-index', '-z', '--index-info'], [0], aside('index'), tracked)
     // A checkout inside this one is saved as itself, and git refuses to add one with no commits.
     const nested = this.found
-      .map((one) => relative(repo.path, one.path))
+      .map((one) => slashed(relative(repo.path, one.path)))
       .filter((path) => path !== '' && !path.startsWith('..') && !isAbsolute(path))
     const specs = [':/', ...nested.map((path) => `:(top,exclude,literal)${path}`)]
     await repo.git(

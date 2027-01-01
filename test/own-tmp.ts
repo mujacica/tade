@@ -14,6 +14,7 @@ import { opendir, rm } from 'node:fs/promises'
 import { syncBuiltinESMExports } from 'node:module'
 import { constants, hostname, tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
+import { isBelow } from '../packages/core/src/paths.ts'
 
 // Each suite run has a temp root of its own, and the root goes when the run
 // ends.
@@ -306,7 +307,7 @@ export function recordMade(env: NodeJS.ProcessEnv = process.env): void {
     try {
       const path = join(realpathSync(dirname(made)), basename(made))
       madeByThisProcess().add(path)
-      if (!ledger || path.startsWith(`${dirname(ledger)}/`)) return
+      if (!ledger || isBelow(path, dirname(ledger))) return
       appendFileSync(ledger, `${path}\n`)
     } catch (err) {
       // The folder was made all the same; what is lost is the run being able

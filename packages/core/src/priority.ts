@@ -144,9 +144,10 @@ export const NO_NICE_HERE = `nothing here lowers a process's priority — ${NICE
 function niceAt(env: NodeJS.ProcessEnv): string | null {
   // Looked for rather than decided by platform, which is `caffeineHold`'s
   // argument: the question is whether the program is here, and a machine that
-  // has it can lower a process whatever it calls itself. Windows answers null
-  // and so never gives way, which is the honest answer rather than a guess at
-  // what its priority classes would mean.
+  // has it can lower a process whatever it calls itself. Windows never gives
+  // way, which is the honest answer rather than a guess at what its priority
+  // classes would mean: a `nice` found there is Git Bash's, for its own programs.
+  if (process.platform === 'win32') return null
   return resolveCommand(NICE, stringEnv(env))
 }
 

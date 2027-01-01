@@ -2,6 +2,7 @@ import type { Config } from './config.ts'
 import { companyOf, type Grouped } from './groups.ts'
 import { hasLinks, type Linking } from './links.ts'
 import type { Note } from './memory.ts'
+import { isInside, PATHS_HERE, type PathStyle } from './paths.ts'
 
 // What an agent of a linked project (`links.ts`) is given of this machine's.
 //
@@ -84,7 +85,14 @@ const SIGNED_IN_ADDRESS = /\/\/[^/@\s]+@/
 /** Left out and not worth saying: a shell sets its own, and a Claude Code session's are its own. */
 const UNSAID = /^(?:PWD|OLDPWD|SHLVL|_|CLAUDECODE|CLAUDE_(?:CODE|AGENT|PID|EFFORT).*|AI_AGENT)$/
 
-const within = (path: string, root: string): boolean => path === root || path.startsWith(`${root}/`)
+/** What a program on Windows needs besides to run at all, by the names Windows gives them. */
+const PLAIN_ON_WINDOWS: ReadonlySet<string> = new Set(
+  [
+    'PATHEXT SYSTEMROOT SYSTEMDRIVE WINDIR COMSPEC OS USERNAME USERPROFILE HOMEDRIVE HOMEPATH',
+    'APPDATA LOCALAPPDATA PROGRAMDATA PROGRAMFILES PROGRAMFILES(X86) PROGRAMW6432',
+    'COMMONPROGRAMFILES COMMONPROGRAMFILES(X86) NUMBER_OF_PROCESSORS PROCESSOR_ARCHITECTURE MSYSTEM',
+  ].flatMap((line) => line.split(' ')),
+)
 
 export interface EnvGiven {
   env: Record<string, string>
@@ -105,14 +113,19 @@ export function envGiven(
   config: Linking | null,
   project: string,
   env: Readonly<Record<string, string | undefined>>,
+  style: PathStyle = PATHS_HERE,
 ): EnvGiven {
+  const windows = style === 'windows'
+  const within = (path: string, root: string) => isInside(path, root, style)
   const all = Object.entries(env).filter((one): one is [string, string] => one[1] !== undefined)
   if (config && !hasLinks(config, project))
     return { env: Object.fromEntries(all), held: [], whole: true }
   const allowed = new Set(config ? allowedTo(config, project, 'env') : [])
   const own = config?.projects[project]?.root
   // A folder the person's own home or this project is in is no other project's alone.
-  const around = [env.HOME, own].filter((one): one is string => one !== undefined)
+  const around = [env.HOME, windows ? env.USERPROFILE : undefined, own].filter(
+    (one): one is string => one !== undefined,
+  )
   const others = Object.entries(config?.projects ?? {}).flatMap(([name, { root }]) =>
     name === project || around.some((one) => within(one, root)) ? [] : [root],
   )
@@ -120,16 +133,18 @@ export function envGiven(
     !(own !== undefined && within(path, own)) && others.some((root) => within(path, root))
   const out: EnvGiven = { env: {}, held: [], whole: false }
   for (const [name, value] of all) {
+    // Windows names one in any case: `Path`.
+    const known = windows ? name.toUpperCase() : name
     if (allowed.has(name)) out.env[name] = value
-    else if (name === 'PATH')
+    else if (known === 'PATH')
       out.env[name] = value
-        .split(':')
+        .split(windows ? ';' : ':')
         .filter((one) => !elsewhere(one))
-        .join(':')
+        .join(windows ? ';' : ':')
     else if (
-      (PLAIN.has(name) || PLAIN_UNDER.test(name)) &&
+      (PLAIN.has(known) || PLAIN_UNDER.test(known) || (windows && PLAIN_ON_WINDOWS.has(known))) &&
       !SIGNED_IN_ADDRESS.test(value) &&
-      !value.split(/[:\s]+/).some(elsewhere)
+      !value.split(windows ? ';' : /[:\s]+/).some(elsewhere)
     )
       out.env[name] = value
     else if (!UNSAID.test(name)) out.held.push(name)

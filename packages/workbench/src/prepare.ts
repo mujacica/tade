@@ -9,6 +9,8 @@ import {
   envGiven,
   expandHome,
   hasLinks,
+  isBelow,
+  isInside,
   LOCKFILES,
   type PrepareConfig,
   type PrepareSources,
@@ -176,8 +178,7 @@ export async function bringFiles(opts: {
     const from = resolve(opts.root, path)
     const to = resolve(opts.worktree, path)
     // `git` hands back paths inside the checkout; this is the belt to that.
-    if (!from.startsWith(`${resolve(opts.root)}/`) || !to.startsWith(`${resolve(opts.worktree)}/`))
-      continue
+    if (!isBelow(from, resolve(opts.root)) || !isBelow(to, resolve(opts.worktree))) continue
     try {
       if (
         await lstat(to).then(
@@ -217,7 +218,7 @@ async function landsInside(dir: string, worktree: string): Promise<boolean> {
   for (;;) {
     try {
       const real = await realpath(at)
-      return real === home || real.startsWith(`${home}/`)
+      return isInside(real, home)
     } catch {
       const up = dirname(at)
       if (up === at) return false
@@ -394,7 +395,7 @@ export async function setupTold(
  * which its agent can read and git never counts as work nobody committed —
  * Tade's home, where a worktree's goes, is not in the box.
  */
-export const BOX_SETUP_LOG = join('.git', 'tade-setup.log')
+export const BOX_SETUP_LOG = '.git/tade-setup.log'
 
 /**
  * The line that readies a box's checkout before its agent starts: the same

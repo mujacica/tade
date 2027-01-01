@@ -2,3 +2,13 @@
 packages/core/test/state.test.ts
 test/checks-read.test.ts
 test/windows-workflow.test.ts
+packages/checks/core/test/ci.test.ts
+packages/core/test/paths.test.ts
+packages/core/test/policy-windows.test.ts
+packages/core/test/policy.test.ts
+packages/core/test/prompt-answer.test.ts
+packages/core/test/search-fence.test.ts
+packages/core/test/which.test.ts
+packages/harnesses/durable/test/fenced-line.test.ts
+test/lint-rules.test.ts
+test/own-home.test.ts

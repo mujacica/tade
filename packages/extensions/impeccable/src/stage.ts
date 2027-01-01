@@ -1,6 +1,6 @@
 import { mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
-import { dirname, join, sep } from 'node:path'
-import type { HouseStyle } from '@tade/core'
+import { dirname, join } from 'node:path'
+import { type HouseStyle, isBelow } from '@tade/core'
 import { parse, stringify } from 'yaml'
 
 // What the engine is given to read: copies, in a folder of Tade's own.
@@ -39,8 +39,7 @@ export interface Staged {
 async function wordsIn(root: string, file: string): Promise<{ words: string } | { why: string }> {
   try {
     const real = await realpath(join(root, file))
-    if (!real.startsWith(root.endsWith(sep) ? root : root + sep))
-      return { why: 'it is outside the folder' }
+    if (!isBelow(real, root)) return { why: 'it is outside the folder' }
     if (!(await stat(real)).isFile()) return { why: 'it is not a file' }
     const words = await readFile(real, 'utf8')
     return words.includes('\0') ? { why: 'it is not text' } : { words }

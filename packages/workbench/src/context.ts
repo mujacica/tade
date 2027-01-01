@@ -1,7 +1,7 @@
 import { constants as FS } from 'node:fs'
 import { open, realpath } from 'node:fs/promises'
-import { relative, resolve, sep } from 'node:path'
-import { type EventInput, TaskId, taskDir } from '@tade/core'
+import { resolve } from 'node:path'
+import { type EventInput, isBelow, TaskId, taskDir } from '@tade/core'
 import { aloneOn, taskContextPath } from './tasks.ts'
 
 // Adding to what a task's agent is told, which is the one write a request from
@@ -210,13 +210,7 @@ async function inside(home: string, task: string): Promise<{ home: string; dir: 
   } catch {
     throw new NoTaskFolder(task)
   }
-  const step = relative(realHome, real)
-  // The three shapes `relative` answers for something that is **not** inside:
-  // the empty string (it *is* the home), a step that climbs out, and — on
-  // Windows, across drives — an absolute path. `..` is matched as a whole
-  // segment rather than as a prefix, so the comparison says what it means.
-  const climbs = step === '..' || step.startsWith(`..${sep}`)
-  if (step === '' || climbs || step.startsWith(sep) || resolve(step) === step) {
+  if (!isBelow(real, realHome)) {
     throw new ContextNotOurs(
       `${task}’s folder does not resolve inside Tade’s home: Tade will not write it`,
     )

@@ -4,6 +4,7 @@ import {
   expandHome,
   type LaneId,
   noAttributionFor,
+  slashed,
   TASK_BRANCH_PREFIX,
 } from '@tade/core'
 import { agentBranch, discardIn, renameIn } from '../checkout-write.ts'
@@ -739,7 +740,7 @@ export class Files implements Subject {
     // reaches into every worktree, and a path in an agent's own words reaches
     // anywhere. Nothing is said about it rather than git being asked a question
     // about `../..`, whose answer would read as "nothing changed".
-    const inside = relative(root, open)
+    const inside = slashed(relative(root, open))
     if (inside === '' || inside.startsWith('..') || isAbsolute(inside)) return
     const base = live.baseOf(task ?? this.wire.state.focused)
     const text = await live.diffAt(root, base, inside).catch(() => null)
@@ -810,7 +811,7 @@ export class Files implements Subject {
     if (document !== null) return { task: document.task, path: panel.path, diff: null, document }
     const task = this.viewed.about()
     const root = (task ? this.wire.live?.worktreeOf(task) : null) ?? this.hereOnDisk()
-    const inside = root ? relative(root, panel.path) : ''
+    const inside = root ? slashed(relative(root, panel.path)) : ''
     const path =
       inside === '' || inside.startsWith('..') || isAbsolute(inside) ? panel.path : inside
     return { task: task ?? '', path, diff: this.viewed.diff() }

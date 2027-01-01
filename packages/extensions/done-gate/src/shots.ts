@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { scriptShell } from '@tade/core'
 import type { ExtensionContext } from '@tade/extensions-core'
 import { loadsIn, MOST, picked, screensSaid, sizeOf, TADE_SCREENS } from './screens.ts'
 
@@ -164,7 +165,7 @@ export async function shoot(
     return { shots: [], why: `the pinned Playwright is not at ${runner}: ${runnerInstall(runner)}` }
   }
   await mkdir(opts.out, { recursive: true })
-  const ran = await ctx.exec('/bin/sh', ['-c', line], {
+  const ran = await ctx.exec(scriptShell(), ['-c', line], {
     cwd: opts.root,
     timeoutMs: 6 * 60_000,
     env: {

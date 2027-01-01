@@ -5,6 +5,7 @@ import {
   hunksFrom,
   LIVE_STATES,
   liveBranchOf,
+  slashed,
   sortConflicts,
   type Task,
   type Wrote,
@@ -253,7 +254,7 @@ async function checkoutConflicts(
 
 /** A path a harness reported, as the checkout names it; null for one outside it. */
 function inRoot(root: string, path: string): string | null {
-  const local = isAbsolute(path) ? relative(root, path) : path.replace(/^\.\//, '')
+  const local = slashed(isAbsolute(path) ? relative(root, path) : path).replace(/^\.\//, '')
   return local && !local.startsWith('..') && !isAbsolute(local) ? local : null
 }
 

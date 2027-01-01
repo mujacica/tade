@@ -1,6 +1,6 @@
 import { resolve } from 'node:path'
 import { failingFilesIn, readOutcome } from '@tade/checks-core'
-import { runProgram } from '@tade/core'
+import { runProgram, under } from '@tade/core'
 import { git } from '@tade/status'
 import { treeWithPaths } from './batch.ts'
 
@@ -71,10 +71,7 @@ export async function uncommittedIn(root: string): Promise<string[] | null> {
  * say a whole path, the checkout's or anywhere. Null outside it.
  */
 export function fromRoot(root: string, path: string): string | null {
-  const whole = resolve(root, path)
-  const base = resolve(root)
-  if (whole === base || !whole.startsWith(`${base}/`)) return null
-  return whole.slice(base.length + 1)
+  return under(resolve(root, path), resolve(root)) || null
 }
 
 /**

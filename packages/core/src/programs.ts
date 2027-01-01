@@ -779,7 +779,7 @@ export function declarationProblems(programs: readonly RequiredProgram[] | undef
   for (const program of programs ?? []) {
     const said = program.command || '(no command)'
     if (!program.command.trim()) problems.push('a program with no command to run')
-    if (program.command.includes('/')) {
+    if (/[\\/]/.test(program.command)) {
       problems.push(`${said}: a path, not a command — it is looked up on PATH`)
     }
     if (!program.title.trim()) problems.push(`${said}: no title for a person to read`)

@@ -44,6 +44,7 @@ document.documentElement.dataset.drawn = 'yes'`
 
 const inside = async (folder, asked) => {
   const [root, real] = await Promise.all([realpath(folder), realpath(join(folder, asked))])
+  // biome-ignore lint/plugin: a page's own script, which imports nothing of Tade's; both are real paths
   return real.startsWith(root + sep) ? real : null
 }
 

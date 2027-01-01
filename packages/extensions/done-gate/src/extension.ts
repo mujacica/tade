@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { expandHome, GATE_PENDING_MS, located, type TadeEvent } from '@tade/core'
+import { expandHome, GATE_PENDING_MS, located, namesFile, type TadeEvent } from '@tade/core'
 import { patternsOf, uiFiles } from '@tade/extension-impeccable'
 import {
   agentProject,
@@ -346,7 +346,7 @@ async function looked(ctx: WatchContext, task: string, why: string): Promise<voi
 export function readyProblem(ctx: ExtensionContext): string | null {
   const wrong = decidesProblem(ctx.settings)
   if (wrong) return wrong
-  if (!located('claude', ctx.env).includes('/')) {
+  if (!namesFile(located('claude', ctx.env))) {
     return 'Claude Code (`claude`) is not on PATH: install it and sign in, as your agents do'
   }
   const runner = runnerDir(ctx)
@@ -366,7 +366,7 @@ export const INSTALL_TITLE = 'Install Playwright'
  */
 export function installOf(ctx: ExtensionContext): { title: string; command: string } | null {
   const runner = runnerDir(ctx)
-  if (!located('claude', ctx.env).includes('/')) return null
+  if (!namesFile(located('claude', ctx.env))) return null
   if (existsSync(mcpBin(runner))) return null
   return { title: INSTALL_TITLE, command: wholeInstall(runner, PLAYWRIGHT_MCP_AT) }
 }

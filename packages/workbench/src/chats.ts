@@ -1,6 +1,6 @@
 import { realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { resolve, sep } from 'node:path'
+import { resolve } from 'node:path'
 import {
   type Config,
   chatName,
@@ -12,6 +12,7 @@ import {
   forOrchestrator,
   isChatLane,
   isChatTask,
+  isInside,
   isThreadAgent,
   type Note,
   nextChatTask,
@@ -40,7 +41,7 @@ import {
 } from '@tade/core'
 import type { HarnessSession, Offer, WorkerModel } from '@tade/harnesses-core'
 import type { LaneRecord } from './registry.ts'
-import { readThreadWords, replyInThread, type ThreadWord, toldTo } from './thread-words.ts'
+import { readThreadWords, type ThreadWord, toldTo } from './thread-words.ts'
 import type { StartRunRequest } from './workers.ts'
 
 // Opening an agent with no task — a thread agent, `here/<topic>`, and the chat
@@ -804,7 +805,8 @@ export type OpenThreadAgentRequest = OpenChatRequest
 function realFolder(folder: string): string {
   const said = resolve(expandHome(folder))
   try {
-    return realpathSync(said)
+    // Only the native one says a Windows folder's long name for its short one.
+    return process.platform === 'win32' ? realpathSync.native(said) : realpathSync(said)
   } catch (err) {
     // A folder not made yet is judged as said; anything else is not a folder anybody can stand in.
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return said
@@ -831,7 +833,7 @@ export function threadAgentCwdRefused(
   const here = realFolder(cwd)
   for (const [name, project] of Object.entries(projects)) {
     const root = realFolder(project.root)
-    if (here !== root && !here.startsWith(root.endsWith(sep) ? root : `${root}${sep}`)) continue
+    if (!isInside(here, root)) continue
     return `${cwd} is inside the project ${name} (${root}), and an agent working in a project is a task: make one in ${name} instead. A thread agent has no branch, so what it changed there would be mixed into the work of the agents in that checkout.`
   }
   return null

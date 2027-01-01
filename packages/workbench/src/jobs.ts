@@ -6,8 +6,10 @@ import { join, resolve } from 'node:path'
 import {
   askedIn,
   askedOpen,
+  under as below,
   type Config,
   expandHome,
+  isInside,
   JOB_LINES,
   JOB_TAIL_CHARS,
   JOB_WHAT_MOST,
@@ -19,6 +21,7 @@ import {
   jobsShown,
   lastLineOf,
   runProgram,
+  shellRun,
   type TadeEvent,
 } from '@tade/core'
 import { alive, readExit, readPid, startKept } from '@tade/harnesses-durable/calls'
@@ -238,7 +241,7 @@ export function readRefused(
   allowed: { projects: readonly string[]; cwd: string; own: string; home: string },
 ): string | null {
   const at = resolve(path)
-  const under = (root: string) => at === root || at.startsWith(`${root.replace(/\/$/, '')}/`)
+  const under = (root: string) => isInside(at, root)
   for (const never of NEVER_READ) if (under(never)) return `it read under ${never}`
   // Its working folder counts as its own only where it is narrower than the whole home folder.
   const cwd = resolve(allowed.cwd) === resolve(allowed.home) ? '' : allowed.cwd
@@ -246,8 +249,8 @@ export function readRefused(
     return null
   // Under the home folder, its dot-folders are tools' own (`~/.nvm`, `~/.cache`); the rest is somebody's.
   if (at === resolve(allowed.home)) return null
-  if (under(allowed.home)) {
-    const rest = at.slice(allowed.home.length + 1)
+  const rest = below(at, allowed.home)
+  if (rest !== null) {
     if (rest.startsWith('.') || rest.startsWith('Library/')) return null
     return `it read ${at}, which is no project's`
   }
@@ -438,17 +441,18 @@ export class Jobs {
     if (!existsSync(cwd)) throw new Error(`there is no folder ${cwd} to run it in`)
     const ceiling = this.host.config.orchestrator.background.limit_minutes
     const minutes = Math.min(ceiling, ask.minutes && ask.minutes > 0 ? ask.minutes : ceiling)
+    const run = shellRun(command)
     const folder = join(this.dir, id)
     await mkdir(folder, { recursive: true, mode: 0o700 })
     await startKept(
       folder,
       {
-        shell: existsSync('/bin/bash') ? '/bin/bash' : 'sh',
-        args: ['-c', command],
+        shell: run.shell,
+        args: run.args,
         cwd,
         deadline: Date.now() + minutes * 60_000,
       },
-      this.env(),
+      { ...this.env(), ...run.env },
     )
     // Its keeper's pid written, so a stop straight after this has something to stop.
     const until = Date.now() + STOP_MS

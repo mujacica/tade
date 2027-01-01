@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { userInfo } from 'node:os'
-import { dirname, isAbsolute, join, relative } from 'node:path'
+import { delimiter, dirname, isAbsolute, join, relative } from 'node:path'
 import { spawn as openPty } from '@lydell/node-pty'
 import {
   type Availability,
@@ -57,7 +57,7 @@ const WHY = {
 const BOX_PATH = [
   dirname(process.execPath),
   process.env.PATH || baseEnv({ home: '', user: '', provider: 'none' }).PATH,
-].join(':')
+].join(delimiter)
 
 interface Saved {
   info: SandboxInfo
@@ -311,7 +311,9 @@ class NoneBox implements Sandbox {
   async write(path: string, bytes: Uint8Array | string, mode?: number): Promise<void> {
     const at = this.inside(path)
     // A box with no boundary may still only be written into through its own folder.
-    if (relative(this.dir, at).startsWith('..')) {
+    const from = relative(this.dir, at)
+    // On another drive there is no way from one to the other, and `relative` says the whole path.
+    if (from.startsWith('..') || isAbsolute(from)) {
       throw new Error(`${path} is outside the box’s folder`)
     }
     await mkdir(dirname(at), { recursive: true })

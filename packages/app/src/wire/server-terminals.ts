@@ -1,7 +1,7 @@
 import { mkdir, readFile, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { type LaneId, printable, runtimeDir } from '@tade/core'
+import { type LaneId, printable, runtimeDir, scriptShell } from '@tade/core'
 import { ATTACHED, type AttachedInfo, attachedFrom, nextAttached } from '@tade/workbench/attached'
 import type { LaneRecord } from '@tade/workbench/registry'
 import type { MachineLink } from '../machines.ts'
@@ -140,7 +140,7 @@ export class ServerTerminals {
       task: `${ATTACHED}/${machine}`,
       kind: 'terminal',
       cwd: homedir(),
-      command: '/bin/sh',
+      command: scriptShell(),
       args: [
         '-c',
         HOLD,

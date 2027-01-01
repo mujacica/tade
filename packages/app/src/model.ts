@@ -15,6 +15,7 @@ import {
   channelOf,
   DEFAULT_PLACE,
   inPlan,
+  isBelow,
   isChatLane,
   markOf,
   historyMatch as matchSaid,
@@ -1625,7 +1626,7 @@ export function resizeTo(
 /** Open or close a folder in the FILES tree. Closing one closes what is inside it too. */
 export function toggleFolder(state: AppState, path: string): AppState {
   const expanded = state.expanded.includes(path)
-    ? state.expanded.filter((open) => open !== path && !open.startsWith(`${path}/`))
+    ? state.expanded.filter((open) => open !== path && !isBelow(open, path, 'posix'))
     : [...state.expanded, path]
   return { ...state, expanded }
 }

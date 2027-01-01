@@ -26,6 +26,8 @@
 //
 // Pure: no I/O, no clock reads, no async. Paths arrive absolute.
 
+import { isFullPath, isInside, PATHS_HERE, type PathStyle } from './paths.ts'
+
 /** One folder no recursive read may start at or above, and what it is, as a phrase. */
 export interface FenceEntry {
   path: string
@@ -59,9 +61,7 @@ const trimmed = (path: string): string => (path.length > 1 ? path.replace(/\/+$/
 
 /** Whether `path` is `root` or inside it. */
 export function within(path: string, root: string): boolean {
-  const p = trimmed(path)
-  const r = trimmed(root)
-  return p === r || r === '/' || p.startsWith(`${r}/`)
+  return isInside(path, root)
 }
 
 /**
@@ -130,7 +130,7 @@ export function fenceIn(text: string | undefined): FenceEntry[] {
   return raw.flatMap((one) =>
     Array.isArray(one) &&
     typeof one[0] === 'string' &&
-    one[0].startsWith('/') &&
+    (one[0] === '/' || isFullPath(one[0])) &&
     typeof one[1] === 'string'
       ? [{ path: one[0], is: one[1] }]
       : [],
@@ -154,9 +154,17 @@ export function shellQuoted(word: string): string {
  * word that names an existing folder is a root; none is the current folder.
  * `grep` and `ls` are fenced only when recursive.
  */
-export function fencePrelude(entries: readonly FenceEntry[]): string {
+export function fencePrelude(
+  entries: readonly FenceEntry[],
+  style: PathStyle = PATHS_HERE,
+): string {
   if (entries.length === 0) return ''
-  const list = entries.flatMap((one) => [shellQuoted(trimmed(one.path)), shellQuoted(one.is)])
+  // On Windows a folder is compared as Git Bash's `pwd -W` says it, `C:/work`,
+  // and without case. Its `/` is Git's own folder; a drive is a whole disk.
+  const windows = style === 'windows'
+  const at = (path: string) =>
+    windows ? trimmed(path.replaceAll('\\', '/')).toLowerCase() : trimmed(path)
+  const list = entries.flatMap((one) => [shellQuoted(at(one.path)), shellQuoted(one.is)])
   const fns = Object.entries(FENCED_PROGRAMS).map(
     ([name, how]) =>
       `${name}(){ __tade_fence ${name} ${how.pattern ? 1 : 0} ${shellQuoted(how.recursiveOnly ?? '')} "$@" && command ${name} "$@"; }`,
@@ -182,7 +190,15 @@ export function fencePrelude(entries: readonly FenceEntry[]): string {
       '[ ${#roots[@]} -gt 0 ] || roots=(.);',
       'for a in "${roots[@]}"; do',
       // `$(dirname /x)/..` is `//..`, which bash's `pwd -P` says as `//`: 27 Dec's own command.
-      'd=$(cd -- "$a" 2>/dev/null && pwd -P) || continue; while [[ $d == //* ]]; do d=${d#/}; done;',
+      ...(windows
+        ? [
+            'd=$(cd -P -- "$a" 2>/dev/null && { [ "$(pwd -P)" = / ] && echo / || pwd -W; }) || continue;',
+            // A short name (`RUNNER~1`) is the same folder by another name.
+            '[[ $d == *~* ]] && d=$(cygpath -ml -- "$d"); d=${d,,}; d=${d%/}; [[ -z $d || $d == ?: ]] && d=/;',
+          ]
+        : [
+            'd=$(cd -- "$a" 2>/dev/null && pwd -P) || continue; while [[ $d == //* ]]; do d=${d#/}; done;',
+          ]),
       'for ((i=0; i<${#__tade_fenced[@]}; i+=2)); do e=${__tade_fenced[i]};',
       `if [ "$e" = "$d" ]; then printf 'Tade refused a recursive %s from %s: it is %s. Name the folder you mean beneath it.\\n' "$t" "$d" "\${__tade_fenced[i+1]}" >&2; return 2;`,
       `elif [ "$d" != / ] && [[ $e == "$d"/* ]]; then printf 'Tade refused a recursive %s from %s: it holds %s, %s. Name the folder you mean beneath it.\\n' "$t" "$d" "$e" "\${__tade_fenced[i+1]}" >&2; return 2; fi;`,

@@ -22,6 +22,7 @@ import {
   backupSaid,
   type Config,
   expandHome,
+  isBelow,
   MANIFEST,
   machineLabel,
   manifestOf,
@@ -575,7 +576,7 @@ export async function restoreInto(
  * somewhere else on this machine.
  */
 async function notPlaceable(inside: string, from: string): Promise<string | null> {
-  if (!from.startsWith(`${inside}/`)) return 'its path leads out of what was restored'
+  if (!isBelow(from, inside)) return 'its path leads out of what was restored'
   const real = await realpath(from)
   if (real !== from) return 'its path goes through a link'
   if (!(await lstat(from)).isDirectory()) return 'it is not a folder'

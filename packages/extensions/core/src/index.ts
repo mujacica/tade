@@ -1,7 +1,7 @@
 // The doorbells' secrets, one table (`@tade/core`'s `hooks.ts`): an extension
 // whose watch has a doorbell from a source it owns declares that source's
 // secret from it, so the door and the setting can never name a different key.
-export { HOOK_SECRETS } from '@tade/core'
+export { HOOK_SECRETS, isBelow } from '@tade/core'
 export * from './advise.ts'
 export { notOwnCheckout, ownCheckout } from './checkout.ts'
 export type * from './describe.ts'

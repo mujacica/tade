@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PATHS_HERE, withTilde } from './paths.ts'
 
 // Where Tade's own files are, which is a different question from what is in
 // them. Four answers, and nothing here reads or writes anything: they are the
@@ -38,15 +39,14 @@ export function defaultConfigPath(env: NodeJS.ProcessEnv = process.env): string 
 
 export function expandHome(p: string): string {
   if (p === '~') return homedir()
-  if (p.startsWith('~/')) return join(homedir(), p.slice(2))
+  if (p.startsWith('~/') || (PATHS_HERE === 'windows' && p.startsWith('~\\')))
+    return join(homedir(), p.slice(2))
   return p
 }
 
 /** A path as somebody would type it, `expandHome` undone: `~/vrolta` rather than `/Users/me/vrolta`. */
 export function typedHome(p: string): string {
-  const home = homedir()
-  if (p === home) return '~'
-  return p.startsWith(`${home}/`) ? `~${p.slice(home.length)}` : p
+  return withTilde(p, homedir())
 }
 
 /**

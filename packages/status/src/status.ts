@@ -7,6 +7,7 @@ import {
   checksFor,
   deriveState,
   expandHome,
+  isInside,
   isLive,
   type Lane,
   type Project,
@@ -779,7 +780,7 @@ function stripCwd({ cwd: _cwd, ...rest }: Located): AgentSignal {
 }
 
 function within(path: string, dir: string): boolean {
-  return path === dir || path.startsWith(`${dir}/`)
+  return isInside(path, dir)
 }
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)

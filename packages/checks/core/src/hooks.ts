@@ -21,14 +21,16 @@ import type { Check } from './port.ts'
 export const HOOK_ID = 'pre-commit'
 
 /**
+ * Said, recorded and handed to `sh`, so `/` on every system: only opening one uses `join`.
+ *
  * Where a commit hook lives, and what running it looks like, in the order they
  * are believed. `.githooks/` before `.git/hooks/` because a project that has
  * both has pointed `core.hooksPath` at the one it committed — and the sample
  * hooks git ships are named `.sample`, so nothing here finds one of those.
  */
 const HOOKS: readonly { at: string; run: (at: string) => string; what: string }[] = [
-  { at: join('.githooks', 'pre-commit'), run: (at) => `sh ${at}`, what: 'the committed hook' },
-  { at: join('.husky', 'pre-commit'), run: (at) => `sh ${at}`, what: 'the husky hook' },
+  { at: '.githooks/pre-commit', run: (at) => `sh ${at}`, what: 'the committed hook' },
+  { at: '.husky/pre-commit', run: (at) => `sh ${at}`, what: 'the husky hook' },
   {
     at: '.pre-commit-config.yaml',
     run: () => 'pre-commit run --all-files',
@@ -38,7 +40,7 @@ const HOOKS: readonly { at: string; run: (at: string) => string; what: string }[
   { at: 'lefthook.yml', run: () => 'lefthook run pre-commit', what: 'lefthook' },
   { at: 'lefthook.yaml', run: () => 'lefthook run pre-commit', what: 'lefthook' },
   { at: '.lefthook.yml', run: () => 'lefthook run pre-commit', what: 'lefthook' },
-  { at: join('.git', 'hooks', 'pre-commit'), run: (at) => `sh ${at}`, what: 'the installed hook' },
+  { at: '.git/hooks/pre-commit', run: (at) => `sh ${at}`, what: 'the installed hook' },
 ]
 
 /** How long a hook is given. It is the fast gate by design; past this it has hung. */

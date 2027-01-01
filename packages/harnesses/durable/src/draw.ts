@@ -24,6 +24,7 @@ import {
   tableIn,
   tableLines,
   tableSaid,
+  under,
 } from '@tade/core/pure'
 import { markdownLines } from './markdown.ts'
 import type { Drawn, RecordLine, Said } from './said.ts'
@@ -538,8 +539,7 @@ const str = (value: unknown): string | null =>
 
 /** A path as it is said from the folder the agent works in. */
 function relative(path: string, cwd: string): string {
-  if (cwd && path.startsWith(`${cwd}/`)) return path.slice(cwd.length + 1)
-  return path
+  return under(path, cwd) || path
 }
 
 const lines = (text: unknown) => (typeof text === 'string' && text ? text.split('\n').length : 0)

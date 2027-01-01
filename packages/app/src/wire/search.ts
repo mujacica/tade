@@ -12,6 +12,7 @@ import {
   perCompany,
   type SettingGroup,
   settingLabel,
+  slashed,
 } from '@tade/core'
 import type { WorkOut } from '@tade/web'
 import { inTime } from '@tade/web'
@@ -505,11 +506,13 @@ export class Search implements Subject {
           return null
         })
         if (!there?.isFile()) return null
-        const within = relative(documentsDir(home, project), one.path)
+        const within = slashed(relative(documentsDir(home, project), one.path))
         return {
           project,
           path: one.path,
-          within: within.startsWith('..') ? (one.path.split('/').at(-1) ?? within) : within,
+          within: within.startsWith('..')
+            ? (slashed(one.path).split('/').at(-1) ?? within)
+            : within,
         }
       }),
     )

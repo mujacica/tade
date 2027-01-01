@@ -3,6 +3,7 @@ import { type EventType, type TadeEvent, typeNow } from './events.ts'
 import { heldElsewhere, waitsElsewhere, waitThereProblem } from './fleet-waits.ts'
 import { linesOf, linesTyped, ownOf } from './lines-index.ts'
 import type { DoneRule, StartCondition, TaskState } from './model.ts'
+import { isInside } from './paths.ts'
 import { approvedFrom, type Triage } from './produces.ts'
 import { RuntimeFold } from './runtime.ts'
 
@@ -1071,7 +1072,7 @@ export function sameOrInside(a: string, b: string): boolean {
   const clean = (path: string) => path.replace(/^\.\//, '').replace(/\/+$/, '')
   const x = clean(a)
   const y = clean(b)
-  return x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`)
+  return isInside(x, y, 'posix') || isInside(y, x, 'posix')
 }
 
 /** `a`, `a and b`, `a, b and c`. */
