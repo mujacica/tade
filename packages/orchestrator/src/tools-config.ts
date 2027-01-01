@@ -232,7 +232,7 @@ export function configTools(
       'Bring a project’s branch here up to date with origin’s now, rather than on Tade’s next look — "pull origin into tade", "sync the app project", "is tade in step?".',
       'Tade keeps every project in step with origin by itself (`projects.<name>.sync`, origin unless set): it only ever fast-forwards, and refuses rather than touch anybody’s uncommitted work — the answer names every file in the way. Somebody mid-commit or a checks run means it waits and looks again. A branch here with commits origin’s lacks is never merged in the shared checkout: a merge is proposed once, parked for you to decide with tade_proposal_decide. Every agent working in the checkout is told HEAD moved and which files changed.',
       'Where the project says ask or off, it moves only when the person asked for it in their own words, naming the project: pass their sentence as `said`. With origin, nothing needs to be said; their sentence as `said` also proposes a merge again that was declined before.',
-      'Nothing is pushed anywhere: origin is only fetched from, and pushing stays an agent’s act. Say what the answer says — what moved, or why not.',
+      'Nothing is pushed anywhere: origin is only fetched from, and pushing stays an agent’s act, of local main and never of a worktree’s commit. Say what the answer says — what moved, or why not.',
     ].join(' '),
     object({ project: string('the project name, as configured'), said }, ['project']),
     (p) =>

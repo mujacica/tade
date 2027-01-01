@@ -280,8 +280,9 @@ anything that writes, call `forget()` so the next reader polls. `for: ['orchestr
   first project iterated for every review in the account: the side then drew all of them in every
   project. A review on a repository nothing here is a checkout of is `project: null`, which the
   window draws wherever you are rather than nowhere.
-- **A checkout's branch parted from origin's is never a review.** It is merged in a worktree and
-  pushed onto the branch itself (`mergeProposal`, `core/src/sync.ts`; `wire/project-sync.ts`); its
+- **A checkout's branch parted from origin's is never a review.** It is merged in a worktree,
+  put on the branch here, and that branch pushed — only local main goes to origin's main
+  (`core/src/main-push.ts`) — (`mergeProposal`, `core/src/sync.ts`; `wire/project-sync.ts`); its
   task carries `merges`, so no push sentence tells it to open one, whatever `push` says. PRs #20 and
   #21 on the public repository were this.
 - **No host name reaches a forge.** A machine is called by `machine.name` (`machineLabel`), never

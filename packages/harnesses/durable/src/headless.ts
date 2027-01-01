@@ -16,7 +16,7 @@ import {
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
 import { createCodingTools } from '@earendil-works/pi-durable/tools'
-import { MUST_CARRY, TADE } from '@tade/core'
+import { MUST_CARRY, TADE, withMainPush } from '@tade/core'
 import { WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
 import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
 import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
@@ -126,6 +126,8 @@ const watcher = new Watcher({
 /** Its box, where it works in a Tade Server's (`boxed.ts`): its tools there, its model through its way out. */
 const boxed = boxedOf(process.env)
 const box = boxed ? new BoxEnvServer(boxed.line) : null
+// Its own `bash` runs under this process's environment: what it pushes is held to local main.
+if (!boxed) Object.assign(process.env, withMainPush(process.env))
 /**
  * Asked before every request (`account-gate.ts`): a conversation run this way is an
  * orchestrator's, which may have heard of any project it may hear of.

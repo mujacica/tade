@@ -1,4 +1,5 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { createModels } from '@earendil-works/pi-ai/models'
@@ -11,11 +12,11 @@ import {
 import { createRegistry, defineExtension, Harness } from '@earendil-works/pi-durable'
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
-import { readAttribution } from '@tade/core'
+import { readAttribution, withMainPush } from '@tade/core'
 import { fenceSaid } from '@tade/core/search-fence'
 import { WORKER_ENV } from '@tade/harnesses-core'
 import { afterEach, describe, expect, it } from 'vitest'
-import { gitEnv, mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { gitEnv, mkrepo, runGit, tmp } from '../../../../test/fixtures/mkrepo.ts'
 import {
   alive,
   fencedLine,
@@ -432,6 +433,74 @@ describe('the keeper of a command', () => {
     const keeper = (await readPid(folder)) as number
     await until(() => !alive(keeper))
     expect(await readExit(folder)).toMatchObject({ signal: 'SIGKILL', timedOut: true })
+  })
+})
+
+/** Whether this git runs a hook its config declares: 2.54 and later. */
+const DECLARED_HOOKS = (() => {
+  const cwd = tmp('tade-hooks-')
+  runGit(cwd, 'init', '-q')
+  const env = gitEnv(withMainPush({}))
+  return spawnSync('git', ['hook', 'list', 'pre-push'], { cwd, env }).status === 0
+})()
+
+describe('a push to main from a command Tade runs', () => {
+  it.skipIf(!DECLARED_HOOKS)(
+    'is refused unless it is local main, in a project with a hook of its own, which still runs',
+    async () => {
+      const repo = mkrepo({ remote: true })
+      const base = repo.head()
+      repo.git('push', '-q', 'origin', 'main')
+      const hooks = join(repo.root, '.git', 'hooks')
+      mkdirSync(hooks, { recursive: true })
+      writeFileSync(join(hooks, 'pre-push'), '#!/bin/sh\necho the project’s own hook\n')
+      chmodSync(join(hooks, 'pre-push'), 0o755)
+      const side = join(tmp('tade-side-'), 'side')
+      repo.git('worktree', 'add', '-q', '--detach', side)
+      const ahead = repo.commit('made in a worktree', { 'b.txt': 'b\n' }, side)
+      const env = gitEnv({ CI: '' }) as Record<string, string>
+      const run = async (cwd: string, line: string) => {
+        const folder = tmp('tade-kept-push-')
+        await startKept(folder, { shell: 'sh', args: ['-c', line], cwd, deadline: null }, env)
+        await until(() => existsSync(join(folder, 'exit.json')))
+        return {
+          code: (await readExit(folder))?.code,
+          out: readFileSync(join(folder, 'out'), 'utf8'),
+        }
+      }
+      const there = (ref: string) => runGit(repo.remote as string, 'rev-parse', ref).trim()
+
+      for (const line of ['git push origin HEAD:main', `git push origin ${ahead}:main`]) {
+        const refused = await run(side, line)
+        expect(refused.code).not.toBe(0)
+        expect(refused.out).toContain('only local main is pushed to main')
+      }
+      expect(there('main')).toBe(base)
+
+      const branch = await run(side, 'git push origin HEAD:refs/heads/side')
+      expect(branch).toMatchObject({ code: 0, out: expect.stringContaining('own hook') })
+      expect(there('side')).toBe(ahead)
+
+      repo.git('merge', '-q', '--ff-only', ahead)
+      const pushed = await run(repo.root, 'git push origin main')
+      expect(pushed).toMatchObject({ code: 0, out: expect.stringContaining('own hook') })
+      expect(there('main')).toBe(ahead)
+    },
+  )
+
+  it('keeps the git config its environment already carries, and is said once', () => {
+    const env = withMainPush({
+      GIT_CONFIG_COUNT: '1',
+      GIT_CONFIG_KEY_0: 'gc.auto',
+      GIT_CONFIG_VALUE_0: '0',
+    })
+    expect(env).toMatchObject({
+      GIT_CONFIG_COUNT: '3',
+      GIT_CONFIG_KEY_0: 'gc.auto',
+      GIT_CONFIG_KEY_1: 'hook.tade-main-push.event',
+      GIT_CONFIG_VALUE_1: 'pre-push',
+    })
+    expect(withMainPush(env)).toEqual(env)
   })
 })
 

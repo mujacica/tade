@@ -343,7 +343,7 @@ describe('keeping a project in step with origin', () => {
         slug: `merge-main-${theirs.slice(0, 7)}`,
         base: 'main',
         title: "Merge origin's main into main here",
-        prompt: expect.stringContaining('git push origin HEAD:main'),
+        prompt: expect.stringContaining('`git push origin main`'),
         merges: 'main',
       },
     ])

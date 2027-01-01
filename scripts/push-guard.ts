@@ -1,9 +1,11 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { hostNameForms } from '../packages/core/src/host-names.ts'
+import { MAIN_PUSH_HOOK } from '../packages/core/src/main-push.ts'
 
-// What `.githooks/pre-push` runs: a push that would publish this machine's host
-// name is refused before it leaves.
+// What `.githooks/pre-push` runs: a push to main of anything but local main
+// (`packages/core/src/main-push.ts` has the rule and why), and a push that would
+// publish this machine's host name, are refused before they leave.
 //
 // The host name reached the public forge twice: a merge Tade proposed named
 // the Mac by it in a branch and ten commit messages, and later two commits
@@ -73,9 +75,23 @@ export function verdict(
   ].join('\n')
 }
 
+/** What the hook says of a push to the remote's main that is not local main, or null. */
+export function mainVerdict(cwd: string, remoteName: string, stdin: string): string | null {
+  const ran = spawnSync('sh', ['-c', `${MAIN_PUSH_HOOK} "$@"`, 'pre-push', remoteName], {
+    cwd,
+    input: stdin,
+    encoding: 'utf8',
+  })
+  if (ran.error) throw ran.error
+  return ran.status === 0 ? null : ran.stderr.trim()
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const name = execFileSync('hostname', { encoding: 'utf8' }).trim()
-  const said = verdict(process.cwd(), process.argv[2] ?? '', readFileSync(0, 'utf8'), name)
+  const remote = process.argv[2] ?? ''
+  const stdin = readFileSync(0, 'utf8')
+  const said =
+    mainVerdict(process.cwd(), remote, stdin) ?? verdict(process.cwd(), remote, stdin, name)
   if (said !== null) {
     console.error(said)
     process.exitCode = 1

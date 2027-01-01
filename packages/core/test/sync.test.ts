@@ -286,7 +286,10 @@ describe('what is said', () => {
       behind: 2,
       pushes: true,
     })
-    expect(made.prompt).toContain('git push origin HEAD:main')
+    // On the branch here first: a push of the worktree's own commit is refused (`main-push.ts`).
+    expect(made.prompt).toContain('git merge --ff-only')
+    expect(made.prompt).toContain('`git push origin main`')
+    expect(made.prompt).not.toMatch(/git push origin \S+:main/)
     expect(made.prompt).toContain(`git merge --no-ff -m "${mergeMessage('main')}" origin/main`)
     expect(mergeMessage('main')).toBe("Merge origin's main into main")
     expect(made.prompt).toContain('Never open a review or a pull request')
@@ -302,8 +305,9 @@ describe('what is said', () => {
       behind: 1,
       pushes: false,
     })
-    expect(held.prompt).not.toContain('git push origin HEAD:main')
-    expect(held.prompt).toContain('git push origin <commit>:main')
+    expect(held.prompt).toContain('push nothing')
+    expect(held.prompt).toContain('`git push origin main`, for the person to run')
+    expect(held.prompt).not.toMatch(/git push origin \S+:main/)
   })
 })
 

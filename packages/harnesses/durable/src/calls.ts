@@ -9,7 +9,7 @@ import type { ToolExecutionApi, ToolRegistration } from '@earendil-works/pi-dura
 import { StreamDecoder } from '@earendil-works/pi-durable/env'
 import { createBashTool } from '@earendil-works/pi-durable/tools'
 import { str } from '@earendil-works/pi-schema'
-import { commandShell, lastingNode, shellRun } from '@tade/core'
+import { commandShell, lastingNode, shellRun, withMainPush } from '@tade/core'
 import { fenceIn, fencePrelude } from '@tade/core/search-fence'
 import { buildsIn, buildsPrelude } from '@tade/core/shared-builds'
 import { WORKER_ENV } from '@tade/harnesses-core'
@@ -110,13 +110,16 @@ export async function readPid(folder: string): Promise<number | null> {
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-/** Start the keeper for a command, detached, and write down its pid. */
+/**
+ * Start the keeper for a command, detached, and write down its pid. Whatever the command pushes is
+ * held to local main (`main-push.ts`): every agent's `bash` and every background job starts here.
+ */
 export async function startKept(folder: string, spec: KeptSpec, env: Record<string, string>) {
   await writeFile(join(folder, 'spec.json'), JSON.stringify(spec), { mode: 0o600 })
   const keeper = spawn(lastingNode(), [KEEPER_PATH, folder], {
     cwd: spec.cwd,
     // The command's environment is the keeper's, so nothing of it is written to a file.
-    env,
+    env: withMainPush(env),
     stdio: 'ignore',
     detached: true,
   })

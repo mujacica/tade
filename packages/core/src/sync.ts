@@ -356,8 +356,9 @@ export function mergeMessage(branch: string): string {
 /**
  * The work a parted branch becomes: made parked, for the orchestrator to decide.
  *
- * **Merged here and pushed onto origin's branch** — what a person does by
- * hand, and nothing else. Never a review, whatever `projects.<name>.push`
+ * **Merged in a worktree, put on the branch here, and that branch pushed** —
+ * what a person does by hand, and nothing else. On the branch here first,
+ * because only local main is pushed to main (`main-push.ts`). Never a review, whatever `projects.<name>.push`
  * says: a review of a branch against its own copy on origin is noise. Where
  * the project says agents `never` push, the merge is made and handed to the
  * person with the line that pushes it.
@@ -376,9 +377,10 @@ export function mergeProposal(req: {
   const theirs = originSays(branch)
   const ref = `${ORIGIN}/${branch}`
   const merge = `git merge --no-ff -m ${JSON.stringify(mergeMessage(branch))} ${ref}`
+  const land = `git merge --ff-only <the merge's commit>`
   const offer = req.pushes
-    ? `Then push the merge to ${branch} on origin itself — \`git push origin HEAD:${branch}\` — and nothing else: that is the whole of offering it, whatever this project says about finished work. If origin's ${branch} moved meanwhile, fetch it, merge it the same way and push again; never force-push. Once origin's ${branch} has both sides, this checkout fast-forwards to it by itself.`
-    : `This project says agents never push, so push nothing: say in your last message the merge's commit and the line that pushes it, \`git push origin <commit>:${branch}\`, for the person to run.`
+    ? `Then put the merge on ${branch} here: in the project's own checkout, where it is on ${branch}, run \`${land}\`; where nothing has ${branch} checked out, run \`git fetch . HEAD:${branch}\` in your worktree. Neither touches anybody's uncommitted work: if git refuses because ${branch} here moved, merge it into yours and try again; if uncommitted files are in the way, stop and say which. Then push that branch — \`git push origin ${branch}\` — and nothing else: that is the whole of offering it, whatever this project says about finished work. Never push the merge from your worktree. If origin's ${branch} moved meanwhile, fetch it, merge it the same way, put that on ${branch} here and push again; never force-push.`
+    : `This project says agents never push, so push nothing: say in your last message the merge's commit and the lines that offer it, \`git merge --ff-only <commit>\` in the checkout on ${branch} and then \`git push origin ${branch}\`, for the person to run.`
   return {
     slug: `${mergeSlugStem(branch)}-${shortSha(target)}`,
     title: `Merge ${theirs} into ${branch} here`,
@@ -392,7 +394,7 @@ export function mergeProposal(req: {
       '',
       `- Here: ${branch} at ${head}.`,
       `- ${theirs}: ${target}. Its commits are already in this repository's objects, so \`git merge ${ref}\` works in your worktree; \`git log --oneline ${shortSha(head)}..${shortSha(target)}\` lists them.`,
-      '- Nothing was merged or rebased in the shared checkout, and nothing there is yours to change: your worktree is.',
+      '- Nothing was merged or rebased in the shared checkout, and nothing there is yours to change but to fast-forward its branch to your merge: your worktree is.',
     ].join('\n'),
   }
 }

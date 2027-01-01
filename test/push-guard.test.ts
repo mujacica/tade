@@ -36,6 +36,12 @@ function commit(dir: string, file: string, text: string, message: string): strin
   return runGit(dir, 'rev-parse', 'HEAD').trim()
 }
 
+/** An empty commit in a repository already held to this one's hooks. */
+function commitUnhooked(dir: string, message: string): string {
+  runGit(dir, 'commit', '-q', '--no-verify', '--allow-empty', '-m', message)
+  return runGit(dir, 'rev-parse', 'HEAD').trim()
+}
+
 const line = (local: string, remote: string) =>
   `refs/heads/main ${local} refs/heads/main ${remote}\n`
 
@@ -96,6 +102,47 @@ describe('the pre-push guard', () => {
     const { dir, base } = pushedRepo()
     const head = commit(dir, 'b.txt', 'main work\n', 'Some main work')
     expect(verdict(dir, 'origin', line(head, base), 'main')).toBeNull()
+  })
+
+  it('refuses a push to main that is not local main, from any worktree, and lets the rest go', () => {
+    const { dir, remote, base } = pushedRepo()
+    const side = join(tmp('tade-guard-side-'), 'side')
+    runGit(dir, 'worktree', 'add', '-q', '--detach', side)
+    const ahead = commit(side, 'b.txt', 'two\n', 'Made in a detached worktree')
+    runGit(dir, 'config', 'core.hooksPath', join(ROOT, '.githooks'))
+    const push = (cwd: string, ref: string, ci = '') =>
+      spawnSync('git', ['push', 'origin', ref], { cwd, env: gitEnv({ CI: ci }), encoding: 'utf8' })
+    const there = (ref: string) => runGit(remote, 'rev-parse', ref).trim()
+
+    for (const ref of ['HEAD:main', `${ahead}:main`, `${ahead}:refs/heads/main`, ':main']) {
+      const refused = push(side, ref)
+      expect(refused.status, ref).not.toBe(0)
+      expect(refused.stderr).toContain('only local main is pushed to main')
+      expect(refused.stderr).toContain('Then push main: git push origin main')
+    }
+    expect(push(dir, `${ahead}:main`).status).not.toBe(0)
+    expect(there('main')).toBe(base)
+
+    // Another branch and a tag are nobody's main.
+    expect(push(side, 'HEAD:refs/heads/side').status).toBe(0)
+    runGit(side, 'tag', 'v1')
+    expect(push(side, 'v1').status).toBe(0)
+    expect(there('side')).toBe(ahead)
+
+    // On local main first, and then it goes, from the worktree as well.
+    runGit(dir, 'merge', '-q', '--ff-only', ahead)
+    expect(push(side, 'HEAD:main').status).toBe(0)
+    expect(there('main')).toBe(ahead)
+
+    // CI pushes what it is told to, and a clone with no local main has nothing to put it on.
+    const next = commitUnhooked(side, 'Another')
+    expect(push(side, 'HEAD:main', 'true').status).toBe(0)
+    expect(there('main')).toBe(next)
+    const last = commitUnhooked(side, 'And another')
+    runGit(dir, 'switch', '-q', '--detach')
+    runGit(dir, 'branch', '-q', '-D', 'main')
+    expect(push(side, 'HEAD:main').status).toBe(0)
+    expect(there('main')).toBe(last)
   })
 
   it('stops a real git push through the committed hook, with the name read from hostname', () => {

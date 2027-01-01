@@ -23,6 +23,8 @@ const ENV = {
   GIT_COMMITTER_EMAIL: 'test@tade.invalid',
   GIT_CONFIG_GLOBAL: '/dev/null',
   GIT_CONFIG_NOSYSTEM: '1',
+  // Nor what an agent's shell hands it: Tade's own rule about pushing main (`main-push.ts`).
+  GIT_CONFIG_COUNT: '0',
 }
 
 /**

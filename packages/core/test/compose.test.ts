@@ -513,8 +513,17 @@ describe('what an agent is told to do with finished work', () => {
     })
     expect(told).toContain('push the branch you are on')
     expect(told).toContain('every commit on it and not only yours')
+    expect(told).toContain('never a commit from a detached worktree or a side branch')
     expect(told).toContain('Never force-push')
     expect(told).not.toContain('open a review')
+  })
+
+  it('tells an agent in a shared checkout that work goes on local main before origin', () => {
+    const line = 'Only local main ever goes to origin’s main.'
+    const shared = { ...base, workspace: 'checkout' as const }
+    expect(composeAgentPrompt({ ...shared, commit: 'own-files' })).toContain(line)
+    expect(composeAgentPrompt({ ...shared, commit: 'never' })).not.toContain(line)
+    expect(composeAgentPrompt({ ...base, workspace: 'worktree' })).not.toContain(line)
   })
 
   it('tells an agent with a branch of its own to open a review, and not to merge it', () => {

@@ -70,8 +70,8 @@ import { wireAbout } from './talk-wire.ts'
 // forgets it.
 //
 // **The merge goes onto the branch, never up for review** (`mergeProposal`):
-// it is merged in a worktree and pushed to origin, and this checkout
-// fast-forwards to it.
+// it is merged in a worktree, this checkout's branch is fast-forwarded to it,
+// and that branch is pushed.
 
 /** How often a project is looked at, whatever else happens. */
 export const SYNC_EVERY_MS = 60_000

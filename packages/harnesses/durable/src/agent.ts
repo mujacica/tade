@@ -18,7 +18,7 @@ import {
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
 import { createEditTool, createReadTool, createWriteTool } from '@earendil-works/pi-durable/tools'
-import { runProgram, senderOfTask } from '@tade/core'
+import { runProgram, senderOfTask, withMainPush } from '@tade/core'
 import {
   type SessionUsage,
   WORKER_ENV,
@@ -1054,7 +1054,7 @@ export class Agent {
           box
             ? box.env(at ?? cwd)
             : ((await block?.env(at ?? cwd)) ??
-              new NodeExecutionEnv({ cwd: at ?? cwd, shellEnv: this.shellEnv() })),
+              new NodeExecutionEnv({ cwd: at ?? cwd, shellEnv: withMainPush(this.shellEnv()) })),
         settings: () =>
           compactionFor(
             this.launch.compactAt,
