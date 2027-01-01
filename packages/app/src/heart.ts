@@ -144,6 +144,14 @@ import {
   type ThreadTools,
   threadTyping,
 } from './wire/thread-talk.ts'
+import {
+  answeringNow,
+  type LiveSources,
+  liveInsOf,
+  livesOf,
+  marksOf,
+  reactionFactsOf,
+} from './wire/thread-updates.ts'
 import { oldChatOfThread, Threads } from './wire/threads.ts'
 import { TurnsEnded } from './wire/turns-ended.ts'
 import { Undecided } from './wire/undecided.ts'
@@ -535,6 +543,15 @@ export class Heart {
 
   /** The second shape's resolver, once made: what the reply notice reads a reply's words with. */
   private threadMoreNow: ThreadMore | null = null
+  /** What is read of the window for how work made in a thread goes, from memory alone. */
+  private liveSources(): LiveSources {
+    return {
+      client: this.wire.opts.client,
+      tasks: this.wire.live?.tasks ?? null,
+      queued: this.wire.live?.queued ?? [],
+      worked: this.wire.live?.workedByTask() ?? null,
+    }
+  }
 
   /** What a thread's model chip offers here, and a choice told from it (`ThreadModelChange`). */
   threadModelDoors(): {
@@ -1114,7 +1131,21 @@ export class Heart {
         ahead: new Map(
           thread.asks.map((ask) => [ask.seq, this.threadTalk.ahead(ask.to, ask.seq)] as const),
         ),
+        live: livesOf(thread, liveInsOf(this.liveSources())),
       }),
+      marks: (threads, channel, open) =>
+        marksOf(
+          threads,
+          channel,
+          open,
+          reactionFactsOf(liveInsOf(this.liveSources()), (ask) =>
+            answeringNow(
+              ask,
+              (id, line) => this.threadTalk.answering(id, line),
+              (task) => this.threadMore().calledState?.(task) ?? 'unknown',
+            ),
+          ),
+        ),
       letGo: async (threads) => {
         const known = await threadAgentsKnown(this.wire.opts.client)
         for (const thread of threads)

@@ -764,6 +764,16 @@ export const reviewExtension: TadeExtension = {
                 (err: Error) => ` (it is open, and whose it is could not be kept: ${err.message})`,
               )
             : ''
+        // Said in the journal once it exists: the call itself is written before it runs.
+        const untold =
+          task && ctx.tade?.opened
+            ? await ctx.tade
+                .opened(task, { url: made.url, number: made.ref.number, title: made.title, branch })
+                .then(
+                  () => '',
+                  (err: Error) => ` (it is open, and its thread could not be told: ${err.message})`,
+                )
+            : ''
         // What other extensions add to it comes after, by itself: opening waits on none of it.
         const unlooked = ctx.describes
           ? await trackReview(ctx, {
@@ -780,7 +790,7 @@ export const reviewExtension: TadeExtension = {
           : ''
         forget()
         return {
-          text: `Opened ${where.forge.words.short} ${where.forge.words.number(made.ref.number)}${draft ? ' as a draft' : ''}: ${made.url}${unasked}${unkept}${unlooked}${older}`,
+          text: `Opened ${where.forge.words.short} ${where.forge.words.number(made.ref.number)}${draft ? ' as a draft' : ''}: ${made.url}${unasked}${unkept}${untold}${unlooked}${older}`,
           said: `Opened ${where.forge.words.number(made.ref.number)}`,
           data: made,
           links: [{ title: made.title, url: made.url }],

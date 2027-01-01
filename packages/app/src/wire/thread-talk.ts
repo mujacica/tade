@@ -465,18 +465,24 @@ export class ThreadTalk {
     return at + (at === 0 || !line[0]?.began ? (this.deps.busy?.(orchestrator) ? 1 : 0) : 0)
   }
 
+  /** Whether an orchestrator is at a question's turn now, rather than on something before it. */
+  answering(orchestrator: string, seq: number): boolean {
+    return this.questions.get(orchestrator)?.some((one) => one.seq === seq && one.began) === true
+  }
+
   /** Whether a question waits for an orchestrator now, or is being answered. */
   waits(orchestrator: string, seq: number): boolean {
     return this.questions.get(orchestrator)?.some((one) => one.seq === seq) === true
   }
 
   /** The thread an orchestrator is answering in now, and its channel: the work it makes is that thread's. */
-  hearing(orchestrator: string): { thread: string; place: string | null } | null {
+  hearing(orchestrator: string): { thread: string; place: string | null; answers: number } | null {
     const now = this.questions.get(orchestrator)?.find((one) => one.began)
     if (!now?.thread.startsWith('topic:')) return null
     return {
       thread: now.thread,
       place: this.deps.threads.shown()?.fold.byKey.get(now.thread)?.home ?? null,
+      answers: now.seq,
     }
   }
 

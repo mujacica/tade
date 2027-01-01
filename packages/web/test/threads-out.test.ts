@@ -39,6 +39,7 @@ const thread = (title: string): Thread =>
     replied: null,
     answered: [],
     asks: [],
+    jobs: [],
     wrote: false,
   }) as Thread
 

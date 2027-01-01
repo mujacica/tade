@@ -255,6 +255,7 @@ import {
   toldAnything,
   wasTold,
 } from './accounts.ts'
+import { asMaker } from './acting-as.ts'
 import { answerAgentTool, BOX_TOOLS } from './agent-tools.ts'
 import { type WorkPageSource, type WorkSource, workCan, workOptions } from './agent-work.ts'
 import { recordAuthored } from './authored.ts'
@@ -440,7 +441,7 @@ import {
   shellsFrom,
   type TerminalInfo,
 } from './terminals.ts'
-import { ThreadAsks } from './thread-asks.ts'
+import { type HeardIn, madeFor, ThreadAsks } from './thread-asks.ts'
 import { type ThreadDrafters, ThreadTitles } from './thread-titles.ts'
 import { TurnWhyFacts } from './turn-whys.ts'
 import { keyOf, stillUnheard, unheardLanes, unheardSaid } from './unheard.ts'
@@ -759,7 +760,7 @@ export class Workbench {
    * The thread whose question the orchestrator is answering now, and its channel: the work it
    * makes meanwhile is that thread's. Told by whatever holds the threads.
    */
-  heardIn: (() => { thread: string; place: string | null } | null) | null = null
+  heardIn: (() => HeardIn | null) | null = null
   /** Naming and summarising threads on the small route (`thread-titles.ts`); null where nothing reaches a model. */
   readonly titles: ThreadTitles | null
   private readonly stoppingAgents = new Set<string>()
@@ -1184,16 +1185,18 @@ export class Workbench {
         threadAsks,
         // A tool an agent calls runs in this process: Tade's own, or an extension's.
         onExtensionCall: (call) =>
-          answerAgentTool(
-            {
-              ...opts,
-              log,
-              tasks: () => workbench,
-              said: () => workbench.said,
-              asks: () => threadAsks,
-              threads: () => workbench,
-            },
-            call,
+          asMaker({ agent: call.task }, () =>
+            answerAgentTool(
+              {
+                ...opts,
+                log,
+                tasks: () => workbench,
+                said: () => workbench.said,
+                asks: () => threadAsks,
+                threads: () => workbench,
+              },
+              call,
+            ),
           ),
         onBoundary: (task) => workbench.bumps.consider(task),
         // And so does a second reading of what it is about to run. Left out
@@ -2755,12 +2758,12 @@ export class Workbench {
       },
     })
     // Made while a thread's question was being answered: that thread's from now on, by rule.
-    const heardAt = req.by === 'orchestrator' && !req.inThread ? this.heardIn?.() : null
+    const heardAt = req.inThread ? null : madeFor(req.by, this.heardIn, this.threadAsks)
     if (heardAt)
       await this.log.append({
         type: 'conversation_attached',
         task: task.id,
-        detail: { integration: 'tade', ...heardAt, by: 'orchestrator' },
+        detail: { integration: 'tade', ...heardAt },
       })
     return task
   }

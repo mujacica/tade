@@ -64,6 +64,8 @@ export function registerTasks(program: Command, io: Io, setExit: (code: number) 
           // Whole, because a window that makes it was not started in this directory.
           ...(opts.root ? { root: resolve(opts.root) } : {}),
           ...(opts.start ? { start: true } : {}),
+          // An agent's own shell: a thread it is answering in holds what it makes.
+          ...(process.env.TADE_TASK_ID ? { agent: process.env.TADE_TASK_ID } : {}),
         }
         const made = (created: TaskWorktree) => {
           if (opts.json) io.out(JSON.stringify(created, null, 2))

@@ -4,8 +4,10 @@ import type {
   Askable,
   ChannelOwner,
   InboxPulse,
+  ReactionState,
   ThreadArea,
   ThreadFold,
+  ThreadLive,
   Todo,
   Waiting,
   WaitingInThread,
@@ -839,6 +841,10 @@ export interface ThreadsFacts {
   roots?: ReadonlyMap<string, string>
   /** The work made in the drawn thread, by task, as its card says it. */
   jobs?: ReadonlyMap<string, ThreadJobShown>
+  /** The live message of each piece of work made in the drawn thread, by its task (`liveOf`). */
+  live?: ReadonlyMap<string, ThreadLive>
+  /** The mark under each message of the open channel and thread, by its line (`reactionOf`). */
+  marks?: ReadonlyMap<number, ReactionState>
   /** How many each question in the drawn thread waits behind, by its line; absent for none. */
   ahead?: ReadonlyMap<number, number>
   /** Somebody was asked in a channel's thread and has not answered yet: something on screen turns. */

@@ -1924,6 +1924,7 @@ function asExtension(tade: ExtensionWorkbench, name: string): ExtensionWorkbench
     ...(tade.bringBack ? { bringBack: tade.bringBack.bind(tade) } : {}),
     ...(tade.settling ? { settling: tade.settling.bind(tade) } : {}),
     ...(tade.reviewing ? { reviewing: tade.reviewing.bind(tade) } : {}),
+    ...(tade.opened ? { opened: tade.opened.bind(tade) } : {}),
     ...(tade.settled ? { settled: tade.settled.bind(tade) } : {}),
     ...(tade.ciWaiting ? { ciWaiting: tade.ciWaiting.bind(tade) } : {}),
     ...(tade.ciSettled ? { ciSettled: tade.ciSettled.bind(tade) } : {}),

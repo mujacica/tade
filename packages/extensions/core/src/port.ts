@@ -480,6 +480,14 @@ export interface ExtensionWorkbench {
     review: { state: 'merged' | 'closed'; url: string; number?: number },
   ): Promise<void>
   /**
+   * That a task's review was opened, written down once its forge has made it (`review_opened`):
+   * what the thread its work was asked for in says. A window with no journal may leave it out.
+   */
+  opened?(
+    task: string,
+    review: { url: string; number: number; title: string; branch: string },
+  ): Promise<void>
+  /**
    * The tasks in a project waiting on CI (`tade_wait` for `ci`) whose wait is
    * still open: each with the wait's id and the branch its work is on — null
    * where it works in the project's own checkout, on whatever that is on.

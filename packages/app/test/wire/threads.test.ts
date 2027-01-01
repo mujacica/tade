@@ -164,6 +164,30 @@ describe('the Threads subject', () => {
     expect(window.reads).toBe(0)
   })
 
+  it('keeps a run’s lines only for work made in a thread', async () => {
+    const window = windowWith()
+    window.set({ side: 'threads' })
+    await read(window)
+    const held = () => (window.threads as unknown as { lines: TadeEvent[] }).lines.length
+    const before = held()
+    const say = (n: number, type: string, task: string, detail: object) =>
+      window.threads.heard({
+        seq: 9_000 + n,
+        ts: new Date(NOW).toISOString(),
+        type,
+        urgency: 'routine',
+        task,
+        lane: null,
+        run: null,
+        detail,
+      } as never)
+    say(1, 'run_started', 'app/nobody', {})
+    expect(held()).toBe(before)
+    say(2, 'conversation_attached', 'app/mine', { integration: 'tade', thread: 'topic:zz' })
+    say(3, 'run_started', 'app/mine', {})
+    expect(held()).toBe(before + 2)
+  })
+
   it('says it is reading, then hands the area and the fold, read once', async () => {
     const window = windowWith()
     window.set({ side: 'threads' })

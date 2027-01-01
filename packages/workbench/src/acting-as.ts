@@ -17,6 +17,24 @@ export function actingAs(): string | null {
   return acting.getStore() ?? null
 }
 
+/** Who is making something now: the orchestrator through an extension's tool, or an agent by its task. */
+export type Maker = { orchestrator: true } | { agent: string }
+
+const making = new AsyncLocalStorage<Maker>()
+
+/**
+ * Do `act` as its maker, whatever name the work it makes is filed under: an extension's tool makes
+ * a task as `extension:<name>`, and a thread it was asked for in has to hold it all the same.
+ */
+export function asMaker<T>(maker: Maker, act: () => T): T {
+  return making.run(maker, act)
+}
+
+/** Who is making something now, or null: a person, a schedule, or Tade itself. */
+export function makerNow(): Maker | null {
+  return making.getStore() ?? null
+}
+
 /** The detail of a line with whose it is, where an orchestrator wrote it in an act of its own. */
 export function whoseLine(detail: Record<string, unknown>): Record<string, unknown> {
   const id = acting.getStore()

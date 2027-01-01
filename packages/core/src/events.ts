@@ -163,6 +163,12 @@ export const EventType = z.enum([
    */
   'task_done',
   /**
+   * A task's agent opened a review, written once its forge had made it: `url`, `number`, `title`,
+   * `branch`. The `tool_call` before it is written before the call runs, so one that failed reads
+   * the same there.
+   */
+  'review_opened',
+  /**
    * The review a task opened was merged or closed, as its forge said
    * (`review.settled`): `state`, `url`, `number`. What the `settled` done rule
    * is met by (`settledFrom`); it finishes nothing by itself.
@@ -1551,6 +1557,7 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   template_used: 'notable',
   state_change: 'notable',
   task_done: 'notable',
+  review_opened: 'routine',
   // Routine: what it means is the `task_done` the rule writes after it.
   review_settled: 'routine',
   // Notable: the task reads as being checked, and nothing waiting on it starts.

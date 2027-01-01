@@ -2,6 +2,7 @@ import { isThreadAgent, type TadeEvent, topicOfAgent } from '@tade/core'
 import type { EventInput } from '@tade/core/event-input'
 import { placesFrom } from '@tade/core/places'
 import { threadsFrom } from '@tade/core/threads'
+import { makerNow } from './acting-as.ts'
 import { sameWords } from './person-answered.ts'
 import { replyInThread } from './thread-words.ts'
 
@@ -27,6 +28,39 @@ export interface AskedInThread {
   seq: number
   /** The words it was told, as they were sent. */
   words: string
+}
+
+/** The thread a question was asked in, its channel, and the line that asked it. */
+export interface HeardIn {
+  thread: string
+  place?: string | null
+  answers?: number
+}
+
+/**
+ * The thread work being made now was asked for in, by rule and never by whoever makes it having to
+ * say so: an orchestrator's is the one whose question it is answering; an agent's is its own
+ * topic's, else that of a question it was asked and has read. Null for anybody else's work.
+ */
+export function madeFor(
+  by: string | undefined,
+  hearing: (() => HeardIn | null) | null,
+  asks: Pick<ThreadAsks, 'answering'>,
+): (HeardIn & { by: string }) | null {
+  const maker = makerNow()
+  if (by === 'orchestrator' || (maker !== null && 'orchestrator' in maker)) {
+    const heard = hearing?.() ?? null
+    return heard === null ? null : { ...heard, by: 'orchestrator' }
+  }
+  if (maker === null) return null
+  const asked = asks.answering(maker.agent)
+  const thread = topicOfAgent(maker.agent) ?? asked?.thread
+  if (thread === undefined) return null
+  return {
+    thread,
+    ...(asked?.thread === thread ? { answers: asked.seq } : {}),
+    by: 'agent',
+  }
 }
 
 /** What the supervisor says of the agents it runs (`WorkerSupervisorOptions.threadAsks`). */
@@ -93,6 +127,11 @@ export class ThreadAsks implements ThreadTurns {
   /** What an agent is asked and has not answered, oldest first. */
   waiting(task: string): readonly AskedInThread[] {
     return this.open.get(task) ?? []
+  }
+
+  /** The newest question an agent has read and not answered: what it is on now. */
+  answering(task: string): AskedInThread | null {
+    return this.open.get(task)?.findLast((one) => one.read) ?? null
   }
 
   began(task: string): void {

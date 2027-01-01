@@ -120,6 +120,14 @@ export function windowIn(project: string, tade: ExtensionWorkbench): ExtensionWo
             new Map([...(tade.wrote?.() ?? [])].filter(([task]) => taskIn(project, task))),
         }
       : {}),
+    ...(tade.opened
+      ? {
+          opened: async (task: string, review: Parameters<NonNullable<typeof tade.opened>>[1]) => {
+            if (!taskIn(project, task)) throw new Error(NO_SUCH_TASK)
+            await tade.opened?.(task, review)
+          },
+        }
+      : {}),
     startAgent: async (request) => {
       if (request.project !== project) throw new Error(NO_SUCH_PROJECT)
       return tade.startAgent(request)

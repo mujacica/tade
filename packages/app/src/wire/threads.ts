@@ -25,6 +25,7 @@ import {
   postsElsewhere,
   type QuietThread,
   type ScheduleHome,
+  STOPPED_READS,
   TADE,
   type TadeEvent,
   THREAD_READS,
@@ -148,7 +149,11 @@ const ROOTS_READ = 100
 const aTurn = () => new Promise<void>((resolve) => setImmediate(resolve))
 
 /** Every kind of line the place reads, thread lines and place lines alike. */
-const READS: readonly string[] = [...new Set<string>([...THREAD_READS, ...PLACE_LINES])]
+const READS: readonly string[] = [
+  ...new Set<string>([...THREAD_READS, ...PLACE_LINES, ...STOPPED_READS]),
+]
+/** Runs beginning and ending: kept for work made in a thread alone, a few of some 60,000 lines. */
+const RUNS: ReadonlySet<string> = new Set(STOPPED_READS)
 const READ: ReadonlySet<string> = new Set(READS)
 
 /** What the Threads place hands the frame. */
@@ -220,7 +225,13 @@ export interface ThreadsDeps {
   /** A thread's own file, read once for the words of the message it hangs from. */
   wordsIn?(thread: string): Promise<readonly { n: number; text: string }[]>
   /** What is known now of the work made in the drawn thread, and what each question in it waits behind. */
-  beside?(thread: Thread): Pick<ThreadsShown, 'jobs' | 'ahead'>
+  beside?(thread: Thread): Pick<ThreadsShown, 'jobs' | 'ahead' | 'live'>
+  /** The mark under each message of a channel and of the open thread, by its line (`marksOf`). */
+  marks?(
+    threads: readonly Thread[],
+    channel: PlaceKey,
+    open: Thread | undefined,
+  ): NonNullable<ThreadsShown['marks']>
   /** Stop the agents of topics about to be another orchestrator's, those that run. */
   letGo?(threads: readonly string[]): Promise<void>
   /**
@@ -324,6 +335,7 @@ export class Threads implements Subject {
   heard(event: TadeEvent): void {
     if (!READ.has(event.type) || !this.mine(event)) return
     if (this.folder === null) return
+    if (RUNS.has(event.type) && !(event.task && this.folder.madeHere(event.task))) return
     // Heard twice where it was written here (`told`, then the subscription): held once, in order.
     const before = this.lines.findLastIndex((one) => one.seq <= event.seq)
     if (this.lines[before]?.seq === event.seq) return
@@ -381,10 +393,16 @@ export class Threads implements Subject {
     const client = this.wire.opts.client
     this.reading = (async () => {
       const lines: TadeEvent[] = []
+      const made = new Set<string>()
       try {
         await aTurn()
         for await (const page of client.eventPages({ types: READS as never }, PAGE)) {
-          for (const line of page) if (this.mine(line)) lines.push(line)
+          for (const line of page) {
+            if (!this.mine(line)) continue
+            if (line.type === 'conversation_attached' && line.task) made.add(line.task)
+            if (RUNS.has(line.type) && !made.has(line.task ?? '')) continue
+            lines.push(line)
+          }
           await aTurn()
         }
       } catch (err) {
@@ -684,6 +702,10 @@ export class Threads implements Subject {
       got.thread = open
       got.beside = this.deps.beside?.(thread) ?? {}
     }
+    const place = placeOpen(this.wire.state) as PlaceKey
+    const on = `${place}\n${open ?? ''}`
+    if (got !== null && this.deps.marks && got.marks?.on !== on)
+      got.marks = { on, of: this.deps.marks(shown.fold.threads, place, thread) }
     const here = shown.fold.threads.filter((one) =>
       one.channels.includes(placeOpen(this.wire.state) as PlaceKey),
     )
@@ -696,6 +718,7 @@ export class Threads implements Subject {
       ...(roots.size > 0 ? { roots } : {}),
       ...(turns ? { thinking: true as const } : {}),
       ...(thread !== undefined ? (got?.beside ?? {}) : {}),
+      ...(got?.marks ? { marks: got.marks.of } : {}),
       ...(got?.models ? { models: got.models } : {}),
       ...(got?.agents ? { agents: got.agents } : {}),
       ...(got?.doing ? { doing: got.doing } : {}),
@@ -748,7 +771,8 @@ export class Threads implements Subject {
       agents: ThreadsShown['agents']
       doing?: ThreadsShown['doing']
       called?: ThreadsShown['called']
-      beside?: Pick<ThreadsShown, 'jobs' | 'ahead'>
+      beside?: Pick<ThreadsShown, 'jobs' | 'ahead' | 'live'>
+      marks?: { on: string; of: NonNullable<ThreadsShown['marks']> }
       thread?: string | null
     } | null
     owners: NonNullable<ThreadsShown['owners']> | null

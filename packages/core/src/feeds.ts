@@ -45,6 +45,7 @@ export const FEED_TYPES: readonly EventType[] = [
   'template_used',
   'state_change',
   'task_done',
+  'review_opened',
   // Why a task finished by its `settled` rule, beside the `task_done` it led to.
   'review_settled',
   // A gate holding finished work: what the task reads as everywhere it is drawn.

@@ -68,6 +68,17 @@ describe('a task asked for while a window holds the home', () => {
     expect(file?.start).toMatchObject({ after: [], prompt: INTENT })
   })
 
+  it('is its thread’s where an agent asked for it in one, and nobody’s from a person’s shell', async () => {
+    const made = { project: 'app', intent: INTENT }
+    await requestTask(home, { ...made, slug: 'mine' })
+    await requestTask(home, { ...made, slug: 'theirs', agent: 'here/t9' })
+    await take()
+    const held = await client.events({ types: ['conversation_attached'] })
+    expect(held.map((one) => [one.task, one.detail.thread, one.detail.by])).toEqual([
+      ['app/theirs', 'topic:t9', 'agent'],
+    ])
+  })
+
   it('answers why where the window would not make it, and makes nothing', async () => {
     await client.createTask({ project: 'app', slug: 'hello', intent: INTENT })
     const id = await requestTask(home, { project: 'app', slug: 'hello', intent: 'again' })

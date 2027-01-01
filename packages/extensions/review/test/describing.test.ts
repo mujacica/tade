@@ -4,7 +4,7 @@ import {
   type Section,
   type TadeExtension,
 } from '@tade/extensions-core'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { githubReplay, type ReplayOptions } from '../../../../test/fixtures/forge/github.ts'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { makingNow } from '../src/describing.ts'
@@ -24,6 +24,8 @@ function world(
   options: ReplayOptions & {
     say?: (request: DescribeRequest) => Promise<Section | null>
     alone?: boolean
+    /** What the window does once a review is opened. */
+    opened?: () => Promise<void>
     /** Asking about the repository itself is rate limited while this says so. */
     unread?: () => boolean
   } = {},
@@ -78,7 +80,10 @@ function world(
       const answer = await (await host).call(
         'review_open',
         { body },
-        { caller: { kind: 'agent', task: 'api/new', project: 'api', cwd: repo.root } },
+        {
+          caller: { kind: 'agent', task: 'api/new', project: 'api', cwd: repo.root },
+          ...(options.opened ? { tade: { opened: options.opened } as never } : {}),
+        },
       )
       pushed()
       return answer
@@ -96,6 +101,30 @@ function world(
     },
   }
 }
+
+describe('a review opened', () => {
+  it('is told to the window once the forge has made it, with what its thread says', async () => {
+    const opened = vi.fn(async () => {})
+    const w = world({ alone: true, opened })
+    await w.open()
+    expect(opened).toHaveBeenCalledExactlyOnceWith('api/new', {
+      url: expect.stringContaining('/999'),
+      number: 999,
+      title: expect.any(String),
+      branch: 'shop/new',
+    })
+  })
+
+  it('is open all the same where the window could not write it down, and says so', async () => {
+    const w = world({
+      alone: true,
+      opened: async () => {
+        throw new Error('the disk is full')
+      },
+    })
+    expect((await w.open()).text).toMatch(/Opened PR #999.*could not be told: the disk is full/s)
+  })
+})
 
 describe('a section another extension keeps in a review', () => {
   it('opens the review first, and adds the section after it, above the trailer', async () => {

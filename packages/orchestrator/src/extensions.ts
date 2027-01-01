@@ -450,6 +450,9 @@ export function extensionWorkbench(
     settled: async (task, review) => {
       await tade.reviewSettled(task, review)
     },
+    opened: async (task, review) => {
+      await tade.log.append({ type: 'review_opened', task, detail: { ...review } })
+    },
     ciWaiting: (project) => tade.ciWaiting(project),
     ciSettled: async (task, ci) => {
       await tade.ciSettled(task, ci)

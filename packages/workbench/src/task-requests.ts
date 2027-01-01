@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { StartCondition, taskRequestsSpool } from '@tade/core'
+import { asMaker } from './acting-as.ts'
 import type { TaskWorktree } from './tasks.ts'
 import type { CreateTaskRequest } from './workbench.ts'
 
@@ -21,7 +22,7 @@ import type { CreateTaskRequest } from './workbench.ts'
 // queue starts such a file by rule whoever wrote it, which is how work was
 // given to a served machine before this. What comes in this way is exactly
 // what `tade task create` takes on the command line — a project, a name, the
-// words, a root, and whether to start it — made as `by: 'you'`, as that
+// words, a root, whether to start it, and which agent's terminal it was — made as `by: 'you'`, as that
 // command makes it with no window open. Nothing else in a request is read.
 //
 // **A request is claimed by renaming it**, so two beats never make one twice,
@@ -36,6 +37,8 @@ export interface TaskRequest {
   root?: string
   /** Made as queued work that is ready now, told its own intent: the queue starts it by rule. */
   start?: boolean
+  /** The agent whose terminal asked (`TADE_TASK_ID`): only for the thread it was asked in to hold the task. */
+  agent?: string
 }
 
 /** What the window answers: the task it made, or why it made none. */
@@ -167,7 +170,7 @@ export async function takeTaskRequests(
       answer =
         typeof request === 'string'
           ? { ok: false, error: `${file} is not a task request Tade wrote (${request})` }
-          : { ok: true, ...(await create(taskCreated(request))) }
+          : { ok: true, ...(await asAgent(request.agent, () => create(taskCreated(request)))) }
     } catch (err) {
       answer = { ok: false, error: err instanceof Error ? err.message : String(err) }
     }
@@ -208,6 +211,11 @@ export function taskCreated(request: TaskRequest): CreateTaskRequest {
   }
 }
 
+/** Do `act` as the agent that asked, where one did. */
+function asAgent<T>(agent: string | undefined, act: () => T): T {
+  return agent === undefined ? act() : asMaker({ agent }, act)
+}
+
 /** A finished request: never one being written, claimed or answered. */
 function waiting(name: string): boolean {
   return !name.startsWith('.') && name.endsWith(REQUEST) && !name.endsWith(ANSWER)
@@ -230,18 +238,20 @@ function requestFrom(text: string): TaskRequest | string {
   }
   const shape = 'not the shape Tade writes'
   if (parsed === null || typeof parsed !== 'object') return shape
-  const { project, slug, intent, root, start } = parsed as Record<string, unknown>
+  const { project, slug, intent, root, start, agent } = parsed as Record<string, unknown>
   if (typeof project !== 'string' || typeof slug !== 'string' || typeof intent !== 'string') {
     return shape
   }
   if (root !== undefined && typeof root !== 'string') return shape
   if (start !== undefined && typeof start !== 'boolean') return shape
+  if (agent !== undefined && typeof agent !== 'string') return shape
   return {
     project,
     slug,
     intent,
     ...(root ? { root } : {}),
     ...(start ? { start: true } : {}),
+    ...(agent ? { agent } : {}),
   }
 }
 

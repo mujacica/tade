@@ -27,7 +27,15 @@ import {
   toldOf,
 } from './places.ts'
 import type { SchedulePosts } from './schedule.ts'
+import { STOPPED_READS, type Stops, stopStep } from './stopped.ts'
 import { TADE } from './tade-id.ts'
+import {
+  crashed,
+  milestoneOf,
+  THREAD_JOBS_KEPT,
+  type ThreadJob,
+  type ThreadMilestone,
+} from './thread-updates.ts'
 import type { Waiting } from './waiting.ts'
 
 // Threads: one conversation about one subject, with one home, linked — never
@@ -62,9 +70,9 @@ import type { Waiting } from './waiting.ts'
 // task is filed it is one card in that thread, pointing at the Inbox.
 //
 // **Unread counts words**: a thread is unread where somebody other than the
-// person *said* something in it (`countsUnread`) after they last looked
-// (`thread_seen`) — never a notice, a tool's output or a quiet watch, and a
-// place counts threads, not lines.
+// person *said* something in it, or its work asks, finished or failed
+// (`countsUnread`), after they last looked (`thread_seen`) — never any other
+// notice, a tool's output or a quiet watch, and a place counts threads, not lines.
 //
 // Pure: no I/O, no clock reads (take `now`), no async.
 
@@ -145,13 +153,18 @@ export type ThreadBy = 'you' | 'orchestrator' | 'agent' | 'tade' | 'watch' | 'de
  */
 export type ThreadLineKind = 'said' | 'notice' | 'card' | 'summary'
 
+/** The milestones that make a thread unread: what the person would come back for. */
+const NEWS: ReadonlySet<ThreadMilestone> = new Set(['asks', 'finished', 'failed'])
+
 /**
- * Whether a line makes its thread unread: words somebody other than the person
- * said — an agent's, the orchestrator's — and never a notice, a tool's output,
- * a quiet watch's finding, a card (a question is counted once, in the Inbox)
- * or the person's own words from any surface.
+ * Whether a line makes its thread unread: words somebody other than the person said — an agent's,
+ * the orchestrator's — and its work asking, finishing or failing. Never any other notice (a review
+ * opened, checks, a stop), a tool's output, a quiet watch's finding, or the person's own act from
+ * any surface.
  */
-export function countsUnread(line: Pick<ThreadLine, 'kind' | 'by'>): boolean {
+export function countsUnread(line: Pick<ThreadLine, 'kind' | 'by' | 'milestone'>): boolean {
+  if (line.by === 'you' || line.by === 'device') return false
+  if (line.milestone !== undefined && NEWS.has(line.milestone)) return true
   return line.kind === 'said' && (line.by === 'agent' || line.by === 'orchestrator')
 }
 
@@ -193,6 +206,10 @@ export interface ThreadLine {
   answers?: number
   /** Whom it answered in place of, by id, where they could not (a thread's own agent that did not start). */
   instead?: string
+  /** What this line says of work made in its thread, where it is one of `THREAD_MILESTONES`. */
+  milestone?: ThreadMilestone
+  /** Where it is to be read: a review's address. */
+  url?: string
 }
 
 /** A question put in a thread and not answered yet: worked out from its lines, never remembered. */
@@ -395,6 +412,8 @@ export interface RouteMemory {
    * they were handed to is told them: its `message_sent` is that copy, never a line of Tade's.
    */
   handed: Map<string, { words: string; to: Set<string> }>
+  /** The checks that last failed, by task and check: one says so once, and once more when it passes. */
+  red: Set<string>
 }
 
 /** An empty memory, for routing from the start of a journal. */
@@ -409,6 +428,7 @@ export function routeMemory(places?: Places): RouteMemory {
     effortOf: new Map(),
     effortProjects: new Map(),
     lastWrote: null,
+    red: new Set(),
     waitedFrom: new Map(),
     handed: new Map(),
   }
@@ -667,11 +687,18 @@ export function threadOf(
     case 'leftovers_decided':
       return onTask()
     case 'check_ran': {
-      // A red check is the thread of the task whose run found it; a green one tells nobody.
-      if (detail.state !== 'failed') return null
+      // A red check is the thread of the task whose run found it, said once however often it is run
+      // again; the run it passes in is said too. Any other green one tells nobody.
+      if (detail.state !== 'failed' && detail.state !== 'passed') return null
       // Whose run it was: a task, or a gate's look at one (`done-gate:<task>`).
       const by = text(detail.by).replace(/^[a-z-]+:(?=[^/:]+\/)/, '')
-      return /^[^/:]+\/[^/]+$/.test(by) ? routed(threadOfTask(by, memory)) : null
+      if (!/^[^/:]+\/[^/]+$/.test(by)) return null
+      const check = `${by}\n${text(detail.check)}`
+      const was = memory.red.has(check)
+      if (was === (detail.state === 'failed')) return null
+      if (was) memory.red.delete(check)
+      else memory.red.add(check)
+      return routed(threadOfTask(by, memory))
     }
     case 'said':
     case 'said_back': {
@@ -750,6 +777,7 @@ export function threadOf(
     case 'permission_granted':
     case 'permission_denied':
     case 'proposal_decided':
+    case 'review_opened':
     case 'review_settled':
     case 'ci_settled':
     case 'failed':
@@ -787,6 +815,7 @@ export const THREAD_READS = [
   'permission_granted',
   'permission_denied',
   'proposal_decided',
+  'review_opened',
   'review_settled',
   'ci_settled',
   'message_sent',
@@ -880,6 +909,8 @@ export interface Thread {
   answered: string[]
   /** What was asked in it and is not answered yet, oldest first. */
   asks: ThreadAsk[]
+  /** The work made in it, oldest first, at most `THREAD_JOBS_KEPT`: what its live messages are about. */
+  jobs: ThreadJob[]
   /** The person began it or wrote in it, from any device: what follows it by itself. */
   wrote: boolean
 }
@@ -951,6 +982,7 @@ const ITS_AGENTS: ReadonlySet<string> = new Set([
   'task_done',
   'document_ready',
   'permission_request',
+  'review_opened',
 ])
 
 /** A line's words as a thread draws them: somebody's own where it carries them, else Tade's. */
@@ -1049,7 +1081,11 @@ function wordsOf(event: TadeEvent): Omit<ThreadLine, 'seq' | 'at' | 'type'> {
       return of('notice', `its leftovers: ${what}${text(d.because) ? ` — ${text(d.because)}` : ''}`)
     }
     case 'check_ran':
-      return of('notice', `${text(d.check) || 'a check'} failed`, { by: 'tade' })
+      return of(
+        'notice',
+        `${text(d.check) || 'a check'} ${d.state === 'passed' ? 'passes now' : 'failed'}`,
+        { by: 'tade' },
+      )
     case 'said':
       return of('said', text(d.text))
     case 'said_back':
@@ -1092,6 +1128,14 @@ function wordsOf(event: TadeEvent): Omit<ThreadLine, 'seq' | 'at' | 'type'> {
       return of('notice', `denied: ${text(d.tool) || text(d.summary).split('\n')[0]}`)
     case 'proposal_decided':
       return of('notice', `${text(d.decision) || 'decided'}: ${text(d.because)}`)
+    case 'review_opened': {
+      const name = typeof d.number === 'number' ? `#${d.number}` : 'a review'
+      const url = text(d.url)
+      return of('notice', `opened ${name}${text(d.title) ? `: ${text(d.title)}` : ''}`, {
+        by: 'agent',
+        ...(/^https?:\/\//.test(url) ? { url } : {}),
+      })
+    }
     case 'review_settled':
       return of('notice', `its review was ${text(d.state) || 'settled'}`)
     case 'ci_settled':
@@ -1169,6 +1213,8 @@ export interface ThreadFold {
  * in a topic — is its own journal line (`conversation_attached`), routed here.
  */
 export class ThreadFolder {
+  /** Which of the work made in threads was stopped on purpose (`stopStep`). */
+  private readonly stops: Stops = new Map()
   private places: Places
   private readonly schedules: ReadonlyMap<string, ScheduleHome>
   private readonly memory: RouteMemory
@@ -1220,6 +1266,7 @@ export class ThreadFolder {
       replied: null,
       answered: [],
       asks: [],
+      jobs: [],
       wrote: false,
     }
     this.all.set(key, thread)
@@ -1231,6 +1278,10 @@ export class ThreadFolder {
     if (event.seq <= this.seq) return
     this.seq = event.seq
     const memory = this.memory
+    if (RUNS.has(event.type)) {
+      this.ran(event)
+      return
+    }
     const routed = threadOf(event, this.places, memory, this.schedules)
     // The orchestrator's conversation is never a thread, whichever line names it (`ORCHESTRATORS`).
     if (routed === null || routed.thread === ORCHESTRATORS) return
@@ -1250,6 +1301,7 @@ export class ThreadFolder {
       for (const one of own.agents) noteAgent(thread, one)
       for (const one of own.answered) noteAnswered(thread, one)
       thread.asks = [...own.asks, ...thread.asks]
+      thread.jobs = [...own.jobs, ...thread.jobs]
       thread.wrote ||= own.wrote
       if (thread.replies !== null)
         thread.replies = own.replies === null ? null : thread.replies + own.replies
@@ -1306,11 +1358,75 @@ export class ThreadFolder {
       thread.replied = at
     }
     asksMoved(thread, event, line)
+    jobsMoved(thread, event, line)
+    // Only of work asked for here: a task's own thread is unread, and told, as it always was.
+    const milestone = milestoneOf(event)
+    if (milestone !== null && event.task && thread.jobs.some((one) => one.task === event.task)) {
+      line.milestone = milestone
+      line.task ??= event.task
+    }
+    this.push(thread, line)
+  }
+
+  private push(thread: Thread, line: ThreadLine): void {
     thread.lines.push(line)
     if (thread.lines.length > THREAD_LINES_KEPT) {
       thread.lines.shift()
       thread.left++
     }
+  }
+
+  /** Whether a task was made in a thread: the only ones whose runs are read (`ran`). */
+  madeHere(task: string): boolean {
+    return this.jobOf(task) !== null
+  }
+
+  private jobOf(task: string): { thread: Thread; job: ThreadJob } | null {
+    const home = this.memory.taskHome.get(task)
+    const thread = home === undefined ? undefined : this.all.get(home)
+    const job = thread?.jobs.findLast((one) => one.task === task)
+    return thread === undefined || job === undefined ? null : { thread, job }
+  }
+
+  /**
+   * A run of work made in a thread began or ended: a stop (`stopStep`) or a crash is a line there,
+   * once, and not for work that had finished. An agent swapped for another is stopped and started
+   * again within a second, so a stop its next run follows at once is taken back.
+   */
+  private ran(event: TadeEvent): void {
+    const found = event.task ? this.jobOf(event.task) : null
+    if (found === null || !event.task) return
+    const { thread, job } = found
+    const at = timeOf(event.ts)
+    stopStep(this.stops, event)
+    if (event.type === 'run_started') {
+      if (job.ended?.how === 'stopped' && at - job.ended.at <= AGAIN_MS)
+        thread.lines = thread.lines.filter(
+          (line) =>
+            line.milestone !== 'stopped' || line.task !== job.task || line.at !== job.ended?.at,
+        )
+      if (job.ended?.how !== 'done') job.ended = null
+      return
+    }
+    const how =
+      this.stops.get(event.task) === 'stopped'
+        ? 'stopped'
+        : event.type === 'run_exited' && crashed(event.detail)
+          ? 'failed'
+          : null
+    if (how === null || job.ended !== null) return
+    job.ended = { how, at }
+    thread.last = Math.max(thread.last, at)
+    this.push(thread, {
+      seq: event.seq,
+      at,
+      type: event.type,
+      by: 'tade',
+      kind: 'notice',
+      says: how === 'stopped' ? 'stopped' : 'its agent ended before it finished',
+      task: job.task,
+      milestone: how,
+    })
   }
 
   /** The thread a task's lines go to: a topic or finding it was made from, else its own. */
@@ -1472,6 +1588,43 @@ export function agentOfThread(key: string, agents: readonly string[] = []): stri
   if (key.startsWith('task:')) return key.slice('task:'.length)
   const own = threadAgentOf(key)
   return own !== null && agents.includes(own) ? own : null
+}
+
+/** The lines that say a run began or ended: read for work made in a thread alone. */
+const RUNS: ReadonlySet<string> = new Set(STOPPED_READS)
+
+/** How soon after a stop a run that begins is the same work going on, swapped rather than stopped. */
+const AGAIN_MS = 10_000
+
+/** What a line does to the work made in its thread: made, finished, failed, declined or taken up. */
+function jobsMoved(thread: Thread, event: TadeEvent, line: ThreadLine): void {
+  const { task } = event
+  if (!task) return
+  if (event.type === 'conversation_attached') {
+    if (text(event.detail.integration) !== 'tade' || thread.jobs.some((one) => one.task === task))
+      return
+    const { answers } = event.detail
+    // One that names no message is the last one's that asked somebody; a task a person filed in a
+    // thread was made for no message of it.
+    const theirs = line.by === 'you' || text(event.detail.by).startsWith('device ')
+    const asked =
+      typeof answers === 'number'
+        ? answers
+        : theirs || text(event.detail.by) === 'you'
+          ? null
+          : (thread.lines.findLast(
+              (one) => (one.by === 'you' || one.by === 'device') && (one.to ?? []).length > 0,
+            )?.seq ?? null)
+    thread.jobs.push({ task, seq: line.seq, at: line.at, for: asked, ended: null })
+    if (thread.jobs.length > THREAD_JOBS_KEPT) thread.jobs.shift()
+    return
+  }
+  const job = thread.jobs.find((one) => one.task === task)
+  if (job === undefined) return
+  if (event.type === 'task_done') job.ended = { how: 'done', at: line.at }
+  else if (event.type === 'failed') job.ended = { how: 'failed', at: line.at }
+  else if (event.type === 'proposal_decided')
+    job.ended = event.detail.decision === 'leave' ? { how: 'declined', at: line.at } : null
 }
 
 /** What a line does to what waits for an answer in its thread: asks, answers, says why not, or asks again. */

@@ -45,7 +45,7 @@ import {
   type Workbench,
   wouldRunSays,
 } from '@tade/workbench'
-import { asOrchestrator } from '@tade/workbench/acting-as'
+import { asMaker, asOrchestrator } from '@tade/workbench/acting-as'
 import { setTaskStartSize } from '@tade/workbench/tasks'
 import { approvalMethods } from './host-approvals.ts'
 import { documentMethods } from './host-documents.ts'
@@ -510,7 +510,11 @@ export class ToolHost {
           detail: { tool, input: clipped(input), caller: 'orchestrator' },
         })
         const began = Date.now()
-        const text = await opts.extensions({ tool, input, callId: String(p.callId ?? '') })
+        const run = opts.extensions
+        // Work its tool starts is the thread's it was asked for in, as `task/create`'s is.
+        const text = await asMaker({ orchestrator: true }, () =>
+          run({ tool, input, callId: String(p.callId ?? '') }),
+        )
         if (
           tool === 'jev_verdict' &&
           tade.config.workers.bump.jev_confirmed &&

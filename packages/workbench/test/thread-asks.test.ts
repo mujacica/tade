@@ -2,7 +2,8 @@ import type { EventInput, TadeEvent } from '@tade/core'
 import { placesFrom, threadsFrom } from '@tade/core'
 import { describe, expect, it, vi } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
-import { ThreadAsks } from '../src/thread-asks.ts'
+import { asMaker } from '../src/acting-as.ts'
+import { madeFor, ThreadAsks } from '../src/thread-asks.ts'
 import { readThreadWords } from '../src/thread-words.ts'
 
 // What an agent was asked in a thread is answered there (F3): by its tool, else by what it ends
@@ -149,5 +150,34 @@ describe('a thread’s own agent', () => {
     asks.ended('here/k7f2', 'Both.')
     await vi.waitFor(() => expect(backs()).toHaveLength(2))
     expect(backs()[1]).toMatchObject({ answers: 3, also: [4] })
+  })
+})
+
+describe('work made while a thread’s question is being answered', () => {
+  const hearing = () => ({ thread: 'topic:t1', place: 'channel:general', answers: 7 })
+  const nobody = { answering: () => null }
+
+  it('is the thread’s whichever tool the orchestrator made it with', () => {
+    const mine = { ...hearing(), by: 'orchestrator' }
+    expect(madeFor('orchestrator', hearing, nobody)).toEqual(mine)
+    const made = () => madeFor('extension:deps', hearing, nobody)
+    expect(asMaker({ orchestrator: true }, made)).toEqual(mine)
+  })
+
+  it('is no thread’s where a person, a schedule or Tade itself makes it meanwhile', () => {
+    expect(madeFor('you', hearing, nobody)).toBeNull()
+    expect(madeFor('extension:deps', hearing, nobody)).toBeNull()
+    expect(madeFor('orchestrator', () => null, nobody)).toBeNull()
+  })
+
+  it('is the thread an agent was asked in once it has read the question, or its own topic', () => {
+    const { asks } = asking()
+    const made = (task: string) =>
+      asMaker({ agent: task }, () => madeFor('extension:deps', hearing, asks))
+    asks.asked(CI, { thread: 'topic:t1', seq: 7, words: 'how far?' })
+    expect(made(CI)).toBeNull()
+    asks.read(CI, 'how far?')
+    expect(made(CI)).toEqual({ thread: 'topic:t1', answers: 7, by: 'agent' })
+    expect(made('here/t9')).toEqual({ thread: 'topic:t9', by: 'agent' })
   })
 })

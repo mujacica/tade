@@ -632,6 +632,8 @@ export function projectSyncFor(
           slug,
           intent: req.prompt,
           by: 'orchestrator',
+          // A watch's, whatever the orchestrator is answering meanwhile: no thread asked for it.
+          inThread: true,
           workspace: 'worktree',
           base: req.base,
           context: req.context,
