@@ -647,8 +647,11 @@ export function afterMarkdown(fn) {
  * Patched rather than redrawn (`partsOf`): a part whose source is what it was
  * keeps its node, and where the text only grew at its end only its last part is
  * read again — so streaming is the cost of the part being written.
+ *
+ * `settle` is a document's (`next/doc-page.js`), which has its blocks before
+ * they are drawn. A reply has none: a line of it ends where its writer ended it.
  */
-export function markdownIn(node, text) {
+export function markdownIn(node, text, settle = null) {
   const said = typeof text === 'string' ? text : ''
   const was = drawn.get(node)
   if (was !== undefined && was.text === said) return
@@ -664,7 +667,8 @@ export function markdownIn(node, text) {
       return
     }
     const box = el('div')
-    box.append(...blockNodes(blocksOf(part.src)))
+    const blocks = blocksOf(part.src)
+    box.append(...blockNodes(settle === null ? blocks : settle(blocks)))
     after?.(box)
     if (before !== undefined) before.box.replaceWith(box)
     else node.append(box)

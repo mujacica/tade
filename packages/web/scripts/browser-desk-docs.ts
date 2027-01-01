@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import type { Outcome, WebActing } from '../src/acting.ts'
+import { DOCUMENT_PIECE } from '../src/documents.ts'
 import { FALLBACK_ROOTS } from '../src/fields.ts'
 import type { SnapshotInput } from '../src/input.ts'
 import { Streams } from '../src/peers.ts'
@@ -11,7 +13,14 @@ import { OFF } from '../src/surface.ts'
 import { Tickets } from '../src/tickets.ts'
 import { VERBS } from '../src/verbs.ts'
 import { exitFor, said, sayReport, worstOf } from '../test/browser-plan.ts'
-import { aDocument, docsInput, documentsWorld, UNDECIDED, WORDS } from '../test/desk-docs-world.ts'
+import {
+  aDocument,
+  docsInput,
+  documentsWorld,
+  UNDECIDED,
+  WORDS,
+  WORDS_MORE,
+} from '../test/desk-docs-world.ts'
 import { DeskRecord, deskWork, deskWorkOf } from '../test/desk-work-world.ts'
 import { NOW } from '../test/fixtures.ts'
 import {
@@ -28,6 +37,7 @@ import {
   type Size,
   shots,
   spoken,
+  TABLETS,
   uncut,
 } from './desk-harness.ts'
 
@@ -40,6 +50,12 @@ import {
 const given = (flag: string) =>
   process.argv.filter((one) => one.startsWith(flag)).map((one) => one.slice(flag.length))
 const ONLY = { looks: given('--look='), sizes: given('--size=') }
+
+/** `--doc=<path>.md`, as often as wanted: a Markdown file of yours, photographed as a document. */
+const MINE = given('--doc=').map((path) => ({
+  name: basename(path),
+  words: readFileSync(path, 'utf8'),
+}))
 
 const PLAN = 'doc:atlas-docs/search-plan:plan.md'
 const ASKS = 'fieldnotes-ios/camera-crash'
@@ -107,7 +123,12 @@ async function serve(home: string) {
 }
 
 function world(): void {
-  documents = documentsWorld(6_000)
+  documents = documentsWorld(MINE.length === 0 ? 6_000 : DOCUMENT_PIECE)
+  for (const { name, words } of MINE) {
+    WORDS_MORE.set(name, words)
+    const of = { task: 'atlas-docs/search-plan', name, bytes: words.length }
+    documents.written.set(`${of.task} ${name}`, aDocument(of))
+  }
   record = deskWork({ question: true })
   asked.length = 0
   refuse = null
@@ -152,6 +173,33 @@ const LOOKS: { name: string; path: string; before?(): void; does?(page: Page): P
   },
   { name: 'docs-none', path: '?v=docs&p=signal-bot' },
   { name: 'doc', path: `?t=${PLAN}` },
+  {
+    name: 'doc-menu',
+    path: `?t=${PLAN}`,
+    does: async (page) => {
+      await page.click('.doc-pane .acts .btn')
+      await page.waitForSelector('.agent-actions[open] .action-row')
+    },
+  },
+  {
+    // One opened from a path, read over the page in the same look.
+    name: 'doc-file',
+    path: '',
+    does: async (page) => {
+      const body = { kind: 'markdown', words: WORDS['plan.md'], next: null, file: 'f', why: null }
+      await page.evaluate(
+        `import('/assets/next/file-view.js').then((one) => one.openFile({ ask: async () => (${JSON.stringify({ status: 200, body })}) }, 'docs/plan.md'))`,
+      )
+      await page.waitForSelector('.file-view[open] .doc-title')
+    },
+  },
+  {
+    name: 'doc-contents',
+    path: `?t=${PLAN}`,
+    does: async (page) => {
+      await page.evaluate(`document.querySelector('.doc-toc-fold')?.click()`)
+    },
+  },
   {
     name: 'doc-foot',
     path: `?t=${PLAN}`,
@@ -238,6 +286,24 @@ const LOOKS: { name: string; path: string; before?(): void; does?(page: Page): P
     },
   },
 ]
+
+for (const { name } of MINE) {
+  const path = `?t=doc:atlas-docs/search-plan:${name}`
+  const short = name.replace(/\.md$/, '')
+  LOOKS.push(
+    { name: `mine-${short}`, path },
+    {
+      name: `mine-${short}-table`,
+      path,
+      does: async (page) => {
+        await page.evaluate(
+          `[...document.querySelectorAll('.doc-pages table')].find((one) => one.rows[0].cells.length > 2)?.scrollIntoView({ block: 'start' })`,
+        )
+        await page.waitForTimeout(200)
+      },
+    },
+  )
+}
 
 async function press(page: Page, selector: string, words: string): Promise<void> {
   await page.evaluate(
@@ -337,6 +403,10 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   const whole = WORDS['plan.md'] ?? ''
   const parts = Number(await page.evaluate(`document.querySelectorAll('.doc-pages h4').length`))
   note('whole', 'used', parts === (whole.match(/^## /gm) ?? []).length, `${parts} parts drawn`)
+  const part = await page.evaluate(
+    `parseFloat(getComputedStyle(document.querySelector('.doc-pages h4')).fontSize)`,
+  )
+  note('headed', 'used', part === 26, `a part's heading ${part} px, over words of 17`)
   const wide = await page.evaluate(`document.querySelector('.doc-picture img')?.naturalWidth`)
   note('picture', 'used', wide === 320, `a picture ${wide} px wide`)
   await page.keyboard.press('r')
@@ -434,7 +504,7 @@ async function run(): Promise<void> {
   const { server, origin, tickets } = await serve(home)
   try {
     const state = await paired(made, origin, tickets)
-    const only = process.argv.includes('--quick') ? [SIZES[0], SIZES[6]] : SIZES
+    const only = process.argv.includes('--quick') ? [SIZES[0], SIZES[6]] : [...SIZES, ...TABLETS]
     for (const size of only.filter(
       (one) => ONLY.sizes.length === 0 || ONLY.sizes.includes(one.name),
     ))

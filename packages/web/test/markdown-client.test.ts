@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { StillDocument, type StillElement } from '../scripts/still-dom.ts'
+import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import { answersWith, callIn, callRow } from '../src/assets/conversation.js'
 import { blocksOf, hrefOf, inlineOf, markdownIn, partsOf } from '../src/assets/markdown.js'
+import { docPage, unwrapped } from '../src/assets/next/doc-page.js'
 import { fromSlack } from '../src/assets/slack-markdown.js'
 
 // The conversation's words, drawn as markdown — and what makes that safe.
@@ -311,6 +312,90 @@ describe('what the reader understands', () => {
     inlineOf(nasty)
     blocksOf(`${'- '.repeat(500)}x\n${'> '.repeat(500)}y`)
     expect(performance.now() - started).toBeLessThan(2_000)
+  })
+})
+
+const WRAPPED =
+  'This was wrapped by hand at a column, which\nleaves a ragged edge on any other screen and is read\nas one paragraph.'
+
+describe('a document’s lines, and a reply’s', () => {
+  /** A document's pieces, laid out as the Desk, a file and a share lay one out. */
+  function laid(...pieces: string[]) {
+    const pages = doc.createElement('div')
+    const page = docPage(pages)
+    for (const words of pieces) {
+      const piece = doc.createElement('div')
+      piece.className = 'ui-md'
+      pages.append(piece)
+      page.words(piece, words)
+      page.draw()
+    }
+    return { page, pages, node: page.node as StillElement }
+  }
+
+  it('leaves every line of a reply where its writer ended it', () => {
+    const node = drawn(WRAPPED)
+    expect(node.querySelectorAll('br')).toHaveLength(2)
+    expect(node.textContent).toBe(WRAPPED.replaceAll('\n', ''))
+  })
+
+  it('makes one line again of a document’s wrapped by hand, in a list and a quote too', () => {
+    const words = WRAPPED.replaceAll('\n', ' ')
+    const { node } = laid(
+      `${WRAPPED}\n\n- ${WRAPPED.replaceAll('\n', '\n  ')}\n\n> ${WRAPPED.replaceAll('\n', '\n> ')}`,
+    )
+    expect(node.querySelectorAll('br')).toHaveLength(0)
+    const said = [...node.querySelectorAll('p'), ...node.querySelectorAll('li')]
+    expect(said.map((one) => one.textContent)).toEqual([words, words, words])
+  })
+
+  it('keeps a document’s line that was ended on purpose', () => {
+    expect(unwrapped('From: one\nTo: two')).toBe('From: one\nTo: two')
+    expect(unwrapped('ended with two spaces  \nand on')).toBe('ended with two spaces\nand on')
+    expect(unwrapped('ended with a backslash\\\nand on')).toBe('ended with a backslash\nand on')
+    const code = laid('```\none\ntwo\n```').node
+    expect(code.querySelector('code')?.textContent).toContain('one\ntwo')
+  })
+
+  it('lists its parts across the pieces it is read in, and goes to one', () => {
+    const { node, pages } = laid(
+      '# The title\n\nWhat it says.\n\n## One\n\n### In one\n\n## Two',
+      '## Three\n\nAnd on.',
+    )
+    const listed = (kind: string) =>
+      node.querySelectorAll(`.doc-toc.${kind} li`).map((one) => one.textContent)
+    expect(listed('is-side')).toEqual(['One', 'Two', 'Three'])
+    expect(listed('is-fold')).toEqual(['One', 'Two', 'Three'])
+    expect(pages.querySelector('.doc-title')?.textContent).toBe('The title')
+    expect(pages.querySelector('.doc-lead')?.textContent).toBe('What it says.')
+    const fold = pages.querySelector('.doc-toc-fold')
+    fold?.dispatchEvent(new StillEvent('click'))
+    expect(fold?.getAttribute('aria-expanded')).toBe('true')
+    pages.querySelectorAll('.doc-toc li button')[2]?.dispatchEvent(new StillEvent('click'))
+    expect(fold?.getAttribute('aria-expanded')).toBe('false')
+    expect(doc.activeElement?.textContent).toBe('Three')
+  })
+
+  it('has no contents where there is little to list', () => {
+    const { node } = laid('# The title\n\n## One\n\n## Two')
+    expect(node.querySelector('.doc-toc.is-side')?.hidden).toBe(true)
+    expect(node.querySelector('.doc-toc.is-fold')).toBeNull()
+  })
+
+  it('names each cell of a wide table by its column, and a reply’s by nothing', () => {
+    const words = '| a | b | c |\n|---|---|---|\n| 1 | `2` |  |'
+    const { node, page } = laid(words)
+    page.draw()
+    const cells = node.querySelectorAll('td')
+    expect(cells.map((one) => one.getAttribute('data-h'))).toEqual(['a', 'b', 'c'])
+    expect(cells.map((one) => one.textContent)).toEqual(['1', '2', ''])
+    expect(cells[2]?.classList.contains('is-empty')).toBe(true)
+    // Drawn as blocks on a phone, it is still a table to whoever listens to it.
+    expect(node.querySelector('table')?.getAttribute('role')).toBe('table')
+    expect(cells[0]?.getAttribute('role')).toBe('cell')
+    expect(cells[1]?.querySelectorAll('span')).toHaveLength(1)
+    expect(drawn(words).querySelector('td')?.getAttribute('data-h')).toBeNull()
+    expect(laid('| a | b |\n|---|---|\n| 1 | 2 |').node.querySelector('.is-rows')).toBeNull()
   })
 })
 

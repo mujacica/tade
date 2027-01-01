@@ -313,13 +313,16 @@ describe('how a pane and a list are laid out', () => {
     // Eleven sizes, a pixel or two apart, read as noise rather than as order. The
     // one more is a box somebody types into, which a phone zooms into below 16px;
     // code is drawn a little under the words it sits in, whichever size they are.
+    // A document is read and not glanced at, so it has four of its own, larger, and
+    // only in its own sheet: its title, a part, a part of that, and its words.
     const off: string[] = []
     for (const name of SHEETS.filter((one) => one.startsWith('next')))
       for (const [, size = ''] of read(name)
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .matchAll(/font(?:-size)?:\s*(?:\d{3}\s+)?([^\s;/,]+)/g))
         if (!/^var\(--(fs[1-5]|field)\)$|^(inherit|var\(--(ui|mono)\)|0\.88em)$/.test(size))
-          off.push(`${name}: ${size}`)
+          if (name !== 'next/doc-page.css' || !/^var\(--doc-(title|part|sub|words)\)$/.test(size))
+            off.push(`${name}: ${size}`)
     expect(off).toEqual([])
     const scale = [1, 2, 3, 4, 5].map((step) =>
       Number(read('next/desk.css').match(new RegExp(`--fs${step}: (\\d+)px`))?.[1]),

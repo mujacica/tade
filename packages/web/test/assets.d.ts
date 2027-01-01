@@ -298,7 +298,12 @@ declare module '*/assets/markdown.js' {
   // biome-ignore lint/suspicious/noExplicitAny: the inline parts are the reader's own shapes
   export function inlineOf(text: string, depth?: number): any[]
   export function blockNodes(blocks: unknown[]): unknown[]
-  export function markdownIn(node: unknown, text: unknown): void
+  export function markdownIn(
+    node: unknown,
+    text: unknown,
+    // biome-ignore lint/suspicious/noExplicitAny: the blocks are the reader's own shapes
+    settle?: ((blocks: any[]) => any[]) | null,
+  ): void
 }
 
 declare module '*/assets/conversation.js' {
@@ -2306,6 +2311,19 @@ declare module '*/assets/next/doc-tile.js' {
   export function linesOf(words: string): { head: boolean; words: string }[]
 }
 
+declare module '*/assets/next/doc-page.js' {
+  export function unwrapped(text: string): string
+  // biome-ignore lint/suspicious/noExplicitAny: the blocks are the reader's own shapes
+  export function settled(blocks: any[]): any[]
+  // biome-ignore lint/suspicious/noExplicitAny: a node of whichever document a test installs
+  export function docPage(pages: any): {
+    // biome-ignore lint/suspicious/noExplicitAny: the same
+    node: any
+    words(piece: unknown, text: string): void
+    draw(on?: boolean): void
+  }
+}
+
 declare module '*/assets/next/docs-list.js' {
   export function besideIn(
     documents: readonly { task: string; name: string }[],
@@ -3659,8 +3677,11 @@ declare module '*/assets/next/doc-comments.js' {
   }
   export function docComments(
     ctx: unknown,
-    parts: { pages: unknown; col: unknown; scroll: unknown; node: unknown },
-  ): { update(row: unknown, view?: unknown, doc?: unknown): void }
+    parts: { pages: unknown; scroll: unknown; node: unknown },
+  ): {
+    share(): (() => void) | null
+    update(row: unknown, view?: unknown, doc?: unknown): void
+  }
 }
 
 declare module '*/assets/next/talk-find.js' {

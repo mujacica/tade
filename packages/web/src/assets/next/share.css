@@ -13,6 +13,14 @@ body {
   display: grid;
   gap: var(--s5);
 }
+/* A document with its contents beside it has the room for both. */
+.shared:has(.has-toc) {
+  max-width: 78rem;
+}
+.shared > :not(.shared-doc) {
+  width: 100%;
+  max-width: 44rem;
+}
 
 .shared-head h1 {
   margin: var(--s1) 0;

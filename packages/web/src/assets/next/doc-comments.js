@@ -8,7 +8,7 @@
 import { el, into, textIn } from '../dom.js'
 import { button } from './make.js'
 import { dialogOf } from './over.js'
-import { shareButton } from './shares.js'
+import { share } from './shares.js'
 import { draftsBar } from './tree-line.js'
 import { boxesOf, boxName } from './unsent.js'
 
@@ -68,7 +68,7 @@ export function annotateOf(comments) {
  * is around it and what is known of it now; a null row is none open.
  */
 export function docComments(ctx, parts) {
-  const { pages, col, scroll, node: pane } = parts
+  const { pages, scroll, node: pane } = parts
   // Its sheet and the drafts bar's (`tree.css`), each linked once: read with this file and never with the page.
   for (const name of ['dcom', 'tree']) {
     if (globalThis.document?.querySelector(`.${name}-sheet`) !== null) continue
@@ -165,27 +165,26 @@ export function docComments(ctx, parts) {
     },
   })
   bar.node.classList.add('dcom')
-  col.insertBefore(bar.node, pages)
+  pages.parentNode.before(bar.node)
 
   function draw() {
     shown()
     bar.update(at)
   }
 
-  // Share, beside Copy link: a link anybody reads the document by, made and
+  // Share, in the document's menu: a link anybody reads the document by, made and
   // copied in one press, drawn under the header (`shares.js`). Read with this
   // file, so the page's first visit carries none of it.
   let shared = null
   const made = el('div', { class: 'share-made' })
   made.hidden = true
-  const share = shareButton(ctx, () => shared, made)
-  pane.querySelector('.acts')?.querySelector('.to-all')?.before(share)
   pane.querySelector('header')?.after(made)
 
   return {
+    /** What Share does with the one open, or null where it cannot be shared. */
+    share: () => (shared === null ? null : () => void share(ctx, shared, made)),
     update(row, view, doc) {
       shared = doc === null || doc === undefined ? null : { task: doc.task, document: doc.name }
-      share.hidden = shared === null
       if (shared?.document !== made.tadeOf) made.hidden = true
       made.tadeOf = shared?.document
       const was = at === null ? null : `${at.key}\u001f${at.name}`

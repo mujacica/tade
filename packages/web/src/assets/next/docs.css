@@ -51,36 +51,6 @@
     font-size: var(--field);
   }
 }
-.doc-pages .ui-md-h {
-  margin-top: var(--s5);
-}
-.doc-pages > .ui-md:first-child > :first-child .ui-md-h:first-child {
-  margin-top: 0;
-}
-.doc-pages h3 {
-  font-size: var(--fs5);
-  line-height: 1.25;
-}
-.doc-pages h4 {
-  font-size: var(--fs4);
-}
-.doc-pages h5 {
-  font-size: var(--fs4);
-}
-.doc-picture {
-  display: block;
-}
-.doc-picture-open {
-  display: block;
-  cursor: zoom-in;
-}
-.doc-picture img {
-  display: block;
-  max-width: 100%;
-  height: auto;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-}
 .doc-again {
   display: flex;
   flex-wrap: wrap;
@@ -121,6 +91,10 @@
 }
 .doc-fold {
   display: none;
+}
+.doc-pane .mh > .acts > .btn {
+  min-width: 44px;
+  justify-content: center;
 }
 .docs-screen .col > .btn {
   justify-self: start;
@@ -232,12 +206,23 @@ fieldset.ask + fieldset.ask {
   :root:not(.keyboard-up) .doc-pane {
     margin-bottom: var(--sab);
   }
-  .doc-pane .mh .sub {
-    padding-left: var(--s2);
+  /* Its name over whose it is, and its one menu beside them: never a row of its own. */
+  .doc-pane .mh {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--s1);
   }
-  /* The end of the list has it, and the document needs the row. */
-  .doc-pane .to-all {
-    display: none;
+  .doc-pane .mh > :is(.back, .acts) {
+    grid-row: 1 / 3;
+  }
+  .doc-pane .mh > .acts {
+    grid-column: 3;
+    padding: 0;
+  }
+  .doc-pane .mh > :is(h2, .sub) {
+    grid-column: 2;
+    overflow-wrap: anywhere;
   }
 }
 @media (pointer: coarse) {

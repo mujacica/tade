@@ -39,7 +39,8 @@ function closure(): string[] {
 
 describe('the away view’s work view on the desk', () => {
   it('serves every module it imports, and nothing past them', async () => {
-    expect([...AWAY_MODULES].sort()).toEqual(closure())
+    // And how a document is laid out, which the desk's own Shared reads (`shares-view.js`).
+    expect([...AWAY_MODULES].sort()).toEqual([...closure(), 'next/doc-page.js'].sort())
     for (const one of AWAY_MODULES) {
       expect(DESK_SCRIPTS).toContain(`/desk/away/${one}`)
       expect(await deskScript(`/desk/away/${one}`)).toBe(readFileSync(join(ASSETS, one), 'utf8'))

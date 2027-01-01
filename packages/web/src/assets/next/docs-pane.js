@@ -4,8 +4,9 @@
 
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
-import { markdownIn } from '../markdown.js'
-import { downloadIs, downloadOf, noPreview, previewOf } from './doc-preview.js'
+import { actionList } from './agent-action-list.js'
+import { docPage } from './doc-page.js'
+import { noPreview, previewOf } from './doc-preview.js'
 import {
   CLOSE_WORD,
   decidedSaid,
@@ -20,7 +21,8 @@ import { besideIn, docsHeld, readDocsList } from './docs-list.js'
 import { nameOf } from './folds.js'
 import { handedFrom } from './hand.js'
 import { handLineOf } from './hand-line.js'
-import { button, foldable, linkButton, sureButton, topHeading } from './make.js'
+import { copyLink } from './link-copy.js'
+import { button, foldable, sureButton, topHeading } from './make.js'
 import { sheetRead } from './pane-later.js'
 import { opensPicture } from './picture-open.js'
 import { docIdOf, HOME, pathOf } from './place.js'
@@ -33,6 +35,8 @@ export const GO_WORD = 'Go ahead'
 
 /** How near its end the next piece is read. */
 const NEAR = 1_600
+/** How many bytes of one are read without being scrolled to: past it, a phone holds what was reached. */
+const READ_ON = 1_000_000
 /** How long the words with a decision may be (`BOUNDS.said`). Longer is said, and never cut. */
 export const NOTE_MOST = 2_000
 
@@ -45,6 +49,8 @@ export function docsPaneOf(
   node = el('main', { class: 'pane doc-pane', attrs: { tabindex: '-1' } }),
 ) {
   void sheetRead('docs-view-sheet', 'docs-view.css')
+  // Without it the words are all there, as a reply's are drawn.
+  void sheetRead('doc-page-sheet', 'doc-page.css').catch(() => {})
   node.hidden = true
   const head = el('header', { class: 'mh' })
   const back = button('', {
@@ -56,12 +62,16 @@ export function docsPaneOf(
   const title = el('h2')
   const sub = el('span', { class: 'sub' })
   const acts = el('div', { class: 'acts' })
-  const newer = el('a', { class: 'btn', text: 'Newer' })
-  const older = el('a', { class: 'btn', text: 'Older' })
-  const save = downloadOf()
-  const all = el('a', { class: 'btn to-all', text: 'All documents' })
-  const link = linkButton(ctx, () => doc() && { ...doc(), kind: 'document' })
-  into(acts, all, newer, older, save, link)
+  const menu = actionList('Document actions')
+  const more = button('', {
+    kind: 'bare',
+    icon: 'more',
+    label: 'More about this document',
+    does: () => void opensMenu(),
+  })
+  more.setAttribute('aria-haspopup', 'menu')
+  more.setAttribute('aria-expanded', 'false')
+  into(acts, more)
   into(head, back, title, sub, acts)
   const scroll = el('div', {
     class: 'scroll',
@@ -81,7 +91,8 @@ export function docsPaneOf(
   const retry = button('Try again', { does: () => reader.retry() })
   const onward = button('Show more', { does: () => reader.more() })
   into(foot, footSaid, onward, retry)
-  into(col, meta, again, pages, foot)
+  const page = docPage(pages)
+  into(col, meta, again, page.node, foot)
   into(scroll, col)
   const decide = decideOf()
   into(node, head, scroll, decide.node)
@@ -93,10 +104,14 @@ export function docsPaneOf(
   let shown = null
   // Comments on its passages, read when one is first opened (`doc-comments.js`).
   let notes = null
+  let said = null
   let unnoted = ''
   const noted = () => {
     notes ??= import('./doc-comments.js')
-      .then((one) => one.docComments(ctx, { pages, col, scroll, node }))
+      .then((one) => {
+        said = one.docComments(ctx, { pages, scroll, node })
+        return said
+      })
       // Said with who wrote it; the document reads the same without them.
       .catch((err) => {
         unnoted = `comments could not be read here (${err?.message ?? err})`
@@ -116,6 +131,8 @@ export function docsPaneOf(
   function near() {
     // Markdown is read on as it is scrolled; a long file of any other kind, by a press.
     if (row === null || node.hidden || drawnAs(row.of.name) !== 'markdown') return
+    // Its contents are of the whole of it, so it is read on to its end at once.
+    if (reader.held().bytes <= READ_ON) return reader.more()
     if (scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < NEAR) reader.more()
   }
 
@@ -185,25 +202,29 @@ export function docsPaneOf(
     const as = drawnAs(row.of.name)
     classOn(node, 'is-page', as === 'page')
     classOn(node, 'is-wide', ['picture', 'pdf', 'table'].includes(as))
+    if (as !== 'markdown') page.draw(false)
     if (['picture', 'pdf', 'table'].includes(as) && previewed(held, as)) return
     if (as === 'page' && pageIn(held)) {
       again.hidden = !written()
       foot.hidden = true
       return
     }
+    let drew = false
     keyed(
       pages,
       as === 'page' ? [] : held.pieces,
       (one) => one.key,
       () => (as === 'plain' ? el('pre', { class: 'doc-plain' }) : el('div', { class: 'ui-md' })),
-      (page, one) => {
-        if (page.tadeWords === one.words) return
-        page.tadeWords = one.words
-        if (as === 'plain') return textIn(page, one.words)
-        markdownIn(page, one.words)
-        for (const said of page.querySelectorAll('[data-picture]')) pictureOf(said)
+      (piece, one) => {
+        if (piece.tadeWords === one.words) return
+        piece.tadeWords = one.words
+        if (as === 'plain') return textIn(piece, one.words)
+        page.words(piece, one.words)
+        drew = true
+        for (const said of piece.querySelectorAll('[data-picture]')) pictureOf(said)
       },
     )
+    if (drew) page.draw()
     again.hidden = !written()
     // What is not words has no preview here: its type, and the file itself.
     if (held.why === 'not text') {
@@ -539,24 +560,64 @@ export function docsPaneOf(
     return []
   }
 
+  // ── what else can be done with it: one menu, whatever the screen ───────────
+
+  async function opensMenu() {
+    try {
+      await sheetRead('agent-pane-sheet', 'agent.css')
+    } catch (err) {
+      ctx.announce(`The menu could not open (${err?.message ?? err}).`)
+      return
+    }
+    if (row === null || !menu.open(more, row.of.name)) return
+    const is = doc()
+    const at = view.place.view === 'docs' ? view.place.at : ''
+    const list = { ...HOME, view: 'docs', at }
+    const { newer, older } = besideIn(listed(at), docIdOf(row.of.task, row.of.name))
+    const to = (label, glyph, id) =>
+      id === null ? [] : [{ label, glyph, href: pathOf({ ...list, task: id }) }]
+    const share = said?.share() ?? null
+    menu.draw(
+      [
+        [
+          ...(share === null ? [] : [{ label: 'Share', glyph: 'send', pick: share }]),
+          ...(is === null
+            ? []
+            : [
+                {
+                  label: 'Copy link',
+                  glyph: 'copy',
+                  pick: () => void copyLink(ctx, { ...is, kind: 'document' }),
+                },
+              ]),
+          ...(is?.state !== 'written'
+            ? []
+            : [
+                {
+                  label: 'Download',
+                  glyph: 'download',
+                  href: docPath('file', row.of),
+                  save: row.of.name.split('/').at(-1),
+                },
+              ]),
+        ],
+        [
+          ...to('Newer', 'back', newer),
+          ...to('Older', 'forward', older),
+          { label: 'All documents', glyph: 'file', href: pathOf(list) },
+        ],
+      ].filter((group) => group.length > 0),
+    )
+  }
+
   // ── the paint ─────────────────────────────────────────────────────────────
 
   function draw() {
     const is = doc()
     textIn(title, row.of.name)
     const from = view.place.view === 'docs' ? view.place.at : ''
-    all.setAttribute('href', pathOf({ ...HOME, view: 'docs', at: from }))
-    downloadIs(save, row.of)
-    save.hidden = is === null || is.state !== 'written'
-    const beside = besideIn(listed(from), docIdOf(row.of.task, row.of.name))
-    for (const [to, id] of [
-      [newer, beside.newer],
-      [older, beside.older],
-    ]) {
-      to.hidden = id === null
-      if (id !== null)
-        to.setAttribute('href', pathOf({ ...HOME, view: 'docs', at: from, task: id }))
-    }
+    // Asked for as it is drawn, so what is newer and older is there when the menu opens.
+    listed(from)
     wordsIn()
     textIn(
       sub,

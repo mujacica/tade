@@ -207,6 +207,8 @@ export const AWAY_MODULES = new Set([
   'next/agent-items.js',
   'next/agent-row.js',
   'next/agent-work.js',
+  // A document as it is laid out, for the desk's own Shared (`shares-view.js`).
+  'next/doc-page.js',
   'next/folds.js',
   'next/inbox.js',
   // Copy link, read on its press (`make.js`'s `linkButton`).
@@ -1823,8 +1825,12 @@ export async function deskTokensStyle(): Promise<string> {
   })
 }
 
+/** A document's own look, for the desk's Shared (`shares-view.js`): classes alone, so in no scope. */
+const DOCUMENT_STYLE = '/desk/doc-page.css'
+
 /** The away view's stylesheet the desk serves at a path, or null where it serves none. */
 export async function deskStyle(path: string): Promise<string | null> {
+  if (path === DOCUMENT_STYLE) return readFile(join(awayAssets(), 'next', 'doc-page.css'), 'utf8')
   const name = path.startsWith('/desk/away/next/') ? path.slice('/desk/away/next/'.length) : null
   if (name === null || !AWAY_STYLES.has(name)) return null
   return scopedStyle(await readFile(join(awayAssets(), 'next', name), 'utf8'))

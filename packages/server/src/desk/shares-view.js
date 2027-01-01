@@ -8,12 +8,12 @@
 // you — no agent, no verb, no terminal, whatever your role. Every read goes to
 // the server (`POST /v1/shared/read`), which asks the laptop it lives on, and
 // what comes back is drawn as text, never as markup it did not make itself
-// (`markdownIn`, the away view's own, which builds elements).
+// (`docPage`, the away view's own, which builds elements).
 //
 // Read when it is opened and after every press, never on a clock of its own.
 
 import { textIn } from '/desk/away/dom.js'
-import { markdownIn } from '/desk/away/markdown.js'
+import { docPage } from '/desk/away/next/doc-page.js'
 import {
   asleepSaid,
   changesSaid,
@@ -34,6 +34,16 @@ const fill = (element, ...children) =>
   element.replaceChildren(
     ...children.flat().filter((one) => one !== null && one !== undefined && one !== false),
   )
+
+/** A document's sheet, linked once, with the first one read. */
+function documentStyle() {
+  if (document.querySelector('.doc-page-sheet')) return
+  const link = document.createElement('link')
+  link.className = 'doc-page-sheet'
+  link.rel = 'stylesheet'
+  link.href = '/desk/doc-page.css'
+  document.head.append(link)
+}
 
 /**
  * The Shared screen. `authed` is the desk's own HTTP routes with the session
@@ -231,7 +241,7 @@ export function sharesScreen({ h, authed, counted = () => {} }) {
   /** One thing shared with you, read: its document, its change, and a comment where allowed. */
   async function open(one) {
     reading = one
-    const doc = h('section', { class: 'shared-doc ui-md' })
+    const doc = h('section', { class: 'shared-doc' })
     const changes = h('section', { class: 'shared-changes' })
     fill(
       body,
@@ -262,7 +272,11 @@ export function sharesScreen({ h, authed, counted = () => {} }) {
     if (one.changes) void readChanges(one, changes)
   }
 
-  async function readDocument(one, node) {
+  async function readDocument(one, doc) {
+    documentStyle()
+    const node = h('div', { class: 'ui-md' })
+    const page = docPage(h('div', { class: 'doc-pages' }, node))
+    doc.replaceChildren(page.node)
     let words = ''
     let from = 0
     let file = ''
@@ -274,7 +288,8 @@ export function sharesScreen({ h, authed, counted = () => {} }) {
       if (got.body.why !== null) return textIn(node, `It cannot be read now: ${got.body.why}.`)
       words += got.body.words
       file = got.body.file
-      markdownIn(node, words)
+      page.words(node, words)
+      page.draw()
       if (got.body.next === null) return
       from = got.body.next
     }

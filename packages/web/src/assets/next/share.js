@@ -4,7 +4,7 @@
 // device, keeps anything, or can reach anything but the share's own routes.
 
 import { el, into, textIn } from '../dom.js'
-import { markdownIn } from '../markdown.js'
+import { docPage } from './doc-page.js'
 
 const HEADER = 'x-tade-share'
 const $ = (selector) => document.querySelector(selector)
@@ -62,8 +62,11 @@ async function ask(token, path, body) {
 
 const query = (params) => `?${new URLSearchParams(params)}`
 
-async function readDocument(token, node) {
-  node.hidden = false
+async function readDocument(token, doc) {
+  const node = el('div', { class: 'ui-md' })
+  const page = docPage(into(el('div', { class: 'doc-pages' }), node))
+  doc.replaceChildren(page.node)
+  doc.hidden = false
   let words = ''
   let from = 0
   let file = ''
@@ -77,7 +80,8 @@ async function readDocument(token, node) {
     }
     words += got.body.words
     file = got.body.file
-    markdownIn(node, words)
+    page.words(node, words)
+    page.draw()
     if (got.body.next === null) return
     from = got.body.next
   }

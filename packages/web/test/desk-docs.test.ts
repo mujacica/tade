@@ -394,6 +394,33 @@ describe('a document that is open', () => {
     expect(one.node.querySelector('.doc-foot')?.hidden).toBe(true)
   })
 
+  it('has one press for what else can be done with it, and a menu of the rest', async () => {
+    const one = await paneWith(PLAN)
+    doc.body.append(one.node)
+    const sheet = doc.createElement('link')
+    sheet.className = 'agent-pane-sheet'
+    doc.head.append(sheet)
+    await vi.waitUntil(() => one.node.querySelector('.dcom-pick') !== null)
+    const more = one.node.querySelectorAll('.acts button, .acts a')
+    expect(more.map((each) => each.getAttribute('aria-label'))).toEqual([
+      'More about this document',
+    ])
+    click(more[0])
+    await vi.waitUntil(() => doc.querySelector('.agent-actions[open] .action-row') !== null)
+    const rows = doc.querySelectorAll('.agent-actions[open] .action-row')
+    const named = (words: string) => rows.find((each) => each.textContent.includes(words))
+    for (const words of ['Share', 'Copy link', 'Download', 'All documents'])
+      expect(named(words), words).toBeDefined()
+    expect(named('Download')?.getAttribute('download')).toBe('plan.md')
+    expect(named('Download')?.getAttribute('href')).toContain('plan.md')
+    expect(named('All documents')?.getAttribute('href')).toContain('v=docs')
+    // Share is the menu's now, and asks the machine for a link as its button did.
+    one.answers({ status: 200, body: { made: null, cannot: 'sharing is off' } })
+    click(named('Share'))
+    await vi.waitUntil(() => one.posts().some((each) => each.path === '/api/shares'))
+    await vi.waitUntil(() => one.text().includes('sharing is off'))
+  })
+
   it('keeps what is decided to one line on a small screen until it is wanted', async () => {
     const one = await paneWith(PLAN)
     const box = one.node.querySelector('.doc-decide')

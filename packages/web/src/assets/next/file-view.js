@@ -8,8 +8,8 @@
 // `code-colour.js`, read with this file).
 
 import { el, into, textIn } from '../dom.js'
-import { markdownIn } from '../markdown.js'
 import { paintCode } from './code-colour.js'
+import { docPage } from './doc-page.js'
 import { button } from './make.js'
 import { docIdOf, HOME } from './place.js'
 
@@ -33,14 +33,16 @@ export const piecePath = (path, from = 0, file = '') =>
 /** Where a picture is: the page's own route, so the viewer draws it as an image. */
 export const picturePath = (path) => `/api/open/picture?${query({ path })}`
 
-/** Its sheet, linked once and waited for. */
-function styled() {
-  if (document.querySelector('.file-view-sheet')) return Promise.resolve()
+/** Its sheet and a document's, each linked once and waited for. */
+const styled = () => Promise.all([linked('file-view'), linked('doc-page')])
+
+function linked(name) {
+  if (document.querySelector(`.${name}-sheet`)) return Promise.resolve()
   return new Promise((done) => {
     const link = document.createElement('link')
-    link.setAttribute('class', 'file-view-sheet')
+    link.setAttribute('class', `${name}-sheet`)
     link.setAttribute('rel', 'stylesheet')
-    link.setAttribute('href', '/assets/next/file-view.css')
+    link.setAttribute('href', `/assets/next/${name}.css`)
     link.addEventListener('load', done)
     link.addEventListener('error', done)
     document.head.append(link)
@@ -93,13 +95,15 @@ export async function openFile(ctx, path, from = null) {
   const home = from?.closest?.('.place-work') ?? document.body
   if (node.parentNode !== home) home.append(node)
   textIn(title, path)
-  body.replaceChildren()
+  const pages = el('div', { class: 'doc-pages' })
+  const doc = docPage(pages)
+  body.replaceChildren(doc.node)
   let next = null
   let file = ''
   let numbered = 0
   const draw = (one) => {
     const page = el('div', { class: one.kind === 'markdown' ? 'ui-md' : 'file-view-text' })
-    if (one.kind === 'markdown') markdownIn(page, one.words)
+    if (one.kind === 'markdown') doc.words(page, one.words)
     else {
       // A piece ends where a line does; the numbers carry on from the piece before it.
       const lines = one.words.split('\n')
@@ -119,7 +123,8 @@ export async function openFile(ctx, path, from = null) {
         ),
       )
     }
-    body.append(page)
+    pages.append(page)
+    doc.draw(one.kind === 'markdown')
     next = one.next
     file = one.file
   }

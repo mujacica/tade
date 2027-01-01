@@ -289,6 +289,8 @@ describe('the real folder', () => {
       'next/csv.js',
       // Only loaded when a document is first opened (`docs-pane.js`).
       'next/doc-comments.js',
+      // How a document is laid out, read with the first one opened, a file's or a share's.
+      'next/doc-page.js',
       // What draws a PDF, read when one is opened (`doc-preview.js`), and the reader itself with it.
       'next/doc-pdf.js',
       // A document drawn by its type, read with the first one opened (`docs-pane.js`).
@@ -439,6 +441,7 @@ describe('the real folder', () => {
         // Code in the TUI's colours, linked by `code-colour.js` the first time it paints.
         'next/code-colour.css',
         'next/doc-comments.css',
+        'next/doc-page.css',
         // The orchestrator's panel at a side, linked by `dock.js` with what moves it.
         'next/dock.css',
         // The gallery and what a document is drawn as, linked as either is first opened.

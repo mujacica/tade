@@ -1,5 +1,5 @@
 // Share: one press makes a link to a task's document or change and copies it
-// (`make.js`'s `shareButton`); what came of it is drawn where the press was —
+// (a document's menu, `docs-pane.js`, and an agent's); what came of it is drawn where the press was —
 // the link, how long it lasts, read-only one toggle, and Revoke — and, where
 // a linked Tade Server hands this machine's shares to its people, a person
 // there to hand it to, its people asked for once the sheet is up. Every press
@@ -19,10 +19,6 @@ export async function sharesAsk(ctx, body) {
 /** A link as the machine made it, at the public name, or at this page's own origin. */
 export const linkHere = (link, origin = location.origin) =>
   link.startsWith('/') ? `${origin}${link}` : link
-
-/** Share: one press makes a link to `what()` and copies it, drawn in `holder`. */
-export const shareButton = (ctx, what, holder) =>
-  button('Share', { does: () => what() && share(ctx, what(), holder) })
 
 /** Share's press: a link made, copied, and drawn in `holder`. */
 export async function share(ctx, what, holder) {
