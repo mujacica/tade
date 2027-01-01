@@ -120,6 +120,8 @@ describe('a read of a place, by name', () => {
       'document piece',
       'document tile',
       'document small',
+      'document file',
+      'document captions',
       'todos',
       'commits',
       'hunks',

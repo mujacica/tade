@@ -29,6 +29,7 @@ import {
   type DocumentsKind,
   type DocumentWhy,
   documentsWanted,
+  FILM_NAME,
   noDocument,
   noDocuments,
   noPicture,
@@ -1498,8 +1499,8 @@ export function webServer(opts: ServerOptions): WebServer {
   async function documentFilm(req: IncomingMessage, res: Res): Promise<void> {
     const wanted = documentsWanted('film', queryOf(req.url ?? '/'))
     if (wanted === null) return answer(res, refuse('malformed'))
-    const film = (await opts.documents?.film(wanted)) ?? null
-    if (film === null) return answer(res, refuse('no_such'))
+    const film = FILM_NAME.test(wanted.name) ? await opts.documents?.ranged(wanted) : null
+    if (!film) return answer(res, refuse('no_such'))
     const etag = `"${film.file}"`
     // The rest of a film written again meanwhile is another film's: it is sent from its start.
     const same = [undefined, etag].includes(req.headers['if-range'] as string | undefined)

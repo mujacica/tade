@@ -136,7 +136,7 @@ import { cardReads } from './card-reads.ts'
 import { sendRefused } from './comments.ts'
 import { commitReads } from './commit-reads.ts'
 import { type Actions, notify, type Subject, type Submits, type Wiring, why } from './context.ts'
-import { documentReads } from './document-reads.ts'
+import { BASE64_READS, documentReads } from './document-reads.ts'
 import { hooksFor } from './doorbell.ts'
 import { fileReads } from './file-reads.ts'
 import { FoundKept } from './found-loud.ts'
@@ -803,8 +803,8 @@ export class Away implements Subject {
           ? todoReads(this.wire, () => this.lanes.keys(() => knownHere(this.wire, this.config())))
           : undefined,
       )
-      // A picture's bytes are base64, which carries no path and must not be read for one.
-      if (read.body === null || ask.name === 'attachment') return read
+      // A file's bytes are base64, which carries no path and must not be read for one.
+      if (read.body === null || BASE64_READS.has(ask.name)) return read
       // The roots a project opens from are paths by what they are, read only where paths are shown.
       if (ask.name === 'roots') return read
       return { body: JSON.stringify(hidePathsIn(JSON.parse(read.body))), refused: null }

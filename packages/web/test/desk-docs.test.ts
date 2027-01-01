@@ -108,7 +108,7 @@ function machine(world = documentsWorld()) {
         asked.push({ method, path, body })
         if (method === 'POST') return post
         const url = new URL(path, 'http://here')
-        const kinds: Record<string, DocumentsKind> = {
+        const kinds: Record<string, Exclude<DocumentsKind, 'film'>> = {
           '/api/documents': 'list',
           '/api/document/read': 'piece',
           '/api/document/picture': 'picture',

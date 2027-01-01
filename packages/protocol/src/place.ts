@@ -429,7 +429,9 @@ export function fitPlaceView(view: PlaceView, most: number): PlaceView {
  * as `/api/documents/piece` takes it (`document piece`), and to a device whose
  * hello says `documentGallery` a small preview of one, the query `name=…`
  * (`document tile`), and a picture one is made small, the same query
- * (`document small`); and the machine's
+ * (`document small`), and to one whose hello says `documentFiles` a film's or a PDF's own bytes,
+ * the query `name=…&from=N&file=…` (`document file`), and a film's captions, `name=…&from=N`
+ * (`document captions`); and the machine's
  * to-do list (`todos.ts`), `task` `here` and the query `from=N` (`todos`),
  * to a device whose hello says `todos`; one task's
  * newest commits, `task` its task and nothing in the query (`commits`);
@@ -454,6 +456,8 @@ export const READS = [
   'document piece',
   'document tile',
   'document small',
+  'document file',
+  'document captions',
   'todos',
   'commits',
   'hunks',
@@ -526,10 +530,15 @@ export const DOCUMENT_READS: readonly ReadName[] = [
   'document piece',
   'document tile',
   'document small',
+  'document file',
+  'document captions',
 ]
 
 /** The gallery's reads of one document (`documentGallery`): a small preview of it, and a picture made small. */
 export const DOCUMENT_GALLERY_READS: readonly ReadName[] = ['document tile', 'document small']
+
+/** The reads a player asks (`documentFiles`): a film's or a PDF's own bytes, and a film's captions. */
+export const DOCUMENT_FILE_READS: readonly ReadName[] = ['document file', 'document captions']
 
 /** The machine's to-do list (`todos.ts`), which a welcome's `todos` says a server answers of its own. */
 export const TODOS_READS: readonly ReadName[] = ['todos']

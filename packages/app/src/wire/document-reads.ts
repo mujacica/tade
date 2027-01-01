@@ -1,10 +1,14 @@
 import { THUMB_BYTES } from '@tade/protocol/attachments'
 import {
+  DOCUMENT_CAPTIONS_PIECE,
+  DOCUMENT_FILE_PIECE,
   DOCUMENT_READ_PIECE,
   DOCUMENT_TILE_PICTURES,
   DOCUMENT_TILE_WORDS,
   DOCUMENT_WORDS,
   DOCUMENTS_READ_PAGE,
+  type DocumentCaptionsSaid,
+  type DocumentFileSaid,
   type DocumentPieceSaid,
   type DocumentSaid,
   type DocumentSmallSaid,
@@ -14,6 +18,7 @@ import {
 import {
   DOCUMENT_WHYS,
   type DocumentRow,
+  FILM_NAME,
   PICTURE_NAME,
   type SaidPicture,
   type WebDocuments,
@@ -80,6 +85,16 @@ const bytes = (body: string) => new TextEncoder().encode(JSON.stringify(body)).l
 type Small = (
   picture: SaidPicture,
 ) => Promise<(SaidPicture & { width?: number | null; height?: number | null }) | null>
+
+/**
+ * The reads whose answer is a file's bytes as base64. Any other answer has the paths taken out of
+ * its words before it leaves; bytes carry none, and one letter changed in them is a broken film.
+ */
+export const BASE64_READS: ReadonlySet<string> = new Set([
+  'attachment',
+  'document small',
+  'document file',
+])
 
 /**
  * The protocol's reads over this machine's own documents half; `small`, what makes a picture
@@ -197,6 +212,51 @@ export function documentReads(
         width: made.width ?? null,
         height: made.height ?? null,
         why: null,
+      }
+      return JSON.stringify(said)
+    },
+
+    async file(task, name, from, file) {
+      const none = (why: string): string => {
+        const said: DocumentFileSaid = { type: null, from, bytes: 0, data: '', file: '', why }
+        return JSON.stringify(said)
+      }
+      const documents = half()
+      if (documents === undefined) return none(DOCUMENT_WHYS.off)
+      const one = await documents.ranged({ task, name })
+      if (one === null) return none(DOCUMENT_WHYS.none)
+      const moved = file !== '' && file !== one.file
+      const parts: Buffer[] = []
+      try {
+        if (moved || from >= one.bytes) await one.close()
+        else {
+          const to = Math.min(from + DOCUMENT_FILE_PIECE, one.bytes) - 1
+          for await (const part of one.read(from, to)) parts.push(part)
+        }
+      } catch {
+        return none(DOCUMENT_WHYS.unread)
+      }
+      if (moved) return none(DOCUMENT_WHYS.moved)
+      const said: DocumentFileSaid = {
+        type: FILM_NAME.test(name) ? 'video/mp4' : 'application/pdf',
+        from,
+        bytes: one.bytes,
+        data: Buffer.concat(parts).toString('base64'),
+        file: one.file,
+        why: null,
+      }
+      return JSON.stringify(said)
+    },
+
+    async captions(task, name, from) {
+      const documents = half()
+      const words = (await documents?.captions({ task, name })) ?? ''
+      const end = from + DOCUMENT_CAPTIONS_PIECE
+      const said: DocumentCaptionsSaid = {
+        words: words.slice(from, end),
+        from,
+        next: end < words.length ? end : null,
+        why: documents === undefined ? DOCUMENT_WHYS.off : null,
       }
       return JSON.stringify(said)
     },

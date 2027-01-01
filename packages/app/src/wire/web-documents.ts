@@ -46,6 +46,7 @@ import {
   noDocuments,
   noPicture,
   noTile,
+  PDF_NAME,
   PICTURE_NAME,
   type Places,
   pictureType,
@@ -545,8 +546,8 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
       return { name: name.split('/').at(-1) ?? name, bytes: size, read }
     },
 
-    async film({ task, name }) {
-      if (!FILM_NAME.test(name)) return null
+    async ranged({ task, name }) {
+      if (!FILM_NAME.test(name) && !PDF_NAME.test(name)) return null
       const got = await wholeOf(task, name)
       if (got === null) return null
       const { handle, size, file } = got

@@ -3,6 +3,7 @@ import type { PlaceReadAsk } from '../src/places.ts'
 import {
   fitPage,
   NO_COMMIT_READS,
+  NO_DOCUMENT_FILE_READS,
   NO_DOCUMENT_GALLERY_READS,
   NO_DOCUMENT_READS,
   NO_FILE_READS,
@@ -214,11 +215,19 @@ describe('a read of the documents agents wrote', () => {
         asked.push({ kind: 'small', task, name })
         return JSON.stringify({ small: name })
       },
+      file: async (task, name, from, file) => {
+        asked.push({ kind: 'file', task, name, from, file })
+        return JSON.stringify({ file: name })
+      },
+      captions: async (task, name, from) => {
+        asked.push({ kind: 'captions', task, name, from })
+        return JSON.stringify({ captions: name })
+      },
     }
     return { documents, asked }
   }
   const doc = (
-    name: 'documents' | 'document piece' | 'document tile' | 'document small',
+    name: Extract<PlaceReadAsk['name'], `document${string}`>,
     task: string,
     query: string,
   ) => ({
@@ -292,6 +301,23 @@ describe('a read of the documents agents wrote', () => {
     ).toEqual({ body: null, refused: NO_DOCUMENT_GALLERY_READS })
   })
 
+  it('reads a film from where it is asked, and its captions, or says it sends none', async () => {
+    const { documents, asked } = documentsOf()
+    const read = (one: PlaceReadAsk, half = documents) =>
+      readHere(one, undefined, signal, MOST, half)
+    const film = doc('document file', 'shop/plan', 'name=a.mp4&from=40960&file=1.2.3')
+    const words = doc('document captions', 'shop/plan', 'name=a.mp4')
+    expect((await read(film)).refused).toBeNull()
+    expect((await read(words)).refused).toBeNull()
+    expect(asked).toEqual([
+      { kind: 'file', task: 'shop/plan', name: 'a.mp4', from: 40960, file: '1.2.3' },
+      { kind: 'captions', task: 'shop/plan', name: 'a.mp4', from: 0 },
+    ])
+    const none: WebDocumentReads = { list: documents.list, piece: documents.piece }
+    for (const one of [film, words])
+      expect(await read(one, none)).toEqual({ body: null, refused: NO_DOCUMENT_FILE_READS })
+  })
+
   it('refuses a query its route would not take, and a name that climbs out of its folder', async () => {
     const { documents, asked } = documentsOf()
     const refused = { body: null, refused: 'that read was not one this machine answers' }
@@ -310,6 +336,9 @@ describe('a read of the documents agents wrote', () => {
       doc('document tile', 'shop/plan', 'name=plan.md&from=0'),
       doc('document small', 'shop/plan', ''),
       doc('document small', 'shop/plan', 'name=a.png&file=1'),
+      doc('document captions', 'shop/plan', 'name=a.mp4&file=1'),
+      doc('document file', 'shop/plan', 'name=..%2Fa.mp4'),
+      doc('document file', 'shop/plan', 'name=a.mp4&from=-1'),
     ])
       expect(await readHere(one, undefined, signal, MOST, documents)).toEqual(refused)
     expect(asked).toEqual([])

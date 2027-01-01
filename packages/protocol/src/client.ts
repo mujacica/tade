@@ -388,6 +388,10 @@ export const NO_DOCUMENTS_HERE =
 export const NO_DOCUMENT_GALLERY =
   'that Tade is older than this device and draws no small preview of a document: update it'
 
+/** Why a film or a PDF is not opened: the server's welcome does not say `documentFiles`. */
+export const NO_DOCUMENT_FILES =
+  'that Tade is older than this device and sends no film or PDF: update it'
+
 /** Why no file beside the documents is listed: the server's welcome does not say `looseDocuments`. */
 export const NO_LOOSE_DOCUMENTS =
   'that Tade is older than this device and lists only the documents its agents handed over: update it'
@@ -965,11 +969,15 @@ export class LinkClient {
     const own = place === 'here'
     // `place.ts`'s `DOCUMENT_READS`, said again: this file imports nothing of zod's.
     const gallery = own && (ask.name === 'document tile' || ask.name === 'document small')
-    const documents = own && (ask.name === 'documents' || ask.name === 'document piece' || gallery)
+    const files = own && (ask.name === 'document file' || ask.name === 'document captions')
+    const documents =
+      own && (ask.name === 'documents' || ask.name === 'document piece' || gallery || files)
     if (welcome !== null && documents && welcome.caps.documents !== true)
       throw new Error(welcome.why.documents ?? NO_DOCUMENTS_HERE)
     if (welcome !== null && gallery && welcome.caps.documentGallery !== true)
       throw new Error(welcome.why.documentGallery ?? NO_DOCUMENT_GALLERY)
+    if (welcome !== null && files && welcome.caps.documentFiles !== true)
+      throw new Error(welcome.why.documentFiles ?? NO_DOCUMENT_FILES)
     // `place.ts`'s `TODOS_READS`, said again.
     const todos = own && ask.name === 'todos'
     if (welcome !== null && todos && welcome.caps.todos !== true)
@@ -992,8 +1000,8 @@ export class LinkClient {
     if (welcome !== null && threads && welcome.caps.threads !== true)
       throw new Error(welcome.why.threads ?? NO_THREADS_HERE)
     // `place.ts`'s `FILE_READS`, said again.
-    const files = own && ask.name === 'file'
-    if (welcome !== null && files && welcome.caps.sides !== true)
+    const sides = own && ask.name === 'file'
+    if (welcome !== null && sides && welcome.caps.sides !== true)
       throw new Error(welcome.why.sides ?? NO_SIDES_HERE)
     // `place.ts`'s `CARD_READS`, said again.
     const cards = own && (ask.name === 'accounts' || ask.name === 'projects')
@@ -1405,6 +1413,8 @@ export class LinkClient {
           looseDocuments: true,
           // And the pictures too, with each one's small preview, as Away's gallery (`documentGallery`).
           documentGallery: true,
+          // And a film's and a PDF's own bytes, a part at a time (`documentFiles`).
+          documentFiles: true,
           // And the machine's to-do list, a page at a time (`todos`).
           todos: true,
           // And the places, the plan limits and today's spend on a glance.

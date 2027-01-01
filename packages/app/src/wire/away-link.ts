@@ -223,6 +223,8 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     looseDocuments: deps.read !== undefined,
     // And the pictures too, with each one's small preview, as its Documents gallery draws them.
     documentGallery: deps.read !== undefined,
+    // And a film's and a PDF's own bytes, a part at a time, as its player and its PDF reader ask them.
+    documentFiles: deps.read !== undefined,
     todos: deps.read !== undefined,
     // And which part of the list each is in, as its To-do page groups them.
     todoParts: deps.read !== undefined,
@@ -321,6 +323,7 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
             documents: NOT_DOCUMENTS,
             looseDocuments: NOT_DOCUMENTS,
             documentGallery: NOT_DOCUMENTS,
+            documentFiles: NOT_DOCUMENTS,
             todos: NOT_TODOS,
             todoParts: NOT_TODOS,
             todoWork: NOT_TODOS,

@@ -63,6 +63,10 @@ export interface WebDocumentReads {
   tile?(task: string, name: string): Promise<string>
   /** A picture that is a document made small, as Away's `/api/documents/small` (`document small`). */
   small?(task: string, name: string): Promise<string>
+  /** A film's or a PDF's own bytes from `from`, of the writing `file` names (`document file`). */
+  file?(task: string, name: string, from: number, file: string): Promise<string>
+  /** The captions beside a film from `from` on (`document captions`). */
+  captions?(task: string, name: string, from: number): Promise<string>
 }
 
 /**
@@ -307,6 +311,9 @@ export const NO_DOCUMENT_READS = 'this Tade does not read documents'
 /** Why a document's small preview is not read here: this Tade draws no gallery for a device. */
 export const NO_DOCUMENT_GALLERY_READS = 'this Tade draws no small preview of a document'
 
+/** Why a film or a PDF is not sent: this Tade reads none of their bytes for a device. */
+export const NO_DOCUMENT_FILE_READS = 'this Tade sends no film or PDF'
+
 /** Why the to-do list is not read here: this Tade reads none, or keeps one journal for several people. */
 export const NO_TODO_READS = 'this Tade does not read its to-do list to a device'
 
@@ -478,7 +485,9 @@ export async function readHere(
     ask.name === 'documents' ||
     ask.name === 'document piece' ||
     ask.name === 'document tile' ||
-    ask.name === 'document small'
+    ask.name === 'document small' ||
+    ask.name === 'document file' ||
+    ask.name === 'document captions'
   )
     return readDocuments(ask, query, documents, most)
   if (ask.name === 'work') {
@@ -620,7 +629,8 @@ async function readDocuments(
     /[\\\0]/.test(name) ||
     !named.every((part) => part !== '' && part !== '.' && part !== '..') ||
     file.length > 64 ||
-    (ask.name !== 'document piece' && (query.has('from') || query.has('file'))) ||
+    ((ask.name === 'document tile' || ask.name === 'document small') && query.has('from')) ||
+    (ask.name !== 'document piece' && ask.name !== 'document file' && query.has('file')) ||
     [...given].some((key) => key !== 'name' && key !== 'from' && key !== 'file')
   )
     return malformed
@@ -632,6 +642,16 @@ async function readDocuments(
     return bytes(body) <= most
       ? { body, refused: null }
       : { body: null, refused: 'that preview is too long to carry to a device' }
+  }
+  if (ask.name === 'document file' || ask.name === 'document captions') {
+    const body =
+      ask.name === 'document file'
+        ? await documents.file?.(ask.task, name, Number(from), file)
+        : await documents.captions?.(ask.task, name, Number(from))
+    if (body === undefined) return { body: null, refused: NO_DOCUMENT_FILE_READS }
+    return bytes(body) <= most
+      ? { body, refused: null }
+      : { body: null, refused: 'that part is too long to carry to a device' }
   }
   return {
     body: await documents.piece(ask.task, name, Number(from), file, most, loose),

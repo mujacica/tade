@@ -1157,7 +1157,10 @@ first.** What breaks quietly:
   the Tade that answers is asked `parts=1` only if its own hello knows it, `todosAskOf`).
   `createdAt` is another glance row's; `documentGallery` is both at once — a list field (`set`)
   asked for as `gallery=1` (`documentsAskOf`), and two reads (`DOCUMENT_GALLERY_READS`) refused in
-  words to a device that did not say it. `todoWork` is `todoParts` again with three fields at once
+  words to a device that did not say it. `documentFiles` is two reads and no field: `document file`
+  (a film's or a PDF's own bytes from anywhere, `DOCUMENT_FILE_PIECE` at a time, of the writing
+  `file` names) and `document captions`; anything with words is never sent as its bytes, which are
+  not cleaned. `todoWork` is `todoParts` again with three fields at once
   (`work`, `followUps`, `until`), asked as `work=1`, and a lone row too big for its frame loses its
   follow-ups' words, then its work's, then half of each (`fitTodosSaid`).
 - **A stream's epoch changes only when its history is lost** (`bumpEpoch`), never at a start: it is

@@ -9,7 +9,15 @@ import {
   taskDocumentsDir,
 } from '@tade/core'
 import { THUMB_BYTES } from '@tade/protocol/attachments'
-import { DocumentSmallSaid, type DocumentsSaid, DocumentTileSaid } from '@tade/protocol/documents'
+import {
+  DOCUMENT_CAPTIONS_PIECE,
+  DOCUMENT_FILE_PIECE,
+  DocumentCaptionsSaid,
+  DocumentFileSaid,
+  DocumentSmallSaid,
+  type DocumentsSaid,
+  DocumentTileSaid,
+} from '@tade/protocol/documents'
 import { DOCUMENT_PICTURE, DOCUMENT_PIECE, DOCUMENT_TILE, type DocumentOnly } from '@tade/web'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
@@ -461,15 +469,15 @@ describe('a film', () => {
   it('is read in parts, and never what a link leads to or another kind of file', async () => {
     await wrote('a.mp4', '0123456789')
     await wrote('a.md', 'a')
-    const film = await read().film(asked('a.mp4'))
+    const film = await read().ranged(asked('a.mp4'))
     expect(film?.bytes).toBe(10)
     expect(Buffer.concat((await film?.read(2, 4).toArray()) ?? []).toString()).toBe('234')
-    const again = await read().film(asked('a.mp4'))
+    const again = await read().ranged(asked('a.mp4'))
     expect(again?.file).toBe(film?.file)
     await again?.close()
     await symlink(pathOf('a.mp4'), pathOf('link.mp4'))
     for (const name of ['a.md', 'link.mp4', 'none.mp4'])
-      expect(await read().film(asked(name)), name).toBeNull()
+      expect(await read().ranged(asked(name)), name).toBeNull()
     expect(troubles).toEqual([])
   })
 
@@ -533,6 +541,59 @@ describe('a small preview over tade/1', () => {
     )
     const over = DocumentSmallSaid.parse(JSON.parse((await big.small?.(TASK, 'shot.png')) ?? ''))
     expect(over).toMatchObject({ type: null, why: 'the picture is too big to send' })
+  })
+})
+
+describe('a film and a PDF, sent to a device', () => {
+  const reads = () => documentReads(() => read())
+  const part = async (name: string, from = 0, file = '') =>
+    DocumentFileSaid.parse(JSON.parse((await reads().file?.(TASK, name, from, file)) ?? ''))
+
+  it('go a part at a time, from wherever they are asked', async () => {
+    const whole = Buffer.from(Array.from({ length: DOCUMENT_FILE_PIECE + 5 }, (_, n) => n % 251))
+    await wrote('a.mp4', whole)
+    await wrote('a.pdf', '%PDF-1.7')
+    await wrote('a.md', 'a')
+    const first = await part('a.mp4')
+    expect(first).toMatchObject({ type: 'video/mp4', from: 0, bytes: whole.length, why: null })
+    const last = await part('a.mp4', DOCUMENT_FILE_PIECE, first.file)
+    const both = [first, last].map((one) => Buffer.from(one.data, 'base64'))
+    expect(Buffer.concat(both).equals(whole)).toBe(true)
+    expect(await part('a.mp4', whole.length, first.file)).toMatchObject({ data: '', why: null })
+    expect(await part('a.mp4', 1, 'another')).toMatchObject({
+      data: '',
+      why: 'it was written again',
+    })
+    const pdf = await part('a.pdf')
+    expect([pdf.type, Buffer.from(pdf.data, 'base64').toString()]).toEqual([
+      'application/pdf',
+      '%PDF-1.7',
+    ])
+    // What has words is read cleaned, as a piece, and never as its own bytes.
+    for (const name of ['a.md', 'gone.mp4'])
+      expect(await part(name), name).toMatchObject({
+        type: null,
+        data: '',
+        why: expect.any(String),
+      })
+  })
+
+  it('go with the captions beside the film, in parts, and with none where there are none', async () => {
+    await wrote('a.mp4', 'x')
+    await wrote('b.mp4', 'x')
+    const line = '00:01.000 --> 00:02.000\nHello there.\n\n'
+    await writeFile(pathOf('a.vtt'), `WEBVTT\n\n${line.repeat(400)}`)
+    const said = async (name: string, from = 0) =>
+      DocumentCaptionsSaid.parse(JSON.parse((await reads().captions?.(TASK, name, from)) ?? ''))
+    let words = ''
+    for (let from: number | null = 0; from !== null; ) {
+      const got = await said('a.mp4', from)
+      words += got.words
+      from = got.next
+    }
+    expect(words).toBe(await read().captions({ task: TASK, name: 'a.mp4' }))
+    expect(words.length).toBeGreaterThan(DOCUMENT_CAPTIONS_PIECE)
+    expect(await said('b.mp4')).toEqual({ words: '', from: 0, next: null, why: null })
   })
 })
 

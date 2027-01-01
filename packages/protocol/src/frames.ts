@@ -447,6 +447,12 @@ export const CAPABILITIES = [
    */
   'documentGallery',
   /**
+   * A film and a PDF open as what they are: the reads `document file` (its own bytes, a part at a
+   * time, from anywhere in it) and `document captions`. Said by a server's welcome where it says
+   * `documents`, asked only by a device whose hello says it.
+   */
+  'documentFiles',
+  /**
    * The machine's to-do list (`place.ts`'s `todos` read, `todos.ts`): a
    * server that says it in its welcome answers it for its own place (`here`),
    * a page at a time, out of the rows its own Away's `/api/todos` answers

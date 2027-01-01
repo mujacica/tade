@@ -217,7 +217,7 @@ export function documentsWorld(most = 1_200): WebDocuments & { written: Map<stri
       const bytes = Buffer.from(WORDS[asked.name] ?? WORDS_MORE.get(asked.name) ?? '')
       return { name: asked.name, bytes: bytes.length, read: Readable.from([bytes]) }
     },
-    film: async (asked) => {
+    ranged: async (asked) => {
       const bytes = FILMS.get(asked.name)
       if (at(asked) === undefined || bytes === undefined) return null
       return {

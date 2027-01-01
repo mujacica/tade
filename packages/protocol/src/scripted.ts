@@ -9,9 +9,13 @@ import {
 import { startOf, travelling } from './backlog.ts'
 import { COMMITS_READ_MOST, type CommitsSaid } from './commits.ts'
 import {
+  DOCUMENT_CAPTIONS_PIECE,
+  DOCUMENT_FILE_PIECE,
   DOCUMENT_READ_PIECE,
   DOCUMENT_TILE_PICTURES,
   DOCUMENT_TILE_WORDS,
+  type DocumentCaptionsSaid,
+  type DocumentFileSaid,
   type DocumentPieceSaid,
   type DocumentSaid,
   type DocumentSmallSaid,
@@ -145,6 +149,7 @@ export class ScriptedBackend implements LinkBackend {
     documents: true,
     looseDocuments: true,
     documentGallery: true,
+    documentFiles: true,
     todos: true,
     machine: true,
     checkRows: true,
@@ -1174,11 +1179,12 @@ export function readTodosOf(todos: readonly TodoSaid[], ask: ReadAsk): Readed {
   return { body: JSON.stringify(fitTodosSaid(page, READ_MOST)), refused: null }
 }
 
-/** A document a test holds: how it is said, its words, and for a picture one made small. */
+/** A document a test holds: how it is said, its words, a picture made small, or a film and its captions. */
 export interface HeldDocument {
   said: DocumentSaid
   words: string
   small?: DocumentSmallSaid
+  film?: { bytes: Uint8Array; captions: string }
 }
 
 /**
@@ -1222,6 +1228,35 @@ export function readDocumentsOf(
       why: one === undefined ? 'there is no such document' : 'it is not a picture',
     }
     return { body: JSON.stringify(small), refused: null }
+  }
+  if (ask.name === 'document file' || ask.name === 'document captions') {
+    const name = query.get('name') ?? ''
+    if (name === '' || name.split('/').some((part) => part === '' || part === '.' || part === '..'))
+      return { body: null, refused: 'that read was not one this machine answers' }
+    const film = documents.get(`${ask.task}\n${name}`)?.film
+    const from = Number(query.get('from') ?? '0')
+    const why = film === undefined ? 'there is no such document' : null
+    if (ask.name === 'document captions') {
+      const end = from + DOCUMENT_CAPTIONS_PIECE
+      const said: DocumentCaptionsSaid = {
+        words: film?.captions.slice(from, end) ?? '',
+        from,
+        next: end < (film?.captions.length ?? 0) ? end : null,
+        why,
+      }
+      return { body: JSON.stringify(said), refused: null }
+    }
+    const moved = film !== undefined && !['', 'f1'].includes(query.get('file') ?? '')
+    const piece = film?.bytes.slice(from, from + DOCUMENT_FILE_PIECE) ?? new Uint8Array()
+    const said: DocumentFileSaid = {
+      type: film === undefined || moved ? null : 'video/mp4',
+      from,
+      bytes: moved ? 0 : (film?.bytes.length ?? 0),
+      data: moved ? '' : Buffer.from(piece).toString('base64'),
+      file: film === undefined || moved ? '' : 'f1',
+      why: moved ? 'it was written again' : why,
+    }
+    return { body: JSON.stringify(said), refused: null }
   }
   // The pictures' folders are said only where the gallery asks (`documentsAskOf`).
   const gallery = query.get('gallery') === '1'

@@ -112,7 +112,7 @@ async function serve(home: string) {
       html: (wanted) => documents.html(wanted),
       tile: (wanted) => documents.tile(wanted),
       file: (wanted) => documents.file(wanted),
-      film: (wanted) => documents.film(wanted),
+      ranged: (wanted) => documents.ranged(wanted),
       captions: (wanted) => documents.captions(wanted),
     },
     readingFor: (reach: Reach) => {

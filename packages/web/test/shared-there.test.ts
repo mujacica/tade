@@ -29,7 +29,7 @@ const documents: WebDocuments = {
   picture: async () => ({ type: '', data: '', why: 'none' }),
   tile: async () => ({ words: '', pictures: [], why: 'none' }),
   file: async () => null,
-  film: async () => null,
+  ranged: async () => null,
   captions: async () => null,
 }
 

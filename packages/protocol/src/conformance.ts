@@ -22,7 +22,10 @@ import {
 } from './client.ts'
 import { COMMITS_READ_MOST, CommitsSaid } from './commits.ts'
 import {
+  DOCUMENT_FILE_PIECE,
   DOCUMENT_TILE_PICTURES,
+  DocumentCaptionsSaid,
+  DocumentFileSaid,
   DocumentPieceSaid,
   DocumentSmallSaid,
   DocumentsSaid,
@@ -258,6 +261,11 @@ export interface ServerUnderTest {
     picture: string
     set: { name: string; pictures: number }
   }>
+  /**
+   * Make the server's own Tade hold a film of these bytes with captions beside it. Absent where
+   * the server sends none.
+   */
+  filmed?(film: { bytes: Uint8Array; captions: string }): Promise<{ task: string; name: string }>
   /**
    * Make the server's own Tade hold more than one page of to-do rows: how many
    * there are. Absent on a server whose own list is not read (a Tade Server's
@@ -3423,6 +3431,60 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         expect(JSON.stringify(body)).not.toContain('"set"')
       }
       expect(older.raw.closed).toBeNull()
+      expect(newer.raw.closed).toBeNull()
+    })
+
+    it('sends a film a part at a time, and its captions, only to a device whose hello says documentFiles', async () => {
+      const device = await linkDevice(server)
+      const token = await sessionOf(server, device)
+      const read = async (raw: Raw, id: string, name: ReadName, task: string, query: string) => {
+        raw.send({ t: 'read', id, place: 'here', ask: { name, task, n: null, query } })
+        return raw.next('readed', (frame) => frame.id === id)
+      }
+      const older = await socket(token, { looseDocuments: true, documentGallery: true })
+      for (const [id, name] of [
+        ['f0', 'document file'],
+        ['c0', 'document captions'],
+      ] as const) {
+        const refused = await read(older.raw, id, name, 'demo/plan', 'name=a.mp4')
+        expect(refused.body).toBeNull()
+        expect(refused.refused).toBeTruthy()
+      }
+      expect(older.raw.closed).toBeNull()
+      const newer = await socket(token, { documentFiles: true })
+      if (!server.filmed || newer.welcome.caps.documentFiles !== true) {
+        if (newer.welcome.caps.documentFiles !== true)
+          expect(newer.welcome.why.documentFiles).toBeTruthy()
+        return
+      }
+      const whole = Uint8Array.from({ length: DOCUMENT_FILE_PIECE + 5 }, (_, n) => n % 251)
+      const { task, name } = await server.filmed({ bytes: whole, captions: 'WEBVTT\n' })
+      const part = async (id: string, query: string) =>
+        DocumentFileSaid.parse(
+          JSON.parse(
+            (await read(newer.raw, id, 'document file', task, `name=${name}${query}`)).body ?? '{}',
+          ),
+        )
+      // A full piece fits its frame, and the next starts where it ended.
+      const first = await part('f1', '')
+      expect(first).toMatchObject({ type: 'video/mp4', from: 0, bytes: whole.length, why: null })
+      const last = await part('f2', `&from=${DOCUMENT_FILE_PIECE}&file=${first.file}`)
+      expect(
+        Buffer.concat([first, last].map((one) => Buffer.from(one.data, 'base64'))).equals(whole),
+      ).toBe(true)
+      // The rest of another writing is never joined onto this one.
+      const moved = await part('f3', '&from=1&file=another')
+      expect(moved.data).toBe('')
+      expect(moved.why).toBeTruthy()
+      const said = await read(newer.raw, 'c1', 'document captions', task, `name=${name}`)
+      expect(DocumentCaptionsSaid.parse(JSON.parse(said.body ?? '{}'))).toEqual({
+        words: 'WEBVTT\n',
+        from: 0,
+        next: null,
+        why: null,
+      })
+      const climbed = await read(newer.raw, 'f4', 'document file', task, 'name=../a.mp4')
+      expect(climbed.body).toBeNull()
       expect(newer.raw.closed).toBeNull()
     })
 

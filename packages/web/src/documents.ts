@@ -157,6 +157,7 @@ export type DocumentOnly = (typeof DOCUMENT_ONLY)[number]
 export const PICTURE_NAME = /\.(png|jpe?g|gif|webp|svg|ico|heic)$/i
 /** A film the page plays (`document film`). */
 export const FILM_NAME = /\.(mp4|m4v)$/i
+export const PDF_NAME = /\.pdf$/i
 const TEXT_NAME =
   /(^|\/)[^./]+$|\.(md|markdown|mdx|txt|log|jsonl?|ya?ml|toml|xml|[cm]?[jt]sx?|py|rb|rs|go|java|kt|swift|c|h|cpp|sh|zsh|sql|css|patch|diff|tsv|ini|conf|env)$/i
 
@@ -235,7 +236,7 @@ export interface DocumentFile {
 }
 
 /**
- * A film, open to be read from anywhere in it and never held whole. `read` is asked once, and ends
+ * A film or a PDF, open to be read from anywhere in it and never held whole. `read` is asked once, and ends
  * what was opened; `close` is for one that is not read after all.
  */
 export interface DocumentFilm {
@@ -380,8 +381,8 @@ export interface WebDocuments {
   tile(wanted: DocumentsWanted['tile']): Promise<DocumentTile>
   /** Null where there is no such file to read. */
   file(wanted: DocumentsWanted['file']): Promise<DocumentFile | null>
-  /** Null where there is no such film. */
-  film(wanted: DocumentsWanted['film']): Promise<DocumentFilm | null>
+  /** A film or a PDF, read from anywhere in it; null where there is no such one. */
+  ranged(wanted: DocumentsWanted['film']): Promise<DocumentFilm | null>
   /** The captions in the file beside a film, as WebVTT (`captionsOf`); null where there is none. */
   captions(wanted: DocumentsWanted['captions']): Promise<string | null>
 }

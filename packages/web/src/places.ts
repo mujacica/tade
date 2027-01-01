@@ -264,6 +264,8 @@ export interface PlaceReadAsk {
     | 'document piece'
     | 'document tile'
     | 'document small'
+    | 'document file'
+    | 'document captions'
     | 'todos'
     | 'commits'
     | 'hunks'

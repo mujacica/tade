@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { THUMB_BYTES } from './attachments.ts'
+import { ATTACHMENT_PIECE, THUMB_BYTES } from './attachments.ts'
 
 // The documents agents wrote, as `tade/1` reads them (`place.ts`'s `documents`
 // and `document piece` reads, and `Glance.documents`): what waits on the
@@ -175,3 +175,42 @@ export const DocumentSmallSaid = z.strictObject({
   why: z.string().max(300).nullable(),
 })
 export type DocumentSmallSaid = z.infer<typeof DocumentSmallSaid>
+
+/** The most bytes of a film or a PDF one `document file` read carries: base64 of it fits a frame. */
+export const DOCUMENT_FILE_PIECE = ATTACHMENT_PIECE
+
+/**
+ * A `document file` read's answer (`documentFiles`): a film's or a PDF's own bytes from `from` on,
+ * `DOCUMENT_FILE_PIECE` of them at most, so a device's player asks for the part it is at and never
+ * for the whole. `file` says which writing of it they are of, and is sent with the next: a piece of
+ * another writing is said in `why` rather than joined onto the last. Anything else has words, which
+ * a `document piece` reads cleaned, and is refused here.
+ */
+export const DocumentFileSaid = z.strictObject({
+  /** `video/mp4` or `application/pdf`; null where there is none. */
+  type: z.string().max(40).nullable(),
+  from: z.int().nonnegative(),
+  /** How many bytes the whole file is. */
+  bytes: z.int().nonnegative(),
+  /** This piece, as standard base64; empty past the end, and where there is none. */
+  data: z.string().max(Math.ceil((DOCUMENT_FILE_PIECE * 4) / 3) + 4),
+  file: z.string().max(64),
+  why: z.string().max(300).nullable(),
+})
+export type DocumentFileSaid = z.infer<typeof DocumentFileSaid>
+
+/** The most of a film's captions one `document captions` read carries, in characters. */
+export const DOCUMENT_CAPTIONS_PIECE = 12 * 1024
+
+/**
+ * A `document captions` read's answer (`documentFiles`): the captions in the file beside a film, as
+ * WebVTT, cleaned, from `from` on. `next` is where the rest starts, null at its end. A film with
+ * none is empty `words` with no `why`.
+ */
+export const DocumentCaptionsSaid = z.strictObject({
+  words: z.string().max(DOCUMENT_CAPTIONS_PIECE),
+  from: z.int().nonnegative(),
+  next: z.int().nonnegative().nullable(),
+  why: z.string().max(300).nullable(),
+})
+export type DocumentCaptionsSaid = z.infer<typeof DocumentCaptionsSaid>

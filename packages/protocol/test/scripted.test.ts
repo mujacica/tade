@@ -514,6 +514,23 @@ serverConformance('scripted', async () => {
       server.backend.documents.set('demo/plan\nshots/1.png', picture('shots/1.png', set))
       return { project: 'demo', task: 'demo/plan', picture: 'shot.png', set }
     },
+    filmed: async (film) => {
+      const said = {
+        task: 'demo/plan',
+        name: 'tour.mp4',
+        title: null,
+        at: '2026-12-27T06:00:00.000Z',
+        state: 'written' as const,
+        bytes: film.bytes.length,
+        waiting: false,
+        decided: null,
+        asked: null,
+        summary: null,
+        rev: 'f1.u',
+      }
+      server.backend.documents.set('demo/plan\ntour.mp4', { said, words: '', film })
+      return { task: 'demo/plan', name: 'tour.mp4' }
+    },
     // More than one page of to-do rows, read from `here` a frame at a time.
     todoing: async () => {
       const all = TODOS_READ_PAGE + 3

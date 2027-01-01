@@ -613,6 +613,24 @@ serverConformance('Tade Server', async () => {
       server.holdReads('u_1', async (ask) => readHunksOf(diffs, ask))
       return { task: 'pay/run' }
     },
+    filmed: async (film) => {
+      const said: DocumentSaid = {
+        task: 'pay/plan',
+        name: 'tour.mp4',
+        title: null,
+        at: '2026-12-27T06:00:00.000Z',
+        state: 'written',
+        bytes: film.bytes.length,
+        waiting: false,
+        decided: null,
+        asked: null,
+        summary: null,
+        rev: 'f1.u',
+      }
+      const held = new Map([['pay/plan\ntour.mp4', { said, words: '', film }]])
+      server.holdReads('u_1', async (ask) => readDocumentsOf(held, ask))
+      return { task: 'pay/plan', name: 'tour.mp4' }
+    },
     // The person's Tade, holding a document in pay that waits on them, and an agent saying what it runs on.
     documenting: async () => {
       const repeats = 600

@@ -187,7 +187,7 @@ function windowOf(asked: unknown[]): WebDocuments {
       if (wanted.name === 'none.md') return null
       return { name: 'plän "1".html', bytes: 11, read: Readable.from([Buffer.from('<h1>hi</h1>')]) }
     },
-    film: async (wanted) => {
+    ranged: async (wanted) => {
       asked.push(wanted)
       if (wanted.name === 'none.mp4') return null
       const bytes = Buffer.from(wanted.name === 'empty.mp4' ? '' : '0123456789')
