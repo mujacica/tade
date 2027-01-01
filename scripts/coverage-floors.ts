@@ -219,7 +219,7 @@ export const FLOOR: Record<string, number> = {
   'packages/extensions/done-gate': 89,
   // New on 1 Jan 2027. What is left is Impeccable's engine, which no test installs; the browser
   // and ffmpeg are stood in for at the program's edge.
-  'packages/extensions/design': 92,
+  'packages/extensions/design': 95,
   // New on 31 Dec: every branch is driven through a stand-in `claude` that speaks the control
   // protocol. What is left is a start that fails some other way than not being there.
   'packages/extensions/connectors': 96,
