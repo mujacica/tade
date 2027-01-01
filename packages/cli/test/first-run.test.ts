@@ -183,6 +183,7 @@ describe('Git on Windows', () => {
     expect(line).toMatch(/'Git was not installed\. [^']*downloads\/win[^']*'; exit 1$/)
     // Nothing a command line would need escaped.
     expect(line).not.toContain('"')
+    expect(line).toMatch(/^[ -~]+$/)
   })
 
   it('is got by hand where winget is not', async () => {

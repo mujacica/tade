@@ -158,7 +158,8 @@ async function lookAtGit(machine: Machine): Promise<Need> {
 
 /** Git for Windows, from its makers. */
 const GIT_PAGE = 'https://git-scm.com/downloads/win'
-const BY_HAND = `Get it at ${GIT_PAGE}: press “Click here to download”, open what it downloads, and keep every choice as it is.`
+/** In plain letters: a failed install prints it on a console, which may have no others. */
+const BY_HAND = `Get it at ${GIT_PAGE}: download the Setup at the top, open it, and keep every choice as it is.`
 
 /**
  * Git on Windows is Git for Windows: agents run their commands in the Git Bash it
