@@ -15,6 +15,7 @@ import {
   ToolCall,
 } from './node.ts'
 import { PostedNotice } from './notices.ts'
+import { MadeShare } from './pages.ts'
 import { PeekAsk, PeekNow } from './peek.ts'
 import {
   PickAsk,
@@ -889,6 +890,23 @@ export const CAPABILITIES = [
    */
   'jobOpen',
   /**
+   * A document's share links: whether it has one (`document share` read, `pages.ts`'s
+   * `DocumentShareSaid`), and the `share` act that makes one or takes one back. Said by a server's
+   * welcome where a device may share; the made link is on `acted` (`made`), and on no other.
+   */
+  'documentShares',
+  /**
+   * Any document's own bytes in parts (`document download` read, `pages.ts`'s
+   * `DocumentDownloadSaid`), as the away view's Download sends them: **as they are, not cleaned**,
+   * to be saved and never drawn. Said by a server's welcome where it sends them.
+   */
+  'documentDownloads',
+  /**
+   * Where a copied link goes (`link address` read, `pages.ts`'s `LinkAddressSaid`). Said by a
+   * server's welcome where it says.
+   */
+  'linkAddress',
+  /**
    * A nudge that what a glance would say has moved (`changed`), so a device glances again then
    * rather than every few seconds. Sent only to a device whose hello says it, at most once a
    * second; a device still glances on its own now and then, since a nudge may be missed.
@@ -1460,6 +1478,8 @@ export const ServerFrame = z.discriminatedUnion('t', [
     outcome: Outcome.nullable(),
     again: z.boolean(),
     refused: z.string().nullable(),
+    /** The link a `share` made, this once: only its digest is kept. On no other verb's answer. */
+    made: MadeShare.optional(),
   }),
   /** What came of a `tell`: what that place's Tade answered, or why it was not handed over. */
   z.strictObject({
@@ -1710,5 +1730,6 @@ export const ActedOnce = z.strictObject({
   outcome: z.strictObject({ did: z.boolean(), rev: z.string(), said: z.string() }).nullable(),
   again: z.boolean(),
   refused: z.string().min(1).max(300).nullable(),
+  made: MadeShare.optional(),
 })
 export type ActedOnce = z.infer<typeof ActedOnce>

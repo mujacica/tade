@@ -455,7 +455,11 @@ export interface DocumentsWanted {
   html: { task: string; name: string; version?: string | undefined; notes?: string; run?: string }
   tile: { task: string; name: string }
   file: { task: string; name: string; version?: string | undefined }
-  film: { task: string; name: string; version?: string | undefined }
+  /**
+   * `any`, where set, is a document of any kind rather than a film or a PDF: what `tade/1`'s
+   * `document download` asks. A request never sets it: its query is parsed without it.
+   */
+  film: { task: string; name: string; version?: string | undefined; any?: boolean }
   captions: { task: string; name: string }
   versions: { task: string; name: string }
   files: { task: string; name: string }
@@ -498,7 +502,7 @@ export interface WebDocuments {
   files(wanted: DocumentsWanted['files']): Promise<DocumentFiles>
   /** Null where there is no such file to read. */
   file(wanted: DocumentsWanted['file']): Promise<DocumentFile | null>
-  /** A film or a PDF, read from anywhere in it; null where there is no such one. */
+  /** A film or a PDF, or a document of `any` kind, read from anywhere in it; null where there is no such one. */
   ranged(wanted: DocumentsWanted['film']): Promise<DocumentFilm | null>
   /** The captions in the file beside a film, as WebVTT (`captionsOf`); null where there is none. */
   captions(wanted: DocumentsWanted['captions']): Promise<string | null>

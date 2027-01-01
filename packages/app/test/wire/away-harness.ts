@@ -226,6 +226,9 @@ export interface MachineOptions {
   talks?: AwayDeps['talks']
   /** One of the orchestrator's background jobs, opened (`Jobs.opened`). */
   jobOpened?: AwayDeps['jobOpened']
+  /** The share links this machine keeps, and where a copied link goes (`Heart.sharing`, `link`). */
+  sharing?: AwayDeps['sharing']
+  link?: AwayDeps['link']
   talkWith?: AwayDeps['talkWith']
   acting?: boolean
   /** The factory floor, where a test wants requests, doors, runs or workflows in it. */
@@ -619,6 +622,8 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     ...(over.rail === true ? { places: railSource(() => rail) } : {}),
     ...(over.talks === undefined ? {} : { talks: over.talks }),
     ...(over.jobOpened === undefined ? {} : { jobOpened: over.jobOpened }),
+    ...(over.sharing === undefined ? {} : { sharing: over.sharing }),
+    ...(over.link === undefined ? {} : { link: over.link }),
     ...(over.talkWith === undefined ? {} : { talkWith: over.talkWith }),
     host: () => host,
     foot: () => footLines,

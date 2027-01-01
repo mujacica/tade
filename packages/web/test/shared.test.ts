@@ -10,6 +10,7 @@ import {
 } from '@tade/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { WebActing } from '../src/acting.ts'
+import type { Device } from '../src/devices.ts'
 import { type DocumentPiece, noDocuments, noFiles, type WebDocuments } from '../src/documents.ts'
 import { type Asking, allowed, type Guarding } from '../src/guard.ts'
 import { CSRF_HEADER, SHARE_HEADER } from '../src/request.ts'
@@ -457,6 +458,33 @@ describe('a reader', () => {
       expect(
         readFileSync(join(import.meta.dirname, '../src/assets/next', file), 'utf8'),
       ).not.toMatch(/iframe|srcdoc|document\/page/)
+  })
+
+  it('runs none on a link a `tade/1` device made either, which opens as the page’s own does', async () => {
+    const asked: unknown[] = []
+    const set = await setup(undefined, {
+      ...documents,
+      html: async (wanted) => {
+        asked.push(wanted)
+        return { html: '<script>hi()</script>', why: null, scripts: 'on' }
+      },
+    })
+    const device = { id: '0123456789abcdef', clear: false } as Device
+    const origin = { scheme: 'http', host: set.one.host, listener: 'loopback' } as const
+    const body = { key: 'k'.repeat(16), press: 'make', task: TASK, document: 'plan.md' }
+    const got = await set.one.server.linkShare(device, body, { at: set.one.origin, origin })
+    expect(got).toMatchObject({ refused: null, outcome: { did: true } })
+    expect(got.made?.link.startsWith(`${set.one.origin}/s#`)).toBe(true)
+    const token = got.made?.link.split('#')[1] ?? ''
+    expect((await asReader(set.one, '/api/shared', token)).status).toBe(200)
+    const query = '?task=app/fix-login&name=plan.md&run=1'
+    for (const path of ['/api/document/page', '/api/document/scripts'])
+      expect((await asReader(set.one, `${path}${query}`, token)).status, path).not.toBe(200)
+    expect(asked).toEqual([])
+    // What is written down says a link was made, and never which.
+    const line = JSON.stringify(set.one.told)
+    expect(line).toContain('share make')
+    expect(line).not.toContain(token)
   })
 
   it('is out once the link is revoked, expires, or shares are turned off', async () => {

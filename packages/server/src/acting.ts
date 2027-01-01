@@ -81,10 +81,13 @@ export const NO_READS_YET =
   'your Tade on the server is not running, so nothing of its agents’ work can be read yet'
 
 /** Why a server's held Tade answers none of these: each is somewhere else's to say. */
-const SERVER_KEEPS = {
+export const SERVER_KEEPS = {
   devices: 'this server lists your devices itself',
   shares: 'a share link is kept by the laptop that made it: read it there',
   roots: 'a Tade Server opens no project from a device: its owner adds one on its desk',
+  'document share':
+    'a share link is kept by the laptop that made it: share a document from a laptop’s own Tade',
+  'link address': 'a Tade Server’s links open at its own address: copy that one',
 } as const
 
 /** A task's revision on the server: the away view's own rule, over what the server holds of it. */
@@ -582,6 +585,7 @@ export class ServerActs {
         HUNK_READS.includes(ask.name) ||
         TREE_READS.includes(ask.name) ||
         ask.name === 'comments' ||
+        ask.name === 'document download' ||
         (ask.name === 'skills' && ask.task !== 'here')
       ) {
         const project = ask.task.split('/')[0] ?? ''
@@ -596,7 +600,13 @@ export class ServerActs {
       }
       // The devices are the server's to list, never its held Tade's (`Server.devicesSaid`); shares
       // and roots stay on the laptop that made them, and a held Tade shows no path.
-      if (ask.name === 'devices' || ask.name === 'shares' || ask.name === 'roots')
+      if (
+        ask.name === 'devices' ||
+        ask.name === 'shares' ||
+        ask.name === 'roots' ||
+        ask.name === 'document share' ||
+        ask.name === 'link address'
+      )
         return { body: null, refused: SERVER_KEEPS[ask.name] }
       return reads(ask, asker.device)
     }

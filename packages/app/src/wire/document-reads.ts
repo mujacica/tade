@@ -20,9 +20,11 @@ import {
   type DocumentTileSaid,
   type DocumentVersionsSaid,
 } from '@tade/protocol/documents'
+import { DOCUMENT_DOWNLOAD_PIECE, type DocumentDownloadSaid } from '@tade/protocol/pages'
 import {
   DOCUMENT_WHYS,
   type DocumentRow,
+  documentsWanted,
   FILM_NAME,
   noVersions,
   PICTURE_NAME,
@@ -100,7 +102,53 @@ export const BASE64_READS: ReadonlySet<string> = new Set([
   'attachment',
   'document small',
   'document file',
+  'document download',
 ])
+
+/** One part of a document's file from `from` on, as base64, or why there is none, in words. */
+async function partOf(
+  documents: WebDocuments | undefined,
+  wanted: { task: string; name: string; any?: boolean },
+  from: number,
+  file: string,
+  most: number,
+): Promise<{ bytes: number; data: string; file: string } | string> {
+  if (documents === undefined) return DOCUMENT_WHYS.off
+  const one = await documents.ranged(wanted)
+  if (one === null) return DOCUMENT_WHYS.none
+  const moved = file !== '' && file !== one.file
+  const parts: Buffer[] = []
+  try {
+    if (moved || from >= one.bytes) await one.close()
+    else {
+      const to = Math.min(from + most, one.bytes) - 1
+      for await (const part of one.read(from, to)) parts.push(part)
+    }
+  } catch (err) {
+    one.failed(err)
+    return DOCUMENT_WHYS.unread
+  }
+  if (moved) return DOCUMENT_WHYS.moved
+  return { bytes: one.bytes, data: Buffer.concat(parts).toString('base64'), file: one.file }
+}
+
+/**
+ * A part of any document's own bytes (`document download`): the file the page's Download sends,
+ * found and confined by the same half (`wholeOf`), as it is and never cleaned. Null is a name that
+ * is none.
+ */
+export async function downloadPart(
+  documents: WebDocuments | undefined,
+  asked: { task: string; name: string; from: number; file: string | null },
+): Promise<DocumentDownloadSaid | null> {
+  const { task, name, from } = asked
+  if (documentsWanted('file', new URLSearchParams({ task, name })) === null) return null
+  const wanted = { task, name, any: true }
+  const part = await partOf(documents, wanted, from, asked.file ?? '', DOCUMENT_DOWNLOAD_PIECE)
+  return typeof part === 'string'
+    ? { from, bytes: 0, data: '', file: '', why: part }
+    : { from, ...part, why: null }
+}
 
 /**
  * The protocol's reads over this machine's own documents half; `small`, what makes a picture
@@ -264,29 +312,12 @@ export function documentReads(
         const said: DocumentFileSaid = { type: null, from, bytes: 0, data: '', file: '', why }
         return JSON.stringify(said)
       }
-      const documents = half()
-      if (documents === undefined) return none(DOCUMENT_WHYS.off)
-      const one = await documents.ranged({ task, name })
-      if (one === null) return none(DOCUMENT_WHYS.none)
-      const moved = file !== '' && file !== one.file
-      const parts: Buffer[] = []
-      try {
-        if (moved || from >= one.bytes) await one.close()
-        else {
-          const to = Math.min(from + DOCUMENT_FILE_PIECE, one.bytes) - 1
-          for await (const part of one.read(from, to)) parts.push(part)
-        }
-      } catch (err) {
-        one.failed(err)
-        return none(DOCUMENT_WHYS.unread)
-      }
-      if (moved) return none(DOCUMENT_WHYS.moved)
+      const part = await partOf(half(), { task, name }, from, file, DOCUMENT_FILE_PIECE)
+      if (typeof part === 'string') return none(part)
       const said: DocumentFileSaid = {
         type: FILM_NAME.test(name) ? 'video/mp4' : 'application/pdf',
         from,
-        bytes: one.bytes,
-        data: Buffer.concat(parts).toString('base64'),
-        file: one.file,
+        ...part,
         why: null,
       }
       return JSON.stringify(said)

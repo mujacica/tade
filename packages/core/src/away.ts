@@ -175,6 +175,7 @@ export const ACTING_IS_NOT_YOU =
   'put a to-do or a reminder of your own on it, reword one of your own or leave one until a time, ' +
   'start an agent for each thing an agent left, or leave them all, ' +
   'delete a document for a reason that is written down, ' +
+  'make a link that opens a document to anybody who has it or take one back, ' +
   'and close a project: closing deletes nothing and stops nothing, but the project’s own ' +
   'settings go with it. It can also start a new agent in your own words, open a folder as a project, ' +
   'open or close a chat, start a thread in a channel or pin, mute, follow, move, link or archive one, mark what is new in threads read or keep it unread, ' +

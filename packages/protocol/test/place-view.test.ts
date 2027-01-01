@@ -172,6 +172,10 @@ describe('a read of a place, by name', () => {
       'comments',
       // One background job opened, by its id (`jobOpen`).
       'job',
+      // A document's links, its own bytes, and where a copied link goes.
+      'document share',
+      'document download',
+      'link address',
     ])
     const body = 'x'.repeat(READ_MOST)
     const answer = { t: 'readed', id: 'd1', body, refused: null }

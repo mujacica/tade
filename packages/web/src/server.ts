@@ -116,6 +116,7 @@ import {
   renewedCookie,
   sessionOf,
 } from './sessions.ts'
+import { carryShare, Made } from './share-act.ts'
 import { carryShared, shareBase, sharesHere } from './shared.ts'
 import { followShell } from './shell-follow.ts'
 import { carryShell, SHELL_WHYS, shellBefore, shellCursor, shellNamed } from './shells.ts'
@@ -258,6 +259,8 @@ export function webServer(opts: ServerOptions): WebServer {
   // exists to stop. `listen` awaits it too, so a window that is up has already
   // read what the last one did.
   let read: Promise<void> | null = null
+  /** The links made over `tade/1` lately, for a repeat of the key that made each. */
+  const linksMade = new Made()
   const readReceipts = (): Promise<void> => {
     read ??= receipts.open()
     return read
@@ -1455,6 +1458,38 @@ export function webServer(opts: ServerOptions): WebServer {
   }
 
   /**
+   * A share of a document made or taken back by a `tade/1` device (`away-link.ts`): `carryShare`,
+   * the page's own press. Its link opens at the linked Server that keeps it or the public name, as
+   * a page's does, and otherwise at the origin this device came in at, as a page puts its own.
+   */
+  async function linkShare(device: Device, body: unknown, door: LinkAt): Promise<LinkCarried> {
+    await readReceipts()
+    const request = randomUUID()
+    const sharing = opts.sharing
+    const answered = await carryShare(body, {
+      sharing,
+      base: sharing?.at?.() ?? (shareBase(opts.surface) || door.at),
+      made: linksMade,
+      receipts,
+      surface: opts.surface,
+      origin: door.origin,
+      clear: device.clear,
+      device: device.id,
+      now: now(),
+      request,
+    })
+    linkTold(request, answered, ({ task, ...detail }) => ({
+      type: 'web_did',
+      ...(task === '' ? {} : { task }),
+      detail,
+    }))
+    return {
+      ...linkSaid(answered),
+      ...(answered.made === null ? {} : { made: answered.made }),
+    }
+  }
+
+  /**
    * The terminals and agents' screens as a `tade/1` device's `shells` read lists them, at the
    * door it came in at. Agent rows are marked `agent: true`; devices filter their Terminals list.
    */
@@ -2194,6 +2229,7 @@ export function webServer(opts: ServerOptions): WebServer {
     linkAct,
     linkMenu,
     linkShell,
+    linkShare,
     linkShells,
     linkAsk,
     linkHand,

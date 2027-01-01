@@ -31,6 +31,55 @@ describe('page reads', () => {
     expect([...PLAIN_READ_PAGES]).toEqual([...PLAIN_PAGES])
   })
 
+  it('says a document’s links without one, and where a copied link goes', async () => {
+    const row = (n: number) => ({
+      id: n.toString(16).padStart(16, '0'),
+      comments: true,
+      at: new Date(Date.UTC(2026, 11, 1, 0, n)).toISOString(),
+      until: '2026-12-31T00:00:00.000Z',
+    })
+    const asked: unknown[] = []
+    const reads = pageReads({
+      documentShare: async (what) => {
+        asked.push(what)
+        const shares = Array.from({ length: 43 }, (_, n) => ({
+          ...row(n),
+          title: 'plan.md',
+          project: 'app',
+          task: what.task,
+          document: what.document,
+          changes: false,
+          by: '',
+          waiting: [],
+        }))
+        return { cannot: null, days: 7, comments: false, shares: shares as never }
+      },
+      link: () => ({ base: 'https://tade.example.com', m: 'm1' }),
+    })
+    const go = (name: string, task: string, query = '') =>
+      reads.read(ask(name, task, query), '', 56 * 1024, signal)
+    const said = JSON.parse((await go('document share', 'app/a', 'name=plan.md')) as string)
+    expect(asked).toEqual([{ task: 'app/a', document: 'plan.md' }])
+    expect(said).toMatchObject({ cannot: null, days: 7, comments: false, more: 3 })
+    expect(said.shares).toHaveLength(40)
+    expect(said.shares[0]).toEqual(row(42))
+    expect(await go('document share', 'app/a')).toBeNull()
+    expect(JSON.parse((await go('link address', 'here')) as string)).toEqual({
+      base: 'https://tade.example.com',
+      m: 'm1',
+    })
+    const alone = pageReads({ link: () => null })
+    const here = await alone.read(ask('link address', 'here'), '', 56 * 1024, signal)
+    expect(JSON.parse(here as string)).toEqual({ base: null, m: null })
+    for (const [name, task, query] of [
+      ['document share', 'app/a', 'name=plan.md'],
+      ['document download', 'app/a', 'name=plan.md'],
+    ] as const)
+      expect(await alone.read(ask(name, task, query), '', 56 * 1024, signal), name).toMatchObject({
+        refused: expect.any(String),
+      })
+  })
+
   it('says a settings group as the page draws it, each change with the `was` `set` takes', async () => {
     const page: PlainPage = {
       ...plainNone('settings', null),

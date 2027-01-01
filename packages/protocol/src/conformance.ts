@@ -67,6 +67,10 @@ import {
   ChatFoundPageSaid,
   ChatPlaceSaid,
   DevicesSaid,
+  DOCUMENT_DOWNLOAD_PIECE,
+  DocumentDownloadSaid,
+  DocumentShareSaid,
+  LinkAddressSaid,
   ListsSaid,
   NotesSaid,
   PlainSaid,
@@ -3505,6 +3509,95 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(newer.raw.closed).toBeNull()
     })
 
+    /** One read of this machine, and its answer. */
+    const readOf = async (raw: Raw, id: string, name: ReadName, task: string, query: string) => {
+      raw.send({ t: 'read', id, place: 'here', ask: { name, task, n: null, query } })
+      return raw.next('readed', (frame) => frame.id === id)
+    }
+
+    it('sends any document’s own bytes in parts that join, and never another writing’s', async () => {
+      const token = await sessionOf(server, await linkDevice(server))
+      const { raw, welcome } = await socket(token)
+      if (!server.versioned || welcome.caps.documentDownloads !== true) {
+        if (welcome.caps.documentDownloads !== true)
+          expect(welcome.why.documentDownloads).toBeTruthy()
+        return
+      }
+      const words = `# A plan\n\n${'é'.repeat(DOCUMENT_DOWNLOAD_PIECE / 2)}the end\n`
+      const { task, name } = await server.versioned(['was', words])
+      const part = async (id: string, query: string) =>
+        DocumentDownloadSaid.parse(
+          JSON.parse(
+            (await readOf(raw, id, 'document download', task, `name=${name}${query}`)).body ?? '{}',
+          ),
+        )
+      const whole = Buffer.from(words)
+      const first = await part('dl1', '')
+      expect(first).toMatchObject({ from: 0, bytes: whole.length, why: null })
+      const last = await part('dl2', `&from=${DOCUMENT_DOWNLOAD_PIECE}&file=${first.file}`)
+      const joined = Buffer.concat([first, last].map((one) => Buffer.from(one.data, 'base64')))
+      expect(joined.equals(whole)).toBe(true)
+      const moved = await part('dl3', '&from=1&file=another')
+      expect(moved.data).toBe('')
+      expect(moved.why).toBeTruthy()
+      for (const query of ['name=../a.md', `name=${name}&version=1`, ''])
+        expect((await readOf(raw, `dl${query}`, 'document download', task, query)).body).toBeNull()
+      expect(raw.closed).toBeNull()
+    })
+
+    it('makes a document’s link, says it has one without saying it, and takes it back', async () => {
+      const token = await sessionOf(server, await linkDevice(server))
+      const { raw, welcome } = await socket(token)
+      const share = async (id: string, body: object) => {
+        raw.send({ t: 'act', id, verb: 'share', body })
+        return raw.next('acted', (frame) => frame.id === id)
+      }
+      if (welcome.caps.documentShares !== true) {
+        expect(welcome.why.documentShares).toBeTruthy()
+        const refused = await share('sh0', {
+          key: 'sharekey-none',
+          press: 'make',
+          task: 'demo/plan',
+          document: 'a.md',
+        })
+        expect(refused.refused).toBeTruthy()
+        expect(refused.made).toBeUndefined()
+        return
+      }
+      if (!server.versioned) return
+      const { task, name } = await server.versioned(['was', '# A plan'])
+      const look = async (id: string) =>
+        DocumentShareSaid.parse(
+          JSON.parse((await readOf(raw, id, 'document share', task, `name=${name}`)).body ?? '{}'),
+        )
+      expect(await look('sl1')).toMatchObject({ cannot: null, shares: [] })
+      const make = { key: 'sharekey-made', press: 'make', task, document: name }
+      const made = await share('sh1', make)
+      expect(made).toMatchObject({ refused: null, again: false, outcome: { did: true } })
+      expect(made.made?.link).toMatch(/^https?:\/\/[^/]+\/s#\S+$/)
+      expect(await share('sh2', make)).toMatchObject({ again: true, made: made.made })
+      const held = await look('sl2')
+      expect(held.shares.map((one) => one.id)).toEqual([made.made?.id])
+      expect(JSON.stringify(held)).not.toContain(made.made?.link.split('#')[1] ?? 'no link')
+      const none = await share('sh3', { ...make, key: 'sharekey-none', document: 'gone.md' })
+      expect(none.made).toBeUndefined()
+      expect(none.outcome?.did).toBe(false)
+      expect(none.outcome?.said).toBeTruthy()
+      const back = { key: 'sharekey-back', press: 'revoke', id: made.made?.id }
+      expect(await share('sh4', back)).toMatchObject({ outcome: { did: true } })
+      expect((await look('sl3')).shares).toEqual([])
+      expect(raw.closed).toBeNull()
+    })
+
+    it('says where a copied link goes, or why it does not', async () => {
+      const token = await sessionOf(server, await linkDevice(server))
+      const { raw, welcome } = await socket(token)
+      if (welcome.caps.linkAddress !== true) return expect(welcome.why.linkAddress).toBeTruthy()
+      const got = await readOf(raw, 'la1', 'link address', 'here', '')
+      LinkAddressSaid.parse(JSON.parse(got.body ?? '{}'))
+      expect((await readOf(raw, 'la2', 'link address', 'here', 'x=1')).body).toBeNull()
+    })
+
     it('reads the versions of a document, and what each was, only to a device whose hello says documentVersions', async () => {
       const device = await linkDevice(server)
       const token = await sessionOf(server, device)
@@ -5150,6 +5243,119 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(small.bytes).toBeLessThanOrEqual(THUMB_BYTES)
       const older = await socket(token, { streams: true })
       for (const one of (await view(older.raw, 'p3')).lines) expect(one).not.toHaveProperty('files')
+    })
+
+    it('keeps the name and kind of a file said in a thread, and hands its own bytes back', async () => {
+      const token = await sessionOf(server, await linkDevice(server, 'phone'))
+      const { raw, welcome } = await socket(token, {
+        streams: true,
+        says: true,
+        acts: true,
+        attachments: true,
+        hands: true,
+      })
+      const { caps } = welcome
+      if (!server.threading || !caps.hands || !caps.attachments || !caps.acts) return
+      const { topic } = await server.threading()
+      let asked = 0
+      const hand = async (name: string, bytes: Buffer) => {
+        const given = key()
+        for (let from = 0; ; from += HAND_PIECE) {
+          const id = `hf${++asked}`
+          const last = from + HAND_PIECE >= bytes.length
+          const data = bytes.subarray(from, from + HAND_PIECE).toString('base64')
+          raw.send({ t: 'hand', id, key: given, name, from, data, last })
+          const got = await raw.next('handed', (frame) => frame.id === id)
+          if (last) return got.file ?? ''
+        }
+      }
+      const read = async (name: ReadName, query: Record<string, string>) => {
+        const id = `hr${++asked}`
+        const ask = { name, task: 'here', n: null, query: new URLSearchParams(query).toString() }
+        raw.send({ t: 'read', id, place: 'here', ask })
+        const got = await raw.next('readed', (frame) => frame.id === id)
+        expect(got.refused, name).toBeNull()
+        return JSON.parse(got.body ?? '{}')
+      }
+      const filesIn = async (thread: string) =>
+        ThreadViewSaid.parse(await read('thread', { thread })).lines.find(
+          (line) => line.files !== undefined,
+        )?.files
+      const attachment = async (id: string, size: 'thumb' | 'whole', from = 0) =>
+        AttachmentSaid.parse(
+          await read('attachment', { id, size, ...(from ? { from: `${from}` } : {}) }),
+        )
+
+      // Longer than one answer carries, so its parts have to join.
+      const bytes = Buffer.from(Array.from({ length: ATTACHMENT_PIECE + 100 }, (_, n) => n % 251))
+      const plan = { id: await hand('plan for friday.pdf', bytes), name: 'plan for friday.pdf' }
+      const notes = { id: await hand('notes.txt', bytes), name: 'notes.txt' }
+      const shot = {
+        id: await hand(ATTACHED.name, Buffer.from(attachedPicture())),
+        name: ATTACHED.name,
+      }
+      // The same bytes under another name are another file.
+      expect(notes.id).not.toBe(plan.id)
+      // Handed over and never said, it is nobody's to read.
+      expect((await attachment(plan.id, 'whole')).why).toBe('gone')
+
+      raw.send({
+        t: 'say',
+        id: 'hs',
+        conversation: `thread:${topic}`,
+        text: 'the plan and a picture of it',
+        key: key(),
+        files: [plan.id, shot.id],
+      })
+      await raw.next('said', (frame) => frame.id === 'hs')
+      expect(await filesIn(topic)).toEqual([
+        { ...plan, picture: false },
+        { ...shot, picture: true },
+      ])
+
+      const first = await attachment(plan.id, 'whole')
+      expect(first).toMatchObject({
+        type: 'application/octet-stream',
+        bytes: bytes.length,
+        why: null,
+      })
+      const rest = await attachment(plan.id, 'whole', ATTACHMENT_PIECE)
+      const joined = Buffer.concat([first, rest].map((one) => Buffer.from(one.data, 'base64')))
+      expect(joined.equals(bytes)).toBe(true)
+      // What is no picture has no small one; a picture is sent as what it is.
+      expect(await attachment(plan.id, 'thumb')).toMatchObject({ type: null, why: 'gone' })
+      expect(await attachment(shot.id, 'whole')).toMatchObject({ type: 'image/png', why: null })
+
+      // A thread begun with them names them the same way.
+      const places = PlacesSaid.parse(await read('places', {}))
+      const channel = places.channels.find((one) => one.name === THREADED_CHANNEL)?.key
+      const start = async (files: string[]) => {
+        const id = `ha${++asked}`
+        const body = {
+          machine: 'here',
+          key: key(),
+          rev: 0,
+          change: 'start',
+          thread: '',
+          channel,
+          text: 'what do these say',
+          files,
+          was: '-',
+        }
+        raw.send({ t: 'act', id, verb: 'thread', body })
+        return (await raw.next('acted', (frame) => frame.id === id)).outcome
+      }
+      const begun = await start([notes.id, shot.id])
+      expect(begun?.did).toBe(true)
+      expect(await filesIn(begun?.rev ?? '')).toEqual([
+        { ...notes, picture: false },
+        { ...shot, picture: true },
+      ])
+      expect((await attachment(notes.id, 'whole')).bytes).toBe(bytes.length)
+      // One naming a file that is not here starts nothing.
+      const none = await start(['0123456789abcdef01234567'])
+      expect(none?.did ?? false).toBe(false)
+      expect(raw.closed).toBeNull()
     })
 
     it('starts a topic’s own agent and stops it, at the rev drawn (THREADS-FLOW.md §7.3)', async () => {
@@ -7170,6 +7376,14 @@ export function clientConformance(name: string, make: ClientMaker): void {
       const first = await client.act('park', body)
       expect(first.outcome?.did).toBe(true)
       expect(await client.act('park', body)).toMatchObject({ again: true, outcome: first.outcome })
+    })
+
+    it('is handed the link a share made, and no link by any other answer', async () => {
+      await linked()
+      const body = { key: 'sharekey-12345', press: 'make', task: 'demo/plan', document: 'no.md' }
+      const none = await client.act('share', body)
+      expect(none.outcome?.did).toBe(false)
+      expect('made' in none).toBe(false)
     })
 
     it('takes a terminal and types into it', async () => {

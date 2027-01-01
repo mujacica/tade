@@ -59,7 +59,7 @@ import { askToLink, pollOnce } from '@tade/protocol/linking'
 import { JobSaid } from '@tade/protocol/pages'
 import type { Asker } from '@tade/protocol/serve'
 import { TODOS_READ_PAGE } from '@tade/protocol/todos'
-import { WorkKept } from '@tade/web'
+import { ShareStore, WorkKept } from '@tade/web'
 import { postedOf } from '@tade/web/noticed'
 import type { WorkSource } from '@tade/workbench'
 import { ThreadAsks } from '@tade/workbench/thread-asks'
@@ -76,13 +76,14 @@ import type { Wiring } from '../../src/wire/context.ts'
 import { requireHighlighter } from '../../src/wire/highlighter.ts'
 import { ProjectsHere } from '../../src/wire/projects-here.ts'
 import { ThreadModelChange } from '../../src/wire/thread-model-change.ts'
-import { ThreadMore } from '../../src/wire/thread-more.ts'
+import { fileNamed, ThreadMore } from '../../src/wire/thread-more.ts'
 import { ThreadReads } from '../../src/wire/thread-reads.ts'
 import { commandSaid } from '../../src/wire/thread-say.ts'
 import { ThreadTalk } from '../../src/wire/thread-talk.ts'
 import { Threads } from '../../src/wire/threads.ts'
 import type { TalkWith } from '../../src/wire/web-asking.ts'
 import type { AwayDeps } from '../../src/wire/web-deps.ts'
+import { keptFiles } from '../../src/wire/web-files.ts'
 import { runWorkJob } from '../../src/wire/work.ts'
 import type { WorkDoor } from '../../src/wire/work-door.ts'
 import { closeAll, type Machine, machine, revOf, waitFor } from './away-harness.ts'
@@ -210,6 +211,8 @@ async function laptop(
     talks?: AwayDeps['talks']
     talkWith?: AwayDeps['talkWith']
     jobOpened?: AwayDeps['jobOpened']
+    sharing?: AwayDeps['sharing']
+    link?: AwayDeps['link']
   } = {},
 ): Promise<Machine> {
   const one: Machine = await machine({
@@ -380,8 +383,11 @@ function threadsFor(wire: Wiring): AwayDeps['threads'] {
     calledState: () => 'working',
     jobOf: () => ({ title: null, doing: null, model: null }),
     liveIn: () => ({ called: 'working', doing: null, worked: null }),
-    fileOf: async (id) =>
-      id === THREAD_FILE_ID ? { name: ATTACHED.name, picture: true, path: '/kept/file' } : null,
+    // A handed file by its id, out of where devices' files are kept, as `heart.ts` looks it up.
+    fileOf: async (id) => {
+      const path = await keptFiles(wire.opts.home).path(id)
+      return path === null ? null : { ...fileNamed(path), path }
+    },
     // A stood-in agent's state word, what it knows and its fresh start: the window's own shapes.
     doingOf: (thread) => {
       const one = agents.get(thread.key)
@@ -452,12 +458,16 @@ function threadsFor(wire: Wiring): AwayDeps['threads'] {
         ?.fold.threads.some((one) =>
           one.lines.some((line) => line.files?.some((file) => file.id === id)),
         ) ?? false,
-    say: async (thread, text, key, device, _files, to) => {
+    say: async (thread, text, key, device, files, to) => {
       try {
         // A thread's own command at the machine, as `heart.ts` routes it (`commandSaid`).
-        const said = { thread, text, key, device, files: 0 }
+        const said = { thread, text, key, device, files: files?.length ?? 0 }
         if ((await commandSaid(threads, talk, said)) !== null) return null
-        await talk.say(thread, text, { from: { device, key }, ...(to ? { to } : {}) })
+        await talk.say(thread, text, {
+          from: { device, key },
+          files: (files ?? []).map((one) => ({ ...one, ...fileNamed(one.path) })),
+          ...(to ? { to } : {}),
+        })
         return null
       } catch (err) {
         return String(err)
@@ -1463,6 +1473,62 @@ describe('tade/1 at a laptop’s Away: what only a laptop’s door is', () => {
       await new Promise((done) => setTimeout(done, 10))
     expect(one.away.macPosts()).toBe(false)
     quiet.close()
+  })
+
+  it('makes, says and takes back a document’s link over tade/1, and says where links go', async () => {
+    const standing = { enabled: true, days: 7, comments: true }
+    const store = new ShareStore({ home: tmp('tade-link-shares-') })
+    const one = await laptop({
+      sharing: {
+        store,
+        standing: () => standing,
+        shareable: async (what) =>
+          what.document === 'plan.md'
+            ? null
+            : `${what.task} has no document called ${what.document}.`,
+        send: async () => null,
+      },
+      link: () => ({ base: 'https://tade.example.com', m: 'm1' }),
+    })
+    const url = `http://127.0.0.1:${one.port}`
+    const { token } = await linked(one, url)
+    const ws = await hello(url, token)
+    const welcome = await frame(ws, (got) => got.t === 'welcome')
+    expect(welcome.caps).toMatchObject({
+      documentShares: true,
+      documentDownloads: true,
+      linkAddress: true,
+    })
+    const act = async (id: string, body: object) => {
+      ws.send(JSON.stringify({ t: 'act', id, verb: 'share', body }))
+      return frame(ws, (got) => got.t === 'acted' && got.id === id)
+    }
+    const read = async (id: string, name: string, task: string, query: string) => {
+      ws.send(JSON.stringify({ t: 'read', id, place: 'here', ask: { name, task, n: null, query } }))
+      return frame(ws, (got) => got.t === 'readed' && got.id === id)
+    }
+    const make = { key: 'k'.repeat(16), press: 'make', task: 'app/a', document: 'plan.md' }
+    const made = await act('s1', make)
+    expect(made).toMatchObject({ refused: null, outcome: { did: true } })
+    const { id, link } = made.made as { id: string; link: string }
+    // No Server and no public name: it opens at the address the device came in at.
+    expect(link.startsWith(`${url}/s#`)).toBe(true)
+    expect(store.live().map((share) => share.id)).toEqual([id])
+    const look = await read('r1', 'document share', 'app/a', 'name=plan.md')
+    expect(JSON.parse(String(look.body)).shares.map((row: { id: string }) => row.id)).toEqual([id])
+    expect(String(look.body)).not.toContain(link.split('#')[1])
+    const none = await act('s2', { ...make, key: 'n'.repeat(16), document: 'gone.md' })
+    expect(none).toMatchObject({
+      outcome: { did: false, said: 'app/a has no document called gone.md.' },
+    })
+    expect(none.made).toBeUndefined()
+    expect(await act('s3', { key: 'r'.repeat(16), press: 'revoke', id })).toMatchObject({
+      outcome: { did: true },
+    })
+    expect(store.live()).toEqual([])
+    const address = await read('r2', 'link address', 'here', '')
+    expect(JSON.parse(String(address.body))).toEqual({ base: 'https://tade.example.com', m: 'm1' })
+    ws.close()
   })
 
   it('opens a background job over tade/1, its output read then and no key in it', async () => {

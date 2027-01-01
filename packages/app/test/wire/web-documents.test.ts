@@ -23,11 +23,12 @@ import {
   DocumentTileSaid,
   DocumentVersionsSaid,
 } from '@tade/protocol/documents'
+import { DOCUMENT_DOWNLOAD_PIECE } from '@tade/protocol/pages'
 import { DOCUMENT_PICTURE, DOCUMENT_PIECE, DOCUMENT_TILE, type DocumentOnly } from '@tade/web'
 import { keepVersion } from '@tade/workbench'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
-import { documentReads } from '../../src/wire/document-reads.ts'
+import { documentReads, downloadPart } from '../../src/wire/document-reads.ts'
 import {
   documentName,
   documentScopes,
@@ -707,6 +708,66 @@ describe('a film', () => {
     expect(await read().captions(asked('b.mp4'))).toBeNull()
     expect(await read().captions(asked('a.srt'))).toBeNull()
     expect(troubles).toEqual([])
+  })
+})
+
+describe('a document downloaded over tade/1', () => {
+  const part = (name: string, from = 0, file: string | null = null, task = TASK) =>
+    downloadPart(read(), { task, name, from, file })
+
+  it('is its own bytes in parts that join, whatever kind it is, and not cleaned', async () => {
+    const page = `<script>hi()</script> s3cret-key-value-1234\n${'é'.repeat(DOCUMENT_DOWNLOAD_PIECE)}`
+    await wrote('a.html', page)
+    const whole = Buffer.from(page)
+    const parts: Buffer[] = []
+    let file: string | null = null
+    for (let from = 0; from < whole.length; from += DOCUMENT_DOWNLOAD_PIECE) {
+      const got = await part('a.html', from, file)
+      expect(got).toMatchObject({ from, bytes: whole.length, why: null })
+      parts.push(Buffer.from(got?.data ?? '', 'base64'))
+      file = got?.file ?? null
+    }
+    expect(parts).toHaveLength(3)
+    expect(Buffer.concat(parts).equals(whole)).toBe(true)
+    // Past its end there is nothing, and it is the same writing still.
+    expect(await part('a.html', whole.length, file)).toMatchObject({ data: '', file, why: null })
+    await wrote('b.zip', PNG)
+    expect((await part('b.zip'))?.data).toBe(PNG.toString('base64'))
+    // The read older devices have is still a film's or a PDF's alone.
+    const older = DocumentFileSaid.parse(
+      JSON.parse((await documentReads(() => read()).file?.(TASK, 'a.html', 0, '')) ?? ''),
+    )
+    expect(older).toMatchObject({ data: '', why: 'there is no such document' })
+    expect(troubles).toEqual([])
+  })
+
+  it('is refused for another task’s, one nobody wrote, a link out of the folder and a climb', async () => {
+    await wrote('theirs.md', 'theirs', 'site/checkout')
+    await wrote('a.md', 'a')
+    const outside = join(home, 'outside.md')
+    await writeFile(outside, 'outside words')
+    await symlink(outside, pathOf('link.md'))
+    say('document_ready', TASK, { produces: pathOf('link.md'), bytes: 13 })
+    for (const name of ['theirs.md', 'gone.md', 'link.md'])
+      expect(await part(name), name).toEqual({
+        from: 0,
+        bytes: 0,
+        data: '',
+        file: '',
+        why: 'there is no such document',
+      })
+    for (const name of ['../a.md', '/etc/passwd', 'x/../../a.md'])
+      expect((await part(name))?.data ?? '', name).toBe('')
+    expect((await part('theirs.md', 0, null, 'site/checkout'))?.bytes).toBe(6)
+  })
+
+  it('never joins a part of another writing onto the last', async () => {
+    await wrote('a.md', 'one')
+    const first = await part('a.md')
+    await wrote('a.md', 'another, longer')
+    const next = await part('a.md', 1, first?.file ?? null)
+    expect(next?.data).toBe('')
+    expect(next?.why).toBeTruthy()
   })
 })
 

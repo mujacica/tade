@@ -686,6 +686,10 @@ describe('the sentences', () => {
     for (const [verb, clause] of Object.entries(names)) {
       expect(said, `${verb}: ${clause}`).toContain(clause)
     }
+    // `tade/1`'s own act, no route's verb: a document's share link (`share-act.ts`).
+    expect(said).toContain(
+      'make a link that opens a document to anybody who has it or take one back',
+    )
   })
 
   it('say what a device talking to Tade is', () => {

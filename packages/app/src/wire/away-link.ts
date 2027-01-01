@@ -41,6 +41,7 @@ import {
   type ReadAsk,
   type Readed,
   SETTINGS_READS,
+  SHARE_VERB,
   SHELL_READS,
   THREAD_MODEL_READS,
   THREAD_READS,
@@ -377,6 +378,9 @@ const NOT_HELD: Readonly<Record<(typeof PAGE_CAPS)[number], string>> = {
   roots: 'this machine opens no project from a device',
   docComments: 'this machine shows the comments on its documents on its Away page',
   jobOpen: 'this machine opens its background jobs only on its own screens',
+  documentShares: 'this machine keeps no share links',
+  documentDownloads: 'this machine sends its documents whole on its Away page',
+  linkAddress: 'this machine does not say where its links go: copy its own address',
 }
 const NOT_USAGE = 'this machine shows what its agents used on its Away page'
 
@@ -1080,6 +1084,12 @@ export class AwayBackend implements LinkBackend {
       if (this.deps.shells === undefined)
         return { outcome: null, again: false, refused: NOT_SHELLS }
       return server.linkShell(awayDevice(asker), body, door)
+    }
+    // A document's link made or taken back: the page's own Share, by its own switch.
+    if (verb === SHARE_VERB) {
+      if (this.deps.pages?.documentShares !== true)
+        return { outcome: null, again: false, refused: NOT_HELD.documentShares }
+      return server.linkShare(awayDevice(asker), body, door)
     }
     return server.linkAct(awayDevice(asker), verb, body, door)
   }

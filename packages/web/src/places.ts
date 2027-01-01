@@ -305,6 +305,9 @@ export interface PlaceReadAsk {
     | 'roots'
     | 'comments'
     | 'job'
+    | 'document share'
+    | 'document download'
+    | 'link address'
   task: string
   n: number | null
   query: string

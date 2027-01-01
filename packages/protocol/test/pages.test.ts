@@ -6,10 +6,14 @@ import {
   chatFindAsked,
   chatPageAsked,
   commentsAsked,
+  documentDownloadAsked,
+  documentShareAsked,
   jobOpenAsked,
+  linkAddressAsked,
   listsAsked,
   notesAsked,
   plainAsked,
+  ShareAct,
   saidFindAsked,
   skillsAsked,
 } from '../src/pages.ts'
@@ -29,6 +33,37 @@ describe('the rest of what a device reads', () => {
     for (const cap of PAGE_CAPS) expect(CAPABILITIES).toContain(cap)
     expect(CAPABILITIES).toContain('changed')
     expect(isPageRead('work')).toBe(false)
+  })
+
+  it('asks for a document’s links and its bytes by name, and for where links go by nothing', () => {
+    const plan = { task: 'app/a', name: 'plan.md' }
+    expect(documentShareAsked(ask('app/a', 'name=plan.md'))).toEqual(plan)
+    for (const query of ['', 'name=', 'name=a&name=b', 'name=a&run=1'])
+      expect(documentShareAsked(ask('app/a', query)), query).toBeNull()
+    expect(documentShareAsked(ask('here', 'name=plan.md'))).toBeNull()
+    expect(documentDownloadAsked(ask('app/a', 'name=plan.md'))).toEqual({
+      ...plan,
+      from: 0,
+      file: null,
+    })
+    expect(documentDownloadAsked(ask('app/a', 'name=plan.md&from=40960&file=f1'))).toEqual({
+      ...plan,
+      from: 40_960,
+      file: 'f1',
+    })
+    for (const query of ['', 'name=a&from=-1', 'name=a&from=x', 'name=a&file=', 'name=a&version=1'])
+      expect(documentDownloadAsked(ask('app/a', query)), query).toBeNull()
+    expect(linkAddressAsked(ask('here'))).toBe(true)
+    expect(linkAddressAsked(ask('here', 'of=t'))).toBe(false)
+    expect(linkAddressAsked(ask('app/a'))).toBe(false)
+  })
+
+  it('takes a share act as a making or a taking back, and nothing that widens one', () => {
+    const make = { key: 'k'.repeat(16), press: 'make', task: 'app/a', document: 'plan.md' }
+    expect(ShareAct.safeParse(make).success).toBe(true)
+    expect(ShareAct.safeParse({ ...make, comments: false }).success).toBe(true)
+    for (const more of [{ changes: true }, { document: null }, { press: 'send' }, { key: 'k' }])
+      expect(ShareAct.safeParse({ ...make, ...more }).success).toBe(false)
   })
 
   it('takes a plain page by name and the route’s own keys alone', () => {

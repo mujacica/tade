@@ -262,6 +262,9 @@ export const PAGE_READ_NAMES: ReadonlySet<PlaceReadAsk['name']> = new Set([
   'roots',
   'comments',
   'job',
+  'document share',
+  'document download',
+  'link address',
 ] as const)
 
 /** Why one of them is not read here: this Tade shows it only on its page. */

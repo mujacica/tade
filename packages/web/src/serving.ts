@@ -449,6 +449,8 @@ export interface LinkCarried {
   again: boolean
   /** Why it was not carried, in Tade's words. */
   refused: string | null
+  /** The link a `share` made, this once; on no other act's answer. */
+  made?: { id: string; link: string }
 }
 
 /** The away view, as the window holds it. */
@@ -548,6 +550,11 @@ export interface WebServer {
    * word that it is this machine's (`thisMachine`), never the device's.
    */
   linkShell(device: Device, body: unknown, door: LinkAt): Promise<LinkCarried>
+  /**
+   * A `tade/1` device's share of a document, made or taken back (`share` verb): `carryShare`, the
+   * page's own `/api/shares` press, its link opening where the page's would.
+   */
+  linkShare(device: Device, body: unknown, door: LinkAt): Promise<LinkCarried>
   /** The terminals as a `tade/1` device's `shells` read lists them: the page's `/api/shells`, and how it is shown them. */
   linkShells(device: Device, door: LinkAt): ShellsOut
 }

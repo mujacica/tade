@@ -1184,8 +1184,15 @@ first.** What breaks quietly:
   asked for as `gallery=1` (`documentsAskOf`), and two reads (`DOCUMENT_GALLERY_READS`) refused in
   words to a device that did not say it. `documentFiles` is two reads and no field: `document file`
   (a film's or a PDF's own bytes from anywhere, `DOCUMENT_FILE_PIECE` at a time, of the writing
-  `file` names) and `document captions`; anything with words is never sent as its bytes, which are
-  not cleaned. `documentVersions` is two reads and no field too: `document versions` (the versions
+  `file` names) and `document captions`; a document with words is never sent as its bytes by
+  these, which a device draws and nobody cleaned. `documentDownloads` is where it is: `document
+  download`, any document's own bytes as the page's Download sends them, **to be saved and never
+  drawn**, through the same `wholeOf`.
+  `documentShares` is a read and an act: `document share` (its live links, never a link) and `share`
+  (`share-act.ts`), which is `/api/shares`'s own press with a receipt, **held by Settings › Shares
+  and a trusted origin and not by the acting switch**, as on the page. The link is on `acted.made`
+  that once; the receipt, the journal and the read never carry it. `linkAddress` is `you.link`
+  (`link address`): the base a copied link goes in front of. A Tade Server says no to both. `documentVersions` is two reads and no field too: `document versions` (the versions
   kept of one, a page at a time) and `document version` (one's words, in `document piece`'s own
   answer, `version` always named), so `document piece` never takes a `version`.
   `handedOver` is a read and a field: `document files` (all a document's task handed

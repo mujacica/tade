@@ -134,6 +134,7 @@ import {
 } from './node.ts'
 import type { PostedNotice } from './notices.ts'
 import { fitCalled } from './packed.ts'
+import type { MadeShare } from './pages.ts'
 import type { PeekAsk, PeekNow } from './peek.ts'
 import {
   ATTACHMENT_READS,
@@ -168,6 +169,7 @@ import {
   type Relayed,
   SETTINGS_READS,
   SHARE_MS,
+  SHARE_VERB,
   SHELL_READS,
   type ShareAsk,
   THREAD_MODEL_READS,
@@ -537,6 +539,12 @@ export interface BackendCapabilities {
   docComments?: boolean
   /** Whether it opens one of its orchestrator's background jobs (`job`, `jobOpen`). */
   jobOpen?: boolean
+  /** Whether a device may share a document: the `document share` read and the `share` act. */
+  documentShares?: boolean
+  /** Whether it sends any document's own bytes in parts (`document download`). */
+  documentDownloads?: boolean
+  /** Whether it says where a copied link goes (`link address`). */
+  linkAddress?: boolean
   /**
    * Whether it nudges a device when what a glance says has moved (`changed`): it calls the
    * function `LinkServer.changed` hands its embedder, and the server sends `changed` frames.
@@ -757,7 +765,13 @@ export interface LinkBackend {
     asker: Asker,
     verb: string,
     body: unknown,
-  ): Promise<{ outcome: Outcome | null; again: boolean; refused: string | null }>
+  ): Promise<{
+    outcome: Outcome | null
+    again: boolean
+    refused: string | null
+    /** The link a `share` made, this once; on no other verb's answer. */
+    made?: MadeShare
+  }>
   /**
    * A lane's terminal; `bytes` is handed what it shows. A string is why not,
    * and a `Refusal` why not with a code a client decides by.
@@ -1662,13 +1676,21 @@ export class LinkServer {
         again: false,
         refused: caps(this.backend).steerFiles ?? NO_STEER_FILES_HERE,
       })
-    const acted: ActedOnce = this.backend.capabilities.acts
-      ? await this.backend.act(asker, parsed.data.verb, parsed.data.body)
-      : {
-          outcome: null,
-          again: false,
-          refused: this.backend.capabilities.why.acts ?? 'no acts here',
-        }
+    const shares = parsed.data.verb === SHARE_VERB
+    if (shares && this.backend.capabilities.documentShares !== true)
+      return send(res, 200, {
+        outcome: null,
+        again: false,
+        refused: caps(this.backend).documentShares ?? NO_PAGE_HERE.documentShares,
+      })
+    const acted: ActedOnce =
+      shares || this.backend.capabilities.acts
+        ? await this.backend.act(asker, parsed.data.verb, parsed.data.body)
+        : {
+            outcome: null,
+            again: false,
+            refused: this.backend.capabilities.why.acts ?? 'no acts here',
+          }
     send(res, 200, acted)
   }
 
@@ -3440,7 +3462,17 @@ class Peer {
         return this.out({ t: 'pushed', id: frame.id, outcome: pushed })
       }
       case 'act': {
-        if (!this.backend.capabilities.acts)
+        // A share only where the welcome said a device may, and by its own switch rather than acting's.
+        const shares = frame.verb === SHARE_VERB
+        if (shares && !this.readsPage('documentShares'))
+          return this.out({
+            t: 'acted',
+            id: frame.id,
+            outcome: null,
+            again: false,
+            refused: caps(this.backend).documentShares ?? NO_PAGE_HERE.documentShares,
+          })
+        if (!shares && !this.backend.capabilities.acts)
           return this.out({
             t: 'acted',
             id: frame.id,

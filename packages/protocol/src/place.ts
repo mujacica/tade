@@ -502,6 +502,10 @@ export const READS = [
   'roots',
   'comments',
   'job',
+  // A document shared, downloaded whole, and where a copied link goes (`pages.ts`).
+  'document share',
+  'document download',
+  'link address',
 ] as const
 export type ReadName = (typeof READS)[number]
 
@@ -523,9 +527,18 @@ export const PAGE_READS = {
   roots: 'roots',
   comments: 'docComments',
   job: 'jobOpen',
+  'document share': 'documentShares',
+  'document download': 'documentDownloads',
+  'link address': 'linkAddress',
 } as const satisfies Partial<Record<ReadName, string>>
 export type PageRead = keyof typeof PAGE_READS
 export type PageCap = (typeof PAGE_READS)[PageRead]
+
+/**
+ * The act that makes a document's share link or takes one back (`pages.ts`'s `ShareAct`): taken
+ * only where the welcome says `documentShares`, and the one act answered with `made`.
+ */
+export const SHARE_VERB = 'share'
 
 /** The capabilities `PAGE_READS` are said under, each once. */
 export const PAGE_CAPS: readonly PageCap[] = [...new Set(Object.values(PAGE_READS))]

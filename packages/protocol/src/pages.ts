@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ATTACHMENT_PIECE } from './attachments.ts'
 
 // The rest of what a device reads of the machine that is not a task, a tree or a glance — parity
 // audit G5, G7, G8, G10, G11 — each **the very answer the machine's own away view gives a page**
@@ -748,6 +749,128 @@ export function jobOpenAsked(ask: {
   if (where === 'from') return { id, from: Number(at) }
   return where === 'before' ? { id, before: Number(at) } : null
 }
+
+// ── a document shared, downloaded, and where a copied link goes ──────────────────────────────
+
+/** A share link just made: its id, which takes it back, and the address, said this once. */
+export const MadeShare = z.strictObject({
+  id: z.string().regex(/^[0-9a-f]{16}$/),
+  link: z.string().min(1).max(600),
+})
+export type MadeShare = z.infer<typeof MadeShare>
+
+/** The most of a document's live links one `document share` read lists, the newest. */
+export const DOCUMENT_SHARES_MOST = 40
+
+/** One live link to a document. Never the link itself: only its digest is kept. */
+export const DocumentShareRow = z.strictObject({
+  id: z.string().regex(/^[0-9a-f]{16}$/),
+  /** Whether its readers may comment. */
+  comments: z.boolean(),
+  at: When,
+  /** When it stops opening. */
+  until: When,
+})
+export type DocumentShareRow = z.infer<typeof DocumentShareRow>
+
+/** What a `document share` read answers: whether the document has a live link, and may have one. */
+export const DocumentShareSaid = z.strictObject({
+  /** Why no link can be made for it now, in words; null where one can. */
+  cannot: Why,
+  /** How many days a link made now opens for. */
+  days: Count,
+  /** Whether a link made now lets its readers comment, unless the act says otherwise. */
+  comments: z.boolean(),
+  /** Its live links, the newest first; empty where it has none. */
+  shares: z.array(DocumentShareRow).max(DOCUMENT_SHARES_MOST),
+  /** How many more it has than are listed. */
+  more: Count,
+})
+export type DocumentShareSaid = z.infer<typeof DocumentShareSaid>
+
+/**
+ * The `share` act's body, its `key` a repeat's: a link made to one document, or one taken back by
+ * its id. The making is answered with `made` on `acted`, and again by its key only while the
+ * machine that made it is up.
+ */
+export const ShareAct = z.discriminatedUnion('press', [
+  z.strictObject({
+    key: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
+    press: z.literal('make'),
+    task: z.string().min(1).max(300),
+    document: z.string().min(1).max(300),
+    comments: z.boolean().optional(),
+  }),
+  z.strictObject({
+    key: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
+    press: z.literal('revoke'),
+    id: z.string().regex(/^[0-9a-f]{16}$/),
+  }),
+])
+export type ShareAct = z.infer<typeof ShareAct>
+
+/** The most bytes of a document one `document download` read carries: base64 of it fits a frame. */
+export const DOCUMENT_DOWNLOAD_PIECE = ATTACHMENT_PIECE
+
+/**
+ * A `document download` read's answer: a document's own bytes from `from` on, whatever its kind.
+ * `file` says which writing of it they are of and is sent with the next: a part of another writing
+ * is said in `why` rather than joined onto the last. **Not cleaned**: to be saved, never drawn.
+ */
+export const DocumentDownloadSaid = z.strictObject({
+  from: Count,
+  /** How many bytes the whole file is. */
+  bytes: Count,
+  /** This part, as standard base64; empty past the end, and where there is none. */
+  data: Words(Math.ceil((DOCUMENT_DOWNLOAD_PIECE * 4) / 3) + 4),
+  file: Words(64),
+  why: Why,
+})
+export type DocumentDownloadSaid = z.infer<typeof DocumentDownloadSaid>
+
+/**
+ * Where a copied link goes, as the away view's Copy link has it (`you.link`): a linked Tade
+ * Server's address, with this machine's id there as `m`. `base` null: no Server is linked, and the
+ * device's own address for this machine is the one.
+ */
+export const LinkAddressSaid = z.strictObject({
+  base: Words(300).nullable(),
+  m: Words(100).nullable(),
+})
+export type LinkAddressSaid = z.infer<typeof LinkAddressSaid>
+
+type PageAsk = { task: string; query: string; n: number | null }
+
+/** A query's fields, each at most once and only these; null for anything else. */
+function fieldsOf(ask: PageAsk, known: readonly string[]): URLSearchParams | null {
+  const query = new URLSearchParams(ask.query)
+  const keys = [...query.keys()]
+  if (ask.n !== null || new Set(keys).size !== keys.length) return null
+  return keys.every((key) => known.includes(key)) ? query : null
+}
+
+/** What a `document share` read asks: `task` the document's task, the query `name=…`. */
+export function documentShareAsked(ask: PageAsk): { task: string; name: string } | null {
+  const name = fieldsOf(ask, ['name'])?.get('name') ?? ''
+  return name === '' || ask.task === 'here' ? null : { task: ask.task, name }
+}
+
+/** What a `document download` read asks: `task` its task, the query `name=…[&from=N][&file=…]`. */
+export function documentDownloadAsked(
+  ask: PageAsk,
+): { task: string; name: string; from: number; file: string | null } | null {
+  const query = fieldsOf(ask, ['name', 'from', 'file'])
+  const name = query?.get('name') ?? ''
+  const from = query?.get('from') ?? '0'
+  const file = query?.get('file') ?? null
+  if (name === '' || ask.task === 'here' || !/^\d{1,12}$/.test(from)) return null
+  if (file !== null && (file === '' || file.length > 64)) return null
+  return { task: ask.task, name, from: Number(from), file }
+}
+
+/** Whether a `link address` read asks what it may: `task` is `here`, and nothing in the query. */
+export const linkAddressAsked = (ask: PageAsk): boolean =>
+  ask.task === 'here' && ask.n === null && ask.query === ''
 
 // ── the fit: one frame ───────────────────────────────────────────────────────────────────────
 

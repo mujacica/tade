@@ -749,8 +749,8 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
       return { name: name.split('/').at(-1) ?? name, bytes: size, read }
     },
 
-    async ranged({ task, name, version }) {
-      if (!FILM_NAME.test(name) && !PDF_NAME.test(name)) return null
+    async ranged({ task, name, version, any }) {
+      if (any !== true && !FILM_NAME.test(name) && !PDF_NAME.test(name)) return null
       const got = await wholeOf(task, name, version)
       if (got === null) return null
       const { handle, size, file } = got

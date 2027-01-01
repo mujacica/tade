@@ -21,6 +21,7 @@ import type {
   NodeVerb,
   ToolCall,
 } from './node.ts'
+import type { MadeShare } from './pages.ts'
 import type { PeekAsk, PeekNow } from './peek.ts'
 // Types only, like every import here: `place.ts` is zod, and the desk's browser loads this file alone.
 import type {
@@ -338,6 +339,9 @@ const PAGE_READ_CAPS: Readonly<Record<string, PageCapName>> = {
   roots: 'roots',
   comments: 'docComments',
   job: 'jobOpen',
+  'document share': 'documentShares',
+  'document download': 'documentDownloads',
+  'link address': 'linkAddress',
 }
 
 /** Why a device is sent no `changed`: its machine does not say when a glance moves. */
@@ -365,6 +369,12 @@ export const NO_PAGE_HERE: Readonly<Record<PageCapName, string>> = {
     'that Tade is older than this device and reads no comments on a document for it: update it',
   jobOpen:
     'that Tade is older than this device and opens no background job for it: update it, or open it on its Away page',
+  documentShares:
+    'that Tade is older than this device and shares no document for it: update it, or share it on its Away page',
+  documentDownloads:
+    'that Tade is older than this device and sends no document whole: update it, or download it on its Away page',
+  linkAddress:
+    'that Tade is older than this device and does not say where its links go: copy this device’s own address for it',
 }
 
 /** Why a look says no project's queue or schedules' revision: the server's welcome does not say `queuePresses`. */
@@ -600,6 +610,8 @@ export interface Acted {
   outcome: Outcome | null
   again: boolean
   refused: string | null
+  /** The link a `share` made, this once; absent on every other answer. */
+  made?: MadeShare
 }
 
 export interface Terminal {
@@ -940,9 +952,22 @@ export class LinkClient {
    * asks for a passkey of its own: the device's session is the whole of it.
    */
   async act(verb: string, body: unknown): Promise<Acted> {
+    // `place.ts`'s `SHARE_VERB`, said again: an older Tade is never asked for a link.
+    const welcome = this.welcomed
+    if (verb === 'share' && welcome !== null && welcome.caps.documentShares !== true)
+      return {
+        outcome: null,
+        again: false,
+        refused: welcome.why.documentShares ?? NO_PAGE_HERE.documentShares,
+      }
     const answer = await this.request({ t: 'act', id: this.id('a'), verb, body })
     if (answer.t === 'acted')
-      return { outcome: answer.outcome, again: answer.again, refused: answer.refused }
+      return {
+        outcome: answer.outcome,
+        again: answer.again,
+        refused: answer.refused,
+        ...(answer.made === undefined ? {} : { made: answer.made }),
+      }
     if (answer.t === 'refused') return { outcome: null, again: false, refused: answer.why }
     throw new Error(`the server answered an act with ${answer.t}`)
   }

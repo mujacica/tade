@@ -13,6 +13,11 @@ import {
   commentsAsked,
   DEVICES_READ_MOST,
   DevicesSaid,
+  DOCUMENT_SHARES_MOST,
+  DocumentDownloadSaid,
+  DocumentShareSaid,
+  documentDownloadAsked,
+  documentShareAsked,
   framed,
   hereAsked,
   JOB_WORDS_MOST,
@@ -20,7 +25,9 @@ import {
   jobOpenAsked,
   LIST_ROWS_MOST,
   LISTS_READ_MOST,
+  LinkAddressSaid,
   ListsSaid,
+  linkAddressAsked,
   listsAsked,
   NOTE_READ_WORDS,
   NOTES_READ_MOST,
@@ -42,6 +49,7 @@ import {
 import type {
   CallAnswer,
   ChatPlace,
+  documentShares,
   FoundPage,
   JobRead,
   PlainPage,
@@ -106,6 +114,20 @@ export interface PageDoors {
     ask: { id: string; from?: number; before?: number },
     most: number,
   ) => Promise<JobRead | null>
+  /** One document's links, and why none can be made (`documentShares`); absent where none are kept. */
+  documentShare?: (what: {
+    task: string
+    document: string
+  }) => Promise<Awaited<ReturnType<typeof documentShares>>>
+  /** A part of any document's own bytes (`downloadPart`); null for a name that is none. */
+  download?: (asked: {
+    task: string
+    name: string
+    from: number
+    file: string | null
+  }) => Promise<DocumentDownloadSaid | null>
+  /** Where a copied link goes: a linked Tade Server and this machine's id there; null for none. */
+  link?: () => { base: string; m: string | null } | null
 }
 
 /**
@@ -199,6 +221,12 @@ export function pageReads(doors: PageDoors): WebPageReads {
           return commentsRead(doors, ask)
         case 'job':
           return jobRead(doors, ask, most)
+        case 'document share':
+          return documentShareRead(doors, ask)
+        case 'document download':
+          return downloadRead(doors, ask)
+        case 'link address':
+          return linkRead(doors, ask)
         default:
           return null
       }
@@ -673,6 +701,42 @@ async function commentsRead(doors: PageDoors, ask: PlaceReadAsk): Answer {
     why: null,
   }
   return JSON.stringify(CommentsSaid.parse(said))
+}
+
+/** Whether one document has a live link, and may have one: the newest first, and never a link. */
+async function documentShareRead(doors: PageDoors, ask: PlaceReadAsk): Answer {
+  const asked = documentShareAsked(ask)
+  if (asked === null) return null
+  if (doors.documentShare === undefined) return off('its share links')
+  const got = await doors.documentShare({ task: asked.task, document: asked.name })
+  const shares = got.shares.toSorted((a, b) => b.at.localeCompare(a.at))
+  const said: DocumentShareSaid = {
+    cannot: got.cannot === null ? null : got.cannot.slice(0, 300),
+    days: got.days,
+    comments: got.comments,
+    shares: shares
+      .slice(0, DOCUMENT_SHARES_MOST)
+      .map(({ id, comments, at, until }) => ({ id, comments, at, until })),
+    more: Math.max(0, shares.length - DOCUMENT_SHARES_MOST),
+  }
+  return JSON.stringify(DocumentShareSaid.parse(said))
+}
+
+/** A part of a document's own bytes, as they are. */
+async function downloadRead(doors: PageDoors, ask: PlaceReadAsk): Answer {
+  const asked = documentDownloadAsked(ask)
+  if (asked === null) return null
+  if (doors.download === undefined) return off('its documents whole')
+  const said = await doors.download(asked)
+  return said === null ? null : JSON.stringify(DocumentDownloadSaid.parse(said))
+}
+
+/** Where a copied link goes, as the page's Copy link is told it (`you.link`). */
+async function linkRead(doors: PageDoors, ask: PlaceReadAsk): Answer {
+  if (!linkAddressAsked(ask)) return null
+  if (doors.link === undefined) return off('where its links go')
+  const at = doors.link()
+  return JSON.stringify(LinkAddressSaid.parse({ base: at?.base ?? null, m: at?.m ?? null }))
 }
 
 /** How much of what a job printed is read first: less than a frame, since its escapes take room. */

@@ -292,6 +292,16 @@ export class ScriptedThreads {
     return null
   }
 
+  /** A file handed over, by its id, as a line names it; null where none is kept (`ScriptedBackend.hand`). */
+  fileOf: (id: string) => AttachmentFile | null = () => null
+
+  /** Whether a line of any thread names a file: only such a one is read back (`threadFileSaid`). */
+  namesFile(id: string): boolean {
+    return [...this.threads.values()].some((one) =>
+      one.lines.some((line) => line.files?.some((file) => file.id === id)),
+    )
+  }
+
   /** A line said into a thread's conversation (`say`), as the person: a new line brings an archived one back. */
   said(
     key: string,
@@ -733,14 +743,17 @@ export class ScriptedThreads {
           return { did: false, rev: '-', said: MENTIONS_SAY }
         const asks = this.asked(null, text, picked)
         if (typeof asks === 'string') return { did: false, rev: '-', said: asks }
+        // Every file it names has to be here still, before anything is written.
+        const files: AttachmentFile[] = []
+        for (const id of Array.isArray(call.files) ? (call.files as unknown[]) : []) {
+          const one = typeof id === 'string' ? this.fileOf(id) : null
+          if (one === null)
+            return { did: false, rev: 'gone', said: 'a file that came with it is not here' }
+          files.push(one)
+        }
         this.file(key, { home: channel.key, title })
         const held = this.threads.get(key)
         if (held) held.model = str('model')
-        const files = Array.isArray(call.files)
-          ? (call.files as unknown[])
-              .filter((id): id is string => typeof id === 'string')
-              .map((id) => ({ id, name: `${id.slice(0, 6)}.png`, picture: true }))
-          : undefined
         // Its own agent, told the words where it is who they ask.
         const own = `here/${key.slice('topic:'.length)}`
         const to = asks.map((id) => (id === NEW_AGENT ? own : id))
@@ -753,7 +766,7 @@ export class ScriptedThreads {
             turns: 0,
             told: false,
           }
-        if (text !== '') this.said(key, text, files, to)
+        if (text !== '' || files.length > 0) this.said(key, text, files, to)
         return {
           did: true,
           rev: key,

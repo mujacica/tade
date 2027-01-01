@@ -48,10 +48,19 @@ import {
   chatFindAsked,
   chatPageAsked,
   commentsAsked,
+  DOCUMENT_DOWNLOAD_PIECE,
+  type DocumentDownloadSaid,
+  type DocumentShareRow,
+  type DocumentShareSaid,
+  documentDownloadAsked,
+  documentShareAsked,
+  linkAddressAsked,
   listsAsked,
+  type MadeShare,
   notesAsked,
   type PlainSaid,
   plainAsked,
+  ShareAct,
   saidFindAsked,
   skillsAsked,
 } from './pages.ts'
@@ -70,6 +79,7 @@ import {
   CATCH_UP_READS,
   CHANNEL_READS,
   READ_MOST,
+  SHARE_VERB,
   THREAD_MODEL_READS,
   THREAD_READS,
 } from './place.ts'
@@ -188,6 +198,9 @@ export class ScriptedBackend implements LinkBackend {
     hunks: true,
     settings: true,
     threads: true,
+    documentShares: true,
+    documentDownloads: true,
+    linkAddress: true,
     why: {
       cards: 'a scripted Tade keeps no accounts or projects of its own',
       linkEdits: 'a scripted Tade keeps no links of its own to change',
@@ -468,7 +481,14 @@ export class ScriptedBackend implements LinkBackend {
     file: { name: string; bytes: Uint8Array },
   ): Promise<string | { refused: string }> {
     if (file.bytes.length === 0) return { refused: 'that file is empty' }
-    const id = createHash('sha256').update(file.bytes).digest('hex').slice(0, 24)
+    // By its name and its bytes, as a laptop keeps one (`keptFiles`): the same bytes under another
+    // name are another file.
+    const id = createHash('sha256')
+      .update(file.name)
+      .update('\0')
+      .update(file.bytes)
+      .digest('hex')
+      .slice(0, 24)
     this.handed.set(id, file)
     return id
   }
@@ -501,6 +521,8 @@ export class ScriptedBackend implements LinkBackend {
     const named: AttachmentFile[] = (files ?? []).map((id, which) => {
       const file = this.handed.get(id) as { name: string; bytes: Uint8Array }
       const type = pictureType(file.name)
+      // A thread's file goes by the id it was handed over as, and is read back by it.
+      if (threaded !== null) return { id, name: file.name, picture: type !== null }
       const line = `${at}-0-${which}`
       // Too small a server to make it small: the whole picture stands in for its thumbnail.
       if (type !== null)
@@ -527,7 +549,7 @@ export class ScriptedBackend implements LinkBackend {
     })
     this.saids.set(key, { seq: said.seq, text })
     // Words in a thread are its lines too (`scripted-threads.ts`).
-    if (threaded !== null) this.threads.said(threaded, text, undefined, to)
+    if (threaded !== null) this.threads.said(threaded, text, named, to)
     if (!conversation.startsWith('orchestrator:')) return { seq: said.seq, again: false }
     if (this.turns.has(conversation)) return { seq: said.seq, again: false }
     const began = this.turn(asker.user, conversation, true)
@@ -652,7 +674,12 @@ export class ScriptedBackend implements LinkBackend {
     asker: Asker,
     verb: string,
     body: unknown,
-  ): Promise<{ outcome: Outcome | null; again: boolean; refused: string | null }> {
+  ): Promise<{
+    outcome: Outcome | null
+    again: boolean
+    refused: string | null
+    made?: MadeShare
+  }> {
     // The threads' verbs (`scripted-threads.ts`), each once per key.
     const threaded = this.threads.act(verb, body)
     if (threaded === 'malformed') return { outcome: null, again: false, refused: 'malformed' }
@@ -665,6 +692,7 @@ export class ScriptedBackend implements LinkBackend {
     }
     if (verb === 'quit') return this.quit(asker, body)
     if (verb === 'steer') return this.steer(body)
+    if (verb === SHARE_VERB) return this.share(body)
     const call = body as { task?: unknown; was?: unknown; key?: unknown; parked?: unknown } | null
     const fields = new Set(['task', 'was', 'key', 'rev', 'parked'])
     if (
@@ -759,6 +787,61 @@ export class ScriptedBackend implements LinkBackend {
    * as a laptop's window re-checks it (`BackgroundJobs.quitAs`): only one
    * still running, at `was` `running`; once per key.
    */
+  /** The links made to its documents, by id, and what each key's making was answered with. */
+  readonly shares = new Map<string, { task: string; document: string; row: DocumentShareRow }>()
+  private readonly madeLinks = new Map<string, MadeShare>()
+  /** Why no link can be made, as a test sets it: a machine whose shares are turned off says so. */
+  sharesOff: string | null = null
+  /** Where a copied link goes, as a test sets it; null is no linked Tade Server. */
+  linkedAt: { base: string; m: string | null } | null = null
+
+  private cannotShare(task: string, name: string): string | null {
+    if (this.sharesOff !== null) return this.sharesOff
+    return this.documents.has(`${task}\n${name}`) ? null : `${task} has no document called ${name}.`
+  }
+
+  /** A document's link made or taken back, each once per key: the link is on the making's answer. */
+  private share(body: unknown): {
+    outcome: Outcome | null
+    again: boolean
+    refused: string | null
+    made?: MadeShare
+  } {
+    const asked = ShareAct.safeParse(body)
+    if (!asked.success) return { outcome: null, again: false, refused: 'malformed' }
+    const act = asked.data
+    const held = this.madeLinks.get(act.key)
+    const before = this.acted.get(act.key)
+    if (before)
+      return { outcome: before, again: true, refused: null, ...(held ? { made: held } : {}) }
+    let outcome: Outcome
+    let made: MadeShare | undefined
+    if (act.press === 'revoke')
+      outcome = this.shares.delete(act.id)
+        ? { did: true, rev: 'gone', said: 'That link opens nothing now.' }
+        : { did: false, rev: 'none', said: 'That link has expired or was revoked.' }
+    else {
+      const cannot = this.cannotShare(act.task, act.document)
+      if (cannot !== null) outcome = { did: false, rev: 'none', said: cannot }
+      else {
+        const id = randomBytes(8).toString('hex')
+        made = { id, link: `https://scripted.test/s#${randomBytes(24).toString('base64url')}` }
+        const at = Date.now()
+        const row = {
+          id,
+          comments: act.comments ?? true,
+          at: new Date(at).toISOString(),
+          until: new Date(at + 7 * 86_400_000).toISOString(),
+        }
+        this.shares.set(id, { task: act.task, document: act.document, row })
+        this.madeLinks.set(act.key, made)
+        outcome = { did: true, rev: id, said: `A link to ${act.document} was made.` }
+      }
+    }
+    this.acted.set(act.key, outcome)
+    return { outcome, again: false, refused: null, ...(made ? { made } : {}) }
+  }
+
   private quit(
     asker: Asker,
     body: unknown,
@@ -882,7 +965,16 @@ export class ScriptedBackend implements LinkBackend {
   readonly settings = new Map<string, { value: string; fallback: string; was: string }>()
 
   /** Its threads and channels, as a test files them (`scripted-threads.ts`). */
-  readonly threads = new ScriptedThreads()
+  readonly threads = this.threadsHeld()
+
+  private threadsHeld(): ScriptedThreads {
+    const threads = new ScriptedThreads()
+    threads.fileOf = (id) => {
+      const file = this.handed.get(id)
+      return file ? { id, name: file.name, picture: pictureType(file.name) !== null } : null
+    }
+    return threads
+  }
 
   /**
    * The pictures said with a message, by id, as a test sets them (`attached`): the whole one and
@@ -945,12 +1037,27 @@ export class ScriptedBackend implements LinkBackend {
     })
   }
 
+  /**
+   * A file a thread's line names, by the id it was handed over as: a picture drawn, standing in for
+   * its own small one, and anything else whole and only to be saved, with no small one.
+   */
+  private threadFile(id: string, size: 'thumb' | 'whole') {
+    const file = this.threads.namesFile(id) ? this.handed.get(id) : undefined
+    const type = file === undefined ? null : pictureType(file.name)
+    if (file === undefined || (type === null && size === 'thumb')) return undefined
+    const sent = { type: type ?? 'application/octet-stream', bytes: file.bytes }
+    return { ...sent, thumb: { ...sent, width: 1, height: 1 } }
+  }
+
   /** An `attachment` read of its own: the small one in one piece, the whole one from `from`. */
   private readAttachment(ask: ReadAsk): Readed {
     const wanted = attachmentWanted(ask.task, ask.query)
     if (wanted === null || ask.n !== null)
       return { body: null, refused: 'that read was not one this machine answers' }
-    const held = wanted.record === null ? this.pictures.get(wanted.id) : undefined
+    const held =
+      wanted.record === null
+        ? (this.pictures.get(wanted.id) ?? this.threadFile(wanted.id, wanted.size))
+        : undefined
     const said =
       held === undefined
         ? noAttachment(wanted, 'gone')
@@ -971,6 +1078,26 @@ export class ScriptedBackend implements LinkBackend {
       return this.threads.read(ask)
     if (ask.name === 'settings')
       return readSettingsOf(this.settings, ask, this.happenings.get(by) ?? NOTICE_HAPPENINGS)
+    if (ask.name === 'link address')
+      return linkAddressAsked(ask)
+        ? { body: JSON.stringify(this.linkedAt ?? { base: null, m: null }), refused: null }
+        : { body: null, refused: 'that read was not one this machine answers' }
+    if (ask.name === 'document share') {
+      const asked = documentShareAsked(ask)
+      if (asked === null)
+        return { body: null, refused: 'that read was not one this machine answers' }
+      const said: DocumentShareSaid = {
+        cannot: this.cannotShare(asked.task, asked.name),
+        days: 7,
+        comments: true,
+        shares: [...this.shares.values()]
+          .filter((one) => one.task === asked.task && one.document === asked.name)
+          .map((one) => one.row)
+          .reverse(),
+        more: 0,
+      }
+      return { body: JSON.stringify(said), refused: null }
+    }
     return readDocumentsOf(this.documents, ask)
   }
 
@@ -1238,6 +1365,25 @@ export function readDocumentsOf(
       why: one === undefined ? 'there is no such document' : 'it is not a picture',
     }
     return { body: JSON.stringify(small), refused: null }
+  }
+  if (ask.name === 'document download') {
+    const asked = documentDownloadAsked(ask)
+    const parts = asked?.name.split('/') ?? ['']
+    if (asked === null || parts.some((part) => part === '' || part === '.' || part === '..'))
+      return { body: null, refused: 'that read was not one this machine answers' }
+    const one = documents.get(`${asked.task}\n${asked.name}`)
+    const whole = one?.film?.bytes ?? new TextEncoder().encode(one?.words ?? '')
+    const moved = one !== undefined && asked.file !== null && asked.file !== 'f1'
+    const there = one !== undefined && !moved
+    const piece = there ? whole.slice(asked.from, asked.from + DOCUMENT_DOWNLOAD_PIECE) : []
+    const said: DocumentDownloadSaid = {
+      from: asked.from,
+      bytes: there ? whole.length : 0,
+      data: Buffer.from(piece).toString('base64'),
+      file: there ? 'f1' : '',
+      why: moved ? 'it was written again' : there ? null : 'there is no such document',
+    }
+    return { body: JSON.stringify(said), refused: null }
   }
   if (ask.name === 'document file' || ask.name === 'document captions') {
     const name = query.get('name') ?? ''

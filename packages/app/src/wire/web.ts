@@ -51,6 +51,7 @@ import {
   connectWhere,
   type Device,
   DevicesUnread,
+  documentShares,
   factsOf,
   findHere,
   footOut,
@@ -142,7 +143,7 @@ import { cardReads } from './card-reads.ts'
 import { sendRefused } from './comments.ts'
 import { commitReads } from './commit-reads.ts'
 import { type Actions, notify, type Subject, type Submits, type Wiring, why } from './context.ts'
-import { BASE64_READS, documentReads } from './document-reads.ts'
+import { BASE64_READS, documentReads, downloadPart } from './document-reads.ts'
 import { hooksFor } from './doorbell.ts'
 import { fileReads } from './file-reads.ts'
 import { FoundKept } from './found-loud.ts'
@@ -825,7 +826,8 @@ export class Away implements Subject {
       if (read.body === null || BASE64_READS.has(ask.name)) return read
       // The roots a project opens from are paths by what they are, read only where paths are shown.
       // So is the folder a job runs in, and its command: its half cleaned both as its page shows them.
-      if (ask.name === 'roots' || ask.name === 'job') return read
+      // And a linked Server's address is one it is reached by, copied as it is.
+      if (ask.name === 'roots' || ask.name === 'job' || ask.name === 'link address') return read
       return { body: JSON.stringify(hidePathsIn(JSON.parse(read.body))), refused: null }
     }
   }
@@ -871,6 +873,11 @@ export class Away implements Subject {
       roots: here,
       docComments: true,
       jobOpen: here && this.deps.jobOpened !== undefined,
+      // A share is kept by the laptop that made it, and only its own devices make one.
+      documentShares: here && this.deps.sharing !== undefined,
+      documentDownloads: true,
+      // A Tade Server's own links go to its own address, which its device already has.
+      linkAddress: here && this.deps.link !== undefined,
     }
   }
 
@@ -926,6 +933,9 @@ export class Away implements Subject {
       ...(sharing === undefined
         ? {}
         : { shares: () => sharesAnswer({}, '', sharing, shareBase(this.surface())) }),
+      ...(sharing === undefined ? {} : { documentShare: (what) => documentShares(what, sharing) }),
+      download: (asked) => downloadPart(this.documentsHalf().documents, asked),
+      ...(opened === null || this.deps.link === undefined ? {} : { link: this.deps.link }),
       roots: () => opened?.roots() ?? null,
       comments: (task, name) => documentComments(this.wire.opts.client, task, name, sharing),
       ...(opened === null || this.deps.jobOpened === undefined

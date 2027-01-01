@@ -53,7 +53,7 @@ import type {
 } from '@tade/protocol/serve'
 import { SHELL_VERB, type ShellLook, type ShellWhyName } from '@tade/protocol/shells'
 import type { ProjectStanding } from '@tade/protocol/standing'
-import type { ServerActs } from './acting.ts'
+import { SERVER_KEEPS, type ServerActs } from './acting.ts'
 import {
   CONVERSATION_TYPES,
   type Conversations,
@@ -415,6 +415,11 @@ export class ServerBackend implements LinkBackend {
       docComments: true,
       // A background job's command and output are one machine's, as its to-do list is.
       jobOpen: false,
+      // Any document's own bytes, in a project the person may read, by their own Tade.
+      documentDownloads: true,
+      // A share is kept by the laptop that made it, and a server's links open at its own address.
+      documentShares: false,
+      linkAddress: false,
       devices: this.opts.devicesOf !== undefined,
       // A share is kept by the laptop that made it, and a server opens no project from a device.
       roots: false,
@@ -425,6 +430,8 @@ export class ServerBackend implements LinkBackend {
         todos: 'a Tade Server’s people share one journal, so each machine keeps its own to-do list',
         jobOpen:
           'a Tade Server’s people share one journal, so a background job opens only on its own machine',
+        documentShares: SERVER_KEEPS['document share'],
+        linkAddress: SERVER_KEEPS['link address'],
         inThread: 'a Tade Server keeps what was asked in a thread in the thread itself',
         roots: 'a Tade Server opens no project from a device: its owner adds one on its desk',
         ...(this.opts.devicesOf ? {} : { devices: 'this server lists no devices to a device' }),

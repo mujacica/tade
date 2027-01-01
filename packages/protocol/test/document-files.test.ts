@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { NO_DOCUMENT_FILES, NO_DOCUMENT_VERSIONS } from '../src/client.ts'
+import { LinkClient, NO_DOCUMENT_FILES, NO_DOCUMENT_VERSIONS } from '../src/client.ts'
 import { LINK_PATH, PROTOCOL, ServerFrame, sessionProof } from '../src/frames.ts'
 import { makeDeviceKey, signWith } from '../src/keys.ts'
 import { askToLink, pollOnce } from '../src/linking.ts'
@@ -14,6 +14,9 @@ it('says it sends no film, PDF or version where its Tade does not, and refuses o
   const backend = new ScriptedBackend()
   backend.capabilities.documentFiles = false
   backend.capabilities.documentVersions = false
+  backend.capabilities.documentShares = false
+  backend.capabilities.documentDownloads = false
+  backend.capabilities.linkAddress = false
   const server = await LinkServer.open({ backend })
   const url = `http://127.0.0.1:${await server.listen(0)}`
   const post = async (path: string, body: object) =>
@@ -66,8 +69,77 @@ it('says it sends no film, PDF or version where its Tade does not, and refuses o
       socket.send(JSON.stringify({ t: 'read', id: name, place: 'here', ask }))
       expect(await readed).toMatchObject({ body: null, refused })
     }
+    // Nor shares, downloads or says where its links go: each said why, and refused when asked for.
+    for (const [cap, name, task] of [
+      ['documentShares', 'document share', 'demo/plan'],
+      ['documentDownloads', 'document download', 'demo/plan'],
+      ['linkAddress', 'link address', 'here'],
+    ] as const) {
+      expect(welcome.caps[cap], cap).not.toBe(true)
+      expect(welcome.why[cap], cap).toBeTruthy()
+      const readed = next('readed')
+      const ask = { name, task, n: null, query: task === 'here' ? '' : 'name=a.md' }
+      socket.send(JSON.stringify({ t: 'read', id: cap, place: 'here', ask }))
+      const got = await readed
+      expect(got.body, name).toBeNull()
+      expect(got.refused, name).toBeTruthy()
+    }
+    const acted = next('acted')
+    const body = { key: 'k'.repeat(16), press: 'make', task: 'demo/plan', document: 'a.md' }
+    socket.send(JSON.stringify({ t: 'act', id: 's1', verb: 'share', body }))
+    expect(await acted).toMatchObject({ outcome: null, refused: welcome.why.documentShares })
+    expect(backend.shares.size).toBe(0)
   } finally {
     socket.close()
+    await server.close()
+  }
+})
+
+it('asks an older Tade for no link, no bytes and no address, and says so in words', async () => {
+  const backend = new ScriptedBackend()
+  for (const cap of ['documentShares', 'documentDownloads', 'linkAddress'] as const)
+    backend.capabilities[cap] = false
+  const reached: string[] = []
+  const act = backend.act.bind(backend)
+  backend.act = (...given) => {
+    reached.push(given[1])
+    return act(...given)
+  }
+  const server = await LinkServer.open({ backend })
+  const url = `http://127.0.0.1:${await server.listen(0)}`
+  const keys = makeDeviceKey()
+  const given = await askToLink({ url, key: keys.publicKey, label: 'phone', kind: 'local' })
+  await server.claim(given.user_code)!.finish(true)
+  const polled = await pollOnce(url, given.device_code)
+  if (!('linked' in polled)) throw new Error('not linked')
+  const client = new LinkClient({
+    url,
+    device: polled.linked.device,
+    sign: (text) => signWith(keys.privateKey, text),
+  })
+  try {
+    client.connect()
+    await client.ready()
+    const shared = await client.act('share', {
+      key: 'k'.repeat(16),
+      press: 'make',
+      task: 'demo/plan',
+      document: 'a.md',
+    })
+    expect(shared).toMatchObject({ outcome: null, again: false })
+    expect(shared.refused).toBeTruthy()
+    expect(reached).toEqual([])
+    for (const [name, task, query] of [
+      ['document share', 'demo/plan', 'name=a.md'],
+      ['document download', 'demo/plan', 'name=a.md'],
+      ['link address', 'here', ''],
+    ] as const) {
+      const got = await client.read('here', { name, task, n: null, query })
+      expect(got.body, name).toBeNull()
+      expect(got.refused, name).toBeTruthy()
+    }
+  } finally {
+    client.close()
     await server.close()
   }
 })
