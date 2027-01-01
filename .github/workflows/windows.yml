@@ -73,9 +73,5 @@ jobs:
           & "$env:SystemRoot\System32\tar.exe" -a -cf tade-win32-x64.zip -C $env:TADE_FOLDER .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           '{0:N0} bytes packed' -f (Get-Item tade-win32-x64.zip).Length
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: tade-win32-x64
-          path: tade-win32-x64.zip
-          compression-level: 0
-          retention-days: 7
+      # Not kept as an artifact: this repository is public, so that would hand the folder out, and with it
+      # the offer of source in `scripts/licences/git-for-windows.txt`, which is the owner's to agree to.
