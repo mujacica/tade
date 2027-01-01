@@ -480,6 +480,8 @@ second pane.**
   and `tade/1`). `@tade` and `@orch` are that orchestrator whatever it is called; an agent called `tade`
   is asked by its whole id. Only a person's own words ask. A box says who while you type, and only it
   knows what was pasted, so the `to` it sends is exactly who is named: empty asks the orchestrator. A
+  pasted name asks only where the message begins with it, and the box says of one further in that it
+  is not asked (`pastedOver`; the Desk's copy of both is `namedIn`, `next/threads.js`). A
   line stored with `to` empty is a note from before this, and is never asked.
 - **The `+` opens a terminal, as ctrl+t does**: the one thing opened down here, so it asks nothing.
 - **There is one set of terminals a machine** (`shellsFrom`, `workbench/src/terminals.ts`): these tabs,

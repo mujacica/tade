@@ -591,18 +591,25 @@ const ASKS_MOST = 4
 
 /**
  * Whom the words in a box ask, as they are typed: `to`, the ids of those they name, and their
- * `names`; with nobody in it they ask `owner`, the orchestrator whose the channel is. `quoted` is where the `@`s that were pasted are, which
- * ask nobody. `known` is who is here, null until that is read: `unread` are the names it cannot say
- * yet. `trouble` is a name that is nobody's or cannot be asked, and `stops` whether they cannot be
- * sent for it: words begun with a name were meant for somebody, and never ask `owner` instead.
+ * `names`; with nobody in it they ask `owner`, the orchestrator whose the channel is. `quoted` is
+ * where the `@`s that were pasted are, which ask nobody but where the words begin with them; one
+ * further in that is somebody's is said not to be asked (`whoAnswers` and `pastedOver`, core).
+ * `known` is who is here, null until that is read: `unread` are the names it cannot say yet.
+ * `trouble` is a name that is nobody's or is not asked, and `stops` whether they cannot be sent for
+ * it: words begun with a name were meant for somebody, and never ask `owner` instead.
  */
 export function namedIn(text, known, quoted = [], owner = 'Tade') {
   const out = { to: [], names: [], unread: [], trouble: '', stops: false }
   const stop = (why) => Object.assign(out, { trouble: why, stops: true })
   const begins = text.length - text.trimStart().length
   let first = ''
-  for (const { name, from } of mentionsIn(text)) {
-    if (quoted.includes(from)) continue
+  // Where the pasted names it begins with end; null once anything else was read.
+  let led = begins
+  const over = []
+  for (const { name, from, length } of mentionsIn(text)) {
+    const pasted = quoted.includes(from)
+    const leads = pasted && led !== null && /^[\s.,:;]*$/.test(text.slice(led, from))
+    led = leads ? from + length : null
     const said = name.toLowerCase()
     const always = ORCH_NAMES.includes(said)
     const one = known?.who.find((each) => {
@@ -613,14 +620,19 @@ export function namedIn(text, known, quoted = [], owner = 'Tade') {
       if (orchestrator) words.push(each.name.replace(/\s+/g, '-'))
       return words.some((word) => word.toLowerCase() === said)
     })
-    if (one === undefined) {
+    if (pasted && !leads) {
+      if (one && !one.why) over.push({ id: one.id, name })
+    } else if (one === undefined) {
       // Not read yet, or a list cut short, which cannot say somebody is not on it.
       if (known === null || (known.left > 0 && !known.asked?.includes(said))) out.unread.push(name)
+      // Pasted, it is words: never refused for a name in it.
+      else if (pasted) led = null
       else {
         if (from === begins) first = name
         out.trouble ||= `@${name} is nobody here`
       }
-    } else if (one.why) return stop(`${one.name} cannot be asked here: ${one.why}`)
+    } else if (one.why && pasted) led = null
+    else if (one.why) return stop(`${one.name} cannot be asked here: ${one.why}`)
     else if (!out.to.includes(one.id)) {
       out.to.push(one.id)
       out.names.push(one.name)
@@ -630,7 +642,22 @@ export function namedIn(text, known, quoted = [], owner = 'Tade') {
     return stop(`One message asks at most ${ASKS_MOST}: this one names ${out.to.length}.`)
   if (first !== '' && out.to.length === 0 && out.unread.length === 0)
     return stop(`@${first} is nobody here to ask. Take the @ off to ask ${owner}.`)
+  // Naming nobody, they ask the orchestrator, pasted name or not.
+  const asked =
+    out.to.length > 0
+      ? out.to
+      : known?.who.filter((one) => one.kind === 'orchestrator').map((one) => one.id)
+  out.trouble ||= pastedSaid(over.filter((one) => !asked?.includes(one.id)).map((one) => one.name))
   return out
+}
+
+/** That pasted names are not asked, and how they would be (`pastedSaid`, core). */
+function pastedSaid(all) {
+  const names = [...new Set(all)]
+  if (names.length === 0) return ''
+  return names.length === 1
+    ? `@${names[0]} was pasted, so it is not asked. Type its @ again to ask it.`
+    : `@${names.join(', @')} were pasted, so they are not asked. Type an @ again to ask one.`
 }
 
 /**

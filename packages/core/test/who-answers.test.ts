@@ -4,6 +4,7 @@ import {
   type Askable,
   askableFirst,
   mentionsIn,
+  pastedOver,
   quotedAfter,
   threadTold,
   whoAnswers,
@@ -126,6 +127,33 @@ describe('who answers', () => {
     // Deleted and typed again, it is theirs.
     const gone = quotedAfter(quoted, pasted, 'see: ', false)
     expect(quotedAfter(gone, 'see: ', 'see: @a', false)).toEqual([])
+  })
+
+  it('is whom a message pasted whole begins with, beside whoever was typed after it', () => {
+    const pasted = '@tade I think it is related to '
+    const quoted = quotedAfter([], '', pasted, true)
+    const text = `${pasted}@ci-cache`
+    const now = quotedAfter(quoted, pasted, text, false)
+    expect(now).toEqual([0])
+    expect(asks(text, { quoted: now }).to).toEqual(['@tade', 'tade/ci-cache'])
+    // Each name it begins with, and none further in.
+    expect(asks('@tade, @a: see @b', { quoted: [0, 7, 15] }).to).toEqual(['@tade', 'tade/a'])
+    // Pasted after a name that was typed, it is what somebody is shown.
+    expect(asks('@ci-cache @tade do it', { quoted: [10] }).to).toEqual(['tade/ci-cache'])
+  })
+
+  it('takes a pasted beginning that names nobody who can be asked as words', () => {
+    const words = { to: ['@tade'], unknown: [], refused: null }
+    expect(asks('@kenan wrote this', { quoted: [0] })).toEqual(words)
+    expect(asks('@northwind wrote this', { quoted: [0] })).toEqual(words)
+  })
+
+  it('says which pasted names are somebody here and are not asked', () => {
+    const over = (text: string, quoted: number[], to: string[]) =>
+      pastedOver({ text, quoted, known: KNOWN }, to)
+    expect(over('@tade see @ci-cache', [0, 10], ['@tade'])).toEqual(['ci-cache'])
+    expect(over('see @ci-cache and @kenan', [4, 18], ['@tade'])).toEqual(['ci-cache'])
+    expect(over('@a see @a', [7], ['tade/a'])).toEqual([])
   })
 
   it('leaves a name nobody has in the words, and says so', () => {

@@ -72,6 +72,23 @@ describe('a channel’s and a thread’s own box', () => {
     expect(typed('mail me@tade.sh')).toContain('To Tade')
   })
 
+  it('says the orchestrator and an agent both where the first was pasted, and a pasted name it leaves out', () => {
+    const typed = (dictation: string, quoted: number[]) =>
+      text(
+        box(
+          THREAD,
+          { ...openBox(inThread(THREAD), THREAD), dictation },
+          { askable: ASKABLE, input: { lines: ['', dictation, ''], quoted } },
+        ),
+      ).join('\n')
+    expect(typed('@tade is it @ci-cache', [0])).toContain('To Tade, ci-cache')
+    const over = typed('@tade is it @ci-cache', [0, 12])
+    expect(over).toContain('To Tade')
+    expect(over).not.toContain('To Tade, ci-cache')
+    expect(over).toContain('@ci-cache was pasted, so it is not asked')
+    expect(typed('is it @tade', [6])).not.toContain('was pasted')
+  })
+
   it('never says who is asked of a name while who is here is still being read', () => {
     const state = { ...openBox(inThread(THREAD), THREAD), dictation: '@ci-cache is it in?' }
     const [top] = text(box(THREAD, state))

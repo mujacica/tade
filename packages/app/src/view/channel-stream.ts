@@ -5,6 +5,8 @@ import {
   mentionsIn,
   NEW_AGENT,
   newReplies,
+  pastedOver,
+  pastedSaid,
   printable,
   streamState,
   TADE,
@@ -77,7 +79,7 @@ export function goesTo(
   facts: Pick<ThreadsFacts, 'owners'> | null,
   owner: string = TADE,
 ): GoesTo {
-  const typed = mentionsIn(text).filter((one) => !quoted?.includes(one.from))
+  const typed = mentionsIn(text)
   // Who is here is read once a name is typed (`wire/mentions.ts`): plain words need no list.
   if (typed.length === 0) return { ids: [owner], to: calledName(owner, facts), trouble: null }
   // Never said to go to it while that is not known: they may be somebody.
@@ -85,7 +87,9 @@ export function goesTo(
   const going = whoAnswers({ text, quoted, known })
   const trouble =
     going.refused ??
-    (going.unknown.length > 0 ? `@${going.unknown.join(', @')} is nobody here` : null)
+    (going.unknown.length > 0
+      ? `@${going.unknown.join(', @')} is nobody here`
+      : pastedSaid(pastedOver({ text, quoted, known }, going.to)))
   const named = going.to.map((id) => calledName(id, facts))
   return { ids: going.to, to: named.join(', '), trouble }
 }

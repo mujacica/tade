@@ -276,6 +276,32 @@ describe('who a box’s words go to', () => {
     expect(namedIn('@ci-cache see @tade stop', known, moved).to).toEqual(['tade/ci-cache'])
   })
 
+  it('is the orchestrator and an agent both, where the words that begin with one were pasted', () => {
+    const pasted = '@tade I think it is related to '
+    const text = `${pasted}@ci-cache`
+    const quoted = quotedAfter(quotedAfter([], '', pasted, true), pasted, text, false)
+    expect(namedIn(text, known, quoted)).toEqual({
+      ...none,
+      to: ['@tade', 'tade/ci-cache'],
+      names: ['Tade', 'ci-cache'],
+    })
+    // Read first, as a typed name is: who it is for is not guessed.
+    expect(namedIn(pasted, null, [0]).unread).toEqual(['tade'])
+    expect(namedIn('@ci-cache @tade do it', known, [10]).to).toEqual(['tade/ci-cache'])
+    // Nobody who can be asked: words, which the orchestrator is asked as any.
+    expect(namedIn('@kenan wrote this', known, [0])).toEqual(none)
+    expect(namedIn('@old wrote this', known, [0])).toEqual(none)
+  })
+
+  it('says a pasted name further in is not asked, rather than leaving it out in silence', () => {
+    expect(namedIn('@tade see @ci-cache', known, [0, 10])).toEqual({
+      ...none,
+      to: ['@tade'],
+      names: ['Tade'],
+      trouble: '@ci-cache was pasted, so it is not asked. Type its @ again to ask it.',
+    })
+  })
+
   it('says a name that is nobody here, and stops words that begin with one or name one who may not answer', () => {
     expect(namedIn('ask @kenan', known)).toEqual({ ...none, trouble: '@kenan is nobody here' })
     expect(namedIn('@kenan?', known)).toMatchObject({

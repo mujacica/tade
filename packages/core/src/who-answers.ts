@@ -11,7 +11,10 @@ import type { ThreadLine } from './threads.ts'
 // whole id.
 //
 // **Only the person's own message asks**: this is asked of nothing an agent, a watch or Tade
-// wrote, and an `@` that came in with what they pasted mentions nobody (`quoted`, `quotedAfter`).
+// wrote, and an `@` that came in with what they pasted mentions nobody (`quoted`, `quotedAfter`) —
+// but for the names a message pasted from its start begins with, which say who it is for as typed
+// ones do. Left out, `@tade …` written elsewhere and an agent typed after it asked the agent alone.
+// A pasted name further in that is somebody's is said not to be asked (`pastedOver`).
 //
 // **What was meant for somebody else is never asked of Tade in silence**: a message that begins
 // with a name nobody here has is refused, and one further in is said before it is sent.
@@ -143,7 +146,7 @@ export function whoAnswers(ask: {
    * Absent, the words say.
    */
   picked?: readonly string[] | undefined
-  /** Where the `@`s in `text` that were pasted are (`quotedAfter`): they mention nobody. */
+  /** Where the `@`s in `text` that were pasted are (`quotedAfter`): only those it begins with mention anybody. */
   quoted?: readonly number[] | undefined
   known: readonly Askable[]
 }): Answering {
@@ -166,9 +169,16 @@ export function whoAnswers(ask: {
   }
   const begins = ask.text.length - ask.text.trimStart().length
   let first: string | null = null
-  for (const { name, from } of ask.picked === undefined ? mentionsIn(ask.text) : []) {
-    if (ask.quoted?.includes(from)) continue
+  // Where the pasted names it begins with end; null once anything else was read.
+  let led: number | null = begins
+  for (const { name, from, length } of ask.picked === undefined ? mentionsIn(ask.text) : []) {
     const one = mentioned(name, ask.known)
+    if (ask.quoted?.includes(from)) {
+      const leads: boolean = led !== null && /^[\s.,:;]*$/.test(ask.text.slice(led, from))
+      // One who cannot be asked is words too: what was pasted is never refused for a name in it.
+      led = leads && one?.why === null ? from + length : null
+      if (led === null) continue
+    } else led = null
     if (one === null) {
       if (from === begins) first = name
       if (!unknown.includes(name)) unknown.push(name)
@@ -189,6 +199,26 @@ export function whoAnswers(ask: {
   const no = add(owner)
   return no === null ? { to, unknown, refused: null } : refuse(no)
 }
+
+/** The names pasted into a message that are somebody here it does not ask, as they were written. */
+export function pastedOver(
+  ask: { text: string; quoted: readonly number[] | undefined; known: readonly Askable[] },
+  to: readonly string[],
+): string[] {
+  const names = mentionsIn(ask.text).flatMap(({ name, from }) => {
+    const one = ask.quoted?.includes(from) ? mentioned(name, ask.known) : null
+    return one === null || one.why !== null || to.includes(one.id) ? [] : [name]
+  })
+  return [...new Set(names)]
+}
+
+/** That they are not asked, and how they would be; null where there are none. */
+export const pastedSaid = (names: readonly string[]): string | null =>
+  names.length === 0
+    ? null
+    : names.length === 1
+      ? `@${names[0]} was pasted, so it is not asked. Type its @ again to ask it.`
+      : `@${names.join(', @')} were pasted, so they are not asked. Type an @ again to ask one.`
 
 /** Words without the mentions they begin with, which said who they are for and nothing else. */
 export function withoutMentions(
