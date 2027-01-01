@@ -11,7 +11,7 @@ import { BASE } from './harness.ts'
 
 const NOW = Date.parse('2026-12-24T10:00:00Z')
 const TASK = 'app/plan'
-const HERE = { scheme: 'http', host: '127.0.0.1:4400', listener: 'loopback' } as const
+const HERE = { scheme: 'http', host: '127.0.0.1', listener: 'loopback' } as const
 const make = { key: 'k'.repeat(16), press: 'make', task: TASK, document: 'plan.md' }
 
 async function held(over: Partial<Sharing> = {}) {
@@ -68,7 +68,7 @@ it('makes a link with acting off, as the page does, and says it once more for th
 it('is refused in words to a device that may not share, and makes nothing', async () => {
   for (const over of [
     { clear: true },
-    { origin: { scheme: 'http', host: '192.168.1.4:4400', listener: 'public' } as const },
+    { origin: { scheme: 'http', host: '192.168.1.4', listener: 'public' } as const },
     { sharing: undefined },
   ]) {
     const { ctx, store } = await held(over)

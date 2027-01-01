@@ -133,11 +133,10 @@ it('asks an older Tade for no link, no bytes and no address, and says so in word
       ['document share', 'demo/plan', 'name=a.md'],
       ['document download', 'demo/plan', 'name=a.md'],
       ['link address', 'here', ''],
-    ] as const) {
-      const got = await client.read('here', { name, task, n: null, query })
-      expect(got.body, name).toBeNull()
-      expect(got.refused, name).toBeTruthy()
-    }
+    ] as const)
+      await expect(client.read('here', { name, task, n: null, query }), name).rejects.toThrow(
+        /older than this device|update it/,
+      )
   } finally {
     client.close()
     await server.close()

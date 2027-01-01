@@ -1,3 +1,4 @@
+import type { KeptWork } from '@tade/core'
 import { NotOffered } from '@tade/web'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { initialState } from '../../src/model.ts'
@@ -13,7 +14,7 @@ const TASK = 'app/one'
 const CAN = { thinkingLevels: ['low', 'high'] } as never
 
 /** A window whose workbench writes down what it was asked, offering one model and one account. */
-function windowOf() {
+function windowOf(kept: KeptWork | null = null) {
   const called: string[] = []
   const wire = {
     opts: {
@@ -56,16 +57,13 @@ function windowOf() {
     now: () => 0,
     state: initialState(),
   } as unknown as Wiring
-  const doors = agentMenuDoors(wire, { removeExactly: () => Promise.resolve(null) })
+  const doors = agentMenuDoors(wire, { removeExactly: () => Promise.resolve(kept) })
   return { doors, called }
 }
 
 describe('an agent’s menu doors, asked by name', () => {
   it('says what a removal kept, and where it comes back from', async () => {
-    const wire = { state: initialState() } as unknown as Wiring
-    const doors = agentMenuDoors(wire, {
-      removeExactly: () => Promise.resolve({ files: 2, commits: 1, bytes: 40 }),
-    })
+    const { doors } = windowOf({ files: 2, commits: 1, bytes: 40 })
     expect(await doors.remove(TASK, 'you')).toContain('bring it back from the to-do list')
   })
 

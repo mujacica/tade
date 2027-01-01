@@ -92,6 +92,7 @@ function windowWith(
       dirty: [],
       xy: {},
       unique: false,
+      commits: [],
       problem: null,
     }),
   } as unknown as AgentsDeps)

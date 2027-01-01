@@ -147,9 +147,9 @@ describe('the to-do list for a page', () => {
     expect(login?.followUps?.map((one) => [one.task, one.from])).toEqual([
       ['app/test', 'app/login'],
     ])
-    // The same words the page's opened one draws, keys out.
+    // The same words the page's opened one draws, keys out. What a removal kept is the page's alone.
     const one = (await todosOut(wire, ['sekret-key-123456'], 'app/login')).one
-    expect(login?.work).toEqual(one?.work)
+    expect(login?.work?.map((work) => ({ ...work, kept: null }))).toEqual(one?.work)
   })
 
   it('refuses work nobody asked for', async () => {

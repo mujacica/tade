@@ -135,11 +135,12 @@ describe('a removal begun', () => {
     const repo = mkrepo()
     const worktreeRoot = tmp('tade-worktrees-')
     const task = await made(repo, 'refunds', worktreeRoot)
-    // A root that is not the repository's: git refuses, and the worktree stays.
+    // A locked worktree: git refuses, and it stays.
+    repo.git('worktree', 'lock', task.worktree)
     await expect(
       removeTask({
         home: repo.home,
-        root: tmp('tade-repo-'),
+        root: repo.root,
         task: task.id,
         worktree: task.worktree,
         branch: task.branch,

@@ -470,7 +470,7 @@ describe('a reader', () => {
       },
     })
     const device = { id: '0123456789abcdef', clear: false } as Device
-    const origin = { scheme: 'http', host: set.one.host, listener: 'loopback' } as const
+    const origin = { scheme: 'http', host: '127.0.0.1', listener: 'loopback' } as const
     const body = { key: 'k'.repeat(16), press: 'make', task: TASK, document: 'plan.md' }
     const got = await set.one.server.linkShare(device, body, { at: set.one.origin, origin })
     expect(got).toMatchObject({ refused: null, outcome: { did: true } })
