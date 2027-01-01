@@ -1,5 +1,6 @@
 import {
   askSays,
+  asksWaiting,
   type LiveIn,
   liveOf,
   liveStateOf,
@@ -125,8 +126,8 @@ export function stateSaysOut(
   if (input.more?.liveIn === undefined) return {}
   if (state.state === 'asks') return { says: 'Needs you' }
   const who = name ?? 'Tade'
-  const ask = thread.asks.find((one) => one.to === state.who)
-  const ahead = ask && !ask.to.includes('/') ? (input.more.ahead?.(ask.to, ask.seq) ?? 0) : 0
+  const waiting = asksWaiting(thread, thread.asks.length, input.more.ahead ?? (() => 0))
+  const ahead = waiting.find((one) => one.to === state.who)?.ahead ?? 0
   return askSaysOut(
     { to: state.who ?? '', ...(state.state === 'failed' ? { failed: '' } : {}) },
     who,
