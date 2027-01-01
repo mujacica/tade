@@ -48,7 +48,8 @@ import { reasonOf } from './snapshot.ts'
 //   is held to — and the second item's words (`next`). Each cut to its bound.
 // - **A followed agent** carries what it is doing now, folded exactly as the
 //   away view's row folds it (`doingSaid`, the PWA's own words.js: "Running
-//   the tests", "Editing push-out.ts", never the call itself).
+//   the tests", "Editing push-out.ts", never the call itself). A gate's row
+//   words (`gateRow`, longest first) stand in their place, whatever its mark.
 // - Whatever the setting, a followed agent carries two things that name
 //   nothing: how many files its tree has changed (a count, as the away view's
 //   row has it), how many lines were added and removed in them where the
@@ -149,7 +150,7 @@ export interface LiveState {
   top?: LiveItem | null
   /** The second item, in a line (`from: says`), with details on; absent otherwise. */
   next?: string | null
-  /** A followed agent's doing now, folded (`doingSaid`), with details on; absent otherwise. */
+  /** A followed agent's doing or gate step, in its row's words, with details on; absent otherwise. */
   doing?: string
   /** How many files a followed agent's tree has changed; null where git could not say. */
   files?: number | null
@@ -172,7 +173,7 @@ export interface LiveTask {
   mark: AgentMark
   reason: string
   since: number | null
-  /** What it is doing now, folded as the away view's row says it; empty where nothing says. */
+  /** Its gate's step or what its agent is doing, as the away view's row says it; empty where nothing says. */
   doing?: string
   /** How many files its tree has changed, or null. */
   files?: number | null
@@ -185,12 +186,17 @@ export interface LiveTask {
 
 /** The seam: seven facts out of a projected row, and nothing else it could reach. */
 export function liveTaskOf(task: TaskIn): LiveTask {
+  // `withGates` marks a check `working` and a red for the person `needs-you`.
+  // The gate's words are its row's, not its agent's tool, so they say what is
+  // happening under either mark. A lost look says `stopped` as its step while
+  // its checking standing keeps the task `working`: it is not finished.
+  const gate = task.gate?.[0] ?? ''
   return {
     id: task.id,
     mark: task.mark,
     reason: reasonOf(task.reason),
     since: task.since ?? task.movedAt ?? null,
-    doing: task.mark === 'working' ? doingSaid(task.doing ?? null) : '',
+    doing: gate || (task.mark === 'working' ? doingSaid(task.doing ?? null) : ''),
     files: task.dirty,
     rev: task.rev ?? taskRev(factsOf(task)),
   }

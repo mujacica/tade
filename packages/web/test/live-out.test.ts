@@ -232,6 +232,96 @@ describe('what the summary says with details on (`LIVE_DETAILS`)', () => {
   })
 })
 
+describe('a done-gate in a followed agent’s doing', () => {
+  const input = (over: Record<string, unknown> = {}) =>
+    liveTaskOf({
+      id: 'shop/refunds',
+      mark: 'working',
+      reason: { kind: 'clause', said: 'agent running' },
+      since: 5,
+      movedAt: 9,
+      doing: { tool: 'Bash', about: 'pnpm vitest run test/a.test.ts', at: 1, ok: null },
+      ...over,
+    } as never)
+  const gated = (gate: readonly string[], over: Record<string, unknown> = {}) =>
+    input({
+      gate,
+      reason: { kind: 'clause', said: 'checking · done-gate: it checks the work' },
+      ...over,
+    })
+  const summary = summaryOf([])
+
+  it('says the row’s gate words while checking, not the agent’s call', () => {
+    const row = gated(['done-gate · taking pictures', 'taking pictures'])
+    expect(row).toMatchObject({ mark: 'working', doing: 'done-gate · taking pictures' })
+    expect(followedOf(row, summary, true)).toMatchObject({
+      mark: 'working',
+      doing: 'done-gate · taking pictures',
+    })
+    expect(followedOf(row, summary, false)?.doing).toBeUndefined()
+  })
+
+  it('pushes a changed step quietly, at the same rate as any other changed doing', () => {
+    const was = followedOf(
+      gated(['done-gate · taking pictures', 'taking pictures']),
+      summary,
+      true,
+    ) as LiveState
+    const now = followedOf(
+      gated(['done-gate · reading pictures', 'reading pictures']),
+      summary,
+      true,
+    ) as LiveState
+    expect(liveFor({ state: was, at: 0 }, now, LIVE_STEP_MS - 1)).toBeNull()
+    expect(liveFor({ state: was, at: 0 }, now, LIVE_STEP_MS)).toEqual({
+      event: 'update',
+      state: now,
+      loud: false,
+    })
+    const next = followedOf(
+      gated(['done-gate · writing its verdict', 'writing its verdict']),
+      summary,
+      true,
+    ) as LiveState
+    expect(liveFor({ state: now, at: LIVE_STEP_MS }, next, LIVE_STEP_MS + 1)).toBeNull()
+    expect(liveFor({ state: now, at: LIVE_STEP_MS }, now, LIVE_STEP_MS * 10)).toBeNull()
+  })
+
+  it('says a lost look stopped without ending the task as finished', () => {
+    // The look is lost, but its standing is still `checking`, which `withGates` marks `working`.
+    const row = gated(['done-gate · stopped', 'stopped'])
+    expect(followedOf(row, summary, true)).toMatchObject({
+      mark: 'working',
+      doing: 'done-gate · stopped',
+    })
+  })
+
+  it('says a red result waiting for the person under its needs-you mark', () => {
+    const row = gated(['done-gate · you decide', 'you decide'], {
+      mark: 'needs-you',
+      reason: {
+        kind: 'clause',
+        said: 'held · done-gate: 1 looks wrong · overrule it or send it back',
+      },
+    })
+    const shown = followedOf(row, summary, true)
+    expect(shown).toMatchObject({ mark: 'needs-you', doing: 'done-gate · you decide' })
+    expect(shown?.mark).not.toBe('done')
+  })
+
+  it('goes back to the agent’s doing when a red is sent back', () => {
+    const row = input({
+      gate: [],
+      reason: { kind: 'clause', said: 'sent back on the done-gate’s points' },
+    })
+    expect(row.doing).toBe('Running the tests')
+  })
+
+  it('keeps the agent’s doing where no gate holds the task', () => {
+    expect(input().doing).toBe('Running the tests')
+  })
+})
+
 describe('when a Live Activity is pushed', () => {
   const was = (state: LiveState, at = 0) => ({ state, at })
   const working = followedOf(task(), summaryOf([task()]), true) as LiveState
