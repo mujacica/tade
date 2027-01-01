@@ -12,6 +12,13 @@ import type { TadeEvent } from './events.ts'
 // crashed agent whose lane somebody closes afterwards never had its run stopped. Quitting Tade
 // closes no lane either, and what it ended is opened again.
 
+/**
+ * Why an agent's lane is gone when its agent is not: the lane was a view that ended with the window,
+ * and the agent works on in its host. On 22 December a reload wrote "lanes do not outlive Tade" for
+ * every agent while all of them were still working there, which read as the reload killing them.
+ */
+export const HELD_ON = 'gone: only its view, which ended with the window; its agent works on'
+
 /** What `stopStep` reads. */
 export const STOPPED_READS = [
   'run_started',

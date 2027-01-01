@@ -2,7 +2,9 @@ import type { TadeEvent } from './events.ts'
 import { GATE_READS } from './gate.ts'
 import { type KeptWork, keptOf } from './kept.ts'
 import { taskOrigin } from './model.ts'
+import { AGENT_STARTS, agentStarted } from './queue.ts'
 import { THEIR_WORDS_TYPES, theirWords } from './reach.ts'
+import { HELD_ON } from './stopped.ts'
 import { TADE } from './tade-id.ts'
 
 // The to-do list: one item for every instruction of the person's that started work, what came
@@ -35,7 +37,8 @@ import { TADE } from './tade-id.ts'
 // the tick back; one that was still working when they ticked does not.
 //
 // **Work taken away before anything came of it is still asked for.** It stays
-// open, said as removed and not built, until it is ticked.
+// open, said as removed and not built, until it is ticked — but a task that went
+// before its agent ever ran keeps nothing open once another of the item's was built.
 //
 // What they add for themselves needs no agent (`todo_added`, `todo_changed`), and
 // anything on the list may be left until a time (`until`).
@@ -45,8 +48,13 @@ import { TADE } from './tade-id.ts'
 /** Every kind of line the list is folded from: read these, or the answer is short. */
 export const TODO_READS = [
   'task_created',
-  'run_started',
+  ...AGENT_STARTS,
+  // Whether one opened again is at work again, or was only opened.
+  'turn_started',
   'run_exited',
+  // An agent nobody was there to see end: its project is closed, or it was closed by itself.
+  'lane_exited',
+  'agent_closed',
   'task_done',
   'task_removed',
   'kept_work',
@@ -92,7 +100,10 @@ export interface TodoWork {
   /** When it was asked (ISO). */
   at: string
   stage: TodoStage
-  /** When it finished, who said so and what they said, as `task_done` has it; null before. */
+  /**
+   * When it last finished, who said so and what they said, as `task_done` has it; null before.
+   * Kept while its agent works again: `stage` says whether it is finished now.
+   */
   finished: { at: string; by: string; summary: string } | null
   /**
    * What its checks say, by each check's latest run: `failed` where any is red,
@@ -105,6 +116,8 @@ export interface TodoWork {
   kept?: KeptWork
   /** Something came of it: it was once finished, or its review merged. Never taken back. */
   built: boolean
+  /** No agent ever started on it. */
+  neverRan?: true
 }
 
 export interface Todo {
@@ -307,6 +320,8 @@ export function todosFrom(events: readonly TadeEvent[]): Todo[] {
   /** Ticks from when every task was a row of its own: an item is ticked by them once all are. */
   const rows = new Map<string, { at: string; by: string }>()
   const checks = new Map<string, Map<string, string>>()
+  /** Finished, and its agent opened again with nothing said to it: at work once a turn begins. */
+  const opened = new Set<string>()
   for (const event of events) {
     // A check an agent ran in a shared checkout is written with no task, and
     // says whose it was in `by` (as `evaluationsFrom` reads it).
@@ -355,6 +370,7 @@ export function todosFrom(events: readonly TadeEvent[]): Todo[] {
         tested: null,
         reviewed: null,
         built: false,
+        neverRan: true,
       }
       works.set(task, work)
       const theirs = origin.kind === 'you' || origin.kind === 'orchestrator'
@@ -367,23 +383,44 @@ export function todosFrom(events: readonly TadeEvent[]): Todo[] {
     }
     const work = works.get(task)
     if (!work || !group) continue
+    if (agentStarted(event)) delete work.neverRan
     switch (event.type) {
       case 'run_started':
+      case 'turn_started':
+        // A turn says something only of one that was opened again, or read as stopped: it is live.
+        if (event.type === 'turn_started' && !opened.has(task) && work.stage !== 'stopped') break
         // What was confirmed is not what is there any more — but one still at
         // work as they ticked was known to be, and carries on.
         rows.delete(task)
         if (group.work.includes(work) && !group.carried.has(task)) group.confirmed = null
+        if (
+          event.type === 'run_started' &&
+          event.detail.told !== true &&
+          work.stage === 'finished' &&
+          work.finished !== null
+        ) {
+          opened.add(task)
+          break
+        }
+        opened.delete(task)
         if (work.stage !== 'removed') work.stage = 'working'
-        work.finished = null
         break
+      case 'lane_exited':
+        // Only its agent's lane, found gone as a window opened. One a window saw end says no
+        // `reason`, and may be a view alone: where its agent ended too, `run_exited` says so.
+        if (event.lane !== `${task}/agent` || !text(event.detail.reason)) break
+        if (event.detail.reason === HELD_ON) break
+        ended(work)
+        break
+      case 'agent_closed':
       case 'run_exited':
-        // One woken after its review merged and stopped again left the work where it was.
-        if (work.stage === 'working') work.stage = merged(work) ? 'finished' : 'stopped'
+        ended(work)
         break
       case 'task_done':
         if (work.stage !== 'removed') work.stage = 'finished'
         work.finished = { at: event.ts, by: by || 'unknown', summary: text(event.detail.summary) }
         work.built = true
+        opened.delete(task)
         group.carried.delete(task)
         break
       case 'task_removed':
@@ -444,6 +481,11 @@ export const todoKept = (item: Todo): TodoWork[] =>
 
 const merged = (work: TodoWork): boolean => work.reviewed?.state === 'merged'
 
+/** Its agent ended. One woken after its review merged left the work where it was. */
+function ended(work: TodoWork): void {
+  if (work.stage === 'working') work.stage = merged(work) ? 'finished' : 'stopped'
+}
+
 /** What a task's checks say by each one's latest run. */
 function testedOf(runs: ReadonlyMap<string, string>): TodoWork['tested'] {
   const states = [...runs.values()]
@@ -461,11 +503,15 @@ export const todoAtWork = (item: Todo): TodoWork[] =>
 
 /**
  * Still somebody's to look at: not ticked, their own, and not all taken away once something had
- * come of it.
+ * come of it. One taken away before it ever ran is no reason where another of them was built.
  */
 export function todoOpen(item: Todo): boolean {
   if (item.confirmed !== null || item.kind === 'agents') return false
-  return item.work.length === 0 || item.work.some((work) => work.stage !== 'removed' || !work.built)
+  const built = item.work.some((work) => work.built)
+  return (
+    item.work.length === 0 ||
+    item.work.some((work) => work.stage !== 'removed' || !(work.built || (built && work.neverRan)))
+  )
 }
 
 /** The parts of the list, in the order they are read down. */

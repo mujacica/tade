@@ -5,6 +5,7 @@ import {
   type Config,
   type GivesWay,
   givesWay,
+  HELD_ON,
   harnessNow,
   inJob,
   type LaneId,
@@ -84,12 +85,8 @@ export type MakeDriver = (
  * of activity are unchanged.
  */
 export const DEFAULT_OUTPUT_SAMPLE_MS = 30_000
-/**
- * Why an agent's lane is gone when its agent is not: the lane was a view that ended with the window,
- * and the agent works on in its host. On 22 December a reload wrote "lanes do not outlive Tade" for
- * every agent while all of them were still working there, which read as the reload killing them.
- */
-export const HELD_ON = 'gone: only its view, which ended with the window; its agent works on'
+// Said here, and read in core by what folds the journal.
+export { HELD_ON }
 
 /** The least time between two times a lane's driver is told it was used here (`used`). */
 export const USED_MS = 1_000

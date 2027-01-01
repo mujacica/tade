@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TadeEvent } from '../src/events.ts'
+import { HELD_ON } from '../src/stopped.ts'
 import {
   REMINDER_READS,
   remindersIn,
@@ -102,7 +103,7 @@ describe('todosFrom', () => {
     ]
     expect(todosFrom(ticked)[0]?.confirmed).toEqual({ at: at(2), by: 'you' })
     expect(todoOpen(todosFrom(ticked)[0] ?? ({} as never))).toBe(false)
-    const again = [...ticked, line('run_started', 'app/login', 3)]
+    const again = [...ticked, line('run_started', 'app/login', 3, { told: true })]
     expect(todosFrom(again)[0]?.confirmed).toBeNull()
     expect(todosFrom(again)[0]?.work[0]?.stage).toBe('working')
     const untick = [...ticked, line('todo_confirmed', 'app/login', 4, { confirmed: false })]
@@ -192,8 +193,98 @@ describe('todosFrom', () => {
   })
 
   it('reads every kind of line it folds, so a caller asking TODO_READS misses nothing', () => {
-    for (const type of ['task_created', 'run_started', 'task_done', 'todo_confirmed'])
+    for (const type of [
+      'task_created',
+      'run_started',
+      'box_started',
+      'turn_started',
+      'run_exited',
+      'lane_exited',
+      'agent_closed',
+      'task_done',
+      'todo_confirmed',
+    ])
       expect(TODO_READS).toContain(type)
+  })
+})
+
+describe('an agent opened again after it finished', () => {
+  const done = [
+    line('task_created', 'app/login', 0, {}),
+    line('run_started', 'app/login', 1, { told: true }),
+    line('turn_started', 'app/login', 1),
+    line('task_done', 'app/login', 2, { by: 'agent', summary: 'fixed' }),
+  ]
+  const finished = { at: at(2), by: 'agent', summary: 'fixed' }
+
+  it('is still finished, in the words it finished with, where it was only opened', () => {
+    for (const detail of [{}, { back: true }]) {
+      const opened = [...done, line('run_started', 'app/login', 3, detail)]
+      expect(todosFrom(opened)[0]?.work[0]).toMatchObject({ stage: 'finished', finished })
+      const ended = [...opened, line('run_exited', 'app/login', 4)]
+      expect(todosFrom(ended)[0]?.work[0]).toMatchObject({ stage: 'finished', finished })
+    }
+  })
+
+  it('is working once it is told something or a turn begins, and keeps what it said', () => {
+    const told = [...done, line('run_started', 'app/login', 3, { told: true })]
+    const turned = [
+      ...done,
+      line('run_started', 'app/login', 3),
+      line('turn_started', 'app/login', 4),
+    ]
+    for (const again of [told, turned])
+      expect(todosFrom(again)[0]?.work[0]).toMatchObject({ stage: 'working', finished })
+  })
+
+  it('takes back a tick given while it was only open, once it works again', () => {
+    const ticked = [
+      ...done,
+      line('run_started', 'app/login', 3),
+      line('todo_confirmed', null, 4, { todo: 'app/login', confirmed: true }),
+    ]
+    expect(todosFrom(ticked)[0]?.confirmed).not.toBeNull()
+    const again = [...ticked, line('turn_started', 'app/login', 5)]
+    expect(todosFrom(again)[0]?.confirmed).toBeNull()
+  })
+})
+
+describe('an agent nobody saw end', () => {
+  const working = [
+    line('task_created', 'app/login', 0, {}),
+    line('run_started', 'app/login', 1, { told: true }),
+  ]
+  const gone = (reason: string | null, lane = 'app/login/agent') => ({
+    ...line('lane_exited', 'app/login', 2, reason === null ? { code: 0 } : { reason }),
+    lane,
+  })
+  const stageOf = (events: TadeEvent[]) => todosFrom(events)[0]?.work[0]?.stage
+
+  it('stopped where its lane was found gone or it was closed by itself, and is still open', () => {
+    for (const end of [
+      gone('gone: lanes do not outlive Tade under this driver'),
+      line('agent_closed', 'app/login', 2, { idle_ms: 1 }),
+    ]) {
+      expect(stageOf([...working, end])).toBe('stopped')
+      expect(todosFrom([...working, end]).map(todoOpen)).toEqual([true])
+    }
+  })
+
+  it('is working where only its view ended, or a lane beside it', () => {
+    expect(stageOf([...working, gone(HELD_ON)])).toBe('working')
+    expect(stageOf([...working, gone(null)])).toBe('working')
+    expect(stageOf([...working, gone('gone', 'app/login/shell')])).toBe('working')
+  })
+
+  it('is working again once it is started again or a turn of it begins', () => {
+    const stopped = [...working, gone('gone: lanes do not outlive Tade under this driver')]
+    for (const type of ['run_started', 'turn_started'])
+      expect(stageOf([...stopped, line(type, 'app/login', 3)])).toBe('working')
+  })
+
+  it('stays finished where it had finished', () => {
+    const done = [...working, line('task_done', 'app/login', 1, { by: 'agent' })]
+    expect(stageOf([...done, line('agent_closed', 'app/login', 2)])).toBe('finished')
   })
 })
 
@@ -268,6 +359,34 @@ describe('one instruction is one item', () => {
     expect(login?.followUps.map((one) => one.task)).toEqual(['app/test'])
     expect(lost?.kind).toBe('agents')
     expect(lost && todoPart(lost, 0)).toBe('agents')
+  })
+
+  it('is not kept open by a task removed before it ran, once another of it was built', () => {
+    const made = [
+      said(0, 'Fix the login'),
+      started('app/login', 1, 'Fix the login'),
+      started('app/login-2', 2, 'Fix the login'),
+      line('task_removed', 'app/login', 3),
+    ]
+    const built = [
+      line('run_started', 'app/login-2', 4),
+      line('task_done', 'app/login-2', 5, { by: 'agent' }),
+    ]
+    const removed = line('task_removed', 'app/login-2', 6)
+    const open = (events: TadeEvent[]) => todosFrom(events).map(todoOpen)
+    expect(open([...made, ...built, removed])).toEqual([false])
+    // Nothing here ticks it: that stays the person's.
+    expect(todosFrom([...made, ...built, removed])[0]?.confirmed).toBeNull()
+    // The one that was built is still there to look at.
+    expect(open([...made, ...built])).toEqual([true])
+    // Nothing was built, whether the other one ran or not.
+    expect(open([...made, removed])).toEqual([true])
+    expect(open([...made, line('run_started', 'app/login-2', 4), removed])).toEqual([true])
+    // The removed one did run, on a machine or in a box, and came to nothing.
+    for (const type of ['run_started', 'box_started']) {
+      const ran = [...made.slice(0, 3), line(type, 'app/login', 2), ...made.slice(3)]
+      expect(open([...ran, ...built, removed])).toEqual([true])
+    }
   })
 
   it('is ticked by old ticks once every row of it was, and unticked by more work for it', () => {
