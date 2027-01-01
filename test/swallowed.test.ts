@@ -418,7 +418,9 @@ const ALLOWED: Record<string, number> = {
   // Two of these are still the finding on tade/away-push-notifications:
   // `pushState` and the `registered()` it reads both turn a browser that would
   // not answer into `off`, which is not knowing drawn as an answer.
-  'packages/web/src/assets/push.js': 6,
+  // The seventh is `clearRead`: a browser that will not list its notifications has
+  // none taken away by this page, which is what it did before and says nothing untrue.
+  'packages/web/src/assets/push.js': 7,
   // The second is the Desk's page with the machine away: the shell is drawn,
   // and it is what says the machine could not be reached.
   'packages/web/src/assets/sw.js': 2,
