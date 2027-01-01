@@ -17,6 +17,7 @@ import {
 import type { Tell } from '@tade/extension-impeccable'
 import type { ExtensionContext } from '@tade/extensions-core'
 import { claudeModelOn } from '@tade/workbench/claude-model'
+import { typedLineIn } from './claude-output.ts'
 import { type Line, modelStood } from './record.ts'
 import { changesIn } from './screens.ts'
 import { type Shot, shellWord } from './shots.ts'
@@ -307,11 +308,23 @@ export function claudeSaid(stdout: string): {
 } | null {
   let read: Record<string, unknown>
   try {
-    read = JSON.parse(resultIn(stdout)) as Record<string, unknown>
+    const parsed: unknown = JSON.parse(resultIn(stdout))
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+    read = parsed as Record<string, unknown>
   } catch (err) {
     if (err instanceof SyntaxError) return null
     throw err
   }
+  // A result alone need not carry `type`; any other kind of line is not a result, and an object
+  // with none of a result's own answer or error fields is not one either.
+  if (read.type !== undefined) {
+    if (read.type !== 'result') return null
+  } else if (
+    typeof read.result !== 'string' &&
+    read.is_error !== true &&
+    (typeof read.subtype !== 'string' || !read.subtype.startsWith('error'))
+  )
+    return null
   const usd = typeof read.total_cost_usd === 'number' ? read.total_cost_usd : null
   const turns = typeof read.num_turns === 'number' ? read.num_turns : null
   const result = typeof read.result === 'string' ? read.result : ''
@@ -326,7 +339,7 @@ export function claudeSaid(stdout: string): {
 
 /** The result as it was printed: the last line that is one, or everything from the first brace. */
 function resultIn(stdout: string): string {
-  const line = stdout.split('\n').findLast((one) => one.startsWith('{"type":"result"'))
+  const line = stdout.split('\n').findLast((one) => typedLineIn(one, ['result']) !== null)
   return line ?? stdout.slice(Math.max(0, stdout.indexOf('{')))
 }
 

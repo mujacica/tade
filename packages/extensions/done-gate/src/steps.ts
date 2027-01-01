@@ -8,6 +8,7 @@ import {
   type LookEnd,
   type LookSettled,
 } from '@tade/core'
+import { typedLineIn } from './claude-output.ts'
 import type { Finished } from './record.ts'
 import { type Point, tally } from './verdict.ts'
 
@@ -147,16 +148,9 @@ export function checkerHeard(
   let begun = false
   let words = ''
   const line = (one: string) => {
-    // A picture it was handed back is a line of megabytes: never parsed.
-    if (!one.startsWith('{"type":"assistant"') && !one.startsWith('{"type":"stream_event"')) return
-    let said: Said
-    try {
-      said = JSON.parse(one) as Said
-    } catch (err) {
-      // Cut by something printed on the other stream: one step not said.
-      if (err instanceof SyntaxError) return
-      throw err
-    }
+    const read = typedLineIn(one, ['assistant', 'stream_event'])
+    if (read === null) return
+    const said = read as Said
     for (const block of said.message?.content ?? []) {
       if (block.type !== 'tool_use' || block.name !== 'Read') continue
       const file = basename(String(block.input?.file_path ?? ''))

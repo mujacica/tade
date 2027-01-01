@@ -96,9 +96,49 @@ describe('what the checker prints', () => {
     expect(on).toEqual(['read 1', 'read 2', 'verdict'])
   })
 
-  it('has its result read from the last line of a stream, as from a result alone', () => {
-    const result = line({ type: 'result', result: 'x', total_cost_usd: 0.1, num_turns: 3 })
-    expect(claudeSaid(reads('a.png') + result)).toEqual(claudeSaid(result))
-    expect(claudeSaid(reads('a.png') + result)?.result).toBe('x')
+  it('reads live steps whose type key comes after their other keys', () => {
+    const on: string[] = []
+    const heard = checkerHeard(['a.png'], {
+      read: (count) => on.push(`read ${count}`),
+      verdict: () => on.push('verdict'),
+    })
+    heard(
+      line({
+        message: {
+          content: [{ type: 'tool_use', name: 'Read', input: { file_path: '/r/shots/a.png' } }],
+        },
+        type: 'assistant',
+      }) +
+        line({ event: { type: 'content_block_start' }, type: 'stream_event' }) +
+        line({
+          event: { type: 'content_block_delta', delta: { type: 'text_delta', text: '{' } },
+          type: 'stream_event',
+        }),
+    )
+    expect(on).toEqual(['read 1', 'verdict'])
+  })
+
+  it('reads a result by its type in either key order, alone and in a stream', () => {
+    const oldOrder = line({ type: 'result', result: 'old', total_cost_usd: 0.1, num_turns: 3 })
+    const newOrder = line({
+      duration_api_ms: 20,
+      result: 'new',
+      total_cost_usd: 0.2,
+      num_turns: 4,
+      type: 'result',
+    })
+    for (const [result, word] of [
+      [oldOrder, 'old'],
+      [newOrder, 'new'],
+    ] as const) {
+      expect(claudeSaid(reads('a.png') + result)).toEqual(claudeSaid(result))
+      expect(claudeSaid(reads('a.png') + result)?.result).toBe(word)
+    }
+  })
+
+  it('returns null where the output really has no result', () => {
+    expect(claudeSaid(reads('a.png') + words('still working'))).toBeNull()
+    expect(claudeSaid(line({ type: 'assistant', message: { content: [] } }))).toBeNull()
+    expect(claudeSaid('{"total_cost_usd":0.1,"num_turns":3}')).toBeNull()
   })
 })
