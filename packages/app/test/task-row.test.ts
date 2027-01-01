@@ -269,3 +269,16 @@ describe('an agent told as a persona', () => {
     expect(cut(text)).toBe(cut(row(undefined)))
   })
 })
+
+describe('an agent a gate holds', () => {
+  it('says what holds it, never that it is idle', () => {
+    const said = (reason: string, state: 'review' | 'blocked') =>
+      taskRow(90, COLOUR, NO_POINTER, { ...pane, state, reason, focused: false }, undefined, 0)
+        .rows.map((one) => stripTerminalSequences(one.text))
+        .join('\n')
+    const held = said('held · done-gate: 1 looks wrong · Tade decides', 'review')
+    expect(held).toContain('held · done-gate')
+    expect(held).not.toContain('idle')
+    expect(said(IDLE_REASON, 'blocked')).toContain('idle')
+  })
+})

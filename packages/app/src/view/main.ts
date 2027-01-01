@@ -7,6 +7,7 @@ import {
   type AgentPane,
   type AppState,
   laneShown,
+  markOf,
   offsetOf,
   showingActions,
   shownName,
@@ -588,13 +589,13 @@ function answers(offer: Offer, inner: number, skin: Skin, pointer: Pointer) {
 const UNREAD_WIDTH = 1 + 'Allow once'.length + 4 + 1 + 'Deny'.length + 4 + 1
 
 function describeState(pane: AgentPane): string {
+  // Finished is the journal's word, whatever git and a lane that ended derive beside it.
+  if (pane.finished && markOf(pane) === 'done') return 'Finished, and no agent is running'
+  if (pane.reason?.startsWith('held · ')) return printable(pane.reason)
   switch (pane.state) {
-    // Its turn is over: finished only where the journal says so (`task_done`),
-    // and otherwise stopped before it was, as its row in the list says.
+    // Its turn is over and nothing said it is finished, as its row in the list says.
     case 'review':
-      return pane.finished
-        ? 'Finished, and no agent is running'
-        : 'Stopped before it finished, and no agent is running'
+      return 'Stopped before it finished, and no agent is running'
     case 'parked':
       return 'Parked'
     case 'failed':

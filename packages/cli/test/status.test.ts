@@ -102,6 +102,16 @@ describe('tade status', () => {
       (t: { id: string }) => t.id === 'app/fresh',
     )
     expect(fresh.finished).toMatchObject({ by: 'agent', summary: 'the flag is in' })
+    expect(fresh).toMatchObject({ state: 'finished', reason: 'finished' })
+
+    // Answered afterwards, its agent takes one turn and is idle again: still finished.
+    journal.push(line('gate_judged', { gate: 'done-gate', run: 'r1', state: 'skipped' }))
+    journal.push(line('turn_started'), line('turn_done', { status: 'ok' }))
+    writeFileSync(join(env.TADE_HOME, 'events.jsonl'), `${journal.join('\n')}\n`)
+    const told = JSON.parse(tade(['status', '--json'], env).stdout).projects[0].tasks.find(
+      (t: { id: string }) => t.id === 'app/fresh',
+    )
+    expect(told).toMatchObject({ state: 'finished', reason: 'finished' })
 
     // Put back to work after saying so, it is working, as the window says.
     journal.push(line('turn_started'))

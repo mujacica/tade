@@ -1,5 +1,14 @@
 import type { TadeEvent } from './events.ts'
-import { BackgroundWork, type DoneRule, type TaskState, type TurnState } from './model.ts'
+import { markOf } from './mark.ts'
+import {
+  BackgroundWork,
+  type DoneRule,
+  type Project,
+  type Task,
+  type TaskState,
+  type TurnState,
+  type Workspace,
+} from './model.ts'
 import { IDLE_REASON } from './state.ts'
 
 // When a task is finished.
@@ -33,6 +42,50 @@ export function finishedFrom(events: readonly TadeEvent[]): Map<string, Finished
     })
   }
   return out
+}
+
+/** A finish as a task's own state: what status answers where `deriveState` can only say its agent is idle. */
+export const FINISHED_STATE = 'finished'
+
+/** What an agent asks of a person stands, whatever its task said before it. */
+const ASKS = /^(?:wants approval|wants permission|asks you)\b/
+
+/** A task as status answers it: its derived state, or `finished`, and the finish itself. */
+export type StatusTask = Omit<Task, 'state'> & {
+  state: TaskState | typeof FINISHED_STATE
+  finished?: Finished
+}
+
+/** A look at everything, as status answers it. */
+export type StatusSeen = Omit<Workspace, 'projects'> & {
+  projects: (Omit<Project, 'tasks'> & { tasks: StatusTask[] })[]
+}
+
+/**
+ * Status with what the journal says is finished on it (`heldFinished`'s answer). `deriveState`
+ * reads git and processes and no journal, so a finished agent idle at its prompt derives
+ * `blocked · agent idle`: answered as that, it had Tade's own orchestrator call finished
+ * work stuck. Put back to work it reads working, and one merged stays merged (`markOf`).
+ * The summary is on `finished` alone, where a company's boundary takes it off.
+ */
+export function withFinished(ws: Workspace, finished: ReadonlyMap<string, Finished>): StatusSeen {
+  return {
+    ...ws,
+    projects: ws.projects.map((project) => ({
+      ...project,
+      tasks: project.tasks.map((task): StatusTask => {
+        const done = finished.get(task.id)
+        if (!done) return task
+        const over =
+          task.state !== 'merged' &&
+          !ASKS.test(task.reason) &&
+          markOf({ state: task.state, reason: task.reason, finished: done }) === 'done'
+        return over
+          ? { ...task, state: FINISHED_STATE, reason: 'finished', finished: done }
+          : { ...task, finished: done }
+      }),
+    })),
+  }
 }
 
 /** What Tade can see about a task that its own rule might be met by. */

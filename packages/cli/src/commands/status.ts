@@ -4,7 +4,6 @@ import {
   backgroundFrom,
   configRefused,
   defaultConfigPath,
-  type Finished,
   finishedFrom,
   GATE_READS,
   gatesFrom,
@@ -20,6 +19,7 @@ import {
   WAIT_READS,
   type Workspace,
   waitingFrom,
+  withFinished,
   withGates,
 } from '@tade/core'
 import { collectStatus, serverHomeSays } from '@tade/status'
@@ -112,19 +112,5 @@ function couldNotLook(why: string): Workspace {
     projects: [],
     elsewhere: [],
     warnings: [why],
-  }
-}
-
-/** Each task the journal says is finished, with who said so and what was done. */
-function withFinished(ws: Workspace, finished: ReadonlyMap<string, Finished>): Workspace {
-  return {
-    ...ws,
-    projects: ws.projects.map((project) => ({
-      ...project,
-      tasks: project.tasks.map((task) => {
-        const done = finished.get(task.id)
-        return done ? { ...task, finished: done } : task
-      }),
-    })),
   }
 }

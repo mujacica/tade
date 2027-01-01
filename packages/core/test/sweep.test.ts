@@ -169,6 +169,9 @@ describe('which finished tasks’ worktrees go', () => {
       event('task_done', 'shop/remade', 2),
     ]
     expect([...finishedTasks(events)].sort()).toEqual(['shop/done', 'shop/remade'])
+    // Brought back by Tade after a restart, it is as finished as it was.
+    const back = event('run_started', 'shop/done', 3, { back: true })
+    expect(finishedTasks([...events, back]).has('shop/done')).toBe(true)
     const settled = (how: string) => event('gate_settled', 'shop/done', 3, { how })
     expect(finishedTasks([...events, settled('overruled')]).has('shop/done')).toBe(true)
     expect(finishedTasks([...events, settled('sent back')]).has('shop/done')).toBe(false)

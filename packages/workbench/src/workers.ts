@@ -3,9 +3,11 @@ import { homedir } from 'node:os'
 import {
   type Approval,
   type ApprovalSettings,
+  type Asker,
   type BackgroundWork,
   type Caution,
   decideApproval,
+  type Gated,
   type HeadMove,
   type InLaneKind,
   modelDetail,
@@ -45,7 +47,7 @@ import { type AgentTurns, agentTurns, noReporter, type Reporter, scrub } from '@
 import { checksQueueWait, externalProblem } from './bump-detectors.ts'
 import { handedOver, type VersionsKept } from './document-versions.ts'
 import { type Doing, Doings, type TurnEnd } from './doing.ts'
-import { finishedAlready } from './done-once.ts'
+import { doneSays, finishOnce } from './done-once.ts'
 import type { EventStore } from './events.ts'
 import { adapterParts } from './harnesses.ts'
 import { HeldMoves, heldMoveError } from './held-moves.ts'
@@ -193,6 +195,8 @@ export interface WorkerSupervisorOptions {
   log: EventStore
   /** What is kept of a document at each handoff (`document-versions.ts`); every version unless said. */
   versions?: () => VersionsKept
+  /** Which gate checks a project's finished work, as the window says now (`Workbench.gated`). */
+  gated?: () => Gated
   approvals: ApprovalSettings
   /** An agent said what its work is called. */
   onTitle?: (task: TaskId, title: string, named: boolean) => void
@@ -340,6 +344,7 @@ export class WorkerSupervisor {
   private readonly adapters: Record<string, WorkerAdapter>
   private readonly log: EventStore
   private readonly versions: WorkerSupervisorOptions['versions']
+  private readonly gated: WorkerSupervisorOptions['gated']
   private approvals: ApprovalSettings
   private readonly onTitle: WorkerSupervisorOptions['onTitle']
   private readonly onExtensionCall: WorkerSupervisorOptions['onExtensionCall']
@@ -480,6 +485,7 @@ export class WorkerSupervisor {
     this.adapters = { [opts.adapter.id]: opts.adapter, ...opts.adapters }
     this.log = opts.log
     this.versions = opts.versions
+    this.gated = opts.gated
     this.approvals = opts.approvals
     this.onTitle = opts.onTitle
     this.onExtensionCall = opts.onExtensionCall
@@ -657,7 +663,12 @@ export class WorkerSupervisor {
   async steer(
     run: RunId,
     message: string,
-    opts: { now?: boolean; skill?: SkillSaid; images?: readonly WorkerImage[] } = {},
+    opts: {
+      now?: boolean
+      skill?: SkillSaid
+      images?: readonly WorkerImage[]
+      by?: Asker
+    } = {},
   ): Promise<SteerWaits | null> {
     this.require(run)
     const how = {
@@ -665,12 +676,17 @@ export class WorkerSupervisor {
       ...(opts.skill ? { skill: opts.skill } : {}),
       ...(opts.images?.length ? { images: opts.images } : {}),
     }
-    await this.withHeld(run, 'steer', message, (words) =>
-      this.adapterOf(run).steer(
-        run,
-        words,
-        opts.now || opts.skill || opts.images?.length ? how : undefined,
-      ),
+    await this.withHeld(
+      run,
+      'steer',
+      message,
+      (words) =>
+        this.adapterOf(run).steer(
+          run,
+          words,
+          opts.now || opts.skill || opts.images?.length ? how : undefined,
+        ),
+      opts.by,
     )
     // Read now stops the turn: nothing is waited behind, and nothing is left unread.
     if (opts.now) {
@@ -755,6 +771,7 @@ export class WorkerSupervisor {
     how: 'steer' | 'queue' | 'prompt',
     message: string,
     say: (words: string) => Promise<void>,
+    by?: Asker,
   ): Promise<void> {
     const task = this.runs.get(run)?.task
     const command = commandIn(message, this.adapterOf(run).capabilities.commands) !== null
@@ -771,7 +788,7 @@ export class WorkerSupervisor {
       throw err
     }
     if (task && move) await this.moves.save(task)
-    await this.sent(run, how, message, null, move ? syncToldSays(move) : undefined)
+    await this.sent(run, how, message, null, move ? syncToldSays(move) : undefined, by)
   }
 
   /**
@@ -881,9 +898,10 @@ export class WorkerSupervisor {
     words: string,
     of: TaskId | null = null,
     above?: string,
+    by?: Asker,
   ): Promise<void> {
     const task = this.runs.get(run)?.task ?? of
-    const detail = { how, said: words, ...(above ? { above } : {}) }
+    const detail = { how, said: words, ...(above ? { above } : {}), ...(by ? { by } : {}) }
     await this.log.append({ type: 'message_sent', task, run, detail })
   }
 
@@ -1321,9 +1339,10 @@ export class WorkerSupervisor {
         return
       }
       case 'done': {
-        // Marked finished already — by the orchestrator, a person or its rule
-        // — and not started since: this finish is written down once (`done-once.ts`).
-        if (task && (await finishedAlready(this.log, task))) return
+        const answer = async (text: string) => {
+          if (signal.callId === undefined) return
+          await state?.adapter.answer(run, signal.callId, { ok: true, text }).catch(() => {})
+        }
         // Not finished while it is owed words it has not read: what it was
         // told may change what finished is. Its harness refuses the call
         // itself where it can; this is the rule for one that did not.
@@ -1338,11 +1357,22 @@ export class WorkerSupervisor {
               message: `its agent said it was finished with ${what} from Tade not read yet, so it is not marked done: it reads them next`,
             },
           })
+          await answer('Nothing is finished yet: you have a message from Tade to read first.')
           return
         }
-        const made = await handedOver({ home: this.home, log: this.log }, task, this.versions?.())
-        const detail = { by: 'agent', summary: signal.summary, ...made }
-        await this.log.append({ type: 'task_done', task, run, detail })
+        const detail = async () => ({
+          summary: signal.summary,
+          ...(await handedOver({ home: this.home, log: this.log }, task, this.versions?.())),
+        })
+        if (!task) {
+          const made = { by: 'agent', ...(await detail()) }
+          await this.log.append({ type: 'task_done', task, run, detail: made })
+          return
+        }
+        // Once per finish, and the person's word past a gate: `done-once.ts`.
+        const gated = this.gated?.() ?? (() => null)
+        const asked = { by: 'agent', gated, now: Date.now(), run }
+        await answer(doneSays(task, await finishOnce(this.log, task, asked, detail)))
         return
       }
       case 'unsent': {

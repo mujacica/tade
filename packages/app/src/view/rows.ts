@@ -201,7 +201,8 @@ export function doing(pane: AgentPane): string {
       if (reason.startsWith('checking · ')) return reason
       return reason && reason !== 'agent running' ? `working · ${reason}` : 'working'
     case 'idle':
-      return 'idle · waiting for you'
+      // Said it is finished and held for it: never idle, which says nothing holds it.
+      return reason.startsWith('held · ') ? reason : 'idle · waiting for you'
     case 'needs-you':
       return pane.approval ? `wants you to approve ${printable(pane.approval.summary)}` : reason
     case 'done':

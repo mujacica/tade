@@ -84,3 +84,19 @@ describe('what an agent is doing', () => {
     expect(agentDoing(task, null, 'work')).toBe('Editing a.ts')
   })
 })
+
+describe('a finished agent’s row', () => {
+  const idle = 'agent idle, waiting for input'
+  it('says finished, with what it said it did', () => {
+    const task = { approval: null, finished: true, reason: idle, finishSaid: null }
+    expect(agentDoing(task, null, 'done')).toBe('Finished')
+    const said = { ...task, finishSaid: { words: 'the map is redrawn' } }
+    expect(agentDoing(said, null, 'done')).toBe('Finished · the map is redrawn')
+  })
+
+  it('says what holds it where a gate does, and idle only where nothing does', () => {
+    const held = asking('held · done-gate: 1 looks wrong · Tade decides')
+    expect(agentDoing(held, null, 'idle')).toBe('Held · done-gate: 1 looks wrong · Tade decides')
+    expect(agentDoing(asking(idle), null, 'idle')).toBe('Idle · its turn is over')
+  })
+})

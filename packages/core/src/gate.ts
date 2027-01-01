@@ -26,6 +26,12 @@ import type { Workspace } from './model.ts'
 // makes nothing wait on the person; the person's reads as waiting on them. The
 // orchestrator may pass one on (`gate_passed`), never take one back.
 //
+// **The person's word is the end of it** (`theirs`): a task they mark finished, by
+// the tick, the menu or telling its agent, counts as finished from that line,
+// whatever a look still going comes to afterwards. The red stays written; it only
+// holds nothing. On 1 Jan 2027 Amir told two agents to mark their tasks done, both
+// stayed held for his own machine's second opinion, and nothing said so.
+//
 // It can only ever hold: nothing a gate writes finishes, approves or unholds
 // anything, a verdict that is not red holds nothing, and every hold that waits
 // on a look ends at its `until`, so a gate that never looks holds nothing for long.
@@ -56,8 +62,10 @@ export interface GateStanding {
   /**
    * `reopened`: sent back, or its agent started again on it after a look —
    * not finished until it says so again, whatever its older `task_done` says.
+   * `theirs`: the person marked it finished, so it holds nothing and no later
+   * verdict does either, until it is sent back or started again.
    */
-  kind: 'checking' | 'red' | 'reopened'
+  kind: 'checking' | 'red' | 'reopened' | 'theirs'
   /** When it began standing so. */
   at: number
   /** For `checking`: when a look that never ended stops holding; null for a verdict. */
@@ -81,6 +89,20 @@ const timeOf = (event: TadeEvent): number => {
   return Number.isFinite(at) ? at : 0
 }
 
+/** Whose word a line carries: the person's own, at their window or a device they paired. */
+export const isTheirs = (by: unknown): boolean =>
+  by === 'you' || (typeof by === 'string' && by.startsWith('device '))
+
+/**
+ * Whether a line is the person finishing the task: a `task_done` of theirs, or their agent's
+ * carrying words of theirs Tade checked they said (`person`, `done-once.ts`). Never an agent's
+ * own word, a rule's or the orchestrator's.
+ */
+export function finishedByThem(event: TadeEvent): boolean {
+  if (event.type !== 'task_done') return false
+  return isTheirs(event.detail.by) || text(event.detail.person) !== ''
+}
+
 /** Take one line in. A line it does not read changes nothing, so anything may be handed to it. */
 export function gateStep(
   gates: Map<string, GateStanding>,
@@ -89,6 +111,28 @@ export function gateStep(
 ): void {
   const task = event.task
   if (!task) return
+  const stood = gates.get(task)
+  if (finishedByThem(event)) {
+    gates.set(task, {
+      gate: stood?.gate ?? 'a gate',
+      run: stood?.run ?? '',
+      kind: 'theirs',
+      at: timeOf(event),
+      until: null,
+      says: '',
+      points: [],
+      shots: null,
+    })
+    return
+  }
+  if (stood?.kind === 'theirs') {
+    // Started on new work, what it says next is checked like any other. Opened again only to be
+    // told or answered something (`reopenAgent`), it stays as finished as they said it is.
+    const again = event.type === 'run_started' && event.detail.told === true
+    const back = event.type === 'gate_settled' && event.detail.how === 'sent back'
+    if (again || event.type === 'task_created' || event.type === 'task_removed') gates.delete(task)
+    if (!back) return
+  }
   switch (event.type) {
     case 'task_done': {
       // Finished again: whatever sent it back is answered.
@@ -193,7 +237,7 @@ export function gatesFrom(
 
 /** Whether a standing holds the task from counting as finished now. */
 export function gateHolds(one: GateStanding | undefined, now: number): boolean {
-  if (!one) return false
+  if (!one || one.kind === 'theirs') return false
   if (one.kind === 'red' || one.kind === 'reopened') return true
   return one.until === null || now < one.until
 }
@@ -274,14 +318,18 @@ export function afterGates(
       held.delete(task)
       said.set(task, at)
     }
-    if (stands && stands.kind !== 'reopened') {
+    if (stands && stands.kind !== 'reopened' && stands.kind !== 'theirs') {
       const was = said.get(task)
       const done = was === undefined ? null : out[was]
       if (was === undefined || !done) continue
       held.set(task, { done, at: was })
       out[was] = null
       said.delete(task)
-    } else if (stands || event.type === 'task_created' || event.type === 'task_removed') {
+    } else if (
+      stands?.kind === 'reopened' ||
+      event.type === 'task_created' ||
+      event.type === 'task_removed'
+    ) {
       held.delete(task)
       said.delete(task)
     } else if (event.type === 'run_started' && event.detail.back !== true) said.delete(task)
@@ -310,8 +358,24 @@ export function letGoAt(done: TadeEvent, by: Pick<TadeEvent, 'seq' | 'ts'>): Tad
 export function gateSays(one: GateStanding): string {
   if (one.kind === 'reopened') return `sent back on the ${one.gate}’s points`
   if (one.kind === 'checking') return `checking · ${one.gate}${one.says ? `: ${one.says}` : ''}`
+  if (one.kind === 'theirs') return 'finished'
   const next = one.decides === 'orchestrator' ? 'Tade decides' : 'overrule it or send it back'
-  return `${one.gate} red · ${one.says || 'it found something'} · ${next}`
+  return `held · ${one.gate}: ${one.says || 'it found something'} · ${next}`
+}
+
+/** Whether a row's reason is a gate's own (`gateSays`), which no surface may hide under `idle`. */
+export const gateSaid = (reason: string): boolean => /^(held|checking) · /.test(reason)
+
+/** Who can clear a hold, and how, in a sentence for the agent that asked. */
+export function clearsSays(one: GateStanding): string {
+  const person =
+    'the person, by marking it finished or telling you to (then call tade_done again), which wins over the gate at once'
+  if (one.kind === 'checking') return `It ends with its verdict, or is cleared by ${person}.`
+  if (one.kind === 'reopened')
+    return `Mend what it was sent back for and call tade_done again; or ${person}.`
+  return one.decides === 'orchestrator'
+    ? `The orchestrator decides it (it is told), or ${person}. You cannot clear it yourself.`
+    : `It is cleared by ${person}. Neither you nor the orchestrator can clear it alone.`
 }
 
 /**

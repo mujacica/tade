@@ -34,6 +34,7 @@ import {
   chatsFrom,
   chatTaskNamed,
   clipped,
+  doneSays,
   inboxFrom,
   inboxItem,
   intakeWouldRun,
@@ -322,11 +323,11 @@ export class ToolHost {
           }),
         ),
       'task/done': async (p) => {
-        await tade.markDone(String(p.task), {
+        const came = await tade.markDone(String(p.task), {
           by: 'orchestrator',
           ...(p.summary ? { summary: String(p.summary) } : {}),
         })
-        return `${String(p.task)} is marked finished. Where a gate checks its project's work, it counts once the gate has answered.`
+        return doneSays(String(p.task), came)
       },
       // Documents tasks produced: `host-documents.ts`, where the boundary is.
       ...documentMethods(tade, async () => {

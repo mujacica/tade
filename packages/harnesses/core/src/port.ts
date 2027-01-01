@@ -194,6 +194,8 @@ export const WorkerSignal = z.discriminatedUnion('type', [
     run: RunId,
     at: z.number(),
     summary: z.string().default(''),
+    /** What the call is answered by (`answer`), where it waits to hear what its finish came to. */
+    callId: z.string().optional(),
   }),
   /**
    * What the work is called: the name you gave the session (`named`), or the

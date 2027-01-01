@@ -341,6 +341,36 @@ describe('the orchestrator for whatever holds the home', () => {
     )
   })
 
+  it('answers a finished task as finished to tade_status, and a held one as held', async () => {
+    const at = (name: string) => ({
+      id: `app/${name}`,
+      state: 'blocked',
+      reason: 'agent idle, waiting for input',
+    })
+    const workspace = {
+      generatedAt: '',
+      projects: [{ name: 'app', tasks: [at('done'), at('held'), at('idle')] }],
+      elsewhere: [],
+      warnings: [],
+    }
+    const seeing = { ...looking, collect: async () => ({ known: true, workspace }) }
+    const { client, tools } = await opening(undefined, {
+      looking: seeing as unknown as StatusCollector,
+    })
+    tools.hold(holding([]).held)
+    const say = (type: 'task_done' | 'gate_judged', task: string, detail = {}) =>
+      client.log.append({ type, task, detail: { by: 'agent', summary: 'did it', ...detail } })
+    await say('task_done', 'app/done')
+    await say('task_done', 'app/held')
+    await say('gate_judged', 'app/held', { gate: 'done-gate', run: 'r1', state: 'failed' })
+    const seen = (await over(tools, 'status/read', {})) as typeof workspace
+    expect(seen.projects[0]?.tasks).toMatchObject([
+      { id: 'app/done', state: 'finished', reason: 'finished', finished: { summary: 'did it' } },
+      { id: 'app/held', state: 'blocked', reason: expect.stringMatching(/^held · done-gate/) },
+      { id: 'app/idle', state: 'blocked', reason: 'agent idle, waiting for input' },
+    ])
+  })
+
   it('hands a cleanup batch to the window’s own removal path', async () => {
     const { tools } = await opening()
     const asked: Asked = []

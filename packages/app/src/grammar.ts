@@ -53,7 +53,7 @@ export interface GrammarWorkbench {
   ): Promise<void>
   runs(): Awaitable<Array<{ run: string; task: string }>>
   /** Tell the agent working on a task something, without stopping it. */
-  steerAgent(task: string, message: string): Promise<unknown>
+  steerAgent(task: string, message: string, opts?: { by?: 'you' }): Promise<unknown>
   /** Switch a running agent's model, said as people say it. Optional: a window without it says so. */
   setAgentModel?(task: string, said: string): Promise<{ provider: string; id: string }>
   parkTask(task: string, parked: boolean): Promise<{ task: string; parked: boolean }>
@@ -326,7 +326,7 @@ export class Grammar {
       case 'steer': {
         const runs = await this.opts.tade.runs()
         if (!runs.some((r) => r.task === task)) return `Nothing is running on ${short(task)}.`
-        await this.opts.tade.steerAgent(task, intent.message)
+        await this.opts.tade.steerAgent(task, intent.message, { by: 'you' })
         return `Told ${short(task)}.`
       }
       case 'model': {

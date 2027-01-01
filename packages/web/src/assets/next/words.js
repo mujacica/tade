@@ -67,7 +67,15 @@ export function agentDoing(task, queued, group) {
     if (/^(checking · |waiting )/.test(task.reason ?? '')) return reason
     return doing || (reason && reason !== 'Agent running' ? reason : 'Working')
   }
-  if (group === 'idle') return 'Idle · its turn is over'
+  if (group === 'idle') {
+    // Said it is finished and a gate holds it (`gateSays`): what holds it, never idle.
+    return /^held · /.test(task.reason ?? '') ? reason : 'Idle · its turn is over'
+  }
+  // Finished is the journal's word. Merged without one says that it merged.
+  if (group === 'done' && task.finished === true) {
+    const said = oneLine(task.finishSaid?.words ?? '')
+    return said === '' ? 'Finished' : `Finished · ${said}`
+  }
   if (task.parked === true) return 'Set aside'
   return reason || 'Not running'
 }

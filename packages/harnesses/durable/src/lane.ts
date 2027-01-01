@@ -63,6 +63,7 @@ import { LaneTerminal } from './terminal.ts'
 import {
   type Answer,
   CALL_MS,
+  DONE_MS,
   listed,
   namedTools,
   type TadeDoor,
@@ -263,7 +264,18 @@ const door: TadeDoor = {
     })
   },
   done(summary) {
-    link?.send({ type: 'done', run: RUN, at: Date.now(), summary })
+    const callId = `${process.pid}-${++calls}-done`
+    return new Promise((resolve) => {
+      const settle = (said: string | null) => {
+        clearTimeout(timer)
+        answering.delete(callId)
+        resolve(said)
+      }
+      const timer = setTimeout(() => settle(null), DONE_MS)
+      timer.unref?.()
+      answering.set(callId, (answer) => settle(answer.ok ? answer.text : null))
+      link?.send({ type: 'done', run: RUN, at: Date.now(), summary, callId })
+    })
   },
   owed: () => inbox.count(),
 }

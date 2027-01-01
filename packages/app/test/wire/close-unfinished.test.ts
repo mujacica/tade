@@ -169,8 +169,8 @@ describe('the × beside an agent', () => {
     expect(state().notice).toBe(`${TASK} is finished`)
   })
 
-  it('says it counts once it is checked where a gate holds it, from the question and the menu', async () => {
-    const said = `${TASK} is marked finished, and counts once it is checked`
+  it('says it is finished where a gate held it, since their word ends that, from the question and the menu', async () => {
+    const said = `${TASK} is finished`
     const { agents, asked, asking, state } = windowWith(STOPPED, 'checkout', true)
     await agents.closeAgent(TASK)
     const answered = panelClick(asking(), 'finish')

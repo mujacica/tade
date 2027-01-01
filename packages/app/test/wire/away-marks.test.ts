@@ -92,6 +92,9 @@ describe('an agent’s state on the away view', () => {
     expect(by.get('app/finished')?.mark).toBe('done')
     expect(by.get('app/finished')?.finished).toBe(true)
     expect(by.get('app/finished')?.wantsYou).toBe(false)
+    // In words too: never `agent idle, waiting for input` beside a ✓.
+    expect(by.get('app/finished')?.reason).toBe('finished')
+    expect(by.get('app/idle')?.reason).toBe(IDLE_REASON)
     expect(by.get('app/idle')?.mark).toBe('idle')
     expect(by.get('app/stuck')?.mark).toBe('needs-you')
     expect(by.get('app/stuck')?.wantsYou).toBe(true)

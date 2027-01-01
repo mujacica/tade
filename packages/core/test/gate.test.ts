@@ -137,7 +137,7 @@ describe('a gate on a finished task', () => {
     // A merge, which nothing takes back, is left as it is.
     expect(one?.[1]).toMatchObject({ state: 'merged' })
     const judged = withGates(ws, gatesFrom([red('shop/plans', T0)]), T0 + 1).projects[0]?.tasks
-    expect(judged?.[0]).toMatchObject({ state: 'blocked', reason: /done-gate red · 1 done/ })
+    expect(judged?.[0]).toMatchObject({ state: 'blocked', reason: /^held · done-gate: .*1 done/ })
   })
 
   it('reads a red of the orchestrator’s as work to look at, and as the person’s once it is passed on', () => {
@@ -389,5 +389,53 @@ describe('a finish read where its gate let go of it', () => {
     ]
     expect(gatesFrom(lines).get(T)?.kind).toBe('checking')
     expect(dones([...lines, green(T0 + 5_000)])).toEqual({ at: [5_000], held: [] })
+  })
+})
+
+describe('the person’s word on a task a gate looks at', () => {
+  const T = 'tade/background-jobs-open'
+  const AT = Date.parse('2027-01-01T16:50:17.404Z')
+  const mine = (at: number, detail: Record<string, unknown> = { by: 'you' }) =>
+    line('task_done', T, at, detail)
+  const finishedAt = (lines: TadeEvent[], now: number) =>
+    heldFinished(
+      finishedFrom(lines),
+      gatesFrom(lines, () => 'done-gate'),
+      now,
+    ).has(T)
+
+  it('finishes it at once, past a red and a look still going, and keeps the red written', () => {
+    // 1 Jan 2027: two looks at one commit, both red, then "ok mark the task as done".
+    const red2 = [
+      done(T, AT),
+      checking(T, AT + 210_000),
+      checking(T, AT + 210_250),
+      red(T, AT + 382_000),
+      red(T, AT + 382_020),
+    ]
+    const now = AT + 450_000
+    expect(finishedAt(red2, now)).toBe(false)
+    for (const detail of [
+      { by: 'you' },
+      { by: 'device 08afcc13fc35506c' },
+      { by: 'agent', person: 'ok mark the task as done' },
+    ]) {
+      const lines = [...red2, mine(now - 1, detail)]
+      expect(finishedAt(lines, now), JSON.stringify(detail)).toBe(true)
+      // What a look still going says afterwards is written and holds nothing.
+      expect(finishedAt([...lines, checking(T, now), red(T, now + 1)], now + 2)).toBe(true)
+    }
+    // Nobody else's word does: an agent alone never clears its own gate.
+    for (const by of ['agent', 'orchestrator', 'rule'])
+      expect(finishedAt([...red2, mine(now - 1, { by })], now), by).toBe(false)
+  })
+
+  it('stays when its agent is only opened to be told something, and ends when it is sent back', () => {
+    const lines = [done(T, AT), red(T, AT + 1), mine(AT + 2)]
+    const now = AT + 10
+    expect(finishedAt([...lines, line('run_started', T, AT + 3)], now)).toBe(true)
+    expect(finishedAt([...lines, line('run_started', T, AT + 3, { back: true })], now)).toBe(true)
+    const sent = line('gate_settled', T, AT + 3, { how: 'sent back', said: 'the button' })
+    expect(finishedAt([...lines, sent], now)).toBe(false)
   })
 })

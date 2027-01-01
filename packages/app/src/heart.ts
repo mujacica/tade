@@ -943,6 +943,8 @@ export class Heart {
       },
     })
     this.waits = new AgentWaitsWire(this.wire, (project) => this.gated()(project))
+    // So whoever says a task is finished is told where a gate holds it (`done-once.ts`).
+    opts.client.gated = (project: string) => this.gated()(project)
     this.limited = new LimitedWire(this.wire)
     this.overruns = new OverrunWire(this.wire, {
       orchestrator: this.orchestrators.about,
@@ -1232,7 +1234,7 @@ export class Heart {
       lost: (err) => this.wire.note(err),
       projects: () => Object.keys(this.wire.opts.config.projects),
       steer: async (task, message, skill) => {
-        const sent = await this.agents.tellReopening(task, message, null, skill)
+        const sent = await this.agents.tellReopening(task, message, null, skill, 'you')
         if (sent === 'told' || sent === 'reopened') return sent
         throw new Error(
           `${task} was not told: ${sent === 'untold' ? 'it was never started' : sent === 'nowhere' ? 'Tade does not know where it works' : 'it is being opened already'}`,

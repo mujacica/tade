@@ -15,9 +15,11 @@ import {
   finishedFrom,
   forOrchestrator,
   GATE_READS,
+  type GateStanding,
   gatesFrom,
   heardOf,
   heardTooMuch,
+  heldFinished,
   keepYou,
   LOCAL,
   loadConfig,
@@ -38,6 +40,7 @@ import {
   TOLD_EVENTS,
   type ToldPrint,
   tadeHome,
+  withFinished,
   withGates,
   writeFreshStart,
   type YouPerson,
@@ -424,18 +427,30 @@ async function seat(o: OrchestratingOptions, id: string): Promise<Seat> {
     // answered with a workspace that has nothing in it.
     if (!answer.known) throw new Error(answer.why)
     // What a gate holds reads as being checked or waiting on its verdict, never
-    // as done; a journal that could not be read holds nothing, and is said.
+    // as done, and what it does not hold reads as finished, as `tade status` has it; a
+    // journal that could not be read holds and finishes nothing, and is said.
+    const now = Date.now()
     const read = await client.log.read({ types: [...GATE_READS] }).then(
-      (lines) => ({ gates: gatesFrom(lines), why: null }),
-      (err: unknown) => ({ gates: new Map(), why: String(err) }),
+      (lines) => {
+        const gates = gatesFrom(lines, client.gated)
+        return { gates, finished: heldFinished(finishedFrom(lines), gates, now), why: null }
+      },
+      (err: unknown) => ({
+        gates: new Map<string, GateStanding>(),
+        finished: new Map(),
+        why: String(err),
+      }),
     )
-    const ws = withGates(answer.workspace, read.gates, Date.now())
+    const ws = withFinished(withGates(answer.workspace, read.gates, now), read.finished)
     const whole =
       read.why === null
         ? ws
         : {
             ...ws,
-            warnings: [...ws.warnings, `which tasks a gate holds could not be read: ${read.why}`],
+            warnings: [
+              ...ws.warnings,
+              `which tasks are finished, or held by a gate, could not be read: ${read.why}`,
+            ],
           }
     return statusFor(client, id, whole)
   }

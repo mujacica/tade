@@ -5,9 +5,11 @@ import {
   ruleMet,
   settledFrom,
   turnsFrom,
+  withFinished,
   workedFrom,
 } from '../src/done.ts'
 import type { EventType, TadeEvent } from '../src/events.ts'
+import type { Workspace } from '../src/model.ts'
 import { IDLE_REASON } from '../src/state.ts'
 
 let seq = 0
@@ -167,5 +169,44 @@ describe('when a task is finished', () => {
       event('review_settled', 'app/docs', { state: 'merged', url: 'https://x/3' }),
     ]
     expect([...settledFrom(events)].sort()).toEqual(['app/docs', 'app/refunds'])
+  })
+})
+
+describe('status with what is finished on it', () => {
+  const finish = { at: '2027-01-01T18:16:49.000Z', by: 'agent', summary: 'redrawn' }
+  const seen = (state: string, reason: string, done = true) => {
+    const ws = { projects: [{ name: 'app', tasks: [{ id: 'app/map', state, reason }] }] }
+    const finished = new Map(done ? [['app/map', finish]] : [])
+    return withFinished(ws as unknown as Workspace, finished).projects[0]?.tasks[0]
+  }
+
+  it('says finished, whatever its agent sitting idle derives', () => {
+    for (const [state, reason] of [
+      ['blocked', IDLE_REASON],
+      ['blocked', 'turn ended with 2 uncommitted files'],
+      ['review', '2 commits ahead, tests unverified'],
+      ['failed', 'agent exited without committing'],
+    ] as const)
+      expect(seen(state, reason), reason).toMatchObject({
+        state: 'finished',
+        reason: 'finished',
+        finished: finish,
+      })
+  })
+
+  it('leaves what is working, merged, parked or asking as it is', () => {
+    for (const [state, reason] of [
+      ['working', 'agent running'],
+      ['merged', 'review merged'],
+      ['parked', 'parked by you'],
+      ['blocked', 'wants approval: Bash'],
+      ['blocked', 'asks you: which one?'],
+    ] as const)
+      expect(seen(state, reason), reason).toMatchObject({ state, reason, finished: finish })
+    expect(seen('blocked', IDLE_REASON, false)).toEqual({
+      id: 'app/map',
+      state: 'blocked',
+      reason: IDLE_REASON,
+    })
   })
 })

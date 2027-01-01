@@ -114,7 +114,7 @@ describe('its tools, as each harness is handed them', () => {
         })
         return { ok: true, text: answer.text }
       },
-      done: () => {},
+      done: () => undefined,
     }
     const registered = tadeExtension(tadeSpecs(listed(spec.env?.[WORKER_ENV.tools])), door)
     const search = registered.tools?.find((one) => one.name === 'mcp_linear_searchissues')

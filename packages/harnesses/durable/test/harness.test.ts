@@ -394,7 +394,7 @@ describe('Tade’s tools', () => {
         calls.push({ name, input })
         return answers[name] ?? { ok: false, text: `no ${name}` }
       },
-      done: (summary) => done.push(summary),
+      done: (summary) => void done.push(summary),
     }
     return { calls, done, door: one }
   }
@@ -443,6 +443,24 @@ describe('Tade’s tools', () => {
       { name: 'tade_leftovers', input: { items: leftovers, finishing: true } },
     ])
     expect(tade.done).toEqual(['did it'])
+  })
+
+  it('hands the model what saying it is done came to', async () => {
+    const tade = door({})
+    const held = 'app/a is not finished yet: it is held · done-gate. Tade can overrule it.'
+    const { root, said } = await open(
+      [
+        calling(fauxToolCall(DONE.name, { summary: 'did it' }, { id: 'c1' })),
+        fauxAssistantMessage(fauxText('held')),
+      ],
+      [tadeExtension(tadeSpecs([]), { ...tade.door, done: async () => held })],
+    )
+    await root.submit({ type: 'input', content: 'finish' }, context)
+    await until(() => ended(said))
+    expect(said.find((one) => one.type === 'tool_result')).toMatchObject({
+      ok: true,
+      summary: expect.stringContaining('not finished yet'),
+    })
   })
 
   it('finishes nothing when what it left was refused', async () => {

@@ -49,8 +49,8 @@ export interface TadeDoor {
     input: Record<string, unknown>,
     cancel: AbortSignal | undefined,
   ): Promise<Answer>
-  /** Say the task is finished. */
-  done(summary: string): void
+  /** Say the task is finished. What that came to, where the window says so in time. */
+  done(summary: string): undefined | Promise<string | null>
   /**
    * How many messages for the agent are not in its conversation yet (`inbox.ts`): a task is not
    * finished while it is owed words it has not read. Absent is none.
@@ -64,6 +64,9 @@ export interface Answer {
   /** The link to the window went while the call was out: it may or may not have run. */
   unreachable?: boolean
 }
+
+/** How long `tade_done` waits to hear what it came to: a window that does not say is not waited on. */
+export const DONE_MS = 10_000
 
 /**
  * How long a call made while the window cannot be reached waits for it to come back. The link
@@ -82,7 +85,7 @@ const unreachable = (said: string) => ({
 export const DONE: ToolSpec = {
   name: 'tade_done',
   description:
-    'Say that your task is finished: the work is done, and committed if you commit. Tade then starts whatever was waiting on it, once any check of your work has passed: if that finds something, you are told and carry on. Call it once, at the end, with leftovers for anything you found wrong and did not fix. If you need the person — a question, a decision, something you could not do — ask them instead, and do not call this.',
+    'Say that your task is finished: the work is done, and committed if you commit. Tade then starts whatever was waiting on it, once any check of your work has passed: if that finds something, you are told and carry on. Call it once, at the end, with leftovers for anything you found wrong and did not fix. If you need the person — a question, a decision, something you could not do — ask them instead, and do not call this. Where the person tells you to mark it done, call it then too: their word finishes it even while a check holds it. Its answer says whether it counts as finished, and where it is held, by what and who can clear it: pass that on as it is.',
   parameters: {
     type: 'object',
     properties: {
@@ -204,9 +207,11 @@ async function finish(door: TadeDoor, input: Record<string, unknown>, cancel?: A
     }
     left = ` ${answer.text}`
   }
-  door.done(String(input.summary ?? '').trim())
+  // A check may hold it: whoever called is told so, by what, and who can clear it. Until
+  // 1 Jan 2027 it read "finished" whatever came of it, which two agents then told the person.
+  const came = await door.done(String(input.summary ?? '').trim())
   return text(
-    `Tade has it: this task is finished. If a check of your work finds something, you are told here.${left}`,
+    `${came ?? 'Tade has it: this task is finished, once any check of your work has passed. If one finds something, you are told here.'}${left}`,
   )
 }
 

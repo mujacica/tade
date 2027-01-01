@@ -211,7 +211,8 @@ export function finishedTasks(events: readonly TadeEvent[]): Set<string> {
     if (!event.task) continue
     if (
       event.type === 'task_done' ||
-      event.type === 'run_started' ||
+      // Brought back by Tade itself after a restart, nobody started it on anything.
+      (event.type === 'run_started' && event.detail.back !== true) ||
       event.type === 'task_created' ||
       event.type === 'task_removed' ||
       (event.type === 'gate_settled' && event.detail.how === 'sent back')

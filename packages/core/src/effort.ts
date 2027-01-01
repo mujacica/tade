@@ -1,3 +1,4 @@
+import type { FINISHED_STATE } from './done.ts'
 import type { TaskState } from './model.ts'
 
 // A change that spans repositories, and what it is made of.
@@ -27,7 +28,7 @@ import type { TaskState } from './model.ts'
 export interface EffortTask {
   task: string
   project: string
-  state: TaskState
+  state: TaskState | typeof FINISHED_STATE
   finished: boolean
 }
 
@@ -56,7 +57,12 @@ export function effortsIn(
    * snapshot the window already holds — a fold has no business asking for a
    * git snapshot and a list of lanes to count to three.
    */
-  tasks: readonly { id: string; project: string; state: TaskState; effort?: string | undefined }[],
+  tasks: readonly {
+    id: string
+    project: string
+    state: TaskState | typeof FINISHED_STATE
+    effort?: string | undefined
+  }[],
   /**
    * The tasks the journal says are finished (`finishedFrom`). A task is
    * finished when the journal says so and never because of what state it

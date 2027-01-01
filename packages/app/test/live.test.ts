@@ -460,7 +460,10 @@ describe('the last look at a task, read without starting one', () => {
     })
     await live.refresh()
     const row = live.tasks.find((one) => one.task === 'app/plans')
-    expect(row).toMatchObject({ state: 'blocked', reason: expect.stringMatching(/done-gate red/) })
+    expect(row).toMatchObject({
+      state: 'blocked',
+      reason: expect.stringMatching(/^held · done-gate/),
+    })
     expect(row?.finished).toBeUndefined()
     // Overruled by a person: finished again, everywhere it is read.
     await client.log.append({

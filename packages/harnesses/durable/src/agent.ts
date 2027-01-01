@@ -71,7 +71,15 @@ import { lastRetune, retuneRoot } from './retune-root.ts'
 import type { Drawn, Said } from './said.ts'
 import { sessionOf, sessionUsageOf, Watcher } from './signals.ts'
 import { replayInStore } from './store-history.ts'
-import { type Answer, CALL_MS, listed, type TadeDoor, tadeExtension, tadeSpecs } from './tools.ts'
+import {
+  type Answer,
+  CALL_MS,
+  DONE_MS,
+  listed,
+  type TadeDoor,
+  tadeExtension,
+  tadeSpecs,
+} from './tools.ts'
 
 // One durable agent, as the agent host (`host.ts`) holds it: what stage 1's lane was, without the
 // terminal. Its Harness on the task's own store; its run's supervision socket to Tade, dialled by
@@ -489,7 +497,18 @@ export class Agent {
         })
       },
       done: (summary) => {
-        this.link?.send({ type: 'done', run: this.run, at: Date.now(), summary })
+        const callId = `${process.pid}-${++this.calls}-done`
+        return new Promise((resolve) => {
+          const settle = (said: string | null) => {
+            clearTimeout(timer)
+            this.answering.delete(callId)
+            resolve(said)
+          }
+          const timer = setTimeout(() => settle(null), DONE_MS)
+          timer.unref?.()
+          this.answering.set(callId, (answer) => settle(answer.ok ? answer.text : null))
+          this.link?.send({ type: 'done', run: this.run, at: Date.now(), summary, callId })
+        })
       },
       owed: () => this.inbox.count(),
     }

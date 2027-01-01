@@ -124,7 +124,7 @@ describe('a steer to a durable agent that is still opening', () => {
     const door: TadeDoor = {
       connected: () => true,
       call: async () => ({ ok: true, text: '' }),
-      done: (summary) => finished.push(summary),
+      done: (summary) => void finished.push(summary),
       owed: async () => owed,
     }
     const tool = tadeTool(DONE, door) as unknown as {

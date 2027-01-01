@@ -46,6 +46,7 @@ import {
   folderTrouble,
   forOrchestrator,
   GATE_READS,
+  type Gated,
   GIVE_UP,
   goneChannels,
   groupTitle,
@@ -297,7 +298,7 @@ import {
   settleDocuments,
   waitedDetail,
 } from './documents.ts'
-import { finishedAlready } from './done-once.ts'
+import { type DoneCame, finishOnce } from './done-once.ts'
 import { chooseDriver, troubleSaid } from './driver-choice.ts'
 import { EventLog, type EventStore } from './events.ts'
 import { fenceEnv } from './fence.ts'
@@ -1174,6 +1175,7 @@ export class Workbench {
         adapters,
         log,
         versions: () => workbench.config.documents,
+        gated: () => workbench.gated,
         approvals: {
           mode: config.approvals.mode,
           autoAllow: config.approvals.auto_allow,
@@ -3270,26 +3272,25 @@ export class Workbench {
    * their word, or Tade seeing the task's own rule met. Its agent says so
    * itself, through its harness. Whatever waits on it starts from this, so a
    * task the journal already has as finished, and not started since, is left
-   * as it is rather than finished a second time (`done-once.ts`).
+   * as it is rather than finished a second time, unless a gate holds it and the
+   * person says so (`done-once.ts`). Hands back which it was.
    */
-  async markDone(
+  markDone(
     task: string,
     how: { by: Asker | 'rule'; summary?: string; rule?: DoneRule },
-  ): Promise<void> {
-    if (await finishedAlready(this.log, task)) return
-    await this.log.append({
-      type: 'task_done',
-      task,
-      detail: {
-        by: how.by,
-        summary: how.summary?.trim() ?? '',
-        ...(how.rule ? { rule: how.rule } : {}),
-        // Whatever finished it, the document it produced goes with the line:
-        // an agent saying so itself is only one of five ways a task ends.
-        ...(await handedOver(this, task, this.config.documents)),
-      },
-    })
+  ): Promise<DoneCame> {
+    const asked = { by: how.by, gated: this.gated, now: Date.now() }
+    return finishOnce(this.log, task, asked, async () => ({
+      summary: how.summary?.trim() ?? '',
+      ...(how.rule ? { rule: how.rule } : {}),
+      // Whatever finished it, the document it produced goes with the line:
+      // an agent saying so itself is only one of five ways a task ends.
+      ...(await handedOver(this, task, this.config.documents)),
+    }))
   }
+
+  /** Which gate checks a project's finished work before it counts, as the window holding it says. */
+  gated: Gated = () => null
 
   /** Each harness's own answer for what conversation a task name makes, for `guardName`'s rule. */
   keyOf(): ((id: string) => string)[] {
@@ -5957,13 +5958,22 @@ export class Workbench {
    *
    * `skill`: the one the message calls (`agentSkills`), which goes with it.
    *
+   * `by`: whose words they are, where they are the person's own: written on the line
+   * (`message_sent`), which is how "mark it done" is known to be theirs (`theirDone`). Left out
+   * for everything Tade, the orchestrator, a guest or a command line says.
+   *
    * Hands back the call a plain steer waits behind, where its agent is in one that has run a
    * while (`WorkerSupervisor.steer`): read when it ends, which the sender is told. Null otherwise.
    */
   async steerAgent(
     task: string,
     message: string,
-    opts: { now?: boolean; skill?: SkillSaid; images?: readonly WorkerImage[] } = {},
+    opts: {
+      now?: boolean
+      skill?: SkillSaid
+      images?: readonly WorkerImage[]
+      by?: Asker
+    } = {},
   ): Promise<SteerWaits | null> {
     if (this.boxed) {
       if (opts.skill) throw new WorkerRefusedError(SKILLS_IN_BOX)
@@ -5993,7 +6003,7 @@ export class Workbench {
       this.workers.told(lane as RunId, words)
       // The newline is the send: without it the words sit in pi's input box.
       await this.registry.write(lane, Buffer.from(`${words}\n`, 'utf8'))
-      await this.workers.sent(lane as RunId, 'typed', words, task as TaskId)
+      await this.workers.sent(lane as RunId, 'typed', words, task as TaskId, undefined, opts.by)
       return null
     }
   }

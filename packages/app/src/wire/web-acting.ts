@@ -165,7 +165,7 @@ export interface ActingDoors extends IntakeDoors {
   home: string
   config: Config
   events(filter: { types?: readonly TadeEvent['type'][]; task?: string }): Promise<TadeEvent[]>
-  markDone(task: string, how: { by: Asker; summary?: string }): Promise<void>
+  markDone(task: string, how: { by: Asker; summary?: string }): Promise<unknown>
   /** Hands back the call a plain steer waits behind, where it does (`Workbench.steerAgent`). */
   steerAgent(
     task: string,
@@ -174,6 +174,7 @@ export interface ActingDoors extends IntakeDoors {
       now?: boolean
       skill?: SkillSaid
       images?: readonly { data: string; mimeType: string }[]
+      by?: Asker
     },
   ): Promise<unknown>
   /** What a task's agent was told and has not read yet, read now (`Workbench.hurryAgent`). */
@@ -391,7 +392,7 @@ export function answer(deps: ActingDeps, call: AnswerCall, from: From): Promise<
  * takes one. That is the whole of why *no raw terminal* holds here, and it
  * holds by there being no lane id on the wire rather than by a check.
  */
-export function steer(deps: ActingDeps, call: SteerCall, _from: From): Promise<Outcome> {
+export function steer(deps: ActingDeps, call: SteerCall, from: From): Promise<Outcome> {
   return onTask(deps, call, async (facts) => {
     if (facts.agents === 0) throw new NotOffered(`no agent is running on ${call.task}`)
     const how = deps.steering(call.task)
@@ -406,6 +407,7 @@ export function steer(deps: ActingDeps, call: SteerCall, _from: From): Promise<O
     try {
       waits = waitsOf(
         await deps.tade.steerAgent(call.task, words, {
+          by: byOf(from) as Asker,
           ...(call.now === true ? { now: true } : {}),
           ...(called.skill === undefined ? {} : { skill: called.skill }),
           ...(handed.images.length === 0 ? {} : { images: handed.images }),
@@ -612,19 +614,14 @@ export function done(deps: ActingDeps, call: DoneCall, from: From): Promise<Outc
       types: ['task_done', 'run_started', 'gate_settled', 'task_created', 'task_removed'],
       task: call.task,
     })
-    if (finishedTasks(already).has(call.task)) {
-      if (deps.holdsFinish?.(call.task)) {
-        throw new Moved(`${call.task} said it is finished, and is being checked`, after(facts))
-      }
+    // One a gate holds is not finished to anybody yet, and their word is what finishes it.
+    if (finishedTasks(already).has(call.task) && !deps.holdsFinish?.(call.task)) {
       throw new Moved(`${call.task} is already marked finished`, after(facts, { finished: true }))
     }
     await deps.tade.markDone(call.task, {
       by: byOf(from) as Asker,
       ...(call.summary.trim() === '' ? {} : { summary: call.summary }),
     })
-    if (deps.holdsFinish?.(call.task)) {
-      return { did: true, rev: after(facts), said: 'marked finished, once it is checked' }
-    }
     return { did: true, rev: after(facts, { finished: true }), said: 'marked finished' }
   })
 }

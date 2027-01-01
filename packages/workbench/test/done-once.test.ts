@@ -1,6 +1,7 @@
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
+import { doneSays, finishOnce, saysDone } from '../src/done-once.ts'
 import { EventLog, type EventStore } from '../src/events.ts'
 import { Workbench } from '../src/workbench.ts'
 import { WorkerSupervisor } from '../src/workers.ts'
@@ -117,5 +118,81 @@ describe('a finished task is finished once', () => {
       [TASK, 'orchestrator', ''],
       [TASK, 'agent', 'charges once, again'],
     ])
+  })
+})
+
+describe('a task a gate holds', () => {
+  const HELD = 'tade/background-jobs-open'
+  const gated = () => 'done-gate'
+  const now = Date.parse('2027-01-01T16:58:00.000Z')
+  let log: EventLog
+  beforeEach(async () => {
+    log = await EventLog.open({ path: join(tmp('tade-done-held-'), 'events.jsonl') })
+    await log.append({ type: 'task_done', task: HELD, detail: { by: 'agent', summary: 'opens' } })
+    await log.append({
+      type: 'gate_judged',
+      task: HELD,
+      detail: {
+        gate: 'done-gate',
+        run: '36055e',
+        state: 'failed',
+        summary: '1 done, 1 looks wrong',
+        points: [],
+        decides: 'orchestrator',
+      },
+    })
+  })
+  afterEach(() => log.close())
+  const agentSays = () =>
+    finishOnce(log, HELD, { by: 'agent', gated, now }, async () => ({ summary: 'again' }))
+  const told = (said: string, by?: string) =>
+    log.append({
+      type: 'message_sent',
+      task: HELD,
+      detail: { how: 'steer', said, ...(by === undefined ? {} : { by }) },
+    })
+  const dones = async () => (await log.read({ types: ['task_done'] })).length
+
+  it('tells its agent what holds it and who can clear it, and writes nothing', async () => {
+    const came = await agentSays()
+    expect(came.came).toBe('held')
+    const says = doneSays(HELD, came)
+    expect(says).toContain('not finished yet')
+    expect(says).toContain('done-gate')
+    expect(says).toContain('The orchestrator decides it')
+    expect(await dones()).toBe(1)
+  })
+
+  it('finishes on the person’s words its agent was told, and on nobody else’s', async () => {
+    // Tade's own, or the orchestrator's: no name on it, so an agent cannot pass it off as theirs.
+    await told('ok mark the task as done')
+    expect((await agentSays()).came).toBe('held')
+    await told('ok mark the task as done', 'device 08afcc13fc35506c')
+    expect(await agentSays()).toEqual({ came: 'finished', person: 'ok mark the task as done' })
+    expect(await dones()).toBe(2)
+    // And said again, it was finished already, which is what it is told.
+    const again = await agentSays()
+    expect(again.came).toBe('already')
+    expect(doneSays(HELD, again)).toContain('was finished already')
+    expect(await dones()).toBe(2)
+  })
+
+  it('finishes at once when the person marks it', async () => {
+    const mine = { by: 'you', gated, now }
+    expect((await finishOnce(log, HELD, mine, async () => ({}))).came).toBe('finished')
+  })
+
+  it('reads only a plain "mark it done" as one', () => {
+    for (const said of ['ok mark the task as done', 'mark the taks as done', 'Mark it as finished'])
+      expect(saysDone(said, HELD), said).toBe(true)
+    for (const said of [
+      'mark it done once CI is green',
+      'do not mark it as done',
+      'mark both tasks as done',
+      'fix the button and mark it done',
+      'mark app/other as done',
+      'are you done?',
+    ])
+      expect(saysDone(said, HELD), said).toBe(false)
   })
 })

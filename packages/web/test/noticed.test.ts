@@ -93,6 +93,13 @@ describe('what changed between two beats', () => {
     expect(changesBetween(before(waiting), [waiting])).toEqual([])
   })
 
+  it('does not call finished work stuck when its agent’s next turn ends', () => {
+    // Answered after it finished: one short turn, and idle again.
+    const answering = task({ state: 'working', finished: true })
+    const ended = task({ state: 'blocked', finished: true })
+    expect(changesBetween(before(answering), [ended])).toEqual([])
+  })
+
   it('says nothing about a task the last beat had never seen', () => {
     // The whole of *nothing is caught up*: a window that has just opened would
     // otherwise notify about everything that was already true, which is the

@@ -323,8 +323,10 @@ function happened(was: TaskWas, now: TaskNow): Happening | null {
   // work that will not start is not work that stopped.
   if (now.queue === 'held' && was.queue !== 'held') return 'held'
   // **Stuck**: blocked without a question, which is a turn that ended with
-  // something undone. Last, so a blocked task with an approval is `wants`.
-  if (now.state === 'blocked' && was.state !== 'blocked' && !now.waiting) return 'stuck'
+  // something undone. Last, so a blocked task with an approval is `wants`. Never one that has
+  // finished: its agent told something afterwards ends that turn idle, which undoes nothing.
+  if (now.state === 'blocked' && was.state !== 'blocked' && !now.waiting && !done(now))
+    return 'stuck'
   return null
 }
 

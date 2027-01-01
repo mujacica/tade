@@ -420,25 +420,30 @@ export function taskIn(
   conflicts: Project['conflicts'] = undefined,
 ): TaskIn {
   const git = task.git
+  // The window's own mark, and `markOf` over the same facts for a task it drew no pane for.
+  const mark =
+    extra.mark ??
+    markOf({
+      state: task.state,
+      reason: task.reason,
+      approval: extra.approval,
+      finished: extra.finished ? {} : null,
+    })
   const clashes = conflictsOn(task.id, conflicts)
   const workspace = task.workspace === 'worktree' ? 'worktree' : 'checkout'
   return {
     id: task.id,
     project: task.project,
     state: task.state,
-    // The window's own mark, and `markOf` over the same facts for a task it drew no pane for.
-    mark:
-      extra.mark ??
-      markOf({
-        state: task.state,
-        reason: task.reason,
-        approval: extra.approval,
-        finished: extra.finished ? {} : null,
-      }),
+    mark,
     reason:
       extra.approval !== null
         ? { kind: 'approval', tool: extra.approval.tool, also: Math.max(0, pending - 1) }
-        : { kind: 'clause', said: laneReasonOut(task.reason) },
+        : {
+            kind: 'clause',
+            // Drawn done, it says so: never `agent idle, waiting for input` beside a ✓.
+            said: extra.finished && mark === 'done' ? 'finished' : laneReasonOut(task.reason),
+          },
     stalled: task.stalled,
     // The **told** fact out of the task file, never `state === 'parked'`: a
     // merge is ahead of a park in `deriveState`, so a parked task whose branch
