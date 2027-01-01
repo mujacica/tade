@@ -50,7 +50,7 @@ export function docsPaneOf(
 ) {
   void sheetRead('docs-view-sheet', 'docs-view.css')
   // Without it the words are all there, as a reply's are drawn.
-  void sheetRead('doc-page-sheet', 'doc-page.css').catch(() => {})
+  void sheetRead('doc-page-sheet', 'doc-page.css')
   node.hidden = true
   const head = el('header', { class: 'mh' })
   const back = button('', {
