@@ -223,7 +223,10 @@ describe('what is sent', () => {
       [
         'harbor/berths',
         '/add-berth now',
-        { skill: { name: 'add-berth', path: one.path, text: '# How to add-berth' } },
+        {
+          by: `device ${PHONE}`,
+          skill: { name: 'add-berth', path: one.path, text: '# How to add-berth' },
+        },
       ],
     ])
     rmSync(dir, { recursive: true })

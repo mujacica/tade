@@ -226,7 +226,8 @@ describe('credential directories', () => {
     'does not treat the look-alike %s as credentials',
     (path) => {
       for (const facts of [file('read', path), file('write', path), bash(`cat ${path}`)]) {
-        expect(classifyToolCall(facts).tier).toBe('auto')
+        // A command that names `ssh` is still asked about, as one that reaches the network.
+        expect(classifyToolCall(facts)).not.toMatchObject({ rule: 'credentials' })
       }
     },
   )

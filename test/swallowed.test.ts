@@ -487,7 +487,9 @@ const ALLOWED: Record<string, number> = {
   'packages/workbench/src/task-said.ts': 1,
   'packages/workbench/src/tasks.ts': 3,
   'packages/workbench/src/workbench.ts': 30,
-  'packages/workbench/src/workers.ts': 4,
+  // One is the answer to `tade_done` on its way to an agent that has gone: the finish is in the
+  // journal by then, and an agent still there stops waiting for it (`DONE_MS`).
+  'packages/workbench/src/workers.ts': 5,
 }
 
 /** Repo-relative paths of every source file git tracks under `packages/`. */

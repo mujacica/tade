@@ -323,7 +323,7 @@ describe('a conversation kept', () => {
 
   it('is summarised without the name, each part as it would be sent', () => {
     const text =
-      '<conversation>\n[User]: rename Tade\n\n[Assistant tool calls]: tade_done(summary="a; tade_ask(b)"); read(path="/x")\n\n[Tool result]: Tade has it: this task is finished.\n\n[Tool result]: Tade is in this file\n</conversation>\n\nSummarise it.'
+      '<conversation>\n[User]: rename Tade\n\n[Assistant tool calls]: tade_done(summary="a; tade_ask(b)"); read(path="/x")\n\n[Tool result]: Tade has it: this task is finished, once any check of your work has passed.\n\n[Tool result]: Tade is in this file\n</conversation>\n\nSummarise it.'
     expect(said(text)).toBe(
       text
         .replace('tade_done(', 'room_done(')

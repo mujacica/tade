@@ -49,7 +49,7 @@ describe('writing in the Threads place', () => {
     terminal.press('n')
     await see('the box again', /╭─ New thread ─ To Tade/)
     terminal.press('\r')
-    await see('the thread it began, in the channel', /Reply in thread/)
+    await see('the thread it began, in the channel, and who is asked', /Tade is thinking/)
     // Sent from the box, which stays open and empty for the next one.
     expect(shown(/hello there/)).toBe(true)
     expect(shown(/││ *hello there *│/)).toBe(false)
@@ -95,7 +95,7 @@ describe('writing in the Threads place', () => {
     terminal.press('\t')
     await see('the cursor back in the box', /╭─ New thread ─ To Tade/)
     terminal.press('\r')
-    await see('the thread it began', /Reply in thread/)
+    await see('the thread it began, and who is asked', /Tade is thinking/)
     await until('the box emptied', () => !shown(/││ *(▣ shot\.png|pasted words)/))
     expect(shown(/pasted words/)).toBe(true)
   })

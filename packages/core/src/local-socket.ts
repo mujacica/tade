@@ -99,7 +99,12 @@ export async function listenLocal(
     await rename(beside, path)
   } catch (err) {
     server.close()
-    await rm(beside, { force: true })
+    await rm(beside, { force: true }).catch((also: unknown) => {
+      throw new AggregateError(
+        [err, also],
+        `${String(err)}; and ${beside} could not be taken away: ${String(also)}`,
+      )
+    })
     throw err
   }
 }

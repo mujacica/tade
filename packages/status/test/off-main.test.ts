@@ -1,3 +1,5 @@
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { mkrepo, runGit, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { offMain, offMainSaid } from '../src/off-main.ts'
@@ -67,6 +69,8 @@ describe('a task’s commits that local main lacks', () => {
 
   it('has nothing to say of a folder with no repository, and never of a failed look', async () => {
     expect((await offMain(tmp('tade-plain-'), TASK)).commits).toEqual([])
-    await expect(offMain(mkrepo().root, TASK, { gitMs: 1 })).rejects.toThrow()
+    const broken = mkrepo().root
+    writeFileSync(join(broken, '.git', 'config'), '[broken\n')
+    await expect(offMain(broken, TASK)).rejects.toThrow()
   })
 })

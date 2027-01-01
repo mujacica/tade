@@ -79,7 +79,8 @@ describe('credential directories on Windows', () => {
     'does not treat the look-alike %s as credentials',
     (path) => {
       for (const decision of [read(path), write(path), command(`cat ${path}`)]) {
-        expect(decision.tier).toBe('auto')
+        // A command that names `ssh` is still asked about, as one that reaches the network.
+        expect(decision).not.toMatchObject({ rule: 'credentials' })
       }
     },
   )

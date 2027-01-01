@@ -92,7 +92,7 @@ describe('who answers', () => {
     ]
     expect(asks('@tade now?', { known }).to).toEqual(['northwind'])
     expect(asks('@search/tade now?', { known }).to).toEqual(['search/tade'])
-    expect(asks('@tade/a now?', { known }).to).toEqual(['tade/a'])
+    expect(asks('and @tade/a now?', { known }).to).toEqual(['tade/a'])
   })
 
   it('is whoever is mentioned, once each', () => {

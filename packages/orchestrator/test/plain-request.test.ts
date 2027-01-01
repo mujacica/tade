@@ -168,7 +168,7 @@ describe('an agent’s request', () => {
     expect(named(model.requests[1], [...theirs, 'Tade says it'])).toEqual([])
     const text = JSON.stringify(model.requests[1])
     expect(text).toContain('You are running inside a control room for coding agents')
-    expect(text).toContain('The control room has it: this task is finished.')
+    expect(text).toContain(`${task.id} is finished.`)
     // The model called it by the name it was offered, and the task is finished.
     await until(async () => (await client.events({ types: ['task_done'] })).length > 0)
     expect((await client.events({ types: ['task_done'] }))[0]).toMatchObject({
@@ -178,11 +178,11 @@ describe('an agent’s request', () => {
   }, 120_000)
 
   it('is what it always was with it off', async () => {
-    const { client, model } = await agentOn(false)
+    const { client, model, task } = await agentOn(false)
     const text = JSON.stringify(model.requests)
     expect(text).toContain('You are running inside Tade, a control room for coding agents')
     expect(text).toContain('"tade_done"')
-    expect(text).toContain('Tade has it: this task is finished.')
+    expect(text).toContain(`${task.id} is finished.`)
     expect(text).not.toMatch(/room_|the control room/)
     await until(async () => (await client.events({ types: ['task_done'] })).length > 0)
   }, 120_000)
