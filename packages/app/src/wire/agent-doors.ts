@@ -1,4 +1,4 @@
-import { type Asker, signsInAs } from '@tade/core'
+import { type Asker, type KeptWork, keptSaid, signsInAs } from '@tade/core'
 import { type AgentMenuIn, inTime, MENU_MS, NotOffered, RAISE_USD } from '@tade/web'
 import { awayMenuOf, type MenuExtras } from '../away-menu.ts'
 import { shownName } from '../model.ts'
@@ -62,7 +62,7 @@ export interface AgentMenuDoors {
 /** What the doors need beyond the wiring: the subject that holds a removal. */
 export interface AgentMenuParts {
   /** The `Agents` subject's own removal, which marks the agent stopped on purpose first. */
-  removeExactly(task: string, by: Asker): Promise<void>
+  removeExactly(task: string, by: Asker): Promise<KeptWork | null>
   removeQueuedExactly?(task: string): Promise<string>
   removePanel?(task: string): Promise<ConfirmRemovePanel>
 }
@@ -89,8 +89,8 @@ export function agentMenuDoors(wire: Wiring, parts: AgentMenuParts): AgentMenuDo
         return answer
       }
       const shared = wire.live?.factsOf(task)?.workspace === 'checkout'
-      await parts.removeExactly(task, by)
-      return `Removed. ${removingKeeps(shared)}`
+      const kept = await parts.removeExactly(task, by)
+      return `Removed. ${kept ? `${keptSaid(kept)}. ` : ''}${removingKeeps(shared)}`
     },
     rename: async (task, title, by) => {
       const named = await client.renameAgent({ task, worktree: where(task), title, by })

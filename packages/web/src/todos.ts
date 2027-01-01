@@ -44,6 +44,8 @@ export interface TodoWorkOut {
   reviewed: { state: string; url: string } | null
   /** The agent that started it, for work nobody asked for; null for the person's own. */
   from: string | null
+  /** What removing it kept because main did not have it, in words; null where nothing waits to come back. */
+  kept: string | null
 }
 
 /** One item whole. */
@@ -109,11 +111,13 @@ export interface TodoAddCall {
   until: number
 }
 
-/** One of their own reworded, or any item left until a time. */
+/** One of their own reworded, any item left until a time, or what a removal kept brought back. */
 export interface TodoChangeCall {
   was: string
   item: string
   words?: string
   /** 0 brings it back with no time. */
   until?: number
+  /** The removed task whose kept work is brought back as a new one; said alone. */
+  back?: string
 }

@@ -181,9 +181,7 @@ class Saving {
     const common = await realpath(
       resolve(path, (await plain(['rev-parse', '--git-common-dir'])).trim()),
     )
-    const drivers = (
-      await plain(['config', '--null', '--name-only', '--get-regexp', '^filter\\.'], [0, 1])
-    ).split('\0')
+    const drivers = await driversOf(plain)
     const git = plainGit(path, this.ask.signal, filtersOff(drivers))
     const repo: Repo = {
       path,
@@ -473,7 +471,7 @@ async function made(path: string): Promise<boolean> {
 // --- git, run in what an agent left
 
 /** Run git in one repository: what it printed, or a throw where its code is not one of these. */
-type Git = (
+export type Git = (
   args: readonly string[],
   codes?: readonly number[],
   env?: Readonly<Record<string, string>>,
@@ -510,6 +508,16 @@ const DIFF = [
   // The order files come in, which a checkout may configure a file for.
   '-O/dev/null',
 ]
+
+/** Git in a checkout with everything it configures to run turned off, its filters too. */
+export async function rawGit(dir: string, signal: AbortSignal): Promise<Git> {
+  return plainGit(dir, signal, filtersOff(await driversOf(plainGit(dir, signal))))
+}
+
+async function driversOf(plain: Git): Promise<string[]> {
+  const args = ['config', '--null', '--name-only', '--get-regexp', '^filter\\.']
+  return (await plain(args, [0, 1])).split('\0')
+}
 
 function plainGit(
   dir: string,

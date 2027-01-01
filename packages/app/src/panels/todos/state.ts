@@ -1,4 +1,4 @@
-import { type Todo, todoMarks, todoOpen, todoTitle } from '@tade/core/pure'
+import { type Todo, todoKept, todoMarks, todoOpen, todoTitle } from '@tade/core/pure'
 import { close, type PanelOutcome, stay, typed } from '../outcome.ts'
 
 // The to-do list, in front of you: every instruction of yours and how far its work
@@ -93,7 +93,15 @@ const tick = (panel: TodosPanel, at: number): PanelOutcome => ({
   choice: `tick:${at}`,
 })
 
+/** Bringing back what removing its agent kept, put to the window to do. */
+const bring = (panel: TodosPanel, at: number): PanelOutcome => ({
+  panel: { ...panel, index: at, busy: true, error: null },
+  submit: true,
+  choice: `back:${at}`,
+})
+
 /**
+ * ctrl+b brings back what a removal kept.
  * ↑ ↓ move, space or enter ticks — or takes the tick back — tab moves the
  * scope, shift+tab shows only what is open, and typing narrows. Once something is
  * typed a space is one of its words, and enter on the last row adds it.
@@ -107,7 +115,12 @@ export function todosKey(
   if (key === 'escape') return close
   // One tick at a time: a second press while the first is written would write twice.
   if (panel.busy) return stay(panel)
-  const choices = todoChoices(items, panel).length
+  const shown = todoChoices(items, panel)
+  const choices = shown.length
+  if (key === 'ctrl+b') {
+    const on = shown[panel.index]
+    return on && todoKept(on).length > 0 ? bring(panel, panel.index) : stay(panel)
+  }
   const last = Math.max(0, choices - 1 + (todoAdds(panel) ? 1 : 0))
   const at = (index: number) => stay({ ...panel, index, following: true, error: null })
   if (key === 'up') return at(Math.max(0, panel.index - 1))
@@ -147,6 +160,11 @@ export function todosClick(
   if (kind === 'tick') {
     const index = Number(id)
     return todoChoices(items, panel)[index] ? tick(panel, index) : stay(panel)
+  }
+  if (kind === 'back') {
+    const index = Number(id)
+    const one = todoChoices(items, panel)[index]
+    return one && todoKept(one).length > 0 ? bring(panel, index) : stay(panel)
   }
   if (kind === 'row') {
     const index = Number(id)

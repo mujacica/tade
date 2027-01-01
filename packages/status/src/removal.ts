@@ -1,4 +1,5 @@
 import { GIT_MS, git, parseStatusV2 } from './git.ts'
+import { lackedBy, type OffMainCommit } from './off-main.ts'
 import { problemWith } from './processes.ts'
 
 /** What removing a worktree would lose, judged from its contents rather than commit identities. */
@@ -12,19 +13,24 @@ export interface WorktreeLoss {
   /** Git's own two letters for each dirty path. */
   xy: Readonly<Record<string, string>>
   /**
-   * Whether HEAD has content the base lacks: true where merging it would change the base's
-   * tree, false where it would not, and null where git could not answer. A branch merely behind
-   * the base, a squash merge and a merge redone under another commit id all answer false.
+   * Whether it has work the base lacks, and null where git could not answer. A branch merely
+   * behind the base, a squash merge, a merge redone under another commit id, and commits picked
+   * onto a base that has changed the same lines since all answer false.
    */
   unique: boolean | null
+  /** The commits the base lacks, newest first, whoever made them; empty where it has them all. */
+  commits: readonly OffMainCommit[]
   /** Why the check could not answer, or null where it could. */
   problem: string | null
 }
 
 /**
  * The work a removal would lose in one worktree. Uncommitted changes come from `git status`
- * there, never a diff from the base. Committed work is compared by content: a three-way merge
- * of HEAD into the base that would leave the base's tree unchanged has nothing unique to lose.
+ * there, never a diff from the base. Committed work is compared by content first: a three-way
+ * merge into the base that would leave the base's tree unchanged has nothing to lose. Where it
+ * would change it, each commit is looked for by the rule `offMain` has (`lackedBy`).
+ *
+ * `branch` is the one the removal deletes, looked at too where HEAD is somewhere else.
  *
  * This is a one-off check before a removal, not a poll. A look that fails is unknown, never
  * clean: the caller keeps the worktree or asks, and says what could not be checked.
@@ -34,6 +40,7 @@ export async function worktreeLoss(
   baseRef: string,
   gitMs = GIT_MS,
   mergeMs = Math.max(20_000, gitMs),
+  branch: string | null = null,
 ): Promise<WorktreeLoss> {
   const unknown = (problem: string, part: Partial<WorktreeLoss> = {}): WorktreeLoss => ({
     branch: null,
@@ -41,6 +48,7 @@ export async function worktreeLoss(
     dirty: null,
     xy: {},
     unique: null,
+    commits: [],
     problem,
     ...part,
   })
@@ -69,30 +77,43 @@ export async function worktreeLoss(
       })
     }
     const baseTree = base.stdout.trim()
-    const merged = await git(worktree, ['merge-tree', '--write-tree', baseRef, 'HEAD'], mergeMs)
-    // merge-tree exits 1 for conflicts. The conflicted result is work the base does not
-    // already have; any other failure is an answer git could not give, not a clean branch.
-    if (!merged.ok && merged.exitCode !== 1) {
-      return unknown(`git could not compare HEAD with ${baseRef}: ${firstLine(merged.stderr)}`, {
-        branch: status.head,
-        dirty,
-        xy,
-      })
+    const look = { branch: status.head, dirty, xy }
+    const tips = ['HEAD']
+    if (branch && branch !== status.head) {
+      const there = await git(
+        worktree,
+        ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`],
+        gitMs,
+      )
+      if (there.ok) tips.push(there.stdout.trim())
     }
-    const mergedTree = merged.stdout.split('\n')[0]?.trim() ?? ''
-    if (merged.ok && (baseTree === '' || mergedTree === '')) {
-      return unknown(`git gave no tree comparing HEAD with ${baseRef}`, {
-        branch: status.head,
-        dirty,
-        xy,
-      })
+    const differ: string[] = []
+    for (const tip of tips) {
+      const merged = await git(worktree, ['merge-tree', '--write-tree', baseRef, tip], mergeMs)
+      // merge-tree exits 1 for conflicts. Any other failure is an answer git could not give,
+      // not a clean branch.
+      if (!merged.ok && merged.exitCode !== 1) {
+        return unknown(
+          `git could not compare ${tip} with ${baseRef}: ${firstLine(merged.stderr)}`,
+          look,
+        )
+      }
+      const mergedTree = merged.stdout.split('\n')[0]?.trim() ?? ''
+      if (merged.ok && (baseTree === '' || mergedTree === ''))
+        return unknown(`git gave no tree comparing ${tip} with ${baseRef}`, look)
+      if (!merged.ok || mergedTree !== baseTree) differ.push(tip)
+    }
+    let commits: OffMainCommit[] = []
+    try {
+      commits = await lackedBy(worktree, baseRef, differ, { gitMs, withinMs: mergeMs })
+    } catch (err) {
+      return unknown(err instanceof Error ? err.message : String(err), look)
     }
     return {
-      branch: status.head,
+      ...look,
       base: baseRef,
-      dirty,
-      xy,
-      unique: merged.ok ? mergedTree !== baseTree : true,
+      unique: commits.length > 0,
+      commits,
       problem: null,
     }
   } catch (err) {

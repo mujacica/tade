@@ -16,12 +16,14 @@ import { BAR, column, type Line, panelSize, rowLook } from '../frame.ts'
 import { captureBox } from '../settings/control.ts'
 import {
   boundTo,
+  CLOSE_KEPT,
   type CloseDonePanel,
   type ConfirmPanel,
   type ConfirmRemovePanel,
   type FindPanel,
   type ForgetServerPanel,
   type KeysPanel,
+  lacksSaid,
   noteFacts,
   ownerPicked,
   type PromptPanel,
@@ -35,6 +37,7 @@ import {
   REMOVE_UNMERGED,
   type ReloadPanel,
   type RemoveServerPanel,
+  removalKeeps,
   removalUnknown,
   removalWarns,
   removeAnswers,
@@ -653,16 +656,11 @@ export function confirmRemove(panel: ConfirmRemovePanel, ctx: PanelContext): Dra
       )
   }
   if (unique) {
-    rows.push(
-      row()
-        .space(3)
-        .text(
-          printable(`Its branch has changes that ${work?.base ?? 'its base'} doesn't have.`),
-          skin.hint,
-        )
-        .build(),
-    )
+    for (const line of wrapTo(printable(lacksSaid(work)), inner - 4, 8))
+      rows.push(row().space(3).text(line, skin.hint).build())
   }
+  const keeps = removalKeeps(panel)
+  if (keeps) rows.push(row().space().text(keeps).build())
   if (panel.offMain) {
     rows.push(row().space().text(REMOVE_OFF_MAIN, skin.waiting).build())
     for (const line of wrapTo(printable(panel.offMain), inner - 4, 8))
@@ -781,6 +779,7 @@ export function closeDone(panel: CloseDonePanel, ctx: PanelContext): Drawn {
   }
   rows.push(
     row().space().text('Each stops, with its worktree and branch; conversations stay.').build(),
+    row().space().text(CLOSE_KEPT).build(),
   )
   rows.push(...saidRows(panel.error, inner, row, skin))
   rows.push(

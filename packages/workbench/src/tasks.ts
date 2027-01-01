@@ -6,6 +6,7 @@ import {
   type Config,
   type DoneRule,
   expandHome,
+  type KeptWork,
   needsOf,
   needsProblem,
   type PrepareConfig,
@@ -30,6 +31,7 @@ import { readTaskFileAt } from '@tade/core/task-file-read'
 import { git, parseStatusV2, resolveBase } from '@tade/status'
 import { parse as parseYaml, stringify } from 'yaml'
 import type { EventStore } from './events.ts'
+import { keepWork, keptWork, letGoUnless, readKept } from './kept.ts'
 import { oneAtATime } from './one-at-a-time.ts'
 import { ensureWorktreePort, withWorktreePort } from './ports.ts'
 import { type Prepared, prepareWorktree } from './prepare.ts'
@@ -217,6 +219,8 @@ export interface RemoveTaskOptions {
   task?: string
   /** Remove even with uncommitted or unmerged work. */
   force?: boolean
+  /** The copy a removal begun before had made already, or empty where it had nothing to keep. */
+  kept?: string
 }
 
 export type RemoveResult =
@@ -225,6 +229,8 @@ export type RemoveResult =
       branchDeleted: boolean
       /** The commits of its own local main lacks, in a sentence (`Workbench.offMainSaid`). */
       offMain?: string
+      /** What was kept of it because main did not have it (`kept.ts`); absent where there was nothing. */
+      kept?: KeptWork
     }
   | { removed: false; reason: string }
 
@@ -505,7 +511,9 @@ export async function removeTask(opts: RemoveTaskOptions): Promise<RemoveResult>
   const task = opts.task
   await markRemoving(opts.home, task, opts)
   try {
-    return await takeAway(opts)
+    const result = await takeAway(opts)
+    if (!result.removed) await unmarkRemoving(opts.home, task)
+    return result
   } catch (err) {
     // Not removed after all: listed again, with why, rather than hidden for good.
     // One whose mark could not be taken off either says both.
@@ -530,15 +538,38 @@ const gitRemovals = {}
  * worktree, the task's folder, and the branch. A worktree already gone — a
  * removal finished on the next open after git had taken it — is let go of
  * rather than refused.
+ *
+ * What main lacks of it is kept before anything else (`kept.ts`): where that
+ * cannot be done nothing is taken, and the answer says why.
  */
 async function takeAway(opts: RemoveTaskOptions): Promise<RemoveResult> {
   const own = opts.task ? taskDir(opts.home, opts.task) : ''
+  let copy: Awaited<ReturnType<typeof keepWork>>
+  try {
+    copy =
+      opts.kept === undefined
+        ? await keepWork(opts)
+        : opts.kept === ''
+          ? null
+          : await readKept(opts.home, opts.task ?? null, opts.kept)
+    // Written down, so a removal finished on the next open never takes a worktree
+    // git had half deleted for what the agent left.
+    if (opts.task && opts.kept === undefined) await markKept(opts.home, opts.task, copy?.id ?? '')
+  } catch (err) {
+    return {
+      removed: false,
+      reason: `its work could not be kept, so nothing was removed: ${err instanceof Error ? err.message : String(err)}`,
+    }
+  }
   const deleted = await oneAtATime(gitRemovals, resolve(opts.root), async () => {
     // `--force` unconditionally: the refusals were Tade's, and passed.
     const removed = await git(opts.root, ['worktree', 'remove', '--force', opts.worktree], 30_000)
     if (!removed.ok) {
       if (existsSync(opts.worktree)) {
-        throw new Error(`git worktree remove failed: ${firstLine(removed.stderr)}`)
+        const stays = copy !== null && (await letGoUnless(copy, opts.worktree))
+        throw new Error(
+          `git worktree remove failed: ${firstLine(removed.stderr)}${stays ? ` — its work is kept in ${copy?.path}` : ''}`,
+        )
       }
       await git(opts.root, ['worktree', 'prune'])
     }
@@ -547,7 +578,16 @@ async function takeAway(opts: RemoveTaskOptions): Promise<RemoveResult> {
     return (await git(opts.root, ['branch', opts.force ? '-D' : '-d', opts.branch])).ok
   })
   if (own) await rm(own, { recursive: true, force: true })
-  return { removed: true, branchDeleted: deleted }
+  return { removed: true, branchDeleted: deleted, ...(copy ? { kept: keptWork(copy) } : {}) }
+}
+
+/** Write down which copy its removal made (`RemoveTaskOptions.kept`). */
+async function markKept(home: string, task: string, id: string): Promise<void> {
+  const path = taskFilePath(home, task)
+  if (!existsSync(path)) return
+  await updateTaskFile(path, (file) => {
+    if (file.removing) file.removing = { ...file.removing, kept: id }
+  })
 }
 
 /** Write down, in the task's file, that its removal has begun and what it takes away. */
@@ -580,6 +620,7 @@ export interface RemovalFinished {
   worktree: string
   branch: string
   forced: boolean
+  kept?: KeptWork
 }
 
 /**
@@ -615,10 +656,17 @@ export async function finishRemovals(opts: {
           worktree: removing.worktree,
           branch: removing.branch,
           force: removing.force,
+          ...(removing.kept === undefined ? {} : { kept: removing.kept }),
         }
+        let kept: KeptWork | undefined
         if (resolve(req.worktree) === resolve(req.root)) await rm(taskDir(opts.home, task), FOLDER)
-        else await takeAway(req)
-        finished.push({ task, ...removing, forced: removing.force })
+        else {
+          const went = await takeAway(req)
+          if (!went.removed) throw new Error(went.reason)
+          kept = went.kept
+        }
+        const { root, worktree, branch, force: forced } = removing
+        finished.push({ task, root, worktree, branch, forced, ...(kept ? { kept } : {}) })
       } catch (err) {
         await opts.log.append({
           type: 'warning',

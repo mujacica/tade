@@ -45,6 +45,20 @@ const items = [
 ]
 
 describe('the to-do panel', () => {
+  it('brings back what a removal kept, by ctrl+b or its button, and only where there is some', () => {
+    const work = {
+      ...workOf('app/gone', 'removed', false),
+      kept: { files: 1, commits: 0, bytes: 9 },
+    }
+    const list = [item('app/gone', { work: [work] }), item('app/login')]
+    expect(todosKey(todosPanel(), 'ctrl+b', '', list)).toMatchObject({
+      submit: true,
+      choice: 'back:0',
+    })
+    expect(todosClick(todosPanel(), 'back:0', list)).toMatchObject({ choice: 'back:0' })
+    expect(todosClick(todosPanel(), 'back:1', list).submit).toBeFalsy()
+  })
+
   it('opens on the project, and tab widens it to the group and then everything', () => {
     let panel = todosPanel()
     expect(panel.scope).toBe('project')

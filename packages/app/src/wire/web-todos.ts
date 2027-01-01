@@ -1,9 +1,11 @@
 import {
+  keptWords,
   TODO_PARTS,
   TODO_READS,
   type Todo,
   type TodoWork,
   todoAskedBy,
+  todoKept,
   todoMarks,
   todoNamed,
   todoOpen,
@@ -85,11 +87,13 @@ const workOf = (work: TodoWork, known: readonly string[]): TodoWorkOut => ({
   tested: work.tested,
   reviewed: work.reviewed,
   from: work.by.startsWith('agent:') ? work.by.slice('agent:'.length) : null,
+  kept: work.kept ? keptWords(work.kept) : null,
 })
 
 /** One piece of work as a `tade/1` row says it: the page's own, its project never empty. */
 const workSaidOf = (work: TodoWork, known: readonly string[]): TodoWorkSaid => {
-  const out = workOf(work, known)
+  // What was kept is this page's: a `tade/1` row is strict, and an older device would refuse it.
+  const { kept: _, ...out } = workOf(work, known)
   return {
     ...out,
     project: out.project || NO_PROJECT,
@@ -217,13 +221,21 @@ export async function addTodoAs(wire: Wiring, call: TodoAddCall, by: string): Pr
   return { did: true, rev: todoRev(made), said: 'It is on your list.' }
 }
 
-/** Reword one of their own, or leave any item until a time, from a device. */
+/** Reword one of their own, leave any item until a time, or bring back what a removal kept, from a device. */
 export async function changeTodoAs(
   wire: Wiring,
   call: TodoChangeCall,
   by: string,
 ): Promise<Outcome> {
   const item = await itemNow(wire, call)
+  if (call.back !== undefined) {
+    if (!todoKept(item).some((one) => one.task === call.back))
+      throw new NotOffered(`nothing of ${call.back} is kept to bring back`)
+    const { said } = await wire.opts.client.bringBackKept({ task: call.back, by })
+    await wire.live?.refresh()
+    const after = todoNamedBy(await read(wire), item.id) ?? item
+    return { did: true, rev: todoRev(after), said }
+  }
   if (call.words !== undefined && item.kind !== 'yours')
     throw new NotOffered('that one is what you said, so its words stay as they are')
   if (call.until !== undefined && item.confirmed !== null)

@@ -7,6 +7,7 @@ import {
   TADE,
   TODO_READS,
   type Todo,
+  todoKept,
   todoOpen,
   todoPart,
   todosFrom,
@@ -14,6 +15,7 @@ import {
   todosInOrder,
 } from '@tade/core'
 import { addTodo, confirmTodo, stillWorking } from '@tade/workbench'
+import { acknowledge } from '../flash.ts'
 import type { Frame } from '../frame.ts'
 import { type TodosPanel, type TodosView, todoChoices, todosPanel } from '../panels/todos/state.ts'
 import type { PanelInputs } from '../panels.ts'
@@ -85,17 +87,18 @@ export class Todos implements Subject {
     return {
       todos: async (panel: TodosPanel, choice) => {
         const adds = choice === 'add'
-        const at = Number(String(choice ?? '').replace(/^tick:/, ''))
+        const backs = String(choice ?? '').startsWith('back:')
+        const at = Number(String(choice ?? '').replace(/^(tick|back):/, ''))
         const item = adds ? undefined : todoChoices(this.view(panel).items, panel)[at]
         // One an agent is still at work on asks once: the second press on it is the answer.
-        const asks = item && item.confirmed === null ? stillWorking(item) : null
+        const asks = item && !backs && item.confirmed === null ? stillWorking(item) : null
         const sure = asks !== null && panel.sure !== item?.id ? { id: item?.id, asks } : null
         const error = adds
           ? await this.add(panel)
           : sure
             ? `${sure.asks} Press again to tick it.`
             : item
-              ? await this.confirm(item)
+              ? await (backs ? this.bringBack(item) : this.confirm(item))
               : null
         const now = this.wire.state.panel
         if (now?.kind === 'todos')
@@ -122,6 +125,20 @@ export class Todos implements Subject {
         by: 'you',
       })
       await this.read()
+      return null
+    } catch (err) {
+      return why(err)
+    }
+  }
+
+  /** What removing its agent kept, brought back as a new task; why it could not be, or null. */
+  private async bringBack(item: Todo): Promise<string | null> {
+    const [work] = todoKept(item)
+    if (!work) return 'nothing of it is kept any more'
+    try {
+      const { said } = await this.wire.opts.client.bringBackKept({ task: work.task, by: 'you' })
+      await Promise.all([this.read(), this.wire.live?.refresh()])
+      this.wire.put(acknowledge(this.wire.state, said, this.wire.now()))
       return null
     } catch (err) {
       return why(err)

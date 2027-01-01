@@ -5,6 +5,8 @@ import { chosenAfter } from '@tade/checks-core'
 import {
   type Asker,
   checksFor,
+  closedKept,
+  KEPT_BACK,
   markOf,
   type ProposalStanding,
   proposalsIn,
@@ -86,8 +88,8 @@ import { checksOf, treeAt } from './web-trees.ts'
 /** What the presses need of the window: a few doors, and the subjects' one method each. */
 export interface PressDoors {
   wire: Wiring
-  /** The agents subject's removal, which marks an agent stopped on purpose first. */
-  removeExactly(task: string, by: string): Promise<void>
+  /** The agents subject's removal, which marks an agent stopped on purpose first. Answers what it said, what was kept included. */
+  removeExactly(task: string, by: string): Promise<string>
   /** The commits it made that local main lacks, in a sentence (`Workbench.offMainSaid`), or null. */
   offMain?(task: string): Promise<string | null>
   /** The one door a key is written by (`Settings.writeKey`). */
@@ -127,7 +129,7 @@ export function pressDoorsFor(
     removeExactly: async (task, by) => {
       const menus = deps.lifecycle.menus?.()
       if (menus === undefined) throw new NotOffered('this window closes no agent from away')
-      await menus.remove(task, by as Asker)
+      return menus.remove(task, by as Asker)
     },
     offMain: (task) => wire.opts.client.offMainSaid(task),
     writeKey: (key, value, was, how) =>
@@ -443,13 +445,14 @@ export function pressActing(deps: ActingDeps & { presses: PressDoors }): PressAc
     // All asked at once: each is off the list at once, and the window removes
     // them a few at a time, git's part one at a time per repository (`removeAll`).
     const failed: string[] = []
+    let kept = 0
     await Promise.all(
       tasks.map(async (task) => {
         try {
           // None is asked about by itself here, so one local main lacks work of stays.
           const off = await doors.offMain?.(task)
           if (off) failed.push(`${task}: kept: ${off}`)
-          else await doors.removeExactly(task, by)
+          else if ((await doors.removeExactly(task, by)).includes(KEPT_BACK)) kept++
         } catch (err) {
           failed.push(`${task}: ${why(err)}`)
         }
@@ -460,7 +463,11 @@ export function pressActing(deps: ActingDeps & { presses: PressDoors }): PressAc
       failed.length === 0
         ? `Closed ${closed} finished agent${closed === 1 ? '' : 's'}.`
         : `Closed ${closed} of ${tasks.length}. ${failed.join('; ')}`
-    return { did: closed > 0, rev: finishedRev(finishedHere(wire)), said: words }
+    return {
+      did: closed > 0,
+      rev: finishedRev(finishedHere(wire)),
+      said: `${words}${closedKept(kept)}`,
+    }
   }
 
   async function schedule(call: ScheduleCall, from: From): Promise<Outcome> {

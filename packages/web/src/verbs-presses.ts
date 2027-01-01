@@ -99,8 +99,13 @@ const TodoChangeBody = z
     item: TodoItem,
     words: authored(TODO_MOST).optional(),
     until: Until.optional(),
+    back: TaskId.optional(),
   })
-  .refine((body) => body.words !== undefined || body.until !== undefined)
+  .refine((body) =>
+    body.back === undefined
+      ? body.words !== undefined || body.until !== undefined
+      : body.words === undefined && body.until === undefined,
+  )
 
 const DismissBody = z.strictObject({ ...OnMachine, item: ItemKey })
 
@@ -419,23 +424,30 @@ export const TODO_ADD: Verb = verbOf({
       acting.todoadd({ was, words, project, whose, until }, from),
 })
 
-/** Reword one of their own, or leave any item until a time: `steer`, as `later` is. */
+/** Reword one of their own, leave any item until a time, or bring back what a removal kept, which starts no agent: `steer`, as `later` is. */
 export const TODO_CHANGE: Verb = verbOf({
   name: 'todochange',
   needs: 'steer',
-  about: 'reword a to-do of your own, or leave one until a time',
+  about: 'reword a to-do of your own, leave one until a time, or bring back a removed one’s work',
   on: 'machine',
   body: TodoChangeBody,
   target: onMachine,
-  fields: ({ item, words, until }) => ({ item, words: words ?? null, until: until ?? null }),
-  said: ({ until }) =>
-    until === undefined
-      ? 'reworded a to-do'
-      : until === 0
-        ? 'brought a to-do back'
-        : 'left a to-do until later',
+  fields: ({ item, words, until, back }) => ({
+    item,
+    words: words ?? null,
+    until: until ?? null,
+    ...(back === undefined ? {} : { back }),
+  }),
+  said: ({ until, back }) =>
+    back !== undefined
+      ? 'brought a removed agent’s work back'
+      : until === undefined
+        ? 'reworded a to-do'
+        : until === 0
+          ? 'brought a to-do back'
+          : 'left a to-do until later',
   run:
-    ({ was, item, words, until }): Asked['run'] =>
+    ({ was, item, words, until, back }): Asked['run'] =>
     (acting, from) =>
       acting.todochange(
         {
@@ -443,6 +455,7 @@ export const TODO_CHANGE: Verb = verbOf({
           item,
           ...(words === undefined ? {} : { words }),
           ...(until === undefined ? {} : { until }),
+          ...(back === undefined ? {} : { back }),
         },
         from,
       ),

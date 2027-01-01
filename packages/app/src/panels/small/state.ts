@@ -23,6 +23,8 @@ export interface RemovalWork {
   changes: readonly { path: string; mark: string }[] | null
   /** Whether its HEAD has content its base lacks; null where git could not compare them. */
   unique: boolean | null
+  /** The commits its base lacks, by id and subject, where it has any. */
+  missing?: string | null
   branch: string | null
   base: string | null
   problem: string | null
@@ -67,6 +69,9 @@ export const REMOVE_UNKNOWN = 'Tade could not check whether its work is already 
 export const REMOVE_SHARED = "Its work is in the project's checkout, which stays."
 export const REMOVE_OFF_MAIN = "Not all of its work is on the project's own branch:"
 export const REMOVE_CLEAN = 'Nothing in it is unmerged.'
+export const REMOVE_KEPT = 'All of it is kept: bring it back from the to-do list.'
+export const REMOVE_KEPT_UNKNOWN = 'What is missing there is kept first, or nothing is removed.'
+export const CLOSE_KEPT = 'What main lacks is kept: bring it back from the to-do list.'
 export const REMOVE_DOCUMENT = 'It produced a document nobody has read yet, which is kept:'
 
 /** The one sentence the away view says of removing a shared-checkout agent: both of the window's lines in one. */
@@ -80,6 +85,18 @@ export function removalUnknown(panel: Pick<ConfirmRemovePanel, 'shared' | 'work'
     work !== undefined &&
     (work.problem !== null || work.changes === null || work.unique === null)
   )
+}
+
+/** What its base lacks of its commits, in a sentence with its full stop. */
+export const lacksSaid = (work: RemovalWork | undefined): string =>
+  work?.missing
+    ? `${work.base ?? 'Its base'} doesn't have ${work.missing}.`
+    : `Its branch has changes that ${work?.base ?? 'its base'} doesn't have.`
+
+/** What becomes of work a removal would otherwise lose, or null where there is none (`kept.ts`). */
+export function removalKeeps(panel: Pick<ConfirmRemovePanel, 'shared' | 'work'>): string | null {
+  if (!removalWarns(panel)) return null
+  return removalUnknown(panel) ? REMOVE_KEPT_UNKNOWN : REMOVE_KEPT
 }
 
 /** Whether the content check found work to warn about, or could not rule it out. */
@@ -119,6 +136,7 @@ export function removeQuestionOf(panel: ConfirmRemovePanel): {
   const unique = !shared && work?.unique === true
   const unknown = removalUnknown(panel)
   const warns = removalWarns(panel)
+  const keeps = removalKeeps(panel)
   const answers = removeAnswers(panel)
   const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
   return {
@@ -126,7 +144,8 @@ export function removeQuestionOf(panel: ConfirmRemovePanel): {
       ...(panel.unfinished ? [REMOVE_UNFINISHED.replace(/:$/, '.')] : []),
       ...(unknown ? [`${REMOVE_UNKNOWN} ${work?.problem ?? 'git gave no answer.'}`] : []),
       ...(changes > 0 ? [`${REMOVE_UNMERGED} ${plural(changes, 'uncommitted change')}.`] : []),
-      ...(unique ? [`Its branch has changes that ${work?.base ?? 'its base'} doesn't have.`] : []),
+      ...(unique ? [lacksSaid(work)] : []),
+      ...(keeps ? [keeps] : []),
       ...(panel.offMain ? [`${REMOVE_OFF_MAIN} ${panel.offMain}.`] : []),
       ...(!warns && !shared ? [REMOVE_CLEAN] : []),
       ...(panel.unread ? [REMOVE_DOCUMENT.replace(/:$/, '.')] : []),

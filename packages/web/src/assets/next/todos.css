@@ -228,6 +228,13 @@ a.todo-w[href]:hover {
   color: var(--dim);
   font-size: var(--fs2);
 }
+.td-work-k:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s1) var(--s2);
+}
 .td-work-h .pill {
   margin-left: auto;
 }

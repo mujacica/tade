@@ -55,6 +55,13 @@ export const EventType = z.enum([
   'task_named',
   'task_removed',
   /**
+   * What became of the copy a removal keeps of work main lacks (`kept_*` on
+   * `task_removed`), under the removed task's name: `state` is `kept` where the
+   * disk sweep made one, `brought back` as the task `as`, or `landed` where main
+   * has all of it and the copy was deleted.
+   */
+  'kept_work',
+  /**
    * What a removed task's agent left unfinished in the temporary folder its
    * harness gave its session was saved as patches: from where (`folder`), to
    * where (`saved`, in Tade's home under the task's name), the checkouts it
@@ -1558,6 +1565,7 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   task_removed: 'notable',
   // Saved and kept are said to somebody, being the two they may have to act
   // on; a folder that simply went is for the record.
+  kept_work: 'routine',
   scratch_saved: 'notable',
   scratch_deleted: 'routine',
   scratch_kept: 'notable',

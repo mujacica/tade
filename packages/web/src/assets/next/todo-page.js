@@ -139,11 +139,20 @@ export function todoPage(ctx, { tick, change, may }) {
       el('span'),
       el('a', { text: 'Open agent' }),
     )
-    return into(item, head, el('p', { class: 'td-work-s' }), foot)
+    const back = button('Bring its work back', {
+      does: () => void change(one, { back: item.dataset.task }),
+    })
+    const kept = into(el('div', { class: 'td-work-k' }), el('span', { class: 'td-work-f' }), back)
+    return into(item, head, el('p', { class: 'td-work-s' }), foot, kept)
   }
 
   function workIn(item, work) {
-    const [head, summary, foot] = item.children
+    const [head, summary, foot, kept] = item.children
+    item.dataset.task = work.task
+    // What removing it kept, until it is back or main has it.
+    kept.hidden = !work.kept
+    textIn(kept.firstChild, work.kept ? `${work.kept}, kept when it was removed` : '')
+    kept.lastChild.hidden = !may()
     const [name, project, pill] = head.children
     const row = ctx.rows().find((each) => each.id === work.task)
     textIn(name, work.task.slice(work.task.indexOf('/') + 1))

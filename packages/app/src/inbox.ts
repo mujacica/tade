@@ -2,6 +2,8 @@ import {
   cutOffBy,
   documentSize,
   documentsIn,
+  keptOf,
+  keptSaid,
   producedClause,
   refusalOf,
   STOPPED_REASON,
@@ -81,7 +83,11 @@ export function agentEnded(event: TadeEvent): Ended | null {
   // Removal ends the agent and takes the work with it, which is the most any
   // of these events knows: it lands after the stop that precedes it.
   if (event.type === 'task_removed') {
-    return { task, why: 'the task was removed, worktree and all', knows: 2 }
+    const kept = keptOf(event.detail)
+    const why = kept
+      ? `the task was removed; ${keptSaid(kept)}`
+      : 'the task was removed, worktree and all'
+    return { task, why, knows: 2 }
   }
   if (event.type === 'run_exited') {
     if (event.detail.stopped === true) return { task, why: 'stopped', knows: 1 }

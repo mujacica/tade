@@ -336,6 +336,8 @@ export const TaskFile = z.object({
       worktree: z.string().min(1),
       branch: z.string(),
       force: z.boolean(),
+      /** The copy of its work that was made first (`keptDir`), or empty where there was nothing to keep. */
+      kept: z.string().optional(),
     })
     .optional(),
 })

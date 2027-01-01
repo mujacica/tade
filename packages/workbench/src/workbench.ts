@@ -63,6 +63,7 @@ import {
   isChatTask,
   isThreadAgent,
   jobWork,
+  keptDetail,
   type LaneId,
   type LookTrouble,
   leftOnOwn,
@@ -279,6 +280,7 @@ import {
   PICTURES_IN_BOX,
   SKILLS_IN_BOX,
 } from './boxed.ts'
+import { type BroughtBack, bringBack } from './bring-back.ts'
 import { guardBudget } from './budget.ts'
 import { buildsEnv } from './builds.ts'
 import { checksQueueWait, externalProblem, stoppedInstruction } from './bump-detectors.ts'
@@ -662,6 +664,8 @@ export interface CreateTaskRequest {
   needs?: readonly string[]
   /** Made as a proposal for the orchestrator to decide (`proposals.ts`), called this. */
   proposed?: { title: string }
+  /** The to-do item it is for, where that is known and not to be matched by its words (`bringBack`). */
+  todo?: string
   /** The press from another device that made it, by its own key: what a press sent again finds it by. */
   asked?: string
   /**
@@ -1321,6 +1325,7 @@ export class Workbench {
             worktree: done.worktree,
             forced: done.forced,
             finished: 'on opening, begun before Tade last closed',
+            ...(done.kept ? keptDetail(done.kept) : {}),
           },
         })
       }
@@ -2744,26 +2749,28 @@ export class Workbench {
       this.forPerson?.() === true
     // Which of the person's instructions it is for, kept as it is made so that nothing has to be
     // matched later (`todosFrom`). A list that cannot be read costs the note, never the task.
-    const todo = await this.log
-      .read({ types: [...TODO_MATCH_READS] })
-      .then((lines) =>
-        todoFor(lines, {
-          task: task.id,
-          intent: req.intent,
-          at: new Date().toISOString(),
-          ...(req.by ? { by: req.by } : {}),
-          ...(req.effort ? { effort: req.effort } : {}),
-        }),
-      )
-      .catch(async (err: unknown) => {
-        const why = err instanceof Error ? err.message : String(err)
-        await this.log.append({
-          type: 'warning',
-          task: task.id,
-          detail: { message: `which to-do this work is for could not be read: ${why}` },
-        })
-        return null
-      })
+    const todo =
+      req.todo ??
+      (await this.log
+        .read({ types: [...TODO_MATCH_READS] })
+        .then((lines) =>
+          todoFor(lines, {
+            task: task.id,
+            intent: req.intent,
+            at: new Date().toISOString(),
+            ...(req.by ? { by: req.by } : {}),
+            ...(req.effort ? { effort: req.effort } : {}),
+          }),
+        )
+        .catch(async (err: unknown) => {
+          const why = err instanceof Error ? err.message : String(err)
+          await this.log.append({
+            type: 'warning',
+            task: task.id,
+            detail: { message: `which to-do this work is for could not be read: ${why}` },
+          })
+          return null
+        }))
     await this.log.append({
       type: 'task_created',
       task: task.id,
@@ -3382,6 +3389,7 @@ export class Workbench {
           ...(req.by ? { by: req.by } : {}),
           ...(req.why ? { why: req.why } : {}),
           ...(off ? { off_main: off } : {}),
+          ...(result.kept ? keptDetail(result.kept) : {}),
           ...lost,
         },
       })
@@ -3395,6 +3403,14 @@ export class Workbench {
       if (off) return { ...result, offMain: off }
     }
     return result
+  }
+
+  /** Bring back what removing a task kept of its work, as a new task (`bring-back.ts`). No agent starts. */
+  bringBackKept(req: { task: string; by: string }): Promise<BroughtBack> {
+    return bringBack(
+      { home: this.home, log: this.log, create: (made) => this.createTask(made) },
+      req,
+    )
   }
 
   /** A removed task's run files and conversation, taken away a few at a time, off its removal. */

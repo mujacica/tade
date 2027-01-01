@@ -97,6 +97,7 @@ function world(
     wire,
     removeExactly: async (task, by) => {
       removed.push([task, by])
+      return 'Removed.'
     },
     writeKey: async (key, value) => {
       wrote.push([key, value])
@@ -175,12 +176,27 @@ describe('closing every finished agent from away', () => {
       panes: [done, pane('shop/three', { finished: { by: 'you', summary: '' } })],
       removeExactly: async (task) => {
         if (task === 'shop/one') throw new Error('its worktree is busy')
+        return 'Removed.'
       },
     })
     const got = await one.acting.finished({ was: finishedRev(['shop/one', 'shop/three']) }, PHONE)
     expect(got.did).toBe(true)
     expect(got.said).toContain('Closed 1 of 2')
     expect(got.said).toContain('its worktree is busy')
+  })
+
+  it('says how many had work kept, and where it comes back from', async () => {
+    const one = world({
+      panes: [done, pane('shop/three', { finished: { by: 'you', summary: '' } })],
+      removeExactly: async (task) =>
+        task === 'shop/one'
+          ? 'Removed. 1 file kept: bring it back from the to-do list.'
+          : 'Removed.',
+    })
+    const got = await one.acting.finished({ was: finishedRev(['shop/one', 'shop/three']) }, PHONE)
+    expect(got.said).toBe(
+      'Closed 2 finished agents. · 1 had work main lacks, kept: bring it back from the to-do list',
+    )
   })
 
   it('keeps one whose commits local main lacks, and names them', async () => {

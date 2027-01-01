@@ -4,6 +4,9 @@
 import { headActs, leaving, press, standing } from './acts.js'
 import { confirmAct } from './make.js'
 
+/** Core's `KEPT_BACK`: how a removal that kept something says where it comes back from. */
+const KEPT_BACK = 'bring it back from the to-do list'
+
 const DONE_FILTER = 'tade:agents:hide-finished'
 
 export function hidesFinished(storage) {
@@ -62,6 +65,7 @@ export function cleanupAgents(ctx, listed, forgot) {
     words,
     async () => {
       const refused = []
+      let kept = 0
       for (const { row } of chosen) {
         const fresh = ctx.rows().find((one) => one.key === row.key)
         if (!finishedAgent(fresh ?? {}) || fresh.task.rev !== row.task.rev) {
@@ -69,20 +73,23 @@ export function cleanupAgents(ctx, listed, forgot) {
           continue
         }
         const got = await press(ctx, row, 'remove')
-        if (got.ok) forgot(row.key)
-        else refused.push(`${row.name}: ${got.said}`)
+        if (got.ok) {
+          forgot(row.key)
+          if (got.said?.includes(KEPT_BACK)) kept++
+        } else refused.push(`${row.name}: ${got.said}`)
       }
-      ctx.announce(
+      const said =
         refused.length === 0
           ? `Closed ${count}.`
-          : `Closed ${count - refused.length} of ${count} — ${refused.join('; ')}`,
-      )
+          : `Closed ${count - refused.length} of ${count} — ${refused.join('; ')}`
+      ctx.announce(kept === 0 ? said : `${said} ${kept} had work main lacks, kept: ${KEPT_BACK}`)
     },
     {
       what: [
         `${chosen.map((one) => one.name).join(', ')}.`,
         ...(unread ? [`${unread} produced an unread document, which stays.`] : []),
         'Each stops. Its own worktree and branch are removed; shared checkouts and conversations stay.',
+        `What main lacks is kept: ${KEPT_BACK}.`,
       ].join(' '),
     },
   )

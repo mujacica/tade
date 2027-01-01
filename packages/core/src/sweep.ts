@@ -335,6 +335,7 @@ export const SWEPT_KINDS = {
   transcripts: 'conversations of removed tasks',
   batch: 'batch trees',
   saved: 'saved patches',
+  kept: 'copies of removed agents’ work that main has now',
   worktrees: 'worktrees of removed or finished tasks',
   builds: 'shared build folders nobody built in for a day',
 } as const

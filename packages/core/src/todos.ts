@@ -1,5 +1,6 @@
 import type { TadeEvent } from './events.ts'
 import { GATE_READS } from './gate.ts'
+import { type KeptWork, keptOf } from './kept.ts'
 import { taskOrigin } from './model.ts'
 import { THEIR_WORDS_TYPES, theirWords } from './reach.ts'
 import { TADE } from './tade-id.ts'
@@ -48,6 +49,7 @@ export const TODO_READS = [
   'run_exited',
   'task_done',
   'task_removed',
+  'kept_work',
   'check_ran',
   'review_settled',
   'todo_confirmed',
@@ -99,6 +101,8 @@ export interface TodoWork {
   tested: 'passed' | 'failed' | null
   /** Its review, as its forge said: merged or closed, and where; null where none settled. */
   reviewed: { state: string; url: string } | null
+  /** What removing it kept because main did not have it, until it is brought back or main has it. */
+  kept?: KeptWork
   /** Something came of it: it was once finished, or its review merged. Never taken back. */
   built: boolean
 }
@@ -384,6 +388,10 @@ export function todosFrom(events: readonly TadeEvent[]): Todo[] {
         break
       case 'task_removed':
         work.stage = 'removed'
+        keep(work, event)
+        break
+      case 'kept_work':
+        keep(work, event)
         break
       case 'check_ran': {
         const runs = checks.get(task) ?? new Map<string, string>()
@@ -422,6 +430,17 @@ export function todosFrom(events: readonly TadeEvent[]): Todo[] {
     .filter((todo) => todo.kind === 'yours' || todo.work.length > 0)
     .sort((a, b) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id))
 }
+
+/** What a line says is kept of a removed piece of work now: something, or nothing any more. */
+function keep(work: TodoWork, event: TadeEvent): void {
+  const kept = keptOf(event.detail)
+  if (kept === null) delete work.kept
+  else work.kept = kept
+}
+
+/** The pieces of it whose removal kept work that can be brought back, the latest first. */
+export const todoKept = (item: Todo): TodoWork[] =>
+  [...item.work, ...item.followUps].filter((work) => work.kept !== undefined).reverse()
 
 const merged = (work: TodoWork): boolean => work.reviewed?.state === 'merged'
 
@@ -519,6 +538,7 @@ export function todoAskedBy(item: Pick<Todo, 'by'>): string {
 export function workMarks(work: TodoWork): string[] {
   const marks: string[] = [work.stage]
   if (work.stage === 'removed' && !work.built) marks.push('not built')
+  if (work.kept) marks.push('work kept')
   if (work.tested) marks.push(work.tested === 'passed' ? 'tested' : 'checks red')
   if (work.reviewed) marks.push(work.reviewed.state === 'merged' ? 'merged' : 'review closed')
   return marks
@@ -536,6 +556,7 @@ export function todoMarks(item: Todo): string[] {
     const stopped = item.work.filter((work) => work.stage === 'stopped').length
     if (stopped > 0) marks.push(`${stopped} stopped`)
     if (item.work.some((work) => work.tested === 'failed')) marks.push('checks red')
+    if (item.work.some((work) => work.kept)) marks.push('work kept')
   }
   // The person's own line, and none of it kept: worth saying, never worth guessing about.
   if (item.kind === 'asked' && item.said === null && taskOrigin(item.by).kind === 'orchestrator')

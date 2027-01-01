@@ -57,6 +57,16 @@ describe('the presses’ verbs', () => {
     expect(parses(PROPOSAL, { ...base, decision: 'start', task: 'shop/plan' })).toBe(false)
   })
 
+  it('bring a removed agent’s work back alone, never with new words or a time', () => {
+    const change = verbFor('todochange')
+    if (!change) throw new Error('no such verb')
+    const back = { ...MACHINE, item: 'tade/gone', back: 'tade/gone' }
+    expect(parses(change, back)).toBe(true)
+    expect(parses(change, { ...back, until: 0 })).toBe(false)
+    expect(parses(change, { ...back, words: 'x' })).toBe(false)
+    expect(parses(change, { ...MACHINE, item: 'tade/gone' })).toBe(false)
+  })
+
   it('take two presses and a literal for what asking again does not undo', () => {
     for (const [verb, body] of [
       [FINISHED, MACHINE],

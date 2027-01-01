@@ -29,6 +29,7 @@ import type { ScratchSession, WorkerAdapter } from '@tade/harnesses-core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo, runGit, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { keepVersion, versionsOf } from '../src/document-versions.ts'
+import { keptFor } from '../src/kept.ts'
 import type { LaneRecord } from '../src/registry.ts'
 import { DiskSweeper, type SweepDeps, sweepDisk } from '../src/sweep.ts'
 import { createTask, markSwept, readTaskFile, worktreeBack, worktreesAgain } from '../src/tasks.ts'
@@ -388,9 +389,7 @@ describe('batch trees, saved patches and worktrees', () => {
     expect(existsSync(kept)).toBe(true)
     expect(runGit(w.repo.root, 'branch', '--list', 'tade/fix').trim()).toContain('tade/fix')
     expect(runGit(w.repo.root, 'worktree', 'list')).not.toContain('shop-fix')
-    expect(readdirSync(savedDir(w.home, 'shop/fix')).some((one) => one.endsWith('.patch'))).toBe(
-      true,
-    )
+    expect(await keptFor(w.home, 'shop/fix')).toMatchObject({ files: 1, patch: 'shop-fix.patch' })
   })
 })
 

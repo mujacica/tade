@@ -148,6 +148,7 @@ describe('tade task and run commands', () => {
 
     const forced = await tade('task', 'remove', 'app/refunds', '--force')
     expect(forced.code).toBe(0)
+    expect(forced.stdout).toContain('1 commit kept: bring it back from the to-do list')
     expect(existsSync(worktree)).toBe(false)
   })
 

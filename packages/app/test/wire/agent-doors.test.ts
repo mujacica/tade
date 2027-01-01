@@ -56,11 +56,19 @@ function windowOf() {
     now: () => 0,
     state: initialState(),
   } as unknown as Wiring
-  const doors = agentMenuDoors(wire, { removeExactly: () => Promise.resolve() })
+  const doors = agentMenuDoors(wire, { removeExactly: () => Promise.resolve(null) })
   return { doors, called }
 }
 
 describe('an agent’s menu doors, asked by name', () => {
+  it('says what a removal kept, and where it comes back from', async () => {
+    const wire = { state: initialState() } as unknown as Wiring
+    const doors = agentMenuDoors(wire, {
+      removeExactly: () => Promise.resolve({ files: 2, commits: 1, bytes: 40 }),
+    })
+    expect(await doors.remove(TASK, 'you')).toContain('bring it back from the to-do list')
+  })
+
   it('switches to a model its harness offers, by its bare name or its whole id', async () => {
     const made = windowOf()
     await made.doors.model(TASK, 'claude-opus-5', 'device 00112233445566aa')
@@ -129,7 +137,7 @@ describe('an agent’s menu, asked while its lists are slow', () => {
       note: () => {},
       state: initialState(),
     } as unknown as Wiring
-    return agentMenuDoors(wire, { removeExactly: () => Promise.resolve() })
+    return agentMenuDoors(wire, { removeExactly: () => Promise.resolve(null) })
   }
 
   it('answers with every item by its own deadline, saying on the account item why it has no list', async () => {
@@ -197,7 +205,9 @@ describe('the models an agent of a linked project is offered', () => {
       note: () => {},
       state: initialState(),
     } as unknown as Wiring
-    const menu = await agentMenuDoors(wire, { removeExactly: () => Promise.resolve() }).menu(TASK)
+    const menu = await agentMenuDoors(wire, { removeExactly: () => Promise.resolve(null) }).menu(
+      TASK,
+    )
     const act = menu?.items.find((item) => item.id === 'model')?.act
     if (act?.kind !== 'choose') throw new Error('no list of models')
     expect(act.choices.map(({ id, group, current, off }) => [id, group, current, off])).toEqual([

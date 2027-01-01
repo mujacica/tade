@@ -11,6 +11,7 @@ import {
   isCapped,
   isNoRoom,
   joined,
+  keptSaid,
   NeedsUnmet,
   NO_NODE,
   orderFirst,
@@ -944,6 +945,7 @@ export class Queue implements Subject {
         })
         if (!result.removed) throw new Error(result.reason)
         if (result.offMain) off = ` ${result.offMain}.`
+        if (result.kept) off += ` ${keptSaid(result.kept)}.`
         live?.removed([task])
       } catch (err) {
         live?.unhide([task])

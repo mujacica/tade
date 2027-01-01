@@ -38,6 +38,7 @@ export const FEED_TYPES: readonly EventType[] = [
   'task_created',
   'task_named',
   'task_removed',
+  'kept_work',
   'task_moved',
   'task_taken',
   'task_handing',

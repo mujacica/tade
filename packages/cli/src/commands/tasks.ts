@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import {
   configRefused,
   defaultConfigPath,
+  keptSaid,
   type LaneId,
   loadConfig,
   pastLimitSays,
@@ -174,12 +175,13 @@ export function registerTasks(program: Command, io: Io, setExit: (code: number) 
           root: project.root,
           worktree: found.worktree,
           branch: found.branch,
+          task: id,
           ...(opts.force ? { force: true } : {}),
           by: 'cli',
           why: 'tade task remove',
         })
         if (result.removed) {
-          io.out(`${id} removed`)
+          io.out(`${id} removed${result.kept ? ` — ${keptSaid(result.kept)}` : ''}`)
           return
         }
         io.err(`${id} kept: ${result.reason}`)

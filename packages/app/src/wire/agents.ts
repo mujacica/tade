@@ -5,9 +5,12 @@ import {
   atOnceIn,
   type Config,
   chatTaskOf,
+  closedKept,
   devServerUrl,
   documentSize,
   expandHome,
+  type KeptWork,
+  keptSaid,
   type PastLimit,
   pastLimitSays,
   TaskSize,
@@ -17,7 +20,7 @@ import {
 } from '@tade/core'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
 import type { SkillSaid } from '@tade/harnesses-core'
-import { type WorktreeLoss, worktreeLoss } from '@tade/status'
+import { commitsNamed, type WorktreeLoss, worktreeLoss } from '@tade/status'
 import {
   type LaneRecord,
   lostChats,
@@ -46,6 +49,7 @@ import {
   type ConfirmRemovePanel,
   closeDonePanel,
   confirmRemovePanel,
+  lacksSaid,
   promptPanel,
   type RemovalWork,
   removeAsks,
@@ -92,6 +96,8 @@ export interface Removing {
   why: string
   /** Every finished one at once, none asked about by itself. */
   all?: true
+  /** Told what was kept of one, where main did not have all of it. */
+  kept?: (kept: KeptWork) => void
 }
 
 const REMOVED_HERE: Removing = { by: 'you', why: 'removed in the window' }
@@ -151,7 +157,7 @@ export interface AgentsDeps {
   /** Why closing finished agents keeps this one (`keptFromCleanup`), or null; absent keeps none. */
   keptFromSweep?(task: string): string | null
   /** The shared content check, substituted only by a window rule test with no real worktree. */
-  loss?(worktree: string, base: string): Promise<WorktreeLoss>
+  loss?(worktree: string, base: string, branch: string | null): Promise<WorktreeLoss>
   /**
    * Start or bring back a topic's own agent, through `threadAgentIn`, the
    * operation behind `tade_thread agent`. Absent, `/agent` says it cannot.
@@ -616,8 +622,8 @@ export class Agents implements Subject {
       // Away's whole menu has six seconds. A slow look answers unknown and asks,
       // rather than holding the menu or calling work it could not read clean.
       const looked = this.deps.loss
-        ? await this.deps.loss(worktree, base)
-        : await worktreeLoss(worktree, base, 1_000, 3_000)
+        ? await this.deps.loss(worktree, base, facts.branch)
+        : await worktreeLoss(worktree, base, 1_000, 3_000, facts.branch)
       const marks = marksOf(looked.xy)
       return {
         changes:
@@ -628,6 +634,7 @@ export class Agents implements Subject {
                 mark: marks[path] === 'U' ? '?' : (marks[path] ?? 'M'),
               })),
         unique: looked.unique,
+        missing: looked.commits.length > 0 ? commitsNamed(looked.commits) : null,
         branch: looked.branch ?? facts.branch,
         base: looked.base,
         problem: looked.problem,
@@ -673,7 +680,7 @@ export class Agents implements Subject {
       return `git could not check its work against ${work.base ?? 'its base'}${work.problem ? `: ${work.problem}` : ''}`
     }
     if (work.unique) {
-      return `${work.branch ?? 'its branch'} has changes ${work.base ?? 'its base'} doesn't have`
+      return lacksSaid(work).replace(/\.$/, '')
     }
     return null
   }
@@ -718,13 +725,21 @@ export class Agents implements Subject {
       this.wire.state.panel.task === panel.task
     )
       this.wire.put({ ...this.wire.state, panel: null })
-    const [error] = await this.removeAll([panel.task], REMOVED_HERE)
+    let kept = ''
+    const [error] = await this.removeAll([panel.task], {
+      ...REMOVED_HERE,
+      kept: (work) => {
+        kept = ` — ${keptSaid(work)}`
+      },
+    })
     if (error) {
       notify(this.wire, error)
       this.wire.draw()
       return
     }
-    this.wire.put(acknowledge(this.wire.state, `removed ${panel.task}`, this.wire.now()))
+    // What was kept is to be read and acted on, so it stays where a flash goes.
+    if (kept) notify(this.wire, `removed ${panel.task}${kept}`)
+    else this.wire.put(acknowledge(this.wire.state, `removed ${panel.task}`, this.wire.now()))
     this.wire.draw()
   }
 
@@ -767,13 +782,23 @@ export class Agents implements Subject {
    * Remove one agent for a request from away: the menu's Remove agent, said
    * where you look with who asked, and throwing rather than putting a failure
    * on the notice line nobody away can read. Off the list at once, here and
-   * on every device, as a press here is.
+   * on every device, as a press here is. Answers with what was kept of it.
    */
-  async removeExactly(task: string, by: string): Promise<void> {
-    const [error] = await this.removeAll([task], { by, why: 'removed from a device' })
+  async removeExactly(task: string, by: string): Promise<KeptWork | null> {
+    const kept: KeptWork[] = []
+    const [error] = await this.removeAll([task], {
+      by,
+      why: 'removed from a device',
+      kept: (work) => kept.push(work),
+    })
     if (error) throw new Error(error)
-    notify(wireAbout(this.wire, task), `${by} removed ${task} — its worktree and branch with it`)
+    const [work] = kept
+    notify(
+      wireAbout(this.wire, task),
+      `${by} removed ${task} — its worktree and branch with it${work ? `; ${keptSaid(work)}` : ''}`,
+    )
     this.wire.draw()
+    return work ?? null
   }
 
   /**
@@ -867,7 +892,9 @@ export class Agents implements Subject {
         by: how.by,
         why: how.why,
       })
-      return result.removed ? null : result.reason
+      if (!result.removed) return result.reason
+      if (result.kept) how.kept?.(result.kept)
+      return null
     } catch (err) {
       return why(err)
     }
@@ -905,7 +932,15 @@ export class Agents implements Subject {
     this.wire.put({ ...this.wire.state, panel: null })
     const here = panel.tasks.filter((task) => !isThere(task))
     const errors = new Map<string, string | null>()
-    const how = { by: 'you', why: 'closed the finished agents in the window', all: true } as const
+    let kept = 0
+    const how: Removing = {
+      by: 'you',
+      why: 'closed the finished agents in the window',
+      all: true,
+      kept: () => {
+        kept++
+      },
+    }
     const went = this.removeAll(here, how).then((answers) => {
       for (const [i, task] of here.entries()) errors.set(task, answers[i] ?? null)
     })
@@ -923,7 +958,9 @@ export class Agents implements Subject {
       failed.length === 0
         ? `closed ${closed} finished agent${closed === 1 ? '' : 's'}`
         : `closed ${closed} of ${panel.tasks.length} — ${failed.join('; ')}`
-    this.wire.put(notice({ ...this.wire.state, panel: null }, said, this.wire.now()))
+    this.wire.put(
+      notice({ ...this.wire.state, panel: null }, `${said}${closedKept(kept)}`, this.wire.now()),
+    )
   }
   /**
    * A new agent in the project you are in: its own branch and worktree, pi in

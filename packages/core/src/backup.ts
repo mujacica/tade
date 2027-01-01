@@ -112,6 +112,11 @@ export const LEFT_OUT: readonly { path: string; why: string }[] = [
     path: 'copies-read',
     why: 'what an older Tade had read of other machines’ journals',
   },
+  {
+    path: 'projects/*/kept',
+    why: 'work kept off removed agents, which may hold keys and whose commits are in this machine’s checkout',
+  },
+  { path: 'kept', why: 'the same, of a worktree no task was named for' },
   { path: 'projects/*/mirror.git', why: 'other machines’ branches an older Tade fetched' },
   { path: 'remotes/*/documents', why: 'other machines’ documents an older Tade copied' },
 ]

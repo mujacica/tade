@@ -355,7 +355,7 @@ describe('the heart, with no screen', () => {
 
     const answers = await one.removeAgents(['app/behind', 'app/unique', 'app/dirty'])
     expect(answers[0]).toBeNull()
-    expect(answers[1]).toMatch(/^kept: .*has changes main doesn't have/)
+    expect(answers[1]).toMatch(/^kept: main doesn't have [0-9a-f]{9} \(unique work\)$/)
     expect(answers[2]).toBe('kept: it has 1 uncommitted change')
     expect(existsSync(behind)).toBe(false)
     expect(existsSync(unique)).toBe(true)

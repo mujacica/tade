@@ -1,4 +1,4 @@
-import { createReadStream, createWriteStream } from 'node:fs'
+import { createReadStream, createWriteStream, existsSync } from 'node:fs'
 import { lstat, readdir, readFile, rm, utimes } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { pipeline } from 'node:stream/promises'
@@ -24,6 +24,8 @@ import {
   finishedTasks,
   GATE_READS,
   isBelow,
+  keptDetail,
+  keptDir,
   pastKeeping,
   projectDir,
   pruneOf,
@@ -43,6 +45,7 @@ import { USED_STAMP } from '@tade/core/shared-builds'
 import { ifMissing, type ScratchSession, type WorkerAdapter } from '@tade/harnesses-core'
 import { git, probeGit, resolveBase } from '@tade/status'
 import { VERSIONS_FOLDER, versionsOf } from './document-versions.ts'
+import { baseHas, drop, keepWork, keptFor, keptWork, readKept } from './kept.ts'
 import type { LaneRecord } from './registry.ts'
 import { taskGone } from './run-files.ts'
 import { mountsIn, remove, sizeOf } from './scratch.ts'
@@ -80,8 +83,10 @@ import { markSwept, readTaskFile } from './tasks.ts'
 //   `disk.keep_days`: a clone of the project, made again by the next batch.
 // - **Saved patches** past `disk.keep_days`, or past the newest
 //   `disk.keep_saved` in a folder.
+// - **Copies of removed agents' work** (`kept.ts`), and only one whose project's
+//   base branch has all of it by now: never by age, by count or by size.
 // - **Worktrees of removed tasks** left in `<home>/worktrees`, untouched for
-//   `disk.keep_days`: what is unfinished saved first, the branch kept. One of
+//   `disk.keep_days`: what main lacks kept first, the branch too. One of
 //   a project that is closed is left alone: closing is not forgetting.
 // - **Worktrees of finished tasks**, in a project that works in worktrees,
 //   untouched for as long: only once the journal says the task is done and
@@ -185,6 +190,7 @@ export async function sweepDisk(
     ['archived conversations', () => pass.archives()],
     ['batch', () => pass.batches()],
     ['saved', () => pass.savedPatches()],
+    ['kept work', () => pass.keptWork()],
     ['worktrees', () => pass.worktrees(events)],
     ['builds', () => pass.builds()],
   ] as const) {
@@ -207,6 +213,7 @@ class Pass {
     transcripts: none(),
     batch: none(),
     saved: none(),
+    kept: none(),
     worktrees: none(),
     builds: none(),
   }
@@ -526,6 +533,36 @@ class Pass {
     }
   }
 
+  // --- what removals kept
+
+  async keptWork(): Promise<void> {
+    const projects = await readdir(join(this.deps.home, 'projects')).catch(ifMissing([]))
+    for (const project of [null, ...projects]) {
+      const parent = keptDir(this.deps.home, project)
+      for (const id of await readdir(parent).catch(ifMissing([]))) {
+        if (this.ask.signal.aborted) return
+        try {
+          const copy = await readKept(this.deps.home, project && `${project}/`, id)
+          if (copy === null || !(await baseHas(copy))) continue
+          const bytes = await sizeOf(copy.path, this.ask.signal)
+          if (this.ask.apply) {
+            await drop(copy)
+            // An older copy of it may still be one to bring back.
+            if (copy.task && (await keptFor(this.deps.home, copy.task)) === null)
+              await this.deps.log.append({
+                type: 'kept_work',
+                task: copy.task,
+                detail: { state: 'landed' },
+              })
+          }
+          this.took('kept', copy.path, bytes)
+        } catch (err) {
+          this.troubled(`the work kept in ${join(parent, id)} stays`, err)
+        }
+      }
+    }
+  }
+
   // --- worktrees
 
   async worktrees(events: readonly TadeEvent[] | undefined): Promise<void> {
@@ -564,17 +601,36 @@ class Pass {
       if (touched === null || this.now - touched < keep) continue
       const bytes = await sizeOf(path, this.ask.signal)
       if (this.ask.apply) {
-        const work = await saveUnfinished({
-          folder: path,
-          to: savedDir(this.deps.home, task),
-          root: checkout,
-          signal: this.ask.signal,
-        })
-        if (work.at) this.patches.push(work.at)
+        await this.keepBefore(path, task, checkout)
         await this.removeWorktree(path, checkout)
       }
       this.took('worktrees', path, bytes)
     }
+  }
+
+  /** Keep what main lacks of a removed task's worktree, as its removal would have. A throw keeps the worktree. */
+  private async keepBefore(path: string, task: string, checkout: string | null): Promise<void> {
+    if (checkout === null || !existsSync(join(path, '.git'))) {
+      const work = await saveUnfinished({
+        folder: path,
+        to: savedDir(this.deps.home, task),
+        root: checkout,
+        signal: this.ask.signal,
+      })
+      if (work.at) this.patches.push(work.at)
+      return
+    }
+    const copy = await keepWork(
+      { home: this.deps.home, root: checkout, worktree: path, branch: '', task },
+      this.ask.signal,
+    )
+    if (copy === null) return
+    this.patches.push(copy.path)
+    await this.deps.log.append({
+      type: 'kept_work',
+      task,
+      detail: { state: 'kept', ...keptDetail(keptWork(copy)) },
+    })
   }
 
   /**

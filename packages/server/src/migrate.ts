@@ -215,6 +215,8 @@ const PROJECT_STAYS: Record<string, string> = {
   'checks.standing.json': 'derived from the check records',
   tasks: '',
   documents: '',
+  // Its commits are refs in this machine's checkout, which a copied folder would not have.
+  kept: 'what removed agents had that main did not: brought back on this machine',
   saved: '',
   logs: '',
   'checks.jsonl': '',
@@ -1005,7 +1007,7 @@ export async function handOver(opts: {
     const root =
       one.root === '~' || one.root.startsWith('~/') ? join(homedir(), one.root.slice(1)) : one.root
     const bundle = join(home, 'repos', `${project}.bundle`)
-    await git(['-C', root, 'bundle', 'create', bundle, '--all'])
+    await git(['-C', root, 'bundle', 'create', bundle, '--exclude=refs/tade/kept/*', '--all'])
     const origin = await originOf(root)
     if (origin)
       await writeFile(join(home, 'repos', `${project}.origin`), `${origin}\n`, { mode: 0o600 })

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   confirmRemovePanel,
+  REMOVE_KEPT,
   REMOVE_SHARED_KEEPS,
   type RemovalWork,
   removeAsks,
@@ -83,6 +84,10 @@ describe('whether removing an agent asks', () => {
     expect(unmerged.lines.join(' ')).toContain('2 uncommitted changes')
     expect(unmerged.lines.join(' ')).toContain("main doesn't have")
     expect(unmerged.lines.join(' ')).not.toContain('commit ahead')
+    expect(unmerged.lines).toContain(REMOVE_KEPT)
+    // Where nothing would be lost, nothing is said of keeping it.
+    const clean = removeQuestionOf(confirmRemovePanel('app/a', null, { work: CLEAN }))
+    expect(clean.lines.join(' ')).not.toContain('kept')
   })
 
   it('asks for a shared-checkout agent whose commits local main lacks, and names them', () => {

@@ -6,7 +6,7 @@ import { Workbench } from '@tade/workbench'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import type { Wiring } from '../../src/wire/context.ts'
-import { tickTodo, todoReads, todosOut } from '../../src/wire/web-todos.ts'
+import { changeTodoAs, tickTodo, todoReads, todosOut } from '../../src/wire/web-todos.ts'
 
 // The to-do list a page reads, and the tick from a person's own device: over a real journal.
 
@@ -64,6 +64,25 @@ describe('the to-do list for a page', () => {
       { todo: 'app/login', confirmed: true, by: 'device d1' },
     ])
     expect((await todosOut(wire, [])).todos[0]).toMatchObject({ open: false, confirmed: true })
+  })
+
+  it('offers what a removal kept to a page, and brings back only what is kept', async () => {
+    const wire = await opened()
+    await client?.log.append({
+      type: 'task_removed',
+      task: 'app/login',
+      detail: { kept_files: 2, kept_commits: 1, kept_bytes: 40 },
+    })
+    const item = (await todosOut(wire, [], 'app/login')).one
+    expect(item?.work[0]?.kept).toMatch(/2 .*files/)
+    // A `tade/1` row is strict, so an older device is never sent what it does not know.
+    const said = TodosSaid.parse(
+      JSON.parse(await todoReads(wire, () => []).list(0, READ_MOST, true, true)),
+    )
+    expect(said.todos[0]?.task).toBe('app/login')
+    const by = byOf({ how: 'remote', device: 'd1' })
+    const call = { item: 'app/login', was: item?.rev ?? '', back: 'app/other' }
+    await expect(changeTodoAs(wire, call, by)).rejects.toThrow(/nothing of app\/other is kept/)
   })
 
   it('pages every row once and shortens a page to fit a frame', async () => {

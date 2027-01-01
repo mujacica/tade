@@ -1,9 +1,11 @@
 import { ago } from '@tade/core/history'
 import {
+  keptWords,
   printable,
   TODO_PARTS,
   type Todo,
   type TodoPart,
+  todoKept,
   todoMarks,
   todoOpen,
   todoPart,
@@ -51,6 +53,9 @@ function item(todo: Todo, at: number, panel: TodosPanel, width: number, ctx: Pan
     .right((r) => r.text(marks, tone(todo, skin)).space())
     .build()
   const when = Date.parse(todo.at)
+  // What removing its agent kept, and the press that brings it back.
+  const kept = todoKept(todo)[0]?.kept
+  const BACK = 'Bring back'
   const under = new Row(width, skin, ctx.pointer)
     .marker(on)
     .space(3)
@@ -60,6 +65,7 @@ function item(todo: Todo, at: number, panel: TodosPanel, width: number, ctx: Pan
           [
             todo.projects.join(', '),
             todo.kind === 'yours' ? 'no agent' : '',
+            kept ? keptWords(kept) : '',
             todo.until === null
               ? Number.isFinite(when)
                 ? ago(ctx.now - when)
@@ -69,10 +75,11 @@ function item(todo: Todo, at: number, panel: TodosPanel, width: number, ctx: Pan
             .filter(Boolean)
             .join(' · '),
         ),
-        width - 5,
+        width - 5 - (kept ? BACK.length + 4 : 0),
       ),
       skin.hint,
     )
+    .right((r) => (kept ? r.button(BACK, { kind: 'control', id: `back:${at}` }).space() : r))
     .build()
   const whole = { row: 0, from: 0, to: width - 1, target: row }
   return [top, under].map(
@@ -142,9 +149,12 @@ export function todos(panel: TodosPanel, ctx: PanelContext): Drawn {
     lines.push(make().space().text(none, skin.hint).build())
   }
   const open = view.items.filter(todoOpen).length
+  const on = choices[panel.index]
   const keys = panel.busy
     ? 'Saving…'
-    : 'enter ticks · type to find or add · tab scope · shift+tab open only'
+    : on && todoKept(on).length > 0
+      ? 'enter ticks · ctrl+b brings its work back · tab scope'
+      : 'enter ticks · type to find or add · tab scope · shift+tab open only'
   const drawn = column(
     {
       head: [

@@ -151,6 +151,14 @@ export function savedDir(home: string, id: string): string {
 }
 
 /**
+ * Where what a removal kept of an agent's work is (`kept.ts` in the workbench),
+ * a folder each: beside `saved` and never in it, whose patches go by age.
+ */
+export function keptDir(home: string, project: string | null): string {
+  return project === null ? join(home, 'kept') : join(projectDir(home, project), 'kept')
+}
+
+/**
  * Where a thread keeps its words (`thread.jsonl`, THREADS.md §6): a task's
  * thread in the task's own folder, as a Tade Server keeps `thread:<task>`, and
  * every other — a topic, a project's `general`, a finding — under
