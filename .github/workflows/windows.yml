@@ -73,5 +73,5 @@ jobs:
           & "$env:SystemRoot\System32\tar.exe" -a -cf tade-win32-x64.zip -C $env:TADE_FOLDER .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           '{0:N0} bytes packed' -f (Get-Item tade-win32-x64.zip).Length
-      # Not kept as an artifact: this repository is public, so that would hand the folder out, and with it
-      # the offer of source in `scripts/licences/git-for-windows.txt`, which is the owner's to agree to.
+      # Not kept as an artifact: this repository is public, so that would hand the folder out without the
+      # source that `scripts/licences/git-for-windows.txt` says is published beside it.

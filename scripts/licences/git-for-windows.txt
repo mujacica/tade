@@ -8,13 +8,9 @@ the packages below, each a work of its own under its own licence.
 
 SOURCE CODE
 
-The complete source of each package, with the script that builds it, is at the address beside it,
-free of charge, for the version that is here.
-
-Besides that, for at least three years after you were given this folder, the makers of Tade will give
-anybody who asks the complete corresponding source code of every package below under the GPL, LGPL,
-AGPL or MPL, for no more than it costs to send. Ask at https://github.com/mujacica/tade/issues, naming
-the version of Tade.
+The complete source of these packages, with the scripts that build them, is published beside the app,
+in the same release, free of charge, for the versions that are here. The address beside each package is
+where its makers publish the same source.
 
 PACKAGES
 

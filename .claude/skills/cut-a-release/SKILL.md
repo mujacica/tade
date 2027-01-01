@@ -393,8 +393,8 @@ output (`packages/cli/src/parent.ts`, which also says why only that app can be l
   address for every package in `etc/package-versions.txt`. **Read the terms of a new DLL before it
   ships**: `msalruntime.dll` is left out because Microsoft's let nobody pass it on.
 - **The windows workflow makes the folder and runs it** (`test/windows-folder.test.ts` and
-  `serve-agent.test.ts`, with `TADE_FOLDER`) in an environment with nothing installed, and keeps it
-  as the `tade-win32-x64` artifact.
+  `serve-agent.test.ts`, with `TADE_FOLDER`) in an environment with nothing installed. It keeps no
+  copy: the folder may only be handed out with Git's source beside it.
 - **Sign last.** A file changed in the folder afterwards breaks the app's seal, which is also why
   this Tade never updates itself: `lookAtTade` says it moves with its app.
 

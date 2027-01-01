@@ -275,7 +275,7 @@ const lines: string[] = [
   '',
   'The Windows app has the same inside it, and these for a machine with none. The texts of their',
   'licences are in its `licenses` folder and in `scripts/licences`; for Git and everything that comes',
-  'with it, so is where each one’s source code is, and the offer of it.',
+  'with it, so is where its source code is: published beside the app, in the same release.',
   '',
   '| Work | Used for | Licence |',
   '|---|---|---|',
