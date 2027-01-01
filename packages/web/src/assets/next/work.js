@@ -10,6 +10,7 @@ import { joined, queueSaid } from '../glyphs.js'
 import { byText, projectsOf, rowsOf } from '../store.js'
 import { nameOf, sorted } from './folds.js'
 import { inFilter } from './place.js'
+import { waitsIn } from './queue-tree.js'
 
 const capital = (said) => (said === '' ? '' : said[0].toUpperCase() + said.slice(1))
 const dayOf = (at) => new Date(at).toDateString()
@@ -128,7 +129,7 @@ export function queueView(host, rows, now) {
     stands: whySaid(row, { ...about, turn: ready.indexOf(row) }),
     why: parts([whySaid(row, { ...about, turn: ready.indexOf(row) }), planned.get(row.id) ?? '']),
   }))
-  const view = {
+  return {
     key: host.key,
     host,
     agents: agentsOf(host, rows),
@@ -143,15 +144,9 @@ export function queueView(host, rows, now) {
       why: parts([whySaid(row, about), planned.get(row.id) ?? '']),
     })),
     lead: leadSaid(items, held, about),
-    // Whether anything in it waits on other work: the picture of what waits on
-    // what (`queue-graph.js`) is read only where there is one to draw.
-    chained: mine.some(
-      (row) => (row.queued.waitsOn ?? []).length > 0 || row.queued.state.kind === 'waiting',
-    ),
+    // Whether the project has a plan to open: anything in it waits on other work.
+    planned: waitsIn(rows, host.project).length > 0,
   }
-  // And the rows it is drawn from, kept out of sight of anything that walks the view.
-  Object.defineProperty(view, 'rows', { value: rows })
-  return view
 }
 
 /** The documents a queued row waits for a person to approve, where they are here. */

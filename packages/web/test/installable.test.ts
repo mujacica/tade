@@ -333,10 +333,12 @@ describe('the real folder', () => {
       'next/plain-picker.js',
       'next/plain-screen.js',
       // Settings › Projects, read with the plain screens (`plain-screen.js`).
+      // A project's plan, read when one is opened.
+      'next/plan-picture.js',
+      'next/plan-screen.js',
       'next/project-cards.js',
       'next/project-screen.js',
       'next/question-sheet.js',
-      'next/queue-graph.js',
       'next/queue-part.js',
       // The page of queued work, read when the first one is opened (`queued-later.js`).
       'next/queued-later.js',
@@ -454,6 +456,8 @@ describe('the real folder', () => {
         'next/picture-view.css',
         // The plain screens and the list of terminals, linked as they open (`screens.js`).
         'next/plain.css',
+        // A project's plan, linked as one opens (`screens.js`, `queued-later.js`).
+        'next/plan.css',
         // The page of queued work, linked with its script (`queued-later.js`).
         'next/queued-page.css',
         'next/settings.css',

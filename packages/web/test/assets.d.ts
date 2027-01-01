@@ -675,6 +675,7 @@ declare module '*/assets/next/place.js' {
   }
   export const DESK: string
   export const HOME: Place
+  export function planPlace(project: string): Place
   export function crossPlace(place: Place): boolean
   export function threadsUp(place: Place): Place
   export function onCard(place: Place): boolean
@@ -1022,10 +1023,8 @@ declare module '*/assets/next/work.js' {
     items: readonly QueueItem[]
     aside: readonly QueueItem[]
     lead: string
-    /** Whether anything in it waits on other work, which `queue-graph.js` draws. */
-    chained: boolean
-    /** The rows it was folded out of, for `chainsOf`. */
-    readonly rows: readonly Row[]
+    /** Whether the project has a plan to open: anything in it waits on other work. */
+    planned: boolean
   }
   export interface Agents {
     work: number
@@ -1136,69 +1135,89 @@ declare module '*/assets/next/work.js' {
   }[]
 }
 
-declare module '*/assets/next/queue-graph.js' {
+declare module '*/assets/plan-layout.js' {
+  type Plan = typeof import('@tade/core/plan-layout')
+  export const inPlan: Plan['inPlan']
+  export const onPath: Plan['onPath']
+  export const planCounts: Plan['planCounts']
+  export const layoutPlan: Plan['layoutPlan']
+  export const reasonsOf: Plan['reasonsOf']
+}
+
+declare module '*/assets/next/plan-picture.js' {
   import type { Row } from '*/assets/next/folds.js'
-  import type { QueueView } from '*/assets/next/work.js'
   export interface Wait {
     from: string
     to: string
-    /** The queue still waits on it: unfinished. */
-    open: boolean
     why: string
   }
   export interface Box {
     id: string
-    name: string
-    tone: string
-    word: string
-    said: string
-    queued: boolean
-    next: boolean
-    you: boolean
-    order: number
-    /** The one whose page the picture is on. */
-    here?: boolean
     row: Row | null
+    /** Its project, where that is not the plan's. */
+    other: string
+    name: string
+    /** The one whose page the picture is on. */
+    here: boolean
+    work: boolean
+    /** The queue's glyph, or null where an agent's own mark is drawn. */
+    mark: string | null
+    tone: string
+    right: string
+    says: string
+    queued: boolean
+    /** Held, failed or waiting for somebody: never folded away. */
+    calls: boolean
+  }
+  export interface PlanOf {
+    boxes: Box[]
+    waits: Wait[]
   }
   export interface Slot {
     id: string
-    through: Wait | null
+    box: Box | null
+    more?: number
+    step?: number
   }
   export interface Steps {
-    columns: Slot[][]
-    lines: (Wait & { via: string[] })[]
+    steps: Slot[][]
+    lines: { from: string; to: string; via: string[] }[]
   }
-  export interface Chain {
-    key: string
-    boxes: Box[]
-    waits: Wait[]
-    steps: Steps
-  }
-  export interface Drawn {
-    chains: Chain[]
-    loose: QueueView['items'][number][]
-    because: Wait[]
-  }
-  export function chainsOf(view: QueueView, rows: readonly Row[]): Drawn
-  export function stepsOf(
-    ids: readonly string[],
-    waits: readonly Pick<Wait, 'from' | 'to'>[],
-    orderOf?: (id: string) => number,
-  ): Steps
-  export const SIZES: Record<
-    'across' | 'down',
-    { box: number; high: number; step: number; gap: number }
+  export const STEP_MOST: number
+  export const SIZE: Readonly<
+    Record<'box' | 'down' | 'high' | 'step' | 'gap' | 'pass' | 'head' | 'port', number>
   >
+  export function planIn(
+    rows: readonly Row[],
+    project: string,
+    now: number,
+    path?: string | null,
+  ): PlanOf
+  export function stepsOf(plan: PlanOf, opened?: ReadonlySet<number>): Steps
   export function placed(
-    chain: Pick<Chain, 'boxes' | 'steps'>,
+    steps: Steps,
     how: 'across' | 'down',
+    highOf?: (id: string) => number,
   ): {
+    at: Map<string, { x: number; y: number; wide: number; high: number }>
+    heads: { x: number; y: number }[]
+    paths: { from: string; to: string; d: string }[]
     width: number
     height: number
-    boxes: (Box & { x: number; y: number })[]
-    paths: { key: string; d: string; open: boolean; from: string; to: string }[]
   }
-  export function graphSaid(view: QueueView, chains: readonly Chain[]): string
+  export function pictureOf(ctx: unknown): {
+    node: any
+    update(plan: PlanOf, headOf: (step: number) => string): void
+    reset(): void
+    working(): any
+  }
+}
+
+declare module '*/assets/next/plan-screen.js' {
+  export function planScreen(
+    ctx: unknown,
+    shell: unknown,
+  ): { node: any; title: any; update(view: unknown): void; close(): void }
 }
 
 declare module '*/assets/next/work-acts.js' {
@@ -1419,8 +1438,12 @@ declare module '*/assets/next/agents.js' {
     accent: number
     on: boolean
     counts: { key: string; n: number }[]
+    /** Whether another press of it opens its plan, or puts that away. */
+    more: boolean
+    open: boolean
     href: string
   }[]
+  export function agentSays(row: Row, group: string): string
   export function agentsView(
     store: Store,
     rows: readonly Row[],
@@ -1442,6 +1465,9 @@ declare module '*/assets/next/agents.js' {
       href: string
     }[]
     queue: { key: string; name: string; why: string; href: string }[]
+    /** Where `plan` leads: the plan, out of it again, or nowhere. */
+    plan: string
+    planned: boolean
     paused: boolean
     host: { project: string; row: unknown; desk: unknown } | null
     clocks: {
@@ -3253,7 +3279,6 @@ declare module '*/assets/next/docs.js' {
 
 declare module '*/assets/next/queued-page.js' {
   import type { Row } from '*/assets/next/folds.js'
-  import type { Drawn } from '*/assets/next/queue-graph.js'
   import type { QueueView } from '*/assets/next/work.js'
   export const WAITS_SHOWN: number
   export interface Line {
@@ -3287,11 +3312,6 @@ declare module '*/assets/next/queued-page.js' {
     next: Line[]
     facts: { name: string; said: string }[]
   }
-  export function chainIn(
-    row: Row,
-    view: QueueView,
-    chainsOf: (view: QueueView, rows: readonly Row[]) => Drawn,
-  ): Drawn | null
   export function queuedPart(ctx: unknown): {
     node: any
     update(row: Row | null, now: number): void
@@ -3752,6 +3772,12 @@ declare module '*/assets/next/queue-tree.js' {
     clock: (at: string) => string,
   ): { glyph: string; tone: string; when: string }
   export function toldOf(row: any): string
+  export function waitsOf(queued: any): { task: string; why: { words: string } | null }[]
+  export function worksIn(row: any, project: string): boolean
+  export function waitsIn(
+    rows: readonly any[],
+    project: string,
+  ): { from: string; to: string; why: string }[]
 }
 
 declare module '*/assets/next/clash.js' {

@@ -104,6 +104,7 @@ export function wireKeys(ctx, { moving, pane, docs, screens, talk, card, onTalk,
       const place = ctx.place()
       const out =
         place.view === 'project' ||
+        place.view === 'plan' ||
         place.view === 'machine' ||
         onTimeline(place) ||
         onTree(place) ||

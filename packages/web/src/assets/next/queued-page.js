@@ -16,6 +16,8 @@ import { askInTime } from './in-time.js'
 import { button, markIn, markOf } from './make.js'
 import { HOME, pathOf } from './place.js'
 import { plainPath } from './plain.js'
+import { pictureOf, planIn, stepsOf } from './plan-picture.js'
+import { waitsOf } from './queue-tree.js'
 import { agoSaid, capital } from './words.js'
 import { hostsOf, momentSaid, queueView } from './work.js'
 
@@ -43,14 +45,6 @@ function isMet(one, state, row) {
   if (state.kind === 'held' && state.on === one.task) return false
   if (one.finishedAt !== undefined) return one.finishedAt !== null
   return row?.group === 'done'
-}
-
-/** Every wait of a queued row, those the queue says and nobody wrote down included. */
-function waitsOf(queued) {
-  const written = queued.waitsOn ?? []
-  const on = queued.state.kind === 'waiting' ? queued.state.on : []
-  const more = on.filter((task) => !written.some((one) => one.task === task))
-  return [...written, ...more.map((task) => ({ task, why: null }))]
 }
 
 /**
@@ -215,52 +209,6 @@ export function queuedView(row, rows, now, stands = '') {
   }
 }
 
-/**
- * The chain a row is in, for the drawing over the list: what it waits on however far back, and
- * what waits on it. Null where that is one step each way, which the lists say already.
- */
-export function chainIn(row, view, chainsOf) {
-  const items = [...view.items, ...view.aside]
-  const byId = new Map(items.map((one) => [one.row.id, one]))
-  const waits = items.flatMap((one) =>
-    waitsOf(one.row.queued).map((wait) => ({ from: wait.task, to: one.row.id })),
-  )
-  const reach = (from, to) => {
-    const seen = new Set([row.id])
-    const left = [row.id]
-    while (left.length > 0) {
-      const at = left.pop()
-      for (const one of waits)
-        if (one[from] === at && !seen.has(one[to])) {
-          seen.add(one[to])
-          left.push(one[to])
-        }
-    }
-    return seen
-  }
-  const kept = new Set([...reach('to', 'from'), ...reach('from', 'to')])
-  // Only this chain's own waits: what else its neighbours wait for is on their pages.
-  const mine = [...kept].flatMap((id) => {
-    const item = byId.get(id)
-    if (item === undefined) return []
-    const { queued } = item.row
-    const state =
-      queued.state.kind === 'waiting'
-        ? { ...queued.state, on: queued.state.on.filter((one) => kept.has(one)) }
-        : queued.state
-    const waitsOn = (queued.waitsOn ?? []).filter((one) => kept.has(one.task))
-    return [{ ...item, row: { ...item.row, queued: { ...queued, state, waitsOn } } }]
-  })
-  const drawn = chainsOf({ ...view, items: mine, aside: [] }, view.rows)
-  const chain = drawn.chains.find((one) => one.boxes.some((box) => box.id === row.id))
-  if (chain === undefined || chain.steps.columns.length < 3) return null
-  return {
-    chains: [{ ...chain, boxes: chain.boxes.map((box) => ({ ...box, here: box.id === row.id })) }],
-    loose: [],
-    because: [],
-  }
-}
-
 /* ── the page ─────────────────────────────────────────────────────────────── */
 
 const isLong = (words) => words.length > TOLD_LONG || words.split('\n').length > TOLD_LINES
@@ -285,9 +233,8 @@ export function queuedPart(ctx) {
   const doneList = el('div', { class: 'set-groups' })
   const doneSaid = el('summary')
   const doneFold = into(el('details', { class: 'qp-done' }), doneSaid)
-  const chainOff = el('p', { class: 'quiet' })
-  chainOff.hidden = true
-  const chain = section('The chain it is in', chainOff)
+  const picture = pictureOf(ctx)
+  const chain = section('The chain it is in', picture.node)
   chain.classList.add('qp-chain')
   chain.hidden = true
   const waits = section('Waits for', openList, doneFold)
@@ -315,8 +262,6 @@ export function queuedPart(ctx) {
   let opened = false
   /** What each piece is told, by its task: the words, the revision they were read at, and how the read went. */
   let words = { task: '', rev: null, said: '', trouble: '' }
-  let graph = null
-  let graphAsked = false
 
   more.addEventListener('click', () => {
     opened = !opened
@@ -397,41 +342,26 @@ export function queuedPart(ctx) {
     list.hidden = lines.length === 0
   }
 
-  /** The chain as a drawing, only in the room for one and where it says more than the lists. */
-  function chainDrawn(view, linked) {
-    const deep = view !== null && linked && node.clientWidth >= 820
-    if (deep && !graphAsked) {
-      graphAsked = true
-      import('./queue-graph.js').then(
-        (made) => {
-          graph = { of: made.chainsOf, part: made.graphPart(ctx) }
-          chainOff.hidden = true
-          chain.append(graph.part.node)
-          if (row !== null) part.update(row, Date.now())
-        },
-        (err) => {
-          // Said, and asked for again on the next paint; the lists under it say every wait.
-          graphAsked = false
-          textIn(
-            chainOff,
-            `Its drawing did not load (${err?.message ?? err}). The lists below say the same.`,
-          )
-          chainOff.hidden = false
-          chain.hidden = false
-        },
-      )
-    }
-    const drawn = deep && graph !== null ? chainIn(row, view, graph.of) : null
-    chain.hidden = drawn === null && !(deep && !chainOff.hidden)
-    if (drawn !== null) graph.part.update(view, drawn)
+  /** The chain it is on, drawn where that is more than one step each way, which the lists say. */
+  function chainDrawn(rows, now) {
+    const plan = planIn(rows, row.project, now, row.id)
+    const { steps } = stepsOf(plan)
+    chain.hidden = steps.length < 3
+    if (chain.hidden) return
+    const mine = steps.findIndex((slots) => slots.some((slot) => slot.id === row.id))
+    picture.node.setAttribute('aria-label', `The chain ${row.name} is in`)
+    picture.update(plan, (step) =>
+      step === mine ? 'This one' : step > mine ? 'After it' : step === 0 ? 'First' : 'Then',
+    )
   }
 
-  const part = {
+  return {
     node,
     update(next, now) {
       if (next?.id !== row?.id) {
         opened = false
         doneFold.open = false
+        picture.reset()
       }
       row = next
       if (row === null) return
@@ -454,7 +384,7 @@ export function queuedPart(ctx) {
       doneFold.hidden = !folds
       textIn(doneSaid, `${view.done.length} finished`)
       waits.hidden = view.open.length + view.done.length === 0
-      chainDrawn(queue, !waits.hidden || view.next.length > 0)
+      chainDrawn(rows, now)
 
       if (words.task !== row.id) words = { task: '', rev: null, said: '', trouble: '' }
       if (words.task !== row.id || words.rev !== (row.queued.rev ?? '')) void read()
@@ -476,5 +406,4 @@ export function queuedPart(ctx) {
       facts.hidden = view.facts.length === 0
     },
   }
-  return part
 }

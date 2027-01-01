@@ -18,7 +18,7 @@ import { menuTrigger, rowActions } from './agent-row-actions.js'
 import { rowMark, sorted } from './folds.js'
 import { button, markIn, markOf } from './make.js'
 import { sheetRead } from './pane-later.js'
-import { HOME, pathOf } from './place.js'
+import { HOME, pathOf, planPlace } from './place.js'
 import {
   QUEUE_SCOPES,
   queueLook,
@@ -27,6 +27,7 @@ import {
   shownBy,
   stemsOf,
   toldOf,
+  waitsIn,
 } from './queue-tree.js'
 import { clocksOf, hostsOf, momentSaid } from './work.js'
 import { standingOn } from './work-acts.js'
@@ -95,21 +96,44 @@ export function countsOf(rows, project) {
 /**
  * The tabs along the top, one an open project, each with its counted marks and
  * the accent dot it is told apart by: its place in the list, on the machines'
- * wheel, so two projects on one page never wear the same.
+ * wheel, so two projects on one page never wear the same. In Agents the chosen
+ * one leads to its plan where it has one, and away from it again (`more`, `open`).
  */
 export function tabsView(names, rows, chosen, place) {
-  return names.map((name, at) => ({
-    key: name,
-    name,
-    accent: at % 8,
-    on: name === chosen,
-    counts: countsOf(rows, name),
-    href: pathOf({ ...HOME, view: 'agents', project: name, task: place.task }),
-  }))
+  return names.map((name, at) => {
+    const on = name === chosen
+    const open = on && place.view === 'plan'
+    const more = open || (on && place.view === 'agents' && waitsIn(rows, name).length > 0)
+    return {
+      key: name,
+      name,
+      accent: at % 8,
+      on,
+      counts: countsOf(rows, name),
+      more,
+      open,
+      href:
+        more && !open
+          ? pathOf(planPlace(name))
+          : pathOf({ ...HOME, view: 'agents', project: name, task: place.task }),
+    }
+  })
 }
 
 /** Which side section a tree's screen in the pane is opened from. */
 const TREE_SECTION = { changes: 'changes', files: 'files', commits: 'git' }
+
+/** What an agent does, as its row and its box in a plan say it. */
+export const agentSays = (row, group) =>
+  group === 'done' && row.group === 'review'
+    ? `Finished · ${row.what}`
+    : row.task?.mark === 'parked'
+      ? 'Parked'
+      : group === 'off'
+        ? row.task?.lane === 'none' && row.task?.starts === 0
+          ? 'Not started'
+          : 'Stopped'
+        : row.what
 
 /** One project's sidebar: its agents, its queue, its schedules and where its work is. */
 export function agentsView(store, rows, project, place, now, hideFinished = false, scope = 'all') {
@@ -141,16 +165,7 @@ export function agentsView(store, rows, project, place, now, hideFinished = fals
       size,
       tokens: agentTokens(facts?.spend),
       runtime: agentCost(facts?.spend, elapsed, worked?.unknown === true),
-      what:
-        group === 'done' && row.group === 'review'
-          ? `Finished · ${row.what}`
-          : row.task?.mark === 'parked'
-            ? 'Parked'
-            : group === 'off'
-              ? row.task?.lane === 'none' && row.task?.starts === 0
-                ? 'Not started'
-                : 'Stopped'
-              : row.what,
+      what: agentSays(row, group),
       on: row.id === place.task,
       href: pathOf({ ...HOME, view: 'agents', project, task: row.id }),
     }
@@ -203,9 +218,14 @@ export function agentsView(store, rows, project, place, now, hideFinished = fals
       }
     }),
     paused: host?.desk?.queue?.paused != null,
-    plan: tree.some((one) => one.parent !== null)
-      ? pathOf({ ...HOME, view: 'project', project })
-      : '',
+    // The TUI's rule (`renderQueue`): offered where anything here waits, started or not.
+    plan:
+      place.view === 'plan'
+        ? pathOf({ ...HOME, view: 'agents', project })
+        : waitsIn(rows, project).length > 0
+          ? pathOf(planPlace(project))
+          : '',
+    planned: place.view === 'plan',
     host,
     clocks: host === null ? [] : clocksOf(host, now).filter((one) => !leaving.has(one.key)),
     // CHANGES, FILES, NOTES and GIT, as the window's side heads them: each opens in place, and
@@ -285,6 +305,7 @@ export function projectTabsOf(pick = null) {
             el('span', { class: 'ptab-name' }),
             el('span', { class: 'ptab-n' }),
           )
+          if (pick === null) link.append(el('span', { class: 'ptab-more' }))
           return link
         },
         (link, one) => {
@@ -296,8 +317,19 @@ export function projectTabsOf(pick = null) {
           classOn(link, 'on', one.on)
           if (one.on) link.setAttribute('aria-current', 'page')
           else link.removeAttribute('aria-current')
-          if (pick === null && link.getAttribute('href') !== one.href)
-            link.setAttribute('href', one.href)
+          if (pick !== null) return
+          if (link.getAttribute('href') !== one.href) link.setAttribute('href', one.href)
+          // Another press of the chosen one opens its plan, and the next puts it away.
+          const sign = link.lastChild
+          sign.hidden = one.more !== true
+          if (one.more) {
+            if (sign.firstChild === null) sign.append(icon('chevron'))
+            link.setAttribute('aria-expanded', String(one.open))
+            link.title = one.open ? 'Close the plan' : 'Open the plan'
+          } else {
+            link.removeAttribute('aria-expanded')
+            link.removeAttribute('title')
+          }
         },
       )
       // The chosen one is whole in the row, once each time it is chosen: the
@@ -683,6 +715,7 @@ export function agentsSideOf(ctx, pane) {
       plan.hidden = view.plan === ''
       if (view.plan !== '' && plan.getAttribute('href') !== view.plan)
         plan.setAttribute('href', view.plan)
+      plan.setAttribute('aria-expanded', String(view.planned))
       scopes.hidden = view.queued < 2 && view.scope === 'all'
       keyed(
         scopes,

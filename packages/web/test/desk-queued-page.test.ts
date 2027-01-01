@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StillDocument, type StillElement } from '../scripts/still-dom.ts'
 import { everyRow } from '../src/assets/next/folds.js'
 import { HOME } from '../src/assets/next/place.js'
-import { chainsOf } from '../src/assets/next/queue-graph.js'
-import { chainIn, queuedPart, queuedView } from '../src/assets/next/queued-page.js'
+import { planIn, stepsOf } from '../src/assets/next/plan-picture.js'
+import { queuedPart, queuedView } from '../src/assets/next/queued-page.js'
 import { hostsOf, queueView } from '../src/assets/next/work.js'
 import { applySnapshot, emptyStore } from '../src/assets/store.js'
 import type { SnapshotInput } from '../src/input.ts'
@@ -162,14 +162,13 @@ describe('what waits on it, and the facts of it', () => {
 
   it('draws the chain only where it is more than a step each way', () => {
     const deep = on('chain')
-    const drawn = chainIn(deep.row, deep.queue, chainsOf)
-    expect(drawn?.chains[0]?.boxes.filter((box) => box.here).map((box) => box.id)).toEqual([
-      `${APP}/chain`,
-    ])
+    const drawn = planIn(deep.rows, APP, NOW, deep.row.id)
+    expect(stepsOf(drawn).steps.length).toBeGreaterThan(2)
+    expect(drawn.boxes.filter((box) => box.here).map((box) => box.id)).toEqual([`${APP}/chain`])
     // Another wait of a neighbour is on that one's page, not this one's picture.
-    expect(drawn?.chains[0]?.boxes.map((box) => box.id)).not.toContain(`${APP}/next`)
+    expect(drawn.boxes.map((box) => box.id)).not.toContain(`${APP}/next`)
     const flat = on('six-waits')
-    expect(chainIn(flat.row, flat.queue, chainsOf)).toBeNull()
+    expect(stepsOf(planIn(flat.rows, APP, NOW, flat.row.id)).steps).toHaveLength(2)
   })
 })
 
@@ -227,31 +226,29 @@ describe('the page drawn', () => {
       .querySelectorAll('.set-sec')
       .filter((one) => !one.hidden)
       .map((one) => one.firstChild?.textContent)
-    expect(titles).toEqual(['Waits for', 'What it will do', 'What waits on it', 'Before it starts'])
+    expect(titles).toEqual([
+      'The chain it is in',
+      'Waits for',
+      'What it will do',
+      'What waits on it',
+      'Before it starts',
+    ])
     expect(node.querySelector('.qp-stands')?.textContent).toContain('Waits for 1 of 2')
     expect(lines(node)[0]?.classList.contains('is-met')).toBe(false)
     show('chain', { queue: finished('chain', 'threads-on-duo') })
     expect(section(node, 'Waits for')?.querySelectorAll('.is-met')).toHaveLength(2)
   })
 
-  it('says a drawing that did not load, and asks for it again on the next paint', async () => {
-    let loads = 0
-    vi.doMock('../src/assets/next/queue-graph.js', () => {
-      loads += 1
-      throw new Error('no signal')
-    })
-    try {
-      const { node, show } = page(async () => answer('', ''))
-      Object.defineProperty(node, 'clientWidth', { value: 1000 })
-      show('six-waits')
-      const chain = section(node, 'The chain it is in')
-      await vi.waitFor(() => expect(chain?.textContent).toContain('Its drawing did not load'))
-      expect(chain?.hidden).toBe(false)
-      show('six-waits')
-      await vi.waitFor(() => expect(loads).toBe(2))
-    } finally {
-      vi.doUnmock('../src/assets/next/queue-graph.js')
-    }
+  it('draws the chain with a word over each step, and none where the lists say it', () => {
+    const { node, show } = page(async () => answer('', ''))
+    show('chain')
+    const chain = section(node, 'The chain it is in')
+    expect(chain?.hidden).toBe(false)
+    const heads = chain?.querySelectorAll('.pl-heads span').map((one) => one.textContent)
+    expect(heads).toContain('This one')
+    expect(heads?.[0]).toBe('First')
+    show('six-waits')
+    expect(chain?.hidden).toBe(true)
   })
 
   it('folds the finished ones of a long list to a line that opens', () => {

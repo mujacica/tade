@@ -45,7 +45,7 @@ export const TADE_SCREENS: Readonly<Record<string, readonly string[]>> = {
   'packages/web/src/assets/next/{boot,rail,place,screens}.js': ['*'],
   'packages/web/src/assets/next/index.html': ['*'],
   'packages/web/src/assets/next/machine-*.js': ['machine', 'machine-agent'],
-  'packages/web/src/assets/next/{project-screen,queue-part,queue-graph,tree-*}.js': [
+  'packages/web/src/assets/next/{project-screen,queue-part,tree-*}.js': [
     'one-project',
     'queue-open',
     'one-paused',

@@ -39,18 +39,23 @@ const HEAD = `// GENERATED from @tade/core's rail-said.ts by packages/web/script
  * none of; the copy test holds the two to the same answers either way.
  */
 export function railSaidSource(core = readFileSync(SOURCE, 'utf8')): string {
+  return copyOf(core, HEAD, COPY)
+}
+
+/** A core module's text as the page's copy of it at `to`, under `head`: what `plan-layout.ts` shares. */
+export function copyOf(core: string, head: string, to: string): string {
   const stripped = stripTypeScriptTypes(core)
     .split('\n')
     .filter((line) => !/^\s*(\/\/|\/\*\*|\*\/|\* |\*$)/.test(line))
     .join('\n')
     .replace(/[ \t]+$/gm, '')
     .replace(/\n{3,}/g, '\n\n')
-  return formatted(HEAD + stripped)
+  return formatted(head + stripped, to)
 }
 
 /** JavaScript as `biome format` lays it out, with the repository's own settings. */
-function formatted(text: string): string {
-  return execFileSync('pnpm', ['exec', 'biome', 'format', `--stdin-file-path=${COPY}`], {
+function formatted(text: string, to: string): string {
+  return execFileSync('pnpm', ['exec', 'biome', 'format', `--stdin-file-path=${to}`], {
     cwd: ROOT,
     input: text,
     encoding: 'utf8',

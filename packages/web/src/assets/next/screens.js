@@ -18,6 +18,7 @@ const LATER = [
   'docs',
   'todos',
   'project',
+  'plan',
   'terminals',
   'machine',
   'timeline',
@@ -47,6 +48,16 @@ const treeFiles = () => [
 const readProject = async () =>
   (await Promise.all([import('./project-screen.js'), import('./queue-part.js'), ...treeFiles()]))[0]
     .projectScreen
+const readPlan = async () =>
+  (
+    await Promise.all([
+      import('./plan-screen.js'),
+      import('./plan-picture.js'),
+      import('../plan-layout.js'),
+      import('./clash.js'),
+      sheetRead('plan-sheet', 'plan.css'),
+    ])
+  )[0].planScreen
 const readMachine = async () => (await import('./machine-screen.js')).machineScreen
 const readTimeline = async () => (await import('./timeline-screen.js')).timelineScreen
 const readThreads = async () =>
@@ -126,6 +137,12 @@ export function screensOf(ctx) {
     projects: projectsScreen(ctx),
     // A project's own screens keep the project tabs over them: their heads are not the top bar.
     project: later('project-screen', '', readProject, (place) => place.project, false),
+    plan: laterScreen(
+      ctx,
+      shellOf('plan-screen', ''),
+      readPlan,
+      (place) => `${place.project} › plan`,
+    ),
     docs: laterScreen(ctx, shellOf('docs-screen', 'Documents'), readDocs, () => 'Documents'),
     todos: later('todos-screen', 'To-do', readTodos, () => 'To-do'),
     terminals: later('terminals-screen', 'Terminals', readShells, () => 'Terminals'),
@@ -167,7 +184,7 @@ export function screensOf(ctx) {
     move(by) {
       const found = [
         ...screens[now].node.querySelectorAll(
-          'a.row, a.dt, .qm, a.prow, .file-fold, .ck b a, .entry a, .plain-row a, .plain-row button',
+          'a.row, a.dt, .pl-box a, .qm, a.prow, .file-fold, .ck b a, .entry a, .plain-row a, .plain-row button',
         ),
       ]
       const rows = found.filter((one) => one.closest('[hidden]') === null)

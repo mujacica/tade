@@ -9,7 +9,7 @@ import { press } from './acts.js'
 import { leaving } from './agent-lifecycle.js'
 import { rowMark } from './folds.js'
 import { button, sureButton } from './make.js'
-import { HOME, pathOf } from './place.js'
+import { HOME, pathOf, planPlace } from './place.js'
 import { pausedSaid } from './work.js'
 import { dropOf, meantForTade, pressOn, queueActs, standingOn } from './work-acts.js'
 
@@ -33,23 +33,20 @@ export function queuePart(ctx) {
   const head = headOf('Queue')
   const turn = button('Pause queue', { does: () => void turned('pause') })
   const turnWhy = el('span', { class: 'quiet' })
-  into(head.end, turnWhy, turn)
+  // What waits on what is drawn in one place, the project's plan (`plan-screen.js`).
+  const plan = el('a', { class: 'q-plan', text: 'plan' })
+  into(head.end, turnWhy, plan, turn)
   const band = el('div', { class: 'band' })
   const bandSaid = el('p')
   const resume = button('Resume', { kind: 'main', does: () => void turned('resume') })
   into(band, bandSaid, resume)
   const lead = el('p', { class: 'quiet lead' })
-  // What waits on what, over the list of what starts in which order: read the
-  // first time a queue has any, as most never do (`queue-graph.js`).
-  const graphAt = el('div', { class: 'qg-at' })
-  let graph = null
-  let reading = false
   const list = el('ol', { class: 'qrs' })
   const came = el('p', { class: 'came', attrs: { role: 'status' } })
   came.hidden = true
   const asideHead = headOf('Held and parked', 'h4')
   const aside = el('ul', { class: 'qrs aside' })
-  into(node, head.node, band, lead, graphAt, list, came, asideHead.node, aside)
+  into(node, head.node, band, lead, list, came, asideHead.node, aside)
   let view = null
   let opened = null
   let counts = null
@@ -247,40 +244,6 @@ export function queuePart(ctx) {
 
   const fine = () => globalThis.matchMedia?.('(pointer: fine)').matches === true
 
-  function drawGraph() {
-    graphAt.hidden = !view.chained
-    if (!view.chained) return
-    if (graph !== null) {
-      graph.part.update(view, graph.chains(view))
-      return
-    }
-    if (reading) return
-    reading = true
-    import('./queue-graph.js').then(
-      (read) => {
-        const part = read.graphPart(ctx)
-        // One queue's chains, worked out once for each view of it.
-        const held = new WeakMap()
-        const chains = (one) => {
-          if (!held.has(one)) held.set(one, read.chainsOf(one, one.rows))
-          return held.get(one)
-        }
-        graph = { part, chains }
-        graphAt.replaceChildren(part.node)
-        if (view !== null) drawGraph()
-      },
-      (err) => {
-        // Not read, as offline with nothing kept: said, and asked again on the
-        // next draw; the list under it says the same in words.
-        reading = false
-        const said = document.createElement('p')
-        said.className = 'qg-said'
-        said.textContent = `The drawing of what waits on what did not load (${String(err?.message ?? err)}). The list below says the same.`
-        graphAt.replaceChildren(said)
-      },
-    )
-  }
-
   function draw() {
     if (view === null) return
     const focused = document.activeElement?.closest?.('.qr')
@@ -298,7 +261,8 @@ export function queuePart(ctx) {
     textIn(turnWhy, can.kind === 'yes' || can.why === '' ? '' : `${can.why}.`)
     lead.hidden = view.lead === ''
     textIn(lead, view.lead)
-    drawGraph()
+    plan.hidden = !view.planned
+    plan.setAttribute('href', pathOf(planPlace(view.host.project)))
     textIn(head.count, counts ?? (view.items.length === 0 ? '' : String(view.items.length)))
     // A piece removed behind an Undo is off the list until it comes back (`undo.js`).
     const here = (one) => !leaving.has(one.row.key)

@@ -17,6 +17,7 @@ export const VIEWS = [
   'tade',
   'projects',
   'project',
+  'plan',
   'docs',
   'todos',
   'terminals',
@@ -138,7 +139,7 @@ export function placeOf(search) {
   const shells = asked === 'terminals'
   const timeline = asked === 'timeline'
   const threads = asked === 'threads'
-  const takes = tree || shells || timeline || asked === 'project'
+  const takes = tree || shells || timeline || ['project', 'plan'].includes(asked)
   // A project's agents, where a phone keeps the sidebar: its project, or the one last looked at.
   const agents = asked === 'agents'
   const project = (takes || agents) && named !== null && named !== '' ? named : null
@@ -220,7 +221,7 @@ export function pathOf(place) {
   const timeline = onTimeline(place)
   if (shells && place.list === true) query.set('list', '1')
   if (
-    (tree || shells || timeline || place.view === 'project' || place.view === 'agents') &&
+    (tree || shells || timeline || ['project', 'plan', 'agents'].includes(place.view)) &&
     place.project !== null
   ) {
     query.set('j', place.project)
@@ -251,6 +252,9 @@ export function pathOf(place) {
   const said = query.toString().replaceAll('%2F', '/').replaceAll('%7E', '~').replaceAll('%3A', ':')
   return said === '' ? DESK : `${DESK}?${said}`
 }
+
+/** A project's plan: what waits on what in it, in the Agents page's own room. */
+export const planPlace = (project) => ({ ...HOME, view: 'plan', project })
 
 /** One screen of a tree's work: `{ project, of }`, and the one thing open in it. */
 export const treePlace = (place, tree, view, at = '') => ({

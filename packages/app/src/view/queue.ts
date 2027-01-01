@@ -1,6 +1,6 @@
 import { sliceByColumn } from '@earendil-works/pi-tui/dist/utils.js'
 import type { ConflictOn, QueueState } from '@tade/core'
-import { DONE_RULE_MEANS, printable, printableLines } from '@tade/core/pure'
+import { DONE_RULE_MEANS, planCounts, printable, printableLines } from '@tade/core/pure'
 import type { Frame } from '../frame.ts'
 import { type Hit, pointingIn, type Target } from '../hits.ts'
 import {
@@ -506,7 +506,7 @@ export function renderPlan(
   const header = new Row(width, skin, pointer).space()
   const inProjectName = state.project === null ? '' : shownProject(state, state.project)
   header.text(`${inProjectName} › plan`, skin.you).space(2)
-  header.text(`${tasks.length} tasks · ${working} working · ${queued} waiting to start`, skin.hint)
+  header.text(planCounts(tasks.length, working, queued), skin.hint)
   const top = [header.build(), { text: skin.chrome('─'.repeat(width)), hits: [] }]
   // Everything under the heading is the page, laid out at the width it is
   // handed — a column narrower where it scrolls — and scrolled: a plan is as

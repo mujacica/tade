@@ -26,8 +26,12 @@ export function queuedLater(ctx) {
     try {
       const [made] = await Promise.all([
         import('./queued-page.js'),
+        import('./plan-picture.js'),
+        import('../plan-layout.js'),
+        import('./clash.js'),
         sheetRead('settings-sheet', 'settings.css'),
         sheetRead('queued-sheet', 'queued-page.css'),
+        sheetRead('plan-sheet', 'plan.css'),
       ])
       part = made.queuedPart(ctx)
       node.replaceChildren(part.node)

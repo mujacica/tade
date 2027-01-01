@@ -188,9 +188,11 @@ const ctx = {
       const up = threadsUp(place)
       if (history.state?.from === pathOf(up)) history.back()
       else go(up, 'replace')
-    } else if (!backToList(place) && history.state?.opened === true) history.back()
+    } else if (history.state?.opened === true && (!backToList(place) || fromPlan())) history.back()
     else if (place.item !== null || place.task !== null)
       go(goneTo(place, null, true) ?? { ...place, item: null, task: null }, 'replace')
+    else if (place.view === 'plan')
+      go({ ...HOME, view: 'agents', project: place.project }, 'replace')
     else if (onTree(place)) go(outOf(place), 'replace')
     else if (onShells(place)) go(outOfShells(place), 'replace')
     // What turning one on would do is inside that one's page (`web-plain-tools.ts`).
@@ -420,6 +422,7 @@ function go(asked, how, keeps = false) {
     next.task !== null ||
     onCard(next) ||
     next.view === 'project' ||
+    next.view === 'plan' ||
     next.view === 'machine' ||
     next.view === 'todos' ||
     (next.view === 'docs' && next.at !== '') ||
@@ -432,6 +435,9 @@ function go(asked, how, keeps = false) {
   else if (how === 'replace') history.replaceState(history.state, '', path)
   paint()
 }
+
+/** Whether what is open was pressed in a plan, which is then where Back goes. */
+const fromPlan = () => placeOf((history.state?.from ?? '').slice(DESK.length)).view === 'plan'
 
 /** One step out of a tree's screen: its list, then its agent or its project. */
 function outOf(from) {
@@ -462,6 +468,9 @@ function wireLinks() {
     if (url.origin !== location.origin || url.pathname !== DESK) return
     event.preventDefault()
     const next = placeOf(url.search)
+    // The plan pressed again is the plan closed, back where it was opened.
+    const shuts = place.view === 'plan' && next.view === 'agents' && next.task === null
+    if (shuts && next.project === place.project) return ctx.back()
     // One item to another on the card is a step, never a page Back has to walk through.
     const stepped = onCard(next) && onCard(place)
     // An answer still held keeps its Undo over whichever card is in front.
@@ -657,7 +666,8 @@ function draw() {
   // A project's own Changes, Files or Commits keeps the Agents side beside it, as the window's side
   // stays beside what is open from it: `on-screen` takes the side's room for every other screen.
   const beside =
-    onTree(place) && place.of === '' && ['changes', 'files', 'commits'].includes(place.view)
+    place.view === 'plan' ||
+    (onTree(place) && place.of === '' && ['changes', 'files', 'commits'].includes(place.view))
   document.body.classList.toggle(
     'on-screen',
     (onScreen() && !beside) || onTalk() || (read !== null && place.view === 'docs'),

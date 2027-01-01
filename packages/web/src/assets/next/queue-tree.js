@@ -170,3 +170,29 @@ export function toldOf(row) {
   const line = (row.task?.intent?.words ?? '').trim().split('\n')[0]?.trim() ?? ''
   return line === '' ? '' : `“${line}”`
 }
+
+/** Every wait of a queued piece, those its state names and nobody wrote down included. */
+export function waitsOf(queued) {
+  const written = queued.waitsOn ?? []
+  const more = afterOf({ queued }).filter((task) => !written.some((one) => one.task === task))
+  return [...written, ...more.map((task) => ({ task, why: null }))]
+}
+
+/** Whether a row is a project's own work, queued or started: what a plan may be of. */
+export const worksIn = (row, project) =>
+  row.project === project && (row.kind === 'task' || row.kind === 'queue')
+
+/**
+ * Every wait planned in a project, started or not (`model.ts`'s `planned`): queued work's are its
+ * queue row's, and a started task's are kept on the task (`GlanceTask.waitsOn`).
+ */
+export const waitsIn = (rows, project) =>
+  rows
+    .filter((row) => worksIn(row, project))
+    .flatMap((row) =>
+      (row.queued ? waitsOf(row.queued) : (row.task?.waitsOn ?? [])).map((one) => ({
+        from: one.task,
+        to: row.id,
+        why: one.why?.words ?? '',
+      })),
+    )

@@ -612,6 +612,17 @@ body.on-tades .top-inbox {
     500 var(--fs2) ui-monospace,
     monospace;
 }
+.ptab-more:not([hidden]) {
+  display: inline-flex;
+  color: var(--dim);
+}
+.ptab-more .ic {
+  width: 12px;
+  height: 12px;
+}
+.ptab[aria-expanded="true"] .ptab-more {
+  transform: rotate(180deg);
+}
 .ptab-n:empty {
   display: none;
 }

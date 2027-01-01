@@ -14,9 +14,11 @@ import type {
 import {
   channelOf,
   DEFAULT_PLACE,
+  inPlan,
   isChatLane,
   markOf,
   historyMatch as matchSaid,
+  onPath,
   type PlaceKey,
   printable,
   searchStep,
@@ -1330,8 +1332,13 @@ export function schedulesShown(
  */
 export function planOf(state: AppState): Plan {
   const { here, waits } = planned(state)
-  const inPlan = new Set(waits.flatMap((wait) => [wait.from, wait.to]))
-  return { tasks: here.filter((pane) => inPlan.has(pane.task)), waits }
+  const inside = new Set(
+    inPlan(
+      here.map((pane) => pane.task),
+      waits,
+    ),
+  )
+  return { tasks: here.filter((pane) => inside.has(pane.task)), waits }
 }
 
 /** A plan, or a piece of one: the work in it, and what waits on what. */
@@ -1364,22 +1371,7 @@ function planned(state: AppState): {
  */
 export function chainOf(state: AppState, task: string): Plan {
   const { here, waits } = planned(state)
-  const kept = new Set([task])
-  const walk = (back: boolean) => {
-    const edge = [task]
-    while (edge.length > 0) {
-      const one = edge.pop()
-      for (const wait of waits) {
-        if ((back ? wait.to : wait.from) !== one) continue
-        const next = back ? wait.from : wait.to
-        if (kept.has(next)) continue
-        kept.add(next)
-        edge.push(next)
-      }
-    }
-  }
-  walk(true)
-  walk(false)
+  const kept = onPath(task, waits)
   return {
     tasks: here.filter((pane) => kept.has(pane.task)),
     waits: waits.filter((wait) => kept.has(wait.from) && kept.has(wait.to)),

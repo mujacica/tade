@@ -48,7 +48,17 @@ const TABS = [
     word: 'Agents',
     icon: 'queue',
     count: 'agents',
-    also: ['project', 'terminals', 'timeline', 'changes', 'commits', 'checks', 'reviews', 'files'],
+    also: [
+      'project',
+      'plan',
+      'terminals',
+      'timeline',
+      'changes',
+      'commits',
+      'checks',
+      'reviews',
+      'files',
+    ],
   },
   { key: 'tade', word: 'Tade', icon: 'talk' },
 ]

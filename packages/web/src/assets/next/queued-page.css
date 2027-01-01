@@ -126,29 +126,6 @@
   overflow-wrap: anywhere;
 }
 
-/* The chain it is in, over the list: its names are whole in the rows under it. */
-.qp-chain :is(.qg-said, .qg-why) {
-  display: none;
-}
-.qp-chain .qg-all {
-  margin: 0;
-}
-.qp-chain .qg {
-  border-radius: var(--r2);
-  background: var(--card);
-}
-.qp-chain .qg-box b {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: break-word;
-}
-.qp-chain .qg-box a[aria-current] {
-  border-color: var(--ink);
-  background: var(--sel);
-}
-
 /* The facts beside the rest where there is room for both. */
 @container queued (min-width: 820px) {
   .qp {

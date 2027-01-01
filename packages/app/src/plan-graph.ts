@@ -1,5 +1,7 @@
 import { visibleWidth } from '@earendil-works/pi-tui/dist/utils.js'
-import { printable } from '@tade/core/pure'
+import { layoutPlan, type PlanWait, printable, reasonsOf } from '@tade/core/pure'
+
+export { layoutPlan, type PlanWait }
 
 // A plan, drawn: which work comes first, what waits on what, and what can run
 // side by side. Each column is a step — everything in it can run once the
@@ -7,10 +9,11 @@ import { printable } from '@tade/core/pure'
 // through a plan is drawn the same way, which is how a piece of queued work
 // shows the whole chain it is in.
 //
-// Laid out the way layered graphs usually are: each task in the column after
-// the last thing it waits on, a wait that skips columns carried through them as
-// a line of its own so no line crosses a box, and each column ordered to sit
-// near what it waits on. Pure: tasks and waits in, rows of characters out —
+// Laid out the way layered graphs usually are, by `@tade/core`'s `plan-layout.ts`,
+// which the away view's page draws the same plan from: each task in the column
+// after the last thing it waits on, a wait that skips columns carried through
+// them as a line of its own so no line crosses a box, and each column ordered to
+// sit near what it waits on. Pure: tasks and waits in, rows of characters out —
 // each run saying which box it is part of, so the caller can make one clickable.
 
 export interface PlanBox {
@@ -24,11 +27,6 @@ export interface PlanBox {
   tone: PlanTone
   /** The one you are looking at: drawn in a heavier box, so it reads without colour. */
   here?: boolean
-}
-
-export interface PlanWait {
-  from: string
-  to: string
 }
 
 /** A wait, and the reason somebody gave for it. */
@@ -100,78 +98,6 @@ const SIZES: readonly { box: number; gap: number }[] = [
 const RIGHT_FITS = 20
 /** Rows a box takes, with one of room under it. */
 const SLOT = 5
-
-/**
- * Which column each task goes in, and in what order down it: a task in the
- * column after the last thing it waits on. A wait across more than one column
- * gets a stand-in in each column between, which is drawn as a line.
- */
-export function layoutPlan(
-  tasks: readonly string[],
-  waits: readonly PlanWait[],
-): { columns: string[][]; through: Map<string, PlanWait> } {
-  const known = new Set(tasks)
-  const inside = waits.filter((wait) => known.has(wait.from) && known.has(wait.to))
-  const depth = new Map<string, number>()
-  const place = (task: string, seen: Set<string>): number => {
-    const found = depth.get(task)
-    if (found !== undefined) return found
-    if (seen.has(task)) return 0
-    seen.add(task)
-    const before = inside.filter((wait) => wait.to === task)
-    const at =
-      before.length === 0 ? 0 : 1 + Math.max(...before.map((wait) => place(wait.from, seen)))
-    depth.set(task, at)
-    return at
-  }
-  for (const task of tasks) place(task, new Set())
-
-  const columns: string[][] = []
-  const put = (column: number, id: string) => {
-    while (columns.length <= column) columns.push([])
-    columns[column]?.push(id)
-  }
-  for (const task of tasks) put(depth.get(task) ?? 0, task)
-
-  // A wait across columns is carried through each one between by a stand-in.
-  const through = new Map<string, PlanWait>()
-  const links: PlanWait[] = []
-  for (const wait of inside) {
-    const from = depth.get(wait.from) ?? 0
-    const to = depth.get(wait.to) ?? 0
-    let previous = wait.from
-    for (let column = from + 1; column < to; column++) {
-      const id = `⋯${wait.from}→${wait.to}@${column}`
-      through.set(id, wait)
-      put(column, id)
-      links.push({ from: previous, to: id })
-      previous = id
-    }
-    links.push({ from: previous, to: wait.to })
-  }
-
-  // Twice down and back: each column sorted by where what it waits on sits.
-  const rowOf = new Map<string, number>()
-  const note = () => {
-    for (const column of columns) {
-      for (const [i, id] of column.entries()) rowOf.set(id, i)
-    }
-  }
-  note()
-  for (let pass = 0; pass < 2; pass++) {
-    for (const column of columns.slice(1)) {
-      const weight = (id: string) => {
-        const from = links.filter((link) => link.to === id).map((link) => rowOf.get(link.from) ?? 0)
-        return from.length === 0
-          ? (rowOf.get(id) ?? 0)
-          : from.reduce((a, b) => a + b, 0) / from.length
-      }
-      column.sort((a, b) => weight(a) - weight(b) || (rowOf.get(a) ?? 0) - (rowOf.get(b) ?? 0))
-      note()
-    }
-  }
-  return { columns, through }
-}
 
 /** A grid of characters, where lines join up by the directions they leave each cell in. */
 class Grid {
@@ -463,81 +389,12 @@ export function drawWhy(
   width: number,
 ): PlanRun[][] {
   const byTask = new Map(boxes.map((box) => [box.task, box]))
-  const inside = waits.filter(
-    (wait) => byTask.has(wait.from) && byTask.has(wait.to) && wait.from !== wait.to,
-  )
-  if (inside.length === 0 || width < 8) return []
-  const { columns } = layoutPlan(
+  if (width < 8) return []
+  const entries = reasonsOf(
     boxes.map((box) => box.task),
-    inside,
+    waits,
+    boxes.find((box) => box.here === true)?.task ?? null,
   )
-  // Where the layout put each piece: which step it is in, and the order down it.
-  const step = new Map<string, number>()
-  const rank = new Map<string, number>()
-  columns.forEach((column, c) => {
-    for (const id of column) {
-      if (!byTask.has(id) || rank.has(id)) continue
-      step.set(id, c)
-      rank.set(id, rank.size)
-    }
-  })
-  const order = (task: string) => rank.get(task) ?? 0
-  // What it hangs from is the last of its waits — the deepest step it is
-  // behind; the rest are said under it, so no reason is lost.
-  const into = (task: string) =>
-    inside
-      .filter((wait) => wait.to === task)
-      .sort(
-        (a, b) =>
-          (step.get(b.from) ?? 0) - (step.get(a.from) ?? 0) || order(a.from) - order(b.from),
-      )
-  const hangs = new Map<string, PlanWhy>()
-  const touched = new Set(inside.flatMap((wait) => [wait.from, wait.to]))
-  for (const task of rank.keys()) {
-    if (!touched.has(task)) continue
-    const first = into(task)[0]
-    if (first) hangs.set(task, first)
-  }
-  const under = new Map<string | null, string[]>()
-  for (const task of rank.keys()) {
-    if (!touched.has(task)) continue
-    const parent = hangs.get(task)?.from ?? null
-    under.set(parent, [...(under.get(parent) ?? []), task])
-  }
-
-  const walked: { task: string; parent: number }[] = []
-  const listed = new Set<string>()
-  const walk = (task: string, parent: number) => {
-    if (listed.has(task) || !byTask.has(task)) return
-    listed.add(task)
-    const at = walked.length
-    walked.push({ task, parent })
-    for (const child of under.get(task) ?? []) walk(child, at)
-  }
-  for (const task of under.get(null) ?? []) walk(task, -1)
-  // Work a ring of waits kept out of the walk is still work: it is said too.
-  for (const task of rank.keys()) if (touched.has(task)) walk(task, -1)
-
-  // A piece at the front of a path that nothing hangs from has no reason of
-  // its own and nothing under it: whatever waits on it says so itself, under
-  // the wait it hangs from. Leaving it in is a line that says nothing — unless
-  // it is the one you are looking at, which is never left out.
-  const kept: { task: string; parent: number }[] = []
-  const place = new Map<number, number>()
-  walked.forEach((entry, i) => {
-    const says =
-      entry.parent >= 0 ||
-      walked.some((other) => other.parent === i) ||
-      byTask.get(entry.task)?.here === true
-    if (!says) return
-    place.set(i, kept.length)
-    kept.push(entry)
-  })
-  const entries = kept.map((entry) => ({
-    task: entry.task,
-    parent: place.get(entry.parent) ?? -1,
-  }))
-
   const stems = treeStems(entries.map((entry) => entry.parent))
   const rows: PlanRun[][] = []
   entries.forEach((entry, i) => {
@@ -547,7 +404,7 @@ export function drawWhy(
     const indent = visibleWidth(stem)
     const room = Math.max(WHY_ROOM, width - indent - 2)
     if (!box) return
-    const wait = hangs.get(entry.task)
+    const { wait } = entry
     const said = wait ? `after ${byTask.get(wait.from)?.name ?? wait.from}` : ''
     // `after …` sits beside the name with a gap before it, and drops to its
     // own line only where the two cannot both be read.
@@ -578,7 +435,7 @@ export function drawWhy(
     const notes: { text: string; tone: PlanTone; whole?: boolean }[] = []
     if (said !== '' && !beside) notes.push({ text: said, tone: 'waiting', whole: true })
     if (wait) notes.push({ text: printable(wait.why).trim() || '—', tone: 'hint' })
-    for (const other of into(entry.task).slice(1)) {
+    for (const other of entry.also) {
       notes.push({
         text: `also after ${byTask.get(other.from)?.name ?? other.from}`,
         tone: 'waiting',
